@@ -221,6 +221,17 @@ describe("buildSupportBundle", () => {
     expect(settings.settings).toEqual({ sileroBufferMs: 120 });
   });
 
+  it("chatDensity is copied", () => {
+    const storage = storageWith({
+      "owncord:settings:chatDensity": '"log"',
+      "owncord:settings:compactMode": "true",
+    });
+    const zip = readZip(buildSupportBundle(sources({ storage })));
+    const { settings } = JSON.parse(text(zip.find((e) => e.name === "settings.json")!.data));
+    // Both stored values, side by side; the bundle does not work out the look.
+    expect(settings).toEqual({ chatDensity: "log", compactMode: true });
+  });
+
   it("keeps the folded Buddies groups", () => {
     const folded = JSON.stringify(["a:offline"]);
     const entries = readZip(

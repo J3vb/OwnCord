@@ -7,6 +7,7 @@ import { buildSettingsSection } from "./settingsSection";
 import { loadPref, savePref, createToggle, platformText } from "./helpers";
 import { isAndroidApp } from "@lib/hostOs";
 import { readStored } from "@lib/prefs/preferences";
+import { applyChatDensityClasses, writeCompactToggle } from "@lib/prefs/chatDensity";
 import {
   THEMES,
   applyAccent,
@@ -148,18 +149,14 @@ function buildZoomRow(signal: AbortSignal): HTMLElement | null {
 }
 
 /** Apply stored preferences on render; a null accent means none is stored. */
-function applyStoredPreferences(
-  currentTheme: string | null,
-  currentCompact: boolean,
-  storedAccent: string | null,
-): void {
+function applyStoredPreferences(currentTheme: string | null, storedAccent: string | null): void {
   if (currentTheme === null) {
     restoreTheme();
   } else {
     applyThemeChoice(currentTheme);
   }
   applyFontSize();
-  document.documentElement.classList.toggle("compact-mode", currentCompact);
+  applyChatDensityClasses();
   if (storedAccent !== null) {
     applyAccent(storedAccent);
   }
@@ -226,8 +223,8 @@ export function buildAppearanceTab(
     signal,
     label: t("appearance.compactMode"),
     onChange: (isNowCompact) => {
-      savePref("compactMode", isNowCompact);
-      document.documentElement.classList.toggle("compact-mode", isNowCompact);
+      writeCompactToggle(isNowCompact);
+      applyChatDensityClasses();
     },
   });
   textGroup.card.appendChild(
@@ -411,7 +408,7 @@ export function buildAppearanceTab(
     syncDisplayedAccent(defaultAccentOf(paletteOf(getActiveThemeName())));
   }, signal);
 
-  applyStoredPreferences(currentTheme, currentCompact, hasStoredAccent ? currentAccent : null);
+  applyStoredPreferences(currentTheme, hasStoredAccent ? currentAccent : null);
 
   return section;
 }

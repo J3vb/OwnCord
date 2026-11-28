@@ -9,17 +9,47 @@
  * measured or estimated in one look is never taken for another.
  */
 import { AVERAGE_CHAR_WIDTH, ROW_HORIZONTAL_PADDING, TEXT_LINE_HEIGHT } from "./estimateTerms";
+import { isServerRowKind } from "@lib/text/messageKind";
 import { SCROLL_BOTTOM_THRESHOLD } from "./listShared";
-import type { VirtualItem } from "./virtualItems";
+import type { VirtualItem, VirtualItemMessage } from "./virtualItems";
+import {
+  LOG_FIRST_MARGIN_PX,
+  LOG_FULL_ENTER_PX,
+  LOG_FULL_LEAVE_PX,
+  LOG_LINE_PX,
+  LOG_REPLY_PX,
+  LOG_ROW_MIN_PX,
+  LOG_TEXT_INSET_PX,
+} from "./logGutter";
 
-export type ChatDensity = "cosy" | "compact";
+export type ChatDensity = "cosy" | "compact" | "log";
 
-/** The look `listRoot` is drawn in: Compact while the page has
- *  `html.compact-mode`, else Cosy. A list not mounted yet reads the
- *  main document. */
+/** The look `listRoot` is drawn in: Log while the page has `html.chat-log`
+ *  and the list `log-fit`, Compact while the page has `html.compact-mode`,
+ *  else Cosy. A list not mounted yet reads the main document. */
 export function appliedDensity(listRoot: Element | null): ChatDensity {
   const html = (listRoot?.ownerDocument ?? document).documentElement;
+  if (html.classList.contains("chat-log") && listRoot?.classList.contains("log-fit") === true) {
+    return "log";
+  }
   return html.classList.contains("compact-mode") ? "compact" : "cosy";
+}
+
+/** Where Log may be drawn: the main chat, not a feature view or the call chat
+ *  (the thread panel is outside `.chat-area`). */
+const MAIN_CHAT = ".chat-area:not(.feature-view):not(.chat-area--call-chat)";
+
+/** Sets or removes `log-fit` on the list root, in every density, so a list
+ *  is ready the moment Log is picked: a list in the main chat takes it at
+ *  `LOG_FULL_ENTER_PX` and keeps it down to `LOG_FULL_LEAVE_PX`; any other
+ *  list never has it. A width of 0 (hidden, or not attached) changes nothing. */
+export function syncLogFit(st: { readonly root: HTMLElement | null }): void {
+  const root = st.root;
+  const width = root?.clientWidth ?? 0;
+  if (root === null || width === 0) return;
+  const had = root.classList.contains("log-fit");
+  const fits = width >= (had ? LOG_FULL_LEAVE_PX : LOG_FULL_ENTER_PX);
+  root.classList.toggle("log-fit", fits && root.closest(MAIN_CHAT) !== null);
 }
 
 /** What a message row's estimate is built from in one density, in px. */
@@ -34,6 +64,10 @@ export interface DensityInputs {
   readonly textWidth: number;
   /** Average glyph width of the message font. */
   readonly charWidth: number;
+  /** The reply quote's line above the text, on a row that replies. */
+  readonly replyLine: number;
+  /** The widest a media box is drawn; Infinity where it is not capped. */
+  readonly mediaCap: number;
 }
 
 /** Cosy: a first row is `min-height` 2.75rem (44 px) plus its 17 px top margin;
@@ -50,40 +84,80 @@ const COMPACT_FIRST_PX = 44;
 const COMPACT_GROUPED_PX = 20;
 const COMPACT_LINE_PX = 16.25;
 
+/** Log's average glyph width at 16 px text (14 px message text), measured in
+ *  the browser suite (log-row-layout.test.ts, about 6.7) and rounded up, so a
+ *  wrapped row is estimated a line too tall rather than too short. */
+export const LOG_CHAR_WIDTH = 7;
+
 export function densityInputs(density: ChatDensity, listWidth: number): DensityInputs {
-  const textWidth = listWidth - ROW_HORIZONTAL_PADDING;
-  if (density === "compact") {
+  if (density === "log") {
+    const textWidth = listWidth - LOG_TEXT_INSET_PX;
     return {
-      firstBase: COMPACT_FIRST_PX,
-      groupedBase: COMPACT_GROUPED_PX,
-      lineHeight: COMPACT_LINE_PX,
+      firstBase: LOG_FIRST_MARGIN_PX + LOG_ROW_MIN_PX,
+      groupedBase: LOG_ROW_MIN_PX,
+      lineHeight: LOG_LINE_PX,
       textWidth,
-      charWidth: AVERAGE_CHAR_WIDTH,
+      charWidth: LOG_CHAR_WIDTH,
+      replyLine: LOG_REPLY_PX,
+      mediaCap: textWidth,
     };
   }
+  const compact = density === "compact";
   return {
-    firstBase: COSY_FIRST_PX,
-    groupedBase: COSY_GROUPED_PX,
-    lineHeight: TEXT_LINE_HEIGHT,
-    textWidth,
+    firstBase: compact ? COMPACT_FIRST_PX : COSY_FIRST_PX,
+    groupedBase: compact ? COMPACT_GROUPED_PX : COSY_GROUPED_PX,
+    lineHeight: compact ? COMPACT_LINE_PX : TEXT_LINE_HEIGHT,
+    textWidth: listWidth - ROW_HORIZONTAL_PADDING,
     charWidth: AVERAGE_CHAR_WIDTH,
+    replyLine: 0,
+    mediaCap: Infinity,
   };
+}
+
+/** The density a message row is drawn in: Log's rules skip a server row (a
+ *  call, group, pin or welcome row), which keeps Cosy's look there. */
+function rowDensity(item: VirtualItemMessage, density: ChatDensity): ChatDensity {
+  return density === "log" && isServerRowKind(item.message.kind) ? "cosy" : density;
+}
+
+/** A message row's estimate inputs in `density`, with `base`: the row's
+ *  height for one line of text, its reply quote line included. In Log the
+ *  header is out of the row's flow, so a row of files with no text has no
+ *  text line at all. */
+export function rowEstimateInputs(
+  item: VirtualItemMessage,
+  density: ChatDensity,
+  listWidth: number,
+): DensityInputs & { readonly base: number } {
+  const own = rowDensity(item, density);
+  const inputs = densityInputs(own, listWidth);
+  const { message } = item;
+  const textless = own === "log" && message.content === "" && message.attachments.length > 0;
+  let base = item.isGrouped ? inputs.groupedBase : inputs.firstBase;
+  if (message.replyTo !== null) base += inputs.replyLine;
+  if (textless) base -= inputs.lineHeight;
+  return { ...inputs, base };
 }
 
 /** The list's own top padding in each density (`.messages-container` in
  *  chat-area.css, and in compact-mode.css): the rows start this far down. */
-const LIST_PAD_TOP_PX: Readonly<Record<ChatDensity, number>> = { cosy: 16, compact: 8 };
-/** A first row's top margin (messages.css `--message-group-spacing`, and
- *  compact-mode.css); a grouped row has none. */
-const FIRST_ROW_MARGIN_PX: Readonly<Record<ChatDensity, number>> = { cosy: 17, compact: 4 };
+const LIST_PAD_TOP_PX: Readonly<Record<ChatDensity, number>> = { cosy: 16, compact: 8, log: 16 };
+/** A first row's top margin (messages.css `--message-group-spacing`,
+ *  compact-mode.css and deck-chat.css); a grouped row has none. */
+const FIRST_ROW_MARGIN_PX: Readonly<Record<ChatDensity, number>> = {
+  cosy: 17,
+  compact: 4,
+  log: LOG_FIRST_MARGIN_PX,
+};
 
-/** The top margin of item `index` in `density`. Cosy drops a first row's
- *  margin under a day divider; Compact's own rule keeps it. */
+/** The top margin of item `index` in `density`. Cosy and Log drop a first
+ *  row's margin under a day divider; Compact's own rule keeps it. */
 function topMargin(items: readonly VirtualItem[], index: number, density: ChatDensity): number {
   const item = items[index];
   if (item?.kind !== "message" || item.isGrouped) return 0;
-  if (density === "cosy" && items[index - 1]?.kind === "divider") return 0;
-  return FIRST_ROW_MARGIN_PX[density];
+  const own = rowDensity(item, density);
+  if (own !== "compact" && items[index - 1]?.kind === "divider") return 0;
+  return FIRST_ROW_MARGIN_PX[own];
 }
 
 /** How far item `index`'s box moves down the scroller when the list's look

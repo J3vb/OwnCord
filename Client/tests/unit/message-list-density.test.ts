@@ -25,6 +25,7 @@ import {
   needsReseed,
   readerPlace,
   recordReaderPlace,
+  syncLogFit,
   takeEstimateBasis,
   type EstimateBasis,
 } from "../../src/features/messaging/message-list/listDensity";
@@ -465,5 +466,153 @@ describe("MessageList: a change of look", () => {
     // The jump target stays centred at its new size (the list centres its
     // heights, which start under the padding and count the row's margin).
     expect(topOf("message-40")).toBeCloseTo((view.height - COMPACT_SLOT) / 2 + 4 + padding(), 0);
+  });
+});
+
+describe("Log: which lists draw it, and its estimates", () => {
+  /** A list root `width` px wide inside `parents`, outermost first. */
+  function listIn(parents: readonly string[], width: number): { root: HTMLDivElement } {
+    let outer: HTMLElement = document.body;
+    for (const cls of parents) {
+      const el = document.createElement("div");
+      el.className = cls;
+      outer.appendChild(el);
+      outer = el;
+    }
+    const root = document.createElement("div");
+    root.className = "messages-container";
+    Object.defineProperty(root, "clientWidth", { configurable: true, value: width });
+    outer.appendChild(root);
+    return { root };
+  }
+  const setWidth = (st: { root: HTMLDivElement }, width: number): void => {
+    Object.defineProperty(st.root, "clientWidth", { configurable: true, value: width });
+  };
+  const fit = (st: { root: HTMLDivElement }): boolean => st.root.classList.contains("log-fit");
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    html.classList.remove("chat-log");
+  });
+
+  it("the thread panel's list never gets log-fit", () => {
+    const st = listIn(["thread-panel-slot"], 900);
+    st.root.classList.add("log-fit");
+    syncLogFit(st);
+    expect(fit(st)).toBe(false);
+  });
+
+  it("a list in a feature view never gets log-fit", () => {
+    const st = listIn(["chat-area feature-view"], 900);
+    syncLogFit(st);
+    expect(fit(st)).toBe(false);
+  });
+
+  it("a list in the call chat never gets log-fit", () => {
+    const st = listIn(["chat-area", "call-chat-column"], 900);
+    syncLogFit(st);
+    expect(fit(st)).toBe(true);
+    // The call grid takes the chat column: the area gains the call chat class.
+    st.root.closest(".chat-area")!.classList.add("chat-area--call-chat");
+    syncLogFit(st);
+    expect(fit(st)).toBe(false);
+    setWidth(st, 640);
+    syncLogFit(st);
+    expect(fit(st)).toBe(false);
+  });
+
+  it("a width of 0 changes nothing", () => {
+    const st = listIn(["chat-area"], 0);
+    syncLogFit(st);
+    expect(fit(st)).toBe(false);
+    st.root.classList.add("log-fit");
+    syncLogFit(st);
+    expect(fit(st)).toBe(true);
+    syncLogFit({ root: null });
+  });
+
+  // The state table before the tight step: [state before, width, state after].
+  it.each([
+    [false, 560, true],
+    [false, 559, false],
+    [false, 544, false],
+    [true, 544, true],
+    [true, 543, false],
+    [true, 350, false],
+    [true, 2000, true],
+  ])("in the main chat, log-fit %s at %i px becomes %s", (before, width, after) => {
+    const st = listIn(["chat-area"], width);
+    st.root.classList.toggle("log-fit", before);
+    syncLogFit(st);
+    expect(fit(st)).toBe(after);
+  });
+
+  it("applied density is Log only with chat-log on the page and log-fit on the list", () => {
+    const st = listIn(["chat-area"], 800);
+    syncLogFit(st);
+    expect(appliedDensity(st.root)).toBe("cosy");
+    html.classList.add("chat-log");
+    expect(appliedDensity(st.root)).toBe("log");
+    expect(appliedDensity(null)).toBe("cosy");
+    setWidth(st, 400);
+    syncLogFit(st);
+    expect(appliedDensity(st.root)).toBe("cosy");
+  });
+
+  it("Log estimates", () => {
+    // A first row is its 6 px margin and a 25 px line; a grouped row 25 px.
+    expect(estimateItemHeight(messageItem("hi"), 800, "log")).toBe(31);
+    expect(estimateItemHeight(messageItem("hi", true), 800, "log")).toBe(25);
+    expect(estimateItemHeight(messageItem("a\nb\nc"), 800, "log")).toBe(31 + 2 * 21);
+    // The text column is the list less 224 px: 576 / 7 = 82 characters.
+    expect(estimateItemHeight(messageItem("x".repeat(82), true), 800, "log")).toBe(25);
+    expect(estimateItemHeight(messageItem("x".repeat(83), true), 800, "log")).toBe(46);
+    const reply: VirtualItem = {
+      kind: "message",
+      message: { ...post(2, "hi"), replyTo: 1 },
+      isGrouped: false,
+    };
+    expect(estimateItemHeight(reply, 800, "log")).toBe(31 + 22);
+    expect(estimateItemHeight(reply, 800, "cosy")).toBe(61);
+    // A row of files with no text has no text line: the header is out of the flow.
+    const file = {
+      id: "f",
+      filename: "a.png",
+      size: 1,
+      mime: "image/png",
+      url: "/files/a.png",
+      width: 800,
+      height: 400,
+    };
+    const picture: VirtualItem = {
+      kind: "message",
+      message: { ...post(3, ""), attachments: [file] },
+      isGrouped: false,
+    };
+    // 400 x 200 drawn in full, then 336 px wide (the column at 560 px).
+    expect(estimateItemHeight(picture, 800, "log")).toBe(10 + 200 + 4);
+    expect(estimateItemHeight(picture, 560, "log")).toBe(10 + 168 + 4);
+    expect(estimateItemHeight(picture, 560, "cosy")).toBe(61 + 200 + 4);
+    // The YouTube card's player shrinks with the column; Cosy keeps 320.
+    const video = messageItem("https://youtu.be/dQw4w9WgXcQ");
+    expect(estimateItemHeight(video, 800, "log")).toBe(31 + 320);
+    expect(estimateItemHeight(video, 560, "log")).toBe(31 + 84 + 189);
+    expect(estimateItemHeight(video, 560, "cosy")).toBe(61 + 320);
+    // A server row keeps Cosy's look, and its margin, under Log.
+    const call: VirtualItem = {
+      kind: "message",
+      message: { ...post(4, "call"), kind: "call" } as Message,
+      isGrouped: false,
+    };
+    expect(estimateItemHeight(call, 800, "log")).toBe(estimateItemHeight(call, 800, "cosy"));
+    const basis: EstimateBasis = {
+      estimateWidth: 800,
+      estimateDensity: "cosy",
+      heightCache: new Map(),
+    };
+    const items: VirtualItem[] = [{ kind: "divider", timestamp: "t" }, messageItem("a"), call];
+    expect(anchorShift(basis, "log", items, 1)).toBe(0);
+    expect(anchorShift(basis, "log", [messageItem("a")], 0)).toBe(6 - 17);
+    expect(anchorShift(basis, "log", items, 2)).toBe(0);
   });
 });

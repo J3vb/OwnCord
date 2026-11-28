@@ -1,0 +1,168 @@
+/* ═══ Command Deck: the Log chat density ═══ */
+/* html.chat-log is the Log density (lib/prefs/chatDensity.ts); log-fit marks a
+   main chat list wide enough for it (listDensity.ts syncLogFit). Compact's
+   gutter pattern: the gutter at the row's left holds the time, the 18 px
+   avatar and the name, and the message flows to its right. The px numbers are
+   logGutter.ts's, which the row estimate adds up. Server rows (call, group,
+   pin and welcome rows) keep Cosy's look. */
+
+html.layout-deck.chat-log .messages-container.log-fit {
+  padding-left: 10px;
+  padding-right: 14px;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row) {
+  min-height: 25px;
+  margin-top: 6px;
+  padding: 2px 6px 2px 192px;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message.grouped:not(.call-row, .group-row, .pin-row, .welcome-row),
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .msg-day-divider
+  + .message:not(.call-row, .group-row, .pin-row, .welcome-row) {
+  margin-top: 0;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-text:not(.msg-text-jumbo) {
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+/* The gutter: out of the row's flow, 24 px tall at its top, so the name is a
+   24 x 24 target that lines up with the first line. */
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 192px;
+  height: 24px;
+  align-items: center;
+  gap: 0;
+  padding-right: 8px;
+}
+/* The clock time, and a grouped row's hover time in the same column: one
+   line, cut with an ellipsis (the title holds the full date and time). */
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  :is(.msg-compact-time, .msg-hover-time) {
+  display: block;
+  flex: none;
+  width: 72px;
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-compact-time {
+  margin-right: 33px;
+  line-height: 24px;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-hover-time {
+  top: 2px;
+  left: 0;
+  line-height: 21px;
+  transform: none;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-time {
+  display: none;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-avatar {
+  top: 3px;
+  left: 80px;
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-author {
+  min-width: 24px;
+  min-height: 24px;
+  line-height: 24px;
+  font-size: var(--font-size-sm);
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .imported-name {
+  font-style: italic;
+}
+/* Wider than the name column leaves: hidden, but still read aloud. */
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .imported-tag {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The reply quote is the content column's first line, beside the time and name. */
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-reply-ref {
+  height: 20px;
+  margin: 2px 0 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border-left: 2px solid var(--border-strong);
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-reply-ref::before {
+  display: none;
+}
+
+/* Squared reaction chips (the 24 px minimum height is kept) and hover toolbar. */
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .reaction-chip {
+  min-width: 24px;
+  border-radius: var(--radius-sm);
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .reaction-chip:not(.me) {
+  border-color: var(--border-control);
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-actions-bar {
+  box-shadow: none;
+}

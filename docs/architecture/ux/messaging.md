@@ -30,6 +30,34 @@ The list renders from `messages.store` (`messagesByChannel`, capped 500/channel)
 > (`onRetryLoad` re-invokes `loadMessages`) — no toast. The welcome/empty state
 > renders only once the channel is actually loaded and empty.
 
+### 1a. Log density (internal; not yet offered)
+
+Command Deck on a desktop has a third chat density beside Cosy and Compact:
+**Log**, one line per message with the time, an 18 px avatar and the name in a
+gutter at the left (`src/styles/app/deck-chat.css`, sizes in
+`message-list/logGutter.ts`). There is no control for it yet; it is reachable
+only through a stored `chatDensity: "log"`.
+
+- **Storage.** `chatDensity` (`"cosy"` or `"log"`) sits beside `compactMode`
+  and is read only in Deck desktop: a stored `"log"` wins, then Compact, then
+  Cosy. Classic and phones read `compactMode` only. One writer,
+  `applyChatDensityClasses()` (`src/lib/prefs/chatDensity.ts`), puts exactly
+  one of `html.chat-log` and `html.compact-mode` on the page, or neither; it
+  runs at startup and again when the window moves onto or off the phone
+  layout. The Compact toggle in Deck desktop also stores `"cosy"`, so it always
+  leads out of Log.
+- **Which lists draw it.** `syncLogFit()` (`message-list/listDensity.ts`) puts
+  `log-fit` on a list root in the main chat (not a feature view, the call chat
+  or the thread panel) from 560 px wide and keeps it down to 544 px, in every
+  density, at mount and at the start of every resize pass. Log's rules need
+  both `html.chat-log` and `log-fit`; any other list draws as Cosy. Server rows
+  (call, group, pin and welcome rows) keep Cosy's look in a Log list.
+- **Heights.** `appliedDensity()` reads `"log"` from those two classes, so a
+  list going in or out of Log re-estimates in one resize pass, as a Compact
+  change does. Log's row estimate is a 25 px line (31 px with a first row's
+  margin), 21 px per wrapped line in a text column 224 px narrower than the
+  list, a 22 px reply quote line, and media boxes capped at the text column.
+
 ---
 
 ## 2. Composer — permission & connection gating

@@ -5,15 +5,39 @@
  * Deck is set here. Later Deck areas add their cases inside the loop, so each
  * one runs at both text sizes.
  */
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  buildTauriMockScript,
+  MOCK_MESSAGES,
+  submitLogin,
+  waitForWsReady,
+  ROUTE_HEALTH,
+  ROUTE_LOGIN,
+} from "./helpers";
+import {
   ZOOM_VIEWPORT,
+  expectScreenReflows,
   expectSettingsTabReflows,
   openConnectSettings,
   settingsTabs,
 } from "./support/zoom-reflow";
 
 test.use({ screenLayout: "deck", viewport: ZOOM_VIEWPORT, deviceScaleFactor: 1 });
+
+type Route = { pattern: string; status: number; body: unknown };
+
+async function boot(page: Page, routes: Route[]): Promise<void> {
+  await page.addInitScript(
+    buildTauriMockScript({
+      httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ...routes],
+      simulateWsFlow: true,
+    }),
+  );
+  await page.goto("/");
+  await submitLogin(page);
+  await waitForWsReady(page);
+}
 
 for (const fontSize of [16, 20]) {
   test.describe(`Command Deck at 200 % zoom, ${fontSize} px text`, () => {
@@ -29,6 +53,33 @@ for (const fontSize of [16, 20]) {
       const tabs = await settingsTabs(page).allInnerTexts();
       expect(tabs.length, "settings tabs rendered").toBeGreaterThan(0);
       for (const tab of tabs) await expectSettingsTabReflows(page, panel, tab, testInfo);
+    });
+
+    test.describe("the Log message surface", () => {
+      test.use({ chatDensity: "log" });
+
+      test("the message list in full Log and its composer fit at 200 % zoom", async ({
+        page,
+      }, testInfo) => {
+        await boot(page, [{ pattern: "/messages", status: 200, body: MOCK_MESSAGES }]);
+        const root = page.getByTestId("chat-area");
+        await expect(page.locator("html")).toHaveClass(/chat-log/);
+        // The sidebar folds at this width: the main chat is about 620 px, full Log.
+        await expect(root.locator(".messages-container")).toHaveClass(/log-fit/);
+        await expect(root.locator(".message .msg-compact-time").first()).toBeVisible();
+        await expectScreenReflows(
+          page,
+          {
+            name: `zoom-deck-log-${fontSize}px-640x400.png`,
+            root,
+            actions: [
+              page.getByTestId("msg-textarea"),
+              root.locator(".message .msg-author[role=button]").first(),
+            ],
+          },
+          testInfo,
+        );
+      });
     });
   });
 }

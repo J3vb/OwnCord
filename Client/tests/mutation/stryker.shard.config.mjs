@@ -731,6 +731,9 @@ export const shards = {
   "lib-rest-41": [
     "src/features/messaging/message-list/estimateTerms.ts",
     "src/features/messaging/message-list/listDensity.ts",
+    "src/lib/prefs/chatDensity.ts",
+    "src/features/messaging/chatDensityWatch.ts",
+    "src/features/messaging/message-list/logGutter.ts",
   ],
   "lib-rest-40": [
     "src/features/people-home/peopleRoster.ts",
