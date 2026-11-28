@@ -7,6 +7,13 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { startFullSession } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
+import {
+  findUnnamedControls,
+  focusIndicator,
+  keyboardReachable,
+  Q1,
+  textContrast,
+} from "./support/accessibility";
 
 test.use({ screenLayout: "deck", viewport: { width: 1333, height: 934 } });
 
@@ -49,5 +56,40 @@ test.describe("Command Deck emoji picker", () => {
     expect(
       await undersizedTargets(popup.locator("button, [role=button]"), { skipHidden: true }),
     ).toEqual([]);
+  });
+
+  test("shared accessibility checks: names, keyboard, focus rings, text contrast", async ({
+    page,
+  }) => {
+    const popup = await openPicker(page);
+    expect(await findUnnamedControls(popup)).toEqual([]);
+
+    // The tabs, the category rail and the grid are each reached with Tab,
+    // and each shows a focus ring that meets Q1.
+    const tab = popup.locator(".xp-tab.active");
+    const rail = popup.locator(".ep-category-btn[tabindex='0']");
+    const emoji = popup.locator(".ep-emoji[tabindex='0']");
+    for (const target of [tab, rail, emoji]) {
+      expect(await keyboardReachable(page, target)).toBe(true);
+      expect((await focusIndicator(page)).problems).toEqual([]);
+    }
+    // Keyboard focus on a cell names it in the footer.
+    await expect(popup.getByTestId("emoji-footer-name")).toHaveText(/^:.+:$/);
+
+    const texts = [
+      popup.locator(".ep-category-label").first(),
+      popup.locator(".ep-deck-count"),
+      popup.getByTestId("emoji-footer-name"),
+      popup.locator(".ep-deck-hint"),
+      popup.locator(".ep-deck-footer .kbd"),
+    ];
+    for (const text of texts) {
+      await expect(text).toBeVisible();
+      const { ratio, fg, bg } = await textContrast(text);
+      expect(
+        ratio,
+        `${await text.evaluate((el) => el.className)} ${fg} on ${bg}`,
+      ).toBeGreaterThanOrEqual(Q1.text);
+    }
   });
 });
