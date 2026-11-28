@@ -5,6 +5,7 @@
 import { estimateItemHeight, keyOf } from "./virtualItems";
 import { FenwickTree } from "./fenwick";
 import { rememberedRowHeight, rowHeightKey } from "./rowHeights";
+import { appliedDensity, densityKey, type ChatDensity } from "./listDensity";
 import type { ListState } from "./listState";
 
 export function createListHeights(st: ListState) {
@@ -18,20 +19,30 @@ export function createListHeights(st: ListState) {
     return estimateRow(index);
   }
 
-  /** A message row's height key across lists; null for rows that are not a
-   *  confirmed message. */
-  function rememberKey(index: number): string | null {
+  /** A message row's height key across lists, in `density` (by default the
+   *  look the list is drawn in as it is measured); null for rows that are not
+   *  a confirmed message. */
+  function rememberKey(
+    index: number,
+    density: ChatDensity = appliedDensity(st.root),
+  ): string | null {
     const item = st.virtualItems[index];
     if (item === undefined || item.kind !== "message" || item.message.id === 0) return null;
-    return rowHeightKey(item.message.id, item.isGrouped, item.message.editedAt);
+    return densityKey(
+      rowHeightKey(item.message.id, item.isGrouped, item.message.editedAt),
+      density,
+    );
   }
 
   /** An unmeasured row: the height an earlier list of this channel drew it at,
    *  else the estimate. */
   function estimateRow(index: number): number {
-    const key = st.estimateWidth === undefined ? null : rememberKey(index);
+    const key = st.estimateWidth === undefined ? null : rememberKey(index, st.estimateDensity);
     const remembered = key === null ? undefined : rememberedRowHeight(key, st.estimateWidth!);
-    return remembered ?? estimateItemHeight(st.virtualItems[index]!, st.estimateWidth);
+    return (
+      remembered ??
+      estimateItemHeight(st.virtualItems[index]!, st.estimateWidth, st.estimateDensity)
+    );
   }
 
   function totalHeight(): number {

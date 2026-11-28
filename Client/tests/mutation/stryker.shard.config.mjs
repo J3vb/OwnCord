@@ -726,6 +726,10 @@ export const shards = {
     "src/features/messaging/message-list/messageMenuDeck.ts",
     "src/lib/ui/keyChip.ts",
   ],
+  "lib-rest-41": [
+    "src/features/messaging/message-list/estimateTerms.ts",
+    "src/features/messaging/message-list/listDensity.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",

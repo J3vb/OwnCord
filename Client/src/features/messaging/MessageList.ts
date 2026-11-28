@@ -23,6 +23,7 @@ import { createListRows } from "./message-list/listRows";
 import { buildListDom } from "./message-list/listDom";
 import { wireListInput } from "./message-list/listInput";
 import { observeListResize } from "./message-list/listResize";
+import { appliedDensity } from "./message-list/listDensity";
 import { subscribeListStores } from "./message-list/listSubscriptions";
 import type { MessageListOptions, MessageListComponent } from "./messageListOptions";
 
@@ -65,6 +66,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     replyParents: [],
     heightCache: new Map<string, number>(),
     estimateWidth: undefined,
+    estimateDensity: "cosy",
     tree: null,
     topSpacer: null,
     bottomSpacer: null,
@@ -97,6 +99,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     followOwnSendUntil: 0,
     scrollSnapshot: null,
     bottomGapBeforeResize: 0,
+    readerScrollTop: 0,
     btnShownKey: "",
     unmarked: null,
     jumpTarget: null,
@@ -155,6 +158,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     // Estimate at the real width from the first render, so rows an earlier
     // visit measured seed it rather than a reseed after the observer fires.
     if (dom.root.clientWidth > 0) st.estimateWidth = dom.root.clientWidth;
+    st.estimateDensity = appliedDensity(dom.root);
 
     st.openAtDividerPending = st.unreadOnOpen > 0;
     // Taken either way, so a position from before unread arrived is not reused later.
