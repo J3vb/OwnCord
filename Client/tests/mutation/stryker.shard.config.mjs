@@ -718,6 +718,7 @@ export const shards = {
     "src/features/deck/roomInfoPanel.ts",
     "src/features/members/memberColumn.ts",
     "src/lib/voice/liveStats.ts",
+    "src/features/direct-messages/incomingCallDeck.ts",
   ],
   "lib-rest-39": [
     "src/features/messaging/composer/expressionPopupDeck.ts",
@@ -725,6 +726,7 @@ export const shards = {
     "src/features/messaging/emojiPickerDeck.ts",
     "src/features/messaging/message-list/messageMenuDeck.ts",
     "src/lib/ui/keyChip.ts",
+    "src/features/direct-messages/incomingCallShow.ts",
   ],
   "lib-rest-41": [
     "src/features/messaging/message-list/estimateTerms.ts",

@@ -10,6 +10,10 @@
  * features/voice, loaded on first use). Back hides that view down to this banner and the ring goes on;
  * a redial of the same ring does not bring the view back.
  *
+ * In Command Deck on a desktop the banner moves into a card under the top bar,
+ * with extras beside it (incomingCallShow); `show.setShown` is the one place
+ * the banner is shown or hidden.
+ *
  * All state lives in @lib/voice/callRing — this only draws whatever it is handed.
  */
 
@@ -25,6 +29,7 @@ import { membersStore } from "@stores/members.store";
 import { voiceText } from "../../i18n/voice";
 import { dmCallText } from "../../i18n/dmCall";
 import { createLazyScreen } from "../../lib/ui/lazyScreen";
+import { createShowSwitch } from "./incomingCallShow";
 import type { IncomingCallScreen, IncomingCallView } from "../voice/incomingCallScreen";
 
 export interface IncomingCallBannerOptions {
@@ -94,7 +99,6 @@ export function createIncomingCallBanner(
     role: "alert",
     "data-testid": "incoming-call-banner",
   });
-  root.style.display = "none";
 
   // The caller's avatar, repainted per ring. It replaces the phone icon, so the
   // slot keeps its place and only its content changes.
@@ -152,6 +156,7 @@ export function createIncomingCallBanner(
   const actions = createElement("div", { class: "incoming-call-actions" });
   appendChildren(actions, acceptBtn, videoBtn, declineBtn);
   appendChildren(root, avatarSlot, info, actions);
+  const show = createShowSwitch(root, disposable.signal);
 
   // The phone's full-screen ring, while it is up, and the ring it is for.
   let screen: IncomingCallScreen | null = null;
@@ -171,14 +176,14 @@ export function createIncomingCallBanner(
   function hideScreen(): void {
     if (ring !== null) hiddenFor = ringKey(ring);
     closeScreen();
-    root.style.display = ring === null ? "none" : "";
+    show.setShown(ring !== null);
   }
 
   /** On a phone, the full-screen view for a ring not hidden with Back. */
   function syncScreen(): void {
     if (ring === null || !isPhoneLayout() || hiddenFor === ringKey(ring)) {
       closeScreen();
-      root.style.display = ring === null ? "none" : "";
+      show.setShown(ring !== null);
       return;
     }
     if (screen !== null) {
@@ -203,17 +208,18 @@ export function createIncomingCallBanner(
             }),
           fallbackFocus: () => null,
         });
-        root.style.display = "none";
+        show.setShown(false);
       });
   }
 
   function setRing(state: RingState | null, ringGoesOn = false): void {
     ring = state;
     ringGen += 1;
+    show.setRing(state);
     if (state === null) {
       if (!ringGoesOn) hiddenFor = null;
       closeScreen();
-      root.style.display = "none";
+      show.setShown(false);
       setText(title, "");
       clearChildren(avatarSlot);
       return;
@@ -229,7 +235,7 @@ export function createIncomingCallBanner(
         attrs: { "data-testid": "incoming-call-avatar" },
       }),
     );
-    root.style.display = screen === null ? "" : "none";
+    show.setShown(screen === null);
     syncScreen();
   }
 

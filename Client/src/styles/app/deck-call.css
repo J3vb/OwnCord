@@ -1,0 +1,152 @@
+/* ═══ Command Deck: the incoming call card ═══ */
+/* features/direct-messages/incomingCallDeck.ts puts the ring banner in a
+   .incoming-call-card beside .incoming-call-extras in Deck on a desktop, and
+   sets .deck-on while the ring is shown there with its extras. The banner
+   keeps role="alert" and its own content; the extras (eyebrow, status, last
+   message, countdown bar, key hints) sit outside it, as a display: contents
+   sibling ordered around it. Accept and Decline stay inside the banner,
+   placed at the card's foot under the bar. Without .deck-on the banner draws
+   as today. */
+
+/* The card: fixed under the top bar, at the right, out of search's way. Its
+   heights scale with the text size; the foot holds the buttons and the keys. */
+html.layout-deck .incoming-call-card.deck-on {
+  --call-keys: calc(var(--font-size, 16px) * 1.5);
+  --call-acts: calc(var(--font-size, 16px) * 2.125);
+  position: fixed;
+  top: calc(var(--deck-top-measured, 36px) + var(--deck-gap));
+  right: calc(var(--deck-gap) + env(safe-area-inset-right));
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  width: min(calc(100vw - 2 * var(--deck-gap)), calc(var(--font-size, 16px) * 19.625));
+  padding-bottom: calc(var(--call-acts) + var(--call-keys) + 22px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-md);
+}
+html.layout-deck .deck-on > .incoming-call-banner {
+  position: static;
+  padding: 12px;
+  transform: none;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+html.layout-deck .incoming-call-extras:not([hidden]) {
+  display: contents;
+}
+
+/* The eyebrow strip across the top. */
+html.layout-deck .incoming-call-head {
+  order: -1;
+  padding: 0 10px;
+  line-height: 30px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .incoming-call-card :is(.deck-eyebrow, .incoming-call-status) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+html.layout-deck .incoming-call-card :is(.incoming-call-live, .incoming-call-status-dot) {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+}
+
+/* The caller's status and the DM's last message. */
+html.layout-deck .incoming-call-meta {
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 10px;
+  font-size: var(--font-size-xs);
+}
+html.layout-deck .incoming-call-status {
+  flex: none;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+}
+html.layout-deck .incoming-call-last {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The 30-second bar. It rests full; it runs down only where motion is wanted. */
+html.layout-deck .incoming-call-bar {
+  order: 2;
+  height: 3px;
+  margin: 0 12px;
+  background: var(--bg-active);
+}
+html.layout-deck .incoming-call-bar-fill {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--green);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.layout-deck:not(.reduced-motion) .incoming-call-bar-fill {
+    animation: deck-call-countdown 30s linear forwards;
+  }
+}
+@keyframes deck-call-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Accept, Join with video and Decline across the foot, then the key hints. */
+html.layout-deck .deck-on .incoming-call-actions,
+html.layout-deck .incoming-call-keys {
+  position: absolute;
+  right: 12px;
+  bottom: calc(var(--call-keys) + 12px);
+  left: 12px;
+  gap: 6px;
+}
+html.layout-deck .deck-on .incoming-call-actions .btn {
+  flex: 1 1 auto;
+  height: var(--call-acts);
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+html.layout-deck .deck-on .incoming-call-accept,
+html.layout-deck .deck-on .incoming-call-accept:hover {
+  background: var(--success-fill);
+  color: var(--on-fill);
+}
+html.layout-deck .deck-on .incoming-call-accept-video {
+  border: 1px solid var(--border-control);
+}
+html.layout-deck .incoming-call-keys {
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  height: var(--call-keys);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+html.layout-deck .incoming-call-key-word {
+  margin: 0 12px 0 5px;
+}
+html.layout-deck .incoming-call-keys .kbd {
+  padding: 0 4px;
+  border-color: var(--border-control);
+  color: var(--text-muted);
+}
+
+/* The phone layout never shows the extras: the full-screen ring answers there. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  html.layout-deck .incoming-call-extras {
+    display: none;
+  }
+}
