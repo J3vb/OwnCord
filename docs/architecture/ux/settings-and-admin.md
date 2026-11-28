@@ -30,6 +30,18 @@ Another surface that asks for a tab opens straight on that section. The
 Connect page folds its saved servers down to the selected one there, with an
 arrow that opens the full list and Add Server.
 
+In Command Deck on a desktop, Settings opens as a window over the app
+(`settingsDeckChrome.ts`, `deck-settings.css`): a title bar with a breadcrumb
+(Settings / group · tab), the search field, an Esc chip and the close button;
+a sidebar drawn like the server tree, with the group labels as eyebrows and an
+accent bar on the open tab; and each section as a labelled panel of squared
+rows and segments. The look is decided at each open: a phone, or a window 600
+px wide or less, opens the paged layout above. A window narrowed past 600 px
+while open draws the usual panel until it is wide again; under 900 px wide or
+600 px tall the window fills the screen. The search field and close button keep
+their place in the DOM, so Tab order, Ctrl+F and Escape (the first clears the
+search, the next closes) are as in Classic.
+
 The Safety tab (labelled "Privacy & safety") lists, top to bottom: Direct messages (two
 switches stored on the server: "Allow direct messages from server members" and
 "Message requests", the second disabled while the first is off; shown only when

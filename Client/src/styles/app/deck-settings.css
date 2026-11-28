@@ -1,0 +1,255 @@
+/* ═══ Command Deck: the Settings window and its shared rows ═══ */
+/* createDeckSettingsChrome (features/settings/settingsDeckChrome.ts) puts
+   .deck-settings on the overlay root when Settings opens in Deck on a desktop
+   and not in the paged layout, and adds the title bar (.settings-deck-bar).
+   The search field and the close button keep their place in the DOM (and so
+   in the Tab order) and are drawn in the bar from here.
+
+   Every .deck-settings rule sits inside @media (min-width: 601px): a window
+   narrowed past it while open draws the Classic panel until it is wide again.
+   tests/unit/settings-deck-chrome.test.ts holds that; deck-fragment-policy
+   holds the prefix, colour and motion rules. */
+
+/* The bar exists only once Deck opened Settings; it shows only in the window. */
+html.layout-deck .settings-deck-bar {
+  display: none;
+}
+
+@media (min-width: 601px) {
+  /* ── The window ── */
+  html.layout-deck .deck-settings .settings-panel {
+    --deck-settings-search: clamp(140px, 28vw, 260px);
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-rows: 42px minmax(0, 1fr);
+    width: min(1280px, calc(100vw - 2 * clamp(24px, 9vw, 120px)));
+    height: min(960px, calc(100vh - 2 * clamp(24px, 6.4vh, 60px)));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    box-shadow: none;
+  }
+
+  /* The title bar: SETTINGS / group · tab, then the search field, Esc and close. */
+  html.layout-deck .deck-settings .settings-deck-bar {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 calc(var(--deck-settings-search) + 104px) 0 14px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+    white-space: nowrap;
+  }
+  html.layout-deck .deck-settings .settings-deck-bar .deck-eyebrow {
+    color: var(--header-primary);
+  }
+  html.layout-deck .deck-settings .settings-deck-sep {
+    color: var(--text-muted);
+  }
+  html.layout-deck .deck-settings .settings-deck-crumb {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+  }
+  html.layout-deck .deck-settings .settings-deck-page {
+    color: var(--header-primary);
+    font-weight: 650;
+  }
+
+  /* The search field, drawn in the bar; it stays first in the sidebar's DOM. */
+  html.layout-deck .deck-settings .settings-search {
+    position: absolute;
+    top: 0;
+    right: 92px;
+    z-index: 11;
+    display: flex;
+    align-items: center;
+    width: var(--deck-settings-search);
+    height: 42px;
+    margin: 0;
+  }
+  html.layout-deck .deck-settings .settings-search-input {
+    min-height: 28px;
+    padding: 4px 28px 4px 8px;
+    border-color: var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+  }
+
+  /* Esc and close at the bar's right end; the ESC label is drawn as a key chip. */
+  html.layout-deck .deck-settings .settings-close-wrap {
+    top: 0;
+    right: 8px;
+    flex-direction: row-reverse;
+    gap: 8px;
+    height: 42px;
+  }
+  html.layout-deck .deck-settings .settings-close-btn {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-sm);
+  }
+  html.layout-deck .deck-settings .settings-close-btn:hover {
+    background: var(--bg-hover);
+  }
+  html.layout-deck .deck-settings .settings-esc-label {
+    padding: 1px 6px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-weight: 400;
+  }
+
+  /* ── The sidebar, drawn like the server tree ── */
+  html.layout-deck .deck-settings .settings-sidebar {
+    width: auto;
+    padding: 10px 8px;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+  }
+  html.layout-deck .deck-settings .settings-sidebar-profile {
+    gap: 9px;
+    margin-bottom: 8px;
+    padding: 6px 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  /* Edit profile: a 24 px target under the name. */
+  html.layout-deck .deck-settings .settings-sidebar-edit {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+  }
+  html.layout-deck .deck-settings .settings-sidebar-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: var(--font-size-sm);
+  }
+  /* The group labels between the tabs are eyebrows. */
+  html.layout-deck .deck-settings .settings-cat {
+    padding: 10px 8px 5px;
+    color: var(--text-muted);
+    font-size: var(--font-size-xxs);
+    letter-spacing: 0.08em;
+  }
+  html.layout-deck .deck-settings .settings-nav-item {
+    min-height: 28px;
+    margin: 0;
+    padding: 2px 8px;
+    font-size: var(--font-size-sm);
+  }
+  /* The active tab: the tree's fill and its accent bar; aria-selected and the
+     breadcrumb carry the same choice. */
+  html.layout-deck .deck-settings .settings-nav-item.active {
+    background: var(--bg-active);
+    box-shadow: inset 3px 0 0 var(--accent-text);
+    color: var(--header-primary);
+    font-weight: 600;
+  }
+  html.layout-deck .deck-settings .settings-nav-item.active .icon {
+    color: var(--accent-text);
+  }
+  html.layout-deck .deck-settings .settings-sidebar-logout .settings-sep {
+    margin: 8px 0;
+  }
+
+  /* ── The page ── */
+  html.layout-deck .deck-settings .settings-content {
+    padding: 16px 18px 24px;
+  }
+  /* The page's heading, quieter: the breadcrumb names the page too. */
+  html.layout-deck .deck-settings .settings-content h1 {
+    margin-bottom: 12px;
+    font-size: var(--font-size-lg);
+  }
+
+  /* A section is a labelled panel: its heading in a strip, its rows below. */
+  html.layout-deck .deck-settings .settings-section {
+    margin-bottom: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+  }
+  html.layout-deck .deck-settings .settings-section-head {
+    min-height: 34px;
+    margin: 0;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  html.layout-deck .deck-settings .settings-content h2.settings-section-label {
+    color: var(--text-muted);
+    font-size: var(--font-size-xxs);
+    letter-spacing: 0.08em;
+  }
+  html.layout-deck .deck-settings .settings-section > .settings-card {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  html.layout-deck .deck-settings .settings-section > .settings-card:not(.account-card) {
+    padding: 4px 12px;
+  }
+
+  /* A row: the key on the left, its value or control on the right. */
+  html.layout-deck .deck-settings .settings-card > .setting-row,
+  html.layout-deck .deck-settings .setting-row {
+    min-height: 42px;
+    padding: 8px 0;
+  }
+  /* A button in a row is a 24 px target. */
+  html.layout-deck .deck-settings .setting-row .btn {
+    min-height: 24px;
+  }
+  html.layout-deck .deck-settings .setting-label {
+    color: var(--text-normal);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+  html.layout-deck .deck-settings .setting-desc {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  /* A single choice: squared segments. aria-checked carries the choice; the
+     fill, weight and underline draw it. */
+  html.layout-deck .deck-settings .level-options.segmented {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    border-color: var(--border-control);
+    border-radius: var(--radius-sm);
+    background: transparent;
+  }
+  html.layout-deck .deck-settings .segmented .level-opt {
+    min-height: 28px;
+    border-radius: 0;
+    color: var(--text-muted);
+  }
+  html.layout-deck .deck-settings .segmented .level-opt + .level-opt {
+    border-left: 1px solid var(--border-control);
+  }
+  html.layout-deck .deck-settings .segmented .level-opt.active {
+    background: var(--bg-active);
+    box-shadow: inset 0 -2px 0 var(--text-normal);
+    color: var(--header-primary);
+    font-weight: 600;
+  }
+}
+
+/* A small or short window: the window fills the app frame with no inset. */
+@media (min-width: 601px) and (max-width: 899px), (min-width: 601px) and (max-height: 599px) {
+  html.layout-deck .deck-settings .settings-panel {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+}
