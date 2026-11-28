@@ -739,7 +739,10 @@ export const shards = {
     "src/features/people-home/peopleRoster.ts",
     "src/features/people-home/peopleRosterRow.ts",
   ],
-  "lib-rest-43": ["src/features/settings/settingsDeckChrome.ts"],
+  "lib-rest-43": [
+    "src/features/settings/appearanceDeckThemes.ts",
+    "src/features/settings/settingsDeckChrome.ts",
+  ],
   "lib-rest-44": ["src/features/forums/forumBoardRow.ts"],
   "lib-rest-45": [
     "src/features/messaging/message-list/logLabels.ts",
