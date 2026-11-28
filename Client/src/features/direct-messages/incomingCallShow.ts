@@ -30,8 +30,10 @@ export interface CallShow {
 /**
  * The bar's animation-delay for each draw of a ring. A ring keeps one
  * RingState object while it rings (a channel or view change hands the same one
- * back), and a new ring or a redial makes a new one. So the bar starts at 0
- * for an object not seen before, and resumes (a negative delay) for the same one.
+ * back), and a new ring or a redial makes a new one, stamped with its
+ * `startedAt`. The bar counts from that stamp, so a ring the DM call panel
+ * answered first shows only what is left of its window; a ring with no stamp
+ * counts from when it is first seen here. Returns the delay: 0 or negative.
  */
 export function createRingTracker(): (ring: RingState, now: number) => number {
   let last: RingState | null = null;
@@ -39,7 +41,7 @@ export function createRingTracker(): (ring: RingState, now: number) => number {
   return (ring, now) => {
     if (ring !== last) {
       last = ring;
-      since = now;
+      since = ring.startedAt ?? now;
     }
     return since - now;
   };
@@ -85,7 +87,7 @@ export function createShowSwitch(
     onPhoneLayoutChange(() => setShown(shown), signal);
   }
   return {
-    // Seen from the ring's first call, so a late load does not shorten the bar.
+    // Seen from the ring's first call, so a late load does not lengthen the bar.
     setRing: (next) => {
       ring = next;
       if (next !== null) track(next, Date.now());

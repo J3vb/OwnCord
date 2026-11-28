@@ -200,6 +200,43 @@ describe("the incoming call card", () => {
       expect(track(ring(), 400)).toBe(0);
       expect(track(a, 500)).toBe(0);
     });
+
+    it("ring first seen late shows the remaining time", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(1_000_000);
+      useDeckDesktop();
+      const b = create();
+      await vi.waitFor(() => expect(card()).not.toBeNull());
+      // The ring arrives while its DM is open: the call panel answers, the banner gets null.
+      const late: RingState = { ...ring(), startedAt: 1_000_000 };
+      b.setRing(null, true);
+      // Leaving the DM 20 s later hands the banner the ring for the first time.
+      vi.setSystemTime(1_020_000);
+      b.setRing(late);
+      await drawn();
+      expect(fill()!.style.animationDelay).toBe("-20000ms");
+    });
+
+    it("a redial while the panel owns the ring counts from the redial", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(1_000_000);
+      useDeckDesktop();
+      const b = create();
+      const first: RingState = { ...ring(), startedAt: 1_000_000 };
+      b.setRing(first);
+      await drawn();
+      // The panel takes the ring, and it is redialled 15 s in: a new 30 s window.
+      b.setRing(null, true);
+      const redial: RingState = { ...ring(), startedAt: 1_015_000 };
+      vi.setSystemTime(1_020_000);
+      b.setRing(redial);
+      expect(fill()!.style.animationDelay).toBe("-5000ms");
+    });
+
+    it("the tracker counts a stamped ring from its stamp", () => {
+      const track = createRingTracker();
+      expect(track({ ...ring(), startedAt: 1_000 }, 4_000)).toBe(-3_000);
+    });
   });
 
   it("the preload failing leaves today's banner, no toast", async () => {
