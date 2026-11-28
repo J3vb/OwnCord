@@ -15,13 +15,13 @@ import { resolveDisplayName } from "@lib/ui/avatar";
 import { channelsStore } from "@stores/channels.store";
 import {
   formatClockTime,
-  formatFullDate,
   formatMessageTimestamp,
   resolveAuthor,
   userRoleColorVar,
 } from "../formatting";
 import { idMentionsEnabled } from "@lib/net/serverCapabilities";
 import { carryActionsBar } from "./messageActionBar";
+import { relabelDayDivider } from "./logLabelsLoad";
 import type { ListState, ListApi } from "./listState";
 
 export function createListRows(st: ListState, api: ListApi) {
@@ -38,8 +38,7 @@ export function createListRows(st: ListState, api: ListApi) {
     for (let i = 0; i < children.length; i++) {
       const item = st.virtualItems[st.renderedStart + i];
       if (item?.kind === "divider") {
-        const date = children[i]!.querySelector(".msg-day-divider .date");
-        if (date !== null) date.textContent = formatFullDate(item.timestamp);
+        relabelDayDivider(children[i]!, item.timestamp);
         continue;
       }
       if (item?.kind !== "message") continue;
@@ -134,8 +133,7 @@ export function createListRows(st: ListState, api: ListApi) {
     for (let i = 0; i < children.length; i++) {
       const item = st.virtualItems[st.renderedStart + i];
       if (item?.kind === "divider") {
-        const date = children[i]!.querySelector(".msg-day-divider .date");
-        if (date !== null) date.textContent = formatFullDate(item.timestamp);
+        relabelDayDivider(children[i]!, item.timestamp);
         continue;
       }
       if (item?.kind !== "message") continue;

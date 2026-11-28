@@ -741,6 +741,10 @@ export const shards = {
   ],
   "lib-rest-43": ["src/features/settings/settingsDeckChrome.ts"],
   "lib-rest-44": ["src/features/forums/forumBoardRow.ts"],
+  "lib-rest-45": [
+    "src/features/messaging/message-list/logLabels.ts",
+    "src/features/messaging/message-list/logLabelsLoad.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",

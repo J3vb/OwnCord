@@ -38,6 +38,7 @@ import { importedAuthorKey } from "../importedAuthor";
 import { highlightsCurrentUser } from "../mentions";
 import { renderReplyRef } from "./renderReplyRef";
 import { renderKindRow } from "./renderRowKinds";
+import { logLabelsLoad } from "./logLabelsLoad";
 import {
   authorAvatarKey,
   mentionInfoOf,
@@ -90,6 +91,7 @@ export function renderDayDivider(iso: string): HTMLDivElement {
     createElement("span", { class: "date" }, formatFullDate(iso)),
     createElement("span", { class: "line" }),
   );
+  void logLabelsLoad?.then((labels) => labels?.logDayLabel(divider, iso));
   return divider;
 }
 
@@ -129,9 +131,10 @@ export function renderUnreadBar(
 /**
  * The "NEW" line above the first message the reader has not seen. Built exactly
  * like the day divider — same rule/label/rule shape — so the two read as one
- * family; only the accent colour distinguishes them.
+ * family; only the accent colour distinguishes them. In Command Deck it also
+ * carries the Log label's count of the messages unread on open.
  */
-export function renderNewDivider(): HTMLDivElement {
+export function renderNewDivider(openedUnread: number): HTMLDivElement {
   const divider = createElement("div", {
     class: "msg-new-divider",
     role: "separator",
@@ -143,6 +146,7 @@ export function renderNewDivider(): HTMLDivElement {
     createElement("span", { class: "label" }, messagingText("divider.new")),
     createElement("span", { class: "line" }),
   );
+  void logLabelsLoad?.then((labels) => labels?.logNewCount(divider, openedUnread));
   return divider;
 }
 

@@ -166,3 +166,86 @@ html.layout-deck.chat-log
   .msg-actions-bar {
   box-shadow: none;
 }
+
+/* The day and NEW labels (logLabels.ts). Each takes exactly 32 px with its
+   margins, the height the row estimate gives every item that is not a
+   message: the box is fixed, so larger text takes room from the space
+   around the label instead of growing it. */
+html.layout-deck.chat-log .messages-container.log-fit .msg-day-divider,
+html.layout-deck.chat-log .messages-container.log-fit .msg-new-divider {
+  height: 32px;
+  margin: 0;
+  padding: 4px 0 0;
+  gap: 10px;
+}
+/* The Log label replaces the Classic date and rules once it is drawn; a
+   divider drawn before the labels' chunk loaded keeps them. */
+html.layout-deck.chat-log .messages-container.log-fit .msg-day-divider:has(> .log-day) > .date,
+html.layout-deck.chat-log .messages-container.log-fit .msg-new-divider:has(> .log-new) > .line {
+  display: none;
+}
+html.layout-deck.chat-log .messages-container.log-fit .msg-new-divider:has(> .log-new) {
+  gap: 0;
+}
+html.layout-deck.chat-log .messages-container.log-fit .msg-day-divider .date + .line {
+  order: 2;
+}
+html.layout-deck.chat-log .messages-container.log-fit .log-day {
+  display: block;
+  order: 1;
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html.layout-deck.chat-log .messages-container.log-fit .log-day-rel {
+  color: var(--text-normal);
+}
+/* NEW · 3: the accent label, then a rule and the Esc hint. */
+html.layout-deck.chat-log .messages-container.log-fit .msg-new-divider .label,
+html.layout-deck.chat-log .messages-container.log-fit .log-new-count {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.6;
+}
+html.layout-deck.chat-log .messages-container.log-fit .msg-new-divider:has(> .log-new) .label {
+  padding: 0 0 0 7px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+html.layout-deck.chat-log .messages-container.log-fit .log-new-count {
+  padding: 0 7px 0 4px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+html.layout-deck.chat-log .messages-container.log-fit .log-new {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+}
+html.layout-deck.chat-log .messages-container.log-fit .log-new-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--border-strong);
+}
+html.layout-deck.chat-log .messages-container.log-fit .log-new-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+html.layout-deck.chat-log .messages-container.log-fit .log-new-hint .kbd {
+  padding: 0 5px;
+  border-color: var(--border-control);
+  font-size: var(--font-size-xxs);
+  line-height: 1.6;
+}

@@ -159,6 +159,13 @@ export const messagingText = defineCatalog("messaging", {
   "pins.close": "Close pinned messages",
 
   "divider.new": "NEW",
+  "log.day.today": "Today",
+  "log.day.yesterday": "Yesterday",
+  "log.day.separator": " · ",
+  "log.new.count": "· {count}",
+  "log.new.escKey": "Esc",
+  "log.new.markRead": "mark read",
+  "log.new.escHint": "Press Escape to mark them read",
   "imported.tag": "Imported",
   "imported.tagTitle": "Imported from Discord",
   "imported.unknownName": "Unknown author",

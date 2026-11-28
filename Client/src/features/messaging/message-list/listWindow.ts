@@ -60,7 +60,7 @@ export function createListWindow(st: ListState, api: ListApi) {
   /** Render one virtual item — the single place the item kinds map to DOM. */
   function renderVirtualItem(item: VirtualItem): HTMLElement {
     if (item.kind === "divider") return renderDayDivider(item.timestamp);
-    if (item.kind === "new-divider") return renderNewDivider();
+    if (item.kind === "new-divider") return renderNewDivider(st.openedUnread);
     const owner = new Disposable();
     if (item.kind === "blocked-run") {
       const el = renderBlockedRun(item, () => api.toggleBlockedRun(item.firstId), owner.signal);

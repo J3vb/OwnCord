@@ -57,6 +57,11 @@ only through a stored `chatDensity: "log"`.
   change does. Log's row estimate is a 25 px line (31 px with a first row's
   margin), 21 px per wrapped line in a text column 224 px narrower than the
   list, a 22 px reply quote line, and media boxes capped at the text column.
+- **Labels.** In Command Deck the day and NEW dividers also carry a Log label
+  ("Today · Sat 28 Nov"; "NEW · 3" with an Esc hint), created by
+  `message-list/logLabels.ts` from a chunk that loads only in Deck
+  (`logLabelsLoad.ts`), hidden everywhere but on a list drawn in Log, and 32 px
+  tall like the dividers they replace.
 
 ---
 
