@@ -718,6 +718,12 @@ export const shards = {
     "src/features/members/memberColumn.ts",
     "src/lib/voice/liveStats.ts",
   ],
+  "lib-rest-39": [
+    "src/features/messaging/composer/expressionPopupDeck.ts",
+    "src/features/messaging/composer/expressionPopupDeckLoad.ts",
+    "src/features/messaging/emojiPickerDeck.ts",
+    "src/lib/ui/keyChip.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",
