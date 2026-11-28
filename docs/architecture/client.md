@@ -158,6 +158,26 @@ user can see. `tests/unit/settings-search.test.ts` renders every tab and fails
 when an indexed string is not on screen, or a row label or description on
 screen is not indexed. All text comes from the catalogs in `src/i18n/`.
 
+#### Message list heights
+
+The message list draws only the rows near the view and stands in for the rest
+with heights: the height measured when a row was drawn, else an estimate
+(`src/features/messaging/message-list/virtualItems.ts` and its terms in
+`estimateTerms.ts`). Every height belongs to the look the list is drawn in,
+which `appliedDensity()` in `listDensity.ts` reads from the classes on the page
+(Cosy, or Compact under `html.compact-mode`), never from the stored setting. A
+measured height is also remembered across lists of the same channel under a
+height key: the row's id, grouping and edit time, plus the look for any look
+but Cosy, so a height drawn in one look never seeds another. The list keeps the
+width and look its estimates were made for (`estimateWidth`,
+`estimateDensity`); the resize pass (`listResize.ts`) compares them with what
+the list is drawn at. A new width estimates the unmeasured rows again; a new
+look drops every measured height, estimates every row again, re-measures the
+drawn ones, puts the row the reader was looking at back where it was (allowing
+for the list's own padding, which is smaller in Compact), and refills the
+window, all in one pass on the next frame. A list that is hidden when the look
+changes catches up when it is shown.
+
 #### Lifecycle ownership
 
 Timers and listeners are owned through two primitives (B7-11):

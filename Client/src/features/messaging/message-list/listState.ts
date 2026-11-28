@@ -9,6 +9,7 @@ import type { FenwickTree } from "./fenwick";
 import type { ScrollMetrics } from "./listShared";
 import type { MessageListOptions } from "../MessageList";
 import type { ReadingPosition } from "./readingPositions";
+import type { ChatDensity } from "./listDensity";
 
 export interface ListState {
   readonly options: MessageListOptions;
@@ -57,6 +58,9 @@ export interface ListState {
   /** Width the unmeasured rows' text estimates wrap at; the real one once the
    *  ResizeObserver has seen the list. */
   estimateWidth: number | undefined;
+  /** The density those estimates and the remembered heights they read are
+   *  for; a resize pass changes it when the list's look changes. */
+  estimateDensity: ChatDensity;
   tree: FenwickTree | null;
   topSpacer: HTMLDivElement | null;
   bottomSpacer: HTMLDivElement | null;
@@ -149,6 +153,10 @@ export interface ListState {
    *  resize observer judges "at the bottom" by, since by the time it runs a
    *  grown row has already pushed the bottom further away. */
   bottomGapBeforeResize: number;
+  /** The scroll position at the last scroll event or the list's last scroll:
+   *  the reader's place before a change of look, which the browser may already
+   *  have clamped by the time the resize pass runs. */
+  readerScrollTop: number;
   /** What the pill shows now, so a scroll burst writes the DOM only on a change. */
   btnShownKey: string;
   /** What the list showed before the latest Mark Unread, to go back to if it fails. */
@@ -223,7 +231,7 @@ export interface ListApi {
   releaseRow(el: HTMLElement): void;
   itemKey(index: number): string;
   getItemHeight(index: number): number;
-  rememberKey(index: number): string | null;
+  rememberKey(index: number, density?: ChatDensity): string | null;
   estimateRow(index: number): number;
   totalHeight(): number;
   offsetToIndex(scrollTop: number): number;

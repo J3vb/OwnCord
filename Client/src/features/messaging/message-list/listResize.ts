@@ -3,9 +3,16 @@
  * the scroller that re-measures rendered rows and holds the reader's reading
  * position (or the bottom) while rows change height.
  */
-import { SCROLL_BOTTOM_THRESHOLD, readMetrics } from "./listShared";
+import { readMetrics } from "./listShared";
 import type { ListState, ListApi } from "./listState";
 import type { ListDom } from "./listDom";
+import {
+  anchorShift,
+  appliedDensity,
+  needsReseed,
+  readerPlace,
+  takeEstimateBasis,
+} from "./listDensity";
 
 export function observeListResize(st: ListState, api: ListApi, dom: ListDom): void {
   const { root, content } = dom;
@@ -16,7 +23,9 @@ export function observeListResize(st: ListState, api: ListApi, dom: ListDom): vo
   // with the rows below a grown image or card shifted, then snapped them back.
   // A pass that may build rows (a resized viewport, a jump settling, the NEW
   // divider still to place) resizes the observed content itself, so it waits
-  // for the next frame instead of looping the observer.
+  // for the next frame instead of looping the observer. A new look is held
+  // in the callback, before the browser reports the scroll position it
+  // clamped, and only its refill waits.
   const firstRowStartingInView = (scrollTop: number, clientHeight: number): number => {
     const idx = api.offsetToIndex(scrollTop);
     const startsAbove = api.offsetBefore(idx) < scrollTop;
@@ -26,13 +35,13 @@ export function observeListResize(st: ListState, api: ListApi, dom: ListDom): vo
   };
   const resizePass = (): void => {
     if (st.root === null || st.contentContainer === null) return;
-    // The text estimates wrap at the list's width: when it changes, the
-    // rows nothing has measured yet are estimated again (below).
-    const width = st.root.clientWidth;
+    // The text estimates wrap at the list's width and follow the look it is
+    // drawn in: when either changes, the rows are estimated again (below).
     // A list mounted hidden learns its width here, even at the default one,
     // so the rows an earlier visit measured seed it.
-    const widthChanged = width > 0 && width !== st.estimateWidth;
-    if (widthChanged) st.estimateWidth = width;
+    const width = st.root.clientWidth;
+    const density = appliedDensity(st.root);
+    const reseed = needsReseed(st, width, density);
 
     // A viewport that grew (pane enlarged, window maximized) needs more
     // rows than the window holds, with no scroll event to say so.
@@ -41,29 +50,41 @@ export function observeListResize(st: ListState, api: ListApi, dom: ListDom): vo
 
     const jumpIdx = api.activeJumpIndex();
     if (jumpIdx !== -1) {
-      if (widthChanged) api.reseedUnmeasured();
+      if (reseed !== "none") {
+        takeEstimateBasis(st, width, density);
+        api.reseedUnmeasured();
+      }
       api.measureRendered();
       api.updateSpacers();
       api.centreOnIndex(jumpIdx);
       return;
     }
 
-    // Where the reader was before the content changed size: a row near the
-    // bottom that grew past the threshold has already moved the bottom away
-    // by the time this runs, which must not unpin a reader who was at it.
-    const atBottom = api.isNearBottom() || st.bottomGapBeforeResize < SCROLL_BOTTOM_THRESHOLD;
+    // Where the reader was before the content changed size (readerPlace).
+    const live = readMetrics(st.root);
+    const { clientHeight } = live;
+    const nearBottom = api.isNearBottom(undefined, live);
+    const { scrollTop, atBottom } = readerPlace(st, reseed, {
+      scrollTop: live.scrollTop,
+      nearBottom,
+    });
 
     // Capture anchor: the first item that starts in view, and its offset
     // from the viewport top. Not the item straddling the top edge: growth
     // inside it (an image box settling below its header) would then move
     // every row the reader is looking at.
-    const { scrollTop, clientHeight } = readMetrics(st.root);
     const anchorIdx = firstRowStartingInView(scrollTop, clientHeight);
-    const anchorOffset = scrollTop - api.offsetBefore(anchorIdx);
+    const anchorOffset =
+      scrollTop -
+      api.offsetBefore(anchorIdx) +
+      anchorShift(st, density, st.virtualItems, anchorIdx);
 
     // The anchor above was read against the old estimates; the restore
     // below reads the new ones, so the reading position holds.
-    if (widthChanged) api.reseedUnmeasured();
+    if (reseed !== "none") {
+      takeEstimateBasis(st, width, density);
+      api.reseedUnmeasured();
+    }
 
     // Re-measure rendered elements
     api.measureRendered();
@@ -83,6 +104,21 @@ export function observeListResize(st: ListState, api: ListApi, dom: ListDom): vo
     }
     st.bottomGapBeforeResize = api.bottomGap();
     api.keepEditorCaretInView();
+    // Rows that shrank to a new look can leave the window short of the
+    // viewport, with no scroll to fill it.
+    if (reseed === "density") refillNextFrame();
+  };
+  // A refill builds rows, which inside the observer callback would loop it:
+  // it runs on the next frame, after a pass that takes the place of any
+  // pass already waiting for that frame.
+  const refillNextFrame = (): void => {
+    if (st.resizeRafId !== 0) cancelAnimationFrame(st.resizeRafId);
+    st.resizeRafId = requestAnimationFrame(() => {
+      st.resizeRafId = 0;
+      if (st.root === null || st.root.clientHeight === 0) return;
+      resizePass();
+      api.renderWindow();
+    });
   };
   st.resizeObserver = new ResizeObserver(() => {
     if (st.root === null || st.contentContainer === null) return;
