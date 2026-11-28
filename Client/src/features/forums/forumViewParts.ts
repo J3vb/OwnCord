@@ -381,3 +381,11 @@ export function createLayoutPainter(root: HTMLElement): {
     },
   };
 }
+
+/** The labels of the forum tags a post carries, emoji first. */
+export function tagLabels(post: ThreadInfo, forumTags: () => readonly ForumTag[]): string[] {
+  const ids = post.post?.tag_ids ?? [];
+  return forumTags()
+    .filter((tag) => ids.includes(tag.id))
+    .map((tag) => `${tag.emoji ?? ""} ${tag.name}`.trim());
+}

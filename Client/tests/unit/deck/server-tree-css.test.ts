@@ -105,9 +105,9 @@ describe("server-tree.css", () => {
   // A deliberate exception to Client/CLAUDE.md ("never on its source text"):
   // that rule is about pinning CSS rules through the Lightning CSS parse. The
   // @import order is not a rule any parse shows, so it is read as text.
-  it("is imported on the line directly before deck.css", () => {
+  it("is imported on the line directly before deck-shared.css", () => {
     const lines = readFileSync(join(STYLES, "app.css"), "utf8").split("\n");
-    const deck = lines.indexOf('@import "./app/deck.css";');
+    const deck = lines.indexOf('@import "./app/deck-shared.css";');
     expect(deck).toBeGreaterThan(0);
     expect(lines[deck - 1]).toBe('@import "./app/server-tree.css";');
   });

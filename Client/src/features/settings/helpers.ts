@@ -19,6 +19,16 @@ export function platformText(desktop: string, android: string): string {
   return isAndroidApp() ? android : desktop;
 }
 
+/** Text that is on screen on a desktop and not in the Android app. */
+export function desktopOnly(...texts: string[]): string[] {
+  return isAndroidApp() ? [] : texts;
+}
+
+/** Text that is on screen only in the Android app. */
+export function androidOnly(...texts: string[]): string[] {
+  return isAndroidApp() ? texts : [];
+}
+
 // ---------------------------------------------------------------------------
 // Accessible toggle creation
 // ---------------------------------------------------------------------------

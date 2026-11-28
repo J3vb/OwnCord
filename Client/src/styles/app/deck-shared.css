@@ -1,0 +1,31 @@
+/* ═══ Command Deck: pieces several areas share ═══ */
+/* Loaded after server-tree.css and before the other Deck fragments; deck.css
+   stays last. Every selector starts with `html.layout-deck` and names a Deck
+   class, so Classic is untouched. Colours are theme tokens only.
+   tests/unit/deck/deck-fragment-policy.test.ts enforces the order, the
+   prefix, the colour rules and the bans on motion and outlines. */
+
+/* A small heading over a group: the look of the voice widget's card eyebrow. */
+html.layout-deck .deck-eyebrow {
+  color: var(--text-muted);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The arrow from a `deck-pop` panel down to its button. The panel's owner
+   places it with placePopover() and sets --deck-pop-arrow to the arrow's
+   offset from the panel's left edge. */
+html.layout-deck .deck-pop::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: calc(var(--deck-pop-arrow, 50%) - 6px);
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--bg-secondary);
+}
