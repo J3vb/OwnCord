@@ -53,6 +53,22 @@ host like the mutes. The level is checked first, so Nothing silences even a
 mention, which a mute never does. A new install starts at Mentions only; an
 install with earlier OwnCord state keeps All.
 
+### 1.1b Forum board (Command Deck)
+
+A forum channel lists its posts in one of four layouts (Cards, List, List and
+reader, Feed), remembered in `forumLayout`. In Command Deck on a desktop, List
+draws as a board (`features/forums/forumBoardRow.ts`, `styles/app/deck-forums.css`):
+an unread dot, the post (title, tags, a one-line preview), who started it,
+replies with "+N new", and last activity, under column labels that are drawn
+only. The dot and "+N new" come from the follow map, so only followed posts
+show them; the server sends no reply avatars or last author, and sorts by
+activity or creation only. With no stored layout, Deck on a desktop opens a
+forum in List (nothing is written until the user picks); Classic opens Cards.
+Each board row stays today's `li.forum-post-item` > `button.forum-post`, and
+its accessible name is read from its cells. The guidelines strip and the tag,
+sort and layout controls are squared in every layout. A phone, and Classic,
+keep today's rows; a phone flip creates the other rows.
+
 ### 1.2 Channel switching
 
 ```mermaid

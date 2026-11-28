@@ -31,7 +31,6 @@ import {
   FORUM_GUIDELINES_PREF,
   FORUM_LAYOUT_PREF,
   MAX_TAG_FILTERS,
-  parseForumLayout,
   matchesTags,
   postListQuery,
   sortPosts,
@@ -39,6 +38,7 @@ import {
   type ForumSort,
 } from "./forumModel";
 import { authorName, previewOf, syncChildren } from "./postRowParts";
+import { storedForumLayout } from "./forumBoardRow";
 import { freshSection, sortKey, type Section } from "./forumViewModel";
 import {
   buildForumHeader,
@@ -83,7 +83,7 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
   let writing = false;
   // A phone starts with the guidelines folded so the posts are on screen.
   let guidelinesOpen = loadPref<boolean>(FORUM_GUIDELINES_PREF, !isPhoneLayout());
-  let layout: ForumLayout = parseForumLayout(loadPref<string>(FORUM_LAYOUT_PREF, "grid"));
+  let layout: ForumLayout = storedForumLayout();
   /** A refresh keeps the rows on screen until its first page lands, then swaps. */
   let refreshing = false;
   /** The New Post dialog is loading or open: one at a time. */
@@ -132,10 +132,10 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     const author = authorName(post);
     const ago = threadAgoLabel(post.last_message_at ?? post.created_at);
     const preview = previewOf(post);
-    const sig = postRowSignature(post, preview.text, labels, author, ago);
+    const sig = postRowSignature(post, preview.text, labels, author, ago, shownLayout());
     const cached = rowCache.get(post.id);
     if (cached?.sig === sig) return cached.el;
-    const el = buildPostRow(ctx, signal, post, labels, author, ago);
+    const el = buildPostRow(ctx, signal, post, labels, author, ago, shownLayout());
     rowCache.set(post.id, { sig, el });
     return el;
   }
@@ -205,7 +205,7 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     newPostBtn.hidden = channel?.canSend === false;
     markPressed(sortButtons, sort);
     markPressed(layoutButtons, layout);
-    layoutPainter.paint(shownLayout());
+    if (layoutPainter.paint(shownLayout())) paintList();
 
     const tags = forumTags();
     tagBar.hidden = tags.length === 0;
@@ -453,6 +453,7 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     },
   );
   disposable.onStoreChange(threadsStore, (s) => s.focusedThreadId, markCurrent);
+  disposable.onStoreChange(threadsStore, (s) => s.followed, paintList);
   // A reconnect: frames were missed, so the list is read again.
   let wasConnected = uiStore.getState().connectionStatus === "connected";
   disposable.onStoreChange(

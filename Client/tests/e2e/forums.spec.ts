@@ -10,6 +10,14 @@ import {
   ROUTE_LOGIN,
   ROUTE_MESSAGES_EMPTY,
 } from "./helpers";
+import { undersizedTargets } from "./support/a11yHarness";
+import {
+  findUnnamedControls,
+  focusIndicator,
+  keyboardReachable,
+  Q1,
+  textContrast,
+} from "./support/accessibility";
 
 // A forum channel in the mocked app (WP 6.9d): the post list with its tag
 // filter and guidelines, the New Post dialog, a post opening in the thread
@@ -217,13 +225,19 @@ for (const theme of ["dark", "light"] as const) {
 
     test("switches between the four post layouts, remembers the pick, and the member list steps aside", async ({
       page,
+      screenLayout,
     }) => {
       await setup(page, theme);
       await page.locator("[data-testid='channel-9']").click();
       await expect(page.getByTestId("forum-post-1")).toBeVisible();
       await expect(page.getByTestId("member-column")).toBeHidden();
-      await expect(page.getByTestId("forum-view")).toHaveClass(/forum-view--grid/);
-      await expect(page.getByTestId("forum-layout-grid")).toHaveAttribute("aria-pressed", "true");
+      // With no stored layout, Command Deck on a desktop opens List; Classic opens Cards.
+      const first = screenLayout === "deck" ? "list" : "grid";
+      await expect(page.getByTestId("forum-view")).toHaveClass(new RegExp(`forum-view--${first}`));
+      await expect(page.getByTestId(`forum-layout-${first}`)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       await shot(page, theme, "10-layout-grid");
 
       for (const layout of ["list", "feed"] as const) {
@@ -417,6 +431,82 @@ for (const theme of ["dark", "light"] as const) {
     });
   });
 }
+
+test.describe("Forum board in Command Deck", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test.beforeEach(({ screenLayout }) => {
+    test.skip(screenLayout !== "deck", "the board is drawn only in Command Deck on a desktop");
+  });
+
+  test("List draws as a board with columns, and a followed post shows its unread count", async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.locator("[data-testid='channel-9']").click();
+    const view = page.getByTestId("forum-view");
+    await expect(view).toHaveClass(/forum-board/);
+    await expect(view.locator(".forum-board-head")).toContainText("Started by");
+    await expect(view.locator(".forum-board-row")).toHaveCount(6);
+    const second = page.getByTestId("forum-post-2");
+    await expect(second.locator(".forum-board-count")).toHaveText("8");
+    await expect(second.locator(".forum-board-dot.unread")).toHaveCount(0);
+
+    await emitWsMessage(page, {
+      type: "thread_follow_update",
+      payload: { thread_id: 2, following: true, thread: POSTS[1] },
+    });
+    await emitWsMessage(page, {
+      type: "read_state",
+      payload: { channel_id: 2, last_read_message_id: 1, unread_count: 3, mention_count: 0 },
+    });
+    await expect(second.locator(".forum-board-new")).toHaveText("+3 new");
+    await expect(second.locator(".forum-board-dot.unread")).toBeVisible();
+    expect((await textContrast(second.locator(".forum-board-new"))).ratio).toBeGreaterThanOrEqual(
+      Q1.text,
+    );
+    await expect(page.getByTestId("forum-post-1").locator(".forum-board-new")).toHaveCount(0);
+    await shot(page, "deck", "30-board");
+
+    await page.getByTestId("forum-layout-grid").click();
+    await expect(view.locator(".forum-board-row")).toHaveCount(0);
+    await expect(view.locator(".forum-board-head")).toHaveCount(0);
+  });
+
+  test("the board is named, reachable by keyboard, shows focus and meets contrast", async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.locator("[data-testid='channel-9']").click();
+    const view = page.getByTestId("forum-view");
+    const row = page.getByTestId("forum-post-2");
+    await expect(row).toHaveClass(/forum-board-row/);
+    expect(await findUnnamedControls(view)).toEqual([]);
+    expect(await keyboardReachable(page, row)).toBe(true);
+    expect((await focusIndicator(page)).problems).toEqual([]);
+    for (const part of [
+      view.locator(".forum-board-head span").nth(1),
+      row.locator(".forum-post-title"),
+      row.locator(".forum-post-preview"),
+      row.locator(".forum-board-name"),
+      row.locator(".forum-board-last"),
+    ]) {
+      expect((await textContrast(part)).ratio).toBeGreaterThanOrEqual(Q1.text);
+    }
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("thread-panel")).toBeVisible();
+  });
+
+  test("targets", async ({ page }) => {
+    await setup(page);
+    await page.locator("[data-testid='channel-9']").click();
+    const view = page.getByTestId("forum-view");
+    await expect(view.locator(".forum-board-row")).toHaveCount(6);
+    expect(
+      await undersizedTargets(view.locator("button, [role=button]"), { skipHidden: true }),
+    ).toEqual([]);
+  });
+});
 
 const { defaultBrowserType: _pixelBrowser, ...pixel7 } = devices["Pixel 7"];
 
