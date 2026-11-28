@@ -66,11 +66,22 @@ function channelNames(channels: ReadonlyMap<number, { name: string; type: string
   return out;
 }
 
+/** Who sits in which channel; with `mutes`, also each seat's mute and the
+ *  room you are in (the Deck roster shows both, and Join reads yours). */
+function seatsKey(s: ReturnType<typeof voiceStore.getState>, mutes: boolean): string {
+  const rooms = [...s.voiceUsers].map(
+    ([id, users]) =>
+      `${id}:${[...users].map(([uid, u]) => (mutes && u.muted ? `${uid}m` : uid)).join(",")}`,
+  );
+  return (mutes ? `${s.currentChannelId ?? ""}|` : "") + rooms.join(";");
+}
+
 /**
  * Redraw on a roster, presence, block, channel-name or voice-seat change,
  * until `signal` aborts. A burst of changes redraws once, on the next frame.
+ * `mutes` adds mute changes and your own room (`seatsKey`).
  */
-export function watchPeople(render: () => void, signal: AbortSignal): void {
+export function watchPeople(render: () => void, signal: AbortSignal, mutes = false): void {
   let frame = 0;
   const schedule = (): void => {
     if (frame !== 0 || signal.aborted) return;
@@ -85,11 +96,7 @@ export function watchPeople(render: () => void, signal: AbortSignal): void {
     // Names only: unread counts and read pointers replace the channels Map on every message.
     channelsStore.subscribeSelector((s) => channelNames(s.channels), schedule),
     // Who sits in which channel only: a speaking tick replaces voiceUsers too.
-    voiceStore.subscribeSelector(
-      (s) =>
-        [...s.voiceUsers].map(([id, users]) => `${id}:${[...users.keys()].join(",")}`).join(";"),
-      schedule,
-    ),
+    voiceStore.subscribeSelector((s) => seatsKey(s, mutes), schedule),
   ];
   signal.addEventListener(
     "abort",

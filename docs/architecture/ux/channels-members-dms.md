@@ -253,6 +253,20 @@ opens the group panel as an overlay that Back closes, and the saved preference
 is left alone. Turning the device across the phone layout closes or restores
 the panels.
 
+### 3.1c People (DM mode's home)
+
+People (`features/people-home/`) lists everyone on the server but you and
+the people you blocked, with Message on each row and an Active now column of
+people playing a game or in a server voice room; a card opens that person's
+DM. In Command Deck on a desktop the list is a roster
+(`peopleRoster.ts`, `peopleRosterRow.ts`): filters Online, All, In voice and
+Playing with their counts, a search that "/" focuses, the people grouped by
+status, and columns for name and role, status, activity (the game with its
+play time, updated each minute, or the custom status), voice room (with its
+mute and a Join that follows the Buddies Join rule, `joinTarget`) and the
+Message and Call buttons. Classic and the phone layout keep the list; a
+window that crosses the phone layout swaps the two.
+
 ### 3.1a Group DMs
 
 One picker covers 1:1 and group creation

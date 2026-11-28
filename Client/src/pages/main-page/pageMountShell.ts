@@ -32,7 +32,7 @@ import { showToast } from "@lib/ui/toast";
 import { createSidebarArea } from "./SidebarArea";
 import { createChatArea } from "./ChatArea";
 import { installPhoneNavWhenPhone } from "./lazyPhoneNav";
-import { createVoiceWidgetCallbacks } from "./VoiceCallbacks";
+import { createSidebarVoiceCallbacks, createVoiceWidgetCallbacks } from "./VoiceCallbacks";
 import { loadMemberLayout, MEMBER_LAYOUT_PREF } from "../../features/members/memberLayout";
 import { NAVIGATION_DESTINATIONS } from "../../features/navigation/destinations";
 import { createContentNavigator } from "../../features/navigation/contentView";
@@ -234,6 +234,8 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
     // The opener is gone (the Requests entry leaves with DM mode).
     fallbackFocus: ms.focusReachable,
     messageUser: ms.sidebar.messageUser,
+    joinRoom: createSidebarVoiceCallbacks(st.ws).onVoiceJoin,
+    callUser: ms.sidebar.callUser,
     openSidebar: () => ms.chatAreaResult.sidebarToggle.click(),
   });
 
