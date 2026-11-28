@@ -13,7 +13,16 @@ import { nameCollator } from "../members/memberModel";
 import { playingLine } from "../members/gameActivityLine";
 import { rowActivity } from "../members/listeningLine";
 
-export type PeopleTab = "online" | "all";
+/** The view's filters. Classic offers Online and All; Command Deck on a
+ *  desktop adds In voice and Playing. */
+export type PeopleTab = "online" | "all" | "voice" | "playing";
+
+/** The server voice room a person sits in, as the roster's voice column shows it. */
+export interface PersonVoice {
+  readonly channelId: number;
+  readonly name: string;
+  readonly muted: boolean;
+}
 
 /** One person, as a row or an Active now card shows them. */
 export interface PersonModel {
@@ -27,6 +36,14 @@ export interface PersonModel {
   readonly line: string;
   /** The icon in front of `line`; null for a custom status or a plain status. */
   readonly lineIcon: IconName | null;
+  /** The member's role name, as the server sends it. */
+  readonly role: string;
+  /** The game being played, or null. */
+  readonly gameName: string | null;
+  /** When that game started (unix ms), or null. */
+  readonly playingSince: number | null;
+  /** The server voice room they sit in; null when none or not asked for. */
+  readonly voice: PersonVoice | null;
 }
 
 /** An Active now card: someone playing a game, in voice, or both. */
@@ -48,9 +65,10 @@ export function isOnline(status: UserStatus): boolean {
   return status !== "offline" && status !== "invisible";
 }
 
-function personOf(member: Member): PersonModel {
+function personOf(member: Member, voice: PersonVoice | null = null): PersonModel {
   const custom = member.customStatus;
   const mobile = member.mobile === true;
+  const game = member.activity ?? null;
   const base = {
     id: member.id,
     name: memberDisplayName(member),
@@ -58,6 +76,10 @@ function personOf(member: Member): PersonModel {
     avatar: member.avatar,
     status: member.status,
     mobile,
+    role: member.role,
+    gameName: game?.name ?? null,
+    playingSince: game?.startedAt ?? null,
+    voice,
   };
   if (typeof custom === "string" && custom.length > 0) {
     return { ...base, line: custom, lineIcon: null };
@@ -86,24 +108,72 @@ export function matchesQuery(
   );
 }
 
+/** Whether a person in scope belongs on `tab`: In voice is anyone with a seat,
+ *  Playing is anyone online with a game. */
+function onTab(member: Member, voice: PersonVoice | null, tab: PeopleTab): boolean {
+  if (tab === "all") return true;
+  if (tab === "voice") return voice !== null;
+  if (!isOnline(member.status)) return false;
+  return tab === "online" || member.activity != null;
+}
+
 /**
  * The list for a tab: everyone but you and the people you blocked, online
- * only on the Online tab, filtered by the search, sorted by name.
+ * only on the Online tab, filtered by the search, sorted by name. `voice`
+ * (member id to seat) fills each person's voice room; without it nobody has one.
  */
 export function peopleRows(
   members: Iterable<Member>,
   scope: PeopleScope,
   tab: PeopleTab,
   query: string,
+  voice: ReadonlyMap<number, PersonVoice> = new Map(),
 ): PersonModel[] {
   const rows: PersonModel[] = [];
   for (const member of members) {
     if (!inScope(member, scope)) continue;
-    if (tab === "online" && !isOnline(member.status)) continue;
-    const person = personOf(member);
+    const seat = voice.get(member.id) ?? null;
+    if (!onTab(member, seat, tab)) continue;
+    const person = personOf(member, seat);
     if (matchesQuery(person, query)) rows.push(person);
   }
   return rows.toSorted(byName);
+}
+
+/** How many people each tab holds, before the search. */
+export function tabCounts(
+  members: Iterable<Member>,
+  scope: PeopleScope,
+  voice: ReadonlyMap<number, PersonVoice>,
+): Record<PeopleTab, number> {
+  const counts: Record<PeopleTab, number> = { online: 0, all: 0, voice: 0, playing: 0 };
+  const tabs = Object.keys(counts) as PeopleTab[];
+  for (const member of members) {
+    if (!inScope(member, scope)) continue;
+    const seat = voice.get(member.id) ?? null;
+    for (const tab of tabs) if (onTab(member, seat, tab)) counts[tab] += 1;
+  }
+  return counts;
+}
+
+/**
+ * Member id to the server voice room they sit in, with their mute. Only voice
+ * channels count (a DM call is private); someone listed twice keeps the first.
+ */
+export function voiceSeats(
+  voiceUsers: ReadonlyMap<number, ReadonlyMap<number, VoiceUser>>,
+  channels: ReadonlyMap<number, Channel>,
+): ReadonlyMap<number, PersonVoice> {
+  const seats = new Map<number, PersonVoice>();
+  for (const [channelId, users] of voiceUsers) {
+    const channel = channels.get(channelId);
+    if (channel?.type !== "voice") continue;
+    for (const [userId, user] of users) {
+      if (!seats.has(userId))
+        seats.set(userId, { channelId, name: channel.name, muted: user.muted });
+    }
+  }
+  return seats;
 }
 
 /**

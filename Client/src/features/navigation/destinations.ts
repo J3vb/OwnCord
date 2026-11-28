@@ -50,6 +50,10 @@ export interface FeatureViewContext {
   readonly api: ApiClient;
   /** Open (or create) the 1:1 DM with a member. Absent where no DMs can open. */
   readonly messageUser?: (userId: number) => void;
+  /** Join a server voice room, as a click on it does. Absent: no Join button. */
+  readonly joinRoom?: (channelId: number) => void;
+  /** Call a member in their 1:1 DM. Absent: no Call button. */
+  readonly callUser?: (userId: number) => void;
 }
 
 /**

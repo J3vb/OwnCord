@@ -732,6 +732,10 @@ export const shards = {
     "src/features/messaging/message-list/estimateTerms.ts",
     "src/features/messaging/message-list/listDensity.ts",
   ],
+  "lib-rest-40": [
+    "src/features/people-home/peopleRoster.ts",
+    "src/features/people-home/peopleRosterRow.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",

@@ -46,6 +46,10 @@ export interface ContentNavigatorOptions {
   readonly fallbackFocus: () => void;
   /** Open (or create) the 1:1 DM with a member, as the member list's Message does. */
   readonly messageUser?: (userId: number) => void;
+  /** Join a server voice room; handed to the views (People's Join). */
+  readonly joinRoom?: (channelId: number) => void;
+  /** Call a member in their DM; handed to the views (People's Call). */
+  readonly callUser?: (userId: number) => void;
   /** Open the narrow-width sidebar drawer: the chat header's toggle is hidden with the chat. */
   readonly openSidebar?: () => void;
 }
@@ -207,7 +211,14 @@ export function createContentNavigator(opts: ContentNavigatorOptions): ContentNa
 
     try {
       body.appendChild(
-        build({ signal: owner.signal, close, api: opts.api, messageUser: opts.messageUser }),
+        build({
+          signal: owner.signal,
+          close,
+          api: opts.api,
+          messageUser: opts.messageUser,
+          joinRoom: opts.joinRoom,
+          callUser: opts.callUser,
+        }),
       );
     } catch (err) {
       log.error("Feature view failed to build", { id, error: String(err) });
