@@ -29,21 +29,12 @@ import { voiceText } from "../../i18n/voice";
 import { whatsNewText } from "../../i18n/whatsNew";
 import { isAndroidApp, isLinuxDesktop, isWindowsDesktop } from "@lib/hostOs";
 import { desktop } from "../../platform/desktop";
-import { platformText } from "./helpers";
-import { layoutSearchEntries, layoutSearchKey } from "./screenLayoutRow";
+import { androidOnly, desktopOnly, platformText } from "./helpers";
+import { appearanceEntries } from "./settingsSearchAppearance";
+import { layoutSearchKey } from "./screenLayoutRow";
 
 const s = settingsText;
 const a = accountText;
-
-/** Text that is on screen on a desktop and not in the Android app. */
-function desktopOnly(...texts: string[]): string[] {
-  return isAndroidApp() ? [] : texts;
-}
-
-/** Text that is on screen only in the Android app. */
-function androidOnly(...texts: string[]): string[] {
-  return isAndroidApp() ? texts : [];
-}
 
 /** The tabs the overlay can show; `SettingsOverlay`'s `TabName` is this union. */
 export type SearchableTab =
@@ -93,31 +84,7 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
     s("uploads.sort.newest"),
     s("uploads.sort.largest"),
   ],
-  Appearance: () => [
-    s("appearance.theme"),
-    s("appearance.theme.dark"),
-    s("appearance.theme.neon-glow"),
-    s("appearance.theme.midnight"),
-    s("appearance.theme.gunmetal"),
-    s("appearance.theme.light"),
-    platformText(s("appearance.theme.system"), s("appearance.theme.system.android")),
-    s("appearance.accentColor"),
-    s("appearance.section.textSize"),
-    s("appearance.section.layout"),
-    s("appearance.fontSize"),
-    ...(desktop.window.available ? desktopOnly(s("appearance.zoom")) : []),
-    s("appearance.compactMode"),
-    s("appearance.timeFormat"),
-    s("appearance.timeFormat.desc"),
-    s("appearance.dateFormat"),
-    s("appearance.dateFormat.desc"),
-    ...layoutSearchEntries(),
-    s("appearance.accentNote"),
-    s("appearance.customThemes"),
-    platformText(s("appearance.customThemes.desc"), s("appearance.customThemes.desc.android")),
-    s("appearance.customThemes.background"),
-    s("appearance.customThemes.background.desc"),
-  ],
+  Appearance: appearanceEntries,
   Accessibility: () => [
     s("accessibility.group.motion"),
     s("accessibility.group.readability"),

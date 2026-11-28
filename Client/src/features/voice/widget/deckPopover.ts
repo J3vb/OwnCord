@@ -12,19 +12,13 @@
  */
 import { Disposable } from "@lib/disposable";
 import { isImeCommit } from "@lib/text/ime";
-import { isPhoneLayout, PHONE_LAYOUT_QUERY } from "@lib/ui/phoneLayout";
-
-/** Space kept between the panel and the window's edges. */
-const EDGE = 8;
-/** Space between the panel's arrow tip and its button. */
-const GAP = 10;
-/** The arrow never sits closer than this to the panel's rounded corners. */
-const ARROW_INSET = 18;
+import { isDeckDesktop } from "@lib/ui/deckMode";
+import { placePopover } from "@lib/ui/deckPlacement";
+import { PHONE_LAYOUT_QUERY } from "@lib/ui/phoneLayout";
 
 /** Popovers apply under Deck on a desktop; the phone layout keeps its rows. */
-export function isDeckPopoverMode(): boolean {
-  return document.documentElement.classList.contains("layout-deck") && !isPhoneLayout();
-}
+export { isDeckDesktop as isDeckPopoverMode };
+export { placePopover };
 
 export interface DeckPopoverOptions {
   readonly panel: HTMLElement;
@@ -58,24 +52,6 @@ export interface DeckPopover {
   close(restoreFocus?: boolean): void;
   /** Re-apply the mode (popover or inline) and re-place an open panel. */
   sync(): void;
-}
-
-/** Where the panel goes: above `top` (the top of the status bar, or of the
- *  button itself), centred on the button where the window allows, otherwise
- *  pushed in from the nearer edge, with the arrow kept over the button. */
-export function placePopover(
-  anchor: DOMRect,
-  panelWidth: number,
-  viewport: { width: number; height: number },
-  top = anchor.top,
-): { left: number; bottom: number; maxHeight: number; arrow: number } {
-  const centre = anchor.left + anchor.width / 2;
-  const maxLeft = Math.max(EDGE, viewport.width - panelWidth - EDGE);
-  const left = Math.min(Math.max(centre - panelWidth / 2, EDGE), maxLeft);
-  const arrow = Math.min(Math.max(centre - left, ARROW_INSET), panelWidth - ARROW_INSET);
-  const bottom = viewport.height - top + GAP;
-  const maxHeight = Math.max(0, top - GAP - EDGE);
-  return { left, bottom, maxHeight, arrow };
 }
 
 /** The open popover, if any: opening another closes it first. */
@@ -135,7 +111,7 @@ export function createDeckPopover(options: DeckPopoverOptions): DeckPopover {
   /** As a popover the panel is a dialog its button opens; inline it keeps
    *  its own role. */
   function applyMode(): void {
-    const lifted = isDeckPopoverMode();
+    const lifted = isDeckDesktop();
     panel.classList.toggle("vw-pop", lifted);
     if (lifted) {
       panel.setAttribute("role", "dialog");

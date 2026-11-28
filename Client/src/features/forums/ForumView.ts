@@ -51,6 +51,7 @@ import {
   paintGuidelines,
   paintTagBar,
   postRowSignature,
+  tagLabels,
 } from "./forumViewParts";
 
 const log = createLogger("forum-view");
@@ -126,15 +127,8 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
 
   // ── Rows ──────────────────────────────────────────────────────────────────
 
-  function tagLabels(post: ThreadInfo): string[] {
-    const ids = post.post?.tag_ids ?? [];
-    return forumTags()
-      .filter((tag) => ids.includes(tag.id))
-      .map((tag) => `${tag.emoji ?? ""} ${tag.name}`.trim());
-  }
-
   function rowFor(post: ThreadInfo): HTMLLIElement {
-    const labels = tagLabels(post);
+    const labels = tagLabels(post, forumTags);
     const author = authorName(post);
     const ago = threadAgoLabel(post.last_message_at ?? post.created_at);
     const preview = previewOf(post);
