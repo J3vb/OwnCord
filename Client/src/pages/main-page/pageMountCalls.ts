@@ -190,10 +190,10 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
         // rings there too.
         // Resolve through the members store, same as every other identity
         // surface (voice roster, member list, DM header) -- the raw wire
-        // username is only a fallback for a caller this client hasn't
-        // seen yet.
+        // username is only a fallback for a caller not seen yet.
         const caller = membersStore.getState().members.get(payload.from_user);
         st.ringCtrl?.incoming({
+          startedAt: Date.now(),
           channelId: payload.channel_id,
           fromUserId: payload.from_user,
           fromUsername: caller !== undefined ? memberDisplayName(caller) : payload.username,
