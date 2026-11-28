@@ -18,7 +18,7 @@
  *   modal, form, button, toggle and status classes in every state.
  */
 
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { contrastRatio, parseColor, type Rgb } from "../../../src/lib/text/colorContrast";
 
 export const Q1 = { text: 4.5, nonText: 3, focus: 3 } as const;
@@ -357,4 +357,27 @@ export async function mountSharedControls(page: Page): Promise<Locator> {
     });
   });
   return page.getByTestId("b9-fixture");
+}
+
+/** Each text meets Q1's text contrast; a failure names the element and both colours. */
+export async function expectTextsMeetQ1(texts: readonly Locator[]): Promise<void> {
+  for (const text of texts) {
+    await expect(text).toBeVisible();
+    const { ratio, fg, bg } = await textContrast(text);
+    expect(
+      ratio,
+      `${await text.evaluate((el) => el.className)} ${fg} on ${bg}`,
+    ).toBeGreaterThanOrEqual(Q1.text);
+  }
+}
+
+/** Each target is reached with Tab and shows a focus ring that meets Q1. */
+export async function expectKeyboardTargets(
+  page: Page,
+  targets: readonly Locator[],
+): Promise<void> {
+  for (const target of targets) {
+    expect(await keyboardReachable(page, target)).toBe(true);
+    expect((await focusIndicator(page)).problems).toEqual([]);
+  }
 }

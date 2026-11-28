@@ -11,11 +11,9 @@ import { test, expect } from "./fixtures";
 import { emitWsMessage, openPeople } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
 import {
+  expectKeyboardTargets,
+  expectTextsMeetQ1,
   findUnnamedControls,
-  focusIndicator,
-  keyboardReachable,
-  Q1,
-  textContrast,
 } from "./support/accessibility";
 import { startDeckScene } from "./support/deckTreeScene";
 import { sentFrames } from "./support/invokeLog";
@@ -139,10 +137,7 @@ test.describe("Command Deck People roster", () => {
       people.getByTestId("people-message-2"),
       people.getByTestId("people-call-2"),
     ];
-    for (const target of targets) {
-      expect(await keyboardReachable(page, target)).toBe(true);
-      expect((await focusIndicator(page)).problems).toEqual([]);
-    }
+    await expectKeyboardTargets(page, targets);
 
     const texts = [
       people.locator(".pr-filter[aria-pressed='true']"),
@@ -154,13 +149,6 @@ test.describe("Command Deck People roster", () => {
       people.getByTestId("people-join-2"),
       people.locator(".people-active-title"),
     ];
-    for (const text of texts) {
-      await expect(text).toBeVisible();
-      const { ratio, fg, bg } = await textContrast(text);
-      expect(
-        ratio,
-        `${await text.evaluate((el) => el.className)} ${fg} on ${bg}`,
-      ).toBeGreaterThanOrEqual(Q1.text);
-    }
+    await expectTextsMeetQ1(texts);
   });
 });

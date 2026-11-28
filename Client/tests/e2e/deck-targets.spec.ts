@@ -7,11 +7,9 @@ import { test, expect } from "./fixtures";
 import { openSettings, startFullSession, switchSettingsTab } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
 import {
+  expectKeyboardTargets,
+  expectTextsMeetQ1,
   findUnnamedControls,
-  focusIndicator,
-  keyboardReachable,
-  Q1,
-  textContrast,
 } from "./support/accessibility";
 
 test.use({ screenLayout: "deck", viewport: { width: 1280, height: 720 } });
@@ -46,10 +44,7 @@ test.describe("Command Deck targets", () => {
       panel.locator(".segmented [role=radio][tabindex='0']").first(),
       panel.locator(".settings-close-btn"),
     ];
-    for (const target of targets) {
-      expect(await keyboardReachable(page, target)).toBe(true);
-      expect((await focusIndicator(page)).problems).toEqual([]);
-    }
+    await expectKeyboardTargets(page, targets);
 
     const texts = [
       panel.locator(".settings-deck-bar .deck-eyebrow"),
@@ -62,13 +57,6 @@ test.describe("Command Deck targets", () => {
       panel.locator(".settings-esc-label"),
       panel.locator(".segmented .level-opt.active").first(),
     ];
-    for (const text of texts) {
-      await expect(text).toBeVisible();
-      const { ratio, fg, bg } = await textContrast(text);
-      expect(
-        ratio,
-        `${await text.evaluate((el) => el.className)} ${fg} on ${bg}`,
-      ).toBeGreaterThanOrEqual(Q1.text);
-    }
+    await expectTextsMeetQ1(texts);
   });
 });
