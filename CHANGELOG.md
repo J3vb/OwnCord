@@ -104,6 +104,7 @@ release changes the database, and anything an operator must do first.)
 
 - **Voice: the screen-share and connection panels are new cards.** The share card shows a live preview, the resolution, frame rate and audio, and picks the quality with four buttons; the connection card adds a graph of your recent ping. In Command Deck on a desktop both open above their buttons in the bottom bar, and while you share, the share button opens the card (Stop sharing is inside it).
 - In Command Deck on a desktop, the emoji, GIF and sticker picker opens above the emoji button and shows the name of the emoji you point at or move to with the keyboard.
+- In Command Deck on a desktop, right-click menus show a header naming the message, member or channel, and the message menu shows its keyboard keys. With a message menu open: R replies, F forwards, T starts a thread, U marks unread, P pins, Delete deletes.
 
 ### Known issues
 

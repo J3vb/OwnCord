@@ -4,6 +4,7 @@
 import { createElement, setText } from "../dom";
 import { createIcon, type IconName } from "../icons";
 import { setRovingTabindex } from "./a11y";
+import { keyChip } from "./keyChip";
 
 /** A nested flyout submenu, whether or not its role is set yet. */
 export const SUBMENU_SELECTOR = ".context-menu__submenu";
@@ -75,6 +76,38 @@ export function setMenuItemLabel(row: HTMLElement, label: string): void {
   const slot = iconSlotOf(row);
   if (slot === null) setText(row, label);
   else row.replaceChildren(slot, label);
+}
+
+/** Give a row its shortcut: `aria-keyshortcuts` and a key chip after the
+ *  label, which reads `label` when the key's name is long ("Del"). */
+export function appendKeyChip(row: HTMLElement, key: string, label: string = key): void {
+  row.setAttribute("aria-keyshortcuts", key);
+  row.appendChild(keyChip(label));
+}
+
+/** A Command Deck menu's first line: what it acts on ("MESSAGE  sam · 10:41").
+ *  Drawn only; the menu's accessible name carries the same words. */
+export function menuHeader(eyebrow: string, detail: string): HTMLElement {
+  const head = createElement("div", { class: "deck-menu-head", "aria-hidden": "true" });
+  head.append(
+    createElement("span", { class: "deck-eyebrow" }, eyebrow),
+    createElement("span", { class: "deck-menu-target" }, detail),
+  );
+  return head;
+}
+
+let headingSeq = 0;
+
+/** Put a small label ("Moderate") into `menu` for the row about to follow it,
+ *  hidden from screen readers and read as the row's description instead. It
+ *  adds no role, so the arrow keys still walk the menu as one list. Nothing
+ *  without `text`. */
+export function appendHeading(menu: HTMLElement, row: HTMLElement, text?: string): void {
+  if (text === undefined) return;
+  const id = `ctx-heading-${++headingSeq}`;
+  row.setAttribute("aria-describedby", id);
+  const attrs = { class: "deck-menu-heading deck-eyebrow", id, "aria-hidden": "true" };
+  menu.appendChild(createElement("div", attrs, text));
 }
 
 const ROW_SELECTOR = ".context-menu-item, .context-menu__item";

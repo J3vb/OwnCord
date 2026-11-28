@@ -216,6 +216,7 @@ export const shards = {
     "src/lib/voice/gateScale.ts",
   ],
   "audio-media-4": [
+    "src/features/channels/channelMenuHeader.ts",
     "src/features/channels/channelMoves.ts",
     "src/features/members/scrollReport.ts",
     "src/features/voice-messages/wav.ts",
@@ -722,6 +723,7 @@ export const shards = {
     "src/features/messaging/composer/expressionPopupDeck.ts",
     "src/features/messaging/composer/expressionPopupDeckLoad.ts",
     "src/features/messaging/emojiPickerDeck.ts",
+    "src/features/messaging/message-list/messageMenuDeck.ts",
     "src/lib/ui/keyChip.ts",
   ],
   "stores-1": [
@@ -882,6 +884,7 @@ export const shards = {
   "safety-moderation-13": [
     "src/features/content-consent/nsfw.ts",
     "src/features/messaging/content/dataSaver.ts",
+    "src/features/moderation/memberMenuHeader.ts",
     "src/features/moderation/queueCore.ts",
     "src/features/people-home/model.ts",
     "src/lib/voice/cameraStallWatchdog.ts",

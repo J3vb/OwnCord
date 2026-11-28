@@ -5,6 +5,7 @@
 
 import { openMenuShell, createMenuItem as buildMenuItem, type OpenMenu } from "@lib/ui/contextMenu";
 import type { IconName } from "@lib/icons";
+import { isDeckDesktop } from "@lib/ui/deckMode";
 import { shellText } from "../../i18n/shell";
 import { copyWithToast, isDeveloperMode } from "../developer-mode/developerTools";
 import { TIMEOUT_PRESETS } from "./timeoutPresets";
@@ -18,6 +19,7 @@ import {
   withConfirmation,
 } from "./memberMenuRows";
 import type { MemberContextMenuOptions } from "./memberMenuTypes";
+import { memberMenuHeader } from "./memberMenuHeader";
 
 export type { MemberContextMenuOptions } from "./memberMenuTypes";
 
@@ -28,6 +30,7 @@ export function createMemberContextMenu(options: MemberContextMenuOptions): Open
     y: options.y,
     // Above the member list's own popouts.
     attrs: { style: "z-index:1000" },
+    ...(isDeckDesktop() ? { header: memberMenuHeader(options) } : {}),
     ...(options.onClosed === undefined ? {} : { onClosed: options.onClosed }),
     ...(options.restoreFocusTo === undefined ? {} : { restoreFocusTo: options.restoreFocusTo }),
     build: (menu, closeMenu, signal) => buildMemberMenu(menu, options, closeMenu, signal),

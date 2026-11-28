@@ -1,5 +1,6 @@
 // The keyboard model every menu shares: Shift+F10 to open, arrow keys, Home and
-// End, Escape, and ArrowRight or Enter into a submenu.
+// End, Escape, ArrowRight or Enter into a submenu, and the single-key
+// shortcuts a Command Deck menu names on its rows.
 import { isImeCommit } from "../text/ime";
 import { setRovingTabindex } from "./a11y";
 import {
@@ -106,7 +107,33 @@ function moveMenuFocus(e: KeyboardEvent, target: HTMLElement, owner: HTMLElement
   next.focus();
 }
 
-function handleMenuKey(e: KeyboardEvent, close: () => void): void {
+/** A key typed into a field inside the menu (the ban reason) is text, not a shortcut. */
+function inTextField(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches("input, textarea, select"))
+  );
+}
+
+/**
+ * Run the row whose `aria-keyshortcuts` is this key ("R", "Delete"). A key
+ * with Ctrl, Alt or Meta, a held key, an IME commit or a key typed into a
+ * field runs nothing. A row the arrow keys skip (disabled, inside a hidden
+ * reveal form) runs nothing either. Whether a row ran.
+ */
+function runShortcut(e: KeyboardEvent, menu: HTMLElement): boolean {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || isImeCommit(e)) return false;
+  if (inTextField(e.target)) return false;
+  const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  const row = menuItems(menu).find((el) => el.getAttribute("aria-keyshortcuts") === key);
+  if (row === undefined) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  row.click();
+  return true;
+}
+
+function handleMenuKey(e: KeyboardEvent, menu: HTMLElement, close: () => void): void {
   // Escape closes the whole menu from anywhere inside it, submenu or
   // inline reveal form (the ban reason/duration fields) alike.
   if (e.key === "Escape" && !isImeCommit(e)) {
@@ -115,6 +142,8 @@ function handleMenuKey(e: KeyboardEvent, close: () => void): void {
     close();
     return;
   }
+
+  if (runShortcut(e, menu)) return;
 
   const target =
     e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(MENU_ITEM_SELECTOR) : null;
@@ -171,7 +200,7 @@ export function enableMenuKeyboard(menu: HTMLElement, opts: MenuKeyboardOptions)
       if (!opts.signal.aborted && menu.isConnected) focusFirst();
     });
 
-  menu.addEventListener("keydown", (e: KeyboardEvent) => handleMenuKey(e, close), {
+  menu.addEventListener("keydown", (e: KeyboardEvent) => handleMenuKey(e, menu, close), {
     signal: opts.signal,
   });
 

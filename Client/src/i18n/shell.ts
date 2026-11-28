@@ -387,6 +387,9 @@ export const shellText = defineCatalog("shell", {
 
   "sheet.back": "Back",
   "channel.sheetLabel": "{name} options",
+  "menu.channel": "Channel",
+  "menu.channelTarget": "#{name}",
+  "menu.member": "Member",
 
   "sidebar.open": "Open navigation",
   "sidebar.close": "Close navigation",
