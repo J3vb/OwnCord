@@ -65,6 +65,9 @@ const DECK_SPECS = [
   "forums.spec.ts",
   "server-profiles.spec.ts",
   "layout-fixture.spec.ts",
+  "message-list.spec.ts",
+  "reply-flow.spec.ts",
+  "message-actions.spec.ts",
 ];
 
 for (const name of DECK_SPECS) {
