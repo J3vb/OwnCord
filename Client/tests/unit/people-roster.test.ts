@@ -17,6 +17,7 @@ import { membersStore, type Member } from "@stores/members.store";
 import { uiStore } from "@stores/ui.store";
 import { voiceStore, type VoiceUser } from "@stores/voice.store";
 import { renderPeopleHome } from "../../src/features/people-home/PeopleHome";
+import { safetyStore, setActiveTimeout } from "../../src/features/safety/store";
 import { activityOf, type RosterItem } from "../../src/features/people-home/peopleRosterRow";
 import { groupOf, rosterGroups } from "../../src/features/people-home/peopleRoster";
 import { makeChannel } from "../helpers/channelFactory";
@@ -35,12 +36,13 @@ function person(id: number, username: string, status: UserStatus, extra: Partial
 function seat(...users: VoiceUser[]): void {
   voiceStore.setState((prev) => ({
     ...prev,
+    currentChannelId: null,
     voiceUsers: new Map([[LOUNGE, new Map(users.map((u) => [u.userId, u]))]]),
   }));
 }
 
 function flushAll(): void {
-  for (const store of [membersStore, voiceStore, channelsStore, blocksStore, uiStore])
+  for (const store of [membersStore, voiceStore, channelsStore, blocksStore, uiStore, safetyStore])
     store.flush();
   vi.advanceTimersToNextFrame();
 }
@@ -86,6 +88,7 @@ beforeEach(() => {
     user: { id: ME, username: "me", avatar: null, role: "member" },
   }));
   uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected" as const }));
+  setActiveTimeout(null);
   channelsStore.setState((prev) => ({
     ...prev,
     channels: new Map([[LOUNGE, makeChannel({ id: LOUNGE, name: "Gaming", type: "voice" })]]),
@@ -204,6 +207,52 @@ describe("People roster in Command Deck on a desktop", () => {
     voiceStore.setState((prev) => ({ ...prev, currentChannelId: LOUNGE }));
     flushAll();
     expect(join.hidden).toBe(true);
+  });
+
+  it("Join appears when the timeout ends", () => {
+    setActiveTimeout(new Date(START + 30_000).toISOString());
+    flushAll();
+    mount({ joinRoom });
+    const join = byId<HTMLButtonElement>("people-join-3")!;
+    expect(join.hidden).toBe(true);
+    // The safety store clears the timeout at its expiry; nothing else changes.
+    vi.advanceTimersByTime(30_001);
+    flushAll();
+    expect(join.hidden).toBe(false);
+  });
+
+  it("Join follows the connection and the room's limit", () => {
+    mount({ joinRoom });
+    const join = byId<HTMLButtonElement>("people-join-3")!;
+    uiStore.setState((prev) => ({ ...prev, connectionStatus: "reconnecting" as const }));
+    flushAll();
+    expect(join.hidden).toBe(true);
+    uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected" as const }));
+    flushAll();
+    expect(join.hidden).toBe(false);
+    // Kai and Sam fill a limit of 2; a viewer who may moderate voice there passes it.
+    const limit = (canModerateVoice: boolean): void => {
+      channelsStore.setState((prev) => ({
+        ...prev,
+        channels: new Map([
+          [
+            LOUNGE,
+            makeChannel({
+              id: LOUNGE,
+              name: "Gaming",
+              type: "voice",
+              voiceMaxUsers: 2,
+              canModerateVoice,
+            }),
+          ],
+        ]),
+      }));
+      flushAll();
+    };
+    limit(false);
+    expect(join.hidden).toBe(true);
+    limit(true);
+    expect(join.hidden).toBe(false);
   });
 
   it("no callback, no button", () => {

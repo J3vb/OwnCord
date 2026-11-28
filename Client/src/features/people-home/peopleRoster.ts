@@ -20,12 +20,14 @@ import { keyChip } from "@lib/ui/keyChip";
 import { isImeCommit } from "@lib/text/ime";
 import type { Member } from "@stores/members.store";
 import { channelsStore } from "@stores/channels.store";
+import { uiStore } from "@stores/ui.store";
 import { voiceStore } from "@stores/voice.store";
 import { peopleHomeText as home } from "../../i18n/peopleHome";
 import { peopleRosterText as t } from "../../i18n/peopleRoster";
 import { currentJoinInputs } from "../members/buddies/joinInputs";
 import { joinTarget } from "../members/buddies/joinTarget";
 import type { FeatureViewContext } from "../navigation/destinations";
+import { safetyStore } from "../safety/store";
 import { isTypingTarget } from "../settings/keybindTargets";
 import {
   peopleRows,
@@ -126,6 +128,46 @@ function wantsSearchKey(e: KeyboardEvent, view: Element | null): boolean {
   );
 }
 
+/** Each voice room's limit and whether you may pass it: the capacity Join reads. */
+function capacityKey(channels: ReturnType<typeof channelsStore.getState>["channels"]): string {
+  let out = "";
+  for (const c of channels.values()) {
+    if (c.type === "voice") out += `${c.id}:${c.voiceMaxUsers}:${String(c.canModerateVoice)};`;
+  }
+  return out;
+}
+
+/**
+ * Repaint (once a frame) when an input of the Join rule changes that the
+ * roster's own watch does not cover: the socket, your moderation timeout (its
+ * store clears it when it runs out), a pending voice switch, and the rooms'
+ * limits. Room counts and your own room ride the seat watch already.
+ */
+function watchJoinInputs(rerender: () => void, signal: AbortSignal): void {
+  let frame = 0;
+  const schedule = (): void => {
+    if (frame !== 0 || signal.aborted) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!signal.aborted) rerender();
+    });
+  };
+  const unsubs = [
+    uiStore.subscribeSelector((s) => s.connectionStatus === "connected", schedule),
+    safetyStore.subscribeSelector((s) => s.timeout !== null, schedule),
+    voiceStore.subscribeSelector((s) => s.switchingTo ?? null, schedule),
+    channelsStore.subscribeSelector((s) => capacityKey(s.channels), schedule),
+  ];
+  signal.addEventListener(
+    "abort",
+    () => {
+      unsubs.forEach((u) => u());
+      if (frame !== 0) cancelAnimationFrame(frame);
+    },
+    { once: true },
+  );
+}
+
 export function createPeopleRoster(
   ctx: FeatureViewContext,
   signal: AbortSignal,
@@ -220,6 +262,8 @@ export function createPeopleRoster(
             if (room !== null) ctx.joinRoom?.(room.channelId);
           },
   };
+
+  watchJoinInputs(rerender, signal);
 
   // Play time moves on once a minute; only text that changed is rewritten.
   const tick = setInterval(() => {
