@@ -23,4 +23,11 @@ export const messageMenuText = defineCatalog("messageMenu", {
   copyFailed: "Couldn't copy the text",
   share: "Share",
   shareFailed: "Couldn't share the message",
+  deckEyebrow: "Message",
+  deckTarget: "{name} · {time} · {channel}",
+  deckTargetNoChannel: "{name} · {time}",
+  deckLabel: "Message by {name}, {time}, {channel}",
+  deckLabelNoChannel: "Message by {name}, {time}",
+  moderate: "Moderate",
+  deleteKey: "Del",
 });

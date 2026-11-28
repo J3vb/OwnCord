@@ -1,0 +1,107 @@
+/* ═══ Command Deck: right-click menus ═══ */
+/* openMenuShell (lib/ui/contextMenu.ts) adds .deck-menu to a menu opened with
+   a header, which the message, member and channel menus pass only in Deck on
+   a desktop. The header (.deck-menu-head), the Moderate label
+   (.deck-menu-heading) and the key chips (.kbd) are drawn only; the menu's
+   name and the rows' aria-keyshortcuts carry the same words. The message
+   menu marks its row .menu-target while it is open. */
+
+/* The panel: squared, a little wider than Classic's so the chips fit. */
+html.layout-deck .context-menu.deck-menu {
+  min-width: 264px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+
+/* The header: what the menu acts on, across the panel's full width. */
+html.layout-deck .deck-menu .deck-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  margin: -4px -4px 4px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-menu .deck-menu-target {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Rows: compact, and a quiet hover in place of Classic's accent fill. */
+html.layout-deck .deck-menu .context-menu-item {
+  min-height: 28px;
+  padding: 4px 8px;
+}
+html.layout-deck .deck-menu .context-menu-item:not([aria-disabled="true"]):hover {
+  background: var(--bg-hover);
+  color: var(--text-normal);
+}
+html.layout-deck .deck-menu .context-menu-item.danger:not([aria-disabled="true"]):hover {
+  color: var(--text-danger);
+}
+html.layout-deck .deck-menu .context-menu-sep {
+  margin: 4px -4px;
+}
+
+/* A row's key, at its right edge. */
+html.layout-deck .deck-menu .context-menu-item > .kbd {
+  flex: none;
+  min-width: 18px;
+  margin-left: auto;
+  padding: 0 4px;
+  border-color: var(--border-control);
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  font-size: var(--font-size-xxs);
+  line-height: 16px;
+  text-align: center;
+}
+
+/* The Moderate label over Delete and Report. */
+html.layout-deck .deck-menu .deck-menu-heading {
+  padding: 6px 8px 2px;
+}
+
+/* Quick reactions: squared tiles in a strip under the header. Yours keeps
+   the accent edge and a small check, so colour is not its only sign. */
+html.layout-deck .deck-menu .context-menu-group {
+  gap: 4px;
+  margin-bottom: 4px;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+html.layout-deck .deck-menu .context-menu-item--content {
+  position: relative;
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-control);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-menu .context-menu-item--content[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--bg-active);
+}
+html.layout-deck .deck-menu .context-menu-item--content[aria-checked="true"]::after {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  margin: 0;
+  color: var(--accent-text);
+  font-size: var(--font-size-xxs);
+}
+
+/* The message the menu acts on: a 1 px frame drawn inside the row, so the
+   row's height does not change and the list does not move. */
+html.layout-deck .message.menu-target,
+html.layout-deck .message.menu-target:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}

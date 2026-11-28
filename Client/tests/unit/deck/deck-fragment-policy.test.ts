@@ -14,7 +14,7 @@ import {
 import { appCssLines, sheetRules, unscopedSelectors } from "../../helpers/deckSheet";
 
 /** The fragments in import order. A new fragment is added just before deck.css. */
-const FRAGMENTS = ["deck-shared.css", "deck-pickers.css"] as const;
+const FRAGMENTS = ["deck-shared.css", "deck-pickers.css", "deck-menus.css"] as const;
 
 /** Every selector in this fragment draws the Log density of the main chat's list. */
 const LOG_FRAGMENT = "deck-chat.css";
