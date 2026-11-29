@@ -11,8 +11,9 @@ import {
   addAttachmentsHeight,
   addInlineImagesHeight,
   estimateTextLines,
+  youtubeHeight,
 } from "./estimateTerms";
-import { densityInputs, type ChatDensity } from "./listDensity";
+import { rowEstimateInputs, type ChatDensity } from "./listDensity";
 
 /** Regex for direct image URLs in message content. */
 const IMAGE_URL_RE = /\.(?:png|jpe?g|gif|webp)(?:\?[^\s]*)?(?:\s|$)/i;
@@ -64,12 +65,12 @@ export function estimateItemHeight(
 
   // The first row and a grouped row each hold one line of text at the
   // density's base height; each further wrapped line adds one line height.
-  const inputs = densityInputs(density, listWidth);
-  let height = item.isGrouped ? inputs.groupedBase : inputs.firstBase;
+  const inputs = rowEstimateInputs(item, density, listWidth);
+  let height = inputs.base;
   const { content } = item.message;
   height +=
     (estimateTextLines(content, inputs.textWidth, inputs.charWidth) - 1) * inputs.lineHeight;
-  height = addAttachmentsHeight(height, item.message.attachments);
+  height = addAttachmentsHeight(height, item.message.attachments, inputs.mediaCap);
 
   // Inline image URLs in content: the box measured for each URL, else 220.
   if (IMAGE_URL_RE.test(content)) {
@@ -78,7 +79,7 @@ export function estimateItemHeight(
 
   // YouTube embeds
   if (YOUTUBE_URL_RE.test(content)) {
-    height += 320;
+    height += youtubeHeight(inputs.mediaCap);
   }
 
   return height;

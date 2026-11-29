@@ -30,6 +30,7 @@ import { navigateToChannel } from "../../features/navigation/channelNavigation";
 import { channelsStore } from "@stores/channels.store";
 import { channelBitOrRole } from "@stores/permissions";
 import { nsfwConsentRequired } from "../../features/content-consent/nsfw";
+import { watchChatDensity } from "../../features/messaging/chatDensityWatch";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -107,6 +108,7 @@ export function createChatArea(opts: ChatAreaOptions): ChatAreaResult {
 
   const children: MountableComponent[] = [];
   const unsubscribers: Array<() => void> = [];
+  unsubscribers.push(watchChatDensity());
 
   // --- Message jumping ---
   // One implementation for every jump affordance. Registering it globally lets

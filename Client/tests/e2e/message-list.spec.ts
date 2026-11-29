@@ -23,7 +23,13 @@ test.describe("Message List — Structure", () => {
     // Verify all parts of a message render
     await expect(message.locator(".msg-author")).toBeVisible();
     await expect(message.locator(".msg-text")).toHaveText("Hello world!");
-    await expect(message.locator(".msg-time")).toBeVisible();
+    // Log (Deck desktop, a wide main chat) shows the clock time in the gutter.
+    const log = await container.evaluate(
+      (root) =>
+        root.classList.contains("log-fit") &&
+        document.documentElement.classList.contains("chat-log"),
+    );
+    await expect(message.locator(log ? ".msg-compact-time" : ".msg-time")).toBeVisible();
     await expect(message.locator(".msg-avatar")).toBeVisible();
   });
 });

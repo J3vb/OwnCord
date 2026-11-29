@@ -15,7 +15,7 @@ import {
   ATTACHMENT_BOX_MAX_H,
   fitImageBox,
   getImageBox,
-  knownImageHeight,
+  type ImageBox,
 } from "../content/imageSizes";
 import { extractUrls, isDirectImageUrl } from "../content/media";
 import type { Message } from "@stores/messages.store";
@@ -42,14 +42,32 @@ export function estimateTextLines(content: string, textWidth: number, charWidth:
   return lines;
 }
 
-/** Height of an image box the list already knows: the server's dimensions,
- *  else the size remembered for its URL; undefined when neither exists. */
-function knownAttachmentHeight(att: Message["attachments"][number]): number | undefined {
+/** An image box the list already knows: the server's dimensions, else the
+ *  size remembered for its URL; undefined when neither exists. */
+function knownAttachmentBox(att: Message["attachments"][number]): ImageBox | undefined {
   if (att.width != null && att.height != null) {
     const box = fitImageBox(att.width, att.height, ATTACHMENT_BOX_MAX_H);
-    if (box !== null) return box.h;
+    if (box !== null) return box;
   }
-  return knownImageHeight(thumbnailUrl(resolveServerUrl(att.url), att.mime));
+  return getImageBox(thumbnailUrl(resolveServerUrl(att.url), att.mime));
+}
+
+/** `box`'s height in a column at most `mediaCap` wide: it shrinks with the
+ *  column (max-width 100%), keeping its ratio. */
+function cappedHeight(box: ImageBox, mediaCap: number): number {
+  return Math.round(box.h * Math.min(1, mediaCap / box.w));
+}
+
+/** A YouTube card (`.msg-embed-youtube`, 420 px wide at most): its margin
+ *  and title line, and a 16:9 player that shrinks with a capped column. */
+const YOUTUBE_WIDTH_PX = 420;
+const YOUTUBE_PLAYER_PX = 236;
+const YOUTUBE_FIXED_PX = 84;
+
+/** The height a YouTube card adds in a column at most `mediaCap` wide. */
+export function youtubeHeight(mediaCap: number): number {
+  const scale = Math.min(1, mediaCap / YOUTUBE_WIDTH_PX);
+  return YOUTUBE_FIXED_PX + Math.round(YOUTUBE_PLAYER_PX * scale);
 }
 
 /** Height of the mosaic `.msg-image-grid` makes for `count` tiles (messages.css):
@@ -66,10 +84,15 @@ function galleryGridHeight(count: number): number {
   return rows * rowHeight + (rows - 1) * 4 + MEDIA_MARGIN;
 }
 
-/** `height` plus what the attachments reserve. Video shares the image box, so
- *  it reserves the same space; the audio player is a chip-height row. Two or
- *  more images share one mosaic, whatever their own sizes are. */
-export function addAttachmentsHeight(height: number, attachments: Message["attachments"]): number {
+/** `height` plus what the attachments reserve, with image boxes at most
+ *  `mediaCap` wide. Video shares the image box, so it reserves the same
+ *  space; the audio player is a chip-height row. Two or more images share
+ *  one mosaic, whatever their own sizes are. */
+export function addAttachmentsHeight(
+  height: number,
+  attachments: Message["attachments"],
+  mediaCap = Infinity,
+): number {
   const tiles = attachments.filter(isGalleryImage);
   const gridded = tiles.length >= 2;
   if (gridded) height += galleryGridHeight(tiles.length);
@@ -80,8 +103,8 @@ export function addAttachmentsHeight(height: number, attachments: Message["attac
     } else if (isAudioMime(att.mime)) {
       height += 96;
     } else if (isImageMime(att.mime)) {
-      const known = knownAttachmentHeight(att);
-      height += known === undefined ? 220 : known + MEDIA_MARGIN;
+      const known = knownAttachmentBox(att);
+      height += known === undefined ? 220 : cappedHeight(known, mediaCap) + MEDIA_MARGIN;
     }
   }
   return height;
@@ -95,9 +118,7 @@ export function addInlineImagesHeight(height: number, content: string, textWidth
   const rowWidth = Math.max(textWidth, 1);
   for (const url of new Set(extractUrls(content).filter(isDirectImageUrl))) {
     const box = getImageBox(url);
-    // The box shrinks with the row (max-width 100%), keeping its ratio.
-    height +=
-      box === undefined ? 220 : Math.round(box.h * Math.min(1, rowWidth / box.w)) + MEDIA_MARGIN;
+    height += box === undefined ? 220 : cappedHeight(box, rowWidth) + MEDIA_MARGIN;
   }
   return height;
 }

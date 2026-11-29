@@ -36,14 +36,25 @@ export const frames = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r));
 };
 
-/** A 400px message region host, removed again after each test. */
-export function useMessageListHost(): {
+/** A 400px message region host, removed again after each test. With `width`
+ *  the host is that many px wide; with `chatAreaClass` it carries those
+ *  classes (for example "chat-area" or "chat-area chat-area--call-chat"), as
+ *  the column a list is mounted in does. */
+export function useMessageListHost(
+  opts: { readonly width?: number; readonly chatAreaClass?: string } = {},
+): {
   host: HTMLElement;
   mountList(): ReturnType<typeof createMessageList>;
 } {
   const style = document.createElement("style");
   style.textContent = ".messages-region { height: 400px; display: flex; flex-direction: column; }";
   const host = document.createElement("div");
+  if (opts.width !== undefined) host.style.width = `${opts.width}px`;
+  if (opts.chatAreaClass !== undefined) {
+    host.className = opts.chatAreaClass;
+    // A chat column is a flex column: it gives the region its height.
+    host.style.height = "400px";
+  }
 
   afterEach(() => {
     host.replaceChildren();

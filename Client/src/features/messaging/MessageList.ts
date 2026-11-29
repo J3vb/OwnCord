@@ -23,7 +23,7 @@ import { createListRows } from "./message-list/listRows";
 import { buildListDom } from "./message-list/listDom";
 import { wireListInput } from "./message-list/listInput";
 import { observeListResize } from "./message-list/listResize";
-import { appliedDensity } from "./message-list/listDensity";
+import { appliedDensity, syncLogFit } from "./message-list/listDensity";
 import { subscribeListStores } from "./message-list/listSubscriptions";
 import type { MessageListOptions, MessageListComponent } from "./messageListOptions";
 
@@ -155,6 +155,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     observeListResize(st, api, dom);
 
     parentContainer.appendChild(dom.region);
+    syncLogFit(st);
     // Estimate at the real width from the first render, so rows an earlier
     // visit measured seed it rather than a reseed after the observer fires.
     if (dom.root.clientWidth > 0) st.estimateWidth = dom.root.clientWidth;

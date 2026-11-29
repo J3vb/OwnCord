@@ -84,7 +84,7 @@ vi.mock("../../src/features/voice/videoGrid/VideoGrid", () => ({
 // Imports
 // ---------------------------------------------------------------------------
 
-import { createChatArea } from "../../src/pages/main-page/ChatArea";
+import { createChatArea as mountChatArea } from "../../src/pages/main-page/ChatArea";
 import { createVideoGrid } from "../../src/features/voice/videoGrid/VideoGrid";
 import type { ChatAreaOptions } from "../../src/pages/main-page/ChatArea";
 import { jumpToMessage, setMessageJumpHandler } from "@lib/nav/messageNavigation";
@@ -103,6 +103,16 @@ import {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Every chat area a test mounts; afterEach runs their unsubscribers so the
+ *  window listeners they add do not outlive the test. */
+const mounted: ReturnType<typeof mountChatArea>[] = [];
+
+function createChatArea(options: ChatAreaOptions): ReturnType<typeof mountChatArea> {
+  const result = mountChatArea(options);
+  mounted.push(result);
+  return result;
+}
 
 function makeOptions(overrides: Partial<ChatAreaOptions> = {}): ChatAreaOptions {
   return {
@@ -133,6 +143,9 @@ describe("createChatArea", () => {
   });
 
   afterEach(() => {
+    for (const result of mounted.splice(0)) {
+      for (const unsub of result.unsubscribers) unsub();
+    }
     container.remove();
     // Each createChatArea installs a global jump handler; drop it so the next
     // test starts from "no page mounted".
@@ -358,11 +371,11 @@ describe("createChatArea", () => {
 
   // --- Unsubscribers ---
 
-  it("includes cleanup functions for the jump handler, the three controllers, the consent watch and the header", () => {
+  it("includes cleanup functions for the jump handler, the three controllers, the consent watch, the header and the density watch", () => {
     const result = createChatArea(makeOptions());
 
-    // jump-handler unregister + the side panels (pins, threads, media) + search + NSFW consent subscription + header More button
-    expect(result.unsubscribers.length).toBe(5);
+    // jump-handler unregister + the side panels (pins, threads, media) + search + NSFW consent subscription + header More button + chat density watch
+    expect(result.unsubscribers.length).toBe(6);
     for (const unsub of result.unsubscribers) {
       expect(typeof unsub).toBe("function");
     }

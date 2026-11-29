@@ -11,6 +11,7 @@ import {
   appliedDensity,
   needsReseed,
   readerPlace,
+  syncLogFit,
   takeEstimateBasis,
 } from "./listDensity";
 
@@ -35,6 +36,7 @@ export function observeListResize(st: ListState, api: ListApi, dom: ListDom): vo
   };
   const resizePass = (): void => {
     if (st.root === null || st.contentContainer === null) return;
+    syncLogFit(st);
     // The text estimates wrap at the list's width and follow the look it is
     // drawn in: when either changes, the rows are estimated again (below).
     // A list mounted hidden learns its width here, even at the default one,

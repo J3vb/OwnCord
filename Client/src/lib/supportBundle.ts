@@ -139,6 +139,7 @@ export function zipStore(entries: readonly BundleEntry[], date: Date): Uint8Arra
 const SETTINGS_ALLOWLIST = [
   "accentColor",
   "compactMode",
+  "chatDensity",
   "fontSize",
   "reducedMotion",
   "highContrast",
