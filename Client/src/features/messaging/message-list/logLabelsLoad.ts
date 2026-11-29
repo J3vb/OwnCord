@@ -25,7 +25,8 @@ export function preloadLogLabels(): Promise<LogLabels | null> | null {
 }
 
 /** Writes `iso`'s date again into a drawn day divider: its Classic date now
- *  and, once the labels are in, its Log label. */
+ *  and, once the labels are in, its Log label, added if the divider was drawn
+ *  before the load started. */
 export function relabelDayDivider(el: Element, iso: string): void {
   const date = el.querySelector(".msg-day-divider .date");
   if (date !== null) date.textContent = formatFullDate(iso);

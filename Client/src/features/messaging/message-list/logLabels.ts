@@ -56,16 +56,21 @@ function dayParts(iso: string): (HTMLElement | string)[] {
 
 /** Adds the Log day label to the day divider of `iso`; nothing outside the
  *  Deck layout. */
-export function logDayLabel(divider: HTMLElement, iso: string): void {
+export function logDayLabel(divider: Element, iso: string): void {
   if (runningScreenLayout() !== "deck") return;
   const label = createElement("span", { class: DAY_LABEL });
   appendChildren(label, ...dayParts(iso));
   divider.append(label);
 }
 
-/** Write `iso`'s day again into a drawn divider's Log label, if it has one. */
+/** Write `iso`'s day again into a drawn divider's Log label, and add the label
+ *  to a divider drawn before the load had started. */
 export function relabelLogDay(el: Element, iso: string): void {
-  el.querySelector(".msg-day-divider .log-day")?.replaceChildren(...dayParts(iso));
+  const divider = el.matches(".msg-day-divider") ? el : el.querySelector(".msg-day-divider");
+  if (divider === null) return;
+  const label = divider.querySelector(".log-day");
+  if (label === null) logDayLabel(divider, iso);
+  else label.replaceChildren(...dayParts(iso));
 }
 
 /** Adds the NEW label's Log part to the NEW divider: the count of messages

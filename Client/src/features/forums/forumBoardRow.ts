@@ -18,7 +18,7 @@ import type { ThreadInfo } from "@lib/types";
 import { threadsStore } from "@stores/threads.store";
 import { forumsText } from "../../i18n/forums";
 import type { ForumViewContext } from "../navigation/destinations";
-import { FORUM_LAYOUT_PREF, parseForumLayout, replyCount, type ForumLayout } from "./forumModel";
+import { FORUM_LAYOUTS, FORUM_LAYOUT_PREF, replyCount, type ForumLayout } from "./forumModel";
 import { postAvatar, postHead, previewLine, replyText } from "./postRowParts";
 
 /** On the view root: Deck on a desktop, and the board on top of that. */
@@ -27,10 +27,17 @@ const BOARD_CLASS = "forum-board";
 const HEAD_CLASS = "forum-board-head";
 const COLUMNS = ["board.post", "board.startedBy", "board.replies", "board.last"] as const;
 
-/** The stored layout; with none, List in Deck on a desktop and Cards elsewhere. */
-export function storedForumLayout(): ForumLayout {
-  const fallback = isDeckDesktop() ? "list" : "grid";
-  return parseForumLayout(loadPref<string>(FORUM_LAYOUT_PREF, fallback), fallback);
+/** The layout the user picked, or null when none (or no known one) is stored. */
+export function storedForumLayout(): ForumLayout | null {
+  const stored = loadPref<string>(FORUM_LAYOUT_PREF, "");
+  return FORUM_LAYOUTS.find((l) => l === stored) ?? null;
+}
+
+/** `picked`, or with none the default for the layout now: List in Deck on a
+ *  desktop, Cards elsewhere. Read again on every paint, so a resize between
+ *  phone and desktop moves the default with it. */
+export function chosenForumLayout(picked: ForumLayout | null): ForumLayout {
+  return picked ?? (isDeckDesktop() ? "list" : "grid");
 }
 
 /** Whether `shown` draws as the board: List, in Deck on a desktop. */
