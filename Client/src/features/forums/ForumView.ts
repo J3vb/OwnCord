@@ -83,7 +83,6 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
   let writing = false;
   // A phone starts with the guidelines folded so the posts are on screen.
   let guidelinesOpen = loadPref<boolean>(FORUM_GUIDELINES_PREF, !isPhoneLayout());
-  /** The layout the user picked; null follows the default for the layout now. */
   let layout: ForumLayout | null = storedForumLayout();
   /** A refresh keeps the rows on screen until its first page lands, then swaps. */
   let refreshing = false;
@@ -456,13 +455,10 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
   );
   disposable.onStoreChange(threadsStore, (s) => s.focusedThreadId, markCurrent);
   // Only the board draws the follow map (its dots and "+N new").
-  disposable.onStoreChange(
-    threadsStore,
-    (s) => s.followed,
-    () => {
-      if (isForumBoard(shownLayout())) paintList();
-    },
-  );
+  const paintFollowed = (): void => {
+    if (isForumBoard(shownLayout())) paintList();
+  };
+  disposable.onStoreChange(threadsStore, (s) => s.followed, paintFollowed);
   // A reconnect: frames were missed, so the list is read again.
   let wasConnected = uiStore.getState().connectionStatus === "connected";
   disposable.onStoreChange(
