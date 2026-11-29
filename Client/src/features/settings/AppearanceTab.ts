@@ -21,7 +21,8 @@ import {
 } from "@lib/prefs/themes";
 import { setRovingTabindex, enableRovingNavigation } from "@lib/ui/a11y";
 import { createRadioCards, type RadioCardOption } from "@lib/ui/radioCards";
-import { defaultAccentOf, drawSystemPreview, drawThemePreview } from "./themePreview";
+import { defaultAccentOf } from "./themePreview";
+import { systemTilePicture, themeTilePicture } from "./appearanceDeckThemes";
 import {
   applyFontSize,
   effectiveFontSize,
@@ -51,18 +52,18 @@ function paletteOf(choice: string): string {
 }
 
 /** One tile per built-in theme, then the system choice, each a preview over its name. */
-function themeTileOptions(): RadioCardOption<string>[] {
+function themeTileOptions(signal: AbortSignal): RadioCardOption<string>[] {
   const palettes = (Object.keys(THEMES) as ThemeName[]).map((name) => ({
     value: name,
     label: t(`appearance.theme.${name}`),
-    preview: drawThemePreview(name),
+    preview: themeTilePicture(name),
   }));
   return [
     ...palettes,
     {
       value: SYSTEM_THEME,
       label: platformText(t("appearance.theme.system"), t("appearance.theme.system.android")),
-      preview: drawSystemPreview(),
+      preview: systemTilePicture(signal),
     },
   ];
 }
@@ -193,7 +194,7 @@ export function buildAppearanceTab(
     labelledBy: "appearance-theme-heading",
     testId: "theme",
     layout: "tiles",
-    options: themeTileOptions(),
+    options: themeTileOptions(signal),
     value: currentTheme,
     onChange: (name) => {
       applyThemeChoice(name);

@@ -59,4 +59,46 @@ test.describe("Command Deck targets", () => {
     ];
     await expectTextsMeetQ1(texts);
   });
+
+  test("Appearance: theme strips and accent swatches", async ({ page }) => {
+    await startFullSession(page);
+    await openSettings(page);
+    const panel = page.locator(".deck-settings .settings-panel");
+    await switchSettingsTab(page, "Appearance");
+    const tiles = panel.locator(".theme-tiles [role=radio]");
+    await expect(panel.locator(".theme-tiles .theme-strip")).toHaveCount(6);
+    const strip = await tiles.first().locator(".theme-strip").boundingBox();
+    expect(strip?.height).toBe(22);
+
+    const controls = panel.locator(
+      ".theme-tiles [role=radio], .accent-swatches [role=radio], .settings-content button",
+    );
+    expect(await undersizedTargets(controls, { skipHidden: true })).toEqual([]);
+    expect(await findUnnamedControls(panel.locator(".settings-content"))).toEqual([]);
+
+    // The checked strip, the accent swatch and the font size slider are reached
+    // with Tab, each with a focus ring that meets Q1.
+    const targets = [
+      panel.locator(".theme-tiles [role=radio][aria-checked=true]"),
+      panel.locator(".accent-swatches [role=radio][tabindex='0']"),
+      panel.locator(".settings-slider").first(),
+    ];
+    await expectKeyboardTargets(page, targets);
+
+    const texts = [
+      tiles.locator(".radio-card-label").first(),
+      panel.locator(".theme-tiles [aria-checked=true] .radio-card-label"),
+      panel.locator(".accent-hex-prefix"),
+      panel.locator("#accent-contrast-note"),
+      panel.locator(".slider-val").first(),
+    ];
+    await expectTextsMeetQ1(texts);
+
+    // A strip is today's tile: a click picks its theme.
+    await panel.getByTestId("theme-midnight").click();
+    await expect(panel.getByTestId("theme-midnight")).toHaveAttribute("aria-checked", "true");
+    expect(await page.evaluate(() => localStorage.getItem("owncord:theme:active"))).toBe(
+      "midnight",
+    );
+  });
 });

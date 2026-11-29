@@ -246,6 +246,76 @@ html.layout-deck .settings-deck-bar {
     color: var(--header-primary);
     font-weight: 600;
   }
+
+  /* ── Appearance ── */
+  /* Theme tiles, three to a row: the strip over the name. The check mark, the
+     weight and a ring in the heading colour draw the choice. */
+  html.layout-deck .deck-settings .theme-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  html.layout-deck .deck-settings .theme-tiles .radio-card {
+    gap: 7px;
+    padding: 8px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+  }
+  html.layout-deck .deck-settings .theme-tiles .radio-card[aria-checked="true"] {
+    border-color: var(--header-primary);
+    box-shadow: inset 0 0 0 1px var(--header-primary);
+  }
+  html.layout-deck .deck-settings .theme-tiles .radio-card .radio-card-preview {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  /* The strip borrows the preview's frame (settings.css), so a window narrowed
+     while open still draws its bands; here it is one 22 px strip. */
+  html.layout-deck .deck-settings .theme-strip {
+    height: 22px;
+    border-radius: 2px;
+  }
+  html.layout-deck .deck-settings .theme-tiles .radio-card[aria-checked="true"] .radio-card-label,
+  html.layout-deck .deck-settings .theme-tiles .radio-card-check {
+    color: var(--header-primary);
+  }
+
+  /* Accent: one row of squared swatches, then the hex field; the note under it. */
+  html.layout-deck .deck-settings .accent-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 0;
+  }
+  html.layout-deck .deck-settings .accent-swatches {
+    gap: 5px;
+    margin: 0;
+  }
+  html.layout-deck .deck-settings .accent-swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+  }
+  html.layout-deck .deck-settings .accent-swatch.active {
+    box-shadow:
+      0 0 0 2px var(--bg-secondary),
+      0 0 0 4px var(--header-primary);
+  }
+  html.layout-deck .deck-settings .accent-control > .setting-desc {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  /* Font size and Zoom: squared sliders. */
+  html.layout-deck .deck-settings .settings-slider {
+    border-radius: 0;
+    box-shadow: inset 0 0 0 1px var(--border-control);
+  }
+  html.layout-deck .deck-settings .settings-slider::-webkit-slider-thumb {
+    border-radius: var(--radius-sm);
+  }
 }
 
 /* A small or short window: the window fills the app frame with no inset. */
