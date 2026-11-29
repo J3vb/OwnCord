@@ -269,6 +269,7 @@ describe("where the labels show (CSS)", () => {
   it("Deck Cosy and Compact show no label part", async () => {
     await useLayout("deck");
     for (const compact of [false, true]) {
+      localStorage.setItem("owncord:settings:chatDensity", JSON.stringify("cosy"));
       localStorage.setItem("owncord:settings:compactMode", JSON.stringify(compact));
       applyChatDensityClasses();
       expect(html.classList.contains("chat-log")).toBe(false);

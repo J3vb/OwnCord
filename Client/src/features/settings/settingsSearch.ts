@@ -32,6 +32,7 @@ import { desktop } from "../../platform/desktop";
 import { androidOnly, desktopOnly, platformText } from "./helpers";
 import { appearanceEntries } from "./settingsSearchAppearance";
 import { layoutSearchKey } from "./screenLayoutRow";
+import { densitySearchKey } from "./appearanceDeck";
 
 const s = settingsText;
 const a = accountText;
@@ -351,7 +352,7 @@ export function normalizeQuery(raw: string): string {
 const searchTextCache = new Map<string, string>();
 
 function indexedText(tab: SearchableTab): string {
-  const key = `${tab}:${isAndroidApp() ? "android" : "desktop"}:${layoutSearchKey()}`;
+  const key = `${tab}:${isAndroidApp() ? "android" : "desktop"}:${layoutSearchKey()}:${densitySearchKey()}`;
   let text = searchTextCache.get(key);
   if (text === undefined) {
     text = SETTINGS_SEARCH_INDEX[tab]().join("\n").toLowerCase();

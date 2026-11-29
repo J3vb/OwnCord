@@ -44,6 +44,8 @@ import { buildCustomThemeSection } from "../custom-themes/customThemeSection";
 import { buildChoiceRow, buildSettingRow } from "./settingRow";
 import { buildScreenLayoutRow } from "./screenLayoutRow";
 import { runningScreenLayout } from "@lib/prefs/screenLayout";
+import { isDeckDesktop } from "@lib/ui/deckMode";
+import { buildChatDensityRow } from "./appearanceDeck";
 import { settingsText as t } from "../../i18n/settings";
 
 /** "system" is a choice, not a palette: the accent default follows what it shows. */
@@ -228,8 +230,11 @@ export function buildAppearanceTab(
       applyChatDensityClasses();
     },
   });
+  // Command Deck on a desktop shows the Chat density row in its place.
   textGroup.card.appendChild(
-    buildSettingRow({ label: t("appearance.compactMode"), control: compactToggle }),
+    isDeckDesktop()
+      ? buildChatDensityRow(signal)
+      : buildSettingRow({ label: t("appearance.compactMode"), control: compactToggle }),
   );
 
   // Time format (12-hour / 24-hour) and date order. A date format change can

@@ -12,7 +12,7 @@ export type EffectiveChatDensity = "cosy" | "compact" | "log";
 const DENSITY_KEY = "chatDensity";
 const COMPACT_KEY = "compactMode";
 /** What Deck desktop draws when neither value chooses. */
-const DECK_DESKTOP_DEFAULT: "cosy" | "log" = "cosy";
+const DECK_DESKTOP_DEFAULT: "cosy" | "log" = "log";
 
 /** The stored `chatDensity`; anything but "cosy" or "log" reads as unset. */
 function storedChatDensity(): "cosy" | "log" | null {
@@ -21,7 +21,7 @@ function storedChatDensity(): "cosy" | "log" | null {
 }
 
 /** The density the chat is drawn in. In Deck desktop a stored "log" wins,
- *  then Compact, then a stored "cosy", then the default (Cosy); elsewhere
+ *  then Compact, then a stored "cosy", then the default (Log); elsewhere
  *  Compact if it is on, else Cosy. */
 export function effectiveChatDensity(): EffectiveChatDensity {
   const compact = loadPref<boolean>(COMPACT_KEY, false);

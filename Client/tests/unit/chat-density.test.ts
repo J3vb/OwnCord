@@ -49,9 +49,10 @@ const LAYOUTS = [
   ["Classic", useClassic],
 ] as const;
 
-/** C9's reading rows: stored values, then the density in Deck desktop and elsewhere. */
+/** C9's reading rows: stored values, then the density in Deck desktop and elsewhere.
+ *  Unset in Deck desktop is the default, Log; a stored "cosy" keeps Cosy. */
 const READING = [
-  [undefined, false, "cosy", "cosy"],
+  [undefined, false, "log", "cosy"],
   [undefined, true, "compact", "compact"],
   ["cosy", false, "cosy", "cosy"],
   ["cosy", true, "compact", "compact"],
@@ -98,10 +99,10 @@ describe("reading the density", () => {
       localStorage.setItem(`${PREFIX}compactMode`, "true");
       expect(effectiveChatDensity()).toBe("compact");
       localStorage.setItem(`${PREFIX}compactMode`, "false");
-      expect(effectiveChatDensity()).toBe("cosy");
+      expect(effectiveChatDensity()).toBe("log");
     }
     localStorage.setItem(`${PREFIX}chatDensity`, "{not json");
-    expect(effectiveChatDensity()).toBe("cosy");
+    expect(effectiveChatDensity()).toBe("log");
   });
 
   it("applyStoredAppearance sets chat-log for a stored log", () => {
@@ -144,37 +145,99 @@ describe("the watcher", () => {
   });
 });
 
-describe("the Compact toggle", () => {
+describe("the Compact toggle and the Chat density row", () => {
   const ac = new AbortController();
 
   afterEach(() => {
     document.body.replaceChildren();
   });
 
-  function compactToggle(): HTMLElement {
+  function appearance(): HTMLElement {
     const tab = buildAppearanceTab(ac.signal);
     document.body.appendChild(tab);
-    const row = [...tab.querySelectorAll<HTMLElement>(".setting-row")].find((r) =>
+    return tab;
+  }
+
+  function compactToggle(): HTMLElement {
+    const row = [...appearance().querySelectorAll<HTMLElement>(".setting-row")].find((r) =>
       r.textContent?.includes("Compact mode"),
     );
     return row!.querySelector<HTMLElement>(".toggle")!;
   }
 
-  it("Deck desktop toggle on a stored log: writes cosy, leaves Log", () => {
+  const densityRow = (): HTMLElement =>
+    appearance().querySelector<HTMLElement>("[data-testid='appearance-chat-density']")!;
+  const pick = (row: HTMLElement, value: string): void =>
+    row.querySelector<HTMLElement>(`[data-value='${value}']`)!.click();
+
+  it("Deck desktop Compact and Cosy picks on a stored log: write cosy, leave Log", () => {
     useDeckDesktop();
     store("log", false);
     applyChatDensityClasses();
-    const toggle = compactToggle();
-    // Opening Appearance keeps Log.
-    expect(html.classList.contains("chat-log")).toBe(true);
-    toggle.click();
+    const row = densityRow();
+    pick(row, "compact");
     expect(stored("chatDensity")).toBe("cosy");
     expect(stored("compactMode")).toBe(true);
     expect(applied()).toEqual(["compact-mode"]);
-    toggle.click();
+    pick(row, "cosy");
     expect(stored("chatDensity")).toBe("cosy");
     expect(stored("compactMode")).toBe(false);
     expect(applied()).toEqual([]);
+  });
+
+  it("the row has test id appearance-chat-density, with Cosy, Compact and Log, and no toggle", () => {
+    useDeckDesktop();
+    applyChatDensityClasses();
+    const tab = appearance();
+    const row = tab.querySelector<HTMLElement>("[data-testid='appearance-chat-density']")!;
+    expect([...row.querySelectorAll("[role='radio']")].map((b) => b.textContent)).toEqual([
+      "Cosy",
+      "Compact",
+      "Log",
+    ]);
+    // Unset: the default, Log, is the one checked.
+    expect(row.querySelector("[aria-checked='true']")?.getAttribute("data-value")).toBe("log");
+    // Its description names Compact mode for people who look for the old toggle.
+    expect(row.closest(".setting-row")?.textContent).toContain("Compact mode");
+    expect(tab.querySelector(".toggle[aria-label='Compact mode']")).toBeNull();
+  });
+
+  it("opening Appearance does not clear chat-log", () => {
+    useDeckDesktop();
+    store(undefined, false);
+    applyChatDensityClasses();
+    expect(html.classList.contains("chat-log")).toBe(true);
+    appearance();
+    expect(html.classList.contains("chat-log")).toBe(true);
+    expect(html.classList.contains("compact-mode")).toBe(false);
+  });
+
+  it("C9's writes: Log stores only log; Cosy and Compact store cosy and compactMode", () => {
+    useDeckDesktop();
+    // A Compact user picks Log: compactMode stays true for Classic and phones.
+    store(undefined, true);
+    const row = densityRow();
+    pick(row, "log");
+    expect(stored("chatDensity")).toBe("log");
+    expect(stored("compactMode")).toBe(true);
+    expect(applied()).toEqual(["chat-log"]);
+    useClassic();
+    expect(applied()).toEqual(["compact-mode"]);
+    useDeckDesktop();
+    pick(row, "cosy");
+    expect([stored("chatDensity"), stored("compactMode")]).toEqual(["cosy", false]);
+    pick(row, "compact");
+    expect([stored("chatDensity"), stored("compactMode")]).toEqual(["cosy", true]);
+  });
+
+  it("Classic and a Deck phone keep the Compact toggle", () => {
+    for (const use of [useClassic, useDeckPhone]) {
+      use();
+      const tab = appearance();
+      expect(tab.querySelector("[data-testid='appearance-chat-density']")).toBeNull();
+      expect(tab.querySelector(".toggle[aria-label='Compact mode']")).not.toBeNull();
+      document.body.replaceChildren();
+    }
   });
 
   it("Classic toggle writes only compactMode", () => {

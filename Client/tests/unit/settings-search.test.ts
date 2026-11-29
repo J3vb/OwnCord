@@ -319,6 +319,69 @@ describe("settings search", () => {
       });
     });
 
+    describe("Chat density entries", () => {
+      const densityText = settingsText("appearance.chatDensity");
+      const compactText = settingsText("appearance.compactMode");
+      const deckDesktop = (): void => {
+        setRunningScreenLayout("deck");
+        document.documentElement.classList.add("layout-deck");
+      };
+      afterEach(() => {
+        setRunningScreenLayout("classic");
+        document.documentElement.classList.remove("layout-deck");
+      });
+
+      it("with layout-deck set, Compact mode and Chat density both find the Chat density row", () => {
+        deckDesktop();
+        mountOverlay();
+        tabs()
+          .find((t) => labelFor(t) === "Appearance")!
+          .click();
+        const pane = container.querySelector<HTMLElement>(".settings-content")!;
+        const shown = (pane.textContent ?? "").replace(/\s+/g, " ");
+        for (const text of SETTINGS_SEARCH_INDEX.Appearance()) expect(shown).toContain(text);
+        const row = pane
+          .querySelector("[data-testid='appearance-chat-density']")!
+          .closest(".setting-row")!;
+        for (const query of ["compact mode", "chat density"]) {
+          type(query);
+          expect(visibleNames()).toContain("Appearance");
+          const hit = pane.querySelector("mark.settings-search-hit");
+          expect(hit?.textContent?.toLowerCase()).toBe(query);
+          expect(row.contains(hit)).toBe(true);
+        }
+      });
+
+      it("search entries and cache key follow Deck desktop", () => {
+        mountOverlay();
+        const appearance = (): readonly string[] => SETTINGS_SEARCH_INDEX.Appearance();
+        expect(appearance()).toContain(compactText);
+        expect(appearance()).not.toContain(densityText);
+        type("chat density");
+        expect(visibleNames()).not.toContain("Appearance");
+        deckDesktop();
+        expect(appearance()).toContain(densityText);
+        expect(appearance()).not.toContain(compactText);
+        // A cached Classic index must not hide the row Deck desktop shows.
+        type("chat densit");
+        expect(visibleNames()).toContain("Appearance");
+        // A Deck phone shows the toggle again, and the search follows.
+        vi.stubGlobal("matchMedia", (media: string) => ({
+          matches: media === PHONE_LAYOUT_QUERY,
+          media,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }));
+        try {
+          expect(appearance()).toContain(compactText);
+          type("chat densi");
+          expect(visibleNames()).not.toContain("Appearance");
+        } finally {
+          vi.unstubAllGlobals();
+        }
+      });
+    });
+
     it("lists no Keybinds tab and no keybind text in the Android app", () => {
       hostAndroidApp();
       try {
