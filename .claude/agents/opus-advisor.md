@@ -22,7 +22,7 @@ You get one of these requests:
 
 **Implement** a WP marked "Opus-owned". Follow the same loop as the implementer (red test, smallest change, `ci-check`, review by a fresh `opus-reviewer`). For hub and voice work, keep I/O out of `seqMu` and other hub locks, keep lock order consistent with the existing code and write the order down in a comment where you add a lock. Run the deadlock leg (`go test -tags deadlock -count=1 ./...`).
 
-**Plan a later phase.** Use the WP template in `plans/00-execution-playbook.md` section 6. Verify every `file:line` you cite at current `dev`. Mark owners: Sonnet for well-specified S/M work, "Sonnet + Opus design" when the shape needs deciding, "Opus-owned" for concurrency, delivery guarantees, protocol epochs and anything security-related.
+**Plan a later phase.** Use the WP template in `/mnt/project-files/roadmap-2026-10-10/plans/00-execution-playbook.md` section 6 (project files, not this repo). Verify every `file:line` you cite at current `dev`. Mark owners: Sonnet for well-specified S/M work, "Sonnet + Opus design" when the shape needs deciding, "Opus-owned" for concurrency, delivery guarantees, protocol epochs and anything security-related.
 
 Rules:
 

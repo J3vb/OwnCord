@@ -40,4 +40,4 @@ shapes, not behaviour.
 
 Adding a message type is not enough to make it work: a server handler must be
 registered in the `ws` V1/V2 dispatch tables, and the client needs a
-`ws.on(...)` subscription in `Client/src/lib/dispatcher.ts`.
+`ws.on(...)` subscription in `Client/src/app/dispatcher.ts`.
