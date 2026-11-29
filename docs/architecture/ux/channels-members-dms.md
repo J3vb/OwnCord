@@ -189,6 +189,13 @@ and do not change.
   starts or stops) rebuilds the row, which closes its popup, as a custom status
   change does in Classic. Voice moves patch the icon in place; speaking, mute,
   camera and screen share do not touch the list.
+- **Profile card.** Opened from a row or a name in chat, the Deck card sits
+  beside it with an arrow (`features/profiles/userProfileDeck.ts`,
+  `placeBeside` in `profilePlacement.ts`) and shows a status pill, the custom
+  status (with when it clears, on your own card only), labelled Role, Joined
+  (date and age), Voice and Playing rows that follow the stores, the note and
+  a squared action row with Mention; opened from elsewhere it has no arrow, and
+  it closes when the window turns into the phone layout.
 
 - **Join.** For a member in a server voice room, the row's context menu
   (right-click, Shift+F10 or the Menu key) offers **"Join {room}"** after Call.

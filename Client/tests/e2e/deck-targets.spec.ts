@@ -169,4 +169,31 @@ test.describe("Command Deck targets", () => {
       box.locator(".search-result-content").nth(1),
     ]);
   });
+
+  test("the profile card from a member row", async ({ page }) => {
+    await startFullSession(page);
+    const row = page.locator("#member-column").getByTestId("member-2");
+    await row.click();
+    const card = page.locator(".deck-profile");
+    await expect(card).toBeVisible();
+    // Beside the row, with its arrow pointing back at it.
+    await expect(card).toHaveAttribute("data-arrow", "left");
+    const [cardBox, rowBox] = [await card.boundingBox(), await row.boundingBox()];
+    expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(rowBox!.x);
+    expect(
+      await undersizedTargets(card.locator("button, [role=button]"), { skipHidden: true }),
+    ).toEqual([]);
+    expect(await findUnnamedControls(card)).toEqual([]);
+    await expectKeyboardTargets(page, [
+      card.getByTestId("upp-message-btn"),
+      card.getByTestId("upp-mention-btn"),
+      card.getByTestId("upp-block-btn"),
+    ]);
+    await expectTextsMeetQ1([
+      card.locator(".upp-deck-rows dt").first(),
+      card.locator(".upp-username-handle"),
+      card.getByTestId("upp-deck-pill"),
+      card.getByTestId("upp-deck-voice"),
+    ]);
+  });
 });

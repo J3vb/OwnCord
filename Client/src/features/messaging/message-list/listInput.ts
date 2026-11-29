@@ -95,6 +95,7 @@ export function wireListInput(st: ListState, api: ListApi, dom: ListDom): void {
       userId,
       anchorX,
       anchorY,
+      anchorRect: control.getBoundingClientRect(),
       signal: st.disposable.signal,
       fallbackFocus: () => (control.isConnected ? control : null),
     });
