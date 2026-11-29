@@ -1239,4 +1239,51 @@ describe("ServerPanel", () => {
       expect(icons[1]!.style.background).toBeTruthy();
     });
   });
+
+  // -----------------------------------------------------------------------
+  // Row data attributes (read by the Deck server browser)
+  // -----------------------------------------------------------------------
+
+  describe("row data attributes", () => {
+    const HOST = "full.example.com:8443";
+    const row = () => container.querySelector<HTMLElement>(".server-item")!;
+
+    it("a saved row carries its host and profile id until a report; Classic DOM otherwise unchanged", () => {
+      mountPanel(makeOpts(), [fullProfile({ autoConnect: true })]);
+      expect({ ...row().dataset }).toEqual({ host: HOST, profileId: "profile-1" });
+      expect([...row().children].map((el) => el.className)).toEqual([
+        "srv-icon",
+        "srv-info",
+        "srv-status-dot unknown",
+        "srv-actions",
+      ]);
+    });
+
+    it("a placeholder row has no profile id", () => {
+      mountPanel(makeOpts(), [{ name: "Local", host: "localhost:8443", synthetic: true }]);
+      expect({ ...row().dataset }).toEqual({ host: "localhost:8443" });
+    });
+
+    it("health and compatibility updates write the row's raw report", () => {
+      const panel = mountPanel(makeOpts(), [fullProfile()]);
+      panel.updateHealthStatus(HOST, {
+        status: "online",
+        latencyMs: 42,
+        version: null,
+        onlineUsers: 5,
+      });
+      expect(row().dataset).toMatchObject({ health: "online", ping: "42", online: "5" });
+
+      panel.updateHealthStatus(HOST, {
+        status: "offline",
+        latencyMs: null,
+        version: null,
+        onlineUsers: null,
+      });
+      expect(row().dataset).toMatchObject({ health: "offline", ping: "", online: "" });
+
+      panel.updateCompatibility(HOST, "server-older");
+      expect(row().dataset.compat).toBe("server-older");
+    });
+  });
 });

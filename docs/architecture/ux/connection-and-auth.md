@@ -84,6 +84,34 @@ as a bare badge:
   leaving the list usable. The notice never
   appears for a background-probe profile the user has not selected.
 
+**Command Deck server browser.** In Command Deck on a desktop (decided when the
+page opens), `app/connectRoute.ts` loads `features/connection/deckServerBrowser.ts`
+after the page mounts and calls `mountDeckServerBrowser(appEl, signal,
+getProfileList)` with the page's scope. It sets `deck-login` on `.connect-page` and lays today's rows
+out as table columns (name, address, ping, user, last connected, then the row's
+own buttons, always visible), with an Info panel for the selected row (status
+with ping, online count, the four compatibility values, and for a saved profile
+"Remember password" and "Auto connect") and a status bar ("N of M servers
+reachable", where M leaves out rows still checking, and the newest last
+connection). The login form is the Connect panel by CSS only
+(`styles/app/deck-login.css`); below 801 px wide the page keeps today's narrow
+layout. `ServerPanel` writes `data-profile-id` on each saved row, and each
+health and compatibility report as raw data attributes (`data-health`,
+`data-ping`, `data-online`, `data-compat`), so results that arrived before the
+module loaded show at once. The browser looks each saved row's profile up by
+that id (the placeholder row, which has none, by its place and host) and
+copies `data-last`, plus `data-remember` and `data-auto` for a saved profile,
+from the route's profile list. It redraws when a report or a
+re-render changes the list (a `MutationObserver` it owns until the page's scope
+ends). All formatting lives in the lazy chunk, so the startup chunk carries
+only the raw writes and the gated import.
+Selection is today's `.active` row. With none (before a pick, or after a
+re-render clears it) the Info panel shows the row for the server in the form,
+then the row it last showed, then the first row, and redraws only when the
+shown row's data changes. If the
+module fails to load, nothing mounts and today's page stays. Classic, phones
+and the web portal (no server list) are unchanged.
+
 ### 2.2 Login form — state machine
 
 The form is an explicit FSM: `idle | loading | totp | connecting | error |
