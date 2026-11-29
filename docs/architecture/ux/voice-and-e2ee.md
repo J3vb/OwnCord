@@ -639,7 +639,12 @@ badge.
   indicators only; hovering a user opens no live preview. There
   is no pre-share preview of your own stream in the app on Windows — that step
   is the OS `getDisplayMedia` picker dialog; on Linux it is the "Share your
-  screen" dialog (`features/voice/ScreenSharePicker.ts`).
+  screen" dialog (`features/voice/ScreenSharePicker.ts`). In Command Deck on
+  a desktop, `screenSharePickerDeck.ts` lays that dialog out as a squared
+  window titled with the call it shares to ("to General · 3 in the room"),
+  with the stream card's quality buttons driving the dialog's own quality
+  menu; on Linux X11 the source list sits on the left and the chosen source's
+  still picture, large, on the right.
 
 ## 9. DM calls (ring)
 

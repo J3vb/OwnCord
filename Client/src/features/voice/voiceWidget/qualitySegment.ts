@@ -26,15 +26,18 @@ function stepFor(key: string): number {
   return 0;
 }
 
+/** `testIdPrefix` names the group `<prefix>-quality`: the stream card's is
+ *  `vw-stream-quality`. */
 export function createQualitySegment(
   onPick: (quality: StreamQuality) => void,
   signal: AbortSignal,
+  testIdPrefix = "vw-stream",
 ): QualitySegment {
   const el = createElement("div", {
     class: "vw-quality",
     role: "radiogroup",
     "aria-label": t("picker.quality"),
-    "data-testid": "vw-stream-quality",
+    "data-testid": `${testIdPrefix}-quality`,
   });
   let current: StreamQuality | null = null;
   let busy = false;
