@@ -124,7 +124,10 @@ export function createGridViewMenu(st: GridState, api: GridApi) {
       createElement("span", {}, voiceText("grid.view")),
       createIcon("chevron-up", 14),
     );
-    btn.addEventListener("click", () => openViewMenu(btn, true));
+    // A Deck rebuild retires this button with the chrome's owner.
+    btn.addEventListener("click", () => openViewMenu(btn, true), {
+      signal: st.deckChrome?.signal,
+    });
     st.viewBtn = btn;
     bar.appendChild(btn);
     return bar;

@@ -74,6 +74,8 @@ export interface GridState {
   miniRequest: number;
   /** A live picture is drawn, as last reported (`videoOnScreen.ts`). */
   onScreen: boolean;
+  /** Owns the call view's Command Deck chrome; null while it is not up. */
+  deckChrome: Disposable | null;
 }
 
 /** Every function the grid's modules share, filled in once by createVideoGrid. */
@@ -150,6 +152,12 @@ export interface GridApi {
   setView(key: ViewToggle, on: boolean): void;
   loadViewPrefs(): void;
   setCallView(on: boolean): void;
+  /** Take down the call view's View bar and control bar, keeping the pop-out. */
+  dropCallChrome(): void;
+  /** Rebuild the call chrome when the Deck switch no longer matches it. */
+  recheckDeckGate(): void;
+  rebuildCallChrome(): void;
+  redrawDeckChrome(): void;
   syncStatsPolling(): void;
   pollStats(tileId: number): Promise<void>;
   toggleStats(tileId: number, chip: HTMLButtonElement): void;

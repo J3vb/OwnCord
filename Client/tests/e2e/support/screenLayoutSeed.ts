@@ -29,3 +29,16 @@ export async function seedScreenLayout(
     }
   }, layout);
 }
+
+/** Turns on the Command Deck call view's preview key
+ *  (`owncord:settings:deckCallPreview`) in every page of `context` before the
+ *  app's first load. The app never writes it. */
+export async function seedDeckCallPreview(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem("owncord:settings:deckCallPreview", JSON.stringify(true));
+    } catch {
+      // Storage is unavailable on this document (an opaque origin): nothing to seed.
+    }
+  });
+}

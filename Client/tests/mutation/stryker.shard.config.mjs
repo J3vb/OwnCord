@@ -764,6 +764,10 @@ export const shards = {
     "src/features/navigation/searchGroups.ts",
     "src/features/voice/screenSharePickerDeck.ts",
   ],
+  "lib-rest-49": [
+    "src/features/voice/videoGrid/deckCallFlag.ts",
+    "src/features/voice/videoGrid/deckCallGate.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",

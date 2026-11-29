@@ -21,6 +21,8 @@ import { createTalkSlot } from "../talkSlot";
 import { createPausedNote, drawPausedNote } from "./gridPhoneHold";
 import { VIEW_PREFS, type ViewToggle, log, callButton } from "./gridShared";
 import { createGridViewMenu } from "./gridViewMenu";
+import { deckCallOn } from "./deckCallFlag";
+import { buildDeckChrome, dropDeckChrome } from "./deckCallGate";
 import type { GridState, GridApi } from "./gridState";
 import type { CallState, VideoGridCallbacks } from "./VideoGrid";
 
@@ -395,14 +397,28 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     }
   }
 
+  /** Take down the View bar and the control bar, for a rebuild. */
+  function dropCallChrome(): void {
+    viewMenu.closeViewMenu();
+    st.viewBar?.remove();
+    st.viewBar = null;
+    st.viewBtn = null;
+    talkSlot.clear();
+    routeSlot.clear();
+    st.callBar?.remove();
+    st.callBar = null;
+  }
+
   /** Show or take down the call view's View button and control bar. */
   function setCallView(on: boolean): void {
     if (!on) {
       closeCallPopout(false);
       viewMenu.closeViewMenu();
+      dropDeckChrome(st);
     }
     st.callView = on;
     if (st.root === null) return;
+    if (on && deckCallOn()) buildDeckChrome(st);
     if (on && st.viewBar === null) st.viewBar = viewMenu.buildViewBar();
     if (!on && st.viewBar !== null) {
       st.viewBar.remove();
@@ -440,5 +456,6 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     setView,
     loadViewPrefs,
     setCallView,
+    dropCallChrome,
   };
 }
