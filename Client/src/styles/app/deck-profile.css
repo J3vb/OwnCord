@@ -1,0 +1,200 @@
+/* ═══ Command Deck: the profile card ═══ */
+/* features/profiles/userProfileDeck.ts sets .deck-profile on the card (Deck on
+   a desktop only); a phone keeps its sheet and Classic today's card. A squared
+   panel with labelled rows, and an arrow back to the row or name it came from.
+   Theme tokens only. */
+
+html.layout-deck .deck-profile {
+  overflow: visible;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-profile .upp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 0 12px;
+}
+
+/* The arrow: on the card's left edge when it sits right of its opener, on the
+   right edge when it sits left. userProfileDeck.ts sets --deck-profile-arrow
+   to the opener's middle; a card opened from a point has no data-arrow. */
+html.layout-deck .deck-profile[data-arrow]::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--deck-profile-arrow, 24px) - 6px);
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-profile[data-arrow="left"]::after {
+  right: -7px;
+  border-top: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border-strong);
+}
+html.layout-deck .deck-profile[data-arrow="right"]::after {
+  left: -7px;
+  border-bottom: 1px solid var(--border-strong);
+  border-left: 1px solid var(--border-strong);
+}
+
+/* Header: avatar, name, handle and status pill. */
+html.layout-deck .deck-profile .upp-deck-head {
+  display: flex;
+  gap: 12px;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--border);
+}
+html.layout-deck .deck-profile .upp-avatar {
+  position: relative;
+  top: auto;
+  left: auto;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border: none;
+  font-size: var(--font-size-lg);
+}
+html.layout-deck .deck-profile .upp-status-dot {
+  --sd: 14px;
+  --status-ring: var(--bg-secondary);
+  border-width: 2px;
+}
+html.layout-deck .deck-profile .upp-deck-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+html.layout-deck .deck-profile .upp-username {
+  font-size: var(--font-size-lg);
+}
+html.layout-deck .deck-profile .upp-username-handle {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-profile .upp-deck-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-normal);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+html.layout-deck .deck-profile .upp-deck-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+}
+
+/* Custom status, with when your own clears. */
+html.layout-deck .deck-profile .upp-deck-cs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 14px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+html.layout-deck .deck-profile .upp-deck-cs[hidden] {
+  display: none;
+}
+html.layout-deck .deck-profile .upp-deck-clears {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+/* Labelled rows: Role, Joined, Voice, Playing. */
+html.layout-deck .deck-profile .upp-deck-rows {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  align-items: center;
+  row-gap: 6px;
+  margin: 0 14px;
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-profile .upp-deck-rows dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+html.layout-deck .deck-profile .upp-deck-muted {
+  color: var(--text-muted);
+}
+html.layout-deck .deck-profile .upp-role-badge {
+  min-height: 24px;
+  margin-top: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+html.layout-deck .deck-profile .upp-chips .upp-role-badge {
+  margin-top: 0;
+}
+
+/* Song, about and note keep their content in the card's margins. */
+html.layout-deck .deck-profile .upp-listening,
+html.layout-deck .deck-profile .upp-about,
+html.layout-deck .deck-profile .upp-note {
+  margin: 0 14px;
+  padding: 0;
+  background: transparent;
+}
+html.layout-deck .deck-profile .upp-listening:empty,
+html.layout-deck .deck-profile .upp-about:empty,
+html.layout-deck .deck-profile .upp-note:empty {
+  display: none;
+}
+html.layout-deck .deck-profile .upp-note .upp-section-title {
+  margin-bottom: 5px;
+}
+html.layout-deck .deck-profile .upp-note-input {
+  border: 1px dashed var(--border-control);
+  background: transparent;
+}
+
+/* The action row: Message fills, the rest are squared. */
+html.layout-deck .deck-profile .upp-deck-acts {
+  display: flex;
+  gap: 6px;
+  padding: 12px 14px 0;
+  border-top: 1px solid var(--border);
+}
+html.layout-deck .deck-profile .upp-deck-acts .upp-action-btn {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 4px 10px;
+}
+html.layout-deck .deck-profile .upp-deck-acts [data-testid="upp-message-btn"] {
+  flex: 1 1 auto;
+}
+html.layout-deck .deck-profile .upp-deck-acts .upp-action-btn--secondary,
+html.layout-deck .deck-profile .upp-deck-acts .upp-deck-icon {
+  border: 1px solid var(--border-control);
+  background: transparent;
+}
+html.layout-deck .deck-profile .upp-deck-acts .upp-deck-icon {
+  width: 32px;
+  padding: 0;
+}

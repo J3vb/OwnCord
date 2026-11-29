@@ -31,6 +31,7 @@ import {
   type IdentityLines,
 } from "./userProfileLayout";
 import { buildNoteSection } from "./userNoteSection";
+import { deckProfileFor, type DeckProfile } from "./userProfileDeck";
 import { createRoleArea, type RoleArea } from "./userProfileRoles";
 import type { UserProfilePopupComponent, UserProfilePopupOptions } from "./userProfileTypes";
 
@@ -75,11 +76,13 @@ export function createUserProfilePopup(
   let popup: HTMLDivElement | null = null;
   let previousFocus: Element | null = null;
   let sheet: BottomSheet | null = null;
+  /** The Command Deck card's layout and placement; null for today's card. */
+  let deck: DeckProfile | null = null;
   const asSheet = options.sheet === true;
 
   /** Keep the card on screen after its height changed. A sheet places itself. */
   function place(el: HTMLElement): void {
-    if (!asSheet && el.isConnected) position(el, options.anchorX, options.anchorY);
+    if (!asSheet && el.isConnected) (deck?.place ?? position)(el, options.anchorX, options.anchorY);
   }
 
   function isOpen(): boolean {
@@ -162,7 +165,7 @@ export function createUserProfilePopup(
     container.appendChild(host);
     // Measure, then place: the card has to be in the document before it has a
     // height to clamp against.
-    position(card, options.anchorX, options.anchorY);
+    place(card);
   }
 
   /** Outside press, Escape and the focus trap close or contain the card. */
@@ -209,6 +212,7 @@ export function createUserProfilePopup(
     const { host, card } = buildShell(asSheet);
     overlay = host;
     popup = card;
+    deck = deckProfileFor(options, { disposable, close, relayout: () => place(card) });
 
     // --- Content ---
     const avatar = buildAvatar(user);
@@ -236,6 +240,7 @@ export function createUserProfilePopup(
     // Appending it last puts it over the banner without needing a z-index.
     appendChildren(card, banner, parts.body, avatar);
     paintBanner(banner, user, card, bannerImages);
+    deck?.decorate(card, parts, avatar);
 
     roleArea.render();
     present(container, host, card);

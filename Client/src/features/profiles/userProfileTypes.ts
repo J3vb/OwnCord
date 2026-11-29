@@ -27,6 +27,8 @@ export interface UserProfileData {
    *  progress bar that ticks while the popup is open. */
   readonly listening?: ListeningSong | null;
   readonly joinDate?: string | null;
+  /** The account's creation time (RFC 3339), for the Deck card's date and age. */
+  readonly joinedAt?: string;
   /** Banner image path and colour; absent or null = the gradient. */
   readonly banner?: string | null;
   readonly banner_color?: string | null;
@@ -86,6 +88,9 @@ export interface UserProfilePopupOptions {
   /** Anchor point — the click event's clientX/clientY. */
   readonly anchorX: number;
   readonly anchorY: number;
+  /** The row or name it was opened from. In Deck on a desktop the card opens
+   *  beside it with an arrow; absent, it opens at the point with none. */
+  readonly anchorRect?: DOMRect;
   /** Called when the user clicks "Message". */
   readonly onMessage?: (userId: number) => void;
   /** Called when the user clicks "Call". */

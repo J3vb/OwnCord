@@ -743,7 +743,11 @@ export const shards = {
     "src/features/settings/appearanceDeckThemes.ts",
     "src/features/settings/settingsDeckChrome.ts",
   ],
-  "lib-rest-44": ["src/features/forums/forumBoardRow.ts"],
+  "lib-rest-44": [
+    "src/features/forums/forumBoardRow.ts",
+    "src/features/profiles/userProfileDeck.ts",
+    "src/features/profiles/profilePlacement.ts",
+  ],
   "lib-rest-42": [
     "src/features/settings/appearanceDeck.ts",
     "src/features/messaging/composer/composerDeckLoad.ts",

@@ -51,6 +51,8 @@ export interface OpenUserProfilePopupOptions {
   /** Anchor point, usually the click's clientX/clientY. */
   readonly anchorX: number;
   readonly anchorY: number;
+  /** The row or name it was opened from: the Deck card opens beside it. */
+  readonly anchorRect?: DOMRect;
   /** Where focus goes on close when the opener has left the document. */
   readonly fallbackFocus?: () => HTMLElement | null;
   readonly callbacks?: UserProfilePopupCallbacks;
@@ -132,6 +134,7 @@ function profileUserOf(live: Member, joinDate: string | null): UserProfileData {
     banner: live.banner ?? null,
     banner_color: live.banner_color ?? null,
     ...(joinDate === null ? {} : { joinDate }),
+    ...(live.createdAt === undefined ? {} : { joinedAt: live.createdAt }),
   };
 }
 
@@ -219,6 +222,7 @@ export function openUserProfilePopup(options: OpenUserProfilePopupOptions): () =
           unavailableReason,
           fallbackFocus,
         }),
+        ...(options.anchorRect === undefined ? {} : { anchorRect: options.anchorRect }),
         onClose: () => {
           if (activePopup === popup) activePopup = null;
         },
