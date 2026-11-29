@@ -29,3 +29,10 @@ html.layout-deck .deck-pop::after {
   border-bottom: 1px solid var(--border-strong);
   background: var(--bg-secondary);
 }
+
+/* The Log density's labels (logLabels.ts) are created in every Deck look and
+   shown only on a list drawn in Log (deck-chat.css), so Cosy and Compact
+   never show them. */
+html.layout-deck .log-label {
+  display: none;
+}

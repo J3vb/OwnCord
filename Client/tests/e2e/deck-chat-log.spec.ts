@@ -21,6 +21,7 @@ import {
 } from "./support/accessibility";
 import { undersizedTargets } from "./support/a11yHarness";
 import {
+  MOCK_CHANNELS,
   ROUTE_HEALTH,
   ROUTE_LOGIN,
   ROUTE_PINS,
@@ -67,6 +68,7 @@ async function openLongChannel(
   messages: unknown[] = history(),
   viewport: { width: number; height: number } = DESKTOP,
   routes: ReadonlyArray<{ pattern: string; status: number; body: unknown }> = [],
+  channels: unknown[] = MOCK_CHANNELS,
 ): Promise<void> {
   await page.setViewportSize(viewport);
   await page.addInitScript(
@@ -79,6 +81,7 @@ async function openLongChannel(
         { pattern: "/messages", status: 200, body: { messages, has_more: false } },
       ],
       simulateWsFlow: true,
+      readyOverrides: { channels },
     }),
   );
   await page.goto("/");
@@ -371,6 +374,56 @@ test.describe("the Log density (Deck desktop)", () => {
     expect((await focusIndicator(page)).problems).toEqual([]);
     for (const part of [".msg-compact-time", ".msg-author", ".msg-text"]) {
       expect((await textContrast(row.locator(part))).ratio).toBeGreaterThanOrEqual(Q1.text);
+    }
+  });
+
+  test("the day and NEW labels: a NEW count, and the shared accessibility checks", async ({
+    page,
+  }) => {
+    // Six rows yesterday evening, six this morning; the last three unread.
+    const day = (back: number, hour: number, minute: number): string => {
+      const at = new Date();
+      at.setDate(at.getDate() - back);
+      at.setHours(hour, minute, 0, 0);
+      return at.toISOString();
+    };
+    const rows = history(12, (i) => ({
+      timestamp: i < 6 ? day(1, 21, 10 + i * 9) : day(0, 9, 2 + i * 9),
+    }));
+    await openLongChannel(
+      page,
+      rows,
+      DESKTOP,
+      [],
+      [{ ...MOCK_CHANNELS[0], unread_count: 3 }, ...MOCK_CHANNELS.slice(1)],
+    );
+    const root = list(page);
+    const days = root.locator(".msg-day-divider .log-day");
+    await expect(days).toHaveText([/^Yesterday · \w/, /^Today · \w/]);
+    await expect(days.first()).toBeVisible();
+    await expect(root.locator(".msg-day-divider .date").first()).toBeHidden();
+    const fresh = root.getByTestId("new-messages-divider");
+    await expect(fresh.locator(".log-new-count")).toHaveText("· 3");
+    await expect(fresh.locator(".log-new-count")).toBeVisible();
+    await expect(fresh.locator(".log-new-hint")).toBeVisible();
+    // Each label is exactly the 32 px the row estimate gives it.
+    for (const label of [root.locator(".msg-day-divider").last(), fresh]) {
+      expect(await label.evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(32);
+    }
+
+    expect(await findUnnamedControls(root)).toEqual([]);
+    // The labels hold no control: Tab passes them to the first row after NEW.
+    const after = page.locator("[data-testid='message-1009'] .msg-author");
+    expect(await keyboardReachable(page, after)).toBe(true);
+    expect((await focusIndicator(page)).problems).toEqual([]);
+    for (const part of [
+      root.locator(".log-day-rel").first(),
+      days.first(),
+      fresh.locator(".label"),
+      fresh.locator(".log-new-count"),
+      fresh.locator(".log-new-hint"),
+    ]) {
+      expect((await textContrast(part)).ratio).toBeGreaterThanOrEqual(Q1.text);
     }
   });
 });

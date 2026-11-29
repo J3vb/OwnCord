@@ -24,6 +24,25 @@ const RULES = sheetRules("app/deck-chat.css");
 const LIST = "html.layout-deck.chat-log .messages-container.log-fit";
 const ROW = `${LIST} .message:not(.call-row, .group-row, .pin-row, .welcome-row)`;
 const SERVER_ROWS = ["call-row", "group-row", "pin-row", "welcome-row"];
+/** The day and NEW label parts drawn on a Log list (logLabels.ts), as parsed. */
+const LABEL_PARTS = [
+  ".msg-day-divider",
+  ".msg-new-divider",
+  ".msg-day-divider:has(:scope > .log-day) > .date",
+  ".msg-new-divider:has(:scope > .log-new) > .line",
+  ".msg-new-divider:has(:scope > .log-new)",
+  ".msg-day-divider .date + .line",
+  ".log-day",
+  ".log-day-rel",
+  ".msg-new-divider .label",
+  ".log-new-count",
+  ".msg-new-divider:has(:scope > .log-new) .label",
+  ".log-new-count",
+  ".log-new",
+  ".log-new-rule",
+  ".log-new-hint",
+  ".log-new-hint .kbd",
+];
 /** The avatar and the gap after it, inside the name column. */
 const AVATAR_PX = 18;
 const AVATAR_GAP_PX = 7;
@@ -58,9 +77,10 @@ describe("deck-chat.css", () => {
     for (const selector of onRows) {
       for (const cls of SERVER_ROWS) expect(selector, selector).toContain(`.${cls}`);
     }
-    // Every other selector is the list root itself.
+    // Every other selector is the list root itself, or one of the day and NEW
+    // label selectors, exactly these and in this order.
     const others = RULES.flatMap((r) => r.selectors).filter((s) => !onRows.includes(s));
-    expect(others).toEqual([LIST]);
+    expect(others).toEqual([LIST, ...LABEL_PARTS.map((part) => `${LIST} ${part}`)]);
   });
 
   it("the CSS numbers equal logGutter.ts", () => {
