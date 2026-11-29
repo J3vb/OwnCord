@@ -651,7 +651,7 @@ test.describe("a new install", () => {
 
 /** The main chat's composer, its box and the Deck footer. */
 const composer = (page: Page) => page.locator("[data-testid='chat-area'] .message-input-wrap");
-const DECK_CHUNK = /\/composerDeck\.(ts|[\w-]+\.js)(\?|$)/;
+const DECK_CHUNK = /\/composerDeck(\.ts|-[\w-]+\.js)(\?|$)/;
 
 /** The list's bottom, the box's top and bottom and the composer's bottom, in px. */
 const edges = (page: Page) =>
