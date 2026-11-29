@@ -15,6 +15,8 @@ import type { MountableComponent } from "@lib/text/safeRender";
 import type { SearchResultItem, SearchResponse } from "@lib/types";
 import { setRovingTabindex, enableRovingNavigation } from "@lib/ui/a11y";
 import { messagingText } from "../../i18n/messaging";
+import { isDeckDesktop } from "@lib/ui/deckMode";
+import { createSearchDeck, type SearchDeck, type SearchSort } from "./searchDeckHead";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -30,6 +32,8 @@ export interface SearchOverlayOptions {
     channelId?: number,
     signal?: AbortSignal,
     before?: number,
+    /** Deck on a desktop only: Newest or Best. Classic passes four arguments. */
+    sort?: SearchSort,
   ) => Promise<SearchResponse>;
   readonly onSelectResult: (result: SearchResultItem) => void;
   readonly onClose: () => void;
@@ -82,6 +86,7 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
   let debounceTimer: number | null = null;
   let searchAbort: AbortController | null = null;
   let lastSearchTime = 0;
+  let deck: SearchDeck | null = null;
 
   /** The channel filter for the current scope: undefined = whole server. */
   function scopeChannelId(): number | undefined {
@@ -93,9 +98,9 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     activeIndex = Math.min(activeIndex, Math.max(0, results.length - 1));
 
     const terms = highlightTerms(lastQuery);
-    for (let i = 0; i < results.length; i++) {
-      resultsDiv.appendChild(buildResultItem(results[i]!, i, i === activeIndex, terms));
-    }
+    const rows = results.map((r, i) => buildResultItem(r, i, i === activeIndex, terms));
+    if (deck !== null) deck.paint(resultsDiv, results, rows);
+    else resultsDiv.append(...rows);
 
     // Re-point aria-activedescendant on every render — arrow keys, filtering
     // and a fresh result set all funnel through here, so a screen reader tracks
@@ -106,9 +111,7 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
       // The results box is a fixed max-height scroller, so the roving highlight
       // otherwise walks off the bottom while Enter still opens the hidden row.
       // The sibling inline autocomplete already does this.
-      (resultsDiv.children[activeIndex] as HTMLElement | undefined)?.scrollIntoView({
-        block: "nearest",
-      });
+      rows[activeIndex]?.scrollIntoView({ block: "nearest" });
     } else {
       input.removeAttribute("aria-activedescendant");
     }
@@ -169,7 +172,7 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     }
 
     options
-      .onSearch(query, scopeChannelId(), searchAbort.signal, before)
+      .onSearch(query, scopeChannelId(), searchAbort.signal, before, ...(deck?.sortArgs() ?? []))
       .then((resp) => {
         // A stale response (superseded by a newer query, or by the query
         // dropping below the minimum and clearing the box) must not repaint
@@ -178,6 +181,7 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
         results = append ? [...results, ...resp.results] : resp.results;
         nextBefore = resp.next_before ?? null;
         if (!append) activeIndex = 0;
+        if (deck !== null) ({ results, active: activeIndex } = deck.regroup(results, activeIndex));
         loadingMore = false;
         renderResults();
         setStatus(!append && results.length === 0 ? messagingText("search.empty") : "");
@@ -245,10 +249,14 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     if (scopeServer === server) return;
     scopeServer = server;
     paintScope();
-    // A scope change invalidates every previous result: the rows and the paging
-    // cursor belong to the old scope. Abort the in-flight request and clear them
-    // before doSearch(), so a rate-limited reschedule cannot leave the other
-    // scope's rows and cursor on screen for a later Load more to mix with.
+    restart();
+  }
+
+  function restart(): void {
+    // A scope or sort change invalidates every previous result: the rows and
+    // the paging cursor belong to the old one. Abort the in-flight request and
+    // clear them before doSearch(), so a rate-limited reschedule cannot leave
+    // the old rows and cursor on screen for a later Load more to mix with.
     if (searchAbort !== null) {
       searchAbort.abort();
       searchAbort = null;
@@ -447,6 +455,7 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     appendChildren(box, statusEl, retryBtn, resultsDiv, loadMoreBtn);
     root.appendChild(box);
     container.appendChild(root);
+    if (isDeckDesktop()) deck = createSearchDeck(root, input, restart, options.onClose, signal);
 
     input.addEventListener("input", handleInput, { signal });
     // Document-level keydown so Escape closes wherever focus is, including the
@@ -471,6 +480,7 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     disposable.destroy();
     root?.remove();
     root = null;
+    deck?.restoreFocus();
   }
 
   return { mount, destroy };

@@ -4,7 +4,17 @@
  * Deck is set here. Each area adds its own case.
  */
 import { test, expect } from "./fixtures";
-import { openSettings, startFullSession, switchSettingsTab } from "./helpers";
+import {
+  buildTauriMockScript,
+  navigateToMainPage,
+  openSettings,
+  ROUTE_HEALTH,
+  ROUTE_LOGIN,
+  ROUTE_MESSAGES,
+  ROUTE_PINS,
+  startFullSession,
+  switchSettingsTab,
+} from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
 import {
   expectKeyboardTargets,
@@ -13,6 +23,20 @@ import {
 } from "./support/accessibility";
 
 test.use({ screenLayout: "deck", viewport: { width: 1280, height: 720 } });
+
+/** Three hits in two channels, so the dropdown draws two groups. */
+const SEARCH_HITS = [
+  [1, "general", "testuser"],
+  [2, "random", "otheruser"],
+  [1, "general", "otheruser"],
+].map(([channel, name, user], i) => ({
+  message_id: 300 + i,
+  channel_id: channel,
+  channel_name: name,
+  user: { id: i + 1, username: user, avatar: "" },
+  content: `hello from the search fixture, hit ${i + 1}`,
+  timestamp: `2026-03-1${i + 1}T10:00:00Z`,
+}));
 
 test.describe("Command Deck targets", () => {
   test("the Settings window", async ({ page }) => {
@@ -100,5 +124,49 @@ test.describe("Command Deck targets", () => {
     expect(await page.evaluate(() => localStorage.getItem("owncord:theme:active"))).toBe(
       "midnight",
     );
+  });
+
+  test("the search dropdown: targets, names, keyboard, focus rings, text contrast", async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      buildTauriMockScript({
+        httpRoutes: [
+          ROUTE_HEALTH,
+          ROUTE_LOGIN,
+          ROUTE_MESSAGES,
+          ROUTE_PINS,
+          { pattern: "/search", status: 200, body: { results: SEARCH_HITS } },
+        ],
+        simulateWsFlow: true,
+      }),
+    );
+    await page.goto("/");
+    await navigateToMainPage(page);
+    await page.getByTestId("deck-search").click();
+    const box = page.locator(".search-deck-drop .search-overlay-box");
+    await page.getByTestId("search-overlay-input").fill("hello");
+    await expect(box.locator(".search-group")).toHaveCount(2);
+
+    expect(
+      await undersizedTargets(box.locator("button, [role=button]"), { skipHidden: true }),
+    ).toEqual([]);
+    expect(await findUnnamedControls(box)).toEqual([]);
+
+    // The chips and the sort are reached with Tab, each with a ring that meets Q1.
+    await expectKeyboardTargets(page, [
+      box.locator(".search-deck-chip").first(),
+      box.locator(".search-deck-sort [aria-checked='true']"),
+    ]);
+
+    await expectTextsMeetQ1([
+      box.locator(".deck-eyebrow").first(),
+      box.locator(".search-deck-chip").first(),
+      box.locator(".search-deck-sort [aria-checked='true']"),
+      box.locator(".search-group-head").first(),
+      box.locator(".search-result-time").nth(1),
+      box.locator(".search-result-author").nth(1),
+      box.locator(".search-result-content").nth(1),
+    ]);
   });
 });
