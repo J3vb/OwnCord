@@ -233,6 +233,10 @@ html.layout-deck .settings-deck-bar {
     border-radius: 0;
     color: var(--text-muted);
   }
+  /* The group clips its corners, so the focus ring sits inside the segment. */
+  html.layout-deck .deck-settings .segmented .level-opt:focus-visible {
+    outline-offset: -2px;
+  }
   html.layout-deck .deck-settings .segmented .level-opt + .level-opt {
     border-left: 1px solid var(--border-control);
   }
