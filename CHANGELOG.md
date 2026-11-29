@@ -111,6 +111,7 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, forums open in List view by default, shown as a table: title, tags, who started it, replies and last activity.
 - In Command Deck on a desktop, Settings opens as a window with a title bar and labelled panels, and Appearance shows each theme as a colour strip.
 - In Command Deck on a desktop, the sign-in page lists your saved servers with their ping, how many people are online and when you last connected.
+- In Command Deck on a desktop, chat uses a new denser look, Log, by default. To switch back, pick Cosy or Compact under Settings > Appearance > Chat density. If you use Compact, you keep it.
 
 ### Known issues
 

@@ -30,22 +30,26 @@ The list renders from `messages.store` (`messagesByChannel`, capped 500/channel)
 > (`onRetryLoad` re-invokes `loadMessages`) — no toast. The welcome/empty state
 > renders only once the channel is actually loaded and empty.
 
-### 1a. Log density (internal; not yet offered)
+### 1a. Log density
 
 Command Deck on a desktop has a third chat density beside Cosy and Compact:
 **Log**, one line per message with the time, an 18 px avatar and the name in a
 gutter at the left (`src/styles/app/deck-chat.css`, sizes in
-`message-list/logGutter.ts`). There is no control for it yet; it is reachable
-only through a stored `chatDensity: "log"`.
+`message-list/logGutter.ts`). Log is the default in Command Deck on a desktop.
+Settings > Appearance > Chat density (Cosy, Compact, Log) picks it there
+(`features/settings/appearanceDeck.ts`); Classic and phones keep the Compact
+toggle.
 
 - **Storage.** `chatDensity` (`"cosy"` or `"log"`) sits beside `compactMode`
-  and is read only in Deck desktop: a stored `"log"` wins, then Compact, then
-  Cosy. Classic and phones read `compactMode` only. One writer,
+  and is read only in Deck desktop: a stored `"log"` wins, then Compact, then a
+  stored `"cosy"`, then the default, Log. Classic and phones read `compactMode`
+  only. Picking Log stores only `chatDensity: "log"`, so Classic and phones keep
+  their Compact choice; Cosy and Compact store `"cosy"` and set `compactMode`. One writer,
   `applyChatDensityClasses()` (`src/lib/prefs/chatDensity.ts`), puts exactly
   one of `html.chat-log` and `html.compact-mode` on the page, or neither; it
   runs at startup and again when the window moves onto or off the phone
-  layout. The Compact toggle in Deck desktop also stores `"cosy"`, so it always
-  leads out of Log.
+  layout. The Compact toggle, shown in Deck desktop only if the row is
+  reverted, also stores `"cosy"` there, so it always leads out of Log.
 - **Which lists draw it.** `syncLogFit()` (`message-list/listDensity.ts`) puts
   `log-fit` on a list root in the main chat (not a feature view, the call chat
   or the thread panel) from 560 px wide and keeps it down to 544 px, in every

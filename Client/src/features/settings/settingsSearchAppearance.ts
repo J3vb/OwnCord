@@ -8,6 +8,7 @@ import { settingsText } from "../../i18n/settings";
 import { desktop } from "../../platform/desktop";
 import { desktopOnly, platformText } from "./helpers";
 import { layoutSearchEntries } from "./screenLayoutRow";
+import { densitySearchEntries } from "./appearanceDeck";
 
 const s = settingsText;
 
@@ -26,7 +27,7 @@ export function appearanceEntries(): readonly string[] {
     s("appearance.section.layout"),
     s("appearance.fontSize"),
     ...(desktop.window.available ? desktopOnly(s("appearance.zoom")) : []),
-    s("appearance.compactMode"),
+    ...densitySearchEntries(),
     s("appearance.timeFormat"),
     s("appearance.timeFormat.desc"),
     s("appearance.dateFormat"),

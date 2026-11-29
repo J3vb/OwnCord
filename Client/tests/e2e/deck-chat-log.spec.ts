@@ -2,8 +2,9 @@
  * The chat's reading position across a change of look. A reader three screens
  * up the history who switches Compact on in Settings finds the message they
  * were reading where it was: the list re-estimates every row for the new look
- * in one pass and holds the row at the top of the view. Deck and Classic both
- * show the Compact toggle.
+ * in one pass and holds the row at the top of the view. Classic shows the
+ * Compact toggle; Command Deck on a desktop shows the Chat density row, and
+ * Log is its default.
  *
  * The Log density (Deck desktop, seeded as `chatDensity: "log"`): the gutter
  * holds the time, the avatar and the name; a thread opened beside a 1280 px
@@ -133,7 +134,23 @@ const offsetOf = (page: Page, id: string): Promise<number> =>
       : row.getBoundingClientRect().top - root.getBoundingClientRect().top;
   }, id);
 
-async function toggleCompact(page: Page): Promise<void> {
+/** Opens Settings > Appearance, picks `density` on the Chat density row and
+ *  closes Settings. */
+async function pickDensity(page: Page, density: "cosy" | "compact" | "log"): Promise<void> {
+  await openSettings(page);
+  await switchSettingsTab(page, "Appearance");
+  await page.getByTestId(`appearance-chat-density-${density}`).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-overlay")).not.toHaveClass(/open/);
+  for (let i = 0; i < 3; i++) await settle(page);
+}
+
+async function toggleCompact(page: Page, layout: "deck" | "classic"): Promise<void> {
+  if (layout === "deck") {
+    await pickDensity(page, "compact");
+    await expect(page.locator("html")).toHaveClass(/compact-mode/);
+    return;
+  }
   await openSettings(page);
   await switchSettingsTab(page, "Appearance");
   await page.locator(".setting-row", { hasText: "Compact mode" }).locator(".toggle").click();
@@ -155,7 +172,7 @@ for (const layout of ["deck", "classic"] as const) {
       const before = await anchor(page);
       expect(before.id).toMatch(/^message-/);
 
-      await toggleCompact(page);
+      await toggleCompact(page, layout);
 
       expect(Math.abs((await offsetOf(page, before.id)) - before.offset)).toBeLessThanOrEqual(4);
     });
@@ -532,5 +549,102 @@ test.describe("the Log density (Deck desktop)", () => {
     ]) {
       expect((await textContrast(part)).ratio).toBeGreaterThanOrEqual(Q1.text);
     }
+  });
+});
+
+/** Row 156 heads a run of one author (rows 156-158), so it shows the name. */
+const RUN_HEAD = 1156;
+
+/** A run's first row: its time and its name, left to right. */
+async function timeAndName(page: Page): Promise<{ time: number; name: number }> {
+  return list(page)
+    .locator(`[data-testid='message-${RUN_HEAD}']`)
+    .evaluate((row) => ({
+      time: row.querySelector(".msg-compact-time")!.getBoundingClientRect().right,
+      name: row.querySelector(".msg-author")!.getBoundingClientRect().left,
+    }));
+}
+
+test.describe("Log as the Deck desktop default", () => {
+  // No density seeded, even in a forced-Log run: the default decides.
+  test.use({ screenLayout: "deck", chatDensity: "" });
+
+  test("fresh load: html.chat-log is set and the time sits left of the name", async ({ page }) => {
+    await openLongChannel(page);
+    await expect(page.locator("html")).toHaveClass(/chat-log/);
+    await expect(page.locator("html")).not.toHaveClass(/compact-mode/);
+    expect(await logFit(page)).toBe(true);
+    const { time, name } = await timeAndName(page);
+    expect(time).toBeGreaterThan(0);
+    expect(time).toBeLessThanOrEqual(name);
+    expect(await page.evaluate(() => localStorage.getItem("owncord:settings:chatDensity"))).toBe(
+      null,
+    );
+  });
+
+  test("an existing Compact user keeps Compact", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("owncord:settings:compactMode", "true"));
+    await openLongChannel(page);
+    await expect(page.locator("html")).toHaveClass(/compact-mode/);
+    await expect(page.locator("html")).not.toHaveClass(/chat-log/);
+  });
+
+  test("Log picked in Settings after Cosy, keeping the row being read", async ({ page }) => {
+    await openLongChannel(page);
+    await pickDensity(page, "cosy");
+    await expect(page.locator("html")).not.toHaveClass(/chat-log/);
+    await scrollUp(page, 3);
+    const before = await anchor(page);
+    await pickDensity(page, "log");
+    await expect(page.locator("html")).toHaveClass(/chat-log/);
+    expect(Math.abs((await offsetOf(page, before.id)) - before.offset)).toBeLessThanOrEqual(4);
+    expect(await page.evaluate(() => localStorage.getItem("owncord:settings:chatDensity"))).toBe(
+      JSON.stringify("log"),
+    );
+  });
+
+  test("the settings search finds the Chat density row for Compact mode; the row passes the shared checks", async ({
+    page,
+  }) => {
+    await openLongChannel(page);
+    await openSettings(page);
+    await page.getByTestId("settings-search").fill("compact mode");
+    await switchSettingsTab(page, "Appearance");
+    const group = page.getByTestId("appearance-chat-density");
+    const row = page.locator(".setting-row", { has: group });
+    await expect(row.locator("mark.settings-search-hit")).toHaveText(/compact mode/i);
+    await page.getByTestId("settings-search").fill("");
+    await expect(group.locator("[aria-checked='true']")).toHaveText("Log");
+    expect(await undersizedTargets(group.locator("[role=radio]"), { skipHidden: true })).toEqual(
+      [],
+    );
+    expect(await findUnnamedControls(row)).toEqual([]);
+    expect(await keyboardReachable(page, group.locator("[aria-checked='true']"))).toBe(true);
+    expect((await focusIndicator(page)).problems).toEqual([]);
+    for (const part of [row.locator(".setting-label"), row.locator(".setting-desc")]) {
+      expect((await textContrast(part)).ratio).toBeGreaterThanOrEqual(Q1.text);
+    }
+  });
+});
+
+test.describe("Deck Cosy", () => {
+  test.use({ screenLayout: "deck", chatDensity: "cosy" });
+
+  test('with chatDensity: "cosy" seeded, a message shows .msg-time', async ({ page }) => {
+    await openLongChannel(page);
+    await expect(page.locator("html")).not.toHaveClass(/chat-log/);
+    const row = list(page).locator(`[data-testid='message-${RUN_HEAD}']`);
+    await expect(row.locator(".msg-time")).toBeVisible();
+  });
+});
+
+test.describe("a new install", () => {
+  test.use({ screenLayout: "fresh" });
+
+  test("starts in Command Deck with the chat in Log", async ({ page }) => {
+    await openLongChannel(page);
+    await expect(page.locator("html")).toHaveClass(/layout-deck/);
+    await expect(page.locator("html")).toHaveClass(/chat-log/);
+    expect(await logFit(page)).toBe(true);
   });
 });
