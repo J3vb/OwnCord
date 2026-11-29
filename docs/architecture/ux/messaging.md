@@ -135,6 +135,14 @@ left out (no stickers, polls or voice messages). Send and "+" cannot be hidden.
 Sticker and Poll are tiles in the "+" menu, so their switches add or remove
 the tile; a composer without "+" (a thread's) keeps Sticker in its bar.
 
+**Command Deck message box.** In Command Deck, `composer/composerDeckLoad.ts`
+loads `composer/composerDeck.ts` after the composer mounts, which adds a tag
+naming the chat ("#general", "@name") before the text box, a hint line with the
+send keys in the box's 20 px bottom padding, and the primary look on Send;
+`deck-composer.css` shows them only in the main chat of a desktop window taller
+than 560 px (the tag at any height), never in the thread panel, the call chat,
+a feature view or on a phone, and a failed load leaves the box as it was.
+
 > **✓ Implemented (2026-07).** The server sends an authoritative per-channel
 > `can_send` in the ready payload (`ws/serve.go` `channelCanSend`, mirroring
 > `MessageService.checkSendPermission`: READ|SEND, plus MANAGE_MESSAGES for
