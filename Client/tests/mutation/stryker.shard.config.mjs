@@ -757,6 +757,7 @@ export const shards = {
     "src/features/connection/deckServerBrowser.ts",
     "src/features/navigation/searchDeckHead.ts",
     "src/features/navigation/searchGroups.ts",
+    "src/features/voice/screenSharePickerDeck.ts",
   ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",

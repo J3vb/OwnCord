@@ -1,0 +1,227 @@
+/* ═══ Command Deck: the screen share picker ═══ */
+/* decorateSharePicker (features/voice/screenSharePickerDeck.ts) puts .ssp-deck
+   on the picker's content when it opens in Deck on a desktop, and
+   .ssp-deck--list where the picker lists sources (Linux X11): the list on the
+   left, the large picture and the settings on the right. Without a list it is
+   one column. A squared dialog with a title bar, theme tokens only. */
+
+/* The picker sets its own width inline; the Deck dialog is wider and squared. */
+html.layout-deck .modal:has(> .ssp-deck) {
+  width: min(840px, 92vw) !important;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* ── Title bar ── */
+html.layout-deck .ssp-deck .modal-header {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+html.layout-deck .ssp-deck .modal-header > .deck-eyebrow::after {
+  content: "/";
+  margin-left: 10px;
+  color: var(--border-strong);
+}
+html.layout-deck .ssp-deck .modal-header h3 {
+  font-size: var(--font-size-sm);
+  font-weight: 650;
+}
+html.layout-deck .ssp-deck .ssp-deck-room {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.layout-deck .ssp-deck .ssp-deck-room[hidden] {
+  display: none;
+}
+html.layout-deck .ssp-deck .modal-header > .kbd {
+  margin-left: auto;
+  padding: 1px 6px;
+}
+
+/* ── Body ── */
+html.layout-deck .ssp-deck .modal-body {
+  padding: 14px;
+}
+html.layout-deck .ssp-deck--list .modal-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  padding: 0;
+}
+html.layout-deck .ssp-deck .ssp-deck-list {
+  min-width: 0;
+  padding: 8px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+html.layout-deck .ssp-deck .ssp-tabs {
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+}
+html.layout-deck .ssp-deck .ssp-tab {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: var(--font-size-xs);
+}
+
+/* The source cards become rows: a small picture beside the title and kind. */
+html.layout-deck .ssp-deck .ssp-sources {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-top: 8px;
+  max-height: none;
+}
+html.layout-deck .ssp-deck .ssp-source {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  padding: 6px;
+  border-width: 1px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+html.layout-deck .ssp-deck .ssp-source:hover {
+  background: var(--bg-hover);
+}
+html.layout-deck .ssp-deck .ssp-source[aria-checked="true"] {
+  background: var(--bg-active);
+}
+html.layout-deck .ssp-deck .ssp-thumb {
+  grid-row: span 2;
+  width: 64px;
+  border: 1px solid var(--border-strong);
+}
+html.layout-deck .ssp-deck .ssp-title {
+  align-self: end;
+  font-weight: 600;
+}
+html.layout-deck .ssp-deck .ssp-sub {
+  align-self: start;
+}
+
+html.layout-deck .ssp-deck .ssp-deck-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+}
+
+/* The chosen source, large: its still picture, or its title when it has none. */
+html.layout-deck .ssp-deck .ssp-deck-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  max-height: 272px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .ssp-deck .ssp-deck-preview img {
+  max-width: 100%;
+  max-height: 100%;
+}
+html.layout-deck .ssp-deck .ssp-deck-nothumb {
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+html.layout-deck .ssp-deck .ssp-deck-label {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-normal);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Settings: quality buttons, then frame rate and sound side by side ── */
+html.layout-deck .ssp-deck .ssp-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 0;
+}
+html.layout-deck .ssp-deck .ssp-portal + .ssp-options {
+  margin-top: 14px;
+}
+html.layout-deck .ssp-deck .ssp-deck-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+html.layout-deck .ssp-deck .ssp-deck-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+html.layout-deck .ssp-deck .vw-quality {
+  gap: 0;
+  padding: 0;
+  border-color: var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+html.layout-deck .ssp-deck .vw-quality-seg {
+  align-items: flex-start;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: 0;
+}
+html.layout-deck .ssp-deck .vw-quality-seg + .vw-quality-seg {
+  border-left: 1px solid var(--border-control);
+}
+html.layout-deck .ssp-deck .ssp-select {
+  min-height: 32px;
+  border-radius: var(--radius-sm);
+}
+html.layout-deck .ssp-deck .ssp-opt {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+html.layout-deck .ssp-deck .ssp-opt-row {
+  justify-content: space-between;
+  margin-top: 0;
+}
+html.layout-deck .ssp-deck .ssp-deck-field > .ssp-hint {
+  margin-top: 0;
+}
+
+/* ── Footer: the quality hint on the left, the actions on the right ── */
+html.layout-deck .ssp-deck .modal-footer {
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+html.layout-deck .ssp-deck .modal-footer > .ssp-hint {
+  margin: 0 auto 0 0;
+}

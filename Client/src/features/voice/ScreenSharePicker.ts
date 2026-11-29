@@ -42,6 +42,8 @@ import { desktop } from "../../platform/desktop";
 import { getEffectiveScreenShareFps, type StreamQuality } from "./screenShare";
 import { SHARE_FPS_OPTIONS } from "@lib/voice/shareFps";
 import { buildAudioNote, buildAudioSwitch } from "./screenSharePickerAudio";
+import { isDeckDesktop } from "@lib/ui/deckMode";
+import { decorateSharePicker } from "./screenSharePickerDeck";
 
 export interface ScreenSharePick {
   /** The host source id, "portal" on Wayland, or "os" on the web path. */
@@ -452,6 +454,9 @@ function openPicker(
     appendChildren(footer, cancel, goLive);
     content.appendChild(footer);
     updateGoLive();
+    const undecorate = isDeckDesktop()
+      ? decorateSharePicker(content, { quality: selectedQuality, sourceOnly: opts.sourceOnly })
+      : null;
 
     let modal: ModalInstance | null = null;
     const close = (): void => {
@@ -477,7 +482,10 @@ function openPicker(
       content,
       ariaLabelledBy: "screen-share-picker-title",
       overlayAttrs: { "data-testid": "screen-share-picker" },
-      onClose: () => resolve(picked),
+      onClose: () => {
+        undecorate?.();
+        resolve(picked);
+      },
     });
     // The shared .modal is a fixed 440px; widen it so the source grid's
     // columns fit instead of scrolling sideways (same approach as the picker

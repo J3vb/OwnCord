@@ -260,6 +260,10 @@ export const voiceText = defineCatalog("voice", {
   "picker.quality.medium": "Medium (720p)",
   "picker.quality.high": "High (1080p)",
   "picker.quality.source": "Source",
+  "picker.deck.title": "Choose what to share",
+  "picker.deck.room": "to {room} · {count} in the room",
+  "picker.deck.sound": "Sound",
+  "picker.deck.escKey": "Esc",
 
   "key.mouseLeft": "Mouse Left",
   "key.mouseRight": "Mouse Right",
