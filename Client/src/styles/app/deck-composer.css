@@ -1,0 +1,110 @@
+/* ═══ Command Deck: the message box ═══ */
+/* composer/composerDeck.ts adds the tag, the key footer and .btn-primary on
+   Send to every Deck composer. They show only in the main chat (not a feature
+   view, the call chat or the thread panel) and not on a phone. The footer sits
+   in the 20 px bottom padding the box already has, so nothing moves when it
+   arrives, and it shows only in windows taller than 560 px. */
+html.layout-deck .message-input-wrap .composer-tag,
+html.layout-deck .message-input-wrap .composer-keys {
+  display: none;
+}
+/* Send keeps today's quiet look wherever the primary fill does not show. */
+html.layout-deck .message-input-box .send-btn.btn-primary {
+  width: 36px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 18px;
+}
+html.layout-deck .message-input-box .send-btn.btn-primary:hover {
+  background: var(--bg-hover);
+  box-shadow: none;
+  color: var(--text-normal);
+}
+html.layout-deck .message-input-box .send-btn.btn-primary:hover::after {
+  content: none;
+}
+html.layout-deck
+  .chat-area:not(.feature-view):not(.chat-area--call-chat)
+  .message-input-wrap
+  .composer-tag:not([hidden]) {
+  display: block;
+  flex-shrink: 0;
+  align-self: center;
+  max-width: 30%;
+  height: 26px;
+  margin: 0 4px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-normal);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .chat-area:not(.feature-view):not(.chat-area--call-chat) .send-btn.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+html.layout-deck
+  .chat-area:not(.feature-view):not(.chat-area--call-chat)
+  .send-btn.btn-primary:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+@media (min-height: 561px) {
+  html.layout-deck
+    .chat-area:not(.feature-view):not(.chat-area--call-chat)
+    .message-input-wrap
+    .composer-keys {
+    display: flex;
+    position: absolute;
+    right: 16px;
+    bottom: 0;
+    left: 16px;
+    justify-content: flex-end;
+    align-items: center;
+    height: 20px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--font-size-xxs);
+    white-space: nowrap;
+  }
+  html.layout-deck .chat-area:not(.feature-view) .composer-keys > [aria-hidden] {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  html.layout-deck .chat-area:not(.feature-view) .composer-keys .kbd {
+    margin-left: 8px;
+    padding: 0 5px;
+    border-color: var(--border-control);
+    color: var(--text-muted);
+    font-size: var(--font-size-xxs);
+    line-height: 1.5;
+  }
+}
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  html.layout-deck
+    .chat-area:not(.feature-view):not(.chat-area--call-chat)
+    .message-input-wrap
+    :is(.composer-tag, .composer-keys) {
+    display: none;
+  }
+  html.layout-deck .chat-area:not(.feature-view):not(.chat-area--call-chat) .send-btn.btn-primary {
+    background: transparent;
+    color: var(--text-muted);
+  }
+  html.layout-deck
+    .chat-area:not(.feature-view):not(.chat-area--call-chat)
+    .send-btn.btn-primary:hover {
+    background: var(--bg-hover);
+    color: var(--text-normal);
+  }
+}

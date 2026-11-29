@@ -648,3 +648,93 @@ test.describe("a new install", () => {
     expect(await logFit(page)).toBe(true);
   });
 });
+
+/** The main chat's composer, its box and the Deck footer. */
+const composer = (page: Page) => page.locator("[data-testid='chat-area'] .message-input-wrap");
+const DECK_CHUNK = /\/composerDeck(\.ts|-[\w-]+\.js)(\?|$)/;
+
+/** The list's bottom, the box's top and bottom and the composer's bottom, in px. */
+const edges = (page: Page) =>
+  composer(page).evaluate((wrap) => {
+    const box = wrap.querySelector(".message-input-box")!.getBoundingClientRect();
+    return {
+      list: document.querySelector(".messages-container")!.getBoundingClientRect().bottom,
+      boxTop: box.top,
+      boxBottom: box.bottom,
+      wrap: wrap.getBoundingClientRect().bottom,
+    };
+  });
+
+test.describe("the message box (Deck desktop)", () => {
+  test.use({ screenLayout: "deck", chatDensity: "log" });
+
+  test("the tag and the key footer arrive without moving the list or the box", async ({ page }) => {
+    // Hold the Deck parts' chunk until the page is drawn without them.
+    let release = (): void => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(DECK_CHUNK, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openLongChannel(page);
+    await expect(composer(page).locator(".composer-tag, .composer-keys")).toHaveCount(0);
+    const before = await edges(page);
+
+    release();
+    const keys = composer(page).locator(".composer-keys");
+    await expect(keys).toBeVisible();
+    await expect(composer(page).getByTestId("composer-tag")).toHaveText("#general");
+    for (let i = 0; i < 3; i++) await settle(page);
+    const after = await edges(page);
+    for (const edge of ["list", "boxTop", "boxBottom", "wrap"] as const) {
+      expect(Math.abs(after[edge] - before[edge])).toBeLessThan(1);
+    }
+    // The footer fills the 20 px under the box: the bottom gap is unchanged.
+    const footer = await keys.boundingBox();
+    expect(footer?.height).toBe(20);
+    expect(Math.abs((footer?.y ?? 0) + 20 - after.wrap)).toBeLessThan(1);
+    expect(footer!.y).toBeGreaterThanOrEqual(after.boxBottom - 0.5);
+    await expect(keys).toContainText("send");
+    await expect(composer(page).locator("[data-testid='char-counter']")).toHaveCount(1);
+    await expect(
+      composer(page).locator(".message-input-box [data-testid='char-counter']"),
+    ).toHaveCount(1);
+  });
+
+  test("the preload failing adds nothing and shows no toast", async ({ page }) => {
+    const failed = page.waitForRequest(DECK_CHUNK);
+    await page.route(DECK_CHUNK, (route) => route.abort());
+    await openLongChannel(page);
+    await failed;
+    for (let i = 0; i < 3; i++) await settle(page);
+    await expect(composer(page).locator(".composer-tag, .composer-keys")).toHaveCount(0);
+    await expect(composer(page).getByTestId("send-btn")).not.toHaveClass(/btn-primary/);
+    await expect(page.getByTestId("toast")).toHaveCount(0);
+  });
+
+  test("a window under 561 px tall keeps today's box with no footer", async ({ page }) => {
+    await openLongChannel(page, history(), { width: 940, height: 500 });
+    await expect(composer(page).getByTestId("composer-tag")).toBeVisible();
+    await expect(composer(page).locator(".composer-keys")).toBeAttached();
+    await expect(composer(page).locator(".composer-keys")).toBeHidden();
+    expect(await composer(page).evaluate((el) => getComputedStyle(el).paddingBottom)).toBe("20px");
+  });
+
+  test("targets: the composer's controls are 24 x 24 or more; the shared checks hold", async ({
+    page,
+  }) => {
+    await openLongChannel(page);
+    const root = composer(page);
+    await expect(root.locator(".composer-keys")).toBeVisible();
+    const controls = root.locator("button, textarea");
+    expect(await controls.count()).toBeGreaterThan(3);
+    expect(await undersizedTargets(controls, { skipHidden: true })).toEqual([]);
+    expect(await findUnnamedControls(root)).toEqual([]);
+    for (const part of [
+      root.getByTestId("composer-tag"),
+      root.locator(".composer-keys > span").first(),
+    ]) {
+      expect((await textContrast(part)).ratio).toBeGreaterThanOrEqual(Q1.text);
+    }
+  });
+});

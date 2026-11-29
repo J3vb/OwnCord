@@ -113,6 +113,7 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, the sign-in page lists your saved servers with their ping, how many people are online and when you last connected.
 - In Command Deck on a desktop, chat uses a new denser look, Log, by default. To switch back, pick Cosy or Compact under Settings > Appearance > Chat density. If you use Compact, you keep it.
 - In Command Deck on a desktop, search results drop down from the search box, grouped by channel, and can be sorted by best match.
+- In Command Deck on a desktop, the message box shows the channel and the keys to send.
 
 ### Known issues
 
