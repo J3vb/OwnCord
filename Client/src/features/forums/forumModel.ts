@@ -17,9 +17,9 @@ export const FORUM_LAYOUT_PREF = "forumLayout";
 /** Whether a forum's guidelines start open; the reader's last choice. */
 export const FORUM_GUIDELINES_PREF = "forumGuidelinesOpen";
 
-/** A stored layout, or the default for anything else. */
-export function parseForumLayout(value: unknown): ForumLayout {
-  return FORUM_LAYOUTS.find((l) => l === value) ?? "grid";
+/** A stored layout, or `fallback` (Cards unless given) for anything else. */
+export function parseForumLayout(value: unknown, fallback: ForumLayout = "grid"): ForumLayout {
+  return FORUM_LAYOUTS.find((l) => l === value) ?? fallback;
 }
 
 /** Posts per page: the server's default for a forum, spelled out. */

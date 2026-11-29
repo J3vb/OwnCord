@@ -108,6 +108,7 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, an incoming call shows as a small card under the top bar, so it no longer covers search.
 - In Command Deck on a desktop, People lists everyone with their status, game and voice room. You can filter the list and join a voice room from it.
 - In Command Deck on a desktop, Settings opens as a window with a title bar and labelled panels.
+- In Command Deck on a desktop, forums open in List view by default, shown as a table: title, tags, who started it, replies and last activity.
 
 ### Known issues
 

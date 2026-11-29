@@ -1,0 +1,153 @@
+/* ═══ Command Deck: the forum board ═══ */
+/* paintBoard (features/forums/forumBoardRow.ts) puts .deck-forum on the forum
+   view in Deck on a desktop, and .forum-board while its List layout draws as
+   the board. The column labels (.forum-board-head) are drawn only; each row is
+   still a button in today's list, so its name is read from its cells. */
+
+/* The guidelines strip and the tag, sort and layout controls: squared. */
+html.layout-deck .deck-forum .forum-guidelines,
+html.layout-deck .deck-forum .forum-guidelines-toggle,
+html.layout-deck .deck-forum .forum-sort-btn,
+html.layout-deck .deck-forum .forum-tag-chip,
+html.layout-deck .deck-forum .forum-tag-clear,
+html.layout-deck .deck-forum .forum-more {
+  min-height: 24px;
+  border-radius: var(--radius-sm);
+}
+html.layout-deck .deck-forum .forum-guidelines-body {
+  padding: 6px 10px;
+}
+/* The pressed choice: a quiet fill and a neutral bar under it (aria-pressed
+   carries the state). */
+html.layout-deck .deck-forum .forum-sort-btn[aria-pressed="true"],
+html.layout-deck .deck-forum .forum-tag-chip.selected {
+  border-color: var(--border-control);
+  background: var(--bg-active);
+  color: var(--header-primary);
+  box-shadow: inset 0 -2px 0 var(--header-primary);
+}
+
+/* The board: one grid for the labels and the rows. */
+html.layout-deck .forum-board .forum-board-head,
+html.layout-deck .forum-board .forum-board-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 140px 72px 104px;
+  gap: 0 12px;
+  align-items: center;
+  padding: 0 12px;
+}
+html.layout-deck .forum-board .forum-board-head {
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html.layout-deck .forum-board .forum-board-head > :nth-child(n + 4),
+html.layout-deck .forum-board .forum-board-replies,
+html.layout-deck .forum-board .forum-board-last {
+  text-align: right;
+}
+html.layout-deck .forum-board .forum-posts:not(:empty) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+html.layout-deck .forum-board .forum-board-head + .forum-posts {
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+html.layout-deck .forum-board .forum-board-row {
+  min-height: 56px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+html.layout-deck .forum-board .forum-post-item:last-child .forum-board-row {
+  border-bottom: 0;
+}
+
+/* Cells. */
+html.layout-deck .forum-board .forum-board-dot {
+  width: 8px;
+  height: 8px;
+  justify-self: center;
+  border-radius: var(--radius-circle);
+}
+/* Unread: a filled dot beside "+N new"; read: a ring. No accent: it is
+   kept for the active marks. */
+html.layout-deck .forum-board .forum-board-dot.unread {
+  background: var(--header-primary);
+}
+html.layout-deck .forum-board .forum-board-dot.read {
+  border: 1px solid var(--border-strong);
+}
+html.layout-deck .forum-board .forum-board-post {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html.layout-deck .forum-board .forum-post-title {
+  font-size: var(--font-size-md);
+}
+html.layout-deck .forum-board .forum-tag {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .forum-board .forum-post-preview,
+html.layout-deck .forum-board .forum-board-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .forum-board .forum-post-preview,
+html.layout-deck .forum-board .forum-board-last {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .forum-board .forum-board-by {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+html.layout-deck .forum-board .forum-board-avatar {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-circle);
+  color: var(--on-fill);
+  font-size: var(--font-size-xxs);
+  font-weight: 600;
+}
+html.layout-deck .forum-board .forum-board-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+html.layout-deck .forum-board .forum-board-replies,
+html.layout-deck .forum-board .forum-board-last {
+  font-variant-numeric: tabular-nums;
+}
+html.layout-deck .forum-board .forum-board-replies {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+html.layout-deck .forum-board .forum-board-count {
+  color: var(--header-primary);
+  font-weight: 600;
+}
+html.layout-deck .forum-board .forum-board-new {
+  color: var(--text-normal);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
