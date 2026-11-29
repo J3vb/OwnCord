@@ -166,6 +166,8 @@ and (b) confirm destructive actions.
 | Reorder channels | Drag, or channel menu Move Up/Down | `PATCH …/{id}` `{position}` per moved                          | Optimistic; roll back on failure                                                                              |
 | Invites          | Invite manager modal               | `GET/POST/DELETE /invites`                                     | Live codes only (expired/revoked hidden), masked, with creator; copy, revoke; empty state "No active invites" |
 
+In Command Deck on a desktop, Create channel opens with a title bar and a preview of the channel tree beside the form, the new channel in place and marked NEW (`createChannelPreview.ts`, `deck-dialogs.css`); the preview follows the pickers and the channel list, and a phone flip while it is open keeps that look.
+
 **Target rules:**
 
 - **✓ Destructive admin actions show an in-flight state (2026-08).**

@@ -4,6 +4,7 @@
  * Deck is set here. Each area adds its own case.
  */
 import { test, expect } from "./fixtures";
+import type { Locator, Page } from "@playwright/test";
 import {
   buildTauriMockScript,
   navigateToMainPage,
@@ -196,4 +197,56 @@ test.describe("Command Deck targets", () => {
       card.getByTestId("upp-deck-voice"),
     ]);
   });
+
+  test("the Create channel dialog", async ({ page }) => {
+    const dialog = await openCreateChannel(page);
+    expect(
+      await undersizedTargets(dialog.locator("button, [role=radio], input, select"), {
+        skipHidden: true,
+      }),
+    ).toEqual([]);
+  });
+
+  test("the Create channel dialog: names, keyboard, focus rings, text contrast", async ({
+    page,
+  }) => {
+    const dialog = await openCreateChannel(page);
+    await dialog.getByTestId("channel-name-input").fill("lan-party");
+    // A voice channel with no category lands in the Voice group, so the tree has a header.
+    await dialog.getByTestId("channel-type-select-voice").click();
+    await expect(dialog.locator(".ccd-new .ccd-name")).toHaveText("lan-party");
+    expect(await findUnnamedControls(dialog)).toEqual([]);
+
+    await expectKeyboardTargets(page, [
+      dialog.getByTestId("channel-type-select-voice"),
+      dialog.getByTestId("channel-name-input"),
+      dialog.getByTestId("channel-category-select"),
+      dialog.getByTestId("channel-create-submit"),
+    ]);
+
+    await expectTextsMeetQ1([
+      dialog.locator(".modal-header .deck-eyebrow"),
+      dialog.locator(".modal-header h3"),
+      dialog.locator(".ccd-where"),
+      dialog.locator(".form-label").first(),
+      dialog.locator(".radio-card-desc").first(),
+      dialog.locator(".ccd-side .deck-eyebrow"),
+      dialog.locator(".ccd-group").first(),
+      dialog.locator(".ccd-row:not(.ccd-new) .ccd-name").first(),
+      dialog.locator(".ccd-new .ccd-name"),
+      dialog.locator(".ccd-tag"),
+      dialog.locator(".ccd-hint").first(),
+      dialog.locator(".ccd-slow"),
+    ]);
+  });
 });
+
+/** Signs in and opens Create channel from the server menu. */
+async function openCreateChannel(page: Page): Promise<Locator> {
+  await startFullSession(page);
+  await page.getByTestId("server-menu-btn").click();
+  await page.getByTestId("server-menu-create-channel").click();
+  const dialog = page.locator(".modal.deck-create-channel");
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
