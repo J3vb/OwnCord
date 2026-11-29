@@ -88,6 +88,27 @@ describe("forum layout default", () => {
     expect(localStorage.getItem(LAYOUT_KEY)).toBeNull();
   });
 
+  it("with none stored, a Deck phone widened to desktop moves from Cards to List", async () => {
+    usePhone();
+    await mountWith([makePost(1)]);
+    expect(root.classList.contains("forum-view--grid")).toBe(true);
+    usePhone(false);
+    window.dispatchEvent(new Event("resize"));
+    expect(root.classList.contains("forum-view--list")).toBe(true);
+    expect(boardRows()).toBe(1);
+    const listBtn = root.querySelector('[data-testid="forum-layout-list"]');
+    expect(listBtn?.getAttribute("aria-pressed")).toBe("true");
+    // Picking the layout already shown writes nothing either.
+    listBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(localStorage.getItem(LAYOUT_KEY)).toBeNull();
+  });
+
+  it("an unknown stored value falls back to the default for the layout now", async () => {
+    localStorage.setItem(LAYOUT_KEY, '"tiles"');
+    await mountWith([makePost(1)]);
+    expect(root.classList.contains("forum-view--list")).toBe(true);
+  });
+
   it("a stored layout is kept", async () => {
     localStorage.setItem(LAYOUT_KEY, '"feed"');
     await mountWith([makePost(1)]);
@@ -172,6 +193,19 @@ describe("board rows", () => {
 });
 
 describe("edge cases", () => {
+  it("off the board, a follow-map update does not repaint the list", async () => {
+    useClassic();
+    const post = makePost(1);
+    await mountWith([post]);
+    // A row taken out by hand comes back only when the list is painted again.
+    row(1).closest("li")?.remove();
+    follow(post, 3);
+    expect(row(1)).toBeNull();
+    upsertThread(makePost(1, { message_count: 3 }));
+    threadsStore.flush();
+    expect(row(1)).not.toBeNull();
+  });
+
   it("reorder keeps the focused row node", async () => {
     const first = makePost(1, { last_message_at: recent(1) });
     await mountWith([first, makePost(2, { last_message_at: recent(5) })]);

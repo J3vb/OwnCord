@@ -97,6 +97,8 @@ describe("the labels' chunk", () => {
     expect(classic.querySelector(".date")!.textContent).not.toBe("");
     expect(logLabelsLoad).toBeNull();
     setRunningScreenLayout("deck");
+    // A Deck divider drawn before the load started has no label until a relabel.
+    const before = renderDayDivider(at(2026, 10, 28));
     const load = preloadLogLabels();
     expect(load).not.toBeNull();
     expect(preloadLogLabels()).toBe(load);
@@ -106,6 +108,10 @@ describe("the labels' chunk", () => {
     expect(await load).not.toBeNull();
     expect(early.querySelectorAll(".log-label")).toHaveLength(1);
     expect(classic.querySelector(".log-label")).toBeNull();
+    expect(before.querySelector(".log-label")).toBeNull();
+    relabelDayDivider(before, at(2026, 10, 28));
+    await load;
+    expect(before.querySelectorAll(".log-day")).toHaveLength(1);
     setRunningScreenLayout("classic");
   });
 });
@@ -202,6 +208,24 @@ describe("Deck", () => {
     expect(divider.querySelector(".log-day")!.textContent).toBe("Yesterday · Sat, Nov 28");
     expect(divider.querySelector(".date")!.textContent).not.toBe(before);
     expect(divider.querySelectorAll(".log-day")).toHaveLength(1);
+  });
+
+  it("relabel adds a missing label once, through the row that holds the divider", async () => {
+    saveDateFormat("dayFirst");
+    const row = document.createElement("div");
+    row.append(await day(at(2026, 10, 28)));
+    row.querySelector(".log-day")!.remove();
+    relabelDayDivider(row, at(2026, 10, 28));
+    relabelDayDivider(row, at(2026, 10, 28));
+    await logLabelsLoad;
+    const labels = row.querySelectorAll(".msg-day-divider > .log-day");
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.textContent).toBe("Today · Sat 28 Nov");
+    // A row with no day divider is left alone.
+    const plain = document.createElement("div");
+    relabelDayDivider(plain, at(2026, 10, 28));
+    await logLabelsLoad;
+    expect(plain.children).toHaveLength(0);
   });
 
   it("relabel leaves a Classic divider with no label part", async () => {

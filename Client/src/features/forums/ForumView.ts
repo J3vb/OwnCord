@@ -38,7 +38,7 @@ import {
   type ForumSort,
 } from "./forumModel";
 import { authorName, previewOf, syncChildren } from "./postRowParts";
-import { storedForumLayout } from "./forumBoardRow";
+import { chosenForumLayout, isForumBoard, storedForumLayout } from "./forumBoardRow";
 import { freshSection, sortKey, type Section } from "./forumViewModel";
 import {
   buildForumHeader,
@@ -83,7 +83,8 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
   let writing = false;
   // A phone starts with the guidelines folded so the posts are on screen.
   let guidelinesOpen = loadPref<boolean>(FORUM_GUIDELINES_PREF, !isPhoneLayout());
-  let layout: ForumLayout = storedForumLayout();
+  /** The layout the user picked; null follows the default for the layout now. */
+  let layout: ForumLayout | null = storedForumLayout();
   /** A refresh keeps the rows on screen until its first page lands, then swaps. */
   let refreshing = false;
   /** The New Post dialog is loading or open: one at a time. */
@@ -192,7 +193,8 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
 
   /** The stored layout, except that a phone has no room for a reader beside the list. */
   function shownLayout(): ForumLayout {
-    return layout === "split" && isPhoneLayout() ? "list" : layout;
+    const chosen = chosenForumLayout(layout);
+    return chosen === "split" && isPhoneLayout() ? "list" : chosen;
   }
 
   const layoutPainter = createLayoutPainter(root);
@@ -204,7 +206,7 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     paintGuidelines({ guidelines, guidelinesToggle, guidelinesBody }, topic, guidelinesOpen);
     newPostBtn.hidden = channel?.canSend === false;
     markPressed(sortButtons, sort);
-    markPressed(layoutButtons, layout);
+    markPressed(layoutButtons, chosenForumLayout(layout));
     if (layoutPainter.paint(shownLayout())) paintList();
 
     const tags = forumTags();
@@ -381,7 +383,7 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     btn.addEventListener(
       "click",
       () => {
-        if (layout === value) return;
+        if (chosenForumLayout(layout) === value) return;
         layout = value;
         savePref(FORUM_LAYOUT_PREF, value);
         paintHeader();
@@ -453,7 +455,14 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     },
   );
   disposable.onStoreChange(threadsStore, (s) => s.focusedThreadId, markCurrent);
-  disposable.onStoreChange(threadsStore, (s) => s.followed, paintList);
+  // Only the board draws the follow map (its dots and "+N new").
+  disposable.onStoreChange(
+    threadsStore,
+    (s) => s.followed,
+    () => {
+      if (isForumBoard(shownLayout())) paintList();
+    },
+  );
   // A reconnect: frames were missed, so the list is read again.
   let wasConnected = uiStore.getState().connectionStatus === "connected";
   disposable.onStoreChange(
