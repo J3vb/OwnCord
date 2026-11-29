@@ -24,6 +24,7 @@ const FRAGMENTS = [
   "deck-chat.css",
   "deck-forums.css",
   "deck-login.css",
+  "deck-search.css",
 ] as const;
 
 /** Every selector in this fragment draws the Log density of the main chat's list. */

@@ -150,6 +150,13 @@ export const messagingText = defineCatalog("messaging", {
   "search.scope.inDm": "in @{name}",
   "search.loadMore": "Load more",
   "search.loadingMore": "Loading...",
+  "search.deck.scope": "Scope",
+  "search.deck.filter": "Filter",
+  "search.chip": "Add {token} filter",
+  "search.sort.label": "Sort results",
+  "search.sort.recent": "Newest",
+  "search.sort.relevance": "Best",
+  "search.group": "{channel}, {count} of these results",
 
   "pins.jump": "Jump to message",
   "pins.unpin": "Unpin message",

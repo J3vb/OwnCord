@@ -1,0 +1,110 @@
+/* ═══ Command Deck: the search dropdown ═══ */
+/* searchDeckHead.ts sets `search-deck` on the overlay in Deck on a desktop,
+   and `search-deck-drop` when it hangs under a search box (it places the box
+   inline). The backdrop stays, transparent. Results are grouped by channel. */
+
+html.layout-deck .search-deck-drop {
+  padding: 0;
+  background: transparent;
+}
+html.layout-deck .search-deck-drop .search-overlay-box {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+html.layout-deck .search-deck .search-overlay-input {
+  padding: 10px 12px;
+  font-size: var(--font-size-md);
+}
+html.layout-deck .search-deck-drop .search-overlay-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+/* The head: scope, filter chips and sort on one wrapping row. */
+html.layout-deck .search-deck-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+html.layout-deck .search-deck .search-overlay-scope {
+  gap: 0;
+  padding: 0;
+}
+html.layout-deck .search-deck-head button {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .search-deck-sort {
+  display: flex;
+  margin-left: auto;
+}
+html.layout-deck .search-deck-head [role="radio"][aria-checked="true"] {
+  border-color: var(--border-control);
+  background: var(--bg-active);
+  box-shadow: inset 0 -2px 0 var(--text-normal);
+  color: var(--header-primary);
+  font-weight: 600;
+}
+
+/* Groups: a channel heading with its count, then its rows on one line each. */
+html.layout-deck .search-deck .search-group-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html.layout-deck .search-deck .search-result-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 0;
+}
+html.layout-deck .search-deck .search-result-item--active {
+  background: var(--bg-active);
+  box-shadow: inset 3px 0 0 var(--text-normal);
+}
+html.layout-deck .search-deck .search-result-header {
+  display: contents;
+}
+html.layout-deck .search-deck .search-result-channel,
+html.layout-deck .search-deck .search-result-handle {
+  display: none;
+}
+html.layout-deck .search-deck .search-result-time {
+  order: -1;
+  margin: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+html.layout-deck .search-deck .search-result-author {
+  flex: none;
+  max-width: 120px;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .search-deck .search-result-content {
+  flex: 1;
+  min-width: 0;
+}

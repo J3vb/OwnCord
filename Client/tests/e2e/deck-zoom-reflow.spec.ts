@@ -12,6 +12,7 @@ import {
   MOCK_MESSAGES,
   submitLogin,
   waitForWsReady,
+  navigateToMainPage,
   ROUTE_HEALTH,
   ROUTE_LOGIN,
 } from "./helpers";
@@ -70,6 +71,43 @@ for (const fontSize of [16, 20]) {
             page.locator(".connect-form button[type='submit']"),
             page.locator(".btn-add-server"),
             page.locator(".form-switch > *"),
+          ],
+        },
+        testInfo,
+      );
+    });
+
+    test("the search dropdown fits in the window", async ({ page }, testInfo) => {
+      const hit = MOCK_MESSAGES.messages[0]!;
+      await page.addInitScript(
+        buildTauriMockScript({
+          httpRoutes: [
+            ROUTE_HEALTH,
+            ROUTE_LOGIN,
+            { pattern: "/messages", status: 200, body: MOCK_MESSAGES },
+            {
+              pattern: "/search",
+              status: 200,
+              body: { results: [{ ...hit, message_id: hit.id, channel_name: "general" }] },
+            },
+          ],
+          simulateWsFlow: true,
+        }),
+      );
+      await page.goto("/");
+      await navigateToMainPage(page);
+      await page.keyboard.press("Control+f");
+      await page.getByTestId("search-overlay-input").fill("message");
+      await expect(page.locator(".search-deck .search-group")).toHaveCount(1);
+      await expectScreenReflows(
+        page,
+        {
+          name: `deck-zoom-search-${fontSize}px.png`,
+          root: page.locator(".search-deck .search-overlay-box"),
+          actions: [
+            page.getByTestId("search-overlay-input"),
+            page.locator(".search-deck-sort [aria-checked='true']"),
+            page.getByTestId("search-result-0"),
           ],
         },
         testInfo,
