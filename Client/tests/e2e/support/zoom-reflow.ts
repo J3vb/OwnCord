@@ -30,6 +30,7 @@
 
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { buildTauriMockScript, ROUTE_HEALTH } from "../helpers";
 
 /** The effective 200 % zoom viewport: a 1280×800 window at 200 % page zoom. */
 export const ZOOM_VIEWPORT = { width: 640, height: 400 } as const;
@@ -235,4 +236,49 @@ export async function expectScreenReflows(
     body: await page.screenshot(),
     contentType: "image/png",
   });
+}
+
+/** The Settings overlay's tab buttons. */
+export function settingsTabs(page: Page): Locator {
+  return page.locator("[data-testid='settings-overlay'] .settings-nav-item[role='tab']");
+}
+
+export async function openSettingsTab(page: Page, name: string): Promise<void> {
+  const tab = settingsTabs(page).filter({ hasText: name.trim() }).first();
+  await tab.click();
+  await expect(tab).toHaveClass(/active/);
+}
+
+/** Open settings from the connect page gear, a zoomed user's own entry point. */
+export async function openConnectSettings(page: Page): Promise<Locator> {
+  await page.addInitScript(
+    buildTauriMockScript({ httpRoutes: [ROUTE_HEALTH], simulateWsFlow: false }),
+  );
+  await page.goto("/");
+  await page.locator(".connect-page .settings-gear").click();
+  await expect(page.locator("[data-testid='settings-overlay']")).toHaveClass(/open/);
+  return page.locator("[data-testid='settings-overlay'] .settings-panel");
+}
+
+export async function expectSettingsTabReflows(
+  page: Page,
+  panel: Locator,
+  tab: string,
+  testInfo: TestInfo,
+): Promise<void> {
+  await openSettingsTab(page, tab);
+  await panel.locator(".settings-pane.active").waitFor();
+  // Audit what a disclosure hides too (the client logs, the voice state).
+  await panel
+    .locator(".settings-pane.active details")
+    .evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)));
+  await expectScreenReflows(
+    page,
+    {
+      name: `zoom-settings-${tab.trim().toLowerCase().replaceAll(/\W+/g, "-")}-640x400.png`,
+      root: panel,
+      actions: [panel.locator(".settings-close-btn")],
+    },
+    testInfo,
+  );
 }

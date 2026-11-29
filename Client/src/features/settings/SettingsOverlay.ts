@@ -31,6 +31,7 @@ import {
 import type { TabName } from "./settingsTabs";
 import { createSecretHold, createUnsavedGuard } from "./settingsGuards";
 import { createTabBuilders } from "./settingsTabBuilders";
+import { createDeckSettingsChrome } from "./settingsDeckChrome";
 import { requestedTab, revealRequestedPart, subscribeSettingsRequests } from "./settingsRequests";
 import type { SettingsOverlayOptions } from "./settingsOverlayOptions";
 
@@ -78,6 +79,7 @@ export function createSettingsOverlay(
   let sectionOpen = false;
   let backBtn: HTMLButtonElement | null = null;
   const pagedLayout = createPagedLayoutCheck();
+  const deckChrome = createDeckSettingsChrome(pagedLayout);
 
   // Stateful tabs — create via factory for proper cleanup on tab switch
   const logsTab = createLogsTab(() => activeTab, disposable.signal);
@@ -219,6 +221,7 @@ export function createSettingsOverlay(
       btn.setAttribute("tabindex", name === tab ? "0" : "-1");
     }
     contentArea?.setAttribute("aria-labelledby", tabId(tab));
+    deckChrome.paintTab(tab);
     renderActiveTab();
   }
 
@@ -269,6 +272,7 @@ export function createSettingsOverlay(
     root?.classList.add("open");
     // A phone opens on the section list unless another surface asked for a tab.
     if (!wasOpen) setSectionOpen(false);
+    if (!wasOpen && root !== null && panel !== null) deckChrome.sync(root, panel, activeTab);
     applyRequestedTab();
     // Closing tore down the live parts of the active tab (mic meter, camera
     // preview, log listener). Rebuild it so a reopened panel shows live state

@@ -107,6 +107,7 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, right-click menus show a header naming the message, member or channel, and the message menu shows its keyboard keys. With a message menu open: R replies, F forwards, T starts a thread, U marks unread, P pins, Delete deletes.
 - In Command Deck on a desktop, an incoming call shows as a small card under the top bar, so it no longer covers search.
 - In Command Deck on a desktop, People lists everyone with their status, game and voice room. You can filter the list and join a voice room from it.
+- In Command Deck on a desktop, Settings opens as a window with a title bar and labelled panels.
 
 ### Known issues
 

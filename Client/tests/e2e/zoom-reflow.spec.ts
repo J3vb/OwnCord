@@ -20,7 +20,7 @@
  * My reports and the Account pane behind the user-bar Settings button, the
  * Moderation Center) is reached through that drawer, as a zoomed user would.
  */
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
   buildTauriMockScript,
@@ -37,6 +37,10 @@ import {
   ZOOM_VIEWPORT,
   auditReflow,
   expectScreenReflows,
+  expectSettingsTabReflows,
+  openConnectSettings,
+  openSettingsTab,
+  settingsTabs,
   type ZoomScreen,
 } from "./support/zoom-reflow";
 import { APPEAL_ACTION, appealRow, modRow } from "./support/moderationFixtures";
@@ -155,16 +159,6 @@ async function openDrawer(page: Page): Promise<void> {
   const toggle = page.getByTestId("sidebar-toggle");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-}
-
-function settingsTabs(page: Page): Locator {
-  return page.locator("[data-testid='settings-overlay'] .settings-nav-item[role='tab']");
-}
-
-async function openSettingsTab(page: Page, name: string): Promise<void> {
-  const tab = settingsTabs(page).filter({ hasText: name.trim() }).first();
-  await tab.click();
-  await expect(tab).toHaveClass(/active/);
 }
 
 test.describe("B9 OS 200 % zoom reflow", () => {
@@ -491,40 +485,6 @@ test.describe("B9 OS 200 % zoom reflow", () => {
       };
       await expectScreenReflows(page, screen, testInfo);
     });
-
-    /** Open settings from the connect page gear, a zoomed user's own entry point. */
-    async function openConnectSettings(page: Page): Promise<Locator> {
-      await page.addInitScript(
-        buildTauriMockScript({ httpRoutes: [HEALTH], simulateWsFlow: false }),
-      );
-      await page.goto("/");
-      await page.locator(".connect-page .settings-gear").click();
-      await expect(page.locator("[data-testid='settings-overlay']")).toHaveClass(/open/);
-      return page.locator("[data-testid='settings-overlay'] .settings-panel");
-    }
-
-    async function expectSettingsTabReflows(
-      page: Page,
-      panel: Locator,
-      tab: string,
-      testInfo: TestInfo,
-    ): Promise<void> {
-      await openSettingsTab(page, tab);
-      await panel.locator(".settings-pane.active").waitFor();
-      // Audit what a disclosure hides too (the client logs, the voice state).
-      await panel
-        .locator(".settings-pane.active details")
-        .evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)));
-      await expectScreenReflows(
-        page,
-        {
-          name: `zoom-settings-${tab.trim().toLowerCase().replaceAll(/\W+/g, "-")}-640x400.png`,
-          root: panel,
-          actions: [panel.locator(".settings-close-btn")],
-        },
-        testInfo,
-      );
-    }
 
     test("every settings tab opened from the connect page gear fits at 200 % zoom", async ({
       page,

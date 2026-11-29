@@ -8,11 +8,10 @@ import { test, expect } from "./fixtures";
 import { startFullSession } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
 import {
+  expectTextsMeetQ1,
   findUnnamedControls,
   focusIndicator,
   keyboardReachable,
-  Q1,
-  textContrast,
 } from "./support/accessibility";
 
 test.use({ screenLayout: "deck", viewport: { width: 1333, height: 934 } });
@@ -83,13 +82,6 @@ test.describe("Command Deck emoji picker", () => {
       popup.locator(".ep-deck-hint"),
       popup.locator(".ep-deck-footer .kbd"),
     ];
-    for (const text of texts) {
-      await expect(text).toBeVisible();
-      const { ratio, fg, bg } = await textContrast(text);
-      expect(
-        ratio,
-        `${await text.evaluate((el) => el.className)} ${fg} on ${bg}`,
-      ).toBeGreaterThanOrEqual(Q1.text);
-    }
+    await expectTextsMeetQ1(texts);
   });
 });
