@@ -747,6 +747,7 @@ export const shards = {
     "src/features/forums/forumBoardRow.ts",
     "src/features/profiles/userProfileDeck.ts",
     "src/features/profiles/profilePlacement.ts",
+    "src/features/channels/createChannelPreview.ts",
   ],
   "lib-rest-42": [
     "src/features/settings/appearanceDeck.ts",

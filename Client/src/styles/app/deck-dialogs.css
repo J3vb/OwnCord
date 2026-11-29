@@ -1,0 +1,200 @@
+/* ═══ Command Deck: dialogs ═══ */
+/* Create channel: decorateCreateChannelDeck (features/channels/createChannelPreview.ts)
+   puts .deck-create-channel on the dialog when it opens in Deck on a desktop,
+   adds the title bar parts, wraps the form in .ccd-form and puts the tree
+   preview (.ccd-side) beside it. The checked type card keeps its usual mark
+   and dot; the only new accent is the NEW label. A phone flip while open
+   keeps this look, so nothing here sits under the phone query.
+   tests/unit/deck/deck-fragment-policy.test.ts holds the prefix, colour and
+   motion rules. */
+
+html.layout-deck .deck-create-channel {
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 32px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+/* ── Title bar: NEW CHANNEL / Create channel, in <group>, Esc, close ── */
+html.layout-deck .deck-create-channel .modal-header {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  white-space: nowrap;
+}
+html.layout-deck .deck-create-channel .modal-header h3 {
+  font-size: var(--font-size-md);
+  font-weight: 650;
+}
+html.layout-deck .deck-create-channel .ccd-sep {
+  color: var(--text-muted);
+}
+html.layout-deck .deck-create-channel .ccd-where {
+  min-width: 0;
+  overflow: hidden;
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+}
+html.layout-deck .deck-create-channel .modal-header .kbd {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-color: var(--border-control);
+}
+html.layout-deck .deck-create-channel .modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+/* ── Body: the form, then the preview column ── */
+html.layout-deck .deck-create-channel .modal-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  padding: 0;
+}
+html.layout-deck .deck-create-channel .ccd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-right: 1px solid var(--border);
+}
+html.layout-deck .deck-create-channel .ccd-form .form-group {
+  margin: 0;
+}
+html.layout-deck .deck-create-channel .form-label {
+  margin-bottom: 6px;
+  font-size: var(--font-size-xxs);
+  letter-spacing: 0.08em;
+}
+
+/* Type cards: a 2 x 2 grid, or one row of 3 with forums off. */
+html.layout-deck .deck-create-channel .radio-cards {
+  gap: 6px;
+}
+html.layout-deck .deck-create-channel .radio-cards.ccd-types-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+html.layout-deck .deck-create-channel .radio-card {
+  min-height: 44px;
+  padding: 6px 10px;
+  border-color: var(--border-control);
+  border-radius: var(--radius-sm);
+}
+html.layout-deck .deck-create-channel .radio-card-label {
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-create-channel .form-input {
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+}
+
+/* ── Preview column ── */
+html.layout-deck .deck-create-channel .ccd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 12px;
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-create-channel .ccd-tree {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-create-channel .ccd-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+html.layout-deck .deck-create-channel .ccd-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  margin-left: 9px;
+  padding: 0 8px 0 12px;
+  border-left: 1px dotted var(--border-strong);
+  color: var(--text-muted);
+}
+html.layout-deck .deck-create-channel .ccd-row svg {
+  flex: none;
+}
+html.layout-deck .deck-create-channel .ccd-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .deck-create-channel .ccd-new {
+  margin-left: 4px;
+  padding-left: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--header-primary);
+}
+/* The NEW label: an accent fill with its on-accent text. */
+html.layout-deck .deck-create-channel .ccd-tag {
+  margin-left: auto;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--font-size-xxs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+html.layout-deck .deck-create-channel .ccd-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+}
+html.layout-deck .deck-create-channel .ccd-slow {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── Footer ── */
+html.layout-deck .deck-create-channel .modal-footer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+/* A narrow window stacks the preview under the form. */
+@media (max-width: 640px) {
+  html.layout-deck .deck-create-channel .modal-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.layout-deck .deck-create-channel .ccd-form {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}

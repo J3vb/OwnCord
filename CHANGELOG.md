@@ -116,6 +116,7 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, the message box shows the channel and the keys to send.
 - In Command Deck on a desktop, the screen share picker uses the same quality buttons as the stream card and shows where you are sharing to. On Linux with X11 it lists your screens and windows on the left with a large picture of the one you pick.
 - In Command Deck on a desktop, the profile card shows role, join date, voice room and game as labelled rows.
+- In Command Deck on a desktop, Create channel shows where the new channel will appear in the list.
 
 ### Known issues
 
