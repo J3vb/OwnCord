@@ -58,16 +58,18 @@ function cappedHeight(box: ImageBox, mediaCap: number): number {
   return Math.round(box.h * Math.min(1, mediaCap / box.w));
 }
 
-/** A YouTube card (`.msg-embed-youtube`, 420 px wide at most): its margin
- *  and title line, and a 16:9 player that shrinks with a capped column. */
-const YOUTUBE_WIDTH_PX = 420;
-const YOUTUBE_PLAYER_PX = 236;
-const YOUTUBE_FIXED_PX = 84;
-
-/** The height a YouTube card adds in a column at most `mediaCap` wide. */
+/** A YouTube card (`.msg-embed-youtube`, 420 px wide at most, with a 4 px
+ *  left border): its 86 px of margin and header, the header holding one line
+ *  of the privacy note (`.msg-embed-link-desc`, about 276 px of 14 px text at
+ *  16 px, measured in the browser suite), and a 16:9 player as wide as the
+ *  card less the border. In a narrower column the card shrinks with it: the
+ *  player keeps its ratio and the note wraps in the card less 28 px (the
+ *  border and the header's padding), one 20.3 px line at a time. A Log
+ *  column is at least 176 px, so the note stays under its 3-line clamp. */
 export function youtubeHeight(mediaCap: number): number {
-  const scale = Math.min(1, mediaCap / YOUTUBE_WIDTH_PX);
-  return YOUTUBE_FIXED_PX + Math.round(YOUTUBE_PLAYER_PX * scale);
+  const card = Math.min(420, mediaCap);
+  const noteLines = Math.ceil(276 / (card - 28));
+  return Math.round(86 + (noteLines - 1) * 20.3 + ((card - 4) * 9) / 16);
 }
 
 /** Height of the mosaic `.msg-image-grid` makes for `count` tiles (messages.css):

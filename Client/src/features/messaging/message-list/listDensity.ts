@@ -14,23 +14,27 @@ import { SCROLL_BOTTOM_THRESHOLD } from "./listShared";
 import type { VirtualItem, VirtualItemMessage } from "./virtualItems";
 import {
   LOG_FIRST_MARGIN_PX,
+  LOG_FIT_ENTER_PX,
+  LOG_FIT_LEAVE_PX,
   LOG_FULL_ENTER_PX,
   LOG_FULL_LEAVE_PX,
   LOG_LINE_PX,
   LOG_REPLY_PX,
   LOG_ROW_MIN_PX,
   LOG_TEXT_INSET_PX,
+  LOG_TIGHT_TEXT_INSET_PX,
 } from "./logGutter";
 
-export type ChatDensity = "cosy" | "compact" | "log";
+export type ChatDensity = "cosy" | "compact" | "log" | "log-tight";
 
 /** The look `listRoot` is drawn in: Log while the page has `html.chat-log`
- *  and the list `log-fit`, Compact while the page has `html.compact-mode`,
- *  else Cosy. A list not mounted yet reads the main document. */
+ *  and the list `log-fit` (its tight step while the list also has
+ *  `log-tight`), Compact while the page has `html.compact-mode`, else Cosy.
+ *  A list not mounted yet reads the main document. */
 export function appliedDensity(listRoot: Element | null): ChatDensity {
   const html = (listRoot?.ownerDocument ?? document).documentElement;
   if (html.classList.contains("chat-log") && listRoot?.classList.contains("log-fit") === true) {
-    return "log";
+    return listRoot.classList.contains("log-tight") ? "log-tight" : "log";
   }
   return html.classList.contains("compact-mode") ? "compact" : "cosy";
 }
@@ -39,17 +43,26 @@ export function appliedDensity(listRoot: Element | null): ChatDensity {
  *  (the thread panel is outside `.chat-area`). */
 const MAIN_CHAT = ".chat-area:not(.feature-view):not(.chat-area--call-chat)";
 
-/** Sets or removes `log-fit` on the list root, in every density, so a list
- *  is ready the moment Log is picked: a list in the main chat takes it at
- *  `LOG_FULL_ENTER_PX` and keeps it down to `LOG_FULL_LEAVE_PX`; any other
- *  list never has it. A width of 0 (hidden, or not attached) changes nothing. */
+/** Sets or removes `log-fit` and `log-tight` on the list root, in every
+ *  density, so a list is ready the moment Log is picked. A list in the main
+ *  chat is in full Log (`log-fit`) from `LOG_FULL_ENTER_PX`, kept down to
+ *  `LOG_FULL_LEAVE_PX`; below that in the tight step (both classes) from
+ *  `LOG_FIT_ENTER_PX`, a list already in Log keeping it down to
+ *  `LOG_FIT_LEAVE_PX`; else in neither. Any other list never has them. A
+ *  width of 0 (hidden, or not attached) changes nothing. */
 export function syncLogFit(st: { readonly root: HTMLElement | null }): void {
   const root = st.root;
   const width = root?.clientWidth ?? 0;
   if (root === null || width === 0) return;
-  const had = root.classList.contains("log-fit");
-  const fits = width >= (had ? LOG_FULL_LEAVE_PX : LOG_FULL_ENTER_PX);
-  root.classList.toggle("log-fit", fits && root.closest(MAIN_CHAT) !== null);
+  const log = root.classList.contains("log-fit");
+  const full = log && !root.classList.contains("log-tight");
+  const fits =
+    root.closest(MAIN_CHAT) !== null && width >= (log ? LOG_FIT_LEAVE_PX : LOG_FIT_ENTER_PX);
+  root.classList.toggle("log-fit", fits);
+  root.classList.toggle(
+    "log-tight",
+    fits && width < (full ? LOG_FULL_LEAVE_PX : LOG_FULL_ENTER_PX),
+  );
 }
 
 /** What a message row's estimate is built from in one density, in px. */
@@ -89,9 +102,16 @@ const COMPACT_LINE_PX = 16.25;
  *  wrapped row is estimated a line too tall rather than too short. */
 export const LOG_CHAR_WIDTH = 7;
 
+/** What each Log step's text column loses from the list's width. */
+const LOG_INSET: Partial<Record<ChatDensity, number>> = {
+  log: LOG_TEXT_INSET_PX,
+  "log-tight": LOG_TIGHT_TEXT_INSET_PX,
+};
+
 export function densityInputs(density: ChatDensity, listWidth: number): DensityInputs {
-  if (density === "log") {
-    const textWidth = listWidth - LOG_TEXT_INSET_PX;
+  const inset = LOG_INSET[density];
+  if (inset !== undefined) {
+    const textWidth = listWidth - inset;
     return {
       firstBase: LOG_FIRST_MARGIN_PX + LOG_ROW_MIN_PX,
       groupedBase: LOG_ROW_MIN_PX,
@@ -117,7 +137,7 @@ export function densityInputs(density: ChatDensity, listWidth: number): DensityI
 /** The density a message row is drawn in: Log's rules skip a server row (a
  *  call, group, pin or welcome row), which keeps Cosy's look there. */
 function rowDensity(item: VirtualItemMessage, density: ChatDensity): ChatDensity {
-  return density === "log" && isServerRowKind(item.message.kind) ? "cosy" : density;
+  return LOG_INSET[density] !== undefined && isServerRowKind(item.message.kind) ? "cosy" : density;
 }
 
 /** A message row's estimate inputs in `density`, with `base`: the row's
@@ -132,7 +152,8 @@ export function rowEstimateInputs(
   const own = rowDensity(item, density);
   const inputs = densityInputs(own, listWidth);
   const { message } = item;
-  const textless = own === "log" && message.content === "" && message.attachments.length > 0;
+  const textless =
+    LOG_INSET[own] !== undefined && message.content === "" && message.attachments.length > 0;
   let base = item.isGrouped ? inputs.groupedBase : inputs.firstBase;
   if (message.replyTo !== null) base += inputs.replyLine;
   if (textless) base -= inputs.lineHeight;
@@ -141,13 +162,19 @@ export function rowEstimateInputs(
 
 /** The list's own top padding in each density (`.messages-container` in
  *  chat-area.css, and in compact-mode.css): the rows start this far down. */
-const LIST_PAD_TOP_PX: Readonly<Record<ChatDensity, number>> = { cosy: 16, compact: 8, log: 16 };
+const LIST_PAD_TOP_PX: Readonly<Record<ChatDensity, number>> = {
+  cosy: 16,
+  compact: 8,
+  log: 16,
+  "log-tight": 16,
+};
 /** A first row's top margin (messages.css `--message-group-spacing`,
  *  compact-mode.css and deck-chat.css); a grouped row has none. */
 const FIRST_ROW_MARGIN_PX: Readonly<Record<ChatDensity, number>> = {
   cosy: 17,
   compact: 4,
   log: LOG_FIRST_MARGIN_PX,
+  "log-tight": LOG_FIRST_MARGIN_PX,
 };
 
 /** The top margin of item `index` in `density`. Cosy and Log drop a first

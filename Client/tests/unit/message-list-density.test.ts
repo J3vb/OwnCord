@@ -534,11 +534,11 @@ describe("Log: which lists draw it, and its estimates", () => {
   // The state table before the tight step: [state before, width, state after].
   it.each([
     [false, 560, true],
-    [false, 559, false],
-    [false, 544, false],
+    [false, 559, true],
+    [false, 544, true],
     [true, 544, true],
-    [true, 543, false],
-    [true, 350, false],
+    [true, 543, true],
+    [true, 350, true],
     [true, 2000, true],
   ])("in the main chat, log-fit %s at %i px becomes %s", (before, width, after) => {
     const st = listIn(["chat-area"], width);
@@ -556,7 +556,69 @@ describe("Log: which lists draw it, and its estimates", () => {
     expect(appliedDensity(null)).toBe("cosy");
     setWidth(st, 400);
     syncLogFit(st);
+    expect(appliedDensity(st.root)).toBe("log-tight");
+  });
+
+  // The state table: the state before, then the state at each width band's
+  // edges (>= 560, 544-559, 360-543, 344-359, < 344).
+  const BANDS = [2000, 560, 559, 544, 543, 360, 359, 344, 343, 1] as const;
+  type LogStep = "full" | "tight" | "cosy";
+  const TABLE: Record<LogStep, readonly LogStep[]> = {
+    full: ["full", "full", "full", "full", "tight", "tight", "tight", "tight", "cosy", "cosy"],
+    tight: ["full", "full", "tight", "tight", "tight", "tight", "tight", "tight", "cosy", "cosy"],
+    cosy: ["full", "full", "tight", "tight", "tight", "tight", "cosy", "cosy", "cosy", "cosy"],
+  };
+  const step = (st: { root: HTMLDivElement }): LogStep =>
+    st.root.classList.contains("log-tight") ? "tight" : fit(st) ? "full" : "cosy";
+
+  it.each(Object.keys(TABLE) as LogStep[])("every row of the state table: from %s", (before) => {
+    for (const [i, width] of BANDS.entries()) {
+      const st = listIn(["chat-area"], width);
+      st.root.classList.toggle("log-fit", before !== "cosy");
+      st.root.classList.toggle("log-tight", before === "tight");
+      syncLogFit(st);
+      expect(step(st), `${before} at ${width} px`).toBe(TABLE[before][i]);
+    }
+  });
+
+  it("a list outside the main chat loses log-tight with log-fit", () => {
+    const st = listIn(["thread-panel-slot"], 400);
+    st.root.classList.add("log-fit", "log-tight");
+    syncLogFit(st);
+    expect(step(st)).toBe("cosy");
+  });
+
+  it("tight Log: its own applied density, key and estimates", () => {
+    const st = listIn(["chat-area"], 400);
+    html.classList.add("chat-log");
+    syncLogFit(st);
+    expect(appliedDensity(st.root)).toBe("log-tight");
+    html.classList.remove("chat-log");
     expect(appliedDensity(st.root)).toBe("cosy");
+    expect(densityKey("k", "log-tight")).toBe("k|log-tight");
+    // The text column is the list less 184 px: 216 / 7 = 30 characters at 400 px.
+    expect(estimateItemHeight(messageItem("hi"), 400, "log-tight")).toBe(31);
+    expect(estimateItemHeight(messageItem("x".repeat(30), true), 400, "log-tight")).toBe(25);
+    expect(estimateItemHeight(messageItem("x".repeat(31), true), 400, "log-tight")).toBe(46);
+    const reply: VirtualItem = {
+      kind: "message",
+      message: { ...post(2, "hi"), replyTo: 1 },
+      isGrouped: false,
+    };
+    expect(estimateItemHeight(reply, 400, "log-tight")).toBe(31 + 22);
+    const call: VirtualItem = {
+      kind: "message",
+      message: { ...post(4, "call"), kind: "call" } as Message,
+      isGrouped: false,
+    };
+    expect(estimateItemHeight(call, 400, "log-tight")).toBe(estimateItemHeight(call, 400, "cosy"));
+    const basis: EstimateBasis = {
+      estimateWidth: 400,
+      estimateDensity: "log",
+      heightCache: new Map(),
+    };
+    expect(anchorShift(basis, "log-tight", [messageItem("a")], 0)).toBe(0);
+    expect(needsReseed(basis, 400, "log-tight")).toBe("density");
   });
 
   it("Log estimates", () => {

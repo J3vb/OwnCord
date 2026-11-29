@@ -52,11 +52,18 @@ only through a stored `chatDensity: "log"`.
   density, at mount and at the start of every resize pass. Log's rules need
   both `html.chat-log` and `log-fit`; any other list draws as Cosy. Server rows
   (call, group, pin and welcome rows) keep Cosy's look in a Log list.
-- **Heights.** `appliedDensity()` reads `"log"` from those two classes, so a
-  list going in or out of Log re-estimates in one resize pass, as a Compact
+- **The tight step.** Below full Log, the same function adds `log-tight` beside
+  `log-fit` from 360 px, and a list already in Log keeps it down to 344 px, so
+  the main chat keeps Log with a thread open beside it. Its rows have no avatar
+  and a 72 px name column (`LOG_TIGHT_WHO_PX`); the time column is unchanged.
+  One writer, `syncLogFit()`.
+- **Heights.** `appliedDensity()` reads `"log"` from those two classes, and
+  `"log-tight"` when the list also has `log-tight`, so a list going in or out
+  of Log, or between its steps, re-estimates in one resize pass, as a Compact
   change does. Log's row estimate is a 25 px line (31 px with a first row's
   margin), 21 px per wrapped line in a text column 224 px narrower than the
-  list, a 22 px reply quote line, and media boxes capped at the text column.
+  list (184 px in the tight step), a 22 px reply quote line, and media boxes
+  capped at the text column.
 - **Labels.** In Command Deck the day and NEW dividers also carry a Log label
   ("Today · Sat 28 Nov"; "NEW · 3" with an Esc hint), created by
   `message-list/logLabels.ts` from a chunk that loads only in Deck

@@ -16,6 +16,8 @@ import {
   LOG_ROW_MIN_PX,
   LOG_ROW_PAD_X_PX,
   LOG_ROW_PAD_Y_PX,
+  LOG_TIGHT_GUTTER_PX,
+  LOG_TIGHT_WHO_PX,
   LOG_TIME_PX,
   LOG_WHO_PX,
 } from "../../../src/features/messaging/message-list/logGutter";
@@ -23,6 +25,7 @@ import {
 const RULES = sheetRules("app/deck-chat.css");
 const LIST = "html.layout-deck.chat-log .messages-container.log-fit";
 const ROW = `${LIST} .message:not(.call-row, .group-row, .pin-row, .welcome-row)`;
+const TIGHT_ROW = `${LIST}.log-tight .message:not(.call-row, .group-row, .pin-row, .welcome-row)`;
 const SERVER_ROWS = ["call-row", "group-row", "pin-row", "welcome-row"];
 /** The day and NEW label parts drawn on a Log list (logLabels.ts), as parsed. */
 const LABEL_PARTS = [
@@ -128,5 +131,24 @@ describe("deck-chat.css", () => {
     // The name is a 24 x 24 target too.
     expect(px(`${ROW} .msg-author`, "min-width")).toEqual([24]);
     expect(px(`${ROW} .msg-author`, "min-height")).toEqual([24]);
+  });
+
+  it("the tight numbers equal logGutter.ts", () => {
+    expect(LOG_TIGHT_GUTTER_PX).toBe(LOG_TIME_PX + LOG_GAP_PX + LOG_TIGHT_WHO_PX);
+    expect(px(TIGHT_ROW, "padding-left")).toEqual([LOG_TIGHT_GUTTER_PX]);
+    expect(px(`${TIGHT_ROW} .msg-header`, "width")).toEqual([LOG_TIGHT_GUTTER_PX]);
+    // No avatar: the name starts right after the time and the one gap.
+    expect(word(`${TIGHT_ROW} .msg-avatar`, "display")).toContain("none");
+    expect(px(`${TIGHT_ROW} .msg-compact-time`, "margin-right")).toEqual([LOG_GAP_PX]);
+    expect(px(`${TIGHT_ROW} .msg-author`, "max-width")).toEqual([LOG_TIGHT_WHO_PX]);
+    // Nothing else changes in the tight step: these five rules, one declaration each.
+    const tight = RULES.filter((r) => r.selectors.some((sel) => sel.includes(".log-tight")));
+    expect(tight.flatMap((r) => r.declarations.map((d) => d.property))).toEqual([
+      "padding-left",
+      "width",
+      "display",
+      "margin-right",
+      "max-width",
+    ]);
   });
 });
