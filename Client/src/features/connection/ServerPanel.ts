@@ -244,7 +244,11 @@ export function createServerPanel(
 
       appendChildren(info, name, meta);
 
+      // A saved row names its profile (for the Deck server browser); a placeholder has no id.
+      if (fullProfile.id) item.dataset.profileId = fullProfile.id;
+
       const entry = {
+        row: item,
         dot: statusDot,
         latency,
         onlineUsers: onlineUsersEl,

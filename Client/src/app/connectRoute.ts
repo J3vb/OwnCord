@@ -17,6 +17,7 @@ import { createLogger } from "@lib/logger";
 import { deactivatePendingMessages } from "../features/messaging/pendingMessages";
 import type { ProfileManager } from "@lib/presence/profiles";
 import { safeMount } from "@lib/text/safeRender";
+import { isDeckDesktop } from "@lib/ui/deckMode";
 import type { MountableComponent, RenderRecovery } from "@lib/text/safeRender";
 import { SessionScope } from "@lib/net/sessionScope";
 import { parseRegistrationMode, retentionNotice } from "@lib/types";
@@ -302,6 +303,15 @@ export function renderConnect(
     );
 
   safeMount(connectPage, appEl, renderRecovery);
+
+  // Command Deck on a desktop lays the saved servers out as a browser, in its
+  // own chunk. A failed load is ignored: today's page stays as it is.
+  if (isDeckDesktop()) {
+    void import("../features/connection/deckServerBrowser").then(
+      (m) => m.mountDeckServerBrowser(appEl, pageOwner.signal, getProfileList),
+      () => {},
+    );
+  }
 
   // A server refused this client's protocol epoch as too old: state the
   // requirement on the connect page itself and offer the update there. The

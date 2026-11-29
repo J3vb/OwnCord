@@ -55,6 +55,27 @@ for (const fontSize of [16, 20]) {
       for (const tab of tabs) await expectSettingsTabReflows(page, panel, tab, testInfo);
     });
 
+    test("the connect form fits and stays usable", async ({ page }, testInfo) => {
+      await page.addInitScript(
+        buildTauriMockScript({ httpRoutes: [ROUTE_HEALTH], simulateWsFlow: false }),
+      );
+      await page.goto("/");
+      await expect(page.locator(".connect-page.deck-login")).toBeAttached();
+      await expectScreenReflows(
+        page,
+        {
+          name: `deck-zoom-connect-640x400-${fontSize}px.png`,
+          root: page.locator(".connect-page"),
+          actions: [
+            page.locator(".connect-form button[type='submit']"),
+            page.locator(".btn-add-server"),
+            page.locator(".form-switch > *"),
+          ],
+        },
+        testInfo,
+      );
+    });
+
     test.describe("the Log message surface", () => {
       test.use({ chatDensity: "log" });
 

@@ -16,6 +16,8 @@ import { connectText } from "../../i18n/connect";
 
 /** The status elements of one server row. */
 export interface HealthRowElements {
+  /** The row itself: it carries the last report as raw data attributes (read by the Deck server browser). */
+  row: HTMLElement;
   dot: HTMLDivElement;
   latency: HTMLSpanElement;
   onlineUsers: HTMLSpanElement;
@@ -32,6 +34,11 @@ export interface KnownProfileRef {
 export function applyHealthToRow(els: HealthRowElements, status: HealthStatus): void {
   // Update status dot
   els.dot.className = `srv-status-dot ${status.status}`;
+  const data = els.row.dataset;
+  data.health = status.status;
+  // Empty when unknown.
+  data.ping = `${status.latencyMs ?? ""}`;
+  data.online = `${status.onlineUsers ?? ""}`;
 
   // Update latency badge: the same cut-off as the dot, so the two agree
   if (status.latencyMs !== null) {
@@ -55,6 +62,7 @@ export function applyHealthToRow(els: HealthRowElements, status: HealthStatus): 
 
 /** Show one compatibility verdict on a row; only a real mismatch earns a badge. */
 export function applyCompatToRow(els: HealthRowElements, compatibility: Compatibility): void {
+  els.row.dataset.compat = compatibility;
   if (compatibility === "client-older") {
     setText(els.compat, connectText("servers.clientUpdateNeeded"));
     els.compat.className = "srv-compat-badge client-older";

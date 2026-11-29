@@ -748,6 +748,7 @@ export const shards = {
     "src/features/messaging/message-list/logLabels.ts",
     "src/features/messaging/message-list/logLabelsLoad.ts",
   ],
+  "lib-rest-48": ["src/features/connection/deckServerBrowser.ts"],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",
