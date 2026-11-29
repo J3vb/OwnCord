@@ -231,6 +231,50 @@ const mainRow = (page: Page, id?: string): Promise<{ id: string; offset: number 
   }, id);
 const logFit = (page: Page): Promise<boolean> =>
   list(page).evaluate((root) => root.classList.contains("log-fit"));
+/** The main list's Log step: full, tight, or none (Cosy). */
+const logState = (page: Page): Promise<"full" | "tight" | "none"> =>
+  list(page).evaluate((root) =>
+    root.classList.contains("log-tight")
+      ? "tight"
+      : root.classList.contains("log-fit")
+        ? "full"
+        : "none",
+  );
+
+/** Opens the threaded history at `viewport` with no stored thread panel
+ *  width, scrolls up three screens and opens the thread of a row in view;
+ *  returns the row the main list held before the thread opened. */
+async function openThreadScrolledUp(
+  page: Page,
+  viewport: { width: number; height: number },
+): Promise<{ id: string; offset: number }> {
+  await page.addInitScript(() => localStorage.removeItem("owncord:settings:threadPanelWidth"));
+  await openLongChannel(page, history(HISTORY, threaded), viewport, [
+    {
+      pattern: `/channels/${THREAD_ID}`,
+      status: 200,
+      body: { messages: [], has_more: false },
+    },
+  ]);
+  expect(await logState(page)).toBe("full");
+  await scrollUp(page, 3);
+  const chip = list(page)
+    .locator(".msg-thread-chip")
+    .filter({ has: page.locator(":scope:visible") });
+  const inView = await chip.evaluateAll((els) => {
+    const root = document.querySelector(".messages-container")!.getBoundingClientRect();
+    return els.findIndex((e) => {
+      const r = e.getBoundingClientRect();
+      return r.top > root.top + 40 && r.bottom < root.bottom - 40;
+    });
+  });
+  expect(inView).toBeGreaterThanOrEqual(0);
+  const before = await mainRow(page);
+  await chip.nth(inView).click();
+  await expect(page.getByTestId("thread-panel")).toBeVisible();
+  for (let i = 0; i < 3; i++) await settle(page);
+  return before;
+}
 
 test.describe("the Log density (Deck desktop)", () => {
   test.use({ screenLayout: "deck", chatDensity: "log" });
@@ -312,32 +356,10 @@ test.describe("the Log density (Deck desktop)", () => {
   test("a thread opened while scrolled up leaves Log and closing it brings Log back, keeping the row", async ({
     page,
   }) => {
-    await openLongChannel(page, history(HISTORY, threaded), { width: 1280, height: 720 }, [
-      {
-        pattern: `/channels/${THREAD_ID}`,
-        status: 200,
-        body: { messages: [], has_more: false },
-      },
-    ]);
-    expect(await logFit(page)).toBe(true);
-    await scrollUp(page, 3);
-    const chip = page.locator(".messages-container .msg-thread-chip").filter({
-      has: page.locator(":scope:visible"),
-    });
-    const inView = await chip.evaluateAll((els) => {
-      const root = document.querySelector(".messages-container")!.getBoundingClientRect();
-      return els.findIndex((e) => {
-        const r = e.getBoundingClientRect();
-        return r.top > root.top + 40 && r.bottom < root.bottom - 40;
-      });
-    });
-    expect(inView).toBeGreaterThanOrEqual(0);
-    const before = await mainRow(page);
-
-    await chip.nth(inView).click();
-    await expect(page.getByTestId("thread-panel")).toBeVisible();
-    for (let i = 0; i < 3; i++) await settle(page);
-    expect(await logFit(page)).toBe(false);
+    // The owner's window, with no stored thread panel width: the panel opens
+    // at its default, and the main chat keeps Log in its tight step.
+    const before = await openThreadScrolledUp(page, DESKTOP);
+    expect(await logState(page)).toBe("tight");
     expect(Math.abs((await mainRow(page, before.id)).offset - before.offset)).toBeLessThanOrEqual(
       4,
     );
@@ -346,8 +368,93 @@ test.describe("the Log density (Deck desktop)", () => {
     await page.getByTestId("thread-close").click();
     await expect(page.getByTestId("thread-panel")).toBeHidden();
     for (let i = 0; i < 3; i++) await settle(page);
-    expect(await logFit(page)).toBe(true);
+    expect(await logState(page)).toBe("full");
     expect(Math.abs((await mainRow(page, open.id)).offset - open.offset)).toBeLessThanOrEqual(4);
+  });
+
+  test("a thread panel dragged wider takes the main chat from tight Log to Cosy below 344 px and back at 360 px, keeping the row", async ({
+    page,
+  }) => {
+    await openThreadScrolledUp(page, DESKTOP);
+    expect(await logState(page)).toBe("tight");
+    const handle = page.getByTestId("thread-panel-resize");
+    const box = await handle.boundingBox();
+    if (box === null) throw new Error("no handle");
+    const y = box.y + box.height / 2;
+    let x = box.x + box.width / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    /** Drags the handle 4 px at a time until the main list's width passes
+     *  `until`; returns the state, the width and how far the held row moved
+     *  in the step that changed the state. */
+    const dragUntil = async (dx: number, until: (w: number) => boolean) => {
+      let moved = 0;
+      for (let step = 0; step < 200; step++) {
+        const held = await mainRow(page);
+        const was = await logState(page);
+        x += dx;
+        await page.mouse.move(x, y);
+        for (let i = 0; i < 2; i++) await settle(page);
+        if ((await logState(page)) !== was) {
+          moved = Math.abs((await mainRow(page, held.id)).offset - held.offset);
+        }
+        const width = await list(page).evaluate((el) => el.clientWidth);
+        if (until(width)) return { width, moved, state: await logState(page) };
+      }
+      throw new Error("the drag never reached the width");
+    };
+    const narrow = await dragUntil(-4, (w) => w < 344);
+    expect(narrow.state).toBe("none");
+    expect(narrow.moved).toBeLessThanOrEqual(4);
+    const wide = await dragUntil(4, (w) => w >= 360);
+    await page.mouse.up();
+    expect(wide.state).toBe("tight");
+    expect(wide.moved).toBeLessThanOrEqual(4);
+  });
+
+  test("at 1280 x 720 with a thread open, the main chat is tight Log, or Cosy under 360 px", async ({
+    page,
+  }, testInfo) => {
+    await openThreadScrolledUp(page, { width: 1280, height: 720 });
+    const width = await list(page).evaluate((el) => el.clientWidth);
+    const state = await logState(page);
+    testInfo.annotations.push({
+      type: "main list at 1280 x 720",
+      description: `${width} px, ${state}`,
+    });
+    expect(state).toBe(width >= 360 ? "tight" : "none");
+  });
+
+  test("targets in tight Log: the name, the hover toolbar and the reaction chips are 24 x 24 or more", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.removeItem("owncord:settings:threadPanelWidth"));
+    await openLongChannel(
+      page,
+      history(HISTORY, (i) => ({ ...threaded(i), ...busyLast(HISTORY)(i) })),
+      DESKTOP,
+      [{ pattern: `/channels/${THREAD_ID}`, status: 200, body: { messages: [], has_more: false } }],
+    );
+    await list(page).locator(".msg-thread-chip").last().click();
+    await expect(page.getByTestId("thread-panel")).toBeVisible();
+    for (let i = 0; i < 3; i++) await settle(page);
+    expect(await logState(page)).toBe("tight");
+    const last = list(page).locator(`[data-testid='message-${1000 + HISTORY - 1}']`);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last.locator(".msg-avatar")).toBeHidden();
+    await last.locator(".msg-text").hover();
+    // The controls tight Log resizes or keeps: names, the hovered row's
+    // toolbar and the reaction chips.
+    const targets = list(page).locator(
+      ":is(.msg-author[role=button], .msg-actions-bar button, .reaction-chip)",
+    );
+    expect(await targets.count()).toBeGreaterThan(3);
+    expect(await undersizedTargets(targets, { skipHidden: true })).toEqual([]);
+    // The shared checks on the same journey.
+    expect(await findUnnamedControls(list(page))).toEqual([]);
+    for (const part of [".msg-compact-time", ".msg-text"]) {
+      expect((await textContrast(last.locator(part))).ratio).toBeGreaterThanOrEqual(Q1.text);
+    }
   });
 
   test("targets: the name, the hover toolbar and the reaction chips are 24 x 24 or more", async ({

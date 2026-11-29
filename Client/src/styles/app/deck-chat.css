@@ -128,6 +128,49 @@ html.layout-deck.chat-log
   white-space: nowrap;
 }
 
+/* The tight step (log-tight, set with log-fit on a narrower main chat list):
+   no avatar, and the name alone in a shorter column right after the time. */
+html.layout-deck.chat-log
+  .messages-container.log-fit.log-tight
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row) {
+  padding-left: 152px;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit.log-tight
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-header {
+  width: 152px;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit.log-tight
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-avatar {
+  display: none;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit.log-tight
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-compact-time {
+  margin-right: 8px;
+}
+html.layout-deck.chat-log
+  .messages-container.log-fit.log-tight
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-author {
+  max-width: 72px;
+}
+
+/* An image attachment fits the text column, keeping its ratio, as the row
+   estimate caps it; a tile in a mosaic keeps the mosaic's own size. */
+html.layout-deck.chat-log
+  .messages-container.log-fit
+  .message:not(.call-row, .group-row, .pin-row, .welcome-row)
+  .msg-image:not(.msg-image-grid > *) {
+  max-width: 100%;
+  height: auto !important;
+  aspect-ratio: var(--image-ratio);
+}
+
 /* The reply quote is the content column's first line, beside the time and name. */
 html.layout-deck.chat-log
   .messages-container.log-fit
