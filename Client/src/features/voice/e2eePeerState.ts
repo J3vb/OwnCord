@@ -112,9 +112,7 @@ export class E2EEPeerState {
   }
   stageAnnounce(announce: PendingAnnounce): boolean {
     if (this._stagedChannelId === null) return false;
-    this._stagedAnnounces = this._stagedAnnounces.filter(
-      (entry) => entry.userId !== announce.userId,
-    );
+    this.dropStagedAnnounce(announce.userId);
     this._stagedAnnounces.push(announce);
     return true;
   }
@@ -234,21 +232,15 @@ export class E2EEPeerState {
     if (lookup === null) return false;
     const { trusted, pin, unacknowledged } = pinnedKeys(lookup);
     if (pin !== null && !publishedIdentity) {
-      return this.blockMismatch(
-        userId,
-        announce,
-        isCurrent,
-        "E2EE: pinned peer identity key missing — blocking (identity-tofu)",
-      );
+      log.error("E2EE: pinned peer identity key missing — blocking (identity-tofu)", { userId });
+      return this.blockMismatch(userId, announce, isCurrent);
     }
     const keyChanged = isUntrustedNewKey(pin, publishedIdentity, trusted);
     if (isPinCapExceeded(keyChanged, publishedIdentity, trusted)) {
-      return this.blockMismatch(
+      log.error("E2EE: per-peer identity pin limit reached — blocking new key (identity-tofu)", {
         userId,
-        announce,
-        isCurrent,
-        "E2EE: per-peer identity pin limit reached — blocking new key (identity-tofu)",
-      );
+      });
+      return this.blockMismatch(userId, announce, isCurrent);
     }
 
     const sessionFingerprint = await computeRawKeyFingerprint(rawFromBase64(publicKeyBase64));
@@ -265,13 +257,8 @@ export class E2EEPeerState {
 
     const identityKey = await importIdentityPublicKey(publishedIdentity);
     if (!(await verifyAnnounceSignature(userId, identityKey, publicKeyBase64, signatureBase64))) {
-      return this.blockMismatch(
-        userId,
-        announce,
-        isCurrent,
-        "E2EE: peer announce signature invalid — rejecting (MITM?)",
-        true,
-      );
+      log.error("E2EE: peer announce signature invalid — rejecting (MITM?)", { userId });
+      return this.blockMismatch(userId, announce, isCurrent, true);
     }
     if (!isCurrent()) return false;
 
@@ -339,7 +326,6 @@ export class E2EEPeerState {
     userId: number,
     announce: BlockedAnnounce,
     isCurrent: () => boolean,
-    message: string,
     onlyIfCurrent = false,
   ): false {
     if (!onlyIfCurrent || isCurrent()) this._blockedAnnounces.set(userId, announce);
@@ -349,7 +335,6 @@ export class E2EEPeerState {
       safetyNumber: null,
       sessionFingerprint: null,
     });
-    log.error(message, { userId });
     return false;
   }
 }

@@ -107,12 +107,12 @@ func TestRecovery_InvalidatesPendingPartialAuthChallenge(t *testing.T) {
 	})
 }
 
-type cancelOnCommitStore struct {
+type cancelOnCommitPurgeStore struct {
 	*db.DB
 	cancel context.CancelFunc
 }
 
-func (s *cancelOnCommitStore) UpdateUserPassword(ctx context.Context, userID int64, newPasswordHash string) error {
+func (s *cancelOnCommitPurgeStore) UpdateUserPassword(ctx context.Context, userID int64, newPasswordHash string) error {
 	err := s.DB.UpdateUserPassword(ctx, userID, newPasswordHash)
 	if err == nil {
 		s.cancel()
@@ -120,7 +120,7 @@ func (s *cancelOnCommitStore) UpdateUserPassword(ctx context.Context, userID int
 	return err
 }
 
-func (s *cancelOnCommitStore) SignOutEverywhere(ctx context.Context, userID int64) (int64, int64, error) {
+func (s *cancelOnCommitPurgeStore) SignOutEverywhere(ctx context.Context, userID int64) (int64, int64, error) {
 	n, tok, err := s.DB.SignOutEverywhere(ctx, userID)
 	if err == nil {
 		s.cancel()
@@ -128,7 +128,7 @@ func (s *cancelOnCommitStore) SignOutEverywhere(ctx context.Context, userID int6
 	return n, tok, err
 }
 
-func (s *cancelOnCommitStore) DeleteUserPartialAuthChallenges(ctx context.Context, userID int64) error {
+func (s *cancelOnCommitPurgeStore) DeleteUserPartialAuthChallenges(ctx context.Context, userID int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -161,7 +161,7 @@ func TestSecurityTails_PurgePartialAuthChallengesAfterCancel(t *testing.T) {
 
 		reqCtx, cancel := context.WithCancel(bg)
 		defer cancel()
-		users := NewUserService(&cancelOnCommitStore{DB: database, cancel: cancel})
+		users := NewUserService(&cancelOnCommitPurgeStore{DB: database, cancel: cancel})
 		res, err := users.ChangePassword(reqCtx, uid, "newhash", 0, false)
 		mustDo(t, "ChangePassword", err)
 		if res.RevokeFailed {
@@ -183,7 +183,7 @@ func TestSecurityTails_PurgePartialAuthChallengesAfterCancel(t *testing.T) {
 
 		reqCtx, cancel := context.WithCancel(bg)
 		defer cancel()
-		users := NewUserService(&cancelOnCommitStore{DB: database, cancel: cancel})
+		users := NewUserService(&cancelOnCommitPurgeStore{DB: database, cancel: cancel})
 		n, err := users.RevokeAllSessions(reqCtx, uid)
 		mustDo(t, "RevokeAllSessions", err)
 		if n != 1 {
