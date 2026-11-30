@@ -109,6 +109,9 @@ func (d *DB) RedeemRecoveryAssist(ctx context.Context, userID int64, verifier, n
 		return 0, fmt.Errorf("RedeemRecoveryAssist api tokens: %w", err)
 	}
 	tokensRevoked, _ := tokens.RowsAffected()
+	if err := q.DeleteUserPartialAuthChallenges(ctx, userID); err != nil {
+		return 0, fmt.Errorf("RedeemRecoveryAssist partial auth: %w", err)
+	}
 	if err := q.LogAudit(ctx, dbgen.LogAuditParams{
 		ActorID: userID, Action: auditAction, TargetType: "user", TargetID: userID,
 		Detail: fmt.Sprintf("%s (%d sessions, %d API tokens revoked)", auditDetail, sessionsRevoked, tokensRevoked),

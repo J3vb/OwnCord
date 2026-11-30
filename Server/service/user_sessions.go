@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
@@ -61,13 +62,22 @@ func (s *userSessions) RevokeAllSessions(ctx context.Context, userID int64) (int
 	if err != nil {
 		return 0, fmt.Errorf("%w: failed to revoke sessions: %w", ErrInternal, err)
 	}
+	tailCtx := context.WithoutCancel(ctx)
+	if deleter, ok := s.st.(auth.UserPartialAuthDeleter); ok {
+		if paErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); paErr != nil {
+			slog.Error("userSessions.RevokeAllSessions DeleteUserPartialAuthChallenges", "err", paErr, "user_id", userID)
+			if retryErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); retryErr != nil {
+				slog.Error("userSessions.RevokeAllSessions DeleteUserPartialAuthChallenges retry", "err", retryErr, "user_id", userID)
+			}
+		}
+	}
 	if n == 0 && tokens == 0 {
 		slog.Debug("sign-out-everywhere found nothing to revoke", "user_id", userID)
 		return 0, nil
 	}
 	// Audit rows must survive a request canceled after the commit; the row names the account and counts, never a
 	// token or device.
-	db.WriteAudit(context.WithoutCancel(ctx), s.st, userID, "session_revoke_all", "user", userID,
+	db.WriteAudit(tailCtx, s.st, userID, "session_revoke_all", "user", userID,
 		fmt.Sprintf("signed out everywhere (%d sessions, %d API tokens revoked)", n, tokens))
 	slog.Info("all sessions revoked", "user_id", userID, "sessions_revoked", n, "api_tokens_revoked", tokens)
 	return n, nil

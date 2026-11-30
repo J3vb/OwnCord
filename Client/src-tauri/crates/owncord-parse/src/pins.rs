@@ -138,7 +138,7 @@ pub const MAX_IDENTITY_PIN_LEN: usize = 512;
 /// would make pins silently fail to match and accept a MITM'd key, so it is a
 /// pure, testable helper shared by both commands.
 pub fn identity_pin_key(host: &str, user_id: &str) -> String {
-    format!("{host}:{user_id}")
+    format!("{}:{user_id}", cert_store_key(host))
 }
 
 /// Check the arguments of a request to store a peer's identity pin: a

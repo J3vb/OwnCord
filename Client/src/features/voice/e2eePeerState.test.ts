@@ -7,9 +7,17 @@ vi.mock("../../stores/members.store", () => ({
   membersStore: { getState: () => ({ members }) },
   memberDisplayName: (m: { username: string }) => m.username,
 }));
-vi.mock("../../stores/voice.store", () => ({ setPeerVerification: vi.fn() }));
+const peerVerifications = vi.hoisted(() => new Map<number, { userId: number; status: string }>());
+vi.mock("../../stores/voice.store", () => ({
+  setPeerVerification: vi.fn((v: { userId: number; status: string }) => {
+    peerVerifications.set(v.userId, v);
+  }),
+  voiceStore: { getState: () => ({ peerVerifications }) },
+}));
 vi.mock("../../lib/ui/toast", () => ({ showToast: vi.fn() }));
 vi.mock("../connection/identity", () => ({
+  acknowledgeIdentityPin: vi.fn(),
+  forgetIdentityPin: vi.fn(),
   getIdentityPin: vi.fn(),
   storeIdentityPin: vi.fn(),
 }));
@@ -59,6 +67,7 @@ function lastVerification() {
 beforeEach(() => {
   vi.clearAllMocks();
   members.clear();
+  peerVerifications.clear();
   vi.mocked(getIdentityPin).mockResolvedValue({ status: "unpinned" });
   vi.mocked(storeIdentityPin).mockResolvedValue("stored");
   vi.mocked(verifyEphemeralKeySignature).mockResolvedValue(true);
@@ -124,7 +133,9 @@ describe("verifyPeerAnnounce (F3 TOFU)", () => {
       new Uint8Array([4, 5]),
       "sig",
     );
-    expect(storeIdentityPin).toHaveBeenCalledWith("chat.example", String(PEER), "new-id");
+    expect(storeIdentityPin).toHaveBeenCalledWith("chat.example", String(PEER), "new-id", {
+      unacknowledged: true,
+    });
     expect(lastVerification()).toEqual({
       userId: PEER,
       status: "changed",
@@ -155,7 +166,9 @@ describe("verifyPeerAnnounce (F3 TOFU)", () => {
     vi.mocked(getIdentityPin).mockResolvedValue({ status: "pinned", pin: "new-id" });
     members.set(PEER, { identityPublicKey: "third-id", username: "alice" });
     await expect(peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current)).resolves.toBe(true);
-    expect(storeIdentityPin).toHaveBeenLastCalledWith("chat.example", String(PEER), "third-id");
+    expect(storeIdentityPin).toHaveBeenLastCalledWith("chat.example", String(PEER), "third-id", {
+      unacknowledged: true,
+    });
     expect(showToast).toHaveBeenCalledTimes(2);
     expect(lastVerification()).toMatchObject({ status: "changed" });
   });
@@ -170,7 +183,9 @@ describe("verifyPeerAnnounce (F3 TOFU)", () => {
       return "stored";
     });
     await peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", isCurrent);
-    expect(storeIdentityPin).toHaveBeenCalledWith("chat.example", String(PEER), "new-id");
+    expect(storeIdentityPin).toHaveBeenCalledWith("chat.example", String(PEER), "new-id", {
+      unacknowledged: true,
+    });
     expect(showToast).toHaveBeenCalledTimes(1);
     expect(setPeerVerification).not.toHaveBeenCalled();
   });
@@ -916,5 +931,86 @@ describe("verifyPeerAnnounce superseded after each await", () => {
       false,
     );
     expect(peers.blockedAnnounces.size).toBe(0);
+  });
+});
+
+describe("persistent unacknowledged keys and key-limit saturation", () => {
+  it("keeps an unacknowledged secondary device amber across calls and returns green for an already trusted key", async () => {
+    members.set(PEER, { identityPublicKey: "k2", username: "alice" });
+    vi.mocked(getIdentityPin).mockResolvedValue({ status: "pinned", pin: "k1" });
+    const call1 = setup();
+    await expect(call1.peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current)).resolves.toBe(
+      true,
+    );
+    expect(storeIdentityPin).toHaveBeenCalledWith("chat.example", "42", "k2", {
+      unacknowledged: true,
+    });
+    expect(lastVerification()).toMatchObject({ status: "changed" });
+    expect(showToast).toHaveBeenCalledTimes(1);
+
+    // Leave Call 1 (fresh peer state simulating new call) and rejoin with unreviewed k2 persisted.
+    vi.mocked(showToast).mockClear();
+    vi.mocked(storeIdentityPin).mockClear();
+    vi.mocked(getIdentityPin).mockResolvedValue({
+      status: "pinned",
+      pin: "k2",
+      pins: ["k1", "k2"],
+      unacknowledged: new Set(["k2"]),
+    });
+    const call2 = setup();
+    await expect(call2.peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current)).resolves.toBe(
+      true,
+    );
+    expect(lastVerification()).toMatchObject({ status: "changed" });
+    expect(showToast).not.toHaveBeenCalled();
+    expect(storeIdentityPin).not.toHaveBeenCalled();
+
+    // Switching back to original device k1 renders green verified.
+    members.set(PEER, { identityPublicKey: "k1", username: "alice" });
+    await expect(call2.peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current)).resolves.toBe(
+      true,
+    );
+    expect(lastVerification()).toMatchObject({ status: "verified" });
+  });
+
+  it("blocks a 6th unseen key as mismatch without writing or evicting earlier keys", async () => {
+    members.set(PEER, { identityPublicKey: "k6", username: "alice" });
+    vi.mocked(getIdentityPin).mockResolvedValue({
+      status: "pinned",
+      pin: "k5",
+      pins: ["k1", "k2", "k3", "k4", "k5"],
+    });
+    const { peers } = setup();
+    const caps = { videoDecode: ["vp9"], keySlots: true, boundOffers: true };
+    await expect(
+      peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current, "k6", caps),
+    ).resolves.toBe(false);
+    expect(storeIdentityPin).not.toHaveBeenCalled();
+    expect(lastVerification()).toMatchObject({ status: "mismatch", safetyNumber: null });
+    expect(peers.blockedAnnounces.get(PEER)).toEqual({
+      publicKeyBase64: EPHEMERAL,
+      signatureBase64: "sig",
+      identityKeyBase64: "k6",
+      capabilities: caps,
+    });
+  });
+
+  it("promotes an active changed peer badge to verified when acknowledgeKey clears the flag", async () => {
+    const { acknowledgeIdentityPin } = await import("../connection/identity");
+    vi.mocked(acknowledgeIdentityPin).mockResolvedValueOnce("stored");
+    vi.mocked(getIdentityPin).mockResolvedValue({
+      status: "pinned",
+      pin: "k2",
+      pins: ["k1", "k2"],
+      unacknowledged: new Set(["k2"]),
+    });
+    const { peers } = setup();
+    members.set(PEER, { identityPublicKey: "k2", username: "alice" });
+    await peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current);
+    expect(lastVerification()).toMatchObject({ status: "changed" });
+
+    await expect(peers.acknowledgeKey(PEER, "k2")).resolves.toBe("stored");
+    expect(acknowledgeIdentityPin).toHaveBeenCalledWith("chat.example", "42", "k2");
+    expect(lastVerification()).toMatchObject({ status: "verified", safetyNumber: "safety-number" });
   });
 });

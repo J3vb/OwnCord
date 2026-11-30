@@ -96,7 +96,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, name: &'static str) -> Result<Arc<Js
 /// Load the store at `path`. A missing file is an empty store. A file that
 /// cannot be read, or does not parse and could not be copied aside, never
 /// opens: its next save would destroy the only copy.
-fn load(path: &Path, fail_closed: bool) -> Result<JsonStore, String> {
+pub(crate) fn load(path: &Path, fail_closed: bool) -> Result<JsonStore, String> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == io::ErrorKind::NotFound => b"{}".to_vec(),

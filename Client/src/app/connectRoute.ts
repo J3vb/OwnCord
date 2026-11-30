@@ -84,12 +84,12 @@ export function renderConnect(
   // cannot drift from the typed-password one. `password` is undefined on the
   // saved-password path — the plaintext never leaves the credential store,
   // and save_credential preserves it when none is supplied.
-  function completeLogin(
+  async function completeLogin(
     host: string,
     username: string,
     result: AuthResponse,
     password?: string,
-  ): void {
+  ): Promise<void> {
     if (result.requires_2fa) {
       pendingTotpHost = host;
       pendingTotpPartialToken = result.partial_token ?? "";
@@ -99,7 +99,8 @@ export function renderConnect(
     }
     if (!result.token) return;
     const remember = connectPage.getRememberPassword();
-    ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+    await ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+    pageOwner.assertCurrent();
     startSession(
       host,
       result.token,
@@ -135,7 +136,7 @@ export function renderConnect(
         const result = await api.login(username, password);
         attempt.assertCurrent();
         pageOwner.assertCurrent();
-        completeLogin(host, username, result, password);
+        await completeLogin(host, username, result, password);
       },
       async onLoginWithSavedPassword(host, username) {
         api.endSession();
@@ -157,7 +158,7 @@ export function renderConnect(
         const auth = await attempt.run(readRelayedLogin(relayed));
         attempt.assertCurrent();
         pageOwner.assertCurrent();
-        completeLogin(host, username, auth);
+        await completeLogin(host, username, auth);
       },
       async onRegister(host, username, password, inviteCode) {
         api.endSession();
@@ -175,7 +176,8 @@ export function renderConnect(
         }
         const remember = connectPage.getRememberPassword();
         const savedPassword = remember ? password : undefined;
-        ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+        await ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+        pageOwner.assertCurrent();
         startSession(
           host,
           result.token,
@@ -195,7 +197,7 @@ export function renderConnect(
         attempt.assertCurrent();
         pageOwner.assertCurrent();
         // The login shape: sign the session in exactly as a login does.
-        completeLogin(host, username, result, newPassword);
+        await completeLogin(host, username, result, newPassword);
       },
       async onTotpSubmit(code) {
         if (!pendingTotpPartialToken) {
@@ -220,12 +222,13 @@ export function renderConnect(
           // "" when the saved-password placeholder was used — save_credential
           // then keeps the stored password rather than clearing it.
           const savedPassword = remember ? connectPage.getPassword() || undefined : undefined;
-          ensureProfileExists(
+          await ensureProfileExists(
             pendingTotpHost,
             pendingTotpUsername,
             remember,
             connectPage.getAutoConnect(),
           );
+          pageOwner.assertCurrent();
           startSession(
             pendingTotpHost,
             result.token,
@@ -267,7 +270,7 @@ export function renderConnect(
         connectPage.refreshProfiles(getProfileList());
       },
       onToggleAutoLogin(profileId, enabled) {
-        mutateAutoLogin(() => profileManager.setAutoLogin(enabled ? profileId : null));
+        void mutateAutoLogin(() => profileManager.setAutoLogin(enabled ? profileId : null));
         persistProfiles();
         connectPage.refreshProfiles(getProfileList());
       },

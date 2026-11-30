@@ -27,6 +27,7 @@ import {
   loadIdentityKey,
   deleteIdentityKey,
   storeIdentityPin,
+  acknowledgeIdentityPin,
   forgetIdentityPin,
   getIdentityPin,
   getOrCreateIdentityKeyPair,
@@ -721,34 +722,104 @@ describe("identity pins as a set per device", () => {
     expect(invokeMock.mock.calls.some((c) => c[0] === "store_identity_pin")).toBe(false);
   });
 
-  it("keeps at most five keys per peer, dropping the oldest", async () => {
+  it("blocks adding a 6th unseen key automatically unless allowEvict is set", async () => {
     const slots = pinStoreDouble();
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= 5; i++) {
       // oxlint-disable-next-line no-await-in-loop -- each add reads the previous one's write
-      await storeIdentityPin("chat.example", "42", `key${i}`);
+      expect(await storeIdentityPin("chat.example", "42", `key${i}`)).toBe("stored");
     }
+    expect(slots.get("chat.example:42")).toBe("key1_key2_key3_key4_key5");
+    expect(await storeIdentityPin("chat.example", "42", "key6")).toBe("failed");
+    expect(slots.get("chat.example:42")).toBe("key1_key2_key3_key4_key5");
+    expect(await storeIdentityPin("chat.example", "42", "key6", { allowEvict: true })).toBe(
+      "stored",
+    );
     expect(slots.get("chat.example:42")).toBe("key2_key3_key4_key5_key6");
   });
 
-  it("writes only slots the desktop store accepts, at real key length", async () => {
+  it("writes only slots the desktop store accepts, up to 5 real-length unacknowledged keys", async () => {
     const slots = pinStoreDouble();
     const realKeys: string[] = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 6; i++) {
       // oxlint-disable-next-line no-await-in-loop -- each key is generated and added in turn
       const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
         "deriveBits",
       ]);
       // oxlint-disable-next-line no-await-in-loop -- see above
       realKeys.push(await exportPublicKey(pair.publicKey));
+    }
+    for (let i = 0; i < 5; i++) {
       // oxlint-disable-next-line no-await-in-loop -- each add reads the previous one's write
-      expect(await storeIdentityPin("chat.example", "42", realKeys[i]!)).toBe("stored");
+      expect(
+        await storeIdentityPin("chat.example", "42", realKeys[i]!, { unacknowledged: i > 0 }),
+      ).toBe("stored");
       const slot = slots.get("chat.example:42")!;
       // Mirror of store_identity_pin: 1-512 chars of [A-Za-z0-9+/=_-].
       expect(slot.length).toBeGreaterThanOrEqual(1);
       expect(slot.length).toBeLessThanOrEqual(512);
       expect(slot).toMatch(/^[A-Za-z0-9+/=_-]+$/);
     }
-    expect(slots.get("chat.example:42")).toBe(realKeys.slice(-5).join("_"));
+    expect(await storeIdentityPin("chat.example", "42", realKeys[5]!)).toBe("failed");
+    const lookup = await getIdentityPin("chat.example", "42");
+    expect(lookup.status).toBe("pinned");
+    if (lookup.status === "pinned") {
+      expect(lookup.pins).toEqual(realKeys.slice(0, 5));
+      expect(lookup.unacknowledged).toEqual(new Set(realKeys.slice(1, 5)));
+    }
+  });
+
+  it("persists unacknowledged flag across reads and clears it on acknowledgeIdentityPin", async () => {
+    const slots = pinStoreDouble({ "chat.example:42": "keyA" });
+    expect(await storeIdentityPin("chat.example", "42", "keyB", { unacknowledged: true })).toBe(
+      "stored",
+    );
+    expect(slots.get("chat.example:42")).toBe("keyA_-keyB");
+    expect(await getIdentityPin("chat.example", "42")).toEqual({
+      status: "pinned",
+      pin: "keyB",
+      pins: ["keyA", "keyB"],
+      unacknowledged: new Set(["keyB"]),
+    });
+
+    expect(await acknowledgeIdentityPin("chat.example", "42", "keyB")).toBe("stored");
+    expect(slots.get("chat.example:42")).toBe("keyA_keyB");
+    expect(await getIdentityPin("chat.example", "42")).toEqual({
+      status: "pinned",
+      pin: "keyB",
+      pins: ["keyA", "keyB"],
+    });
+  });
+
+  it("canonicalizes host spelling in identity keypair scope and migrates un-normalized scoped keys", async () => {
+    const upperKey = await generateIdentityKeyPair();
+    const upperBlob = await exportIdentityKeyPair(upperKey.privateKey);
+    const upperPub = await exportPublicKey(upperKey.publicKey);
+    const store = keyringDouble({ "1@Chat.Example.COM:443": upperBlob });
+
+    const loaded = await getOrCreateIdentityKeyPair("Chat.Example.COM:443", 1);
+    expect(await exportPublicKey(loaded.publicKey)).toBe(upperPub);
+    expect(store.get("1@chat.example.com")).toBe(upperBlob);
+    expect(store.has("1@Chat.Example.COM:443")).toBe(false);
+
+    resetIdentityKeyPairCache();
+    const canonical = await getOrCreateIdentityKeyPair("chat.example.com", 1);
+    expect(await exportPublicKey(canonical.publicKey)).toBe(upperPub);
+  });
+
+  it("does not truncate bare IPv6 ending in :443 in identity keypair scope", async () => {
+    const store = keyringDouble();
+    const v6 = await getOrCreateIdentityKeyPair("fd00::443", 7);
+    const v6Pub = await exportPublicKey(v6.publicKey);
+    expect(store.has("7@fd00::443")).toBe(true);
+
+    resetIdentityKeyPairCache();
+    const bracketed = await getOrCreateIdentityKeyPair("[FD00::443]:443", 7);
+    expect(await exportPublicKey(bracketed.publicKey)).toBe(v6Pub);
+
+    resetIdentityKeyPairCache();
+    const otherPort = await getOrCreateIdentityKeyPair("[fd00::443]:8443", 7);
+    expect(await exportPublicKey(otherPort.publicKey)).not.toBe(v6Pub);
+    expect(store.has("7@[fd00::443]:8443")).toBe(true);
   });
 
   it("does not lose a key when two adds race on the same peer", async () => {

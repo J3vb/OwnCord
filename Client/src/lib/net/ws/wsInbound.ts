@@ -78,6 +78,7 @@ function admitFrame(s: WsState, raw: string): AdmittedFrame | null {
 }
 
 export function handleMessage(s: WsState, raw: string): void {
+  if (!s.proxyOpen) return;
   const admitted = admitFrame(s, raw);
   if (admitted === null) return;
   const { parsed, seq } = admitted;
