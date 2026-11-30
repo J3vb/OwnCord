@@ -86,6 +86,9 @@ func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) time.Duration {
 			}
 		}
 		h.refreshTimeoutViewsFor(ctx, only)
+		if ctx.Err() == nil {
+			h.evictRoleRoundVoice(ctx, b.all, vis)
+		}
 	}
 	h.sendMemberUpdates(ctx, b.usersWith(rrMember))
 	if b.roles && ctx.Err() == nil {

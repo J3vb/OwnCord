@@ -4,49 +4,99 @@
 // an announce is checked against (a read of the members store) and showing the
 // new-device notice (a toast).
 import { getIdentityPin, storeIdentityPin } from "../connection/identity";
-import { trustedPins } from "../../lib/net/identityPins";
+import type { ReadableIdentityPinLookup } from "../../lib/net/identityPins";
+import { verifyEphemeralKeySignature } from "../../lib/net/e2eeCrypto";
 import { createLogger } from "../../lib/logger";
 import { memberDisplayName, membersStore } from "../../stores/members.store";
+import {
+  setPeerBoundOffers,
+  setPeerKeySlots,
+  setPeerVerification,
+  setPeerVideoDecode,
+} from "../../stores/voice.store";
 import { showToast } from "../../lib/ui/toast";
 import { voiceText } from "../../i18n/voice";
+import { rawFromBase64 } from "./e2eeIdentity";
 
 // Same logger tag as the peer state, so the E2EE log lines are unchanged.
 const log = createLogger("livekitE2EE");
+
+/** Capability flags delivered with a peer's `voice_e2ee_announce`. */
+export interface PeerCapabilities {
+  readonly videoDecode?: readonly string[];
+  readonly keySlots: boolean;
+  readonly boundOffers: boolean;
+}
 
 /** An announce held back from verification, kept for a re-pin to replay. */
 export type BlockedAnnounce = {
   publicKeyBase64: string;
   signatureBase64?: string;
   identityKeyBase64?: string;
+  capabilities?: PeerCapabilities;
 };
 
-export type PinLookup = Exclude<
-  Awaited<ReturnType<typeof getIdentityPin>>,
-  { status: "unavailable" }
->;
+export type PinLookup = ReadableIdentityPinLookup;
 
-/** The trusted keys and current pin from a readable pin lookup. */
-export function pinnedKeys(lookup: PinLookup): { trusted: readonly string[]; pin: string | null } {
-  return lookup.status === "pinned"
-    ? { trusted: trustedPins(lookup), pin: lookup.pin }
-    : { trusted: [], pin: null };
+export function setVerificationIfCurrent(
+  isCurrent: () => boolean,
+  verification: Parameters<typeof setPeerVerification>[0],
+): void {
+  if (!isCurrent()) return;
+  setPeerVerification(verification);
 }
 
-/** A pinned peer delivering a key none of its pins match. */
-export function isUntrustedNewKey(
-  pin: string | null,
-  publishedIdentity: string | null,
-  trusted: readonly string[],
-): boolean {
-  return pin !== null && !!publishedIdentity && !trusted.includes(publishedIdentity);
+/** Read a peer's pin slot, failing closed as "unknown" when the store is unreadable. */
+export async function lookupReadablePin(
+  host: string | null,
+  userId: number,
+  isCurrent: () => boolean,
+): Promise<PinLookup | null> {
+  const lookup = host
+    ? await getIdentityPin(host, String(userId))
+    : ({ status: "unpinned" } as const);
+  if (!isCurrent()) return null;
+  if (lookup.status === "unavailable") {
+    setVerificationIfCurrent(isCurrent, {
+      userId,
+      status: "unknown",
+      safetyNumber: null,
+      sessionFingerprint: null,
+    });
+    log.error("E2EE: identity pin store unreadable — rejecting announce (fail closed)", { userId });
+    return null;
+  }
+  return lookup;
 }
 
-export function needsPinWrite(
+/** Verify a peer's ephemeral ECDH key signature against its identity key. */
+export async function verifyAnnounceSignature(
+  userId: number,
+  identityKey: CryptoKey,
+  publicKeyBase64: string,
+  signatureBase64: string | undefined,
+): Promise<boolean> {
+  if (!signatureBase64) return false;
+  return verifyEphemeralKeySignature(
+    identityKey,
+    userId,
+    rawFromBase64(publicKeyBase64),
+    signatureBase64,
+  );
+}
+
+/** Write a first-sight or secondary-device pin when required. */
+export async function persistPinIfNeeded(
+  host: string | null,
+  userId: number,
   pin: string | null,
   keyChanged: boolean,
-  host: string | null,
-): boolean {
-  return (pin === null || keyChanged) && !!host;
+  publishedIdentity: string,
+): Promise<Awaited<ReturnType<typeof storeIdentityPin>> | null> {
+  if ((pin !== null && !keyChanged) || !host) return null;
+  return keyChanged
+    ? storeIdentityPin(host, String(userId), publishedIdentity, { unacknowledged: true })
+    : storeIdentityPin(host, String(userId), publishedIdentity);
 }
 
 /** Log the outcome of a pin write and say whether it failed. A null result
@@ -71,6 +121,17 @@ export function logPinWrite(
     log.info("E2EE: pinned peer identity key on first sight", { userId });
   }
   return false;
+}
+
+/** Commit verified peer capability flags to `voiceStore` after signature and pin checks succeed. */
+export function applyPeerCapabilities(
+  userId: number,
+  capabilities: PeerCapabilities | undefined,
+): void {
+  if (!capabilities) return;
+  setPeerVideoDecode(userId, capabilities.videoDecode);
+  setPeerKeySlots(userId, capabilities.keySlots);
+  setPeerBoundOffers(userId, capabilities.boundOffers);
 }
 
 /** The identity key an announce is checked against: its own, else the

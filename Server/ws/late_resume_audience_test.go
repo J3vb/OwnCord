@@ -41,7 +41,7 @@ func (f *lateResumeFixture) resume(t *testing.T, uid int64) (*Client, [][]byte) 
 	}
 	c := NewTestClientWithUser(f.hub, u, 0, make(chan []byte, 16))
 	c.lastSeq = f.lastSeq
-	events, ok := f.hub.reconnectRegister(ctx, c, f.lastSeq, allowed, allowed, "buffer", nil, 0)
+	events, _, ok := f.hub.reconnectRegister(ctx, c, f.lastSeq, allowed, allowed, "buffer", nil, 0)
 	if !ok {
 		t.Fatal("reconnectRegister refused the replay")
 	}

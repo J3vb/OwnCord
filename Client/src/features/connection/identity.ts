@@ -15,7 +15,17 @@
 import { createLogger } from "@lib/logger";
 import { desktop } from "../../platform/desktop";
 import type { StoreIdentityPinResult } from "../../platform/contracts/identityStore";
-import { decodePinSlot, encodePinSlot, withPin, withoutPin } from "@lib/net/identityPins";
+import {
+  acknowledgePins,
+  computeNextPinSlot,
+  decodePinSlotWithMeta,
+  encodePinSlotWithMeta,
+  parseIdentityPinLookup,
+  withoutPin,
+  type IdentityPinLookup,
+  type StoreIdentityPinOptions,
+} from "@lib/net/identityPins";
+import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
 import {
   exportIdentityKeyPair,
   exportPublicKey,
@@ -29,19 +39,7 @@ const log = createLogger("identity");
 // The five primitives below are the `IdentityStore` contract, implemented in
 // `platform/desktop/identity.ts`. Their names and signatures stay here
 // because their callers import them from this module.
-export type { StoreIdentityPinResult };
-
-/**
- * A peer's pin lookup. The pin store holds one slot per `{host}:{userId}`;
- * `identityPins.ts` defines how a set of device keys is kept in it. A single
- * pin (including every pin written before keys became per device) reads as
- * `{ pin }`; a peer with several devices adds `pins`, every trusted key oldest
- * first, with `pin` the newest.
- */
-export type IdentityPinLookup =
-  | { readonly status: "pinned"; readonly pin: string; readonly pins?: readonly string[] }
-  | { readonly status: "unpinned" }
-  | { readonly status: "unavailable" };
+export type { IdentityPinLookup, StoreIdentityPinOptions, StoreIdentityPinResult };
 
 // ── Identity private key (OS keyring) ──────────────────────────────────────
 
@@ -88,73 +86,98 @@ function serialized<T>(slot: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+function pinSlotLock(host: string, userId: string): string {
+  return `${normalizeHostForCertCompare(host)}:${userId}`;
+}
+
 /**
  * Trust a peer's identity public key (base64) under `{host}:{userId}`. The key
  * joins the keys already pinned for that peer (one per device, at most
- * MAX_PINS_PER_USER, oldest dropped); nothing is overwritten, so a peer who
- * switches back to an earlier device is still recognised. Adding a key that is
- * already pinned is a no-op that reports "stored".
- *
- * An unreadable existing slot reports "failed" without writing: replacing it
- * could drop keys the user already trusts.
+ * MAX_PINS_PER_USER); nothing is overwritten unless `allowEvict` is set by an
+ * explicit re-pin recovery. An unreadable existing slot reports "failed" without writing.
  */
 export async function storeIdentityPin(
   host: string,
   userId: string,
   pin: string,
+  options?: StoreIdentityPinOptions,
 ): Promise<StoreIdentityPinResult> {
-  return serialized(`${host}:${userId}`, async () => {
+  return serialized(pinSlotLock(host, userId), async () => {
     const existing = await desktop.identity.getPin(host, userId);
     if (existing.status === "unavailable") {
       log.error("Failed to store identity pin", { host, userId });
       return "failed";
     }
-    let keys: readonly string[] = [];
-    if (existing.status === "pinned") {
-      const decoded = decodePinSlot(existing.pin);
-      if (decoded === null) {
-        log.error("Failed to store identity pin", { host, userId });
-        return "failed";
-      }
-      keys = decoded;
+    const decoded = existing.status === "pinned" ? decodePinSlotWithMeta(existing.pin) : null;
+    if (existing.status === "pinned" && decoded === null) {
+      log.error("Failed to store identity pin", { host, userId });
+      return "failed";
     }
-    const next = withPin(keys, pin);
-    if (existing.status === "pinned" && next === keys) return "stored";
-    return desktop.identity.storePin(host, userId, encodePinSlot(next));
+    const nextEncoded = computeNextPinSlot(
+      decoded?.keys ?? [],
+      decoded?.unacknowledged ?? new Set(),
+      pin,
+      options,
+    );
+    if (nextEncoded === null) {
+      log.error("Failed to store identity pin — per-peer key limit reached", { host, userId });
+      return "failed";
+    }
+    if (existing.status === "pinned" && nextEncoded === existing.pin) return "stored";
+    return desktop.identity.storePin(host, userId, nextEncoded);
   });
 }
 
-/** What forgetIdentityPin did: removed the key (or it was not there), kept
- *  it because it is `keep` or the only key left, or could not read or write
- *  the slot. */
+/** Clear the unacknowledged flag for `key` (or all keys of `userId` when `key` is omitted). */
+export async function acknowledgeIdentityPin(
+  host: string,
+  userId: string,
+  key?: string,
+): Promise<StoreIdentityPinResult> {
+  return serialized(pinSlotLock(host, userId), async () => {
+    const existing = await desktop.identity.getPin(host, userId);
+    if (existing.status === "unavailable") return "failed";
+    if (existing.status === "unpinned") return "no-store";
+    const decoded = decodePinSlotWithMeta(existing.pin);
+    if (decoded === null) {
+      log.error("Failed to acknowledge identity pin", { host, userId });
+      return "failed";
+    }
+    const nextUnack = acknowledgePins(decoded.unacknowledged, key);
+    if (nextUnack === decoded.unacknowledged || nextUnack.size === decoded.unacknowledged.size) {
+      return "stored";
+    }
+    return desktop.identity.storePin(host, userId, encodePinSlotWithMeta(decoded.keys, nextUnack));
+  });
+}
+
 export type ForgetIdentityPinResult = "forgotten" | "kept" | "failed";
 
-/**
- * Stop trusting one of a peer's keys. `keep` (the key in use in the call, if
- * any) is never removed, and neither is the last key: the pin store has no
- * delete, and an emptied slot would only be re-pinned on the next announce.
- * Serialized with storeIdentityPin on the same slot, so a key added at the
- * same moment is not lost.
- */
+/** Stop trusting one of a peer's keys; `keep` and the last key are never removed. */
 export async function forgetIdentityPin(
   host: string,
   userId: string,
   key: string,
   keep: string | null,
 ): Promise<ForgetIdentityPinResult> {
-  return serialized(`${host}:${userId}`, async () => {
+  return serialized(pinSlotLock(host, userId), async () => {
     const existing = await desktop.identity.getPin(host, userId);
     if (existing.status === "unavailable") return "failed";
     if (existing.status === "unpinned") return "forgotten";
-    const keys = decodePinSlot(existing.pin);
-    if (keys === null) {
+    const decoded = decodePinSlotWithMeta(existing.pin);
+    if (decoded === null) {
       log.error("Failed to forget identity pin", { host, userId });
       return "failed";
     }
-    const next = withoutPin(keys, key);
-    if (next === keys) return "forgotten";
+    const next = withoutPin(decoded.keys, key);
+    if (next === decoded.keys) return "forgotten";
     if (key === keep || next.length === 0) return "kept";
-    const stored = await desktop.identity.storePin(host, userId, encodePinSlot(next));
+    const nextUnack = acknowledgePins(decoded.unacknowledged, key);
+    const stored = await desktop.identity.storePin(
+      host,
+      userId,
+      encodePinSlotWithMeta(next, nextUnack),
+    );
     return stored === "failed" ? "failed" : "forgotten";
   });
 }
@@ -173,20 +196,15 @@ export async function forgetIdentityPin(
 export async function getIdentityPin(host: string, userId: string): Promise<IdentityPinLookup> {
   const raw = await desktop.identity.getPin(host, userId);
   if (raw.status !== "pinned") return raw;
-  const keys = decodePinSlot(raw.pin);
-  if (keys === null) {
+  const parsed = parseIdentityPinLookup(raw.pin);
+  if (parsed === null) {
     log.error("Identity pin is unreadable — treating as unavailable, not unpinned", {
       host,
       userId,
     });
     return { status: "unavailable" };
   }
-  const [only] = keys;
-  const newest = keys[keys.length - 1];
-  if (newest === undefined) return { status: "unpinned" };
-  return keys.length === 1 && only !== undefined
-    ? { status: "pinned", pin: only }
-    : { status: "pinned", pin: newest, pins: keys };
+  return parsed;
 }
 
 /** This device's identity public key (base64) for `host`, for the `auth`
@@ -253,7 +271,7 @@ const identityKeyPairCache = new Map<string, Promise<CryptoKeyPair>>();
  *  a *different* server reachable at host "chat.example:8443" — silently
  *  adopting that server's identity private key. */
 function identityScopeKey(host: string, userId: number): string {
-  return `${userId}@${host}`;
+  return `${userId}@${normalizeHostForCertCompare(host)}`;
 }
 
 /**
@@ -309,30 +327,29 @@ export function resetIdentityKeyPairCache(): void {
  * Delete this once the alpha population has rolled onto the scoped account.
  */
 async function migrateLegacyIdentityKey(
-  host: string,
+  legacyAccount: string,
   scope: string,
 ): Promise<CryptoKeyPair | null> {
-  const legacyBlob = await loadIdentityKey(host);
-  if (!legacyBlob) {
-    return null;
-  }
+  if (legacyAccount === scope) return null;
+  const legacyBlob = await loadIdentityKey(legacyAccount);
+  if (!legacyBlob) return null;
   let keyPair: CryptoKeyPair;
   try {
     keyPair = await importIdentityKeyPair(legacyBlob);
   } catch (err) {
     log.error("Legacy identity key is corrupt — generating fresh instead of migrating", {
-      host,
+      host: legacyAccount,
       error: String(err),
     });
     return null;
   }
   if (await saveIdentityKey(scope, legacyBlob)) {
-    await deleteIdentityKey(host);
+    await deleteIdentityKey(legacyAccount);
   } else {
     log.error(
       "Failed to migrate legacy identity key to the scoped account — leaving the legacy " +
         "key in place so the next launch can retry",
-      { host },
+      { host: legacyAccount },
     );
   }
   return keyPair;
@@ -352,10 +369,12 @@ async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Prom
       });
     }
   } else {
-    const migrated = await migrateLegacyIdentityKey(host, scope);
-    if (migrated) {
-      return migrated;
-    }
+    const normalizedHost = normalizeHostForCertCompare(host);
+    const migrated =
+      (await migrateLegacyIdentityKey(`${userId}@${host}`, scope)) ??
+      (await migrateLegacyIdentityKey(host, scope)) ??
+      (normalizedHost !== host ? await migrateLegacyIdentityKey(normalizedHost, scope) : null);
+    if (migrated) return migrated;
   }
   const keyPair = await generateIdentityKeyPair();
   const blob = await exportIdentityKeyPair(keyPair.privateKey);

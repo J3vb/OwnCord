@@ -2,8 +2,12 @@ import { describe, it, expect } from "vitest";
 import { exportPublicKey } from "../../src/lib/net/e2eeCrypto";
 import {
   MAX_PINS_PER_USER,
+  acknowledgePins,
+  canAddPin,
   decodePinSlot,
+  decodePinSlotWithMeta,
   encodePinSlot,
+  encodePinSlotWithMeta,
   trustedPins,
   withPin,
 } from "../../src/lib/net/identityPins";
@@ -19,11 +23,27 @@ describe("identity pin slot", () => {
     expect(decodePinSlot(encodePinSlot(["a", "b", "c"]))).toEqual(["a", "b", "c"]);
   });
 
+  it("round-trips unacknowledged markers with leading -", () => {
+    const encoded = encodePinSlotWithMeta(["keyA", "keyB", "keyC"], new Set(["keyB", "keyC"]));
+    expect(encoded).toBe("keyA_-keyB_-keyC");
+    const decoded = decodePinSlotWithMeta(encoded);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.keys).toEqual(["keyA", "keyB", "keyC"]);
+    expect([...decoded!.unacknowledged]).toEqual(["keyB", "keyC"]);
+    expect(decodePinSlot(encoded)).toEqual(["keyA", "keyB", "keyC"]);
+  });
+
+  it("clears specific or all unacknowledged markers", () => {
+    const start = new Set(["keyB", "keyC"]);
+    expect([...acknowledgePins(start, "keyB")]).toEqual(["keyC"]);
+    expect([...acknowledgePins(start)]).toEqual([]);
+  });
+
   it("collapses duplicates on read", () => {
     expect(decodePinSlot("a_b_a")).toEqual(["a", "b"]);
   });
 
-  it.each(["", "_", "a_", "_a", "a__b", "a b", "a-b", '["a","b"]', "a$"])(
+  it.each(["", "_", "a_", "_a", "a__b", "a b", "a-b", "-", "-_a", '["a","b"]', "a$"])(
     "treats %j as unreadable, not as unpinned",
     (slot) => {
       expect(decodePinSlot(slot)).toBeNull();
@@ -47,7 +67,7 @@ describe("identity pin slot", () => {
     return exportPublicKey(pair.publicKey);
   }
 
-  it("encodes 1..5 real-length keys into a slot the desktop store accepts", async () => {
+  it("encodes 1..5 real-length keys into a slot the desktop store accepts, even when all carry -", async () => {
     const keys: string[] = [];
     for (let i = 0; i < MAX_PINS_PER_USER; i++) keys.push(await realKey());
     expect(keys[0]).toHaveLength(88);
@@ -56,7 +76,16 @@ describe("identity pin slot", () => {
       expect(rustAcceptsPin(slot)).toBe(true);
       expect(decodePinSlot(slot)).toEqual(keys.slice(0, n));
     }
-    expect(encodePinSlot(keys)).toHaveLength(444);
+    const maxUnackSlot = encodePinSlotWithMeta(keys, new Set(keys));
+    expect(maxUnackSlot).toHaveLength(449);
+    expect(rustAcceptsPin(maxUnackSlot)).toBe(true);
+  });
+
+  it("canAddPin returns false once MAX_PINS_PER_USER distinct keys exist", () => {
+    const full = Array.from({ length: MAX_PINS_PER_USER }, (_, i) => `k${i}`);
+    expect(canAddPin(full, "k2")).toBe(true);
+    expect(canAddPin(full, "new")).toBe(false);
+    expect(canAddPin(full.slice(0, MAX_PINS_PER_USER - 1), "new")).toBe(true);
   });
 
   it("keeps every slot withPin can produce within the store limit", async () => {

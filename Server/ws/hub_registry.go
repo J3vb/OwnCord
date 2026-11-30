@@ -29,7 +29,7 @@ func (h *Hub) Unregister(c *Client) {
 // separate PubSub-lock acquisitions, not atomically. A caller that must not lose a racing broadcast
 // has to hold h.seqMu, which deliverBroadcast holds for its whole critical section; handleReconnect
 // does. txn is the caller's Hub.begin handle (the test-only Register path passes Hub.heldTxn).
-func (h *Hub) registerNow(c *Client, readableChannelIDs map[int64]bool, txn *voiceTxn) {
+func (h *Hub) registerNow(c *Client, readableChannelIDs map[int64]bool, txn *voiceTxn) int64 {
 	var replacedVoiceChID int64
 
 	// Assume c holds the full member_timeouts list until told otherwise: a replaying resume keeps
@@ -147,6 +147,14 @@ func (h *Hub) registerNow(c *Client, readableChannelIDs map[int64]bool, txn *voi
 	if replacedVoiceChID != 0 {
 		h.updateKeyHolder(replacedVoiceChID)
 	}
+	return inheritedVoiceChID
+}
+
+// syncRegisteredVoice completes voice key-holder election and E2EE/watching state fan-out for a
+// newly registered connection. Production handshake callers invoke it only after
+// postRegisterSessionRecheck confirms the session is valid and not banned, so an aborted
+// handshake never leaks peer E2EE keys or broadcasts self voice_e2ee_announce frames.
+func (h *Hub) syncRegisteredVoice(c *Client, inheritedVoiceChID int64) {
 	// Elections held while the membership was parked could not see it, so a grace inherit re-elects
 	// too.
 	if inheritedVoiceChID != 0 {
@@ -325,5 +333,6 @@ func (h *Hub) onClientEvent(ev clientEvent) {
 	// No handshake permission set here (and no DB call on the hub goroutine), so nil denies the
 	// inherited voice-channel subscription. The dispatch goroutine never takes the voice member
 	// lock, so it passes a lock-free handle.
-	h.registerNow(ev.c, nil, h.heldTxn(ev.c.userID))
+	inheritedVoiceChID := h.registerNow(ev.c, nil, h.heldTxn(ev.c.userID))
+	h.syncRegisteredVoice(ev.c, inheritedVoiceChID)
 }

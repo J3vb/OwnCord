@@ -269,11 +269,11 @@ test.describe("Voice E2EE identity verification (§7)", () => {
       "title",
       /^Key changed, not yet confirmed · Safety number: /,
     );
-    // The new key joined the pin set; the old one stays trusted.
+    // The new key joined the pin set marked unacknowledged (-); the old one stays trusted.
     const pins = await invokesOf(page, "store_identity_pin");
     expect(pins).toHaveLength(1);
     expect(pins[0]).toMatchObject({ userId: "2" });
-    expect((pins[0] as { pin: string }).pin).toBe(`${oldPin}_${peer.identityPublicKeyB64}`);
+    expect((pins[0] as { pin: string }).pin).toBe(`${oldPin}_-${peer.identityPublicKeyB64}`);
 
     // The notice names the peer and is sticky: only a sticky toast carries a
     // close button (toast.test.ts pins that it outlives the auto-dismiss).
@@ -355,7 +355,13 @@ test.describe("Voice E2EE identity verification (§7)", () => {
     await expect(rows).toHaveCount(1);
     await expect(rows.nth(0).locator(".tk-forget")).toHaveCount(0);
     const pins = await invokesOf(page, "store_identity_pin");
-    expect(pins.at(-1)).toMatchObject({ userId: "2", pin: peer.identityPublicKeyB64 });
+    expect(pins.at(-1)).toMatchObject({ userId: "2", pin: `-${peer.identityPublicKeyB64}` });
+
+    await rows.nth(0).locator(".tk-confirm").click();
+    await expect(rows.nth(0).locator(".tk-confirm")).toHaveCount(0);
+    await expect(badge).toHaveClass(/verified/);
+    const afterConfirm = await invokesOf(page, "store_identity_pin");
+    expect(afterConfirm.at(-1)).toMatchObject({ userId: "2", pin: peer.identityPublicKeyB64 });
 
     await panel.locator(".modal-footer button", { hasText: "Done" }).click();
     await expect(panel).toBeHidden();

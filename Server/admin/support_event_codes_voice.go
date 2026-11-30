@@ -47,5 +47,9 @@ func init() {
 		"lkstats: built-in LiveKit has no running process":                                                "lkstats_builtin_livekit_not_running",
 		"config: voice.livekit_metrics_url is not an http(s) URL":                                         "config_livekit_metrics_url_invalid",
 		"livekit stats sampler did not stop before the close budget ran out":                              "livekit_stats_sampler_stop_timeout",
+		"evictUserVoiceIfDisallowed: permission check failed, skipping":                                   "evictuservoiceifdisallowed_permission_check_failed",
+		"evictUserVoiceIfDisallowed: evicted participant who may no longer stay in channel":               "evictuservoiceifdisallowed_evicted_participant",
+		"evictUserVoiceIfDisallowed: evicted parked participant who may no longer stay in channel":        "evictuservoiceifdisallowed_evicted_parked_participant",
+		"ws fresh connect: voice permission lookup failed, keeping state":                                 "ws_fresh_connect_voice_permission_lookup_failed",
 	})
 }

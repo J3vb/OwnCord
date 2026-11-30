@@ -207,9 +207,28 @@ proptest! {
     ) {
         if validate_identity_pin_args(&host, &user, &pin).is_ok() {
             let key = identity_pin_key(&host, &user);
-            prop_assert_eq!(key.rsplit_once(':'), Some((host.as_str(), user.as_str())));
+            let canonical_host = cert_store_key(&host);
+            prop_assert_eq!(key.rsplit_once(':'), Some((canonical_host.as_str(), user.as_str())));
             prop_assert!(pin.len() <= 512 && !pin.is_empty());
             prop_assert!(key.bytes().all(|b| b.is_ascii_graphic()));
         }
     }
+}
+
+#[test]
+fn identity_pin_key_normalizes_host_spellings_and_preserves_ipv6_tail() {
+    assert_eq!(
+        identity_pin_key("Chat.Example.COM:443", "42"),
+        identity_pin_key("chat.example.com", "42")
+    );
+    assert_eq!(
+        identity_pin_key("Chat.Example.COM:443", "42"),
+        "chat.example.com:42"
+    );
+    assert_eq!(identity_pin_key("fd00::443", "42"), "fd00::443:42");
+    assert_eq!(identity_pin_key("[fd00::443]:443", "42"), "fd00::443:42");
+    assert_eq!(
+        identity_pin_key("[fd00::443]:8443", "42"),
+        "[fd00::443]:8443:42"
+    );
 }

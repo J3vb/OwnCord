@@ -9,6 +9,9 @@ export const trustedKeysText = defineCatalog("trustedKeys", {
   keyInCall: "In this call",
   keyInCallChanged: "In this call · key changed, not yet confirmed",
   keyOlder: "Older key",
+  confirm: "Confirm this key",
+  confirmLabel: "Confirm key {fingerprint}",
+  confirmFailed: "Couldn't confirm that key. Try again.",
   forget: "Forget this key",
   forgetLabel: "Forget key {fingerprint}",
   footnote:

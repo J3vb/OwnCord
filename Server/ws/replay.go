@@ -65,7 +65,7 @@ func (h *Hub) handleReconnect(
 		}
 	}
 
-	events, ok = h.reconnectRegister(ctx, c, lastSeq, allowedChannelIDs, nsfwReadableChannelIDs, replaySource, persistedTail, maxPersistedSeq)
+	events, inheritedVoiceChID, ok := h.reconnectRegister(ctx, c, lastSeq, allowedChannelIDs, nsfwReadableChannelIDs, replaySource, persistedTail, maxPersistedSeq)
 	if !ok {
 		return false, false
 	}
@@ -78,6 +78,7 @@ func (h *Hub) handleReconnect(
 		closeAbortedHandshake(ctx, conn, v)
 		return true, false
 	}
+	h.syncRegisteredVoice(c, inheritedVoiceChID)
 
 	// nsfwReadableChannelIDs is a stale snapshot; an acknowledge, revoke or re-label between
 	// frames would leak, so reconnectWriteReplay re-checks each content frame live
@@ -171,7 +172,11 @@ func (h *Hub) reconnectPrecheck(
 func (h *Hub) reconnectRegister(
 	ctx context.Context, c *Client, lastSeq uint64, allowedChannelIDs, nsfwReadableChannelIDs map[int64]bool,
 	replaySource string, persistedTail [][]byte, maxPersistedSeq uint64,
-) (events [][]byte, ok bool) {
+) (events [][]byte, inheritedVoiceChID int64, ok bool) {
+	// Re-check CanStayInVoice for any live or same-session parked voice membership before
+	// acquiring h.seqMu or registering c, so a revoked user never gets VoiceTopic or peer keys.
+	h.evictDisallowedReconnectVoice(ctx, c)
+
 	txn := h.begin(c.userID)
 	defer txn.end()
 	h.dropOrphanVoiceGrace(ctx, c.userID)
@@ -191,7 +196,7 @@ func (h *Hub) reconnectRegister(
 				"user_id", c.userID, "last_seq", lastSeq)
 			h.stats.ReconnectTierFull.Add(1)
 			telemetry.NewAppMetrics().WSReconnectTierTotal.Add(ctx, 1, telemetry.String("tier", "full"))
-			return nil, false
+			return nil, 0, false
 		}
 		events = fresh
 	case "db":
@@ -207,7 +212,7 @@ func (h *Hub) reconnectRegister(
 				"user_id", c.userID, "max_persisted_seq", maxPersistedSeq)
 			h.stats.ReconnectTierFull.Add(1)
 			telemetry.NewAppMetrics().WSReconnectTierTotal.Add(ctx, 1, telemetry.String("tier", "full"))
-			return nil, false
+			return nil, 0, false
 		}
 	}
 	if handleReconnectPreRegisterRaceHook != nil {
@@ -223,16 +228,38 @@ func (h *Hub) reconnectRegister(
 			"user_id", c.userID, "last_seq", lastSeq)
 		h.stats.ReconnectTierFull.Add(1)
 		telemetry.NewAppMetrics().WSReconnectTierTotal.Add(ctx, 1, telemetry.String("tier", "full"))
-		return nil, false
+		return nil, 0, false
 	}
 	if handleReconnectPostCheckPreRegisterRaceHook != nil {
 		handleReconnectPostCheckPreRegisterRaceHook()
 	}
 	c.resumeReadable = allowedChannelIDs
-	h.registerNow(c, allowedChannelIDs, txn)
+	inheritedVoiceChID = h.registerNow(c, allowedChannelIDs, txn)
 	h.observeSeqMuHold(start)
 	h.seqMu.Unlock()
-	return events, true
+	return events, inheritedVoiceChID, true
+}
+
+// evictDisallowedReconnectVoice verifies CanStayInVoice for c's session's live or parked
+// voice membership before reconnectRegister adopts it, tearing down any disallowed call so c
+// never subscribes to VoiceTopic or exchanges E2EE keys.
+func (h *Hub) evictDisallowedReconnectVoice(ctx context.Context, c *Client) {
+	if h.db == nil || h.permChecker == nil {
+		return
+	}
+	var chID int64
+	if old := h.sessionClient(c.userID, c.tokenHash); old != nil {
+		chID = old.voice.completedChannel()
+	}
+	if chID == 0 {
+		if e := h.voiceHub.reg.voiceGrace.get(c.userID); e != nil && e.client != nil && e.client.tokenHash == c.tokenHash {
+			chID = e.snap.chID
+		}
+	}
+	if chID == 0 {
+		return
+	}
+	h.evictUserVoiceIfDisallowed(ctx, c.userID, chID)
 }
 
 // reconnectWriteReplay writes auth_ok then the replayed events. False means a write failed,

@@ -78,6 +78,7 @@ function admitFrame(s: WsState, raw: string): AdmittedFrame | null {
 }
 
 export function handleMessage(s: WsState, raw: string): void {
+  if (s.intentionalClose || s.state === "disconnected" || s.state === "reconnecting") return;
   const admitted = admitFrame(s, raw);
   if (admitted === null) return;
   const { parsed, seq } = admitted;

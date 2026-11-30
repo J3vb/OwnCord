@@ -11,6 +11,7 @@ import { authStore } from "../../stores/auth.store";
 import { clearPeerVerification } from "../../stores/voice.store";
 import { createLogger } from "../../lib/logger";
 import type { E2EEHost } from "./e2eeHost";
+import { applyPeerCapabilities, type PeerCapabilities } from "./e2eePinOutcome";
 
 // Same logger tag as before the extraction, so the E2EE log lines are unchanged.
 const log = createLogger("livekitE2EE");
@@ -54,6 +55,7 @@ export class E2EEAnnounce {
     publicKeyBase64: string,
     signatureBase64?: string,
     identityKeyBase64?: string,
+    capabilities?: PeerCapabilities,
   ): Promise<void> {
     const isCurrent = this.host.peers.peerAttemptIsCurrent(userId);
     const run = this._announceChain.then(() => {
@@ -64,6 +66,7 @@ export class E2EEAnnounce {
         signatureBase64,
         isCurrent,
         identityKeyBase64,
+        capabilities,
       );
     });
     this._announceChain = run;
@@ -76,24 +79,21 @@ export class E2EEAnnounce {
     signatureBase64: string | undefined,
     isCurrent: () => boolean,
     identityKeyBase64?: string,
+    capabilities?: PeerCapabilities,
   ): Promise<void> {
     const peers = this.host.peers;
     // Queue if our keypair isn't ready yet (announce arrived during connectAndSetup).
     if (!this.host.identity.ecdhKeyPair) {
-      peers.pendingAnnounces.push({ userId, publicKeyBase64, signatureBase64, identityKeyBase64 });
+      peers.pendingAnnounces.push({
+        userId,
+        publicKeyBase64,
+        signatureBase64,
+        identityKeyBase64,
+        capabilities,
+      });
       log.info("E2EE: queued announce (keypair not ready)", { userId });
       return;
     }
-    // Reject a replay of a key we've already retired for this peer BEFORE
-    // verifyPeerAnnounce runs. verifyPeerAnnounce writes the peer's
-    // displayed verification (status + sessionFingerprint, computed from
-    // THIS announce's key) on every branch it can take, including its
-    // success branches — so if the replay guard ran only after verification
-    // (as it used to, further below), a replayed announce would overwrite
-    // the peer's badge with the retired key's fingerprint/status before
-    // being rejected, even though the peer key map itself was never touched.
-    // This check is synchronous (no await), so it introduces no new window
-    // for a session to be superseded before it runs.
     if (peers.isRetiredPeerKey(userId, publicKeyBase64)) {
       log.error("E2EE: rejecting replayed peer key announce (previously retired)", { userId });
       return;
@@ -101,8 +101,8 @@ export class E2EEAnnounce {
     try {
       // ── F3 TOFU verification gate ──────────────────────────────────────
       // Resolve the peer's identity key and verify the announce signature
-      // BEFORE storing the ECDH key or wrapping the room key. A malicious
-      // server that swaps user_id↔ephemeral-key or forges keys fails here.
+      // BEFORE recording capabilities, storing the ECDH key, or wrapping the
+      // room key. A malicious server or forged announce fails here.
       if (
         !(await peers.verifyPeerAnnounce(
           userId,
@@ -110,22 +110,19 @@ export class E2EEAnnounce {
           signatureBase64,
           isCurrent,
           identityKeyBase64,
+          capabilities,
         ))
       ) {
-        return; // rejected/blocked — do not store or wrap
+        return; // rejected/blocked — do not store, wrap, or apply capabilities
       }
 
       if (!isCurrent()) {
         log.info("E2EE: discarding stale announce (session torn down during verify)", { userId });
         return;
       }
+      applyPeerCapabilities(userId, capabilities);
 
       const resolved = await this.resolvePeerKey(userId, publicKeyBase64);
-      // Re-check after the export/import awaits above: a clearState()+rejoin
-      // landing during either one must not have this stale continuation write
-      // a torn-down session's peer key into the map a NEW session now owns —
-      // the generation guard above only covers the window up to verification,
-      // not this later await.
       if (!isCurrent()) {
         log.info("E2EE: discarding stale announce (session torn down during key import)", {
           userId,
@@ -316,15 +313,6 @@ export class E2EEAnnounce {
       });
       return false;
     }
-    // Replay the announce verifyPeerAnnounce buffered when it blocked this
-    // peer as a mismatch. Without this, the pin write above is a
-    // no-op for the live call: nothing else re-runs the peer's announce, so
-    // they never (re-)enter the peer key map — staying out of every offer and
-    // rotation for the rest of the call — and clearPeerVerification below
-    // would erase the badge entirely rather than showing the real (now
-    // hopefully "verified") outcome. The announce re-verifies against the
-    // pin just stored above and writes the real status itself, so it stands
-    // in for clearPeerVerification when a replay is available.
     const blocked = this.host.peers.blockedAnnounces;
     const pending = blocked.get(userId);
     if (pending) {
@@ -335,6 +323,7 @@ export class E2EEAnnounce {
         pending.publicKeyBase64,
         pending.signatureBase64,
         pending.identityKeyBase64,
+        pending.capabilities,
       );
     } else {
       clearPeerVerification(userId);

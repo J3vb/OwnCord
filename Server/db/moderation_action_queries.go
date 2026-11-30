@@ -397,8 +397,12 @@ func (d *DB) ForceLogoutWithAction(ctx context.Context, targetID, actorID int64,
 		reason = "all sessions terminated"
 	}
 
-	if err := dbgen.New(tx).ForceLogoutUser(ctx, targetID); err != nil {
+	q := dbgen.New(tx)
+	if err := q.ForceLogoutUser(ctx, targetID); err != nil {
 		return 0, fmt.Errorf("ForceLogoutWithAction: %w", err)
+	}
+	if err := q.DeleteUserPartialAuthChallenges(ctx, targetID); err != nil {
+		return 0, fmt.Errorf("ForceLogoutWithAction partial auth: %w", err)
 	}
 	id, err := recordModerationAction(ctx, tx, "kick", targetID, actorID, reportID, reason, nil)
 	if err != nil {

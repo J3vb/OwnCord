@@ -217,7 +217,9 @@ describe("LiveKitSession", () => {
 
       // The announce must verify against the NEW key before it is pinned.
       expect(verifyEphemeralKeySignature).toHaveBeenCalledTimes(1);
-      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "new-identity-b64");
+      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "new-identity-b64", {
+        unacknowledged: true,
+      });
       expect(setPeerVerification).toHaveBeenLastCalledWith(
         expect.objectContaining({ userId: PEER_ID, status: "changed" }),
       );

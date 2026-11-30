@@ -356,6 +356,9 @@ func (s *AuthService) Logout(ctx context.Context, p Principal) error {
 		slog.Error("logout: session delete failed", "err", err, "user_id", sess.UserID)
 		return ErrLogoutFailed
 	}
+	if d, ok := s.broadcaster.(SessionDisconnector); ok {
+		d.DisconnectIfSessionRevoked(sess.UserID)
+	}
 
 	// Logout clears the custom status (a "right now" note that would go stale), unlike presence.
 	if err := s.st.UpdateUserCustomStatus(context.WithoutCancel(ctx), sess.UserID, nil); err != nil {

@@ -49,7 +49,7 @@ func (h *Hub) handleFreshConnect(ctx context.Context, conn *websocket.Conn, c *C
 		freshConnectPreRegisterRaceHook()
 	}
 	txn := h.begin(c.userID)
-	h.registerNow(c, allowedChannelIDs, txn)
+	inheritedVoiceChID := h.registerNow(c, allowedChannelIDs, txn)
 	txn.end()
 
 	// registerNow is the earliest a racing revocation could find this socket, so re-read the
@@ -58,6 +58,7 @@ func (h *Hub) handleFreshConnect(ctx context.Context, conn *websocket.Conn, c *C
 		closeAbortedHandshake(ctx, conn, v)
 		return fmt.Errorf("handleFreshConnect: session revoked or user banned for user %d during handshake", c.userID)
 	}
+	h.syncRegisteredVoice(c, inheritedVoiceChID)
 
 	// The re-read above and registerNow are not atomic: a role change committing between finds
 	// this socket absent from h.clients (revokeUnreadableChannels early-returns) yet builds
@@ -160,18 +161,32 @@ func (h *Hub) freshConnectCleanStaleVoice(ctx context.Context, txn *voiceTxn, c 
 			"user_id", c.userID, "channel_id", vs.ChannelID)
 		return
 	}
-	if old := h.sessionClient(c.userID, c.tokenHash); c.lastSeq > 0 && old != nil && old.voice.channel() == vs.ChannelID {
-		slog.Info("ws fresh connect: keeping voice state for replay-failure fallback",
+	old := h.sessionClient(c.userID, c.tokenHash)
+	liveSameSession := c.lastSeq > 0 && old != nil && old.voice.channel() == vs.ChannelID
+	gracedSameSession := c.lastSeq > 0 && h.voiceHub.reg.voiceGrace.has(c.userID, vs.ChannelID)
+	if liveSameSession || gracedSameSession {
+		allowed := true
+		if h.permChecker != nil {
+			var err error
+			allowed, err = h.voiceStillAllowed(ctx, c.userID, vs.ChannelID)
+			if err != nil {
+				slog.Warn("ws fresh connect: voice permission lookup failed, keeping state",
+					"user_id", c.userID, "channel_id", vs.ChannelID, "err", err)
+				allowed = true
+			}
+		}
+		if allowed {
+			if liveSameSession {
+				slog.Info("ws fresh connect: keeping voice state for replay-failure fallback",
+					"user_id", c.userID, "channel_id", vs.ChannelID)
+			} else {
+				slog.Info("ws fresh connect: keeping graced voice state",
+					"user_id", c.userID, "channel_id", vs.ChannelID)
+			}
+			return
+		}
+		slog.Info("ws fresh connect: cleaning disallowed voice state before inheritance",
 			"user_id", c.userID, "channel_id", vs.ChannelID)
-		return
-	}
-	// A replay-failure fallback whose previous socket parked this membership keeps the row for
-	// registerNow to inherit. Any other fresh connect or mismatched entry means the call is
-	// over: stop the window so its timer cannot re-run finishVoiceLeave over a cleaned row.
-	if c.lastSeq > 0 && h.voiceHub.reg.voiceGrace.has(c.userID, vs.ChannelID) {
-		slog.Info("ws fresh connect: keeping graced voice state",
-			"user_id", c.userID, "channel_id", vs.ChannelID)
-		return
 	}
 	txn.takeParked(0) // same-session or unowned entry only: another session's returned above
 	slog.Info("ws fresh connect: cleaning stale voice state",
@@ -183,7 +198,7 @@ func (h *Hub) freshConnectCleanStaleVoice(ctx context.Context, txn *voiceTxn, c 
 	// early-return paths in handleFreshConnect can skip; its voiceChID and key-holder election
 	// would survive as a memory-without-row ghost the sweep cannot see (it iterates DB rows).
 	// registerNow's later re-election is then a redundant no-op.
-	if old := h.sessionClient(c.userID, c.tokenHash); old != nil {
+	if old != nil {
 		txn.clearIfChannel(old, vs.ChannelID)
 	}
 	h.updateKeyHolder(vs.ChannelID)

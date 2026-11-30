@@ -218,69 +218,28 @@ function followSwitchOnLeave(channelId: number): void {
   }
 }
 
+function clearSameChannelPeerCapabilities(userId: number): void {
+  setPeerVideoDecode(userId, undefined);
+  setPeerKeySlots(userId, false);
+  setPeerBoundOffers(userId, false);
+}
+
 export function handleVoiceLeave(payload: Payload<"voice_leave">, clock: ReconnectClock): void {
   const currentUserId = authStore.getState().user?.id ?? 0;
   const isSelf = payload.user_id === currentUserId;
-  // A voice_leave names a channel, not a stay in it. When the user leaves a
-  // channel and is back in it before the server answered, the leave of the
-  // earlier stay arrives while the store already names the newer one, before
-  // or after that join's token: it must not take the user off the roster,
-  // clear the store or end the session of the stay they are in now.
   const earlierStay = isSelf && leaveEndsEarlierStay(payload.channel_id);
-  // removeVoiceUser() below always mutates the roster before
-  // handleParticipantLeft below runs, and a pre-mutation snapshot (the
-  // earlier attempt this replaced) reads "still present" on every
-  // genuine departure too — a departing peer is only ever removed from
-  // the roster by this very handler, so any roster read taken here, at
-  // any point relative to that mutation, cannot tell a genuine departure
-  // apart from the stale-leave case. Don't try; see
-  // E2EEManager.handleParticipantLeft for the current defense.
   if (!earlierStay) removeVoiceUser(payload);
-  // An earlier stay's leave says nothing about a switch waiting now.
   if (isSelf && !earlierStay) followSwitchOnLeave(payload.channel_id);
-  // A server-initiated eviction (revocation sweep, channel delete) has no
-  // companion teardown message — this voice_leave IS the signal that
-  // drives our own LiveKit/E2EE teardown, or mic publish and key material
-  // stay live while the UI shows not-in-voice. Guard on channel match: a
-  // late-arriving voice_leave for a channel we already left (and rejoined
-  // elsewhere) must not kill a newer join. Read the store before
-  // leaveVoiceChannel() below clears currentChannelId.
   const sameChannel = !earlierStay && voiceStore.getState().currentChannelId === payload.channel_id;
   const shouldTeardownSession = isSelf && sameChannel;
-  // Leaving after an AFK move was noted ends the move; the leave that
-  // precedes the voice_moved frame arrives before the note is made.
-  if (isSelf) clearAfkMove();
-  if (isSelf) settleVoiceLeave(payload.channel_id);
-  // The server ended the call this device holds; a voice_moved may follow.
+  if (isSelf) {
+    clearAfkMove();
+    settleVoiceLeave(payload.channel_id);
+  }
   if (shouldTeardownSession) noteCallEndedByServer();
-  // Notify E2EE state machine so key holder can rotate the room key, and
-  // (when applicable) tear down the media session — both through one lazy
-  // import so the two effects cannot land in different ticks.
-  // voice_leave is broadcast to the whole channelReadAudience,
-  // i.e. everyone with READ_MESSAGES on THAT channel — not just its
-  // voice participants. Scope the E2EE notification to this client's own
-  // voice channel so a peer leaving a channel we merely read (and never
-  // shared a call with) cannot delete their key, clear their
-  // verification, or trigger a room-key rotation in our live session.
-  // Clear local voice state only for the same channel-match case: a channel
-  // switch optimistically moves the store's currentChannelId to the NEW
-  // channel before the server responds (VoiceCallbacks.onVoiceJoin); the
-  // server always leaves the OLD channel first, so an unconditional clear
-  // here would blank the store back to null on every switch — hiding the
-  // whole voice widget (including its leave/mute controls) until a later
-  // voice_state happens to restore it, or forever if the switch then fails
-  // server-side.
-  // P2-T5: while the auto-reconnect loop owns the session, it decides what a
-  // released membership means — it rejoins, or gives up with its toast. A loop
-  // for the store's own channel always shows the "reconnecting" badge (one the
-  // user clicked away from runs under "joining", but the store then names the
-  // other channel), so any other status clears the store now.
   const loopMayOwn = voiceStore.getState().voiceStatus === "reconnecting";
   if (shouldTeardownSession && !loopMayOwn) leaveVoiceChannel();
-  // A rejoin may come from another client; its own announce restates the list.
-  setPeerVideoDecode(payload.user_id, undefined);
-  setPeerKeySlots(payload.user_id, false);
-  setPeerBoundOffers(payload.user_id, false);
+  if (sameChannel) clearSameChannelPeerCapabilities(payload.user_id);
   void livekitSession().then(({ handleParticipantLeft, leaveVoice, isAutoReconnecting }) => {
     if (sameChannel) void handleParticipantLeft(payload.user_id);
     if (shouldTeardownSession && !isAutoReconnecting()) {
@@ -288,11 +247,6 @@ export function handleVoiceLeave(payload: Payload<"voice_leave">, clock: Reconne
       if (loopMayOwn) leaveVoiceChannel();
     }
   });
-  // A self voice_leave means the user is out of voice for real — their
-  // own Disconnect, or a server-initiated eviction. Either way a pending
-  // restart-rejoin must not fire. Cancelled on `isSelf` rather than the
-  // channel match above: the restart drop already nulled currentChannelId, so
-  // `shouldTeardownSession` is false here while the rejoin is still pending.
   if (isSelf) cancelVoiceRejoin(clock);
 }
 
@@ -336,33 +290,29 @@ function narrowVideoDecode(value: unknown): readonly string[] | undefined {
 }
 
 export function handleVoiceE2eeAnnounce(payload: Payload<"voice_e2ee_announce">): void {
-  // The decode list rides with the key. Record it before the E2EE hand-off so
-  // a list that arrives before key setup is not lost; absent clears the entry.
-  // It must never keep the key from being processed, hence the guard.
+  let capabilities: import("./e2eePinOutcome").PeerCapabilities | undefined;
   try {
-    setPeerVideoDecode(payload.user_id, narrowVideoDecode(payload.video_decode));
+    capabilities = {
+      videoDecode: narrowVideoDecode(payload.video_decode),
+      keySlots: payload.key_slots === true,
+      boundOffers: payload.bound_offers === true,
+    };
   } catch (err) {
-    log.warn("voice_e2ee_announce: could not record video_decode", err);
+    log.warn("voice_e2ee_announce: could not parse capabilities", err);
   }
-  try {
-    setPeerKeySlots(payload.user_id, payload.key_slots === true);
-    setPeerBoundOffers(payload.user_id, payload.bound_offers === true);
-  } catch (err) {
-    log.warn("voice_e2ee_announce: could not record key_slots", err);
-  }
-  void livekitSession().then(({ handleE2EEAnnounce }) =>
-    // The announcing device's own key rides along only when the server sent one
-    // (older servers do not); the wire is untrusted, so anything but a string
-    // reads as absent.
-    typeof payload.identity_public_key === "string" && payload.identity_public_key !== ""
-      ? handleE2EEAnnounce(
-          payload.user_id,
-          payload.public_key,
-          payload.signature,
-          payload.identity_public_key,
-        )
-      : handleE2EEAnnounce(payload.user_id, payload.public_key, payload.signature),
-  );
+  void livekitSession().then(({ handleE2EEAnnounce }) => {
+    const identityKey =
+      typeof payload.identity_public_key === "string" && payload.identity_public_key !== ""
+        ? payload.identity_public_key
+        : undefined;
+    return handleE2EEAnnounce(
+      payload.user_id,
+      payload.public_key,
+      payload.signature,
+      identityKey,
+      capabilities,
+    );
+  });
 }
 
 /** Whose screen shares a member of our channel watches (6.6). The wire is

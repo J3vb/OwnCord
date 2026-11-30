@@ -322,10 +322,7 @@ func TestServeWS_Reconnect_AuthorizedVoiceClientKeepsChannelStream(t *testing.T)
 	rig := newWSRig(t)
 	// roleID 1 = Owner: holds READ_MESSAGES on every channel.
 	userID, token := rig.seedUser(t, "ws-voice-read-allowed", 1)
-	chID, err := rig.db.CreateChannel(context.Background(), "voice-read-allowed", "text", "", "", 0)
-	if err != nil {
-		t.Fatalf("CreateChannel: %v", err)
-	}
+	chID := rig.voiceChannel(t, "voice-read-allowed")
 	ctx := testCtx(t, 10*time.Second)
 
 	rig.dialAuthed(t, ctx, token, 0)

@@ -133,7 +133,7 @@ func TestRecipientsFrame_ResumeLoopNeverMissesOrDuplicates(t *testing.T) {
 		}
 		c := NewTestClientWithUser(h, dbu, 0, make(chan []byte, sendRoom))
 		c.lastSeq = u.lastSeq
-		events, ok := h.reconnectRegister(ctx, c, u.lastSeq, allowed, allowed, "buffer", nil, 0)
+		events, _, ok := h.reconnectRegister(ctx, c, u.lastSeq, allowed, allowed, "buffer", nil, 0)
 		if !ok {
 			u.refused++
 			return prev

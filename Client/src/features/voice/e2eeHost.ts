@@ -7,6 +7,7 @@ import type { WsClient } from "../../lib/ws";
 import type { E2EEIdentity } from "./e2eeIdentity";
 import type { E2EEEpoch } from "./e2eeEpoch";
 import type { E2EEPeerState } from "./e2eePeerState";
+import type { PeerCapabilities } from "./e2eePinOutcome";
 import type { E2EEWorker } from "./e2eeWorker";
 import type { E2EEOffer } from "./e2eeOffer";
 
@@ -36,5 +37,6 @@ export interface E2EEHost {
     publicKeyBase64: string,
     signatureBase64?: string,
     identityKeyBase64?: string,
+    capabilities?: PeerCapabilities,
   ): Promise<void>;
 }
