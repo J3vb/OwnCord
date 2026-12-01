@@ -22,6 +22,7 @@ import { createPausedNote, drawPausedNote } from "./gridPhoneHold";
 import { VIEW_PREFS, type ViewToggle, log, callButton } from "./gridShared";
 import { createGridViewMenu } from "./gridViewMenu";
 import { buildDeckChrome, dropDeckChrome } from "./deckCallGate";
+import { decorateDock, drawDockLabels } from "./deckDock";
 import type { GridState, GridApi } from "./gridState";
 import type { CallState, VideoGridCallbacks } from "./VideoGrid";
 
@@ -278,6 +279,7 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     drawCameraControls(bar);
     drawShareControl(bar);
     drawMusicControl(bar);
+    drawDockLabels(bar, st.callState);
   }
 
   function redrawCallBars(): void {
@@ -428,6 +430,7 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     if (on && st.callBar === null && cc !== undefined) {
       st.callBar = buildCallControls(cc, true);
       st.callBar.classList.add("video-grid__controls");
+      if (st.deckChrome !== null) decorateDock(st.callBar, st.deckChrome, st.callState);
     }
     if (!on && st.callBar !== null) {
       talkSlot.clear();

@@ -771,6 +771,10 @@ export const shards = {
     "src/features/voice/videoGrid/callStripModel.ts",
     "src/features/voice/videoGrid/deckSpace.ts",
   ],
+  "lib-rest-50": [
+    "src/features/voice/videoGrid/deckDock.ts",
+    "src/features/voice/videoGrid/dockLine.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",

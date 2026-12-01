@@ -81,3 +81,52 @@ describe("deck-stage.css: the status strip", () => {
     for (const r of coarse) expect(r.media).toBe(PHONE_LAYOUT_QUERY);
   });
 });
+
+describe("deck-stage.css: the dock", () => {
+  const DOCK = `${ROOT} .deck-dock`;
+  const BUTTON = `${DOCK} > button`;
+  const LEAVE = `${DOCK} > .video-fs-btn--leave`;
+  const DOCK_NARROW = "@container (max-width: 640px)";
+
+  it("spans the call 60 px tall, 8 px off the bottom, inside the 68 px the tiles leave", () => {
+    expect(valueOf(DOCK, "left")).toBe(parsed("left", "12px"));
+    expect(valueOf(DOCK, "right")).toBe(parsed("right", "12px"));
+    expect(valueOf(DOCK, "bottom")).toBe(parsed("bottom", "8px"));
+    expect(valueOf(DOCK, "height")).toBe(parsed("height", "60px"));
+    expect(8 + 60).toBe(DECK_DOCK_SPACE);
+    expect(valueOf(DOCK, "transform")).toBe(parsed("transform", "none"));
+  });
+
+  it("draws squared 62 x 46 buttons with the icon above the label, and Leave 74 wide", () => {
+    expect(valueOf(BUTTON, "width")).toBe(parsed("width", "62px"));
+    expect(valueOf(BUTTON, "height")).toBe(parsed("height", "46px"));
+    expect(valueOf(BUTTON, "border-radius")).toBe(parsed("border-radius", "var(--radius-sm)"));
+    expect(valueOf(`${BUTTON} > svg`, "order")).toBe(parsed("order", "-1"));
+    expect(valueOf(LEAVE, "width")).toBe(parsed("width", "74px"));
+    expect(valueOf(LEAVE, "background")).toBe(parsed("background", "var(--danger-fill)"));
+  });
+
+  it("marks a pressed control with an inset accent edge and a fill", () => {
+    const pressed = `${BUTTON}[aria-pressed="true"]`;
+    expect(valueOf(pressed, "box-shadow")).toBe(
+      parsed("box-shadow", "inset 0 -2px 0 var(--accent)"),
+    );
+    expect(valueOf(pressed, "background")).toBe(parsed("background", "var(--bg-active)"));
+  });
+
+  it("keeps the camera arrow 24 px wide and the Android extras 46 px square, unlabelled", () => {
+    expect(valueOf(`${DOCK} > .video-fs-btn--device`, "width")).toBe(parsed("width", "24px"));
+    for (const extra of [".talk-btn--call", ".route-btn"]) {
+      expect(valueOf(`${DOCK} > ${extra}`, "width")).toBe(parsed("width", "46px"));
+    }
+  });
+
+  it("under 640 px drops the labels and the room line, with 40 x 40 buttons", () => {
+    for (const part of [".deck-btn-label", ".deck-dock-line"]) {
+      expect(valueOf(`${ROOT} ${part}`, "display", DOCK_NARROW)).toBe(parsed("display", "none"));
+    }
+    expect(valueOf(BUTTON, "width", DOCK_NARROW)).toBe(parsed("width", "40px"));
+    expect(valueOf(BUTTON, "height", DOCK_NARROW)).toBe(parsed("height", "40px"));
+    expect(valueOf(LEAVE, "width", DOCK_NARROW)).toBe(parsed("width", "40px"));
+  });
+});

@@ -6,6 +6,8 @@ import {
 } from "../../src/features/voice/videoGrid/VideoGrid";
 import { stubCapturingResizeObserver } from "./resizeObserverStub";
 import { mockGetScreenshareAudioMuted, mockGetScreenshareAudioVolume } from "./videoGridMocks";
+import { useDeckDesktop } from "./layoutMatrix";
+import { useDeckCallPreview } from "./deckGate";
 
 /** Minimal MediaStream stub for testing. */
 export function fakeStream(): MediaStream {
@@ -164,6 +166,42 @@ export function useVideoGridHarness(
     adopt(grid: VideoGridComponent): VideoGridComponent {
       current = grid;
       return grid;
+    },
+  };
+}
+
+/** A call's control callbacks, every one a spy. */
+export function callControls() {
+  return {
+    onMuteToggle: vi.fn(),
+    onDeafenToggle: vi.fn(),
+    onLeave: vi.fn(),
+    onCameraToggle: vi.fn(),
+    onScreenshareToggle: vi.fn(),
+  };
+}
+
+/** The harness's grid per test, with its root and the call view started in
+ *  Classic (`startCall`) or in the Deck call view (`startDeckCall`). */
+export function useCallGrid() {
+  const at: { container?: HTMLDivElement; grid?: VideoGridComponent } = {};
+  useVideoGridHarness((c, g) => {
+    at.container = c;
+    at.grid = g;
+  });
+  const startCall = (): void => {
+    at.grid!.setCallbacks({ callControls: callControls(), onExitGrid: vi.fn() });
+    at.grid!.setExitVisible(true);
+  };
+  return {
+    container: () => at.container!,
+    grid: () => at.grid!,
+    root: () => at.container!.querySelector<HTMLElement>("[data-testid='video-grid']")!,
+    startCall,
+    startDeckCall(): void {
+      useDeckDesktop();
+      useDeckCallPreview();
+      startCall();
     },
   };
 }

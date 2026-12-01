@@ -15,6 +15,7 @@ test.use({ screenLayout: "deck", deckCallPreview: true, viewport: VIEWPORT });
 
 const grid = (page: Page) => page.getByTestId("video-grid");
 const strip = (page: Page) => grid(page).locator(".video-grid__strip");
+const dock = (page: Page) => grid(page).locator(".video-grid__controls");
 const layout = (page: Page, name: "Stage" | "Grid") =>
   strip(page).getByRole("radio", { name, exact: true });
 
@@ -93,6 +94,53 @@ test.describe("Command Deck call view status strip", () => {
     for (const box of await Promise.all((await tiles.all()).map((t) => t.boundingBox()))) {
       expect(box!.y).toBeGreaterThanOrEqual(stripBox!.y + stripBox!.height);
     }
+  });
+
+  test("the dock: labelled controls in order, the room line, then Leave", async ({ page }) => {
+    await openCall(page);
+    await expect(dock(page)).toHaveClass(/deck-dock/);
+    const labels = dock(page).locator("> button:visible .deck-btn-label");
+    await expect(labels).toHaveText(["Mute", "Deafen", "Camera", "Share", "Music", "Leave"]);
+    await expect(dock(page).locator(".deck-dock-line [aria-hidden='true']")).toHaveText(
+      /^Lounge · 1\/8 · /,
+    );
+    const order = await dock(page)
+      .locator("> :visible")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-call-control") ?? el.className));
+    expect(order.indexOf("deck-dock-sep")).toBe(order.indexOf("deafen") + 1);
+    expect(order.at(-2)).toBe("deck-dock-line");
+    expect(order.at(-1)).toBe("leave");
+  });
+
+  test("Mute toggles aria-pressed", async ({ page }) => {
+    await openCall(page);
+    const mute = dock(page).getByRole("button", { name: "Mute" });
+    await expect(mute).toHaveAttribute("aria-pressed", "false");
+    await mute.click();
+    await expect(mute).toHaveAttribute("aria-pressed", "true");
+    await mute.click();
+    await expect(mute).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("Leave leaves the call", async ({ page }) => {
+    await openCall(page);
+    await dock(page).getByRole("button", { name: "Leave call" }).click();
+    await expect(page.getByTestId("voice-widget")).not.toHaveClass(/visible/);
+  });
+
+  test("a narrow call drops the dock's labels and room line, with no overflow", async ({
+    page,
+  }) => {
+    await openCall(page);
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await expect.poll(async () => (await grid(page).boundingBox())!.width).toBeLessThan(640);
+    await expect(dock(page).locator(".deck-btn-label").first()).toBeHidden();
+    await expect(dock(page).locator(".deck-dock-line")).toBeHidden();
+    const overflow = await dock(page).evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    const box = await dock(page).boundingBox();
+    const gridBox = await grid(page).boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(gridBox!.x + gridBox!.width);
   });
 
   test("targets", async ({ page }) => {
