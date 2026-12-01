@@ -6,12 +6,12 @@ For the people who cut releases. Everyone else wants
 The Linux checks every release must pass are in the
 [Linux release checklist](linux-release-checklist.md).
 
-## Maintenance mode (2.11.x)
+## Maintenance mode (2.12.x)
 
-2.11.0 is the current release and 2.11.x is the maintained line. The project is
+2.12.0 is the current release and 2.12.x is the maintained line. The project is
 in maintenance: reported bugs and security issues get fixed, and there is no
 planned feature work. `main` takes **only fixes**, shipped as patch releases cut
-from `main` (2.11.1, 2.11.2 and so on). Work already on `dev` reaches `main` in a
+from `main` (2.12.1, 2.12.2 and so on). Work already on `dev` reaches `main` in a
 feature release only when the owner says so.
 
 What counts as a fix:
