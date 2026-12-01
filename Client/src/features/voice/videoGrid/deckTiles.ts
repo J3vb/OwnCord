@@ -35,8 +35,9 @@ export function labelMoreButton(entry: CellEntry): void {
 }
 
 /** "...": opens the tile's own menu at its bottom-left, focused first so the
- *  menu gives keyboard focus back to it. */
+ *  menu gives keyboard focus back to it. One owner per entry at a time. */
 function buildMoreButton(entry: CellEntry, open: NonNullable<CellEntry["openMenu"]>) {
+  entry.moreOwner?.destroy();
   const owner = new Disposable();
   const more = createElement("button", {
     type: "button",
@@ -57,14 +58,23 @@ function buildMoreButton(entry: CellEntry, open: NonNullable<CellEntry["openMenu
     { signal: owner.signal },
   );
   entry.moreOwner = owner;
-  entry.listeners.addCleanup(() => owner.destroy());
+  if (entry.moreCleanup !== true) {
+    entry.moreCleanup = true;
+    entry.listeners.addCleanup(() => {
+      entry.moreOwner?.destroy();
+      delete entry.moreOwner;
+    });
+  }
   return more;
 }
 
+/** Take "..." off the tile. Its owner also bounds a menu it opened, so an open
+ *  menu closes with it and keyboard focus stays in the grid. */
 function dropMore(entry: CellEntry, more: Element | null): void {
+  // Off the page first, so the closing menu sees its opener gone.
+  more?.remove();
   entry.moreOwner?.destroy();
   delete entry.moreOwner;
-  more?.remove();
 }
 
 /** "..." and CAM on one tile, present exactly when `on`. */

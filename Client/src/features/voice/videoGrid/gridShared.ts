@@ -198,6 +198,8 @@ export interface CellEntry {
   openMenu?: (x: number, y: number, opener?: HTMLElement) => void;
   /** The listeners of the Deck "..." on this tile, ended when it goes. */
   moreOwner?: Disposable;
+  /** Set once the tile's listeners end whatever `moreOwner` holds then. */
+  moreCleanup?: true;
   /** Draw a volume set elsewhere (remote tiles only). */
   applyVolume?: (volume: number, muted: boolean) => void;
   /** Wire the volume controls' listeners again (see buildVolumeControls). */

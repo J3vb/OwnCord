@@ -14,6 +14,7 @@ import {
   stubPopupOpen,
   useCallGrid,
 } from "../../helpers/videoGridHarness";
+import { Disposable } from "../../../src/lib/disposable";
 
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
@@ -163,6 +164,21 @@ describe("the Deck tile parts and the '...' menu", () => {
     showSelfTileMenu({ x: 0, y: 0, signal: new AbortController().signal, onOpened, onClosed });
     expect(menu()).toBeNull();
     expect(onOpened).not.toHaveBeenCalled();
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+
+  it("your camera's '...' under the chrome: Hide my camera is always there, so the menu is never empty", async () => {
+    // Under the Deck chrome the call view is on, which always offers Hide my
+    // camera: the empty case above cannot arise from "...". The click still
+    // runs the whole path: expanded while open, collapsed after.
+    deckCall();
+    grid.addStream(SELF, "Me", fakeStream(), camera(SELF, "Me"));
+    const btn = await openFromMore(SELF);
+    expect(actions()).toContain("hide-self");
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    menu()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(menu()).toBeNull();
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("your share, avatar tiles and music cards: no '...'", () => {
@@ -230,6 +246,54 @@ describe("the Deck tile parts and the '...' menu", () => {
     );
     await openFromMore(OTTO);
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("repeated chrome rebuilds add at most one cleanup to a tile's lasting owners", () => {
+    deckCall();
+    // Cleanups added per owner across rebuilds; the tiles' listeners outlive
+    // them, a bar's owner does not.
+    const adds = new Map<Disposable, number>();
+    const add = Disposable.prototype.addCleanup;
+    vi.spyOn(Disposable.prototype, "addCleanup").mockImplementation(function (
+      this: Disposable,
+      fn: () => void,
+    ) {
+      adds.set(this, (adds.get(this) ?? 0) + 1);
+      return add.call(this, fn);
+    });
+    const lasting: Disposable[] = [];
+    for (let round = 0; round < 3; round++) {
+      const before = new Set(adds.keys());
+      grid.setExitVisible(false);
+      grid.setExitVisible(true);
+      if (round > 0) lasting.push(...[...adds.keys()].filter((d) => before.has(d)));
+    }
+    expect(more(OTTO)).not.toBeNull();
+    for (const owner of new Set(lasting)) expect(adds.get(owner)!).toBeLessThanOrEqual(1);
+  });
+
+  it("'...' taken off the page by something else: the redraw's new one replaces its owner", async () => {
+    deckCall();
+    const stale = more(OTTO)!;
+    stale.remove();
+    grid.setFocusedTile(KAI);
+    expect(more(OTTO)).not.toBeNull();
+    expect(more(OTTO)).not.toBe(stale);
+    tile(OTTO).appendChild(stale);
+    stale.click();
+    await vi.dynamicImportSettled();
+    expect(menu()).toBeNull();
+  });
+
+  it("the chrome drops while a menu '...' opened is up: it closes, aria-expanded false, focus on the grid", async () => {
+    deckCall();
+    const btn = await openFromMore(OTTO);
+    expect(document.activeElement === btn || menu()!.contains(document.activeElement)).toBe(true);
+    grid.setExitVisible(false);
+    expect(more(OTTO)).toBeNull();
+    expect(menu()).toBeNull();
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(root());
   });
 
   it("the right-click and the hover Pop out still work", async () => {
