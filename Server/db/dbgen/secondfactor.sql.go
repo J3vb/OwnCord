@@ -88,6 +88,15 @@ func (q *Queries) DeleteUsedTOTPCode(ctx context.Context, arg DeleteUsedTOTPCode
 	return err
 }
 
+const deleteUserPartialAuthChallenges = `-- name: DeleteUserPartialAuthChallenges :exec
+DELETE FROM partial_auth_challenges WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserPartialAuthChallenges(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteUserPartialAuthChallenges, userID)
+	return err
+}
+
 const getPartialAuthChallenge = `-- name: GetPartialAuthChallenge :one
 SELECT user_id, device, ip_address, failures, expires_at
 FROM partial_auth_challenges

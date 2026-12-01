@@ -89,6 +89,10 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 			continue
 		}
 
+		if live.voice.channel() == ch.ID {
+			h.evictUserVoiceIfDisallowed(ctx, c.user.ID, ch.ID)
+		}
+
 		if visible {
 			// A socket without the forums feature is sent no forum row (client_features.go); the
 			// frame is unsequenced per recipient, so nothing is allocated for the skip.
@@ -114,6 +118,12 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 		}
 		live.mu.Unlock()
 		h.revokeHeldThread(ctx, live, ch.ID)
+	}
+
+	for _, p := range h.voiceHub.reg.voiceGrace.snapshotEntries() {
+		if p.channelID == ch.ID {
+			h.evictUserVoiceIfDisallowed(ctx, p.userID, ch.ID)
+		}
 	}
 }
 

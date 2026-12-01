@@ -62,12 +62,13 @@ export function fillStrip(el: HTMLDivElement, cells: readonly HTMLDivElement[]):
 }
 
 /** What the strip would take of a `cw` x `ch` grid whose bar takes
- *  `barSpace`: nothing when the video tiles would keep under MIN_MAIN_PX. */
-function fit(cw: number, ch: number, barSpace: number, visible: boolean): StripSpace {
-  const side = !isPhoneLayout() && cw / ch > SIDE_STRIP_RATIO;
+ *  `barSpace` below and whose chrome takes `top` above: nothing when the video
+ *  tiles would keep under MIN_MAIN_PX. */
+function fit(cw: number, ch: number, barSpace: number, top: number, visible: boolean): StripSpace {
+  const side = !isPhoneLayout() && cw / (ch - top) > SIDE_STRIP_RATIO;
   const w = visible && side ? SIDE_STRIP_PX : 0;
   const h = visible && !side ? BOTTOM_STRIP_PX : 0;
-  if (cw - w < MIN_MAIN_PX || ch - barSpace - h < MIN_MAIN_PX) return NO_STRIP;
+  if (cw - w < MIN_MAIN_PX || ch - top - barSpace - h < MIN_MAIN_PX) return NO_STRIP;
   return { active: true, side, w, h };
 }
 
@@ -137,6 +138,7 @@ export function createPeopleStrip(st: GridState, api: GridApi) {
     ch: number,
     shown: readonly HTMLElement[],
     barSpace: number,
+    top: number,
   ): StripSpace {
     if (st.root === null) return NO_STRIP;
     // No size to lay out in (a window moving, a hidden panel): leave things be.
@@ -148,7 +150,7 @@ export function createPeopleStrip(st: GridState, api: GridApi) {
       return last;
     }
     const space = wanted(shown)
-      ? fit(cw, ch, barSpace, stripOn() && cells.some((c) => !c.hidden))
+      ? fit(cw, ch, barSpace, top, stripOn() && cells.some((c) => !c.hidden))
       : NO_STRIP;
     if (!space.active) {
       dissolve();
@@ -163,14 +165,14 @@ export function createPeopleStrip(st: GridState, api: GridApi) {
     return space;
   }
 
-  /** Put the strip where `space` says, in the grid's own box, above the call
-   *  bar's room (`bottomGap`). */
-  function place(space: StripSpace, cw: number, ch: number, bottomGap: number): void {
+  /** Put the strip where `space` says, in the grid's own box, between the
+   *  chrome's room on top (`top`) and the call bar's room (`bottomGap`). */
+  function place(space: StripSpace, cw: number, ch: number, bottomGap: number, top: number): void {
     if (strip === null || !space.active) return;
-    const usable = ch - bottomGap;
+    const usable = ch - top - bottomGap;
     const box = strip.style;
     box.left = `${space.side ? cw - space.w : 0}px`;
-    box.top = `${space.side ? 0 : usable - space.h}px`;
+    box.top = `${top + (space.side ? 0 : usable - space.h)}px`;
     box.width = `${space.side ? space.w : cw}px`;
     box.height = `${space.side ? usable : space.h}px`;
   }

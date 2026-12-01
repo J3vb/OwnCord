@@ -6,6 +6,7 @@
  * settings overlay (whose tabs statically import the LiveKit stack).
  */
 
+import { applyChatDensityClasses } from "@lib/prefs/chatDensity";
 import { loadPref } from "@lib/prefs/preferences";
 import { loadScreenLayout, setRunningScreenLayout } from "@lib/prefs/screenLayout";
 import { applyThemeChoice, getActiveThemeName, restoreAccent } from "@lib/prefs/themes";
@@ -96,7 +97,7 @@ export function applyMirrorSelfCamera(on: boolean = mirrorSelfCamera()): void {
 }
 
 /**
- * Apply stored appearance preferences (theme, font size, compact mode).
+ * Apply stored appearance preferences (theme, font size, chat density).
  * Call at app startup so the UI doesn't flash default styles.
  */
 export function applyStoredAppearance(): void {
@@ -107,10 +108,6 @@ export function applyStoredAppearance(): void {
   document.documentElement.classList.toggle(
     "underline-links",
     loadPref<boolean>("underlineLinks", false),
-  );
-  document.documentElement.classList.toggle(
-    "compact-mode",
-    loadPref<boolean>("compactMode", false),
   );
   document.documentElement.classList.toggle(
     "reduced-motion",
@@ -125,6 +122,8 @@ export function applyStoredAppearance(): void {
   const layout = loadScreenLayout();
   setRunningScreenLayout(layout);
   document.documentElement.classList.toggle("layout-deck", layout === "deck");
+  // After layout-deck: Log is drawn only in Deck desktop.
+  applyChatDensityClasses();
 
   syncOsMotionListener(loadPref<boolean>("syncOsMotion", SYNC_OS_MOTION_DEFAULT));
 }

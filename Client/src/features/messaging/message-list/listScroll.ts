@@ -24,6 +24,7 @@ import {
   readMetrics,
 } from "./listShared";
 import { keyOf } from "./virtualItems";
+import { recordReaderPlace } from "./listDensity";
 import type { ListState, ListApi } from "./listState";
 
 export function createListScroll(st: ListState, api: ListApi) {
@@ -49,6 +50,7 @@ export function createListScroll(st: ListState, api: ListApi) {
     if (st.root === null) return;
     st.scrollSnapshot = null;
     st.root.scrollTop = top;
+    st.readerScrollTop = st.root.scrollTop;
   }
 
   function isNearBottom(threshold = SCROLL_BOTTOM_THRESHOLD, m?: ScrollMetrics): boolean {
@@ -182,7 +184,7 @@ export function createListScroll(st: ListState, api: ListApi) {
     // second layout.
     const m = readMetrics(st.root);
     st.scrollSnapshot = m;
-    if (m.clientHeight > 0) st.bottomGapBeforeResize = bottomGap(m);
+    recordReaderPlace(st, m, bottomGap(m));
     const nearTop =
       m.scrollTop < Math.max(SCROLL_TOP_THRESHOLD, m.clientHeight * SCROLL_TOP_VIEWPORTS);
     if (!nearTop) st.olderRetryAt = 0;

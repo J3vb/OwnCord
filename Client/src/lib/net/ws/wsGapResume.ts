@@ -8,7 +8,7 @@ import { planGapResume } from "../gapResume";
 import { redial } from "./wsReconnect";
 import { stopHeartbeat, stopLiveness } from "./wsLiveness";
 import { cancelReconnect } from "./wsTimers";
-import { setState, type WsState } from "./wsState";
+import { disconnectProxy, setState, type WsState } from "./wsState";
 
 const log = createLogger("ws");
 
@@ -47,6 +47,7 @@ function resumeForGap(s: WsState): void {
   s.gapStreak++;
   s.lastGapResumeAt = Date.now();
   s.proxyOpen = false;
+  void disconnectProxy(s, { redial: true });
   stopHeartbeat(s);
   stopLiveness(s);
   cancelReconnect(s);

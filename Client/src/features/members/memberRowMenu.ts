@@ -133,6 +133,7 @@ export function createMemberItem(
       userId: member.id,
       anchorX,
       anchorY,
+      anchorRect: item.getBoundingClientRect(),
       fallbackUser: member,
       signal,
       callbacks: {

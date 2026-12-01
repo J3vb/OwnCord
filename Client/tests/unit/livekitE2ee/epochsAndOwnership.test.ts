@@ -658,22 +658,27 @@ describe("E2EEManager — adversarial membership and key-change rules", () => {
     ws.send.mockClear();
 
     // Device 2 announces: pinned key differs, the announce verifies against
-    // the delivered key → accepted, the ONE slot is overwritten, keyed.
+    // the delivered key → accepted, pinned as unacknowledged, keyed.
     await mgr.handleAnnounce(PEER_ID, "ZGV2aWNlMg==", "sig2");
     expect(setPeerVerification).toHaveBeenLastCalledWith(
       expect.objectContaining({ userId: PEER_ID, status: "changed" }),
     );
     expect(storeIdentityPin).toHaveBeenCalledTimes(1);
-    expect(storeIdentityPin).toHaveBeenCalledWith("localhost:7880", String(PEER_ID), DEVICE2);
+    expect(storeIdentityPin).toHaveBeenCalledWith("localhost:7880", String(PEER_ID), DEVICE2, {
+      unacknowledged: true,
+    });
     expect(sendsOfType(ws, "voice_e2ee_offer")).toHaveLength(1);
 
-    // Device 1 comes back (the server row carries its key again): the same
-    // rule re-pins device 1's key.
+    // Device 1 comes back (the server row carries its key again): both DEVICE1
+    // and DEVICE2 are now trusted when pins are queried cleanly, or a stale mock
+    // returning only DEVICE2 adds DEVICE1 cleanly.
     vi.mocked(getIdentityPin).mockResolvedValue({ status: "pinned", pin: DEVICE2 });
     mockMembers.set(PEER_ID, { identityPublicKey: DEVICE1 });
     await mgr.handleAnnounce(PEER_ID, "ZGV2aWNlMQ==", "sig1");
     expect(storeIdentityPin).toHaveBeenCalledTimes(2);
-    expect(storeIdentityPin).toHaveBeenLastCalledWith("localhost:7880", String(PEER_ID), DEVICE1);
+    expect(storeIdentityPin).toHaveBeenLastCalledWith("localhost:7880", String(PEER_ID), DEVICE1, {
+      unacknowledged: true,
+    });
     expect(setPeerVerification).toHaveBeenLastCalledWith(
       expect.objectContaining({ userId: PEER_ID, status: "changed" }),
     );

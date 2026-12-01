@@ -23,6 +23,7 @@ import { createInputAttachments } from "./composer/inputAttachments";
 import { createInputDraft } from "./composer/inputDraft";
 import { wireCaretEvents, wireFileDrop, wireTextareaInput } from "./composer/inputEvents";
 import { wireExpressionPopup } from "./composer/inputPopups";
+import { loadComposerDeck } from "./composer/composerDeckLoad";
 import {
   applyButtonPrefs,
   buildReplyBar,
@@ -348,6 +349,7 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     if (micBtn !== null && upload !== undefined) wireVoiceMic(st, api, micBtn, upload, inputBox);
     api.applySlowModeNote();
     container.appendChild(root);
+    loadComposerDeck(root, textarea, options.channelId, st.signal);
     claimForMentions();
     // Apply any initial disabled reason before focusing. On a phone a focus
     // raises the keyboard over the chat the user just opened, so it waits for

@@ -12,6 +12,7 @@ import { groupSheetUrl } from "./toneSheets";
 import { buildEmojiSpan } from "./emojiPickerCells";
 import { createPickerImages } from "./pickerImages";
 import { trackPickerCategory } from "./pickerScroll";
+import { createEmojiPickerDeck } from "./emojiPickerDeck";
 import { createLazyGrids } from "./pickerLazyGrids";
 import { messagingText } from "../../i18n/messaging";
 import { addRecentEmoji, getRecentEmoji } from "./emojiRecent";
@@ -51,6 +52,9 @@ export interface EmojiPickerOptions {
    */
   readonly onSelect: (emoji: string, select?: EmojiSelectOptions) => void;
   readonly onClose: () => void;
+  /** The Command Deck footer and section counter. Only the composer sets it,
+   *  and only in Deck on a desktop. */
+  readonly deckFooter?: boolean;
 }
 
 export interface EmojiSelectOptions {
@@ -184,7 +188,9 @@ export function createEmojiPicker(options: EmojiPickerOptions): {
   });
   body.appendChild(scrollArea);
   const images = createPickerImages(scrollArea, signal);
-  const refreshCategory = trackPickerCategory(scrollArea, categoryBar, signal);
+  const onCategory =
+    options.deckFooter === true ? createEmojiPickerDeck(root, scrollArea, signal) : undefined;
+  const refreshCategory = trackPickerCategory(scrollArea, categoryBar, signal, onCategory);
   const lazyGrids = createLazyGrids(scrollArea, signal);
   enableRovingNavigation(scrollArea, ".ep-emoji", signal, "grid", GRID_COLUMNS);
 
@@ -317,6 +323,7 @@ export function createEmojiPicker(options: EmojiPickerOptions): {
     const label = createElement("div", {
       class: "ep-category-label",
       "data-category": cat.name,
+      "data-count": String(filtered.length),
     });
     setText(label, messagingText(cat.name));
     scrollArea.appendChild(label);

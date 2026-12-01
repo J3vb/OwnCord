@@ -77,6 +77,8 @@ export interface SidebarAreaResult {
   readonly returnToChannel: () => void;
   /** Open (or start) the 1:1 DM with a user, as the member list's Message. */
   readonly messageUser: (userId: number) => void;
+  /** Call a user in their 1:1 DM, as the member list's Call. */
+  readonly callUser: (userId: number) => void;
   /** Open an existing DM, as a click on its row does. */
   readonly openDm: (dm: DmChannel) => void;
   /** Build one member panel with the shared callback wiring (Message, Call and
@@ -258,6 +260,7 @@ export function createSidebarArea(opts: SidebarAreaOptions): SidebarAreaResult {
     },
     returnToChannel: sc.returnToChannel,
     messageUser: (userId) => void handleCreateDm(userId, sc.dmDeps),
+    callUser: sc.callUser,
     openDm: (dm) => selectDmConversation(dm, sc.dmDeps),
     buildMemberPanel: sc.buildMemberPanel,
     syncMemberSection: sc.syncMemberSection,

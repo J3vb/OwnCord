@@ -191,6 +191,16 @@ test.describe("Settings — Appearance Tab", () => {
   });
 
   test("toggling compact mode changes toggle state and the document", async ({ page }) => {
+    // Command Deck on a desktop picks Compact on the Chat density row instead.
+    if (await page.evaluate(() => document.documentElement.classList.contains("layout-deck"))) {
+      await page.getByTestId("appearance-chat-density-compact").click();
+      await expect(page.getByTestId("appearance-chat-density-compact")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(page.locator("html")).toHaveClass(/compact-mode/);
+      return;
+    }
     const toggle = page.locator(".setting-row", { hasText: "Compact mode" }).locator(".toggle");
     const initialOn = await toggle.evaluate((el) => el.classList.contains("on"));
     const initialClass = await page.evaluate(() =>

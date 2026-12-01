@@ -46,8 +46,10 @@ type roleChannels struct {
 // member_update_batch frames, timeout views of role-changed users, then one roles_update.
 // If the channel list cannot be read it puts the batch back and returns the backoff; after
 // roleRefreshListAttempts failures the users are closed (they reconnect onto a full ready).
-func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) time.Duration {
+// It also returns the users whose voice membership the caller re-checks after releasing flushMu.
+func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) (time.Duration, roleVoiceRecheck) {
 	s := &h.roleRefresh
+	var voiceUsers roleVoiceRecheck
 	vis := b.usersWith(rrVisibility)
 	if len(vis) > 0 || b.all {
 		ids := vis
@@ -62,21 +64,21 @@ func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) time.Duration {
 				s.listFailures = 0
 				h.refreshUsersWith(ctx, ids, s.done, rc)
 			case ctx.Err() != nil:
-				return 0
+				return 0, roleVoiceRecheck{}
 			default:
 				s.listFailures++
 				if s.listFailures < roleRefreshListAttempts {
 					slog.Warn("hub: role refresh could not list channels, retrying",
 						"attempt", s.listFailures)
 					s.requeue(b)
-					return roleRefreshRetryBackoff
+					return roleRefreshRetryBackoff, roleVoiceRecheck{}
 				}
 				s.listFailures = 0
 				h.closeUsers(ids, s.done)
 			}
 		}
 		if ctx.Err() != nil {
-			return 0
+			return 0, roleVoiceRecheck{}
 		}
 		var only map[int64]struct{}
 		if !b.all {
@@ -86,12 +88,15 @@ func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) time.Duration {
 			}
 		}
 		h.refreshTimeoutViewsFor(ctx, only)
+		if ctx.Err() == nil {
+			voiceUsers = h.roleRoundVoiceUsers(b.all, vis)
+		}
 	}
 	h.sendMemberUpdates(ctx, b.usersWith(rrMember))
 	if b.roles && ctx.Err() == nil {
 		h.broadcastRolesNow(ctx)
 	}
-	return 0
+	return 0, voiceUsers
 }
 
 func (h *Hub) connectedUserIDs() []int64 {

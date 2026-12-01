@@ -217,7 +217,9 @@ describe("LiveKitSession", () => {
 
       // The announce must verify against the NEW key before it is pinned.
       expect(verifyEphemeralKeySignature).toHaveBeenCalledTimes(1);
-      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "new-identity-b64");
+      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "new-identity-b64", {
+        unacknowledged: true,
+      });
       expect(setPeerVerification).toHaveBeenLastCalledWith(
         expect.objectContaining({ userId: PEER_ID, status: "changed" }),
       );
@@ -313,7 +315,9 @@ describe("LiveKitSession", () => {
       (getIdentityPin as any).mockResolvedValue({ status: "pinned", pin: "new-identity-b64" });
       const recovered = await session.rePinPeerIdentity(PEER_ID, "new-identity-b64");
       expect(recovered).toBe(true);
-      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "new-identity-b64");
+      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "new-identity-b64", {
+        allowEvict: true,
+      });
 
       expect(setPeerVerification).toHaveBeenLastCalledWith(
         expect.objectContaining({ userId: PEER_ID, status: "verified" }),
@@ -334,10 +338,11 @@ describe("LiveKitSession", () => {
       const pinned = await session.rePinPeerIdentity(PEER_ID, "verified-key-b64");
 
       expect(pinned).toBe(true);
-      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "verified-key-b64");
-      expect(storeIdentityPin).not.toHaveBeenCalledWith(
-        HOST,
-        String(PEER_ID),
+      expect(storeIdentityPin).toHaveBeenCalledWith(HOST, String(PEER_ID), "verified-key-b64", {
+        allowEvict: true,
+      });
+      // Whatever options a call carries, the swapped-in key is never the one pinned.
+      expect(vi.mocked(storeIdentityPin).mock.calls.map((call) => call[2])).not.toContain(
         "attacker-swapped-key-b64",
       );
     });

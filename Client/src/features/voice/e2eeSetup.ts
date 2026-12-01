@@ -240,12 +240,13 @@ export class E2EESetup {
       publicKeyBase64: qKey,
       signatureBase64: qSig,
       identityKeyBase64: qIdentity,
+      capabilities: qCapabilities,
       peerGeneration,
     } of queued) {
       if (!owns()) return false;
       if ((peers.peerGenerations.get(qId) ?? 0) !== peerGeneration) continue;
       // oxlint-disable-next-line no-await-in-loop -- sequential drain: verify each queued announce
-      await host.applyAnnounce(qId, qKey, qSig, qIdentity);
+      await host.applyAnnounce(qId, qKey, qSig, qIdentity, qCapabilities);
       log.info("E2EE: drained queued announce", { userId: qId });
     }
     return owns();

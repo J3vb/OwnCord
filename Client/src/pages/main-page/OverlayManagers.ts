@@ -287,9 +287,9 @@ export function createSearchOverlayController(opts: {
 
     instance = screen.createSearchOverlay({
       currentChannelId: channelId ?? undefined,
-      onSearch: async (query, chId, signal, before) => {
+      onSearch: async (query, chId, signal, before, sort = "recent") => {
         try {
-          return await opts.api.search(query, { channelId: chId, sort: "recent", before }, signal);
+          return await opts.api.search(query, { channelId: chId, sort, before }, signal);
         } catch (err) {
           if (err instanceof DOMException && err.name === "AbortError") throw err;
           log.error("Search failed", { query, error: String(err) });

@@ -83,6 +83,15 @@ func (s *voiceSlot) state() (int64, string) {
 	return s.voiceChID, s.voiceJoinToken
 }
 
+func (s *voiceSlot) completedChannel() int64 {
+	s.voiceMu.Lock()
+	defer s.voiceMu.Unlock()
+	if !s.voiceJoinCompleted {
+		return 0
+	}
+	return s.voiceChID
+}
+
 func (s *voiceSlot) setState(chID int64, joinToken string) {
 	s.voiceMu.Lock()
 	defer s.voiceMu.Unlock()

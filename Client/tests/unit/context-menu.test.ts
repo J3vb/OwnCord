@@ -834,3 +834,39 @@ describe("submenu a11y and placement (3D-3a review)", () => {
     document.querySelectorAll(".context-menu").forEach((el) => el.remove());
   });
 });
+
+describe("header, key and heading options", () => {
+  beforeEach(() => {
+    ac = new AbortController();
+  });
+  afterEach(() => {
+    ac.abort();
+    document.querySelectorAll(".context-menu").forEach((el) => el.remove());
+  });
+
+  it("a header goes first, marks the menu and names it unless ariaLabel is given", () => {
+    const header = { eyebrow: "Channel", detail: "#general" };
+    openMenu([{ label: "A", onClick: vi.fn() }], { header });
+    const menu = document.querySelector<HTMLElement>(".context-menu")!;
+    expect(menu.classList.contains("deck-menu")).toBe(true);
+    expect(menu.firstElementChild!.classList.contains("deck-menu-head")).toBe(true);
+    expect(menu.getAttribute("aria-label")).toBe("Channel #general");
+    menu.remove();
+    openMenu([{ label: "A", onClick: vi.fn() }], { header, ariaLabel: "Own name" });
+    expect(document.querySelector(".context-menu")!.getAttribute("aria-label")).toBe("Own name");
+  });
+
+  it("a key row runs on its key; with no header nothing else changes", () => {
+    const onClick = vi.fn();
+    openMenu([
+      { label: "Pin", key: "P", onClick },
+      { label: "Other", onClick: vi.fn() },
+    ]);
+    const menu = document.querySelector<HTMLElement>(".context-menu")!;
+    expect(menu.classList.contains("deck-menu")).toBe(false);
+    const pin = menu.querySelector<HTMLElement>('[aria-keyshortcuts="P"]')!;
+    expect(pin.querySelector(".kbd")!.textContent).toBe("P");
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});

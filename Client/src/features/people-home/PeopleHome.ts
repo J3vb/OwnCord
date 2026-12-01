@@ -6,17 +6,26 @@
  * Rows are patched from the stores whenever the roster, presence, voice or
  * blocks change: a row is kept by user id and only redrawn when what it shows
  * changed, so focus and a click in progress survive an update. The tabs and
- * search box are built once, so typing survives too.
+ * search box are built once, so typing survives too. In Command Deck on a
+ * desktop the list is the roster (peopleRoster.ts); Active now is the same.
  */
 
 import { appendChildren, createElement, setText } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { channelsStore } from "@stores/channels.store";
-import { membersStore } from "@stores/members.store";
+import { membersStore, type Member } from "@stores/members.store";
 import { voiceStore } from "@stores/voice.store";
 import { peopleHomeText as t } from "../../i18n/peopleHome";
 import type { FeatureViewContext } from "../navigation/destinations";
-import { activeNow, peopleRows, type ActiveModel, type PeopleTab, type PersonModel } from "./model";
+import {
+  activeNow,
+  peopleRows,
+  type ActiveModel,
+  type PeopleScope,
+  type PeopleTab,
+  type PersonModel,
+} from "./model";
+import { createPeopleRoster, mountPeopleViews, type PeopleMain } from "./peopleRoster";
 import { peopleScope, personAvatar, refreshPersonAvatar, watchPeople } from "./shared";
 
 function textBlock(person: PersonModel, lines: readonly string[]): HTMLElement {
@@ -90,7 +99,12 @@ function reconcile<T extends { readonly id: number }, R extends KeyedRow>(
   }
 }
 
-export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): void {
+interface PersonRow extends KeyedRow {
+  readonly msg: HTMLButtonElement;
+}
+
+/** Today's list: Online and All, the search, the count and a row per person. */
+function listMain(ctx: FeatureViewContext, rerender: () => void): PeopleMain {
   const { signal } = ctx;
   let tab: PeopleTab = "online";
   let query = "";
@@ -113,7 +127,7 @@ export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): vo
       () => {
         if (tab === id) return;
         tab = id;
-        render();
+        rerender();
       },
       { signal },
     );
@@ -132,7 +146,7 @@ export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): vo
     "input",
     () => {
       query = search.value;
-      render();
+      rerender();
     },
     { signal },
   );
@@ -149,31 +163,7 @@ export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): vo
   });
   appendChildren(main, tabs, search, count, list, empty);
 
-  const activeTitleId = "people-active-title";
-  const active = createElement("aside", {
-    class: "people-active",
-    "aria-labelledby": activeTitleId,
-    "data-testid": "people-active",
-  });
-  const activeList = createElement("ul", { class: "people-list" });
-  const activeEmpty = createElement(
-    "p",
-    { class: "member-list-empty-text people-empty" },
-    t("active.empty"),
-  );
-  appendChildren(
-    active,
-    createElement("h3", { class: "people-active-title", id: activeTitleId }, t("active.title")),
-    activeList,
-    activeEmpty,
-  );
-  appendChildren(root, main, active);
-
-  interface PersonRow extends KeyedRow {
-    readonly msg: HTMLButtonElement;
-  }
   const personRows = new Map<number, PersonRow>();
-  const cardRows = new Map<number, KeyedRow>();
 
   function personRow(person: PersonModel, sig: string): PersonRow {
     const li = createElement("li", {
@@ -207,6 +197,60 @@ export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): vo
     row.msg.previousElementSibling?.replaceWith(textBlock(person, [person.line]));
   }
 
+  function emptyText(): string {
+    if (query.trim() !== "") return t("empty.search", { query: query.trim() });
+    return t(tab === "online" ? "empty.online" : "empty.all");
+  }
+
+  function paint(members: ReadonlyMap<number, Member>, sc: PeopleScope): void {
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusedId =
+      focused !== null && list.contains(focused) ? focused.dataset["userId"] : undefined;
+    for (const [id, btn] of tabButtons) btn.setAttribute("aria-pressed", String(id === tab));
+    const rows = peopleRows(members.values(), sc, tab, query);
+    setText(
+      count,
+      t(tab === "online" ? "count.online" : "count.all", { count: String(rows.length) }),
+    );
+    reconcile(list, rows, personRows, personRow, updatePersonRow);
+    empty.hidden = rows.length > 0;
+    if (rows.length === 0) setText(empty, emptyText());
+    if (focusedId !== undefined) {
+      // The person left this tab: the search keeps focus inside the view.
+      (list.querySelector<HTMLElement>(`[data-user-id="${focusedId}"]`) ?? search).focus();
+    }
+  }
+
+  return { el: main, fallback: search, paint };
+}
+
+/** The view: the roster (Deck on a desktop) or today's list, and Active now beside it. */
+function renderPeopleView(root: HTMLElement, ctx: FeatureViewContext, deck: boolean): void {
+  const { signal } = ctx;
+  const main = deck ? createPeopleRoster(ctx, signal, render) : listMain(ctx, render);
+
+  const activeTitleId = "people-active-title";
+  const active = createElement("aside", {
+    class: "people-active",
+    "aria-labelledby": activeTitleId,
+    "data-testid": "people-active",
+  });
+  const activeList = createElement("ul", { class: "people-list" });
+  const activeEmpty = createElement(
+    "p",
+    { class: "member-list-empty-text people-empty" },
+    t("active.empty"),
+  );
+  appendChildren(
+    active,
+    createElement("h3", { class: "people-active-title", id: activeTitleId }, t("active.title")),
+    activeList,
+    activeEmpty,
+  );
+  appendChildren(root, main.el, active);
+
+  const cardRows = new Map<number, KeyedRow>();
+
   function activeCard(person: ActiveModel, sig: string): KeyedRow {
     const li = createElement("li", {
       class: "member-item people-card",
@@ -231,42 +275,9 @@ export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): vo
     row.el.replaceChildren(...cardContents(person, row.el.firstElementChild));
   }
 
-  function focusedIds(): { focusedId: string | undefined; focusedCard: string | undefined } {
-    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return {
-      focusedId: focused !== null && list.contains(focused) ? focused.dataset["userId"] : undefined,
-      focusedCard:
-        focused !== null && activeList.contains(focused) ? focused.dataset["activeId"] : undefined,
-    };
-  }
-
-  function emptyText(): string {
-    if (query.trim() !== "") return t("empty.search", { query: query.trim() });
-    return t(tab === "online" ? "empty.online" : "empty.all");
-  }
-
-  function paintPeople(
-    members: ReturnType<typeof membersStore.getState>["members"],
-    sc: ReturnType<typeof peopleScope>,
-    focusedId: string | undefined,
-  ): void {
-    const rows = peopleRows(members.values(), sc, tab, query);
-    setText(
-      count,
-      t(tab === "online" ? "count.online" : "count.all", { count: String(rows.length) }),
-    );
-    reconcile(list, rows, personRows, personRow, updatePersonRow);
-    empty.hidden = rows.length > 0;
-    if (rows.length === 0) setText(empty, emptyText());
-    if (focusedId !== undefined) {
-      // The person left this tab: the search keeps focus inside the view.
-      (list.querySelector<HTMLElement>(`[data-user-id="${focusedId}"]`) ?? search).focus();
-    }
-  }
-
   function paintActive(
-    members: ReturnType<typeof membersStore.getState>["members"],
-    sc: ReturnType<typeof peopleScope>,
+    members: ReadonlyMap<number, Member>,
+    sc: PeopleScope,
     focusedCard: string | undefined,
   ): void {
     const cards = activeNow(
@@ -281,23 +292,26 @@ export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): vo
       (
         activeList.querySelector<HTMLElement>(`[data-active-id="${focusedCard}"]`) ??
         activeList.querySelector<HTMLElement>("[data-active-id]") ??
-        search
+        main.fallback
       ).focus();
     }
   }
 
   function render(): void {
     if (signal.aborted) return;
-    const { focusedId, focusedCard } = focusedIds();
-
-    for (const [id, btn] of tabButtons) btn.setAttribute("aria-pressed", String(id === tab));
-
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusedCard =
+      focused !== null && activeList.contains(focused) ? focused.dataset["activeId"] : undefined;
     const members = membersStore.getState().members;
     const sc = peopleScope();
-    paintPeople(members, sc, focusedId);
+    main.paint(members, sc);
     paintActive(members, sc, focusedCard);
   }
 
-  watchPeople(render, signal);
+  watchPeople(render, signal, deck);
   render();
+}
+
+export function renderPeopleHome(root: HTMLElement, ctx: FeatureViewContext): void {
+  mountPeopleViews(root, ctx, renderPeopleView);
 }

@@ -30,6 +30,18 @@ Another surface that asks for a tab opens straight on that section. The
 Connect page folds its saved servers down to the selected one there, with an
 arrow that opens the full list and Add Server.
 
+In Command Deck on a desktop, Settings opens as a window over the app
+(`settingsDeckChrome.ts`, `deck-settings.css`): a title bar with a breadcrumb
+(Settings / group · tab), the search field, an Esc chip and the close button;
+a sidebar drawn like the server tree, with the group labels as eyebrows and an
+accent bar on the open tab; and each section as a labelled panel of squared
+rows and segments. The look is decided at each open: a phone, or a window 600
+px wide or less, opens the paged layout above. A window narrowed past 600 px
+while open draws the usual panel until it is wide again; under 900 px wide or
+600 px tall the window fills the screen. The search field and close button keep
+their place in the DOM, so Tab order, Ctrl+F and Escape (the first clears the
+search, the next closes) are as in Classic.
+
 The Safety tab (labelled "Privacy & safety") lists, top to bottom: Direct messages (two
 switches stored on the server: "Allow direct messages from server members" and
 "Message requests", the second disabled while the first is off; shown only when
@@ -154,6 +166,8 @@ and (b) confirm destructive actions.
 | Reorder channels | Drag, or channel menu Move Up/Down | `PATCH …/{id}` `{position}` per moved                          | Optimistic; roll back on failure                                                                              |
 | Invites          | Invite manager modal               | `GET/POST/DELETE /invites`                                     | Live codes only (expired/revoked hidden), masked, with creator; copy, revoke; empty state "No active invites" |
 
+In Command Deck on a desktop, Create channel opens with a title bar and a preview of the channel tree beside the form, the new channel in place and marked NEW (`createChannelPreview.ts`, `deck-dialogs.css`); the preview follows the pickers and the channel list, and a phone flip while it is open keeps that look.
+
 **Target rules:**
 
 - **✓ Destructive admin actions show an in-flight state (2026-08).**
@@ -198,6 +212,8 @@ open views without reload. Appearance is editable pre-login (on the connect page
 so the app respects the user's theme before they authenticate.
 
 **Screen layout.** Settings > Appearance offers Command Deck and Classic everywhere, phones included. A change applies the next time OwnCord starts or reloads; Restart now applies it at once (in a call it asks first). Clear all cache & restart keeps the screen layout, the record that the one-time move to Command Deck is settled, and the folded Buddies groups; it drops a move notice not yet seen.
+
+**Chat density.** In Command Deck on a desktop, Appearance shows a Chat density row (Cosy, Compact, Log; `features/settings/appearanceDeck.ts`) in place of the Compact mode toggle; its description names Compact mode, and a settings search for "Compact mode" or "Chat density" finds it. Log is the default there; a stored Compact keeps Compact. Picking Log leaves `compactMode` alone, so Classic and phones, which keep the toggle, still show the user's Compact choice. Clear all cache drops both values.
 
 **New installs and the move to Command Deck.** A new install starts in Command Deck and on the Gunmetal theme. A new Android app install starts in Command Deck and keeps the theme it had before. The decision is made once, at the first launch, from whether storage holds anything an earlier launch wrote (`hasInstallEvidence()` in `main.ts`, read before any startup write). Right after it, `settleDeckSwitch()` (`lib/prefs/deckSwitch.ts`) moves an install that ran before and is on Classic (its own pick, or pinned there when Command Deck first shipped, the Android app included) to Command Deck, once: it stores `"deck"`, sets `deckSwitchNotice` so the main page shows a one-time notice with the way back (`features/layout-notice/`, after What's new when that shows), and sets the `deckSwitchDone` marker on every install, so someone who goes back to Classic is never moved again. A stored Classic with no install evidence stays (the test harness seeds it that way). Themes of earlier installs are never changed. Storage that cannot be written moves no one and shows no notice.
 

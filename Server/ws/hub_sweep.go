@@ -115,7 +115,8 @@ func (h *Hub) sweepStaleClients() {
 }
 
 // sweepRevokedSessions kicks any client whose session was deleted or expired or whose user was
-// banned: enforcement for idle sockets that never reach the message-count check.
+// banned: enforcement for idle sockets that never reach the message-count check. It also evicts
+// parked voiceGrace memberships whose owning session was revoked or banned.
 func (h *Hub) sweepRevokedSessions(ctx context.Context) {
 	h.mu.RLock()
 	snapshot := make([]*Client, 0, len(h.clients))
@@ -126,15 +127,33 @@ func (h *Hub) sweepRevokedSessions(ctx context.Context) {
 	}
 	h.mu.RUnlock()
 
-	if len(snapshot) == 0 {
+	var parked []parkedGraceSnapshot
+	for _, p := range h.voiceHub.reg.voiceGrace.snapshotEntries() {
+		if p.tokenHash != "" {
+			parked = append(parked, p)
+		}
+	}
+
+	if len(snapshot) == 0 && len(parked) == 0 {
 		return
 	}
 
-	// One batched lookup for every connected client. The expiry and ban rules are SessionService's,
-	// same as the handshake's, so live and resuming sessions cannot disagree.
-	hashes := make([]string, len(snapshot))
-	for i, c := range snapshot {
-		hashes[i] = c.tokenHash
+	// One batched lookup for every connected client and parked voiceGrace session. The expiry and
+	// ban rules are SessionService's, same as the handshake's, so live and resuming sessions cannot
+	// disagree.
+	seenHashes := make(map[string]struct{}, len(snapshot)+len(parked))
+	hashes := make([]string, 0, len(snapshot)+len(parked))
+	for _, c := range snapshot {
+		if _, ok := seenHashes[c.tokenHash]; !ok {
+			seenHashes[c.tokenHash] = struct{}{}
+			hashes = append(hashes, c.tokenHash)
+		}
+	}
+	for _, p := range parked {
+		if _, ok := seenHashes[p.tokenHash]; !ok {
+			seenHashes[p.tokenHash] = struct{}{}
+			hashes = append(hashes, p.tokenHash)
+		}
 	}
 	verdicts, err := h.seams.authn.SweepSessions(ctx, hashes)
 	if err != nil {
@@ -148,6 +167,11 @@ func (h *Hub) sweepRevokedSessions(ctx context.Context) {
 		// A hash the authenticator did not answer reads as the zero value, SessionRevoked: fail
 		// closed.
 		h.applySessionVerdict(c, verdicts[c.tokenHash])
+	}
+	for _, p := range parked {
+		if verdicts[p.tokenHash] != service.SessionLive {
+			h.evictParkedRevokedSession(ctx, p.userID, p.tokenHash)
+		}
 	}
 }
 
@@ -166,19 +190,48 @@ func (h *Hub) applySessionVerdict(c *Client, verdict service.SessionVerdict) {
 	}
 }
 
+func (h *Hub) evictParkedRevokedSession(ctx context.Context, userID int64, tokenHash string) {
+	if tokenHash == "" {
+		return
+	}
+	txn := h.begin(userID)
+	entry := txn.takeParkedOfSession(tokenHash)
+	if entry != nil {
+		tailCtx, cancelTail := h.sweepTailCtx(ctx)
+		h.leaveParkedVoice(tailCtx, txn, entry, voiceLeaveReasonDisconnect)
+		cancelTail()
+	}
+	txn.end()
+}
+
 // DisconnectIfSessionRevoked is the revoked-session sweep for one account, run now: after a
-// password change or single-session revoke, each socket whose own session was removed goes at once.
-// A failed lookup is left to the next tick.
+// password change, logout, or single-session revoke, each socket or parked voiceGrace call whose
+// own session was removed goes at once. A failed lookup is left to the next tick.
 func (h *Hub) DisconnectIfSessionRevoked(userID int64) {
-	var conns []*Client
+	conns := h.clientsOf(userID)
+	var liveConns []*Client
+	seenHashes := make(map[string]struct{}, len(conns)+1)
 	var hashes []string
-	for _, c := range h.clientsOf(userID) {
+
+	for _, c := range conns {
 		if c.tokenHash != "" {
-			conns = append(conns, c)
-			hashes = append(hashes, c.tokenHash)
+			liveConns = append(liveConns, c)
+			if _, ok := seenHashes[c.tokenHash]; !ok {
+				seenHashes[c.tokenHash] = struct{}{}
+				hashes = append(hashes, c.tokenHash)
+			}
 		}
 	}
-	if len(conns) == 0 {
+	// Sampled under the member lock, after the live sockets: a socket whose teardown is parking its
+	// call holds that lock, so it is seen either above or as parked here.
+	if parkedTokenHash := h.parkedSessionHash(userID); parkedTokenHash != "" {
+		if _, ok := seenHashes[parkedTokenHash]; !ok {
+			seenHashes[parkedTokenHash] = struct{}{}
+			hashes = append(hashes, parkedTokenHash)
+		}
+	}
+
+	if len(hashes) == 0 {
 		return
 	}
 	verdicts, err := h.seams.authn.SweepSessions(context.Background(), hashes)
@@ -186,9 +239,28 @@ func (h *Hub) DisconnectIfSessionRevoked(userID int64) {
 		slog.Warn("session sweep: batch session lookup failed", "user_id", userID, "err", err)
 		return
 	}
-	for _, c := range conns {
+	for _, c := range liveConns {
 		h.applySessionVerdict(c, verdicts[c.tokenHash])
 	}
+	// A socket sampled live above may have torn down and parked its call during the lookup: try
+	// every revoked session's parked call, not only the one sampled as parked. The eviction
+	// matches the parked entry's session under the member lock, so a live session's call stays.
+	for _, hash := range hashes {
+		if verdicts[hash] != service.SessionLive {
+			h.evictParkedRevokedSession(context.Background(), userID, hash)
+		}
+	}
+}
+
+// parkedSessionHash returns the session hash of userID's parked voiceGrace call, or "" for none,
+// read under Hub.begin(userID). The caller must hold no ranked lock.
+func (h *Hub) parkedSessionHash(userID int64) string {
+	txn := h.begin(userID)
+	defer txn.end()
+	if e := h.voiceHub.reg.voiceGrace.get(userID); e != nil && e.client != nil {
+		return e.client.tokenHash
+	}
+	return ""
 }
 
 // sweepStaleVoiceStates removes voice_states rows matching no connected client's voiceChID,

@@ -4,19 +4,28 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   qualityLine,
+  roomInfoInputs,
   roomInfoKey,
   roomInfoModel,
   securityText,
   summaryUsers,
   type RoomInfoInputs,
 } from "../../../src/features/deck/roomInfoModel";
-import type { Channel } from "../../../src/stores/channels.store";
-import type { PeerVerification, VoiceConfig, VoiceUser } from "../../../src/stores/voice.store";
+import { authStore, type AuthState } from "../../../src/stores/auth.store";
+import { channelsStore, type Channel } from "../../../src/stores/channels.store";
+import {
+  voiceStore,
+  type PeerVerification,
+  type VoiceConfig,
+  type VoiceState,
+  type VoiceUser,
+} from "../../../src/stores/voice.store";
 import { roomInfoText } from "../../../src/i18n/roomInfo";
 import { voiceText } from "../../../src/i18n/voice";
 import { makeChannel } from "../../helpers/channelFactory";
 import { voiceUser } from "../../helpers/voiceUsers";
 import { statsSample } from "../../helpers/connectionStatsSample";
+import { signInAsAdmin } from "../../helpers/storeSeeds";
 
 const ME = 1;
 const LOUNGE = 10;
@@ -489,5 +498,66 @@ describe("the roomInfo catalog", () => {
     expect(source).toContain('defineCatalog("roomInfo"');
     expect(source.toLowerCase()).not.toContain("verif");
     expect(roomInfoText("srMismatch", { count: 2 })).toBe("2 participants: key does not match.");
+  });
+});
+
+describe("roomInfoInputs: from the store states", () => {
+  const voice = (over: Partial<VoiceState>): VoiceState => ({ ...voiceStore.getState(), ...over });
+  const channels = { ...channelsStore.getState(), channels: CHANNELS };
+  const auth = (id: number | null): AuthState => ({
+    ...authStore.getState(),
+    user: id === null ? null : { ...authStore.getState().user!, id },
+  });
+
+  it("reads you, the room, its roster, its status and its voice settings", () => {
+    signInAsAdmin("me");
+    const roster = new Map([[LOUNGE, users(voiceUser(ME, { username: "me" }))]]);
+    const lounge = config("high", 96);
+    const v = voice({
+      currentChannelId: LOUNGE,
+      voiceUsers: roster,
+      voiceStatus: "connected",
+      encryptionDegraded: true,
+      voiceConfigs: new Map([[LOUNGE, lounge]]),
+    });
+    const got = roomInfoInputs(v, channels, auth(ME));
+    expect(got).toMatchObject({
+      selfId: ME,
+      currentChannelId: LOUNGE,
+      channels: CHANNELS,
+      voiceUsers: roster,
+      voiceStatus: "connected",
+      encryptionDegraded: true,
+      voiceConfig: lounge,
+    });
+  });
+
+  it("gives empty verifications and sharers, no settings and not degraded where the store has none", () => {
+    signInAsAdmin("me");
+    const v = voice({
+      currentChannelId: HALL,
+      voiceConfigs: new Map(),
+      peerVerifications: undefined,
+      musicSharers: undefined,
+      encryptionDegraded: undefined,
+    });
+    const got = roomInfoInputs(v, channels, auth(null));
+    expect(got.selfId).toBeNull();
+    expect(got.voiceConfig).toBeNull();
+    expect(got.encryptionDegraded).toBe(false);
+    expect(got.peerVerifications.size).toBe(0);
+    expect(got.musicSharers.size).toBe(0);
+    expect(
+      roomInfoInputs(voice({ currentChannelId: null }), channels, auth(ME)).voiceConfig,
+    ).toBeNull();
+  });
+
+  it("feeds roomInfoModel the room you are in", () => {
+    signInAsAdmin("me");
+    const roster = new Map([[LOUNGE, users(voiceUser(ME), voiceUser(2))]]);
+    const v = voice({ currentChannelId: LOUNGE, voiceUsers: roster, voiceStatus: "connected" });
+    const m = roomInfoModel(roomInfoInputs(v, channels, auth(ME)))!;
+    expect(m.roomName).toBe("Lounge");
+    expect(summaryUsers(m).text).toBe("2/8");
   });
 });

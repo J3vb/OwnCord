@@ -17,18 +17,22 @@ function lines(count: number, cls: string): HTMLElement[] {
   return Array.from({ length: count }, () => createElement("span", { class: cls }));
 }
 
-/** One theme's picture. */
-export function drawThemePreview(name: ThemeName): HTMLElement {
+/** A theme's own colours, as its pictures draw them (--pv-* names). */
+export function themeColours(name: ThemeName): Readonly<Record<string, string | undefined>> {
   const tokens: Readonly<Record<string, string>> = THEMES[name];
-  const pic = createElement("span", { class: "theme-preview" });
-  const vars: Readonly<Record<string, string | undefined>> = {
+  return {
     "--pv-bg": tokens["--bg-primary"],
     "--pv-surface": tokens["--bg-secondary"],
     "--pv-deep": tokens["--bg-tertiary"],
     "--pv-text": tokens["--text-normal"],
     "--pv-accent": defaultAccentOf(name),
   };
-  for (const [prop, value] of Object.entries(vars)) {
+}
+
+/** One theme's picture. */
+export function drawThemePreview(name: ThemeName): HTMLElement {
+  const pic = createElement("span", { class: "theme-preview" });
+  for (const [prop, value] of Object.entries(themeColours(name))) {
     if (value !== undefined) pic.style.setProperty(prop, value);
   }
   const side = createElement("span", { class: "theme-preview-side" });

@@ -7,6 +7,8 @@ vi.mock("@tauri-apps/api/event", () => wsMocks.tauriEventMock());
 
 import { mockInvoke, emitTauriEvent } from "./helpers/ws-mocks";
 import { createWsClient } from "../../src/lib/ws";
+import { desktop } from "../../src/platform/desktop";
+import type { SocketDisconnectOptions } from "../../src/platform/contracts/socket";
 import { expectConsole } from "../helpers/console";
 import { useWsClientFixture } from "../helpers/wsClientFixture";
 import { wsConnectCalls, trackStates, connectAndAuth } from "../helpers/wsSuiteHarness";
@@ -142,5 +144,130 @@ describe("client liveness deadline", () => {
     await vi.advanceTimersByTimeAsync(120_000);
     const reconnects = wsConnectCalls();
     expect(reconnects).toHaveLength(0);
+  });
+
+  it("disconnects proxy immediately and rejects stale frames/close reports during backoff after liveness timeout", async () => {
+    await connectAndAuth(client);
+
+    const chatCalls: unknown[] = [];
+    const e2eeCalls: unknown[] = [];
+    client.on("chat_message", (msg) => chatCalls.push(msg));
+    client.on("voice_e2ee_announce", (msg) => e2eeCalls.push(msg));
+    mockInvoke.mockClear();
+
+    await vi.advanceTimersByTimeAsync(60_100);
+    expectConsole("warn", /\[ws\] No inbound frame within the liveness deadline/);
+    expect(mockInvoke.mock.calls.filter((c) => c[0] === "ws_disconnect")).toHaveLength(1);
+
+    // Buffered frames arriving after liveness timeout but before redial must not dispatch or advance seq.
+    emitTauriEvent(
+      "ws-message",
+      JSON.stringify({
+        type: "voice_e2ee_announce",
+        seq: 99,
+        payload: { user_id: 2, public_key: "k" },
+      }),
+    );
+    emitTauriEvent(
+      "ws-message",
+      JSON.stringify({
+        type: "chat_message",
+        seq: 100,
+        payload: { id: 1, channel_id: 1, author_id: 2, content: "stale" },
+      }),
+    );
+    emitTauriEvent("ws-state", "closed");
+
+    expect(chatCalls).toHaveLength(0);
+    expect(e2eeCalls).toHaveLength(0);
+
+    // Redial once with lastSeq still 0 (not polluted by stale buffered frames).
+    mockInvoke.mockClear();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(wsConnectCalls()).toHaveLength(1);
+    emitTauriEvent("ws-state", "open");
+    await vi.advanceTimersByTimeAsync(10);
+    const sendCalls = mockInvoke.mock.calls
+      .filter((c) => c[0] === "ws_send")
+      .map(
+        (c) =>
+          JSON.parse((c[1] as { message: string }).message) as {
+            type: string;
+            payload: { last_seq: number };
+          },
+      );
+    const auth = sendCalls.find((m) => m.type === "auth");
+    expect(auth?.payload.last_seq).toBe(0);
+  });
+
+  it("keeps the new attempt proxyOpen when an immediate wake kick races stale disconnectProxy", async () => {
+    await connectAndAuth(client);
+    mockInvoke.mockClear();
+
+    let finishStaleDisconnect!: () => void;
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === "ws_disconnect"
+        ? new Promise<void>((resolve) => {
+            finishStaleDisconnect = resolve;
+          })
+        : Promise.resolve(undefined),
+    );
+
+    await vi.advanceTimersByTimeAsync(60_100);
+    expectConsole("warn", /\[ws\] No inbound frame within the liveness deadline/);
+
+    // Immediate wake signal dials a fresh attempt while stale ws_disconnect is still pending.
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(wsConnectCalls()).toHaveLength(1);
+    emitTauriEvent("ws-state", "open");
+    await vi.advanceTimersByTimeAsync(10);
+
+    // Resolving the earlier disconnectProxy must NOT clobber the live socket's proxyOpen.
+    finishStaleDisconnect();
+    await vi.advanceTimersByTimeAsync(10);
+
+    mockInvoke.mockClear();
+    client.send({
+      type: "chat_send",
+      payload: { channel_id: 1, content: "live", reply_to: null, attachments: [] },
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(mockInvoke).toHaveBeenCalledWith("ws_send", expect.anything());
+  });
+});
+
+describe("liveness redial keeps the session", () => {
+  let client: ReturnType<typeof createWsClient>;
+  const disconnects: Array<SocketDisconnectOptions | undefined> = [];
+  useWsClientFixture((created) => {
+    client = created;
+  });
+
+  it("closes the stalled transport as a redial, and an intentional disconnect as final", async () => {
+    // A client of its own, whose transport records how it is closed.
+    const real = desktop.socket.create.bind(desktop.socket);
+    const spy = vi.spyOn(desktop.socket, "create").mockImplementation(() => {
+      const transport = real();
+      const disconnect = transport.disconnect.bind(transport);
+      transport.disconnect = (options?: SocketDisconnectOptions) => {
+        disconnects.push(options);
+        return disconnect(options);
+      };
+      return transport;
+    });
+    client.disconnect();
+    const own = createWsClient();
+    spy.mockRestore();
+
+    await connectAndAuth(own);
+    disconnects.length = 0;
+    await vi.advanceTimersByTimeAsync(61_000);
+    expectConsole("warn", /\[ws\] No inbound frame within the liveness deadline/);
+    expect(disconnects).toEqual([{ redial: true }]);
+
+    own.disconnect();
+    expect(disconnects.at(-1)).toBeUndefined();
+    expect(disconnects).toHaveLength(2);
   });
 });

@@ -11,10 +11,11 @@ import {
   WAKE_GAP_MS,
   WAKE_KICK_FLOOR_MS,
 } from "../../wsConfig";
+import { bumpGeneration } from "./generation";
 import { redial, scheduleReconnect } from "./wsReconnect";
 import { sendRaw } from "./wsSend";
 import { cancelReconnect, noteResumed } from "./wsTimers";
-import type { WsState } from "./wsState";
+import { disconnectProxy, type WsState } from "./wsState";
 
 const log = createLogger("ws");
 
@@ -153,9 +154,12 @@ function onLivenessDeadline(s: WsState, deadlineMs: number): void {
     pingAgeMs,
     host: s.config?.host ?? "unknown",
   });
-  // Tear down like an observed close: the next connect's ws_connect drops
-  // the stale Rust sender (which closes the half-open socket) and dials.
+  // Invalidate this connection attempt immediately and tear down the stalled
+  // transport proxy so buffered stale frames or late socket-close reports
+  // cannot touch state or stack a second reconnect during backoff.
   s.proxyOpen = false;
+  bumpGeneration();
+  void disconnectProxy(s, { redial: true });
   stopHeartbeat(s);
   scheduleReconnect(s);
 }

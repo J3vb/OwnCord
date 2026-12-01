@@ -110,6 +110,67 @@ release changes the database, and anything an operator must do first.)
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
 
+## v2.12.0
+
+**OwnCord 2.12** (the thirteenth public beta) finishes the Command Deck look on the desktop: Settings, People, search, menus, the emoji picker, the sign-in page, forums and the screen share picker all have their Command Deck version now, chat gets a new denser Log look, and calls get a new call view with a Stage layout. It also carries a round of fixes for sign-in, voice access and encrypted calls.
+
+It is still a **beta and a hobby project**. Update the server and the desktop app together. This release does not change the database.
+
+### Highlights
+
+- **A new call view in Command Deck**: Stage shows the stream you watch, or your camera, large, with everyone else in one row below. A strip at the top shows who is sharing.
+- **Command Deck on every desktop screen**: Settings as a window, a People list with status, game and voice room, search grouped by channel, and menus with keyboard keys.
+- **Log, a denser chat look**, the new default in Command Deck on a desktop.
+- **Fixes** for sign-in, voice access after a role change, and trusted keys in encrypted calls.
+
+### Changed
+
+**Command Deck on a desktop**
+
+- Calls have a new call view. Choose Stage to show the stream you watch, or your camera, large, with the other cameras, screen shares and music in one row below; when the row is full, the focused layout is used.
+- A strip at the top of the call shows who is sharing and holds Stage, Grid, Chat, View and Pop out call. In wider windows the call controls show text labels.
+- Video tiles other than your own screen share have a "..." button that opens their menu, where Focus now reads "Put on stage".
+- The screen-share and connection panels are new cards. The share card shows a live preview, the resolution, frame rate and audio, and picks the quality with four buttons; the connection card adds a graph of your recent ping. Both open above their buttons in the bottom bar, and while you share, the share button opens the card (Stop sharing is inside it).
+- The screen share picker uses the same quality buttons and shows where you are sharing to. On Linux with X11 it lists your screens and windows on the left with a large picture of the one you pick.
+- An incoming call shows as a small card under the top bar, so it no longer covers search.
+- Chat uses a new denser look, Log, by default. To switch back, pick Cosy or Compact under Settings > Appearance > Chat density. If you use Compact, you keep it.
+- The message box shows the channel and the keys to send.
+- Search results drop down from the search box, grouped by channel, and can be sorted by best match.
+- The emoji, GIF and sticker picker opens above the emoji button and shows the name of the emoji you point at or move to with the keyboard.
+- Right-click menus show a header naming the message, member or channel, and the message menu shows its keyboard keys. With a message menu open: R replies, F forwards, T starts a thread, U marks unread, P pins, Delete deletes.
+- People lists everyone with their status, game and voice room. You can filter the list and join a voice room from it.
+- Settings opens as a window with a title bar and labelled panels, and Appearance shows each theme as a colour strip.
+- Forums open in List view by default, shown as a table: title, tags, who started it, replies and last activity.
+- The sign-in page lists your saved servers with their ping, how many people are online and when you last connected.
+- The profile card shows role, join date, voice room and game as labelled rows.
+- Create channel shows where the new channel will appear in the list.
+
+### Fixed
+
+- **Voice: a peer switching to an unconfirmed second device keeps its amber shield across reconnects and new calls** until you confirm it in the trusted keys panel, and a sixth unseen key asks for confirmation instead of replacing an earlier trusted key.
+- **Voice: peer encryption capabilities update only after an announcement is verified**, and a late leave notice from a previous room no longer clears capabilities in your current room.
+- **Accounts: account recovery, password changes, forced sign-outs and two-factor changes clear pending sign-in steps right away**, and signing out or revoking a session ends any parked call without waiting for the reconnect grace window.
+- **Permissions: losing voice access, including through a role change, removes live and reconnect-parked members from the room immediately** instead of waiting for the periodic check.
+- **Desktop connections: saved credentials for other servers stay locked while you are connected to a server**, peer identity pins match uppercase and default-port spellings of the same address, and timed-out connections close their old socket before reconnecting.
+- **Web app: you stay signed in through a reconnect**, and the desktop app removes saved sign-ins for servers you no longer remember or auto-connect to.
+
+### Known issues
+
+- **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.
+- **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
+- **Scrolling far back in a long channel while it reloads can make the list jump** to another spot. Scroll back to where you were; nothing is lost.
+- **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on updates; choose "More info", then "Run anyway".
+- **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
+- **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
+- **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+
+### Under the hood
+
+- The pre-release security review found nothing open after the fixes above.
+- The server sets its security headers with fewer allocations per request.
+- Shared Command Deck pieces and message list heights moved into one place; unused re-exports and duplicate emoji helpers were removed.
+- Dependency updates for the Go server and its Docker image, the client's npm and Rust packages and the GitHub Actions.
+
 ## v2.11.0
 
 **OwnCord 2.11** (the twelfth public beta) gives OwnCord its own look: **Command Deck**, a new layout built for gaming groups, now on every device, phones and the Android app included, with a new Gunmetal theme. Everyone moves over once; a short note says how to go back to Classic in Settings > Appearance > Screen layout. Automatic backups can now save everything (uploads, keys and settings, not only the database), shared music plays only for those who choose to listen, the speaking ring others see matches the speaker's own, and the release carries the fixes of a Windows and a Linux bug hunt, a full security review and a review of every settings, voice and sidebar control.

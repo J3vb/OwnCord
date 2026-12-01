@@ -1,4 +1,4 @@
-use owncord_parse::pins::{identity_pin_key, validate_identity_pin_args};
+use owncord_parse::pins::{identity_pin_key, merge_identity_pin_slots, validate_identity_pin_args};
 use serde_json::Value;
 
 use crate::constants::{CERTS_STORE, IDENTITY_PINS_STORE, SETTINGS_STORE};
@@ -121,6 +121,97 @@ fn read_cert_pin<R: tauri::Runtime>(
 // keyed on `{host}:{userId}` and the value is a peer's base64 identity public
 // key (opaque here — the JS side parses it) instead of a SHA-256 fingerprint.
 
+fn find_matching_pin_keys(
+    keys: impl IntoIterator<Item = String>,
+    canonical_host: &str,
+    user_id: &str,
+    canonical_key: &str,
+) -> Vec<String> {
+    keys.into_iter()
+        .filter(|k| {
+            if k == canonical_key {
+                return false;
+            }
+            let Some((stored_host, stored_user)) = k.rsplit_once(':') else {
+                return false;
+            };
+            stored_user == user_id && crate::tofu::cert_store_key(stored_host) == canonical_host
+        })
+        .collect()
+}
+
+fn store_pin_in_store(
+    store: &crate::json_store::JsonStore,
+    host: &str,
+    user_id: &str,
+    pin: String,
+) -> Result<(), String> {
+    let canonical_host = crate::tofu::cert_store_key(host);
+    let store_key = identity_pin_key(host, user_id);
+    // Capture old state so a failed save restores all modified keys cleanly.
+    let old_value = store.get(&store_key);
+    let legacy_keys = find_matching_pin_keys(store.keys(), &canonical_host, user_id, &store_key);
+    let old_legacy: Vec<(String, Option<Value>)> = legacy_keys
+        .iter()
+        .map(|k| (k.clone(), store.get(k)))
+        .collect();
+
+    store.set(&store_key, Value::String(pin));
+    for k in &legacy_keys {
+        let _ = store.delete(k);
+    }
+    if let Err(e) = store.save() {
+        // Restore previous in-memory state so a failed save during a re-pin
+        // doesn't silently drop the previously trusted identity key.
+        match old_value {
+            Some(v) => {
+                store.set(&store_key, v);
+            }
+            None => {
+                let _ = store.delete(&store_key);
+            }
+        }
+        for (k, v) in old_legacy {
+            if let Some(val) = v {
+                store.set(&k, val);
+            }
+        }
+        return Err(format!("failed to persist identity pin: {e}"));
+    }
+    Ok(())
+}
+
+fn read_pin_from_store(
+    store: &crate::json_store::JsonStore,
+    host: &str,
+    user_id: &str,
+) -> Option<String> {
+    let canonical_key = identity_pin_key(host, user_id);
+    // Every spelling of this host may hold keys, also when the canonical slot
+    // already exists. The next write migrates the read value to the canonical
+    // key and deletes the legacy ones, so the read is their union (canonical
+    // first, then the raw spelling), within the per-peer key cap and the slot
+    // length limit.
+    let raw_legacy = format!("{host}:{user_id}");
+    let canonical_host = crate::tofu::cert_store_key(host);
+    let mut matches =
+        find_matching_pin_keys(store.keys(), &canonical_host, user_id, &canonical_key);
+    matches.sort();
+    matches.retain(|k| *k != raw_legacy);
+    if raw_legacy != canonical_key {
+        matches.insert(0, raw_legacy);
+    }
+    matches.insert(0, canonical_key);
+    let slots: Vec<String> = matches
+        .iter()
+        .filter_map(|k| match store.get(k) {
+            Some(Value::String(s)) => Some(s),
+            _ => None,
+        })
+        .collect();
+    merge_identity_pin_slots(slots.iter().map(String::as_str))
+}
+
 #[tauri::command(async)]
 pub fn store_identity_pin(
     app: tauri::AppHandle,
@@ -137,24 +228,7 @@ pub fn store_identity_pin(
     let store = crate::json_store::open(&app, IDENTITY_PINS_STORE)
         .map_err(|e| format!("failed to open identity pins store: {e}"))?;
 
-    let store_key = identity_pin_key(&host, &user_id);
-    // Capture old value before mutating so we can restore it if save fails.
-    let old_value = store.get(&store_key);
-    store.set(&store_key, Value::String(pin));
-    if let Err(e) = store.save() {
-        // Restore previous in-memory state so a failed save during a re-pin
-        // doesn't silently drop the previously trusted identity key.
-        match old_value {
-            Some(v) => {
-                store.set(&store_key, v);
-            }
-            None => {
-                let _ = store.delete(&store_key);
-            }
-        }
-        return Err(format!("failed to persist identity pin: {e}"));
-    }
-    Ok(())
+    store_pin_in_store(&store, &host, &user_id, pin)
 }
 
 #[tauri::command(async)]
@@ -177,15 +251,7 @@ pub fn get_identity_pin(
     let store = crate::json_store::open(&app, IDENTITY_PINS_STORE)
         .map_err(|e| format!("failed to open identity pins store: {e}"))?;
 
-    let value = store.get(identity_pin_key(&host, &user_id)).and_then(|v| {
-        if let Value::String(s) = v {
-            Some(s)
-        } else {
-            None
-        }
-    });
-
-    Ok(value)
+    Ok(read_pin_from_store(&store, &host, &user_id))
 }
 
 // ---------------------------------------------------------------------------
@@ -283,5 +349,139 @@ mod tests {
             identity_pin_key("192.168.1.10:8443", "u_7"),
             "192.168.1.10:8443:u_7"
         );
+        assert_eq!(
+            identity_pin_key("Chat.Example.COM:443", "42"),
+            "chat.example.com:42"
+        );
+        assert_eq!(identity_pin_key("fd00::443", "42"), "fd00::443:42");
+        assert_eq!(identity_pin_key("[fd00::443]:443", "42"), "fd00::443:42");
+        assert_eq!(
+            identity_pin_key("[fd00::443]:8443", "42"),
+            "[fd00::443]:8443:42"
+        );
+    }
+
+    #[test]
+    fn identity_pin_migration_keeps_every_legacy_spellings_keys() {
+        let dir = std::env::temp_dir().join(format!(
+            "owncord_id_pin_union_test_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let path = dir.join("identity_pins.json");
+        crate::json_store::write_atomic(
+            &path,
+            br#"{"Chat.Example.COM:443:42":"KA==_-KB==","CHAT.example.com:42":"KB==_KC==","chat.example.com:443:42":"KD=="}"#,
+        )
+        .expect("write seed");
+        let store = crate::json_store::load(&path, true).expect("load store");
+
+        // The read is the union of the three legacy spellings: KB stays flagged
+        // unacknowledged because one spelling holds it so.
+        let read = read_pin_from_store(&store, "chat.example.com", "42").expect("legacy pins");
+        assert_eq!(read, "-KB==_KC==_KA==_KD==");
+
+        // The webview appends a key to what it read and writes it back: no
+        // legacy spelling's key is lost, and the legacy entries are gone.
+        store_pin_in_store(&store, "chat.example.com", "42", format!("{read}_KE=="))
+            .expect("store pin");
+        assert_eq!(
+            read_pin_from_store(&store, "chat.example.com", "42").as_deref(),
+            Some("-KB==_KC==_KA==_KD==_KE==")
+        );
+        for legacy in [
+            "Chat.Example.COM:443:42",
+            "CHAT.example.com:42",
+            "chat.example.com:443:42",
+        ] {
+            assert!(
+                store.get(legacy).is_none(),
+                "{legacy} survived the migration"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn identity_pin_read_merges_legacy_keys_next_to_the_canonical_slot() {
+        let dir = std::env::temp_dir().join(format!(
+            "owncord_id_pin_canon_union_test_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let path = dir.join("identity_pins.json");
+        crate::json_store::write_atomic(
+            &path,
+            br#"{"chat.example.com:42":"KA==","chat.example.com:443:42":"KB=="}"#,
+        )
+        .expect("write seed");
+        let store = crate::json_store::load(&path, true).expect("load store");
+
+        let read = read_pin_from_store(&store, "chat.example.com", "42").expect("pins");
+        assert_eq!(read, "KA==_KB==");
+
+        store_pin_in_store(&store, "chat.example.com", "42", format!("{read}_KC=="))
+            .expect("store pin");
+        assert!(store.get("chat.example.com:443:42").is_none());
+        assert_eq!(
+            read_pin_from_store(&store, "chat.example.com:443", "42").as_deref(),
+            Some("KA==_KB==_KC==")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn identity_pin_store_cross_spelling_and_legacy_migration() {
+        let dir = std::env::temp_dir().join(format!(
+            "owncord_id_pin_test_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let path = dir.join("identity_pins.json");
+        crate::json_store::write_atomic(
+            &path,
+            br#"{"Chat.Example.COM:443:42":"K1==","fd00::443:9":"Kipv6==","[fd00::443]:8443:9":"Kport=="}"#,
+        )
+        .expect("write seed");
+
+        let store = crate::json_store::load(&path, true).expect("load store");
+        // Cross-spelling TOFU read finds legacy uppercase/:443 pin under canonical host.
+        assert_eq!(
+            read_pin_from_store(&store, "chat.example.com", "42").as_deref(),
+            Some("K1==")
+        );
+        // Bare IPv6 ending in :443 matches "[fd00::443]:443", while :8443 stays isolated.
+        assert_eq!(
+            read_pin_from_store(&store, "[fd00::443]:443", "9").as_deref(),
+            Some("Kipv6==")
+        );
+        assert_eq!(
+            read_pin_from_store(&store, "[fd00::443]:8443", "9").as_deref(),
+            Some("Kport==")
+        );
+
+        // Storing canonicalizes and deletes superseded legacy spelling without disturbing :8443.
+        store_pin_in_store(&store, "chat.example.com", "42", "K1==_K2==".to_string())
+            .expect("store pin");
+        assert!(store.get("Chat.Example.COM:443:42").is_none());
+        assert_eq!(
+            store
+                .get("chat.example.com:42")
+                .and_then(|v| v.as_str().map(str::to_string))
+                .as_deref(),
+            Some("K1==_K2==")
+        );
+        assert_eq!(
+            read_pin_from_store(&store, "CHAT.EXAMPLE.COM:443", "42").as_deref(),
+            Some("K1==_K2==")
+        );
+        assert_eq!(
+            read_pin_from_store(&store, "[fd00::443]:8443", "9").as_deref(),
+            Some("Kport==")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

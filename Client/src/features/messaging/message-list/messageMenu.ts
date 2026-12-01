@@ -31,6 +31,7 @@ import {
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import { openMessageSheet } from "./messageSheet";
 import { buildItems, rowOf, type MessageMenuRequest } from "./messageMenuItems";
+import { messageMenuParts } from "./messageMenuDeck";
 
 /** The phone sheet's quick row has room for one more emoji than the menu's. */
 const PHONE_QUICK_REACTIONS = QUICK_REACTIONS + 1;
@@ -184,7 +185,8 @@ export function openMessageMenu(req: MessageMenuRequest): void {
     return;
   }
 
-  const { items, group } = buildItems(req, row, QUICK_REACTIONS, false);
+  const built = buildItems(req, row, QUICK_REACTIONS, false);
+  const { items, group, ...named } = messageMenuParts(built, current, owner);
   showContextMenu({
     x,
     y,
@@ -192,7 +194,8 @@ export function openMessageMenu(req: MessageMenuRequest): void {
     ...(group !== null ? { group } : {}),
     signal: owner.signal,
     className: "message-context-menu",
-    ariaLabel: messageMenuText("label"),
+    // The menu's name, and in Command Deck on a desktop its header.
+    ...named,
     groupLabel: messageMenuText("quickReactions"),
     // Virtual scrolling may replace the control that held focus: return to the
     // invoker, else to the rebuilt row's first control.

@@ -5,17 +5,18 @@
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import { SURFACE_RESIZE_EVENT } from "@lib/voice/videoSurface";
 import {
-  CALL_BAR_SPACE,
   CALL_BAR_SPACE_PHONE,
   CALL_BAR_SPACE_VIEWS_ABOVE,
   VIEWS_ABOVE_PX,
   sizeOf,
   type CellEntry,
 } from "./gridShared";
-import { packTiles, type PackTile, type TileSize } from "./packLayout";
+import { packTiles, type PackRect, type PackTile, type TileSize } from "./packLayout";
 import type { GridState, GridApi } from "./gridState";
 import { createPeopleStrip, isAvatarCell } from "./gridPeopleStrip";
 import { createGridCards } from "./gridCards";
+import { bottomSpaceOf, topSpaceOf } from "./deckSpace";
+import { stagePack, type StageBox } from "./stageLayout";
 
 /** The shape of a tile whose picture has no size yet, and of an avatar tile. */
 const DEFAULT_ASPECT = 16 / 9;
@@ -51,7 +52,14 @@ export function createGridSizing(st: GridState, api: GridApi) {
   function barSpaceOf(viewsAbove: boolean): number {
     if (st.callBar === null) return 0;
     if (isPhoneLayout()) return CALL_BAR_SPACE_PHONE;
-    return viewsAbove ? CALL_BAR_SPACE_VIEWS_ABOVE : CALL_BAR_SPACE;
+    return viewsAbove ? CALL_BAR_SPACE_VIEWS_ABOVE : bottomSpaceOf(st);
+  }
+
+  /** Too narrow for the View button beside the control bar, it stacks above
+   *  it; the Deck status strip is on top instead. */
+  function viewsAboveIn(cw: number): boolean {
+    if (st.callBar === null || st.deckChrome !== null || isPhoneLayout()) return false;
+    return cw > 0 && cw <= VIEWS_ABOVE_PX;
   }
 
   /** The shown tiles in layout order, with what the packer needs of each. */
@@ -94,42 +102,65 @@ export function createGridSizing(st: GridState, api: GridApi) {
     return true;
   }
 
-  /** Place the tiles: the packer sets each one's left, top, width and height. */
-  function applyGridSizes(): void {
-    if (st.root === null) return;
-    const { width: cw, height: ch } = st.root.getBoundingClientRect();
-    const viewsAbove = st.callBar !== null && !isPhoneLayout() && cw > 0 && cw <= VIEWS_ABOVE_PX;
-    st.root.classList.toggle("video-grid--views-above", viewsAbove);
+  /** Under the Deck chrome, the focused tile on the stage and the others in
+   *  the row below it; null leaves the layout to the packer. */
+  function stageRects(
+    box: StageBox,
+    input: readonly { el: HTMLDivElement }[],
+    tiles: readonly PackTile[],
+  ): PackRect[] | null {
+    if (st.deckChrome === null || st.focusedTileId === null) return null;
+    const focused = st.cells.get(st.focusedTileId)?.el;
+    const at = input.findIndex((i) => i.el === focused);
+    return at < 0 ? null : stagePack(box, tiles, at);
+  }
+
+  /** Place the tiles: the packer sets each one's left, top, width and height.
+   *  True when the tile with tile focus was laid out as the stage. */
+  function placeTiles(root: HTMLDivElement): boolean {
+    const { width: cw, height: ch } = root.getBoundingClientRect();
+    const viewsAbove = viewsAboveIn(cw);
+    root.classList.toggle("video-grid--views-above", viewsAbove);
     api.syncTileArrange();
     const sized = cw > 0 && ch > 0;
     const shown = api.shownTiles();
-    if (seatCards(shown)) return;
+    if (seatCards(shown)) return false;
     const barSpace = barSpaceOf(viewsAbove);
+    const top = topSpaceOf(st);
     // With a video tile on show the people leave the packed area for the strip.
-    const space = peopleStrip.seat(cw, ch, shown, barSpace);
+    const space = peopleStrip.seat(cw, ch, shown, barSpace, top);
     const input = packInput(space.active ? shown.filter((el) => !isAvatarCell(el)) : shown);
     // Tiles go absolute only once there is a size to place them in.
     const packed = input.length > 0 && sized;
-    st.root.classList.toggle("video-grid--packed", packed);
-    if (!packed) return;
-    peopleStrip.place(space, cw, ch, barSpace);
+    root.classList.toggle("video-grid--packed", packed);
+    if (!packed) return false;
+    peopleStrip.place(space, cw, ch, barSpace, top);
 
-    // The bar sits below the tiles, so the tiles start at the top.
-    const rects = packTiles(
-      cw - space.w,
-      ch - barSpace - space.h,
-      input.map((i) => i.tile),
-    );
+    // The bar sits below the tiles, and the Deck status strip above them.
+    const box = { width: cw - space.w, height: ch - top - barSpace - space.h };
+    const tiles = input.map((i) => i.tile);
+    const staged = stageRects(box, input, tiles);
+    const rects = staged ?? packTiles(box.width, box.height, tiles);
     input.forEach(({ el, tile }, i) => {
       packedAspect.set(el, tile.aspect);
       const rect = rects[i];
       el.classList.toggle("video-cell--no-room", rect === undefined || rect.w <= 0);
       if (rect === undefined) return;
       el.style.left = `${rect.x}px`;
-      el.style.top = `${rect.y}px`;
+      el.style.top = `${rect.y + top}px`;
       el.style.width = `${rect.w}px`;
       el.style.height = `${rect.h}px`;
     });
+    return staged !== null;
+  }
+
+  /** Lay the grid out, mark whether it is a stage, and draw the Deck chrome
+   *  to match: the one exit of every layout pass. */
+  function applyGridSizes(): void {
+    if (st.root === null) return;
+    const staged = placeTiles(st.root);
+    st.root.classList.toggle("video-grid--stage", staged);
+    api.redrawDeckChrome();
   }
 
   /** Pack again when a tile's picture changes shape (a rotated phone, a new

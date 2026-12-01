@@ -73,8 +73,11 @@ export function createAutoLogin(
     username: string,
     rememberPassword: boolean,
     autoConnect: boolean,
-  ) => void,
+  ) => Promise<void>,
   getProfileList: () => Parameters<ConnectPage["refreshProfiles"]>[0],
+  // Runs once the saved profiles are loaded (or failed to load), on a page
+  // that is still current, before any session is resumed.
+  onProfilesLoaded?: () => void,
 ): readonly [() => void, () => void, (host: string) => void, (host: string) => void] {
   // The web portal's one host; read only behind `__OWNCORD_WEB__`.
   const fixedHost = __OWNCORD_WEB__ ? (desktop.serverScope.fixedHost ?? undefined) : undefined;
@@ -162,16 +165,28 @@ export function createAutoLogin(
     // to remember; it now preserves the stored password unless asked
     // to clear it, so this path can refresh the token normally.
     api.setConfig({ host: profile.host });
-    ensureProfileExists(profile.host, username, profile.rememberPassword, profile.autoConnect);
-    startSession(
-      profile.host,
-      token,
-      username,
-      undefined,
-      profile.rememberPassword,
-      false,
-      waitIfDown ? () => waitForServer(profile) : undefined,
-      profile.autoConnect,
+    const start = (): void => {
+      if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+      startSession(
+        profile.host,
+        token,
+        username,
+        undefined,
+        profile.rememberPassword,
+        false,
+        waitIfDown ? () => waitForServer(profile) : undefined,
+        profile.autoConnect,
+      );
+    };
+    // The session starts once the profile (and any credential cleanup it
+    // triggers) is saved. A failure there is shown like any other failed
+    // resume, so the page never stays on "auto-connecting".
+    ensureProfileExists(profile.host, username, profile.rememberPassword, profile.autoConnect).then(
+      start,
+      (err: unknown) => {
+        if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+        resumeFailed(profile, err, false);
+      },
     );
   }
 
@@ -326,6 +341,7 @@ export function createAutoLogin(
         log.warn("Failed to load profiles, using defaults", err);
         runHealthChecks(connectPage, getProfileList(), pageOwner);
       }
+      onProfilesLoaded?.();
 
       // Consume any pending skip-auto-login flag on THIS mount regardless of
       // which branch below returns early. It is the single source of truth

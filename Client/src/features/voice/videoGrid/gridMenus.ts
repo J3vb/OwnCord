@@ -4,6 +4,7 @@
 import { getUserLocalMute, getUserVolume } from "../livekitSession";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import type { CellEntry } from "./gridShared";
+import { deckMenuExtras } from "./deckTileMenu";
 import type { GridState, GridApi } from "./gridState";
 import type { TileConfig } from "./VideoGrid";
 import type { TileSize } from "./packLayout";
@@ -30,6 +31,7 @@ export function createGridMenus(st: GridState, api: GridApi) {
     tileId: number,
     entry: CellEntry,
     config: TileConfig,
+    opener?: HTMLElement,
   ) {
     const personId = config.audioUserId;
     const actions = st.callbacks.tileMenu;
@@ -49,6 +51,7 @@ export function createGridMenus(st: GridState, api: GridApi) {
       config,
       doc: api.doc(),
       signal: entry.listeners.signal,
+      ...deckMenuExtras(st, entry, opener),
       onVolumeChange: (isScreenshare: boolean, level: number, muted: boolean) =>
         applyVolume(personId, isScreenshare, level, muted),
       watching: !entry.el.classList.contains("video-cell--stopped"),
@@ -73,7 +76,13 @@ export function createGridMenus(st: GridState, api: GridApi) {
 
   /** Your own camera tile's menu: Hide my camera where the call view's toggle
    *  applies, Turn off camera where the host offers the camera control. */
-  function selfMenuOptions(x: number, y: number, tileId: number, entry: CellEntry) {
+  function selfMenuOptions(
+    x: number,
+    y: number,
+    tileId: number,
+    entry: CellEntry,
+    opener?: HTMLElement,
+  ) {
     const onCamera = st.callbacks.callControls?.onCameraToggle;
     // A hidden full-screen tile would leave a blank screen; focus goes to
     // the toggle that brings the tile back (on a phone, View options).
@@ -90,6 +99,7 @@ export function createGridMenus(st: GridState, api: GridApi) {
       y,
       doc: api.doc(),
       signal: entry.listeners.signal,
+      ...deckMenuExtras(st, entry, opener),
       ...arrangeOf(tileId),
       ...(st.callView ? { onHide: hide } : {}),
       ...(onCamera === undefined

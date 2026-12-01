@@ -1,0 +1,149 @@
+/* ═══ Command Deck: the composer's emoji, GIF and sticker popup ═══ */
+/* composer/expressionPopupDeck.ts adds .xp-deck when the popup opens in Deck
+   on a desktop, and .deck-pop while it points at the emoji button (the arrow
+   is in deck-shared.css). emojiPickerDeck.ts adds .ep-deck, the section
+   counter and the footer to the emoji picker it opens. */
+
+/* The panel: squared, fixed above the emoji button. The arrow hangs outside
+   the box, so the panel does not clip; its parts keep their own corners. */
+html.layout-deck .expression-popup.xp-deck {
+  width: min(392px, calc(100vw - 16px));
+  border-color: var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+html.layout-deck .expression-popup.xp-deck.deck-pop {
+  position: fixed;
+  z-index: 200;
+  right: auto;
+  margin: 0;
+  overflow: visible;
+}
+/* A short window caps the panel (placement sets max-height): the picker
+   shrinks and scrolls inside instead of the panel growing past the top. */
+html.layout-deck .xp-deck .xp-panel {
+  flex: 0 1 390px;
+  height: auto;
+  min-height: 0;
+}
+
+/* Tabs: one squared strip on the panel's head. */
+html.layout-deck .xp-deck .xp-tabs {
+  gap: 0;
+  padding: 6px 8px;
+  background: var(--bg-secondary);
+}
+html.layout-deck .xp-deck .xp-tab {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 4px 14px;
+  border: 1px solid var(--border-control);
+  border-radius: 0;
+}
+html.layout-deck .xp-deck .xp-tab + .xp-tab {
+  border-left: none;
+}
+html.layout-deck .xp-deck .xp-tab:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+html.layout-deck .xp-deck .xp-tab:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+html.layout-deck .xp-deck .xp-tab.active {
+  background: var(--bg-tertiary);
+}
+
+/* Search row and category rail. */
+html.layout-deck .ep-deck .ep-header {
+  padding: 8px;
+}
+html.layout-deck .ep-deck .ep-categories {
+  width: 40px;
+  padding: 6px 4px;
+  border-right: 1px solid var(--border);
+}
+/* The active mark: a bar beside the selected category (its second cue is the
+   button's own selected look and the section counter). */
+html.layout-deck .ep-deck .ep-category-btn.active {
+  position: relative;
+  overflow: visible;
+}
+html.layout-deck .ep-deck .ep-category-btn.active::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: -4px;
+  width: 2px;
+  background: var(--accent);
+}
+
+/* Section headings with the counter on the right. */
+html.layout-deck .ep-deck .ep-category-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--text-muted);
+}
+html.layout-deck .ep-deck .ep-deck-count {
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Recent: boxed cells. */
+html.layout-deck
+  .ep-deck
+  .ep-category-label[data-category="emoji.category.recent"]
+  + .ep-grid
+  .ep-emoji {
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+/* Footer: the emoji under the pointer or focus, its name, the hints. */
+html.layout-deck .ep-deck .ep-deck-footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+html.layout-deck .ep-deck .ep-deck-preview {
+  display: flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  font-size: 24px;
+}
+html.layout-deck .ep-deck .ep-deck-preview :is(.custom-emoji, .emoji-img) {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+}
+html.layout-deck .ep-deck .ep-deck-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+html.layout-deck .ep-deck .ep-deck-name {
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .ep-deck .ep-deck-hint {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+html.layout-deck .ep-deck .ep-deck-footer .kbd {
+  padding: 2px 6px;
+  border-color: var(--border-control);
+  color: var(--text-muted);
+}

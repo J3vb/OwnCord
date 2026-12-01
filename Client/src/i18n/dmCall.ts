@@ -62,4 +62,13 @@ export const dmCallText = defineCatalog("dmCall", {
     other: "You missed a call from {name} that lasted {count} minutes",
   },
   rowMissedSeconds: "You missed a call from {name} that lasted a few seconds",
+  // The incoming call card in Command Deck on a desktop.
+  cardDirect: "Incoming call · Direct",
+  cardGroup: "Incoming call · Group",
+  cardLast: "Last message: {text}",
+  cardAcceptKey: "Ctrl+Enter",
+  cardAcceptWord: "accept",
+  cardDeclineKey: "Esc",
+  cardDeclineWord: "decline",
+  cardKeys: "Press Ctrl+Enter to accept or Escape to decline.",
 });

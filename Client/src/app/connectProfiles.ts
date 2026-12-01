@@ -5,12 +5,12 @@
 // page's owner arrive through createConnectProfiles(). Nothing here runs at
 // import time.
 
-import { deleteCredential } from "../features/connection/credentials";
 import { createLogger } from "@lib/logger";
 import type { ProfileManager } from "@lib/presence/profiles";
 import type { SessionScope } from "@lib/net/sessionScope";
 import { setTransientError } from "@stores/ui.store";
 import { connectText } from "../i18n/connect";
+import { removeSavedSignIn } from "./credentialCleanup";
 
 const log = createLogger("main");
 
@@ -33,8 +33,13 @@ export function createConnectProfiles(
 ): readonly [
   () => ProfileList,
   () => void,
-  (mutate: () => void, skipHost?: string) => void,
-  (host: string, username: string, rememberPassword: boolean, autoConnect: boolean) => void,
+  (mutate: () => void, skipHost?: string) => Promise<void>,
+  (
+    host: string,
+    username: string,
+    rememberPassword: boolean,
+    autoConnect: boolean,
+  ) => Promise<void>,
 ] {
   // Helper to get the profile list for the ConnectPage
   function getProfileList(): ProfileList {
@@ -61,7 +66,7 @@ export function createConnectProfiles(
   // the token would sit in the credential store with both flags off, so it
   // goes. `skipHost` is the host of a login in flight, whose own save/delete
   // already decides its credential.
-  function mutateAutoLogin(mutate: () => void, skipHost?: string): void {
+  async function mutateAutoLogin(mutate: () => void, skipHost?: string): Promise<void> {
     const heldBefore = new Set(
       profileManager
         .getAll()
@@ -70,26 +75,30 @@ export function createConnectProfiles(
     );
     mutate();
     const after = profileManager.getAll();
+    const deletions: Promise<void>[] = [];
     for (const host of heldBefore) {
       if (host === skipHost) continue;
       if (after.some((p) => p.host === host && (p.autoConnect || p.rememberPassword))) continue;
-      void (async () => {
-        const removed = await deleteCredential(host);
-        if (!removed && pageOwner.isCurrent()) {
-          log.warn("Credential delete failed — the saved sign-in is still stored", { host });
-          setTransientError(connectText("session.passwordRemoveFailed"));
-        }
-      })();
+      deletions.push(
+        (async () => {
+          const removed = await removeSavedSignIn(host);
+          if (!removed && pageOwner.isCurrent()) {
+            log.warn("Credential delete failed — the saved sign-in is still stored", { host });
+            setTransientError(connectText("session.passwordRemoveFailed"));
+          }
+        })(),
+      );
     }
+    await Promise.all(deletions);
   }
 
   // Auto-save a profile for a host after successful login (if not already saved)
-  function ensureProfileExists(
+  async function ensureProfileExists(
     host: string,
     username: string,
     rememberPassword: boolean,
     autoConnect: boolean,
-  ): void {
+  ): Promise<void> {
     const existing = profileManager.getAll().find((p) => p.host === host);
     if (existing) {
       // Update username, rememberPassword preference, and lastConnected
@@ -109,16 +118,23 @@ export function createConnectProfiles(
 
     // Re-find: the profile may have just been created above.
     const profile = profileManager.getAll().find((p) => p.host === host);
+    let pendingDelete: Promise<void> | undefined;
     if (profile) {
       if (autoConnect) {
-        mutateAutoLogin(() => profileManager.setAutoLogin(profile.id), host);
+        pendingDelete = mutateAutoLogin(() => profileManager.setAutoLogin(profile.id), host);
       } else if (profile.autoConnect) {
         // Only clear when this profile is the current holder — setAutoLogin(null)
         // clears auto-login on every profile, not just this one.
-        mutateAutoLogin(() => profileManager.setAutoLogin(null), host);
+        pendingDelete = mutateAutoLogin(() => profileManager.setAutoLogin(null), host);
       }
     }
     persistProfiles();
+    // The session must not wait on the OS credential store: a cross-host
+    // delete finishes in the background, and one the store refuses once the
+    // new session is live is retried when the connect page next mounts.
+    pendingDelete?.catch((err: unknown) => {
+      log.warn("Credential cleanup after sign-in failed", { host, error: String(err) });
+    });
   }
   return [getProfileList, persistProfiles, mutateAutoLogin, ensureProfileExists];
 }

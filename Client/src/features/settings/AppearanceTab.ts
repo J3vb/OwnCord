@@ -7,6 +7,7 @@ import { buildSettingsSection } from "./settingsSection";
 import { loadPref, savePref, createToggle, platformText } from "./helpers";
 import { isAndroidApp } from "@lib/hostOs";
 import { readStored } from "@lib/prefs/preferences";
+import { applyChatDensityClasses, writeCompactToggle } from "@lib/prefs/chatDensity";
 import {
   THEMES,
   applyAccent,
@@ -20,7 +21,8 @@ import {
 } from "@lib/prefs/themes";
 import { setRovingTabindex, enableRovingNavigation } from "@lib/ui/a11y";
 import { createRadioCards, type RadioCardOption } from "@lib/ui/radioCards";
-import { defaultAccentOf, drawSystemPreview, drawThemePreview } from "./themePreview";
+import { defaultAccentOf } from "./themePreview";
+import { systemTilePicture, themeTilePicture } from "./appearanceDeckThemes";
 import {
   applyFontSize,
   effectiveFontSize,
@@ -42,6 +44,8 @@ import { buildCustomThemeSection } from "../custom-themes/customThemeSection";
 import { buildChoiceRow, buildSettingRow } from "./settingRow";
 import { buildScreenLayoutRow } from "./screenLayoutRow";
 import { runningScreenLayout } from "@lib/prefs/screenLayout";
+import { isDeckDesktop } from "@lib/ui/deckMode";
+import { buildChatDensityRow } from "./appearanceDeck";
 import { settingsText as t } from "../../i18n/settings";
 
 /** "system" is a choice, not a palette: the accent default follows what it shows. */
@@ -50,18 +54,18 @@ function paletteOf(choice: string): string {
 }
 
 /** One tile per built-in theme, then the system choice, each a preview over its name. */
-function themeTileOptions(): RadioCardOption<string>[] {
+function themeTileOptions(signal: AbortSignal): RadioCardOption<string>[] {
   const palettes = (Object.keys(THEMES) as ThemeName[]).map((name) => ({
     value: name,
     label: t(`appearance.theme.${name}`),
-    preview: drawThemePreview(name),
+    preview: themeTilePicture(name),
   }));
   return [
     ...palettes,
     {
       value: SYSTEM_THEME,
       label: platformText(t("appearance.theme.system"), t("appearance.theme.system.android")),
-      preview: drawSystemPreview(),
+      preview: systemTilePicture(signal),
     },
   ];
 }
@@ -148,18 +152,14 @@ function buildZoomRow(signal: AbortSignal): HTMLElement | null {
 }
 
 /** Apply stored preferences on render; a null accent means none is stored. */
-function applyStoredPreferences(
-  currentTheme: string | null,
-  currentCompact: boolean,
-  storedAccent: string | null,
-): void {
+function applyStoredPreferences(currentTheme: string | null, storedAccent: string | null): void {
   if (currentTheme === null) {
     restoreTheme();
   } else {
     applyThemeChoice(currentTheme);
   }
   applyFontSize();
-  document.documentElement.classList.toggle("compact-mode", currentCompact);
+  applyChatDensityClasses();
   if (storedAccent !== null) {
     applyAccent(storedAccent);
   }
@@ -196,7 +196,7 @@ export function buildAppearanceTab(
     labelledBy: "appearance-theme-heading",
     testId: "theme",
     layout: "tiles",
-    options: themeTileOptions(),
+    options: themeTileOptions(signal),
     value: currentTheme,
     onChange: (name) => {
       applyThemeChoice(name);
@@ -226,12 +226,15 @@ export function buildAppearanceTab(
     signal,
     label: t("appearance.compactMode"),
     onChange: (isNowCompact) => {
-      savePref("compactMode", isNowCompact);
-      document.documentElement.classList.toggle("compact-mode", isNowCompact);
+      writeCompactToggle(isNowCompact);
+      applyChatDensityClasses();
     },
   });
+  // Command Deck on a desktop shows the Chat density row in its place.
   textGroup.card.appendChild(
-    buildSettingRow({ label: t("appearance.compactMode"), control: compactToggle }),
+    isDeckDesktop()
+      ? buildChatDensityRow(signal)
+      : buildSettingRow({ label: t("appearance.compactMode"), control: compactToggle }),
   );
 
   // Time format (12-hour / 24-hour) and date order. A date format change can
@@ -411,7 +414,7 @@ export function buildAppearanceTab(
     syncDisplayedAccent(defaultAccentOf(paletteOf(getActiveThemeName())));
   }, signal);
 
-  applyStoredPreferences(currentTheme, currentCompact, hasStoredAccent ? currentAccent : null);
+  applyStoredPreferences(currentTheme, hasStoredAccent ? currentAccent : null);
 
   return section;
 }

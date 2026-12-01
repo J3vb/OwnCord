@@ -53,6 +53,22 @@ host like the mutes. The level is checked first, so Nothing silences even a
 mention, which a mute never does. A new install starts at Mentions only; an
 install with earlier OwnCord state keeps All.
 
+### 1.1b Forum board (Command Deck)
+
+A forum channel lists its posts in one of four layouts (Cards, List, List and
+reader, Feed), remembered in `forumLayout`. In Command Deck on a desktop, List
+draws as a board (`features/forums/forumBoardRow.ts`, `styles/app/deck-forums.css`):
+an unread dot, the post (title, tags, a one-line preview), who started it,
+replies with "+N new", and last activity, under column labels that are drawn
+only. The dot and "+N new" come from the follow map, so only followed posts
+show them; the server sends no reply avatars or last author, and sorts by
+activity or creation only. With no stored layout, Deck on a desktop opens a
+forum in List (nothing is written until the user picks); Classic opens Cards.
+Each board row stays today's `li.forum-post-item` > `button.forum-post`, and
+its accessible name is read from its cells. The guidelines strip and the tag,
+sort and layout controls are squared in every layout. A phone, and Classic,
+keep today's rows; a phone flip creates the other rows.
+
 ### 1.2 Channel switching
 
 ```mermaid
@@ -173,6 +189,13 @@ and do not change.
   starts or stops) rebuilds the row, which closes its popup, as a custom status
   change does in Classic. Voice moves patch the icon in place; speaking, mute,
   camera and screen share do not touch the list.
+- **Profile card.** Opened from a row or a name in chat, the Deck card sits
+  beside it with an arrow (`features/profiles/userProfileDeck.ts`,
+  `placeBeside` in `profilePlacement.ts`) and shows a status pill, the custom
+  status (with when it clears, on your own card only), labelled Role, Joined
+  (date and age), Voice and Playing rows that follow the stores, the note and
+  a squared action row with Mention; opened from elsewhere it has no arrow, and
+  it closes when the window turns into the phone layout.
 
 - **Join.** For a member in a server voice room, the row's context menu
   (right-click, Shift+F10 or the Menu key) offers **"Join {room}"** after Call.
@@ -252,6 +275,20 @@ member profile sheet (`features/direct-messages/dmProfileSheet.ts`), the members
 opens the group panel as an overlay that Back closes, and the saved preference
 is left alone. Turning the device across the phone layout closes or restores
 the panels.
+
+### 3.1c People (DM mode's home)
+
+People (`features/people-home/`) lists everyone on the server but you and
+the people you blocked, with Message on each row and an Active now column of
+people playing a game or in a server voice room; a card opens that person's
+DM. In Command Deck on a desktop the list is a roster
+(`peopleRoster.ts`, `peopleRosterRow.ts`): filters Online, All, In voice and
+Playing with their counts, a search that "/" focuses, the people grouped by
+status, and columns for name and role, status, activity (the game with its
+play time, updated each minute, or the custom status), voice room (with its
+mute and a Join that follows the Buddies Join rule, `joinTarget`) and the
+Message and Call buttons. Classic and the phone layout keep the list; a
+window that crosses the phone layout swaps the two.
 
 ### 3.1a Group DMs
 

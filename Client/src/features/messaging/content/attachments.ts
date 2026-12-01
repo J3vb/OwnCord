@@ -66,18 +66,12 @@ export {
   closeActiveLightbox,
   openImageLightbox,
 } from "./imageViewer";
-export type {
-  LightboxGalleryItem,
-  LightboxGallery,
-  LightboxCurrent,
-  LightboxHandle,
-} from "./imageViewer";
+export type { LightboxGallery, LightboxHandle } from "./imageViewer";
 export {
   setServerHost,
   resolveServerUrl,
   formatFileSize,
   isImageMime,
-  isConvertedImageMime,
   isVideoMime,
   isVideoAttachment,
   isAudioMime,
@@ -92,7 +86,6 @@ export {
   attachmentCacheGeneration,
   thumbnailUrl,
   smallThumbnailUrl,
-  shownImageUrl,
   isTrustedServerUrl,
   fetchImageAsObjectUrl,
   hasCachedImage,
@@ -103,7 +96,6 @@ export {
   EXTERNAL_IMAGE_CACHE_MAX,
   EXTERNAL_IMAGE_CACHE_MAX_BYTES,
   clearExternalImageCache,
-  externalKey,
   previewExternal,
   isExternalGif,
   recoverEvictedImage,
@@ -229,6 +221,7 @@ function renderImageAttachment(
   // Reserve space using server-provided dimensions to prevent layout shift.
   // An old attachment has none: it takes the box remembered for its URL, or
   // the size its header declares once the bytes arrive, or 200px until then.
+  // The ratio lets a column narrower than the box shrink it (deck-chat.css).
   const serverBox =
     att.width != null && att.height != null
       ? fitImageBox(att.width, att.height, ATTACHMENT_BOX_MAX_H)
@@ -237,6 +230,7 @@ function renderImageAttachment(
     wrap.style.minHeight = "";
     wrap.style.width = `${box.w}px`;
     wrap.style.height = `${box.h}px`;
+    wrap.style.setProperty("--image-ratio", `${box.w} / ${box.h}`);
   };
   // A reset between mount and load must not write this URL into the new session.
   const generation = imageSizeGeneration();

@@ -24,7 +24,8 @@ export interface DeckDeclaration {
 
 export interface DeckRule {
   readonly selectors: readonly string[];
-  /** The source prelude of the enclosing @media, or null at the top level. */
+  /** The source prelude of the enclosing @media, `@container <prelude>` inside
+   *  a container query, or null at the top level. */
   readonly media: string | null;
   readonly declarations: readonly DeckDeclaration[];
 }
@@ -152,7 +153,16 @@ export function preludesOf(file: string): string[] {
   return mediaPreludes(readFileSync(join(STYLES, file), "utf8"));
 }
 
-/** Parses `source` as deck.css would be: style rules at the top level and inside @media. */
+/** Every `@container` prelude in `source`, read as `mediaPreludes` reads `@media`. */
+function containerPreludes(source: string): string[] {
+  const bare = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...bare.matchAll(/@container([^{]+)\{/g)].map(
+    (m) => `@container ${m[1]!.replace(/\s+/g, " ").trim()}`,
+  );
+}
+
+/** Parses `source` as deck.css would be: style rules at the top level and inside
+ *  @media and @container. */
 export function parseDeckCss(source: string): readonly DeckRule[] {
   let sheet: StyleSheet | undefined;
   transform({
@@ -165,7 +175,9 @@ export function parseDeckCss(source: string): readonly DeckRule[] {
     },
   });
   const preludes = mediaPreludes(source);
+  const containers = containerPreludes(source);
   let mediaIndex = 0;
+  let containerIndex = 0;
   const rules: DeckRule[] = [];
   const addStyle = (
     rule: {
@@ -186,8 +198,10 @@ export function parseDeckCss(source: string): readonly DeckRule[] {
   };
   for (const rule of sheet!.rules) {
     if (rule.type === "style") addStyle(rule, null);
-    if (rule.type !== "media") continue;
-    const media = preludes[mediaIndex++] ?? null;
+    let media: string | null;
+    if (rule.type === "media") media = preludes[mediaIndex++] ?? null;
+    else if (rule.type === "container") media = containers[containerIndex++] ?? null;
+    else continue;
     for (const inner of rule.value.rules) if (inner.type === "style") addStyle(inner, media);
   }
   return rules;

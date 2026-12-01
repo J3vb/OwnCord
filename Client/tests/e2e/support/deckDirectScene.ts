@@ -3,13 +3,14 @@
  * channels, plus ten DMs (a group, unread ones, every presence), one pending
  * message request and the voice scene's Lounge.
  */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "../fixtures";
 import {
   BASE_SESSION_ROUTES,
   buildTauriMockScript,
   dmChannel,
   groupDmChannel,
+  joinVoiceChannelByName,
   navigateToMainPageReady,
   voiceWsHandlers,
 } from "../helpers";
@@ -108,4 +109,26 @@ export async function startDirectScene(
   if (options.layout === "classic") return;
   await expect(page.locator("html")).toHaveClass(/layout-deck/);
   await expect(page.locator(".server-tree-direct-head")).toBeVisible();
+}
+
+/** Opens Lounge's call view, joined, with avatar tiles only, at the scene's
+ *  own size, then sets `viewport`: below 900 px wide the channel list is a
+ *  drawer that would be closed. */
+export async function openDeckCallView(
+  page: Page,
+  viewport: { readonly width: number; readonly height: number },
+): Promise<Locator> {
+  await startDirectScene(page);
+  await joinVoiceChannelByName(page, "Lounge");
+  await page.evaluate(() =>
+    (
+      window as unknown as { __owncord: { setVoiceStatus(s: string): void } }
+    ).__owncord.setVoiceStatus("connected"),
+  );
+  await page.locator(".channel-item.voice", { hasText: "Lounge" }).click();
+  const grid = page.getByTestId("video-grid");
+  await expect(grid.locator(".video-grid__strip")).toBeVisible();
+  await page.setViewportSize(viewport);
+  await expect(grid.locator(".video-grid__strip")).toBeVisible();
+  return grid;
 }

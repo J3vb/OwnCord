@@ -5,7 +5,6 @@
 
 import { createElement, setText } from "@lib/dom";
 import { createIcon } from "@lib/icons";
-import { avatarInitial } from "@lib/ui/avatar";
 import type { ForumTag, ThreadInfo } from "@lib/types";
 import { forumsText } from "../../i18n/forums";
 import type { ForumViewContext } from "../navigation/destinations";
@@ -17,7 +16,8 @@ import {
   type ForumSort,
 } from "./forumModel";
 import { LAYOUT_LABEL, type Section } from "./forumViewModel";
-import { authorOf, previewOf } from "./postRowParts";
+import { boardKey, buildBoardRow, isForumBoard, paintBoard } from "./forumBoardRow";
+import { postAvatar, postHead, previewLine, replyText } from "./postRowParts";
 
 /** The toolbar, guidelines banner and tag bar, empty until the view paints them. */
 export function buildForumHeader(channelId: number) {
@@ -165,7 +165,9 @@ export function buildPostRow(
   labels: string[],
   author: string,
   ago: string,
+  shown: ForumLayout,
 ): HTMLLIElement {
+  if (isForumBoard(shown)) return buildBoardRow(ctx, signal, post, labels, author, ago);
   const li = createElement("li", { class: "forum-post-item" });
   const btn = createElement("button", {
     type: "button",
@@ -173,43 +175,20 @@ export function buildPostRow(
     "data-post-id": String(post.id),
     "data-testid": `forum-post-${post.id}`,
   });
-  const member = authorOf(post);
-  const subject = member ?? { username: author };
-  const avatar =
-    ctx.avatar?.(subject, "forum-post-avatar") ??
-    createElement("span", { class: "forum-post-avatar" }, avatarInitial(subject));
+  const avatar = postAvatar(ctx, post, author, "forum-post-avatar");
   const body = createElement("span", { class: "forum-post-body" });
-  const head = createElement("span", { class: "forum-post-head" });
-  head.appendChild(createElement("span", { class: "forum-post-title" }, post.name));
-  if (post.locked) head.appendChild(createIcon("lock", 12));
-  if (labels.length > 0) {
-    const tags = createElement("span", { class: "forum-tags" });
-    for (const label of labels)
-      tags.appendChild(createElement("span", { class: "forum-tag" }, label));
-    head.appendChild(tags);
-  }
-  const preview = previewOf(post);
-  const previewEl = createElement(
-    "span",
-    { class: `forum-post-preview${preview.muted ? " muted" : ""}` },
-    preview.text,
-  );
   const replies = replyCount(post);
   const meta = createElement(
     "span",
     { class: "forum-post-meta" },
-    [
-      author,
-      replies === 0 ? forumsText("post.noReplies") : forumsText("post.replies", { count: replies }),
-      ago,
-    ].join(" · "),
+    [author, replyText(replies), ago].join(" · "),
   );
   const stats = createElement("span", { class: "forum-post-stats", "aria-hidden": "true" });
   stats.append(
     createIcon("message-square", 14),
     createElement("span", { class: "forum-post-count" }, String(replies)),
   );
-  body.append(head, previewEl, meta);
+  body.append(postHead(post, labels), previewLine(post), meta);
   btn.append(avatar, body, stats);
   btn.addEventListener("click", () => ctx.openPost(post.id), { signal });
   li.appendChild(btn);
@@ -268,13 +247,15 @@ export function markCurrentPost(root: HTMLElement, current: string): void {
   }
 }
 
-/** What a cached post row was built from; a changed signature rebuilds it. */
+/** What a cached post row was built from; a changed signature rebuilds it.
+ *  `shown` adds boardKey(): whether the row is a board row, and its unread count. */
 export function postRowSignature(
   post: ThreadInfo,
   previewText: string,
   labels: readonly string[],
   author: string,
   ago: string,
+  shown: ForumLayout,
 ): string {
   return [
     post.name,
@@ -285,6 +266,7 @@ export function postRowSignature(
     labels.join("\u0000"),
     author,
     ago,
+    boardKey(shown, post.id),
   ].join("|");
 }
 
@@ -360,7 +342,8 @@ export function markPressed<T>(buttons: ReadonlyMap<T, HTMLElement>, active: T):
 /** Marks the shown layout on the view, and on the page shell while a reader
  *  sits beside the list, so the stylesheet needs no page-wide `:has()`. */
 export function createLayoutPainter(root: HTMLElement): {
-  paint: (shown: ForumLayout) => void;
+  /** True when the Deck board came or went, so the rows must be created again. */
+  paint: (shown: ForumLayout) => boolean;
   release: () => void;
 } {
   let shell: Element | null = null;
@@ -369,9 +352,11 @@ export function createLayoutPainter(root: HTMLElement): {
       for (const value of FORUM_LAYOUTS)
         root.classList.toggle(`forum-view--${value}`, value === shown);
       const app = root.closest(".app");
-      if (app === null) return;
-      shell = app;
-      app.classList.toggle("app--forum-split", shown === "split");
+      if (app !== null) {
+        shell = app;
+        app.classList.toggle("app--forum-split", shown === "split");
+      }
+      return paintBoard(root, shown);
     },
     release() {
       if (shell === null) return;
@@ -380,4 +365,12 @@ export function createLayoutPainter(root: HTMLElement): {
       if (!other) shell.classList.remove("app--forum-split");
     },
   };
+}
+
+/** The labels of the forum tags a post carries, emoji first. */
+export function tagLabels(post: ThreadInfo, forumTags: () => readonly ForumTag[]): string[] {
+  const ids = post.post?.tag_ids ?? [];
+  return forumTags()
+    .filter((tag) => ids.includes(tag.id))
+    .map((tag) => `${tag.emoji ?? ""} ${tag.name}`.trim());
 }

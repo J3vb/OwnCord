@@ -208,6 +208,35 @@ func (s *voiceGraceState) snapshot() map[int64]int64 {
 	return out
 }
 
+type parkedGraceSnapshot struct {
+	userID    int64
+	channelID int64
+	tokenHash string
+}
+
+// snapshotEntries copies parked entry keys so sweeps can verify sessions or permissions without
+// holding the grace lock during DB I/O or voice transactions.
+func (s *voiceGraceState) snapshotEntries() []parkedGraceSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.entries) == 0 {
+		return nil
+	}
+	out := make([]parkedGraceSnapshot, 0, len(s.entries))
+	for uid, e := range s.entries {
+		var tokenHash string
+		if e.client != nil {
+			tokenHash = e.client.tokenHash
+		}
+		out = append(out, parkedGraceSnapshot{
+			userID:    uid,
+			channelID: e.snap.chID,
+			tokenHash: tokenHash,
+		})
+	}
+	return out
+}
+
 // disconnectVoice is the socket-teardown voice step (readPump, failed handshake) under the
 // teardown's txn. A completed membership is parked; anything else (disabled window, half
 // join, a kick refusing reconnection) leaves immediately.

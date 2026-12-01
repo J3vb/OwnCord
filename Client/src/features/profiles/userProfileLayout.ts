@@ -10,44 +10,27 @@ import { applyStatusIndicator, applyStatusLine } from "@lib/ui/statusIndicator";
 import { requestsText } from "../../i18n/requests";
 import { playingForLine } from "../members/gameActivityLine";
 import { mountListeningCard } from "../members/listeningCard";
+import { placeNearPoint } from "./profilePlacement";
 import { createAvatarElement, pickAvatarColor } from "./avatar";
 import type { UserProfileData } from "./userProfileTypes";
 
 export const POPUP_WIDTH = 300;
-/** Keeps the card clear of the window edges on both axes. */
-const VIEWPORT_MARGIN = 8;
-/** Breathing room between the click point and the card. */
-const ANCHOR_GAP = 8;
 
 /**
  * Place the card beside the anchor, flipping and clamping so it always lands
- * fully on screen — Discord opens its popout away from whichever edge the
- * clicked row is nearest.
+ * fully on screen (the math is `placeNearPoint`).
  *
  * The height is measured rather than assumed. The previous version guessed
  * 300px and only clamped the top edge, so a member clicked low in the list
  * opened a card that ran off the bottom of the window.
  */
 export function position(el: HTMLElement, anchorX: number, anchorY: number): void {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const height = el.offsetHeight;
-
-  // Prefer the right of the anchor and flip left when there is no room. The
-  // member list sits against the right edge, so flipping is the usual case.
-  let left = anchorX + ANCHOR_GAP;
-  if (left + POPUP_WIDTH > vw - VIEWPORT_MARGIN) {
-    left = anchorX - POPUP_WIDTH - ANCHOR_GAP;
-  }
-  left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - POPUP_WIDTH - VIEWPORT_MARGIN));
-
-  // Align the top with the click, then lift the card just enough to fit.
-  let top = anchorY;
-  if (top + height > vh - VIEWPORT_MARGIN) {
-    top = vh - height - VIEWPORT_MARGIN;
-  }
-  top = Math.max(VIEWPORT_MARGIN, top);
-
+  const { left, top } = placeNearPoint(
+    anchorX,
+    anchorY,
+    { width: POPUP_WIDTH, height: el.offsetHeight },
+    { width: window.innerWidth, height: window.innerHeight },
+  );
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
 }

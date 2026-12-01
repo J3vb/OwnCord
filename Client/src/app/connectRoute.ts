@@ -8,30 +8,33 @@
 // here runs at import time.
 
 import type { ApiClient } from "@lib/api";
-import {
-  deleteCredential,
-  loginWithSavedPassword,
-  readRelayedLogin,
-} from "../features/connection/credentials";
+import { loginWithSavedPassword, readRelayedLogin } from "../features/connection/credentials";
 import { createLogger } from "@lib/logger";
 import { deactivatePendingMessages } from "../features/messaging/pendingMessages";
 import type { ProfileManager } from "@lib/presence/profiles";
 import { safeMount } from "@lib/text/safeRender";
+import { isDeckDesktop } from "@lib/ui/deckMode";
 import type { MountableComponent, RenderRecovery } from "@lib/text/safeRender";
 import { SessionScope } from "@lib/net/sessionScope";
 import { parseRegistrationMode, retentionNotice } from "@lib/types";
 import type { AuthResponse } from "@lib/types";
 import { bracketBareIPv6Host } from "@lib/ws";
 import { createConnectPage } from "@pages/ConnectPage";
-import { setUpdateRequiredHost, uiStore } from "@stores/ui.store";
+import { setTransientError, setUpdateRequiredHost, uiStore } from "@stores/ui.store";
 import type { UpdateRequired } from "@stores/ui.store";
+import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import { createAutoLogin } from "./autoLogin";
 import { createConnectProfiles } from "./connectProfiles";
+import {
+  removeSavedSignIn,
+  removeUnwantedSignIns,
+  retryRefusedRemovals,
+} from "./credentialCleanup";
 import { probeServerInfo, runHealthChecks, serverInfoFor, serverInfoProbing } from "./serverHealth";
 import { scheduleHealthChecks } from "./healthSchedule";
-import { abandonInFlight, signInPending, startSession } from "./session";
+import { abandonInFlight, sessionTarget, signInPending, startSession } from "./session";
 
 const log = createLogger("main");
 
@@ -61,6 +64,15 @@ export function renderConnect(
   let pendingTotpUsername = "";
 
   const pageOwner = new SessionScope({ host: "", generation: 0 });
+
+  // A saved sign-in the user removed is still in the credential store (the
+  // store refused or failed the delete): say so while this page is up. The
+  // removal is retried when the connect page next mounts.
+  function reportSignInStillStored(hosts: readonly string[]): void {
+    if (hosts.length === 0 || !pageOwner.isCurrent()) return;
+    log.warn("Credential delete failed — the saved sign-in is still stored", { hosts });
+    setTransientError(connectText("session.passwordRemoveFailed"));
+  }
   const [getSavedProfiles, persistProfiles, mutateAutoLogin, ensureProfileExists] =
     createConnectProfiles(profileManager, pageOwner);
 
@@ -83,12 +95,12 @@ export function renderConnect(
   // cannot drift from the typed-password one. `password` is undefined on the
   // saved-password path — the plaintext never leaves the credential store,
   // and save_credential preserves it when none is supplied.
-  function completeLogin(
+  async function completeLogin(
     host: string,
     username: string,
     result: AuthResponse,
     password?: string,
-  ): void {
+  ): Promise<void> {
     if (result.requires_2fa) {
       pendingTotpHost = host;
       pendingTotpPartialToken = result.partial_token ?? "";
@@ -98,7 +110,8 @@ export function renderConnect(
     }
     if (!result.token) return;
     const remember = connectPage.getRememberPassword();
-    ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+    await ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+    pageOwner.assertCurrent();
     startSession(
       host,
       result.token,
@@ -134,7 +147,7 @@ export function renderConnect(
         const result = await api.login(username, password);
         attempt.assertCurrent();
         pageOwner.assertCurrent();
-        completeLogin(host, username, result, password);
+        await completeLogin(host, username, result, password);
       },
       async onLoginWithSavedPassword(host, username) {
         api.endSession();
@@ -156,7 +169,7 @@ export function renderConnect(
         const auth = await attempt.run(readRelayedLogin(relayed));
         attempt.assertCurrent();
         pageOwner.assertCurrent();
-        completeLogin(host, username, auth);
+        await completeLogin(host, username, auth);
       },
       async onRegister(host, username, password, inviteCode) {
         api.endSession();
@@ -174,7 +187,8 @@ export function renderConnect(
         }
         const remember = connectPage.getRememberPassword();
         const savedPassword = remember ? password : undefined;
-        ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+        await ensureProfileExists(host, username, remember, connectPage.getAutoConnect());
+        pageOwner.assertCurrent();
         startSession(
           host,
           result.token,
@@ -194,7 +208,7 @@ export function renderConnect(
         attempt.assertCurrent();
         pageOwner.assertCurrent();
         // The login shape: sign the session in exactly as a login does.
-        completeLogin(host, username, result, newPassword);
+        await completeLogin(host, username, result, newPassword);
       },
       async onTotpSubmit(code) {
         if (!pendingTotpPartialToken) {
@@ -219,12 +233,13 @@ export function renderConnect(
           // "" when the saved-password placeholder was used — save_credential
           // then keeps the stored password rather than clearing it.
           const savedPassword = remember ? connectPage.getPassword() || undefined : undefined;
-          ensureProfileExists(
+          await ensureProfileExists(
             pendingTotpHost,
             pendingTotpUsername,
             remember,
             connectPage.getAutoConnect(),
           );
+          pageOwner.assertCurrent();
           startSession(
             pendingTotpHost,
             result.token,
@@ -259,14 +274,16 @@ export function renderConnect(
         const host = profileManager.getAll().find((p) => p.id === profileId)?.host;
         profileManager.removeProfile(profileId);
         if (host && !profileManager.getAll().some((p) => p.host === host)) {
-          void deleteCredential(host);
+          void removeSavedSignIn(host).then((removed) => {
+            if (!removed) reportSignInStillStored([host]);
+          });
           forgetServerWait(host);
         }
         persistProfiles();
         connectPage.refreshProfiles(getProfileList());
       },
       onToggleAutoLogin(profileId, enabled) {
-        mutateAutoLogin(() => profileManager.setAutoLogin(enabled ? profileId : null));
+        void mutateAutoLogin(() => profileManager.setAutoLogin(enabled ? profileId : null));
         persistProfiles();
         connectPage.refreshProfiles(getProfileList());
       },
@@ -291,6 +308,38 @@ export function renderConnect(
     getProfileList(),
   );
 
+  // A saved sign-in nobody keeps: not the live session's host, and no profile
+  // on the host keeps the password or auto-connect. A profile saved before
+  // the password flag existed keeps its sign-in.
+  function signInUnwanted(host: string): boolean {
+    const key = normalizeHostForCertCompare(host);
+    const live = sessionTarget()?.host;
+    if (live !== undefined && normalizeHostForCertCompare(live) === key) return false;
+    return !profileManager
+      .getAll()
+      .some(
+        (p) =>
+          normalizeHostForCertCompare(p.host) === key &&
+          (p.autoConnect === true || p.rememberPassword !== false),
+      );
+  }
+
+  // Once the profiles are loaded: retry the saved sign-in removals the
+  // credential store refused while a session ran, reporting any it still
+  // keeps, and on the desktop quietly remove a stored sign-in no saved server
+  // keeps any more (a removal can be refused while a session is live, and the
+  // app may have quit since). The web portal's store is shared by every tab
+  // of the origin, so only removals the user asked for run there.
+  function cleanUpSavedSignIns(): void {
+    void retryRefusedRemovals(signInUnwanted).then(reportSignInStillStored);
+    if (!__OWNCORD_WEB__) {
+      void removeUnwantedSignIns(
+        signInUnwanted,
+        profileManager.getAll().map((p) => p.host),
+      );
+    }
+  }
+
   const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept] =
     createAutoLogin(
       api,
@@ -299,9 +348,19 @@ export function renderConnect(
       connectPage,
       ensureProfileExists,
       getProfileList,
+      cleanUpSavedSignIns,
     );
 
   safeMount(connectPage, appEl, renderRecovery);
+
+  // Command Deck on a desktop lays the saved servers out as a browser, in its
+  // own chunk. A failed load is ignored: today's page stays as it is.
+  if (isDeckDesktop()) {
+    void import("../features/connection/deckServerBrowser").then(
+      (m) => m.mountDeckServerBrowser(appEl, pageOwner.signal, getProfileList),
+      () => {},
+    );
+  }
 
   // A server refused this client's protocol epoch as too old: state the
   // requirement on the connect page itself and offer the update there. The

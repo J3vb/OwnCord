@@ -1,8 +1,10 @@
-/** Cache category geometry so scrolling never measures every emoji group. */
+/** Cache category geometry so scrolling never measures every emoji group.
+ *  `onCategory`, when given, hears each change of the category scrolled to. */
 export function trackPickerCategory(
   scrollArea: HTMLElement,
   categoryBar: HTMLElement,
   signal: AbortSignal,
+  onCategory?: (name: string | undefined) => void,
 ): () => void {
   let positions: Array<{ name: string | undefined; top: number }> | null = null;
   let current: string | undefined | null = null;
@@ -23,6 +25,7 @@ export function trackPickerCategory(
     for (const btn of categoryBar.querySelectorAll<HTMLElement>(".ep-category-btn")) {
       btn.classList.toggle("active", btn.dataset.category === current);
     }
+    onCategory?.(current);
   }
 
   function schedule(): void {

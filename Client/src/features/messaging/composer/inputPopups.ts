@@ -6,6 +6,8 @@
 import { Disposable } from "@lib/disposable";
 import { isPhoneLayout, openBottomSheet, type BottomSheet } from "@lib/ui/bottomSheet";
 import { setOwnedTimeout } from "@lib/dom";
+import { isDeckDesktop } from "@lib/ui/deckMode";
+import { createDeckPopupLoader } from "./expressionPopupDeckLoad";
 import { listCustomEmoji } from "@stores/emoji.store";
 import { composerButtonShown } from "../composerButtons";
 import { currentUserRoleHasPermission } from "@stores/permissions";
@@ -45,6 +47,10 @@ export function wireExpressionPopup(st: InputState, api: InputApi, buttons: Popu
   let popupDismiss: Disposable | null = null;
   // On a phone the popup lives in a bottom sheet instead, which owns dismissal.
   let popupSheet: BottomSheet | null = null;
+  // Whether the open popup opened as a Command Deck popover (fixed at open).
+  let deckPopup = false;
+  const deckLoader = createDeckPopupLoader();
+  deckLoader.warmOn([emojiBtn, gifBtn, stickerBtn], st.signal);
 
   function tabButton(tab: ExpressionTab): HTMLButtonElement | null {
     if (tab === "gif") return gifBtn;
@@ -111,6 +117,7 @@ export function wireExpressionPopup(st: InputState, api: InputApi, buttons: Popu
         // Read the set at open time, not at mount: an emoji_update while the
         // composer is alive must be in the next picker the user opens.
         customEmoji: listCustomEmoji(),
+        deckFooter: deckPopup,
         onSelect: (emoji: string, select) => {
           const keepOpen = select?.keepOpen === true;
           if (st.textarea !== null) {
@@ -192,6 +199,7 @@ export function wireExpressionPopup(st: InputState, api: InputApi, buttons: Popu
       onClose: () => closePopup(true),
     });
     popup = opened;
+    deckPopup = isDeckDesktop();
     if (isPhoneLayout()) {
       opened.element.classList.add("in-sheet");
       const sheet = openBottomSheet({
@@ -216,6 +224,7 @@ export function wireExpressionPopup(st: InputState, api: InputApi, buttons: Popu
     opened.element.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
     const dismiss = new Disposable();
     popupDismiss = dismiss;
+    if (deckPopup) deckLoader.open(opened.element, emojiBtn, dismiss.signal, closePopup);
     // Defer so the click that opened the popup doesn't immediately close it.
     setOwnedTimeout(
       dismiss.signal,

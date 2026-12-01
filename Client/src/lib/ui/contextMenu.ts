@@ -11,21 +11,24 @@
 import { Disposable } from "../disposable";
 import { createElement, setOwnedTimeout } from "../dom";
 import { enableMenuKeyboard } from "./contextMenuKeyboard";
-import { alignMenuIcons, createMenuItem, createSubmenuTrigger } from "./contextMenuFlyout";
+import {
+  alignMenuIcons,
+  appendKeyChip,
+  createMenuItem,
+  createSubmenuTrigger,
+  appendHeading,
+  menuHeader,
+} from "./contextMenuFlyout";
+import { onPhoneLayoutChange } from "./bottomSheet";
+import { isDeckDesktop } from "./deckMode";
 import type { IconName } from "../icons";
 
-export {
-  openMenuOnKeyboard,
-  enableMenuKeyboard,
-  type MenuKeyboardOptions,
-} from "./contextMenuKeyboard";
+export { openMenuOnKeyboard, enableMenuKeyboard } from "./contextMenuKeyboard";
 export {
   createMenuItem,
   createSubmenuTrigger,
   menuIconSlot,
   setMenuItemLabel,
-  MENU_ICON_CLASS,
-  type SubmenuTriggerOptions,
 } from "./contextMenuFlyout";
 
 export interface ContextMenuItem {
@@ -56,6 +59,21 @@ export interface ContextMenuItem {
   /** A row that owns a flyout. Hover or ArrowRight shows the rows; a click or
    *  Enter on the row itself runs `onClick`, which is the default action. */
   readonly submenu?: readonly ContextMenuItem[];
+  /** The key that runs the row while the menu is open (`aria-keyshortcuts`
+   *  form: "R", "Delete"), drawn as a key chip. Command Deck only. */
+  readonly key?: string;
+  /** The chip's text when it is not `key` itself ("Del" for Delete). */
+  readonly keyLabel?: string;
+  /** A small label drawn above the row ("Moderate"), hidden from screen
+   *  readers and named by the row's `aria-describedby`. */
+  readonly heading?: string;
+}
+
+/** The line at the top of a Command Deck menu naming its target. The menu's
+ *  accessible name defaults to the two joined by a space. */
+export interface MenuHeader {
+  readonly eyebrow: string;
+  readonly detail: string;
 }
 
 /** A divider between two rows. */
@@ -77,6 +95,8 @@ export interface ContextMenuOptions {
   readonly groupLabel?: string;
   /** The menu's accessible name. */
   readonly ariaLabel?: string;
+  /** A header naming the target (Command Deck on a desktop only). */
+  readonly header?: MenuHeader;
   /** Runs once when the menu goes away, by any path. */
   readonly onClosed?: () => void;
   /** AbortSignal for automatic cleanup when parent component is destroyed. */
@@ -177,6 +197,9 @@ export interface MenuShellOptions {
   readonly restoreFocusTo?: () => HTMLElement | null;
   /** Runs once when the menu goes away, by any path. */
   readonly onClosed?: () => void;
+  /** A header naming the target, drawn above the rows; the root gets
+   *  `deck-menu`, and `aria-label` defaults to its words. */
+  readonly header?: MenuHeader;
   /** Fills the menu before it is mounted. `close` closes it and returns focus
    *  to the opener; `signal` aborts when the menu goes away. */
   readonly build: (menu: HTMLDivElement, close: () => void, signal: AbortSignal) => void;
@@ -199,9 +222,12 @@ export function openMenuShell(opts: MenuShellOptions): OpenMenu {
   supersedeOpenMenu?.();
   const doc = opts.doc ?? document;
   const view = doc.defaultView ?? window;
+  const header = opts.header;
+  const classes = ["context-menu", opts.className, header === undefined ? undefined : "deck-menu"];
   const menu = createElement("div", {
+    ...(header === undefined ? {} : { "aria-label": `${header.eyebrow} ${header.detail}` }),
     ...opts.attrs,
-    class: opts.className === undefined ? "context-menu" : `context-menu ${opts.className}`,
+    class: classes.filter((c) => c !== undefined).join(" "),
   });
 
   const owner = new Disposable();
@@ -227,6 +253,7 @@ export function openMenuShell(opts: MenuShellOptions): OpenMenu {
     return { element: menu, destroy: close };
   }
 
+  if (header !== undefined) menu.appendChild(menuHeader(header.eyebrow, header.detail));
   opts.build(menu, close, owner.signal);
   alignMenuIcons(menu);
   (doc.fullscreenElement ?? doc.body).appendChild(menu);
@@ -271,6 +298,10 @@ export function openMenuShell(opts: MenuShellOptions): OpenMenu {
     0,
   );
 
+  // A Deck desktop menu does not survive a switch to the phone layout, which
+  // opens its menus as sheets: the next open chooses.
+  if (isDeckDesktop()) onPhoneLayoutChange(close, owner.signal);
+
   // The bridge listener lives only as long as the menu, so a long-lived owner
   // does not collect one closure per right-click.
   signal?.addEventListener("abort", teardown, { once: true, signal: owner.signal });
@@ -289,6 +320,7 @@ export function showContextMenu(opts: ContextMenuOptions): OpenMenu {
     y,
     ...(className !== undefined ? { className } : {}),
     ...(opts.ariaLabel !== undefined ? { attrs: { "aria-label": opts.ariaLabel } } : {}),
+    ...(opts.header !== undefined ? { header: opts.header } : {}),
     signal,
     ...(opts.restoreFocusTo !== undefined ? { restoreFocusTo: opts.restoreFocusTo } : {}),
     ...(opts.onClosed !== undefined ? { onClosed: opts.onClosed } : {}),
@@ -312,6 +344,7 @@ export function showContextMenu(opts: ContextMenuOptions): OpenMenu {
           el.setAttribute("aria-checked", String(item.checked));
         }
         if (item.title !== undefined) el.title = item.title;
+        if (item.key !== undefined) appendKeyChip(el, item.key, item.keyLabel);
         if (disabled) el.setAttribute("aria-disabled", "true");
         el.addEventListener(
           "click",
@@ -363,6 +396,7 @@ export function showContextMenu(opts: ContextMenuOptions): OpenMenu {
           return;
         }
         const el = buildRow(item);
+        appendHeading(menu, el, item.heading);
         if (group !== undefined && index >= group.start && index < group.start + group.count) {
           if (groupRow === null) {
             groupRow = createElement("div", { class: "context-menu-group", role: "group" });

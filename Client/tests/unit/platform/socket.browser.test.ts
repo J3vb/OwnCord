@@ -210,6 +210,16 @@ describe("browser socket", () => {
     expect(sessionToken()).toBeNull();
   });
 
+  it("keeps the session through a redial and forgets it on a final close", async () => {
+    void connection.connect(options);
+    await connection.disconnect({ redial: true });
+    // The app redials at once; the external-content broker still has the session.
+    expect(sessionToken()).toBe("tok");
+    void connection.connect(options);
+    await connection.disconnect();
+    expect(sessionToken()).toBeNull();
+  });
+
   it("settles a connect that a disconnect cancels", async () => {
     const attempt = connection.connect(options);
     await connection.disconnect();

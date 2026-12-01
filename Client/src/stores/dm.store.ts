@@ -12,7 +12,7 @@ import { connectText } from "../i18n/connect";
 
 import type { DmChannel, DmState, DmUser } from "./dmModel";
 
-export type { DmChannel, DmState, DmUser } from "./dmModel";
+export type { DmChannel, DmUser } from "./dmModel";
 
 const INITIAL: DmState = { channels: [] };
 

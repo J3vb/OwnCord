@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -300,35 +301,40 @@ func (s *AuthService) VerifyTOTP(ctx context.Context, partialToken, code string)
 
 	s.limiter.Reset(ctx, totpRateLimitKey)
 
-	claimed, ok := s.partial.Consume(ctx, partialToken)
-	if !ok {
-		// The claim lost: a concurrent verify consumed the challenge (or it expired). Release the
-		// code so a Restore by a winner whose issueSession failed is not stuck behind this mark.
-		// A spent recovery code stays spent, or a racing verifier would get a second use.
-		if recoveryRemaining == nil {
-			s.usedCodes.Unmark(ctx, user.ID, code)
-		}
-		return nil, ErrTOTPChallengeInvalid
-	}
-
-	return s.finishTOTPVerify(ctx, user, challenge, partialToken, claimed, code, recoveryRemaining)
+	return s.finishTOTPVerify(ctx, user, partialToken, code, recoveryRemaining)
 }
 
-// finishTOTPVerify starts the session once the second factor is spent, and audits it.
-func (s *AuthService) finishTOTPVerify(ctx context.Context, user *db.User, challenge auth.PartialAuthChallenge, partialToken string, claimed auth.PartialAuthChallenge, code string, recoveryRemaining *int) (*AuthResult, error) {
+// finishTOTPVerify spends the challenge and starts its session in one step, then audits it. The
+// step is atomic against a concurrent purge of the user's challenges (a credential change, a
+// sign-out everywhere): the purge either finds the session already stored, for the revocation that
+// follows it, or leaves nothing to claim.
+func (s *AuthService) finishTOTPVerify(ctx context.Context, user *db.User, partialToken, code string, recoveryRemaining *int) (*AuthResult, error) {
 	// The code is spent by now: starting the session must not die with the request deadline.
 	tailCtx, cancel := postCommitContext(ctx)
 	defer cancel()
-	token, err := issueSession(tailCtx, s.st, user.ID, challenge.Device, challenge.IP)
+	token, err := auth.GenerateToken()
 	if err != nil {
-		// The second factor was verified; a store fault must not discard it. The claim is atomic and first, so two
-		// verifies never both reach issueSession. Put the challenge
-		// back under the same token and release the code so a retry completes without another
-		// password step; code first, then token, so a retry never finds a live token with a dead code.
-		if recoveryRemaining == nil {
-			s.usedCodes.Unmark(ctx, user.ID, code)
-		}
-		s.partial.Restore(tailCtx, partialToken, claimed)
+		s.releaseTOTPCode(ctx, user.ID, code, recoveryRemaining)
+		slog.Error("verify-totp: session issue failed", "err", err, "user_id", user.ID)
+		return nil, ErrSessionIssue
+	}
+	tokenHash := auth.HashToken(token)
+	challenge, err := s.partial.CompleteWithSession(tailCtx, partialToken, tokenHash, func(ctx context.Context, c auth.PartialAuthChallenge) error {
+		_, createErr := s.st.CreateSession(ctx, c.UserID, tokenHash, c.Device, c.IP)
+		return createErr
+	})
+	if errors.Is(err, auth.ErrPartialAuthChallengeGone) {
+		// The claim lost: a concurrent verify completed the challenge, or it expired or was
+		// revoked. Release the TOTP code; a spent recovery code stays spent, or a racing
+		// verifier would get a second use.
+		s.releaseTOTPCode(ctx, user.ID, code, recoveryRemaining)
+		return nil, ErrTOTPChallengeInvalid
+	}
+	if err != nil {
+		// The second factor was verified; a store fault must not discard it. Nothing was
+		// written, so the challenge is still live under the same token: release the code so a
+		// retry completes without another password step.
+		s.releaseTOTPCode(ctx, user.ID, code, recoveryRemaining)
 		slog.Error("verify-totp: session issue failed", "err", err, "user_id", user.ID)
 		return nil, sessionIssueError(err)
 	}
@@ -340,6 +346,14 @@ func (s *AuthService) finishTOTPVerify(ctx context.Context, user *db.User, chall
 	slog.Info("totp verified", "user_id", user.ID, "ip", challenge.IP, "recovery_code", recoveryRemaining != nil)
 	db.WriteAudit(context.WithoutCancel(ctx), s.st, user.ID, "totp_verified", "user", user.ID, detail)
 	return &AuthResult{Token: token, User: user, RecoveryCodesRemaining: recoveryRemaining}, nil
+}
+
+// releaseTOTPCode forgets a TOTP code's replay mark after a verify that did not complete. A
+// recovery code is spent by the update that consumed it and is never released.
+func (s *AuthService) releaseTOTPCode(ctx context.Context, userID int64, code string, recoveryRemaining *int) {
+	if recoveryRemaining == nil {
+		s.usedCodes.Unmark(ctx, userID, code)
+	}
 }
 
 // DisableTOTP confirms the password, refuses while the server requires 2FA, clears the

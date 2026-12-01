@@ -23,6 +23,9 @@ export interface RingState {
   readonly channelId: number;
   readonly fromUserId: number;
   readonly fromUsername: string;
+  /** When this ring (or this redial of it) arrived, in ms since the epoch:
+   *  its 30 s answer window counts from here, whatever surface shows it. */
+  readonly startedAt?: number;
 }
 
 /** Why a ring ended. Reported so the caller knows whether to answer back. */

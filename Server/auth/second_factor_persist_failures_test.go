@@ -136,6 +136,7 @@ func TestPartialAuthStore_WriteFailuresAfterIssueAreLoggedNotFatal(t *testing.T)
 	if p.deletes < 2 {
 		t.Fatalf("expected the delete attempts to reach the persister, got %d", p.deletes)
 	}
+	mustDo(t, "RevokeForUser without bulk deleter", store.RevokeForUser(ctx, 7))
 }
 
 func TestPendingTOTPStore_WriteFailuresAndBadKey(t *testing.T) {

@@ -61,6 +61,17 @@ export const requestsText = defineCatalog("requests", {
   "profile.offlineReason": "You are not connected to the server right now.",
   "profile.blockedReason":
     "You can't message or call someone while either of you has blocked the other.",
+  "profile.deck.role": "Role",
+  "profile.deck.joined": "Joined",
+  "profile.deck.voice": "Voice",
+  "profile.deck.playing": "Playing",
+  "profile.deck.noVoice": "Not in a room",
+  "profile.deck.noGame": "Nothing right now",
+  "profile.deck.note": "Note · only you see it",
+  "profile.deck.age": "{years} y {months} m",
+  "profile.deck.ageYears": "{years} y",
+  "profile.deck.ageMonths": "{months} m",
+  "profile.deck.ageNew": "under a month",
 
   "picker.title": "New Direct Message",
   "picker.groupHint": "Select one member for a DM, or up to {max} for a group",

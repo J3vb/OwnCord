@@ -21,6 +21,12 @@ export function channelScopeLabel(channelId: number): string {
     : messagingText("search.scope.channel");
 }
 
+/** "#general" or "@bob": the channel a result lives in, as its row names it. */
+export function resultChannelLabel(r: SearchResultItem): string {
+  const dm = dmStore.getState().channels.find((c) => c.channelId === r.channel_id);
+  return dm !== undefined ? `@${dmDisplayName(dm)}` : `#${r.channel_name}`;
+}
+
 function formatTimestamp(ts: string): string {
   try {
     const d = parseTimestamp(ts);
@@ -51,8 +57,7 @@ export function buildResultItem(
 
   const header = createElement("div", { class: "search-result-header" });
   const channel = createElement("span", { class: "search-result-channel" });
-  const dm = dmStore.getState().channels.find((c) => c.channelId === r.channel_id);
-  setText(channel, dm !== undefined ? `@${dmDisplayName(dm)}` : `#${r.channel_name}`);
+  setText(channel, resultChannelLabel(r));
   if (r.imported_author !== undefined) {
     // No account behind it: the Discord name and tag, and no @handle.
     appendChildren(

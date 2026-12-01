@@ -51,6 +51,8 @@ import type { ChannelReorderData } from "../channelSidebarTypes";
 import { shellText } from "../../../i18n/shell";
 import { muteChoices, mutedUntilLabel } from "../muteMenu";
 import { channelMoves } from "../channelMoves";
+import { channelMenuHeader } from "../channelMenuHeader";
+import { isDeckDesktop } from "@lib/ui/deckMode";
 
 const log = createLogger("channel-menu");
 
@@ -436,6 +438,7 @@ export function attachChannelContextMenu(
       y: anchorY,
       className: "channel-ctx-menu",
       attrs: { "data-testid": "channel-context-menu" },
+      ...(isDeckDesktop() ? { header: channelMenuHeader(channel) } : {}),
       signal: lifetimeSignal,
       dismiss: "any-click",
       build: (menu, closeMenu) => {

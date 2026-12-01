@@ -17,8 +17,6 @@ import { createElement, appendChildren } from "@lib/dom";
 import { desktop } from "../../platform/desktop";
 import { createServerBanner } from "../../features/server-rail/ServerBanner";
 import { wireConnectionBanner } from "../../features/connection/connectionBanner";
-import { isPhoneLayout } from "@lib/ui/bottomSheet";
-import { focusFirst } from "@lib/ui/focusFirst";
 import { shellText } from "../../i18n/shell";
 import { startSessionNotice } from "@lib/net/sessionNotice";
 import { uiStore } from "@stores/ui.store";
@@ -34,10 +32,11 @@ import { showToast } from "@lib/ui/toast";
 import { createSidebarArea } from "./SidebarArea";
 import { createChatArea } from "./ChatArea";
 import { installPhoneNavWhenPhone } from "./lazyPhoneNav";
-import { createVoiceWidgetCallbacks } from "./VoiceCallbacks";
+import { createSidebarVoiceCallbacks, createVoiceWidgetCallbacks } from "./VoiceCallbacks";
 import { loadMemberLayout, MEMBER_LAYOUT_PREF } from "../../features/members/memberLayout";
 import { NAVIGATION_DESTINATIONS } from "../../features/navigation/destinations";
 import { createContentNavigator } from "../../features/navigation/contentView";
+import { createFocusReachable } from "../../features/navigation/focusReachable";
 import { createNoticesBanner } from "../../features/safety/Notices";
 import { notifySignIn } from "../../features/safety/lazySignInNotice";
 import { getCurrentUserId } from "./pageShared";
@@ -219,24 +218,11 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
 
   ms.callChatBtn.addEventListener("click", () => st.callChat?.toggleChat());
 
-  // The composer of the channel on screen, else the header's menu button
-  // (shown only at narrow width, where the closed sidebar is inert), else
-  // the sidebar's first control that is not hidden (a hidden header action
-  // — Invite or Audit Log without the permission, Mark All as Read with
-  // nothing unread — would swallow the focus call and leave it on <body>):
-  // the first of them that takes focus. On a phone the composer is skipped:
-  // focusing it raises the keyboard over the chat.
-  ms.focusReachable = (): HTMLElement | null => {
-    return focusFirst([
-      isPhoneLayout()
-        ? null
-        : ms.chatAreaResult.slots.inputSlot.querySelector<HTMLElement>("textarea:enabled"),
-      ms.chatAreaResult.sidebarToggle,
-      ...Array.from(ms.sidebar.sidebarWrapper.querySelectorAll<HTMLElement>("button")).filter(
-        (b) => b.style.display !== "none" && b.style.visibility !== "hidden",
-      ),
-    ]);
-  };
+  ms.focusReachable = createFocusReachable(
+    ms.chatAreaResult.slots.inputSlot,
+    ms.chatAreaResult.sidebarToggle,
+    ms.sidebar.sidebarWrapper,
+  );
 
   st.contentNav = createContentNavigator({
     destinations: NAVIGATION_DESTINATIONS,
@@ -248,6 +234,8 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
     // The opener is gone (the Requests entry leaves with DM mode).
     fallbackFocus: ms.focusReachable,
     messageUser: ms.sidebar.messageUser,
+    joinRoom: createSidebarVoiceCallbacks(st.ws).onVoiceJoin,
+    callUser: ms.sidebar.callUser,
     openSidebar: () => ms.chatAreaResult.sidebarToggle.click(),
   });
 

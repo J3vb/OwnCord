@@ -17,6 +17,7 @@ import { createElement, setText, appendChildren } from "@lib/dom";
 import { createIcon, type IconName } from "@lib/icons";
 import { closeOnBackdropClick, createModal, type ModalInstance } from "@lib/ui/modalFactory";
 import { createRadioCards } from "@lib/ui/radioCards";
+import { isDeckDesktop } from "@lib/ui/deckMode";
 import { errorText } from "@lib/api";
 import { forumsEnabled } from "@lib/net/serverCapabilities";
 import type { MountableComponent } from "@lib/text/safeRender";
@@ -33,6 +34,7 @@ import {
   channelTypeLabel,
 } from "./channelTypes";
 import { buildCategorySelect, categoryFields, categoryOptionValue } from "./channelCategorySelect";
+import { decorateCreateChannelDeck } from "./createChannelPreview";
 
 export interface CreateChannelModalOptions {
   /** The category the create affordance was invoked from (`NO_CATEGORY` = none). */
@@ -300,6 +302,20 @@ export function createCreateChannelModal(options: CreateChannelModalOptions): Mo
       container,
     );
     appendChildren(instance.modal, body, footer);
+    if (isDeckDesktop()) {
+      decorateCreateChannelDeck({
+        modal: instance.modal,
+        header,
+        closeBtn,
+        body,
+        typeGroup: typeCards.group,
+        typeValue: typeCards.value,
+        nameInput,
+        categorySelect,
+        icons: TYPE_ICONS,
+        signal: disposable.signal,
+      });
+    }
 
     // Close on backdrop click
     closeOnBackdropClick(instance.overlay, () => onClose(), disposable.signal);

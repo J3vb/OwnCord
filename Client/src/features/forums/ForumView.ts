@@ -31,7 +31,6 @@ import {
   FORUM_GUIDELINES_PREF,
   FORUM_LAYOUT_PREF,
   MAX_TAG_FILTERS,
-  parseForumLayout,
   matchesTags,
   postListQuery,
   sortPosts,
@@ -39,6 +38,7 @@ import {
   type ForumSort,
 } from "./forumModel";
 import { authorName, previewOf, syncChildren } from "./postRowParts";
+import { chosenForumLayout, isForumBoard, storedForumLayout } from "./forumBoardRow";
 import { freshSection, sortKey, type Section } from "./forumViewModel";
 import {
   buildForumHeader,
@@ -51,6 +51,7 @@ import {
   paintGuidelines,
   paintTagBar,
   postRowSignature,
+  tagLabels,
 } from "./forumViewParts";
 
 const log = createLogger("forum-view");
@@ -82,7 +83,7 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
   let writing = false;
   // A phone starts with the guidelines folded so the posts are on screen.
   let guidelinesOpen = loadPref<boolean>(FORUM_GUIDELINES_PREF, !isPhoneLayout());
-  let layout: ForumLayout = parseForumLayout(loadPref<string>(FORUM_LAYOUT_PREF, "grid"));
+  let layout: ForumLayout | null = storedForumLayout();
   /** A refresh keeps the rows on screen until its first page lands, then swaps. */
   let refreshing = false;
   /** The New Post dialog is loading or open: one at a time. */
@@ -126,22 +127,15 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
 
   // ── Rows ──────────────────────────────────────────────────────────────────
 
-  function tagLabels(post: ThreadInfo): string[] {
-    const ids = post.post?.tag_ids ?? [];
-    return forumTags()
-      .filter((tag) => ids.includes(tag.id))
-      .map((tag) => `${tag.emoji ?? ""} ${tag.name}`.trim());
-  }
-
   function rowFor(post: ThreadInfo): HTMLLIElement {
-    const labels = tagLabels(post);
+    const labels = tagLabels(post, forumTags);
     const author = authorName(post);
     const ago = threadAgoLabel(post.last_message_at ?? post.created_at);
     const preview = previewOf(post);
-    const sig = postRowSignature(post, preview.text, labels, author, ago);
+    const sig = postRowSignature(post, preview.text, labels, author, ago, shownLayout());
     const cached = rowCache.get(post.id);
     if (cached?.sig === sig) return cached.el;
-    const el = buildPostRow(ctx, signal, post, labels, author, ago);
+    const el = buildPostRow(ctx, signal, post, labels, author, ago, shownLayout());
     rowCache.set(post.id, { sig, el });
     return el;
   }
@@ -198,7 +192,8 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
 
   /** The stored layout, except that a phone has no room for a reader beside the list. */
   function shownLayout(): ForumLayout {
-    return layout === "split" && isPhoneLayout() ? "list" : layout;
+    const chosen = chosenForumLayout(layout);
+    return chosen === "split" && isPhoneLayout() ? "list" : chosen;
   }
 
   const layoutPainter = createLayoutPainter(root);
@@ -210,8 +205,8 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     paintGuidelines({ guidelines, guidelinesToggle, guidelinesBody }, topic, guidelinesOpen);
     newPostBtn.hidden = channel?.canSend === false;
     markPressed(sortButtons, sort);
-    markPressed(layoutButtons, layout);
-    layoutPainter.paint(shownLayout());
+    markPressed(layoutButtons, chosenForumLayout(layout));
+    if (layoutPainter.paint(shownLayout())) paintList();
 
     const tags = forumTags();
     tagBar.hidden = tags.length === 0;
@@ -387,7 +382,7 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     btn.addEventListener(
       "click",
       () => {
-        if (layout === value) return;
+        if (chosenForumLayout(layout) === value) return;
         layout = value;
         savePref(FORUM_LAYOUT_PREF, value);
         paintHeader();
@@ -459,6 +454,11 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     },
   );
   disposable.onStoreChange(threadsStore, (s) => s.focusedThreadId, markCurrent);
+  // Only the board draws the follow map (its dots and "+N new").
+  const paintFollowed = (): void => {
+    if (isForumBoard(shownLayout())) paintList();
+  };
+  disposable.onStoreChange(threadsStore, (s) => s.followed, paintFollowed);
   // A reconnect: frames were missed, so the list is read again.
   let wasConnected = uiStore.getState().connectionStatus === "connected";
   disposable.onStoreChange(

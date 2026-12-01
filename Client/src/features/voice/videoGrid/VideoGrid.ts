@@ -22,6 +22,8 @@ import { createGridStreams } from "./gridStreams";
 import { createGridMusic } from "./gridMusicTile";
 import { createGridTileSize } from "./gridTileSize";
 import { createGridStats } from "./gridStats";
+import { deckCallOn } from "./deckCallFlag";
+import { createDeckCallGate, dropDeckChrome } from "./deckCallGate";
 
 export interface TileConfig {
   /** True if this is the local user's own tile (no audio controls) */
@@ -262,6 +264,7 @@ export function createVideoGrid(): VideoGridComponent {
     infoModule: null,
     miniRequest: 0,
     onScreen: false,
+    deckChrome: null,
   };
   const api = {} as GridApi;
   Object.assign(
@@ -278,6 +281,7 @@ export function createVideoGrid(): VideoGridComponent {
     createGridTileSize(st, api),
     createGridStreams(st, api),
     createGridMusic(st, api),
+    createDeckCallGate(st, api),
   );
 
   function setPeople(next: readonly GridPerson[]): void {
@@ -313,8 +317,12 @@ export function createVideoGrid(): VideoGridComponent {
     });
     container.appendChild(st.root);
     if (st.callView) api.setCallView(true);
-    // The size controls give way to the tile menu on a phone, and back.
-    onPhoneLayoutChange(() => api.syncTileArrange(), st.gridListeners.signal);
+    // The size controls give way to the tile menu on a phone, and back; the
+    // call chrome follows first, so no layout runs with the wrong one.
+    onPhoneLayoutChange(() => {
+      api.recheckDeckGate();
+      api.syncTileArrange();
+    }, st.gridListeners.signal);
     document.addEventListener("fullscreenchange", api.onFullscreenChange, {
       signal: st.gridListeners.signal,
     });
@@ -388,6 +396,7 @@ export function createVideoGrid(): VideoGridComponent {
     st.viewBar = null;
     st.viewBtn = null;
     st.callBar = null;
+    dropDeckChrome(st);
 
     if (st.root !== null) {
       st.root.remove();
@@ -413,7 +422,9 @@ export function createVideoGrid(): VideoGridComponent {
     setStreamViewers,
     setCallbacks(next: VideoGridCallbacks): void {
       st.callbacks = next;
-      if (st.callView) {
+      if (st.callView && (st.deckChrome !== null || deckCallOn())) {
+        api.rebuildCallChrome();
+      } else if (st.callView) {
         // The control bar is built from the callbacks: rebuild it.
         st.callBar?.remove();
         st.callBar = null;
