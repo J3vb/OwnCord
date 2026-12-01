@@ -8,3 +8,99 @@
 html.layout-deck .video-grid--deck {
   background: var(--bg-primary);
 }
+
+/* The status strip (callStrip.ts): one row along the top of the call. */
+html.layout-deck .video-grid--deck > .video-grid__strip {
+  top: 8px;
+  right: 12px;
+  bottom: auto;
+  left: 12px;
+  height: 30px;
+  align-items: center;
+  gap: 8px;
+}
+html.layout-deck .video-grid--deck .video-grid__live:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .video-grid--deck .video-grid__live-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .video-grid--deck .video-grid__layout {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  overflow: hidden;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"] + [role="radio"] {
+  border-left: 1px solid var(--border-control);
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"][aria-checked="true"] {
+  background: var(--bg-active);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--header-primary);
+  font-weight: 600;
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"][aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+html.layout-deck .video-grid--deck .video-grid__strip-btn:not([hidden]),
+html.layout-deck .video-grid--deck > .video-grid__strip .video-grid__view-menu {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+html.layout-deck .video-grid--deck .video-grid__strip-btn:hover,
+html.layout-deck .video-grid--deck > .video-grid__strip .video-grid__view-menu:hover,
+html.layout-deck .video-grid--deck > .video-grid__strip [aria-expanded="true"] {
+  background: var(--bg-tertiary);
+}
+/* A narrow call: Pop out call keeps its icon and its name. */
+@container (max-width: 560px) {
+  html.layout-deck .video-grid--deck .video-grid__strip-label {
+    display: none;
+  }
+}
+/* A narrow pop-out on a touch screen: the strip stays, and the dock keeps
+   no View or Chat of its own. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  html.layout-deck .video-grid--deck > .video-grid__strip {
+    display: flex;
+  }
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--chat,
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--views {
+    display: none;
+  }
+}

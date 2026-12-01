@@ -93,6 +93,36 @@ export function fakePopup() {
   };
 }
 
+/** A pop-out window that `window.open` hands back, for the current test (the
+ *  caller unstubs globals after it). */
+export function stubPopupOpen(): ReturnType<typeof fakePopup> {
+  const popup = fakePopup();
+  Object.assign(popup.win, { focus: vi.fn() });
+  vi.stubGlobal(
+    "open",
+    vi.fn(() => popup.win as unknown as Window),
+  );
+  return popup;
+}
+
+/** `usePhone`, with the change listeners a grid mounted under it adds. */
+export function phoneMedia(on: boolean): void {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((q: string) => ({
+      matches: on && q.includes("pointer: coarse"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
+}
+
+/** The window crosses the phone query, as a resize reports it. */
+export function flipPhone(on: boolean): void {
+  phoneMedia(on);
+  window.dispatchEvent(new Event("resize"));
+}
+
 export function makeTileConfig(overrides: Partial<TileConfig> = {}): TileConfig {
   return {
     isSelf: false,

@@ -13,6 +13,7 @@ import {
 } from "@lib/ui/contextMenu";
 import { voiceText } from "../../../i18n/voice";
 import { isAndroidApp } from "@lib/hostOs";
+import { buildCallStrip } from "./callStrip";
 import type { ViewToggle } from "./gridShared";
 import type { GridState, GridApi } from "./gridState";
 
@@ -84,8 +85,13 @@ export function createGridViewMenu(st: GridState, api: GridApi) {
     return rows;
   }
 
-  /** Open the menu above `anchor`, in the grid's own window. */
-  function openViewMenu(anchor: HTMLButtonElement, withChat: boolean): void {
+  /** Open the menu at `anchor`'s top edge (above it) or its bottom edge
+   *  (below it), in the grid's own window. */
+  function openViewMenu(
+    anchor: HTMLButtonElement,
+    withChat: boolean,
+    edge: "top" | "bottom" = "top",
+  ): void {
     const rect = anchor.getBoundingClientRect();
     closeViewMenu();
     const owner = new Disposable();
@@ -93,7 +99,7 @@ export function createGridViewMenu(st: GridState, api: GridApi) {
     anchor.setAttribute("aria-expanded", "true");
     showContextMenu({
       x: rect.left,
-      y: rect.top,
+      y: edge === "bottom" ? rect.bottom : rect.top,
       items: viewMenuRows(withChat),
       ariaLabel: voiceText("grid.viewOptions"),
       doc: api.doc(),
@@ -106,8 +112,10 @@ export function createGridViewMenu(st: GridState, api: GridApi) {
     });
   }
 
-  /** The desktop call view's View button, in its own corner bar. */
+  /** The desktop call view's View button, in its own corner bar; under the
+   *  Deck chrome, the status strip that holds it. */
   function buildViewBar(): HTMLElement {
+    if (st.deckChrome !== null) return buildCallStrip(st, api, st.deckChrome.signal);
     const bar = createElement("div", { class: "video-grid__views" });
     const label = voiceText("grid.viewOptions");
     const btn = createElement("button", {
@@ -124,10 +132,7 @@ export function createGridViewMenu(st: GridState, api: GridApi) {
       createElement("span", {}, voiceText("grid.view")),
       createIcon("chevron-up", 14),
     );
-    // A Deck rebuild retires this button with the chrome's owner.
-    btn.addEventListener("click", () => openViewMenu(btn, true), {
-      signal: st.deckChrome?.signal,
-    });
+    btn.addEventListener("click", () => openViewMenu(btn, true));
     st.viewBtn = btn;
     bar.appendChild(btn);
     return bar;

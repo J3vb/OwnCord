@@ -94,24 +94,24 @@ export function createGridSizing(st: GridState, api: GridApi) {
     return true;
   }
 
-  /** Place the tiles: the packer sets each one's left, top, width and height. */
-  function applyGridSizes(): void {
-    if (st.root === null) return;
-    const { width: cw, height: ch } = st.root.getBoundingClientRect();
+  /** Place the tiles: the packer sets each one's left, top, width and height.
+   *  True when the tile with tile focus was laid out as the stage. */
+  function placeTiles(root: HTMLDivElement): boolean {
+    const { width: cw, height: ch } = root.getBoundingClientRect();
     const viewsAbove = st.callBar !== null && !isPhoneLayout() && cw > 0 && cw <= VIEWS_ABOVE_PX;
-    st.root.classList.toggle("video-grid--views-above", viewsAbove);
+    root.classList.toggle("video-grid--views-above", viewsAbove);
     api.syncTileArrange();
     const sized = cw > 0 && ch > 0;
     const shown = api.shownTiles();
-    if (seatCards(shown)) return;
+    if (seatCards(shown)) return false;
     const barSpace = barSpaceOf(viewsAbove);
     // With a video tile on show the people leave the packed area for the strip.
     const space = peopleStrip.seat(cw, ch, shown, barSpace);
     const input = packInput(space.active ? shown.filter((el) => !isAvatarCell(el)) : shown);
     // Tiles go absolute only once there is a size to place them in.
     const packed = input.length > 0 && sized;
-    st.root.classList.toggle("video-grid--packed", packed);
-    if (!packed) return;
+    root.classList.toggle("video-grid--packed", packed);
+    if (!packed) return false;
     peopleStrip.place(space, cw, ch, barSpace);
 
     // The bar sits below the tiles, so the tiles start at the top.
@@ -130,6 +130,16 @@ export function createGridSizing(st: GridState, api: GridApi) {
       el.style.width = `${rect.w}px`;
       el.style.height = `${rect.h}px`;
     });
+    return false;
+  }
+
+  /** Lay the grid out, mark whether it is a stage, and draw the Deck chrome
+   *  to match: the one exit of every layout pass. */
+  function applyGridSizes(): void {
+    if (st.root === null) return;
+    const staged = placeTiles(st.root);
+    st.root.classList.toggle("video-grid--stage", staged);
+    api.redrawDeckChrome();
   }
 
   /** Pack again when a tile's picture changes shape (a rotated phone, a new

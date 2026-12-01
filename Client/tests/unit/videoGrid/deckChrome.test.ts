@@ -10,8 +10,11 @@ import {
 import {
   fakePopup,
   fakeStream,
+  flipPhone,
   installFullscreenApi,
   makeTileConfig,
+  phoneMedia,
+  stubPopupOpen,
   useVideoGridHarness,
   viewButton,
   viewMenuRow,
@@ -42,24 +45,6 @@ const controls = () => ({
   onDeafenToggle: vi.fn(),
   onLeave: vi.fn(),
 });
-
-/** `usePhone`, with the change listeners a grid mounted under it adds. */
-function phoneMedia(on: boolean): void {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((q: string) => ({
-      matches: on && q.includes("pointer: coarse"),
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    })),
-  );
-}
-
-/** The window crosses the phone query, as a resize reports it. */
-function flipPhone(on: boolean): void {
-  phoneMedia(on);
-  window.dispatchEvent(new Event("resize"));
-}
 
 /** Class writes on `target` that left its class as it was. */
 function noOpClassWrites(records: readonly MutationRecord[], target: Element): number {
@@ -190,12 +175,7 @@ describe("the call view's Deck chrome", () => {
 
     beforeEach(() => {
       vi.useFakeTimers();
-      popup = fakePopup();
-      Object.assign(popup.win, { focus: vi.fn() });
-      vi.stubGlobal(
-        "open",
-        vi.fn(() => popup.win as unknown as Window),
-      );
+      popup = stubPopupOpen();
     });
 
     afterEach(() => {
