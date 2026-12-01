@@ -217,6 +217,7 @@ describe("deck-stage.css: the stage", () => {
 describe("deck-stage.css: the stage plate and toolbar", () => {
   const ON_STAGE = `${ROOT}.video-grid--stage > .video-cell.focused:not(:fullscreen, .video-cell--theatre)`;
   const PLATE = `${ON_STAGE} .video-label`;
+  const WINDOWED = `${ROOT} > .video-cell:not(:fullscreen, .video-cell--theatre)`;
 
   it("lays the plate across the stage tile's foot, 34 px tall, on the strong scrim", () => {
     for (const [prop, value] of [
@@ -247,8 +248,29 @@ describe("deck-stage.css: the stage plate and toolbar", () => {
     expect(valueOf(`${ON_STAGE} .video-tile-overlay`, "bottom")).toBe(parsed("bottom", "42px"));
   });
 
-  it("widens a toolbar button that carries a label", () => {
-    const labelled = `${ROOT} .video-tile-btn:has(:scope > .deck-btn-label)`;
+  it("lifts a camera's mute badge above the 34 px plate with the volume, clear of it", () => {
+    const audio = `${ON_STAGE} > .video-cell__audio`;
+    expect(valueOf(audio, "bottom")).toBe(parsed("bottom", "42px"));
+    expect(42).toBeGreaterThan(34);
+  });
+
+  it("widens a toolbar button that carries a label, outside full screen and theatre", () => {
+    const labelled = `${WINDOWED} .video-tile-btn:has(:scope > .deck-btn-label)`;
     expect(valueOf(labelled, "padding")).toBe(parsed("padding", "0 8px"));
+    expect(
+      declarations(`${ROOT} .video-tile-btn:has(:scope > .deck-btn-label)`, "padding"),
+    ).toEqual([]);
+  });
+
+  it("styles the game only outside full screen and theatre", () => {
+    expect(valueOf(`${WINDOWED} .deck-plate-game`, "text-overflow")).toBe(
+      parsed("text-overflow", "ellipsis"),
+    );
+    expect(declarations(`${ROOT} .deck-plate-game`, "text-overflow")).toEqual([]);
+  });
+
+  it("in full screen and theatre hides the game and the Pop out label", () => {
+    const enlarged = `${ROOT} > .video-cell:is(:fullscreen, .video-cell--theatre) :is(.deck-plate-game, .video-tile-btn > .deck-btn-label)`;
+    expect(valueOf(enlarged, "display")).toBe(parsed("display", "none"));
   });
 });

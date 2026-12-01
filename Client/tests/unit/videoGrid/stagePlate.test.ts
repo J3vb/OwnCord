@@ -5,6 +5,9 @@ import { expectNothingNew, useDeckCallPreview } from "../../helpers/deckGate";
 import { makeMember, setTestMembers } from "../../helpers/memberListHarness";
 import { resetMembersState } from "../../helpers/storeResets";
 import type { VideoGridComponent } from "../../../src/features/voice/videoGrid/VideoGrid";
+import { createDeckCallGate } from "../../../src/features/voice/videoGrid/deckCallGate";
+import type { GridApi, GridState } from "../../../src/features/voice/videoGrid/gridState";
+import { Disposable } from "../../../src/lib/disposable";
 import { membersStore } from "../../../src/stores/members.store";
 import {
   SCREEN_TILE,
@@ -178,5 +181,88 @@ describe("the Deck stage plate and toolbar", () => {
     expect(popOutLabel(SCREEN_TILE)).toBeNull();
     expect(game(CAMERA)?.textContent).toBe("Factorio");
     expect(popOutLabel(CAMERA)?.textContent).toBe("Pop out");
+  });
+
+  describe("the members subscription lives as long as the Deck chrome", () => {
+    /** Live membersStore listeners, counted through subscribe and its unsubscribe. */
+    function countListeners(): () => number {
+      let live = 0;
+      const subscribe = membersStore.subscribe.bind(membersStore);
+      vi.spyOn(membersStore, "subscribe").mockImplementation((listener) => {
+        live += 1;
+        const unsubscribe = subscribe(listener);
+        let done = false;
+        return () => {
+          if (!done) live -= 1;
+          done = true;
+          unsubscribe();
+        };
+      });
+      return () => live;
+    }
+
+    it("building the chrome adds one; dropping it returns to the baseline", () => {
+      const live = countListeners();
+      const baseline = live();
+      shareOnStage(startDeckCall);
+      expect(live()).toBe(baseline + 1);
+      grid.setExitVisible(false);
+      expect(live()).toBe(baseline);
+    });
+
+    it("a drop and a rebuild, and a second start, never leave more than one", () => {
+      const live = countListeners();
+      const baseline = live();
+      shareOnStage(startDeckCall);
+      grid.setExitVisible(false);
+      grid.setExitVisible(true);
+      expect(live()).toBe(baseline + 1);
+      startDeckCall();
+      expect(live()).toBe(baseline + 1);
+      grid.setCallbacks({ callControls: callControls(), onExitGrid: vi.fn() });
+      expect(live()).toBe(baseline + 1);
+    });
+
+    it("after a drop, a members change leaves a game span put back by hand alone", () => {
+      shareOnStage(startDeckCall);
+      // A change while staged, so the watch last saw a game.
+      playing({ [SHARER]: "Doom" });
+      expect(game(SCREEN_TILE)?.textContent).toBe("Doom");
+      grid.setExitVisible(false);
+      const span = document.createElement("span");
+      span.className = "deck-plate-game";
+      span.textContent = "kept";
+      tile(SCREEN_TILE).querySelector(".video-label")!.appendChild(span);
+      playing({ [SHARER]: "Factorio" });
+      expect(game(SCREEN_TILE)).toBe(span);
+      expect(span.textContent).toBe("kept");
+    });
+  });
+
+  it("redrawDeckChrome before the View bar exists draws the plate and the Pop out label, and no strip", () => {
+    const gridRoot = document.createElement("div");
+    gridRoot.className = "video-grid video-grid--deck video-grid--stage";
+    const el = document.createElement("div");
+    el.className = "video-cell focused";
+    const label = document.createElement("div");
+    label.className = "video-label";
+    const pip = document.createElement("button");
+    pip.dataset["tileControl"] = "pip";
+    el.append(label, pip);
+    gridRoot.appendChild(el);
+    const owner = new Disposable();
+    const st = {
+      root: gridRoot,
+      cells: new Map([[SCREEN_TILE, { el, config: { audioUserId: SHARER } }]]),
+      focusedTileId: SCREEN_TILE,
+      deckChrome: owner,
+      viewBar: null,
+    } as unknown as GridState;
+    const { redrawDeckChrome } = createDeckCallGate(st, {} as GridApi);
+    expect(() => redrawDeckChrome()).not.toThrow();
+    expect(el.querySelector(".deck-plate-game")?.textContent).toBe("Deep Rock Galactic");
+    expect(pip.querySelector(".deck-btn-label")?.textContent).toBe("Pop out");
+    expect(gridRoot.querySelector(".video-grid__strip")).toBeNull();
+    owner.destroy();
   });
 });

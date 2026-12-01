@@ -25,8 +25,16 @@ async function joinBoth(alice: Page, bob: Page): Promise<void> {
   await bob.locator(".voice-widget button[aria-label='Camera']").click();
 }
 
+/** Frames `page`'s tile `id` has shown so far, from its own video element. */
+const framesOf = (page: Page, id: number) =>
+  tile(page, id)
+    .locator("video")
+    .evaluate((v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames);
+
 test("a camera alice watches goes on stage", async ({ alice, bob }) => {
   await joinBoth(alice, bob);
+  // The roster click watches and focuses the tile (onWatchStream calls
+  // setFocus), so no tile click is needed for the stage.
   await watchCamera(alice, BOB);
   await expect(tile(alice, BOB)).toHaveClass(/focused/, { timeout: 10_000 });
   await expect(grid(alice)).toHaveClass(/video-grid--stage/);
@@ -54,5 +62,12 @@ test("a share alice watches takes the stage with its chip, and the camera decode
   const stage = (await share.boundingBox())!;
   const camera = (await tile(alice, BOB).boundingBox())!;
   expect(camera.y).toBeGreaterThanOrEqual(stage.y + stage.height);
-  await expectDecodedMedia(alice, true);
+  // Bob's camera tile in the row, not just any video, keeps showing new frames.
+  const before = await framesOf(alice, BOB);
+  await expect
+    .poll(() => framesOf(alice, BOB), {
+      timeout: 15_000,
+      message: "bob's camera tile in the row must keep decoding",
+    })
+    .toBeGreaterThan(before);
 });

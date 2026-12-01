@@ -289,7 +289,10 @@ html.layout-deck
   .video-username {
   background: none;
 }
-html.layout-deck .video-grid--deck .deck-plate-game {
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .deck-plate-game {
   min-width: 0;
   overflow: hidden;
   color: var(--on-fill);
@@ -322,12 +325,27 @@ html.layout-deck
 html.layout-deck
   .video-grid--deck.video-grid--stage
   > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
-  .video-tile-overlay {
+  .video-tile-overlay,
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  > .video-cell__audio {
   bottom: 42px;
 }
-html.layout-deck .video-grid--deck .video-tile-btn:has(> .deck-btn-label) {
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .video-tile-btn:has(> .deck-btn-label) {
   gap: 5px;
   padding: 0 8px;
   font-size: var(--font-size-xs);
   font-weight: 600;
+}
+/* A stage tile in full screen or theatre looks as it does today: no game, and
+   Pop out by its icon. */
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:is(:fullscreen, .video-cell--theatre)
+  :is(.deck-plate-game, .video-tile-btn > .deck-btn-label) {
+  display: none;
 }
