@@ -1,0 +1,10 @@
+/* ═══ Command Deck: the call view ═══ */
+/* The call view's Deck chrome (features/voice/videoGrid/deckCallGate.ts) puts
+   .video-grid--deck on the grid root while it is up. Classic, a phone and the
+   DM call panel never get the class.
+   tests/unit/deck/deck-fragment-policy.test.ts holds the prefix, colour and
+   motion rules. */
+
+html.layout-deck .video-grid--deck {
+  background: var(--bg-primary);
+}
