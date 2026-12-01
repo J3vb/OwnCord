@@ -117,6 +117,10 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, the screen share picker uses the same quality buttons as the stream card and shows where you are sharing to. On Linux with X11 it lists your screens and windows on the left with a large picture of the one you pick.
 - In Command Deck on a desktop, the profile card shows role, join date, voice room and game as labelled rows.
 - In Command Deck on a desktop, Create channel shows where the new channel will appear in the list.
+- Command Deck on a desktop has a new call view. Choose Stage to show the stream you watch, or your camera, large, with the other cameras, screen shares and music in one row below; when the row is full, the focused layout is used.
+- A strip at the top of the call shows who is sharing and holds Stage, Grid, Chat, View and Pop out call.
+- In wider windows the call controls show text labels.
+- Video tiles other than your own screen share have a "..." button that opens their menu, where Focus now reads "Put on stage".
 
 ### Fixed
 

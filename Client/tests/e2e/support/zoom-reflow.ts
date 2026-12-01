@@ -116,6 +116,13 @@ export async function auditReflow(root: Locator): Promise<ReflowAudit> {
         return ox === "auto" || ox === "scroll";
       };
 
+      const endsInEllipsis = (el: HTMLElement, p: HTMLElement): boolean => {
+        const line = getComputedStyle(p);
+        if (line.textOverflow !== "ellipsis" || line.whiteSpace !== "nowrap") return false;
+        if (/flex|grid/.test(line.display)) return false;
+        return getComputedStyle(el).display === "inline" && !el.matches(interactive);
+      };
+
       const clipped: string[] = [];
       for (const el of node.querySelectorAll<HTMLElement>("*")) {
         if (!isPainted(el)) continue;
@@ -138,6 +145,9 @@ export async function auditReflow(root: Locator): Promise<ReflowAudit> {
           const ox = getComputedStyle(p).overflowX;
           if (ox === "visible") continue;
           if (ox === "auto" || ox === "scroll") break;
+          // Plain inline text in a one-line block that ends its cut in an
+          // ellipsis is truncated on purpose; ancestors further out still count.
+          if (endsInEllipsis(el, p)) continue;
           const q = p.getBoundingClientRect();
           if (r.left < q.left - 1 || r.right > q.right + 1) {
             clipped.push(`${label(el)} (clipped by ${label(p)})`);

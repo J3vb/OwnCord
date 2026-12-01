@@ -1,7 +1,7 @@
 /**
- * The Command Deck call view's Stage, with the preview key seeded: a real
- * grid with a screen share and two cameras, the share on the stage over a
- * row of the cameras, between the status strip and the dock.
+ * The Command Deck call view's Stage: a real grid with a screen share and two
+ * cameras, the share on the stage over a row of the cameras, between the
+ * status strip and the dock.
  */
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
@@ -13,7 +13,7 @@ const VIEWPORT = { width: 1333, height: 934 };
 const SHARE = 7;
 const CAMERAS = [3, 4];
 
-test.use({ screenLayout: "deck", deckCallPreview: true, viewport: VIEWPORT });
+test.use({ screenLayout: "deck", viewport: VIEWPORT });
 
 const grid = (page: Page) => page.locator(`${CALL_GRID_HOST} [data-testid='video-grid']`);
 const tile = (page: Page, id: number) => grid(page).locator(`.video-cell[data-user-id='${id}']`);

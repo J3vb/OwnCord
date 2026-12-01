@@ -87,6 +87,7 @@ describe("the call view's Deck chrome", () => {
     container.remove();
     useClassic();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("Classic creates nothing new", () => {
@@ -104,29 +105,22 @@ describe("the call view's Deck chrome", () => {
     expectNothingNew(root(), NEW_SELECTORS);
   });
 
-  it("preview key off: Deck desktop creates nothing new", () => {
+  it("puts the chrome up on Deck desktop with no preview key", () => {
     useDeckDesktop();
-    startCall();
-    expectNothingNew(root(), NEW_SELECTORS);
-  });
-
-  it("puts the chrome up on Deck desktop with the preview key", () => {
-    useDeckDesktop();
-    useDeckCallPreview();
     startCall();
     expect(isDeck()).toBe(true);
     expect(count(".video-grid__views")).toBe(1);
     expect(count(".video-grid__controls")).toBe(1);
   });
 
-  it("the switch is read at each build", () => {
-    useDeckDesktop();
-    useDeckCallPreview();
+  it("the switch is read at each build", async () => {
+    const flag = await import("../../../src/features/voice/videoGrid/deckCallFlag");
+    const on = vi.spyOn(flag, "deckCallOn").mockReturnValue(true);
     startCall();
     expect(isDeck()).toBe(true);
     grid.setExitVisible(false);
     expect(isDeck()).toBe(false);
-    localStorage.clear();
+    on.mockReturnValue(false);
     grid.setExitVisible(true);
     expect(isDeck()).toBe(false);
     expect(count(".video-grid__views")).toBe(1);
@@ -287,10 +281,11 @@ describe("the call view's Deck chrome", () => {
     expect(noOpClassWrites(records, r)).toBe(0);
   });
 
-  it("bars built before the key was set keep their kind on a repeat setExitVisible(true)", () => {
-    useDeckDesktop();
+  it("bars built before the switch opened keep their kind on a repeat setExitVisible(true)", async () => {
+    const flag = await import("../../../src/features/voice/videoGrid/deckCallFlag");
+    const on = vi.spyOn(flag, "deckCallOn").mockReturnValue(false);
     startCall();
-    useDeckCallPreview();
+    on.mockReturnValue(true);
     grid.setExitVisible(true);
     expect(isDeck()).toBe(false);
     expect(count(".video-grid__views")).toBe(1);

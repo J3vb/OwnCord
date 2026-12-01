@@ -1,14 +1,14 @@
 /**
- * The Command Deck call view's Stage over a real room, with the preview key
- * seeded: a watched camera goes on stage, and a watched screen share takes
- * the stage with its quality chip while the camera keeps decoding in the row.
+ * The Command Deck call view's Stage over a real room: a watched camera goes
+ * on stage, and a watched screen share takes the stage with its quality chip
+ * while the camera keeps decoding in the row.
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { expectDecodedMedia, joinVoice } from "../support/media";
 import { startShare, watchCamera } from "../support/fullstackCall";
 
-test.use({ media: true, screenLayout: "deck", deckCallPreview: true });
+test.use({ media: true, screenLayout: "deck" });
 test.setTimeout(180_000);
 
 const ALICE = 1;

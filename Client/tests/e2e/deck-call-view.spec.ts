@@ -1,6 +1,6 @@
 /**
- * The Command Deck call view's status strip, with the preview key seeded: the
- * Stage | Grid layout, Chat, View and Pop out call over a call of avatar tiles.
+ * The Command Deck call view's status strip: the Stage | Grid layout, Chat,
+ * View and Pop out call over a call of avatar tiles.
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
@@ -12,7 +12,7 @@ import { pixel7 } from "./support/phone";
 
 const VIEWPORT = { width: 1333, height: 934 };
 
-test.use({ screenLayout: "deck", deckCallPreview: true, viewport: VIEWPORT });
+test.use({ screenLayout: "deck", viewport: VIEWPORT });
 
 const grid = (page: Page) => page.getByTestId("video-grid");
 const strip = (page: Page) => grid(page).locator(".video-grid__strip");
