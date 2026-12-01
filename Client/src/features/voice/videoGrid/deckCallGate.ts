@@ -5,6 +5,7 @@
  */
 import { Disposable } from "@lib/disposable";
 import { deckCallOn } from "./deckCallFlag";
+import { drawCallStrip } from "./callStrip";
 import type { GridState, GridApi } from "./gridState";
 
 /** Put the Deck chrome up when the switch is on, before the call view's bars
@@ -91,7 +92,8 @@ export function createDeckCallGate(st: GridState, api: GridApi) {
 
   /** Draw the Deck chrome's parts again, writing only what changed. */
   function redrawDeckChrome(): void {
-    if (st.deckChrome === null) return;
+    if (st.deckChrome === null || st.viewBar === null) return;
+    drawCallStrip(st, st.viewBar);
   }
 
   return { recheckDeckGate, rebuildCallChrome, redrawDeckChrome };

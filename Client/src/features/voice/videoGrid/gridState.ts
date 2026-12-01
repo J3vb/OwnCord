@@ -144,8 +144,9 @@ export interface GridApi {
   mediaLockReason(): string | null;
   drawMediaButton(btn: HTMLButtonElement, on: boolean, icon: IconName): void;
   buildViewBar(): HTMLElement;
-  /** The View menu above `anchor`; `withChat` adds Show chat. */
-  openViewMenu(anchor: HTMLButtonElement, withChat: boolean): void;
+  /** The View menu above `anchor`, or below it at its `bottom` edge;
+   *  `withChat` adds Show chat. */
+  openViewMenu(anchor: HTMLButtonElement, withChat: boolean, edge?: "top" | "bottom"): void;
   popOutCall(): void;
   closeCallPopout(restore: boolean): void;
   bringCallBack(byUser: boolean): void;
