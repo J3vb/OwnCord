@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/videoGridMocks";
-import { usePhone } from "../../helpers/phoneMedia";
-import { useClassic, useDeckDesktop } from "../../helpers/layoutMatrix";
+import { useClassic, useDeckDesktop, useDeckPhone } from "../../helpers/layoutMatrix";
 import { expectNothingNew, useDeckCallPreview } from "../../helpers/deckGate";
 import type { VideoGridComponent } from "../../../src/features/voice/videoGrid/VideoGrid";
 import { packTiles } from "../../../src/features/voice/videoGrid/packLayout";
 import { CALL_BAR_SPACE } from "../../../src/features/voice/videoGrid/gridShared";
 import { GRID_PAD } from "../../../src/features/voice/videoGrid/gridConstants";
+import {
+  BOTTOM_STRIP_PX,
+  MIN_MAIN_PX,
+  SIDE_STRIP_RATIO,
+} from "../../../src/features/voice/videoGrid/gridPeopleStrip";
 import { DECK_DOCK_SPACE, DECK_STRIP_SPACE } from "../../../src/features/voice/videoGrid/deckSpace";
 import { fakeStream, makeTileConfig, useVideoGridHarness } from "../../helpers/videoGridHarness";
 
@@ -60,6 +64,7 @@ describe("the Deck call view's space and tab order", () => {
   const root = () => container.querySelector<HTMLElement>("[data-testid='video-grid']")!;
   const tile = (id: number) =>
     root().querySelector<HTMLElement>(`.video-cell[data-user-id='${id}']`)!;
+  const peopleStrip = () => root().querySelector<HTMLElement>(".video-people-strip");
   /** The root's children as names, in DOM (and tab) order. */
   const order = () =>
     [...root().children].map((el) => {
@@ -108,8 +113,7 @@ describe("the Deck call view's space and tab order", () => {
   });
 
   it("Deck phone shows nothing new", () => {
-    useDeckDesktop();
-    usePhone();
+    useDeckPhone();
     useDeckCallPreview();
     startCall();
     addCamera(CAMERA);
@@ -194,6 +198,49 @@ describe("the Deck call view's space and tab order", () => {
     const bottom = parseFloat(strip.style.top) + parseFloat(strip.style.height);
     expect(bottom).toBe(934 - DECK_DOCK_SPACE);
     expect(parseFloat(strip.style.top)).toBeGreaterThan(DECK_STRIP_SPACE);
+  });
+
+  describe("the people strip measures the tiles' height under the status strip", () => {
+    it("takes the side once the tiles' height under the strip is wide enough, though the root's is not", () => {
+      const [w, h] = [1333, 570];
+      expect(w / h).toBeLessThanOrEqual(SIDE_STRIP_RATIO);
+      expect(w / (h - DECK_STRIP_SPACE)).toBeGreaterThan(SIDE_STRIP_RATIO);
+      sizeRoot(w, h);
+      startDeckCall();
+      grid.setPeople([person]);
+      addCamera(CAMERA);
+      expect(peopleStrip()?.classList.contains("video-people-strip--side")).toBe(true);
+    });
+
+    it("Classic at the same size keeps the strip at the bottom", () => {
+      useClassic();
+      sizeRoot(1333, 570);
+      startCall();
+      grid.setPeople([person]);
+      addCamera(CAMERA);
+      expect(peopleStrip()?.classList.contains("video-people-strip--side")).toBe(false);
+    });
+
+    it("leaves the people in the main area when the strip's room would cut the tiles under MIN_MAIN_PX", () => {
+      const [w, h] = [700, 360];
+      expect(w / (h - DECK_STRIP_SPACE)).toBeLessThanOrEqual(SIDE_STRIP_RATIO);
+      expect(h - DECK_DOCK_SPACE - BOTTOM_STRIP_PX).toBeGreaterThanOrEqual(MIN_MAIN_PX);
+      expect(h - DECK_STRIP_SPACE - DECK_DOCK_SPACE - BOTTOM_STRIP_PX).toBeLessThan(MIN_MAIN_PX);
+      sizeRoot(w, h);
+      startDeckCall();
+      grid.setPeople([person]);
+      addCamera(CAMERA);
+      expect(peopleStrip()).toBeNull();
+    });
+
+    it("Classic at that size has the room for a bottom strip", () => {
+      useClassic();
+      sizeRoot(700, 360);
+      startCall();
+      grid.setPeople([person]);
+      addCamera(CAMERA);
+      expect(peopleStrip()?.classList.contains("video-people-strip--side")).toBe(false);
+    });
   });
 
   it("keeps the View bar out of the way of a narrow Deck call: no views-above", () => {

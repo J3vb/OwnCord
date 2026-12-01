@@ -15,9 +15,12 @@ const STRIP = `${ROOT} > .video-grid__strip`;
 const NARROW = "@container (max-width: 560px)";
 
 describe("deck-stage.css: the call view's room", () => {
-  it("pads the root by the room the strip and the dock take, so an audio-only call's cards clear both", () => {
+  it("pads the root by the room the strip and (with the call bar) the dock take, so an audio-only call's cards clear both", () => {
     expect(valueOf(ROOT, "padding-top")).toBe(parsed("padding-top", `${DECK_STRIP_SPACE}px`));
-    expect(valueOf(ROOT, "padding-bottom")).toBe(parsed("padding-bottom", `${DECK_DOCK_SPACE}px`));
+    expect(declarations(ROOT, "padding-bottom")).toEqual([]);
+    expect(valueOf(`${ROOT}.video-grid--call`, "padding-bottom")).toBe(
+      parsed("padding-bottom", `${DECK_DOCK_SPACE}px`),
+    );
   });
 });
 
