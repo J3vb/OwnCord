@@ -112,11 +112,6 @@ function errorText(code: string): string {
   }
 }
 
-/** An answer's emoji: a custom `:shortcode:` or unicode emoji as its image, anything else as text. */
-function emojiNode(emoji: string): Node {
-  return buildEmojiNode(emoji);
-}
-
 function timeLeftText(poll: PollView, now: number): string {
   const left = timeLeft(Math.max(1, Date.parse(poll.expires_at) - now));
   switch (left.unit) {
@@ -256,7 +251,7 @@ export function renderPollCard(
     row.appendChild(input);
     if (answer.emoji != null && answer.emoji !== "") {
       const emoji = createElement("span", { class: "msg-poll-emoji" });
-      emoji.appendChild(emojiNode(answer.emoji));
+      emoji.appendChild(buildEmojiNode(answer.emoji));
       row.appendChild(emoji);
     }
     row.appendChild(createElement("span", { class: "msg-poll-text" }, answer.text));
@@ -280,7 +275,7 @@ export function renderPollCard(
     const head = createElement("div", { class: "msg-poll-result-head" });
     if (answer.emoji != null && answer.emoji !== "") {
       const emoji = createElement("span", { class: "msg-poll-emoji" });
-      emoji.appendChild(emojiNode(answer.emoji));
+      emoji.appendChild(buildEmojiNode(answer.emoji));
       head.appendChild(emoji);
     }
     head.appendChild(createElement("span", { class: "msg-poll-text" }, answer.text));

@@ -31,7 +31,7 @@ import {
 } from "./channelMediaView";
 import { buildToolbar, type MediaOrder, type MediaUploader } from "./channelMediaToolbar";
 
-export { localMonthKey, storageUsageText } from "./channelMediaView";
+export { localMonthKey } from "./channelMediaView";
 export { MEDIA_SEARCH_DEBOUNCE_MS, type MediaUploader } from "./channelMediaToolbar";
 
 /** Items per page; one grid screen is about 30 tiles. */

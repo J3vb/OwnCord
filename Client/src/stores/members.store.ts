@@ -31,8 +31,6 @@ export {
   toMemberActivity,
   toMemberListening,
   type Member,
-  type MemberProfilePatch,
-  type MemberRoleUpdate,
   type MembersState,
 } from "./memberStoreModel";
 

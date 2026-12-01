@@ -45,7 +45,6 @@ export {
   EXTERNAL_IMAGE_CACHE_MAX_BYTES,
   externalPartition,
   clearExternalImageCache,
-  externalKey,
   previewExternal,
   isExternalGif,
   fetchExternalImage,

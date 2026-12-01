@@ -68,7 +68,7 @@ import {
 } from "../features/messaging/reactionState";
 import { reducePollUpdate, reducePollVoteOk } from "@lib/pollState";
 
-export type { Message, PendingReaction, MessagesState } from "../features/messaging/messageModel";
+export type { Message, MessagesState } from "../features/messaging/messageModel";
 /** Facade surface since before the model moved out; no importer names it today. @public */
 export type { MessageStatus } from "../features/messaging/messageModel";
 

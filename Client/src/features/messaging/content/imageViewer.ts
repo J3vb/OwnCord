@@ -28,12 +28,7 @@ import type { LightboxCurrent, LightboxGallery, LightboxHandle } from "./lightbo
 
 export { downloadFile };
 export type { FileAction };
-export type {
-  LightboxGalleryItem,
-  LightboxGallery,
-  LightboxCurrent,
-  LightboxHandle,
-} from "./lightboxTypes";
+export type { LightboxGallery, LightboxHandle } from "./lightboxTypes";
 
 // -- Image menu ---------------------------------------------------------------
 
