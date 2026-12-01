@@ -3,9 +3,8 @@
  * tests can mock the switch.
  */
 import { isDeckDesktop } from "@lib/ui/deckMode";
-import { loadPref } from "@lib/prefs/preferences";
 
-/** Deck on a desktop, with the preview key set (the app never writes it). */
+/** Deck on a desktop. */
 export function deckCallOn(): boolean {
-  return isDeckDesktop() && loadPref("deckCallPreview", false);
+  return isDeckDesktop();
 }

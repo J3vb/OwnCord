@@ -17,6 +17,7 @@ import {
   switchSettingsTab,
 } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
+import { openDeckCallView } from "./support/deckDirectScene";
 import {
   expectKeyboardTargets,
   expectTextsMeetQ1,
@@ -238,6 +239,20 @@ test.describe("Command Deck targets", () => {
       dialog.locator(".ccd-hint").first(),
       dialog.locator(".ccd-slow"),
     ]);
+  });
+
+  test("the call view: the status strip and the dock", async ({ page }) => {
+    const grid = await openDeckCallView(page, { width: 1280, height: 720 });
+    for (const area of [".video-grid__strip", ".video-grid__controls"]) {
+      const box = grid.locator(area);
+      expect(
+        await undersizedTargets(box.locator("button, [role=button], [role=radio]"), {
+          skipHidden: true,
+        }),
+        area,
+      ).toEqual([]);
+      expect(await findUnnamedControls(box), area).toEqual([]);
+    }
   });
 });
 

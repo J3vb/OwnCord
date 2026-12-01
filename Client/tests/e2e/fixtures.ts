@@ -1,9 +1,5 @@
 import { test as base, expect, type BrowserContext } from "@playwright/test";
-import {
-  seedDeckCallPreview,
-  seedScreenLayout,
-  type ScreenLayoutOption,
-} from "./support/screenLayoutSeed";
+import { seedScreenLayout, type ScreenLayoutOption } from "./support/screenLayoutSeed";
 
 /**
  * Every page starts on the layout the project's `screenLayout` option names
@@ -15,22 +11,16 @@ import {
  * `OWNCORD_E2E_CHAT_DENSITY`, so a whole config runs on Log with
  * `OWNCORD_E2E_CHAT_DENSITY=log`; unset (or empty) seeds nothing. A "fresh"
  * profile gets neither seed: it must stay empty to be read as a new install.
- *
- * `deckCallPreview` turns on the Command Deck call view's preview key, for the
- * specs that test it; off by default, and never on a "fresh" profile.
  */
 export const layoutTest = base.extend<{
   screenLayout: ScreenLayoutOption;
   chatDensity: string;
-  deckCallPreview: boolean;
 }>({
   screenLayout: ["classic", { option: true }],
   chatDensity: [process.env["OWNCORD_E2E_CHAT_DENSITY"] ?? "", { option: true }],
-  deckCallPreview: [false, { option: true }],
-  context: async ({ context, screenLayout, chatDensity, deckCallPreview }, use) => {
+  context: async ({ context, screenLayout, chatDensity }, use) => {
     await seedScreenLayout(context, screenLayout);
     if (chatDensity !== "" && screenLayout !== "fresh") await seedChatDensity(context, chatDensity);
-    if (deckCallPreview && screenLayout !== "fresh") await seedDeckCallPreview(context);
     await use(context);
   },
 });

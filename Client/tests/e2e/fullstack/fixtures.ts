@@ -2,11 +2,7 @@ import { installMediaProbe } from "../support/media";
 import { test as base, expect, type Page } from "@playwright/test";
 import { startTestServer, TEST_PASSWORD, type TestServer } from "../support/server";
 import { installRealTransport } from "../support/real-transport";
-import {
-  seedDeckCallPreview,
-  seedScreenLayout,
-  type ScreenLayoutOption,
-} from "../support/screenLayoutSeed";
+import { seedScreenLayout, type ScreenLayoutOption } from "../support/screenLayoutSeed";
 
 type Transport = Awaited<ReturnType<typeof installRealTransport>>;
 type Fixtures = {
@@ -17,7 +13,6 @@ type Fixtures = {
   bobTransport: Transport;
   media: boolean;
   screenLayout: ScreenLayoutOption;
-  deckCallPreview: boolean;
 };
 export async function login(page: Page, server: TestServer, username: string) {
   await page.goto("/");
@@ -36,14 +31,12 @@ export async function login(page: Page, server: TestServer, username: string) {
 }
 
 export const test = base.extend<Fixtures>({
-  context: async ({ context, screenLayout, deckCallPreview }, use) => {
+  context: async ({ context, screenLayout }, use) => {
     await seedScreenLayout(context, screenLayout);
-    if (deckCallPreview) await seedDeckCallPreview(context);
     await use(context);
   },
   media: [false, { option: true }],
   screenLayout: ["classic", { option: true }],
-  deckCallPreview: [false, { option: true }],
   server: async ({ media }, use, info) => {
     const server = await startTestServer({ livekit: media });
     try {
@@ -68,13 +61,12 @@ export const test = base.extend<Fixtures>({
     await login(page, server, "alice");
     await use(page);
   },
-  bobTransport: async ({ browser, server, media, baseURL, screenLayout, deckCallPreview }, use) => {
+  bobTransport: async ({ browser, server, media, baseURL, screenLayout }, use) => {
     const context = await browser.newContext({
       baseURL,
       permissions: ["microphone", "camera"],
     });
     await seedScreenLayout(context, screenLayout);
-    if (deckCallPreview) await seedDeckCallPreview(context);
     const page = await context.newPage();
     if (media) await installMediaProbe(page);
     const transport = await installRealTransport(page, server);
