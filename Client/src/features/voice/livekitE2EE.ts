@@ -318,22 +318,31 @@ export class E2EEManager {
     publicKeyBase64: string,
     signatureBase64?: string,
     identityKeyBase64?: string,
+    capabilities?: import("./e2eePinOutcome").PeerCapabilities,
   ): Promise<void> {
-    // A join for another attempt is queued behind the one in flight: this
-    // announce is the queued channel's peer, not the live session's. Hold it
-    // for that session — applying it here would store it (and, for a key
-    // holder, wrap this session's room key for it) only for the queued join's
-    // clearState()/setupKeyExchange to wipe it before its own exchange runs.
     if (
-      this._peers.stageAnnounce({ userId, publicKeyBase64, signatureBase64, identityKeyBase64 })
+      this._peers.stageAnnounce({
+        userId,
+        publicKeyBase64,
+        signatureBase64,
+        identityKeyBase64,
+        capabilities,
+      })
     ) {
       log.info("E2EE: held announce for the queued join", { userId });
       return Promise.resolve();
     }
-    return this._flows.announce.apply(userId, publicKeyBase64, signatureBase64, identityKeyBase64);
+    return this._flows.announce.apply(
+      userId,
+      publicKeyBase64,
+      signatureBase64,
+      identityKeyBase64,
+      capabilities,
+    );
   }
 
-  readonly peerKeys: Pick<E2EEPeerState, "trustedKeys" | "forgetKey"> = this._peers;
+  readonly peerKeys: Pick<E2EEPeerState, "trustedKeys" | "forgetKey" | "acknowledgeKey"> =
+    this._peers;
 
   /** Identity key from the peer's current announce (see E2EEPeerState). */
   peerAnnouncedIdentityKey(userId: number): string | null {
@@ -358,6 +367,7 @@ export class E2EEManager {
         announce.publicKeyBase64,
         announce.signatureBase64,
         announce.identityKeyBase64,
+        announce.capabilities,
       );
     }
   }
@@ -411,7 +421,7 @@ export class E2EEManager {
     this._e2eeEpoch = 0;
     this._pendingAnnounces.length = 0;
     this._blockedAnnounces.clear();
-    this._peers.keyChangedPeers.clear();
+    this._peers.clearSessionState();
     this._peers.announcedIdentityKeys.clear();
     this._epoch.clearKeyRotationTimer();
     this._flows.setup.clearReconnectConfirmTimer();

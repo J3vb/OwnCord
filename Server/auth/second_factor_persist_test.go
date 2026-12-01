@@ -108,6 +108,37 @@ func TestPartialAuthStore_RestoreAndExhaustionPersist(t *testing.T) {
 	}
 }
 
+func TestPartialAuthStore_RevokeForUserPersisted(t *testing.T) {
+	ctx := context.Background()
+	database := persistedDB(t)
+	store := auth.NewPartialAuthStore(time.Minute).WithPersister(database)
+
+	aliceA, err := store.Issue(ctx, 1, "desktop", "203.0.113.1")
+	mustDo(t, "Issue aliceA", err)
+	aliceB, err := store.Issue(ctx, 1, "mobile", "203.0.113.2")
+	mustDo(t, "Issue aliceB", err)
+	bobTok, err := store.Issue(ctx, 2, "desktop", "203.0.113.3")
+	mustDo(t, "Issue bobTok", err)
+
+	mustDo(t, "RevokeForUser", store.RevokeForUser(ctx, 1))
+
+	restarted := auth.NewPartialAuthStore(time.Minute).WithPersister(database)
+	if _, ok := restarted.Lookup(ctx, aliceA); ok {
+		t.Fatal("aliceA survived RevokeForUser")
+	}
+	if _, ok := restarted.Lookup(ctx, aliceB); ok {
+		t.Fatal("aliceB survived RevokeForUser")
+	}
+	if _, ok := restarted.Lookup(ctx, bobTok); !ok {
+		t.Fatal("bob's challenge was removed by alice's RevokeForUser")
+	}
+
+	mustDo(t, "database.Close", database.Close())
+	if err := store.RevokeForUser(ctx, 1); err == nil {
+		t.Fatal("RevokeForUser over a closed database returned nil error")
+	}
+}
+
 // staleReadPersister serves one fixed GetPartialAuth snapshot and passes
 // every other call to the database: the view of a failure that read the
 // row just before a concurrent Consume deleted it.

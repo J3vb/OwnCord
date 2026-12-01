@@ -14,6 +14,7 @@ import {
   makeTileConfig,
   useVideoGridHarness,
   viewButton,
+  callControls,
   viewChecked,
   viewMenuRow,
 } from "../../helpers/videoGridHarness";
@@ -45,13 +46,7 @@ describe("VideoGrid", () => {
       label,
       content: document.createElement("div"),
     });
-    const controls = () => ({
-      onMuteToggle: vi.fn(),
-      onDeafenToggle: vi.fn(),
-      onLeave: vi.fn(),
-      onCameraToggle: vi.fn(),
-      onScreenshareToggle: vi.fn(),
-    });
+    const controls = callControls;
     const root = () => container.querySelector<HTMLElement>("[data-testid='video-grid']")!;
     const bar = () => root().querySelector<HTMLElement>(":scope > .video-grid__controls");
     const barButton = (id: string) =>

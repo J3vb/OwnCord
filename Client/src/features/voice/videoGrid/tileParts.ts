@@ -6,6 +6,7 @@ import { createElement } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { voiceText } from "../../../i18n/voice";
 import { log, type CellEntry } from "./gridShared";
+import { labelMoreButton } from "./deckTiles";
 import type { TileConfig } from "./VideoGrid";
 
 export function setTrackMuted(entry: CellEntry, muted: boolean): void {
@@ -28,6 +29,7 @@ export function applyNames(entry: CellEntry, username: string, name: string): vo
         ? voiceText("tile.streamVolume", { name })
         : voiceText("tile.voiceVolume", { name }),
     );
+  labelMoreButton(entry);
 }
 
 /** Only replace srcObject if the underlying tracks changed. */

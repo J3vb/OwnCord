@@ -190,6 +190,15 @@ closes it. Show chat and the camera picker arrow are left out there and the
 tile menu has no Profile row (each opens in the app window), and starting a
 share brings the call back first so its picker is in view.
 
+In Command Deck on a desktop, the call view has a strip on top that shows who
+is sharing and holds Stage, Grid, Chat, View and Pop out call. Stage shows the
+stream you watch, or your camera, large, with the other cameras, screen shares
+and music in one row below; people without video stay in the people strip.
+When the row is full, the focused layout is used. In wider windows the call
+controls show text labels. Video tiles other than your own screen share have a
+"..." button that opens the tile menu, where Focus reads "Put on stage" and
+Back to grid reads "Take off stage".
+
 **Sound route in the Android app** (`features/voice/routeButton.ts`,
 `features/voice/mobileRoutes.ts`, the `mobileAudio` platform member): a round
 control in the call view's row and in the open DM call shows where the call

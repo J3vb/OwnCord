@@ -14,7 +14,7 @@ import { closeOnBackdropClick } from "@lib/ui/modalFactory";
 import { showToast } from "@lib/ui/toast";
 import { createLogger } from "@lib/logger";
 import type { MountableComponent } from "@lib/text/safeRender";
-import type { ForgetIdentityPinResult } from "../connection/identity";
+import type { ForgetIdentityPinResult, StoreIdentityPinResult } from "../connection/identity";
 import { computeKeyFingerprint, importIdentityPublicKey } from "@lib/net/e2eeCrypto";
 import { shellText } from "../../i18n/shell";
 import { trustedKeysText as t } from "../../i18n/trustedKeys";
@@ -32,6 +32,7 @@ export interface TrustedKeysPanelOptions {
   /** The identity key of the device in the call, if any. */
   readonly keyInCall: () => string | null;
   readonly forget: (key: string) => Promise<ForgetIdentityPinResult>;
+  readonly acknowledge?: (key: string) => Promise<StoreIdentityPinResult>;
   readonly focusFallback?: () => HTMLElement | null;
   readonly onClose: () => void;
 }
@@ -52,6 +53,7 @@ export function createTrustedKeysPanel(options: TrustedKeysPanelOptions): Mounta
   let overlay: HTMLDivElement | null = null;
   let restoreFocus: (() => void) | null = null;
   let list: HTMLDivElement | null = null;
+  let callKeyChanged = options.changed;
   // Each render owns the list until a newer one starts.
   let renderId = 0;
 
@@ -77,6 +79,9 @@ export function createTrustedKeysPanel(options: TrustedKeysPanelOptions): Mounta
       const isInCall = key === inCall;
       const fingerprint = shown[i] ?? shellText("common.unknown");
       const row = buildRow(fingerprint, isInCall);
+      if (isInCall && callKeyChanged && options.acknowledge) {
+        row.appendChild(confirmButton(key, fingerprint));
+      }
       if (!isInCall && canForgetAny) row.appendChild(forgetButton(key, fingerprint));
       list.appendChild(row);
     }
@@ -88,12 +93,46 @@ export function createTrustedKeysPanel(options: TrustedKeysPanelOptions): Mounta
     const fp = createElement("span", { class: "tk-fingerprint" }, fingerprint);
     const tag = createElement(
       "span",
-      { class: isInCall ? (options.changed ? "tk-tag changed" : "tk-tag current") : "tk-tag" },
-      isInCall ? t(options.changed ? "keyInCallChanged" : "keyInCall") : t("keyOlder"),
+      { class: isInCall ? (callKeyChanged ? "tk-tag changed" : "tk-tag current") : "tk-tag" },
+      isInCall ? t(callKeyChanged ? "keyInCallChanged" : "keyInCall") : t("keyOlder"),
     );
     appendChildren(text, fp, tag);
     row.appendChild(text);
     return row;
+  }
+
+  function confirmButton(key: string, fingerprint: string): HTMLButtonElement {
+    const btn = createElement("button", {
+      type: "button",
+      class: "tk-confirm btn-primary",
+      "aria-label": t("confirmLabel", { fingerprint }),
+    });
+    setText(btn, t("confirm"));
+    btn.addEventListener(
+      "click",
+      () => {
+        const acknowledge = options.acknowledge;
+        if (!acknowledge) return;
+        btn.disabled = true;
+        void acknowledge(key)
+          .then((result) => {
+            if (result === "failed") {
+              showToast(t("confirmFailed"), "error");
+              btn.disabled = false;
+              return undefined;
+            }
+            callKeyChanged = false;
+            return render();
+          })
+          .catch((err: unknown) => {
+            log.error("E2EE: failed to confirm trusted key", err);
+            showToast(t("confirmFailed"), "error");
+            btn.disabled = false;
+          });
+      },
+      { signal: disposable.signal },
+    );
+    return btn;
   }
 
   function forgetButton(key: string, fingerprint: string): HTMLButtonElement {

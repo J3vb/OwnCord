@@ -90,6 +90,14 @@ func (d *DB) DeletePartialAuth(ctx context.Context, tokenHash string) (bool, err
 	return n > 0, nil
 }
 
+// DeleteUserPartialAuthChallenges removes every pending login challenge for userID.
+func (d *DB) DeleteUserPartialAuthChallenges(ctx context.Context, userID int64) error {
+	if err := d.q.DeleteUserPartialAuthChallenges(ctx, userID); err != nil {
+		return fmt.Errorf("DeleteUserPartialAuthChallenges: %w", err)
+	}
+	return nil
+}
+
 // UpsertPendingTOTP stages an enrolment secret, already sealed by the caller.
 func (d *DB) UpsertPendingTOTP(ctx context.Context, userID int64, encryptedSecret string, expiresAt time.Time) error {
 	if err := d.q.UpsertPendingTOTPEnrollment(ctx, dbgen.UpsertPendingTOTPEnrollmentParams{

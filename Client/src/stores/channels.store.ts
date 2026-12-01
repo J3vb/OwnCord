@@ -27,7 +27,7 @@ import type { KnownCategory } from "./channelGroups";
 
 export type { Channel } from "./channelModel";
 export { readyChannelMap } from "./channelModel";
-export type { CategoryRef, KnownCategory } from "./channelGroups";
+export type { CategoryRef } from "./channelGroups";
 export {
   UNCATEGORIZED_VOICE_CATEGORY,
   NO_CATEGORY,

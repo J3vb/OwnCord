@@ -2,7 +2,8 @@
 // owns the keypair, room key and TOFU identity pinning) and the test-visible
 // proxies for its state.
 import type { E2EEManager } from "./livekitE2EE";
-import type { ForgetIdentityPinResult } from "../connection/identity";
+import type { ForgetIdentityPinResult, StoreIdentityPinResult } from "../connection/identity";
+import type { PeerCapabilities } from "./e2eePinOutcome";
 import { SessionMedia } from "./sessionMedia";
 
 export abstract class SessionE2ee extends SessionMedia {
@@ -33,6 +34,7 @@ export abstract class SessionE2ee extends SessionMedia {
     publicKeyBase64: string;
     signatureBase64?: string;
     identityKeyBase64?: string;
+    capabilities?: PeerCapabilities;
   }> {
     return this._e2ee.pendingAnnounces;
   }
@@ -60,8 +62,15 @@ export abstract class SessionE2ee extends SessionMedia {
     publicKeyBase64: string,
     signatureBase64?: string,
     identityKeyBase64?: string,
+    capabilities?: PeerCapabilities,
   ): Promise<void> {
-    return this._e2ee.handleAnnounce(userId, publicKeyBase64, signatureBase64, identityKeyBase64);
+    return this._e2ee.handleAnnounce(
+      userId,
+      publicKeyBase64,
+      signatureBase64,
+      identityKeyBase64,
+      capabilities,
+    );
   }
 
   /** Every identity key trusted for a peer. See E2EEPeerState.trustedKeys. */
@@ -72,6 +81,11 @@ export abstract class SessionE2ee extends SessionMedia {
   /** Stop trusting one of a peer's keys. See E2EEPeerState.forgetKey. */
   forgetPeerKey(userId: number, key: string): Promise<ForgetIdentityPinResult> {
     return this._e2ee.peerKeys.forgetKey(userId, key);
+  }
+
+  /** Confirm an unacknowledged key for a peer. See E2EEPeerState.acknowledgeKey. */
+  acknowledgePeerKey(userId: number, key?: string): Promise<StoreIdentityPinResult> {
+    return this._e2ee.peerKeys.acknowledgeKey(userId, key);
   }
 
   /** The identity key from the peer's current announce, or null when they have

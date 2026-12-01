@@ -471,21 +471,38 @@ const announce = (video_decode?: string[]): Payload<"voice_e2ee_announce"> => ({
 });
 
 describe("handleVoiceE2eeAnnounce", () => {
-  it("records the peer's decode list", () => {
-    handleVoiceE2eeAnnounce(announce(["vp8", "vp9"]));
-    expect(voiceStore.getState().peerVideoDecode?.get(5)).toEqual(["vp8", "vp9"]);
-  });
-
-  it("deletes the entry when a later announce omits the field", () => {
-    handleVoiceE2eeAnnounce(announce(["vp8"]));
-    expect(voiceStore.getState().peerVideoDecode?.has(5)).toBe(true);
-    handleVoiceE2eeAnnounce(announce(undefined));
+  it("forwards the peer's decode list and flags to handleE2EEAnnounce without mutating voiceStore pre-verify", async () => {
+    handleVoiceE2eeAnnounce({
+      ...announce(["vp8", "vp9"]),
+      key_slots: true,
+      bound_offers: true,
+    });
     expect(voiceStore.getState().peerVideoDecode?.has(5)).toBe(false);
+    expect(voiceStore.getState().peerKeySlots?.has(5)).toBe(false);
+    expect(voiceStore.getState().peerBoundOffers?.has(5)).toBe(false);
+    await vi.waitFor(() =>
+      expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, undefined, {
+        videoDecode: ["vp8", "vp9"],
+        keySlots: true,
+        boundOffers: true,
+      }),
+    );
   });
 
-  it("drops a peer's list when that peer leaves voice", () => {
+  it("passes undefined videoDecode when a later announce omits the field", async () => {
+    handleVoiceE2eeAnnounce(announce(undefined));
+    await vi.waitFor(() =>
+      expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, undefined, {
+        videoDecode: undefined,
+        keySlots: false,
+        boundOffers: false,
+      }),
+    );
+  });
+
+  it("drops a peer's capability maps when that peer leaves the same voice channel", () => {
     joinVoiceChannel(4);
-    handleVoiceE2eeAnnounce(announce(["vp8"]));
+    setPeerVideoDecode(5, ["vp8"]);
     handleVoiceLeave({ channel_id: 4, user_id: 5 }, {
       voiceRejoinChannelId: null,
     } as ReconnectClock);
@@ -493,12 +510,12 @@ describe("handleVoiceE2eeAnnounce", () => {
   });
 
   it("survives clearPeerVerifications but not the session-end resets", () => {
-    handleVoiceE2eeAnnounce(announce(["vp8"]));
+    setPeerVideoDecode(5, ["vp8"]);
     clearPeerVerifications();
     expect(voiceStore.getState().peerVideoDecode?.get(5)).toEqual(["vp8"]);
     leaveVoiceChannel();
     expect(voiceStore.getState().peerVideoDecode?.size).toBe(0);
-    handleVoiceE2eeAnnounce(announce(["vp8"]));
+    setPeerVideoDecode(5, ["vp8"]);
     resetVoiceStore();
     expect(voiceStore.getState().peerVideoDecode?.size).toBe(0);
   });
@@ -509,17 +526,29 @@ const raw = (video_decode: unknown): Payload<"voice_e2ee_announce"> =>
 
 describe("handleVoiceE2eeAnnounce with a malformed video_decode", () => {
   it.each([null, 7, { vp8: true }, "vp8", ["vp8", 3]])(
-    "still hands %j to E2EE and stores nothing",
+    "still hands %j to E2EE with undefined videoDecode",
     async (bad) => {
       handleVoiceE2eeAnnounce(raw(bad));
-      await vi.waitFor(() => expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined));
+      await vi.waitFor(() =>
+        expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, undefined, {
+          videoDecode: undefined,
+          keySlots: false,
+          boundOffers: false,
+        }),
+      );
       expect(voiceStore.getState().peerVideoDecode?.has(5)).toBe(false);
     },
   );
 
-  it("keeps at most 8 entries", () => {
+  it("keeps at most 8 entries when forwarding videoDecode", async () => {
     handleVoiceE2eeAnnounce(raw(Array.from({ length: 12 }, (_, i) => `c${i}`)));
-    expect(voiceStore.getState().peerVideoDecode?.get(5)).toHaveLength(8);
+    await vi.waitFor(() =>
+      expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, undefined, {
+        videoDecode: ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"],
+        keySlots: false,
+        boundOffers: false,
+      }),
+    );
   });
 });
 
@@ -674,7 +703,11 @@ describe("handleVoiceE2eeAnnounce identity key", () => {
   it("hands the announcing device's identity key to E2EE when the server sent one", async () => {
     handleVoiceE2eeAnnounce({ ...raw(undefined), identity_public_key: "device-id" });
     await vi.waitFor(() =>
-      expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, "device-id"),
+      expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, "device-id", {
+        videoDecode: undefined,
+        keySlots: false,
+        boundOffers: false,
+      }),
     );
   });
 
@@ -683,7 +716,13 @@ describe("handleVoiceE2eeAnnounce identity key", () => {
       ...raw(undefined),
       identity_public_key: bad as unknown as string,
     });
-    await vi.waitFor(() => expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined));
+    await vi.waitFor(() =>
+      expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, undefined, {
+        videoDecode: undefined,
+        keySlots: false,
+        boundOffers: false,
+      }),
+    );
   });
 });
 
@@ -1138,13 +1177,20 @@ describe("handleVoiceLeave session handling", () => {
 });
 
 describe("handleVoiceE2eeAnnounce and offer hand-off", () => {
-  it("still hands the key to the session when the decode list cannot be recorded", async () => {
-    voiceStore.setState((prev) => ({ ...prev, peerVideoDecode: {} as never }));
+  it("still hands the key to the session when capability parsing throws", async () => {
+    const throwingPayload = new Proxy(announce(["vp8"]), {
+      get(target, prop, receiver) {
+        if (prop === "video_decode") throw new Error("malformed getter");
+        return Reflect.get(target, prop, receiver);
+      },
+    });
 
-    handleVoiceE2eeAnnounce(announce(["vp8"]));
+    handleVoiceE2eeAnnounce(throwingPayload);
 
-    expectConsole("warn", /could not record video_decode/);
-    await vi.waitFor(() => expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined));
+    expectConsole("warn", /could not parse capabilities/);
+    await vi.waitFor(() =>
+      expect(handleE2EEAnnounce).toHaveBeenCalledWith(5, "k", undefined, undefined, undefined),
+    );
   });
 
   it("passes an offer's sender, key and iv to the session", async () => {

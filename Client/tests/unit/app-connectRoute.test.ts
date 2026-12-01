@@ -236,8 +236,43 @@ describe("renderConnect", () => {
       await cb("onTotpSubmit")("111111");
       expect(hoisted.startSession).not.toHaveBeenCalled();
       api.verifyTotp.mockResolvedValueOnce({ token: "t" });
-      await cb("onTotpSubmit")("222222");
+      await expect(cb("onTotpSubmit")("222222")).resolves.toBeUndefined();
       expect(hoisted.startSession).toHaveBeenCalledTimes(1);
+    });
+
+    it("awaits ensureProfileExists before starting the session on auto-connect server switch", async () => {
+      mount();
+      let resolveEnsure: () => void = () => {};
+      hoisted.ensureProfileExists.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          resolveEnsure = resolve;
+        }),
+      );
+      api.login.mockResolvedValueOnce({ token: "session-b", requires_2fa: false });
+      hoisted.page["getAutoConnect"]!.mockReturnValue(true);
+
+      const pending = cb("onLogin")("server-b.example", "ann", "pw");
+      await flushStore();
+      expect(hoisted.ensureProfileExists).toHaveBeenCalledWith(
+        "server-b.example",
+        "ann",
+        false,
+        true,
+      );
+      expect(hoisted.startSession).not.toHaveBeenCalled();
+
+      resolveEnsure();
+      await pending;
+      expect(hoisted.startSession).toHaveBeenCalledWith(
+        "server-b.example",
+        "session-b",
+        "ann",
+        undefined,
+        false,
+        true,
+        undefined,
+        true,
+      );
     });
   });
 

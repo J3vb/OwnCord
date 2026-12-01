@@ -97,6 +97,9 @@ func (d *DB) RedeemRecoveryKit(ctx context.Context, userID int64, verifier, newP
 	if _, err := tx.ExecContext(ctx, `DELETE FROM recovery_assists WHERE user_id = ?`, userID); err != nil {
 		return 0, fmt.Errorf("RedeemRecoveryKit withdraw credential: %w", err)
 	}
+	if err := q.DeleteUserPartialAuthChallenges(ctx, userID); err != nil {
+		return 0, fmt.Errorf("RedeemRecoveryKit partial auth: %w", err)
+	}
 	if err := q.LogAudit(ctx, dbgen.LogAuditParams{
 		ActorID: userID, Action: auditAction, TargetType: "user", TargetID: userID,
 		Detail: fmt.Sprintf("%s (%d sessions, %d API tokens revoked)", auditDetail, sessionsRevoked, tokensRevoked),

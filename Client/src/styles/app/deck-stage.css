@@ -1,0 +1,443 @@
+/* ═══ Command Deck: the call view ═══ */
+/* The call view's Deck chrome (features/voice/videoGrid/deckCallGate.ts) puts
+   .video-grid--deck on the grid root while it is up. Classic, a phone and the
+   DM call panel never get the class.
+   tests/unit/deck/deck-fragment-policy.test.ts holds the prefix, colour and
+   motion rules. */
+
+html.layout-deck .video-grid--deck {
+  /* DECK_STRIP_SPACE (deckSpace.ts): the cards of an audio-only call clear
+     the status strip. */
+  padding-top: 38px;
+  background: var(--bg-primary);
+}
+html.layout-deck .video-grid--deck.video-grid--call {
+  /* DECK_DOCK_SPACE (bottomSpaceOf in deckSpace.ts): with the call bar up,
+     the cards clear the dock too. */
+  padding-bottom: 68px;
+}
+
+/* The status strip (callStrip.ts): one row along the top of the call. */
+html.layout-deck .video-grid--deck > .video-grid__strip {
+  top: 8px;
+  right: 12px;
+  bottom: auto;
+  left: 12px;
+  height: 30px;
+  align-items: center;
+  gap: 8px;
+}
+html.layout-deck .video-grid--deck .video-grid__live:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .video-grid--deck .video-grid__live-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .video-grid--deck .video-grid__layout {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  overflow: hidden;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"] + [role="radio"] {
+  border-left: 1px solid var(--border-control);
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"][aria-checked="true"] {
+  background: var(--bg-active);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--header-primary);
+  font-weight: 600;
+}
+html.layout-deck .video-grid--deck .video-grid__layout [role="radio"][aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+html.layout-deck .video-grid--deck .video-grid__strip-btn:not([hidden]),
+html.layout-deck .video-grid--deck > .video-grid__strip .video-grid__view-menu {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+html.layout-deck .video-grid--deck .video-grid__strip-btn:hover,
+html.layout-deck .video-grid--deck > .video-grid__strip .video-grid__view-menu:hover,
+html.layout-deck .video-grid--deck > .video-grid__strip [aria-expanded="true"] {
+  background: var(--bg-tertiary);
+}
+/* A narrow call: Pop out call keeps its icon and its name. */
+@container (max-width: 560px) {
+  html.layout-deck .video-grid--deck .video-grid__strip-label {
+    display: none;
+  }
+}
+/* A narrow pop-out on a touch screen: the strip stays, and the dock keeps
+   no View or Chat of its own. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  html.layout-deck .video-grid--deck > .video-grid__strip {
+    display: flex;
+  }
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--chat,
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--views {
+    display: none;
+  }
+}
+
+/* The dock (deckDock.ts): today's control bar, full width and squared, with
+   a label in each button and the room line filling the middle. */
+html.layout-deck .video-grid--deck .deck-dock {
+  right: 12px;
+  bottom: 8px;
+  left: 12px;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  height: 60px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  transform: none;
+}
+html.layout-deck .video-grid--deck .deck-dock > button {
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 62px;
+  height: 46px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-normal);
+  font-size: var(--font-size-xxs);
+  font-weight: 600;
+}
+html.layout-deck .video-grid--deck .deck-dock > button > svg {
+  order: -1;
+}
+html.layout-deck .video-grid--deck .deck-dock > button[aria-pressed="true"] {
+  background: var(--bg-active);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--header-primary);
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--device {
+  width: 24px;
+}
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call,
+html.layout-deck .video-grid--deck .deck-dock > .route-btn {
+  width: 46px;
+}
+/* The Android app's hold-to-talk button, squared like the rest: its aria-label
+   names it, so the call bar's large label goes. */
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call {
+  order: 0;
+  min-height: 0;
+  padding: 0;
+}
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call > svg {
+  width: 18px;
+  height: 18px;
+}
+html.layout-deck .video-grid--deck .deck-dock .talk-btn__label {
+  display: none;
+}
+/* Green while talking, lit while the route sheet is open, over the dock's
+   own button look. */
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn.talking {
+  background: var(--success-fill);
+  color: var(--on-fill);
+}
+html.layout-deck .video-grid--deck .deck-dock > .route-btn[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--leave {
+  order: 1;
+  width: 74px;
+  border-color: var(--danger-fill);
+  background: var(--danger-fill);
+  color: var(--on-fill);
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--leave:hover {
+  background: var(--danger-fill-hover);
+}
+html.layout-deck .video-grid--deck .deck-dock-sep {
+  flex: none;
+  width: 1px;
+  height: 30px;
+  background: var(--border);
+}
+html.layout-deck .video-grid--deck .deck-dock-line {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A phone call holding the call (the Android app): the note takes the room
+   line's place, and the dock keeps its full width. */
+html.layout-deck .video-grid--deck .deck-dock.video-fs-calls--paused > .deck-dock-line {
+  display: none;
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-paused {
+  order: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 46px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.2;
+}
+/* A call under 640 px: icons only, and no room line. */
+@container (width < 640px) {
+  html.layout-deck .video-grid--deck .deck-btn-label,
+  html.layout-deck .video-grid--deck .deck-dock-line {
+    display: none;
+  }
+  html.layout-deck .video-grid--deck .deck-dock > button,
+  html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call,
+  html.layout-deck .video-grid--deck .deck-dock > .route-btn {
+    width: 40px;
+    height: 40px;
+  }
+  html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--leave {
+    width: 40px;
+    margin-left: auto;
+  }
+}
+/* Stage and Grid: every tile squared; on Stage each row tile a container. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(:fullscreen, .video-cell--theatre),
+html.layout-deck
+  .video-grid--deck:not(.video-grid--stage)
+  > .video-cell:not(:fullscreen, .video-cell--theatre) {
+  border-radius: var(--radius-sm);
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(.focused, :fullscreen, .video-cell--theatre) {
+  container-type: inline-size;
+}
+/* A narrow row tile keeps only its menu in the nav. */
+@container (max-width: 159px) {
+  html.layout-deck
+    .video-grid--deck.video-grid--stage
+    > .video-cell
+    .video-tile-nav
+    > :not([data-tile-control="menu"]) {
+    display: none;
+  }
+}
+/* The stage plate: the stage tile's name line across its foot, holding
+   today's quality chip and watcher badge. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-label {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 34px;
+  max-width: none;
+  padding: 0 10px;
+  gap: 8px;
+  background: var(--scrim-strong);
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell--has-viewers.focused:not(:fullscreen, .video-cell--theatre)
+  .video-label {
+  padding-right: 72px;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-username {
+  background: none;
+}
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .deck-plate-game {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--on-fill);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-quality {
+  margin-left: auto;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  > .video-viewers {
+  top: auto;
+  right: 10px;
+  bottom: 5px;
+}
+/* The toolbar at the top right, above the plate's foot, with Pop out named. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-tile-nav {
+  top: 8px;
+  right: 8px;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-tile-overlay,
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  > .video-cell__audio {
+  bottom: 42px;
+}
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .video-tile-btn:has(> .deck-btn-label) {
+  gap: 5px;
+  padding: 0 8px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+/* A stage tile in full screen or theatre looks as it does today: no game, and
+   Pop out by its icon. */
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:is(:fullscreen, .video-cell--theatre)
+  :is(.deck-plate-game, .video-tile-btn > .deck-btn-label) {
+  display: none;
+}
+/* Row tiles and Grid tiles: a name plate. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)
+  .video-label,
+html.layout-deck
+  .video-grid--deck:not(.video-grid--stage)
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .video-label {
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  height: 20px;
+  max-width: none;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--scrim-strong);
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)
+  .video-username,
+html.layout-deck
+  .video-grid--deck:not(.video-grid--stage)
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .video-username {
+  padding: 0;
+  background: none;
+  font-size: var(--font-size-xs);
+}
+/* Tile parts: CAM on a camera, and "..." in the nav. */
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  > .deck-tile-cam {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--scrim-strong);
+  color: var(--on-fill);
+  font-size: var(--font-size-xxs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 15px;
+  pointer-events: none;
+}
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .video-tile-nav
+  > [data-tile-control="menu"] {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  align-self: center;
+}
+/* Touch has no hover: the tile nav shows. */
+@media (hover: none) {
+  html.layout-deck
+    .video-grid--deck
+    > .video-cell:not(:fullscreen, .video-cell--theatre)
+    .video-tile-nav {
+    opacity: 1;
+  }
+}
+/* Full screen and theatre: "..." and CAM stay in the DOM, unseen. */
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:is(:fullscreen, .video-cell--theatre)
+  :is([data-tile-control="menu"], .deck-tile-cam) {
+  display: none;
+}
+/* The people strip and the cards box: squared, bordered tiles on the call's
+   own ground. */
+html.layout-deck .video-grid--deck > .video-people-strip {
+  gap: 6px;
+  background: none;
+}
+html.layout-deck
+  .video-grid--deck
+  > :is(.video-people-strip, .video-grid__cards)
+  > .video-cell--avatar {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}

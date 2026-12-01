@@ -138,10 +138,12 @@ func supportEvents(rb *RingBuffer, known ...string) []supportEvent {
 // supportEventPrefixCodes maps the constant prefix of a Warn/Error message with a variable suffix to its
 // code; supportEventCode tries an exact match first, then the longest prefix here.
 var supportEventPrefixCodes = map[string]string{
-	"DeleteOtherSessions after ":             "deleteothersessions_after",
-	"DeleteOtherSessions retry after ":       "deleteothersessions_retry_after",
-	"hub: broadcast channel full, dropping ": "broadcast_dropped",
-	"ws: channel_activity read failed: ":     "ws_channel_activity_read_failed",
+	"DeleteOtherSessions after ":                   "deleteothersessions_after",
+	"DeleteOtherSessions retry after ":             "deleteothersessions_retry_after",
+	"DeleteUserPartialAuthChallenges after ":       "deleteuserpartialauthchallenges_after",
+	"DeleteUserPartialAuthChallenges retry after ": "deleteuserpartialauthchallenges_retry_after",
+	"hub: broadcast channel full, dropping ":       "broadcast_dropped",
+	"ws: channel_activity read failed: ":           "ws_channel_activity_read_failed",
 }
 
 func supportEventCode(message string) string {

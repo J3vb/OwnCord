@@ -8,7 +8,8 @@
  * encryption runs and no key notice is in the room, and any notice replaces it.
  */
 import type { ConnectionStats, QualityLevel } from "@lib/voice/connectionStats";
-import type { Channel } from "@stores/channels.store";
+import type { AuthState } from "@stores/auth.store";
+import type { Channel, ChannelsState } from "@stores/channels.store";
 import type {
   PeerVerification,
   VoiceConfig,
@@ -33,6 +34,25 @@ export interface RoomInfoInputs {
   /** Empty when the store has none; scoped to the room here. */
   readonly musicSharers: ReadonlySet<number>;
   readonly voiceConfig: VoiceConfig | null;
+}
+
+const EMPTY_VERIFICATIONS: RoomInfoInputs["peerVerifications"] = new Map();
+const EMPTY_SHARERS: RoomInfoInputs["musicSharers"] = new Set();
+
+/** The inputs read from the voice, channels and auth states. */
+export function roomInfoInputs(v: VoiceState, c: ChannelsState, a: AuthState): RoomInfoInputs {
+  const roomId = v.currentChannelId;
+  return {
+    selfId: a.user?.id ?? null,
+    currentChannelId: roomId,
+    channels: c.channels,
+    voiceUsers: v.voiceUsers,
+    voiceStatus: v.voiceStatus,
+    encryptionDegraded: v.encryptionDegraded === true,
+    peerVerifications: v.peerVerifications ?? EMPTY_VERIFICATIONS,
+    musicSharers: v.musicSharers ?? EMPTY_SHARERS,
+    voiceConfig: roomId === null ? null : (v.voiceConfigs.get(roomId) ?? null),
+  };
 }
 
 /** A value as drawn: a never-cut word ("" for none), a cuttable detail, a level, and its spoken text. */

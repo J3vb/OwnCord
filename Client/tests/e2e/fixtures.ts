@@ -12,7 +12,10 @@ import { seedScreenLayout, type ScreenLayoutOption } from "./support/screenLayou
  * `OWNCORD_E2E_CHAT_DENSITY=log`; unset (or empty) seeds nothing. A "fresh"
  * profile gets neither seed: it must stay empty to be read as a new install.
  */
-export const layoutTest = base.extend<{ screenLayout: ScreenLayoutOption; chatDensity: string }>({
+export const layoutTest = base.extend<{
+  screenLayout: ScreenLayoutOption;
+  chatDensity: string;
+}>({
   screenLayout: ["classic", { option: true }],
   chatDensity: [process.env["OWNCORD_E2E_CHAT_DENSITY"] ?? "", { option: true }],
   context: async ({ context, screenLayout, chatDensity }, use) => {

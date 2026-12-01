@@ -55,7 +55,6 @@ import { createRouteSlot } from "../voice/routeSlot";
 import { createTalkSlot } from "../voice/talkSlot";
 
 export { absentMembers, deriveCallView } from "./DmCallViewModel";
-export type { DmCallView, DmCallViewInput } from "./DmCallViewModel";
 
 // ---------------------------------------------------------------------------
 // Component

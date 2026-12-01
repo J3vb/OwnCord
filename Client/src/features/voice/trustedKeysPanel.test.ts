@@ -67,10 +67,17 @@ describe("trusted keys panel", () => {
     expect(second!.querySelector(".tk-forget")).not.toBeNull();
   });
 
-  it("marks the key in the call as changed when it is not yet confirmed", async () => {
-    open({ changed: true });
+  it("marks the key in the call as changed when it is not yet confirmed and clears on confirm", async () => {
+    const acknowledge = vi.fn(async () => "stored" as const);
+    open({ changed: true, acknowledge });
     await settle();
     expect(rows()[0]!.querySelector(".tk-tag.changed")).not.toBeNull();
+    const confirmBtn = rows()[0]!.querySelector<HTMLButtonElement>(".tk-confirm");
+    expect(confirmBtn).not.toBeNull();
+    confirmBtn!.click();
+    await vi.waitFor(() => expect(rows()[0]!.querySelector(".tk-tag.current")).not.toBeNull());
+    expect(acknowledge).toHaveBeenCalledExactlyOnceWith(newKey);
+    expect(rows()[0]!.querySelector(".tk-confirm")).toBeNull();
   });
 
   it("forgets an older key and redraws without it", async () => {

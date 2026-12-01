@@ -183,7 +183,10 @@ func (h *Hub) revokeUnreadableChannels(userID int64) {
 	if h.db == nil {
 		return
 	}
-	if conns := h.clientsOf(userID); len(conns) == 0 || conns[0].user == nil {
+	conns := h.clientsOf(userID)
+	hasLive := len(conns) > 0 && conns[0].user != nil
+	hasParked := h.voiceHub.reg.voiceGrace.get(userID) != nil
+	if !hasLive && !hasParked {
 		return
 	}
 
@@ -191,6 +194,11 @@ func (h *Hub) revokeUnreadableChannels(userID int64) {
 	// of the triggering request.
 	ctx, cancel := context.WithTimeout(context.Background(), roleRefreshUserBudget)
 	defer cancel()
+
+	h.evictUserVoiceIfDisallowed(ctx, userID, 0)
+	if !hasLive {
+		return
+	}
 
 	// c.user is a connect-time snapshot and the role just changed: resolve the current user and
 	// role from the DB.

@@ -23,6 +23,7 @@ import {
   openConnectSettings,
   settingsTabs,
 } from "./support/zoom-reflow";
+import { openDeckCallView } from "./support/deckDirectScene";
 
 test.use({ screenLayout: "deck", viewport: ZOOM_VIEWPORT, deviceScaleFactor: 1 });
 
@@ -113,6 +114,31 @@ for (const fontSize of [16, 20]) {
         testInfo,
       );
     });
+
+    for (const [label, viewport] of [
+      ["200 % zoom", ZOOM_VIEWPORT],
+      ["the 940 x 500 window", { width: 940, height: 500 }],
+    ] as const) {
+      test(`the call view fits at ${label}`, async ({ page }, testInfo) => {
+        const grid = await openDeckCallView(page, viewport);
+        const strip = grid.locator(".video-grid__strip");
+        const dock = grid.locator(".video-grid__controls");
+        await expectScreenReflows(
+          page,
+          {
+            name: `deck-call-${viewport.width}x${viewport.height}-${fontSize}px.png`,
+            root: grid,
+            actions: [
+              strip.getByRole("radio", { name: "Grid", exact: true }),
+              strip.getByRole("button", { name: "View options" }),
+              dock.getByRole("button", { name: "Mute" }),
+              dock.getByRole("button", { name: "Leave call" }),
+            ],
+          },
+          testInfo,
+        );
+      });
+    }
 
     test.describe("the Log message surface", () => {
       test.use({ chatDensity: "log" });

@@ -66,18 +66,12 @@ export {
   closeActiveLightbox,
   openImageLightbox,
 } from "./imageViewer";
-export type {
-  LightboxGalleryItem,
-  LightboxGallery,
-  LightboxCurrent,
-  LightboxHandle,
-} from "./imageViewer";
+export type { LightboxGallery, LightboxHandle } from "./imageViewer";
 export {
   setServerHost,
   resolveServerUrl,
   formatFileSize,
   isImageMime,
-  isConvertedImageMime,
   isVideoMime,
   isVideoAttachment,
   isAudioMime,
@@ -92,7 +86,6 @@ export {
   attachmentCacheGeneration,
   thumbnailUrl,
   smallThumbnailUrl,
-  shownImageUrl,
   isTrustedServerUrl,
   fetchImageAsObjectUrl,
   hasCachedImage,
@@ -103,7 +96,6 @@ export {
   EXTERNAL_IMAGE_CACHE_MAX,
   EXTERNAL_IMAGE_CACHE_MAX_BYTES,
   clearExternalImageCache,
-  externalKey,
   previewExternal,
   isExternalGif,
   recoverEvictedImage,

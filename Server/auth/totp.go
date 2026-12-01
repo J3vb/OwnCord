@@ -52,6 +52,12 @@ type SecondFactorPersister interface {
 	DeleteUsedTOTPCode(ctx context.Context, userID int64, codeHash string) error
 }
 
+// UserPartialAuthDeleter is the optional slice of SecondFactorPersister that
+// clears every pending login challenge owned by one user.
+type UserPartialAuthDeleter interface {
+	DeleteUserPartialAuthChallenges(ctx context.Context, userID int64) error
+}
+
 type PartialAuthChallenge struct {
 	UserID    int64
 	Device    string
@@ -254,6 +260,27 @@ func (s *PartialAuthStore) cleanupExpiredLocked() {
 			delete(s.entries, token)
 		}
 	}
+}
+
+// RevokeForUser clears every pending login challenge owned by userID.
+func (s *PartialAuthStore) RevokeForUser(ctx context.Context, userID int64) error {
+	if s.persist != nil {
+		if deleter, ok := s.persist.(UserPartialAuthDeleter); ok {
+			if err := deleter.DeleteUserPartialAuthChallenges(ctx, userID); err != nil {
+				return fmt.Errorf("revoking partial-auth challenges: %w", err)
+			}
+		}
+		return nil
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for token, entry := range s.entries {
+		if entry.UserID == userID {
+			delete(s.entries, token)
+		}
+	}
+	return nil
 }
 
 // Put stages secret for userID. With a persister the encrypted row is written
