@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/videoGridMocks";
-import { useClassic, useDeckDesktop, useDeckPhone } from "../../helpers/layoutMatrix";
+import { useClassic, useDeckPhone } from "../../helpers/layoutMatrix";
 import { expectNothingNew, useDeckCallPreview } from "../../helpers/deckGate";
 import type { VideoGridComponent } from "../../../src/features/voice/videoGrid/VideoGrid";
 import { packTiles } from "../../../src/features/voice/videoGrid/packLayout";
@@ -20,6 +20,13 @@ vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSe
 const CAMERA = 3;
 const OTHER = 5;
 const person = { userId: 9, label: "Ada", content: document.createElement("div") };
+
+/** Mute, Deafen and Leave only: the bar these cases have always measured. */
+const controls = () => ({
+  onMuteToggle: vi.fn(),
+  onDeafenToggle: vi.fn(),
+  onLeave: vi.fn(),
+});
 
 /** The grid root lays out at `width` x `height`; everything else at 0 x 0. */
 function sizeRoot(width: number, height: number): void {
@@ -49,7 +56,7 @@ const px = (r: { x: number; y: number; w: number; h: number }, top: number) => [
 describe("the Deck call view's space and tab order", () => {
   let container: HTMLDivElement;
   let grid: VideoGridComponent;
-  const { root, startCall, startDeckCall, ...call } = useCallGrid();
+  const { root, startCall, startDeckCall, ...call } = useCallGrid(controls);
   const tile = (id: number) =>
     root().querySelector<HTMLElement>(`.video-cell[data-user-id='${id}']`)!;
   const peopleStrip = () => root().querySelector<HTMLElement>(".video-people-strip");

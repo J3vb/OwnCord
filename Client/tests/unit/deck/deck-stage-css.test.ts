@@ -86,7 +86,22 @@ describe("deck-stage.css: the dock", () => {
   const DOCK = `${ROOT} .deck-dock`;
   const BUTTON = `${DOCK} > button`;
   const LEAVE = `${DOCK} > .video-fs-btn--leave`;
-  const DOCK_NARROW = "@container (max-width: 640px)";
+  const DOCK_NARROW = "@container (width < 640px)";
+  const TALK = `${DOCK} > .talk-btn--call`;
+  const ROUTE = `${DOCK} > .route-btn`;
+
+  /** [ids, classes and attributes, elements] of a selector with no :not() or
+   *  pseudo-element, to compare which of two rules wins. */
+  const specificity = (selector: string): number[] => [
+    (selector.match(/#/g) ?? []).length,
+    (selector.match(/\.[\w-]+|\[[^\]]+\]|:[\w-]+/g) ?? []).length,
+    (selector.match(/(?:^|[\s>+~])[a-z]+/g) ?? []).length,
+  ];
+  const beats = (a: string, b: string): boolean => {
+    const [x, y] = [specificity(a), specificity(b)];
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i !== -1 && x[i]! > y[i]!;
+  };
 
   it("spans the call 60 px tall, 8 px off the bottom, inside the 68 px the tiles leave", () => {
     expect(valueOf(DOCK, "left")).toBe(parsed("left", "12px"));
@@ -128,5 +143,51 @@ describe("deck-stage.css: the dock", () => {
     expect(valueOf(BUTTON, "width", DOCK_NARROW)).toBe(parsed("width", "40px"));
     expect(valueOf(BUTTON, "height", DOCK_NARROW)).toBe(parsed("height", "40px"));
     expect(valueOf(LEAVE, "width", DOCK_NARROW)).toBe(parsed("width", "40px"));
+  });
+
+  it("under 640 px squares the Android extras to 40 x 40 too, over their 46 px width", () => {
+    for (const extra of [TALK, ROUTE]) {
+      expect(valueOf(extra, "width", DOCK_NARROW)).toBe(parsed("width", "40px"));
+      expect(valueOf(extra, "height", DOCK_NARROW)).toBe(parsed("height", "40px"));
+    }
+  });
+
+  it("keeps the controls on one row: no wrap, as wide as the call", () => {
+    expect(valueOf(DOCK, "flex-wrap")).toBe(parsed("flex-wrap", "nowrap"));
+    expect(valueOf(DOCK, "width")).toBe(parsed("width", "auto"));
+    expect(valueOf(DOCK, "max-width")).toBe(parsed("max-width", "none"));
+  });
+
+  it("squares the hold-to-talk button: no call bar height, padding or first place, an 18 px icon and no visible label", () => {
+    expect(valueOf(TALK, "min-height")).toBe(parsed("min-height", "0"));
+    expect(valueOf(TALK, "padding")).toBe(parsed("padding", "0"));
+    expect(valueOf(TALK, "order")).toBe(parsed("order", "0"));
+    expect(valueOf(`${TALK} > svg`, "width")).toBe(parsed("width", "18px"));
+    expect(valueOf(`${TALK} > svg`, "height")).toBe(parsed("height", "18px"));
+    expect(valueOf(`${DOCK} .talk-btn__label`, "display")).toBe(parsed("display", "none"));
+  });
+
+  it("keeps talking green and an open route lit, over the dock's button and pressed rules", () => {
+    const talking = `${DOCK} > .talk-btn.talking`;
+    const open = `${ROUTE}[aria-expanded="true"]`;
+    expect(valueOf(talking, "background")).toBe(parsed("background", "var(--success-fill)"));
+    expect(valueOf(talking, "color")).toBe(parsed("color", "var(--on-fill)"));
+    expect(valueOf(open, "background")).toBe(parsed("background", "var(--accent)"));
+    expect(valueOf(open, "color")).toBe(parsed("color", "var(--on-accent)"));
+    for (const lit of [talking, open]) {
+      expect(beats(lit, BUTTON), lit).toBe(true);
+      expect(beats(lit, `${BUTTON}[aria-pressed="true"]`), lit).toBe(true);
+    }
+  });
+
+  it("while a phone call holds the call, puts the note in the room line's place, before Leave", () => {
+    const note = `${DOCK} > .video-fs-paused`;
+    expect(valueOf(`${DOCK}.video-fs-calls--paused > .deck-dock-line`, "display")).toBe(
+      parsed("display", "none"),
+    );
+    expect(valueOf(note, "order")).toBe(parsed("order", "0"));
+    expect(valueOf(note, "flex")).toBe(parsed("flex", "1 1 0"));
+    expect(valueOf(note, "min-width")).toBe(parsed("min-width", "0"));
+    expect(valueOf(LEAVE, "order")).toBe(parsed("order", "1"));
   });
 });

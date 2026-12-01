@@ -119,7 +119,10 @@ html.layout-deck .video-grid--deck .deck-dock {
   right: 12px;
   bottom: 8px;
   left: 12px;
+  flex-wrap: nowrap;
   align-items: center;
+  width: auto;
+  max-width: none;
   height: 60px;
   padding: 6px 8px;
   border: 1px solid var(--border);
@@ -155,7 +158,32 @@ html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call,
 html.layout-deck .video-grid--deck .deck-dock > .route-btn {
   width: 46px;
 }
+/* The Android app's hold-to-talk button, squared like the rest: its aria-label
+   names it, so the call bar's large label goes. */
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call {
+  order: 0;
+  min-height: 0;
+  padding: 0;
+}
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call > svg {
+  width: 18px;
+  height: 18px;
+}
+html.layout-deck .video-grid--deck .deck-dock .talk-btn__label {
+  display: none;
+}
+/* Green while talking, lit while the route sheet is open, over the dock's
+   own button look. */
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn.talking {
+  background: var(--success-fill);
+  color: var(--on-fill);
+}
+html.layout-deck .video-grid--deck .deck-dock > .route-btn[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
 html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--leave {
+  order: 1;
   width: 74px;
   border-color: var(--danger-fill);
   background: var(--danger-fill);
@@ -180,13 +208,31 @@ html.layout-deck .video-grid--deck .deck-dock-line {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A narrow call: icons only, and no room line. */
-@container (max-width: 640px) {
+/* A phone call holding the call (the Android app): the note takes the room
+   line's place, and the dock keeps its full width. */
+html.layout-deck .video-grid--deck .deck-dock.video-fs-calls--paused > .deck-dock-line {
+  display: none;
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-paused {
+  order: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 46px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.2;
+}
+/* A call under 640 px: icons only, and no room line. */
+@container (width < 640px) {
   html.layout-deck .video-grid--deck .deck-btn-label,
   html.layout-deck .video-grid--deck .deck-dock-line {
     display: none;
   }
-  html.layout-deck .video-grid--deck .deck-dock > button {
+  html.layout-deck .video-grid--deck .deck-dock > button,
+  html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call,
+  html.layout-deck .video-grid--deck .deck-dock > .route-btn {
     width: 40px;
     height: 40px;
   }

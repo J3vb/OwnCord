@@ -12,7 +12,9 @@ import type {
   VideoGridComponent,
 } from "../../../src/features/voice/videoGrid/VideoGrid";
 import type { RoomInfoModel } from "../../../src/features/deck/roomInfoModel";
+import { decorateDock } from "../../../src/features/voice/videoGrid/deckDock";
 import { dockLine } from "../../../src/features/voice/videoGrid/dockLine";
+import { Disposable } from "../../../src/lib/disposable";
 import { channelsStore } from "../../../src/stores/channels.store";
 import { voiceStore, type VoiceUser } from "../../../src/stores/voice.store";
 import {
@@ -294,6 +296,29 @@ describe("the Deck call view's dock", () => {
     expect(dock().querySelectorAll(".deck-dock-sep")).toHaveLength(1);
     expect(btn("mute").querySelectorAll(".deck-btn-label")).toHaveLength(1);
     expect(lineText()).toBe("Gaming · 4/8 · Secured");
+  });
+
+  it("decorating one bar twice adds its labels, divider and room line once", () => {
+    const bar = document.createElement("div");
+    for (const control of ["mute", "deafen", "leave"]) {
+      const b = document.createElement("button");
+      b.dataset["callControl"] = control;
+      bar.appendChild(b);
+    }
+    const owner = new Disposable();
+    decorateDock(bar, owner, CALM);
+    decorateDock(bar, owner, CALM);
+    expect(bar.querySelectorAll(".deck-dock-line")).toHaveLength(1);
+    expect(bar.querySelectorAll(".deck-dock-sep")).toHaveLength(1);
+    for (const control of ["mute", "deafen", "leave"]) {
+      expect(
+        bar.querySelectorAll(`[data-call-control='${control}'] > .deck-btn-label`),
+      ).toHaveLength(1);
+    }
+    expect(
+      [...bar.children].map((el) => el.getAttribute("data-call-control") ?? el.className),
+    ).toEqual(["mute", "deafen", "deck-dock-sep", "deck-dock-line", "leave"]);
+    owner.destroy();
   });
 
   describe("edge cases", () => {

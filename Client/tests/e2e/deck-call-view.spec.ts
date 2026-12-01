@@ -8,6 +8,7 @@ import { joinVoiceChannelByName } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
 import { findUnnamedControls } from "./support/accessibility";
 import { startDirectScene } from "./support/deckDirectScene";
+import { pixel7 } from "./support/phone";
 
 const VIEWPORT = { width: 1333, height: 934 };
 
@@ -20,8 +21,8 @@ const layout = (page: Page, name: "Stage" | "Grid") =>
   strip(page).getByRole("radio", { name, exact: true });
 
 /** Opens the call view of Lounge, joined, with avatar tiles only. */
-async function openCall(page: Page): Promise<void> {
-  await startDirectScene(page, { viewport: VIEWPORT });
+async function openCall(page: Page, viewport = VIEWPORT): Promise<void> {
+  await startDirectScene(page, { viewport });
   await joinVoiceChannelByName(page, "Lounge");
   await page.evaluate(() =>
     (
@@ -152,5 +153,155 @@ test.describe("Command Deck call view status strip", () => {
   test("named controls", async ({ page }) => {
     await openCall(page);
     expect(await findUnnamedControls(grid(page))).toEqual([]);
+  });
+});
+
+/** A large Android tablet on its side: a coarse pointer at 1600 x 1000, which
+ *  is the Deck desktop layout (the phone query stops at 899 px) with a call
+ *  wider than 640 px beside the chat, and the Pixel 7 profile's Android user
+ *  agent with the Tauri mock, which is the Android app. */
+test.describe("Command Deck call view dock in the Android app on a tablet", () => {
+  const TABLET = { width: 1600, height: 1000 };
+  test.use({ ...pixel7, viewport: TABLET });
+
+  const talk = (page: Page) => dock(page).locator("[data-testid='talk-button-call']");
+  const route = (page: Page) => dock(page).locator("[data-call-control='route']");
+
+  /** Push to talk, and a phone with a speaker and an earpiece to choose from. */
+  async function openTabletCall(page: Page): Promise<void> {
+    await page.addInitScript(() =>
+      localStorage.setItem("owncord:settings:inputMode", JSON.stringify("ptt")),
+    );
+    await openCall(page, TABLET);
+    await page.evaluate(() =>
+      (window as unknown as { __mobileAudioPush(s: unknown): void }).__mobileAudioPush({
+        supported: true,
+        routes: [
+          { kind: "speaker", name: "" },
+          { kind: "earpiece", name: "" },
+        ],
+        active: "speaker",
+      }),
+    );
+    await expect(talk(page)).toBeVisible();
+    await expect(route(page)).toBeVisible();
+  }
+
+  /** How far apart the dock's visible controls sit vertically: under a pixel on one row. */
+  const rowSpread = (page: Page) =>
+    dock(page).evaluate((el) => {
+      const centres = [...el.querySelectorAll<HTMLElement>(":scope > button")]
+        .map((b) => b.getBoundingClientRect())
+        .filter((box) => box.width > 0)
+        .map((box) => box.top + box.height / 2);
+      return Math.max(...centres) - Math.min(...centres);
+    });
+
+  /** The computed colour `token` paints as a background in the dock. */
+  const tokenColour = (page: Page, token: string) =>
+    dock(page).evaluate((el, t) => {
+      const probe = document.createElement("span");
+      probe.style.background = `var(${t})`;
+      el.appendChild(probe);
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    }, token);
+  const background = (el: ReturnType<typeof talk>) =>
+    el.evaluate((b) => getComputedStyle(b).backgroundColor);
+
+  test("talk and route sit in the dock's one row, squared and unlabelled, with no overflow", async ({
+    page,
+  }, testInfo) => {
+    await openTabletCall(page);
+    await expect(dock(page)).toHaveClass(/deck-dock/);
+    await expect(talk(page).locator(".talk-btn__label")).toBeHidden();
+    await expect(talk(page)).toHaveAccessibleName("Hold to talk");
+    for (const extra of [talk(page), route(page)]) {
+      const box = (await extra.boundingBox())!;
+      expect(box.width).toBeCloseTo(46, 0);
+      expect(box.height).toBeCloseTo(46, 0);
+    }
+    expect(await rowSpread(page)).toBeLessThan(1);
+    const overflow = await dock(page).evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await expect(dock(page).locator(".deck-dock-line")).toBeVisible();
+    const order = await dock(page)
+      .locator("> :visible")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-call-control") ?? el.className));
+    expect(order[0]).toContain("talk-btn--call");
+    expect(order.at(-1)).toBe("leave");
+    expect(await undersizedTargets(dock(page).locator("button"), { skipHidden: true })).toEqual([]);
+    await testInfo.attach("android-tablet-dock", {
+      body: await dock(page).screenshot(),
+      contentType: "image/png",
+    });
+
+    // At 1280 x 800 the call is under 640 px: talk and route go 40 x 40 with the rest.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(async () => (await grid(page).boundingBox())!.width).toBeLessThan(640);
+    await expect(dock(page).locator(".deck-dock-line")).toBeHidden();
+    for (const extra of [talk(page), route(page)]) {
+      const box = (await extra.boundingBox())!;
+      expect(box.width).toBeCloseTo(40, 0);
+      expect(box.height).toBeCloseTo(40, 0);
+    }
+    expect(await rowSpread(page)).toBeLessThan(1);
+    expect(await dock(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+      0,
+    );
+    await testInfo.attach("android-tablet-dock-narrow", {
+      body: await dock(page).screenshot(),
+      contentType: "image/png",
+    });
+  });
+
+  test("talk goes green while held", async ({ page }) => {
+    await openTabletCall(page);
+    await talk(page).dispatchEvent("pointerdown", {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+    });
+    await expect(talk(page)).toHaveClass(/talking/);
+    expect(await background(talk(page))).toBe(await tokenColour(page, "--success-fill"));
+    await talk(page).dispatchEvent("pointerup", { pointerId: 1, pointerType: "touch", button: 0 });
+    await expect(talk(page)).not.toHaveClass(/talking/);
+  });
+
+  test("route is lit while its sheet is open", async ({ page }) => {
+    await openTabletCall(page);
+    await route(page).tap();
+    await expect(route(page)).toHaveAttribute("aria-expanded", "true");
+    expect(await background(route(page))).toBe(await tokenColour(page, "--accent"));
+  });
+
+  test("a phone call holding the call puts its note in the room line's place, at the dock's full width", async ({
+    page,
+  }, testInfo) => {
+    await openTabletCall(page);
+    const full = (await dock(page).boundingBox())!;
+    await page.evaluate(() =>
+      (window as unknown as { __mobileAudioPush(s: unknown): void }).__mobileAudioPush({
+        interrupted: true,
+      }),
+    );
+    const note = dock(page).locator(".video-fs-paused");
+    await expect(note).toBeVisible();
+    await expect(dock(page).locator(".deck-dock-line")).toBeHidden();
+    const held = (await dock(page).boundingBox())!;
+    expect(held.x).toBeCloseTo(full.x, 0);
+    expect(held.width).toBeCloseTo(full.width, 0);
+    expect(held.height).toBeCloseTo(full.height, 0);
+    expect(await rowSpread(page)).toBeLessThan(1);
+    const noteBox = (await note.boundingBox())!;
+    const leave = (await dock(page).locator("[data-call-control='leave']").boundingBox())!;
+    expect(noteBox.y).toBeGreaterThanOrEqual(held.y);
+    expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(held.y + held.height);
+    expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(leave.x);
+    await testInfo.attach("android-tablet-dock-held", {
+      body: await dock(page).screenshot(),
+      contentType: "image/png",
+    });
   });
 });

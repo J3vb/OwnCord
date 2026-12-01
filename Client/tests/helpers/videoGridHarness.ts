@@ -3,6 +3,7 @@ import {
   createVideoGrid,
   type VideoGridComponent,
   type TileConfig,
+  type VideoGridCallbacks,
 } from "../../src/features/voice/videoGrid/VideoGrid";
 import { stubCapturingResizeObserver } from "./resizeObserverStub";
 import { mockGetScreenshareAudioMuted, mockGetScreenshareAudioVolume } from "./videoGridMocks";
@@ -182,15 +183,18 @@ export function callControls() {
 }
 
 /** The harness's grid per test, with its root and the call view started in
- *  Classic (`startCall`) or in the Deck call view (`startDeckCall`). */
-export function useCallGrid() {
+ *  Classic (`startCall`) or in the Deck call view (`startDeckCall`), on the
+ *  control callbacks `controls` makes. */
+export function useCallGrid(
+  controls: () => NonNullable<VideoGridCallbacks["callControls"]> = callControls,
+) {
   const at: { container?: HTMLDivElement; grid?: VideoGridComponent } = {};
   useVideoGridHarness((c, g) => {
     at.container = c;
     at.grid = g;
   });
   const startCall = (): void => {
-    at.grid!.setCallbacks({ callControls: callControls(), onExitGrid: vi.fn() });
+    at.grid!.setCallbacks({ callControls: controls(), onExitGrid: vi.fn() });
     at.grid!.setExitVisible(true);
   };
   return {
