@@ -6,6 +6,10 @@
    motion rules. */
 
 html.layout-deck .video-grid--deck {
+  /* DECK_STRIP_SPACE and DECK_DOCK_SPACE (deckSpace.ts): the cards of an
+     audio-only call clear the status strip and the dock. */
+  padding-top: 38px;
+  padding-bottom: 68px;
   background: var(--bg-primary);
 }
 

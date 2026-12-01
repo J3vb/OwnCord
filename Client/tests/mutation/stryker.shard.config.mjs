@@ -769,6 +769,7 @@ export const shards = {
     "src/features/voice/videoGrid/deckCallGate.ts",
     "src/features/voice/videoGrid/callStrip.ts",
     "src/features/voice/videoGrid/callStripModel.ts",
+    "src/features/voice/videoGrid/deckSpace.ts",
   ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
