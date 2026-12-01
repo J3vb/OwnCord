@@ -2,7 +2,7 @@
 // the Lightning CSS parse of deck-stage.css (tests/helpers/deck-css.ts). The
 // shared fragment policy is in deck-fragment-policy.test.ts.
 import { describe, expect, it } from "vitest";
-import { sheetRules } from "../../helpers/deckSheet";
+import { sheetRules, unscopedSelectors } from "../../helpers/deckSheet";
 import { sheetValues } from "../../helpers/sheetValues";
 import { PHONE_LAYOUT_QUERY } from "../../../src/lib/ui/phoneLayout";
 import { DECK_DOCK_SPACE, DECK_STRIP_SPACE } from "../../../src/features/voice/videoGrid/deckSpace";
@@ -277,6 +277,7 @@ describe("deck-stage.css: the stage plate and toolbar", () => {
 
 describe("deck-stage.css: the tile parts", () => {
   const ROW_TILE = `${ROOT}.video-grid--stage > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)`;
+  const WINDOWED = `${ROOT} > .video-cell:not(:fullscreen, .video-cell--theatre)`;
 
   it("gives each row tile a 20 px name plate along its foot", () => {
     const plate = `${ROW_TILE} .video-label`;
@@ -287,17 +288,17 @@ describe("deck-stage.css: the tile parts", () => {
   });
 
   it("draws '...' at 24 x 24 and CAM at the top left, out of the pointer's way", () => {
-    const menu = `${ROOT} .video-tile-nav > [data-tile-control="menu"]`;
+    const menu = `${WINDOWED} .video-tile-nav > [data-tile-control="menu"]`;
     expect(valueOf(menu, "width")).toBe(parsed("width", "24px"));
     expect(valueOf(menu, "min-height")).toBe(parsed("min-height", "24px"));
-    const cam = `${ROOT} .deck-tile-cam`;
+    const cam = `${WINDOWED} > .deck-tile-cam`;
     expect(valueOf(cam, "top")).toBe(parsed("top", "6px"));
     expect(valueOf(cam, "left")).toBe(parsed("left", "6px"));
     expect(valueOf(cam, "pointer-events")).toBe(parsed("pointer-events", "none"));
   });
 
   it("shows the tile nav where there is no hover", () => {
-    expect(valueOf(`${ROOT} > .video-cell .video-tile-nav`, "opacity", "(hover: none)")).toBe(
+    expect(valueOf(`${WINDOWED} .video-tile-nav`, "opacity", "(hover: none)")).toBe(
       parsed("opacity", "1"),
     );
   });
@@ -305,5 +306,69 @@ describe("deck-stage.css: the tile parts", () => {
   it("hides '...' and CAM in a full-screen or theatre tile", () => {
     const hidden = `${ROOT} > .video-cell:is(:fullscreen, .video-cell--theatre) :is([data-tile-control="menu"], .deck-tile-cam)`;
     expect(valueOf(hidden, "display")).toBe(parsed("display", "none"));
+  });
+});
+
+describe("deck-stage.css: Grid", () => {
+  const GRID_TILE = `${ROOT}:not(.video-grid--stage) > .video-cell:not(:fullscreen, .video-cell--theatre)`;
+  const PEOPLE = `${ROOT} > :is(.video-people-strip, .video-grid__cards) > .video-cell--avatar`;
+  const TILE_SUBJECT =
+    /> \.video-cell(?![\w-])|\.deck-tile-cam|\[data-tile-control|\.deck-plate-game|\.video-tile-|\.video-quality|\.video-viewers|\.video-cell__audio/;
+  const GUARD = /\.video-cell(\.[\w-]+)*:not\([^)]*:fullscreen[^)]*\.video-cell--theatre[^)]*\)/;
+  const ENLARGED = "> .video-cell:is(:fullscreen, .video-cell--theatre)";
+  const TILE_PARTS =
+    /^:is\((\.deck-plate-game|\.video-tile-btn > \.deck-btn-label|\[data-tile-control="menu"\]|\.deck-tile-cam)(, (\.deck-plate-game|\.video-tile-btn > \.deck-btn-label|\[data-tile-control="menu"\]|\.deck-tile-cam))*\)$/;
+
+  it("squares the packed tiles and gives each the row's name plate, outside full screen and theatre", () => {
+    expect(valueOf(GRID_TILE, "border-radius")).toBe(parsed("border-radius", "var(--radius-sm)"));
+    const plate = `${GRID_TILE} .video-label`;
+    expect(valueOf(plate, "height")).toBe(parsed("height", "20px"));
+    expect(valueOf(plate, "left")).toBe(parsed("left", "6px"));
+    expect(valueOf(plate, "right")).toBe(parsed("right", "6px"));
+    expect(valueOf(plate, "background")).toBe(parsed("background", "var(--scrim-strong)"));
+    expect(valueOf(`${GRID_TILE} .video-username`, "background")).toBe(
+      parsed("background", "none"),
+    );
+  });
+
+  it("draws the people strip on the call's ground and its tiles and the cards squared and bordered", () => {
+    expect(valueOf(`${ROOT} > .video-people-strip`, "background")).toBe(
+      parsed("background", "none"),
+    );
+    expect(valueOf(PEOPLE, "border")).toBe(parsed("border", "1px solid var(--border)"));
+    expect(valueOf(PEOPLE, "border-radius")).toBe(parsed("border-radius", "var(--radius-sm)"));
+    expect(declarations(`${ROOT} > .video-people-strip`, "padding")).toEqual([]);
+    expect(declarations(`${ROOT} > .video-grid__cards`, "overflow-y")).toEqual([]);
+  });
+
+  it("scopes every rule to Command Deck", () => {
+    expect(unscopedSelectors(rules())).toEqual([]);
+  });
+
+  it("matches no full-screen or theatre tile, apart from the rules that only hide Deck tile parts there", () => {
+    const loose: string[] = [];
+    for (const rule of rules()) {
+      for (const selector of rule.selectors) {
+        if (!TILE_SUBJECT.test(selector)) continue;
+        const enlarged = selector.indexOf(ENLARGED);
+        if (enlarged >= 0) {
+          expect(selector.startsWith(`${ROOT} ${ENLARGED} `)).toBe(true);
+          expect(selector.slice(`${ROOT} ${ENLARGED} `.length)).toMatch(TILE_PARTS);
+          expect(rule.declarations.map((d) => d.property)).toEqual(["display"]);
+          expect(JSON.stringify(rule.declarations[0]!.value)).toBe(parsed("display", "none"));
+          continue;
+        }
+        // A row tile is a size container only outside full screen and theatre.
+        if (rule.media === "@container (max-width: 159px)") continue;
+        if (!GUARD.test(selector)) loose.push(selector);
+      }
+    }
+    expect(loose).toEqual([]);
+    expect(
+      valueOf(
+        `${ROOT}.video-grid--stage > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)`,
+        "container-type",
+      ),
+    ).toBe(parsed("container-type", "inline-size"));
   });
 });

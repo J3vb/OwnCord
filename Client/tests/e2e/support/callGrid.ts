@@ -12,6 +12,8 @@ export interface CallGridTile {
   readonly id: number;
   readonly name: string;
   readonly screenshare?: boolean;
+  /** Someone in the call with no video: an avatar tile, through setPeople. */
+  readonly person?: boolean;
 }
 
 export const CALL_GRID_HOST = "#call-grid-host";
@@ -64,7 +66,16 @@ export async function mountCallGrid(page: Page, tiles: readonly CallGridTile[]):
         draw,
         100,
       );
-      for (const t of tiles) {
+      const people = tiles
+        .filter((t) => t.person === true)
+        .map((t) => {
+          const content = document.createElement("div");
+          content.className = "dcp-avatar dcp-avatar--lg";
+          content.textContent = t.name.charAt(0);
+          return { userId: t.id, label: t.name, content };
+        });
+      if (people.length > 0) grid.setPeople(people);
+      for (const t of tiles.filter((t) => t.person !== true)) {
         grid.addStream(t.id, t.name, canvas.captureStream(10), {
           isSelf: false,
           audioUserId: t.id,

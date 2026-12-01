@@ -241,9 +241,12 @@ html.layout-deck .video-grid--deck .deck-dock > .video-fs-paused {
     margin-left: auto;
   }
 }
-/* Stage: the stage and row tiles squared, each row tile a container. */
+/* Stage and Grid: every tile squared; on Stage each row tile a container. */
 html.layout-deck
   .video-grid--deck.video-grid--stage
+  > .video-cell:not(:fullscreen, .video-cell--theatre),
+html.layout-deck
+  .video-grid--deck:not(.video-grid--stage)
   > .video-cell:not(:fullscreen, .video-cell--theatre) {
   border-radius: var(--radius-sm);
 }
@@ -349,10 +352,14 @@ html.layout-deck
   :is(.deck-plate-game, .video-tile-btn > .deck-btn-label) {
   display: none;
 }
-/* Row tiles: a name plate. */
+/* Row tiles and Grid tiles: a name plate. */
 html.layout-deck
   .video-grid--deck.video-grid--stage
   > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)
+  .video-label,
+html.layout-deck
+  .video-grid--deck:not(.video-grid--stage)
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
   .video-label {
   right: 6px;
   bottom: 6px;
@@ -366,13 +373,20 @@ html.layout-deck
 html.layout-deck
   .video-grid--deck.video-grid--stage
   > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)
+  .video-username,
+html.layout-deck
+  .video-grid--deck:not(.video-grid--stage)
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
   .video-username {
   padding: 0;
   background: none;
   font-size: var(--font-size-xs);
 }
 /* Tile parts: CAM on a camera, and "..." in the nav. */
-html.layout-deck .video-grid--deck .deck-tile-cam {
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  > .deck-tile-cam {
   position: absolute;
   top: 6px;
   left: 6px;
@@ -387,7 +401,11 @@ html.layout-deck .video-grid--deck .deck-tile-cam {
   line-height: 15px;
   pointer-events: none;
 }
-html.layout-deck .video-grid--deck .video-tile-nav > [data-tile-control="menu"] {
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .video-tile-nav
+  > [data-tile-control="menu"] {
   width: 24px;
   min-width: 24px;
   height: 24px;
@@ -396,7 +414,10 @@ html.layout-deck .video-grid--deck .video-tile-nav > [data-tile-control="menu"] 
 }
 /* Touch has no hover: the tile nav shows. */
 @media (hover: none) {
-  html.layout-deck .video-grid--deck > .video-cell .video-tile-nav {
+  html.layout-deck
+    .video-grid--deck
+    > .video-cell:not(:fullscreen, .video-cell--theatre)
+    .video-tile-nav {
     opacity: 1;
   }
 }
@@ -406,4 +427,17 @@ html.layout-deck
   > .video-cell:is(:fullscreen, .video-cell--theatre)
   :is([data-tile-control="menu"], .deck-tile-cam) {
   display: none;
+}
+/* The people strip and the cards box: squared, bordered tiles on the call's
+   own ground. */
+html.layout-deck .video-grid--deck > .video-people-strip {
+  gap: 6px;
+  background: none;
+}
+html.layout-deck
+  .video-grid--deck
+  > :is(.video-people-strip, .video-grid__cards)
+  > .video-cell--avatar {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
