@@ -487,6 +487,7 @@ describe("main.ts quick-switch resume", () => {
   it("does not resume a profile whose remember-password is off, and removes its saved sign-in", async () => {
     await quickSwitchAway([{ ...profile, rememberPassword: false }]);
     vi.mocked(deleteCredential).mockClear().mockResolvedValue(true);
+    vi.mocked(loadCredential).mockResolvedValueOnce({ username: "alex", hasPassword: false });
     await flush();
     expect(lastPage().showAutoConnecting).not.toHaveBeenCalled();
     expect(deleteCredential).toHaveBeenCalledWith(target);

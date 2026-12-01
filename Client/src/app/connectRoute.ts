@@ -27,7 +27,11 @@ import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import { createAutoLogin } from "./autoLogin";
 import { createConnectProfiles } from "./connectProfiles";
-import { removeSavedSignIn, retryRefusedRemovals } from "./credentialCleanup";
+import {
+  removeSavedSignIn,
+  removeUnwantedSignIns,
+  retryRefusedRemovals,
+} from "./credentialCleanup";
 import { probeServerInfo, runHealthChecks, serverInfoFor, serverInfoProbing } from "./serverHealth";
 import { scheduleHealthChecks } from "./healthSchedule";
 import { abandonInFlight, sessionTarget, signInPending, startSession } from "./session";
@@ -304,23 +308,36 @@ export function renderConnect(
     getProfileList(),
   );
 
-  // Once the profiles are loaded: retry the saved sign-in removals the
-  // credential store refused while a session ran, and on the desktop remove
-  // the saved sign-in of every saved server that keeps neither the password
-  // nor auto-connect (a removal can be refused while a session is live, and
-  // the app may have quit since). A host any profile still remembers, and the
-  // live session's host, are never touched.
-  function cleanUpSavedSignIns(): void {
+  // A saved sign-in nobody keeps: not the live session's host, and no profile
+  // on the host keeps the password or auto-connect. A profile saved before
+  // the password flag existed keeps its sign-in.
+  function signInUnwanted(host: string): boolean {
+    const key = normalizeHostForCertCompare(host);
     const live = sessionTarget()?.host;
-    const liveKey = live === undefined ? null : normalizeHostForCertCompare(live);
-    const profiles = profileManager.getAll();
-    const stillUnwanted = (host: string): boolean =>
-      normalizeHostForCertCompare(host) !== liveKey &&
-      !profiles.some((p) => p.host === host && (p.autoConnect || p.rememberPassword));
-    // The web portal's store is shared by every tab of the origin, so only
-    // removals the user asked for are retried there.
-    const candidates = __OWNCORD_WEB__ ? [] : profiles.map((p) => p.host);
-    void retryRefusedRemovals(stillUnwanted, candidates).then(reportSignInStillStored);
+    if (live !== undefined && normalizeHostForCertCompare(live) === key) return false;
+    return !profileManager
+      .getAll()
+      .some(
+        (p) =>
+          normalizeHostForCertCompare(p.host) === key &&
+          (p.autoConnect === true || p.rememberPassword !== false),
+      );
+  }
+
+  // Once the profiles are loaded: retry the saved sign-in removals the
+  // credential store refused while a session ran, reporting any it still
+  // keeps, and on the desktop quietly remove a stored sign-in no saved server
+  // keeps any more (a removal can be refused while a session is live, and the
+  // app may have quit since). The web portal's store is shared by every tab
+  // of the origin, so only removals the user asked for run there.
+  function cleanUpSavedSignIns(): void {
+    void retryRefusedRemovals(signInUnwanted).then(reportSignInStillStored);
+    if (!__OWNCORD_WEB__) {
+      void removeUnwantedSignIns(
+        signInUnwanted,
+        profileManager.getAll().map((p) => p.host),
+      );
+    }
   }
 
   const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept] =

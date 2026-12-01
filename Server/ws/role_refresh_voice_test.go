@@ -109,6 +109,27 @@ func TestEvictRoleRoundVoice_AllUsersRoundRereadsParkedUsers(t *testing.T) {
 	f.assertEvicted(t)
 }
 
+// A user listed as connected whose socket parks its call only after the user's own check is
+// still re-checked by an all-users round, in the pass over parked users.
+func TestEvictRoleRoundVoice_AllUsersRoundRechecksUserParkedAfterOwnCheck(t *testing.T) {
+	f := newRoleRoundVoiceFixture(t)
+	grace := &f.h.voiceHub.reg.voiceGrace
+	// The socket has left the hub but not parked yet when its check runs.
+	entry := grace.take(f.parkedUID)
+	if entry == nil {
+		t.Fatal("fixture did not park the second user's call")
+	}
+	roleRoundVoiceCheckedHook = func(uid int64) {
+		if uid == f.parkedUID && !grace.put(f.parkedUID, entry, func() {}) {
+			t.Error("could not park the call after the user's check")
+		}
+	}
+	t.Cleanup(func() { roleRoundVoiceCheckedHook = nil })
+
+	f.h.evictRoleRoundVoice(context.Background(), roleVoiceRecheck{users: []int64{f.parkedUID, f.liveUID}, all: true})
+	f.assertEvicted(t)
+}
+
 // An all-connected round reaches a parked user too, though no socket of theirs is connected.
 func TestFlushRoleRefresh_AllConnectedEvictsParkedVoiceUser(t *testing.T) {
 	f := newRoleRoundVoiceFixture(t)

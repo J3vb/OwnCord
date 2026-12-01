@@ -14,11 +14,13 @@ import type { ProfileManager } from "@lib/presence/profiles";
 
 const hoisted = vi.hoisted(() => ({
   deleteCredential: vi.fn(),
+  loadCredential: vi.fn(),
   setTransientError: vi.fn(),
   warn: vi.fn(),
 }));
 vi.mock("../../src/features/connection/credentials", () => ({
   deleteCredential: hoisted.deleteCredential,
+  loadCredential: hoisted.loadCredential,
 }));
 vi.mock("@stores/ui.store", () => ({ setTransientError: hoisted.setTransientError }));
 vi.mock("@lib/logger", () => ({
@@ -32,7 +34,7 @@ vi.mock("@lib/logger", () => ({
 
 import { connectText } from "../../src/i18n/connect";
 import { createConnectProfiles } from "../../src/app/connectProfiles";
-import { retryRefusedRemovals } from "../../src/app/credentialCleanup";
+import { removeUnwantedSignIns, retryRefusedRemovals } from "../../src/app/credentialCleanup";
 
 interface P {
   id: string;
@@ -50,6 +52,7 @@ let owner: SessionScope;
 
 beforeEach(() => {
   hoisted.deleteCredential.mockReset().mockResolvedValue(true);
+  hoisted.loadCredential.mockReset().mockResolvedValue(null);
   hoisted.setTransientError.mockReset();
   hoisted.warn.mockReset();
   profiles = [];
@@ -245,20 +248,66 @@ describe("ensureProfileExists", () => {
     expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
   });
 
-  it("removes candidate sign-ins only for hosts that still want none", async () => {
-    hoisted.deleteCredential.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    const stillStored = await retryRefusedRemovals(
-      (host) => host !== "kept.example",
-      ["gone.example", "kept.example", "stuck.example", "gone.example"],
-    );
-    // A host listed twice is removed once; a wanted one is never deleted.
-    expect(hoisted.deleteCredential.mock.calls).toEqual([["gone.example"], ["stuck.example"]]);
-    expect(stillStored).toEqual(["stuck.example"]);
+  describe("removeUnwantedSignIns", () => {
+    const stored = { username: "alex", hasPassword: false };
 
-    // The refused candidate is retried on the next mount without being listed again.
-    expect(await retryRefusedRemovals(() => true)).toEqual([]);
-    expect(hoisted.deleteCredential).toHaveBeenLastCalledWith("stuck.example");
-    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(3);
+    it("removes a stored sign-in only for hosts that still want none", async () => {
+      hoisted.loadCredential.mockImplementation(async (host: string) =>
+        host === "empty.example" ? null : stored,
+      );
+      await removeUnwantedSignIns(
+        (host) => host !== "kept.example",
+        ["gone.example", "kept.example", "empty.example", "gone.example"],
+      );
+      // A host listed twice is removed once; a wanted one is never read or
+      // deleted, and one with nothing stored is left alone.
+      expect(hoisted.loadCredential.mock.calls).toEqual([["gone.example"], ["empty.example"]]);
+      expect(hoisted.deleteCredential.mock.calls).toEqual([["gone.example"]]);
+    });
+
+    it("checks the host again after reading the store", async () => {
+      let wanted = false;
+      hoisted.loadCredential.mockImplementation(async () => {
+        wanted = true;
+        return stored;
+      });
+      await removeUnwantedSignIns(() => !wanted, ["late.example"]);
+      expect(hoisted.deleteCredential).not.toHaveBeenCalled();
+    });
+
+    it("is quiet when the store fails, and does not retry what nobody asked for", async () => {
+      hoisted.loadCredential.mockResolvedValue(stored);
+      hoisted.deleteCredential
+        .mockResolvedValueOnce(false)
+        .mockRejectedValueOnce(new Error("no secret service"));
+      await expect(
+        removeUnwantedSignIns(() => true, ["refused.example", "broken.example"]),
+      ).resolves.toBeUndefined();
+      hoisted.loadCredential.mockRejectedValueOnce(new Error("unreadable"));
+      await expect(
+        removeUnwantedSignIns(() => true, ["unreadable.example"]),
+      ).resolves.toBeUndefined();
+      expect(hoisted.deleteCredential).toHaveBeenCalledTimes(2);
+
+      expect(await retryRefusedRemovals(() => true)).toEqual([]);
+      expect(hoisted.deleteCredential).toHaveBeenCalledTimes(2);
+      expect(hoisted.setTransientError).not.toHaveBeenCalled();
+    });
+
+    it("leaves a host with a refused removal to the retry", async () => {
+      profiles.push({ id: "a", name: "A", host: "server-a.example", autoConnect: true });
+      profiles.push({ id: "b", name: "B", host: "server-b.example" });
+      hoisted.deleteCredential.mockResolvedValueOnce(false);
+      await make()[3]("server-b.example", "alex", true, true);
+      await flush();
+      hoisted.loadCredential.mockResolvedValue(stored);
+
+      await removeUnwantedSignIns(() => true, ["server-a.example"]);
+      expect(hoisted.loadCredential).not.toHaveBeenCalled();
+      expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+      // Drain the refused entry so it does not reach the next test.
+      expect(await retryRefusedRemovals(() => false)).toEqual([]);
+    });
   });
 
   it("clears auto-login only when the profile was the holder", async () => {

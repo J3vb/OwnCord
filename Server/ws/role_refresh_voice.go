@@ -37,22 +37,29 @@ func (h *Hub) roleRoundVoiceUsers(all bool, vis []int64) roleVoiceRecheck {
 	return roleVoiceRecheck{users: ids, all: true}
 }
 
+// roleRoundVoiceCheckedHook runs after the first pass of evictRoleRoundVoice checked a user.
+// Test-only: pins the window where a socket parks its call after its own check, too narrow to hit
+// with real goroutines.
+var roleRoundVoiceCheckedHook func(userID int64)
+
 // evictRoleRoundVoice re-evaluates CanStayInVoice for the live and parked voiceGrace memberships
 // of r's users. Each eviction takes Hub.begin (voiceMember, rank 1), so the caller must hold no
 // ranked lock: flushRoleRefresh calls it after the round released flushMu. An all-users round
-// then reads the parked users again: a socket that was between leaving the hub and parking its
-// call when the round listed users is in neither list, and has parked by now.
+// then checks every parked user again, already checked or not: a socket that was between leaving
+// the hub and parking its call when the round listed users, or when its own check ran, has
+// parked by now.
 func (h *Hub) evictRoleRoundVoice(ctx context.Context, r roleVoiceRecheck) {
 	if h.db == nil || h.permChecker == nil {
 		return
 	}
-	checked := make(map[int64]struct{}, len(r.users))
 	for _, uid := range r.users {
 		if ctx.Err() != nil {
 			return
 		}
-		checked[uid] = struct{}{}
 		h.evictUserVoiceIfDisallowed(ctx, uid, 0)
+		if roleRoundVoiceCheckedHook != nil {
+			roleRoundVoiceCheckedHook(uid)
+		}
 	}
 	if !r.all {
 		return
@@ -61,10 +68,6 @@ func (h *Hub) evictRoleRoundVoice(ctx context.Context, r roleVoiceRecheck) {
 		if ctx.Err() != nil {
 			return
 		}
-		if _, ok := checked[p.userID]; ok {
-			continue
-		}
-		checked[p.userID] = struct{}{}
 		h.evictUserVoiceIfDisallowed(ctx, p.userID, 0)
 	}
 }

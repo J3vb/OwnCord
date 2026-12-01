@@ -36,6 +36,7 @@ vi.mock("@lib/logger", () => loggerMock({ error: hoisted.logError }));
 vi.mock("@lib/text/safeRender", () => ({ safeMount: vi.fn() }));
 vi.mock("../../src/features/connection/credentials", () => ({
   deleteCredential: vi.fn(),
+  loadCredential: vi.fn(),
   loginWithSavedPassword: vi.fn(),
   readRelayedLogin: vi.fn(),
 }));
@@ -85,6 +86,7 @@ vi.mock("../../src/app/session", () => ({
 import { setUpdateRequiredHost, uiStore } from "@stores/ui.store";
 import {
   deleteCredential,
+  loadCredential,
   loginWithSavedPassword,
   readRelayedLogin,
 } from "../../src/features/connection/credentials";
@@ -248,15 +250,22 @@ describe("renderConnect", () => {
       uiStore.setState((prev) => ({ ...prev, transientError: null }));
     });
 
+    beforeEach(() => {
+      vi.mocked(loadCredential).mockResolvedValue({ username: "alex", hasPassword: false });
+    });
+
     it("removes the sign-in of servers that keep neither the password nor auto-connect", async () => {
       vi.mocked(deleteCredential).mockResolvedValue(true);
       profileManager.getAll.mockReturnValue([
-        { id: "a", host: "forgotten.example" },
+        { id: "a", host: "forgotten.example", rememberPassword: false },
         { id: "b", host: "remembered.example", rememberPassword: true },
-        { id: "c", host: "auto.example", autoConnect: true },
-        // A second profile on a host that another profile remembers keeps it.
-        { id: "d", host: "remembered.example" },
-        { id: "e", host: "live.example" },
+        { id: "c", host: "auto.example", autoConnect: true, rememberPassword: false },
+        // A second profile on a host that another profile remembers keeps it,
+        // however the host is spelled.
+        { id: "d", host: "Remembered.example", rememberPassword: false },
+        { id: "e", host: "live.example", rememberPassword: false },
+        // Saved before the password flag existed: it keeps its sign-in.
+        { id: "f", host: "old.example" },
       ]);
       hoisted.liveHost = "LIVE.example";
       mount();
@@ -268,22 +277,34 @@ describe("renderConnect", () => {
       expect(uiStore.getState().transientError).toBeNull();
     });
 
-    it("says so when the credential store keeps one", async () => {
+    it("says nothing when the credential store keeps one nobody asked to remove", async () => {
       vi.mocked(deleteCredential).mockResolvedValue(false);
-      profileManager.getAll.mockReturnValue([{ id: "a", host: "stuck.example" }]);
+      profileManager.getAll.mockReturnValue([
+        { id: "a", host: "stuck.example", rememberPassword: false },
+      ]);
       mount();
       await profilesLoaded();
       await flushStore();
       expect(deleteCredential).toHaveBeenCalledWith("stuck.example");
-      expect(uiStore.getState().transientError).toBe(connectText("session.passwordRemoveFailed"));
+      expect(uiStore.getState().transientError).toBeNull();
 
-      // Remembered since: the next load leaves the new credential alone.
-      vi.mocked(deleteCredential).mockClear();
-      profileManager.getAll.mockReturnValue([
-        { id: "a", host: "stuck.example", rememberPassword: true },
-      ]);
+      // The next load tries again, still quietly.
+      vi.mocked(deleteCredential).mockClear().mockRejectedValue(new Error("no secret service"));
       await profilesLoaded();
       await flushStore();
+      expect(deleteCredential).toHaveBeenCalledWith("stuck.example");
+      expect(uiStore.getState().transientError).toBeNull();
+    });
+
+    it("does not touch a host with nothing stored", async () => {
+      vi.mocked(loadCredential).mockResolvedValue(null);
+      profileManager.getAll.mockReturnValue([
+        { id: "a", host: "empty.example", rememberPassword: false },
+      ]);
+      mount();
+      await profilesLoaded();
+      await flushStore();
+      expect(loadCredential).toHaveBeenCalledWith("empty.example");
       expect(deleteCredential).not.toHaveBeenCalled();
     });
   });
