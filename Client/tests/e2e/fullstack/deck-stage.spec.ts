@@ -11,9 +11,10 @@ import { startShare, watchCamera } from "../support/fullstackCall";
 test.use({ media: true, screenLayout: "deck", deckCallPreview: true });
 test.setTimeout(180_000);
 
+const ALICE = 1;
 const BOB = 2;
 /** Offset added to a user id to form their screenshare tile id. */
-const BOB_SCREEN = BOB + 1_000_000;
+const ALICE_SCREEN = ALICE + 1_000_000;
 
 const grid = (page: Page) => page.locator("[data-testid='video-grid']");
 const tile = (page: Page, id: number) => grid(page).locator(`.video-cell[data-user-id='${id}']`);
@@ -41,33 +42,43 @@ test("a camera alice watches goes on stage", async ({ alice, bob }) => {
   await expectDecodedMedia(alice, true);
 });
 
-test("a share alice watches takes the stage with its chip, and the camera decodes in the row", async ({
+test("a share bob watches takes the stage with its chip, and the camera decodes in the row", async ({
   alice,
   bob,
 }) => {
-  await joinBoth(alice, bob);
-  await watchCamera(alice, BOB);
-  await startShare(bob);
+  // The sharer is alice: the fixture's first context is the one whose
+  // browser picker is auto-accepted, as in media.spec.
+  await joinVoice(alice);
+  await joinVoice(bob);
+  await expectDecodedMedia(bob);
+  await alice.locator(".voice-widget button[aria-label='Camera']").click();
+  await watchCamera(bob, ALICE);
+  await startShare(alice);
 
-  const bobRow = alice.locator(`.voice-user-item[data-voice-uid='${BOB}']`);
-  await expect(bobRow.locator(".vu-live-badge")).toBeVisible({ timeout: 20_000 });
-  await bobRow.click();
-  const share = tile(alice, BOB_SCREEN);
+  // The call view is open (bob watches the camera), so the share is offered
+  // as a tile in the grid: watch it there, then put it on stage by clicking it.
+  const share = tile(bob, ALICE_SCREEN);
+  const watch = share.locator("[data-tile-control='watch']");
+  await expect(watch).toBeAttached({ timeout: 20_000 });
+  await share.hover();
+  await watch.click();
+  await expect(watch).toBeHidden({ timeout: 10_000 });
+  if (!(await share.evaluate((el) => el.classList.contains("focused")))) await share.click();
   await expect(share).toHaveClass(/focused/, { timeout: 10_000 });
-  await expect(grid(alice)).toHaveClass(/video-grid--stage/);
+  await expect(grid(bob)).toHaveClass(/video-grid--stage/);
 
   await expect(share.locator(".video-label .video-quality")).toHaveText(/^[1-9]\d*p\b/, {
     timeout: 15_000,
   });
   const stage = (await share.boundingBox())!;
-  const camera = (await tile(alice, BOB).boundingBox())!;
+  const camera = (await tile(bob, ALICE).boundingBox())!;
   expect(camera.y).toBeGreaterThanOrEqual(stage.y + stage.height);
-  // Bob's camera tile in the row, not just any video, keeps showing new frames.
-  const before = await framesOf(alice, BOB);
+  // Alice's camera tile in the row, not just any video, keeps showing new frames.
+  const before = await framesOf(bob, ALICE);
   await expect
-    .poll(() => framesOf(alice, BOB), {
+    .poll(() => framesOf(bob, ALICE), {
       timeout: 15_000,
-      message: "bob's camera tile in the row must keep decoding",
+      message: "alice's camera tile in the row must keep decoding",
     })
     .toBeGreaterThan(before);
 });
