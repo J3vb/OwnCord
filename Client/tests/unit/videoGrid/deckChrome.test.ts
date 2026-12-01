@@ -10,6 +10,7 @@ import {
 import {
   fakePopup,
   fakeStream,
+  installFullscreenApi,
   makeTileConfig,
   useVideoGridHarness,
   viewButton,
@@ -58,6 +59,12 @@ function phoneMedia(on: boolean): void {
 function flipPhone(on: boolean): void {
   phoneMedia(on);
   window.dispatchEvent(new Event("resize"));
+}
+
+/** Class writes on `target` that left its class as it was. */
+function noOpClassWrites(records: readonly MutationRecord[], target: Element): number {
+  return records.filter((m, i) => (records[i + 1]?.oldValue ?? target.className) === m.oldValue)
+    .length;
 }
 
 describe("the call view's Deck chrome", () => {
@@ -283,6 +290,32 @@ describe("the call view's Deck chrome", () => {
     host.remove();
   });
 
+  it("Classic: the call view on and off and a phone flip make no class write that changes nothing", () => {
+    useClassic();
+    const r = root();
+    const observer = new MutationObserver(() => {});
+    observer.observe(r, { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+    startCall();
+    grid.setExitVisible(false);
+    flipPhone(true);
+    flipPhone(false);
+    grid.setExitVisible(true);
+    grid.destroy?.();
+    const records = observer.takeRecords();
+    observer.disconnect();
+    expect(records.length).toBeGreaterThan(0);
+    expect(noOpClassWrites(records, r)).toBe(0);
+  });
+
+  it("bars built before the key was set keep their kind on a repeat setExitVisible(true)", () => {
+    useDeckDesktop();
+    startCall();
+    useDeckCallPreview();
+    grid.setExitVisible(true);
+    expect(isDeck()).toBe(false);
+    expect(count(".video-grid__views")).toBe(1);
+  });
+
   describe("a phone flip", () => {
     it("and back while the call view is up rebuilds each way, keeping focus on View", () => {
       useDeckDesktop();
@@ -353,6 +386,67 @@ describe("the call view's Deck chrome", () => {
       flipPhone(true);
       expect(document.activeElement).toBe(root());
       menu.remove();
+    });
+
+    it("puts keyboard focus on the rebuilt View button when its menu was open", () => {
+      useDeckDesktop();
+      useDeckCallPreview();
+      startCall();
+      viewMenuRow(root(), "strip")!.focus();
+      expect(viewButton(root()).getAttribute("aria-expanded")).toBe("true");
+      flipPhone(true);
+      expect(document.activeElement).toBe(viewButton(root()));
+      expect(document.querySelector(".context-menu")).toBeNull();
+    });
+
+    it("sends keyboard focus on an unnamed bar control to the grid root", () => {
+      useDeckDesktop();
+      useDeckCallPreview();
+      startCall();
+      const extra = document.createElement("button");
+      root().querySelector(".video-grid__controls")!.appendChild(extra);
+      extra.focus();
+      flipPhone(true);
+      expect(document.activeElement).toBe(root());
+    });
+
+    it("puts keyboard focus back on the dock, not on a full-screen tile's bar", async () => {
+      const fsApi = installFullscreenApi();
+      try {
+        useDeckDesktop();
+        useDeckCallPreview();
+        startCall();
+        const share = makeTileConfig({ audioUserId: 2, isScreenshare: true, name: "Otto" });
+        grid.addStream(2 + 1_000_000, "Otto (Screen)", fakeStream(), share);
+        root().querySelector<HTMLElement>("[data-tile-control='fullscreen']")!.click();
+        await Promise.resolve();
+        expect(
+          root().querySelector(".video-cell .video-fs-calls [data-call-control='mute']"),
+        ).not.toBeNull();
+        const dockMute = "[data-call-control='mute']";
+        root().querySelector<HTMLElement>(`.video-grid__controls ${dockMute}`)!.focus();
+        flipPhone(true);
+        expect(document.activeElement).toBe(
+          root().querySelector(`.video-grid__controls ${dockMute}`),
+        );
+      } finally {
+        fsApi.restore();
+      }
+    });
+
+    it("sends keyboard focus inside a full-screen tile's open menu to the grid root", () => {
+      useDeckDesktop();
+      useDeckCallPreview();
+      startCall();
+      grid.addStream(2, "Otto", fakeStream(), makeTileConfig({ audioUserId: 2 }));
+      const menu = document.createElement("div");
+      menu.className = "video-tile-menu";
+      const row = document.createElement("button");
+      menu.appendChild(row);
+      root().querySelector(".video-cell")!.appendChild(menu);
+      row.focus();
+      flipPhone(true);
+      expect(document.activeElement).toBe(root());
     });
 
     it("leaves keyboard focus outside the grid alone", () => {

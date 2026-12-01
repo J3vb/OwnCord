@@ -7,30 +7,34 @@ import { Disposable } from "@lib/disposable";
 import { deckCallOn } from "./deckCallFlag";
 import type { GridState, GridApi } from "./gridState";
 
-/** Put the Deck chrome up. A repeat call while it is up does nothing. */
+/** Put the Deck chrome up when the switch is on, before the call view's bars
+ *  are built: bars already up keep their kind until a rebuild. */
 export function buildDeckChrome(st: GridState): void {
   if (st.root === null || st.deckChrome !== null) return;
+  if (st.viewBar !== null || st.callBar !== null || !deckCallOn()) return;
   st.deckChrome = new Disposable();
   st.root.classList.add("video-grid--deck");
 }
 
 /** Take the Deck chrome down: its classes, and everything its owner holds. */
 export function dropDeckChrome(st: GridState): void {
+  if (st.deckChrome === null) return;
   st.root?.classList.remove("video-grid--deck", "video-grid--stage");
-  st.deckChrome?.destroy();
+  st.deckChrome.destroy();
   st.deckChrome = null;
 }
 
 const CONTROL_ATTRS = ["data-grid-control", "data-call-control"] as const;
 
-/** A selector for the strip or dock control that has keyboard focus, to find
- *  it again after a rebuild: "" (the root) when focus was on a tile's menu,
- *  which the rebuild takes too, and null when focus is elsewhere. */
-function chromeFocus(st: GridState, active: Element | null): string | null {
-  if (st.root === null || active === null) return null;
-  if (active.closest(".video-tile-menu") !== null) return "";
-  if (!st.root.contains(active)) return null;
-  if (active.matches("[data-tile-control='menu']")) return "";
+/** A tile menu of this grid: inside it (a full-screen tile's) or in the
+ *  document its menus open in. */
+function ownTileMenu(root: HTMLElement, active: Element): boolean {
+  const menu = active.closest(".video-tile-menu");
+  return menu !== null && (root.contains(menu) || menu.ownerDocument === root.ownerDocument);
+}
+
+/** The control's own attribute, as a selector for its rebuilt twin. */
+function controlSelector(active: Element): string | null {
   for (const attr of CONTROL_ATTRS) {
     const value = active.getAttribute(attr);
     if (value !== null) return `[${attr}='${value}']`;
@@ -39,9 +43,32 @@ function chromeFocus(st: GridState, active: Element | null): string | null {
   return radio === null ? null : `[role='radio'][value='${radio}']`;
 }
 
+/** A selector for the strip or dock control that has keyboard focus, to find
+ *  it again after a rebuild: the View button while its menu is open, "" (the
+ *  root) for a tile's menu or an unnamed bar control, which the rebuild takes
+ *  too, and null when focus is elsewhere. */
+function chromeFocus(st: GridState, active: Element | null): string | null {
+  const root = st.root;
+  if (root === null || active === null) return null;
+  if (st.viewBtn?.getAttribute("aria-expanded") === "true") return "[data-grid-control='views']";
+  if (ownTileMenu(root, active)) return "";
+  if (!root.contains(active)) return null;
+  if (active.matches("[data-tile-control='menu']")) return "";
+  const inBar = [st.viewBar, st.callBar].some((bar) => bar?.contains(active) === true);
+  return controlSelector(active) ?? (inBar ? "" : null);
+}
+
+/** The rebuilt control, looked for in the bars first: a full-screen tile's
+ *  bar, earlier in the grid, reuses the dock's control names. */
 function restoreChromeFocus(st: GridState, saved: string | null): void {
   if (saved === null || st.root === null) return;
-  const target = saved === "" ? null : st.root.querySelector<HTMLElement>(saved);
+  const scopes = [st.callBar, st.viewBar, st.root];
+  const target =
+    saved === ""
+      ? null
+      : scopes
+          .map((scope) => scope?.querySelector<HTMLElement>(saved) ?? null)
+          .find((el) => el !== null);
   (target ?? st.root).focus();
 }
 

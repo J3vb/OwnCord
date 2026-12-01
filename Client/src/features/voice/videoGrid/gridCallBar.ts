@@ -21,7 +21,6 @@ import { createTalkSlot } from "../talkSlot";
 import { createPausedNote, drawPausedNote } from "./gridPhoneHold";
 import { VIEW_PREFS, type ViewToggle, log, callButton } from "./gridShared";
 import { createGridViewMenu } from "./gridViewMenu";
-import { deckCallOn } from "./deckCallFlag";
 import { buildDeckChrome, dropDeckChrome } from "./deckCallGate";
 import type { GridState, GridApi } from "./gridState";
 import type { CallState, VideoGridCallbacks } from "./VideoGrid";
@@ -418,7 +417,7 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     }
     st.callView = on;
     if (st.root === null) return;
-    if (on && deckCallOn()) buildDeckChrome(st);
+    if (on) buildDeckChrome(st);
     if (on && st.viewBar === null) st.viewBar = viewMenu.buildViewBar();
     if (!on && st.viewBar !== null) {
       st.viewBar.remove();
