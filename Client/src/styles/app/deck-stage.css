@@ -112,3 +112,132 @@ html.layout-deck .video-grid--deck > .video-grid__strip [aria-expanded="true"] {
     display: none;
   }
 }
+
+/* The dock (deckDock.ts): today's control bar, full width and squared, with
+   a label in each button and the room line filling the middle. */
+html.layout-deck .video-grid--deck .deck-dock {
+  right: 12px;
+  bottom: 8px;
+  left: 12px;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  height: 60px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  transform: none;
+}
+html.layout-deck .video-grid--deck .deck-dock > button {
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 62px;
+  height: 46px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-normal);
+  font-size: var(--font-size-xxs);
+  font-weight: 600;
+}
+html.layout-deck .video-grid--deck .deck-dock > button > svg {
+  order: -1;
+}
+html.layout-deck .video-grid--deck .deck-dock > button[aria-pressed="true"] {
+  background: var(--bg-active);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--header-primary);
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--device {
+  width: 24px;
+}
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call,
+html.layout-deck .video-grid--deck .deck-dock > .route-btn {
+  width: 46px;
+}
+/* The Android app's hold-to-talk button, squared like the rest: its aria-label
+   names it, so the call bar's large label goes. */
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call {
+  order: 0;
+  min-height: 0;
+  padding: 0;
+}
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call > svg {
+  width: 18px;
+  height: 18px;
+}
+html.layout-deck .video-grid--deck .deck-dock .talk-btn__label {
+  display: none;
+}
+/* Green while talking, lit while the route sheet is open, over the dock's
+   own button look. */
+html.layout-deck .video-grid--deck .deck-dock > .talk-btn.talking {
+  background: var(--success-fill);
+  color: var(--on-fill);
+}
+html.layout-deck .video-grid--deck .deck-dock > .route-btn[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--leave {
+  order: 1;
+  width: 74px;
+  border-color: var(--danger-fill);
+  background: var(--danger-fill);
+  color: var(--on-fill);
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--leave:hover {
+  background: var(--danger-fill-hover);
+}
+html.layout-deck .video-grid--deck .deck-dock-sep {
+  flex: none;
+  width: 1px;
+  height: 30px;
+  background: var(--border);
+}
+html.layout-deck .video-grid--deck .deck-dock-line {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A phone call holding the call (the Android app): the note takes the room
+   line's place, and the dock keeps its full width. */
+html.layout-deck .video-grid--deck .deck-dock.video-fs-calls--paused > .deck-dock-line {
+  display: none;
+}
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-paused {
+  order: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 46px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.2;
+}
+/* A call under 640 px: icons only, and no room line. */
+@container (width < 640px) {
+  html.layout-deck .video-grid--deck .deck-btn-label,
+  html.layout-deck .video-grid--deck .deck-dock-line {
+    display: none;
+  }
+  html.layout-deck .video-grid--deck .deck-dock > button,
+  html.layout-deck .video-grid--deck .deck-dock > .talk-btn--call,
+  html.layout-deck .video-grid--deck .deck-dock > .route-btn {
+    width: 40px;
+    height: 40px;
+  }
+  html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--leave {
+    width: 40px;
+    margin-left: auto;
+  }
+}

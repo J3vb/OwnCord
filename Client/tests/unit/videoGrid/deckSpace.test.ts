@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/videoGridMocks";
-import { useClassic, useDeckDesktop, useDeckPhone } from "../../helpers/layoutMatrix";
+import { useClassic, useDeckPhone } from "../../helpers/layoutMatrix";
 import { expectNothingNew, useDeckCallPreview } from "../../helpers/deckGate";
 import type { VideoGridComponent } from "../../../src/features/voice/videoGrid/VideoGrid";
 import { packTiles } from "../../../src/features/voice/videoGrid/packLayout";
@@ -12,7 +12,7 @@ import {
   SIDE_STRIP_RATIO,
 } from "../../../src/features/voice/videoGrid/gridPeopleStrip";
 import { DECK_DOCK_SPACE, DECK_STRIP_SPACE } from "../../../src/features/voice/videoGrid/deckSpace";
-import { fakeStream, makeTileConfig, useVideoGridHarness } from "../../helpers/videoGridHarness";
+import { fakeStream, makeTileConfig, useCallGrid } from "../../helpers/videoGridHarness";
 
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
@@ -21,6 +21,7 @@ const CAMERA = 3;
 const OTHER = 5;
 const person = { userId: 9, label: "Ada", content: document.createElement("div") };
 
+/** Mute, Deafen and Leave only: the bar these cases have always measured. */
 const controls = () => ({
   onMuteToggle: vi.fn(),
   onDeafenToggle: vi.fn(),
@@ -55,13 +56,7 @@ const px = (r: { x: number; y: number; w: number; h: number }, top: number) => [
 describe("the Deck call view's space and tab order", () => {
   let container: HTMLDivElement;
   let grid: VideoGridComponent;
-
-  useVideoGridHarness((c, g) => {
-    container = c;
-    grid = g;
-  });
-
-  const root = () => container.querySelector<HTMLElement>("[data-testid='video-grid']")!;
+  const { root, startCall, startDeckCall, ...call } = useCallGrid(controls);
   const tile = (id: number) =>
     root().querySelector<HTMLElement>(`.video-cell[data-user-id='${id}']`)!;
   const peopleStrip = () => root().querySelector<HTMLElement>(".video-people-strip");
@@ -76,21 +71,12 @@ describe("the Deck call view's space and tab order", () => {
       return `tile ${(el as HTMLElement).dataset["userId"]}`;
     });
 
-  function startCall(): void {
-    grid.setCallbacks({ callControls: controls(), onExitGrid: vi.fn() });
-    grid.setExitVisible(true);
-  }
-
-  function startDeckCall(): void {
-    useDeckDesktop();
-    useDeckCallPreview();
-    startCall();
-  }
-
   const addCamera = (id: number) =>
     grid.addStream(id, `user ${id}`, fakeStream(), makeTileConfig({ audioUserId: id }));
 
   beforeEach(() => {
+    container = call.container();
+    grid = call.grid();
     localStorage.clear();
     document.body.appendChild(container);
   });
