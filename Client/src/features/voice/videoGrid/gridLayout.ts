@@ -10,7 +10,7 @@ import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import { voiceText } from "../../../i18n/voice";
 import { beginPhoneFullscreen } from "../phoneFullscreen";
 import { log, isShown, isFullscreenKey, isSelfCamera } from "./gridShared";
-import { STRIP_CLASS } from "./gridPeopleStrip";
+import { isTrailingChrome, stripFirst } from "./deckSpace";
 import { createGridSizing } from "./gridSizing";
 import type { GridState, GridApi } from "./gridState";
 import { enterFocus, leaveFocus } from "./tileFocus";
@@ -181,9 +181,11 @@ export function createGridLayout(st: GridState, api: GridApi) {
   }
 
   /** The grid's own controls, after the tiles: the call view's View button
-   *  and control bar. */
+   *  and control bar. The Deck status strip goes first instead. */
   function appendChrome(): void {
     if (st.root === null) return;
+    const first = stripFirst(st);
+    if (first !== null && st.root.firstElementChild !== first) st.root.prepend(first);
     for (const el of [st.viewBar, st.callBar]) {
       if (el !== null && el.parentNode !== st.root) st.root.appendChild(el);
     }
@@ -202,7 +204,7 @@ export function createGridLayout(st: GridState, api: GridApi) {
     let anchor: Element | null = null;
     for (
       let c = st.root.lastElementChild;
-      c !== null && (isChrome(c) || c.classList.contains(STRIP_CLASS));
+      c !== null && isTrailingChrome(st, c);
       c = c.previousElementSibling
     ) {
       anchor = c;

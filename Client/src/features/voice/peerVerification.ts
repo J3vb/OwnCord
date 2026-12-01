@@ -13,6 +13,7 @@ import {
   peerAnnouncedIdentityKey,
   trustedPeerKeys,
   forgetPeerKey,
+  acknowledgePeerKey,
 } from "./livekitSession";
 import { showToast } from "../../lib/ui/toast";
 import { createLogger } from "../../lib/logger";
@@ -156,6 +157,7 @@ export async function openTrustedKeysPanel(
     loadKeys: () => trustedPeerKeys(userId),
     keyInCall: () => peerAnnouncedIdentityKey(userId),
     forget: (key) => forgetPeerKey(userId, key),
+    acknowledge: (key) => acknowledgePeerKey(userId, key),
     focusFallback,
     onClose: closeIdentityModal,
   });

@@ -10,8 +10,7 @@
  */
 import { clearChildren, createElement, setText } from "@lib/dom";
 import { keyChip } from "@lib/ui/keyChip";
-import { buildCustomEmojiNode } from "./content/customEmoji";
-import { buildEmojiImage, showsAsImage } from "./content/emojiImage";
+import { buildEmojiNode } from "./content/emojiImage";
 import { emojiCatalog } from "./emojiCatalog";
 import { messagingText } from "../../i18n/messaging";
 
@@ -41,13 +40,6 @@ export function categoryCounter(
   if (OWN_CATEGORIES.has(name)) return { label, text: label.dataset.count ?? "" };
   const groups = labels.filter((l) => !OWN_CATEGORIES.has(l.dataset.category ?? ""));
   return { label, text: `${groups.indexOf(label) + 1} / ${groups.length}` };
-}
-
-/** The picture of an emoji for the footer, drawn as its cell would be. */
-function emojiPicture(emoji: string): Node {
-  const custom = buildCustomEmojiNode(emoji);
-  if (custom !== null) return custom;
-  return showsAsImage(emoji) ? buildEmojiImage(emoji) : document.createTextNode(emoji);
 }
 
 function createFooter(): {
@@ -95,7 +87,7 @@ export function createEmojiPickerDeck(
     if (emoji === undefined || emoji === shown) return;
     shown = emoji;
     clearChildren(preview);
-    preview.appendChild(emojiPicture(emoji));
+    preview.appendChild(buildEmojiNode(emoji));
     setText(name, emojiName(emoji));
   }
 

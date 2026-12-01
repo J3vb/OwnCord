@@ -55,6 +55,7 @@ export const rePinPeerIdentity = session.rePinPeerIdentity.bind(session);
 export const peerAnnouncedIdentityKey = session.peerAnnouncedIdentityKey.bind(session);
 export const trustedPeerKeys = session.trustedPeerKeys.bind(session);
 export const forgetPeerKey = session.forgetPeerKey.bind(session);
+export const acknowledgePeerKey = session.acknowledgePeerKey.bind(session);
 export const handleParticipantLeft = session.handleParticipantLeft.bind(session);
 export const leaveVoice = session.leaveVoice.bind(session);
 export const failPendingRejoin = session.failPendingRejoin.bind(session);

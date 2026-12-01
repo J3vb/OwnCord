@@ -164,7 +164,7 @@ describe("mutateAutoLogin", () => {
 
 describe("ensureProfileExists", () => {
   it("creates a profile for a new host and persists", async () => {
-    make()[3]("new.example:8443", "alex", true, false);
+    await make()[3]("new.example:8443", "alex", true, false);
     expect(profiles).toHaveLength(1);
     expect(profiles[0]).toMatchObject({
       name: "new.example",
@@ -179,34 +179,58 @@ describe("ensureProfileExists", () => {
     expect(saveProfiles).toHaveBeenCalledTimes(1);
   });
 
-  it("updates the username and remember flag of an existing profile", () => {
+  it("updates the username and remember flag of an existing profile", async () => {
     profiles.push({ id: "a", name: "A", host: "a.example:8443", username: "old" });
-    make()[3]("a.example:8443", "alex", true, false);
+    await make()[3]("a.example:8443", "alex", true, false);
     expect(profiles).toHaveLength(1);
     expect(profiles[0]).toMatchObject({ username: "alex", rememberPassword: true });
     expect(manager.setLastConnected).toHaveBeenCalledWith("a");
   });
 
-  it("makes the profile the auto-login holder when asked", () => {
+  it("makes the profile the auto-login holder when asked", async () => {
     profiles.push({ id: "a", name: "A", host: "a.example:8443" });
     profiles.push({ id: "b", name: "B", host: "b.example:8443", autoConnect: true });
-    make()[3]("a.example:8443", "alex", false, true);
+    await make()[3]("a.example:8443", "alex", false, true);
     expect(profiles.map((p) => p.autoConnect)).toEqual([true, false]);
   });
 
-  it("clears auto-login only when the profile was the holder", () => {
+  it("awaits cross-host deleteCredential before resolving when switching auto-login", async () => {
+    profiles.push({ id: "a", name: "A", host: "server-a.example", autoConnect: true });
+    profiles.push({ id: "b", name: "B", host: "server-b.example" });
+    let resolveDelete: (ok: boolean) => void = () => {};
+    hoisted.deleteCredential.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
+
+    let finished = false;
+    const pending = make()[3]("server-b.example", "alex", true, true).then(() => {
+      finished = true;
+    });
+    await flush();
+    expect(hoisted.deleteCredential).toHaveBeenCalledWith("server-a.example");
+    expect(finished).toBe(false);
+
+    resolveDelete(true);
+    await pending;
+    expect(finished).toBe(true);
+    expect(hoisted.setTransientError).not.toHaveBeenCalled();
+  });
+
+  it("clears auto-login only when the profile was the holder", async () => {
     profiles.push({ id: "a", name: "A", host: "a.example:8443", autoConnect: true });
-    make()[3]("a.example:8443", "alex", false, false);
+    await make()[3]("a.example:8443", "alex", false, false);
     expect(profiles[0]!.autoConnect).toBe(false);
 
     profiles.push({ id: "b", name: "B", host: "b.example:8443", autoConnect: true });
-    make()[3]("a.example:8443", "alex", false, false);
+    await make()[3]("a.example:8443", "alex", false, false);
     expect(profiles[1]!.autoConnect).toBe(true);
   });
 
   it("never deletes the credential of the host it is signing in", async () => {
     profiles.push({ id: "a", name: "A", host: "a.example:8443", autoConnect: true });
-    make()[3]("a.example:8443", "alex", false, false);
+    await make()[3]("a.example:8443", "alex", false, false);
     await flush();
     expect(hoisted.deleteCredential).not.toHaveBeenCalled();
   });

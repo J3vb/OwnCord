@@ -177,12 +177,16 @@ fn resolve_password(
 #[tauri::command(async)]
 pub async fn save_credential(
     app: AppHandle,
+    session: tauri::State<'_, crate::active_session::ActiveSession>,
     host: String,
     username: String,
     token: String,
     password: Option<String>,
     clear_password: Option<bool>,
 ) -> Result<(), String> {
+    // Allowed for the active session host or while no session is active; refuses
+    // cross-host credential overwrites while another server's session is live.
+    session.ensure_no_other_session(&host)?;
     run_store_op(move || {
         require_non_empty(&host, "host")?;
         require_server_host(&host)?;
@@ -295,7 +299,14 @@ fn parse_credential_blob(json_str: &str) -> Result<CredentialData, String> {
 /// touch the session's verified-host set: removing a stored credential must
 /// never widen which hosts' tokens a pre-session flow is handed as stored.
 #[tauri::command(async)]
-pub async fn delete_credential(app: AppHandle, host: String) -> Result<(), String> {
+pub async fn delete_credential(
+    app: AppHandle,
+    session: tauri::State<'_, crate::active_session::ActiveSession>,
+    host: String,
+) -> Result<(), String> {
+    // Allowed for the active session host or while no session is active; refuses
+    // cross-host credential deletion while another server's session is live.
+    session.ensure_no_other_session(&host)?;
     run_store_op(move || {
         require_non_empty(&host, "host")?;
         require_server_host(&host)?;
@@ -1467,3 +1478,7 @@ mod tests {
         assert!(err.contains("credential store task failed"), "{err}");
     }
 }
+
+#[cfg(test)]
+#[path = "credentials/active_session_tests.rs"]
+mod active_session_tests;

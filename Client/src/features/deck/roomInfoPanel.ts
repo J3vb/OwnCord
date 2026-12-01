@@ -14,18 +14,18 @@ import { Disposable } from "@lib/disposable";
 import { createElement, setText } from "@lib/dom";
 import { select } from "@lib/ui/select";
 import { liveStatsStore, shownPing, shownStats } from "@lib/voice/liveStats";
-import { authStore, type AuthState } from "@stores/auth.store";
-import { channelsStore, type ChannelsState } from "@stores/channels.store";
-import { voiceStore, type VoiceState } from "@stores/voice.store";
+import { authStore } from "@stores/auth.store";
+import { channelsStore } from "@stores/channels.store";
+import { voiceStore } from "@stores/voice.store";
 import { roomInfoText } from "../../i18n/roomInfo";
 import { voiceText } from "../../i18n/voice";
 import {
   qualityLine,
+  roomInfoInputs,
   roomInfoKey,
   roomInfoModel,
   summaryUsers,
   type InfoValue,
-  type RoomInfoInputs,
   type RoomInfoModel,
 } from "./roomInfoModel";
 
@@ -46,24 +46,6 @@ interface ValueParts {
   readonly detail: HTMLSpanElement;
   /** Present on the values whose drawn parts are aria-hidden. */
   readonly sr: HTMLSpanElement | null;
-}
-
-const EMPTY_VERIFICATIONS: RoomInfoInputs["peerVerifications"] = new Map();
-const EMPTY_SHARERS: RoomInfoInputs["musicSharers"] = new Set();
-
-function inputsOf(v: VoiceState, c: ChannelsState, a: AuthState): RoomInfoInputs {
-  const roomId = v.currentChannelId;
-  return {
-    selfId: a.user?.id ?? null,
-    currentChannelId: roomId,
-    channels: c.channels,
-    voiceUsers: v.voiceUsers,
-    voiceStatus: v.voiceStatus,
-    encryptionDegraded: v.encryptionDegraded === true,
-    peerVerifications: v.peerVerifications ?? EMPTY_VERIFICATIONS,
-    musicSharers: v.musicSharers ?? EMPTY_SHARERS,
-    voiceConfig: roomId === null ? null : (v.voiceConfigs.get(roomId) ?? null),
-  };
 }
 
 function sameQualityAndPing(x: QualityAndPing, y: QualityAndPing): boolean {
@@ -219,7 +201,7 @@ function buildPanel(owner: Disposable): RoomInfoPanel {
 
   const room = select(
     [voiceStore, channelsStore, authStore],
-    (v, c, a) => roomInfoModel(inputsOf(v, c, a)),
+    (v, c, a) => roomInfoModel(roomInfoInputs(v, c, a)),
     patchRoom,
     { signal: owner.signal, equals: (x, y) => roomInfoKey(x) === roomInfoKey(y) },
   );

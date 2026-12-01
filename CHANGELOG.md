@@ -117,6 +117,18 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, the screen share picker uses the same quality buttons as the stream card and shows where you are sharing to. On Linux with X11 it lists your screens and windows on the left with a large picture of the one you pick.
 - In Command Deck on a desktop, the profile card shows role, join date, voice room and game as labelled rows.
 - In Command Deck on a desktop, Create channel shows where the new channel will appear in the list.
+- Command Deck on a desktop has a new call view. Choose Stage to show the stream you watch, or your camera, large, with the other cameras, screen shares and music in one row below; when the row is full, the focused layout is used.
+- A strip at the top of the call shows who is sharing and holds Stage, Grid, Chat, View and Pop out call.
+- In wider windows the call controls show text labels.
+- Video tiles other than your own screen share have a "..." button that opens their menu, where Focus now reads "Put on stage".
+
+### Fixed
+
+- **Voice: a peer switching to an unconfirmed second device keeps its amber shield across reconnects and new calls** until you confirm it in the trusted keys panel, and a sixth unseen key asks for confirmation instead of replacing an earlier trusted key.
+- **Voice: peer encryption capabilities update only after an announcement is verified**, and a late leave notice from a previous room no longer clears capabilities in your current room.
+- **Accounts: account recovery, password changes, forced sign-outs and two-factor changes clear pending sign-in steps right away**, and signing out or revoking a session ends any parked call without waiting for the reconnect grace window.
+- **Permissions: losing voice access removes live and reconnect-parked members from the room immediately** instead of waiting for the periodic check.
+- **Desktop connections: saved credentials for other servers stay locked while you are connected to a server**, peer identity pins match uppercase and default-port spellings of the same address, and timed-out connections close their old socket before reconnecting.
 
 ### Known issues
 

@@ -258,6 +258,9 @@ func (d *DB) SignOutEverywhere(ctx context.Context, userID int64) (sessions, tok
 	if sessions, err = sessRes.RowsAffected(); err != nil {
 		return 0, 0, fmt.Errorf("SignOutEverywhere sessions rows: %w", err)
 	}
+	if err := q.DeleteUserPartialAuthChallenges(ctx, userID); err != nil {
+		return 0, 0, fmt.Errorf("SignOutEverywhere partial auth: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, fmt.Errorf("SignOutEverywhere commit: %w", err)
 	}

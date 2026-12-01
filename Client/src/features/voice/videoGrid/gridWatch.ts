@@ -81,6 +81,7 @@ export function createGridWatch(st: GridState, api: GridApi) {
       st.callbacks.setStreamView?.(id, view);
     }
     syncOnScreen();
+    api.redrawDeckChrome();
   }
 
   function syncOnScreen(): void {

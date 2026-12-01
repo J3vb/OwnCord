@@ -3,9 +3,12 @@ import {
   createVideoGrid,
   type VideoGridComponent,
   type TileConfig,
+  type VideoGridCallbacks,
 } from "../../src/features/voice/videoGrid/VideoGrid";
 import { stubCapturingResizeObserver } from "./resizeObserverStub";
 import { mockGetScreenshareAudioMuted, mockGetScreenshareAudioVolume } from "./videoGridMocks";
+import { useDeckDesktop } from "./layoutMatrix";
+import { useDeckCallPreview } from "./deckGate";
 
 /** Minimal MediaStream stub for testing. */
 export function fakeStream(): MediaStream {
@@ -93,6 +96,36 @@ export function fakePopup() {
   };
 }
 
+/** A pop-out window that `window.open` hands back, for the current test (the
+ *  caller unstubs globals after it). */
+export function stubPopupOpen(): ReturnType<typeof fakePopup> {
+  const popup = fakePopup();
+  Object.assign(popup.win, { focus: vi.fn() });
+  vi.stubGlobal(
+    "open",
+    vi.fn(() => popup.win as unknown as Window),
+  );
+  return popup;
+}
+
+/** `usePhone`, with the change listeners a grid mounted under it adds. */
+export function phoneMedia(on: boolean): void {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((q: string) => ({
+      matches: on && q.includes("pointer: coarse"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
+}
+
+/** The window crosses the phone query, as a resize reports it. */
+export function flipPhone(on: boolean): void {
+  phoneMedia(on);
+  window.dispatchEvent(new Event("resize"));
+}
+
 export function makeTileConfig(overrides: Partial<TileConfig> = {}): TileConfig {
   return {
     isSelf: false,
@@ -134,6 +167,45 @@ export function useVideoGridHarness(
     adopt(grid: VideoGridComponent): VideoGridComponent {
       current = grid;
       return grid;
+    },
+  };
+}
+
+/** A call's control callbacks, every one a spy. */
+export function callControls() {
+  return {
+    onMuteToggle: vi.fn(),
+    onDeafenToggle: vi.fn(),
+    onLeave: vi.fn(),
+    onCameraToggle: vi.fn(),
+    onScreenshareToggle: vi.fn(),
+  };
+}
+
+/** The harness's grid per test, with its root and the call view started in
+ *  Classic (`startCall`) or in the Deck call view (`startDeckCall`), on the
+ *  control callbacks `controls` makes. */
+export function useCallGrid(
+  controls: () => NonNullable<VideoGridCallbacks["callControls"]> = callControls,
+) {
+  const at: { container?: HTMLDivElement; grid?: VideoGridComponent } = {};
+  useVideoGridHarness((c, g) => {
+    at.container = c;
+    at.grid = g;
+  });
+  const startCall = (): void => {
+    at.grid!.setCallbacks({ callControls: controls(), onExitGrid: vi.fn() });
+    at.grid!.setExitVisible(true);
+  };
+  return {
+    container: () => at.container!,
+    grid: () => at.grid!,
+    root: () => at.container!.querySelector<HTMLElement>("[data-testid='video-grid']")!,
+    startCall,
+    startDeckCall(): void {
+      useDeckDesktop();
+      useDeckCallPreview();
+      startCall();
     },
   };
 }
@@ -283,3 +355,32 @@ export function addAudioTile(
     makeTileConfig({ isSelf: false, audioUserId: id, isScreenshare }),
   );
 }
+
+/** The grid root lays out at `width` x `height`; everything else at 0 x 0.
+ *  The test restores the mocks after. */
+export function sizeRoot(width: number, height: number): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const size = this.matches("[data-testid='video-grid']")
+      ? { width, height }
+      : { width: 0, height: 0 };
+    return { ...size, top: 0, left: 0, right: size.width, bottom: size.height } as DOMRect;
+  });
+}
+
+/** A packed tile's inline left, top, width and height. */
+export const box = (el: HTMLElement) => [
+  el.style.left,
+  el.style.top,
+  el.style.width,
+  el.style.height,
+];
+
+/** What `box` reads for a rect drawn `top` px down. */
+export const px = (r: { x: number; y: number; w: number; h: number }, top: number) => [
+  `${r.x}px`,
+  `${r.y + top}px`,
+  `${r.w}px`,
+  `${r.h}px`,
+];

@@ -56,6 +56,16 @@ export interface TileMenuOptions {
   readonly arrange?: TileMenuArrange;
   /** The person's own actions; each row is left out without its handler. */
   readonly person?: TileMenuPerson;
+  /** The Focus row's words, in place of Focus and Back to grid. */
+  readonly focusWords?: TileFocusWords;
+  /** Run once the menu is up, and once it has gone by any path. */
+  readonly onOpened?: () => void;
+  readonly onClosed?: () => void;
+}
+
+export interface TileFocusWords {
+  readonly focus: string;
+  readonly back: string;
 }
 
 export interface TileMenuView {
@@ -86,7 +96,12 @@ export interface SelfTileMenuOptions {
   readonly cameraLocked?: string | null;
   /** Size and Pin rows, except on a full-screen tile. */
   readonly arrange?: TileMenuArrange;
+  readonly onOpened?: () => void;
+  readonly onClosed?: () => void;
 }
+
+/** What `openMenu` reports to the control that opened it. */
+type MenuHooks = Pick<TileMenuOptions, "onOpened" | "onClosed">;
 
 function volumeRow(
   label: string,
@@ -157,6 +172,7 @@ function openMenu(
   signal: AbortSignal,
   build: (menu: HTMLElement, close: () => void) => void,
   doc: Document = document,
+  hooks: MenuHooks = {},
 ): void {
   openMenuShell({
     x,
@@ -167,7 +183,11 @@ function openMenu(
     // A long menu in a small window scrolls rather than running off the bottom.
     fit: "scroll",
     doc,
-    build: (menu, close) => build(menu, close),
+    ...(hooks.onClosed === undefined ? {} : { onClosed: hooks.onClosed }),
+    build: (menu, close) => {
+      build(menu, close);
+      hooks.onOpened?.();
+    },
   });
 }
 
@@ -214,6 +234,7 @@ export function showSelfTileMenu(opts: SelfTileMenuOptions): void {
       }
     },
     opts.doc,
+    opts,
   );
 }
 
@@ -225,14 +246,20 @@ export function showTileMenu(opts: TileMenuOptions): void {
     opts.signal,
     (menu, close) => buildTileMenu(menu, opts, close),
     opts.doc,
+    opts,
   );
 }
 
 /** Focus, full screen and, where there is more than one window, Pop out. */
-function appendViewRows(menu: HTMLElement, view: TileMenuView, closeMenu: () => void): void {
+function appendViewRows(
+  menu: HTMLElement,
+  view: TileMenuView,
+  closeMenu: () => void,
+  words: TileFocusWords = { focus: t("tile.focus"), back: t("tile.backToGrid") },
+): void {
   menu.append(
     actionItem(
-      view.focused ? t("tile.backToGrid") : t("tile.focus"),
+      view.focused ? words.back : words.focus,
       "focus",
       view.focused ? "layout-grid" : "square-user",
       closeMenu,
@@ -343,7 +370,7 @@ function buildTileMenu(menu: HTMLElement, opts: TileMenuOptions, closeMenu: () =
   );
   menu.append(...voice.rows, localMute.item, sep());
 
-  appendViewRows(menu, view, closeMenu);
+  appendViewRows(menu, view, closeMenu, opts.focusWords);
   if (opts.arrange !== undefined) appendArrangeRows(menu, opts.arrange, closeMenu);
   menu.append(
     opts.watching

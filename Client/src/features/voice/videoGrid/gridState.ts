@@ -74,6 +74,8 @@ export interface GridState {
   miniRequest: number;
   /** A live picture is drawn, as last reported (`videoOnScreen.ts`). */
   onScreen: boolean;
+  /** Owns the call view's Command Deck chrome; null while it is not up. */
+  deckChrome: Disposable | null;
 }
 
 /** Every function the grid's modules share, filled in once by createVideoGrid. */
@@ -142,14 +144,21 @@ export interface GridApi {
   mediaLockReason(): string | null;
   drawMediaButton(btn: HTMLButtonElement, on: boolean, icon: IconName): void;
   buildViewBar(): HTMLElement;
-  /** The View menu above `anchor`; `withChat` adds Show chat. */
-  openViewMenu(anchor: HTMLButtonElement, withChat: boolean): void;
+  /** The View menu above `anchor`, or below it at its `bottom` edge;
+   *  `withChat` adds Show chat. */
+  openViewMenu(anchor: HTMLButtonElement, withChat: boolean, edge?: "top" | "bottom"): void;
   popOutCall(): void;
   closeCallPopout(restore: boolean): void;
   bringCallBack(byUser: boolean): void;
   setView(key: ViewToggle, on: boolean): void;
   loadViewPrefs(): void;
   setCallView(on: boolean): void;
+  /** Take down the call view's View bar and control bar, keeping the pop-out. */
+  dropCallChrome(): void;
+  /** Rebuild the call chrome when the Deck switch no longer matches it. */
+  recheckDeckGate(): void;
+  rebuildCallChrome(): void;
+  redrawDeckChrome(): void;
   syncStatsPolling(): void;
   pollStats(tileId: number): Promise<void>;
   toggleStats(tileId: number, chip: HTMLButtonElement): void;
@@ -181,8 +190,21 @@ export interface GridApi {
     stream: MediaStream | null,
     config?: TileConfig,
   ): void;
-  tileMenuOptions(x: number, y: number, tileId: number, entry: CellEntry, config: TileConfig): void;
-  selfMenuOptions(x: number, y: number, tileId: number, entry: CellEntry): void;
+  tileMenuOptions(
+    x: number,
+    y: number,
+    tileId: number,
+    entry: CellEntry,
+    config: TileConfig,
+    opener?: HTMLElement,
+  ): void;
+  selfMenuOptions(
+    x: number,
+    y: number,
+    tileId: number,
+    entry: CellEntry,
+    opener?: HTMLElement,
+  ): void;
   applyVolume(audioUserId: number, isScreenshare: boolean, volume: number, muted: boolean): void;
   onUserLocalMute(e: Event): void;
   setLabel(userId: number, username: string, name?: string): void;

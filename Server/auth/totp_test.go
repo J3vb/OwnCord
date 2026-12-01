@@ -447,3 +447,26 @@ func TestUsedTOTPCodeStore_UnmarkAllowsReuse(t *testing.T) {
 		t.Fatal("Unmark for user 1 released user 2's code")
 	}
 }
+
+func TestPartialAuthStore_RevokeForUserInMemory(t *testing.T) {
+	ctx := context.Background()
+	store := auth.NewPartialAuthStore(time.Minute)
+	first, err := store.Issue(ctx, 7, "laptop", "203.0.113.7")
+	mustDo(t, "Issue first", err)
+	second, err := store.Issue(ctx, 7, "phone", "203.0.113.8")
+	mustDo(t, "Issue second", err)
+	bystander, err := store.Issue(ctx, 8, "tablet", "203.0.113.9")
+	mustDo(t, "Issue bystander", err)
+
+	mustDo(t, "RevokeForUser", store.RevokeForUser(ctx, 7))
+
+	if _, ok := store.Lookup(ctx, first); ok {
+		t.Fatal("first challenge for revoked user still resolves")
+	}
+	if _, ok := store.Consume(ctx, second); ok {
+		t.Fatal("second challenge for revoked user was still consumable")
+	}
+	if _, ok := store.Lookup(ctx, bystander); !ok {
+		t.Fatal("RevokeForUser cleared a different user's challenge")
+	}
+}

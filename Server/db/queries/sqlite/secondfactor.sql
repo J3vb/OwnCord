@@ -24,6 +24,9 @@ RETURNING failures;
 -- name: DeletePartialAuthChallenge :execresult
 DELETE FROM partial_auth_challenges WHERE token_hash = ?;
 
+-- name: DeleteUserPartialAuthChallenges :exec
+DELETE FROM partial_auth_challenges WHERE user_id = ?;
+
 -- name: CleanupExpiredPartialAuthChallenges :exec
 DELETE FROM partial_auth_challenges WHERE expires_at <= ?;
 

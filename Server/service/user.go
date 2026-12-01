@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/syncutil"
 	"github.com/J3vb/OwnCord/Server/telemetry"
@@ -340,6 +341,15 @@ func (s *UserService) ChangePassword(ctx context.Context, userID int64, newPassw
 			res.RevokeFailed = true
 		} else {
 			res.TokensRevoked = tokens
+		}
+	}
+	if deleter, ok := s.st.(auth.UserPartialAuthDeleter); ok {
+		if paErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); paErr != nil {
+			slog.Error("UserService.ChangePassword DeleteUserPartialAuthChallenges", "err", paErr, "user_id", userID)
+			if retryErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); retryErr != nil {
+				slog.Error("UserService.ChangePassword DeleteUserPartialAuthChallenges retry", "err", retryErr, "user_id", userID)
+				res.RevokeFailed = true
+			}
 		}
 	}
 	detail := "password changed"

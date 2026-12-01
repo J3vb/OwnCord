@@ -23,18 +23,12 @@ import { onPhoneLayoutChange } from "./bottomSheet";
 import { isDeckDesktop } from "./deckMode";
 import type { IconName } from "../icons";
 
-export {
-  openMenuOnKeyboard,
-  enableMenuKeyboard,
-  type MenuKeyboardOptions,
-} from "./contextMenuKeyboard";
+export { openMenuOnKeyboard, enableMenuKeyboard } from "./contextMenuKeyboard";
 export {
   createMenuItem,
   createSubmenuTrigger,
   menuIconSlot,
   setMenuItemLabel,
-  MENU_ICON_CLASS,
-  type SubmenuTriggerOptions,
 } from "./contextMenuFlyout";
 
 export interface ContextMenuItem {

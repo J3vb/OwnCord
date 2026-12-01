@@ -73,7 +73,7 @@ export function createAutoLogin(
     username: string,
     rememberPassword: boolean,
     autoConnect: boolean,
-  ) => void,
+  ) => void | Promise<void>,
   getProfileList: () => Parameters<ConnectPage["refreshProfiles"]>[0],
 ): readonly [() => void, () => void, (host: string) => void, (host: string) => void] {
   // The web portal's one host; read only behind `__OWNCORD_WEB__`.
@@ -162,17 +162,32 @@ export function createAutoLogin(
     // to remember; it now preserves the stored password unless asked
     // to clear it, so this path can refresh the token normally.
     api.setConfig({ host: profile.host });
-    ensureProfileExists(profile.host, username, profile.rememberPassword, profile.autoConnect);
-    startSession(
+    const start = (): void => {
+      if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+      startSession(
+        profile.host,
+        token,
+        username,
+        undefined,
+        profile.rememberPassword,
+        false,
+        waitIfDown ? () => waitForServer(profile) : undefined,
+        profile.autoConnect,
+      );
+    };
+    const pendingProfile = ensureProfileExists(
       profile.host,
-      token,
       username,
-      undefined,
       profile.rememberPassword,
-      false,
-      waitIfDown ? () => waitForServer(profile) : undefined,
       profile.autoConnect,
     );
+    if (pendingProfile !== undefined) {
+      void pendingProfile.then(start, () => {
+        /* page scope or store failure logged by caller */
+      });
+    } else {
+      start();
+    }
   }
 
   // A resume that failed. The backend could not ask the server whether it

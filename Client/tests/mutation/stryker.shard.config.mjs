@@ -764,6 +764,21 @@ export const shards = {
     "src/features/navigation/searchGroups.ts",
     "src/features/voice/screenSharePickerDeck.ts",
   ],
+  "lib-rest-49": [
+    "src/features/voice/videoGrid/deckCallFlag.ts",
+    "src/features/voice/videoGrid/deckCallGate.ts",
+    "src/features/voice/videoGrid/callStrip.ts",
+    "src/features/voice/videoGrid/callStripModel.ts",
+    "src/features/voice/videoGrid/deckSpace.ts",
+  ],
+  "lib-rest-50": [
+    "src/features/voice/videoGrid/deckDock.ts",
+    "src/features/voice/videoGrid/dockLine.ts",
+    "src/features/voice/videoGrid/stageLayout.ts",
+    "src/features/voice/videoGrid/stagePlate.ts",
+    "src/features/voice/videoGrid/deckTiles.ts",
+    "src/features/voice/videoGrid/deckTileMenu.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",
