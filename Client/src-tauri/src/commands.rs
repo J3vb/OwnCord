@@ -187,13 +187,11 @@ fn read_pin_from_store(
     user_id: &str,
 ) -> Option<String> {
     let canonical_key = identity_pin_key(host, user_id);
-    if let Some(Value::String(s)) = store.get(&canonical_key) {
-        return Some(s);
-    }
-    // No canonical slot yet: every legacy spelling of this host may hold keys.
-    // The next write migrates the read value to the canonical key and deletes
-    // the legacy ones, so the read is their union (the raw spelling first),
-    // within the per-peer key cap and the slot length limit.
+    // Every spelling of this host may hold keys, also when the canonical slot
+    // already exists. The next write migrates the read value to the canonical
+    // key and deletes the legacy ones, so the read is their union (canonical
+    // first, then the raw spelling), within the per-peer key cap and the slot
+    // length limit.
     let raw_legacy = format!("{host}:{user_id}");
     let canonical_host = crate::tofu::cert_store_key(host);
     let mut matches =
@@ -203,6 +201,7 @@ fn read_pin_from_store(
     if raw_legacy != canonical_key {
         matches.insert(0, raw_legacy);
     }
+    matches.insert(0, canonical_key);
     let slots: Vec<String> = matches
         .iter()
         .filter_map(|k| match store.get(k) {
@@ -400,6 +399,35 @@ mod tests {
                 "{legacy} survived the migration"
             );
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn identity_pin_read_merges_legacy_keys_next_to_the_canonical_slot() {
+        let dir = std::env::temp_dir().join(format!(
+            "owncord_id_pin_canon_union_test_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let path = dir.join("identity_pins.json");
+        crate::json_store::write_atomic(
+            &path,
+            br#"{"chat.example.com:42":"KA==","chat.example.com:443:42":"KB=="}"#,
+        )
+        .expect("write seed");
+        let store = crate::json_store::load(&path, true).expect("load store");
+
+        let read = read_pin_from_store(&store, "chat.example.com", "42").expect("pins");
+        assert_eq!(read, "KA==_KB==");
+
+        store_pin_in_store(&store, "chat.example.com", "42", format!("{read}_KC=="))
+            .expect("store pin");
+        assert!(store.get("chat.example.com:443:42").is_none());
+        assert_eq!(
+            read_pin_from_store(&store, "chat.example.com:443", "42").as_deref(),
+            Some("KA==_KB==_KC==")
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
