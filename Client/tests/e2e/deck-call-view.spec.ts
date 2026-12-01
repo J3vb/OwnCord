@@ -83,6 +83,18 @@ test.describe("Command Deck call view status strip", () => {
     await expect(strip(page).getByRole("button", { name: "View options" })).toBeFocused();
   });
 
+  test("the status strip's bottom is at or above every avatar tile's top", async ({ page }) => {
+    await openCall(page);
+    const tiles = grid(page).locator(".video-cell--avatar");
+    await expect(tiles.first()).toBeVisible();
+    const stripBox = await strip(page).boundingBox();
+    const cards = await grid(page).locator(".video-grid__cards").boundingBox();
+    expect(cards!.y).toBeGreaterThanOrEqual(stripBox!.y + stripBox!.height);
+    for (const box of await Promise.all((await tiles.all()).map((t) => t.boundingBox()))) {
+      expect(box!.y).toBeGreaterThanOrEqual(stripBox!.y + stripBox!.height);
+    }
+  });
+
   test("targets", async ({ page }) => {
     await openCall(page);
     const targets = grid(page).locator("button, [role=button], [role=radio]");

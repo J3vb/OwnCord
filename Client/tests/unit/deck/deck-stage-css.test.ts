@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { sheetRules } from "../../helpers/deckSheet";
 import { sheetValues } from "../../helpers/sheetValues";
 import { PHONE_LAYOUT_QUERY } from "../../../src/lib/ui/phoneLayout";
+import { DECK_DOCK_SPACE, DECK_STRIP_SPACE } from "../../../src/features/voice/videoGrid/deckSpace";
 
 const rules = () => sheetRules("app/deck-stage.css");
 const { valueOf, parsed, declarations } = sheetValues(rules);
@@ -12,6 +13,16 @@ const { valueOf, parsed, declarations } = sheetValues(rules);
 const ROOT = "html.layout-deck .video-grid--deck";
 const STRIP = `${ROOT} > .video-grid__strip`;
 const NARROW = "@container (max-width: 560px)";
+
+describe("deck-stage.css: the call view's room", () => {
+  it("pads the root by the room the strip and (with the call bar) the dock take, so an audio-only call's cards clear both", () => {
+    expect(valueOf(ROOT, "padding-top")).toBe(parsed("padding-top", `${DECK_STRIP_SPACE}px`));
+    expect(declarations(ROOT, "padding-bottom")).toEqual([]);
+    expect(valueOf(`${ROOT}.video-grid--call`, "padding-bottom")).toBe(
+      parsed("padding-bottom", `${DECK_DOCK_SPACE}px`),
+    );
+  });
+});
 
 describe("deck-stage.css: the status strip", () => {
   it("runs along the top of the call, 30 px tall, in place of the corner View bar", () => {

@@ -5,7 +5,6 @@
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import { SURFACE_RESIZE_EVENT } from "@lib/voice/videoSurface";
 import {
-  CALL_BAR_SPACE,
   CALL_BAR_SPACE_PHONE,
   CALL_BAR_SPACE_VIEWS_ABOVE,
   VIEWS_ABOVE_PX,
@@ -16,6 +15,7 @@ import { packTiles, type PackTile, type TileSize } from "./packLayout";
 import type { GridState, GridApi } from "./gridState";
 import { createPeopleStrip, isAvatarCell } from "./gridPeopleStrip";
 import { createGridCards } from "./gridCards";
+import { bottomSpaceOf, topSpaceOf } from "./deckSpace";
 
 /** The shape of a tile whose picture has no size yet, and of an avatar tile. */
 const DEFAULT_ASPECT = 16 / 9;
@@ -51,7 +51,14 @@ export function createGridSizing(st: GridState, api: GridApi) {
   function barSpaceOf(viewsAbove: boolean): number {
     if (st.callBar === null) return 0;
     if (isPhoneLayout()) return CALL_BAR_SPACE_PHONE;
-    return viewsAbove ? CALL_BAR_SPACE_VIEWS_ABOVE : CALL_BAR_SPACE;
+    return viewsAbove ? CALL_BAR_SPACE_VIEWS_ABOVE : bottomSpaceOf(st);
+  }
+
+  /** Too narrow for the View button beside the control bar, it stacks above
+   *  it; the Deck status strip is on top instead. */
+  function viewsAboveIn(cw: number): boolean {
+    if (st.callBar === null || st.deckChrome !== null || isPhoneLayout()) return false;
+    return cw > 0 && cw <= VIEWS_ABOVE_PX;
   }
 
   /** The shown tiles in layout order, with what the packer needs of each. */
@@ -98,26 +105,27 @@ export function createGridSizing(st: GridState, api: GridApi) {
    *  True when the tile with tile focus was laid out as the stage. */
   function placeTiles(root: HTMLDivElement): boolean {
     const { width: cw, height: ch } = root.getBoundingClientRect();
-    const viewsAbove = st.callBar !== null && !isPhoneLayout() && cw > 0 && cw <= VIEWS_ABOVE_PX;
+    const viewsAbove = viewsAboveIn(cw);
     root.classList.toggle("video-grid--views-above", viewsAbove);
     api.syncTileArrange();
     const sized = cw > 0 && ch > 0;
     const shown = api.shownTiles();
     if (seatCards(shown)) return false;
     const barSpace = barSpaceOf(viewsAbove);
+    const top = topSpaceOf(st);
     // With a video tile on show the people leave the packed area for the strip.
-    const space = peopleStrip.seat(cw, ch, shown, barSpace);
+    const space = peopleStrip.seat(cw, ch, shown, barSpace, top);
     const input = packInput(space.active ? shown.filter((el) => !isAvatarCell(el)) : shown);
     // Tiles go absolute only once there is a size to place them in.
     const packed = input.length > 0 && sized;
     root.classList.toggle("video-grid--packed", packed);
     if (!packed) return false;
-    peopleStrip.place(space, cw, ch, barSpace);
+    peopleStrip.place(space, cw, ch, barSpace, top);
 
-    // The bar sits below the tiles, so the tiles start at the top.
+    // The bar sits below the tiles, and the Deck status strip above them.
     const rects = packTiles(
       cw - space.w,
-      ch - barSpace - space.h,
+      ch - top - barSpace - space.h,
       input.map((i) => i.tile),
     );
     input.forEach(({ el, tile }, i) => {
@@ -126,7 +134,7 @@ export function createGridSizing(st: GridState, api: GridApi) {
       el.classList.toggle("video-cell--no-room", rect === undefined || rect.w <= 0);
       if (rect === undefined) return;
       el.style.left = `${rect.x}px`;
-      el.style.top = `${rect.y}px`;
+      el.style.top = `${rect.y + top}px`;
       el.style.width = `${rect.w}px`;
       el.style.height = `${rect.h}px`;
     });

@@ -6,7 +6,15 @@
    motion rules. */
 
 html.layout-deck .video-grid--deck {
+  /* DECK_STRIP_SPACE (deckSpace.ts): the cards of an audio-only call clear
+     the status strip. */
+  padding-top: 38px;
   background: var(--bg-primary);
+}
+html.layout-deck .video-grid--deck.video-grid--call {
+  /* DECK_DOCK_SPACE (bottomSpaceOf in deckSpace.ts): with the call bar up,
+     the cards clear the dock too. */
+  padding-bottom: 68px;
 }
 
 /* The status strip (callStrip.ts): one row along the top of the call. */
