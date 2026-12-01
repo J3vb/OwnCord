@@ -274,3 +274,36 @@ describe("deck-stage.css: the stage plate and toolbar", () => {
     expect(valueOf(enlarged, "display")).toBe(parsed("display", "none"));
   });
 });
+
+describe("deck-stage.css: the tile parts", () => {
+  const ROW_TILE = `${ROOT}.video-grid--stage > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)`;
+
+  it("gives each row tile a 20 px name plate along its foot", () => {
+    const plate = `${ROW_TILE} .video-label`;
+    expect(valueOf(plate, "height")).toBe(parsed("height", "20px"));
+    expect(valueOf(plate, "left")).toBe(parsed("left", "6px"));
+    expect(valueOf(plate, "right")).toBe(parsed("right", "6px"));
+    expect(valueOf(plate, "background")).toBe(parsed("background", "var(--scrim-strong)"));
+  });
+
+  it("draws '...' at 24 x 24 and CAM at the top left, out of the pointer's way", () => {
+    const menu = `${ROOT} .video-tile-nav > [data-tile-control="menu"]`;
+    expect(valueOf(menu, "width")).toBe(parsed("width", "24px"));
+    expect(valueOf(menu, "min-height")).toBe(parsed("min-height", "24px"));
+    const cam = `${ROOT} .deck-tile-cam`;
+    expect(valueOf(cam, "top")).toBe(parsed("top", "6px"));
+    expect(valueOf(cam, "left")).toBe(parsed("left", "6px"));
+    expect(valueOf(cam, "pointer-events")).toBe(parsed("pointer-events", "none"));
+  });
+
+  it("shows the tile nav where there is no hover", () => {
+    expect(valueOf(`${ROOT} > .video-cell .video-tile-nav`, "opacity", "(hover: none)")).toBe(
+      parsed("opacity", "1"),
+    );
+  });
+
+  it("hides '...' and CAM in a full-screen or theatre tile", () => {
+    const hidden = `${ROOT} > .video-cell:is(:fullscreen, .video-cell--theatre) :is([data-tile-control="menu"], .deck-tile-cam)`;
+    expect(valueOf(hidden, "display")).toBe(parsed("display", "none"));
+  });
+});

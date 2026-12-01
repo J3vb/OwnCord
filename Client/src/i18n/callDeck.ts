@@ -22,6 +22,11 @@ export const callDeckText = /* @__PURE__ */ defineCatalog("callDeck", {
   "dock.leave": "Leave",
   "dock.lineSr": "{room}. {users} {security}",
 
+  "tile.more": "More options for {name}",
+  "tile.cam": "CAM",
+  "tile.putOnStage": "Put on stage",
+  "tile.takeOffStage": "Take off stage",
+
   "live.badge": "LIVE",
   "live.one": "{name} is sharing their screen",
   "live.you": "You are sharing your screen",

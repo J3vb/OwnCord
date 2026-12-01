@@ -104,4 +104,49 @@ test.describe("Command Deck call view Stage", () => {
     await expect(share.locator(".video-popped")).toBeVisible();
     await popup.close();
   });
+
+  test("'...' on a row tile, by mouse and by keyboard", async ({ page }) => {
+    await openStage(page);
+    const cam = tile(page, CAMERAS[0]!);
+    const more = cam.locator("[data-tile-control='menu']");
+    const menu = page.locator(".video-tile-menu");
+    await cam.hover();
+    await more.click();
+    await expect(menu).toBeVisible();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await expect(menu.locator("[data-action='focus']")).toHaveText("Put on stage");
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+  });
+
+  test("Put on stage moves the row tile onto the stage", async ({ page }) => {
+    await openStage(page);
+    const cam = tile(page, CAMERAS[0]!);
+    await cam.hover();
+    await cam.locator("[data-tile-control='menu']").click();
+    await page.locator(".video-tile-menu [data-action='focus']").click();
+    await expect(cam).toHaveClass(/focused/);
+    await expect(grid(page)).toHaveClass(/video-grid--stage/);
+    const stage = await rect(cam);
+    const share = await rect(tile(page, SHARE));
+    expect(stage.width).toBeGreaterThan(share.width);
+  });
+
+  test("targets on the row", async ({ page }) => {
+    await openStage(page);
+    const undersized = async (id: number) => {
+      const row = tile(page, id);
+      await row.hover();
+      return undersizedTargets(row.locator("button, [role=button]"), { skipHidden: true });
+    };
+    expect(await undersized(CAMERAS[0]!)).toEqual([]);
+    expect(await undersized(CAMERAS[1]!)).toEqual([]);
+  });
 });

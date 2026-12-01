@@ -54,6 +54,6 @@ export function watchPlate(st: GridState, owner: Disposable): void {
   );
   owner.addCleanup(() => {
     drawPlate(st, null);
-    syncDeckTileParts(st, null);
+    syncDeckTileParts(st, null, false);
   });
 }

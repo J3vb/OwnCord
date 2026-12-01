@@ -349,3 +349,61 @@ html.layout-deck
   :is(.deck-plate-game, .video-tile-btn > .deck-btn-label) {
   display: none;
 }
+/* Row tiles: a name plate. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)
+  .video-label {
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  height: 20px;
+  max-width: none;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--scrim-strong);
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)
+  .video-username {
+  padding: 0;
+  background: none;
+  font-size: var(--font-size-xs);
+}
+/* Tile parts: CAM on a camera, and "..." in the nav. */
+html.layout-deck .video-grid--deck .deck-tile-cam {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--scrim-strong);
+  color: var(--on-fill);
+  font-size: var(--font-size-xxs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 15px;
+  pointer-events: none;
+}
+html.layout-deck .video-grid--deck .video-tile-nav > [data-tile-control="menu"] {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  align-self: center;
+}
+/* Touch has no hover: the tile nav shows. */
+@media (hover: none) {
+  html.layout-deck .video-grid--deck > .video-cell .video-tile-nav {
+    opacity: 1;
+  }
+}
+/* Full screen and theatre: "..." and CAM stay in the DOM, unseen. */
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:is(:fullscreen, .video-cell--theatre)
+  :is([data-tile-control="menu"], .deck-tile-cam) {
+  display: none;
+}
