@@ -190,8 +190,21 @@ export interface GridApi {
     stream: MediaStream | null,
     config?: TileConfig,
   ): void;
-  tileMenuOptions(x: number, y: number, tileId: number, entry: CellEntry, config: TileConfig): void;
-  selfMenuOptions(x: number, y: number, tileId: number, entry: CellEntry): void;
+  tileMenuOptions(
+    x: number,
+    y: number,
+    tileId: number,
+    entry: CellEntry,
+    config: TileConfig,
+    opener?: HTMLElement,
+  ): void;
+  selfMenuOptions(
+    x: number,
+    y: number,
+    tileId: number,
+    entry: CellEntry,
+    opener?: HTMLElement,
+  ): void;
   applyVolume(audioUserId: number, isScreenshare: boolean, volume: number, muted: boolean): void;
   onUserLocalMute(e: Event): void;
   setLabel(userId: number, username: string, name?: string): void;

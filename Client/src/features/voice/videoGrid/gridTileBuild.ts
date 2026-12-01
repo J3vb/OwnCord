@@ -254,12 +254,13 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
    *  so it stays out of the eager bundle. */
   function bindTileMenu(userId: number, entry: CellEntry, config: TileConfig): void {
     const cell = entry.el;
-    const openMenu = (x: number, y: number): void =>
+    const openMenu = (x: number, y: number, opener?: HTMLElement): void =>
       void import("./tileMenu").then((tileMenus) => {
         if (entry.listeners.signal.aborted || st.root?.contains(cell) !== true) return;
-        if (config.isSelf) tileMenus.showSelfTileMenu(selfMenuOptions(x, y, userId, entry));
-        else tileMenus.showTileMenu(tileMenuOptions(x, y, userId, entry, config));
+        if (config.isSelf) tileMenus.showSelfTileMenu(selfMenuOptions(x, y, userId, entry, opener));
+        else tileMenus.showTileMenu(tileMenuOptions(x, y, userId, entry, config, opener));
       });
+    entry.openMenu = openMenu;
     cell.addEventListener(
       "contextmenu",
       (e) => {
