@@ -272,6 +272,7 @@ export function createGridStreams(st: GridState, api: GridApi) {
     }, ENDED_COVER_MS);
     api.syncStatsPolling();
     api.syncOnScreen();
+    api.redrawDeckChrome();
   }
 
   /** Close the tile's windows, listeners and picture before it leaves. */

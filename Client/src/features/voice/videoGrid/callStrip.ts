@@ -63,19 +63,16 @@ function stripButton(control: string, label: string): HTMLButtonElement {
   });
 }
 
-/** Stage puts up the tile on stage, or the candidate; Grid ends tile focus.
- *  The layout already on, or an unavailable Stage, does nothing. */
-function chooseLayout(st: GridState, api: GridApi, layout: Layout): boolean {
-  const state = stripState(st);
+/** Stage puts up the candidate; Grid ends tile focus, a focus still waiting
+ *  for its tile included. The layout already on, or an unavailable Stage,
+ *  does nothing. */
+function chooseLayout(st: GridState, api: GridApi, layout: Layout): void {
   if (layout === "grid") {
-    if (!state.stage) return false;
-    api.setFocusedTile(null);
-    return true;
+    if (st.focusedTileId !== null) api.setFocusedTile(null);
+    return;
   }
-  const candidate = state.stage ? null : stageCandidate(st);
-  if (candidate === null) return false;
-  api.setFocusedTile(candidate);
-  return true;
+  const candidate = stripState(st).stage ? null : stageCandidate(st);
+  if (candidate !== null) api.setFocusedTile(candidate);
 }
 
 function buildLayoutGroup(st: GridState, api: GridApi, signal: AbortSignal): HTMLElement {

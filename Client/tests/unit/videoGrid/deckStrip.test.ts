@@ -11,10 +11,12 @@ import type {
 } from "../../../src/features/voice/videoGrid/VideoGrid";
 import {
   SCREEN_TILE,
-  fakePopup,
   fakeStream,
+  flipPhone,
+  phoneMedia,
   makeTileConfig,
   screenTileConfig,
+  stubPopupOpen,
   tileLookups,
   useVideoGridHarness,
   viewButton,
@@ -58,18 +60,6 @@ const controls = () => ({
 });
 
 const CALM: CallState = { muted: false, deafened: false, listenOnly: false };
-
-/** `usePhone`, with the change listeners a grid mounted under it adds. */
-function phoneMedia(on: boolean): void {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((q: string) => ({
-      matches: on && q.includes("pointer: coarse"),
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    })),
-  );
-}
 
 describe("the Deck call view's status strip", () => {
   let container: HTMLDivElement;
@@ -216,11 +206,7 @@ describe("the Deck call view's status strip", () => {
   describe("Stage's tile", () => {
     beforeEach(() => {
       vi.useFakeTimers();
-      const popup = fakePopup();
-      vi.stubGlobal(
-        "open",
-        vi.fn(() => popup.win as unknown as Window),
-      );
+      stubPopupOpen();
     });
 
     it("is the watched share over a camera", () => {
@@ -279,6 +265,28 @@ describe("the Deck call view's status strip", () => {
     expect(radio("grid").tabIndex).toBe(-1);
   });
 
+  it("Grid cancels a tile focus still waiting for its tile", () => {
+    startDeckCall();
+    grid.setFocusedTile(SCREEN_TILE);
+    radio("grid").click();
+    expect(grid.getFocusedTileId()).toBeNull();
+    grid.addStream(SCREEN_TILE, "jonas (Screen)", fakeStream(), jonasScreen());
+    expect(focusedTiles()).toEqual([]);
+    expect(radio("grid").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("a watched share that ends clears the LIVE line and Stage at once, under its ended cover", () => {
+    vi.useFakeTimers();
+    startDeckCall();
+    grid.addStream(SCREEN_TILE, "jonas (Screen)", fakeStream(), jonasScreen());
+    expect(liveText()).toBe("jonas is sharing their screen");
+    expect(stageDisabled()).toBe(false);
+    grid.removeStream(SCREEN_TILE);
+    expect(cell(SCREEN_TILE).querySelector(".video-ended")).not.toBeNull();
+    expect(liveText()).toBeNull();
+    expect(stageDisabled()).toBe(true);
+  });
+
   it("Stage unavailable: aria-disabled, skipped by the arrows, aria-describedby on the hint", () => {
     startDeckCall();
     const stage = radio("stage");
@@ -300,11 +308,7 @@ describe("the Deck call view's status strip", () => {
 
   it("watch, stop watching, tile pop-out, bring back and a stream arriving each flip Stage's aria-disabled", () => {
     vi.useFakeTimers();
-    const popup = fakePopup();
-    vi.stubGlobal(
-      "open",
-      vi.fn(() => popup.win as unknown as Window),
-    );
+    stubPopupOpen();
     startDeckCall();
     grid.addStream(SCREEN_TILE, "jonas (Screen)", null, jonasScreen());
     expect(stageDisabled()).toBe(true);
@@ -498,12 +502,12 @@ describe("the Deck call view's status strip", () => {
       expect(focusedTiles()).toEqual([]);
 
       radio("stage").focus();
-      phoneMedia(true);
-      window.dispatchEvent(new Event("resize"));
+      flipPhone(true);
       expect(root().querySelectorAll(".video-grid__strip")).toHaveLength(0);
-      phoneMedia(false);
-      window.dispatchEvent(new Event("resize"));
+      flipPhone(false);
       expect(root().querySelectorAll(".video-grid__strip")).toHaveLength(1);
+      // A phone has no strip: keyboard focus went to the grid root, and stays there.
+      expect(document.activeElement).toBe(root());
       radio("stage").click();
       expect(focusedTiles()).toEqual([SCREEN_TILE]);
       expect(radio("stage").getAttribute("aria-checked")).toBe("true");
@@ -511,12 +515,7 @@ describe("the Deck call view's status strip", () => {
 
     it("Pop out call, then Bring the call back: Chat hides in the window and focus returns to View", () => {
       vi.useFakeTimers();
-      const popup = fakePopup();
-      Object.assign(popup.win, { focus: vi.fn() });
-      vi.stubGlobal(
-        "open",
-        vi.fn(() => popup.win as unknown as Window),
-      );
+      const popup = stubPopupOpen();
       useDeckDesktop();
       phoneMedia(false);
       useDeckCallPreview();
