@@ -6,6 +6,8 @@
 import { Disposable } from "@lib/disposable";
 import { deckCallOn } from "./deckCallFlag";
 import { drawCallStrip } from "./callStrip";
+import { stageEntry, syncDeckTileParts } from "./deckTiles";
+import { drawPlate, watchPlate } from "./stagePlate";
 import type { GridState, GridApi } from "./gridState";
 
 /** Put the Deck chrome up when the switch is on, before the call view's bars
@@ -15,6 +17,7 @@ export function buildDeckChrome(st: GridState): void {
   if (st.viewBar !== null || st.callBar !== null || !deckCallOn()) return;
   st.deckChrome = new Disposable();
   st.root.classList.add("video-grid--deck");
+  watchPlate(st, st.deckChrome);
 }
 
 /** Take the Deck chrome down: its classes, and everything its owner holds. */
@@ -92,8 +95,11 @@ export function createDeckCallGate(st: GridState, api: GridApi) {
 
   /** Draw the Deck chrome's parts again, writing only what changed. */
   function redrawDeckChrome(): void {
-    if (st.deckChrome === null || st.viewBar === null) return;
-    drawCallStrip(st, st.viewBar);
+    if (st.deckChrome === null) return;
+    if (st.viewBar !== null) drawCallStrip(st, st.viewBar);
+    const stage = stageEntry(st);
+    drawPlate(st, stage);
+    syncDeckTileParts(st, stage);
   }
 
   return { recheckDeckGate, rebuildCallChrome, redrawDeckChrome };

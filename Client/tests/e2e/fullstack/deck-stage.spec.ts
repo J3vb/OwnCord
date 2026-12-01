@@ -1,0 +1,58 @@
+/**
+ * The Command Deck call view's Stage over a real room, with the preview key
+ * seeded: a watched camera goes on stage, and a watched screen share takes
+ * the stage with its quality chip while the camera keeps decoding in the row.
+ */
+import type { Page } from "@playwright/test";
+import { test, expect } from "./fixtures";
+import { expectDecodedMedia, joinVoice } from "../support/media";
+import { startShare, watchCamera } from "../support/fullstackCall";
+
+test.use({ media: true, screenLayout: "deck", deckCallPreview: true });
+test.setTimeout(180_000);
+
+const BOB = 2;
+/** Offset added to a user id to form their screenshare tile id. */
+const BOB_SCREEN = BOB + 1_000_000;
+
+const grid = (page: Page) => page.locator("[data-testid='video-grid']");
+const tile = (page: Page, id: number) => grid(page).locator(`.video-cell[data-user-id='${id}']`);
+
+async function joinBoth(alice: Page, bob: Page): Promise<void> {
+  await joinVoice(alice);
+  await joinVoice(bob);
+  await expectDecodedMedia(alice);
+  await bob.locator(".voice-widget button[aria-label='Camera']").click();
+}
+
+test("a camera alice watches goes on stage", async ({ alice, bob }) => {
+  await joinBoth(alice, bob);
+  await watchCamera(alice, BOB);
+  await expect(tile(alice, BOB)).toHaveClass(/focused/, { timeout: 10_000 });
+  await expect(grid(alice)).toHaveClass(/video-grid--stage/);
+  await expectDecodedMedia(alice, true);
+});
+
+test("a share alice watches takes the stage with its chip, and the camera decodes in the row", async ({
+  alice,
+  bob,
+}) => {
+  await joinBoth(alice, bob);
+  await watchCamera(alice, BOB);
+  await startShare(bob);
+
+  const bobRow = alice.locator(`.voice-user-item[data-voice-uid='${BOB}']`);
+  await expect(bobRow.locator(".vu-live-badge")).toBeVisible({ timeout: 20_000 });
+  await bobRow.click();
+  const share = tile(alice, BOB_SCREEN);
+  await expect(share).toHaveClass(/focused/, { timeout: 10_000 });
+  await expect(grid(alice)).toHaveClass(/video-grid--stage/);
+
+  await expect(share.locator(".video-label .video-quality")).toHaveText(/^[1-9]\d*p\b/, {
+    timeout: 15_000,
+  });
+  const stage = (await share.boundingBox())!;
+  const camera = (await tile(alice, BOB).boundingBox())!;
+  expect(camera.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+  await expectDecodedMedia(alice, true);
+});

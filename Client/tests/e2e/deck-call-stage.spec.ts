@@ -78,4 +78,30 @@ test.describe("Command Deck call view Stage", () => {
     const targets = grid(page).locator("button, [role=button], [role=radio]");
     expect(await undersizedTargets(targets, { skipHidden: true })).toEqual([]);
   });
+
+  test("the stage plate names the share and holds its chip", async ({ page }) => {
+    await openStage(page);
+    const share = tile(page, SHARE);
+    const plate = await rect(share.locator(".video-label"));
+    const stage = await rect(share);
+    await expect(share.locator(".video-username")).toHaveText("Otto");
+    expect(plate.y + plate.height).toBeCloseTo(stage.y + stage.height, 0);
+    expect(plate.width).toBeCloseTo(stage.width, 0);
+    const chip = share.locator(".video-quality");
+    await expect(chip).toBeVisible();
+    const box = await rect(chip);
+    expect(box.y).toBeGreaterThanOrEqual(plate.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(plate.y + plate.height);
+  });
+
+  test("the toolbar's Pop out opens the stream's window, and the cover shows", async ({ page }) => {
+    await openStage(page);
+    const share = tile(page, SHARE);
+    await share.hover();
+    const popOut = share.locator("[data-tile-control='pip']");
+    await expect(popOut).toHaveText("Pop out");
+    const [popup] = await Promise.all([page.waitForEvent("popup"), popOut.click()]);
+    await expect(share.locator(".video-popped")).toBeVisible();
+    await popup.close();
+  });
 });

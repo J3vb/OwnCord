@@ -213,3 +213,42 @@ describe("deck-stage.css: the stage", () => {
     );
   });
 });
+
+describe("deck-stage.css: the stage plate and toolbar", () => {
+  const ON_STAGE = `${ROOT}.video-grid--stage > .video-cell.focused:not(:fullscreen, .video-cell--theatre)`;
+  const PLATE = `${ON_STAGE} .video-label`;
+
+  it("lays the plate across the stage tile's foot, 34 px tall, on the strong scrim", () => {
+    for (const [prop, value] of [
+      ["left", "0"],
+      ["right", "0"],
+      ["bottom", "0"],
+      ["height", "34px"],
+      ["max-width", "none"],
+      ["background", "var(--scrim-strong)"],
+    ] as const) {
+      expect(valueOf(PLATE, prop)).toBe(parsed(prop, value));
+    }
+  });
+
+  it("places today's chip at the plate's end and the watcher badge in it, clear of each other", () => {
+    expect(valueOf(`${ON_STAGE} .video-quality`, "margin-left")).toBe(
+      parsed("margin-left", "auto"),
+    );
+    const badge = `${ON_STAGE} > .video-viewers`;
+    expect(valueOf(badge, "top")).toBe(parsed("top", "auto"));
+    expect(valueOf(badge, "bottom")).toBe(parsed("bottom", "5px"));
+    const roomy = `${ROOT}.video-grid--stage > .video-cell--has-viewers.focused:not(:fullscreen, .video-cell--theatre) .video-label`;
+    expect(valueOf(roomy, "padding-right")).toBe(parsed("padding-right", "72px"));
+  });
+
+  it("keeps the toolbar at the top right and the volume above the plate", () => {
+    expect(valueOf(`${ON_STAGE} .video-tile-nav`, "top")).toBe(parsed("top", "8px"));
+    expect(valueOf(`${ON_STAGE} .video-tile-overlay`, "bottom")).toBe(parsed("bottom", "42px"));
+  });
+
+  it("widens a toolbar button that carries a label", () => {
+    const labelled = `${ROOT} .video-tile-btn:has(:scope > .deck-btn-label)`;
+    expect(valueOf(labelled, "padding")).toBe(parsed("padding", "0 8px"));
+  });
+});
