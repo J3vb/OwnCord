@@ -6,6 +6,7 @@ import { LIVEKIT_KEY_ID, LIVEKIT_API_SECRET } from "../support/server";
 import { seedScreenLayout } from "../support/screenLayoutSeed";
 import { expectDecodedMedia, joinVoice, mediaStats } from "../support/media";
 import { openSettings, switchSettingsTab } from "../helpers";
+import { openCall, startShare, watchCamera } from "../support/fullstackCall";
 
 test.use({ media: true });
 test.setTimeout(180_000);
@@ -48,20 +49,6 @@ function captureFrames(transport: {
   const frames: Array<{ type: string; payload?: Record<string, unknown> }> = [];
   transport.observeClientMessages((message) => frames.push(message));
   return frames;
-}
-
-/** Share from the voice widget: the quality step, then Go Live opens the
- *  browser's picker (auto-accepted by the fake-UI launch flag). */
-async function startShare(page: Page): Promise<void> {
-  await page.locator(".voice-widget button[aria-label='Screenshare']").click();
-  await page.getByTestId("screen-share-go-live").click();
-}
-
-/** Open the call view: a second click on the joined voice channel. Your own
- *  camera or share never opens it on its own (WP 1B-4). */
-async function openCall(page: Page, name = "voice-one"): Promise<void> {
-  await page.locator(".channel-item.voice", { hasText: name }).click();
-  await expect(page.locator("[data-testid='video-grid-slot']")).toBeVisible({ timeout: 10_000 });
 }
 
 /** Turn "Automatically play cameras" off, so a remote camera waits behind
@@ -138,15 +125,6 @@ test("watching a stream focuses its tile, and clicking another tile switches foc
   await expect(aliceTile).toHaveClass(/focused/);
   await expect(bobTile).not.toHaveClass(/focused/);
 });
-
-/** Open `page`'s grid on a peer's camera from their voice roster row. A
- *  closed grid receives no video (P3-07), so decoded video needs a watcher. */
-async function watchCamera(page: Page, userId: number): Promise<void> {
-  const row = page.locator(`.voice-user-item[data-voice-uid='${String(userId)}']`);
-  await expect(row.locator(".vu-status")).toBeVisible({ timeout: 10_000 });
-  await row.click();
-  await expect(page.locator(`.video-cell[data-user-id='${String(userId)}']`)).toBeVisible();
-}
 
 /** Inbound video bytes this page received over `ms`. */
 async function videoBytesOver(page: Page, ms: number): Promise<number> {

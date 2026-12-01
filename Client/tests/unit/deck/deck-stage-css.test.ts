@@ -213,3 +213,64 @@ describe("deck-stage.css: the stage", () => {
     );
   });
 });
+
+describe("deck-stage.css: the stage plate and toolbar", () => {
+  const ON_STAGE = `${ROOT}.video-grid--stage > .video-cell.focused:not(:fullscreen, .video-cell--theatre)`;
+  const PLATE = `${ON_STAGE} .video-label`;
+  const WINDOWED = `${ROOT} > .video-cell:not(:fullscreen, .video-cell--theatre)`;
+
+  it("lays the plate across the stage tile's foot, 34 px tall, on the strong scrim", () => {
+    for (const [prop, value] of [
+      ["left", "0"],
+      ["right", "0"],
+      ["bottom", "0"],
+      ["height", "34px"],
+      ["max-width", "none"],
+      ["background", "var(--scrim-strong)"],
+    ] as const) {
+      expect(valueOf(PLATE, prop)).toBe(parsed(prop, value));
+    }
+  });
+
+  it("places today's chip at the plate's end and the watcher badge in it, clear of each other", () => {
+    expect(valueOf(`${ON_STAGE} .video-quality`, "margin-left")).toBe(
+      parsed("margin-left", "auto"),
+    );
+    const badge = `${ON_STAGE} > .video-viewers`;
+    expect(valueOf(badge, "top")).toBe(parsed("top", "auto"));
+    expect(valueOf(badge, "bottom")).toBe(parsed("bottom", "5px"));
+    const roomy = `${ROOT}.video-grid--stage > .video-cell--has-viewers.focused:not(:fullscreen, .video-cell--theatre) .video-label`;
+    expect(valueOf(roomy, "padding-right")).toBe(parsed("padding-right", "72px"));
+  });
+
+  it("keeps the toolbar at the top right and the volume above the plate", () => {
+    expect(valueOf(`${ON_STAGE} .video-tile-nav`, "top")).toBe(parsed("top", "8px"));
+    expect(valueOf(`${ON_STAGE} .video-tile-overlay`, "bottom")).toBe(parsed("bottom", "42px"));
+  });
+
+  it("lifts a camera's mute badge above the 34 px plate with the volume, clear of it", () => {
+    const audio = `${ON_STAGE} > .video-cell__audio`;
+    expect(valueOf(audio, "bottom")).toBe(parsed("bottom", "42px"));
+    expect(42).toBeGreaterThan(34);
+  });
+
+  it("widens a toolbar button that carries a label, outside full screen and theatre", () => {
+    const labelled = `${WINDOWED} .video-tile-btn:has(:scope > .deck-btn-label)`;
+    expect(valueOf(labelled, "padding")).toBe(parsed("padding", "0 8px"));
+    expect(
+      declarations(`${ROOT} .video-tile-btn:has(:scope > .deck-btn-label)`, "padding"),
+    ).toEqual([]);
+  });
+
+  it("styles the game only outside full screen and theatre", () => {
+    expect(valueOf(`${WINDOWED} .deck-plate-game`, "text-overflow")).toBe(
+      parsed("text-overflow", "ellipsis"),
+    );
+    expect(declarations(`${ROOT} .deck-plate-game`, "text-overflow")).toEqual([]);
+  });
+
+  it("in full screen and theatre hides the game and the Pop out label", () => {
+    const enlarged = `${ROOT} > .video-cell:is(:fullscreen, .video-cell--theatre) :is(.deck-plate-game, .video-tile-btn > .deck-btn-label)`;
+    expect(valueOf(enlarged, "display")).toBe(parsed("display", "none"));
+  });
+});

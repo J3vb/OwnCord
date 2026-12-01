@@ -262,3 +262,90 @@ html.layout-deck
     display: none;
   }
 }
+/* The stage plate: the stage tile's name line across its foot, holding
+   today's quality chip and watcher badge. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-label {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 34px;
+  max-width: none;
+  padding: 0 10px;
+  gap: 8px;
+  background: var(--scrim-strong);
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell--has-viewers.focused:not(:fullscreen, .video-cell--theatre)
+  .video-label {
+  padding-right: 72px;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-username {
+  background: none;
+}
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .deck-plate-game {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--on-fill);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-quality {
+  margin-left: auto;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  > .video-viewers {
+  top: auto;
+  right: 10px;
+  bottom: 5px;
+}
+/* The toolbar at the top right, above the plate's foot, with Pop out named. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-tile-nav {
+  top: 8px;
+  right: 8px;
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  .video-tile-overlay,
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell.focused:not(:fullscreen, .video-cell--theatre)
+  > .video-cell__audio {
+  bottom: 42px;
+}
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:not(:fullscreen, .video-cell--theatre)
+  .video-tile-btn:has(> .deck-btn-label) {
+  gap: 5px;
+  padding: 0 8px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+/* A stage tile in full screen or theatre looks as it does today: no game, and
+   Pop out by its icon. */
+html.layout-deck
+  .video-grid--deck
+  > .video-cell:is(:fullscreen, .video-cell--theatre)
+  :is(.deck-plate-game, .video-tile-btn > .deck-btn-label) {
+  display: none;
+}

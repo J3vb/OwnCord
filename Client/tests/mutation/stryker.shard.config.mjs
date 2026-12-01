@@ -775,6 +775,8 @@ export const shards = {
     "src/features/voice/videoGrid/deckDock.ts",
     "src/features/voice/videoGrid/dockLine.ts",
     "src/features/voice/videoGrid/stageLayout.ts",
+    "src/features/voice/videoGrid/stagePlate.ts",
+    "src/features/voice/videoGrid/deckTiles.ts",
   ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",

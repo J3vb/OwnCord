@@ -196,6 +196,7 @@ describe("the Deck call view's stage", () => {
   it("Size on the stage tile ends tile focus, and the segment reads Grid", () => {
     stageCall(W, [2, 3]);
     expect(layoutChecked()).toBe("stage");
+    expect(staged()).toBe(true);
     sizeRadio(2, "large").click();
     expect(staged()).toBe(false);
     expect(layoutChecked()).toBe("grid");
@@ -235,6 +236,7 @@ describe("the Deck call view's stage", () => {
 
   it("a picture resize with the same shape schedules no re-pack while Stage is up", () => {
     stageCall(W, [2, 3]);
+    expect(staged()).toBe(true);
     const frames = vi.spyOn(window, "requestAnimationFrame");
     const video = tile(2).querySelector("video")!;
     video.dispatchEvent(new Event("resize"));
