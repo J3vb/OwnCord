@@ -774,6 +774,7 @@ export const shards = {
   "lib-rest-50": [
     "src/features/voice/videoGrid/deckDock.ts",
     "src/features/voice/videoGrid/dockLine.ts",
+    "src/features/voice/videoGrid/stageLayout.ts",
   ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",

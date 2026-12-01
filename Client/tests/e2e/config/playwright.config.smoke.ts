@@ -75,6 +75,7 @@ export default defineConfig({
     "reconnect-media-notice.spec.ts",
     "stream-mini-player.spec.ts",
     "stream-popout.spec.ts",
+    "deck-call-stage.spec.ts",
     // Dev-versus-production differences, by construction.
     "emoji-voicemod.parity.spec.ts",
     "gating-badges.parity.spec.ts",

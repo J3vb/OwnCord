@@ -191,3 +191,25 @@ describe("deck-stage.css: the dock", () => {
     expect(valueOf(LEAVE, "order")).toBe(parsed("order", "1"));
   });
 });
+
+describe("deck-stage.css: the stage", () => {
+  const STAGE = `${ROOT}.video-grid--stage`;
+  const TILE = `${STAGE} > .video-cell:not(:fullscreen, .video-cell--theatre)`;
+  const ROW_TILE = `${STAGE} > .video-cell:not(.focused, :fullscreen, .video-cell--theatre)`;
+
+  it("squares the stage and row tiles, leaving full screen and theatre alone", () => {
+    expect(valueOf(TILE, "border-radius")).toBe(parsed("border-radius", "var(--radius-sm)"));
+  });
+
+  it("makes each row tile, not the stage tile, a size container", () => {
+    expect(valueOf(ROW_TILE, "container-type")).toBe(parsed("container-type", "inline-size"));
+    expect(declarations(TILE, "container-type")).toEqual([]);
+  });
+
+  it("under 160 px, a row tile's nav keeps only its menu", () => {
+    const rest = `${STAGE} > .video-cell .video-tile-nav > :not([data-tile-control="menu"])`;
+    expect(valueOf(rest, "display", "@container (max-width: 159px)")).toBe(
+      parsed("display", "none"),
+    );
+  });
+});

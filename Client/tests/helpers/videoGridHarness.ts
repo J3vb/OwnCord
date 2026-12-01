@@ -355,3 +355,32 @@ export function addAudioTile(
     makeTileConfig({ isSelf: false, audioUserId: id, isScreenshare }),
   );
 }
+
+/** The grid root lays out at `width` x `height`; everything else at 0 x 0.
+ *  The test restores the mocks after. */
+export function sizeRoot(width: number, height: number): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const size = this.matches("[data-testid='video-grid']")
+      ? { width, height }
+      : { width: 0, height: 0 };
+    return { ...size, top: 0, left: 0, right: size.width, bottom: size.height } as DOMRect;
+  });
+}
+
+/** A packed tile's inline left, top, width and height. */
+export const box = (el: HTMLElement) => [
+  el.style.left,
+  el.style.top,
+  el.style.width,
+  el.style.height,
+];
+
+/** What `box` reads for a rect drawn `top` px down. */
+export const px = (r: { x: number; y: number; w: number; h: number }, top: number) => [
+  `${r.x}px`,
+  `${r.y + top}px`,
+  `${r.w}px`,
+  `${r.h}px`,
+];
