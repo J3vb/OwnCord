@@ -52,18 +52,16 @@ test("a share bob watches takes the stage with its chip, and the camera decodes 
   await joinVoice(bob);
   await expectDecodedMedia(bob);
   await alice.locator(".voice-widget button[aria-label='Camera']").click();
-  await watchCamera(bob, ALICE);
   await startShare(alice);
 
-  // The call view is open (bob watches the camera), so the share is offered
-  // as a tile in the grid: watch it there, then put it on stage by clicking it.
+  // Bob watches from alice's roster row: with a camera and a share on, the
+  // row watches the share and focuses it (the Deck roster tree hides the
+  // per-person LIVE tag, so wait for both media icons instead).
+  const row = bob.locator(`.voice-user-item[data-voice-uid='${String(ALICE)}']`);
+  await expect(row.locator(".vu-status")).toHaveCount(2, { timeout: 20_000 });
+  await row.click();
   const share = tile(bob, ALICE_SCREEN);
-  const watch = share.locator("[data-tile-control='watch']");
-  await expect(watch).toBeAttached({ timeout: 20_000 });
-  await share.hover();
-  await watch.click();
-  await expect(watch).toBeHidden({ timeout: 10_000 });
-  if (!(await share.evaluate((el) => el.classList.contains("focused")))) await share.click();
+  await expect(share).not.toHaveClass(/video-cell--stopped/, { timeout: 15_000 });
   await expect(share).toHaveClass(/focused/, { timeout: 10_000 });
   await expect(grid(bob)).toHaveClass(/video-grid--stage/);
 
