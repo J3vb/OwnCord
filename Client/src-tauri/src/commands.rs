@@ -1,4 +1,4 @@
-use owncord_parse::pins::{identity_pin_key, validate_identity_pin_args};
+use owncord_parse::pins::{identity_pin_key, merge_identity_pin_slots, validate_identity_pin_args};
 use serde_json::Value;
 
 use crate::constants::{CERTS_STORE, IDENTITY_PINS_STORE, SETTINGS_STORE};
@@ -190,22 +190,27 @@ fn read_pin_from_store(
     if let Some(Value::String(s)) = store.get(&canonical_key) {
         return Some(s);
     }
+    // No canonical slot yet: every legacy spelling of this host may hold keys.
+    // The next write migrates the read value to the canonical key and deletes
+    // the legacy ones, so the read is their union (the raw spelling first),
+    // within the per-peer key cap and the slot length limit.
     let raw_legacy = format!("{host}:{user_id}");
-    if raw_legacy != canonical_key {
-        if let Some(Value::String(s)) = store.get(&raw_legacy) {
-            return Some(s);
-        }
-    }
     let canonical_host = crate::tofu::cert_store_key(host);
     let mut matches =
         find_matching_pin_keys(store.keys(), &canonical_host, user_id, &canonical_key);
     matches.sort();
-    for k in matches {
-        if let Some(Value::String(s)) = store.get(&k) {
-            return Some(s);
-        }
+    matches.retain(|k| *k != raw_legacy);
+    if raw_legacy != canonical_key {
+        matches.insert(0, raw_legacy);
     }
-    None
+    let slots: Vec<String> = matches
+        .iter()
+        .filter_map(|k| match store.get(k) {
+            Some(Value::String(s)) => Some(s),
+            _ => None,
+        })
+        .collect();
+    merge_identity_pin_slots(slots.iter().map(String::as_str))
 }
 
 #[tauri::command(async)]
@@ -355,6 +360,48 @@ mod tests {
             identity_pin_key("[fd00::443]:8443", "42"),
             "[fd00::443]:8443:42"
         );
+    }
+
+    #[test]
+    fn identity_pin_migration_keeps_every_legacy_spellings_keys() {
+        let dir = std::env::temp_dir().join(format!(
+            "owncord_id_pin_union_test_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let path = dir.join("identity_pins.json");
+        crate::json_store::write_atomic(
+            &path,
+            br#"{"Chat.Example.COM:443:42":"KA==_-KB==","CHAT.example.com:42":"KB==_KC==","chat.example.com:443:42":"KD=="}"#,
+        )
+        .expect("write seed");
+        let store = crate::json_store::load(&path, true).expect("load store");
+
+        // The read is the union of the three legacy spellings: KB stays flagged
+        // unacknowledged because one spelling holds it so.
+        let read = read_pin_from_store(&store, "chat.example.com", "42").expect("legacy pins");
+        assert_eq!(read, "-KB==_KC==_KA==_KD==");
+
+        // The webview appends a key to what it read and writes it back: no
+        // legacy spelling's key is lost, and the legacy entries are gone.
+        store_pin_in_store(&store, "chat.example.com", "42", format!("{read}_KE=="))
+            .expect("store pin");
+        assert_eq!(
+            read_pin_from_store(&store, "chat.example.com", "42").as_deref(),
+            Some("-KB==_KC==_KA==_KD==_KE==")
+        );
+        for legacy in [
+            "Chat.Example.COM:443:42",
+            "CHAT.example.com:42",
+            "chat.example.com:443:42",
+        ] {
+            assert!(
+                store.get(legacy).is_none(),
+                "{legacy} survived the migration"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

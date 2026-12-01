@@ -27,6 +27,17 @@ func createUserForPurgeTest(t *testing.T, ctx context.Context, database *db.DB, 
 	return uid
 }
 
+// enrollTOTPForTest gives uid a TOTP secret sealed under key and returns the secret.
+func enrollTOTPForTest(t *testing.T, ctx context.Context, database *db.DB, uid int64, key []byte) string {
+	t.Helper()
+	secret, err := auth.GenerateTOTPSecret()
+	mustDo(t, "GenerateTOTPSecret", err)
+	enc, err := auth.EncryptTOTPSecret(key, secret)
+	mustDo(t, "EncryptTOTPSecret", err)
+	mustDo(t, "UpdateUserTOTPSecret", database.UpdateUserTOTPSecret(ctx, uid, &enc))
+	return secret
+}
+
 func setup2FAUserAndIssuePartialToken(
 	t *testing.T,
 	ctx context.Context,
@@ -40,11 +51,7 @@ func setup2FAUserAndIssuePartialToken(
 	uid := createUserForPurgeTest(t, ctx, database, username, hash, 4)
 
 	key := make([]byte, 32)
-	secret, err := auth.GenerateTOTPSecret()
-	mustDo(t, "GenerateTOTPSecret", err)
-	enc, err := auth.EncryptTOTPSecret(key, secret)
-	mustDo(t, "EncryptTOTPSecret", err)
-	mustDo(t, "UpdateUserTOTPSecret", database.UpdateUserTOTPSecret(ctx, uid, &enc))
+	secret := enrollTOTPForTest(t, ctx, database, uid, key)
 
 	svc := NewAuthService(database, auth.NewRateLimiter(), key, nil)
 	prepare(svc, uid)

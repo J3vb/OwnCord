@@ -223,8 +223,9 @@ func (h *Hub) DisconnectIfSessionRevoked(userID int64) {
 			}
 		}
 	}
-	if e := h.voiceHub.reg.voiceGrace.get(userID); e != nil && e.client != nil && e.client.tokenHash != "" {
-		parkedTokenHash = e.client.tokenHash
+	// Sampled under the member lock, after the live sockets: a socket whose teardown is parking its
+	// call holds that lock, so it is seen either above or as parked here.
+	if parkedTokenHash = h.parkedSessionHash(userID); parkedTokenHash != "" {
 		if _, ok := seenHashes[parkedTokenHash]; !ok {
 			seenHashes[parkedTokenHash] = struct{}{}
 			hashes = append(hashes, parkedTokenHash)
@@ -245,6 +246,17 @@ func (h *Hub) DisconnectIfSessionRevoked(userID int64) {
 	if parkedTokenHash != "" && verdicts[parkedTokenHash] != service.SessionLive {
 		h.evictParkedRevokedSession(context.Background(), userID, parkedTokenHash)
 	}
+}
+
+// parkedSessionHash returns the session hash of userID's parked voiceGrace call, or "" for none,
+// read under Hub.begin(userID). The caller must hold no ranked lock.
+func (h *Hub) parkedSessionHash(userID int64) string {
+	txn := h.begin(userID)
+	defer txn.end()
+	if e := h.voiceHub.reg.voiceGrace.get(userID); e != nil && e.client != nil {
+		return e.client.tokenHash
+	}
+	return ""
 }
 
 // sweepStaleVoiceStates removes voice_states rows matching no connected client's voiceChID,

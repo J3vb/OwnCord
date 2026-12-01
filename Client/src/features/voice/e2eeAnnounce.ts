@@ -302,7 +302,9 @@ export class E2EEAnnounce {
       log.warn("E2EE: cannot re-pin peer without a host and the verified identity key", { userId });
       return false;
     }
-    const result = await storeIdentityPin(host, String(userId), verifiedKey);
+    // The user confirmed this key out-of-band, so it may displace the oldest pin when the peer
+    // already holds the maximum number of keys.
+    const result = await storeIdentityPin(host, String(userId), verifiedKey, { allowEvict: true });
     if (result === "failed") {
       // The old pin is still on disk — do NOT clear the mismatch block. If we
       // did, the UI would report the peer trusted while nothing was actually

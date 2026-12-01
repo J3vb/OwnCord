@@ -178,3 +178,88 @@ pub fn validate_identity_pin_args(host: &str, user_id: &str, pin: &str) -> Resul
     }
     Ok(())
 }
+
+/// Most keys one peer's identity pin slot holds; the mirror of
+/// `MAX_PINS_PER_USER` in `src/lib/net/identityPins.ts`.
+pub const MAX_PINS_PER_PEER: usize = 5;
+
+/// One key of a pin slot: standard base64 with optional `=` padding.
+fn is_slot_key(key: &str) -> bool {
+    let body = key.trim_end_matches('=');
+    !body.is_empty()
+        && key.len() - body.len() <= 2
+        && body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/'))
+}
+
+/// The keys of one pin slot, oldest first, each with its unacknowledged flag
+/// (a leading `-`), in the format `identityPins.ts` writes: keys joined by `_`.
+/// A later bare occurrence of a key acknowledges it, as the JS decoder does.
+/// `None` when any element is not a key.
+fn decode_slot(slot: &str) -> Option<Vec<(String, bool)>> {
+    let mut keys: Vec<(String, bool)> = Vec::new();
+    for part in slot.split('_') {
+        let (key, unack) = match part.strip_prefix('-') {
+            Some(rest) => (rest, true),
+            None => (part, false),
+        };
+        if !is_slot_key(key) {
+            return None;
+        }
+        match keys.iter_mut().find(|(k, _)| k == key) {
+            Some(entry) => entry.1 = unack,
+            None => keys.push((key.to_string(), unack)),
+        }
+    }
+    Some(keys)
+}
+
+fn encode_slot(keys: &[(String, bool)]) -> String {
+    keys.iter()
+        .map(|(k, unack)| if *unack { format!("-{k}") } else { k.clone() })
+        .collect::<Vec<_>>()
+        .join("_")
+}
+
+/// The union of several stored pin slots for one peer (legacy spellings of the
+/// same host), so migrating them to the canonical key keeps every trusted key.
+/// Slots are taken in the given order and keys oldest first within each, so
+/// the first slot's keys come first; a key is unacknowledged if any slot holds
+/// it so. The result holds at most `MAX_PINS_PER_PEER` keys and at most
+/// `MAX_IDENTITY_PIN_LEN` characters: keys past either limit are left out.
+/// A malformed slot is skipped; when no slot is readable the first one is
+/// returned unchanged, so the webview still sees (and reports) what is stored.
+pub fn merge_identity_pin_slots<'a>(slots: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let mut first: Option<&str> = None;
+    let mut merged: Vec<(String, bool)> = Vec::new();
+    let mut any_readable = false;
+    for slot in slots {
+        first.get_or_insert(slot);
+        let Some(keys) = decode_slot(slot) else {
+            continue;
+        };
+        any_readable = true;
+        for (key, unack) in keys {
+            if let Some(entry) = merged.iter_mut().find(|(k, _)| *k == key) {
+                entry.1 |= unack;
+                continue;
+            }
+            if merged.len() >= MAX_PINS_PER_PEER {
+                continue;
+            }
+            merged.push((key, unack));
+            if encode_slot(&merged).len() > MAX_IDENTITY_PIN_LEN {
+                merged.pop();
+            }
+        }
+    }
+    // A flag merged in above adds a character; keep the slot within the limit.
+    while !merged.is_empty() && encode_slot(&merged).len() > MAX_IDENTITY_PIN_LEN {
+        merged.pop();
+    }
+    if !any_readable || merged.is_empty() {
+        return first.map(str::to_string);
+    }
+    Some(encode_slot(&merged))
+}

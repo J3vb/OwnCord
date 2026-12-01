@@ -75,7 +75,7 @@ beforeEach(() => {
   sessionStorage.clear();
   for (const m of Object.values(hoisted)) m.mockReset();
   profiles = [];
-  ensureProfileExists = vi.fn();
+  ensureProfileExists = vi.fn(async () => {});
   owner = new SessionScope({ host: "", generation: 0 });
   session = new SessionScope({ host: "", generation: 0 });
   page = {

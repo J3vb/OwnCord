@@ -132,7 +132,7 @@ beforeEach(() => {
     showServerWait: vi.fn(),
     hideServerWait: vi.fn(),
   };
-  ensureProfileExists = vi.fn();
+  ensureProfileExists = vi.fn(async () => {});
   const manager = {
     loadProfiles,
     getAll: () => profiles,
@@ -397,6 +397,22 @@ describe("resume failure", () => {
     expect(page.showError).toHaveBeenCalledWith(
       connectText("session.autoLoginFailedDetail", { message }),
     );
+  });
+
+  it("shows the error and starts no session when saving the profile fails", async () => {
+    ensureProfileExists.mockRejectedValueOnce(new Error("settings store read-only"));
+    startup();
+    loadGate.resolve();
+    await flush();
+    const message = "settings store read-only";
+    expect(hoisted.warn).toHaveBeenCalledWith("Auto-login failed", {
+      host: "alpha.example",
+      error: message,
+    });
+    expect(page.showError).toHaveBeenCalledWith(
+      connectText("session.autoLoginFailedDetail", { message }),
+    );
+    expect(hoisted.startSession).not.toHaveBeenCalled();
   });
 
   it("falls back to the generic text for a failure with no message", async () => {
