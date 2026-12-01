@@ -47,7 +47,7 @@ function resumeForGap(s: WsState): void {
   s.gapStreak++;
   s.lastGapResumeAt = Date.now();
   s.proxyOpen = false;
-  void disconnectProxy(s);
+  void disconnectProxy(s, { redial: true });
   stopHeartbeat(s);
   stopLiveness(s);
   cancelReconnect(s);

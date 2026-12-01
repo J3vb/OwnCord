@@ -32,6 +32,7 @@ vi.mock("@lib/logger", () => ({
 
 import { connectText } from "../../src/i18n/connect";
 import { createConnectProfiles } from "../../src/app/connectProfiles";
+import { retryRefusedRemovals } from "../../src/app/credentialCleanup";
 
 interface P {
   id: string;
@@ -194,7 +195,7 @@ describe("ensureProfileExists", () => {
     expect(profiles.map((p) => p.autoConnect)).toEqual([true, false]);
   });
 
-  it("awaits cross-host deleteCredential before resolving when switching auto-login", async () => {
+  it("resolves without waiting on the cross-host deleteCredential when switching auto-login", async () => {
     profiles.push({ id: "a", name: "A", host: "server-a.example", autoConnect: true });
     profiles.push({ id: "b", name: "B", host: "server-b.example" });
     let resolveDelete: (ok: boolean) => void = () => {};
@@ -204,18 +205,44 @@ describe("ensureProfileExists", () => {
       }),
     );
 
-    let finished = false;
-    const pending = make()[3]("server-b.example", "alex", true, true).then(() => {
-      finished = true;
-    });
-    await flush();
+    // A slow OS keyring must not hold the session start.
+    await make()[3]("server-b.example", "alex", true, true);
     expect(hoisted.deleteCredential).toHaveBeenCalledWith("server-a.example");
-    expect(finished).toBe(false);
+    expect(profiles.map((p) => p.autoConnect)).toEqual([false, true]);
 
     resolveDelete(true);
-    await pending;
-    expect(finished).toBe(true);
+    await flush();
     expect(hoisted.setTransientError).not.toHaveBeenCalled();
+  });
+
+  it("retries a cross-host delete the store refused once the connect page mounts again", async () => {
+    profiles.push({ id: "a", name: "A", host: "server-a.example", autoConnect: true });
+    profiles.push({ id: "b", name: "B", host: "server-b.example" });
+    hoisted.deleteCredential.mockResolvedValueOnce(false);
+
+    await make()[3]("server-b.example", "alex", true, true);
+    await flush();
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+
+    hoisted.deleteCredential.mockResolvedValueOnce(true);
+    const stillStored = await retryRefusedRemovals((host) => host === "server-a.example");
+    expect(stillStored).toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenLastCalledWith("server-a.example");
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a refused removal for a host signed in to again, without deleting", async () => {
+    profiles.push({ id: "a", name: "A", host: "server-a.example", autoConnect: true });
+    profiles.push({ id: "b", name: "B", host: "server-b.example" });
+    hoisted.deleteCredential.mockResolvedValueOnce(false);
+    await make()[3]("server-b.example", "alex", true, true);
+    await flush();
+
+    // server-a got a sign-in it keeps again: its new credential must survive.
+    expect(await retryRefusedRemovals(() => false)).toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+    expect(await retryRefusedRemovals(() => true)).toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
   });
 
   it("clears auto-login only when the profile was the holder", async () => {

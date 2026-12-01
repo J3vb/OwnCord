@@ -78,9 +78,11 @@ vi.mock("../../src/app/session", () => ({
 
 import { setUpdateRequiredHost, uiStore } from "@stores/ui.store";
 import {
+  deleteCredential,
   loginWithSavedPassword,
   readRelayedLogin,
 } from "../../src/features/connection/credentials";
+import { connectText } from "../../src/i18n/connect";
 import { renderConnect } from "../../src/app/connectRoute";
 
 const PAGE_METHODS = [
@@ -103,7 +105,11 @@ const api = {
   login: vi.fn(),
   verifyTotp: vi.fn(),
 };
-const profileManager = { addProfile: vi.fn() };
+const profileManager = {
+  addProfile: vi.fn(),
+  getAll: vi.fn((): Array<{ id: string; host: string }> => []),
+  removeProfile: vi.fn(),
+};
 const appEl = document.createElement("div");
 const recovery = {} as RenderRecovery;
 
@@ -173,6 +179,43 @@ describe("renderConnect", () => {
       [{ id: "listed" }],
       expect.anything(),
     );
+  });
+
+  describe("delete profile", () => {
+    const profile = { id: "gone", host: "gone.example" };
+
+    function deleteWithStore(removed: boolean): void {
+      vi.mocked(deleteCredential).mockResolvedValue(removed);
+      const remaining: Array<{ id: string; host: string }> = [profile];
+      profileManager.getAll.mockImplementation(() => remaining);
+      profileManager.removeProfile.mockImplementation(() => remaining.splice(0));
+      mount();
+      cb("onDeleteProfile")(profile.id);
+    }
+
+    afterEach(() => {
+      profileManager.getAll.mockReset().mockReturnValue([]);
+      profileManager.removeProfile.mockReset();
+      uiStore.setState((prev) => ({ ...prev, transientError: null }));
+    });
+
+    it("removes the saved sign-in of the last profile on that host", async () => {
+      deleteWithStore(true);
+      await flushStore();
+      expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+      expect(uiStore.getState().transientError).toBeNull();
+    });
+
+    it("says so when the credential store keeps the saved sign-in, and retries on the next mount", async () => {
+      deleteWithStore(false);
+      await flushStore();
+      expect(uiStore.getState().transientError).toBe(connectText("session.passwordRemoveFailed"));
+
+      vi.mocked(deleteCredential).mockClear().mockResolvedValue(true);
+      mount();
+      await flushStore();
+      expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+    });
   });
 
   describe("TOTP", () => {

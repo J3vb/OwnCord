@@ -14,6 +14,12 @@
       "reason": "Advisory per-host server-info snapshot, rewritten or dropped by each probe of that host; moved verbatim from main.ts, whose registered reset never cleared it"
     },
     {
+      "file": "app/credentialCleanup.ts",
+      "binding": "refused",
+      "category": "host-keyed",
+      "reason": "Hosts whose saved sign-in removal the credential store refused while a session was live; it must outlive that session so the connect page retries the removal once the session ends, and each entry goes once its removal succeeds or the host is signed in to again"
+    },
+    {
       "file": "features/messaging/content/fileDownload.ts",
       "binding": "inFlight",
       "category": "transient",

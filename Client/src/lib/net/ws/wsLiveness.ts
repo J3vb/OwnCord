@@ -159,7 +159,7 @@ function onLivenessDeadline(s: WsState, deadlineMs: number): void {
   // cannot touch state or stack a second reconnect during backoff.
   s.proxyOpen = false;
   bumpGeneration();
-  void disconnectProxy(s);
+  void disconnectProxy(s, { redial: true });
   stopHeartbeat(s);
   scheduleReconnect(s);
 }
