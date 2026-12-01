@@ -91,6 +91,7 @@ import {
   getOrCreateIdentityKeyPair,
   storeIdentityPin,
 } from "../../src/features/connection/identity";
+import { MAX_PINS_PER_USER, computeNextPinSlot } from "@lib/net/identityPins";
 
 const SELF = 1;
 /** The key holder is the lowest user id in the call, so an offer from PEER_ID
@@ -664,7 +665,9 @@ describe("identity key and re-pinning", () => {
 
     await expect(mgr.rePinPeerIdentity(42, "id-key")).resolves.toBe(true);
 
-    expect(storeIdentityPin).toHaveBeenCalledWith("localhost:7880", "42", "id-key");
+    expect(storeIdentityPin).toHaveBeenCalledWith("localhost:7880", "42", "id-key", {
+      allowEvict: true,
+    });
     expect(internals(mgr)._blockedAnnounces.has(42)).toBe(false);
     expect(log.info).toHaveBeenCalledWith(
       "E2EE: replaying blocked announce after re-pin (TOFU recovery)",
@@ -675,6 +678,22 @@ describe("identity key and re-pinning", () => {
     expect(log.info).toHaveBeenCalledWith("E2EE: re-pinned peer identity key (TOFU recovery)", {
       userId: 42,
     });
+  });
+
+  it("re-pins a verified key for a peer that already holds the maximum number of keys", async () => {
+    const { mgr } = await holder();
+    const full = Array.from({ length: MAX_PINS_PER_USER }, (_, i) => `old-key-${i}`);
+    vi.mocked(storeIdentityPin).mockImplementationOnce(async (_host, _user, pin, options) =>
+      computeNextPinSlot(full, new Set(), pin, options) === null ? "failed" : "stored",
+    );
+
+    await expect(mgr.rePinPeerIdentity(42, "id-key")).resolves.toBe(true);
+
+    expect(clearPeerVerification).toHaveBeenCalledWith(42);
+    expect(log.error).not.toHaveBeenCalledWith(
+      "E2EE: failed to persist re-pinned identity key — mismatch block kept",
+      { userId: 42 },
+    );
   });
 
   it("clears the peer's verification after a re-pin with nothing to replay", async () => {

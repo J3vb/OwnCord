@@ -73,8 +73,11 @@ export function createAutoLogin(
     username: string,
     rememberPassword: boolean,
     autoConnect: boolean,
-  ) => void | Promise<void>,
+  ) => Promise<void>,
   getProfileList: () => Parameters<ConnectPage["refreshProfiles"]>[0],
+  // Runs once the saved profiles are loaded (or failed to load), on a page
+  // that is still current, before any session is resumed.
+  onProfilesLoaded?: () => void,
 ): readonly [() => void, () => void, (host: string) => void, (host: string) => void] {
   // The web portal's one host; read only behind `__OWNCORD_WEB__`.
   const fixedHost = __OWNCORD_WEB__ ? (desktop.serverScope.fixedHost ?? undefined) : undefined;
@@ -175,19 +178,16 @@ export function createAutoLogin(
         profile.autoConnect,
       );
     };
-    const pendingProfile = ensureProfileExists(
-      profile.host,
-      username,
-      profile.rememberPassword,
-      profile.autoConnect,
+    // The session starts once the profile (and any credential cleanup it
+    // triggers) is saved. A failure there is shown like any other failed
+    // resume, so the page never stays on "auto-connecting".
+    ensureProfileExists(profile.host, username, profile.rememberPassword, profile.autoConnect).then(
+      start,
+      (err: unknown) => {
+        if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+        resumeFailed(profile, err, false);
+      },
     );
-    if (pendingProfile !== undefined) {
-      void pendingProfile.then(start, () => {
-        /* page scope or store failure logged by caller */
-      });
-    } else {
-      start();
-    }
   }
 
   // A resume that failed. The backend could not ask the server whether it
@@ -341,6 +341,7 @@ export function createAutoLogin(
         log.warn("Failed to load profiles, using defaults", err);
         runHealthChecks(connectPage, getProfileList(), pageOwner);
       }
+      onProfilesLoaded?.();
 
       // Consume any pending skip-auto-login flag on THIS mount regardless of
       // which branch below returns early. It is the single source of truth

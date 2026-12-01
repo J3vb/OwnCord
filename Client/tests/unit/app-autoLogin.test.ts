@@ -96,6 +96,24 @@ let cancel: () => void;
 let forgetHost: (host: string) => void;
 let certAccepted: (host: string) => void;
 
+/** Build the auto-login under test over the current fixtures. */
+function makeAutoLogin(onProfilesLoaded?: () => void): ReturnType<typeof createAutoLogin> {
+  const manager = {
+    loadProfiles,
+    getAll: () => profiles,
+    getAutoConnectProfile: () => profiles.find((p) => p.autoConnect),
+  } as unknown as ProfileManager;
+  return createAutoLogin(
+    api as never,
+    manager,
+    owner,
+    page as never,
+    ensureProfileExists as never,
+    () => profiles,
+    onProfilesLoaded,
+  );
+}
+
 async function flush(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 }
@@ -132,20 +150,8 @@ beforeEach(() => {
     showServerWait: vi.fn(),
     hideServerWait: vi.fn(),
   };
-  ensureProfileExists = vi.fn();
-  const manager = {
-    loadProfiles,
-    getAll: () => profiles,
-    getAutoConnectProfile: () => profiles.find((p) => p.autoConnect),
-  } as unknown as ProfileManager;
-  [startup, cancel, forgetHost, certAccepted] = createAutoLogin(
-    api as never,
-    manager,
-    owner,
-    page as never,
-    ensureProfileExists as never,
-    () => profiles,
-  );
+  ensureProfileExists = vi.fn(async () => {});
+  [startup, cancel, forgetHost, certAccepted] = makeAutoLogin();
 });
 
 afterEach(() => {
@@ -237,6 +243,44 @@ describe("startup: skip flag", () => {
     await flush();
     expect(page.refreshProfiles).toHaveBeenCalledWith(profiles);
     expect(hoisted.runHealthChecks).toHaveBeenCalledWith(page, profiles, owner);
+  });
+});
+
+describe("startup: profiles-loaded hook", () => {
+  let loaded: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    loaded = vi.fn(() => {
+      // The hook sees the loaded list, before any saved session is resumed.
+      expect(page.refreshProfiles).toHaveBeenCalledWith(profiles);
+      expect(hoisted.resumeSavedSession).not.toHaveBeenCalled();
+    });
+    [startup] = makeAutoLogin(loaded as () => void);
+  });
+
+  it("runs once after a good load, before the auto-login resume", async () => {
+    startup();
+    expect(loaded).not.toHaveBeenCalled();
+    loadGate.resolve();
+    await flush();
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(hoisted.resumeSavedSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs after a failed load on a live page", async () => {
+    loaded.mockImplementation(() => {});
+    startup();
+    loadGate.reject(new Error("disk"));
+    await flush();
+    expect(loaded).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not run once the page was torn down during the load", async () => {
+    startup();
+    owner.dispose();
+    loadGate.resolve();
+    await flush();
+    expect(loaded).not.toHaveBeenCalled();
   });
 });
 
@@ -397,6 +441,22 @@ describe("resume failure", () => {
     expect(page.showError).toHaveBeenCalledWith(
       connectText("session.autoLoginFailedDetail", { message }),
     );
+  });
+
+  it("shows the error and starts no session when saving the profile fails", async () => {
+    ensureProfileExists.mockRejectedValueOnce(new Error("settings store read-only"));
+    startup();
+    loadGate.resolve();
+    await flush();
+    const message = "settings store read-only";
+    expect(hoisted.warn).toHaveBeenCalledWith("Auto-login failed", {
+      host: "alpha.example",
+      error: message,
+    });
+    expect(page.showError).toHaveBeenCalledWith(
+      connectText("session.autoLoginFailedDetail", { message }),
+    );
+    expect(hoisted.startSession).not.toHaveBeenCalled();
   });
 
   it("falls back to the generic text for a failure with no message", async () => {

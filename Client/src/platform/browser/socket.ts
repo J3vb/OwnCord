@@ -14,6 +14,7 @@ import type {
   SocketConnectOptions,
   SocketConnection,
   SocketConnectionState,
+  SocketDisconnectOptions,
   SocketRetryHint,
   SocketTransport,
 } from "../contracts/socket";
@@ -145,10 +146,12 @@ function createBrowserSocket(): SocketConnection {
     });
   }
 
-  async function disconnect(): Promise<void> {
+  async function disconnect(options?: SocketDisconnectOptions): Promise<void> {
     generation++;
     retire();
-    releaseSessionToken(sessionOwner);
+    // A redial keeps the session: the external-content broker reads it
+    // during the reconnect backoff. Only a final close forgets it.
+    if (options?.redial !== true) releaseSessionToken(sessionOwner);
   }
 
   async function send(text: string): Promise<void> {

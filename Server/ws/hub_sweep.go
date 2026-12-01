@@ -210,7 +210,6 @@ func (h *Hub) evictParkedRevokedSession(ctx context.Context, userID int64, token
 func (h *Hub) DisconnectIfSessionRevoked(userID int64) {
 	conns := h.clientsOf(userID)
 	var liveConns []*Client
-	var parkedTokenHash string
 	seenHashes := make(map[string]struct{}, len(conns)+1)
 	var hashes []string
 
@@ -223,8 +222,9 @@ func (h *Hub) DisconnectIfSessionRevoked(userID int64) {
 			}
 		}
 	}
-	if e := h.voiceHub.reg.voiceGrace.get(userID); e != nil && e.client != nil && e.client.tokenHash != "" {
-		parkedTokenHash = e.client.tokenHash
+	// Sampled under the member lock, after the live sockets: a socket whose teardown is parking its
+	// call holds that lock, so it is seen either above or as parked here.
+	if parkedTokenHash := h.parkedSessionHash(userID); parkedTokenHash != "" {
 		if _, ok := seenHashes[parkedTokenHash]; !ok {
 			seenHashes[parkedTokenHash] = struct{}{}
 			hashes = append(hashes, parkedTokenHash)
@@ -242,9 +242,25 @@ func (h *Hub) DisconnectIfSessionRevoked(userID int64) {
 	for _, c := range liveConns {
 		h.applySessionVerdict(c, verdicts[c.tokenHash])
 	}
-	if parkedTokenHash != "" && verdicts[parkedTokenHash] != service.SessionLive {
-		h.evictParkedRevokedSession(context.Background(), userID, parkedTokenHash)
+	// A socket sampled live above may have torn down and parked its call during the lookup: try
+	// every revoked session's parked call, not only the one sampled as parked. The eviction
+	// matches the parked entry's session under the member lock, so a live session's call stays.
+	for _, hash := range hashes {
+		if verdicts[hash] != service.SessionLive {
+			h.evictParkedRevokedSession(context.Background(), userID, hash)
+		}
 	}
+}
+
+// parkedSessionHash returns the session hash of userID's parked voiceGrace call, or "" for none,
+// read under Hub.begin(userID). The caller must hold no ranked lock.
+func (h *Hub) parkedSessionHash(userID int64) string {
+	txn := h.begin(userID)
+	defer txn.end()
+	if e := h.voiceHub.reg.voiceGrace.get(userID); e != nil && e.client != nil {
+		return e.client.tokenHash
+	}
+	return ""
 }
 
 // sweepStaleVoiceStates removes voice_states rows matching no connected client's voiceChID,

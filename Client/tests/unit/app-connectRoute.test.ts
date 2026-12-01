@@ -28,12 +28,15 @@ const hoisted = vi.hoisted(() => ({
   startAutoLogin: vi.fn(),
   resumeAfterCertAccept: vi.fn(),
   logError: vi.fn(),
+  profilesLoaded: undefined as (() => void) | undefined,
+  liveHost: undefined as string | undefined,
 }));
 
 vi.mock("@lib/logger", () => loggerMock({ error: hoisted.logError }));
 vi.mock("@lib/text/safeRender", () => ({ safeMount: vi.fn() }));
 vi.mock("../../src/features/connection/credentials", () => ({
   deleteCredential: vi.fn(),
+  loadCredential: vi.fn(),
   loginWithSavedPassword: vi.fn(),
   readRelayedLogin: vi.fn(),
 }));
@@ -54,7 +57,10 @@ vi.mock("../../src/features/updates/UpdateNotifier", () => ({
   },
 }));
 vi.mock("../../src/app/autoLogin", () => ({
-  createAutoLogin: () => [hoisted.startAutoLogin, vi.fn(), vi.fn(), hoisted.resumeAfterCertAccept],
+  createAutoLogin: (...args: unknown[]) => {
+    hoisted.profilesLoaded = args[6] as (() => void) | undefined;
+    return [hoisted.startAutoLogin, vi.fn(), vi.fn(), hoisted.resumeAfterCertAccept];
+  },
 }));
 vi.mock("../../src/app/connectProfiles", () => ({
   createConnectProfiles: () => [
@@ -72,15 +78,19 @@ vi.mock("../../src/app/serverHealth", () => ({
 }));
 vi.mock("../../src/app/session", () => ({
   abandonInFlight: vi.fn(),
+  sessionTarget: () => (hoisted.liveHost === undefined ? null : { host: hoisted.liveHost }),
   signInPending: () => hoisted.inFlight,
   startSession: hoisted.startSession,
 }));
 
 import { setUpdateRequiredHost, uiStore } from "@stores/ui.store";
 import {
+  deleteCredential,
+  loadCredential,
   loginWithSavedPassword,
   readRelayedLogin,
 } from "../../src/features/connection/credentials";
+import { connectText } from "../../src/i18n/connect";
 import { renderConnect } from "../../src/app/connectRoute";
 
 const PAGE_METHODS = [
@@ -103,7 +113,18 @@ const api = {
   login: vi.fn(),
   verifyTotp: vi.fn(),
 };
-const profileManager = { addProfile: vi.fn() };
+const profileManager = {
+  addProfile: vi.fn(),
+  getAll: vi.fn(
+    (): Array<{
+      id: string;
+      host: string;
+      autoConnect?: boolean;
+      rememberPassword?: boolean;
+    }> => [],
+  ),
+  removeProfile: vi.fn(),
+};
 const appEl = document.createElement("div");
 const recovery = {} as RenderRecovery;
 
@@ -145,8 +166,18 @@ beforeEach(() => {
   hoisted.page["getAutoConnect"]!.mockReturnValue(false);
   api.getSession.mockReturnValue({ assertCurrent: vi.fn() });
   hoisted.inFlight = false;
+  hoisted.profilesLoaded = undefined;
+  hoisted.liveHost = undefined;
   setUpdateRequiredHost(null);
 });
+
+/** Run what the route hands auto-login for "the saved profiles are loaded",
+ *  and let the credential removals it starts settle. */
+async function profilesLoaded(): Promise<void> {
+  if (!hoisted.profilesLoaded) throw new Error("no profiles-loaded hook");
+  hoisted.profilesLoaded();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
 
 afterEach(() => {
   for (const page of mounted.splice(0)) page.destroy();
@@ -173,6 +204,109 @@ describe("renderConnect", () => {
       [{ id: "listed" }],
       expect.anything(),
     );
+  });
+
+  describe("delete profile", () => {
+    const profile = { id: "gone", host: "gone.example" };
+
+    function deleteWithStore(removed: boolean): void {
+      vi.mocked(deleteCredential).mockResolvedValue(removed);
+      const remaining: Array<{ id: string; host: string }> = [profile];
+      profileManager.getAll.mockImplementation(() => remaining);
+      profileManager.removeProfile.mockImplementation(() => remaining.splice(0));
+      mount();
+      cb("onDeleteProfile")(profile.id);
+    }
+
+    afterEach(() => {
+      profileManager.getAll.mockReset().mockReturnValue([]);
+      profileManager.removeProfile.mockReset();
+      uiStore.setState((prev) => ({ ...prev, transientError: null }));
+    });
+
+    it("removes the saved sign-in of the last profile on that host", async () => {
+      deleteWithStore(true);
+      await flushStore();
+      expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+      expect(uiStore.getState().transientError).toBeNull();
+    });
+
+    it("says so when the credential store keeps the saved sign-in, and retries on the next mount", async () => {
+      deleteWithStore(false);
+      await flushStore();
+      expect(uiStore.getState().transientError).toBe(connectText("session.passwordRemoveFailed"));
+
+      vi.mocked(deleteCredential).mockClear().mockResolvedValue(true);
+      mount();
+      await profilesLoaded();
+      await flushStore();
+      expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+    });
+  });
+
+  describe("saved sign-in cleanup once the profiles are loaded", () => {
+    afterEach(() => {
+      profileManager.getAll.mockReset().mockReturnValue([]);
+      uiStore.setState((prev) => ({ ...prev, transientError: null }));
+    });
+
+    beforeEach(() => {
+      vi.mocked(loadCredential).mockResolvedValue({ username: "alex", hasPassword: false });
+    });
+
+    it("removes the sign-in of servers that keep neither the password nor auto-connect", async () => {
+      vi.mocked(deleteCredential).mockResolvedValue(true);
+      profileManager.getAll.mockReturnValue([
+        { id: "a", host: "forgotten.example", rememberPassword: false },
+        { id: "b", host: "remembered.example", rememberPassword: true },
+        { id: "c", host: "auto.example", autoConnect: true, rememberPassword: false },
+        // A second profile on a host that another profile remembers keeps it,
+        // however the host is spelled.
+        { id: "d", host: "Remembered.example", rememberPassword: false },
+        { id: "e", host: "live.example", rememberPassword: false },
+        // Saved before the password flag existed: it keeps its sign-in.
+        { id: "f", host: "old.example" },
+      ]);
+      hoisted.liveHost = "LIVE.example";
+      mount();
+      expect(deleteCredential).not.toHaveBeenCalled();
+
+      await profilesLoaded();
+      await flushStore();
+      expect(vi.mocked(deleteCredential).mock.calls).toEqual([["forgotten.example"]]);
+      expect(uiStore.getState().transientError).toBeNull();
+    });
+
+    it("says nothing when the credential store keeps one nobody asked to remove", async () => {
+      vi.mocked(deleteCredential).mockResolvedValue(false);
+      profileManager.getAll.mockReturnValue([
+        { id: "a", host: "stuck.example", rememberPassword: false },
+      ]);
+      mount();
+      await profilesLoaded();
+      await flushStore();
+      expect(deleteCredential).toHaveBeenCalledWith("stuck.example");
+      expect(uiStore.getState().transientError).toBeNull();
+
+      // The next load tries again, still quietly.
+      vi.mocked(deleteCredential).mockClear().mockRejectedValue(new Error("no secret service"));
+      await profilesLoaded();
+      await flushStore();
+      expect(deleteCredential).toHaveBeenCalledWith("stuck.example");
+      expect(uiStore.getState().transientError).toBeNull();
+    });
+
+    it("does not touch a host with nothing stored", async () => {
+      vi.mocked(loadCredential).mockResolvedValue(null);
+      profileManager.getAll.mockReturnValue([
+        { id: "a", host: "empty.example", rememberPassword: false },
+      ]);
+      mount();
+      await profilesLoaded();
+      await flushStore();
+      expect(loadCredential).toHaveBeenCalledWith("empty.example");
+      expect(deleteCredential).not.toHaveBeenCalled();
+    });
   });
 
   describe("TOTP", () => {

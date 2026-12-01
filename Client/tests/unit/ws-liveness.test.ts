@@ -7,6 +7,8 @@ vi.mock("@tauri-apps/api/event", () => wsMocks.tauriEventMock());
 
 import { mockInvoke, emitTauriEvent } from "./helpers/ws-mocks";
 import { createWsClient } from "../../src/lib/ws";
+import { desktop } from "../../src/platform/desktop";
+import type { SocketDisconnectOptions } from "../../src/platform/contracts/socket";
 import { expectConsole } from "../helpers/console";
 import { useWsClientFixture } from "../helpers/wsClientFixture";
 import { wsConnectCalls, trackStates, connectAndAuth } from "../helpers/wsSuiteHarness";
@@ -232,5 +234,40 @@ describe("client liveness deadline", () => {
     });
     await vi.advanceTimersByTimeAsync(10);
     expect(mockInvoke).toHaveBeenCalledWith("ws_send", expect.anything());
+  });
+});
+
+describe("liveness redial keeps the session", () => {
+  let client: ReturnType<typeof createWsClient>;
+  const disconnects: Array<SocketDisconnectOptions | undefined> = [];
+  useWsClientFixture((created) => {
+    client = created;
+  });
+
+  it("closes the stalled transport as a redial, and an intentional disconnect as final", async () => {
+    // A client of its own, whose transport records how it is closed.
+    const real = desktop.socket.create.bind(desktop.socket);
+    const spy = vi.spyOn(desktop.socket, "create").mockImplementation(() => {
+      const transport = real();
+      const disconnect = transport.disconnect.bind(transport);
+      transport.disconnect = (options?: SocketDisconnectOptions) => {
+        disconnects.push(options);
+        return disconnect(options);
+      };
+      return transport;
+    });
+    client.disconnect();
+    const own = createWsClient();
+    spy.mockRestore();
+
+    await connectAndAuth(own);
+    disconnects.length = 0;
+    await vi.advanceTimersByTimeAsync(61_000);
+    expectConsole("warn", /\[ws\] No inbound frame within the liveness deadline/);
+    expect(disconnects).toEqual([{ redial: true }]);
+
+    own.disconnect();
+    expect(disconnects.at(-1)).toBeUndefined();
+    expect(disconnects).toHaveLength(2);
   });
 });

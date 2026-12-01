@@ -321,6 +321,17 @@ func (s *UserService) ChangePassword(ctx context.Context, userID int64, newPassw
 	tailCtx := context.WithoutCancel(ctx)
 
 	var res ChangePasswordResult
+	// Pending second-factor challenges go before the sessions: a sign-in that completed its
+	// challenge before this purge has already stored its session, which the revocation below
+	// removes. A purge that fails twice is logged; it does not mark the sessions unrevoked.
+	if deleter, ok := s.st.(auth.UserPartialAuthDeleter); ok {
+		if paErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); paErr != nil {
+			slog.Error("UserService.ChangePassword DeleteUserPartialAuthChallenges", "err", paErr, "user_id", userID)
+			if retryErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); retryErr != nil {
+				slog.Error("UserService.ChangePassword DeleteUserPartialAuthChallenges retry", "err", retryErr, "user_id", userID)
+			}
+		}
+	}
 	revoked, err := s.st.DeleteOtherSessions(tailCtx, userID, keepSessionID)
 	res.SessionsRevoked = revoked
 	if err != nil {
@@ -341,15 +352,6 @@ func (s *UserService) ChangePassword(ctx context.Context, userID int64, newPassw
 			res.RevokeFailed = true
 		} else {
 			res.TokensRevoked = tokens
-		}
-	}
-	if deleter, ok := s.st.(auth.UserPartialAuthDeleter); ok {
-		if paErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); paErr != nil {
-			slog.Error("UserService.ChangePassword DeleteUserPartialAuthChallenges", "err", paErr, "user_id", userID)
-			if retryErr := deleter.DeleteUserPartialAuthChallenges(tailCtx, userID); retryErr != nil {
-				slog.Error("UserService.ChangePassword DeleteUserPartialAuthChallenges retry", "err", retryErr, "user_id", userID)
-				res.RevokeFailed = true
-			}
 		}
 	}
 	detail := "password changed"

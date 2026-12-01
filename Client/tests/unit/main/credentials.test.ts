@@ -448,6 +448,7 @@ describe("main.ts quick-switch resume", () => {
     mockProfileManager.getAll.mockReturnValue([]);
     vi.mocked(resumeSavedSession).mockResolvedValue(null);
     mockProfileManager.loadProfiles.mockResolvedValue(undefined);
+    vi.mocked(deleteCredential).mockResolvedValue(false);
   });
 
   /** Sign in on server A, then leave it the way the quick-switch overlay does. */
@@ -483,10 +484,13 @@ describe("main.ts quick-switch resume", () => {
     expect(lastPage().showAutoConnecting).toHaveBeenCalledWith("Server B");
   });
 
-  it("does not resume a profile whose remember-password is off", async () => {
+  it("does not resume a profile whose remember-password is off, and removes its saved sign-in", async () => {
     await quickSwitchAway([{ ...profile, rememberPassword: false }]);
+    vi.mocked(deleteCredential).mockClear().mockResolvedValue(true);
+    vi.mocked(loadCredential).mockResolvedValueOnce({ username: "alex", hasPassword: false });
     await flush();
     expect(lastPage().showAutoConnecting).not.toHaveBeenCalled();
+    expect(deleteCredential).toHaveBeenCalledWith(target);
   });
 
   it("is not replaced by a resume once a manual login started while profiles load", async () => {

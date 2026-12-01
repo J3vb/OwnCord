@@ -229,12 +229,22 @@ func (h *Hub) runRoleRefresh(ctx context.Context) {
 // flushRoleRefresh runs one round over whatever is pending, on the worker (or a test barrier), never the
 // dispatch goroutine. Returns the wait before running again when the round was put back, else 0.
 func (h *Hub) flushRoleRefresh(ctx context.Context) time.Duration {
+	retry, voiceUsers := h.flushRoleRound(ctx)
+	// The voice eviction takes the voiceMember lock (rank 1), which ranks above flushMu (rank 3), so
+	// it runs only after the round has released flushMu.
+	h.evictRoleRoundVoice(ctx, voiceUsers)
+	return retry
+}
+
+// flushRoleRound runs the round under flushMu and returns its retry wait and the users whose voice
+// membership must be re-checked once flushMu is released.
+func (h *Hub) flushRoleRound(ctx context.Context) (time.Duration, roleVoiceRecheck) {
 	s := &h.roleRefresh
 	s.flushMu.Lock()
 	defer s.flushMu.Unlock()
 	b, ok := s.take()
 	if !ok {
-		return 0
+		return 0, roleVoiceRecheck{}
 	}
 	defer s.finish()
 	if g := s.gate.Load(); g != nil {

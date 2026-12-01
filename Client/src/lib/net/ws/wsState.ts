@@ -2,7 +2,7 @@
 // the modules beside this file take it as an explicit argument instead of
 // closing over it. Nothing here is module-level: each client builds its own.
 
-import type { SocketConnection } from "../../../platform/contracts/socket";
+import type { SocketConnection, SocketDisconnectOptions } from "../../../platform/contracts/socket";
 import type { Disposable } from "../../disposable";
 import { createLogger } from "../../logger";
 import type {
@@ -174,9 +174,12 @@ export function setState(s: WsState, newState: ConnectionState): void {
   }
 }
 
-export async function disconnectProxy(s: WsState): Promise<void> {
+export async function disconnectProxy(
+  s: WsState,
+  options?: SocketDisconnectOptions,
+): Promise<void> {
   const gen = currentGeneration();
-  await s.transport.disconnect();
+  await s.transport.disconnect(options);
   // A connect() that opened its own proxy while this disconnect was pending
   // owns proxyOpen now; closing it here would wedge the live attempt.
   if (gen === currentGeneration()) s.proxyOpen = false;

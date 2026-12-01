@@ -5,12 +5,12 @@
 // page's owner arrive through createConnectProfiles(). Nothing here runs at
 // import time.
 
-import { deleteCredential } from "../features/connection/credentials";
 import { createLogger } from "@lib/logger";
 import type { ProfileManager } from "@lib/presence/profiles";
 import type { SessionScope } from "@lib/net/sessionScope";
 import { setTransientError } from "@stores/ui.store";
 import { connectText } from "../i18n/connect";
+import { removeSavedSignIn } from "./credentialCleanup";
 
 const log = createLogger("main");
 
@@ -81,7 +81,7 @@ export function createConnectProfiles(
       if (after.some((p) => p.host === host && (p.autoConnect || p.rememberPassword))) continue;
       deletions.push(
         (async () => {
-          const removed = await deleteCredential(host);
+          const removed = await removeSavedSignIn(host);
           if (!removed && pageOwner.isCurrent()) {
             log.warn("Credential delete failed — the saved sign-in is still stored", { host });
             setTransientError(connectText("session.passwordRemoveFailed"));
@@ -129,9 +129,12 @@ export function createConnectProfiles(
       }
     }
     persistProfiles();
-    if (pendingDelete !== undefined) {
-      await pendingDelete;
-    }
+    // The session must not wait on the OS credential store: a cross-host
+    // delete finishes in the background, and one the store refuses once the
+    // new session is live is retried when the connect page next mounts.
+    pendingDelete?.catch((err: unknown) => {
+      log.warn("Credential cleanup after sign-in failed", { host, error: String(err) });
+    });
   }
   return [getProfileList, persistProfiles, mutateAutoLogin, ensureProfileExists];
 }

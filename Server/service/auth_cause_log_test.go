@@ -42,6 +42,15 @@ func (f *authFaultStore) CreateSession(ctx context.Context, userID int64, tokenH
 	return f.DB.CreateSession(ctx, userID, tokenHash, device, ip)
 }
 
+// ClaimPartialAuthSession is where a second-factor sign-in stores its session, so the
+// CreateSession fault covers it too.
+func (f *authFaultStore) ClaimPartialAuthSession(ctx context.Context, challengeHash, sessionHash string, now time.Time) (int64, string, string, bool, error) {
+	if err := f.fail["CreateSession"]; err != nil {
+		return 0, "", "", false, err
+	}
+	return f.DB.ClaimPartialAuthSession(ctx, challengeHash, sessionHash, now)
+}
+
 func (f *authFaultStore) DeleteSession(ctx context.Context, tokenHash string) error {
 	if err := f.fail["DeleteSession"]; err != nil {
 		return err

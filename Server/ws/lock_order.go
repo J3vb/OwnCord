@@ -42,7 +42,8 @@
 //	                                                          Client.mu one at a time
 //	3 S   roleRefreshState.flushMu   role_refresh.go:71       DB reads, then roleRefreshState.mu, then Hub.mu,
 //	                                                          PubSub.mu, timeoutViewState.mu and Client.mu one
-//	                                                          at a time (role_refresh.go:24-30)
+//	                                                          at a time (role_refresh.go:24-30); the round's
+//	                                                          voice eviction runs after flushMu is released
 //	3 S   hubSettings.uploadPolicyMu hub_settings.go:162      a DB read, then hubsettings.Cache.mu, then Hub.mu (R),
 //	                                                          then Client.mu (hub_settings.go:46-64)
 //	3 S   gameActivityState.mu       hub_settings.go:72       a DB read, then presenceFeedState.mu (the game activity

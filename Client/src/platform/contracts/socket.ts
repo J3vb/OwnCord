@@ -67,6 +67,14 @@ export interface SocketRetryHint {
   readonly errorCode?: string;
 }
 
+/** How a connection is closed. */
+export interface SocketDisconnectOptions {
+  /** The app redials at once (a liveness deadline, a sequence gap): the
+   *  sign-in stays this tab's session through the redial. Without it the
+   *  close is final and the transport forgets the session. */
+  readonly redial?: boolean;
+}
+
 /** One connection's transport. */
 export interface SocketConnection {
   /** Open the connection. Rejects when the handshake fails, or when there is
@@ -74,7 +82,7 @@ export interface SocketConnection {
    *  already seen, not by the error. */
   connect(options: SocketConnectOptions): Promise<void>;
   /** Close the connection and stop delivering frames. */
-  disconnect(): Promise<void>;
+  disconnect(options?: SocketDisconnectOptions): Promise<void>;
   /** Rejects when the native send fails, so the caller can classify it. */
   send(text: string): Promise<void>;
   /** Accept a changed certificate fingerprint for a host, then reconnect. */
