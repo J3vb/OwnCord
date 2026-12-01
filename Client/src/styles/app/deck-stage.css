@@ -241,3 +241,24 @@ html.layout-deck .video-grid--deck .deck-dock > .video-fs-paused {
     margin-left: auto;
   }
 }
+/* Stage: the stage and row tiles squared, each row tile a container. */
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(:fullscreen, .video-cell--theatre) {
+  border-radius: var(--radius-sm);
+}
+html.layout-deck
+  .video-grid--deck.video-grid--stage
+  > .video-cell:not(.focused, :fullscreen, .video-cell--theatre) {
+  container-type: inline-size;
+}
+/* A narrow row tile keeps only its menu in the nav. */
+@container (max-width: 159px) {
+  html.layout-deck
+    .video-grid--deck.video-grid--stage
+    > .video-cell
+    .video-tile-nav
+    > :not([data-tile-control="menu"]) {
+    display: none;
+  }
+}

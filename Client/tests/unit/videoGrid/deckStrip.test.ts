@@ -16,6 +16,7 @@ import {
   phoneMedia,
   makeTileConfig,
   screenTileConfig,
+  sizeRoot,
   stubPopupOpen,
   tileLookups,
   useVideoGridHarness,
@@ -366,20 +367,15 @@ describe("the Deck call view's status strip", () => {
     expect(radio("grid").getAttribute("aria-checked")).toBe("true");
   });
 
-  it("is never a stage yet: video-grid--stage stays off in every layout pass", () => {
+  it("Stage marks the root video-grid--stage; Grid takes it off", () => {
     vi.useFakeTimers();
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      const size = this.matches("[data-testid='video-grid']")
-        ? { width: 1333, height: 934 }
-        : { width: 0, height: 0 };
-      return { ...size, top: 0, left: 0, right: size.width, bottom: size.height } as DOMRect;
-    });
+    sizeRoot(1333, 934);
     startDeckCall();
     grid.addStream(SCREEN_TILE, "jonas (Screen)", fakeStream(), jonasScreen());
     radio("stage").click();
     expect(root().classList.contains("video-grid--packed")).toBe(true);
+    expect(root().classList.contains("video-grid--stage")).toBe(true);
+    radio("grid").click();
     expect(root().classList.contains("video-grid--stage")).toBe(false);
   });
 

@@ -12,7 +12,14 @@ import {
   SIDE_STRIP_RATIO,
 } from "../../../src/features/voice/videoGrid/gridPeopleStrip";
 import { DECK_DOCK_SPACE, DECK_STRIP_SPACE } from "../../../src/features/voice/videoGrid/deckSpace";
-import { fakeStream, makeTileConfig, useCallGrid } from "../../helpers/videoGridHarness";
+import {
+  box,
+  fakeStream,
+  makeTileConfig,
+  px,
+  sizeRoot,
+  useCallGrid,
+} from "../../helpers/videoGridHarness";
 
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
@@ -28,30 +35,10 @@ const controls = () => ({
   onLeave: vi.fn(),
 });
 
-/** The grid root lays out at `width` x `height`; everything else at 0 x 0. */
-function sizeRoot(width: number, height: number): void {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-    this: HTMLElement,
-  ) {
-    const size = this.matches("[data-testid='video-grid']")
-      ? { width, height }
-      : { width: 0, height: 0 };
-    return { ...size, top: 0, left: 0, right: size.width, bottom: size.height } as DOMRect;
-  });
-}
-
 /** One medium 16:9 tile packed into `width` x `height`, as the packer places it. */
 function packedOne(width: number, height: number) {
   return packTiles(width, height, [{ id: 0, aspect: 16 / 9, size: "medium" }])[0]!;
 }
-
-const box = (el: HTMLElement) => [el.style.left, el.style.top, el.style.width, el.style.height];
-const px = (r: { x: number; y: number; w: number; h: number }, top: number) => [
-  `${r.x}px`,
-  `${r.y + top}px`,
-  `${r.w}px`,
-  `${r.h}px`,
-];
 
 describe("the Deck call view's space and tab order", () => {
   let container: HTMLDivElement;

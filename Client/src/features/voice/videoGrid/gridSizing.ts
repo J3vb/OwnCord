@@ -11,11 +11,12 @@ import {
   sizeOf,
   type CellEntry,
 } from "./gridShared";
-import { packTiles, type PackTile, type TileSize } from "./packLayout";
+import { packTiles, type PackRect, type PackTile, type TileSize } from "./packLayout";
 import type { GridState, GridApi } from "./gridState";
 import { createPeopleStrip, isAvatarCell } from "./gridPeopleStrip";
 import { createGridCards } from "./gridCards";
 import { bottomSpaceOf, topSpaceOf } from "./deckSpace";
+import { stagePack, type StageBox } from "./stageLayout";
 
 /** The shape of a tile whose picture has no size yet, and of an avatar tile. */
 const DEFAULT_ASPECT = 16 / 9;
@@ -101,6 +102,19 @@ export function createGridSizing(st: GridState, api: GridApi) {
     return true;
   }
 
+  /** Under the Deck chrome, the focused tile on the stage and the others in
+   *  the row below it; null leaves the layout to the packer. */
+  function stageRects(
+    box: StageBox,
+    input: readonly { el: HTMLDivElement }[],
+    tiles: readonly PackTile[],
+  ): PackRect[] | null {
+    if (st.deckChrome === null || st.focusedTileId === null) return null;
+    const focused = st.cells.get(st.focusedTileId)?.el;
+    const at = input.findIndex((i) => i.el === focused);
+    return at < 0 ? null : stagePack(box, tiles, at);
+  }
+
   /** Place the tiles: the packer sets each one's left, top, width and height.
    *  True when the tile with tile focus was laid out as the stage. */
   function placeTiles(root: HTMLDivElement): boolean {
@@ -123,11 +137,10 @@ export function createGridSizing(st: GridState, api: GridApi) {
     peopleStrip.place(space, cw, ch, barSpace, top);
 
     // The bar sits below the tiles, and the Deck status strip above them.
-    const rects = packTiles(
-      cw - space.w,
-      ch - top - barSpace - space.h,
-      input.map((i) => i.tile),
-    );
+    const box = { width: cw - space.w, height: ch - top - barSpace - space.h };
+    const tiles = input.map((i) => i.tile);
+    const staged = stageRects(box, input, tiles);
+    const rects = staged ?? packTiles(box.width, box.height, tiles);
     input.forEach(({ el, tile }, i) => {
       packedAspect.set(el, tile.aspect);
       const rect = rects[i];
@@ -138,7 +151,7 @@ export function createGridSizing(st: GridState, api: GridApi) {
       el.style.width = `${rect.w}px`;
       el.style.height = `${rect.h}px`;
     });
-    return false;
+    return staged !== null;
   }
 
   /** Lay the grid out, mark whether it is a stage, and draw the Deck chrome
