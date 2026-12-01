@@ -96,6 +96,19 @@ func TestFlushRoleRefresh_EvictsVoiceUsersWhoLostConnect(t *testing.T) {
 	f.assertEvicted(t)
 }
 
+// An all-users round reads the parked users again before it ends: a user who parked after the
+// round listed its users (between leaving the hub and parking) is still re-checked. A round
+// scoped to named users leaves other parked calls alone.
+func TestEvictRoleRoundVoice_AllUsersRoundRereadsParkedUsers(t *testing.T) {
+	f := newRoleRoundVoiceFixture(t)
+	f.h.evictRoleRoundVoice(context.Background(), roleVoiceRecheck{users: []int64{f.liveUID}})
+	if f.h.voiceHub.reg.voiceGrace.get(f.parkedUID) == nil {
+		t.Fatal("a round scoped to another user evicted the parked call")
+	}
+	f.h.evictRoleRoundVoice(context.Background(), roleVoiceRecheck{users: []int64{f.liveUID}, all: true})
+	f.assertEvicted(t)
+}
+
 // An all-connected round reaches a parked user too, though no socket of theirs is connected.
 func TestFlushRoleRefresh_AllConnectedEvictsParkedVoiceUser(t *testing.T) {
 	f := newRoleRoundVoiceFixture(t)

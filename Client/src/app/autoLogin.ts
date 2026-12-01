@@ -75,6 +75,9 @@ export function createAutoLogin(
     autoConnect: boolean,
   ) => Promise<void>,
   getProfileList: () => Parameters<ConnectPage["refreshProfiles"]>[0],
+  // Runs once the saved profiles are loaded (or failed to load), on a page
+  // that is still current, before any session is resumed.
+  onProfilesLoaded?: () => void,
 ): readonly [() => void, () => void, (host: string) => void, (host: string) => void] {
   // The web portal's one host; read only behind `__OWNCORD_WEB__`.
   const fixedHost = __OWNCORD_WEB__ ? (desktop.serverScope.fixedHost ?? undefined) : undefined;
@@ -338,6 +341,7 @@ export function createAutoLogin(
         log.warn("Failed to load profiles, using defaults", err);
         runHealthChecks(connectPage, getProfileList(), pageOwner);
       }
+      onProfilesLoaded?.();
 
       // Consume any pending skip-auto-login flag on THIS mount regardless of
       // which branch below returns early. It is the single source of truth

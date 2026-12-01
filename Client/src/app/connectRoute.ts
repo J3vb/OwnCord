@@ -22,6 +22,7 @@ import { bracketBareIPv6Host } from "@lib/ws";
 import { createConnectPage } from "@pages/ConnectPage";
 import { setTransientError, setUpdateRequiredHost, uiStore } from "@stores/ui.store";
 import type { UpdateRequired } from "@stores/ui.store";
+import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import { createAutoLogin } from "./autoLogin";
@@ -29,7 +30,7 @@ import { createConnectProfiles } from "./connectProfiles";
 import { removeSavedSignIn, retryRefusedRemovals } from "./credentialCleanup";
 import { probeServerInfo, runHealthChecks, serverInfoFor, serverInfoProbing } from "./serverHealth";
 import { scheduleHealthChecks } from "./healthSchedule";
-import { abandonInFlight, signInPending, startSession } from "./session";
+import { abandonInFlight, sessionTarget, signInPending, startSession } from "./session";
 
 const log = createLogger("main");
 
@@ -303,6 +304,25 @@ export function renderConnect(
     getProfileList(),
   );
 
+  // Once the profiles are loaded: retry the saved sign-in removals the
+  // credential store refused while a session ran, and on the desktop remove
+  // the saved sign-in of every saved server that keeps neither the password
+  // nor auto-connect (a removal can be refused while a session is live, and
+  // the app may have quit since). A host any profile still remembers, and the
+  // live session's host, are never touched.
+  function cleanUpSavedSignIns(): void {
+    const live = sessionTarget()?.host;
+    const liveKey = live === undefined ? null : normalizeHostForCertCompare(live);
+    const profiles = profileManager.getAll();
+    const stillUnwanted = (host: string): boolean =>
+      normalizeHostForCertCompare(host) !== liveKey &&
+      !profiles.some((p) => p.host === host && (p.autoConnect || p.rememberPassword));
+    // The web portal's store is shared by every tab of the origin, so only
+    // removals the user asked for are retried there.
+    const candidates = __OWNCORD_WEB__ ? [] : profiles.map((p) => p.host);
+    void retryRefusedRemovals(stillUnwanted, candidates).then(reportSignInStillStored);
+  }
+
   const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept] =
     createAutoLogin(
       api,
@@ -311,19 +331,10 @@ export function renderConnect(
       connectPage,
       ensureProfileExists,
       getProfileList,
+      cleanUpSavedSignIns,
     );
 
   safeMount(connectPage, appEl, renderRecovery);
-
-  // No session runs while the connect page is up: retry the saved sign-in
-  // removals the credential store refused while one did, for hosts that
-  // still want none.
-  void retryRefusedRemovals(
-    (host) =>
-      !profileManager
-        .getAll()
-        .some((p) => p.host === host && (p.autoConnect || p.rememberPassword)),
-  ).then(reportSignInStillStored);
 
   // Command Deck on a desktop lays the saved servers out as a browser, in its
   // own chunk. A failed load is ignored: today's page stays as it is.

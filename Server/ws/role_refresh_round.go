@@ -47,9 +47,9 @@ type roleChannels struct {
 // If the channel list cannot be read it puts the batch back and returns the backoff; after
 // roleRefreshListAttempts failures the users are closed (they reconnect onto a full ready).
 // It also returns the users whose voice membership the caller re-checks after releasing flushMu.
-func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) (time.Duration, []int64) {
+func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) (time.Duration, roleVoiceRecheck) {
 	s := &h.roleRefresh
-	var voiceUsers []int64
+	var voiceUsers roleVoiceRecheck
 	vis := b.usersWith(rrVisibility)
 	if len(vis) > 0 || b.all {
 		ids := vis
@@ -64,21 +64,21 @@ func (h *Hub) runRoleRound(ctx context.Context, b roleBatch) (time.Duration, []i
 				s.listFailures = 0
 				h.refreshUsersWith(ctx, ids, s.done, rc)
 			case ctx.Err() != nil:
-				return 0, nil
+				return 0, roleVoiceRecheck{}
 			default:
 				s.listFailures++
 				if s.listFailures < roleRefreshListAttempts {
 					slog.Warn("hub: role refresh could not list channels, retrying",
 						"attempt", s.listFailures)
 					s.requeue(b)
-					return roleRefreshRetryBackoff, nil
+					return roleRefreshRetryBackoff, roleVoiceRecheck{}
 				}
 				s.listFailures = 0
 				h.closeUsers(ids, s.done)
 			}
 		}
 		if ctx.Err() != nil {
-			return 0, nil
+			return 0, roleVoiceRecheck{}
 		}
 		var only map[int64]struct{}
 		if !b.all {

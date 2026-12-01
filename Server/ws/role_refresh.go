@@ -238,13 +238,13 @@ func (h *Hub) flushRoleRefresh(ctx context.Context) time.Duration {
 
 // flushRoleRound runs the round under flushMu and returns its retry wait and the users whose voice
 // membership must be re-checked once flushMu is released.
-func (h *Hub) flushRoleRound(ctx context.Context) (time.Duration, []int64) {
+func (h *Hub) flushRoleRound(ctx context.Context) (time.Duration, roleVoiceRecheck) {
 	s := &h.roleRefresh
 	s.flushMu.Lock()
 	defer s.flushMu.Unlock()
 	b, ok := s.take()
 	if !ok {
-		return 0, nil
+		return 0, roleVoiceRecheck{}
 	}
 	defer s.finish()
 	if g := s.gate.Load(); g != nil {

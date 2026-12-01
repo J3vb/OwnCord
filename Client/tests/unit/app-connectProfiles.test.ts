@@ -245,6 +245,22 @@ describe("ensureProfileExists", () => {
     expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
   });
 
+  it("removes candidate sign-ins only for hosts that still want none", async () => {
+    hoisted.deleteCredential.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const stillStored = await retryRefusedRemovals(
+      (host) => host !== "kept.example",
+      ["gone.example", "kept.example", "stuck.example", "gone.example"],
+    );
+    // A host listed twice is removed once; a wanted one is never deleted.
+    expect(hoisted.deleteCredential.mock.calls).toEqual([["gone.example"], ["stuck.example"]]);
+    expect(stillStored).toEqual(["stuck.example"]);
+
+    // The refused candidate is retried on the next mount without being listed again.
+    expect(await retryRefusedRemovals(() => true)).toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenLastCalledWith("stuck.example");
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(3);
+  });
+
   it("clears auto-login only when the profile was the holder", async () => {
     profiles.push({ id: "a", name: "A", host: "a.example:8443", autoConnect: true });
     await make()[3]("a.example:8443", "alex", false, false);

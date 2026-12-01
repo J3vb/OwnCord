@@ -129,6 +129,9 @@ release changes the database, and anything an operator must do first.)
 - **Accounts: account recovery, password changes, forced sign-outs and two-factor changes clear pending sign-in steps right away**, and signing out or revoking a session ends any parked call without waiting for the reconnect grace window.
 - **Permissions: losing voice access removes live and reconnect-parked members from the room immediately** instead of waiting for the periodic check.
 - **Desktop connections: saved credentials for other servers stay locked while you are connected to a server**, peer identity pins match uppercase and default-port spellings of the same address, and timed-out connections close their old socket before reconnecting.
+- **Permissions: losing voice access through a role change now ends your call**, including a call waiting to reconnect.
+- **Voice: trusting a verified device again works when the peer already has five trusted keys.**
+- **Web app: you stay signed in through a reconnect**, and the desktop app removes saved sign-ins for servers you no longer remember or auto-connect to.
 
 ### Known issues
 
