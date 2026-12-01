@@ -215,7 +215,12 @@ describe("the rule's scope", () => {
     ]);
     sources.forEach((file, i) => {
       expect(onSources[i]?.[0], path.relative(srcDir, file)).toBe(2);
-      expect(onSources[i]?.[1]?.baseline, path.relative(srcDir, file)).toBeDefined();
+      const options: unknown = Array.isArray(onSources[i]) ? onSources[i][1] : undefined;
+      const baseline =
+        typeof options === "object" && options !== null && "baseline" in options
+          ? options.baseline
+          : undefined;
+      expect(baseline, path.relative(srcDir, file)).toBeDefined();
     });
     tests.forEach((file, i) => {
       expect(onTests[i], path.relative(srcDir, file)).toBeUndefined();

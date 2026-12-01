@@ -276,11 +276,11 @@ const IMPORT_BANS = ["no-restricted-imports", "no-restricted-syntax"] as const;
 
 async function restricted(code: string, filePath: string): Promise<string[]> {
   const abs = path.join(clientRoot, filePath);
-  const config = await eslint.calculateConfigForFile(abs);
+  const configuredRules = (await eslint.calculateConfigForFile(abs))?.rules ?? {};
   const rules = Object.fromEntries(
-    IMPORT_BANS.filter((id) => config?.rules?.[id] !== undefined).map((id) => [
+    IMPORT_BANS.filter((id) => configuredRules[id] !== undefined).map((id) => [
       id,
-      config.rules[id],
+      configuredRules[id],
     ]),
   );
   return linter
