@@ -150,3 +150,64 @@ test.describe("Command Deck call view Stage", () => {
     expect(await undersized(CAMERAS[1]!)).toEqual([]);
   });
 });
+
+test.describe("Command Deck call view Grid", () => {
+  const PEOPLE = [21, 22, 23];
+
+  async function openGrid(page: Page): Promise<void> {
+    await mockTauriFullSessionWithVoice(page);
+    await page.goto("/");
+    await navigateToMainPageReady(page);
+    const mounted = await mountCallGrid(page, [
+      ...CAMERAS.map((id) => ({ id, name: `Cam ${id}` })),
+      ...PEOPLE.map((id) => ({ id, name: `Person ${id}`, person: true })),
+    ]);
+    test.skip(!mounted, "needs the dev server's modules");
+    await expect(tile(page, CAMERAS[1]!).locator("video")).toBeVisible();
+    await expect(layout(page, "Grid")).toHaveAttribute("aria-checked", "true");
+  }
+
+  test("packed tiles are squared with a name plate, beside a strip of bordered avatar tiles", async ({
+    page,
+  }) => {
+    await openGrid(page);
+    const cam = tile(page, CAMERAS[0]!);
+    const box = await rect(cam);
+    const plate = await rect(cam.locator(".video-label"));
+    expect(plate.x).toBeCloseTo(box.x + 6, 0);
+    expect(plate.width).toBeCloseTo(box.width - 12, 0);
+    expect(plate.y + plate.height).toBeCloseTo(box.y + box.height - 6, 0);
+    const radius = (el: Locator) => el.evaluate((e) => getComputedStyle(e).borderTopLeftRadius);
+    const strip = grid(page).locator(".video-people-strip");
+    await expect(strip.locator(".video-cell--avatar")).toHaveCount(PEOPLE.length);
+    const person = strip.locator(".video-cell--avatar").first();
+    const sm = await cam.evaluate((e) =>
+      getComputedStyle(e).getPropertyValue("--radius-sm").trim(),
+    );
+    expect(await radius(cam)).toBe(sm);
+    expect(await radius(person)).toBe(sm);
+    expect(await person.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("1px");
+  });
+
+  test("at a wide, short viewport, the side people strip starts below the status strip and ends above the dock", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1333, height: 500 });
+    await openGrid(page);
+    const people = grid(page).locator(".video-people-strip");
+    await expect(people).toHaveClass(/video-people-strip--side/);
+    const side = await rect(people);
+    const strip = await rect(grid(page).locator(".video-grid__strip"));
+    const dock = await rect(grid(page).locator(".video-grid__controls"));
+    expect(side.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+    expect(side.y + side.height).toBeLessThanOrEqual(dock.y);
+  });
+
+  test("targets in Grid", async ({ page }) => {
+    await openGrid(page);
+    const cam = tile(page, CAMERAS[0]!);
+    await cam.hover();
+    const targets = grid(page).locator("button, [role=button], [role=radio]");
+    expect(await undersizedTargets(targets, { skipHidden: true })).toEqual([]);
+  });
+});

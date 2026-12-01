@@ -144,6 +144,28 @@ test.describe("Command Deck call view status strip", () => {
     expect(box!.x + box!.width).toBeLessThanOrEqual(gridBox!.x + gridBox!.width);
   });
 
+  test("an audio-only call's cards box scrolls on its own, its foot above the dock, with squared bordered cards", async ({
+    page,
+  }) => {
+    await openCall(page);
+    const cards = grid(page).locator(".video-grid__cards");
+    const card = cards.locator(".video-cell--avatar").first();
+    await expect(card).toBeVisible();
+    expect(await cards.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+    const box = await cards.boundingBox();
+    const dockBox = await dock(page).boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(dockBox!.y);
+    const style = await card.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { width: s.borderTopWidth, radius: s.borderTopLeftRadius };
+    });
+    // A regression guard: video.css already borders the cards; the radius is the Deck rule.
+    expect(style.width).toBe("1px");
+    expect(style.radius).toBe(
+      await card.evaluate((el) => getComputedStyle(el).getPropertyValue("--radius-sm").trim()),
+    );
+  });
+
   test("targets", async ({ page }) => {
     await openCall(page);
     const targets = grid(page).locator("button, [role=button], [role=radio]");
