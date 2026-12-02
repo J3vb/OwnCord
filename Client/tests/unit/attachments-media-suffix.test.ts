@@ -147,6 +147,8 @@ describe("media URL extension on the wire", () => {
       size: 2048,
       mime,
     });
+    // jsdom has no media playback; the player only needs play() to settle.
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     // A server that mints no link leaves the video on the play button's download path.
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(
@@ -166,6 +168,8 @@ describe("media URL extension on the wire", () => {
         ),
       );
     }
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    play.mockRestore();
   });
 
   describe("when the extension path answers 404", () => {
