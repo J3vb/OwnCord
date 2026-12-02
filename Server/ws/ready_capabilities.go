@@ -10,6 +10,7 @@ import "github.com/J3vb/OwnCord/Server/service"
 // about 1 KB per ready (TestWriteReady_AllocatesAFifthOfTheRoster). Fields stay
 // in key order so the encoded bytes match what the map produced.
 type readyCapabilitiesPayload struct {
+	BatchReads                bool  `json:"batch_reads"`   // POST /api/v1/batch
 	ChannelMedia              bool  `json:"channel_media"` // GET /api/v1/channels/{id}/media and /media/months
 	DMPrivacy                 bool  `json:"dm_privacy"`
 	Forums                    bool  `json:"forums"`             // forum_post_create and a forum's posts
@@ -36,6 +37,7 @@ type readyCapabilitiesPayload struct {
 
 func readyCapabilities(retryFloorMS int64, threads, forums, gameActivity, linkPreviews bool) readyCapabilitiesPayload {
 	return readyCapabilitiesPayload{
+		BatchReads:                true,
 		ChannelMedia:              true,
 		DMPrivacy:                 true,
 		Forums:                    forums,

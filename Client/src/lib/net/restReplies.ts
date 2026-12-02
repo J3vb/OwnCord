@@ -65,6 +65,7 @@ import type {
   UserNote,
 } from "../apiShared";
 import type { PushSubscribeResponse, PushVapidResponse } from "../apiPush";
+import type { BatchReadsResponse } from "./requestBatcher";
 
 export interface RestReplyShapes {
   NoBody: void;
@@ -127,4 +128,5 @@ export interface RestReplyShapes {
   AdminUserList: AdminUser[];
   PushVapidResponse: PushVapidResponse;
   PushSubscribeResponse: PushSubscribeResponse;
+  BatchReadsResponse: BatchReadsResponse;
 }

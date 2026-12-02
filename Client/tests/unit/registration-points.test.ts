@@ -10,14 +10,14 @@ import { isInstrumented, withoutSandboxHeader } from "../helpers/instrumented";
 const srcDir = path.resolve(__dirname, "../../src");
 
 const lineCaps: Record<string, number> = {
-  "app/dispatcher.ts": 329,
+  "app/dispatcher.ts": 328,
   "main.ts": 150,
   "pages/MainPage.ts": 482,
 };
 
 /** Subscriptions written in the dispatcher: the ordered auth_ok, ready and
- *  error chains, plus the one `subscribe` the route tables go through. */
-const dispatcherOnCap = 4;
+ *  error chains. The route tables subscribe through their `attach`. */
+const dispatcherOnCap = 3;
 
 function source(file: string): string {
   return withoutSandboxHeader(readFileSync(path.join(srcDir, file), "utf8"));
@@ -36,7 +36,7 @@ describe("registration points", () => {
   it.runIf(judged("app/dispatcher.ts"))(
     "the dispatcher subscribes features through their route tables",
     () => {
-      const calls = source("app/dispatcher.ts").match(/\.on\(/g) ?? [];
+      const calls = source("app/dispatcher.ts").match(/\bon\(/g) ?? [];
       expect(calls.length).toBeLessThanOrEqual(dispatcherOnCap);
     },
   );

@@ -103,6 +103,7 @@ release changes the database, and anything an operator must do first.)
 ### Added
 
 - The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
+- The app sends reads it needs at the same moment (for example when Settings opens) as one request to the new `POST /api/v1/batch`, so your proxy log shows fewer lines. Each read still counts toward its own rate limit. An older server gets separate requests as before.
 
 ### Changed
 

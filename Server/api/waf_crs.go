@@ -72,6 +72,12 @@ func newCRSWAF(paranoiaLevel int, block bool, onMatch func(types.MatchedRule)) (
 				SecRule REQUEST_METHOD "@streq POST" "id:1004,phase:1,pass,nolog,chain"
 					SecRule REQUEST_URI "@rx ^/api/v1/dms/[0-9]+/icon([?]|$)" "ctl:requestBodyAccess=Off,ctl:ruleRemoveById=920420"
 
+				# POST /api/v1/batch carries a list of paths, not content: scanning it as JSON arguments
+				# false-positives on message-page queries. Each entry is inspected as a real URI when its
+				# sub-request re-enters the router.
+				SecRule REQUEST_METHOD "@streq POST" "id:1007,phase:1,pass,nolog,chain"
+					SecRule REQUEST_URI "@rx ^/api/v1/batch([?]|$)" "ctl:requestBodyAccess=Off"
+
 				Include @owasp_crs/*.conf
 
 				# Engine mode: DetectionOnly logs matches without interrupting;

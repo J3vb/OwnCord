@@ -68,13 +68,12 @@ import {
   snapshotReadyVoice,
   wsRoutes as voiceRoutes,
 } from "../features/voice/wsHandlers";
-import { createReconnectClock, log } from "../features/connection/dispatchContext";
-import type {
-  DispatchApi,
-  DispatchContext,
-  Subscribe,
-  WsRoute,
+import {
+  createReconnectClock,
+  freshReadSubscribe,
+  log,
 } from "../features/connection/dispatchContext";
+import type { DispatchApi, DispatchContext, WsRoute } from "../features/connection/dispatchContext";
 import { failMarkUnread, forgetPendingMarkUnread, resetReadPointerState } from "@stores/readState";
 import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import {
@@ -141,6 +140,7 @@ export function wireConnectionStatus(ws: Pick<WsClient, "onStateChange">): () =>
 export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherCleanup {
   const unsubs: Array<() => void> = [];
   const clock = createReconnectClock();
+  const on = freshReadSubscribe(ws, api);
 
   // ── Auth ──────────────────────────────────────────────
 
@@ -153,7 +153,7 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
   unsubs.push(() => setActiveChannelProvider(null));
 
   unsubs.push(
-    ws.on(S.AUTH_OK, (payload) => {
+    on(S.AUTH_OK, (payload) => {
       handleAuthOk(ws, clock, payload);
       // Every connect and resume restates the game activity switch; a resume
       // gets no ready, and the frame is not replayed.
@@ -176,7 +176,7 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
   // ── Ready (initial state dump) ────────────────────────
 
   unsubs.push(
-    ws.on(S.READY, (payload) => {
+    on(S.READY, (payload) => {
       // The order is behavior: pending messages -> voice snapshot (before
       // setVoiceStates overwrites it) -> channels/roles/members -> voice
       // restate + reconcile -> identity publish -> active channel -> message
@@ -222,8 +222,7 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
   // its own wsRoutes table, not here.
 
   const ctx: DispatchContext = { ws, api, clock };
-  const subscribe: Subscribe = (type, listener) => ws.on(type, listener);
-  for (const r of featureRoutes) unsubs.push(r.attach(subscribe, ctx));
+  for (const r of featureRoutes) unsubs.push(r.attach(on, ctx));
 
   // A Mark Unread still waiting for its answer cannot get one across a change
   // of connection state; forget it rather than restore against the next.
@@ -251,7 +250,7 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
   unsubs.push(ws.onSendFailure((id) => failMarkUnread(id, "failed")));
 
   unsubs.push(
-    ws.on(S.ERROR, (payload, id) => {
+    on(S.ERROR, (payload, id) => {
       log.error("Server error", {
         code: payload.code,
         message: payload.message,
