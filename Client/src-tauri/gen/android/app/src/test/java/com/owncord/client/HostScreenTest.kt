@@ -18,6 +18,17 @@ class HostScreenTest {
   }
 
   @Test
+  fun pressesBeforeThePluginLoadedReachItInOrderAndOnlyOnce() {
+    val early = Handoff<String>()
+    assertTrue(early.offer("accept"))
+    assertTrue(early.offer("open"))
+    assertEquals(listOf("accept", "open"), early.open())
+    // Loaded: Tauri hands the plugin each press itself, so none is kept twice.
+    assertFalse(early.offer("decline"))
+    assertEquals(emptyList<String>(), early.open())
+  }
+
+  @Test
   fun aDeadRendererRebuildsTheScreenAFewTimesAMinuteAtMost() {
     val budget = RenderGoneBudget(max = 3, windowMs = 60_000)
     assertTrue(budget.take(0))

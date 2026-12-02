@@ -30,6 +30,7 @@ import { authStore } from "../../../src/stores/auth.store";
 import {
   chooseDistributor,
   onReady,
+  startPushLive,
   type PushApi,
 } from "../../../src/features/push/pushSubscription";
 import { pushStore } from "../../../src/features/push/store";
@@ -66,8 +67,10 @@ describe("push subscription", () => {
     for (const scope of scopes.splice(0)) scope.dispose();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     runSessionResets("user");
+    // The host hears of the reset in order, a few awaits on.
+    await settle();
     savePref("desktopNotifications", true);
     vi.clearAllMocks();
     host.register.mockResolvedValue({ ok: true, keys: KEYS });
@@ -269,6 +272,7 @@ describe("push subscription", () => {
     expect(host.setLive).toHaveBeenLastCalledWith("chat.example:8443#7");
 
     runSessionResets("server_switch");
+    await settle();
     expect(host.setLive).toHaveBeenLastCalledWith(null);
 
     const second = makeApi(new SessionScope({ host: "chat.example:8443", generation: 2 }));
@@ -281,7 +285,29 @@ describe("push subscription", () => {
     expect(host.setLive).toHaveBeenCalledTimes(calls);
 
     runSessionResets("user");
+    await settle();
     expect(host.setLive).toHaveBeenLastCalledWith(null);
+  });
+
+  it("a switch's none reaches the host before the next server's name, however slow", async () => {
+    onReady(makeApi().api);
+    await settle();
+    let answered!: () => void;
+    host.setLive.mockReturnValueOnce(new Promise<void>((resolve) => (answered = resolve)));
+    runSessionResets("server_switch");
+    onReady(makeApi(new SessionScope({ host: "other.example", generation: 2 })).api);
+    await settle();
+    expect(host.setLive).toHaveBeenLastCalledWith(null);
+
+    answered();
+    await settle();
+    expect(host.setLive).toHaveBeenLastCalledWith("other.example#7");
+  });
+
+  it("the page starts on no server, whatever the host kept from before a reload", async () => {
+    startPushLive();
+    await settle();
+    expect(host.setLive).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it("a pick that lands after a sign-out writes nothing", async () => {

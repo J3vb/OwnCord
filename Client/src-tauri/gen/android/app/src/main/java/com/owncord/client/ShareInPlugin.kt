@@ -134,7 +134,7 @@ class ShareInPlugin internal constructor(
   // grants to the shared files: the share and its copy carry on, and the
   // reloaded page takes it. Any other end drops them.
   override fun onDestroy(activity: AppCompatActivity) {
-    if (activity.isChangingConfigurations) return
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     synchronized(lock) {
       generation += 1
       ready = null

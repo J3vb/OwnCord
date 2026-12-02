@@ -3,6 +3,7 @@ package com.owncord.client
 import android.content.Intent
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
+import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 
 // The activity and webview on screen now. Tauri loads each plugin once per
@@ -18,6 +19,7 @@ object HostScreen {
   }
 
   private val listeners = CopyOnWriteArrayList<Listener>()
+  private var current = WeakReference<AppCompatActivity>(null)
 
   fun follow(listener: Listener) {
     listeners.addIfAbsent(listener)
@@ -25,13 +27,51 @@ object HostScreen {
 
   // MainActivity, for each webview wry builds into it.
   fun shown(activity: AppCompatActivity, webView: WebView) {
+    current = WeakReference(activity)
     for (listener in listeners) listener.onShown(activity, webView)
   }
 
   // Whether `activity` was rebuilt from saved state: after a configuration
   // change, or after Android killed the process and the user came back. Its
   // intent is then the one that first started it, already acted on.
+  // Whether a newer activity is on screen than `activity`. Android can build
+  // the next one before it ends the last (a task brought back while the old
+  // one winds down): that late onDestroy must not retire what the new one
+  // took over.
+  fun superseded(activity: AppCompatActivity): Boolean {
+    val now = current.get()
+    return now != null && now !== activity
+  }
+
+  // Tests only: no activity shown, as in a new process.
+  internal fun forgetShown() {
+    current = WeakReference(null)
+  }
+
   fun restored(activity: AppCompatActivity?): Boolean = (activity as? MainActivity)?.restored == true
+}
+
+// What arrives before the one who takes it is ready. Until open(), offer()
+// keeps each item; open() hands them over in the order they came, and later
+// offers are refused, since the taker hears of them its own way from then on.
+class Handoff<T> {
+  private val held = ArrayList<T>()
+  private var opened = false
+
+  @Synchronized
+  fun offer(item: T): Boolean {
+    if (opened) return false
+    held.add(item)
+    return true
+  }
+
+  @Synchronized
+  fun open(): List<T> {
+    opened = true
+    val out = held.toList()
+    held.clear()
+    return out
+  }
 }
 
 // Whether the intent an activity started with is new to the app. Reopened

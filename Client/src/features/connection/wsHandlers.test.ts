@@ -7,7 +7,12 @@ import {
   rejoinVoiceAfterRestart,
 } from "./wsHandlers";
 import { cancelVoiceRejoin, createReconnectClock } from "./dispatchContext";
-import { callHeldForRejoin, releaseCallRejoinHold } from "../voice/rejoinHold";
+import {
+  abandonCallRejoin,
+  callHeldForRejoin,
+  rejoinAbandoned,
+  releaseCallRejoinHold,
+} from "../voice/rejoinHold";
 import { clearOwedLeave, noteVoiceLeave } from "../voice/leaveOwed";
 import { authStore } from "../../stores/auth.store";
 import { channelsStore } from "../../stores/channels.store";
@@ -297,6 +302,36 @@ describe("the call service hold across a planned restart", () => {
     expect(callHeldForRejoin()).toBe(false);
 
     cancelVoiceRejoin(droppedInCall());
+    expect(callHeldForRejoin()).toBe(false);
+  });
+
+  it("does not rejoin a call the user left while it was held", () => {
+    const clock = droppedInCall();
+    // The service notification's Leave, with no call in the store to end.
+    abandonCallRejoin();
+    expect(callHeldForRejoin()).toBe(false);
+    const ws = socketStub();
+    rejoinVoiceAfterRestart(clock, ws, readyPayload([]));
+    expect(ws.send).not.toHaveBeenCalled();
+    expect(rejoinAbandoned()).toBe(false);
+  });
+
+  it("a later restart's hold rejoins again after an abandoned one", () => {
+    droppedInCall();
+    abandonCallRejoin();
+    const clock = droppedInCall();
+    const ws = socketStub();
+    rejoinVoiceAfterRestart(clock, ws, readyPayload([]));
+    expect(ws.send).toHaveBeenCalledWith({ type: "voice_join", payload: { channel_id: 5 } });
+  });
+
+  it("lets go even when the rejoin throws", () => {
+    const clock = droppedInCall();
+    const ws = socketStub();
+    ws.send.mockImplementation(() => {
+      throw new Error("socket gone");
+    });
+    expect(() => rejoinVoiceAfterRestart(clock, ws, readyPayload([]))).toThrow("socket gone");
     expect(callHeldForRejoin()).toBe(false);
   });
 

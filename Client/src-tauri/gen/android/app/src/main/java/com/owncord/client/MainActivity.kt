@@ -1,5 +1,6 @@
 package com.owncord.client
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
@@ -30,6 +31,14 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
   }
 
+  // Tauri hands a new intent only to the plugins already loaded. A call
+  // button pressed before they are (Accept on a ring, as the app comes back
+  // from Recents) is kept for the call service plugin to take as it loads.
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (CallActions.names(intent.action)) CallRingState.earlyPresses.offer(intent)
+  }
+
   // Each webview wry builds into this activity: the first, and the one it
   // builds again after the activity was rebuilt.
   override fun onWebViewCreate(webView: WebView) {
@@ -43,8 +52,9 @@ class MainActivity : TauriActivity() {
 
   // The renderer died (a crash, or Android took its memory). The webview is
   // dead for good; rebuilding the activity has wry build a new one and load
-  // the page again, the way it does on a configuration change, while the
-  // process, its call service and its notifications carry on. False leaves
+  // the page again, the way it does on a configuration change. The process
+  // and its notifications carry on, but a call ends with the page that held
+  // it: the reloaded page tells the call service there is none. False leaves
   // it to Android, which then ends the process.
   private fun onRenderGone(webView: WebView): Boolean {
     if (!renderGone.take(SystemClock.elapsedRealtime())) return false

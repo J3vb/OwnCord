@@ -92,7 +92,7 @@ class MeteredNetworkPlugin(private val activity: Activity) : Plugin(activity) {
 
   // A configuration change rebuilds the activity at once: keep following.
   override fun onDestroy(activity: AppCompatActivity) {
-    if (activity.isChangingConfigurations) return
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     destroyed = true
     main.removeCallbacks(publish)
     if (registered) {

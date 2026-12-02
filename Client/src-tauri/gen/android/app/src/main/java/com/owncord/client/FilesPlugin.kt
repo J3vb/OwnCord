@@ -77,7 +77,7 @@ class FilesPlugin internal constructor(
   // carries on into the new one. Any other end of the activity cancels what
   // waits; a new activity takes work again (onShown).
   override fun onDestroy(activity: AppCompatActivity) {
-    if (activity.isChangingConfigurations) return
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     io.retire()
   }
 

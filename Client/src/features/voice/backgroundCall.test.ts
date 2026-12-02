@@ -7,7 +7,7 @@ import { startBackgroundCall } from "./backgroundCall";
 import { isVideoOnScreen, reportVideoOnScreen } from "./videoOnScreen";
 import { resetVoiceStore, voiceStore, type VoiceStatus } from "../../stores/voice.store";
 import type { CallMic } from "../../platform/contracts/callService";
-import { holdCallForRejoin, releaseCallRejoinHold } from "./rejoinHold";
+import { abandonCallRejoin, holdCallForRejoin, releaseCallRejoinHold } from "./rejoinHold";
 
 function setCall(channel: number | null, status: VoiceStatus, camera = false): void {
   voiceStore.setState((s) => ({
@@ -80,6 +80,18 @@ describe("background call service", () => {
     expect(host.update.mock.calls).toHaveLength(4);
     vi.advanceTimersByTime(60_000);
     expect(host.update.mock.calls).toEqual([NO_CALL, call(false), NO_CALL, call(false), NO_CALL]);
+  });
+
+  it("a held call's notification follows a mute made meanwhile, and Leave stops it", () => {
+    startBackgroundCall(owner.signal);
+    setCall(7, "connected");
+    holdCallForRejoin(Date.now() + 60_000);
+    setCall(null, "idle");
+    setMic(true);
+    expect(host.update.mock.calls).toEqual([NO_CALL, call(false), call(false, false, "muted")]);
+
+    abandonCallRejoin();
+    expect(host.update.mock.calls.at(-1)).toEqual(NO_CALL);
   });
 
   it("a hold starts no service when there was no call", () => {

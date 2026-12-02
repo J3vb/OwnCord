@@ -90,9 +90,13 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   private var askedForCallPermissions = false
   private val wants = CallWants()
   private val buttons = CallRingState.buttons
-  // Accept or a tap on a ring that started the app: held until the webview
-  // listens for actions, which it does only after this plugin loaded.
-  private var launchAction: JSObject? = null
+  // Accept or a tap on a ring that started the app, or that reached it
+  // before this plugin loaded: held until the webview listens for actions,
+  // which it does only after this plugin loaded.
+  private val launchActions = ArrayList<JSObject>()
+  // Until load() runs, MainActivity keeps the presses (earlyPresses): read
+  // here as well, a press would be used up with no one to hear it.
+  private var loaded = false
   private var started = false
   private var startedWithCamera = false
   private var screenKeptOn = false
@@ -104,6 +108,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun load(webView: WebView) {
     super.load(webView)
+    loaded = true
     CallActionReceiver.sink = { intent -> pressed(intent, throughActivity = false) }
     HostScreen.follow { shown, _ -> onShown(shown) }
     // Started by a press on a ring an earlier process put up: take that ring
@@ -112,8 +117,13 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     // Reopened from recents, or rebuilt from saved state, the activity gets
     // the intent that first started it again: that press was acted on then.
     val launch = activity.intent
-    val fresh = LaunchIntent.isNew(launch, HostScreen.restored(activity as? AppCompatActivity))
-    launchAction = if (fresh) actionOf(launch, throughActivity = true) else null
+    if (LaunchIntent.isNew(launch, HostScreen.restored(activity as? AppCompatActivity))) {
+      actionOf(launch, throughActivity = true)?.let(::hold)
+    }
+    // Pressed on the open app before this plugin loaded: after the launch's.
+    for (early in CallRingState.earlyPresses.open()) {
+      actionOf(early, throughActivity = true)?.let(::hold)
+    }
   }
 
   // A new activity after the last one ended: it holds the window and, unless
@@ -132,21 +142,33 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   override fun registerListener(invoke: Invoke) {
     super.registerListener(invoke)
-    val held = launchAction ?: return
     if (!hasListener(ACTION_EVENT)) return
-    launchAction = null
-    trigger(ACTION_EVENT, held)
+    for (action in takeHeld()) trigger(ACTION_EVENT, action)
   }
 
   // Accept, and a tap on the ring, open the app and arrive here.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    pressed(intent, throughActivity = true)
+    if (loaded) pressed(intent, throughActivity = true)
   }
 
+  // A page that is not listening yet (still loading, or loading again) hears
+  // the press when it starts to.
   private fun pressed(intent: Intent, throughActivity: Boolean) {
     val payload = actionOf(intent, throughActivity) ?: return
-    trigger(ACTION_EVENT, payload)
+    if (hasListener(ACTION_EVENT)) trigger(ACTION_EVENT, payload) else hold(payload)
+  }
+
+  @Synchronized
+  private fun hold(action: JSObject) {
+    launchActions.add(action)
+  }
+
+  @Synchronized
+  private fun takeHeld(): List<JSObject> {
+    val held = launchActions.toList()
+    launchActions.clear()
+    return held
   }
 
   // What the webview hears of a press, or null for an intent that is no call
@@ -155,6 +177,10 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     // Every intent that reaches the activity comes by here: one that is not a
     // call button is not this plugin's to read.
     if (intent == null || !CallActions.names(intent.action)) return null
+    // A press can come before load() (through MainActivity's early intents)
+    // in a process that has not taken the ring an earlier one put up: its
+    // token would not match. Once per process; a no-op after.
+    CallRingState.restore(activity.applicationContext)
     val channelId =
       if (intent.hasExtra(CallActions.EXTRA_CHANNEL)) intent.getLongExtra(CallActions.EXTRA_CHANNEL, 0)
       else null

@@ -28,9 +28,9 @@ import android.util.Log
 // Android 12+ it is Android's own ongoing-call notification (CallStyle), with
 // Leave as its hang-up button: Android 14+ lets the user swipe away any other
 // ongoing notification, buttons and all, but not that one.
-// When the "in a call" notification takes Android's call look: Android 12+
-// (CallStyle), once the webview has given the call its buttons. Its hang-up
-// button is the Leave press.
+
+// Whether the notification takes that look: only once the webview has given
+// the call its buttons, since the hang-up button needs Leave's label.
 object CallNotice {
   fun callStyle(wanted: Boolean, sdk: Int, leaveLabel: String): Boolean =
     wanted && sdk >= Build.VERSION_CODES.S && leaveLabel.isNotEmpty()

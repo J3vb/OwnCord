@@ -19,6 +19,7 @@ import type { PageApi, PageState } from "../../pages/main-page/pageState";
 import { isHostRing } from "./callAlerts";
 import { actOnPushRing } from "./pushRingActions";
 import { pushSessionInstance } from "../push/pushSubscription";
+import { abandonCallRejoin, callHeldForRejoin } from "../voice/rejoinHold";
 
 /** The call's own controls, as every other surface presses them. */
 export interface CallControls {
@@ -59,8 +60,10 @@ function actOnMic(kind: "mute" | "unmute", controls: CallControls): void {
   const voice = voiceStore.getState();
   // The notification can be pressed for a moment after its call ended, and
   // outside a call the app's mute is a setting for the next one: not what
-  // the button promised.
-  if (voice.currentChannelId === null && voice.voiceStatus === "idle") return;
+  // the button promised. A call held for a restart's rejoin is still the
+  // notification's call: the mute is the one the rejoin takes.
+  const inCall = voice.currentChannelId !== null || voice.voiceStatus !== "idle";
+  if (!inCall && !callHeldForRejoin()) return;
   // The button names the state it promised. Already there (muted from the
   // app as the button was pressed): nothing to do, and no toggle that would
   // flip it back.
@@ -81,7 +84,9 @@ function act(
       return;
     case "leave":
       // One teardown whatever the call is doing, a reconnect included; with
-      // no call left it does nothing.
+      // no call left it does nothing. A call held for a restart's rejoin is
+      // left by giving the rejoin up.
+      abandonCallRejoin();
       controls.onDisconnect();
       return;
     default:

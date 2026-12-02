@@ -47,6 +47,9 @@ import { createRingController, type RingController } from "../../lib/voice/callR
 import type { WsClient } from "../../lib/ws";
 import { createVoiceWidgetCallbacks } from "../../pages/main-page/VoiceCallbacks";
 import { setConnectionStatus } from "../../stores/ui.store";
+import { createReconnectClock, type ReconnectClock } from "../connection/dispatchContext";
+import { handleRestartDrop, rejoinVoiceAfterRestart } from "../connection/wsHandlers";
+import { callHeldForRejoin, releaseCallRejoinHold } from "../voice/rejoinHold";
 import {
   resetVoiceStore,
   setLocalMuted,
@@ -201,6 +204,48 @@ describe("the in-call notification's buttons", () => {
     press({ kind: "leave" });
     expect(host.leaveVoice).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+/** In call 7 when a planned restart's drop takes the user out of it. */
+function droppedInCall(): ReconnectClock {
+  const clock = createReconnectClock();
+  clock.restartAnnounced = true;
+  clock.voiceRejoinExpiresAt = Date.now() + 60_000;
+  inCall("connected");
+  handleRestartDrop(clock, "reconnecting");
+  voiceStore.flush();
+  return clock;
+}
+
+/** The server is back: its ready, with no one in channel 7. */
+function ready(clock: ReconnectClock): void {
+  const payload = { channels: [{ id: 7, type: "voice" }], dm_channels: [], voice_states: [] };
+  rejoinVoiceAfterRestart(clock, { send, disconnect: vi.fn() } as never, payload as never);
+}
+
+describe("the notification of a call held for a restart's rejoin", () => {
+  afterEach(() => releaseCallRejoinHold());
+
+  it("Leave gives the rejoin up: the ready that follows joins nothing", () => {
+    const clock = droppedInCall();
+    expect(callHeldForRejoin()).toBe(true);
+    press({ kind: "leave" });
+    expect(callHeldForRejoin()).toBe(false);
+    ready(clock);
+    expect(sentFrames("voice_join")).toEqual([]);
+    expect(voiceStore.getState().currentChannelId).toBeNull();
+  });
+
+  it("Mute sets the mute the rejoin takes", () => {
+    const clock = droppedInCall();
+    press({ kind: "mute" });
+    // No call on the server to tell: the mute waits for the rejoin.
+    expect(sentFrames("voice_mute")).toEqual([]);
+    expect(voiceStore.getState().localMuted).toBe(true);
+    ready(clock);
+    expect(sentFrames("voice_join")).toEqual([{ type: "voice_join", payload: { channel_id: 7 } }]);
+    expect(voiceStore.getState()).toMatchObject({ currentChannelId: 7, localMuted: true });
   });
 });
 

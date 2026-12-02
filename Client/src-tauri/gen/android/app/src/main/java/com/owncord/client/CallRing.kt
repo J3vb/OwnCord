@@ -44,6 +44,11 @@ object CallRingState {
 
   @Volatile private var restoreTried = false
 
+  // Call buttons pressed on an open app before its plugins loaded (a task
+  // brought back from Recents, still building its page). Tauri hands such an
+  // intent to no plugin, so MainActivity keeps it here for CallServicePlugin.
+  val earlyPresses = Handoff<Intent>()
+
   // The notification outlives the process: Android may end a cached app
   // while its ring is still up. A new process takes that ring back once, from
   // CallRingStore, before it reads a press or a push for it.

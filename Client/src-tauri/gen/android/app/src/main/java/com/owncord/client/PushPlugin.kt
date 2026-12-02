@@ -146,7 +146,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 
   // A configuration change rebuilds the activity at once: keep the events.
   override fun onDestroy(activity: AppCompatActivity) {
-    if (activity.isChangingConfigurations) return
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     if (PushHub.plugin === this) PushHub.plugin = null
   }
 

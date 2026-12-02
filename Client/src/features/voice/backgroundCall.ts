@@ -80,13 +80,19 @@ export function startBackgroundCall(signal: AbortSignal): void {
   };
   const sync = (): void => {
     const next = callState(voiceStore.getState(), isVideoOnScreen());
-    // Out of the call only until the restart's rejoin: keep the last state.
-    if (!next.active && sent?.active === true && callHeldForRejoin()) return;
+    // Out of the call only until the restart's rejoin: keep the last state,
+    // with the mute the rejoin will take (the notification's Mute sets it).
+    if (!next.active && sent?.active === true && callHeldForRejoin()) {
+      send({ ...sent, mic: micOf(voiceStore.getState()) });
+      return;
+    }
     send(next);
   };
   sync();
   const stops = [
     voiceStore.subscribeSelector((voice) => callState(voice, false), sync),
+    // Out of a call the state above stays NO_CALL; a held call's mute counts.
+    voiceStore.subscribeSelector(micOf, sync),
     onVideoOnScreenChange(sync),
     onCallRejoinHoldChange(sync),
   ];

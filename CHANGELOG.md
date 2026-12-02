@@ -100,6 +100,21 @@ release changes the database, and anything an operator must do first.)
 
 ## Unreleased
 
+### Changed
+
+**Android app**
+
+- The in-call notification uses Android's own call style on Android 12 and later, with Leave as its hang-up button.
+
+### Fixed
+
+**Android app**
+
+- Changing the font size, display size or bold text in the phone's settings reloaded the app, and could drop a call — the app now just adjusts.
+- With the app open, pushes from your other servers did not show — only the server you are looking at is left to the app now.
+- Sharing more than ten files to the app dropped the rest without a word — the Send to sheet now says how many were left out.
+- Take photo could not open the camera app on some phones, or got no picture back — it works now.
+
 ### Known issues
 
 - **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.

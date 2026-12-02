@@ -410,7 +410,7 @@ class MobileAudioPlugin(private val activity: Activity) : Plugin(activity) {
   // A configuration change rebuilds the activity at once, and the new one
   // takes over (onShown).
   override fun onDestroy(activity: AppCompatActivity) {
-    if (activity.isChangingConfigurations) return
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     destroyed = true
     release()
   }

@@ -25,7 +25,7 @@ import { connectText } from "../../i18n/connect";
 import { noteJoinSent } from "../voice/joinRequest";
 import { sendOwedVoiceLeave } from "../voice/leaveOwed";
 import { applyVideoBitrateCap } from "../voice/videoBitrateCap";
-import { holdCallForRejoin, releaseCallRejoinHold } from "../voice/rejoinHold";
+import { holdCallForRejoin, rejoinAbandoned, releaseCallRejoinHold } from "../voice/rejoinHold";
 export { applyReadyPush } from "../push/readyPush";
 import { livekitSession, log, route } from "./dispatchContext";
 import type { DispatchApi, DispatchWs, Payload, ReconnectClock, WsRoute } from "./dispatchContext";
@@ -192,9 +192,13 @@ export function rejoinVoiceAfterRestart(
   ws: DispatchWs,
   payload: Payload<"ready">,
 ): void {
-  rejoinOnce(clock, ws, payload);
-  // Rejoined (the store holds the call again) or given up: the hold is over.
-  releaseCallRejoinHold();
+  try {
+    rejoinOnce(clock, ws, payload);
+  } finally {
+    // Rejoined (the store holds the call again) or given up: the hold is
+    // over, a step that threw included.
+    releaseCallRejoinHold();
+  }
 }
 
 function rejoinOnce(clock: ReconnectClock, ws: DispatchWs, payload: Payload<"ready">): void {
@@ -202,6 +206,12 @@ function rejoinOnce(clock: ReconnectClock, ws: DispatchWs, payload: Payload<"rea
   const expiresAt = clock.voiceRejoinExpiresAt;
   clock.voiceRejoinChannelId = null;
   if (channelId === null || expiresAt === null) return;
+  if (rejoinAbandoned()) {
+    log.info("Not rejoining voice after restart — the user left the call meanwhile", {
+      channelId,
+    });
+    return;
+  }
   if (Date.now() > expiresAt) {
     log.info("Not rejoining voice after restart — the server was down too long", { channelId });
     return;
