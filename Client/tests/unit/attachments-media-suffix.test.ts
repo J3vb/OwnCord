@@ -202,6 +202,37 @@ describe("media URL extension on the wire", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it("does not retry the server's own 404, which carries Vary: *", async () => {
+      const serverNotFound = {
+        ok: false,
+        status: 404,
+        headers: { get: (n: string) => (n === "vary" ? "*" : null) },
+      };
+      fetchMock.mockResolvedValueOnce(serverNotFound);
+      expect((await fetchServerFile(FILE, {}, "image")).status).toBe(404);
+      expect(wireCalls()).toEqual([`${WIRE}/api/v1/files/abc.webp`]);
+    });
+
+    it.each([
+      ["a web page", { ok: true, status: 200, headers: { get: () => "text/html" } }],
+      ["a 503", { ok: false, status: 503, headers: { get: () => null } }],
+    ])("keeps suffixing when the canonical path answers %s", async (_label, canonical) => {
+      fetchMock.mockResolvedValueOnce(notFound).mockResolvedValueOnce(canonical);
+      await fetchServerFile(FILE, {}, "image");
+      expect(warnMock).not.toHaveBeenCalled();
+      await fetchServerFile(`${BASE}/api/v1/files/def`, {}, "image");
+      expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/def.webp`);
+    });
+
+    it("does not retry once the session has ended", async () => {
+      fetchMock.mockImplementationOnce(() => {
+        runSessionResets("server_switch");
+        return Promise.resolve(notFound);
+      });
+      expect((await fetchServerFile(FILE, {}, "image")).status).toBe(404);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("suffixes again after a session reset", async () => {
       fetchMock.mockResolvedValueOnce(notFound);
       await fetchServerFile(FILE, {}, "image");

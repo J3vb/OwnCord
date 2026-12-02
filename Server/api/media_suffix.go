@@ -94,6 +94,9 @@ func MediaSuffix() func(http.Handler) http.Handler {
 					u.RawPath = ""
 					r2.URL = &u
 					r = r2
+					// Set up front as well, so a reply written outside this middleware (a recovered
+					// panic's 500) still carries it; the wrapper keeps it the only Vary line.
+					w.Header().Set("Vary", "*")
 					w = &mediaVaryWriter{ResponseWriter: w}
 				}
 			}

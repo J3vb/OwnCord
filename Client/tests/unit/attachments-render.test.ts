@@ -461,6 +461,7 @@ describe("fetchImageAsObjectUrl — network fetch failure", () => {
   it("refuses a web page as the picture: no Blob, and it starts the gateway block", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
+      status: 200,
       headers: { get: () => "text/html" },
       arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer),
     });

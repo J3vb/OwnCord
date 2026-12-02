@@ -4,6 +4,7 @@
  * cert-pinned fetch that attaches the session token to the server's own routes.
  */
 
+import { isWebPageContentType } from "@lib/net/gatewayBlock";
 import { ensureHttpProxy } from "@lib/net/httpProxy";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { mediaSuffixEnabled } from "@lib/net/serverCapabilities";
@@ -188,8 +189,8 @@ const SUFFIXABLE_MEDIA_PATHS: readonly RegExp[] = [
   /^\/api\/v1\/link-previews\/images\/[^/.]+$/,
 ];
 
-/** Set once a canonical retry succeeds where the extension path answered 404: the path in front of the
- *  server does not pass extension paths, so the rest of the session sends canonical ones. */
+/** Set once a canonical retry serves the file where the extension path got a proxy's 404: the path in
+ *  front of the server does not pass extension paths, so the rest of the session sends canonical ones. */
 let suffixingStopped = false;
 
 void registerSessionReset(
@@ -249,14 +250,23 @@ export async function fetchServerFile(
   }
   const wirePath = wireMediaPath(parsed.pathname, kind);
   const reply = await desktop.http.fetch(`${origin}${wirePath}${parsed.search}`, { headers });
-  if (wirePath === parsed.pathname || reply.status !== 404) return reply;
+  if (wirePath === parsed.pathname || reply.status !== 404 || isServerMediaReply(reply)) {
+    return reply;
+  }
+  // A session that ended meanwhile sends its token nowhere again.
+  if (!isCurrentServerSession(session)) return reply;
   return retryCanonical(session, `${origin}${parsed.pathname}${parsed.search}`, headers);
 }
 
+/** The server marks every reply to an extension path `Vary: *`; a proxy's own 404 page does not. */
+function isServerMediaReply(reply: Response): boolean {
+  return reply.headers.get("vary")?.trim() === "*";
+}
+
 /**
- * The extension path answered 404, as a proxy that serves media extensions from disk does. Ask for the
- * canonical path once: a 404 there too is a missing file and stays one; any other answer means extension
- * paths do not reach the server, so the session stops adding them.
+ * Something in front of the server answered the extension path with its own 404, as a proxy that serves
+ * media extensions from disk does. Ask for the canonical path once. Only a real file there means extension
+ * paths do not reach the server, so the session stops adding them; any other answer changes nothing.
  */
 async function retryCanonical(
   session: ServerRequestSession,
@@ -264,7 +274,8 @@ async function retryCanonical(
   headers: Record<string, string>,
 ): Promise<Response> {
   const reply = await desktop.http.fetch(canonicalUrl, { headers });
-  if (reply.status !== 404 && isCurrentServerSession(session)) {
+  const servedFile = reply.ok && !isWebPageContentType(reply.headers.get("content-type"));
+  if (servedFile && isCurrentServerSession(session)) {
     suffixingStopped = true;
     log.warn(
       "Media extension paths answered 404 but canonical paths work; sending canonical paths",

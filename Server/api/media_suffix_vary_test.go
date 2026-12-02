@@ -40,6 +40,24 @@ func TestMediaSuffix_VaryStarSurvivesHandlerVaryAndFlush(t *testing.T) {
 		})
 	}
 
+	t.Run("a reply written outside it, as a recovered panic's", func(t *testing.T) {
+		t.Parallel()
+		rr := httptest.NewRecorder()
+		panics := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") })
+		recovering := func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer func() {
+					if recover() != nil {
+						w.WriteHeader(http.StatusInternalServerError)
+					}
+				}()
+				next.ServeHTTP(w, r)
+			})
+		}
+		recovering(api.MediaSuffix()(panics)).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/files/abc.png", nil))
+		requireVaryStar(t, rr)
+	})
+
 	t.Run("a canonical path is left alone", func(t *testing.T) {
 		t.Parallel()
 		rr := httptest.NewRecorder()

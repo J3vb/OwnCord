@@ -352,8 +352,12 @@ const PROBES: readonly Probe[] = [
       applyReadyCapabilities({ media_suffix: true });
       fetchMock
         .mockReset()
-        .mockResolvedValueOnce({ ok: false, status: 404 })
-        .mockResolvedValue({ ok: true, status: 200 });
+        .mockResolvedValueOnce({ ok: false, status: 404, headers: new Headers() })
+        .mockResolvedValue({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "image/png" }),
+        });
       await fetchServerFile(FILE_URL, {}, "image");
       expectConsole("warn", /Media extension paths answered 404/);
       expect(wireMediaPath("/api/v1/files/1", "image")).toBe("/api/v1/files/1");
