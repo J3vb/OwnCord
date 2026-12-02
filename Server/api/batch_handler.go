@@ -391,7 +391,7 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 					httperr.CodeServiceUnavailable, "the batch was cut short; try this one again"))
 				continue
 			}
-			entry, used := runBatchEntry(base, root, r, e, outerID, i, batchTotalBodyCap-total)
+			entry, used := runBatchEntry(base, root, r, e, outerID, i, batchTotalBodyCap-total) //nolint:contextcheck // base is fresh on purpose: only the outer deadline and cancellation pass, never its values.
 			total += used
 			out.Responses = append(out.Responses, entry)
 		}

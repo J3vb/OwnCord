@@ -107,7 +107,7 @@ func TestBatchAllowList_EveryEntryIsARealGETRoute(t *testing.T) {
 		if !api.BatchPathAllowedForTest(samples[i]) {
 			t.Errorf("sample %q is not matched by its own row", samples[i])
 		}
-		if bare := strings.TrimSuffix(samples[i], "/"); bare != samples[i] {
+		if bare, cut := strings.CutSuffix(samples[i], "/"); cut {
 			if !routes.Match(chi.NewRouteContext(), http.MethodGet, bare) || !api.BatchPathAllowedForTest(bare) {
 				t.Errorf("slashless %q must be a mounted GET route and allowed", bare)
 			}
@@ -226,7 +226,7 @@ func TestBatch_RevokedSessionMidBatchMakesLaterEntriesUnauthorized(t *testing.T)
 		router.ServeHTTP(w, r)
 		calls++
 		if calls == 1 {
-			if _, err := database.ExecContext(context.Background(), `DELETE FROM sessions WHERE token = ?`, auth.HashToken(token)); err != nil {
+			if _, err := database.ExecContext(r.Context(), `DELETE FROM sessions WHERE token = ?`, auth.HashToken(token)); err != nil {
 				t.Errorf("revoke: %v", err)
 			}
 		}

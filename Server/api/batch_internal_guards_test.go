@@ -138,11 +138,9 @@ func TestBatchInternal_PerUserInFlightCap(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make([]*httptest.ResponseRecorder, 3)
 	for i, uid := range []int64{7, 7, 8} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			results[i] = serveBatchWith(h, userCtx(uid), body)
-		}()
+		})
 	}
 	for range 3 {
 		<-started
@@ -167,7 +165,8 @@ func TestBatchInternal_PerUserInFlightCap(t *testing.T) {
 func TestBatchInflight_EntryRemovedOnRelease(t *testing.T) {
 	t.Parallel()
 	b := newBatchInflight()
-	if !b.acquire(1) || !b.acquire(1) || b.acquire(1) {
+	first, second, third := b.acquire(1), b.acquire(1), b.acquire(1)
+	if !first || !second || third {
 		t.Fatal("cap of 2 not enforced")
 	}
 	b.release(1)
