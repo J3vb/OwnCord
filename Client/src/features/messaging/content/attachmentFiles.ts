@@ -10,7 +10,7 @@ import type { Attachment } from "@lib/types";
 import { messageStatusText } from "../../../i18n/messageStatus";
 import { fetchMediaAsObjectUrl } from "./attachmentCache";
 import { downloadFile } from "./imageViewer";
-import { formatFileSize, log } from "./attachmentUrls";
+import { formatFileSize, isAudioMime, log } from "./attachmentUrls";
 
 /** The filename + size + download row shared by the audio player and the
  *  generic file chip. */
@@ -77,25 +77,27 @@ export function buildPlayButton(
     // The whole clip downloads first on this path, so say so: a big file
     // would otherwise look like a dead button.
     setLoading(true);
-    void fetchMediaAsObjectUrl(resolvedUrl).then((objectUrl) => {
-      if (objectUrl === null) {
-        // The download chip stays; the player is dimmed, never shown as loading.
-        wrap.classList.add("msg-media-failed");
-        setLoading(false);
-        return;
-      }
-      wrap.removeAttribute("aria-busy");
-      wrap.classList.remove("msg-media-failed");
-      btn.remove();
-      player.hidden = false;
-      player.controls = true;
-      player.src = objectUrl;
-      if (!wrap.isConnected) return;
-      void player.play().catch((err: unknown) => {
-        // Playback refused (an autoplay policy): the controls are there to press.
-        log.debug("Media playback refused", { error: String(err) });
-      });
-    });
+    void fetchMediaAsObjectUrl(resolvedUrl, isAudioMime(att.mime) ? "audio" : "video").then(
+      (objectUrl) => {
+        if (objectUrl === null) {
+          // The download chip stays; the player is dimmed, never shown as loading.
+          wrap.classList.add("msg-media-failed");
+          setLoading(false);
+          return;
+        }
+        wrap.removeAttribute("aria-busy");
+        wrap.classList.remove("msg-media-failed");
+        btn.remove();
+        player.hidden = false;
+        player.controls = true;
+        player.src = objectUrl;
+        if (!wrap.isConnected) return;
+        void player.play().catch((err: unknown) => {
+          // Playback refused (an autoplay policy): the controls are there to press.
+          log.debug("Media playback refused", { error: String(err) });
+        });
+      },
+    );
   });
   return btn;
 }

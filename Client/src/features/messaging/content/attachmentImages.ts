@@ -127,7 +127,7 @@ export function isAnimatedThumb(objectUrl: string): boolean {
 
 async function fetchImageBlob(url: string, generation: number): Promise<Blob | null> {
   try {
-    const res = await fetchServerFile(url);
+    const res = await fetchServerFile(url, {}, "image");
     if (!res.ok) {
       rememberMissingImage(url, res.status, generation);
       return null;

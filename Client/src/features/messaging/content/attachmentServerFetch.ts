@@ -5,6 +5,7 @@
  */
 
 import { ensureHttpProxy } from "@lib/net/httpProxy";
+import { mediaSuffixEnabled } from "@lib/net/serverCapabilities";
 import { authStore, getToken } from "@stores/auth.store";
 import { desktop } from "../../../platform/desktop";
 import { isConvertedImageMime, serverHost } from "./attachmentUrls";
@@ -169,6 +170,35 @@ function assertCurrentServerSession(session: ServerRequestSession): void {
   throw new DOMException("The session this request belonged to has ended", "AbortError");
 }
 
+/** What an automatic fetch is loading; it picks the label extension on the wire. */
+export type MediaKind = "image" | "video" | "audio";
+
+const MEDIA_KIND_EXTENSION: Readonly<Record<MediaKind, string>> = {
+  image: "webp",
+  video: "mp4",
+  audio: "mp3",
+};
+
+/** The five server media routes, without an extension, that accept one. */
+const SUFFIXABLE_MEDIA_PATHS: readonly RegExp[] = [
+  /^\/api\/v1\/files\/[^/.]+(?:\/thumb)?$/,
+  /^\/api\/v1\/emoji\/[^/.]+\/image$/,
+  /^\/api\/v1\/stickers\/[^/.]+\/image$/,
+  /^\/api\/v1\/link-previews\/images\/[^/.]+$/,
+];
+
+/**
+ * The path to put on the wire: with the label extension for an automatic
+ * media load against a server that advertises `media_suffix`, else the
+ * canonical path. Request filters skip paths ending in a media extension; the
+ * server ignores which one it is and still sends the file's real type.
+ */
+export function wireMediaPath(pathname: string, kind: MediaKind | undefined): string {
+  if (kind === undefined || !mediaSuffixEnabled()) return pathname;
+  if (!SUFFIXABLE_MEDIA_PATHS.some((shape) => shape.test(pathname))) return pathname;
+  return `${pathname}.${MEDIA_KIND_EXTENSION[kind]}`;
+}
+
 /**
  * Fetch a file from the OwnCord server through the Rust HTTP TOFU proxy's
  * loopback origin (cert-pinned) with the session bearer token attached —
@@ -179,10 +209,15 @@ function assertCurrentServerSession(session: ServerRequestSession): void {
  * Server URLs only. An external URL is never fetched directly: images
  * go through the external-content broker (`fetchExternalImage`), and anything
  * else is refused here rather than handed to a general-purpose client.
+ *
+ * `kind` marks an automatic media load: only then is the label extension added
+ * to the fetched path (never to the caller's URL, which stays the cache key).
+ * User-initiated downloads pass none.
  */
 export async function fetchServerFile(
   url: string,
   extraHeaders: Readonly<Record<string, string>> = {},
+  kind?: MediaKind,
 ): Promise<Response> {
   // Host and token come from one read of the session, before any await.
   const session = serverRequestSession();
@@ -199,5 +234,7 @@ export async function fetchServerFile(
     // i18n-exempt: HTTP wire header value, never rendered
     headers["Authorization"] = `Bearer ${session.token}`;
   }
-  return desktop.http.fetch(`${origin}${parsed.pathname}${parsed.search}`, { headers });
+  return desktop.http.fetch(`${origin}${wireMediaPath(parsed.pathname, kind)}${parsed.search}`, {
+    headers,
+  });
 }

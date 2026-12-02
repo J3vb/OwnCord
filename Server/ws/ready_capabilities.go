@@ -18,6 +18,7 @@ type readyCapabilitiesPayload struct {
 	LinkPreviews              bool  `json:"link_previews"`      // message_link_previews frames and link_previews on messages; false while link_previews.enabled is off
 	ListeningActivity         bool  `json:"listening_activity"` // listening_update, presence.listening and ready.listening; follows the same switch as game_activity
 	ManageNicknames           bool  `json:"manage_nicknames"`   // PUT /api/v1/moderation/users/{id}/nickname
+	MediaSuffix               bool  `json:"media_suffix"`       // media URLs also answer with a file extension on the last path part
 	MessageDeduplication      bool  `json:"message_deduplication"`
 	MessageRetryFloorMS       int64 `json:"message_retry_floor_ms"`
 	MessageRetryWindowSeconds int64 `json:"message_retry_window_seconds"`
@@ -43,6 +44,7 @@ func readyCapabilities(retryFloorMS int64, threads, forums, gameActivity, linkPr
 		LinkPreviews:              linkPreviews,
 		ListeningActivity:         gameActivity,
 		ManageNicknames:           true,
+		MediaSuffix:               true,
 		MessageDeduplication:      true,
 		MessageRetryFloorMS:       retryFloorMS,
 		MessageRetryWindowSeconds: int64(service.MessageRetryWindow.Seconds()),

@@ -34,7 +34,10 @@ import {
  * goes through the same allowlist so a crafted header cannot turn a
  * permission-checked download into an executable type.
  */
-export function fetchMediaAsObjectUrl(url: string): Promise<string | null> {
+export function fetchMediaAsObjectUrl(
+  url: string,
+  kind: "video" | "audio" = "video",
+): Promise<string | null> {
   const generation = currentGeneration();
 
   const cached = mediaCache.get(url);
@@ -45,7 +48,7 @@ export function fetchMediaAsObjectUrl(url: string): Promise<string | null> {
 
   const promise = (async (): Promise<string | null> => {
     try {
-      const res = await fetchServerFile(url);
+      const res = await fetchServerFile(url, {}, kind);
       if (!res.ok) return null;
       const contentType = sanitizeContentType(res.headers.get("content-type") ?? "");
       const buffer = await res.arrayBuffer();

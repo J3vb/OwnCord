@@ -164,6 +164,12 @@ export interface ReadyPayload {
      */
     readonly manage_nicknames?: boolean;
     /**
+     * Media routes also answer with a file extension on the last path part
+     * (`/api/v1/files/{id}.webp`); the server ignores which listed extension
+     * is used. Absent means an older server, which needs the canonical paths.
+     */
+    readonly media_suffix?: boolean;
+    /**
      * Content may carry `<@id>` and `<@&id>` mention tokens: the
      * composer sends the ones the user picked, the server resolves them and
      * lists honoured roles in `mention_roles`. Absent means an older server,

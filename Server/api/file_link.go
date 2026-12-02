@@ -180,7 +180,8 @@ func handleIssueFileLink(uploads *service.UploadService, links *fileLinks, limit
 			writeErr(w, http.StatusTooManyRequests, httperr.CodeRateLimited, "too many file link requests, try again shortly")
 			return
 		}
-		if _, ok := authorizeFileRead(w, r, uploads); !ok {
+		aa, ok := authorizeFileRead(w, r, uploads)
+		if !ok {
 			return
 		}
 		token, ok := auth.ExtractBearerToken(r)
@@ -196,8 +197,12 @@ func handleIssueFileLink(uploads *service.UploadService, links *fileLinks, limit
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		filePath := "/api/v1/files/" + url.PathEscape(fileID)
+		if ext := mediaSuffixForMIME(aa.MimeType); ext != "" {
+			filePath += "." + ext
+		}
 		writeJSON(w, http.StatusOK, fileLinkResponse{
-			Path:      "/api/v1/files/" + url.PathEscape(fileID) + "?" + fileLinkQueryParam + "=" + tok,
+			Path:      filePath + "?" + fileLinkQueryParam + "=" + tok,
 			ExpiresAt: expires.UTC().Format(time.RFC3339),
 		})
 	}

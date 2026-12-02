@@ -386,7 +386,7 @@ function renderAttachmentContent(att: Attachment, gallery?: LightboxGallery): HT
   // A voice message is recognised by its metadata, whatever MIME the server sniffed.
   if (inlineable && isVoiceAttachment(att)) {
     return renderVoicePlayer(att, resolvedUrl, {
-      fetchMedia: fetchMediaAsObjectUrl,
+      fetchMedia: (url) => fetchMediaAsObjectUrl(url, "audio"),
       downloadButton: () => buildDownloadButton(att, resolvedUrl),
     });
   }

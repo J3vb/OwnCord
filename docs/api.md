@@ -26,7 +26,8 @@ In mount order (`Server/api/router.go`):
 6. **Telemetry HTTP middleware** -- OpenTelemetry tracing; a no-op unless the server was built with `-tags otel` and telemetry is enabled.
 7. **SecurityHeadersWithTLS** -- (adds `Strict-Transport-Security` when TLS is on) sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 0`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy: default-src 'self'`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cache-Control: no-store`.
 8. **MaxBodySize** -- 1 MiB default for all routes except `/api/v1/uploads` (100 MiB, or `upload.max_size_mb` plus 1 MiB when larger), `/api/v1/admin/plugins/install` (16 MiB envelope), `/api/v1/users/me/avatar` and `/api/v1/dms/{id}/icon` (3 MiB envelope), `/api/v1/users/me/banner` (5 MiB envelope), and `/admin/api/discord-imports/upload` (`upload.import_max_mb`, 500 MiB by default).
-9. **Coraza WAF** (optional) -- OWASP Core Rule Set request filtering, mounted only when `server.waf_enabled: true` (see `docs/server-configuration.md`).
+9. **MediaSuffix** -- for `GET` and `HEAD` on the five media paths, drops a trailing media extension so routing, the request deadline and the WAF see the canonical path (the request log above still shows the path as sent).
+10. **Coraza WAF** (optional) -- OWASP Core Rule Set request filtering, mounted only when `server.waf_enabled: true` (see `docs/server-configuration.md`).
 
 Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding headers are read only when the peer is listed in `server.trusted_proxies`. From such a peer the client IP is the rightmost `X-Forwarded-For` entry that is not itself a trusted proxy; only when `X-Forwarded-For` is absent or holds no valid address is a valid `X-Real-IP` used; otherwise the peer address. A trusted proxy must therefore set `X-Forwarded-For`, or set or strip `X-Real-IP`, so a client-supplied `X-Real-IP` never reaches the server.
 
@@ -310,6 +311,8 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | TRACE   | `/metrics/*`                                                         |
 
 <!-- gendocs:routes:end -->
+
+Media routes also answer with a file extension on the last path part, for `GET` and `HEAD` only: `/api/v1/files/{id}.webp`, `/api/v1/files/{id}/thumb.webp`, `/api/v1/emoji/{id}/image.webp`, `/api/v1/stickers/{id}/image.webp` and `/api/v1/link-previews/images/{hash}.webp` are the same routes as without the extension, with the same auth and query string. The extension is a label for request filters and proxies that skip paths ending in a media extension; the server ignores which one is used (`jpg`, `jpeg`, `png`, `gif`, `webp`, `avif`, `bmp`, `mp4`, `mp3` or `wav`, lowercase) and still sends the file's real `Content-Type`. Any other extension is not rewritten and answers 404. `POST /api/v1/files/{id}/link` returns its `path` with an extension picked from the file's type, and a client that sees `media_suffix` in the `ready` capabilities may add one to its automatic media fetches.
 
 ---
 
