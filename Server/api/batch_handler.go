@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/httperr"
+	"github.com/J3vb/OwnCord/Server/syncutil"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -33,7 +36,38 @@ const (
 	batchSubPathPrefix  = "/api/v1"
 	batchTooLargeMsg    = "fetch this one on its own"
 	batchRequestIDInfix = ".b"
+	// batchMaxInFlightPerUser bounds the sub-response bodies one user can hold in memory at once.
+	batchMaxInFlightPerUser = 2
 )
+
+// batchInflight counts the batches each user has running; an entry is removed when its count returns to 0.
+type batchInflight struct {
+	mu syncutil.Mutex // leaf lock: guards n only
+	n  map[int64]int
+}
+
+func newBatchInflight() *batchInflight { return &batchInflight{n: make(map[int64]int)} }
+
+// acquire reports whether the user may start another batch.
+func (b *batchInflight) acquire(uid int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.n[uid] >= batchMaxInFlightPerUser {
+		return false
+	}
+	b.n[uid]++
+	return true
+}
+
+func (b *batchInflight) release(uid int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.n[uid] <= 1 {
+		delete(b.n, uid)
+		return
+	}
+	b.n[uid]--
+}
 
 // batchAllowedRoute is one JSON read a batch may run. pattern matches the escaped request path without the
 // query; route is the chi pattern it must resolve to and sample a path that resolves there.
@@ -249,6 +283,14 @@ func (b *batchRecorder) entry(id string) (e batchResponseEntry, used int) {
 		return e, 0
 	}
 	mt, _, err := mime.ParseMediaType(b.header.Get("Content-Type"))
+	if (err != nil || mt != "application/json") && (status == http.StatusNotFound || status == http.StatusMethodNotAllowed) {
+		// The router's own plain-text answer for a route this config does not mount: the status a direct
+		// call gets, in the server's standard error body.
+		if status == http.StatusNotFound {
+			return batchEntryError(id, status, httperr.CodeNotFound, "not found"), 0
+		}
+		return batchEntryError(id, status, httperr.CodeBadRequest, "method not allowed"), 0
+	}
 	if err != nil || mt != "application/json" || b.header.Get("Content-Encoding") != "" || !json.Valid(raw) {
 		return batchEntryError(id, http.StatusBadGateway, httperr.CodeBadGateway, "the route did not answer with JSON"), 0
 	}
@@ -269,6 +311,7 @@ func batchSubRequest(ctx context.Context, outer *http.Request, path, subID strin
 			h[http.CanonicalHeaderKey(k)] = append([]string(nil), vs...)
 		}
 	}
+	h.Set("Accept", "application/json")
 	if subID != "" {
 		h.Set(middleware.RequestIDHeader, subID)
 	}
@@ -290,11 +333,22 @@ func batchSubRequest(ctx context.Context, outer *http.Request, path, subID strin
 
 // handleBatch serves the batch through root, the router the sub-requests re-enter.
 func handleBatch(root http.Handler) http.HandlerFunc {
+	inflight := newBatchInflight()
 	return func(w http.ResponseWriter, r *http.Request) {
 		if isBatchSub(r.Context()) {
 			writeErr(w, http.StatusBadRequest, httperr.CodeInvalidInput, "a batch cannot be nested")
 			return
 		}
+		var uid int64
+		if p, ok := principal(r); ok {
+			uid = p.User.ID
+		}
+		if !inflight.acquire(uid) {
+			w.Header().Set("Retry-After", "1")
+			writeErr(w, http.StatusTooManyRequests, httperr.CodeRateLimited, "too many batches at once, please slow down")
+			return
+		}
+		defer inflight.release(uid)
 		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 			writeErr(w, http.StatusBadRequest, httperr.CodeInvalidInput, "the body must be application/json")
 			return
@@ -318,7 +372,14 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 			base, cancel = context.WithCancel(base)
 		}
 		defer cancel()
-		stop := context.AfterFunc(r.Context(), cancel)
+		// When the outer deadline passes, base's own deadline fires too; cancelling here as well could win
+		// the race and turn the in-flight entry's deadline failure into a plain cancellation.
+		stop := context.AfterFunc(r.Context(), func() {
+			if errors.Is(r.Context().Err(), context.DeadlineExceeded) {
+				return
+			}
+			cancel()
+		})
 		defer stop()
 
 		outerID := middleware.GetReqID(r.Context())
@@ -344,20 +405,39 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 	}
 }
 
+// logBatchRefused leaves a trace of a path the allow-list refused. Only the path part is logged: a query
+// string can carry a credential.
+func logBatchRefused(outer *http.Request, pathPart string) {
+	slog.InfoContext(outer.Context(), "batch entry refused: path cannot be batched",
+		"path", truncateForLog(pathPart, maxLoggedPathLen))
+}
+
+// batchSubRequestID is "<outer>.b<n>", with the outer part trimmed so the whole id stays within
+// maxRequestIDLen; an id over that bound would be dropped and replaced by an unrelated one.
+func batchSubRequestID(outerID string, idx int) string {
+	if outerID == "" {
+		return ""
+	}
+	suffix := batchRequestIDInfix + strconv.Itoa(idx+1)
+	if keep := maxRequestIDLen - len(suffix); len(outerID) > keep {
+		outerID = outerID[:keep]
+	}
+	return outerID + suffix
+}
+
 func runBatchEntry(ctx context.Context, root http.Handler, outer *http.Request, e batchRequestEntry, outerID string, idx, remaining int) (entry batchResponseEntry, used int) {
 	pathPart, _, _ := strings.Cut(e.Path, "?")
 	if !batchPathAllowed(batchSubPathPrefix + pathPart) {
+		logBatchRefused(outer, pathPart)
 		return batchEntryError(e.ID, http.StatusBadRequest, httperr.CodeInvalidInput, "this path cannot be batched"), 0
 	}
-	subID := ""
-	if outerID != "" {
-		subID = outerID + batchRequestIDInfix + strconv.Itoa(idx+1)
-	}
+	subID := batchSubRequestID(outerID, idx)
 	sub, ok := batchSubRequest(ctx, outer, e.Path, subID)
 	if !ok {
 		return batchEntryError(e.ID, http.StatusBadRequest, httperr.CodeInvalidInput, "this path is not valid"), 0
 	}
 	if rawEsc := sub.URL.EscapedPath(); !batchPathAllowed(rawEsc) {
+		logBatchRefused(outer, pathPart)
 		return batchEntryError(e.ID, http.StatusBadRequest, httperr.CodeInvalidInput, "this path cannot be batched"), 0
 	}
 	limit := min(batchEntryBodyCap, max(remaining, 0))
