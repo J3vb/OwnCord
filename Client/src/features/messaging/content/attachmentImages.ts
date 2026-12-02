@@ -5,6 +5,12 @@
  */
 
 import { sniffImageBlob } from "@lib/ui/imageHeader";
+import {
+  isGatewayBlocked,
+  isWebPageContentType,
+  reportGatewayPage,
+  untilGatewayClear,
+} from "@lib/net/gatewayBlock";
 import type {
   ExternalContentResult,
   ExternalImageSource,
@@ -125,22 +131,69 @@ export function isAnimatedThumb(objectUrl: string): boolean {
   return blob !== undefined && blob !== null && blob.type.includes(ANIMATED_TYPE_PARAM);
 }
 
+/** Network image fetches that may be in flight at once, so a block lifting does
+ *  not release every waiting picture in the same instant. */
+const MAX_NETWORK_IMAGE_FETCHES = 6;
+let activeNetworkFetches = 0;
+const slotWaiters: Array<() => void> = [];
+
+async function acquireFetchSlot(): Promise<void> {
+  if (activeNetworkFetches < MAX_NETWORK_IMAGE_FETCHES) {
+    activeNetworkFetches += 1;
+    return;
+  }
+  // The releasing fetch hands its slot straight to the next waiter.
+  await new Promise<void>((resolve) => slotWaiters.push(resolve));
+}
+
+function releaseFetchSlot(): void {
+  const next = slotWaiters.shift();
+  if (next === undefined) activeNetworkFetches -= 1;
+  else next();
+}
+
+/** Wait out a gateway block, then take a fetch slot. False when the session
+ *  the load belonged to ended while it waited (no slot is held then). */
+async function awaitFetchTurn(generation: number): Promise<boolean> {
+  await untilGatewayClear();
+  if (generation !== currentGeneration()) return false;
+  await acquireFetchSlot();
+  if (generation === currentGeneration() && !isGatewayBlocked()) return true;
+  releaseFetchSlot();
+  return generation === currentGeneration() ? awaitFetchTurn(generation) : false;
+}
+
 async function fetchImageBlob(url: string, generation: number): Promise<Blob | null> {
+  if (!(await awaitFetchTurn(generation))) return null;
   try {
-    const res = await fetchServerFile(url, {}, "image");
-    if (!res.ok) {
-      rememberMissingImage(url, res.status, generation);
-      return null;
-    }
-    let type = sanitizeContentType(res.headers.get("content-type") ?? "");
-    if (res.headers.get("x-image-animated") === "1" && type.startsWith("image/")) {
-      type = `${type.split(";")[0]};${ANIMATED_TYPE_PARAM}`;
-    }
-    return new Blob([await res.arrayBuffer()], { type });
+    return await readImageBlob(url, generation);
   } catch (err) {
     log.error("Failed to fetch attachment image", { url, error: String(err) });
     return null;
+  } finally {
+    releaseFetchSlot();
   }
+}
+
+async function readImageBlob(url: string, generation: number): Promise<Blob | null> {
+  const res = await fetchServerFile(url, {}, "image");
+  const rawType = res.headers.get("content-type") ?? "";
+  // A web page in place of the picture (a filter's captcha or block page, any
+  // status) is not the server's answer: never cached, never marked missing.
+  if (isWebPageContentType(rawType)) {
+    reportGatewayPage();
+    return null;
+  }
+  if (!res.ok) {
+    rememberMissingImage(url, res.status, generation);
+    return null;
+  }
+  let type = sanitizeContentType(rawType);
+  if (!type.startsWith("image/")) return null;
+  if (res.headers.get("x-image-animated") === "1") {
+    type = `${type.split(";")[0]};${ANIMATED_TYPE_PARAM}`;
+  }
+  return new Blob([await res.arrayBuffer()], { type });
 }
 
 /** Whether a blob: URL is one an image cache still holds (not revoked). */

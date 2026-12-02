@@ -7,6 +7,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as mocks from "../helpers/attachmentsMocks";
+import { isGatewayBlocked } from "../../src/lib/net/gatewayBlock";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 
 const { fetchMock, saveMock, writeFileMock, brokerImageMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
@@ -456,17 +458,31 @@ describe("fetchImageAsObjectUrl — network fetch failure", () => {
     return (calls[calls.length - 1]![0] as Blob).type;
   }
 
-  it("sanitizes unsafe content-type to application/octet-stream", async () => {
+  it("refuses a web page as the picture: no Blob, and it starts the gateway block", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       headers: { get: () => "text/html" },
       arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer),
     });
 
-    const result = await fetchImageAsObjectUrl("https://myserver.local:8443/img.png");
-    expect(result).not.toBeNull();
-    // Should use application/octet-stream, not text/html
-    expect(lastBlobType()).toBe("application/octet-stream");
+    try {
+      const result = await fetchImageAsObjectUrl("https://myserver.local:8443/img.png");
+      expect(result).toBeNull();
+      expect(isGatewayBlocked()).toBe(true);
+    } finally {
+      // The block is per session; end it so later tests are not held back.
+      runSessionResets("user");
+    }
+  });
+
+  it("refuses an unsafe content-type that is not an image", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      headers: { get: () => "application/x-evil" },
+      arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer),
+    });
+
+    expect(await fetchImageAsObjectUrl("https://myserver.local:8443/img2.png")).toBeNull();
   });
 
   it("preserves safe content-type on the Blob", async () => {

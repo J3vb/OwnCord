@@ -288,6 +288,14 @@ export function isNotJsonError(err: unknown): boolean {
   );
 }
 
+/** The code of a reply a proxy or filter sent instead of the server's JSON. */
+export const NOT_JSON_CODE = "NOT_JSON";
+
+/** Whether `err` is a proxy's web page answering instead of the API. */
+export function isGatewayPageError(err: unknown): boolean {
+  return err instanceof ApiClientError && err.code === NOT_JSON_CODE;
+}
+
 export type OnUnauthorized = () => void;
 
 export type {

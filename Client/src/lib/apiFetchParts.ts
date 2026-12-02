@@ -5,6 +5,7 @@
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import type { SessionScope } from "./net/sessionScope";
+import { holdAutomaticWork, isWebPageContentType, reportGatewayPage } from "./net/gatewayBlock";
 import type { ApiError } from "./types";
 import {
   ApiClientError,
@@ -99,7 +100,25 @@ export function failedReply(
     message: err.message,
     reqId: res.headers.get("x-request-id") ?? undefined,
   });
-  return httpError(res.status, err.error, err.message, parseRetryAfterMs(res), err.appeal_contact);
+  const retryAfterMs = parseRetryAfterMs(res);
+  // A 429 asks every automatic load to pause, not only the call that was refused.
+  if (res.status === 429 && retryAfterMs !== undefined) holdAutomaticWork(retryAfterMs);
+  return httpError(res.status, err.error, err.message, retryAfterMs, err.appeal_contact);
+}
+
+/**
+ * A non-2xx reply that is a web page (a proxy's block or captcha page, never
+ * the server's own JSON error). Starts the gateway block and returns the same
+ * NOT_JSON error a 2xx page gets; null when the reply is not a page.
+ */
+export function gatewayErrorPage(
+  label: string,
+  method: string,
+  path: string,
+  res: Response,
+): ApiClientError | null {
+  if (!isWebPageContentType(res.headers.get("content-type"))) return null;
+  return notJsonError(label, method, path, res);
 }
 
 /** Map a body-read failure: a non-JSON 2xx becomes NOT_JSON, anything else rethrows. */
@@ -113,6 +132,11 @@ export function bodyReadFailure(
   // A 2xx that is not JSON (a proxy's web page in front of the API): the
   // webview's parse error says nothing a user can act on.
   if (!isNotJsonError(jsonErr)) throw jsonErr;
+  return notJsonError(label, method, path, res);
+}
+
+function notJsonError(label: string, method: string, path: string, res: Response): ApiClientError {
+  reportGatewayPage();
   log.warn(`${label} response is not JSON`, {
     method,
     path,

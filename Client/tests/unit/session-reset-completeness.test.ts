@@ -41,6 +41,13 @@ vi.mock("@lib/net/httpProxy", () => ({
   ensureHttpProxy: vi.fn().mockResolvedValue("http://127.0.0.1:49812"),
 }));
 import { listSessionResets, registerSessionReset } from "../../src/lib/net/sessionRegistry";
+import {
+  automaticWorkHeldMs,
+  configureGatewayProbe,
+  holdAutomaticWork,
+  isGatewayBlocked,
+  reportGatewayPage,
+} from "../../src/lib/net/gatewayBlock";
 import { authStore, clearAuth } from "../../src/stores/auth.store";
 import { emojiStore, setCustomEmoji } from "../../src/stores/emoji.store";
 import { stickersStore, setStickers } from "../../src/stores/stickers.store";
@@ -697,6 +704,19 @@ const PROBES: readonly Probe[] = [
     },
     isInitial: () =>
       threadsStore.getState().byId.size === 0 && threadsStore.getState().focusedThreadId === null,
+  },
+  // Last: a block makes the media loaders of the probes before it wait.
+  {
+    name: "gatewayBlock:state",
+    mutate: () => {
+      configureGatewayProbe(() => Promise.resolve(false));
+      reportGatewayPage();
+      holdAutomaticWork(60_000);
+    },
+    isInitial: () => {
+      configureGatewayProbe(null);
+      return !isGatewayBlocked() && automaticWorkHeldMs() === 0;
+    },
   },
 ];
 

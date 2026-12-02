@@ -435,7 +435,6 @@ export const shellText = defineCatalog("shell", {
   "tile.nameYou": "{name} (You)",
 
   "messages.loadHistoryFailed": "Failed to load message history",
-  "messages.loadNewerFailed": "Failed to load newer messages",
   "messages.reactionSlowDown": "Slow down! Please wait before reacting again.",
 });
 

@@ -4,6 +4,7 @@
  */
 
 import { ensureHttpProxy } from "@lib/net/httpProxy";
+import { isWebPageContentType, reportGatewayPage, untilGatewayClear } from "@lib/net/gatewayBlock";
 import { desktop } from "../../../platform/desktop";
 import { log } from "./attachmentUrls";
 import { createObjectUrl, currentGeneration, revokeObjectUrl } from "./attachmentObjectUrls";
@@ -48,9 +49,20 @@ export function fetchMediaAsObjectUrl(
 
   const promise = (async (): Promise<string | null> => {
     try {
+      await untilGatewayClear();
+      if (generation !== currentGeneration()) return null;
       const res = await fetchServerFile(url, {}, kind);
+      const rawType = res.headers.get("content-type") ?? "";
+      // A filter's captcha or block page is not the media: report it, keep nothing.
+      if (isWebPageContentType(rawType)) {
+        reportGatewayPage();
+        return null;
+      }
       if (!res.ok) return null;
-      const contentType = sanitizeContentType(res.headers.get("content-type") ?? "");
+      const contentType = sanitizeContentType(rawType);
+      // The raw type decides what the reply is (a voice clip is audio/webm,
+      // which the blob type's allowlist does not name); the blob type stays sanitized.
+      if (!/^(video|audio)\//i.test(rawType.trim())) return null;
       const buffer = await res.arrayBuffer();
       const objectUrl = createObjectUrl(new Blob([buffer], { type: contentType }));
       if (objectUrl === null) return null;

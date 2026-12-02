@@ -1,5 +1,6 @@
 /** Constants and small helpers the message list modules share. */
 import { createLogger } from "@lib/logger";
+import { automaticWorkHeldMs, isGatewayBlocked } from "@lib/net/gatewayBlock";
 import { blocksStore } from "@stores/blocks.store";
 import { ROW_FOCUSABLE_SELECTOR } from "./messageActions";
 
@@ -23,6 +24,13 @@ export const OLDER_RETRY_COOLDOWN_MS = 5000;
 export const FOLLOW_OWN_SEND_MS = 10_000;
 export const SCROLL_BOTTOM_THRESHOLD = 100;
 export const JUMP_RECENTRE_MS = 3000;
+
+/** Whether paging that nobody asked for must wait: a proxy's page is answering
+ *  instead of the server, or the server asked for a pause. A press on Retry or
+ *  a jump the reader made is not automatic and ignores this. */
+export function automaticPagingPaused(): boolean {
+  return isGatewayBlocked() || automaticWorkHeldMs() > 0;
+}
 
 export const blockedUsers = (): ReadonlySet<number> => blocksStore.getState().blockedByMe;
 

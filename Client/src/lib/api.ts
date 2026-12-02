@@ -27,11 +27,18 @@ import {
   type OnUnauthorized,
   type RequestOptions,
 } from "./apiShared";
-import { bodyReadFailure, buildRequestInit, failedReply, transportFailure } from "./apiFetchParts";
+import {
+  bodyReadFailure,
+  buildRequestInit,
+  failedReply,
+  gatewayErrorPage,
+  transportFailure,
+} from "./apiFetchParts";
 export {
   TLS_CERT_CODE,
   REPLY_SHAPE_CODE,
   ApiClientError,
+  isGatewayPageError,
   TransportError,
   httpError,
   serverErrorCopy,
@@ -156,6 +163,11 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
       owner.assertCurrent();
       log.debug(`${label} ←`, { method, path, status: res.status });
       if (!res.ok) {
+        const page = gatewayErrorPage(label, method, path, res);
+        if (page !== null) {
+          releaseTransport();
+          throw page;
+        }
         const err = await owner.run(parseError(res)).finally(releaseTransport);
         owner.assertCurrent();
         throw failedReply(label, method, path, res, err, opts, onUnauthorized);

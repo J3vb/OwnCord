@@ -6,7 +6,9 @@
  * `disposable.signal`.
  */
 import { setOwnedTimeout } from "@lib/dom";
+import { onGatewayBlockChange } from "@lib/net/gatewayBlock";
 import { messagesStore, getChannelMessages } from "@stores/messages.store";
+import { isNewerLoadFailed, setNewerLoadFailed } from "@stores/messagePageFailures";
 import { membersStore } from "@stores/members.store";
 import { blocksStore } from "@stores/blocks.store";
 import { emojiStore } from "@stores/emoji.store";
@@ -139,6 +141,23 @@ export function subscribeListStores(st: ListState, api: ListApi): void {
       () => api.updateOlderFailedRow(),
     ),
   );
+
+  st.unsubscribers.push(
+    messagesStore.subscribeSelector(
+      (s) => isNewerLoadFailed(s, st.options.channelId),
+      () => api.updateNewerFailedRow(),
+    ),
+  );
+
+  // A cleared block lets the reader's position page again: forget the failure
+  // marks and cooldowns the block caused, then look at the scroll position.
+  onGatewayBlockChange((blocked) => {
+    if (blocked) return;
+    st.olderRetryAt = 0;
+    st.newerRetryAt = 0;
+    setNewerLoadFailed(st.options.channelId, false);
+    api.handleScroll();
+  }, st.disposable.signal);
 
   // Show/hide the pill as the window detaches from (and reattaches to) the
   // live tail. No re-render — only the pill's visibility changes.

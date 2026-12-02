@@ -255,6 +255,8 @@ export const connectText = defineCatalog("connect", {
     "Part of OwnCord failed to load. Check your connection, or reload, and try again.",
   "session.unreadableWriteReply":
     "The server's reply could not be read, but your change may have been saved. Check before trying again.",
+  "error.gatewayBlocked":
+    "Your server's security filter is blocking the app. It wants a check the app can't show, like a captcha. This usually clears on its own. If it keeps happening, the server owner can allow OwnCord in the filter (see the hosting guide).",
   "error.notJson":
     "The server answered with a web page instead of the API. A proxy or network gateway in front of it may be intercepting requests.",
   "session.loginFailedStatus": "Login failed ({status})",
