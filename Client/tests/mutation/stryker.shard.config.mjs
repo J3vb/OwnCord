@@ -460,6 +460,7 @@ export const shards = {
     "src/lib/diagnostics/eventLog.ts",
     "src/lib/net/gatewayBlock.ts",
     "src/lib/net/sharedGets.ts",
+    "src/lib/net/requestBatcher.ts",
     "src/lib/prefs/keybindCatalog.ts",
     "src/stores/messagePageFailures.ts",
     "src/lib/prefs/preferences.ts",

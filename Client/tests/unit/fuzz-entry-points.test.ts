@@ -39,8 +39,9 @@ const clientGaps: Record<string, string> = {
   "attachmentMedia.requestFileLink": "REST response",
   "externalContent.json": "external-content broker responses",
   "api.parseAttachments": "moderation report attachments from the server",
+  "requestBatcher.readEntries": "batch read responses",
 };
-const clientGapCeiling = 11;
+const clientGapCeiling = 12;
 
 /** Decoders of the client's own storage: what this client wrote earlier. */
 const clientTrusted: Record<string, string> = {

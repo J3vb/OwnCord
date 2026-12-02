@@ -1,7 +1,6 @@
 // Step 2.13 — REST API Client
 // Uses Tauri's HTTP plugin fetch to bypass self-signed cert rejection in webview.
 
-import { desktop } from "../platform/desktop";
 import { ensureHttpProxy } from "./net/httpProxy";
 import { isValidHost } from "./net/hostValidation";
 import { createAccountApi } from "./apiAccount";
@@ -14,6 +13,7 @@ import type { ApiTransport } from "./apiShared";
 import { SessionScope } from "./net/sessionScope";
 import { reportServerAnswered } from "./net/gatewayBlock";
 import { createSharedGets } from "./net/sharedGets";
+import { createRequestBatcher, directTransport, type GetTransport } from "./net/requestBatcher";
 import {
   NSFW_ACKNOWLEDGEMENT_REQUIRED,
   nsfwContentBlocked,
@@ -107,12 +107,14 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
   let generation = 0;
   let session = new SessionScope({ host: config.host, generation });
   const sharedGets = createSharedGets();
+  const batcher = createRequestBatcher({ onUnauthorized });
 
   function replaceSession(nextConfig: ApiClientConfig): void {
     const previous = session;
     config = Object.freeze({ ...nextConfig });
     session = new SessionScope({ host: config.host, generation: ++generation });
     sharedGets.clear();
+    batcher.clear();
     previous.dispose();
   }
 
@@ -129,6 +131,7 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
     body?: unknown,
     signal?: AbortSignal,
     opts?: RequestOptions,
+    via: GetTransport = directTransport,
   ): Promise<RestReplyShapes[K]> {
     const snapshot = config;
     // A detached request is owned by its caller's signal alone, so ending the
@@ -159,7 +162,7 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
       log.debug(`${label} →`, { method, path });
       let res: Response;
       try {
-        res = await owner.run(desktop.http.fetch(`${origin}${prefix}${path}`, init));
+        res = await owner.run(via.send(origin, prefix, path, init));
       } catch (fetchErr) {
         owner.assertCurrent();
         throw transportFailure(label, "fetch", method, path, fetchErr);
@@ -174,7 +177,15 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
         }
         const err = await owner.run(parseError(res)).finally(releaseTransport);
         owner.assertCurrent();
-        throw failedReply(label, method, path, res, err, opts, onUnauthorized);
+        throw failedReply(
+          label,
+          method,
+          path,
+          res,
+          err,
+          opts,
+          via.onUnauthorized ?? onUnauthorized,
+        );
       }
       if (res.status === 204) {
         releaseTransport();
@@ -216,7 +227,18 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
     }
     return sharedGets.share(
       `${generation}\n${reply}\n${path}`,
-      (shared) => doFetch(reply, "API", "/api/v1", method, path, undefined, shared),
+      (shared) =>
+        doFetch(
+          reply,
+          "API",
+          "/api/v1",
+          method,
+          path,
+          undefined,
+          shared,
+          undefined,
+          batcher.transportFor(path),
+        ),
       signal,
     );
   }

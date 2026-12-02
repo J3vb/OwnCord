@@ -88,6 +88,7 @@ export const REST_REPLY_FIXTURES: { readonly [K in keyof RestReplyShapes]: RestR
   PublicIdResponse: { id: "p1" },
   PushVapidResponse: { public_key: "BKey", key_id: "abcd" },
   PushSubscribeResponse: { id: 7 },
+  BatchReadsResponse: { responses: [{ id: "e0", status: 200, body: {} }] },
   OwnReportSummaryList: [],
   QueueRowList: [],
   ModerationReportDetail: reportDetail,

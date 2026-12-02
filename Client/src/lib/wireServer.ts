@@ -170,6 +170,11 @@ export interface ReadyPayload {
      */
     readonly media_suffix?: boolean;
     /**
+     * `POST /api/v1/batch` runs up to 20 allow-listed GET routes in one call.
+     * Absent means an older server, where every read goes out on its own.
+     */
+    readonly batch_reads?: boolean;
+    /**
      * Content may carry `<@id>` and `<@&id>` mention tokens: the
      * composer sends the ones the user picked, the server resolves them and
      * lists honoured roles in `mention_roles`. Absent means an older server,
