@@ -66,6 +66,34 @@ func TestBatch_WAFBlockModeDoesNotRefuseTheBatchBody(t *testing.T) {
 	}
 }
 
+// A default install runs the inline rules with the CRS off or in detect mode. They must not refuse a batch on
+// the raw text of its entry paths: a path whose text trips an argument rule while its parsed query does not
+// (here "&&", which a query parser drops) is served in a batch like the direct GET.
+func TestBatch_WAFInlineRulesDoNotRefuseTheBatchBody(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"off", "detect"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			h, database := fullRouterWithConfig(t, func(c *config.Config) {
+				c.Server.WAFEnabled = true
+				c.Server.WAFCRSMode = mode
+			})
+			uid, token := seedUserSession(t, database, "wafinline", 4)
+			chID := mustCreateChannel(t, database, "general", "text")
+			mustCreateMessage(t, database, chID, uid, "hello")
+			page := fmt.Sprintf("/channels/%d/messages?limit=50&&before=120", chID)
+			direct := doAPIJSON(t, h, http.MethodGet, "/api/v1"+page, token, nil)
+			if direct.Code != http.StatusOK {
+				t.Fatalf("direct GET: %d %s", direct.Code, direct.Body.String())
+			}
+			got := batchEntries(t, wafPostBatch(t, h, token, batchReq{ID: "page", Path: page}, batchReq{ID: "me", Path: "/auth/me"}))
+			if len(got) != 2 || got[0].Status != http.StatusOK || got[1].Status != http.StatusOK {
+				t.Fatalf("batch entries: %+v", got)
+			}
+		})
+	}
+}
+
 func TestBatch_WAFStillInspectsEntryPathsOnReentry(t *testing.T) {
 	t.Parallel()
 	h, token, chID := wafBatchEnv(t, 3)

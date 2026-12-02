@@ -339,16 +339,6 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, httperr.CodeInvalidInput, "a batch cannot be nested")
 			return
 		}
-		var uid int64
-		if p, ok := principal(r); ok {
-			uid = p.User.ID
-		}
-		if !inflight.acquire(uid) {
-			w.Header().Set("Retry-After", "1")
-			writeErr(w, http.StatusTooManyRequests, httperr.CodeRateLimited, "too many batches at once, please slow down")
-			return
-		}
-		defer inflight.release(uid)
 		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 			writeErr(w, http.StatusBadRequest, httperr.CodeInvalidInput, "the body must be application/json")
 			return
@@ -361,6 +351,17 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, httperr.CodeInvalidInput, msg)
 			return
 		}
+		// The slot is taken once the body is read, so a slow upload does not hold one.
+		var uid int64
+		if p, ok := principal(r); ok {
+			uid = p.User.ID
+		}
+		if !inflight.acquire(uid) {
+			w.Header().Set("Retry-After", "1")
+			writeErr(w, http.StatusTooManyRequests, httperr.CodeRateLimited, "too many batches at once, please slow down")
+			return
+		}
+		defer inflight.release(uid)
 
 		// A fresh context: the outer one carries chi's route context and the caller's user and role, which
 		// would make the sub-request look routed and authenticated. Only its deadline and cancellation pass.
