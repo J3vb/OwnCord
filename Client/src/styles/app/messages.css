@@ -1594,10 +1594,12 @@ ul.md-list-nested {
   cursor: zoom-in;
   user-select: none;
 }
+/* The controls keep clear of the status bar, a camera cutout and, on a phone
+   on its side, the side insets; all of them are 0 on a desktop. */
 .image-lightbox-toolbar {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: calc(16px + env(safe-area-inset-right, 0px));
   display: flex;
   gap: 8px;
   z-index: 1;
@@ -1623,9 +1625,9 @@ ul.md-list-nested {
 /* The Android app's Save and Share, under the image. */
 .image-lightbox-actions {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + var(--safe-bottom, 0px));
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -1650,7 +1652,15 @@ ul.md-list-nested {
 }
 /* The image stays clear of the bar and the toolbar. */
 .image-lightbox:has(.image-lightbox-actions) img {
-  max-height: calc(100vh - 176px);
+  max-height: calc(100vh - 176px - env(safe-area-inset-top, 0px) - var(--safe-bottom, 0px));
+}
+/* A phone's Close and toolbar buttons are full touch targets. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  .image-lightbox-close,
+  .image-lightbox-action {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .image-lightbox-prev,
@@ -1671,10 +1681,10 @@ ul.md-list-nested {
   z-index: 1;
 }
 .image-lightbox-prev {
-  left: 16px;
+  left: calc(16px + env(safe-area-inset-left, 0px));
 }
 .image-lightbox-next {
-  right: 16px;
+  right: calc(16px + env(safe-area-inset-right, 0px));
 }
 .image-lightbox-prev:hover,
 .image-lightbox-next:hover {
@@ -1682,8 +1692,8 @@ ul.md-list-nested {
 }
 .image-lightbox-counter {
   position: absolute;
-  top: 16px;
-  left: 16px;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: calc(16px + env(safe-area-inset-left, 0px));
   padding: 6px 12px;
   border-radius: var(--radius-circle);
   background: var(--scrim);
@@ -2139,6 +2149,64 @@ ul.md-list-nested {
 .update-banner-later {
   background: var(--bg-tertiary);
   color: var(--text-normal);
+}
+/* A phone's buttons and link are full touch targets, wherever the banner is. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  .update-banner-btn,
+  .update-banner-link {
+    min-height: 44px;
+  }
+}
+/* The phone card, docked in the toast stack above the composer
+   (UpdateNotifier.ts): the icon and headline, What's new under the headline,
+   then Later and Update on a row of their own, Update the wider. */
+.update-banner.update-banner--docked {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-areas:
+    "icon body body"
+    "icon link link"
+    "later later install";
+  align-items: center;
+  gap: 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow:
+    var(--shadow-md),
+    inset 3px 0 0 var(--accent);
+  overflow: hidden;
+}
+.update-banner--docked .update-banner-icon {
+  grid-area: icon;
+  width: 36px;
+  height: 36px;
+}
+.update-banner--docked .update-banner-body {
+  grid-area: body;
+  min-width: 0;
+}
+.update-banner--docked .update-banner-link {
+  grid-area: link;
+  justify-self: start;
+  margin-top: -10px;
+}
+.update-banner--docked .update-banner-later {
+  grid-area: later;
+  margin-top: 8px;
+}
+.update-banner--docked .update-banner-install {
+  grid-area: install;
+  margin-top: 8px;
+}
+/* Only Dismiss (no offer to install, or a restart to finish): it takes the row. */
+.update-banner--docked:not(:has(.update-banner-install)) .update-banner-later {
+  grid-column: 1 / -1;
+}
+.update-banner--docked .update-banner-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: var(--font-size-md, 14px);
 }
 
 /* System message */

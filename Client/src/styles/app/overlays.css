@@ -286,6 +286,16 @@
   gap: 8px;
   pointer-events: none;
 }
+/* The dock (toastContainer.ts): one persistent notice, last in the stack and
+   so nearest the composer, a little wider than the toasts. Unlike a toast it
+   is always clickable. */
+.toast-dock {
+  margin-inline: -4px;
+  pointer-events: auto;
+}
+.toast-dock:empty {
+  display: none;
+}
 /* A dialog or the settings overlay hides the composer: drop to the window
    edge, under a centred panel's own buttons. */
 body .toast-container.toast-container--under-dialog {
@@ -621,7 +631,8 @@ body .toast-container.toast-container--under-dialog {
    with the results filling the height that is left. */
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
   .search-overlay {
-    padding-top: env(safe-area-inset-top);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right, 0px) 0
+      env(safe-area-inset-left, 0px);
   }
   .search-overlay-box {
     width: 100%;

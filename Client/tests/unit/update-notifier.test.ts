@@ -26,7 +26,13 @@ import {
   formatDownloadProgress,
   formatDownloadSize,
 } from "../../src/features/updates/UpdateNotifier";
-import { getAvailableUpdate } from "../../src/features/updates/availableUpdate";
+import {
+  getAvailableUpdate,
+  subscribeDismissedUpdate,
+} from "../../src/features/updates/availableUpdate";
+import { createToastContainer, type ToastContainer } from "../../src/lib/ui/toastContainer";
+import { initToast, teardownToast } from "../../src/lib/ui/toast";
+import { PHONE_LAYOUT_QUERY } from "../../src/lib/ui/phoneLayout";
 import { uiStore } from "../../src/stores/ui.store";
 import type { UpdateInstallState } from "../../src/lib/net/updater";
 
@@ -517,5 +523,127 @@ describe("createUpdateNotifier on a .deb install the server gave no offer", () =
     expect(text).not.toContain("cannot update itself");
     expect(host.querySelector(".update-banner-install")).toBeNull();
     notifier.destroy?.();
+  });
+});
+
+describe("createUpdateNotifier on a phone", () => {
+  let host: HTMLElement;
+  let phone = true;
+  let toasts: ToastContainer;
+  useBannerHost((created) => {
+    host = created;
+    phone = true;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((q: string) => ({ matches: phone && q === PHONE_LAYOUT_QUERY })),
+    );
+    toasts = createToastContainer();
+    toasts.mount(document.body);
+    initToast(toasts);
+  });
+  afterEach(() => {
+    teardownToast();
+    toasts.destroy?.();
+    vi.unstubAllGlobals();
+  });
+
+  async function mountOnPhone(): Promise<ReturnType<typeof createUpdateNotifier>> {
+    mockCheckForUpdate.mockResolvedValue({ available: true, version: "1.2.0", body: "" });
+    const notifier = createUpdateNotifier({ serverUrl: "https://s.example", dockOnPhone: true });
+    notifier.mount(host);
+    await vi.advanceTimersByTimeAsync(3000);
+    return notifier;
+  }
+  const dock = (): HTMLElement => document.querySelector<HTMLElement>(".toast-dock")!;
+  const rotate = (toPhone: boolean): void => {
+    phone = toPhone;
+    window.dispatchEvent(new Event("resize"));
+  };
+
+  it("docks the card in the toast stack instead of the top of the page", async () => {
+    const notifier = await mountOnPhone();
+    const banner = dock().querySelector(".update-banner")!;
+    expect(banner.classList.contains("update-banner--docked")).toBe(true);
+    expect(host.querySelector(".update-banner")).toBeNull();
+    // The notifier's own live region still announces it, once.
+    expect(host.querySelector("[data-testid='update-announce']")?.textContent).toBe(
+      "OwnCord 1.2.0 is ready to install",
+    );
+    notifier.destroy?.();
+    expect(dock().childElementCount).toBe(0);
+  });
+
+  it("keeps the top banner where it is told not to dock (the connect page)", async () => {
+    mockCheckForUpdate.mockResolvedValue({ available: true, version: "1.2.0", body: "" });
+    const notifier = createUpdateNotifier({ serverUrl: "https://s.example" });
+    notifier.mount(host);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(host.firstElementChild?.classList.contains("update-banner")).toBe(true);
+    expect(document.querySelector(".toast-dock")).toBeNull();
+    notifier.destroy?.();
+  });
+
+  it("falls back to the top of the page while there is no toast stack", async () => {
+    teardownToast();
+    const notifier = await mountOnPhone();
+    const banner = host.querySelector(".update-banner")!;
+    expect(banner.classList.contains("update-banner--docked")).toBe(false);
+    notifier.destroy?.();
+  });
+
+  it("moves one card between the dock and the top as the layout changes, mid-download", async () => {
+    mockDownloadAndInstall.mockImplementation(() => {
+      onInstallState({ status: "downloading", progress: { received: 25, total: 100 } });
+      return new Promise(() => {});
+    });
+    const notifier = await mountOnPhone();
+    dock().querySelector<HTMLButtonElement>(".update-banner-install")!.click();
+    const card = dock().querySelector(".update-banner")!;
+    expect(card.querySelector(".update-banner-text")?.textContent).toBe("Downloading update… 25%");
+
+    rotate(false);
+    expect(host.firstElementChild).toBe(card);
+    expect(card.classList.contains("update-banner--docked")).toBe(false);
+    expect(document.querySelectorAll(".update-banner")).toHaveLength(1);
+
+    onInstallState({ status: "downloading", progress: { received: 50, total: 100 } });
+    rotate(true);
+    expect(dock().firstElementChild).toBe(card);
+    expect(card.querySelector(".update-banner-text")?.textContent).toBe("Downloading update… 50%");
+    expect(document.querySelectorAll(".update-banner")).toHaveLength(1);
+    notifier.destroy?.();
+  });
+
+  it("records Later as putting the offer off, until the page goes", async () => {
+    const putOff = vi.fn();
+    const unsubscribe = subscribeDismissedUpdate(putOff);
+    const notifier = await mountOnPhone();
+    expect(putOff).toHaveBeenLastCalledWith(null);
+    dock().querySelector<HTMLButtonElement>(".update-banner-later")!.click();
+    expect(document.querySelector(".update-banner")).toBeNull();
+    expect(putOff).toHaveBeenLastCalledWith(expect.objectContaining({ version: "1.2.0" }));
+
+    notifier.destroy?.();
+    expect(putOff).toHaveBeenLastCalledWith(null);
+    unsubscribe();
+  });
+
+  it("shows the card again, no longer put off, once an install starts from About", async () => {
+    const putOff = vi.fn();
+    const unsubscribe = subscribeDismissedUpdate(putOff);
+    const notifier = await mountOnPhone();
+    dock().querySelector<HTMLButtonElement>(".update-banner-later")!.click();
+    onInstallState({ status: "downloading", progress: null });
+    expect(dock().querySelector(".update-banner-text")?.textContent).toBe("Downloading update…");
+    expect(putOff).toHaveBeenLastCalledWith(null);
+    notifier.destroy?.();
+    unsubscribe();
+  });
+
+  it("stops following the layout once destroyed", async () => {
+    const notifier = await mountOnPhone();
+    notifier.destroy?.();
+    rotate(false);
+    expect(host.querySelector(".update-banner")).toBeNull();
   });
 });

@@ -386,6 +386,9 @@ export function renderConnect(
           serverUrl: `https://${bracketBareIPv6Host(host)}`,
         });
         notifier.mount(appEl);
+        // The banner sits above the connect page, which then fills the rest
+        // of the window instead of running a banner's height off its bottom.
+        appEl.classList.add("app--banner-above");
         updateNotifier = notifier;
       })
       .catch((err: unknown) => log.warn("Update banner failed to load", { error: String(err) }));
@@ -422,6 +425,7 @@ export function renderConnect(
     destroy(): void {
       pageOwner.dispose();
       updateNotifier?.destroy?.();
+      appEl.classList.remove("app--banner-above");
       connectPage.destroy?.();
     },
   };

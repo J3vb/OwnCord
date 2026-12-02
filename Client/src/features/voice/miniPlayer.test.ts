@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   clampToWindow,
   openMiniPlayer,
+  readSafeArea,
   resetMiniPlayerPosition,
   type MiniPlayer,
 } from "./miniPlayer";
@@ -66,6 +67,36 @@ describe("mini-player", () => {
       top: window.innerHeight - 180,
     });
     expect(clampToWindow(10, 20, 320, 180)).toEqual({ left: 10, top: 20 });
+  });
+
+  it("keeps a position inside the safe area, off the status bar and gesture bar", () => {
+    const safe = { top: 48, right: 10, bottom: 24, left: 20 };
+    expect(clampToWindow(-50, -50, 320, 180, safe)).toEqual({ left: 20, top: 48 });
+    expect(clampToWindow(99_999, 99_999, 320, 180, safe)).toEqual({
+      left: window.innerWidth - 10 - 320,
+      top: window.innerHeight - 24 - 180,
+    });
+    expect(clampToWindow(30, 60, 320, 180, safe)).toEqual({ left: 30, top: 60 });
+  });
+
+  it("reads no insets where there are none (a desktop)", () => {
+    expect(readSafeArea()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+    expect(document.body.childElementCount).toBe(0);
+  });
+
+  it("first opens above the composer when the composer sits higher than the fixed gap", () => {
+    const composer = document.createElement("div");
+    composer.className = "input-slot";
+    composer.getBoundingClientRect = () => ({ top: 400, height: 120, width: 300 }) as DOMRect;
+    document.body.appendChild(composer);
+    try {
+      player = open().player;
+      // jsdom lays nothing out, so the player has no height: its bottom edge
+      // is its top, 16 px above the composer rather than 96 px above the window's foot.
+      expect(player.element.style.top).toBe(`${400 - 16}px`);
+    } finally {
+      composer.remove();
+    }
   });
 
   it("shows the streamer's name and its controls, and takes the video along", () => {

@@ -183,9 +183,7 @@ export function createMainPage(options: MainPageOptions): MountableComponent {
     log.info("MainPage mounting");
     st.container = ms.target;
 
-    st.root = createElement("div", {
-      style: "display:flex;flex-direction:column;height:100vh;width:100%",
-    });
+    st.root = createElement("div", { class: "main-page-root" });
     mountConnectionBanner(st, pg, ms);
     mountLayout(st, pg, ms);
     mountSettings(st, pg, ms);

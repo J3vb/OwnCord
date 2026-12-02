@@ -55,6 +55,16 @@ export function showActionToast(
 }
 
 /**
+ * Dock a persistent notice in the toast stack, nearest the composer (see
+ * ToastContainer.dock). Returns false, docking nothing, before init or
+ * while the stack is not mounted: the caller then shows the notice where it
+ * would without a stack.
+ */
+export function dockNotice(el: HTMLElement): boolean {
+  return instance?.dock(el) ?? false;
+}
+
+/**
  * Surface the outcome of a credential change (password, 2FA on or off). The
  * server answers those with 204 on full success and with 200 plus a
  * `warning` when the change committed but the other sessions could not be
