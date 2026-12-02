@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 268 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 269 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -157,6 +157,7 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | POST    | `/api/v1/auth/recover`                                               |
 | POST    | `/api/v1/auth/register`                                              |
 | POST    | `/api/v1/auth/verify-totp`                                           |
+| POST    | `/api/v1/batch`                                                      |
 | GET     | `/api/v1/blocks/`                                                    |
 | DELETE  | `/api/v1/blocks/{userId}`                                            |
 | PUT     | `/api/v1/blocks/{userId}`                                            |
@@ -388,6 +389,39 @@ archive progress deadlines: the WebSocket upgrade, the LiveKit proxy, file
 uploads and downloads, avatar, banner, emoji and group-icon uploads, client-update, the admin
 log stream, archive, backup, restore, update-apply and restart routes, the Discord import upload, plugin
 install, enable and disable, and account erasure.
+
+### POST /api/v1/batch
+
+Runs up to 20 GET requests in one HTTP call. Advertised by the `batch_reads` ready capability. Authenticated like any other route (session or API token), plus a per-IP limit of 120 requests/minute.
+
+```json
+{
+  "requests": [
+    { "id": "a", "path": "/users/me/sessions" },
+    { "id": "b", "path": "/channels/3/messages?limit=50&before=120" }
+  ]
+}
+```
+
+- `requests` holds 1 to 20 entries. `id` is 1 to 32 characters of `A-Za-z0-9_-`, unique in the batch. `path` is relative to `/api/v1`, starts with `/`, is at most 2048 bytes and may carry a query string. A path containing `..`, `//`, `\`, `#`, a space, a NUL or other control character, or a percent-encoded slash or dot in its path part is refused. A malformed body or any malformed entry makes the whole request `400 INVALID_INPUT` and nothing runs.
+- Each entry is served one after another through the whole router, as a request of its own that carries the caller's `Authorization`, `User-Agent`, `Accept-Language` and client-address headers. Authentication, permissions, the WAF, the request deadline, each route's own rate limit and the request log all apply. **Each entry counts toward its own route's rate limit**, so a route can answer `429` inside a batch. A session revoked mid-batch makes the later entries `401`. The request log shows each entry's request id as the batch's id plus `.b<n>`.
+- Only these GET routes run; any other path gets its own entry result `{"status":400,"body":{"error":"INVALID_INPUT",...}}` and the rest still run: `/auth/me`, `/users/me/recovery-kit`, `/users/me/sessions`, `/users/me/api-tokens`, `/users/me/privacy`, `/users/me/notes/{userId}`, `/users/me/storage`, `/users/me/moderation`, `/dms`, `/dm-requests`, `/blocks`, `/emoji`, `/stickers`, `/gif/favorites`, `/push/vapid`, `/channels/{id}/messages`, `/channels/{id}/messages/around/{messageId}`, `/channels/{id}/pins`, `/channels/{id}/threads`, `/reports/mine` and `/appeals/mine`. Files, images, the WebSocket, LiveKit, admin, metrics, client updates and the batch itself are never allowed.
+
+```json
+{
+  "responses": [
+    { "id": "a", "status": 200, "body": {} },
+    {
+      "id": "b",
+      "status": 429,
+      "retry_after": 30,
+      "body": { "error": "RATE_LIMITED", "message": "too many requests, please slow down" }
+    }
+  ]
+}
+```
+
+The reply is `200`, in request order, `Cache-Control: no-store` and never gzip-compressed (it can carry session and token lists). `status` is the entry's status and `body` its JSON exactly as the route wrote it, or `null` for an empty body. `retry_after` (seconds) appears only when the route set `Retry-After`. An entry whose route did not answer JSON is `502 BAD_GATEWAY`. An entry over 1 MiB, or one that would take the whole reply past 4 MiB, is `413 PAYLOAD_TOO_LARGE` ("fetch this one on its own"); request it directly. If the request's own deadline ends or the client disconnects, the remaining entries are `503 SERVICE_UNAVAILABLE`.
 
 ---
 

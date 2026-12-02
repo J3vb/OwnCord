@@ -120,6 +120,9 @@ var routeGroups = []routeGroup{
 			Get("/api/v1/diagnostics/connectivity",
 				handleDiagnosticsConnectivity(d.cfg, d.ver, d.hub))
 	}},
+	// Re-enters the root router with the caller's own credential for up to 20 allow-listed GETs; see
+	// batch_handler.go.
+	{"batch", mountBatch},
 	// WS does its own in-band auth, so no AuthMiddleware.
 	{"websocket", func(r chi.Router, d *routeDeps) {
 		r.With(RateLimitMiddleware(d.limiter, "ws_upgrade:", scaledAuthLimit(wsUpgradeRateLimitPerMinute), time.Minute, d.cfg.Server.TrustedProxies)).

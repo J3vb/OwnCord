@@ -389,3 +389,18 @@ func CompressedRESTRoutesForTest() map[string]string { return compressedRESTRout
 
 // MediaSuffixForMIMEForTest exposes mediaSuffixForMIME for external tests.
 func MediaSuffixForMIMEForTest(mime string) string { return mediaSuffixForMIME(mime) }
+
+// HandleBatchForTest exposes handleBatch, with root as the router its sub-requests re-enter.
+func HandleBatchForTest(root http.Handler) http.HandlerFunc { return handleBatch(root) }
+
+// BatchAllowedForTest lists the batch allow-list as chi route patterns and sample paths.
+func BatchAllowedForTest() (routes, samples []string) {
+	for _, a := range batchAllowed {
+		routes = append(routes, a.route)
+		samples = append(samples, a.sample)
+	}
+	return routes, samples
+}
+
+// BatchPathAllowedForTest exposes batchPathAllowed.
+func BatchPathAllowedForTest(escapedPath string) bool { return batchPathAllowed(escapedPath) }
