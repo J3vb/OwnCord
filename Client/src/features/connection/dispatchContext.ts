@@ -141,6 +141,22 @@ export type Subscribe = <T extends ServerMessage["type"]>(
 ) => () => void;
 
 /**
+ * The dispatcher's subscribe call. A server event can mean its state changed,
+ * so the shared reads in flight are forgotten before each listener runs: a
+ * read the listener starts goes out fresh.
+ */
+export function freshReadSubscribe(
+  ws: Pick<WsClient, "on">,
+  api: DispatchApi | undefined,
+): Subscribe {
+  return (type, listener) =>
+    ws.on(type, (payload, id) => {
+      api?.forgetSharedReads?.();
+      listener(payload, id);
+    });
+}
+
+/**
  * One server event and the listener a feature wants for it. A feature lists
  * its routes in its wsHandlers.ts; the dispatcher subscribes them, so it stays
  * the only door into the stores. Events whose handlers must run in a set order

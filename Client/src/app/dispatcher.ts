@@ -68,13 +68,12 @@ import {
   snapshotReadyVoice,
   wsRoutes as voiceRoutes,
 } from "../features/voice/wsHandlers";
-import { createReconnectClock, log } from "../features/connection/dispatchContext";
-import type {
-  DispatchApi,
-  DispatchContext,
-  Subscribe,
-  WsRoute,
+import {
+  createReconnectClock,
+  freshReadSubscribe,
+  log,
 } from "../features/connection/dispatchContext";
+import type { DispatchApi, DispatchContext, WsRoute } from "../features/connection/dispatchContext";
 import { failMarkUnread, forgetPendingMarkUnread, resetReadPointerState } from "@stores/readState";
 import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import {
@@ -141,12 +140,7 @@ export function wireConnectionStatus(ws: Pick<WsClient, "onStateChange">): () =>
 export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherCleanup {
   const unsubs: Array<() => void> = [];
   const clock = createReconnectClock();
-  // A server event can mean its state changed, so a read its handler starts goes out fresh.
-  const on: Subscribe = (type, listener) =>
-    ws.on(type, (payload, id) => {
-      api?.forgetSharedReads?.();
-      listener(payload, id);
-    });
+  const on = freshReadSubscribe(ws, api);
 
   // ── Auth ──────────────────────────────────────────────
 
