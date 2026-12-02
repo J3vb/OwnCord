@@ -12,6 +12,7 @@ import { createDmsApi } from "./apiDms";
 import { createPushApi } from "./apiPush";
 import type { ApiTransport } from "./apiShared";
 import { SessionScope } from "./net/sessionScope";
+import { createSharedGets } from "./net/sharedGets";
 import {
   NSFW_ACKNOWLEDGEMENT_REQUIRED,
   nsfwContentBlocked,
@@ -104,11 +105,13 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
   let config: Readonly<ApiClientConfig> = Object.freeze({ ...initialConfig });
   let generation = 0;
   let session = new SessionScope({ host: config.host, generation });
+  const sharedGets = createSharedGets();
 
   function replaceSession(nextConfig: ApiClientConfig): void {
     const previous = session;
     config = Object.freeze({ ...nextConfig });
     session = new SessionScope({ host: config.host, generation: ++generation });
+    sharedGets.clear();
     previous.dispose();
   }
 
@@ -201,7 +204,16 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
     signal?: AbortSignal,
     opts?: RequestOptions,
   ): Promise<RestReplyShapes[K]> {
-    return doFetch(reply, "API", "/api/v1", method, path, body, signal, opts);
+    // Only a plain GET is shared: options such as a token, a detached scope or
+    // a timeout change what the call means, so those go out alone.
+    if (method !== "GET" || body !== undefined || opts !== undefined) {
+      return doFetch(reply, "API", "/api/v1", method, path, body, signal, opts);
+    }
+    return sharedGets.share(
+      `${generation}\n${reply}\n${path}`,
+      (shared) => doFetch(reply, "API", "/api/v1", method, path, undefined, shared),
+      signal,
+    );
   }
 
   function channelRequest<K extends keyof RestReplyShapes>(

@@ -457,6 +457,7 @@ export const shards = {
     "src/features/threads/threadListPanel.ts",
     "src/lib/diagnostics/eventLog.ts",
     "src/lib/net/gatewayBlock.ts",
+    "src/lib/net/sharedGets.ts",
     "src/lib/prefs/keybindCatalog.ts",
     "src/stores/messagePageFailures.ts",
     "src/lib/prefs/preferences.ts",
