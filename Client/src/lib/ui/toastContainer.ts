@@ -10,6 +10,11 @@
  * so a toast that arrived just before the sheet opened is still there when it
  * closes. An identical repeat coalesces into the existing toast with a count
  * instead of stacking a duplicate.
+ *
+ * The stack also has a dock: one persistent notice (the phone's update card)
+ * kept last, nearest the composer, with the toasts stacking above it. It
+ * follows the same placement rules, but is not a toast: no countdown, and it
+ * is never read out as one (its owner announces it).
  */
 
 import { createElement, setText } from "@lib/dom";
@@ -73,6 +78,10 @@ export interface ToastContainer extends MountableComponent {
   /** Keep the stack just above `anchor` (the composer slot) and centred on
    *  it. While the anchor has no box, the CSS fallback places the stack. */
   anchorTo(anchor: HTMLElement): void;
+  /** Put `el` in the dock, the stack's last slot, replacing what was there.
+   *  The owner takes it out again by moving or removing it. False, docking
+   *  nothing, while the container is not mounted. */
+  dock(el: HTMLElement): boolean;
 }
 
 /** Freeze an auto-dismissing toast, holding the time it has left. A module
@@ -114,6 +123,8 @@ export function createToastContainer(): ToastContainer {
   const toasts: ToastEntry[] = [];
   let anchor: HTMLElement | null = null;
   let anchorWatch: Disposable | null = null;
+  /** The dock slot, created with the first docked notice. */
+  let dockSlot: HTMLDivElement | null = null;
   /** A bottom sheet is open over the stack: every countdown holds. */
   let covered = false;
 
@@ -178,7 +189,7 @@ export function createToastContainer(): ToastContainer {
   function startCoverWatch(): void {
     if (coverWatch !== null || typeof MutationObserver === "undefined") return;
     coverWatch = new MutationObserver(() => {
-      if (root === null || root.childElementCount === 0) {
+      if (root === null || (toasts.length === 0 && (dockSlot?.childElementCount ?? 0) === 0)) {
         stopCoverWatch();
         return;
       }
@@ -323,7 +334,8 @@ export function createToastContainer(): ToastContainer {
     toasts.push(entry);
     place();
     syncCover();
-    root.appendChild(el);
+    // Above the dock, which stays last.
+    root.insertBefore(el, dockSlot);
     startCoverWatch();
     resume(entry);
 
@@ -357,6 +369,26 @@ export function createToastContainer(): ToastContainer {
     container.appendChild(root);
   }
 
+  function dock(el: HTMLElement): boolean {
+    if (root === null) return false;
+    if (dockSlot === null) {
+      // Inside the polite region but not part of it: the notice's owner has
+      // its own live region, and a toast region re-reading a progress tick
+      // would be noise.
+      dockSlot = createElement("div", {
+        class: "toast-dock",
+        "data-testid": "toast-dock",
+        "aria-live": "off",
+      });
+      root.appendChild(dockSlot);
+    }
+    dockSlot.replaceChildren(el);
+    place();
+    syncCover();
+    startCoverWatch();
+    return true;
+  }
+
   function anchorTo(next: HTMLElement): void {
     anchorWatch?.destroy();
     anchor = next;
@@ -380,11 +412,12 @@ export function createToastContainer(): ToastContainer {
     anchorWatch = null;
     anchor = null;
     clear();
+    dockSlot = null;
     if (root !== null) {
       root.remove();
       root = null;
     }
   }
 
-  return { mount, destroy, show, clear, anchorTo };
+  return { mount, destroy, show, clear, anchorTo, dock };
 }

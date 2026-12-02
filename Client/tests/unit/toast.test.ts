@@ -523,4 +523,62 @@ describe("ToastContainer", () => {
       expect(container.querySelectorAll(".toast")).toHaveLength(0);
     });
   });
+
+  describe("dock", () => {
+    const root = (): HTMLElement => container.querySelector<HTMLElement>(".toast-container")!;
+    const notice = (): HTMLElement => {
+      const el = document.createElement("div");
+      el.className = "notice";
+      return el;
+    };
+    afterEach(() => document.body.replaceChildren());
+
+    it("keeps the docked notice last, under toasts shown before and after it", () => {
+      toast.show("Before", "info", Infinity);
+      const el = notice();
+      expect(toast.dock(el)).toBe(true);
+      toast.show("After", "info", Infinity);
+      const children = [...root().children];
+      expect(children.map((c) => c.className.split(" ")[0])).toEqual([
+        "toast",
+        "toast",
+        "toast-dock",
+      ]);
+      expect(children[2]!.firstElementChild).toBe(el);
+    });
+
+    it("keeps the notice out of the toasts' live region and off their countdown", () => {
+      const el = notice();
+      toast.dock(el);
+      expect(root().querySelector(".toast-dock")!.getAttribute("aria-live")).toBe("off");
+      vi.advanceTimersByTime(60_000);
+      expect(root().contains(el)).toBe(true);
+      toast.clear();
+      vi.advanceTimersByTime(1000);
+      expect(root().contains(el)).toBe(true);
+    });
+
+    it("holds one notice: a second replaces the first, and moving it out empties the slot", () => {
+      const first = notice();
+      const second = notice();
+      toast.dock(first);
+      toast.dock(second);
+      expect(root().contains(first)).toBe(false);
+      document.body.appendChild(second);
+      expect(root().querySelector(".toast-dock")!.childElementCount).toBe(0);
+    });
+
+    it("lifts the dock with the stack over a dialog, like a toast", () => {
+      const modal = document.createElement("div");
+      modal.className = "modal-overlay";
+      document.body.appendChild(modal);
+      toast.dock(notice());
+      expect(root().classList.contains("toast-container--under-dialog")).toBe(true);
+    });
+
+    it("docks nothing once destroyed", () => {
+      toast.destroy?.();
+      expect(toast.dock(notice())).toBe(false);
+    });
+  });
 });

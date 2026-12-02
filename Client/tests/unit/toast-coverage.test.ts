@@ -5,6 +5,7 @@ import {
   showToast,
   showActionToast,
   showChangeOutcomeToast,
+  dockNotice,
 } from "../../src/lib/ui/toast";
 import type { ToastContainer } from "../../src/lib/ui/toastContainer";
 
@@ -20,6 +21,7 @@ function createMockContainer(): ToastContainer {
     show: vi.fn(),
     clear: vi.fn(),
     anchorTo: vi.fn(),
+    dock: vi.fn(() => true),
   };
 }
 
@@ -51,6 +53,24 @@ describe("toast global helper", () => {
       showToast("message");
       expect(first.show).not.toHaveBeenCalled();
       expect(second.show).toHaveBeenCalledOnce();
+    });
+  });
+
+  // ── dockNotice ───────────────────────────────────────────
+
+  describe("dockNotice", () => {
+    it("docks nothing and says so before init", () => {
+      expect(dockNotice(document.createElement("div"))).toBe(false);
+    });
+
+    it("forwards the notice to the registered container and reports its answer", () => {
+      const container = createMockContainer();
+      initToast(container);
+      const el = document.createElement("div");
+      expect(dockNotice(el)).toBe(true);
+      expect(container.dock).toHaveBeenCalledWith(el);
+      vi.mocked(container.dock).mockReturnValue(false);
+      expect(dockNotice(el)).toBe(false);
     });
   });
 

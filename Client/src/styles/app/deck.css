@@ -58,7 +58,7 @@ html.layout-deck .dm-profile-sidebar {
 /* The overlays under the chat header. The measured sizes are written on the
    page root, so they are declared here on the overlays, never on <html>,
    where their var()s would resolve to 0. */
-html.layout-deck :is(.member-column, .side-panel) {
+html.layout-deck :is(.member-column, .side-panel, .dm-profile-sidebar) {
   /* top bar, frame padding, frame border */
   --deck-above-header: calc(var(--deck-top-measured, 0px) + var(--deck-gap) + 1px);
   --deck-below: var(--deck-status-measured, 0px);
@@ -514,6 +514,13 @@ html.layout-deck .deck-status-bar .vw-pop--tight::after {
     top: var(--deck-above-header);
     bottom: max(var(--deck-below), var(--safe-bottom, 0px));
     width: min(320px, 88vw) !important;
+    padding-bottom: 0;
+  }
+  /* The group members panel opens under the chat header, which sits below
+     the top bar here, and stops at the status bar. */
+  html.layout-deck .dm-profile-sidebar {
+    top: calc(var(--deck-above-header) + var(--header-height, 48px));
+    bottom: max(var(--deck-below), var(--safe-bottom, 0px));
     padding-bottom: 0;
   }
 }

@@ -104,7 +104,8 @@
 
 /* Phones: the server rail sits on the drawer's left (server-rail.css), so the
    channel list takes the rest of the drawer, under the search button. */
-.sidebar-drawer-search {
+.sidebar-drawer-search,
+.update-drawer-row {
   display: none;
 }
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
@@ -136,6 +137,43 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* An update put off with Later (updateLaterCue.ts): a row at the top of
+     the drawer that opens Settings > About, and a dot on the menu buttons. */
+  .unified-sidebar.drawer-open .update-drawer-row:not([hidden]) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0 12px 8px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--header-primary);
+    font: inherit;
+    font-size: var(--font-size-md, 14px);
+    font-weight: 600;
+    text-align: left;
+  }
+  .update-drawer-row .icon {
+    color: var(--accent);
+  }
+  .update-later .ch-sidebar-toggle {
+    position: relative;
+  }
+  .update-later .ch-sidebar-toggle::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-circle);
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--bg-primary);
   }
   /* Horizontal moves belong to the swipes (phoneGestures.ts); vertical scrolls
      and pinch zoom stay with the browser. */

@@ -447,6 +447,7 @@ export const shards = {
     "src/features/direct-messages/dmFolder.ts",
     "src/features/direct-messages/pendingRequestNotice.ts",
     "src/features/updates/availableUpdate.ts",
+    "src/features/updates/updateLaterCue.ts",
     "src/features/voice/wsReady.ts",
     "src/lib/disposable.ts",
     "src/lib/net/reconcile.ts",

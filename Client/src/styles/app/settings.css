@@ -1735,6 +1735,8 @@ details.disclose[open] > summary .icon {
     max-height: none;
     border-radius: 0;
     box-shadow: none;
+    /* A phone on its side: clear the side cutout and a side nav bar. */
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
   .settings-sidebar {
     width: 100%;
@@ -1848,7 +1850,7 @@ details.disclose[open] > summary .icon {
 
   .settings-close-wrap {
     top: calc(env(safe-area-inset-top, 0px) + 8px);
-    right: 8px;
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
   }
   .settings-close-btn {
     width: 44px;
@@ -1861,7 +1863,7 @@ details.disclose[open] > summary .icon {
   .settings-panel--section .settings-back-btn {
     position: absolute;
     top: calc(env(safe-area-inset-top, 0px) + 8px);
-    left: 4px;
+    left: calc(env(safe-area-inset-left, 0px) + 4px);
     z-index: 10;
     display: flex;
     align-items: center;

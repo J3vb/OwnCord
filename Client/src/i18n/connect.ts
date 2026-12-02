@@ -33,6 +33,7 @@ export const connectText = defineCatalog("connect", {
   "update.progressMb": "{received} of {total} MB",
   "update.now": "Update Now",
   "update.later": "Later",
+  "update.drawerRow": "Update to {version}",
   "update.smartScreen":
     "Windows will show “Windows protected your PC” because this installer is not signed. Choose More info, then Run anyway to continue.",
   "update.installedRestarting": "Update installed. Restarting…",

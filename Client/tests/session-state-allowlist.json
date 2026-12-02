@@ -212,6 +212,12 @@
       "reason": "Subscribers of the app update state, which is not per server"
     },
     {
+      "file": "features/updates/availableUpdate.ts",
+      "binding": "dismissedListeners",
+      "category": "app-lifetime",
+      "reason": "Subscribers of whether the app update was put off, which is not per server; the notifier clears the state itself on teardown"
+    },
+    {
       "file": "features/voice/decodeCaps.ts",
       "binding": "memo",
       "category": "app-lifetime",
