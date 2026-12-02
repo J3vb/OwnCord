@@ -5,12 +5,18 @@
  * goes to the network except the update check itself.
  */
 
-import { createElement, appendChildren, clearChildren } from "@lib/dom";
+import { createElement, appendChildren, clearChildren, setText } from "@lib/dom";
 import { buildSettingsSection } from "./settingsSection";
 import { createIcon } from "@lib/icons";
 import { createLogger } from "@lib/logger";
 import { createDisclosure } from "./status";
-import { buildUpdateCheckRow, installInProgressText } from "../updates/UpdateCheckRow";
+import { buildUpdateCheckRow } from "../updates/UpdateCheckRow";
+import {
+  installInProgressText,
+  installStateText,
+  isActionableFailure,
+  meteredUpdateNote,
+} from "../updates/installText";
 import { subscribeAvailableUpdate } from "../updates/availableUpdate";
 import type { AvailableUpdate } from "../updates/availableUpdate";
 import { desktop } from "../../platform/desktop";
@@ -71,7 +77,12 @@ function buildUpdateCard(signal: AbortSignal, installed: Promise<string | null>)
   const title = createElement("div", { class: "about-update-title" });
   const desc = createElement("div", { class: "setting-desc" });
   const text = createElement("div", { class: "about-update-text" });
-  appendChildren(text, title, desc);
+  const meteredNote = createElement("div", {
+    class: "setting-desc about-update-metered",
+    "data-testid": "about-update-metered",
+  });
+  meteredNote.hidden = true;
+  appendChildren(text, title, desc, meteredNote);
   const installBtn = createElement(
     "button",
     { class: "ac-btn about-update-install", type: "button" },
@@ -89,12 +100,23 @@ function buildUpdateCard(signal: AbortSignal, installed: Promise<string | null>)
   });
   card.append(head, notes);
 
+  // On a phone Settings covers the whole screen, update banner included, so
+  // the card says where an install it started stands: progress, the next
+  // step in Android's own screens, or why it failed.
   const renderDesc = (): void => {
-    const busy = installInProgressText(installState);
-    installBtn.disabled = busy !== null;
-    if (busy !== null) desc.textContent = busy;
+    installBtn.disabled = installInProgressText(installState) !== null;
+    const failed = isActionableFailure(installState);
+    desc.classList.toggle("about-update-failed", failed);
+    // Read out once when it fails; progress ticks stay silent here (the
+    // banner's live region carries the phase).
+    if (failed) desc.setAttribute("role", "alert");
+    else desc.removeAttribute("role");
+    if (installState.status !== "idle") desc.textContent = installStateText(installState);
     else if (current !== null) desc.textContent = t("about.updateDesc", { current });
     else desc.textContent = t("about.updateDescNoVersion");
+    const metered = installState.status === "idle" ? meteredUpdateNote() : null;
+    setText(meteredNote, metered ?? "");
+    meteredNote.hidden = metered === null;
   };
 
   const render = (next: AvailableUpdate | null): void => {

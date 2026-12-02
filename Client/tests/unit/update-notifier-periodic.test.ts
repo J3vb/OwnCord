@@ -42,6 +42,8 @@ describe("createUpdateNotifier while the app keeps running", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    // A put-off version is kept in prefs; each test starts without one.
+    localStorage.clear();
     mockCheckForUpdate.mockReset();
     mockCheckForUpdate.mockResolvedValue(NONE);
     mockSubscribeToUpdateInstall.mockImplementation(

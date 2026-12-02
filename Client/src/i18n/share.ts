@@ -4,6 +4,7 @@ import { defineCatalog } from "./format";
  *  Its own catalog so the copy loads with that lazy module, not with the main page. */
 export const shareText = defineCatalog("share", {
   title: "Send to",
+  server: "On {server}",
   files: { one: "{count} file", other: "{count} files" },
   dropped: {
     one: "{count} more file was left out: up to {max} can be shared at once.",

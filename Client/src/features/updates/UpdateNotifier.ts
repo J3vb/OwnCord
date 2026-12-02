@@ -15,7 +15,20 @@ import { createLogger } from "@lib/logger";
 import { downloadAndInstallUpdate, subscribeToUpdateInstall } from "@lib/net/updater";
 import { createUpdateChecker } from "./updateChecker";
 import type { UpdateCheckReason, UpdateOutcome } from "./updateChecker";
-import { setAvailableUpdate, setAvailableUpdateDismissed } from "./availableUpdate";
+import {
+  getAvailableUpdate,
+  setAvailableUpdate,
+  setAvailableUpdateDismissed,
+} from "./availableUpdate";
+import {
+  formatDownloadSize,
+  installStateAnnouncement,
+  installStateText,
+  isActionableFailure,
+  meteredUpdateNote,
+  offerText,
+} from "./installText";
+import { loadDismissedUpdate, saveDismissedUpdate } from "./updateDismissal";
 import { openSettings, uiStore } from "@stores/ui.store";
 import type { DownloadProgress, UpdateInstallState } from "@lib/net/updater";
 import type { MountableComponent } from "@lib/text/safeRender";
@@ -37,34 +50,10 @@ export interface UpdateNotifierOptions {
 
 const MANUAL_KEY = "manual-upgrade";
 
+export { formatDownloadProgress, formatDownloadSize } from "./installText";
+
 export function isWindows(): boolean {
   return typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
-}
-
-/**
- * Human-readable download status. Shows a percentage when the total size is
- * known, otherwise the bytes received so the banner never looks hung.
- */
-export function formatDownloadProgress(p: DownloadProgress): string {
-  if (p.total !== null && p.total > 0) {
-    const pct = Math.min(100, Math.max(0, Math.round((p.received / p.total) * 100)));
-    return connectText("update.downloadingPercent", { percent: pct });
-  }
-  const mb = (p.received / (1024 * 1024)).toFixed(1);
-  return connectText("update.downloadingMb", { mb });
-}
-
-function toMb(bytes: number): string {
-  return (bytes / (1024 * 1024)).toFixed(1);
-}
-
-/** "38.4 of 61.9 MB" under the progress bar, or null while the size is unknown. */
-export function formatDownloadSize(p: DownloadProgress): string | null {
-  if (p.total === null || p.total <= 0) return null;
-  return connectText("update.progressMb", {
-    received: toMb(Math.min(p.received, p.total)),
-    total: toMb(p.total),
-  });
 }
 
 /** The banner's fixed frame: an icon tile, then a body for the headline and
@@ -92,38 +81,6 @@ function buildProgressBar(p: DownloadProgress): HTMLDivElement | null {
   return row;
 }
 
-function failedText(state: Extract<UpdateInstallState, { status: "failed" }>): string {
-  if (state.restartRequired) return connectText("update.installedRestart");
-  if (state.reason === "cancelled") return connectText("update.cancelled");
-  if (state.reason === "not-authorized") return connectText("update.notAuthorized");
-  if (state.reason === "android-confirm") return connectText("update.androidConfirm");
-  if (state.reason === "android-permission") return connectText("update.androidPermission");
-  if (state.reason === "version-changed") return connectText("update.versionChanged");
-  return connectText("update.failed");
-}
-
-type ActiveInstallState = Exclude<UpdateInstallState, { status: "idle" }>;
-
-/** The banner headline for an install phase. */
-function installStateText(state: ActiveInstallState): string {
-  if (state.status === "downloading") {
-    return state.progress === null
-      ? connectText("update.downloading")
-      : formatDownloadProgress(state.progress);
-  }
-  if (state.status === "installing") return connectText("update.installing");
-  if (state.status === "restarting") return connectText("update.installedRestarting");
-  return failedText(state);
-}
-
-/** What the live region says for an install phase: the phase, never the percentage. */
-function installStateAnnouncement(state: ActiveInstallState, text: string): string {
-  if (state.status === "downloading") return connectText("update.downloading");
-  if (state.status === "installing") return text;
-  if (state.status === "restarting") return connectText("update.installedRestarting");
-  return failedText(state);
-}
-
 export function createUpdateNotifier(options: UpdateNotifierOptions): MountableComponent {
   const { serverUrl, keepChecking = false, dockOnPhone = false } = options;
   /** Owns the phone/desktop layout watch while mounted. */
@@ -134,9 +91,10 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
    *  reader hears "update available / downloading / installed / failed" once —
    *  never the once-a-percent progress tick, which would read out continuously. */
   let liveRegion: HTMLDivElement | null = null;
-  /** What the user last dismissed (a version, or MANUAL_KEY): that same offer is
-   *  not shown again by a background check, a newer version is. */
-  let dismissedKey: string | null = null;
+  /** Whether the user dismissed the package-install notice (MANUAL_KEY) on
+   *  this page. A dismissed version is kept in prefs instead (updateDismissal):
+   *  that same offer is not shown again by a background check, a newer one is. */
+  let manualDismissed = false;
   /** The offer the banner currently shows. */
   let shownKey: string | null = null;
   /** The version the install button installs: the one the banner showed. */
@@ -161,10 +119,18 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     if (!docked && container !== null) container.prepend(el);
   }
 
+  function isDismissed(key: string): boolean {
+    return key === MANUAL_KEY ? manualDismissed : loadDismissedUpdate() === key;
+  }
+
   /** The user closed the banner: this offer is not shown again by a
-   *  background check, and the phone points at it from the menu instead. */
+   *  background check, and the phone points at it from the menu instead. A
+   *  banner that names no offer records nothing, so it never clears an
+   *  earlier put-off. */
   function dismissBanner(): void {
-    dismissedKey = shownKey;
+    const key = shownKey;
+    if (key === MANUAL_KEY) manualDismissed = true;
+    else if (key !== null) saveDismissedUpdate(key);
     removeBanner();
     setAvailableUpdateDismissed(true);
   }
@@ -192,12 +158,21 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
           : null;
     if (key === null) return;
     // The user asked (Settings → Check for updates): a dismissal does not apply.
-    if (reason === "manual") dismissedKey = null;
-    else if (key === dismissedKey) return;
+    if (reason === "manual") forgetDismissal(key);
+    else if (isDismissed(key)) {
+      // Put off on an earlier start: the phone's menu still points at it.
+      if (shownKey !== key && outcome.kind === "available") setAvailableUpdateDismissed(true);
+      return;
+    }
     if (shownKey === key) return;
     removeBanner();
     if (outcome.kind === "available") showBanner(outcome.version);
     else showManualUpgradeBanner(outcome.kind === "manual-upgrade" && outcome.unconfirmed === true);
+  }
+
+  function forgetDismissal(key: string): void {
+    if (key === MANUAL_KEY) manualDismissed = false;
+    else if (loadDismissedUpdate() !== null) saveDismissedUpdate(null);
   }
 
   /**
@@ -237,7 +212,15 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     banner = createElement("div", { class: "update-banner" });
     shownKey = version;
     offeredVersion = version;
-    const body = buildFrame(banner, "download", connectText("update.ready", { version }));
+    const headline = offerText(version);
+    const body = buildFrame(banner, "download", headline);
+    // Tapping Update Now downloads the whole update: say so on mobile data.
+    const metered = meteredUpdateNote();
+    if (metered !== null) {
+      body.appendChild(
+        createElement("span", { class: "update-banner-sub update-banner-metered" }, metered),
+      );
+    }
 
     // The notes live on the About tab's update card, which reads the same offer.
     const notesBtn = createElement(
@@ -279,7 +262,7 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     }
     placeBanner(banner);
     setAvailableUpdateDismissed(false);
-    announce(connectText("update.ready", { version }));
+    announce(headline);
   }
 
   function installUpdate(): void {
@@ -303,13 +286,18 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     if (container === null || state.status === "idle") return;
     if (banner === null) {
       banner = createElement("div", { class: "update-banner" });
+      // An install started elsewhere (Settings > About): the banner stands for
+      // the offer it installs, so dismissing it puts that version off.
+      shownKey = getAvailableUpdate()?.version ?? offeredVersion ?? null;
       placeBanner(banner);
       setAvailableUpdateDismissed(false);
     }
     const text = installStateText(state);
-    const failed =
-      state.status === "failed" && !state.restartRequired && state.reason !== "android-confirm";
-    const body = buildFrame(banner, failed ? "triangle-alert" : "download", text);
+    const body = buildFrame(
+      banner,
+      isActionableFailure(state) ? "triangle-alert" : "download",
+      text,
+    );
     if (state.status === "downloading" && state.progress !== null) {
       const bar = buildProgressBar(state.progress);
       if (bar !== null) body.appendChild(bar);
@@ -318,7 +306,7 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     // Announce only the coarse transition. A percentage tick is not a new
     // event; reading "Downloading update… 47%" every frame is noise, so the
     // live region keeps the phase and updates only when it changes.
-    announce(installStateAnnouncement(state, text));
+    announce(installStateAnnouncement(state));
 
     if (state.status === "failed") appendFailureActions(banner, state);
   }

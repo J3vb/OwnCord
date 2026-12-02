@@ -40,6 +40,8 @@ let onInstallState: (state: UpdateInstallState) => void;
 const unsubscribeInstall = vi.fn();
 
 beforeEach(() => {
+  // A put-off version is kept in prefs; each test starts without one.
+  localStorage.clear();
   mockSubscribeToUpdateInstall.mockImplementation(
     (listener: (state: UpdateInstallState) => void) => {
       onInstallState = listener;
@@ -638,6 +640,47 @@ describe("createUpdateNotifier on a phone", () => {
     expect(putOff).toHaveBeenLastCalledWith(null);
     notifier.destroy?.();
     unsubscribe();
+  });
+
+  it("keeps Later for that version across a restart, and points at it from the menu", async () => {
+    const first = await mountOnPhone();
+    dock().querySelector<HTMLButtonElement>(".update-banner-later")!.click();
+    first.destroy?.();
+
+    // A fresh page (cold start, or another server) gets the same offer.
+    const putOff = vi.fn();
+    const unsubscribe = subscribeDismissedUpdate(putOff);
+    const second = await mountOnPhone();
+    expect(document.querySelector(".update-banner")).toBeNull();
+    expect(putOff).toHaveBeenLastCalledWith(expect.objectContaining({ version: "1.2.0" }));
+    second.destroy?.();
+
+    // A newer version is a new offer.
+    mockCheckForUpdate.mockResolvedValue({ available: true, version: "1.3.0", body: "" });
+    const third = createUpdateNotifier({ serverUrl: "https://s.example", dockOnPhone: true });
+    third.mount(host);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(dock().querySelector(".update-banner-text")?.textContent).toContain("1.3.0");
+    third.destroy?.();
+    unsubscribe();
+  });
+
+  it("dismissing an install started from Settings keeps the earlier Later", async () => {
+    const first = await mountOnPhone();
+    dock().querySelector<HTMLButtonElement>(".update-banner-later")!.click();
+    first.destroy?.();
+
+    // Next start: the offer stays put off; the user installs from About and
+    // backs out of Android's prompt, then dismisses that banner.
+    const second = await mountOnPhone();
+    onInstallState({ status: "failed", restartRequired: false, reason: "android-confirm" });
+    dock().querySelector<HTMLButtonElement>(".update-banner-later")!.click();
+    expect(document.querySelector(".update-banner")).toBeNull();
+    second.destroy?.();
+
+    const third = await mountOnPhone();
+    expect(document.querySelector(".update-banner")).toBeNull();
+    third.destroy?.();
   });
 
   it("stops following the layout once destroyed", async () => {
