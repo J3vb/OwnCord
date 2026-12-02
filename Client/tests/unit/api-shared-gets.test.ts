@@ -185,6 +185,16 @@ describe("identical GETs in flight", () => {
     await Promise.all([before, after]);
   });
 
+  it("a GET started after the shared reads were forgotten goes out on its own", async () => {
+    const api = createApiClient({ host: "s.example", token: "t" });
+    const before = api.getMe();
+    await flush();
+    api.forgetSharedReads();
+    await expectOwnSecondRequest(api);
+    pending[0]!.settle(json(validReply("MemberResponse")));
+    await expect(before).resolves.toBeTruthy();
+  });
+
   it("does not share across a session switch", async () => {
     const api = createApiClient({ host: "s.example", token: "alice" });
     const a = api.getMe().catch((e: unknown) => e);

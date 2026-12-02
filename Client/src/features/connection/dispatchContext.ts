@@ -41,6 +41,7 @@ export type DispatchApi = Pick<ApiClient, "listBlocks"> &
       | "getPushVapid"
       | "subscribePush"
       | "getSession"
+      | "forgetSharedReads"
     >
   >;
 

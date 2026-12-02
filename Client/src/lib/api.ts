@@ -323,6 +323,12 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
       }
     },
 
+    /** A server event can mean its state changed: a read started after it must not take the answer
+     *  of one sent before it. Reads already joined keep their answer. */
+    forgetSharedReads(): void {
+      sharedGets.clear();
+    },
+
     /** Capture before async work; public ownership metadata never exposes tokens. */
     getSession(): SessionScope {
       return session;
