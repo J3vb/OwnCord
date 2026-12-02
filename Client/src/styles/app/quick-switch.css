@@ -210,7 +210,8 @@
 /* A phone pins the card to the top edge, full width, so the keyboard covers nothing. */
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
   .quick-switcher-overlay {
-    padding-top: env(safe-area-inset-top);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right, 0px) 0
+      env(safe-area-inset-left, 0px);
   }
   .quick-switcher {
     width: 100%;

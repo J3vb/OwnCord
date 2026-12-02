@@ -4,13 +4,26 @@
 :root {
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), env(safe-area-max-inset-bottom, 0px));
 }
+/* The page root takes the status bar and camera cutout inset, so every
+   banner drawn above .app (update, reconnecting, moderation notices) clears
+   it once and .app adds no second gap below one. In Deck the top bar, first
+   in the root, pads the inset itself. */
+.main-page-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100%;
+  padding-top: env(safe-area-inset-top);
+}
+html.layout-deck .main-page-root {
+  padding-top: 0;
+}
 .app {
   display: flex;
   flex: 1;
   min-height: 0;
-  /* Notch and home-indicator insets; 0 on desktop. */
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) var(--safe-bottom)
-    env(safe-area-inset-left);
+  /* Side and home-indicator insets; 0 on desktop. The root has the top one. */
+  padding: 0 env(safe-area-inset-right) var(--safe-bottom) env(safe-area-inset-left);
 }
 
 /* ── SVG Icon base ── */

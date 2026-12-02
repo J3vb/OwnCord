@@ -1,14 +1,21 @@
 // UpdateNotifier — shows a non-modal banner when a client update is available.
 // Mounts at the top of the main page and allows the user to update or dismiss.
+// On a phone the main page's banner is a card docked in the toast stack above
+// the composer instead, where a thumb reaches it and nothing hides it under
+// the status bar; it moves between the two as the layout changes (rotation,
+// a resized window), as one element, so a download's progress carries over.
 
 import { createElement, appendChildren, setText } from "@lib/dom";
+import { Disposable } from "@lib/disposable";
+import { isPhoneLayout, onPhoneLayoutChange } from "@lib/ui/bottomSheet";
+import { dockNotice } from "@lib/ui/toast";
 import { createIcon } from "@lib/icons";
 import type { IconName } from "@lib/icons";
 import { createLogger } from "@lib/logger";
 import { downloadAndInstallUpdate, subscribeToUpdateInstall } from "@lib/net/updater";
 import { createUpdateChecker } from "./updateChecker";
 import type { UpdateCheckReason, UpdateOutcome } from "./updateChecker";
-import { setAvailableUpdate } from "./availableUpdate";
+import { setAvailableUpdate, setAvailableUpdateDismissed } from "./availableUpdate";
 import { openSettings, uiStore } from "@stores/ui.store";
 import type { DownloadProgress, UpdateInstallState } from "@lib/net/updater";
 import type { MountableComponent } from "@lib/text/safeRender";
@@ -23,6 +30,9 @@ export interface UpdateNotifierOptions {
    *  The main page sets it; the connect page's refused-client notifier needs
    *  the one startup check only. */
   readonly keepChecking?: boolean;
+  /** On the phone layout, dock the banner in the toast stack as a card. The
+   *  main page sets it; the connect page has no toast stack. */
+  readonly dockOnPhone?: boolean;
 }
 
 const MANUAL_KEY = "manual-upgrade";
@@ -115,7 +125,9 @@ function installStateAnnouncement(state: ActiveInstallState, text: string): stri
 }
 
 export function createUpdateNotifier(options: UpdateNotifierOptions): MountableComponent {
-  const { serverUrl, keepChecking = false } = options;
+  const { serverUrl, keepChecking = false, dockOnPhone = false } = options;
+  /** Owns the phone/desktop layout watch while mounted. */
+  let layoutWatch: Disposable | null = null;
   let container: Element | null = null;
   let banner: HTMLDivElement | null = null;
   /** Polite live region carrying the coarse install status, so a screen
@@ -140,6 +152,21 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     // Idempotent: re-setting identical text on a live region can re-read it,
     // and the download phase fires this on every progress tick.
     if (liveRegion !== null && liveRegion.textContent !== text) setText(liveRegion, text);
+  }
+
+  /** Dock the banner as the phone card, or put it at the top of the page. */
+  function placeBanner(el: HTMLDivElement): void {
+    const docked = dockOnPhone && isPhoneLayout() && dockNotice(el);
+    el.classList.toggle("update-banner--docked", docked);
+    if (!docked && container !== null) container.prepend(el);
+  }
+
+  /** The user closed the banner: this offer is not shown again by a
+   *  background check, and the phone points at it from the menu instead. */
+  function dismissBanner(): void {
+    dismissedKey = shownKey;
+    removeBanner();
+    setAvailableUpdateDismissed(true);
   }
 
   function installBusy(): boolean {
@@ -197,13 +224,10 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
       { class: "update-banner-btn update-banner-later" },
       connectText("update.dismiss"),
     );
-    dismissBtn.addEventListener("click", () => {
-      dismissedKey = shownKey;
-      removeBanner();
-    });
+    dismissBtn.addEventListener("click", dismissBanner);
 
     banner.appendChild(dismissBtn);
-    container.prepend(banner);
+    placeBanner(banner);
     announce(text);
   }
 
@@ -238,10 +262,7 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
       { class: "update-banner-btn update-banner-later" },
       connectText("update.later"),
     );
-    laterBtn.addEventListener("click", () => {
-      dismissedKey = shownKey;
-      removeBanner();
-    });
+    laterBtn.addEventListener("click", dismissBanner);
 
     appendChildren(banner, notesBtn, updateBtn, laterBtn);
     if (isWindows()) {
@@ -256,7 +277,8 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
       body.appendChild(warning);
       updateBtn.setAttribute("aria-describedby", "update-banner-warning");
     }
-    container.prepend(banner);
+    placeBanner(banner);
+    setAvailableUpdateDismissed(false);
     announce(connectText("update.ready", { version }));
   }
 
@@ -281,7 +303,8 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     if (container === null || state.status === "idle") return;
     if (banner === null) {
       banner = createElement("div", { class: "update-banner" });
-      container.prepend(banner);
+      placeBanner(banner);
+      setAvailableUpdateDismissed(false);
     }
     const text = installStateText(state);
     const failed =
@@ -318,10 +341,7 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
       { class: "update-banner-btn update-banner-later" },
       connectText("update.dismiss"),
     );
-    dismissBtn.addEventListener("click", () => {
-      dismissedKey = shownKey;
-      removeBanner();
-    });
+    dismissBtn.addEventListener("click", dismissBanner);
     target.appendChild(dismissBtn);
   }
 
@@ -346,6 +366,12 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
       "data-testid": "update-announce",
     });
     target.appendChild(liveRegion);
+    if (dockOnPhone) {
+      layoutWatch = new Disposable();
+      onPhoneLayoutChange(() => {
+        if (banner !== null) placeBanner(banner);
+      }, layoutWatch.signal);
+    }
     unsubscribeInstall = subscribeToUpdateInstall(onInstallState);
     unsubscribeOutcome = checker.onOutcome(handleOutcome);
     if (keepChecking) {
@@ -378,6 +404,8 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     unsubscribeOutcome = null;
     unsubscribeStatus?.();
     unsubscribeStatus = null;
+    layoutWatch?.destroy();
+    layoutWatch = null;
     checker.stop();
     if (checkTimer !== null) {
       clearTimeout(checkTimer);
@@ -386,6 +414,7 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     removeBanner();
     // Another server may offer a different version, or none.
     setAvailableUpdate(null);
+    setAvailableUpdateDismissed(false);
     liveRegion?.remove();
     liveRegion = null;
     container = null;

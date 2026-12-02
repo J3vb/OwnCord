@@ -547,6 +547,18 @@ describe("renderConnect", () => {
       expect(hoisted.notifiers[0]!.destroy).toHaveBeenCalledTimes(1);
     });
 
+    it("lays the page out under the banner while it is mounted, and not after", async () => {
+      const [page] = mount();
+      expect(appEl.classList.contains("app--banner-above")).toBe(false);
+      setUpdateRequiredHost({ host: "s.example", serverEpoch: 5, clientEpoch: 3 });
+      await flushStore();
+      await vi.dynamicImportSettled();
+      expect(hoisted.notifiers[0]!.mount).toHaveBeenCalledWith(appEl);
+      expect(appEl.classList.contains("app--banner-above")).toBe(true);
+      page.destroy();
+      expect(appEl.classList.contains("app--banner-above")).toBe(false);
+    });
+
     it("never mounts a banner whose chunk arrives after the route is gone", async () => {
       const [page] = mount();
       setUpdateRequiredHost({ host: "s.example", serverEpoch: 5, clientEpoch: 3 });

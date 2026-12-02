@@ -57,7 +57,7 @@ function colourRuleBreaches(rules: readonly DeckRule[]): string[] {
 const SIDEBAR = "html.layout-deck .app > .unified-sidebar";
 const MEMBER = "html.layout-deck .member-column";
 const SIDE_PANEL = "html.layout-deck .side-panel";
-const OVERLAYS = "html.layout-deck :is(.member-column, .side-panel)";
+const OVERLAYS = "html.layout-deck :is(.member-column, .side-panel, .dm-profile-sidebar)";
 const BAR = "html.layout-deck .deck-status-bar";
 const PHONE = PHONE_LAYOUT_QUERY;
 const NARROW_BAR = `(max-width: 800px), ${PHONE_LAYOUT_QUERY}`;
