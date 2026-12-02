@@ -114,6 +114,7 @@ release changes the database, and anything an operator must do first.)
 - With the app open, pushes from your other servers did not show — only the server you are looking at is left to the app now.
 - Sharing more than ten files to the app dropped the rest without a word — the Send to sheet now says how many were left out.
 - Take photo could not open the camera app on some phones, or got no picture back — it works now.
+
 ### Added
 
 - The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
