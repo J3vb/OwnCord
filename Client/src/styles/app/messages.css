@@ -2428,6 +2428,15 @@ ul.md-list-nested {
   pointer-events: auto;
   animation: actionBarPop 0.1s ease;
 }
+/* Without hover, a tap that focuses something in the row (the author's name)
+   must not raise the bar over it; only keyboard focus does. */
+@media (hover: none) {
+  .message:focus-within:not(:has(:focus-visible)) .msg-actions-bar {
+    opacity: 0;
+    pointer-events: none;
+    animation: none;
+  }
+}
 .msg-actions-bar button {
   width: 28px;
   height: 28px;

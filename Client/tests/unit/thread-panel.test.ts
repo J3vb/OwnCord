@@ -56,6 +56,8 @@ import {
 } from "../helpers/message-actions-fixtures";
 import { makeThread } from "../helpers/thread-fixtures";
 import "../helpers/resizeObserverStub";
+import { guarded, pressBack, settle } from "../helpers/backNav";
+import { usePhone } from "../helpers/phoneMedia";
 
 const PARENT = 1;
 const THREAD = 91;
@@ -150,6 +152,7 @@ afterEach(() => {
   resetMessagesStore();
   resetGateStores();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("ThreadPanel", () => {
@@ -209,6 +212,40 @@ describe("ThreadPanel", () => {
     panel.destroy?.();
     expect(channelBox.querySelector('[data-testid="message-2"]')).not.toBeNull();
     channelList.destroy?.();
+  });
+
+  it("on a phone, Back closes the panel the way its Close button does", async () => {
+    usePhone();
+    const onClose = vi.fn();
+    const panel = createThreadPanel({
+      ws: ws as unknown as WsClient,
+      api,
+      msgCtrl,
+      threadId: THREAD,
+      reactions,
+      showToast: toast,
+      onClose,
+    });
+    panel.mount(container);
+    expect(guarded()).toBe(true);
+    await pressBack();
+    expect(onClose).toHaveBeenCalledOnce();
+    panel.destroy?.();
+    await settle();
+    expect(guarded()).toBe(false);
+  });
+
+  it("claims no Back beside the chat on a wide layout, and gives a claim back on close", async () => {
+    usePhone(false);
+    const wide = mountPanel();
+    expect(guarded()).toBe(false);
+    wide.destroy?.();
+    usePhone();
+    const phone = mountPanel();
+    expect(guarded()).toBe(true);
+    phone.destroy?.();
+    await settle();
+    expect(guarded()).toBe(false);
   });
 
   it("says the original message was deleted when its pointer is gone", () => {

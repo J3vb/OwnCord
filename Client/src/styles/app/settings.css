@@ -2009,4 +2009,13 @@ details.disclose[open] > summary .icon {
   .ac-btn {
     min-height: 44px;
   }
+  /* The profile card reads as one row: Edit profile's target covers all of it. */
+  .settings-sidebar-profile {
+    position: relative;
+  }
+  .settings-sidebar-edit::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }

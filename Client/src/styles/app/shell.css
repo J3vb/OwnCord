@@ -22,7 +22,8 @@
 .main-page-root {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  /* Fills #app, which follows the keyboard-aware --app-height. */
+  height: 100%;
   width: 100%;
   padding-top: var(--safe-top);
 }

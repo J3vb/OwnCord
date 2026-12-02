@@ -3,7 +3,7 @@ import { installTouchInput } from "../../src/lib/ui/touchInput";
 import { listSessionResets, runSessionResets } from "../../src/lib/net/sessionRegistry";
 import { usePhone } from "../helpers/phoneMedia";
 
-type VV = EventTarget & { height: number; scale: number };
+type VV = EventTarget & { height: number; scale: number; pageTop: number; offsetTop: number };
 
 let ctrl: AbortController;
 let vv: VV;
@@ -33,7 +33,7 @@ function el(html: string): HTMLElement {
 beforeEach(() => {
   vi.useFakeTimers();
   ctrl = new AbortController();
-  vv = Object.assign(new EventTarget(), { height: 500, scale: 1 });
+  vv = Object.assign(new EventTarget(), { height: 500, scale: 1, pageTop: 0, offsetTop: 0 });
   Object.defineProperty(window, "visualViewport", { value: vv, configurable: true });
   scrollTo = vi.fn();
   vi.stubGlobal("scrollTo", scrollTo);
@@ -317,6 +317,46 @@ describe("keyboard height", () => {
     vv.dispatchEvent(new Event("scroll"));
     expect(document.documentElement.style.getPropertyValue("--app-height")).toBe("400px");
     expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  /** A focused text field whose bottom edge sits `bottom` px down the layout viewport. */
+  function focusField(bottom: number): HTMLTextAreaElement {
+    const field = el("<textarea></textarea>").querySelector("textarea")!;
+    field.getBoundingClientRect = () => new DOMRect(0, bottom - 40, 300, 40);
+    field.focus();
+    return field;
+  }
+
+  it("still lines the page up when the focused field fits above the keyboard", () => {
+    focusField(300);
+    scrollTo.mockClear();
+    vv.height = 312;
+    vv.offsetTop = 200;
+    vv.pageTop = 200;
+    vv.dispatchEvent(new Event("scroll"));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it("keeps the WebView's pan to a focused field that would be under the keyboard", () => {
+    focusField(600);
+    scrollTo.mockClear();
+    vv.height = 312;
+    vv.offsetTop = 300;
+    vv.pageTop = 300;
+    vv.dispatchEvent(new Event("resize"));
+    vv.dispatchEvent(new Event("scroll"));
+    expect(document.documentElement.style.getPropertyValue("--app-height")).toBe("312px");
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("counts the layout viewport's own scroll in where the field sits", () => {
+    focusField(250);
+    scrollTo.mockClear();
+    vv.height = 312;
+    vv.pageTop = 100;
+    vv.offsetTop = 0;
+    vv.dispatchEvent(new Event("resize"));
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 

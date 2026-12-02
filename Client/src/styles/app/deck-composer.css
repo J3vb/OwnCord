@@ -94,7 +94,7 @@ html.layout-deck
   html.layout-deck
     .chat-area:not(.feature-view):not(.chat-area--call-chat)
     .message-input-wrap
-    :is(.composer-tag, .composer-keys) {
+    :is(.composer-tag:not([hidden]), .composer-keys) {
     display: none;
   }
   html.layout-deck .chat-area:not(.feature-view):not(.chat-area--call-chat) .send-btn.btn-primary {

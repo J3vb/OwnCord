@@ -6,8 +6,8 @@
      taken the top inset (connectRoute.ts sets .app--banner-above on #app). */
   --connect-top-inset: var(--safe-top);
   display: flex;
-  height: 100vh;
-  height: 100dvh;
+  /* Fills #app, which follows the keyboard-aware --app-height. */
+  height: 100%;
   position: relative;
   overflow: hidden;
 }
@@ -1179,6 +1179,17 @@
   overflow-y: auto;
   box-shadow: var(--shadow-lg);
   animation: modalSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Phones: the overlay follows --app-height, as a bottom sheet does, so an open
+   keyboard lifts the dialog and its buttons instead of covering them. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  .modal-overlay {
+    bottom: auto;
+    height: var(--app-height, 100dvh);
+  }
+  .modal {
+    max-height: 80%;
+  }
 }
 .modal-header,
 .modal-footer {
