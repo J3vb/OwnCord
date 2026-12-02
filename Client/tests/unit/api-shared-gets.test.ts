@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockFetch, mockProxy } = vi.hoisted(() => ({ mockFetch: vi.fn(), mockProxy: vi.fn() }));
+const { mockFetch, proxyMock } = vi.hoisted(() => ({ mockFetch: vi.fn(), proxyMock: vi.fn() }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mockFetch }));
-vi.mock("../../src/lib/net/httpProxy", () => ({ ensureHttpProxy: mockProxy }));
+vi.mock("../../src/lib/net/httpProxy", () => ({ ensureHttpProxy: proxyMock }));
 import { createApiClient } from "../../src/lib/api";
 import { expectConsole } from "../helpers/console";
 import { validReply } from "../helpers/restReplyFixtures";
@@ -30,9 +30,18 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
+/** A `getMe` now goes out as the second request, and answers. */
+async function expectOwnSecondRequest(api: ReturnType<typeof createApiClient>): Promise<void> {
+  const b = api.getMe();
+  await flush();
+  expect(mockFetch).toHaveBeenCalledTimes(2);
+  pending[1]!.settle(json(validReply("MemberResponse")));
+  await expect(b).resolves.toBeTruthy();
+}
+
 beforeEach(() => {
   pending.length = 0;
-  mockProxy.mockReset().mockImplementation((host: string) => Promise.resolve(`https://${host}`));
+  proxyMock.mockReset().mockImplementation((host: string) => Promise.resolve(`https://${host}`));
   mockFetch.mockReset().mockImplementation(
     (url: string, init?: RequestInit) =>
       new Promise<Response>((settle, fail) => {
@@ -100,11 +109,7 @@ describe("identical GETs in flight", () => {
     await flush();
     ctl.abort();
     await expect(a).rejects.toMatchObject({ name: "AbortError" });
-    const b = api.getMe();
-    await flush();
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    pending[1]!.settle(json(validReply("MemberResponse")));
-    await expect(b).resolves.toBeTruthy();
+    await expectOwnSecondRequest(api);
   });
 
   it("different paths are not shared", async () => {
@@ -143,16 +148,49 @@ describe("identical GETs in flight", () => {
     await b;
   });
 
+  it("a value that cannot be cloned is handed to the later caller as it is", async () => {
+    const api = createApiClient({ host: "s.example", token: "t" });
+    const original = validReply("MemberResponse");
+    const clone = vi.spyOn(globalThis, "structuredClone").mockImplementation(() => {
+      throw new DOMException("not cloneable", "DataCloneError");
+    });
+    const a = api.getMe();
+    const b = api.getMe();
+    await flush();
+    pending[0]!.settle(json(original));
+    const [ra, rb] = await Promise.all([a, b]);
+    clone.mockRestore();
+    expect(rb).toEqual(ra);
+  });
+
+  it("a GET started after a write does not join one started before it", async () => {
+    const api = createApiClient({ host: "s.example", token: "t" });
+    const before = api.getMe();
+    await flush();
+    const write = api.revokeApiToken(7);
+    await flush();
+    pending[1]!.settle({
+      ok: true,
+      status: 204,
+      statusText: "No Content",
+      headers: new Headers(),
+    } as Response);
+    await write;
+    const after = api.getMe();
+    await flush();
+    const gets = mockFetch.mock.calls.filter(([, init]) => (init as RequestInit).method === "GET");
+    expect(gets).toHaveLength(2);
+    pending[0]!.settle(json(validReply("MemberResponse")));
+    pending[2]!.settle(json(validReply("MemberResponse")));
+    await Promise.all([before, after]);
+  });
+
   it("does not share across a session switch", async () => {
     const api = createApiClient({ host: "s.example", token: "alice" });
     const a = api.getMe().catch((e: unknown) => e);
     await flush();
     api.setConfig({ token: "bob" });
-    const b = api.getMe();
-    await flush();
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    pending[1]!.settle(json(validReply("MemberResponse")));
-    await expect(b).resolves.toBeTruthy();
+    await expectOwnSecondRequest(api);
     expect(await a).toMatchObject({ name: "AbortError" });
   });
 

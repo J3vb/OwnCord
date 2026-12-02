@@ -5,18 +5,14 @@
  */
 
 import { sniffImageBlob } from "@lib/ui/imageHeader";
-import {
-  isGatewayBlocked,
-  isWebPageContentType,
-  reportGatewayPage,
-  untilGatewayClear,
-} from "@lib/net/gatewayBlock";
+import { isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
 import type {
   ExternalContentResult,
   ExternalImageSource,
 } from "../../../platform/contracts/externalContent";
 import { rememberBlobSize } from "./imageSizes";
 import { log } from "./attachmentUrls";
+import { awaitFetchTurn, releaseFetchSlot } from "./attachmentFetchTurn";
 import { createObjectUrl, currentGeneration, revokeObjectUrl } from "./attachmentObjectUrls";
 import {
   fetchServerFile,
@@ -68,7 +64,7 @@ export function fetchImageAsObjectUrl(
   const promise = (async (): Promise<string | null> => {
     // 3. IndexedDB cache (persists across restarts), then the network
     const stored = scope === null ? null : await idbGet(idbKey(scope, url));
-    const blob = stored ?? (await fetchImageBlob(url, generation));
+    const blob = stored ?? (await fetchImageBlob(url, generation, opts?.userInitiated === true));
     if (blob === null || generation !== currentGeneration()) return null;
     const objectUrl = createObjectUrl(blob);
     if (objectUrl === null) return null;
@@ -131,40 +127,12 @@ export function isAnimatedThumb(objectUrl: string): boolean {
   return blob !== undefined && blob !== null && blob.type.includes(ANIMATED_TYPE_PARAM);
 }
 
-/** Network image fetches that may be in flight at once, so a block lifting does
- *  not release every waiting picture in the same instant. */
-const MAX_NETWORK_IMAGE_FETCHES = 6;
-let activeNetworkFetches = 0;
-const slotWaiters: Array<() => void> = [];
-
-async function acquireFetchSlot(): Promise<void> {
-  if (activeNetworkFetches < MAX_NETWORK_IMAGE_FETCHES) {
-    activeNetworkFetches += 1;
-    return;
-  }
-  // The releasing fetch hands its slot straight to the next waiter.
-  await new Promise<void>((resolve) => slotWaiters.push(resolve));
-}
-
-function releaseFetchSlot(): void {
-  const next = slotWaiters.shift();
-  if (next === undefined) activeNetworkFetches -= 1;
-  else next();
-}
-
-/** Wait out a gateway block, then take a fetch slot. False when the session
- *  the load belonged to ended while it waited (no slot is held then). */
-async function awaitFetchTurn(generation: number): Promise<boolean> {
-  await untilGatewayClear();
-  if (generation !== currentGeneration()) return false;
-  await acquireFetchSlot();
-  if (generation === currentGeneration() && !isGatewayBlocked()) return true;
-  releaseFetchSlot();
-  return generation === currentGeneration() ? awaitFetchTurn(generation) : false;
-}
-
-async function fetchImageBlob(url: string, generation: number): Promise<Blob | null> {
-  if (!(await awaitFetchTurn(generation))) return null;
+async function fetchImageBlob(
+  url: string,
+  generation: number,
+  userInitiated: boolean,
+): Promise<Blob | null> {
+  if (!(await awaitFetchTurn(generation, userInitiated))) return null;
   try {
     return await readImageBlob(url, generation);
   } catch (err) {
@@ -181,7 +149,8 @@ async function readImageBlob(url: string, generation: number): Promise<Blob | nu
   // A web page in place of the picture (a filter's captcha or block page, any
   // status) is not the server's answer: never cached, never marked missing.
   if (isWebPageContentType(rawType)) {
-    reportGatewayPage();
+    // A reply that outlived its session says nothing about the new one.
+    if (generation === currentGeneration()) reportGatewayPage();
     return null;
   }
   if (!res.ok) {
@@ -189,7 +158,10 @@ async function readImageBlob(url: string, generation: number): Promise<Blob | nu
     return null;
   }
   let type = sanitizeContentType(rawType);
-  if (!type.startsWith("image/")) return null;
+  if (!type.startsWith("image/")) {
+    log.debug("Image reply refused for its type", { type: rawType });
+    return null;
+  }
   if (res.headers.get("x-image-animated") === "1") {
     type = `${type.split(";")[0]};${ANIMATED_TYPE_PARAM}`;
   }

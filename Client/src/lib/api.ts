@@ -12,6 +12,7 @@ import { createDmsApi } from "./apiDms";
 import { createPushApi } from "./apiPush";
 import type { ApiTransport } from "./apiShared";
 import { SessionScope } from "./net/sessionScope";
+import { reportServerAnswered } from "./net/gatewayBlock";
 import { createSharedGets } from "./net/sharedGets";
 import {
   NSFW_ACKNOWLEDGEMENT_REQUIRED,
@@ -189,6 +190,8 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
       owner.assertCurrent();
       const checked = await owner.run(readReply(reply, data, { method, path, status: res.status }));
       owner.assertCurrent();
+      // The current session's server answered in JSON: a filter that was in the way has lifted.
+      reportServerAnswered();
       return checked;
     } finally {
       clearTimeout(timer);
@@ -204,6 +207,8 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
     signal?: AbortSignal,
     opts?: RequestOptions,
   ): Promise<RestReplyShapes[K]> {
+    // A write forgets the GETs in flight: one started after it must see its effect.
+    if (method !== "GET") sharedGets.clear();
     // Only a plain GET is shared: options such as a token, a detached scope or
     // a timeout change what the call means, so those go out alone.
     if (method !== "GET" || body !== undefined || opts !== undefined) {

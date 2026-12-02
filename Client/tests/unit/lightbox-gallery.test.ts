@@ -28,6 +28,8 @@ import {
   setServerHost,
   type LightboxGallery,
 } from "../../src/features/messaging/content/attachments";
+import { configureGatewayProbe, reportGatewayPage } from "../../src/lib/net/gatewayBlock";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 import { closeImageMenu } from "../../src/features/messaging/message-list/imageMenu";
 
 const BASE = "https://myserver.local:8443/api/v1/files";
@@ -96,6 +98,18 @@ afterEach(() => {
 });
 
 describe("lightbox gallery", () => {
+  it("loads the image in full while a gateway block is on", async () => {
+    configureGatewayProbe(() => Promise.resolve(false));
+    reportGatewayPage();
+    try {
+      open(0);
+      await vi.waitFor(() => expect(fetchedPaths()).toContain("/api/v1/files/a"));
+    } finally {
+      runSessionResets("user");
+      configureGatewayProbe(null);
+    }
+  });
+
   it("shows arrows and a counter only when a message has 2+ images", async () => {
     open(0, {}, [items[0]!]);
     await flush();

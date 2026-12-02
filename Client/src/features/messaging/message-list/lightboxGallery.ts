@@ -92,13 +92,13 @@ export function attachLightboxGallery(gallery: LightboxGallery, handle: Lightbox
       img.removeAttribute("src");
       showToast(mediaControlsText("lightbox.openFailed"), "error");
     };
-    void fetchImageAsObjectUrl(thumbnailUrl(item.url, item.mime))
+    void fetchImageAsObjectUrl(thumbnailUrl(item.url, item.mime), { userInitiated: true })
       .then((preview) => {
         if (mine === step && preview !== null) {
           img.src = preview;
           loaded = true;
         }
-        return fetchImageAsObjectUrl(shown);
+        return fetchImageAsObjectUrl(shown, { userInitiated: true });
       })
       .then((full) => {
         if (mine !== step) return;

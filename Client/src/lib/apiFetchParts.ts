@@ -106,10 +106,19 @@ export function failedReply(
   return httpError(res.status, err.error, err.message, retryAfterMs, err.appeal_contact);
 }
 
+/** Statuses a proxy answers with a web page while the server restarts or is unreachable. */
+const TRANSPORT_PAGE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
+/** Statuses whose web page is a filter's decision (a block or captcha), not a mishap. */
+const FILTER_PAGE_STATUSES: ReadonlySet<number> = new Set([403, 429]);
+
 /**
- * A non-2xx reply that is a web page (a proxy's block or captcha page, never
- * the server's own JSON error). Starts the gateway block and returns the same
- * NOT_JSON error a 2xx page gets; null when the reply is not a page.
+ * A non-2xx reply that is a web page (a proxy's page, never the server's own
+ * JSON error): the same NOT_JSON error a 2xx page gets, so a proxy's 401 never
+ * signs the user out. Only a 403 or 429 page starts the gateway block. A
+ * 502/503/504 page is a restart behind a proxy, not a filter: null, so the
+ * ordinary failure handling (unreachable for a 502) applies. Null too when the
+ * reply is not a page.
  */
 export function gatewayErrorPage(
   label: string,
@@ -118,7 +127,8 @@ export function gatewayErrorPage(
   res: Response,
 ): ApiClientError | null {
   if (!isWebPageContentType(res.headers.get("content-type"))) return null;
-  return notJsonError(label, method, path, res);
+  if (TRANSPORT_PAGE_STATUSES.has(res.status)) return null;
+  return notJsonError(label, method, path, res, FILTER_PAGE_STATUSES.has(res.status));
 }
 
 /** Map a body-read failure: a non-JSON 2xx becomes NOT_JSON, anything else rethrows. */
@@ -132,11 +142,17 @@ export function bodyReadFailure(
   // A 2xx that is not JSON (a proxy's web page in front of the API): the
   // webview's parse error says nothing a user can act on.
   if (!isNotJsonError(jsonErr)) throw jsonErr;
-  return notJsonError(label, method, path, res);
+  return notJsonError(label, method, path, res, true);
 }
 
-function notJsonError(label: string, method: string, path: string, res: Response): ApiClientError {
-  reportGatewayPage();
+function notJsonError(
+  label: string,
+  method: string,
+  path: string,
+  res: Response,
+  startsBlock: boolean,
+): ApiClientError {
+  if (startsBlock) reportGatewayPage();
   log.warn(`${label} response is not JSON`, {
     method,
     path,

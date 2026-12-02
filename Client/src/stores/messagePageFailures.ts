@@ -1,8 +1,8 @@
 /**
  * The newer-page failure mark of `messages.store`: a "load newer" fetch below a
  * detached window failed, so the list offers Retry at its bottom and stops
- * paging on its own. It sits beside the store, not in it, because the store is
- * at its size limit; the older-page mark is `setOlderLoadFailed` there.
+ * paging on its own. It sits beside the store, not in it, because `messages.store.ts`
+ * is at its 500-line cap; the older-page mark is `setOlderLoadFailed` there.
  *
  * The mark remembers the newest delivered row it failed at and counts only
  * while the window is still detached and still ends at that row. Replacing the

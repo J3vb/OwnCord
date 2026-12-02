@@ -9,6 +9,7 @@ import {
   automaticWorkHeldMs,
   configureGatewayProbe,
   isGatewayBlocked,
+  reportGatewayPage,
 } from "../../src/lib/net/gatewayBlock";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 import { validReply } from "../helpers/restReplyFixtures";
@@ -30,6 +31,18 @@ function reply(opts: {
       opts.json ??
       (() => Promise.reject(new SyntaxError("Unexpected token '<', \"<html>\" is not valid JSON"))),
   } as Response;
+}
+
+/** `getMe` against a server that answers with its JSON. */
+async function getMeFromServer(): Promise<void> {
+  mockFetch.mockResolvedValue(
+    reply({
+      status: 200,
+      contentType: "application/json",
+      json: () => Promise.resolve(validReply("MemberResponse")),
+    }),
+  );
+  await createApiClient({ host: "s.example", token: "t" }).getMe();
 }
 
 beforeEach(() => {
@@ -75,6 +88,21 @@ describe("REST replies from a proxy or filter", () => {
     expectConsole("warn", /response is not JSON/);
   });
 
+  it.each([502, 503, 504])("a %i web page is a restart, not a filter", async (status) => {
+    mockFetch.mockResolvedValue(reply({ status, contentType: "text/html" }));
+    const api = createApiClient({ host: "s.example", token: "t" });
+    const err = (await api.getMe().catch((e: unknown) => e)) as Error;
+    expect(isGatewayBlocked()).toBe(false);
+    expect((err as ApiClientError).code).not.toBe("NOT_JSON");
+    expectConsole("warn", /error/);
+  });
+
+  it("a JSON reply from the server ends a block at once", async () => {
+    reportGatewayPage();
+    await getMeFromServer();
+    expect(isGatewayBlocked()).toBe(false);
+  });
+
   it("the server's own JSON error does not start the block", async () => {
     mockFetch.mockResolvedValue(
       reply({
@@ -106,15 +134,7 @@ describe("REST replies from a proxy or filter", () => {
   });
 
   it("a JSON reply leaves the state alone", async () => {
-    mockFetch.mockResolvedValue(
-      reply({
-        status: 200,
-        contentType: "application/json",
-        json: () => Promise.resolve(validReply("MemberResponse")),
-      }),
-    );
-    const api = createApiClient({ host: "s.example", token: "t" });
-    await api.getMe();
+    await getMeFromServer();
     expect(isGatewayBlocked()).toBe(false);
   });
 });

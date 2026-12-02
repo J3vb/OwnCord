@@ -8,6 +8,7 @@ import {
   isWebPageContentType,
   onGatewayBlockChange,
   reportGatewayPage,
+  reportServerAnswered,
   whenGatewayClear,
 } from "../../src/lib/net/gatewayBlock";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
@@ -125,6 +126,18 @@ describe("gateway block state", () => {
     expect(automaticWorkHeldMs()).toBe(4000);
     runSessionResets("user");
     expect(automaticWorkHeldMs()).toBe(0);
+  });
+
+  it("holds automatic work at most five minutes, whatever Retry-After says", () => {
+    holdAutomaticWork(3_600_000);
+    expect(automaticWorkHeldMs()).toBe(300_000);
+  });
+
+  it("a JSON answer from the server clears the block at once", () => {
+    configureGatewayProbe(() => Promise.resolve(false));
+    reportGatewayPage();
+    reportServerAnswered();
+    expect(isGatewayBlocked()).toBe(false);
   });
 
   it("recognises a web page by its Content-Type", () => {

@@ -19,6 +19,15 @@ function abortError(): DOMException {
   return new DOMException("The request was cancelled", "AbortError");
 }
 
+/** A copy for a later caller; a value that cannot be cloned is handed over as it is. */
+function copyOf(value: unknown): unknown {
+  try {
+    return structuredClone(value);
+  } catch {
+    return value;
+  }
+}
+
 export interface SharedGets {
   /** Run `start` once per `key` while it is in flight; every caller gets the answer. */
   share<T>(
@@ -26,7 +35,8 @@ export interface SharedGets {
     start: (signal: AbortSignal) => Promise<T>,
     signal?: AbortSignal,
   ): Promise<T>;
-  /** Forget every entry (the session ended). Their requests are cancelled by the session itself. */
+  /** Forget every entry: the session ended (its requests are cancelled by the session
+   *  itself) or a write started. Callers already joined keep their answer. */
   clear(): void;
   /** Entries in flight. For tests. */
   readonly size: number;
@@ -79,7 +89,7 @@ export function createSharedGets(): SharedGets {
         (value) => {
           if (signal?.aborted === true) return;
           signal?.removeEventListener("abort", onAbort);
-          const own = entry.handedOut ? structuredClone(value) : value;
+          const own = entry.handedOut ? copyOf(value) : value;
           entry.handedOut = true;
           resolve(own as T);
         },

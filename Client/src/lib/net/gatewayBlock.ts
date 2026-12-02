@@ -97,6 +97,11 @@ async function runProbe(attempt: Disposable): Promise<void> {
   else scheduleProbe(attempt);
 }
 
+/** The server itself answered in JSON: whatever blocked it has lifted, so end the block now. */
+export function reportServerAnswered(): void {
+  if (blocked) clearBlock();
+}
+
 /** A reply came from a proxy or filter, not the server. Idempotent. */
 export function reportGatewayPage(): void {
   if (blocked) return;
@@ -162,10 +167,13 @@ export function onGatewayBlockChange(listener: BlockListener, signal?: AbortSign
   return off;
 }
 
-/** The server asked for a pause (429 Retry-After): automatic work waits that long. */
+/** The longest a 429's Retry-After may hold automatic work, whatever the header says. */
+export const MAX_AUTOMATIC_HOLD_MS = 5 * 60 * 1000;
+
+/** The server asked for a pause (429 Retry-After): automatic work waits that long, at most 5 minutes. */
 export function holdAutomaticWork(ms: number): void {
   if (!Number.isFinite(ms) || ms <= 0) return;
-  holdUntil = Math.max(holdUntil, Date.now() + ms);
+  holdUntil = Math.max(holdUntil, Date.now() + Math.min(ms, MAX_AUTOMATIC_HOLD_MS));
 }
 
 /** Milliseconds automatic paging still has to wait on a server request to pause; 0 when none. */

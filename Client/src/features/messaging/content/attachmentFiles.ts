@@ -77,27 +77,28 @@ export function buildPlayButton(
     // The whole clip downloads first on this path, so say so: a big file
     // would otherwise look like a dead button.
     setLoading(true);
-    void fetchMediaAsObjectUrl(resolvedUrl, isAudioMime(att.mime) ? "audio" : "video").then(
-      (objectUrl) => {
-        if (objectUrl === null) {
-          // The download chip stays; the player is dimmed, never shown as loading.
-          wrap.classList.add("msg-media-failed");
-          setLoading(false);
-          return;
-        }
-        wrap.removeAttribute("aria-busy");
-        wrap.classList.remove("msg-media-failed");
-        btn.remove();
-        player.hidden = false;
-        player.controls = true;
-        player.src = objectUrl;
-        if (!wrap.isConnected) return;
-        void player.play().catch((err: unknown) => {
-          // Playback refused (an autoplay policy): the controls are there to press.
-          log.debug("Media playback refused", { error: String(err) });
-        });
-      },
-    );
+    // A click is the viewer waiting: it skips a gateway block's wait.
+    void fetchMediaAsObjectUrl(resolvedUrl, isAudioMime(att.mime) ? "audio" : "video", {
+      userInitiated: true,
+    }).then((objectUrl) => {
+      if (objectUrl === null) {
+        // The download chip stays; the player is dimmed, never shown as loading.
+        wrap.classList.add("msg-media-failed");
+        setLoading(false);
+        return;
+      }
+      wrap.removeAttribute("aria-busy");
+      wrap.classList.remove("msg-media-failed");
+      btn.remove();
+      player.hidden = false;
+      player.controls = true;
+      player.src = objectUrl;
+      if (!wrap.isConnected) return;
+      void player.play().catch((err: unknown) => {
+        // Playback refused (an autoplay policy): the controls are there to press.
+        log.debug("Media playback refused", { error: String(err) });
+      });
+    });
   });
   return btn;
 }

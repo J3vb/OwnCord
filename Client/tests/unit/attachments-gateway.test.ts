@@ -47,6 +47,7 @@ import {
   isGatewayBlocked,
   reportGatewayPage,
 } from "../../src/lib/net/gatewayBlock";
+import { setLogLevel } from "../../src/lib/logger";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 import { missingImages } from "../../src/features/messaging/content/attachmentCacheState";
 
@@ -67,6 +68,14 @@ function reply(status: number, contentType: string, bytes = [1, 2, 3]): unknown 
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 30; i++) await Promise.resolve();
+}
+
+/** With six downloads running, ends the first and says which URL took its slot. */
+async function nextStartedAfterFirstEnds(): Promise<string> {
+  expect(recorded).toHaveLength(6);
+  recorded[0]!.settle(reply(200, "image/png"));
+  await flush();
+  return recorded[6]!.url;
 }
 
 beforeEach(() => {
@@ -169,7 +178,90 @@ describe("image loader and a web page in place of the picture", () => {
   });
 });
 
+describe("a load the viewer asked for does not wait", () => {
+  it.each([
+    ["image", (u: string, o?: { userInitiated: true }) => fetchImageAsObjectUrl(u, o), "image/png"],
+    [
+      "clip",
+      (u: string, o?: { userInitiated: true }) => fetchMediaAsObjectUrl(u, "video", o),
+      "video/mp4",
+    ],
+  ])("a %s skips the block wait and still takes a slot", async (_kind, load, type) => {
+    reportGatewayPage();
+    const automatic = load(url("u1"));
+    const clicked = load(url("u2"), { userInitiated: true });
+    await flush();
+    expect(recorded.map((r) => r.url.split("/").pop())).toEqual(["u2"]);
+    recorded[0]!.settle(reply(200, type));
+    expect(await clicked).toBe("blob:test");
+    void automatic;
+  });
+
+  it("an image jumps ahead of the queued thumbnails", async () => {
+    const loads = [1, 2, 3, 4, 5, 6].map((n) => fetchImageAsObjectUrl(url(`q${n}`)));
+    await flush();
+    loads.push(fetchImageAsObjectUrl(url("q7")), fetchImageAsObjectUrl(url("q8")));
+    await flush();
+    loads.push(fetchImageAsObjectUrl(url("qc"), { userInitiated: true }));
+    await flush();
+    expect(await nextStartedAfterFirstEnds()).toMatch(/\/qc$/);
+    for (const r of recorded) r.settle(reply(200, "image/png"));
+    await flush();
+    for (const r of recorded.slice(7)) r.settle(reply(200, "image/png"));
+    await Promise.all(loads);
+  });
+});
+
+describe("a reply that outlived its session", () => {
+  it.each([
+    ["image", fetchImageAsObjectUrl],
+    ["clip", fetchMediaAsObjectUrl],
+  ])("a %s page does not start the block for the next session", async (_kind, load) => {
+    const pending = load(url("s1"));
+    await flush();
+    runSessionResets("user");
+    setServerHost("a.test");
+    recorded[0]!.settle(reply(200, "text/html"));
+    expect(await pending).toBeNull();
+    expect(isGatewayBlocked()).toBe(false);
+  });
+});
+
+describe("a reply refused for its type", () => {
+  it("logs one debug line with the type for an image and for a clip", async () => {
+    setLogLevel("debug");
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+    const image = fetchImageAsObjectUrl(url("t1"));
+    await flush();
+    recorded[0]!.settle(reply(200, "application/json"));
+    await image;
+    const clip = fetchMediaAsObjectUrl(url("t2"));
+    await flush();
+    recorded[1]!.settle(reply(200, "application/pdf"));
+    await clip;
+    const lines = debug.mock.calls.map((c) => JSON.stringify(c));
+    expect(
+      lines.filter((l) => /Image reply refused for its type.*application\/json/.test(l)),
+    ).toHaveLength(1);
+    expect(
+      lines.filter((l) => /Media reply refused for its type.*application\/pdf/.test(l)),
+    ).toHaveLength(1);
+    debug.mockRestore();
+    setLogLevel("warn");
+  });
+});
+
 describe("media loader and a web page in place of the clip", () => {
+  it("shares the six download slots with images", async () => {
+    const images = [1, 2, 3, 4, 5, 6].map((n) => fetchImageAsObjectUrl(url(`i${n}`)));
+    await flush();
+    const clip = fetchMediaAsObjectUrl(url("k1"));
+    await flush();
+    expect(await nextStartedAfterFirstEnds()).toMatch(/\/k1$/);
+    for (const r of recorded.slice(1)) r.settle(reply(200, "video/mp4"));
+    await Promise.allSettled([...images, clip]);
+  });
+
   it("a 200 web page is not cached and starts the block", async () => {
     const load = fetchMediaAsObjectUrl(url("v1"));
     await flush();
