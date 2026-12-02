@@ -34,17 +34,24 @@ object PushPayload {
     channel.find(content)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }
 }
 
+// Whether a push from `instance` is the page's to show: the app is on screen
+// and its page is signed in to that registration. The page talks to one
+// server at a time, so another server's push is shown as when it is closed.
+object PushOnPage {
+  fun of(onScreen: Boolean, live: String?, instance: String): Boolean = onScreen && live == instance
+}
+
 // What a call's push does on the phone. A ring shows the incoming call only
-// while the app is out of view and nothing rings for that DM yet: an app on
-// screen, or one whose page already rang, has it in hand. The end of a ring
-// always takes it down, whoever put it up.
+// while its page is not on screen (PushOnPage) and nothing rings for that DM
+// yet: a page on screen for that server, or one that already rang, has it in
+// hand. The end of a ring always takes it down, whoever put it up.
 object PushRingRule {
   enum class Step { RING, END, NONE }
 
-  fun step(kind: String?, channelId: Long?, onScreen: Boolean, alreadyUp: Boolean): Step = when {
+  fun step(kind: String?, channelId: Long?, onPage: Boolean, alreadyUp: Boolean): Step = when {
     channelId == null -> Step.NONE
     kind == PushPayload.RING_END -> Step.END
-    kind == PushPayload.RING && !onScreen && !alreadyUp -> Step.RING
+    kind == PushPayload.RING && !onPage && !alreadyUp -> Step.RING
     else -> Step.NONE
   }
 }

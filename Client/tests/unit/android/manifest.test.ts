@@ -6,6 +6,12 @@ const MAIN = join(__dirname, "../../../src-tauri/gen/android/app/src/main");
 const manifest = readFileSync(join(MAIN, "AndroidManifest.xml"), "utf8");
 const gradle = readFileSync(join(MAIN, "../../build.gradle.kts"), "utf8");
 const extractionRules = readFileSync(join(MAIN, "res/xml/data_extraction_rules.xml"), "utf8");
+const filePaths = readFileSync(join(MAIN, "res/xml/file_paths.xml"), "utf8");
+const shareIn = readFileSync(join(MAIN, "java/com/owncord/client/ShareInPlugin.kt"), "utf8");
+const sharePicker = readFileSync(
+  join(__dirname, "../../../src/features/share/SharePicker.ts"),
+  "utf8",
+);
 
 const permission = (name: string): RegExp =>
   new RegExp(`<uses-permission\\s+android:name="android\\.permission\\.${name}"`);
@@ -63,5 +69,48 @@ describe("the Android manifest", () => {
     for (const google of ["firebase", "play-services", "com.google.gms", "embedded_fcm"]) {
       expect(gradle + manifest).not.toContain(google);
     }
+  });
+
+  it("takes in place every system change the WebView can, so none reloads the page mid-call", () => {
+    const activity =
+      /<activity\b[^>]*android:name="\.MainActivity"[^>]*>/.exec(manifest)?.[0] ?? "";
+    const changes = /android:configChanges="([^"]*)"/.exec(activity)?.[1]?.split("|") ?? [];
+    for (const change of [
+      "orientation",
+      "screenSize",
+      "smallestScreenSize",
+      "screenLayout",
+      "uiMode",
+      "locale",
+      "keyboard",
+      "keyboardHidden",
+      // Font size, display size, bold text, a foldable's other screen and a
+      // right-to-left language rebuilt the activity before.
+      "density",
+      "fontScale",
+      "fontWeightAdjustment",
+      "layoutDirection",
+      "navigation",
+      "touchscreen",
+      "colorMode",
+      "grammaticalGender",
+    ]) {
+      expect(changes, change).toContain(change);
+    }
+  });
+
+  it("lets Take photo reach the camera app and hand the picture back", () => {
+    const queries = /<queries>([\s\S]*?)<\/queries>/.exec(manifest)?.[1] ?? "";
+    expect(queries).toContain('<action android:name="android.media.action.IMAGE_CAPTURE" />');
+    // wry writes the capture to getExternalFilesDir(Pictures) and shares it
+    // through this app's file provider.
+    expect(filePaths).toMatch(/<external-files-path\s+name="camera"\s+path="Pictures\/"\s*\/>/);
+  });
+
+  it("the Send to sheet names the same share limit as the plugin", () => {
+    const native = /const val MAX_FILES = (\d+)/.exec(shareIn)?.[1];
+    const page = /const SHARE_MAX_FILES = (\d+);/.exec(sharePicker)?.[1];
+    expect(native).toBeDefined();
+    expect(page).toBe(native);
   });
 });

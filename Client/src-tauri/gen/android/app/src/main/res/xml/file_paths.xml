@@ -2,4 +2,7 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <cache-path name="updates" path="updates/" />
   <cache-path name="outgoing" path="outgoing/" />
+  <!-- The WebView's "Take photo": the camera app writes the picture here
+       (wry's RustWebChromeClient, getExternalFilesDir(Pictures)). -->
+  <external-files-path name="camera" path="Pictures/" />
 </paths>

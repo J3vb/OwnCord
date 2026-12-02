@@ -16,21 +16,33 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 
 // Logs the webview's render process going away (a crash, or Android killing
-// it for memory), which otherwise leaves nothing. Every other call goes to the
-// client the app set (the generated RustWebViewClient), unchanged, and so does
-// this one after the line is written: what happens next stays as it was.
-class RenderGoneClient private constructor(private val inner: WebViewClient) : WebViewClient() {
+// it for memory), which otherwise leaves nothing, and hands the dead webview
+// to `gone` (MainActivity rebuilds the screen); only when that declines does
+// the call go on to the client the app set, which leaves Android to end the
+// process. `loaded` runs after each page load. Every other call goes to the
+// client the app set (the generated RustWebViewClient), unchanged.
+class RenderGoneClient private constructor(
+  private val inner: WebViewClient,
+  private val gone: (WebView) -> Boolean,
+  private val loaded: () -> Unit,
+) : WebViewClient() {
   companion object {
-    fun wrap(webView: WebView) {
+    fun wrap(webView: WebView, gone: (WebView) -> Boolean, loaded: () -> Unit = {}) {
       val current = webView.webViewClient
       if (current is RenderGoneClient) return
-      webView.webViewClient = RenderGoneClient(current)
+      webView.webViewClient = RenderGoneClient(current, gone, loaded)
     }
   }
 
   override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
     NativeLog.warn(ExitInfo.renderGoneMessage(detail.didCrash(), detail.rendererPriorityAtExit()))
-    return inner.onRenderProcessGone(view, detail)
+    val handled = try {
+      gone(view)
+    } catch (e: Exception) {
+      NativeLog.warn("screen not rebuilt after the renderer went: ${e.javaClass.simpleName}")
+      false
+    }
+    return handled || inner.onRenderProcessGone(view, detail)
   }
 
   override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -50,7 +62,10 @@ class RenderGoneClient private constructor(private val inner: WebViewClient) : W
   override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) =
     inner.onPageStarted(view, url, favicon)
 
-  override fun onPageFinished(view: WebView, url: String) = inner.onPageFinished(view, url)
+  override fun onPageFinished(view: WebView, url: String) {
+    inner.onPageFinished(view, url)
+    loaded()
+  }
 
   override fun onLoadResource(view: WebView, url: String) = inner.onLoadResource(view, url)
 

@@ -14,11 +14,17 @@
 // The host side outlives a reload of the page, so the page says where it
 // stands as it starts, "no call" included: a service or a lit screen left
 // from before the reload ends there.
+//
+// A planned server restart takes the user out of the call and puts them back
+// once the server is up (rejoinHold.ts). Meanwhile the host keeps what it was
+// last told: stopping the service would mean starting it again from the
+// background at the rejoin, which Android 12+ refuses.
 
 import { voiceStore, type VoiceState } from "@stores/voice.store";
 import { desktop } from "../../platform/desktop";
 import type { CallMic, CallServiceState } from "../../platform/contracts/callService";
 import { isVideoOnScreen, onVideoOnScreenChange } from "./videoOnScreen";
+import { callHeldForRejoin, onCallRejoinHoldChange } from "./rejoinHold";
 
 const NO_CALL: CallServiceState = {
   active: false,
@@ -72,11 +78,17 @@ export function startBackgroundCall(signal: AbortSignal): void {
     sent = next;
     desktop.callService.update(next);
   };
-  const sync = (): void => send(callState(voiceStore.getState(), isVideoOnScreen()));
+  const sync = (): void => {
+    const next = callState(voiceStore.getState(), isVideoOnScreen());
+    // Out of the call only until the restart's rejoin: keep the last state.
+    if (!next.active && sent?.active === true && callHeldForRejoin()) return;
+    send(next);
+  };
   sync();
   const stops = [
     voiceStore.subscribeSelector((voice) => callState(voice, false), sync),
     onVideoOnScreenChange(sync),
+    onCallRejoinHoldChange(sync),
   ];
   signal.addEventListener(
     "abort",

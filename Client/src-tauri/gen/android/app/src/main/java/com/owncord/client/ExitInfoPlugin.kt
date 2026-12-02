@@ -3,7 +3,6 @@ package com.owncord.client
 import android.app.Activity
 import android.app.ActivityManager
 import android.os.Build
-import android.webkit.WebView
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -16,17 +15,12 @@ class StartArgs {
 }
 
 // Crash and exit facts for the native log, which the support bundle carries:
-// how the earlier runs ended (Android 11+ keeps that per app), the webview's
-// render process going away, and the app moving to the background and back.
-// Lines only; nothing here changes what the app does.
+// how the earlier runs ended (Android 11+ keeps that per app) and the app moving to the background and back.
+// Lines only; nothing here changes what the app does. The render process
+// going away is logged by RenderGoneClient, which MainActivity puts on each
+// webview.
 @TauriPlugin
 class ExitInfoPlugin(private val activity: Activity) : Plugin(activity) {
-  override fun load(webView: WebView) {
-    // The webview client is set just after this, in the same main-thread
-    // step, so wrap it on the next one.
-    webView.post { RenderGoneClient.wrap(webView) }
-  }
-
   @Command
   fun start(invoke: Invoke) {
     val args = invoke.parseArgs(StartArgs::class.java)

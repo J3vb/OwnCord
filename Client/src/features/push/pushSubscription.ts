@@ -72,6 +72,8 @@ void registerSessionReset(
     if (reason === "user" && session !== null) {
       void desktop.pushRegistration.unregister(session.instance);
     }
+    // Signed in nowhere until the next ready: every push shows again.
+    if (session !== null) void desktop.pushRegistration.setLive(null);
     session = null;
     registeredQuiet = null;
     attempt += 1;
@@ -114,6 +116,9 @@ export function onReady(api: PushApi): void {
     serverName: authStore.getState().serverName ?? scope.identity.host,
   };
   const current = session;
+  // This server's pushes are the page's to show while it is on screen; the
+  // others' still show, since the page hears nothing from those servers.
+  void desktop.pushRegistration.setLive(current.instance);
   desktop.pushRegistration.follow(scope.signal, onHostEvent);
   onPrefChange([NOTIFICATIONS_PREF], () => void registerPush(current), scope.signal);
   // The phone keeps the ring's words from the registration: register again

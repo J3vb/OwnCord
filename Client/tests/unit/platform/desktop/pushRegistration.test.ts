@@ -3,6 +3,7 @@
 // show, and its events reach only the newest follower until it stops.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PushHostEvent } from "../../../../src/platform/contracts/pushRegistration";
+import { expectConsole } from "../../../helpers/console";
 
 const native = vi.hoisted(() => ({
   android: true,
@@ -116,6 +117,17 @@ describe("push registration on the Android host", () => {
     expect(native.unregister).toHaveBeenCalledTimes(3);
   });
 
+  it("names the server the page is on, or none, and a refusal never reaches the page", async () => {
+    native.invoke.mockResolvedValue(null);
+    await pushRegistration.setLive("h#1");
+    expect(native.invoke).toHaveBeenLastCalledWith("push_set_live", { instance: "h#1" });
+    await pushRegistration.setLive(null);
+    expect(native.invoke).toHaveBeenLastCalledWith("push_set_live", { instance: null });
+    native.invoke.mockRejectedValue("push setLive: Plugin owncord-push not initialized");
+    await expect(pushRegistration.setLive("h#1")).resolves.toBeUndefined();
+    expectConsole("warn", "Push live server not set");
+  });
+
   it("does nothing outside the Android app", async () => {
     native.android = false;
     expect(pushRegistration.supported).toBe(false);
@@ -124,6 +136,7 @@ describe("push registration on the Android host", () => {
       reason: "failed",
     });
     await expect(pushRegistration.status()).resolves.toBeNull();
+    await pushRegistration.setLive("h#1");
     expect(native.invoke).not.toHaveBeenCalled();
   });
 });

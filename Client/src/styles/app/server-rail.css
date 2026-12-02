@@ -281,7 +281,7 @@
    replaces the user bar's Switch server button. */
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
   .app.has-server-rail {
-    --drawer-rail-width: calc(72px + env(safe-area-inset-left));
+    --drawer-rail-width: calc(72px + var(--safe-left));
   }
   .server-rail-slot.drawer-open {
     display: flex;
@@ -292,7 +292,7 @@
     z-index: 100;
     box-sizing: border-box;
     width: var(--drawer-rail-width);
-    padding: env(safe-area-inset-top) 0 var(--safe-bottom) env(safe-area-inset-left);
+    padding: var(--safe-top) 0 var(--safe-bottom) var(--safe-left);
   }
   .server-rail-slot.drawer-open .server-rail {
     display: flex;

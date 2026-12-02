@@ -5,6 +5,10 @@ import { defineCatalog } from "./format";
 export const shareText = defineCatalog("share", {
   title: "Send to",
   files: { one: "{count} file", other: "{count} files" },
+  dropped: {
+    one: "{count} more file was left out: up to {max} can be shared at once.",
+    other: "{count} more files were left out: up to {max} can be shared at once.",
+  },
   "search.label": "Search channels and direct messages",
   "search.placeholder": "Search channels and DMs",
   "list.label": "Where to send it",

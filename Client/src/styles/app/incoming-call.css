@@ -111,9 +111,9 @@
   .incoming-call-banner {
     box-sizing: border-box;
     flex-wrap: wrap;
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    left: calc(50% + (env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2);
-    width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    top: calc(var(--safe-top) + 8px);
+    left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+    width: calc(100vw - 16px - var(--safe-left) - var(--safe-right));
     max-width: none;
   }
   .incoming-call-actions {
@@ -140,7 +140,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: max(48px, env(safe-area-inset-top)) var(--space-4) max(32px, var(--safe-bottom, 0px));
+  padding: max(48px, var(--safe-top)) var(--space-4) max(32px, var(--safe-bottom, 0px));
   background: var(--bg-primary);
   color: var(--text-normal);
   text-align: center;
@@ -243,8 +243,8 @@
     grid-template-rows: 1fr auto;
     align-items: center;
     gap: var(--space-3) var(--space-6);
-    padding: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
-      max(16px, var(--safe-bottom, 0px)) max(24px, env(safe-area-inset-left));
+    padding: max(16px, var(--safe-top)) max(24px, var(--safe-right))
+      max(16px, var(--safe-bottom, 0px)) max(24px, var(--safe-left));
     overflow-y: auto;
   }
   .incoming-call-screen__who {

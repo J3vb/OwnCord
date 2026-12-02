@@ -65,15 +65,16 @@ function px(value: string): number {
 }
 
 /** Measure the safe-area insets: script cannot read env() directly, so a
- *  hidden probe takes them as padding (the bottom one as --safe-bottom, which
- *  also counts the gesture bar Chrome on Android can report as 0). */
+ *  hidden probe takes the --safe-* tokens (shell.css) as padding, which also
+ *  count the insets the Android app hands over and the gesture bar Chrome on
+ *  Android can report as 0. */
 export function readSafeArea(): SafeArea {
   const probe = createElement("div", {
     "aria-hidden": "true",
     style:
       "position:fixed;visibility:hidden;pointer-events:none;" +
-      "padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) " +
-      "var(--safe-bottom,0px) env(safe-area-inset-left,0px)",
+      "padding:var(--safe-top,0px) var(--safe-right,0px) " +
+      "var(--safe-bottom,0px) var(--safe-left,0px)",
   });
   document.body.appendChild(probe);
   const style = getComputedStyle(probe);

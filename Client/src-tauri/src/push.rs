@@ -130,6 +130,17 @@ pub async fn push_register(
     run(&app, "register", args).await
 }
 
+/// The registration the page is signed in to now (`None` when it is signed
+/// in nowhere). While the app is on screen, only that server's pushes are the
+/// page's to show; another server's still show.
+#[tauri::command]
+pub async fn push_set_live(app: AppHandle, instance: Option<String>) -> Result<(), String> {
+    let instance = instance.unwrap_or_default();
+    run::<serde_json::Value>(&app, "setLive", InstanceArgs { instance })
+        .await
+        .map(|_| ())
+}
+
 #[tauri::command]
 pub async fn push_unregister(app: AppHandle, instance: String) -> Result<(), String> {
     run::<serde_json::Value>(&app, "unregister", InstanceArgs { instance })

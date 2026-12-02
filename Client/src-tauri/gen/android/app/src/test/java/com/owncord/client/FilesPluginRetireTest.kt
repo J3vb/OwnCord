@@ -81,4 +81,34 @@ class FilesPluginRetireTest {
     assertFalse(closedAnswer(save.awaitAnswer()))
     fresh.onDestroy(activity)
   }
+
+  @Test
+  fun aConfigurationChangeLeavesWorkRunning() {
+    val worker = RetirableWorker()
+    val plugin = FilesPlugin(activity, worker)
+    plugin.onDestroy(Robolectric.buildActivity(ChangingActivity::class.java).get())
+
+    assertFalse(worker.isRetired)
+    val save = RecordedInvoke(saveArgs())
+    plugin.saveFile(save.invoke)
+    assertFalse(closedAnswer(save.awaitAnswer()))
+    plugin.onDestroy(activity)
+  }
+
+  // Tauri keeps the plugin when Android builds a new activity in the same
+  // process: the new one must find it working.
+  @Test
+  fun theSamePluginTakesWorkAgainOnTheNextActivity() {
+    val plugin = FilesPlugin(activity, RetirableWorker())
+    plugin.onDestroy(activity)
+    val refused = RecordedInvoke(saveArgs())
+    plugin.saveFile(refused.invoke)
+    assertTrue(closedAnswer(refused.awaitAnswer()))
+
+    plugin.onShown(Robolectric.buildActivity(AppCompatActivity::class.java).get())
+    val save = RecordedInvoke(saveArgs())
+    plugin.saveFile(save.invoke)
+    assertFalse(closedAnswer(save.awaitAnswer()))
+    plugin.onDestroy(activity)
+  }
 }

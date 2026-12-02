@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
@@ -40,6 +41,56 @@ object CallRingState {
   // or null for a ring the page showed. Channel ids are per server, so a push
   // matches the ring up only when it comes for the same registration.
   @Volatile var pushOwner: String? = null
+
+  @Volatile private var restoreTried = false
+
+  // The notification outlives the process: Android may end a cached app
+  // while its ring is still up. A new process takes that ring back once, from
+  // CallRingStore, before it reads a press or a push for it.
+  fun restore(context: Context) {
+    if (restoreTried) return
+    restoreTried = true
+    val saved = CallRingStore.load(context) ?: return
+    if (!CallRing.isUp(context)) {
+      CallRingStore.clear(context)
+      return
+    }
+    if (buttons.restore(saved.channelId, saved.token)) pushOwner = saved.instance
+  }
+}
+
+// The ring that is up, on disk: its channel, its buttons' token and, for a
+// ring from push, its registration. Written as it goes up and removed as it
+// comes down (CallRing).
+object CallRingStore {
+  data class Saved(val channelId: Long, val token: String, val instance: String?)
+
+  private const val FILE = "owncord_ring"
+  private const val CHANNEL = "channel"
+  private const val TOKEN = "token"
+  private const val INSTANCE = "instance"
+
+  private fun prefs(context: Context): SharedPreferences =
+    context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+  fun save(context: Context, saved: Saved) {
+    prefs(context).edit()
+      .putLong(CHANNEL, saved.channelId)
+      .putString(TOKEN, saved.token)
+      .putString(INSTANCE, saved.instance)
+      .apply()
+  }
+
+  fun load(context: Context): Saved? {
+    val prefs = prefs(context)
+    val token = prefs.getString(TOKEN, null) ?: return null
+    val channelId = prefs.getLong(CHANNEL, 0L).takeIf { it > 0 } ?: return null
+    return Saved(channelId, token, prefs.getString(INSTANCE, null))
+  }
+
+  fun clear(context: Context) {
+    prefs(context).edit().clear().apply()
+  }
 }
 
 // The incoming call's notification: who calls, with Accept and Decline, over
@@ -136,10 +187,12 @@ object CallRing {
     if (!args.quiet) notification.flags = notification.flags or Notification.FLAG_INSISTENT
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) manager(context).cancel(NOTIFICATION_ID)
     manager(context).notify(NOTIFICATION_ID, notification)
+    CallRingStore.save(context, CallRingStore.Saved(args.channelId, token, instance))
   }
 
   fun cancel(context: Context) {
     manager(context).cancel(NOTIFICATION_ID)
+    CallRingStore.clear(context)
   }
 
   // Whether the ring is on screen: Android takes it down by itself when its

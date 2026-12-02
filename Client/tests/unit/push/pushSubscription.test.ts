@@ -17,6 +17,7 @@ const host = vi.hoisted(() => ({
   })),
   choose: vi.fn(async () => true),
   unregister: vi.fn(async () => undefined),
+  setLive: vi.fn<(instance: string | null) => Promise<void>>(async () => undefined),
   follow: vi.fn<(signal: AbortSignal, onEvent: (e: PushHostEvent) => void) => void>(),
 }));
 
@@ -259,6 +260,28 @@ describe("push subscription", () => {
 
     runSessionResets("user");
     expect(host.unregister).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the host which server the page is on, and that it is on none after a switch or sign-out", async () => {
+    const first = makeApi();
+    onReady(first.api);
+    await settle();
+    expect(host.setLive).toHaveBeenLastCalledWith("chat.example:8443#7");
+
+    runSessionResets("server_switch");
+    expect(host.setLive).toHaveBeenLastCalledWith(null);
+
+    const second = makeApi(new SessionScope({ host: "chat.example:8443", generation: 2 }));
+    onReady(second.api);
+    await settle();
+    expect(host.setLive).toHaveBeenLastCalledWith("chat.example:8443#7");
+    // A reconnect's ready changes nothing.
+    const calls = host.setLive.mock.calls.length;
+    onReady(second.api);
+    expect(host.setLive).toHaveBeenCalledTimes(calls);
+
+    runSessionResets("user");
+    expect(host.setLive).toHaveBeenLastCalledWith(null);
   });
 
   it("a pick that lands after a sign-out writes nothing", async () => {

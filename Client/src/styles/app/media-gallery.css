@@ -3,7 +3,7 @@
    so the header's buttons stay clickable to close it. */
 .side-panel {
   position: absolute;
-  top: calc(var(--header-height, 48px) + env(safe-area-inset-top));
+  top: calc(var(--header-height, 48px) + var(--safe-top));
   right: 0;
   z-index: 200;
   width: 560px;

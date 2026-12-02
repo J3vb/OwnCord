@@ -1057,10 +1057,14 @@ export function buildTauriMockScript(opts: {
         // the mocked app, so Settings offers to get one; calls stay in __invokeLog.
         if (cmd === "push_status") return { distributors: [], current: null };
         if (cmd === "push_register") throw "push register: NO_DISTRIBUTOR";
-        if (["push_choose", "push_unregister", "plugin:owncord-push|register_listener",
+        if (["push_choose", "push_unregister", "push_set_live",
+             "plugin:owncord-push|register_listener",
              "plugin:owncord-push|remove_listener"].includes(cmd)) return null;
         if (["plugin:owncord-metered-network|register_listener",
              "plugin:owncord-metered-network|remove_listener"].includes(cmd)) return null;
+        // The Android app's share-in plugin: it sends no share event.
+        if (["plugin:owncord-share-in|registerListener", "plugin:owncord-share-in|register_listener",
+             "plugin:owncord-share-in|remove_listener"].includes(cmd)) return null;
         // The Android app's call audio (see __mobileAudio above). A picked route
         // becomes the one in use; the one the phone would pick itself (a headset
         // when there is one, else the speaker) and an empty pick count as no

@@ -4,7 +4,7 @@
 .connect-page {
   /* The status bar's height above the page, or 0 once a banner above it has
      taken the top inset (connectRoute.ts sets .app--banner-above on #app). */
-  --connect-top-inset: env(safe-area-inset-top, 0px);
+  --connect-top-inset: var(--safe-top);
   display: flex;
   height: 100vh;
   height: 100dvh;
@@ -24,8 +24,8 @@
 }
 /* The banner, first on the screen, clears the status bar and camera cutout. */
 #app.app--banner-above > .update-banner {
-  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
-    10px calc(16px + env(safe-area-inset-left, 0px));
+  padding: calc(10px + var(--safe-top)) calc(16px + var(--safe-right)) 10px
+    calc(16px + var(--safe-left));
 }
 
 /* ═══ Animated background ═══ */
@@ -1555,7 +1555,7 @@
   .form-panel {
     flex: none;
     align-items: flex-start;
-    padding: 20px 16px calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 24px);
+    padding: 20px 16px calc(var(--safe-bottom) + 24px);
   }
   .form-container {
     max-width: none;
@@ -1570,7 +1570,7 @@
   }
   .settings-gear {
     top: calc(var(--connect-top-inset) + 16px);
-    right: calc(env(safe-area-inset-right, 0px) + 20px);
+    right: calc(var(--safe-right) + 20px);
     width: 44px;
     height: 44px;
   }

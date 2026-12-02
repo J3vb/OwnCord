@@ -28,8 +28,8 @@ html.layout-deck {
 
 /* The frame. The top bar takes the top inset, the status bar the bottom one. */
 html.layout-deck .app {
-  padding: var(--deck-gap) calc(var(--deck-gap) + env(safe-area-inset-right)) var(--deck-gap)
-    env(safe-area-inset-left);
+  padding: var(--deck-gap) calc(var(--deck-gap) + var(--safe-right)) var(--deck-gap)
+    var(--safe-left);
 }
 /* Margins, not a flex gap, so an empty .dm-profile-slot gets none. */
 html.layout-deck .app > .unified-sidebar,
@@ -121,8 +121,8 @@ html.layout-deck .deck-top-bar {
   align-items: center;
   gap: var(--deck-gap);
   min-height: var(--deck-top-min);
-  padding: env(safe-area-inset-top) calc(var(--deck-gap) + env(safe-area-inset-right)) 0
-    calc(var(--deck-gap) + env(safe-area-inset-left));
+  padding: var(--safe-top) calc(var(--deck-gap) + var(--safe-right)) 0
+    calc(var(--deck-gap) + var(--safe-left));
   flex: none;
   background: var(--bg-tertiary);
 }
@@ -198,8 +198,8 @@ html.layout-deck .deck-status-bar {
   align-items: flex-end;
   gap: var(--deck-gap);
   min-height: var(--deck-status-min);
-  padding: 0 calc(var(--deck-gap) + env(safe-area-inset-right)) var(--safe-bottom, 0px)
-    calc(var(--deck-gap) + env(safe-area-inset-left));
+  padding: 0 calc(var(--deck-gap) + var(--safe-right)) var(--safe-bottom, 0px)
+    calc(var(--deck-gap) + var(--safe-left));
   flex: none;
   background: var(--bg-tertiary);
 }

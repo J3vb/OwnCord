@@ -84,8 +84,6 @@ object PushStore {
 
   fun id(context: Context, instance: String): Int? = ids(prefs(context))[instance]
 
-  fun allIds(context: Context): Collection<Int> = ids(prefs(context)).values
-
   private fun ids(prefs: SharedPreferences): Map<String, Int> =
     prefs.all.entries
       .filter { it.key.startsWith(ID) && it.value is Int }
@@ -96,7 +94,8 @@ object PushStore {
 // the background: one per server, replaced by the next rather than stacked,
 // and a tap opens the app (on the server it last showed: the push carries no
 // channel, and the intent names the server for a later switch). While the app
-// is on screen the page shows messages itself, so a push then shows nothing.
+// is on screen, signed in to that server, the page shows messages itself, so
+// a push then shows nothing; another server's push still shows.
 object PushAlerts {
   // The channel the page's own message notifications use
   // (android_notifications.rs), so one switch in Android's settings covers both.
@@ -115,7 +114,7 @@ object PushAlerts {
       return
     }
     if (kind != PushPayload.ACTIVITY) return
-    if (appOnScreen()) return
+    if (PushOnPage.of(appOnScreen(), PushHub.live, instance)) return
     val id = PushStore.id(context, instance) ?: return
     val title = PushStore.title(context, instance) ?: return
     val body = PushStore.body(context, instance).orEmpty()
@@ -132,12 +131,6 @@ object PushAlerts {
       .setContentIntent(open(context, instance, id))
       .build()
     manager.notify(id, notification)
-  }
-
-  // Take every push notification down: the app is open and shows the rest.
-  fun clearAll(context: Context) {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    PushStore.allIds(context).forEach { manager.cancel(it) }
   }
 
   fun clear(context: Context, instance: String) {
@@ -214,6 +207,8 @@ object PushRing {
   private const val TIMEOUT_MS = 30_000L
 
   fun onMessage(context: Context, instance: String, kind: String, content: String) {
+    // A process the push just started: the ring an earlier one put up.
+    CallRingState.restore(context)
     val channelId = PushPayload.channelOf(content)
     val buttons = CallRingState.buttons
     val owner = CallRingState.pushOwner
@@ -221,7 +216,8 @@ object PushRing {
     // The page's own ring is for the server it is signed in to, which a push
     // may or may not come from: a push leaves it to the page.
     val alreadyUp = upHere && (owner == null || owner == instance)
-    when (PushRingRule.step(kind, channelId, PushAlerts.appOnScreen(), alreadyUp)) {
+    val onPage = PushOnPage.of(PushAlerts.appOnScreen(), PushHub.live, instance)
+    when (PushRingRule.step(kind, channelId, onPage, alreadyUp)) {
       PushRingRule.Step.RING -> if (channelId != null) ring(context, instance, channelId)
       PushRingRule.Step.END ->
         if (channelId != null && owner == instance && buttons.ringDown(channelId)) CallRing.cancel(context)

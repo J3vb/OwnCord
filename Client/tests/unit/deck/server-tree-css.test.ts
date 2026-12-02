@@ -53,7 +53,8 @@ const POLICY: ColourPolicy = {
     "dotted",
     "hidden",
   ]),
-  layoutVar: /^--(deck-[a-z-]+|header-height|safe-bottom|radius-[a-z]+|font-size-[a-z]+)$/,
+  layoutVar:
+    /^--(deck-[a-z-]+|header-height|safe-(top|right|bottom|left)|radius-[a-z]+|font-size-[a-z]+)$/,
   allowOutlineOffset: true,
   exempt: [
     {

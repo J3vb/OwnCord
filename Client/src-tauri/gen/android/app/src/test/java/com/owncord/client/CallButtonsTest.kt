@@ -167,4 +167,23 @@ class CallButtonsTest {
     assertEquals(token, buttons.ringUp(50))
     assertEquals(CallEvent.OPEN, opened(CallActions.OPEN, 50, token)?.kind)
   }
+
+  @Test
+  fun aNewProcessTakesBackTheRingADeadOneLeftUp() {
+    // The ring a killed process posted, read back from disk.
+    assertTrue(buttons.restore(42, "kept"))
+    assertTrue(buttons.isUp(42))
+    assertEquals(CallEvent.ACCEPT, opened(CallActions.ACCEPT, 42, "kept")?.kind)
+    // The ring's end (a push) still finds it.
+    assertTrue(buttons.ringDown(42))
+  }
+
+  @Test
+  fun aRingThisProcessShowedIsNeverReplacedByASavedOne() {
+    val token = buttons.ringUp(7)
+    assertFalse(buttons.restore(42, "stale"))
+    assertTrue(buttons.isUp(7))
+    assertNull(opened(CallActions.ACCEPT, 42, "stale"))
+    assertEquals(CallEvent.ACCEPT, opened(CallActions.ACCEPT, 7, token)?.kind)
+  }
 }

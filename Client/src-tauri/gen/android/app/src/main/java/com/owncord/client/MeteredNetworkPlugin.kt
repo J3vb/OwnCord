@@ -42,13 +42,27 @@ class MeteredNetworkPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun load(webView: WebView) {
+    HostScreen.follow { _, _ -> onShown() }
+    register()
+  }
+
+  private fun register() {
     try {
       // Main-thread delivery also serializes listener registration and destruction.
       connectivity.registerDefaultNetworkCallback(callback, main)
       registered = true
+      registrationError = null
     } catch (error: Exception) {
       registrationError = error
     }
+  }
+
+  // A new activity after the last one ended: follow the network again.
+  internal fun onShown() {
+    if (!destroyed) return
+    destroyed = false
+    reported = null
+    register()
   }
 
   private fun currentMetered(): Boolean {
@@ -76,7 +90,9 @@ class MeteredNetworkPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  // A configuration change rebuilds the activity at once: keep following.
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity.isChangingConfigurations) return
     destroyed = true
     main.removeCallbacks(publish)
     if (registered) {

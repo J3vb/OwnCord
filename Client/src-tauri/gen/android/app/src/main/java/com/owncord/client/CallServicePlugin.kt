@@ -97,19 +97,35 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   private var startedWithCamera = false
   private var screenKeptOn = false
 
-  // The activity on screen, whose window holds the screen flag. Android
-  // builds a new one when a system setting changes that the app does not
-  // take in place, and this plugin stays.
+  // The activity on screen, whose window holds the screen flag and which
+  // starts the service and asks for permissions. Android builds a new one
+  // (HostScreen), and this plugin stays.
   private var shownIn: Activity = activity
 
   override fun load(webView: WebView) {
     super.load(webView)
     CallActionReceiver.sink = { intent -> pressed(intent, throughActivity = false) }
-    // Reopened from recents, the activity gets the intent that first started it
-    // again: that press was acted on then.
+    HostScreen.follow { shown, _ -> onShown(shown) }
+    // Started by a press on a ring an earlier process put up: take that ring
+    // back first, so its Accept counts.
+    CallRingState.restore(activity.applicationContext)
+    // Reopened from recents, or rebuilt from saved state, the activity gets
+    // the intent that first started it again: that press was acted on then.
     val launch = activity.intent
-    val fromHistory = launch != null && (launch.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-    launchAction = if (fromHistory) null else actionOf(launch, throughActivity = true)
+    val fresh = LaunchIntent.isNew(launch, HostScreen.restored(activity as? AppCompatActivity))
+    launchAction = if (fresh) actionOf(launch, throughActivity = true) else null
+  }
+
+  // A new activity after the last one ended: it holds the window and, unless
+  // it was rebuilt from saved state, a press it was started with.
+  private fun onShown(shown: AppCompatActivity) {
+    if (shown !== shownIn) {
+      shownIn = shown
+      if (screenKeptOn) applyScreenFlag()
+    }
+    if (LaunchIntent.isNew(shown.intent, HostScreen.restored(shown))) {
+      pressed(shown.intent, throughActivity = true)
+    }
   }
 
   // The webview starts listening: an action that started the app goes now.
@@ -212,7 +228,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
         CallWants.Service.STOP -> {
           started = false
           startedWithCamera = false
-          CallService.stop(activity)
+          CallService.stop(shownIn)
         }
         CallWants.Service.KEEP -> {}
       }
@@ -272,14 +288,14 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
     if (!force && started && startedWithCamera == camera) return
-    CallService.start(activity, wants.camera)
+    CallService.start(shownIn, wants.camera)
     started = true
     startedWithCamera = camera
     askForCallPermissionsOnce()
   }
 
   private fun granted(permission: String): Boolean =
-    activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    shownIn.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
   // Asked together, once, only after the mic is granted, so they never cut
   // across the webview's own mic prompt (Android drops one of two
@@ -298,7 +314,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     }
     val missing = wanted.filter { !granted(it) }
     if (missing.isNotEmpty()) {
-      activity.requestPermissions(missing.toTypedArray(), 41)
+      shownIn.requestPermissions(missing.toTypedArray(), 41)
     }
   }
 

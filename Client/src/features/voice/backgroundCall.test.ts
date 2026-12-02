@@ -7,6 +7,7 @@ import { startBackgroundCall } from "./backgroundCall";
 import { isVideoOnScreen, reportVideoOnScreen } from "./videoOnScreen";
 import { resetVoiceStore, voiceStore, type VoiceStatus } from "../../stores/voice.store";
 import type { CallMic } from "../../platform/contracts/callService";
+import { holdCallForRejoin, releaseCallRejoinHold } from "./rejoinHold";
 
 function setCall(channel: number | null, status: VoiceStatus, camera = false): void {
   voiceStore.setState((s) => ({
@@ -46,7 +47,46 @@ describe("background call service", () => {
 
   afterEach(async () => {
     owner.abort();
+    releaseCallRejoinHold();
+    vi.useRealTimers();
     await setVideo(false);
+  });
+
+  it("keeps the service through a planned restart's drop until the rejoin", () => {
+    startBackgroundCall(owner.signal);
+    setCall(7, "connected");
+    holdCallForRejoin(Date.now() + 60_000);
+    setCall(null, "idle");
+    expect(host.update.mock.calls).toEqual([NO_CALL, call(false)]);
+
+    setCall(7, "joining");
+    releaseCallRejoinHold();
+    setCall(7, "connected");
+    expect(host.update.mock.calls).toEqual([NO_CALL, call(false)]);
+  });
+
+  it("stops the service when the rejoin is given up or its window ends", () => {
+    vi.useFakeTimers();
+    startBackgroundCall(owner.signal);
+    setCall(7, "connected");
+    holdCallForRejoin(Date.now() + 60_000);
+    setCall(null, "idle");
+    releaseCallRejoinHold();
+    expect(host.update.mock.calls).toEqual([NO_CALL, call(false), NO_CALL]);
+
+    setCall(8, "connected");
+    holdCallForRejoin(Date.now() + 60_000);
+    setCall(null, "idle");
+    expect(host.update.mock.calls).toHaveLength(4);
+    vi.advanceTimersByTime(60_000);
+    expect(host.update.mock.calls).toEqual([NO_CALL, call(false), NO_CALL, call(false), NO_CALL]);
+  });
+
+  it("a hold starts no service when there was no call", () => {
+    startBackgroundCall(owner.signal);
+    holdCallForRejoin(Date.now() + 60_000);
+    releaseCallRejoinHold();
+    expect(host.update.mock.calls).toEqual([NO_CALL]);
   });
 
   it("says where it stands as it starts: the host side outlives a reload of the page", () => {

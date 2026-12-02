@@ -103,6 +103,7 @@ const pushRegistration: PushRegistration = {
   choose: async () => false,
   register: async () => ({ ok: false, reason: "failed" }),
   unregister: async () => undefined,
+  setLive: async () => undefined,
   follow: () => undefined,
 };
 

@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeChannel } from "../../helpers/channelFactory";
 import { makeDm } from "../../helpers/dmHarness";
-import { openSharePicker, sharePreview } from "../../../src/features/share/SharePicker";
+import {
+  droppedNotice,
+  openSharePicker,
+  sharePreview,
+} from "../../../src/features/share/SharePicker";
 import { channelsStore, type Channel } from "../../../src/stores/channels.store";
 import { dmStore, type DmChannel } from "../../../src/stores/dm.store";
 import { resetBlocksStore } from "../../../src/stores/blocks.store";
@@ -82,6 +86,26 @@ describe("SharePicker", () => {
     abort.abort();
     expect(q("[data-testid=share-picker]")).toBeNull();
     expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("says how many files were left out past the limit, and nothing when none were", () => {
+    expect(droppedNotice({ files: [file("a")], text: "", dropped: 5 })).toBe(
+      "5 more files were left out: up to 10 can be shared at once.",
+    );
+    expect(droppedNotice({ files: [file("a")], text: "", dropped: 1 })).toBe(
+      "1 more file was left out: up to 10 can be shared at once.",
+    );
+    expect(droppedNotice({ files: [file("a")], text: "" })).toBe("");
+
+    open({ files: [file("a.jpg")], text: "", dropped: 3 });
+    expect(q("[data-testid=share-dropped]")?.textContent).toBe(
+      "3 more files were left out: up to 10 can be shared at once.",
+    );
+  });
+
+  it("shows no left-out notice for a share within the limit", () => {
+    open({ files: [file("a.jpg")], text: "" });
+    expect(q("[data-testid=share-dropped]")).toBeNull();
   });
 
   it("says what is being sent", () => {

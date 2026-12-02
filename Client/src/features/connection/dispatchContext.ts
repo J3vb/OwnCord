@@ -8,6 +8,7 @@ import { createLogger } from "../../lib/logger";
 import type { ApiClient } from "../../lib/api";
 import type { ServerMessage } from "../../lib/types";
 import type { WsListener } from "../../lib/wsConfig";
+import { releaseCallRejoinHold } from "../voice/rejoinHold";
 
 /** The dispatcher's logger, shared by every handler module so their lines keep the `[dispatcher]` tag. */
 export const log = createLogger("dispatcher");
@@ -124,6 +125,7 @@ export function livekitSession(): Promise<typeof import("../voice/livekitSession
  */
 export function cancelVoiceRejoin(clock: ReconnectClock): void {
   clock.voiceRejoinChannelId = null;
+  releaseCallRejoinHold();
 }
 
 /** What every route's listener may use: the socket, the REST client and the per-login clock. */
