@@ -46,6 +46,15 @@ export function configureGatewayProbe(next: GatewayProbe | null): void {
   probe = next;
 }
 
+/**
+ * Whether a web page with this status is a filter's answer (a captcha or block
+ * page): a 2xx, 403 or 429. A 502, 503 or 504 page is a proxy's page while the
+ * server restarts or is down, which is a plain failure, not a block.
+ */
+export function isFilterPageStatus(status: number): boolean {
+  return (status >= 200 && status < 300) || status === 403 || status === 429;
+}
+
 /** Whether a Content-Type is a web page, which an API or media route never sends. */
 export function isWebPageContentType(contentType: string | null | undefined): boolean {
   const mime = contentType?.split(";")[0]?.trim().toLowerCase() ?? "";

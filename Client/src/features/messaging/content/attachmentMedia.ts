@@ -4,7 +4,7 @@
  */
 
 import { ensureHttpProxy } from "@lib/net/httpProxy";
-import { isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
+import { isFilterPageStatus, isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
 import { desktop } from "../../../platform/desktop";
 import { log } from "./attachmentUrls";
 import { awaitFetchTurn, releaseFetchSlot } from "./attachmentFetchTurn";
@@ -88,10 +88,13 @@ async function downloadMedia(
 ): Promise<string | null> {
   const res = await fetchServerFile(url, {}, kind);
   const rawType = res.headers.get("content-type") ?? "";
-  // A filter's captcha or block page is not the media: report it, keep nothing.
+  // A web page is not the media: keep nothing. Only a filter's captcha or
+  // block page starts the block; a proxy's page during a restart does not.
   if (isWebPageContentType(rawType)) {
     // A reply that outlived its session says nothing about the new one.
-    if (generation === currentGeneration()) reportGatewayPage();
+    if (isFilterPageStatus(res.status) && generation === currentGeneration()) {
+      reportGatewayPage();
+    }
     return null;
   }
   if (!res.ok) return null;

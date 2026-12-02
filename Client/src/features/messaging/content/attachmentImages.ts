@@ -5,7 +5,7 @@
  */
 
 import { sniffImageBlob } from "@lib/ui/imageHeader";
-import { isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
+import { isFilterPageStatus, isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
 import type {
   ExternalContentResult,
   ExternalImageSource,
@@ -146,11 +146,14 @@ async function fetchImageBlob(
 async function readImageBlob(url: string, generation: number): Promise<Blob | null> {
   const res = await fetchServerFile(url, {}, "image");
   const rawType = res.headers.get("content-type") ?? "";
-  // A web page in place of the picture (a filter's captcha or block page, any
-  // status) is not the server's answer: never cached, never marked missing.
+  // A web page in place of the picture is not the server's answer: never
+  // cached, never marked missing. Only a filter's page starts the block; a
+  // proxy's page during a restart does not.
   if (isWebPageContentType(rawType)) {
     // A reply that outlived its session says nothing about the new one.
-    if (generation === currentGeneration()) reportGatewayPage();
+    if (isFilterPageStatus(res.status) && generation === currentGeneration()) {
+      reportGatewayPage();
+    }
     return null;
   }
   if (!res.ok) {

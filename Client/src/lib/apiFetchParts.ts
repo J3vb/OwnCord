@@ -5,7 +5,12 @@
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import type { SessionScope } from "./net/sessionScope";
-import { holdAutomaticWork, isWebPageContentType, reportGatewayPage } from "./net/gatewayBlock";
+import {
+  holdAutomaticWork,
+  isFilterPageStatus,
+  isWebPageContentType,
+  reportGatewayPage,
+} from "./net/gatewayBlock";
 import type { ApiError } from "./types";
 import {
   ApiClientError,
@@ -109,9 +114,6 @@ export function failedReply(
 /** Statuses a proxy answers with a web page while the server restarts or is unreachable. */
 const TRANSPORT_PAGE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 
-/** Statuses whose web page is a filter's decision (a block or captcha), not a mishap. */
-const FILTER_PAGE_STATUSES: ReadonlySet<number> = new Set([403, 429]);
-
 /**
  * A non-2xx reply that is a web page (a proxy's page, never the server's own
  * JSON error): the same NOT_JSON error a 2xx page gets, so a proxy's 401 never
@@ -128,7 +130,7 @@ export function gatewayErrorPage(
 ): ApiClientError | null {
   if (!isWebPageContentType(res.headers.get("content-type"))) return null;
   if (TRANSPORT_PAGE_STATUSES.has(res.status)) return null;
-  return notJsonError(label, method, path, res, FILTER_PAGE_STATUSES.has(res.status));
+  return notJsonError(label, method, path, res, isFilterPageStatus(res.status));
 }
 
 /** Map a body-read failure: a non-JSON 2xx becomes NOT_JSON, anything else rethrows. */

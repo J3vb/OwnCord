@@ -212,6 +212,23 @@ describe("a load the viewer asked for does not wait", () => {
   });
 });
 
+describe("a proxy's page while the server restarts", () => {
+  it.each([502, 503, 504])(
+    "a %i web page is not cached or missing and starts no block",
+    async (status) => {
+      const image = fetchImageAsObjectUrl(url(`r${status}`));
+      const clip = fetchMediaAsObjectUrl(url(`p${status}`));
+      await flush();
+      for (const r of recorded) r.settle(reply(status, "text/html"));
+      expect(await image).toBeNull();
+      expect(await clip).toBeNull();
+      expect(missingImages.has(url(`r${status}`))).toBe(false);
+      expect(idbPutSpy).not.toHaveBeenCalled();
+      expect(isGatewayBlocked()).toBe(false);
+    },
+  );
+});
+
 describe("a reply that outlived its session", () => {
   it.each([
     ["image", fetchImageAsObjectUrl],
