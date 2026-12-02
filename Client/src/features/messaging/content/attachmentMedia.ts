@@ -81,6 +81,12 @@ export function fetchMediaAsObjectUrl(
   return promise;
 }
 
+/** JSON and plain text are an API or proxy answer, never a clip. */
+function isNeverMediaType(rawType: string): boolean {
+  const mime = rawType.split(";")[0]?.trim().toLowerCase() ?? "";
+  return mime.startsWith("text/") || mime === "application/json" || mime.endsWith("+json");
+}
+
 async function downloadMedia(
   url: string,
   kind: "video" | "audio",
@@ -99,9 +105,10 @@ async function downloadMedia(
   }
   if (!res.ok) return null;
   const contentType = sanitizeContentType(rawType);
-  // The raw type decides what the reply is (a voice clip is audio/webm,
-  // which the blob type's allowlist does not name); the blob type stays sanitized.
-  if (!/^(video|audio)\//i.test(rawType.trim())) {
+  // The raw type decides what the reply is. A file keeps the type it was
+  // uploaded with (an old clip can be application/octet-stream or
+  // application/ogg), so only a type that is never media is refused.
+  if (isNeverMediaType(rawType)) {
     log.debug("Media reply refused for its type", { type: rawType });
     return null;
   }

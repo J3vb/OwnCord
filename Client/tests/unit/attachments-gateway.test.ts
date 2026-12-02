@@ -254,14 +254,14 @@ describe("a reply refused for its type", () => {
     await image;
     const clip = fetchMediaAsObjectUrl(url("t2"));
     await flush();
-    recorded[1]!.settle(reply(200, "application/pdf"));
+    recorded[1]!.settle(reply(200, "text/plain"));
     await clip;
     const lines = debug.mock.calls.map((c) => JSON.stringify(c));
     expect(
       lines.filter((l) => /Image reply refused for its type.*application\/json/.test(l)),
     ).toHaveLength(1);
     expect(
-      lines.filter((l) => /Media reply refused for its type.*application\/pdf/.test(l)),
+      lines.filter((l) => /Media reply refused for its type.*text\/plain/.test(l)),
     ).toHaveLength(1);
     debug.mockRestore();
     setLogLevel("warn");
@@ -287,6 +287,16 @@ describe("media loader and a web page in place of the clip", () => {
     expect(createUrl).not.toHaveBeenCalled();
     expect(isGatewayBlocked()).toBe(true);
   });
+
+  it.each(["application/octet-stream", "application/ogg"])(
+    "accepts a clip stored as %s, as older uploads are",
+    async (type) => {
+      const load = fetchMediaAsObjectUrl(url(`o-${type}`));
+      await flush();
+      recorded[0]!.settle(reply(200, type));
+      expect(await load).toBe("blob:test");
+    },
+  );
 
   it("accepts video and refuses a 2xx of another type", async () => {
     const video = fetchMediaAsObjectUrl(url("v2"));
