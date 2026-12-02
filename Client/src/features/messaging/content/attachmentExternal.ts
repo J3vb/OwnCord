@@ -17,9 +17,13 @@ import { log, serverHost } from "./attachmentUrls";
 import { createObjectUrl, liveBlobUrls, revokeObjectUrl } from "./attachmentObjectUrls";
 
 /** `sniff`: read the file's header for its size, for a caller that has no
- *  dimensions of its own (a row reserving its box). Other callers skip the read. */
+ *  dimensions of its own (a row reserving its box). Other callers skip the read.
+ *  `userInitiated`: see the field. */
 export interface ImageLoadOptions {
   readonly sniff?: boolean;
+  /** The viewer asked for this load (a click, a Retry): a server image skips the
+   *  gateway-block wait and goes to the front of the network queue. */
+  readonly userInitiated?: boolean;
 }
 
 // ---------------------------------------------------------------------------

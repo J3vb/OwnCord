@@ -64,6 +64,7 @@ export function failingIndexedDb() {
 export function imageResponse() {
   return {
     ok: true,
+    status: 200,
     headers: { get: () => "image/png" },
     arrayBuffer: vi.fn().mockResolvedValue(Uint8Array.from([1, 2, 3]).buffer),
   };

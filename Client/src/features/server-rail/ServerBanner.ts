@@ -5,6 +5,7 @@
 
 import { createElement, setText } from "@lib/dom";
 import { shellText } from "../../i18n/shell";
+import { connectText } from "../../i18n/connect";
 
 /**
  * Facts that make a connection notice actionable. `offline` is the device's
@@ -43,6 +44,8 @@ export interface ServerBannerControl {
    *  refused this device's wake reconnect because another device holds the
    *  session (ANOTHER_DEVICE_ACTIVE, U4). */
   showSignedInElsewhere(onUseHere: () => void): void;
+  /** A proxy or filter in front of the server is answering instead of it; clears with `hide`. */
+  showGatewayBlocked(): void;
   hide(): void;
   destroy(): void;
 }
@@ -179,6 +182,14 @@ export function createServerBanner(): ServerBannerControl {
     announce(shellText("banner.signedInElsewhere"));
   }
 
+  function showGatewayBlocked(): void {
+    clearCountdown();
+    root.classList.add("visible");
+    const text = connectText("error.gatewayBlocked");
+    root.replaceChildren(text);
+    announce(text);
+  }
+
   function hide(): void {
     clearCountdown();
     root.classList.remove("visible");
@@ -198,6 +209,7 @@ export function createServerBanner(): ServerBannerControl {
     showReconnecting,
     showDisconnected,
     showSignedInElsewhere,
+    showGatewayBlocked,
     hide,
     destroy,
   };

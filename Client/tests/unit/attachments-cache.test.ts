@@ -785,14 +785,14 @@ describe("one download per attachment", () => {
   });
 
   it("does not ask again for an image the server reported missing", async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 404 });
+    fetchMock.mockResolvedValue({ ok: false, status: 404, headers: { get: () => null } });
     const row = await mountTwoRowsThenRemount();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(row.querySelector(".msg-media-fallback")).not.toBeNull();
   });
 
   it("still asks again when the viewer presses Retry", async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 404 });
+    fetchMock.mockResolvedValue({ ok: false, status: 404, headers: { get: () => null } });
     const row = await mountTwoRowsThenRemount();
 
     fetchMock.mockResolvedValue(imageResponse());
@@ -805,7 +805,7 @@ describe("one download per attachment", () => {
   });
 
   it("the missing-image set is bounded", async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 404 });
+    fetchMock.mockResolvedValue({ ok: false, status: 404, headers: { get: () => null } });
     const missing = (i: number): string => `https://example.com/api/v1/files/gone-${i}`;
 
     for (let i = 1; i <= 1001; i++) {

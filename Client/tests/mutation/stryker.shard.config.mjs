@@ -455,9 +455,13 @@ export const shards = {
   ],
   "lib-rest-10": [
     "src/features/messaging/composerPlaceholder.ts",
+    "src/features/messaging/content/attachmentFetchTurn.ts",
     "src/features/threads/threadListPanel.ts",
     "src/lib/diagnostics/eventLog.ts",
+    "src/lib/net/gatewayBlock.ts",
+    "src/lib/net/sharedGets.ts",
     "src/lib/prefs/keybindCatalog.ts",
+    "src/stores/messagePageFailures.ts",
     "src/lib/prefs/preferences.ts",
     "src/lib/text/ime.ts",
   ],

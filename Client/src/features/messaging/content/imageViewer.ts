@@ -137,7 +137,7 @@ function showFullWhenReady(
   stillOpened: () => boolean,
 ): void {
   if (external === undefined || !("url" in external) || !isServerUrl(external.url)) return;
-  void fetchImageAsObjectUrl(shownUrl ?? external.url).then((full) => {
+  void fetchImageAsObjectUrl(shownUrl ?? external.url, { userInitiated: true }).then((full) => {
     // A gallery step since the open owns the picture now.
     if (!stillOpened()) return;
     if (full !== null && img.isConnected && img.src !== full) img.src = full;
@@ -346,7 +346,7 @@ export function openImageLightbox(
         return sourceUrl === null
           ? undefined
           : isServerUrl(sourceUrl)
-            ? () => fetchImageAsObjectUrl(sourceUrl)
+            ? () => fetchImageAsObjectUrl(sourceUrl, { userInitiated: true })
             : () => fetchExternalImage({ url: sourceUrl });
       },
       save: () => transfer("save"),

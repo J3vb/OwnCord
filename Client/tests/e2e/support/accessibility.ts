@@ -171,6 +171,17 @@ function snapshotHasName(nodes: unknown): boolean {
  * control as unnamed.
  */
 export async function findUnnamedControls(root: Locator): Promise<string[]> {
+  // A section that loads lazily can land mid-walk and shift every `nth(i)`
+  // after it, so a name would be read from a different control than the one
+  // checked for visibility. Only a walk over an unchanged control list counts.
+  for (let attempt = 1; ; attempt++) {
+    const before = await controlIdentities(root);
+    const unnamed = await walkUnnamedControls(root);
+    if (attempt === 5 || before === (await controlIdentities(root))) return unnamed;
+  }
+}
+
+async function walkUnnamedControls(root: Locator): Promise<string[]> {
   const unnamed: string[] = [];
   const controls = root.locator(FOCUSABLE);
   for (let i = 0; i < (await controls.count()); i++) {
@@ -180,6 +191,23 @@ export async function findUnnamedControls(root: Locator): Promise<string[]> {
     unnamed.push((await control.ariaSnapshot()).split("\n")[0] ?? "");
   }
   return unnamed;
+}
+
+/** The focusable controls under `root`, as a stable per-element id sequence. */
+function controlIdentities(root: Locator): Promise<string> {
+  return root.locator(FOCUSABLE).evaluateAll((els) => {
+    const store = window as unknown as {
+      __controlIds?: WeakMap<Element, number>;
+      __controlSeq?: number;
+    };
+    const ids = (store.__controlIds ??= new WeakMap());
+    return els
+      .map((el) => {
+        if (!ids.has(el)) ids.set(el, (store.__controlSeq = (store.__controlSeq ?? 0) + 1));
+        return String(ids.get(el));
+      })
+      .join(",");
+  });
 }
 
 /**

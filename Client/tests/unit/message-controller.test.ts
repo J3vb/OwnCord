@@ -16,6 +16,7 @@ const {
   mockSetChannelLoading,
   mockSetChannelLoadError,
   mockSetOlderLoadFailed,
+  mockSetNewerLoadFailed,
   mockIsWindowDetached,
 } = vi.hoisted(() => ({
   mockSetMessages: vi.fn(),
@@ -28,6 +29,7 @@ const {
   mockSetChannelLoading: vi.fn(),
   mockSetChannelLoadError: vi.fn(),
   mockSetOlderLoadFailed: vi.fn(),
+  mockSetNewerLoadFailed: vi.fn(),
   mockIsWindowDetached: vi.fn((): boolean => false),
 }));
 
@@ -48,6 +50,8 @@ vi.mock("@stores/messages.store", () => ({
   holdLoadJournal: vi.fn(),
   releaseLoadJournal: vi.fn(),
 }));
+
+vi.mock("@stores/messagePageFailures", () => ({ setNewerLoadFailed: mockSetNewerLoadFailed }));
 
 // ---------------------------------------------------------------------------
 // Imports (after mocks)
@@ -350,7 +354,7 @@ describe("createMessageController", () => {
       expect(mockAppendNewerMessages).not.toHaveBeenCalled();
     });
 
-    it("shows an error on failure, but not when aborted", async () => {
+    it("marks the failure for an inline Retry instead of a toast, and not when aborted", async () => {
       mockIsWindowDetached.mockReturnValue(true);
       mockGetChannelMessages.mockReturnValue([{ id: 20 }]);
       const { ctrl } = makeController({
@@ -358,12 +362,14 @@ describe("createMessageController", () => {
       });
 
       await ctrl.loadNewerMessages(42, makeAbort().signal);
-      expect(showError).toHaveBeenCalledWith("Failed to load newer messages");
+      expect(mockSetNewerLoadFailed).toHaveBeenCalledWith(42, true);
+      expect(showError).not.toHaveBeenCalled();
 
-      showError.mockClear();
+      mockSetNewerLoadFailed.mockClear();
       const { signal, abort } = makeAbort();
       abort();
       await ctrl.loadNewerMessages(42, signal);
+      expect(mockSetNewerLoadFailed).not.toHaveBeenCalled();
       expect(showError).not.toHaveBeenCalled();
     });
   });

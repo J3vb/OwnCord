@@ -158,6 +158,52 @@ Now there are two hops, and OwnCord must know both. Pick one:
 Without either, many users share one CDN address and rate limits lock them out
 together.
 
+Never turn on "cache everything" (or an edge cache TTL override) for `/api/`.
+Files there are private to the people who may see them.
+
+Keep a proxy's asset cache (for example "Cache Assets" in Nginx Proxy Manager)
+off for the OwnCord host. Files are private to the people who may see them.
+OwnCord marks its replies so a cache that follows the rules skips them.
+
+## CrowdSec and other request filters
+
+A filter such as CrowdSec watches your proxy's log and blocks addresses that
+look like crawlers. When it blocks someone it answers with its own web page: a
+captcha or a "blocked" page. The OwnCord app cannot show or solve that page, so
+for that person messages, pictures and settings stop loading until the block
+lifts (4 hours with CrowdSec's default ban). The app tells them a filter is in
+the way and waits instead of retrying.
+
+CrowdSec's default crawl rule counts requests to paths without a file
+extension. OwnCord's media links end in a file extension (`.webp`, `.mp4`, ...),
+so pictures and videos do not count. A very busy session can still add up, and
+several people behind one home or office address share one count.
+
+To see which rule fired, on the CrowdSec machine:
+
+```sh
+cscli alerts list -l 5                        # Docker: docker exec crowdsec cscli alerts list -l 5
+cscli decisions delete --ip <blocked address>  # lift a block now
+```
+
+The fix is to let OwnCord's API through. OwnCord already rate-limits its own
+API, sign-in included. Put this file in
+`/etc/crowdsec/parsers/s02-enrich/owncord-whitelist.yaml` (in Docker, the
+container's `/etc/crowdsec/parsers/s02-enrich/`), with your own host name:
+
+```yaml
+name: owncord/api-whitelist
+description: "Do not count the OwnCord app's API calls as crawling"
+whitelist:
+  reason: "OwnCord API"
+  expression:
+    - evt.Meta.target_fqdn == 'chat.example.com' && evt.Parsed.request startsWith '/api/v1/'
+```
+
+Then reload CrowdSec (`sudo systemctl reload crowdsec`, or restart the
+container). Other filters work the same way: allow `/api/v1/` on the OwnCord
+host, or at least never answer it with a captcha.
+
 ## Known gaps
 
 - No HTTPS with a public certificate on a bare IP address.

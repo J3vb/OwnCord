@@ -42,6 +42,13 @@ vi.mock("@lib/net/httpProxy", () => ({
   ensureHttpProxy: vi.fn().mockResolvedValue("http://127.0.0.1:49812"),
 }));
 import { listSessionResets, registerSessionReset } from "../../src/lib/net/sessionRegistry";
+import {
+  automaticWorkHeldMs,
+  configureGatewayProbe,
+  holdAutomaticWork,
+  isGatewayBlocked,
+  reportGatewayPage,
+} from "../../src/lib/net/gatewayBlock";
 import { authStore, clearAuth } from "../../src/stores/auth.store";
 import { emojiStore, setCustomEmoji } from "../../src/stores/emoji.store";
 import { stickersStore, setStickers } from "../../src/stores/stickers.store";
@@ -51,6 +58,11 @@ import {
   isTrustedServerUrl,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import {
+  fetchServerFile,
+  wireMediaPath,
+} from "../../src/features/messaging/content/attachmentServerFetch";
+import { applyReadyCapabilities } from "../../src/lib/net/serverCapabilities";
 import { renderGenericLinkPreview } from "../../src/features/messaging/content/embeds";
 import { renderInlineImage } from "../../src/features/messaging/content/media";
 import { getImageBox, setImageBox } from "../../src/features/messaging/content/imageSizes";
@@ -332,6 +344,29 @@ const PROBES: readonly Probe[] = [
       expect(isTrustedServerUrl(FILE_URL)).toBe(true);
     },
     isInitial: () => !isTrustedServerUrl(FILE_URL),
+  },
+  {
+    // Before the cache probe, which resets the fetch mock for its own count.
+    name: "attachmentServerFetch:suffix",
+    mutate: async () => {
+      setServerHost("chat.example");
+      applyReadyCapabilities({ media_suffix: true });
+      fetchMock
+        .mockReset()
+        .mockResolvedValueOnce({ ok: false, status: 404, headers: new Headers() })
+        .mockResolvedValue({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "image/png" }),
+        });
+      await fetchServerFile(FILE_URL, {}, "image");
+      expectConsole("warn", /Media extension paths answered 404/);
+      expect(wireMediaPath("/api/v1/files/1", "image")).toBe("/api/v1/files/1");
+    },
+    isInitial: () => {
+      applyReadyCapabilities({ media_suffix: true });
+      return wireMediaPath("/api/v1/files/1", "image") === "/api/v1/files/1.webp";
+    },
   },
   {
     name: "attachments:caches",
@@ -708,6 +743,19 @@ const PROBES: readonly Probe[] = [
     },
     isInitial: () =>
       threadsStore.getState().byId.size === 0 && threadsStore.getState().focusedThreadId === null,
+  },
+  // Last: a block makes the media loaders of the probes before it wait.
+  {
+    name: "gatewayBlock:state",
+    mutate: () => {
+      configureGatewayProbe(() => Promise.resolve(false));
+      reportGatewayPage();
+      holdAutomaticWork(60_000);
+    },
+    isInitial: () => {
+      configureGatewayProbe(null);
+      return !isGatewayBlocked() && automaticWorkHeldMs() === 0;
+    },
   },
 ];
 

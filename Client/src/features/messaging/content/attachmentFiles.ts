@@ -10,7 +10,7 @@ import type { Attachment } from "@lib/types";
 import { messageStatusText } from "../../../i18n/messageStatus";
 import { fetchMediaAsObjectUrl } from "./attachmentCache";
 import { downloadFile } from "./imageViewer";
-import { formatFileSize, log } from "./attachmentUrls";
+import { formatFileSize, isAudioMime, log } from "./attachmentUrls";
 
 /** The filename + size + download row shared by the audio player and the
  *  generic file chip. */
@@ -77,7 +77,10 @@ export function buildPlayButton(
     // The whole clip downloads first on this path, so say so: a big file
     // would otherwise look like a dead button.
     setLoading(true);
-    void fetchMediaAsObjectUrl(resolvedUrl).then((objectUrl) => {
+    // A click is the viewer waiting: it skips a gateway block's wait.
+    void fetchMediaAsObjectUrl(resolvedUrl, isAudioMime(att.mime) ? "audio" : "video", {
+      userInitiated: true,
+    }).then((objectUrl) => {
       if (objectUrl === null) {
         // The download chip stays; the player is dimmed, never shown as loading.
         wrap.classList.add("msg-media-failed");

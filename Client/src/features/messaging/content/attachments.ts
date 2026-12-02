@@ -312,7 +312,8 @@ function renderImageAttachment(
       link: null,
       // The row may show a thumbnail or a frozen GIF frame; copy the file
       // (a HEIC or TIFF has only its JPEG preview to copy).
-      full: () => fetchImageAsObjectUrl(shownImageUrl(resolvedUrl, att.mime)),
+      full: () =>
+        fetchImageAsObjectUrl(shownImageUrl(resolvedUrl, att.mime), { userInitiated: true }),
       save: () => downloadFile(resolvedUrl, att.filename),
       share: () => downloadFile(resolvedUrl, att.filename, "share"),
     });
@@ -340,8 +341,11 @@ function renderImageAttachment(
     wrap.appendChild(placeholder);
     let current: Element = placeholder;
 
-    const attempt = (): void => {
-      void fetchImageAsObjectUrl(inlineUrl, { sniff: serverBox === null }).then((objectUrl) => {
+    const attempt = (retried: boolean): void => {
+      void fetchImageAsObjectUrl(inlineUrl, {
+        sniff: serverBox === null,
+        userInitiated: retried,
+      }).then((objectUrl) => {
         if (objectUrl !== null) {
           const sniffed = serverBox === null ? blobImageSize(objectUrl) : undefined;
           const exact =
@@ -366,7 +370,7 @@ function renderImageAttachment(
             () => {
               // Retry asks the server again, even after a definite refusal.
               missingImages.delete(inlineUrl);
-              attempt();
+              attempt(true);
             },
           );
           current.replaceWith(failure);
@@ -374,7 +378,7 @@ function renderImageAttachment(
         }
       });
     };
-    attempt();
+    attempt(false);
   }
 
   return wrap;
@@ -386,7 +390,8 @@ function renderAttachmentContent(att: Attachment, gallery?: LightboxGallery): HT
   // A voice message is recognised by its metadata, whatever MIME the server sniffed.
   if (inlineable && isVoiceAttachment(att)) {
     return renderVoicePlayer(att, resolvedUrl, {
-      fetchMedia: fetchMediaAsObjectUrl,
+      // The player loads on a press of play.
+      fetchMedia: (url) => fetchMediaAsObjectUrl(url, "audio", { userInitiated: true }),
       downloadButton: () => buildDownloadButton(att, resolvedUrl),
     });
   }
