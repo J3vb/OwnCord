@@ -3,7 +3,8 @@
  * Extracted from MainPage to reduce god-object coupling and enable unit testing.
  */
 
-import type { ApiClient } from "@lib/api";
+import { isGatewayPageError, type ApiClient } from "@lib/api";
+import { isGatewayBlocked } from "@lib/net/gatewayBlock";
 import type { MessageResponse, MessagesResponse } from "@lib/types";
 import { createLogger } from "@lib/logger";
 import { shellText } from "../../i18n/shell";
@@ -32,6 +33,7 @@ import {
   setChannelLoadError,
   setOlderLoadFailed,
 } from "@stores/messages.store";
+import { setNewerLoadFailed } from "@stores/messagePageFailures";
 
 const emptyPage: MessagesResponse = { messages: [], has_more: false };
 const log = createLogger("message-ctrl");
@@ -117,6 +119,11 @@ function olderPageLanded(
   const oldestFetched = fetched[fetched.length - 1]?.id;
   if (head === 0 || oldestFetched === undefined || oldestFetched > head) return false;
   return getChannelMessages(channelId).some((m) => m.status === "sent" && m.id < head);
+}
+
+/** A failure caused by a proxy's web page while the gateway block is on. */
+function isBlockedByGatewayPage(err: unknown): boolean {
+  return isGatewayBlocked() && isGatewayPageError(err);
 }
 
 export function createMessageController(opts: MessageControllerOptions): MessageController {
@@ -218,7 +225,8 @@ export function createMessageController(opts: MessageControllerOptions): Message
     // The inline region only renders when the channel has no rows; live
     // broadcasts or an optimistic send may already have populated it, in
     // which case the failure must still be surfaced (no silent drop).
-    if (getChannelMessages(channelId).length > 0) {
+    // While a proxy's page is the cause, the connection banner already says so.
+    if (getChannelMessages(channelId).length > 0 && !isBlockedByGatewayPage(err)) {
       showError(shellText("messages.loadHistoryFailed"));
     }
   }
@@ -294,6 +302,7 @@ export function createMessageController(opts: MessageControllerOptions): Message
       // only while the window is still detached and ends at the same row.
       if (!signal.aborted && isWindowDetached(channelId) && newestSentId(channelId) === newest) {
         appendNewerMessages(channelId, resp.messages, resp.has_more);
+        setNewerLoadFailed(channelId, false);
         if (!resp.has_more) {
           void recoverTail(channelId, resp.messages.at(-1)?.id ?? newest, signal);
         }
@@ -304,7 +313,12 @@ export function createMessageController(opts: MessageControllerOptions): Message
           channelId,
           error: String(err),
         });
-        showError(shellText("messages.loadNewerFailed"));
+        // Inline Retry at the bottom of the list, like the older page's: a
+        // toast would vanish and the list would keep firing the same request.
+        // Only for the window this fetch started from.
+        if (isWindowDetached(channelId) && newestSentId(channelId) === newest) {
+          setNewerLoadFailed(channelId, true);
+        }
       }
     }
   }

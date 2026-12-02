@@ -386,3 +386,6 @@ var CompressJSONForTest = compressJSON
 
 // CompressedRESTRoutesForTest returns the reviewed REST compression allow-list.
 func CompressedRESTRoutesForTest() map[string]string { return compressedRESTRoutes }
+
+// MediaSuffixForMIMEForTest exposes mediaSuffixForMIME for external tests.
+func MediaSuffixForMIMEForTest(mime string) string { return mediaSuffixForMIME(mime) }

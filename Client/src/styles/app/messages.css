@@ -70,6 +70,10 @@
   background: var(--bg-secondary);
   box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
 }
+.messages-older-failed.messages-newer-failed {
+  top: auto;
+  bottom: 8px;
+}
 .messages-older-failed[hidden] {
   display: none;
 }

@@ -125,6 +125,9 @@ func routerMiddleware(r chi.Router, cfg *config.Config, slow *metrics.SlowRoutes
 	r.Use(requestLogger(proxyNets, slow)) // structured request/response logging
 	r.Use(SecurityHeadersWithTLS(cfg.TLS.Mode))
 	r.Use(MaxBodySizeUnless(defaultMaxBodySize, bodyCapExemptPattern, bodyCapExemptPrefixes...))
+	// Before the deadline table and routing, so both see the canonical media path; the request log above
+	// still records the path as sent.
+	r.Use(MediaSuffix())
 	r.Use(requestDeadlineMiddleware()) // 15 s deadline on non-streaming routes
 
 	if cfg.Server.WAFEnabled {
@@ -221,7 +224,9 @@ func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.H
 			next.ServeHTTP(ww, r)
 			elapsed := time.Since(start)
 			status := ww.Status()
-			if slow != nil && !requestDeadlineExemptRequest(r.Method, r.URL.EscapedPath()) {
+			// The exempt table is keyed on canonical paths, so an extension path is judged as its canonical form.
+			canonical, _ := canonicalMediaPath(r.URL)
+			if slow != nil && !requestDeadlineExemptRequest(r.Method, canonical) {
 				if rctx := chi.RouteContext(r.Context()); rctx != nil {
 					slow.Observe(r.Method, rctx.RoutePattern(), elapsed)
 				}

@@ -6,6 +6,7 @@
 
 import type { ApiClient } from "@lib/api";
 import { Disposable } from "@lib/disposable";
+import { isGatewayBlocked } from "@lib/net/gatewayBlock";
 import type { MessagesResponse } from "@lib/types";
 
 /** A press older than this was not the start of a click. */
@@ -47,6 +48,8 @@ export function createChannelWarmup(
   }
 
   function warm(channelId: number): void {
+    // A press only guesses at a click: nothing is sent into a block for a guess.
+    if (isGatewayBlocked()) return;
     if (slot?.channelId === channelId && now() - slot.startedAt <= WARM_MAX_AGE_MS) return;
     drop();
     const owner = new Disposable();

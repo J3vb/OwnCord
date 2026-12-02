@@ -5,6 +5,12 @@
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import type { SessionScope } from "./net/sessionScope";
+import {
+  holdAutomaticWork,
+  isFilterPageStatus,
+  isWebPageContentType,
+  reportGatewayPage,
+} from "./net/gatewayBlock";
 import type { ApiError } from "./types";
 import {
   ApiClientError,
@@ -99,7 +105,32 @@ export function failedReply(
     message: err.message,
     reqId: res.headers.get("x-request-id") ?? undefined,
   });
-  return httpError(res.status, err.error, err.message, parseRetryAfterMs(res), err.appeal_contact);
+  const retryAfterMs = parseRetryAfterMs(res);
+  // A 429 asks every automatic load to pause, not only the call that was refused.
+  if (res.status === 429 && retryAfterMs !== undefined) holdAutomaticWork(retryAfterMs);
+  return httpError(res.status, err.error, err.message, retryAfterMs, err.appeal_contact);
+}
+
+/** Statuses a proxy answers with a web page while the server restarts or is unreachable. */
+const TRANSPORT_PAGE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
+/**
+ * A non-2xx reply that is a web page (a proxy's page, never the server's own
+ * JSON error): the same NOT_JSON error a 2xx page gets, so a proxy's 401 never
+ * signs the user out. Only a 403 or 429 page starts the gateway block. A
+ * 502/503/504 page is a restart behind a proxy, not a filter: null, so the
+ * ordinary failure handling (unreachable for a 502) applies. Null too when the
+ * reply is not a page.
+ */
+export function gatewayErrorPage(
+  label: string,
+  method: string,
+  path: string,
+  res: Response,
+): ApiClientError | null {
+  if (!isWebPageContentType(res.headers.get("content-type"))) return null;
+  if (TRANSPORT_PAGE_STATUSES.has(res.status)) return null;
+  return notJsonError(label, method, path, res, isFilterPageStatus(res.status));
 }
 
 /** Map a body-read failure: a non-JSON 2xx becomes NOT_JSON, anything else rethrows. */
@@ -113,6 +144,17 @@ export function bodyReadFailure(
   // A 2xx that is not JSON (a proxy's web page in front of the API): the
   // webview's parse error says nothing a user can act on.
   if (!isNotJsonError(jsonErr)) throw jsonErr;
+  return notJsonError(label, method, path, res, true);
+}
+
+function notJsonError(
+  label: string,
+  method: string,
+  path: string,
+  res: Response,
+  startsBlock: boolean,
+): ApiClientError {
+  if (startsBlock) reportGatewayPage();
   log.warn(`${label} response is not JSON`, {
     method,
     path,

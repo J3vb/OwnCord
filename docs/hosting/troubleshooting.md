@@ -87,6 +87,12 @@ two-factor sign-in. Put that file back from your archive
 - **"Forbidden" with no OwnCord code:** usually a reverse proxy in front with
   its own size limit (`client_max_body_size` in nginx).
 
+## The app says a security filter is blocking it
+
+A filter in front of the server (CrowdSec, a firewall's bot protection, a
+captcha page) answered instead of OwnCord. Its log may say "API response is
+not JSON". See [CrowdSec and other request filters](tls-and-proxy.md#crowdsec-and-other-request-filters).
+
 ## An update did not come back
 
 See [If an update from the admin panel fails](upgrades.md#if-an-update-from-the-admin-panel-fails).

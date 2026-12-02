@@ -116,6 +116,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     newerRetryAt: 0,
     olderLoadingRow: null,
     olderFailedRow: null,
+    newerFailedRow: null,
     prevOldestId: getChannelMessages(options.channelId)[0]?.id ?? null,
     scrollRafId: 0,
     resizeRafId: 0,
@@ -260,6 +261,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     st.jumpToPresentPill = null;
     st.olderLoadingRow = null;
     st.olderFailedRow = null;
+    st.newerFailedRow = null;
   }
 
   return {

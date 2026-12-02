@@ -312,7 +312,7 @@ export function createListWindow(st: ListState, api: ListApi) {
     const olderFailed = allDeleted && !st.loadingOlder && performance.now() < st.olderRetryAt;
     content.appendChild(emptyRegionNode(loadState, allDeleted, olderFailed));
     st.loadedEmptyShown = loadState === null && !allDeleted;
-    if (allDeleted && !st.loadingOlder && !olderFailed) api.fireOlderLoad();
+    if (allDeleted && !st.loadingOlder && !olderFailed) api.fireOlderLoadAuto();
     top.style.height = "0px";
     bottom.style.height = "0px";
     st.renderedStart = 0;

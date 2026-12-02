@@ -4,8 +4,10 @@
  */
 
 import { ensureHttpProxy } from "@lib/net/httpProxy";
+import { isFilterPageStatus, isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
 import { desktop } from "../../../platform/desktop";
 import { log } from "./attachmentUrls";
+import { awaitFetchTurn, releaseFetchSlot } from "./attachmentFetchTurn";
 import { createObjectUrl, currentGeneration, revokeObjectUrl } from "./attachmentObjectUrls";
 import {
   fileLinkInFlight,
@@ -24,6 +26,12 @@ import {
   type ServerRequestSession,
 } from "./attachmentServerFetch";
 
+/** `userInitiated`: the viewer asked for this clip (a click on play), so it skips
+ *  the gateway-block wait and goes to the front of the download queue. */
+export interface MediaLoadOptions {
+  readonly userInitiated?: boolean;
+}
+
 /**
  * Fetch a video/audio attachment through the same authenticated,
  * cert-pinned path images use (fetchServerFile attaches the session bearer
@@ -34,7 +42,11 @@ import {
  * goes through the same allowlist so a crafted header cannot turn a
  * permission-checked download into an executable type.
  */
-export function fetchMediaAsObjectUrl(url: string): Promise<string | null> {
+export function fetchMediaAsObjectUrl(
+  url: string,
+  kind: "video" | "audio" = "video",
+  opts?: MediaLoadOptions,
+): Promise<string | null> {
   const generation = currentGeneration();
 
   const cached = mediaCache.get(url);
@@ -45,21 +57,14 @@ export function fetchMediaAsObjectUrl(url: string): Promise<string | null> {
 
   const promise = (async (): Promise<string | null> => {
     try {
-      const res = await fetchServerFile(url);
-      if (!res.ok) return null;
-      const contentType = sanitizeContentType(res.headers.get("content-type") ?? "");
-      const buffer = await res.arrayBuffer();
-      const objectUrl = createObjectUrl(new Blob([buffer], { type: contentType }));
-      if (objectUrl === null) return null;
-      // A cache clear (channel switch, logout) during the fetch means this
-      // blob belongs to a session that is gone — release it rather than
-      // resurrecting it into the fresh cache.
-      if (generation !== currentGeneration()) {
-        revokeObjectUrl(objectUrl);
-        return null;
+      // Clips share the image downloads' slots, so a block lifting does not
+      // release every waiting clip at once; a click skips the wait.
+      if (!(await awaitFetchTurn(generation, opts?.userInitiated === true))) return null;
+      try {
+        return await downloadMedia(url, kind, generation);
+      } finally {
+        releaseFetchSlot();
       }
-      mediaCache.set(url, objectUrl, buffer.byteLength);
-      return objectUrl;
     } catch (err) {
       log.error("Failed to fetch media attachment", { url, error: String(err) });
       return null;
@@ -74,6 +79,51 @@ export function fetchMediaAsObjectUrl(url: string): Promise<string | null> {
   });
 
   return promise;
+}
+
+/** JSON and plain text are an API or proxy answer, never a clip. */
+function isNeverMediaType(rawType: string): boolean {
+  const mime = rawType.split(";")[0]?.trim().toLowerCase() ?? "";
+  return mime.startsWith("text/") || mime === "application/json" || mime.endsWith("+json");
+}
+
+async function downloadMedia(
+  url: string,
+  kind: "video" | "audio",
+  generation: number,
+): Promise<string | null> {
+  const res = await fetchServerFile(url, {}, kind);
+  const rawType = res.headers.get("content-type") ?? "";
+  // A web page is not the media: keep nothing. Only a filter's captcha or
+  // block page starts the block; a proxy's page during a restart does not.
+  if (isWebPageContentType(rawType)) {
+    // A reply that outlived its session says nothing about the new one.
+    if (isFilterPageStatus(res.status) && generation === currentGeneration()) {
+      reportGatewayPage();
+    }
+    return null;
+  }
+  if (!res.ok) return null;
+  const contentType = sanitizeContentType(rawType);
+  // The raw type decides what the reply is. A file keeps the type it was
+  // uploaded with (an old clip can be application/octet-stream or
+  // application/ogg), so only a type that is never media is refused.
+  if (isNeverMediaType(rawType)) {
+    log.debug("Media reply refused for its type", { type: rawType });
+    return null;
+  }
+  const buffer = await res.arrayBuffer();
+  const objectUrl = createObjectUrl(new Blob([buffer], { type: contentType }));
+  if (objectUrl === null) return null;
+  // A cache clear (channel switch, logout) during the fetch means this
+  // blob belongs to a session that is gone — release it rather than
+  // resurrecting it into the fresh cache.
+  if (generation !== currentGeneration()) {
+    revokeObjectUrl(objectUrl);
+    return null;
+  }
+  mediaCache.set(url, objectUrl, buffer.byteLength);
+  return objectUrl;
 }
 
 // ---------------------------------------------------------------------------

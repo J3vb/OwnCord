@@ -40,6 +40,8 @@ import {
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
 import type { Attachment } from "@lib/types";
+import { configureGatewayProbe, reportGatewayPage } from "../../src/lib/net/gatewayBlock";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 
 /** Press the play button that stands in for the player until it is wanted.
  *  A video shows it only once its link request has come back empty. */
@@ -373,6 +375,22 @@ describe("renderAttachment — video", () => {
     expect(video.controls).toBe(true);
     expect(playMock).toHaveBeenCalledTimes(1);
     expect(el.querySelector(".msg-media-play")).toBeNull();
+  });
+
+  it("a press of play does not wait for a gateway block to clear", async () => {
+    serveBlob(mediaResponse("video/mp4", [1, 2, 3]));
+    configureGatewayProbe(() => Promise.resolve(false));
+    reportGatewayPage();
+    try {
+      const el = document.body.appendChild(
+        renderAttachment(att({ mime: "video/mp4", filename: "clip.mp4" })),
+      );
+      await pressPlay(el);
+      await vi.waitFor(() => expect(fileCalls()).toHaveLength(1));
+    } finally {
+      runSessionResets("user");
+      configureGatewayProbe(null);
+    }
   });
 
   it("sources the player from the authenticated fetch, not the raw URL", async () => {

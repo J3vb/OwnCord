@@ -5,6 +5,7 @@
  */
 import { Disposable } from "@lib/disposable";
 import { createLogger } from "@lib/logger";
+import { isGatewayBlocked, onGatewayBlockChange } from "@lib/net/gatewayBlock";
 import type { WsClient } from "@lib/ws";
 import { authStore } from "@stores/auth.store";
 import { setSessionReplaced, uiStore } from "@stores/ui.store";
@@ -86,6 +87,10 @@ export function wireConnectionBanner(w: ConnectionBannerWiring): () => void {
     if (banner === null) return;
     const state = uiStore.getState();
     if (state.sessionReplaced) banner.showSignedInElsewhere(useHere);
+    // A live socket with a filter answering the REST calls: the connection
+    // notices outrank it, so it only shows while the status would hide the banner.
+    else if (state.connectionStatus === "connected" && isGatewayBlocked())
+      banner.showGatewayBlocked();
     else
       applyConnectionStatus(banner, state.connectionStatus, {
         offline: deviceNetworkOffline(),
@@ -111,6 +116,12 @@ export function wireConnectionBanner(w: ConnectionBannerWiring): () => void {
   };
   window.addEventListener("online", syncBannerIfNotConnected, { signal: networkOwner.signal });
   window.addEventListener("offline", syncBannerIfNotConnected, { signal: networkOwner.signal });
+
+  // The filter's page starts and ends independently of the socket's status.
+  // A restart countdown is left alone while it runs, as for a network flap.
+  onGatewayBlockChange(() => {
+    if (uiStore.getState().connectionStatus === "connected") syncBanner();
+  }, networkOwner.signal);
 
   // Banner reacts to the store-backed connection status (single source of
   // truth, docs/architecture/ux §3). "disconnected" keeps the banner visible

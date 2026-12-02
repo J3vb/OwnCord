@@ -52,6 +52,23 @@ export function buildListDom(st: ListState, api: ListApi): ListDom {
   st.olderFailedRow.appendChild(olderRetryBtn);
   api.updateOlderFailedRow();
 
+  st.newerFailedRow = createElement("div", {
+    class: "messages-older-failed messages-newer-failed",
+    role: "alert",
+    "data-testid": "messages-newer-failed",
+  });
+  st.newerFailedRow.appendChild(
+    createElement("span", { class: "messages-load-error-text" }, messagingText("loadFailed")),
+  );
+  const newerRetryBtn = createElement(
+    "button",
+    { class: "messages-retry-btn", type: "button", "data-testid": "messages-newer-retry" },
+    messagingText("retry"),
+  );
+  newerRetryBtn.addEventListener("click", api.retryNewer, { signal: st.disposable.signal });
+  st.newerFailedRow.appendChild(newerRetryBtn);
+  api.updateNewerFailedRow();
+
   st.scrollToBottomBtn = createElement("button", {
     class: "scroll-to-bottom-btn",
     "aria-label": messagingText("scrollToBottom"),
@@ -96,6 +113,7 @@ export function buildListDom(st: ListState, api: ListApi): ListDom {
   root.appendChild(scrollAnchor);
   region.appendChild(st.root);
   region.appendChild(st.olderFailedRow);
+  region.appendChild(st.newerFailedRow);
   region.appendChild(st.scrollToBottomBtn);
   region.appendChild(st.jumpToPresentPill);
   region.appendChild(st.unreadBar);

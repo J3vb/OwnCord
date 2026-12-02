@@ -100,6 +100,28 @@ release changes the database, and anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
+
+### Changed
+
+**Messages & files**
+
+- Picture, video and sound links end in a file extension (`.webp`, `.mp4`, `.mp3`), so request filters such as CrowdSec no longer count them as crawling. Your proxy log shows these paths; the server still sends the real file type. An older server keeps the old paths.
+- Keep your proxy's asset cache (such as "Cache Assets" in Nginx Proxy Manager) off for the OwnCord host. OwnCord's files are private to the people who may see them.
+
+**Login & connection**
+
+- When a security filter in front of the server (CrowdSec, a captcha page) answers instead of OwnCord, the app shows one notice and waits, instead of many errors and retries. Pictures and messages you click still load right away.
+- When the server says to slow down, automatic loading waits as long as it asks (at most 5 minutes).
+- The app asks for the same list once when several parts of it need it at the same moment, so opening Settings sends fewer requests.
+
+### Fixed
+
+- **Pictures that loaded while a filter showed its captcha page stayed broken, even after a restart.** That page is no longer saved as a picture, and the picture loads again once the filter lets the app through.
+- **When loading newer messages failed, the app showed an error and tried again every few seconds.** It now shows a Retry button at the bottom of the list.
+
 ### Known issues
 
 - **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.

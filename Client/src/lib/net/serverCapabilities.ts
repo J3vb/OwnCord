@@ -22,6 +22,7 @@ export interface ReadyCapabilityFlags {
   readonly forums?: boolean;
   readonly multi_role?: boolean;
   readonly manage_nicknames?: boolean;
+  readonly media_suffix?: boolean;
   readonly id_mentions?: boolean;
   readonly thread_follows?: boolean;
   readonly voice_messages?: boolean;
@@ -172,6 +173,15 @@ export function multiRoleEnabled(): boolean {
  */
 export function manageNicknamesEnabled(): boolean {
   return caps?.manage_nicknames === true;
+}
+
+/**
+ * Whether the server accepts a media extension on the last path part of a
+ * media URL (`/api/v1/files/{id}.webp`). False keeps the canonical paths, which
+ * is all an older server, or any server before its `ready`, understands.
+ */
+export function mediaSuffixEnabled(): boolean {
+  return caps?.media_suffix === true;
 }
 
 /**

@@ -12,6 +12,8 @@ import { createDmsApi } from "./apiDms";
 import { createPushApi } from "./apiPush";
 import type { ApiTransport } from "./apiShared";
 import { SessionScope } from "./net/sessionScope";
+import { reportServerAnswered } from "./net/gatewayBlock";
+import { createSharedGets } from "./net/sharedGets";
 import {
   NSFW_ACKNOWLEDGEMENT_REQUIRED,
   nsfwContentBlocked,
@@ -27,11 +29,18 @@ import {
   type OnUnauthorized,
   type RequestOptions,
 } from "./apiShared";
-import { bodyReadFailure, buildRequestInit, failedReply, transportFailure } from "./apiFetchParts";
+import {
+  bodyReadFailure,
+  buildRequestInit,
+  failedReply,
+  gatewayErrorPage,
+  transportFailure,
+} from "./apiFetchParts";
 export {
   TLS_CERT_CODE,
   REPLY_SHAPE_CODE,
   ApiClientError,
+  isGatewayPageError,
   TransportError,
   httpError,
   serverErrorCopy,
@@ -97,11 +106,13 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
   let config: Readonly<ApiClientConfig> = Object.freeze({ ...initialConfig });
   let generation = 0;
   let session = new SessionScope({ host: config.host, generation });
+  const sharedGets = createSharedGets();
 
   function replaceSession(nextConfig: ApiClientConfig): void {
     const previous = session;
     config = Object.freeze({ ...nextConfig });
     session = new SessionScope({ host: config.host, generation: ++generation });
+    sharedGets.clear();
     previous.dispose();
   }
 
@@ -156,6 +167,11 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
       owner.assertCurrent();
       log.debug(`${label} ←`, { method, path, status: res.status });
       if (!res.ok) {
+        const page = gatewayErrorPage(label, method, path, res);
+        if (page !== null) {
+          releaseTransport();
+          throw page;
+        }
         const err = await owner.run(parseError(res)).finally(releaseTransport);
         owner.assertCurrent();
         throw failedReply(label, method, path, res, err, opts, onUnauthorized);
@@ -174,6 +190,8 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
       owner.assertCurrent();
       const checked = await owner.run(readReply(reply, data, { method, path, status: res.status }));
       owner.assertCurrent();
+      // The current session's server answered in JSON: a filter that was in the way has lifted.
+      reportServerAnswered();
       return checked;
     } finally {
       clearTimeout(timer);
@@ -189,7 +207,18 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
     signal?: AbortSignal,
     opts?: RequestOptions,
   ): Promise<RestReplyShapes[K]> {
-    return doFetch(reply, "API", "/api/v1", method, path, body, signal, opts);
+    // A write forgets the GETs in flight: one started after it must see its effect.
+    if (method !== "GET") sharedGets.clear();
+    // Only a plain GET is shared: options such as a token, a detached scope or
+    // a timeout change what the call means, so those go out alone.
+    if (method !== "GET" || body !== undefined || opts !== undefined) {
+      return doFetch(reply, "API", "/api/v1", method, path, body, signal, opts);
+    }
+    return sharedGets.share(
+      `${generation}\n${reply}\n${path}`,
+      (shared) => doFetch(reply, "API", "/api/v1", method, path, undefined, shared),
+      signal,
+    );
   }
 
   function channelRequest<K extends keyof RestReplyShapes>(

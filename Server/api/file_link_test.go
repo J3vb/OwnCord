@@ -430,3 +430,25 @@ func TestFileLink_IssueIsRateLimitedPerUser(t *testing.T) {
 		t.Errorf("mint past the limit = %d, want 429", code)
 	}
 }
+
+// An id that already holds a dot gets no extension, since the extension path would not read back as that id.
+func TestFileLink_DottedIDGetsNoExtension(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	const dotted = "clip.v1"
+	if _, err := f.database.ExecContext(context.Background(), `UPDATE attachments SET id = ?, mime_type = 'image/png' WHERE id = ?`, dotted, f.fileID); err != nil {
+		t.Fatalf("rename attachment: %v", err)
+	}
+	code, path := f.mint(t, dotted, f.viewer)
+	if code != http.StatusOK || !strings.HasPrefix(path, "/api/v1/files/"+dotted+"?link=") {
+		t.Fatalf("mint = %d %q, want a path without an extension", code, path)
+	}
+	t.Run("a plain id still gets one", func(t *testing.T) {
+		if _, err := f.database.ExecContext(context.Background(), `UPDATE attachments SET id = 'plainid' WHERE id = ?`, dotted); err != nil {
+			t.Fatalf("rename attachment: %v", err)
+		}
+		if code, path := f.mint(t, "plainid", f.viewer); code != http.StatusOK || !strings.HasPrefix(path, "/api/v1/files/plainid.png?link=") {
+			t.Errorf("mint = %d %q, want a .png path", code, path)
+		}
+	})
+}

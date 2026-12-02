@@ -134,6 +134,15 @@ export interface MessagesState {
    */
   readonly olderLoadFailed?: ReadonlySet<number>;
   /**
+   * channelId -> id of the newest delivered row when its newer-page fetch (below
+   * a detached window) failed. The list shows an inline Retry at its bottom and
+   * stops paging on its own while the mark holds: it holds only while the window
+   * is still detached and still ends at that row, so a replaced window ends it
+   * without a reducer clearing it. Written through `stores/messagePageFailures`.
+   * Absent until the first failure.
+   */
+  readonly newerLoadFailed?: ReadonlyMap<number, number>;
+  /**
    * channelId -> count of pin/unpin changes seen (setMessagePinned), bumped even
    * when the message is not loaded. The open pinned panel watches its channel's
    * entry to know its fetched list went stale (a chat_pinned names only the

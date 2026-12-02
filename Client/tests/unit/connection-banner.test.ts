@@ -5,6 +5,8 @@ import type { ServerBannerControl } from "../../src/features/server-rail/ServerB
 import { uiStore, setConnectionStatus, setSessionReplaced } from "@stores/ui.store";
 import { authStore } from "@stores/auth.store";
 import { resetAuthState } from "../helpers/storeSeeds";
+import { reportGatewayPage, isGatewayBlocked, configureGatewayProbe } from "@lib/net/gatewayBlock";
+import { runSessionResets } from "@lib/net/sessionRegistry";
 import { resetUiState } from "../helpers/dmHarness";
 
 const errorSpy = vi.hoisted(() => vi.fn());
@@ -20,6 +22,7 @@ function fakeBanner() {
     showReconnecting: vi.fn(),
     showDisconnected: vi.fn(),
     showSignedInElsewhere: vi.fn(),
+    showGatewayBlocked: vi.fn(),
     hide: vi.fn(),
     destroy: vi.fn(),
   } satisfies ServerBannerControl;
@@ -185,5 +188,27 @@ describe("wireConnectionBanner", () => {
     expect(errorSpy).toHaveBeenCalledWith("Server restart handler error", expect.any(Error));
     ws.restart(7);
     expect(banner.showRestart).toHaveBeenLastCalledWith(7);
+  });
+  it("shows the filter notice while blocked and hides it when the block clears", () => {
+    configureGatewayProbe(() => Promise.resolve(true));
+    setConnectionStatus("connected");
+    wire();
+    banner.hide.mockClear();
+    reportGatewayPage();
+    expect(banner.showGatewayBlocked).toHaveBeenCalledTimes(1);
+    runSessionResets("user");
+    expect(isGatewayBlocked()).toBe(false);
+    expect(banner.hide).toHaveBeenCalled();
+    configureGatewayProbe(null);
+  });
+
+  it("lets a connection notice outrank the filter notice", () => {
+    configureGatewayProbe(() => Promise.resolve(true));
+    setConnectionStatus("disconnected");
+    wire();
+    reportGatewayPage();
+    expect(banner.showGatewayBlocked).not.toHaveBeenCalled();
+    runSessionResets("user");
+    configureGatewayProbe(null);
   });
 });
