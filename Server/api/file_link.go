@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
@@ -198,7 +199,7 @@ func handleIssueFileLink(uploads *service.UploadService, links *fileLinks, limit
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		filePath := "/api/v1/files/" + url.PathEscape(fileID)
-		if ext := mediaSuffixForMIME(aa.MimeType); ext != "" {
+		if ext := mediaSuffixForMIME(aa.MimeType); ext != "" && !strings.Contains(fileID, ".") {
 			filePath += "." + ext
 		}
 		writeJSON(w, http.StatusOK, fileLinkResponse{

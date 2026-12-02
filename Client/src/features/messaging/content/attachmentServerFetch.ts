@@ -5,10 +5,11 @@
  */
 
 import { ensureHttpProxy } from "@lib/net/httpProxy";
+import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { mediaSuffixEnabled } from "@lib/net/serverCapabilities";
 import { authStore, getToken } from "@stores/auth.store";
 import { desktop } from "../../../platform/desktop";
-import { isConvertedImageMime, serverHost } from "./attachmentUrls";
+import { isConvertedImageMime, log, serverHost } from "./attachmentUrls";
 
 /** Safe MIME types allowed as a server Blob's type — blocks script injection via crafted Content-Type. */
 // Note: image/svg+xml is intentionally excluded — SVGs can execute JS if
@@ -187,6 +188,18 @@ const SUFFIXABLE_MEDIA_PATHS: readonly RegExp[] = [
   /^\/api\/v1\/link-previews\/images\/[^/.]+$/,
 ];
 
+/** Set once a canonical retry succeeds where the extension path answered 404: the path in front of the
+ *  server does not pass extension paths, so the rest of the session sends canonical ones. */
+let suffixingStopped = false;
+
+void registerSessionReset(
+  "attachmentServerFetch:suffix",
+  () => {
+    suffixingStopped = false;
+  },
+  { phase: "cache" },
+); // app-lifetime
+
 /**
  * The path to put on the wire: with the label extension for an automatic
  * media load against a server that advertises `media_suffix`, else the
@@ -194,7 +207,7 @@ const SUFFIXABLE_MEDIA_PATHS: readonly RegExp[] = [
  * server ignores which one it is and still sends the file's real type.
  */
 export function wireMediaPath(pathname: string, kind: MediaKind | undefined): string {
-  if (kind === undefined || !mediaSuffixEnabled()) return pathname;
+  if (kind === undefined || suffixingStopped || !mediaSuffixEnabled()) return pathname;
   if (!SUFFIXABLE_MEDIA_PATHS.some((shape) => shape.test(pathname))) return pathname;
   return `${pathname}.${MEDIA_KIND_EXTENSION[kind]}`;
 }
@@ -234,7 +247,28 @@ export async function fetchServerFile(
     // i18n-exempt: HTTP wire header value, never rendered
     headers["Authorization"] = `Bearer ${session.token}`;
   }
-  return desktop.http.fetch(`${origin}${wireMediaPath(parsed.pathname, kind)}${parsed.search}`, {
-    headers,
-  });
+  const wirePath = wireMediaPath(parsed.pathname, kind);
+  const reply = await desktop.http.fetch(`${origin}${wirePath}${parsed.search}`, { headers });
+  if (wirePath === parsed.pathname || reply.status !== 404) return reply;
+  return retryCanonical(session, `${origin}${parsed.pathname}${parsed.search}`, headers);
+}
+
+/**
+ * The extension path answered 404, as a proxy that serves media extensions from disk does. Ask for the
+ * canonical path once: a 404 there too is a missing file and stays one; any other answer means extension
+ * paths do not reach the server, so the session stops adding them.
+ */
+async function retryCanonical(
+  session: ServerRequestSession,
+  canonicalUrl: string,
+  headers: Record<string, string>,
+): Promise<Response> {
+  const reply = await desktop.http.fetch(canonicalUrl, { headers });
+  if (reply.status !== 404 && isCurrentServerSession(session)) {
+    suffixingStopped = true;
+    log.warn(
+      "Media extension paths answered 404 but canonical paths work; sending canonical paths",
+    );
+  }
+  return reply;
 }

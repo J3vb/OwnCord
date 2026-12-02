@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -87,11 +88,31 @@ func TestMediaSuffix_RewriteTable(t *testing.T) {
 	}
 }
 
-func TestMediaSuffix_EncodedSlashInIDIsNotRewritten(t *testing.T) {
+func TestMediaSuffix_EncodedPathIsNotRewritten(t *testing.T) {
 	t.Parallel()
-	got, _, _ := rewriteOf(http.MethodGet, "/api/v1/files/a%2Fb.png")
-	if got != "/api/v1/files/a/b.png" {
-		t.Errorf("path = %q, want it left as sent (decoded)", got)
+	for _, target := range []string{
+		"/api/v1/files/a%2Fb.png",
+		"/api/v1/%66iles/abc.png",
+		"/api/v1/files/abc%2Fthumb.png",
+		"/api/v1/files%2Fabc/thumb.png",
+		"/api/v1/emoji/1%2Fimage.png",
+	} {
+		u, err := url.Parse(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, raw, _ := rewriteOf(http.MethodGet, target)
+		if got != u.Path || raw != u.RawPath || raw == "" {
+			t.Errorf("%s reached the handler as %q (raw %q), want it as sent: %q (raw %q)", target, got, raw, u.Path, u.RawPath)
+		}
+	}
+}
+
+// requireVaryStar fails unless the reply carries exactly one Vary line, and it is "*".
+func requireVaryStar(t *testing.T, rr *httptest.ResponseRecorder) {
+	t.Helper()
+	if got := rr.Header().Values("Vary"); len(got) != 1 || got[0] != "*" {
+		t.Errorf("status %d: Vary = %q, want [\"*\"]", rr.Code, got)
 	}
 }
 
@@ -134,8 +155,58 @@ func TestMediaSuffix_FileThroughRouter(t *testing.T) {
 	canonical := "/api/v1/files/" + f.fileID
 	suffixed := canonical + ".webp"
 
-	t.Run("no token is 401", func(t *testing.T) {
-		requireStatus(t, doAPI(t, f.router, http.MethodGet, suffixed, "", nil), http.StatusUnauthorized)
+	t.Run("no token is 401 with the canonical body and Vary *", func(t *testing.T) {
+		want := doAPI(t, f.router, http.MethodGet, canonical, "", nil)
+		requireStatus(t, want, http.StatusUnauthorized)
+		got := doAPI(t, f.router, http.MethodGet, suffixed, "", nil)
+		requireStatus(t, got, http.StatusUnauthorized)
+		if got.Body.String() != want.Body.String() {
+			t.Errorf("suffixed 401 body = %q, canonical %q", got.Body.String(), want.Body.String())
+		}
+		requireVaryStar(t, got)
+		if v := want.Header().Values("Vary"); len(v) == 1 && v[0] == "*" {
+			t.Errorf("canonical 401 carries Vary *")
+		}
+	})
+
+	t.Run("replies to the suffixed path carry Vary *", func(t *testing.T) {
+		for _, p := range []string{suffixed, canonical + "/thumb.webp?size=128", "/api/v1/files/unknown-id.png"} {
+			rr := doAPI(t, f.router, http.MethodGet, p, f.member, nil)
+			if p == "/api/v1/files/unknown-id.png" {
+				requireStatus(t, rr, http.StatusNotFound)
+			} else {
+				requireStatus(t, rr, http.StatusOK)
+			}
+			requireVaryStar(t, rr)
+		}
+	})
+
+	t.Run("a conditional request answers 304 with Vary *", func(t *testing.T) {
+		first := doAPI(t, f.router, http.MethodGet, suffixed, f.member, nil)
+		requireStatus(t, first, http.StatusOK)
+		lm := first.Header().Get("Last-Modified")
+		etag := first.Header().Get("ETag")
+		if lm == "" && etag == "" {
+			t.Skip("file reply carries no validator")
+		}
+		req := httptest.NewRequest(http.MethodGet, suffixed, nil)
+		req.Header.Set("Authorization", "Bearer "+f.member)
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		} else {
+			req.Header.Set("If-Modified-Since", lm)
+		}
+		got := serveRequest(f.router, req)
+		requireStatus(t, got, http.StatusNotModified)
+		requireVaryStar(t, got)
+	})
+
+	t.Run("the canonical path keeps Vary Origin", func(t *testing.T) {
+		rr := doAPI(t, f.router, http.MethodGet, canonical, f.member, nil)
+		requireStatus(t, rr, http.StatusOK)
+		if got := rr.Header().Values("Vary"); len(got) != 1 || got[0] != "Origin" {
+			t.Errorf("canonical Vary = %q, want [Origin]", got)
+		}
 	})
 
 	t.Run("bearer gets the same bytes and type as the canonical path", func(t *testing.T) {
@@ -189,7 +260,9 @@ func TestMediaSuffix_LinkReturnsSuffixedPathThatStreams(t *testing.T) {
 
 	t.Run("unknown link on the suffixed path is 403", func(t *testing.T) {
 		bad := "/api/v1/files/" + f.fileID + ".png?link=" + strings.Repeat("0", 64)
-		requireStatus(t, serveRequest(f.router, httptest.NewRequest(http.MethodGet, bad, nil)), http.StatusForbidden)
+		rr := serveRequest(f.router, httptest.NewRequest(http.MethodGet, bad, nil))
+		requireStatus(t, rr, http.StatusForbidden)
+		requireVaryStar(t, rr)
 	})
 
 	t.Run("a link for another file is 403", func(t *testing.T) {
@@ -261,6 +334,7 @@ func TestMediaSuffix_EmojiAndStickerThroughRouter(t *testing.T) {
 		requireStatus(t, doAPI(t, router, http.MethodGet, suffixed, "", nil), http.StatusUnauthorized)
 		got := doAPI(t, router, http.MethodGet, suffixed, member, nil)
 		requireStatus(t, got, http.StatusOK)
+		requireVaryStar(t, got)
 		if !bytes.Equal(got.Body.Bytes(), content) || got.Header().Get("Content-Type") != "image/gif" {
 			t.Errorf("%s: suffixed image = %d bytes, %q; want the upload as image/gif", name, got.Body.Len(), got.Header().Get("Content-Type"))
 		}
@@ -285,6 +359,7 @@ func TestMediaSuffix_LinkPreviewImageThroughRouter(t *testing.T) {
 	requireStatus(t, doAPI(t, router, http.MethodGet, path, "", nil), http.StatusUnauthorized)
 	got := doAPI(t, router, http.MethodGet, path, token, nil)
 	requireStatus(t, got, http.StatusOK)
+	requireVaryStar(t, got)
 	if got.Body.String() != string(body) || got.Header().Get("Content-Type") != "image/jpeg" {
 		t.Errorf("got %q as %q", got.Body.String(), got.Header().Get("Content-Type"))
 	}

@@ -55,3 +55,27 @@ func TestRequestLogger_FeedsSlowRoutes(t *testing.T) {
 		}
 	}
 }
+
+// A media request sent with an extension is judged by its canonical path, so a thumbnail is left out of the
+// slow-route list whether or not it carries one.
+func TestRequestLogger_ExtensionMediaPathIsExemptLikeCanonical(t *testing.T) {
+	t.Parallel()
+	slow := metrics.NewSlowRoutes(time.Now)
+	r := chi.NewRouter()
+	r.Use(requestLogger(nil, slow))
+	r.Use(MediaSuffix())
+	r.Get("/api/v1/files/{id}/thumb", func(http.ResponseWriter, *http.Request) {})
+	r.Get("/api/v1/files/{id}", func(http.ResponseWriter, *http.Request) {})
+
+	for _, p := range []string{
+		"/api/v1/files/abc/thumb",
+		"/api/v1/files/abc/thumb.webp?size=128",
+		"/api/v1/files/abc",
+		"/api/v1/files/abc.png",
+	} {
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, p, nil))
+	}
+	if rows := slow.Slowest(10); len(rows) != 0 {
+		t.Errorf("slow routes = %v, want none", rows)
+	}
+}

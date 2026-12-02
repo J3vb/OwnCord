@@ -1,7 +1,9 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -23,22 +25,76 @@ var mediaSuffixPath = regexp.MustCompile(`^(/api/v1/(?:` +
 	`|link-previews/images/[^/.]+` +
 	`))\.(?:` + mediaSuffixExts + `)$`)
 
+// canonicalMediaPath returns the canonical path for a request URL carrying a media extension, and true. Any
+// other URL, an encoded one included (RawPath is set), comes back as its escaped path and false, so only
+// a path sent in plain form is ever rewritten.
+func canonicalMediaPath(u *url.URL) (string, bool) {
+	if u.RawPath != "" {
+		return u.EscapedPath(), false
+	}
+	if m := mediaSuffixPath.FindStringSubmatch(u.Path); m != nil {
+		return m[1], true
+	}
+	return u.EscapedPath(), false
+}
+
+// mediaVaryWriter marks every reply to an extension path "Vary: *" when the header is written, so a shared
+// cache that keys on the URL never stores it. Setting it here rather than before the handler keeps a
+// handler's own Vary from replacing it.
+type mediaVaryWriter struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (w *mediaVaryWriter) mark() {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	h := w.Header()
+	h.Del("Vary")
+	h.Add("Vary", "*")
+}
+
+func (w *mediaVaryWriter) WriteHeader(code int) {
+	w.mark()
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *mediaVaryWriter) Write(b []byte) (int, error) {
+	w.mark()
+	n, err := w.ResponseWriter.Write(b)
+	if err != nil {
+		return n, fmt.Errorf("media reply write: %w", err)
+	}
+	return n, nil
+}
+
+func (w *mediaVaryWriter) Flush() {
+	w.mark()
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *mediaVaryWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // MediaSuffix rewrites a GET or HEAD for a media path that ends in a known extension to its canonical path
 // before routing, so routing, auth and the request deadline all see the canonical path. The query string is
-// untouched.
+// untouched. Every reply to a rewritten request carries "Vary: *".
 func MediaSuffix() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
-				if m := mediaSuffixPath.FindStringSubmatch(r.URL.Path); m != nil {
+				if canonical, ok := canonicalMediaPath(r.URL); ok {
 					// A copy of the request and URL: the access log keeps the path as it was sent.
 					r2 := new(http.Request)
 					*r2 = *r
 					u := *r.URL
-					u.Path = m[1]
+					u.Path = canonical
 					u.RawPath = ""
 					r2.URL = &u
 					r = r2
+					w = &mediaVaryWriter{ResponseWriter: w}
 				}
 			}
 			next.ServeHTTP(w, r)

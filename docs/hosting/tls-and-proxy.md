@@ -161,6 +161,10 @@ together.
 Never turn on "cache everything" (or an edge cache TTL override) for `/api/`.
 Files there are private to the people who may see them.
 
+Keep a proxy's asset cache (for example "Cache Assets" in Nginx Proxy Manager)
+off for the OwnCord host. Files are private to the people who may see them.
+OwnCord marks its replies so a cache that follows the rules skips them.
+
 ## CrowdSec and other request filters
 
 A filter such as CrowdSec watches your proxy's log and blocks addresses that

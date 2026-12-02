@@ -224,7 +224,9 @@ func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.H
 			next.ServeHTTP(ww, r)
 			elapsed := time.Since(start)
 			status := ww.Status()
-			if slow != nil && !requestDeadlineExemptRequest(r.Method, r.URL.EscapedPath()) {
+			// The exempt table is keyed on canonical paths, so an extension path is judged as its canonical form.
+			canonical, _ := canonicalMediaPath(r.URL)
+			if slow != nil && !requestDeadlineExemptRequest(r.Method, canonical) {
 				if rctx := chi.RouteContext(r.Context()); rctx != nil {
 					slow.Observe(r.Method, rctx.RoutePattern(), elapsed)
 				}

@@ -23,9 +23,13 @@ import {
   clearAttachmentCaches,
   fetchImageAsObjectUrl,
   fetchMediaAsObjectUrl,
+  renderAttachment,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import type { Attachment } from "@lib/types";
+import { log } from "../../src/features/messaging/content/attachmentUrls";
 import { fetchServerFile } from "../../src/features/messaging/content/attachmentServerFetch";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 import {
   applyReadyCapabilities,
   resetServerCapabilities,
@@ -35,6 +39,7 @@ URL.createObjectURL = vi.fn(() => "blob:test-media");
 URL.revokeObjectURL = vi.fn();
 
 const { fetchMock, arrangeServerImage, resetServerMocks } = mocks;
+const warnMock = vi.mocked(log.warn);
 const BASE = "https://chat.example.com";
 const WIRE = "http://127.0.0.1:49812";
 
@@ -48,6 +53,8 @@ describe("media URL extension on the wire", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     resetServerMocks();
+    warnMock.mockReset();
+    runSessionResets("server_switch");
     clearAttachmentCaches();
     setServerHost("chat.example.com");
     arrangeServerImage("session-token");
@@ -130,5 +137,81 @@ describe("media URL extension on the wire", () => {
     expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/v1.mp4`);
     await fetchMediaAsObjectUrl(`${BASE}/api/v1/files/a1`, "audio");
     expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/a1.mp3`);
+  });
+
+  it("sends an audio file out with .mp3 and a video with .mp4 from the play button", async () => {
+    const att = (id: string, mime: string, filename: string): Attachment => ({
+      id,
+      url: `${BASE}/api/v1/files/${id}`,
+      filename,
+      size: 2048,
+      mime,
+    });
+    // A server that mints no link leaves the video on the play button's download path.
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        String(url).includes("/link") ? { ok: false, status: 404 } : mocks.imageResponse(),
+      ),
+    );
+    for (const [file, ext] of [
+      [att("a1", "audio/mpeg", "song.mp3"), "mp3"],
+      [att("v1", "video/mp4", "clip.mp4"), "mp4"],
+    ] as const) {
+      const el = document.body.appendChild(renderAttachment(file));
+      await vi.waitFor(() => expect(el.querySelector(".msg-media-play")).not.toBeNull());
+      (el.querySelector(".msg-media-play") as HTMLButtonElement).click();
+      await vi.waitFor(() =>
+        expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain(
+          `${WIRE}/api/v1/files/${file.id}.${ext}`,
+        ),
+      );
+    }
+  });
+
+  describe("when the extension path answers 404", () => {
+    const FILE = `${BASE}/api/v1/files/abc`;
+    const notFound = { ok: false, status: 404, headers: { get: () => null } };
+    const wireCalls = (): string[] => fetchMock.mock.calls.map((c) => String(c[0]));
+
+    it("retries the canonical path, returns it and stops suffixing", async () => {
+      fetchMock.mockResolvedValueOnce(notFound);
+      const reply = await fetchServerFile(FILE, {}, "image");
+      expect(reply.ok).toBe(true);
+      expect(wireCalls()).toEqual([`${WIRE}/api/v1/files/abc.webp`, `${WIRE}/api/v1/files/abc`]);
+      expect(warnMock).toHaveBeenCalledTimes(1);
+
+      await fetchServerFile(`${BASE}/api/v1/files/def`, {}, "image");
+      expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/def`);
+      expect(warnMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps suffixing when the canonical path is a 404 too", async () => {
+      fetchMock.mockResolvedValueOnce(notFound).mockResolvedValueOnce(notFound);
+      const reply = await fetchServerFile(FILE, {}, "image");
+      expect(reply.status).toBe(404);
+      expect(warnMock).not.toHaveBeenCalled();
+
+      await fetchServerFile(`${BASE}/api/v1/files/def`, {}, "image");
+      expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/def.webp`);
+    });
+
+    it("does not retry a canonical request that answers 404", async () => {
+      fetchMock.mockResolvedValueOnce(notFound);
+      const reply = await fetchServerFile(FILE);
+      expect(reply.status).toBe(404);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("suffixes again after a session reset", async () => {
+      fetchMock.mockResolvedValueOnce(notFound);
+      await fetchServerFile(FILE, {}, "image");
+      await fetchServerFile(FILE, {}, "image");
+      expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc`);
+
+      runSessionResets("server_switch");
+      setServerHost("chat.example.com");
+      await fetchServerFile(FILE, {}, "image");
+      expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc.webp`);
+    });
   });
 });
