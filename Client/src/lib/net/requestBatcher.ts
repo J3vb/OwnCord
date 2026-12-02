@@ -200,6 +200,8 @@ export function createRequestBatcher(deps: {
   let queue: Entry[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disabled = false;
+  /** Bumped by `clear()`: a batch from an earlier session never writes `disabled`. */
+  let epoch = 0;
 
   function finish(entry: Entry, settle: () => void): void {
     if (entry.settled) return;
@@ -263,7 +265,17 @@ export function createRequestBatcher(deps: {
     for (const entry of entries) direct(entry);
   }
 
-  async function settleBatch(entries: readonly Entry[], batchRes: Response): Promise<void> {
+  /** Whether a batch still has a caller in this session waiting on it. */
+  function stillWanted(entries: readonly Entry[], sentEpoch: number): boolean {
+    return sentEpoch === epoch && entries.some((entry) => !entry.settled);
+  }
+
+  async function settleBatch(
+    entries: readonly Entry[],
+    batchRes: Response,
+    sentEpoch: number,
+  ): Promise<void> {
+    if (!stillWanted(entries, sentEpoch)) return;
     const isPage = isWebPageContentType(batchRes.headers.get("content-type"));
     if (isPage) {
       pageLike(batchRes, entries);
@@ -283,6 +295,8 @@ export function createRequestBatcher(deps: {
       return;
     }
     const replies = await readEntries(batchRes);
+    // Every caller aborted, or the session ended, while the body was read.
+    if (!stillWanted(entries, sentEpoch)) return;
     if (replies === null) {
       disabled = true;
       directAll(entries);
@@ -314,6 +328,7 @@ export function createRequestBatcher(deps: {
 
   function sendBatch(entries: readonly Entry[]): void {
     const owner = new Disposable();
+    const sentEpoch = epoch;
     const batch: Batch = { owner, live: entries.length, signedOut: false };
     for (const entry of entries) {
       if (entry.settled) batch.live -= 1;
@@ -338,7 +353,7 @@ export function createRequestBatcher(deps: {
     });
     sent
       .then(
-        (res) => settleBatch(entries, res),
+        (res) => settleBatch(entries, res, sentEpoch),
         (err: unknown) => failAll(entries, err),
       )
       .catch((err: unknown) => failAll(entries, err))
@@ -440,6 +455,7 @@ export function createRequestBatcher(deps: {
       queue = [];
       for (const entry of dropped) finish(entry, () => entry.reject(abortError()));
       disabled = false;
+      epoch += 1;
     },
   };
 }

@@ -322,6 +322,20 @@ describe("fallbacks", () => {
     expect(batchCalls().length).toBeGreaterThanOrEqual(1);
   });
 
+  it("a late 404 from an ended session does not stop batching in the next one", async () => {
+    const held = holdFetch();
+    const api = client();
+    const old = fireTwo(api);
+    await tick();
+    api.endSession();
+    api.setConfig({ token: "t2" });
+    held.release(jsonReply({ error: "NOT_FOUND", message: "no" }, 404));
+    await old;
+    serve();
+    await readTwo(api);
+    expect(batchCalls()).toHaveLength(2);
+  });
+
   it("a 413 entry is fetched directly for its own caller", async () => {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (url === BATCH_URL) {
