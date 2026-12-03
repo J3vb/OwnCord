@@ -429,8 +429,9 @@ html.layout-deck
     :fullscreen,
     .video-cell--theatre,
     .video-cell--active,
+    .video-cell--stopped,
     :focus-visible,
-    :has(:focus-visible)
+    :has(:focus-visible, .video-stopped, .video-popped)
   )
   :is(
     .video-tile-nav,

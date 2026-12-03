@@ -106,6 +106,10 @@ release changes the database, and anything an operator must do first.)
 
 - The in-call notification uses Android's own call style on Android 12 and later, with Leave as its hang-up button.
 
+**Voice & video**
+
+- On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
+
 ### Fixed
 
 **Android app**

@@ -26,7 +26,7 @@ import type { GridState, GridApi } from "./gridState";
 import type { TileConfig } from "./VideoGrid";
 import type { GridMenus } from "./gridMenus";
 import { buildTileLabel, buildTileVideo, buildViewersBadge } from "./tileParts";
-import { bindTileIdle } from "./tileIdle";
+import { bindTileIdle, trackTileMenu } from "./tileIdle";
 
 function selfChip(text: string): HTMLSpanElement {
   return createElement("span", { class: "vw-chip" }, text);
@@ -261,7 +261,10 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
       void import("./tileMenu").then((tileMenus) => {
         if (entry.listeners.signal.aborted || st.root?.contains(cell) !== true) return;
         if (config.isSelf) tileMenus.showSelfTileMenu(selfMenuOptions(x, y, userId, entry, opener));
-        else tileMenus.showTileMenu(tileMenuOptions(x, y, userId, entry, config, opener));
+        else
+          tileMenus.showTileMenu(
+            trackTileMenu(entry, tileMenuOptions(x, y, userId, entry, config, opener)),
+          );
       });
     entry.openMenu = openMenu;
     cell.addEventListener(
