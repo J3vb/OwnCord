@@ -21,6 +21,9 @@ object HostScreen {
   private val listeners = CopyOnWriteArrayList<Listener>()
   private var current = WeakReference<AppCompatActivity>(null)
 
+  // The activity on screen now, if it is still there.
+  fun shownNow(): AppCompatActivity? = current.get()
+
   fun follow(listener: Listener) {
     listeners.addIfAbsent(listener)
   }

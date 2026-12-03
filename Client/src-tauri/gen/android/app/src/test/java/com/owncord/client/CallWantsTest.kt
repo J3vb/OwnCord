@@ -25,15 +25,56 @@ class CallWantsTest {
   }
 
   @Test
-  fun theCameraGoingOnOrOffStartsTheServiceAgain() {
+  fun theCameraGoingOnOrOffInFrontStartsTheServiceAgain() {
     joined()
     val on = wants.take(active = true, camera = true, videoOnScreen = false, running = true)
     assertEquals(CallWants.Service.START, on.service)
     assertTrue(wants.camera)
 
-    val off = wants.take(active = true, camera = false, videoOnScreen = false, running = true)
+    val off = wants.take(
+      active = true, camera = false, videoOnScreen = false, running = true, runningCamera = true,
+    )
     assertEquals(CallWants.Service.START, off.service)
     assertFalse(wants.camera)
+  }
+
+  @Test
+  fun aCameraPausedAsTheAppLeftKeepsTheRunningServiceAsItIs() {
+    joined(camera = true)
+    // The app went to the background and the webview paused the camera: a
+    // start from there may be refused, or refuse the microphone.
+    val off = wants.take(
+      active = true, camera = false, videoOnScreen = false, running = true,
+      inFront = false, runningCamera = true,
+    )
+    assertEquals(CallWants.Service.KEEP, off.service)
+    assertFalse(wants.camera)
+
+    // Back in front, the camera comes on again: the service still covers it.
+    val on = wants.take(
+      active = true, camera = true, videoOnScreen = false, running = true, runningCamera = true,
+    )
+    assertEquals(CallWants.Service.KEEP, on.service)
+  }
+
+  @Test
+  fun aCameraOffWithAServiceThatNeverCoveredItChangesNothing() {
+    joined(camera = true)
+    // The camera permission was missing when the service started.
+    val off = wants.take(
+      active = true, camera = false, videoOnScreen = false, running = true, runningCamera = false,
+    )
+    assertEquals(CallWants.Service.KEEP, off.service)
+  }
+
+  @Test
+  fun aRefusedStartKeepsAServiceThatWasAlreadyInTheForeground() {
+    val mic = 128 // ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+    val micAndCamera = mic or 64 // | FOREGROUND_SERVICE_TYPE_CAMERA
+    assertEquals(micAndCamera, CallNotice.afterRefusal(wasLive = true, liveTypes = micAndCamera))
+    assertEquals(0, CallNotice.afterRefusal(wasLive = true, liveTypes = 0))
+    // A first start that Android refused has nothing to keep: it stops.
+    assertEquals(null, CallNotice.afterRefusal(wasLive = false, liveTypes = 0))
   }
 
   @Test

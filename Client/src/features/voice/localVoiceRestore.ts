@@ -17,6 +17,7 @@ import type { AudioElements } from "./audioElements";
 import { type MediaControl, syncShareGrant } from "./mediaControl";
 import { voiceText } from "../../i18n/voice";
 import { type LostMedia, restoreLostMedia } from "./mediaLostNotice";
+import { holdCameraUntilShown } from "./backgroundCamera";
 import { isLinuxDesktop } from "@lib/hostOs";
 import type { SessionState } from "./sessionState";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
@@ -173,7 +174,12 @@ export function restoreMediaAfterReconnect(host: LostMediaRestoreHost): void {
   const room = host.room();
   if (lost === null || room === null) return;
   const stillCurrent = (): boolean => host.room() === room;
-  const restore = restoreLostMedia(lost, {
+  // Hidden (the app in the background, the phone locked): the camera is not
+  // captured from a page nobody looks at. The background camera follower
+  // turns it on when the user returns to this call.
+  const cameraHeld = lost.camera && !voiceStore.getState().localCamera && holdCameraUntilShown();
+  const toRestore: LostMedia = cameraHeld ? { ...lost, camera: false } : lost;
+  const restore = restoreLostMedia(toRestore, {
     isOn: (kind) =>
       kind === "camera"
         ? voiceStore.getState().localCamera
@@ -206,8 +212,9 @@ export function restoreMediaAfterReconnect(host: LostMediaRestoreHost): void {
       if (stillCurrent() || host.stateType() !== "reconnecting") return;
       const prev = host.getLost();
       host.setLost({
-        camera: lost.camera || (prev?.camera ?? false),
-        screenshare: lost.screenshare || (prev?.screenshare ?? false),
+        // A held camera stays the background follower's to bring back.
+        camera: toRestore.camera || (prev?.camera ?? false),
+        screenshare: toRestore.screenshare || (prev?.screenshare ?? false),
       });
     })
     // Runs after the reconnect succeeded: a failure here must not undo it.

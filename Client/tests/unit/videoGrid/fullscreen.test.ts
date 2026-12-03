@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/videoGridMocks";
 import { cascadedDeclaration, keyword } from "../../helpers/app-css";
 import { expectConsole } from "../../helpers/console";
+import { clearHost, hostAndroidApp } from "../../helpers/androidHost";
 import { type VideoGridComponent } from "../../../src/features/voice/videoGrid/VideoGrid";
 import type { ShareSenderSample } from "../../../src/features/voice/shareSenderStats";
 import {
@@ -218,6 +219,40 @@ describe("VideoGrid", () => {
       grid.destroy?.();
 
       expect(setWindowFullscreen).toHaveBeenLastCalledWith(false);
+    });
+
+    it("in the Android app goes straight to the theatre view, whose WebView drops element full screen", async () => {
+      hostAndroidApp();
+      try {
+        const setWindowFullscreen = vi.fn().mockResolvedValue(undefined);
+        grid.setCallbacks({ setWindowFullscreen });
+        grid.addStream(SCREEN, "Otto (Screen)", fakeStream(), screenCfg);
+
+        control(SCREEN, "fullscreen").click();
+        expect(fsApi.requestFullscreen).not.toHaveBeenCalled();
+        expect(cell(SCREEN).classList.contains("video-cell--theatre")).toBe(true);
+        expect(control(SCREEN, "fullscreen").getAttribute("aria-label")).toBe("Exit full screen");
+        expect(setWindowFullscreen).toHaveBeenLastCalledWith(true);
+
+        control(SCREEN, "fullscreen").click();
+        expect(cell(SCREEN).classList.contains("video-cell--theatre")).toBe(false);
+        expect(fsApi.exitFullscreen).not.toHaveBeenCalled();
+        expect(setWindowFullscreen).toHaveBeenLastCalledWith(false);
+      } finally {
+        clearHost();
+      }
+    });
+
+    it.each([
+      [".video-cell--theatre .video-label", "top", "--safe-top"],
+      [".video-cell--theatre .video-label", "left", "--safe-left"],
+      [".video-cell--theatre .video-tile-nav", "top", "--safe-top"],
+      [".video-cell--theatre .video-tile-nav", "right", "--safe-right"],
+      [".video-cell--theatre .video-viewers", "top", "--safe-top"],
+      [".video-cell--theatre.video-cell--has-viewers .video-tile-nav", "top", "--safe-top"],
+      [".video-cell--theatre .video-tile-overlay", "bottom", "--safe-bottom"],
+    ])("keeps the theatre view's %s %s clear of the screen's %s inset", (selector, prop, token) => {
+      expect(JSON.stringify(cascadedDeclaration(selector, prop))).toContain(token);
     });
 
     it("opens the tile menu inside the full-screen tile, where it can be seen", async () => {

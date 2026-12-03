@@ -2,13 +2,16 @@ package com.owncord.client
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -41,10 +44,17 @@ class CallWants {
   var face = CallFace.PLAIN
     private set
 
-  // The service is started (again) for what it has to know: a call, its
-  // camera, or a start that did not take. A picture coming on screen or
-  // leaving it changes the screen only, and a running service is left alone:
-  // a restart goes through Android's foreground-service rules once more.
+  // The service is started (again) for what it has to know: a call, a camera
+  // it does not cover yet, or a start that did not take. A picture coming on
+  // screen or leaving it changes the screen only, and a running service is
+  // left alone: a restart goes through Android's foreground-service rules
+  // once more.
+  //
+  // A camera that goes off needs no restart to keep the call: a service that
+  // covers the camera covers a call without one. It is narrowed only with the
+  // app in front. From the background (the camera paused as the user left)
+  // Android may refuse the start, or let it through and then refuse the
+  // microphone, and either is worse than keeping the wider service.
   //
   // New words or buttons for the notification (the microphone was muted) are
   // not a reason to start it again either: a service left running writes its
@@ -55,15 +65,21 @@ class CallWants {
     videoOnScreen: Boolean,
     running: Boolean,
     face: CallFace = this.face,
+    inFront: Boolean = true,
+    runningCamera: Boolean = false,
   ): Step {
-    val changed = active != this.active || camera != this.camera
+    val callChanged = active != this.active
+    val cameraOn = camera && !this.camera
+    val cameraOff = !camera && this.camera
     val newFace = face != this.face
     this.active = active
     this.camera = camera
     this.face = face
     val service = when {
-      active && (changed || !running) -> Service.START
-      !active && changed -> Service.STOP
+      active && (callChanged || !running) -> Service.START
+      active && cameraOn && !runningCamera -> Service.START
+      active && cameraOff && runningCamera && inFront -> Service.START
+      !active && (callChanged || cameraOn || cameraOff) -> Service.STOP
       else -> Service.KEEP
     }
     return Step(service, active && videoOnScreen, active && newFace && service == Service.KEEP)
@@ -186,6 +202,9 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
       else null
     val token = intent.getStringExtra(CallActions.EXTRA_TOKEN)
     val event = buttons.read(intent.action, channelId, token, throughActivity) ?: return null
+    // Answered: the app stays over the lock screen until its call joins and
+    // ends, whatever takes the ring down next.
+    if (event.kind == CallEvent.ACCEPT) RingOverLock.answered(inCall = wants.active)
     // Declined: it stops ringing at once, whatever the webview is doing. An
     // accepted ring stays up until the webview has joined or said why not.
     if (event.kind == CallEvent.DECLINE && event.channelId != null && buttons.ringDown(event.channelId)) {
@@ -211,7 +230,9 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     val context = activity.applicationContext
     val refusal = try {
       val channel = CallRing.channel(context, args)
-      if (CallRing.shows(context, channel)) {
+      if (args.screenOnOnly && !screenOn(context)) {
+        "the screen is off"
+      } else if (CallRing.shows(context, channel)) {
         CallRing.post(context, args, channel, buttons.ringUp(args.channelId))
         CallRingState.pushOwner = null
         null
@@ -236,6 +257,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun clearRing(invoke: Invoke) {
     val args = invoke.parseArgs(ClearRingArgs::class.java)
+    if (args.answered && buttons.isUp(args.channelId)) RingOverLock.answered(inCall = wants.active)
     if (buttons.ringDown(args.channelId)) CallRing.cancel(activity.applicationContext)
     invoke.resolve()
   }
@@ -244,8 +266,19 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   fun setCall(invoke: Invoke) {
     val args = invoke.parseArgs(SetCallArgs::class.java)
     val face = CallFace(args.mic, args.text, args.micLabel, args.leaveLabel)
-    val step = wants.take(args.active, args.camera, args.videoOnScreen, started, face)
+    val wasActive = wants.active
+    val step = wants.take(
+      args.active,
+      args.camera,
+      args.videoOnScreen,
+      started,
+      face,
+      inFront = inFront(),
+      runningCamera = started && startedWithCamera,
+    )
     keepScreenOn(step.screenOn)
+    if (args.active && !wasActive) RingOverLock.callJoined()
+    if (!args.active && wasActive) RingOverLock.callEnded()
     CallService.face = face
     if (step.renotify) CallService.refresh()
     try {
@@ -322,6 +355,14 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
 
   private fun granted(permission: String): Boolean =
     shownIn.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+  private fun screenOn(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+
+  // Whether the activity is visible, so Android lets a foreground service
+  // start (or start again) from here.
+  private fun inFront(): Boolean =
+    (shownIn as? AppCompatActivity)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) ?: true
 
   // Asked together, once, only after the mic is granted, so they never cut
   // across the webview's own mic prompt (Android drops one of two

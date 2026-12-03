@@ -709,6 +709,25 @@ video[hidden] + .video-surface {
   top: 12px;
   bottom: auto;
 }
+/* The theatre view fills the app's window, which on a phone runs under the
+   status bar, a camera cutout and the gesture bar: the picture may, its
+   controls stay clear of them. Each inset is 0 off a phone. */
+.video-cell--theatre .video-label {
+  top: calc(12px + var(--safe-top));
+  left: calc(8px + var(--safe-left));
+}
+.video-cell--theatre .video-tile-nav,
+.video-cell--theatre .video-viewers {
+  top: calc(6px + var(--safe-top));
+  right: calc(6px + var(--safe-right));
+}
+.video-cell--theatre.video-cell--has-viewers .video-tile-nav {
+  top: calc(40px + var(--safe-top));
+}
+.video-cell--theatre .video-tile-overlay {
+  bottom: calc(6px + var(--safe-bottom));
+  right: calc(6px + var(--safe-right));
+}
 .video-fs-calls {
   position: absolute;
   left: 50%;
