@@ -13,6 +13,7 @@ import type { UpdateOutcome } from "./updateChecker";
 import { downloadAndInstallUpdate, subscribeToUpdateInstall } from "../../lib/net/updater";
 import type { UpdateInstallState } from "../../lib/net/updater";
 import { connectText } from "../../i18n/connect";
+import { installInProgressText } from "./installText";
 import { settingsText as t } from "../../i18n/settings";
 
 const log = createLogger("UpdateCheckRow");
@@ -38,19 +39,6 @@ function currentInstallState(): UpdateInstallState {
     state = s;
   })();
   return state;
-}
-
-/** Text for an install that is under way or done: offering Install again would
- *  only rejoin the same operation, so say where it stands instead. A failed
- *  download that can be retried is not one of these. */
-export function installInProgressText(state: UpdateInstallState): string | null {
-  if (state.status === "downloading") return connectText("update.downloading");
-  if (state.status === "installing") return connectText("update.installing");
-  if (state.status === "restarting") return connectText("update.installedRestarting");
-  if (state.status === "failed" && state.restartRequired) {
-    return connectText("update.installedRestart");
-  }
-  return null;
 }
 
 export function buildUpdateCheckRow(signal: AbortSignal): HTMLDivElement {

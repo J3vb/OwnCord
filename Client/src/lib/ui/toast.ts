@@ -55,6 +55,16 @@ export function showActionToast(
 }
 
 /**
+ * Show a notice that stays while some work runs (a download), with a close
+ * button. Same no-op before init as showToast. Returns a function that
+ * removes it, which the caller runs when the work ends.
+ */
+export function showBusyToast(message: string): () => void {
+  if (instance === null) return () => {};
+  return instance.show(message, "info", Infinity, undefined, { closable: true });
+}
+
+/**
  * Dock a persistent notice in the toast stack, nearest the composer (see
  * ToastContainer.dock). Returns false, docking nothing, before init or
  * while the stack is not mounted: the caller then shows the notice where it

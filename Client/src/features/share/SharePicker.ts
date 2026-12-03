@@ -3,7 +3,8 @@
  * viewer can post in, picked from the same list the Forward picker offers.
  * Picking closes the sheet and hands the target back; the files and text then
  * go to that composer, where the user still presses Send. Loaded on the first
- * share, so it stays out of the startup and MainPage chunks.
+ * share, so it stays out of the startup and MainPage chunks. The list is the
+ * connected server's (the one a share can go to), and the sheet names it.
  * Built with @lib/dom helpers, never innerHTML.
  */
 
@@ -12,6 +13,7 @@ import { appendChildren, clearChildren, createElement, setText } from "@lib/dom"
 import { createIcon } from "@lib/icons";
 import { closeOnBackdropClick, createModal, type ModalInstance } from "@lib/ui/modalFactory";
 import { channelsStore } from "@stores/channels.store";
+import { authStore } from "@stores/auth.store";
 import { blocksStore } from "@stores/blocks.store";
 import { dmStore } from "@stores/dm.store";
 import {
@@ -111,9 +113,19 @@ export function openSharePicker(opts: SharePickerOptions): void {
 
   const preview = sharePreview(opts.share);
   const dropped = droppedNotice(opts.share);
+  const serverName = authStore.getState().serverName;
   const body = createElement("div", { class: "modal-body" });
   appendChildren(
     body,
+    ...(serverName === null || serverName === ""
+      ? []
+      : [
+          createElement(
+            "div",
+            { class: "forward-hint share-server", "data-testid": "share-server" },
+            shareText("server", { server: serverName }),
+          ),
+        ]),
     ...(preview === "" ? [] : [createElement("div", { class: "forward-hint" }, preview)]),
     ...(dropped === ""
       ? []

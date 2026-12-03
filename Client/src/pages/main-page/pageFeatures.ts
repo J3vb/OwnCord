@@ -66,6 +66,11 @@ export const overlayFeatures: readonly PageFeature[] = [
     const drawerTop = root.querySelector<HTMLElement>(".unified-sidebar-header");
     st.unsubscribers.push(startUpdateLaterCue({ root, drawerTop, openAbout }));
   },
+  // Once per device: a notice when push to the closed app needs a push app.
+  (st) =>
+    void import("../../features/push/pushSetupNotice").then(({ startPushSetupNotice }) => {
+      if (!st.tornDown) st.unsubscribers.push(startPushSetupNotice());
+    }),
   // Release notes, once, on the first start after an update, then the
   // one-time Command Deck notice. Loaded on demand so the prompts stay out of
   // the eager MainPage chunk (bundle budget).
