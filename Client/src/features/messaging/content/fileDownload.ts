@@ -1,6 +1,6 @@
 /** Saving and sharing a file's bytes: the download behind every file button. */
 
-import { showToast } from "@lib/ui/toast";
+import { showBusyToast, showToast } from "@lib/ui/toast";
 import { announceSaved } from "@lib/ui/savedNotice";
 import { desktop } from "../../../platform/desktop";
 import { messageStatusText } from "../../../i18n/messageStatus";
@@ -19,8 +19,16 @@ export function failedText(action: FileAction, filename: string): string {
 }
 
 /** Saves and shares in flight, by action and URL: a second tap while the first
- *  still runs does nothing, so a slow download is not saved twice. */
+ *  still runs is told so, and the slow download is not saved twice. */
 const inFlight = new Set<string>();
+
+/** The notice that stays while the bytes arrive, so a tap on a big file is
+ *  answered at once (on Android no save dialog comes first). */
+const nothingBusy = (): void => {};
+
+function busyText(action: FileAction, filename: string): string {
+  return fileTransferText(action === "share" ? "preparingShare" : "downloading", { filename });
+}
 
 /** Download a file via Tauri HTTP plugin and save to disk with native dialog,
  *  or open the share sheet on it. `fs:allow-write-file` is statically scoped
@@ -34,12 +42,19 @@ export async function downloadFile(
   action: FileAction = "save",
 ): Promise<void> {
   const key = `${action} ${url}`;
-  if (inFlight.has(key)) return;
+  if (inFlight.has(key)) {
+    showToast(
+      fileTransferText(action === "share" ? "alreadySharing" : "alreadyDownloading", { filename }),
+    );
+    return;
+  }
   inFlight.add(key);
+  let endBusy: () => void = nothingBusy;
   try {
     // The dialog opens before the fetch, so it answers the click at once.
     const filePath = action === "save" ? await desktop.fileSaver.pickSaveLocation(filename) : null;
     if (action === "save" && filePath === null) return; // User cancelled
+    endBusy = showBusyToast(busyText(action, filename));
 
     // Fetch file data — server downloads go through the cert-pinned HTTP proxy
     // with the session bearer token (the files endpoint requires auth).
@@ -60,6 +75,7 @@ export async function downloadFile(
     });
     showToast(failedText(action, filename), "error");
   } finally {
+    endBusy();
     inFlight.delete(key);
   }
 }

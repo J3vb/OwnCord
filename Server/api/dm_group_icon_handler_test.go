@@ -32,8 +32,8 @@ type gatedStore struct {
 	deleted []string
 }
 
-func (s *gatedStore) Save(id string, r io.Reader) (int64, error) {
-	n, err := s.Storage.Save(id, r)
+func (s *gatedStore) Save(id string, r io.Reader, allowed ...string) (int64, error) {
+	n, err := s.Storage.Save(id, r, allowed...)
 	if err != nil {
 		return n, err
 	}

@@ -7,4 +7,8 @@ export const fileTransferText = defineCatalog("fileTransfer", {
   savedToPictures: "Saved to Pictures/OwnCord",
   savedToDownloads: "Saved {filename} to Downloads",
   shareFailed: "Couldn't share {filename}",
+  downloading: "Downloading {filename}…",
+  preparingShare: "Getting {filename} ready to share…",
+  alreadyDownloading: "{filename} is already downloading",
+  alreadySharing: "{filename} is already getting ready to share",
 });

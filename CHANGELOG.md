@@ -102,9 +102,19 @@ release changes the database, and anything an operator must do first.)
 
 ### Changed
 
+**Accounts & admin**
+
+- Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
+
 **Android app**
 
 - The in-call notification uses Android's own call style on Android 12 and later, with Leave as its hang-up button.
+- If you choose Later on an app update, it stays put off for that version, even after a restart. The dot on the phone menu and the row in the drawer bring it back; a newer version is offered again.
+- Settings > About shows how far an app update has got, what to do next, and why it failed.
+- The update offer says the new version is available (nothing is downloaded until you tap Update Now), and warns you when you are on mobile data.
+- Download and Share show a notice and a busy button as soon as you tap them, and a second tap tells you the first is still running.
+- The Send to sheet for something shared from another app names the server it goes to.
+- If pushes to the closed app need a push app and none is set up, the app says so once and points to Settings > Notifications.
 
 ### Fixed
 
@@ -114,6 +124,8 @@ release changes the database, and anything an operator must do first.)
 - With the app open, pushes from your other servers did not show — only the server you are looking at is left to the app now.
 - Sharing more than ten files to the app dropped the rest without a word — the Send to sheet now says how many were left out.
 - Take photo could not open the camera app on some phones, or got no picture back — it works now.
+- An app update was downloaded again after you allowed installs or backed out of the installer — Retry now uses the download it already checked.
+- An app update that finished downloading while you were in another app reported an install prompt you never saw — the installer now opens once you are back in the app.
 
 ### Added
 

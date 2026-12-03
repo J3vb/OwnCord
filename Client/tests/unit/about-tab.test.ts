@@ -84,6 +84,35 @@ describe("About tab", () => {
     expect(card.textContent).toContain("Downloading update…");
   });
 
+  it("says why an install it started stopped, and offers it again", async () => {
+    mockGetVersion.mockResolvedValue("2.1.0");
+    const el = buildAboutTab(controller.signal);
+    setAvailableUpdate({ version: "2.2.0", body: "", serverUrl: "https://s.example" });
+    const card = el.querySelector<HTMLElement>("[data-testid=about-update]")!;
+    const install = card.querySelector<HTMLButtonElement>(".about-update-install")!;
+    await vi.waitFor(() => expect(card.textContent).toContain("You have 2.1.0."));
+
+    installListener({ status: "downloading", progress: { received: 25, total: 100 } });
+    expect(card.textContent).toContain("Downloading update… 25%");
+    expect(card.querySelector("[role=alert]")).toBeNull();
+
+    installListener({ status: "failed", restartRequired: false, reason: "android-permission" });
+    const desc = card.querySelector<HTMLElement>(".about-update-failed")!;
+    expect(desc.textContent).toBe(
+      "Allow OwnCord to install apps on the settings page that opened, then tap Retry.",
+    );
+    expect(desc.getAttribute("role")).toBe("alert");
+    expect(install.disabled).toBe(false);
+
+    // Backed out of Android's prompt: the next step, not an error.
+    installListener({ status: "failed", restartRequired: false, reason: "android-confirm" });
+    expect(card.querySelector(".about-update-failed")).toBeNull();
+    expect(card.textContent).toContain("Tap Install in the Android prompt");
+
+    installListener({ status: "idle" });
+    expect(card.textContent).toContain("You have 2.1.0.");
+  });
+
   it("links the release on GitHub when the offer came without notes", () => {
     mockGetVersion.mockResolvedValue(null);
     const el = buildAboutTab(controller.signal);

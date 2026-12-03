@@ -2715,7 +2715,7 @@ Both fields are always arrays, `[]` when emptied, and replace the lists
 auth_ok gave; `max_upload_bytes`, `thumbnails` and `staged_lifetime_seconds`
 keep their auth_ok values.
 Two empty lists allow every extension, though the content blocks still refuse
-executables. Unfiltered: the lists are already in every client's auth_ok.
+executables other than Windows programs named `.exe` or `.dll`. Unfiltered: the lists are already in every client's auth_ok.
 
 Unsequenced and never replayed: auth_ok carries the current lists on every
 connect and resume, so a replayed older frame could only overwrite them. A

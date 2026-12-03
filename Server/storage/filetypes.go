@@ -23,8 +23,9 @@ var DefaultBlockedExtensions = []string{
 
 const maxExtensionLen = 32
 
-// FileTypePolicy is the owner's upload policy by extension. It can only narrow
-// what ValidateFileType allows; the magic-byte blocks in Save always apply.
+var unblockableContent = map[string]string{"exe": PEExecutable, "dll": PEExecutable}
+
+// FileTypePolicy is the owner's upload policy by extension; see AllowedContent.
 type FileTypePolicy struct {
 	// Blocked extensions are refused as the final extension of the name.
 	Blocked []string
@@ -39,19 +40,34 @@ type FileTypePolicy struct {
 // report.bat.pdf is not. Matching ignores case and trailing dots and spaces,
 // which Windows drops on save.
 func (p FileTypePolicy) Check(filename string) error {
-	name := strings.ToLower(strings.TrimRight(filename, ". "))
-	_, rawExt, found := strings.CutLast(name, ".")
+	ext, found := finalExtension(filename)
 	if !found {
 		if len(p.Allowed) == 0 {
 			return nil
 		}
 		return errors.New("blocked file type: no file extension")
 	}
-	ext := strings.TrimSpace(rawExt)
 	if slices.Contains(p.Blocked, ext) || len(p.Allowed) > 0 && !slices.Contains(p.Allowed, ext) {
 		return fmt.Errorf("blocked file type: .%s", ext)
 	}
 	return nil
+}
+
+// AllowedContent lifts the PE block for a name ending .exe/.dll that the policy lets through.
+func (p FileTypePolicy) AllowedContent(filename string) []string {
+	ext, found := finalExtension(filename)
+	block, ok := unblockableContent[ext]
+	if !found || !ok || p.Check(filename) != nil {
+		return nil
+	}
+	return []string{block}
+}
+
+// finalExtension ignores the trailing dots and spaces Windows drops on save.
+func finalExtension(filename string) (string, bool) {
+	name := strings.ToLower(strings.TrimRight(filename, ". "))
+	_, rawExt, found := strings.CutLast(name, ".")
+	return strings.TrimSpace(rawExt), found
 }
 
 // ParseExtensionList parses the admin panel's list: comma- or whitespace-separated, dots optional.

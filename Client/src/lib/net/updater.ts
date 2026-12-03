@@ -37,6 +37,8 @@ export type UpdateFailureReason =
 export type UpdateInstallState =
   | { readonly status: "idle" }
   | { readonly status: "downloading"; readonly progress: DownloadProgress | null }
+  /** A .deb asks for the system password; on Android the APK is verified and
+   *  the installer opens next (once the app is on screen). */
   | { readonly status: "installing" }
   | { readonly status: "restarting" }
   | {

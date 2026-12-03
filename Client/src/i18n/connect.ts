@@ -29,6 +29,8 @@ export const connectText = defineCatalog("connect", {
   "update.dismiss": "Dismiss",
   "update.available": "Update v{version} available",
   "update.ready": "OwnCord {version} is ready to install",
+  "update.availableAndroid": "OwnCord {version} is available",
+  "update.metered": "You're on mobile data: the update downloads over it.",
   "update.seeWhatsNew": "See what's new",
   "update.progressMb": "{received} of {total} MB",
   "update.now": "Update Now",
@@ -49,6 +51,7 @@ export const connectText = defineCatalog("connect", {
   "update.androidPermission":
     "Allow OwnCord to install apps on the settings page that opened, then tap Retry.",
   "update.versionChanged": "A newer update was published. Checking for it now.",
+  "update.androidOpening": "Update downloaded. Opening the Android installer…",
 
   "voice.disconnected": "You were disconnected from voice",
   "voice.afkChannelFallback": "the AFK channel",

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as mocks from "../helpers/attachmentsMocks";
 import { isGatewayBlocked } from "../../src/lib/net/gatewayBlock";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
+import { toastMock } from "../helpers/toastMock";
 
 const { fetchMock, saveMock, writeFileMock, brokerImageMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
@@ -40,11 +41,7 @@ vi.mock("/src/features/messaging/content/mediaVisibility", () => mocks.mediaVisi
 vi.mock("../../src/features/messaging/content/media", () => mocks.contentMediaMock());
 
 const { showToastMock } = vi.hoisted(() => ({ showToastMock: vi.fn() }));
-vi.mock("@lib/ui/toast", () => ({
-  showToast: showToastMock,
-  initToast: vi.fn(),
-  teardownToast: vi.fn(),
-}));
+vi.mock("@lib/ui/toast", () => toastMock(showToastMock));
 
 // Provide a minimal indexedDB stub that returns null from idbGet
 // so renderAttachment always goes through the network fetch path.

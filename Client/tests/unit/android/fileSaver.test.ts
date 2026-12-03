@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loggerMock } from "../../helpers/loggerMock";
+import { toastMock } from "../../helpers/toastMock";
 import { clearHost, hostAndroidApp, hostDesktopApp } from "../../helpers/androidHost";
 
 const { invokeMock, dialogMock, fsWriteMock, showToastMock, fetchServerFileMock } = vi.hoisted(
@@ -22,11 +23,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ save: dialogMock }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: fsWriteMock }));
 vi.mock("@lib/logger", () => loggerMock());
 vi.mock("@lib/icons", () => ({ createIcon: () => document.createElement("span") }));
-vi.mock("@lib/ui/toast", () => ({
-  showToast: showToastMock,
-  initToast: vi.fn(),
-  teardownToast: vi.fn(),
-}));
+vi.mock("@lib/ui/toast", () => toastMock(showToastMock));
 vi.mock("../../../src/features/messaging/content/attachmentCache", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   fetchServerFile: fetchServerFileMock,
