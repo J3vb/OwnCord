@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/coder/websocket"
 
@@ -18,8 +19,16 @@ import (
 var acceptOptions = &websocket.AcceptOptions{InsecureSkipVerify: true}
 
 // logOriginPolicy records, once at construction, how ServeWS will treat
-// cross-origin browsers.
+// cross-origin browsers, and names each allowed_origins entry that can never
+// match because origins compare literally: a pattern with "*" in it, or an
+// entry without a scheme.
 func logOriginPolicy(allowedOrigins []string) {
+	for _, entry := range allowedOrigins {
+		if entry != "*" && (strings.Contains(entry, "*") || !strings.Contains(entry, "://")) {
+			slog.Warn("ws: allowed_origins entry is not a literal origin and matches nothing (list each full scheme://host[:port] origin, or \"*\")",
+				"entry", entry)
+		}
+	}
 	switch {
 	case len(allowedOrigins) == 0:
 		slog.Info("ws: no allowed_origins configured — denying cross-origin connections (safe default)")
