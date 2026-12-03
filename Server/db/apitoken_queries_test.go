@@ -231,3 +231,56 @@ func TestGetOwnerUser_LapsedTempBanStaysEligible(t *testing.T) {
 		})
 	}
 }
+
+// The self-service token paths are scoped to one account: the listings name
+// only that account's tokens, revoking your own refuses another account's
+// token, and the revoke-all wipe leaves other accounts' tokens working.
+func TestAPIToken_PerAccountListAndRevoke(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openMigratedMemory(t)
+	alice := seedTokenUser(t, database, "alice-tokens", 1)
+	bob := seedTokenUser(t, database, "bob-tokens", 4)
+
+	a1, err := database.CreateAPIToken(ctx, alice, "hash_a1", "a-one", nil)
+	mustDo(t, "CreateAPIToken a1", err)
+	_, err = database.CreateAPIToken(ctx, alice, "hash_a2", "a-two", nil)
+	mustDo(t, "CreateAPIToken a2", err)
+	b1, err := database.CreateAPIToken(ctx, bob, "hash_b1", "b-one", nil)
+	mustDo(t, "CreateAPIToken b1", err)
+
+	mine, err := database.ListAPITokensByUser(ctx, alice)
+	mustDo(t, "ListAPITokensByUser", err)
+	if len(mine) != 2 {
+		t.Fatalf("alice's tokens = %+v, want her two", mine)
+	}
+	for _, tok := range mine {
+		if tok.UserID != alice || tok.Username != "alice-tokens" {
+			t.Errorf("listed token %+v is not alice's", tok)
+		}
+	}
+
+	// Revoking your own token refuses someone else's and takes your live one.
+	if n, err := database.RevokeOwnAPIToken(ctx, alice, b1); err != nil || n != 0 {
+		t.Fatalf("alice revoking bob's token = %d, %v; want 0 rows", n, err)
+	}
+	if n, err := database.RevokeOwnAPIToken(ctx, alice, a1); err != nil || n != 1 {
+		t.Fatalf("alice revoking her token = %d, %v; want 1 row", n, err)
+	}
+	active, err := database.ListUserActiveAPITokens(ctx, alice)
+	mustDo(t, "ListUserActiveAPITokens", err)
+	if len(active) != 1 || active[0].Label != "a-two" || active[0].UserID != alice {
+		t.Fatalf("alice's active tokens = %+v, want only a-two", active)
+	}
+
+	// Revoke-all takes alice's remaining token and leaves bob's working.
+	if n, err := database.RevokeUserAPITokens(ctx, alice); err != nil || n != 1 {
+		t.Fatalf("RevokeUserAPITokens(alice) = %d, %v; want 1", n, err)
+	}
+	if active, _ := database.ListUserActiveAPITokens(ctx, alice); len(active) != 0 {
+		t.Errorf("alice still has active tokens: %+v", active)
+	}
+	if tok, err := database.GetActiveAPIToken(ctx, "hash_b1"); err != nil || tok == nil {
+		t.Errorf("bob's token after alice's wipe = %+v, %v; want it still active", tok, err)
+	}
+}
