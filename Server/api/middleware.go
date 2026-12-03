@@ -231,7 +231,7 @@ func RateLimitMiddleware(limiter *auth.RateLimiter, prefix string, limit int, wi
 	if len(trustedProxies) > 0 {
 		proxies = trustedProxies[0]
 	}
-	proxyNets := parseCIDRList(proxies) // parse once at construction
+	proxyNets := clientip.ParseCIDRListWarn(proxies) // parse once at construction
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ip := clientip.Resolve(r, proxyNets)
@@ -251,23 +251,12 @@ func RateLimitMiddleware(limiter *auth.RateLimiter, prefix string, limit int, wi
 	}
 }
 
-// parseCIDRList skips invalid entries with a warning. Call it at construction, never per request.
-func parseCIDRList(cidrs []string) []*net.IPNet {
-	for _, c := range cidrs {
-		if _, _, err := net.ParseCIDR(c); err != nil {
-			slog.Warn("ignoring invalid CIDR entry (use address/prefix notation, e.g. 10.0.0.1/32)",
-				"cidr", c, "error", err)
-		}
-	}
-	return clientip.ParseCIDRList(cidrs)
-}
-
 // AdminIPRestrict blocks requests from IPs outside the allowed CIDR list with 403, naming settingName.
 // An empty list allows all; a non-empty list whose entries are all invalid denies everything (fail closed).
 // trustedProxyCIDRs lists the peers trusted to forward the client IP via X-Real-IP or X-Forwarded-For.
 func AdminIPRestrict(settingName string, allowedCIDRs, trustedProxyCIDRs []string) func(http.Handler) http.Handler {
-	allowedNets := parseCIDRList(allowedCIDRs)
-	proxyNets := parseCIDRList(trustedProxyCIDRs)
+	allowedNets := clientip.ParseCIDRListWarn(allowedCIDRs)
+	proxyNets := clientip.ParseCIDRListWarn(trustedProxyCIDRs)
 	restrict := len(allowedCIDRs) > 0
 	var warnUndeclaredProxy sync.Once
 	return func(next http.Handler) http.Handler {

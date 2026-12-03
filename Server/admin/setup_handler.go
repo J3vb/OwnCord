@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/clientip"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/httperr"
+	"github.com/J3vb/OwnCord/Server/origincheck"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/updater"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -115,7 +115,7 @@ func handleSetup(setup *service.SetupService, limiter *auth.RateLimiter, allowed
 	if opts.RunningCfg != nil {
 		trustedProxies = opts.RunningCfg.Server.TrustedProxies
 	}
-	proxyNets := setupParseCIDRList(trustedProxies)
+	proxyNets := clientip.ParseCIDRListWarn(trustedProxies)
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		req, host, ok := setupPrecheck(w, r, limiter, allowedOrigins, proxyNets, opts.SetupToken, opts.RunningCfg)
@@ -196,12 +196,12 @@ func setupPrecheck(w http.ResponseWriter, r *http.Request, limiter *auth.RateLim
 	var req setupRequest
 
 	// CSRF: reject cross-origin requests unless same-origin or Origin is allowlisted; absent Origin is a
-	// non-browser client.
-	if origin := r.Header.Get("Origin"); origin != "" {
-		if !isSameOrigin(origin, r.Host) && !isSetupOriginAllowed(origin, allowedOrigins) {
-			writeErr(w, http.StatusForbidden, httperr.CodeForbidden, "cross-origin setup request blocked")
-			return req, "", false
-		}
+	// non-browser client. Browsers send Origin on same-origin POSTs too, so the same-origin allowance is what
+	// lets the panel's own call through on a new install's empty allowed_origins. The desktop webview origins
+	// are not admitted here: setup is driven from the admin panel, never from the client.
+	if !origincheck.IsAllowed(r, allowedOrigins, false) {
+		writeErr(w, http.StatusForbidden, httperr.CodeForbidden, "cross-origin setup request blocked")
+		return req, "", false
 	}
 
 	// Rate limit: 5 attempts per minute per IP, resolved through proxyNets so one client's ports and hops share
@@ -369,33 +369,3 @@ func setupRestartAfterResponse(hub HubBroadcaster, opts SetupOptions) {
 // restartBroadcastDelaySeconds is the countdown clients are told; informational, as no chat clients are
 // normally connected at first run.
 const restartBroadcastDelaySeconds = 3
-
-// isSameOrigin reports whether Origin names this server by comparing host:port with the request's Host.
-// Browsers send Origin on same-origin POSTs too (Chrome and Edge always, Firefox since 70), so measuring
-// against the empty allowed_origins would fail every new install.
-//
-// Scheme is deliberately not compared: nothing here derives the external scheme, so a TLS-terminating proxy
-// would make a scheme check reject legitimate requests. Host:port suffices: forging it needs a page already
-// served from that host and port, and cross-site attackers cannot set Origin.
-func isSameOrigin(origin, host string) bool {
-	if host == "" {
-		return false
-	}
-	u, err := url.Parse(origin)
-	// Require a scheme so a schemeless "//host:port" cannot pass as same-origin.
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return false
-	}
-	return strings.EqualFold(u.Host, host)
-}
-
-// isSetupOriginAllowed checks origin against allowed_origins; "*" allows any, an empty list denies all
-// cross-origin (safe default).
-func isSetupOriginAllowed(origin string, allowed []string) bool {
-	for _, a := range allowed {
-		if a == "*" || strings.EqualFold(a, origin) {
-			return true
-		}
-	}
-	return false
-}

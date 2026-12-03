@@ -204,7 +204,7 @@ func TestSetup_ConcurrentRace(t *testing.T) {
 }
 
 // A freshly generated config leaves allowed_origins empty, and browsers send an
-// Origin header on same-origin POSTs. Before isSameOrigin existed, that pairing
+// Origin header on same-origin POSTs. Before the same-origin allowance existed, that pairing
 // made first-run setup fail on every new install with "cross-origin setup
 // request blocked". These two tests pin both halves: same-origin gets through
 // on an empty allowlist, and a foreign origin still does not.

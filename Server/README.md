@@ -41,15 +41,16 @@ start with [Starting a change](../docs/contributing.md#starting-a-change).
 
 Small helper packages, all imported by the packages above:
 
-| Package      | What it does                                                            |
-| ------------ | ----------------------------------------------------------------------- |
-| `clientip/`  | Works out the real client IP of a request, behind trusted proxies.      |
-| `logctx/`    | A `slog` handler that adds request context to every log record.         |
-| `syncutil/`  | Mutex types that detect deadlocks under `-tags deadlock`.               |
-| `stackutil/` | Goroutine stack capture that is safe to log, and panic helpers.         |
-| `diskutil/`  | Free disk space for a path, per operating system.                       |
-| `netclass/`  | Classifies an IP address by how far it can be reached. Opens no socket. |
-| `metrics/`   | Small in-process counters that work without the OpenTelemetry SDK.      |
+| Package        | What it does                                                                        |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `clientip/`    | Works out the real client IP of a request, behind trusted proxies.                  |
+| `origincheck/` | Decides whether a browser `Origin` may reach an endpoint (WS, voice, setup, files). |
+| `logctx/`      | A `slog` handler that adds request context to every log record.                     |
+| `syncutil/`    | Mutex types that detect deadlocks under `-tags deadlock`.                           |
+| `stackutil/`   | Goroutine stack capture that is safe to log, and panic helpers.                     |
+| `diskutil/`    | Free disk space for a path, per operating system.                                   |
+| `netclass/`    | Classifies an IP address by how far it can be reached. Opens no socket.             |
+| `metrics/`     | Small in-process counters that work without the OpenTelemetry SDK.                  |
 
 These helpers stay at the top level on purpose. Moving them would change every
 import path.

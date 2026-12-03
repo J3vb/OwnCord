@@ -342,9 +342,9 @@ func toStringSlice(v any) ([]string, bool) {
 
 func checkOrigin(s string) error {
 	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Contains(u.Host, "*") ||
 		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return fmt.Errorf("entry %q must be an http(s) origin with no path", s)
+		return fmt.Errorf("entry %q must be an http(s) origin with no path or wildcard", s)
 	}
 	return nil
 }

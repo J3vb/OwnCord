@@ -238,6 +238,8 @@ func TestSaveOverrides_ValidatesValues(t *testing.T) {
 		{"telemetry.exporter", "zipkin"},
 		{"server.metrics_allowed_cidrs", []any{"10.0.0.1"}}, // bare IP, not CIDR
 		{"server.allowed_origins", []any{float64(1)}},
+		{"server.allowed_origins", []any{"https://*.example.com"}}, // origins match literally, never as a pattern
+		{"server.allowed_origins", []any{"chat.example.com"}},      // no scheme
 		{"push.enabled", "yes"},
 	}
 	for _, tc := range bad {

@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/J3vb/OwnCord/Server/httperr"
+	"github.com/J3vb/OwnCord/Server/origincheck"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -95,8 +96,10 @@ func NewLiveKitProxy(livekitURL string, allowedOrigins []string, gate VoiceSessi
 			return
 		}
 
-		// The proxy's only origin decision: proxyWebSocket's Accept skips its own check.
-		if !isOriginAllowed(r, allowedOrigins) {
+		// The proxy's only origin decision: proxyWebSocket's Accept skips its own check. The desktop
+		// client's webview sends the LiveKit SDK's signal requests with its fixed origins, so they are
+		// admitted even on an empty allowlist.
+		if !origincheck.IsAllowed(r, allowedOrigins, true) {
 			slog.Warn("livekit proxy: origin rejected",
 				"origin", r.Header.Get("Origin"), "path", r.URL.Path, "remote", r.RemoteAddr)
 			writeErr(w, http.StatusForbidden, httperr.CodeForbidden, "access denied")
@@ -192,64 +195,6 @@ func isWebSocketUpgrade(r *http.Request) bool {
 	return false
 }
 
-// The fixed webview origins of the desktop client (tauri.localhost on WebView2, tauri:// on
-// WKWebView/WebKitGTK). The LiveKit JS SDK's signal requests come from the webview and DO carry them;
-// without them voice fails with 403 on every default install for a client off the server machine. This does
-// not widen the CSRF surface: a remote website cannot present these origins, so only code on the user's own
-// machine could.
-var firstPartyClientOrigins = []string{
-	"http://tauri.localhost",
-	"https://tauri.localhost",
-	"tauri://localhost",
-}
-
-// stripDefaultPort removes a trailing ":443" (https) or ":80" (http) so an explicit default port and its
-// RFC 6454 equivalent compare equal; a reverse proxy may normalize one side of an origin/host comparison
-// but not the other.
-func stripDefaultPort(scheme, host string) string {
-	switch scheme {
-	case "https":
-		return strings.TrimSuffix(host, ":443")
-	case "http":
-		return strings.TrimSuffix(host, ":80")
-	default:
-		return host
-	}
-}
-
-// isOriginAllowed reports whether r's Origin is allowed. No Origin, a same-origin Host match and the
-// first-party webview origins always pass; an empty allowedOrigins denies every other origin, and only
-// "*" allows all.
-func isOriginAllowed(r *http.Request, allowedOrigins []string) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true // non-browser or same-origin requests
-	}
-	// Browsers attach the page's own origin to every WebSocket handshake; an Origin matching the request's
-	// Host is same-origin, mirroring websocket.Accept's default policy. The browser pins Origin, so the CSRF
-	// surface is unchanged.
-	if u, err := url.Parse(origin); err == nil && u.Host != "" && strings.EqualFold(stripDefaultPort(u.Scheme, u.Host), stripDefaultPort(u.Scheme, r.Host)) {
-		return true
-	}
-	for _, firstParty := range firstPartyClientOrigins {
-		if strings.EqualFold(origin, firstParty) {
-			return true
-		}
-	}
-	if len(allowedOrigins) == 0 {
-		return false // no allowlist configured — deny cross-origin
-	}
-	for _, pattern := range allowedOrigins {
-		if pattern == "*" {
-			return true
-		}
-		if strings.EqualFold(origin, pattern) {
-			return true
-		}
-	}
-	return false
-}
-
 // proxyWebSocket connects one admitted signalling request. rawQuery is the client's query without its
 // credential.
 func proxyWebSocket(w http.ResponseWriter, r *http.Request, target *url.URL, rawQuery string, ticket ws.VoiceSessionTicket) {
@@ -304,7 +249,7 @@ func proxyWebSocket(w http.ResponseWriter, r *http.Request, target *url.URL, raw
 		return
 	}
 
-	// isOriginAllowed already decided the Origin; Accept's own check would apply a second, different policy
+	// origincheck.IsAllowed already decided the Origin; Accept's own check would apply a second, different policy
 	// and refuse requests the proxy admitted.
 	frontConn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		Subprotocols:       []string{backConn.Subprotocol()},
@@ -352,7 +297,7 @@ func relayBackendLeave(w http.ResponseWriter, r *http.Request, backConn *websock
 	}
 	frontConn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		Subprotocols:       []string{backConn.Subprotocol()},
-		InsecureSkipVerify: true, // the origin was decided by isOriginAllowed
+		InsecureSkipVerify: true, // the origin was decided by origincheck.IsAllowed
 	})
 	if err != nil {
 		slog.Warn("livekit proxy: frontend accept failed", "err", err)

@@ -54,7 +54,7 @@ func handleDiagnosticsConnectivity(
 	ver string,
 	hub *ws.Hub,
 ) http.HandlerFunc {
-	proxyNets := parseCIDRList(cfg.Server.TrustedProxies) // parse once at construction
+	proxyNets := clientip.ParseCIDRListWarn(cfg.Server.TrustedProxies) // parse once at construction
 	return func(w http.ResponseWriter, r *http.Request) {
 		clientAddr := clientip.Resolve(r, proxyNets)
 
