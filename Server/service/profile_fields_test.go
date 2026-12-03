@@ -25,6 +25,22 @@ func newUserSvc(t *testing.T) (*UserService, *db.DB) {
 	return NewUserService(database), database
 }
 
+// newPresenceSvc is the custom-status writer (presence_update) over the same
+// seeded user.
+func newPresenceSvc(t *testing.T) (*ChannelService, *db.DB) {
+	t.Helper()
+	database := newTestDB(t)
+	seedUser(t, database, &db.User{ID: 1, Username: "ada", PasswordHash: "h"})
+	return NewChannelService(database, NewPermissionService(database, permissions.NewChecker(database))), database
+}
+
+// setCustomStatus stores (or clears, with blank text) userID's custom status
+// through the presence_update path.
+func setCustomStatus(ctx context.Context, svc *ChannelService, userID int64, text string) error {
+	_, err := svc.HandlePresenceUpdate(ctx, userID, db.StatusOnline, &text, nil, nil)
+	return err
+}
+
 func TestUpdateProfile_SetsAndClearsDisplayNameAndAbout(t *testing.T) {
 	t.Parallel()
 	svc, _ := newUserSvc(t)
@@ -245,35 +261,23 @@ func TestUpdateProfile_OversizedDisplayNameAndAboutRejectedBeforeSanitizing(t *t
 
 func TestSetCustomStatus_RoundTripClearAndBound(t *testing.T) {
 	t.Parallel()
-	svc, database := newUserSvc(t)
+	svc, database := newPresenceSvc(t)
 	ctx := context.Background()
 
-	mustDo(t, "SetCustomStatus", svc.SetCustomStatus(ctx, 1, "  <i>debugging</i>  "))
+	mustDo(t, "SetCustomStatus", setCustomStatus(ctx, svc, 1, "  <i>debugging</i>  "))
 	u, _ := database.GetUserByID(ctx, 1)
 	if u.CustomStatus == nil || *u.CustomStatus != "debugging" {
 		t.Fatalf("custom_status = %v, want sanitized+trimmed %q", u.CustomStatus, "debugging")
 	}
 
-	mustDo(t, "SetCustomStatus (blank)", svc.SetCustomStatus(ctx, 1, "   "))
+	mustDo(t, "SetCustomStatus (blank)", setCustomStatus(ctx, svc, 1, "   "))
 	u, _ = database.GetUserByID(ctx, 1)
 	if u.CustomStatus != nil {
 		t.Fatalf("whitespace-only text should clear, got %q", *u.CustomStatus)
 	}
 
-	if err := svc.SetCustomStatus(ctx, 1, strings.Repeat("x", MaxCustomStatusLen+1)); !errors.Is(err, ErrBadRequest) {
+	if err := setCustomStatus(ctx, svc, 1, strings.Repeat("x", MaxCustomStatusLen+1)); !errors.Is(err, ErrBadRequest) {
 		t.Errorf("overlong custom_status err = %v, want ErrBadRequest", err)
-	}
-}
-
-func TestClearCustomStatus(t *testing.T) {
-	t.Parallel()
-	svc, database := newUserSvc(t)
-	ctx := context.Background()
-	mustDo(t, "SetCustomStatus", svc.SetCustomStatus(ctx, 1, "afk"))
-	mustDo(t, "ClearCustomStatus", svc.ClearCustomStatus(ctx, 1))
-	u, _ := database.GetUserByID(ctx, 1)
-	if u.CustomStatus != nil {
-		t.Fatalf("custom_status = %q, want nil", *u.CustomStatus)
 	}
 }
 
@@ -414,9 +418,9 @@ func TestSetCustomStatus_CharacterRules(t *testing.T) {
 	t.Parallel()
 	for _, tc := range visibleTextCases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc, database := newUserSvc(t)
+			svc, database := newPresenceSvc(t)
 			ctx := context.Background()
-			err := svc.SetCustomStatus(ctx, 1, tc.in)
+			err := setCustomStatus(ctx, svc, 1, tc.in)
 			if !tc.ok {
 				if !errors.Is(err, ErrBadRequest) {
 					t.Fatalf("SetCustomStatus(%q) = %v, want ErrBadRequest", tc.in, err)
@@ -487,14 +491,15 @@ func TestUpdateProfile_DisplayNameCharacterRules(t *testing.T) {
 // does not.
 func TestVisibleText_CapCountsAfterCollapse(t *testing.T) {
 	t.Parallel()
-	svc, database := newUserSvc(t)
+	presence, database := newPresenceSvc(t)
+	svc := NewUserService(database)
 	ctx := context.Background()
 
 	spaced := strings.Repeat("x"+strings.Repeat(" ", 5), MaxCustomStatusLen/2) // far over the cap raw
 	if len([]rune(spaced)) <= MaxCustomStatusLen {
 		t.Fatalf("test input must exceed the cap before collapsing, has %d runes", len([]rune(spaced)))
 	}
-	mustDo(t, "SetCustomStatus(over the cap only by spaces)", svc.SetCustomStatus(ctx, 1, spaced))
+	mustDo(t, "SetCustomStatus(over the cap only by spaces)", setCustomStatus(ctx, presence, 1, spaced))
 	u, _ := database.GetUserByID(ctx, 1)
 	if u.CustomStatus == nil || len([]rune(*u.CustomStatus)) > MaxCustomStatusLen {
 		t.Fatalf("stored status = %v, want within the cap", u.CustomStatus)

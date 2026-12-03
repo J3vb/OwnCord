@@ -48,7 +48,7 @@ func newLiveDBFixture(t *testing.T) liveDBFixture {
 	}
 	database := openAdminTestDB(t)
 	cfg := &config.Config{Server: config.ServerConfig{DataDir: dir}, Backup: config.BackupConfig{Dir: dir}}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{ConfigPath: filepath.Join(dir, "config.yaml"), RunningCfg: cfg, BackupDir: dir, DatabasePath: dbFile})
 	return liveDBFixture{dir: dir, dbFile: dbFile, handler: handler, token: createAdminUser(t, database)}
 }

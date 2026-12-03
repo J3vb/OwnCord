@@ -305,19 +305,6 @@ func (d *DB) WithdrawAppeal(ctx context.Context, id, appellantID int64) (bool, e
 	return n == 1, nil
 }
 
-// CountEligibleModerators counts other users (not the actor, appellant, id 0 or the
-// effectively banned) whose role holds permBit or adminBit; the moderator may decide
-// their own appeal only when it is zero.
-func (d *DB) CountEligibleModerators(ctx context.Context, excludeActorID, excludeAppellantID, permBit, adminBit int64) (int64, error) {
-	n, err := d.q.CountUsersWithPermission(ctx, dbgen.CountUsersWithPermissionParams{
-		ExcludeActorID: excludeActorID, ExcludeAppellantID: excludeAppellantID, PermBit: permBit, AdminBit: adminBit,
-	})
-	if err != nil {
-		return 0, fmt.Errorf("CountEligibleModerators: %w", err)
-	}
-	return n, nil
-}
-
 // GetModerationAction returns one moderation_actions row by id, or ErrNotFound.
 func (d *DB) GetModerationAction(ctx context.Context, id int64) (*ModerationAction, error) {
 	r, err := d.q.GetModerationActionByID(ctx, id)

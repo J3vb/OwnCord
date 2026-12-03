@@ -175,16 +175,3 @@ func (h *Hub) refreshChannelVisibilityAffordances(ctx context.Context, ch *db.Ch
 	sub.Channel = channelRef(ch)
 	return affordancesFor(sub)
 }
-
-// RefreshAllChannelVisibility re-derives which non-DM channels every connected user may see: held
-// topics are revoked first, then each user gets a channel_create (own affordances) or
-// channel_delete per channel. A role edit can change visibility of any channel (a channel_overrides
-// edit touches one). DMs are skipped. Synchronous, against Background; the caller invalidates the
-// permission cache first.
-func (h *Hub) RefreshAllChannelVisibility() {
-	// The same per-user step as the role-refresh worker (role_refresh_round.go), over every
-	// connected user.
-	ctx := context.Background()
-	h.refreshVisibilityUsers(ctx, h.connectedUserIDs(), nil)
-	h.refreshTimeoutViewsFor(ctx, nil)
-}

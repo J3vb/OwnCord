@@ -60,7 +60,7 @@ func newSensitiveFixture(t *testing.T, adminCIDRs string, overrides string) conf
 	cfg.Upload.StorageDir = filepath.Join(dataDir, "uploads")
 	cfg.Database.Path = filepath.Join(dataDir, "chatserver.db")
 	restarts := make(chan string, 4)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{ConfigPath: cfgPath, RunningCfg: cfg, Restart: func(r string) { restarts <- r }})
 	return configOverridesFixture{handler: handler, database: database, dataDir: dataDir, cfg: cfg, restarts: restarts, cfgPath: cfgPath}
 }

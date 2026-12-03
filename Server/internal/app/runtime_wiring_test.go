@@ -44,7 +44,7 @@ func TestStartRuntime_WiresAuthBeforeRun(t *testing.T) {
 			}
 		}
 		check("Auth", svc.Auth != nil)
-		check("Erasure.SetFiles", svc.Erasure.HasFiles())
+		check("Erasure.SetFiles", fieldSet(t, svc.Erasure, "files"))
 		check("Erasure.SetHub", fieldSet(t, svc.Erasure, "hub"))
 		check("Retention.SetFiles", fieldSet(t, svc.Retention, "files"))
 		check("Retention.SetHub", fieldSet(t, svc.Retention, "hub"))
@@ -110,7 +110,7 @@ func TestStartRuntime_OneStorage(t *testing.T) {
 	if rv.IsNil() || rv.Elem().Pointer() != reflect.ValueOf(store).Pointer() {
 		t.Fatal("the retention runner holds a different storage than the runtime")
 	}
-	if !rt.Services.Erasure.HasFiles() {
+	if !fieldSet(t, rt.Services.Erasure, "files") {
 		t.Fatal("the erasure runner has no file remover")
 	}
 }
@@ -127,7 +127,7 @@ func TestStartRuntime_StorageFailureDegrades(t *testing.T) {
 	if rt.Storage != nil {
 		t.Fatal("Runtime.Storage is non-nil though none was given")
 	}
-	if rt.Services.Erasure.HasFiles() {
+	if fieldSet(t, rt.Services.Erasure, "files") {
 		t.Fatal("the erasure runner has files with no storage: it must journal them instead")
 	}
 	if m := newMaintenance(slog.Default(), cfg, newMaintenanceTestDB(t), rt.Services, rt.Storage); m.files != nil {

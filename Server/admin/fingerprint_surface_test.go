@@ -57,7 +57,7 @@ func TestSetup_FinishStepCarriesCertificateFingerprint(t *testing.T) {
 	serveCert(t, "self_signed", fp)
 
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	rr := doRequest(t, handler, http.MethodPost, "/setup", "", map[string]string{
 		"username": "myadmin",

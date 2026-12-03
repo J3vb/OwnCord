@@ -16,10 +16,7 @@
 // schema_versions row to clear. README.md here is the operator's copy of this.
 package rollback
 
-import (
-	"embed"
-	"strings"
-)
+import "embed"
 
 // FS holds the reversal scripts, embedded so the rehearsal runs the bytes an operator would.
 //
@@ -96,10 +93,3 @@ var Order = []string{
 
 // MarkerFile reverses the deletion-marker file's schema, not a migration.
 const MarkerFile = "markers.down.sql"
-
-// Migration returns the migration filename a named reversal reverses:
-// 039_retention.down.sql reverses 039_retention.sql, and its own schema_versions
-// delete names that file.
-func Migration(reversal string) string {
-	return strings.TrimSuffix(reversal, ".down.sql") + ".sql"
-}

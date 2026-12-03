@@ -19,7 +19,7 @@ func TestAdminAPI_Attention(t *testing.T) {
 		DiskFree: func() (uint64, error) { return 10 << 30, nil },
 	})
 	svc.Attention.Evaluate(context.Background(), time.Now())
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 
 	ownerToken := createAdminUser(t, database)
 	w := doRequest(t, handler, http.MethodGet, "/attention", ownerToken, nil)
@@ -34,7 +34,7 @@ func TestAdminAPI_Attention(t *testing.T) {
 		t.Errorf("moderator status = %d, want 403", w.Code)
 	}
 
-	bare := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	bare := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	if w := doRequest(t, bare, http.MethodGet, "/attention", ownerToken, nil); w.Code != http.StatusInternalServerError {
 		t.Errorf("no service status = %d, want 500", w.Code)
 	}

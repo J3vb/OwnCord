@@ -47,7 +47,7 @@ func wizardHandler(t *testing.T, database *db.DB, cfgPath string, restarted chan
 	if _, set := os.LookupEnv("OWNCORD_CONTAINER"); !set {
 		t.Setenv("OWNCORD_CONTAINER", "0")
 	}
-	return admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, nil, newTestServices(database),
+	return admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{
 			ConfigPath: cfgPath,
 			RunningCfg: wizardRunningCfg(),

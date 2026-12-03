@@ -58,24 +58,6 @@ func (d *DB) ServerRetentionDays(ctx context.Context) (int, error) {
 	return days, nil
 }
 
-// ListChannelRetention returns every per-channel policy.
-func (d *DB) ListChannelRetention(ctx context.Context) ([]ChannelRetention, error) {
-	rows, err := d.reader.QueryContext(ctx, `SELECT channel_id, days, updated_by, updated_at FROM channel_retention ORDER BY channel_id`)
-	if err != nil {
-		return nil, fmt.Errorf("ListChannelRetention: %w", err)
-	}
-	defer rows.Close()
-	out := []ChannelRetention{}
-	for rows.Next() {
-		var c ChannelRetention
-		if err := rows.Scan(&c.ChannelID, &c.Days, &c.UpdatedBy, &c.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("ListChannelRetention scan: %w", err)
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
-}
-
 // GetChannelRetention returns the channel's policy, or nil without one.
 func (d *DB) GetChannelRetention(ctx context.Context, channelID int64) (*ChannelRetention, error) {
 	var c ChannelRetention
@@ -88,32 +70,6 @@ func (d *DB) GetChannelRetention(ctx context.Context, channelID int64) (*Channel
 		return nil, fmt.Errorf("GetChannelRetention: %w", err)
 	}
 	return &c, nil
-}
-
-// SetChannelRetention writes the channel's policy (days >= 0; 0 keeps forever,
-// overriding the server window).
-func (d *DB) SetChannelRetention(ctx context.Context, channelID int64, days int, updatedBy int64) error {
-	if days < 0 {
-		return fmt.Errorf("SetChannelRetention: days must be >= 0")
-	}
-	if _, err := d.writer.ExecContext(ctx,
-		`INSERT INTO channel_retention (channel_id, days, updated_by, updated_at) VALUES (?, ?, ?, datetime('now'))
-		 ON CONFLICT(channel_id) DO UPDATE SET days = excluded.days, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-		channelID, days, updatedBy); err != nil {
-		return fmt.Errorf("SetChannelRetention: %w", err)
-	}
-	return nil
-}
-
-// DeleteChannelRetention removes the policy so the server window applies; it reports
-// whether a row existed.
-func (d *DB) DeleteChannelRetention(ctx context.Context, channelID int64) (bool, error) {
-	res, err := d.writer.ExecContext(ctx, `DELETE FROM channel_retention WHERE channel_id = ?`, channelID)
-	if err != nil {
-		return false, fmt.Errorf("DeleteChannelRetention: %w", err)
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
 }
 
 // RetentionWindows returns the effective policy of every non-DM channel that has one:
@@ -144,8 +100,8 @@ func (d *DB) RetentionWindows(ctx context.Context) ([]RetentionWindow, error) {
 		case override != nil && *override <= RetentionMaxDays:
 			w.Days, w.Source = *override, "channel"
 		case override != nil:
-			// Out-of-range like ServerRetentionDays: SetChannelRetention has no upper
-			// bound, so a direct write or restored row can carry anything. A malformed
+			// Out-of-range like ServerRetentionDays: the channel_retention table has no
+			// upper bound, so a direct write or restored row can carry anything. A malformed
 			// override fails safe to 0 (keep forever), not a fall-back to the server window.
 			w.Days, w.Source = 0, "channel"
 		default:
@@ -184,27 +140,18 @@ func (d *DB) HasRetentionCandidates(ctx context.Context, channelID int64, cutoff
 	return found, nil
 }
 
-// SweepRetention hard-deletes up to limit of the oldest messages in channelID
-// older than cutoff (pinned exempt) in one transaction: mention counts are
-// reversed first, attachment rows go with their stored_as names returned for
-// the caller's file journal, and the messages_ad trigger drops the FTS
-// entries. It returns the removed ids, whose frames the caller takes out of the
-// replay tiers (DeleteEventsForMessages, ws.Hub.PurgeMessagesFromReplay), and
-// the files; fewer ids than limit means the channel is swept.
-func (d *DB) SweepRetention(ctx context.Context, channelID int64, cutoff time.Time, limit int) ([]int64, []string, error) {
-	_, ids, files, err := d.sweepRetention(ctx, 0, channelID, cutoff, limit, false, false)
-	return ids, files, err
-}
-
-// SweepRetentionJournaled is the crash-safe batch: the run row, deleted ids and
-// attachment filenames commit in the same transaction as the deletion. A zero runID
-// opens the run lazily, only when the batch finds something; countChannel adds one to
-// the run's channel count on its first non-empty batch.
+// SweepRetentionJournaled hard-deletes up to limit of the oldest messages in
+// channelID older than cutoff (pinned exempt) in one transaction: mention counts
+// are reversed first, attachment rows go with their stored_as names returned for
+// the caller's file journal, and the messages_ad trigger drops the FTS entries.
+// It is the crash-safe batch: the run row, deleted ids and attachment filenames
+// commit in the same transaction as the deletion. A zero runID opens the run
+// lazily, only when the batch finds something; countChannel adds one to the run's
+// channel count on its first non-empty batch. It returns the run id, the removed
+// ids, whose frames the caller takes out of the replay tiers
+// (DeleteEventsForMessages, ws.Hub.PurgeMessagesFromReplay), and the files; fewer
+// ids than limit means the channel is swept.
 func (d *DB) SweepRetentionJournaled(ctx context.Context, runID, channelID int64, cutoff time.Time, limit int, countChannel bool) (int64, []int64, []string, error) {
-	return d.sweepRetention(ctx, runID, channelID, cutoff, limit, true, countChannel)
-}
-
-func (d *DB) sweepRetention(ctx context.Context, runID, channelID int64, cutoff time.Time, limit int, journal, countChannel bool) (int64, []int64, []string, error) {
 	if limit < 1 {
 		return runID, nil, nil, nil
 	}
@@ -235,7 +182,7 @@ func (d *DB) sweepRetention(ctx context.Context, runID, channelID int64, cutoff 
 	if len(ids) == 0 {
 		return runID, nil, nil, nil
 	}
-	if journal && runID == 0 {
+	if runID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO retention_runs DEFAULT VALUES`)
 		if err != nil {
 			return 0, nil, nil, fmt.Errorf("SweepRetention start run: %w", err)
@@ -257,10 +204,8 @@ func (d *DB) sweepRetention(ctx context.Context, runID, channelID int64, cutoff 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id IN (`+in+`)`, args...); err != nil { //nolint:gosec // G202: placeholders only
 		return runID, nil, nil, fmt.Errorf("SweepRetention delete: %w", err)
 	}
-	if journal {
-		if err := appendRetentionRunBatch(ctx, tx, runID, ids, files, countChannel); err != nil {
-			return runID, nil, nil, err
-		}
+	if err := appendRetentionRunBatch(ctx, tx, runID, ids, files, countChannel); err != nil {
+		return runID, nil, nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return runID, nil, nil, fmt.Errorf("SweepRetention commit: %w", err)

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/linkpreview"
@@ -22,10 +23,7 @@ func TestLinkPreviewImageRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := []byte("not really a jpeg, but the route serves what was stored")
-	hash, err := store.PutImage(t.Context(), body, "image/jpeg", 10, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hash := putThumbnailCard(t, store, "lp-img-card", body, "image/jpeg")
 	path := "/api/v1/link-previews/images/" + hash
 
 	t.Run("needs a session", func(t *testing.T) {
@@ -34,7 +32,7 @@ func TestLinkPreviewImageRoute(t *testing.T) {
 	})
 
 	t.Run("serves the stored bytes with inert headers", func(t *testing.T) {
-		if err := database.TouchLinkPreviewImage(t.Context(), hash, "2000-01-01T00:00:00Z"); err != nil {
+		if err := database.TouchLinkPreviewImages(t.Context(), []string{hash}, "2000-01-01T00:00:00Z"); err != nil {
 			t.Fatal(err)
 		}
 		rr := doAPI(t, router, http.MethodGet, path, token, nil)
@@ -87,4 +85,20 @@ func TestLinkPreviewImageRoute(t *testing.T) {
 		rr := doAPI(t, router, http.MethodGet, path, token, nil)
 		requireStatus(t, rr, http.StatusNotFound)
 	})
+}
+
+// putThumbnailCard stores a card with data as its thumbnail through PutCard, the
+// store's one writer, and returns the thumbnail's hash.
+func putThumbnailCard(t *testing.T, store *linkpreview.Store, urlHash string, data []byte, mime string) string {
+	t.Helper()
+	stamp := linkpreview.FormatTime(time.Now())
+	card := linkpreview.Preview{UrlHash: urlHash, Url: "https://example.com/" + urlHash, FetchedAt: stamp, LastUsedAt: stamp}
+	if err := store.PutCard(t.Context(), card, &linkpreview.NewImage{Data: data, MIME: mime, Width: 10, Height: 10}, linkpreview.MaxImageBytes); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.Preview(t.Context(), urlHash)
+	if err != nil || stored.ImageHash == nil {
+		t.Fatalf("stored card = %+v, %v; want one with a thumbnail", stored, err)
+	}
+	return *stored.ImageHash
 }

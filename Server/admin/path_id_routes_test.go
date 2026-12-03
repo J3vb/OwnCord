@@ -21,7 +21,7 @@ func TestAdminAPI_PathIDRoutes_RefuseNonPositiveAndNonNumericIDs(t *testing.T) {
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	_, token := sessionFor(t, database, "pathid-owner", 1)
 	chID, err := database.CreateChannel(t.Context(), "pathid-general", "text", "", "", 0)
 	if err != nil {

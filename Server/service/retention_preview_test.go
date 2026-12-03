@@ -55,7 +55,7 @@ func TestRetentionProposedPreviewMath(t *testing.T) {
 			mustDo(t, "GetOrCreateDMChannel", err)
 			mustCreateMessage(t, database, dm.ID, uid, "private", nil)
 			mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "30"}))
-			mustDo(t, "SetChannelRetention", database.SetChannelRetention(ctx, forever, 0, uid))
+			setChannelRetention(t, database, forever, 0, uid)
 			svc := newRetention(t, database, dir)
 			change := RetentionChange{Scope: tc.scope, Days: tc.days}
 			if tc.scope == "channel" {
@@ -179,7 +179,7 @@ func TestRetentionPreviewInvalidationByEveryChannelWriter(t *testing.T) {
 			uid, _ := database.CreateUser(ctx, "revision-owner", "hash", 1)
 			channel := mustCreateChannel(t, database, "revision-channel", "text", "", "", 0)
 			if change != "insert" {
-				mustDo(t, "SetChannelRetention", database.SetChannelRetention(ctx, channel, 0, uid))
+				setChannelRetention(t, database, channel, 0, uid)
 			}
 			svc := NewRetentionService(database)
 			c := RetentionChange{Scope: "server", Days: new(7)}
@@ -187,9 +187,10 @@ func TestRetentionPreviewInvalidationByEveryChannelWriter(t *testing.T) {
 			var err error
 			switch change {
 			case "insert", "update":
-				err = database.SetChannelRetention(ctx, channel, 14, uid)
+				_, err = database.ExecContext(ctx, `INSERT INTO channel_retention (channel_id, days, updated_by, updated_at) VALUES (?, 14, ?, datetime('now'))
+					ON CONFLICT(channel_id) DO UPDATE SET days = excluded.days, updated_by = excluded.updated_by, updated_at = excluded.updated_at`, channel, uid)
 			case "delete":
-				_, err = database.DeleteChannelRetention(ctx, channel)
+				_, err = database.ExecContext(ctx, `DELETE FROM channel_retention WHERE channel_id = ?`, channel)
 			case "cascade":
 				_, err = database.ExecContext(ctx, `DELETE FROM channels WHERE id = ?`, channel)
 			}

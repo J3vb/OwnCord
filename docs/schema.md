@@ -885,7 +885,7 @@ it downloads the file. Both are NULL for every other attachment, and a forward
 copies them with the file.
 `ON DELETE SET NULL` (migration 030, was CASCADE) means a cascaded message
 delete unlinks the row instead of removing it, leaving the periodic orphan
-sweep (`DeleteOrphanedAttachments`) a handle on the stored file so the bytes
+sweep (`DeleteOrphanedAttachmentsBefore`) a handle on the stored file so the bytes
 are reclaimed rather than stranded.
 
 ---

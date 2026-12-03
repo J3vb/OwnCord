@@ -2,9 +2,7 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 )
 
@@ -21,34 +19,6 @@ type RetentionRun struct {
 	// before the purge, cleared after.
 	PurgePending []int64
 	LastError    string
-}
-
-// StartRetentionRun opens a run row and returns its id.
-func (d *DB) StartRetentionRun(ctx context.Context) (int64, error) {
-	res, err := d.writer.ExecContext(ctx, `INSERT INTO retention_runs DEFAULT VALUES`)
-	if err != nil {
-		return 0, fmt.Errorf("StartRetentionRun: %w", err)
-	}
-	return res.LastInsertId()
-}
-
-// RecordRetentionRunFiles journals the files a run's sweeps unlinked (the only handle
-// left on the blobs) and its counts, before any file is removed; each call replaces
-// the list.
-func (d *DB) RecordRetentionRunFiles(ctx context.Context, runID int64, channels, deleted int, files []string) error {
-	if files == nil {
-		files = []string{}
-	}
-	encoded, err := json.Marshal(files)
-	if err != nil {
-		return fmt.Errorf("RecordRetentionRunFiles encode: %w", err)
-	}
-	if _, err := d.writer.ExecContext(ctx,
-		`UPDATE retention_runs SET channels = ?, messages_deleted = ?, files = ? WHERE id = ?`,
-		channels, deleted, string(encoded), runID); err != nil {
-		return fmt.Errorf("RecordRetentionRunFiles: %w", err)
-	}
-	return nil
 }
 
 // RecordRetentionRunPurge journals the swept message ids whose replay purge is
@@ -107,25 +77,6 @@ func (d *DB) ListUnfinishedRetentionRuns(ctx context.Context) ([]RetentionRun, e
 		out = append(out, r)
 	}
 	return out, rows.Err()
-}
-
-// GetRetentionRun returns one run, or ErrNotFound.
-func (d *DB) GetRetentionRun(ctx context.Context, id int64) (*RetentionRun, error) {
-	var r RetentionRun
-	var files, purge string
-	err := d.reader.QueryRowContext(ctx,
-		`SELECT id, started_at, finished_at, channels, messages_deleted, files, files_removed, purge_pending, COALESCE(last_error, '') FROM retention_runs WHERE id = ?`, id).
-		Scan(&r.ID, &r.StartedAt, &r.FinishedAt, &r.Channels, &r.MessagesDeleted, &files, &r.FilesRemoved, &purge, &r.LastError)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("GetRetentionRun: %w", err)
-	}
-	if err := decodeRetentionRunLists(&r, files, purge); err != nil {
-		return nil, err
-	}
-	return &r, nil
 }
 
 func decodeRetentionRunLists(r *RetentionRun, files, purge string) error {

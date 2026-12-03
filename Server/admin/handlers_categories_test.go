@@ -29,7 +29,7 @@ func newCategoryFixture(t *testing.T) *categoryFixture {
 		t:        t,
 		database: database,
 		hub:      hub,
-		handler:  admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database)),
+		handler:  admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database)),
 		admin:    createAdminUser(t, database),
 	}
 }

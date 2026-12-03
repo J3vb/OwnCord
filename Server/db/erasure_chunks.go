@@ -83,7 +83,7 @@ func (d *DB) eraseAccount(ctx context.Context, userID int64, subjectToken string
 // and no job is queued), then one transaction that finds or inserts the
 // subject's queued job and deletes their sessions, API tokens and
 // partial-auth challenges. It returns ErrLastAdmin and ErrNotFound as
-// EraseAccount does, changing nothing. After a nil error the erasure is
+// the erasure documents, changing nothing. After a nil error the erasure is
 // committed to: the caller finishes it or leaves it to Resume.
 func (d *DB) EraseAccountLock(ctx context.Context, userID int64, guard bool) (*ErasureJob, error) {
 	var job *ErasureJob

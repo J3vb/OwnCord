@@ -819,3 +819,67 @@ func MarkMobileForTest(c *Client) { c.features.mobile = true }
 
 // DeclareFeaturesForTest gives c the client features an auth frame naming them would.
 func DeclareFeaturesForTest(c *Client, names ...string) { c.features = parseClientFeatures(names) }
+
+// ─── test-only inspection and drive helpers ───────────────────────────────
+
+// SubscriberCount returns the number of subscribed connections for a topic.
+func (ps *PubSub) SubscriberCount(topic Topic) int {
+	ps.mu.RLock()
+	defer ps.mu.RUnlock()
+	return len(ps.topics[topic])
+}
+
+// TopicsForUser returns the union of topics every connection of userID is subscribed to. A full scan: tests
+// and debugging only.
+func (ps *PubSub) TopicsForUser(userID int64) []Topic {
+	ps.mu.RLock()
+	defer ps.mu.RUnlock()
+	seen := map[Topic]struct{}{}
+	for c, ts := range ps.clients {
+		if c.userID != userID {
+			continue
+		}
+		for t := range ts {
+			seen[t] = struct{}{}
+		}
+	}
+	result := make([]Topic, 0, len(seen))
+	for t := range seen {
+		result = append(result, t)
+	}
+	return result
+}
+
+// RefreshAllChannelVisibility re-derives which non-DM channels every connected user may see: held
+// topics are revoked first, then each user gets a channel_create (own affordances) or
+// channel_delete per channel. A role edit can change visibility of any channel (a channel_overrides
+// edit touches one). DMs are skipped. Synchronous, against Background; the caller invalidates the
+// permission cache first.
+func (h *Hub) RefreshAllChannelVisibility() {
+	// The same per-user step as the role-refresh worker (role_refresh_round.go), over every
+	// connected user.
+	ctx := context.Background()
+	h.refreshVisibilityUsers(ctx, h.connectedUserIDs(), nil)
+	h.refreshTimeoutViewsFor(ctx, nil)
+}
+
+// BroadcastMemberUpdate sends member_update to all clients and re-evaluates the
+// user's live channel subscriptions.
+func (h *Hub) BroadcastMemberUpdate(userID int64, roleName string) {
+	h.BroadcastToAll(buildMemberUpdate(userID, roleName, nil))
+	h.revokeUnreadableChannels(userID)
+}
+
+// Unregister queues a client for removal from the hub.
+func (h *Hub) Unregister(c *Client) {
+	h.clientEvents <- clientEvent{c: c}
+}
+
+// RegisteredV2Types returns all V2-registered message types (unordered); for testing and diagnostics.
+func (r *HandlerRegistry) RegisteredV2Types() []string {
+	types := make([]string, 0, len(r.handlersV2))
+	for t := range r.handlersV2 {
+		types = append(types, t)
+	}
+	return types
+}

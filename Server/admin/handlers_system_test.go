@@ -58,7 +58,7 @@ func TestAdminAPI_SystemStats(t *testing.T) {
 	done := sampler.Run(ctx)
 	t.Cleanup(func() { cancel(); <-done })
 
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{clientCount: 3}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{clientCount: 3}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
 		System: admin.SystemSources{
 			Sampler:     sampler,
 			DiskSpace:   func() (uint64, uint64, error) { return 5 << 30, 100 << 30, nil },
@@ -115,7 +115,7 @@ func TestAdminAPI_SystemStats(t *testing.T) {
 // zero, and a failed disk read stays null too.
 func TestAdminAPI_SystemStats_NothingWired(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
 		System: admin.SystemSources{
 			DiskSpace:   func() (uint64, uint64, error) { return 0, 0, errors.New("no disk") },
 			UploadBytes: func(context.Context) (int64, error) { return 0, errors.New("no db") },
@@ -146,7 +146,7 @@ func TestAdminAPI_SlowRequests(t *testing.T) {
 	}
 	slow.Observe(http.MethodPost, "/api/v1/channels/{id}/messages", 1500*time.Millisecond)
 
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
 		System: admin.SystemSources{SlowRoutes: slow},
 	})
 	ownerToken := createAdminUser(t, database)
@@ -177,7 +177,7 @@ func TestAdminAPI_SlowRequests(t *testing.T) {
 		t.Errorf("moderator status = %d, want 403", w.Code)
 	}
 
-	bare := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
+	bare := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
 	w = doRequest(t, bare, http.MethodGet, "/system/slow-requests", ownerToken, nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"routes":[]`) {
 		t.Errorf("no tracker: status %d body %s, want 200 with an empty list", w.Code, w.Body.String())
@@ -229,13 +229,13 @@ func TestAdminAPI_SystemLiveKit(t *testing.T) {
 
 	t.Run("not configured", func(t *testing.T) {
 		for _, managed := range []bool{false, true} {
-			handler := admin.NewAdminAPI(database, "1.0.0", managedHub{&mockHub{}, managed}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
+			handler := admin.NewAdminAPI(database, "1.0.0", managedHub{&mockHub{}, managed}, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
 			code, s := getSystemLiveKit(t, handler, ownerToken, "")
 			if code != http.StatusOK || s.Configured || s.Managed == nil || *s.Managed != managed || s.Current != nil {
 				t.Errorf("managed=%v: code %d body %+v", managed, code, s)
 			}
 		}
-		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
+		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
 		if _, s := getSystemLiveKit(t, handler, ownerToken, ""); s.Configured || s.Managed == nil || *s.Managed {
 			t.Errorf("a hub without LiveKit is not managed: %+v", s)
 		}
@@ -247,7 +247,7 @@ func TestAdminAPI_SystemLiveKit(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := sampler.Run(ctx)
 		t.Cleanup(func() { cancel(); <-done })
-		return admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{
+		return admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
 			System: admin.SystemSources{LiveKit: sampler},
 		})
 	}
@@ -304,7 +304,7 @@ func TestAdminAPI_SystemLiveKit(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := sampler.Run(ctx)
 		t.Cleanup(func() { cancel(); <-done })
-		h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{
+		h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
 			System: admin.SystemSources{LiveKit: sampler},
 		})
 		s := waitStatus(t, h, "ok")

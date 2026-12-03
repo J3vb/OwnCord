@@ -157,9 +157,9 @@ func TestThreadRefusedOnParentOnlySurfaces(t *testing.T) {
 	if err := nsfw.Revoke(ctx, 1, 21); !errors.Is(err, ErrBadRequest) {
 		t.Errorf("Revoke(thread) = %v, want ErrBadRequest", err)
 	}
-	ret := &RetentionService{st: database}
-	if err := ret.retentionChannel(ctx, 21); !errors.Is(err, ErrBadRequest) {
-		t.Errorf("retentionChannel(thread) = %v, want ErrBadRequest", err)
+	ret := NewRetentionService(database)
+	if err := applyRetentionChange(ctx, ret, 1, channelRetention(21, 7)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("retention change on a thread = %v, want ErrNotFound", err)
 	}
 }
 

@@ -148,7 +148,10 @@ func TestListMembers_CarriesBannerOnlyWhenSet(t *testing.T) {
 	members, err := f.database.ListMembers(ctx)
 	mustDo(t, "ListMembers", err)
 	for _, m := range members {
-		banner, color := m.BannerOf()
+		var banner, color *string
+		if m.MemberBanner != nil {
+			banner, color = m.Banner, m.BannerColor
+		}
 		switch m.ID {
 		case f.alice:
 			if banner == nil || *banner != "/api/v1/files/b1" || color == nil || *color != "#112233" {

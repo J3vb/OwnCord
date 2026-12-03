@@ -196,7 +196,7 @@ func (s *Store) sweepFile(ctx context.Context, res *SweepResult, now time.Time, 
 }
 
 // removeStray takes the store mutex and checks the row again before removing the file: a
-// PutImage that renamed it a moment ago inserts its row under the same mutex.
+// PutCard that renamed it a moment ago inserts its row under the same mutex.
 func (s *Store) removeStray(ctx context.Context, res *SweepResult, name, path string) error {
 	if err := syncutil.LockContext(ctx, &s.mu); err != nil {
 		return fmt.Errorf("waiting for the thumbnail store: %w", err)

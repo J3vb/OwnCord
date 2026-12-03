@@ -47,7 +47,7 @@ func TestServerIcon_PutAndDelete(t *testing.T) {
 	svc := newTestServices(database)
 	dir := t.TempDir()
 	svc.Settings.SetServerIconDir(dir)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	token := createAdminUser(t, database)
 	data := iconUpload(t, 128, 128)
 
@@ -83,7 +83,7 @@ func TestServerIcon_PutRefusesBadUploads(t *testing.T) {
 	database := openAdminTestDB(t)
 	svc := newTestServices(database)
 	svc.Settings.SetServerIconDir(t.TempDir())
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	token := createAdminUser(t, database)
 	oversize := append(iconUpload(t, 64, 64), make([]byte, service.ServerIconMaxBytes)...)
 	cases := map[string][]byte{
@@ -105,7 +105,7 @@ func TestServerIcon_RequiresManageServer(t *testing.T) {
 	database := openAdminTestDB(t)
 	svc := newTestServices(database)
 	svc.Settings.SetServerIconDir(t.TempDir())
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	token := createMemberUser(t, database)
 	expectStatus(t, putIcon(t, handler, http.MethodPut, token, iconUpload(t, 64, 64)), http.StatusForbidden)
 	expectStatus(t, putIcon(t, handler, http.MethodDelete, token, nil), http.StatusForbidden)

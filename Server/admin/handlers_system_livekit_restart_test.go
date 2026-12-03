@@ -30,7 +30,7 @@ func TestAdminAPI_RestartLiveKit(t *testing.T) {
 	rec := audittest.Install(t, database)
 
 	serve := func(hub admin.HubBroadcaster) http.Handler {
-		return admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
+		return admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
 	}
 
 	var calls atomic.Int32

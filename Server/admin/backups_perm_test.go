@@ -47,7 +47,7 @@ func newBackupsPermFixture(t *testing.T) backupsPermFixture {
 		t.Fatal(err)
 	}
 	database := openAdminTestDB(t)
-	api := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	api := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: dir})
 	holderID, holder := createRoleUser(t, database, 20, "Backup Keepers", permissions.ManageBackups, 50, "backupholder")
 	_, adminTok := createRoleUser(t, database, 22, "Super", permissions.Administrator, 90, "backupsuper")

@@ -170,9 +170,6 @@ func (d *DB) StartImport(ctx context.Context, p StartImportParams) (channelID, j
 	return channelID, jobID, nil
 }
 
-// ImportAttachment is a stored, unlinked file for an imported message.
-type ImportAttachment struct{ ID string }
-
 // ImportMessage is one message of a chunk.
 type ImportMessage struct {
 	Key           string

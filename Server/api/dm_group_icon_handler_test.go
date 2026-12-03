@@ -385,7 +385,8 @@ func TestUploadGroupIcon_ReplacedWhileUploadInFlight(t *testing.T) {
 		t.Errorf("member fetch of the replaced icon = %d, want 403", got)
 	}
 
-	swept, err := f.database.DeleteOrphanedAttachments(context.Background(), time.Now().Add(time.Hour))
+	cutoff := time.Now().Add(time.Hour)
+	swept, err := f.database.DeleteOrphanedAttachmentsBefore(context.Background(), cutoff, cutoff)
 	if err != nil {
 		t.Fatalf("DeleteOrphanedAttachments: %v", err)
 	}

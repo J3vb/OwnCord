@@ -16,7 +16,7 @@ import (
 
 func TestAccessExplainAndPreview_Routes(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 	target := seedOverrideTarget(t, database, "explained")
 	ctx := context.Background()
@@ -74,7 +74,7 @@ func TestAccessExplainAndPreview_Routes(t *testing.T) {
 
 func TestAccessExplainAndPreview_RequireManageChannels(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// VIEW_AUDIT_LOG passes the admin perimeter but not MANAGE_CHANNELS.
 	uid, token := createRoleUser(t, database, 11, "Auditor", permissions.ViewAuditLog, 50, "auditor")
 	chID := mustCreateChannel(t, database, "general", "text")
@@ -91,7 +91,7 @@ func TestAccessExplainAndPreview_RequireManageChannels(t *testing.T) {
 // member or role ranked below them — the override editor's rank rules.
 func TestAccessExplainAndPreview_RefuseHigherRankedMember(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "mod-explain")
 	seniorID, _ := createRoleUser(t, database, 11, "Senior", permissions.ReadMessages, 80, "senior-explain")
 	lowID, _ := createRoleUser(t, database, 12, "Junior", permissions.ReadMessages, 20, "junior-explain")

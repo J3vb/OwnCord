@@ -101,10 +101,9 @@ func newImportFixture(t *testing.T, maxBytes int64) *importFixture {
 	})
 	f.token = createAdminUser(t, database)
 	f.audits = audittest.Install(t, database)
-	f.handler = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{},
-		newTestServices(database), admin.SetupOptions{
-			DiscordImport: runner, ImportDir: f.dir, ImportMaxBytes: maxBytes, Background: group,
-		})
+	f.handler = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
+		DiscordImport: runner, ImportDir: f.dir, ImportMaxBytes: maxBytes, Background: group,
+	})
 	return f
 }
 
@@ -396,7 +395,7 @@ func TestDiscordImport_LatestReportsTheRetentionWindow(t *testing.T) {
 	}
 	svc := newTestServices(f.database)
 	svc.Retention = service.NewRetentionService(f.database)
-	h := admin.NewAdminAPI(f.database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, svc,
+	h := admin.NewAdminAPI(f.database, "1.0.0", &mockHub{}, nil, nil, nil, svc,
 		admin.SetupOptions{DiscordImport: &stubImporter{}})
 	req := httptest.NewRequest(http.MethodGet, "/discord-imports/latest", nil)
 	req.Header.Set("Authorization", "Bearer "+f.token)
@@ -439,8 +438,7 @@ func TestDiscordImport_StartRefusalsMapToStatuses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{},
-				newTestServices(database), admin.SetupOptions{DiscordImport: &stubImporter{startErr: tc.err}, ImportDir: dir})
+			h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{DiscordImport: &stubImporter{startErr: tc.err}, ImportDir: dir})
 			req := httptest.NewRequest(http.MethodPost, "/discord-imports/upload?filename=a.json", bytes.NewReader(readFixture(t)))
 			req.Header.Set("Authorization", "Bearer "+token)
 			w := httptest.NewRecorder()
@@ -458,7 +456,7 @@ func TestDiscordImport_StartRefusalsMapToStatuses(t *testing.T) {
 func TestDiscordImport_UnavailableWithoutARunner(t *testing.T) {
 	database := openAdminTestDB(t)
 	token := createAdminUser(t, database)
-	h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, newTestServices(database))
+	h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/discord-imports/latest"},
 		{http.MethodGet, "/discord-imports/1"},
@@ -517,8 +515,7 @@ func TestDiscordImport_RefusesAnUploadTheDiskCannotHold(t *testing.T) {
 	database := openAdminTestDB(t)
 	token := createAdminUser(t, database)
 	dir := t.TempDir()
-	h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{},
-		newTestServices(database), admin.SetupOptions{DiscordImport: &stubImporter{}, ImportDir: dir, ImportMaxBytes: 1 << 60})
+	h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{DiscordImport: &stubImporter{}, ImportDir: dir, ImportMaxBytes: 1 << 60})
 	// No declared length, so the whole cap is what must fit.
 	req := httptest.NewRequest(http.MethodPost, "/discord-imports/upload?filename=a.json", bytes.NewReader(readFixture(t)))
 	req.ContentLength = -1
@@ -545,14 +542,13 @@ func TestDiscordImport_TransferLifetimeScalesWithTheCap(t *testing.T) {
 	} {
 		var got time.Duration
 		released := false
-		h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{},
-			newTestServices(database), admin.SetupOptions{
-				DiscordImport: &stubImporter{startErr: errors.New("stop")}, ImportDir: t.TempDir(), ImportMaxBytes: tc.max,
-				BeginTransfer: func(w http.ResponseWriter, r *http.Request, maxBytes int64, lifetime time.Duration) (io.ReadCloser, func()) {
-					got = lifetime
-					return http.MaxBytesReader(w, r.Body, maxBytes), func() { released = true }
-				},
-			})
+		h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
+			DiscordImport: &stubImporter{startErr: errors.New("stop")}, ImportDir: t.TempDir(), ImportMaxBytes: tc.max,
+			BeginTransfer: func(w http.ResponseWriter, r *http.Request, maxBytes int64, lifetime time.Duration) (io.ReadCloser, func()) {
+				got = lifetime
+				return http.MaxBytesReader(w, r.Body, maxBytes), func() { released = true }
+			},
+		})
 		req := httptest.NewRequest(http.MethodPost, "/discord-imports/upload?filename=a.json", bytes.NewReader([]byte("{}")))
 		req.Header.Set("Authorization", "Bearer "+token)
 		h.ServeHTTP(httptest.NewRecorder(), req)

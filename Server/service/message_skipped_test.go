@@ -38,7 +38,8 @@ func sweepAttachment(t *testing.T, database *db.DB, id string) {
 	if _, err := database.ExecContext(ctx, `UPDATE attachments SET uploaded_at = datetime('now', '-2 hours') WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
-	files, err := database.DeleteOrphanedAttachments(ctx, time.Now().Add(-time.Hour))
+	cutoff := time.Now().Add(-time.Hour)
+	files, err := database.DeleteOrphanedAttachmentsBefore(ctx, cutoff, cutoff)
 	if err != nil || len(files) != 1 {
 		t.Fatalf("sweep = %v, %v, want exactly the aged upload", files, err)
 	}

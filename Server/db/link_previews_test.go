@@ -38,7 +38,7 @@ func TestLinkPreviewCardAndImageRows(t *testing.T) {
 	if ok, err := database.LinkPreviewImageExists(ctx, "img1"); err != nil || !ok {
 		t.Errorf("LinkPreviewImageExists = %v, %v", ok, err)
 	}
-	mustDo(t, "touch image", database.TouchLinkPreviewImage(ctx, "img1", "2030-02-01T00:00:00Z"))
+	mustDo(t, "touch image", database.TouchLinkPreviewImages(ctx, []string{"img1"}, "2030-02-01T00:00:00Z"))
 	if img, _ = database.GetLinkPreviewImage(ctx, "img1"); img.LastUsedAt != "2030-02-01T00:00:00Z" {
 		t.Errorf("touched image = %+v", img)
 	}
@@ -53,7 +53,7 @@ func TestLinkPreviewCardAndImageRows(t *testing.T) {
 	if *got.Title != "T2" || got.Failure == nil || *got.Failure != "unavailable" {
 		t.Errorf("card after re-upsert = %+v", got)
 	}
-	mustDo(t, "touch card", database.TouchLinkPreview(ctx, "u1", "2030-03-01T00:00:00Z"))
+	mustDo(t, "touch card", database.TouchLinkPreviews(ctx, []string{"u1"}, "2030-03-01T00:00:00Z"))
 	if got, _ = database.GetLinkPreview(ctx, "u1"); got.LastUsedAt != "2030-03-01T00:00:00Z" {
 		t.Errorf("touched card = %+v", got)
 	}
@@ -175,11 +175,11 @@ func TestLinkPreviewQueriesFailOnClosedDB(t *testing.T) {
 	checks := map[string]error{}
 	_, checks["GetLinkPreview"] = database.GetLinkPreview(ctx, "h")
 	checks["UpsertLinkPreview"] = database.UpsertLinkPreview(ctx, db.LinkPreview{UrlHash: "h"})
-	checks["TouchLinkPreview"] = database.TouchLinkPreview(ctx, "h", "t")
+	checks["TouchLinkPreviews"] = database.TouchLinkPreviews(ctx, []string{"h"}, "t")
 	_, checks["GetLinkPreviewImage"] = database.GetLinkPreviewImage(ctx, "h")
 	_, checks["LinkPreviewImageExists"] = database.LinkPreviewImageExists(ctx, "h")
 	checks["InsertLinkPreviewImage"] = database.InsertLinkPreviewImage(ctx, db.LinkPreviewImage{Hash: "h"})
-	checks["TouchLinkPreviewImage"] = database.TouchLinkPreviewImage(ctx, "h", "t")
+	checks["TouchLinkPreviewImages"] = database.TouchLinkPreviewImages(ctx, []string{"h"}, "t")
 	_, checks["ListMessageLinkPreviews"] = database.ListMessageLinkPreviews(ctx, 1)
 	_, checks["ListLinkPreviewsForMessages"] = database.ListLinkPreviewsForMessages(ctx, []int64{1})
 	_, checks["ReplaceMessageLinkPreviews"] = database.ReplaceMessageLinkPreviews(ctx, 1, "v", "c", "t", nil)

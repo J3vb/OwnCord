@@ -62,13 +62,6 @@ func (h *Hub) BroadcastToAll(msg []byte) {
 	h.enqueue(broadcastMsg{channelID: 0, msg: msg}, "global message")
 }
 
-// BroadcastToAllExcept is BroadcastToAll minus excludeUserID. It shares the
-// h.broadcast queue and seqMu-serialized deliverBroadcast, which keeps two
-// broadcasts about one user in order; direct pub/sub would reorder.
-func (h *Hub) BroadcastToAllExcept(excludeUserID int64, msg []byte) {
-	h.enqueue(broadcastMsg{channelID: 0, excludeUserID: excludeUserID, msg: msg}, "global message")
-}
-
 // broadcastChannelScoped enqueues msg for the clients whose role may READ channelID,
 // tagged with it so replay filters too (EventsSinceFiltered replays channelID 0
 // unconditionally). kind only labels the drop warning.
@@ -209,13 +202,6 @@ func (h *Hub) BroadcastMemberUnban(userID int64) {
 // BroadcastUserUpdate sends user_update to all clients when a user changes their profile.
 func (h *Hub) BroadcastUserUpdate(u UserUpdate) {
 	h.BroadcastToAll(buildUserUpdate(u))
-}
-
-// BroadcastMemberUpdate sends member_update to all clients and re-evaluates the
-// user's live channel subscriptions.
-func (h *Hub) BroadcastMemberUpdate(userID int64, roleName string) {
-	h.BroadcastToAll(buildMemberUpdate(userID, roleName, nil))
-	h.revokeUnreadableChannels(userID)
 }
 
 // revokeUnreadableChannels drops channel-topic subscriptions the user's new role

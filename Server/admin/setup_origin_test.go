@@ -36,7 +36,7 @@ func TestSetup_OriginGate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			database := openAdminTestDB(t)
-			handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, tt.allowed, nil, newTestServices(database))
+			handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, tt.allowed, newTestServices(database))
 
 			req := httptest.NewRequest(http.MethodPost, "/setup", strings.NewReader(`{"username":"owner","password":"correct-horse"}`))
 			req.Host, req.Header["Content-Type"] = tt.host, []string{"application/json"}

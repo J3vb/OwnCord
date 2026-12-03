@@ -189,7 +189,7 @@ func TestBuildReady_VoiceChannelCarriesUnreadFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMessageReturning: %v", err)
 	}
-	if err := f.db.IncrementMentionCounts(ctx, f.voiceID, msg.ID, []int64{reader.ID}); err != nil {
+	if _, err := f.db.IncrementMentionCountsBatch(ctx, f.voiceID, []db.MentionBatchEntry{{MsgID: msg.ID, UserIDs: []int64{reader.ID}}}); err != nil {
 		t.Fatalf("IncrementMentionCounts: %v", err)
 	}
 	role, err := f.db.GetRoleByID(ctx, permissions.MemberRoleID)

@@ -82,7 +82,7 @@ func newArchiveFixture(t *testing.T, configure ...func(dir string, cfg *config.C
 	for _, c := range configure {
 		c(dir, cfg)
 	}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{ConfigPath: configPath, RunningCfg: cfg, BackupDir: cfg.Backup.Dir, DatabasePath: dbPath})
 	token := createAdminUser(t, database)
 	return archiveFixture{dir: dir, dataDir: dataDir, config: configPath, handler: handler, database: database, token: token}
@@ -223,7 +223,7 @@ func TestHandleArchive_BadDataDirIs500(t *testing.T) {
 	}
 	database := openAdminTestDB(t)
 	cfg := &config.Config{Server: config.ServerConfig{DataDir: filepath.Join(blocker, "nope")}}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{ConfigPath: filepath.Join(dir, "config.yaml"), RunningCfg: cfg,
 			BackupDir: filepath.Join(dir, "backups"), DatabasePath: filepath.Join(dir, "chatserver.db")})
 	token := createAdminUser(t, database)
@@ -391,7 +391,7 @@ func TestHandleArchive_LeavesOutTheDatabaseLock(t *testing.T) {
 // no data dir to archive, so the handler refuses rather than guessing one.
 func TestHandleArchive_NoRunningConfigIs500(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{})
 	token := createAdminUser(t, database)
 

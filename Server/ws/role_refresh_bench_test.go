@@ -68,7 +68,7 @@ func BenchmarkPatchUserRole_Handler(b *testing.B) {
 			if _, err := database.CreateSession(ctx, adminID, auth.HashToken(token), "bench", "127.0.0.1"); err != nil {
 				b.Fatalf("CreateSession: %v", err)
 			}
-			handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, perms, svcs)
+			handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, svcs)
 			target, err := database.CreateUser(ctx, "bench-target", "hash", 4)
 			if err != nil {
 				b.Fatalf("CreateUser target: %v", err)

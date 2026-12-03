@@ -23,7 +23,3 @@ func (c *Channel) AuthorityID() int64 {
 	}
 	return c.ID
 }
-
-// IsThreadParentType reports whether a channel of type t can hold threads; the one
-// place that answers it.
-func IsThreadParentType(t string) bool { return t == "text" }

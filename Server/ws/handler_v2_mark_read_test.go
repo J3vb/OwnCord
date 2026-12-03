@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -61,7 +62,7 @@ func TestMarkRead_ClearsMentionCount(t *testing.T) {
 	user := seedCoverageOwner(t, database, "markread-mention-user")
 	chID := seedTestChannel(t, database, "markread-mention-chan")
 	msgID := mustCreateMessage(t, database, chID, user.ID, "@you")
-	if err := database.IncrementMentionCounts(context.Background(), chID, msgID, []int64{user.ID}); err != nil {
+	if _, err := database.IncrementMentionCountsBatch(context.Background(), chID, []db.MentionBatchEntry{{MsgID: msgID, UserIDs: []int64{user.ID}}}); err != nil {
 		t.Fatalf("IncrementMentionCounts: %v", err)
 	}
 

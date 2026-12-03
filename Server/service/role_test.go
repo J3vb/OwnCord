@@ -352,19 +352,19 @@ func TestUpdateRole_ReportsRename(t *testing.T) {
 	}
 }
 
-// AllRoles is the unscoped list the roles_update broadcast ships — every role,
-// no actor filtering, no member counts.
-func TestAllRoles_IsUnscopedAndOrdered(t *testing.T) {
+// The store's role list is the unscoped list the roles_update broadcast ships —
+// every role, no actor filtering, no member counts.
+func TestRoleStoreList_IsUnscopedAndOrdered(t *testing.T) {
 	t.Parallel()
 	svc, database := newRoleCRUDService(t)
 	ctx := context.Background()
 
-	roles, err := svc.AllRoles(ctx)
-	mustDo(t, "AllRoles", err)
-	stored, err := database.ListRoles(ctx)
+	roles, err := svc.st.ListRoles(ctx)
 	mustDo(t, "ListRoles", err)
-	if len(roles) != len(stored) {
-		t.Fatalf("AllRoles returned %d roles, want every one of the %d stored", len(roles), len(stored))
+	var stored int
+	mustDo(t, "count roles", database.QueryRowContext(ctx, `SELECT COUNT(*) FROM roles`).Scan(&stored))
+	if len(roles) != stored {
+		t.Fatalf("ListRoles returned %d roles, want every one of the %d stored", len(roles), stored)
 	}
 	// Highest position first, the order the ready payload and the broadcast
 	// both expect.
