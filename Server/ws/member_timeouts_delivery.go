@@ -17,10 +17,11 @@ import (
 // verdicts are resolved before it is taken and sendMsg only queues.
 type timeoutViewState struct {
 	mu syncutil.Ranked[lockRankFeed]
-	// gen counts role refreshes. refreshVisibilityUsers bumps it under mu on entry, after every
-	// caller invalidated the permission cache (whose own generation drops any population that raced the
-	// invalidation), so a verdict resolved after reading gen sees every
-	// role change whose refresh has bumped it; a delivery that finds gen moved resolves again.
+	// gen counts role refreshes. beginVisibilityRefresh bumps it under mu when a round
+	// starts, after every caller invalidated the permission cache (whose own generation drops
+	// any population that raced the invalidation), so a verdict resolved after reading gen sees
+	// every role change whose refresh has bumped it; a delivery that finds gen moved resolves
+	// again.
 	gen uint64
 }
 

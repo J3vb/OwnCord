@@ -112,21 +112,6 @@ func (h *Hub) beginVisibilityRefresh() {
 	h.bumpVisibilityWatermark()
 }
 
-// refreshVisibilityUsers reads the channel list once and runs refreshUserVisibility per
-// user; an unreadable list closes each user's socket. done is called after each user's step.
-func (h *Hub) refreshVisibilityUsers(ctx context.Context, ids []int64, done func(int64)) {
-	h.beginVisibilityRefresh()
-	if h.db == nil || len(ids) == 0 {
-		return
-	}
-	rc, ok := h.listRoleChannels(ctx, ids)
-	if !ok {
-		h.closeUsers(ids, done)
-		return
-	}
-	h.refreshUsersWith(ctx, ids, done, rc)
-}
-
 func (h *Hub) closeUsers(ids []int64, done func(int64)) {
 	for _, uid := range ids {
 		for _, c := range h.clientsOf(uid) {
