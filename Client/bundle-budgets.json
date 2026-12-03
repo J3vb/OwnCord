@@ -8,8 +8,8 @@
   },
   "chunks": {
     "MainPage": {
-      "budget": 154500,
-      "note": "src/pages/MainPage.ts and what only it imports: the signed-in app shell (channels, messages, members, DMs). 141000 -> 141500 for who listens to music (141046 B). 142000 -> 142500 for the Command Deck panel top, the server header's second layout (142206 B)."
+      "budget": 155000,
+      "note": "src/pages/MainPage.ts and what only it imports: the signed-in app shell (channels, messages, members, DMs). 141000 -> 141500 for who listens to music (141046 B). 142000 -> 142500 for the Command Deck panel top, the server header's second layout (142206 B). 154500 -> 155000 for the shared host-authority helpers (154551 B)."
     },
     "livekit": {
       "budget": 141500,
