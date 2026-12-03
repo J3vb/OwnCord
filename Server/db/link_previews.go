@@ -43,14 +43,6 @@ func (d *DB) UpsertLinkPreview(ctx context.Context, p LinkPreview) error {
 	return nil
 }
 
-// TouchLinkPreview records that a card was shown at lastUsedAt.
-func (d *DB) TouchLinkPreview(ctx context.Context, urlHash, lastUsedAt string) error {
-	if err := d.q.TouchLinkPreview(ctx, dbgen.TouchLinkPreviewParams{LastUsedAt: lastUsedAt, UrlHash: urlHash}); err != nil {
-		return fmt.Errorf("TouchLinkPreview: %w", err)
-	}
-	return nil
-}
-
 // GetLinkPreviewImage returns the thumbnail row under hash, or ErrNotFound.
 func (d *DB) GetLinkPreviewImage(ctx context.Context, hash string) (LinkPreviewImage, error) {
 	row, err := d.q.GetLinkPreviewImage(ctx, hash)
@@ -77,14 +69,6 @@ func (d *DB) LinkPreviewImageExists(ctx context.Context, hash string) (bool, err
 func (d *DB) InsertLinkPreviewImage(ctx context.Context, img LinkPreviewImage) error {
 	if err := d.q.InsertLinkPreviewImage(ctx, dbgen.InsertLinkPreviewImageParams(img)); err != nil {
 		return fmt.Errorf("InsertLinkPreviewImage: %w", err)
-	}
-	return nil
-}
-
-// TouchLinkPreviewImage records that a thumbnail was shown at lastUsedAt.
-func (d *DB) TouchLinkPreviewImage(ctx context.Context, hash, lastUsedAt string) error {
-	if err := d.q.TouchLinkPreviewImage(ctx, dbgen.TouchLinkPreviewImageParams{LastUsedAt: lastUsedAt, Hash: hash}); err != nil {
-		return fmt.Errorf("TouchLinkPreviewImage: %w", err)
 	}
 	return nil
 }

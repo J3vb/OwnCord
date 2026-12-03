@@ -43,13 +43,6 @@ type HubBroadcaster interface {
 	UserCount() int
 }
 
-// PermissionInvalidator is accepted by the admin constructors but unused (the services invalidate the cache
-// themselves); kept so constructor signatures stay unchanged.
-type PermissionInvalidator interface {
-	InvalidateUser(userID int64)
-	InvalidateAll()
-}
-
 // adminUserResponse is the public user shape; it deliberately excludes PasswordHash and TOTPSecret.
 type adminUserResponse struct {
 	ID       int64  `json:"id"`

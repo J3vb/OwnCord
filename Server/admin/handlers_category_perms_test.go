@@ -36,7 +36,7 @@ func newCatPermFixture(t *testing.T) *catPermFixture {
 	t.Helper()
 	database := openAdminTestDB(t)
 	f := &catPermFixture{t: t, database: database, hub: &mockHub{}, inv: &mockPermInvalidator{}}
-	f.handler = admin.NewAdminAPI(database, "1.0.0", f.hub, nil, nil, nil, nil, newTestServicesFor(database, f.hub, f.inv))
+	f.handler = admin.NewAdminAPI(database, "1.0.0", f.hub, nil, nil, nil, newTestServicesFor(database, f.hub, f.inv))
 	f.admin = createAdminUser(t, database)
 	_, f.mod = createRoleUser(t, database, catModRole, "CatMod", permissions.ManageChannels|permissions.ReadMessages|permissions.SendMessages, 50, "catmod")
 	if _, err := database.ExecContext(context.Background(),

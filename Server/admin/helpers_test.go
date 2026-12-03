@@ -18,7 +18,7 @@ import (
 func newAdminHarness(t *testing.T) (*db.DB, http.Handler, string) {
 	t.Helper()
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	return database, handler, createAdminUser(t, database)
 }
 
@@ -28,7 +28,7 @@ func newAdminHarnessWithHub(t *testing.T) (*db.DB, *mockHub, http.Handler, strin
 	t.Helper()
 	database := openAdminTestDB(t)
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	return database, hub, handler, createAdminUser(t, database)
 }
 
@@ -36,7 +36,7 @@ func newAdminHarnessWithHub(t *testing.T) (*db.DB, *mockHub, http.Handler, strin
 func newAdminHarnessNoHub(t *testing.T) (*db.DB, http.Handler, string) {
 	t.Helper()
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 	return database, handler, createAdminUser(t, database)
 }
 
@@ -90,7 +90,7 @@ func newUpdateHarness(t *testing.T, release http.HandlerFunc) (*db.DB, http.Hand
 	u.SetBaseURL(mockGH.URL)
 
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database))
 	return database, handler, createAdminUser(t, database)
 }
 
@@ -122,7 +122,7 @@ func newPermHarness(t *testing.T) (*db.DB, *mockHub, *mockPermInvalidator, http.
 	database := openAdminTestDB(t)
 	hub := &mockHub{}
 	inv := &mockPermInvalidator{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, inv, newTestServicesFor(database, hub, inv))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, inv))
 	return database, hub, inv, handler, createAdminUser(t, database)
 }
 

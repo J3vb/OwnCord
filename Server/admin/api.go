@@ -50,7 +50,7 @@ func mountMemberActionRoutes(r chi.Router, base string, svc *service.Services, h
 // /admin/... with a web page, which broke the desktop client's member menu. Authentication is the admin
 // perimeter's; authorisation is the per-action permission and rank check in ModerationService. Unlike /admin
 // it is not subject to server.admin_allowed_cidrs: the session/token, permission and rank checks bound it.
-func NewMemberAPI(svc *service.Services, hub HubBroadcaster, _ PermissionInvalidator) http.Handler {
+func NewMemberAPI(svc *service.Services, hub HubBroadcaster) http.Handler {
 	r := chi.NewRouter()
 	r.Use(adminAuthMiddleware(svc.Sessions))
 	mountMemberActionRoutes(r, "", svc, hub, svc.Moderation)
@@ -197,7 +197,7 @@ func mountCategoryPermRoutes(r chi.Router, channels *service.ChannelService) {
 // sit behind adminAuthMiddleware (any role holding an AdminPerimeter bit); groups then require the specific
 // bit (requirePerm) or the Owner role (ownerOnlyMiddleware).
 // The optional SetupOptions enables the setup wizard's config.yaml write-back and restart.
-func NewAdminAPI(database *db.DB, version string, hub HubBroadcaster, u *updater.Updater, logBuf *RingBuffer, allowedOrigins []string, _ PermissionInvalidator, svc *service.Services, opts ...SetupOptions) *AdminAPI {
+func NewAdminAPI(database *db.DB, version string, hub HubBroadcaster, u *updater.Updater, logBuf *RingBuffer, allowedOrigins []string, svc *service.Services, opts ...SetupOptions) *AdminAPI {
 	r := chi.NewRouter()
 	api := &AdminAPI{Router: r}
 	gates := &api.gates

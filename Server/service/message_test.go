@@ -390,7 +390,7 @@ func TestEditMessage_DeniedReadCannotEdit(t *testing.T) {
 	// Admin unchecks "Can access" for the member role: READ_MESSAGES and
 	// CONNECT_VOICE are denied, SEND_MESSAGES survives the deny mask.
 	seedChannelOverride(t, database, permissions.MemberRoleID, 10, 0, permissions.ReadMessages|permissions.ConnectVoice)
-	svc.perms.InvalidateChannel(10)
+	svc.perms.InvalidateAll()
 
 	if _, err := svc.EditMessage(context.Background(), 1, sent.MessageID, "payroll moved to http://evil/"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("author denied READ_MESSAGES must not edit: got %v", err)
@@ -516,7 +516,7 @@ func TestDeleteMessage_DeniedReadCannotDelete(t *testing.T) {
 	denyPrivate := permissions.ReadMessages | permissions.ConnectVoice
 	seedChannelOverride(t, database, permissions.ModeratorRoleID, 10, 0, denyPrivate)
 	seedChannelOverride(t, database, permissions.MemberRoleID, 10, 0, denyPrivate)
-	svc.perms.InvalidateChannel(10)
+	svc.perms.InvalidateAll()
 
 	if _, err := svc.DeleteMessage(context.Background(), 2, sent.MessageID); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("moderator denied READ_MESSAGES must not delete: got %v", err)
@@ -590,7 +590,7 @@ func TestSetMessagePinned_DeniedReadCannotPin(t *testing.T) {
 
 	denyPrivate := permissions.ReadMessages | permissions.ConnectVoice
 	seedChannelOverride(t, database, permissions.ModeratorRoleID, 10, 0, denyPrivate)
-	svc.perms.InvalidateChannel(10)
+	svc.perms.InvalidateAll()
 
 	if _, err := svc.SetMessagePinned(context.Background(), 2, 10, sent.MessageID, false); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("moderator denied READ_MESSAGES must not unpin: got %v", err)

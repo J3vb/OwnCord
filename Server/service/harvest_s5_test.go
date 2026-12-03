@@ -99,7 +99,7 @@ func TestHandleChannelFocus_ClearsMentionBadgeWhenAllMessagesDeleted(t *testing.
 
 	ctx := context.Background()
 	msgID := mustCreateMessage(t, database, 10, 2, "hey @alice", nil)
-	mustDo(t, "IncrementMentionCounts", database.IncrementMentionCounts(ctx, 10, msgID, []int64{1}))
+	mustDo(t, "IncrementMentionCounts", incrementMentionCounts(ctx, database, 10, msgID, []int64{1}))
 	mustDo(t, "DeleteMessage", database.DeleteMessage(ctx, msgID, 2, false))
 
 	svc := NewChannelService(database, NewPermissionService(database, permissions.NewChecker(database)))

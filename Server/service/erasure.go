@@ -65,7 +65,7 @@ type ErasureStore interface {
 // files remain: the job row lists them and Resume finishes. The account is gone, so callers report success.
 var ErrErasureFilesPending = errors.New("erasure: files pending")
 
-// ErasureService owns account erasure end to end: db.EraseAccount's transaction, removal
+// ErasureService owns account erasure end to end: the db erasure stages, removal
 // of the files it journaled (resumed at startup and each maintenance tick), and the
 // reconciliation pass for files the upload directory holds without a row.
 type ErasureService struct {
@@ -102,11 +102,6 @@ func NewErasureService(st ErasureStore) *ErasureService {
 // SetFiles installs the file remover; call at the composition root before serving.
 func (s *ErasureService) SetFiles(f FileRemover) {
 	s.files = f
-}
-
-// HasFiles reports whether a file remover is installed.
-func (s *ErasureService) HasFiles() bool {
-	return s.files != nil
 }
 
 // SetHub installs the hub: Erase then broadcasts the member_ban itself right after the

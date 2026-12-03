@@ -45,7 +45,7 @@ func newContainerWizard(t *testing.T, dataDir string) *containerWizard {
 	running := wizardRunningCfg()
 	running.Server.DataDir = dataDir
 	restarted := make(chan string, 1)
-	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{
 			ConfigPath: cfgPath,
 			RunningCfg: running,

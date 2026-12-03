@@ -71,9 +71,9 @@ func unfurled(t *testing.T, database *db.DB, reader *countingReader, id int64, r
 	ctx := context.Background()
 	hash, norm, err := linkpreview.URLHash(rawURL)
 	mustDo(t, "URLHash", err)
-	mustDo(t, "PutPreview", reader.PutPreview(ctx, linkpreview.Preview{
+	mustDo(t, "PutCard", reader.PutCard(ctx, linkpreview.Preview{
 		UrlHash: hash, Url: norm, Title: &title, FetchedAt: "2030-01-01T00:00:00Z", LastUsedAt: "2030-01-01T00:00:00Z",
-	}))
+	}, nil, 0))
 	msg, err := database.GetMessage(ctx, id)
 	mustDo(t, "GetMessage", err)
 	version := msg.Timestamp
@@ -259,9 +259,9 @@ func TestHistory_StaleFailureRowsAreRequeuedFreshOnesAreNot(t *testing.T) {
 		hash, norm, err := linkpreview.URLHash(c.url)
 		mustDo(t, "URLHash", err)
 		fail := "unavailable"
-		mustDo(t, "PutPreview", reader.PutPreview(ctx, linkpreview.Preview{
+		mustDo(t, "PutCard", reader.PutCard(ctx, linkpreview.Preview{
 			UrlHash: hash, Url: norm, FetchedAt: linkpreview.FormatTime(c.at), Failure: &fail, LastUsedAt: linkpreview.FormatTime(c.at),
-		}))
+		}, nil, 0))
 		_, err = reader.ReplaceMessagePreviews(ctx, c.id, versionOf(t, database, c.id), c.url, []string{hash})
 		mustDo(t, "ReplaceMessagePreviews", err)
 	}

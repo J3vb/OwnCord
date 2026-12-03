@@ -338,7 +338,8 @@ func TestRestartMidImport_AfterChunkTwoOfFive(t *testing.T) {
 	}
 	// The files of every chunk, the dead one included, are unlinked rows now:
 	// the orphan sweep returns them all.
-	files, err := h.database.DeleteOrphanedAttachments(ctx, time.Now().Add(48*time.Hour))
+	cutoff := time.Now().Add(48 * time.Hour)
+	files, err := h.database.DeleteOrphanedAttachmentsBefore(ctx, cutoff, cutoff)
 	if err != nil || len(files) != 6 {
 		t.Errorf("orphan sweep reclaimed %d files (%v), want 6", len(files), err)
 	}

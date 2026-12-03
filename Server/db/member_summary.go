@@ -11,14 +11,6 @@ type MemberBanner struct {
 	BannerColor *string `json:"banner_color,omitempty"`
 }
 
-// BannerOf returns the member's banner image path and colour, nil when unset.
-func (m *MemberSummary) BannerOf() (banner, color *string) {
-	if m.MemberBanner == nil {
-		return nil, nil
-	}
-	return m.Banner, m.BannerColor
-}
-
 func memberBannerOf(bannerID, color *string) *MemberBanner {
 	banner := BannerURL(bannerID)
 	if banner == nil && color == nil {

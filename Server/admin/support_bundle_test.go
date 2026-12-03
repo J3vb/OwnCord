@@ -107,7 +107,7 @@ func TestSupportBundle_FrozenReviewedBytesExcludePlantedSecrets(t *testing.T) {
 		t.Fatal("secret scanner negative control did not detect the leak")
 	}
 	cfg := &config.Config{GitHub: config.GitHubConfig{Token: secrets[5]}, Voice: config.VoiceConfig{LiveKitAPISecret: secrets[6], LiveKitAPIKey: secrets[2]}, Telemetry: config.TelemetryConfig{OTLPEndpoint: "https://" + secrets[7] + "@private-host"}, Server: config.ServerConfig{Name: secrets[8], DataDir: secrets[9]}, Logging: config.LoggingConfig{Level: secrets[0]}}
-	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, logs, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
+	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, logs, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 	p := previewBundle(t, handler, token)
 	before, err := database.GetAuditLog(context.Background(), 100, 0)
 	if err != nil {
@@ -216,7 +216,7 @@ func TestSupportBundle_FrozenReviewedBytesExcludePlantedSecrets(t *testing.T) {
 func TestSupportBundle_AuthorizationSessionBindingAndForbiddenSelection(t *testing.T) {
 	database := supportTestDB(t)
 	token := createAdminUser(t, database)
-	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, nil, nil, newTestServices(database))
 	for _, role := range []int{3, 4} {
 		other := createUserWithRole(t, database, "role-"+string(rune('a'+role)), role)
 		w := doRequest(t, handler, http.MethodPost, "/support-bundles/preview", other, map[string]any{})
@@ -262,7 +262,7 @@ func TestSupportBundle_AuthorizationSessionBindingAndForbiddenSelection(t *testi
 func TestSupportBundle_AuditFailurePreventsDownload(t *testing.T) {
 	database := supportTestDB(t)
 	token := createAdminUser(t, database)
-	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, nil, nil, newTestServices(database))
 	p := previewBundle(t, handler, token)
 	if _, err := database.SQLDb().Exec(`CREATE TRIGGER refuse_support_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'support_bundle_create' BEGIN SELECT RAISE(ABORT, 'test audit failure'); END`); err != nil {
 		t.Fatal(err)
@@ -279,7 +279,7 @@ func TestSupportBundle_AdministratorDoesNotNeedOwnerRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := createUserWithRole(t, database, "diagnostic-admin", 2)
-	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.2.3", &mockHub{}, nil, nil, nil, newTestServices(database))
 	p := previewBundle(t, handler, token)
 	w := doRequest(t, handler, http.MethodPost, "/support-bundles/download", token, map[string]string{"preview_id": p.ID, "sha256": p.SHA256})
 	requireStatus(t, w, http.StatusOK)

@@ -16,23 +16,16 @@ type MentionBatchEntry struct {
 	UserIDs []int64
 }
 
-// IncrementMentionCounts bumps read_states.mention_count by one for each user
-// in a channel, creating the row when missing (last_message_id 0: nothing read).
-// msgID is the triggering message: a recipient whose read state already covers
-// it (last_message_id >= msgID) is skipped, because a mark_read between the
-// commit and this deferred call already zeroed the count and an unconditional
-// increment would leave a phantom badge. The guard is part of the same ON
-// CONFLICT ... DO UPDATE ... WHERE, so there is no check-then-write window.
-// Recipients go in one multi-row INSERT per mentionCountChunkSize chunk; the
-// caller has excluded the author.
-func (d *DB) IncrementMentionCounts(ctx context.Context, channelID, msgID int64, userIDs []int64) error {
-	_, err := d.IncrementMentionCountsBatch(ctx, channelID, []MentionBatchEntry{{MsgID: msgID, UserIDs: userIDs}})
-	return err
-}
-
-// IncrementMentionCountsBatch applies every entry in one writer transaction, so a
-// coalesced window costs one commit. Each entry behaves as IncrementMentionCounts with
-// its own guard (last_message_id < entry.MsgID).
+// IncrementMentionCountsBatch bumps read_states.mention_count by one for each of an
+// entry's users in a channel, creating the row when missing (last_message_id 0:
+// nothing read), applying every entry in one writer transaction so a coalesced window
+// costs one commit. entry.MsgID is the triggering message: a recipient whose read
+// state already covers it (last_message_id >= MsgID) is skipped, because a mark_read
+// between the commit and this deferred call already zeroed the count and an
+// unconditional increment would leave a phantom badge. The guard is part of the same
+// ON CONFLICT ... DO UPDATE ... WHERE, so there is no check-then-write window.
+// Recipients go in one multi-row INSERT per mentionCountChunkSize chunk; the caller
+// has excluded the author.
 // An entry whose message is no longer live (soft-deleted during the window, or
 // hard-deleted by an erasure) is skipped: reversals run synchronously and only reverse
 // a bump that already landed, so a deferred increment for a removed message would

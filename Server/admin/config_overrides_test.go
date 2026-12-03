@@ -46,7 +46,7 @@ func newConfigOverridesFixture(t *testing.T) configOverridesFixture {
 	cfg.GitHub.Token = cfgOvGitHubToken
 	cfg.Voice.LiveKitAPISecret = cfgOvLKSecret
 	restarts := make(chan string, 4)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{
 			ConfigPath: filepath.Join(t.TempDir(), "config.yaml"),
 			RunningCfg: cfg,

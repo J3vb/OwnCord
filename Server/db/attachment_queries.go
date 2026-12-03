@@ -221,22 +221,16 @@ func (d *DB) GetAttachmentsByMessageIDs(ctx context.Context, msgIDs []int64) (ma
 	return result, nil
 }
 
-// DeleteOrphanedAttachments removes attachment records older than cutoff that are
-// unlinked or linked to a soft-deleted message (live avatars, banners and group icons
-// excluded), returning the stored_as names for the caller to remove.
+// DeleteOrphanedAttachmentsBefore removes attachment records that are unlinked
+// (uploaded before unlinkedBefore) or linked to a soft-deleted message (uploaded
+// before deletedBefore), live avatars, banners and group icons excluded, returning
+// the stored_as names for the caller to remove.
 // A soft delete never matches message_id IS NULL, so the second statement reclaims
-// those files; two statements so each uses its own index. cutoff is a time.Time
+// those files; two statements so each uses its own index. The cutoffs are time.Time
 // because uploaded_at is compared bytewise as 'YYYY-MM-DD HH:MM:SS'; RFC3339 would
 // collapse the grace period to "same date". DELETE ... RETURNING keeps select+delete
 // atomic. If the second statement fails the first's names come back with the error and
 // the caller must still remove them.
-func (d *DB) DeleteOrphanedAttachments(ctx context.Context, cutoff time.Time) ([]string, error) {
-	return d.DeleteOrphanedAttachmentsBefore(ctx, cutoff, cutoff)
-}
-
-// DeleteOrphanedAttachmentsBefore is DeleteOrphanedAttachments with a cutoff per half:
-// unlinkedBefore for unlinked uploads, deletedBefore for files of soft-deleted
-// messages.
 func (d *DB) DeleteOrphanedAttachmentsBefore(ctx context.Context, unlinkedBefore, deletedBefore time.Time) ([]string, error) {
 	files, err := d.q.DeleteUnlinkedOrphanedAttachments(ctx, unlinkedBefore.UTC().Format(dbtime.SQLiteLayout))
 	if err != nil {

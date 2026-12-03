@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
@@ -411,40 +410,4 @@ func (d *DB) ListChannelRoleOverrides(ctx context.Context, channelID int64) ([]C
 		result = []ChannelRoleOverride{}
 	}
 	return result, nil
-}
-
-// GetChannelTypes returns channel ID to type for the given IDs in one query.
-func (d *DB) GetChannelTypes(ctx context.Context, ids []int64) (map[int64]string, error) {
-	if len(ids) == 0 {
-		return map[int64]string{}, nil
-	}
-
-	placeholders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-
-	query := fmt.Sprintf( //nolint:gosec // G201: placeholder interpolation, not user input
-		`SELECT id, type FROM channels WHERE id IN (%s)`,
-		strings.Join(placeholders, ","),
-	)
-
-	rows, err := d.reader.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("GetChannelTypes query: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	result := make(map[int64]string, len(ids))
-	for rows.Next() {
-		var id int64
-		var chType string
-		if err := rows.Scan(&id, &chType); err != nil {
-			return nil, fmt.Errorf("GetChannelTypes scan: %w", err)
-		}
-		result[id] = chType
-	}
-	return result, rows.Err()
 }

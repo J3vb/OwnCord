@@ -34,14 +34,14 @@ const (
 	unreferencedGrace = time.Hour
 	// sweepBatch bounds the rows one sweep query reads.
 	sweepBatch = 200
-	// MaxImageBytes caps the size of one thumbnail PutImage accepts.
+	// MaxImageBytes caps the size of one thumbnail PutCard accepts.
 	MaxImageBytes = 4 << 20
 )
 
 var (
 	// ErrInvalidHash marks a thumbnail name that is not 64 lower-case hex characters.
 	ErrInvalidHash = errors.New("invalid thumbnail hash")
-	// ErrInvalidImage marks thumbnail input PutImage refuses.
+	// ErrInvalidImage marks thumbnail input the store refuses.
 	ErrInvalidImage = errors.New("invalid thumbnail")
 )
 
@@ -61,11 +61,9 @@ type ImageRef = dbgen.ListOldestLinkPreviewImagesRow
 type Repo interface {
 	GetLinkPreview(ctx context.Context, urlHash string) (Preview, error)
 	UpsertLinkPreview(ctx context.Context, p Preview) error
-	TouchLinkPreview(ctx context.Context, urlHash, lastUsedAt string) error
 	GetLinkPreviewImage(ctx context.Context, hash string) (Image, error)
 	LinkPreviewImageExists(ctx context.Context, hash string) (bool, error)
 	InsertLinkPreviewImage(ctx context.Context, img Image) error
-	TouchLinkPreviewImage(ctx context.Context, hash, lastUsedAt string) error
 	ListMessageLinkPreviews(ctx context.Context, messageID int64) ([]Card, error)
 	ListLinkPreviewsForMessages(ctx context.Context, messageIDs []int64) ([]Card, error)
 	ReplaceMessageLinkPreviews(ctx context.Context, messageID int64, contentVersion, content, unfurledAt string, urlHashes []string) (bool, error)
@@ -122,24 +120,6 @@ func ValidHash(h string) bool {
 
 func (s *Store) shardDir(hash string) string {
 	return filepath.Join(s.dir, hash[:2])
-}
-
-// PutImage stores thumbnail bytes and returns their hash. The bytes go to a temporary file in
-// the final folder, are synced and renamed to the hash, and only then is the row inserted,
-// so a row never names a missing file. The same bytes twice are one file and one row. A
-// caller that goes on to store a card naming the image uses PutCard, which keeps Sweep from
-// running between the two writes.
-func (s *Store) PutImage(ctx context.Context, data []byte, mime string, width, height int) (string, error) {
-	st, err := s.stageImage(data, mime, width, height)
-	if err != nil {
-		return "", err
-	}
-	if err := syncutil.LockContext(ctx, &s.mu); err != nil {
-		_ = os.Remove(st.tmp)
-		return "", fmt.Errorf("waiting for the thumbnail store: %w", err)
-	}
-	defer s.mu.Unlock()
-	return s.publishLocked(ctx, st)
 }
 
 // NewImage is a thumbnail PutCard stores with its card.
@@ -301,18 +281,6 @@ func (s *Store) Preview(ctx context.Context, urlHash string) (Preview, error) {
 	return p, nil
 }
 
-// PutPreview stores a card without a thumbnail, replacing one under the same hash. A card
-// with a thumbnail goes through PutCard, which keeps Sweep out between the two writes.
-func (s *Store) PutPreview(ctx context.Context, p Preview) error {
-	if p.ImageHash != nil {
-		return fmt.Errorf("%w: a card with a thumbnail is stored with PutCard", ErrInvalidImage)
-	}
-	if err := s.db.UpsertLinkPreview(ctx, p); err != nil {
-		return fmt.Errorf("storing link preview: %w", err)
-	}
-	return nil
-}
-
 // KeepCard rewrites a card as it is, with its thumbnail reference, to change only when it was
 // fetched. It is how a failed refresh leaves the old card in place.
 func (s *Store) KeepCard(ctx context.Context, p Preview) error {
@@ -327,20 +295,6 @@ func (s *Store) KeepCard(ctx context.Context, p Preview) error {
 	}
 	if err := s.db.UpsertLinkPreview(ctx, p); err != nil {
 		return fmt.Errorf("keeping link preview: %w", err)
-	}
-	return nil
-}
-
-// Touch records that a card and its thumbnail were just shown.
-func (s *Store) Touch(ctx context.Context, urlHash string, imageHash *string) error {
-	stamp := FormatTime(s.now())
-	if err := s.db.TouchLinkPreview(ctx, urlHash, stamp); err != nil {
-		return fmt.Errorf("touching link preview: %w", err)
-	}
-	if imageHash != nil {
-		if err := s.db.TouchLinkPreviewImage(ctx, *imageHash, stamp); err != nil {
-			return fmt.Errorf("touching thumbnail: %w", err)
-		}
 	}
 	return nil
 }

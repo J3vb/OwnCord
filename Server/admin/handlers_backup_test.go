@@ -71,7 +71,7 @@ func TestHandleBackup_Success(t *testing.T) {
 func TestHandleBackup_RequiresOwner(t *testing.T) {
 	_ = chdirTemp(t)
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	adminUID := mustCreateUser(t, database, "backupadmin", "hash", 2)
 	token := "backup-admin-token"
@@ -194,7 +194,7 @@ func TestHandleDeleteBackup_InvalidNameTraversal(t *testing.T) {
 func TestHandleDeleteBackup_RequiresOwner(t *testing.T) {
 	tmpDir := chdirTemp(t)
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	adminUID := mustCreateUser(t, database, "deladmin", "hash", 2)
 	token := "del-admin-token"
@@ -446,7 +446,7 @@ func TestHandleRestoreBackup_UsesConfiguredDatabasePath(t *testing.T) {
 	if err := os.WriteFile(customDBPath, []byte("original live contents"), 0o644); err != nil {
 		t.Fatalf("WriteFile custom db: %v", err)
 	}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{DatabasePath: customDBPath})
 
 	backupName := "chatserver_20240101_120000.db"
@@ -553,7 +553,7 @@ func TestHandleListBackups_ErrorReadingDir(t *testing.T) {
 func TestHandleRestoreBackup_RequiresOwner(t *testing.T) {
 	tmpDir := chdirTemp(t)
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	adminUID := mustCreateUser(t, database, "restoreadmin", "hash", 2)
 	token := "restore-admin-token"
@@ -578,7 +578,7 @@ func restorePruneFixture(t *testing.T) (handler http.Handler, token, backupDir s
 	t.Helper()
 	tmpDir := chdirTemp(t)
 	database := openAdminTestDB(t)
-	handler = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token = createAdminUser(t, database)
 	backupDir = filepath.Join(tmpDir, "data", "backups")
 	if err := os.MkdirAll(backupDir, 0o750); err != nil {

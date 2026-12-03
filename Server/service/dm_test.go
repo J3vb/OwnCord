@@ -401,7 +401,7 @@ func TestDMService_ListDMs_CarriesMentionCount(t *testing.T) {
 	ch, _, err := database.GetOrCreateDMChannel(context.Background(), 1, 2)
 	mustDo(t, "GetOrCreateDMChannel", err)
 	msgID := mustCreateMessage(t, database, ch.ID, 1, "hi @bob", nil)
-	mustDo(t, "IncrementMentionCounts", database.IncrementMentionCounts(context.Background(), ch.ID, msgID, []int64{2}))
+	mustDo(t, "IncrementMentionCounts", incrementMentionCounts(context.Background(), database, ch.ID, msgID, []int64{2}))
 
 	svc := NewDMService(database, NewPermissionService(database, permissions.NewChecker(database)))
 	dms, err := svc.ListDMs(context.Background(), 2)
@@ -538,7 +538,7 @@ func TestOpenForRing_GroupReopensCarryPerTargetHistory(t *testing.T) {
 	seedDMParticipant(t, database, 50, 3)
 	ids := seedPurgeMessages(t, database, 50, 3)
 	mustDo(t, "UpdateReadState", database.UpdateReadState(ctx, 3, 50, ids[0]))
-	mustDo(t, "IncrementMentionCounts", database.IncrementMentionCounts(ctx, 50, ids[2], []int64{2}))
+	mustDo(t, "IncrementMentionCounts", incrementMentionCounts(ctx, database, 50, ids[2], []int64{2}))
 	for _, uid := range []int64{2, 3} {
 		mustDo(t, "CloseDM", database.CloseDM(ctx, uid, 50))
 	}

@@ -17,9 +17,6 @@ ON CONFLICT(url_hash) DO UPDATE SET
     failure      = excluded.failure,
     last_used_at = excluded.last_used_at;
 
--- name: TouchLinkPreview :exec
-UPDATE link_previews SET last_used_at = ? WHERE url_hash = ?;
-
 -- name: GetLinkPreviewImage :one
 SELECT hash, mime_type, size, width, height, created_at, last_used_at
 FROM link_preview_images WHERE hash = ?;
@@ -32,9 +29,6 @@ SELECT EXISTS (SELECT 1 FROM link_preview_images WHERE hash = ?);
 INSERT INTO link_preview_images (hash, mime_type, size, width, height, created_at, last_used_at)
 VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(hash) DO UPDATE SET last_used_at = excluded.last_used_at;
-
--- name: TouchLinkPreviewImage :exec
-UPDATE link_preview_images SET last_used_at = ? WHERE hash = ?;
 
 -- name: ListMessageLinkPreviews :many
 SELECT mlp.message_id, mlp.position,

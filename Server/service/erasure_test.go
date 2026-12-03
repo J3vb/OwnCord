@@ -131,7 +131,7 @@ func TestErasureService_PreservesPriorBadgeForQueuedMention(t *testing.T) {
 	defer stop(context.Background())
 
 	m0 := mustCreateMessage(t, database, 10, 3, "hey @bob earlier", nil)
-	mustDo(t, "seed increment", database.IncrementMentionCounts(ctx, 10, m0, []int64{2}))
+	mustDo(t, "seed increment", incrementMentionCounts(ctx, database, 10, m0, []int64{2}))
 
 	sendAs(t, svcs.Messages, 1, "@bob look")
 	if got := mentionCount(t, database, 2); got != 1 {
@@ -160,7 +160,7 @@ func TestErasureService_RestartResumesTheFileHalf(t *testing.T) {
 	uid, files := seedErasureMember(context.Background(), t, database, dir)
 
 	// The database half commits; the process is gone before any unlink.
-	if _, err := database.EraseAccount(context.Background(), uid, ""); err != nil {
+	if _, err := eraseAccountStages(context.Background(), database, uid, ""); err != nil {
 		t.Fatalf("EraseAccount: %v", err)
 	}
 	mustDo(t, "Close", database.Close())
@@ -256,8 +256,8 @@ func TestErasureService_NoStorageLeavesTheJobPending(t *testing.T) {
 	dir := t.TempDir()
 	uid, _ := seedErasureMember(context.Background(), t, database, dir)
 	svc := NewErasureService(database)
-	if svc.HasFiles() {
-		t.Fatal("HasFiles before SetFiles")
+	if svc.files != nil {
+		t.Fatal("a file remover before SetFiles")
 	}
 	if err := svc.Erase(context.Background(), uid); !errors.Is(err, ErrErasureFilesPending) {
 		t.Fatalf("Erase without storage = %v, want ErrErasureFilesPending", err)

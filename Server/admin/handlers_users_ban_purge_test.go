@@ -53,7 +53,7 @@ func newBanPurgeEnv(t *testing.T) *banPurgeEnv {
 		database: database,
 		svc:      svc,
 		hub:      hub,
-		handler:  admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, &mockPermInvalidator{}, svc),
+		handler:  admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, svc),
 	}
 }
 
@@ -321,7 +321,7 @@ func TestPatchUser_BanWithoutDeleteSeconds_ResponseUnchanged(t *testing.T) {
 
 func TestMemberAPI_BanWithDeleteSeconds(t *testing.T) {
 	e := newBanPurgeEnv(t)
-	handler := admin.NewMemberAPI(e.svc, e.hub, &mockPermInvalidator{})
+	handler := admin.NewMemberAPI(e.svc, e.hub)
 	_, ownerToken := sessionFor(t, e.database, "member-api-owner", 1)
 	targetID, _ := sessionFor(t, e.database, "member-api-target", 4)
 	ch := e.channel(t, "member-api-a")

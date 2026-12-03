@@ -16,7 +16,7 @@ import (
 func TestPatchSettings_GameActivityEnabled_ManageServerAllowed_AppliesPolicy(t *testing.T) {
 	database := openAdminTestDB(t)
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "gamanager")
 
 	steps := []struct {
@@ -51,7 +51,7 @@ func TestPatchSettings_GameActivityEnabled_ManageServerAllowed_AppliesPolicy(t *
 func TestPatchSettings_OtherKey_DoesNotApplyGameActivityPolicy(t *testing.T) {
 	database := openAdminTestDB(t)
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "gaother")
 
 	if w := doRequest(t, handler, http.MethodPatch, "/settings", manageToken, map[string]string{"motd": "hello"}); w.Code != http.StatusOK {
@@ -66,7 +66,7 @@ func TestPatchSettings_OtherKey_DoesNotApplyGameActivityPolicy(t *testing.T) {
 func TestPatchSettings_VoiceMaxVideoKbps_AppliesCap(t *testing.T) {
 	database := openAdminTestDB(t)
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "vcmanager")
 
 	for _, v := range []string{"6000", "0"} {

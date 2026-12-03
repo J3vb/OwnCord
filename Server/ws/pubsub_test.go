@@ -211,7 +211,7 @@ func TestPubSub_PublishGlobal(t *testing.T) {
 	ps.Subscribe(c2, TopicGlobal)
 
 	msg := []byte(`{"type":"presence"}`)
-	delivered := ps.PublishGlobal(msg)
+	delivered := ps.Publish(TopicGlobal, msg, 0)
 
 	if delivered != 2 {
 		t.Fatalf("delivered = %d, want 2", delivered)

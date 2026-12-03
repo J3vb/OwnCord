@@ -20,7 +20,7 @@ func newForumHandlerFixture(t *testing.T) (*categoryFixture, int64) {
 		t:        t,
 		database: database,
 		hub:      hub,
-		handler:  admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database)),
+		handler:  admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database)),
 		admin:    createAdminUser(t, database),
 	}
 	ch := f.mustCreateChannel(map[string]any{"name": "ideas", "type": "forum"})

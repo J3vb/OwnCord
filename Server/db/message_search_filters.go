@@ -353,26 +353,6 @@ func (d *DB) firstIDAtOrAfter(ctx context.Context, ts string) (int64, error) {
 	return lo, nil
 }
 
-func (d *DB) allChannelIDs(ctx context.Context) ([]int64, error) {
-	rows, err := d.reader.QueryContext(ctx, `SELECT id FROM channels WHERE import_pending = 0`)
-	if err != nil {
-		return nil, fmt.Errorf("allChannelIDs: %w", err)
-	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("allChannelIDs scan: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("allChannelIDs rows: %w", err)
-	}
-	return ids, nil
-}
-
 func placeholders(n int) string {
 	if n <= 0 {
 		return ""

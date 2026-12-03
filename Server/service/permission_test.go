@@ -285,7 +285,6 @@ func TestGetOrPopulate_InvalidationDuringPopulateNotLost(t *testing.T) {
 		invalidate func(*PermissionService)
 	}{
 		{"InvalidateUser", func(s *PermissionService) { s.InvalidateUser(1) }},
-		{"InvalidateChannel", func(s *PermissionService) { s.InvalidateChannel(10) }},
 		{"InvalidateAll", func(s *PermissionService) { s.InvalidateAll() }},
 	}
 	for _, tc := range cases {

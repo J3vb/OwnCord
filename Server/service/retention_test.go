@@ -62,6 +62,38 @@ func newRetention(t *testing.T, database *db.DB, dir string) *RetentionService {
 	return svc
 }
 
+// setChannelRetention writes a channel override straight through the store's
+// ApplyRetentionChange at the current revision, without the service's preview,
+// validation or audit: the fixture shape of a row already in place.
+func setChannelRetention(t *testing.T, database *db.DB, channelID int64, days int, actorID int64) {
+	t.Helper()
+	ctx := context.Background()
+	p, err := database.RetentionPolicySnapshot(ctx)
+	mustDo(t, "RetentionPolicySnapshot", err)
+	if _, err := database.ApplyRetentionChange(ctx, actorID, db.RetentionChange{Scope: "channel", ChannelID: channelID, Days: &days}, p.Revision); err != nil {
+		t.Fatalf("ApplyRetentionChange(channel %d, %d days): %v", channelID, days, err)
+	}
+}
+
+// applyRetentionChange takes a change through the admin flow: load the policy,
+// preview it, apply the preview's token.
+func applyRetentionChange(ctx context.Context, svc *RetentionService, actorID int64, c RetentionChange) error {
+	p, err := svc.Policy(ctx)
+	if err != nil {
+		return err
+	}
+	preview, err := svc.PreviewChange(ctx, actorID, c, p.Revision)
+	if err != nil {
+		return err
+	}
+	return svc.ApplyChange(ctx, actorID, c, preview.Token)
+}
+
+// channelRetention is the change that sets channelID's override to days.
+func channelRetention(channelID int64, days int) RetentionChange {
+	return RetentionChange{Scope: "channel", ChannelID: channelID, Days: &days}
+}
+
 // Indefinite by default: with no policy a tick removes nothing, on a fresh
 // server and on the alpha snapshot (the upgraded-server case).
 func TestRetention_IndefiniteByDefault(t *testing.T) {
@@ -104,7 +136,7 @@ func TestRetention_IndefiniteByDefault(t *testing.T) {
 }
 
 // OC-0393: a retention_days row above RetentionMaxDays reaches Tick only
-// through a hand-edited, migrated or restored row — SetChannelPolicy and
+// through a hand-edited, migrated or restored row — ApplyChange and
 // Patch both refuse it at write time — but the read path
 // (db.ServerRetentionDays -> RetentionWindows -> cutoff) must still fail
 // closed. Left unclamped, days=106752 overflows the -days*24h cutoff math
@@ -160,10 +192,10 @@ func TestRetention_TickAppliesTheEffectivePolicy(t *testing.T) {
 	}
 	mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "31"}))
 	svc := newRetention(t, database, dir)
-	if _, err := svc.SetChannelPolicy(ctx, uid, forever, 0); err != nil {
+	if err := applyRetentionChange(ctx, svc, uid, channelRetention(forever, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetChannelPolicy(ctx, uid, short, 7); err != nil {
+	if err := applyRetentionChange(ctx, svc, uid, channelRetention(short, 7)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -215,20 +247,20 @@ func TestRetention_TickAppliesTheEffectivePolicy(t *testing.T) {
 		t.Errorf("second Tick = %+v, %v", rep, err)
 	}
 	// Policy edge cases.
-	if _, err := svc.SetChannelPolicy(ctx, uid, dm.ID, 3); !errors.Is(err, ErrBadRequest) {
+	if err := applyRetentionChange(ctx, svc, uid, channelRetention(dm.ID, 3)); !errors.Is(err, ErrBadRequest) {
 		t.Errorf("policy on a DM = %v, want ErrBadRequest", err)
 	}
-	if _, err := svc.SetChannelPolicy(ctx, uid, general, RetentionMaxDays+1); !errors.Is(err, ErrBadRequest) {
+	if err := applyRetentionChange(ctx, svc, uid, channelRetention(general, RetentionMaxDays+1)); !errors.Is(err, ErrBadRequest) {
 		t.Errorf("policy above the max = %v", err)
 	}
-	if _, err := svc.SetChannelPolicy(ctx, uid, 999999, 3); !errors.Is(err, ErrNotFound) {
+	if err := applyRetentionChange(ctx, svc, uid, channelRetention(999999, 3)); !errors.Is(err, ErrNotFound) {
 		t.Errorf("policy on a missing channel = %v", err)
 	}
-	if err := svc.ClearChannelPolicy(ctx, uid, general); !errors.Is(err, ErrNotFound) {
+	if err := applyRetentionChange(ctx, svc, uid, RetentionChange{Scope: "channel", ChannelID: general}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("clearing a channel without an override = %v", err)
 	}
-	if err := svc.ClearChannelPolicy(ctx, uid, short); err != nil {
-		t.Errorf("ClearChannelPolicy: %v", err)
+	if err := applyRetentionChange(ctx, svc, uid, RetentionChange{Scope: "channel", ChannelID: short}); err != nil {
+		t.Errorf("clearing the override: %v", err)
 	}
 	policy, err := svc.Policy(ctx)
 	if err != nil || policy.ServerDays != 31 || len(policy.Channels) != 1 || policy.Channels[0].ChannelID != forever {
@@ -267,14 +299,12 @@ func TestRetention_BudgetAndResume(t *testing.T) {
 	chID, files := seedRetentionChannel(t, database, "budget", uid, dir, 4)
 	mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "7"}))
 
-	// The database half only, as a crash after commit leaves it: the run
-	// is journaled with its files, none removed.
-	runID, _ := database.StartRetentionRun(ctx)
-	ids, swept, err := database.SweepRetention(ctx, chID, retentionNow.Add(-7*24*time.Hour), 2)
-	if err != nil || len(ids) != 2 {
-		t.Fatal(err)
+	// The database half only, as a crash after commit leaves it: the
+	// journaled batch commits the run with its ids and files, none removed.
+	runID, ids, swept, err := database.SweepRetentionJournaled(ctx, 0, chID, retentionNow.Add(-7*24*time.Hour), 2, true)
+	if err != nil || runID == 0 || len(ids) != 2 || len(swept) != 2 {
+		t.Fatalf("journaled sweep = run %d, ids %v, files %v, %v", runID, ids, swept, err)
 	}
-	mustDo(t, "RecordRetentionRunFiles", database.RecordRetentionRunFiles(ctx, runID, 1, 2, swept))
 	for _, f := range swept {
 		if !fileExists(t, filepath.Join(dir, f)) {
 			t.Fatalf("%s should still be on disk", f)

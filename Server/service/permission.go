@@ -82,7 +82,7 @@ func NewPermissionService(st permissionStore, checker *permissions.Checker) *Per
 }
 
 // HasChannelPerm reports whether the user has the permission bits on the channel. Any lookup failure
-// collapses to false; use HasChannelPermChecked to tell them apart.
+// collapses to false; Subject returns the error for a caller that must tell them apart.
 func (s *PermissionService) HasChannelPerm(ctx context.Context, userID, channelID, perm int64) bool {
 	ctx, span := telemetry.GlobalTracer("service/permission").Start(ctx,
 		"PermissionService.HasChannelPerm",
@@ -99,24 +99,6 @@ func (s *PermissionService) HasChannelPerm(ctx context.Context, userID, channelI
 		return false
 	}
 	return s.checker.HasChannelPermBatch(cp.grants, key, perm)
-}
-
-// HasChannelPermChecked separates "the lookup failed" (err != nil, verdict meaningless) from "the user lacks
-// the bit" (false, nil): ws's post-Subscribe revalidation needs that, since a transient DB error is not a
-// denial.
-func (s *PermissionService) HasChannelPermChecked(ctx context.Context, userID, channelID, perm int64) (bool, error) {
-	cp, err := s.getOrPopulate(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-	if cp == nil {
-		return false, nil
-	}
-	key, err := s.overrideKey(ctx, channelID)
-	if err != nil {
-		return false, err
-	}
-	return s.checker.HasChannelPermBatch(cp.grants, key, perm), nil
 }
 
 // Subject resolves the user's role bits and both override layers for channelID (a thread's being its
@@ -267,16 +249,6 @@ func (s *PermissionService) InvalidateUser(userID int64) {
 	s.gen++
 	s.mu.Unlock()
 	s.notifyInvalidated(userID, false)
-}
-
-// InvalidateChannel drops the cache for ALL users, since an override change can affect any user with that
-// role.
-func (s *PermissionService) InvalidateChannel(_ int64) {
-	s.mu.Lock()
-	s.cache = make(map[int64]*cachedPerms)
-	s.gen++
-	s.mu.Unlock()
-	s.notifyInvalidated(0, true)
 }
 
 // InvalidateAll clears the entire permission cache.

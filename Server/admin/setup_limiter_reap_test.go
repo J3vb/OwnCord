@@ -31,7 +31,7 @@ func TestSetupLimiter_ReapsStaleEntries(t *testing.T) {
 		defer restoreHook()
 
 		database := openAdminTestDB(t)
-		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 		if limiter == nil {
 			t.Fatal("setup limiter was not captured — CaptureSetupLimiter hook not wired into NewAdminAPI")

@@ -232,7 +232,7 @@ func TestSweepHonoursCapAndAge(t *testing.T) {
 
 	// Touching keeps an image alive.
 	f.clock.advance(100 * 24 * time.Hour)
-	if err := f.store.Touch(ctx, mustHash(t, "https://example.com/3"), &hashes[3]); err != nil {
+	if err := f.store.TouchMany(ctx, []string{mustHash(t, "https://example.com/3")}, []string{hashes[3]}); err != nil {
 		t.Fatal(err)
 	}
 	if res, err = f.store.Sweep(ctx, 1<<30, time.Hour); err != nil || res.Images != 0 || !f.fileExists(hashes[3]) {
@@ -327,9 +327,6 @@ func TestPutCard(t *testing.T) {
 	}
 	if p, err := f.store.Preview(ctx, bad.UrlHash); err != nil || p.ImageHash != nil || p.Title == nil {
 		t.Errorf("refused image: card = %+v, %v; want the text without an image", p, err)
-	}
-	if err := f.store.PutPreview(ctx, Preview{UrlHash: bad.UrlHash, Url: bad.Url, ImageHash: &bad.UrlHash, FetchedAt: bad.FetchedAt, LastUsedAt: bad.LastUsedAt}); !errors.Is(err, ErrInvalidImage) {
-		t.Errorf("PutPreview with a thumbnail err = %v, want ErrInvalidImage", err)
 	}
 }
 
@@ -536,7 +533,7 @@ func TestTouchManyAndPruneCards(t *testing.T) {
 	f := newFixture(t)
 	old := FormatTime(f.clock.now().Add(-90 * 24 * time.Hour))
 	for _, h := range []string{"a", "b"} {
-		if err := f.store.PutPreview(ctx, Preview{UrlHash: h, Url: "https://x/" + h, FetchedAt: old, LastUsedAt: old}); err != nil {
+		if err := f.store.PutCard(ctx, Preview{UrlHash: h, Url: "https://x/" + h, FetchedAt: old, LastUsedAt: old}, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

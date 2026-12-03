@@ -251,8 +251,8 @@ func TestB611_InterruptedRollbackLeavesSchema(t *testing.T) {
 
 	database, dbPath := drillCopy(t)
 	migration, reversal := newestMigration(t)
-	if got := rollback.Migration(reversal); got != migration {
-		t.Fatalf("rollback.Migration(%s) = %s, want %s — the naming contract is broken", reversal, got, migration)
+	if got := reversedMigration(reversal); got != migration {
+		t.Fatalf("reversedMigration(%s) = %s, want %s — the naming contract is broken", reversal, got, migration)
 	}
 
 	before := schemaFingerprint(t, database)

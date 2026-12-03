@@ -22,8 +22,7 @@ import (
 )
 
 // retentionWiredForTest reports whether SetFiles/SetHub reached
-// RetentionService's unexported field (there is no exported getter, unlike
-// ErasureService.HasFiles). A rename of the field makes FieldByName return
+// RetentionService's unexported field (there is no exported getter). A rename of the field makes FieldByName return
 // the zero Value and IsNil panic — a loud failure, not a silent pass.
 func retentionWiredForTest(t *testing.T, r *service.RetentionService, field string) bool {
 	t.Helper()

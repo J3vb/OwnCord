@@ -423,34 +423,6 @@ func (q *Queries) SumLinkPreviewImageBytes(ctx context.Context) (int64, error) {
 	return total, err
 }
 
-const touchLinkPreview = `-- name: TouchLinkPreview :exec
-UPDATE link_previews SET last_used_at = ? WHERE url_hash = ?
-`
-
-type TouchLinkPreviewParams struct {
-	LastUsedAt string `json:"lastUsedAt"`
-	UrlHash    string `json:"urlHash"`
-}
-
-func (q *Queries) TouchLinkPreview(ctx context.Context, arg TouchLinkPreviewParams) error {
-	_, err := q.db.ExecContext(ctx, touchLinkPreview, arg.LastUsedAt, arg.UrlHash)
-	return err
-}
-
-const touchLinkPreviewImage = `-- name: TouchLinkPreviewImage :exec
-UPDATE link_preview_images SET last_used_at = ? WHERE hash = ?
-`
-
-type TouchLinkPreviewImageParams struct {
-	LastUsedAt string `json:"lastUsedAt"`
-	Hash       string `json:"hash"`
-}
-
-func (q *Queries) TouchLinkPreviewImage(ctx context.Context, arg TouchLinkPreviewImageParams) error {
-	_, err := q.db.ExecContext(ctx, touchLinkPreviewImage, arg.LastUsedAt, arg.Hash)
-	return err
-}
-
 const touchLinkPreviewImagesByHash = `-- name: TouchLinkPreviewImagesByHash :exec
 UPDATE link_preview_images SET last_used_at = ?1 WHERE hash IN (/*SLICE:hashes*/?)
 `

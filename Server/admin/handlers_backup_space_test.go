@@ -111,7 +111,7 @@ func TestHandleBackup_RefreshesTheAttentionSignal(t *testing.T) {
 	if got := backupStatus(); got != service.AttentionStatusUnknown {
 		t.Fatalf("backup signal before any backup = %q, want unknown", got)
 	}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	token := createAdminUser(t, database)
 
 	if w := doRequest(t, handler, http.MethodPost, "/backup", token, nil); w.Code != http.StatusOK {

@@ -42,7 +42,7 @@ func newBackupLinkFixture(t *testing.T) backupLinkFixture {
 		}
 	}
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	return backupLinkFixture{handler: handler, token: createAdminUser(t, database), dir: dir}
 }
 
@@ -122,7 +122,7 @@ func TestBackupLink_BoundToOneFile(t *testing.T) {
 // passes like for every bit (TestManageBackups_HolderCanCreateListAndDownload).
 func TestBackupLink_NonOwnerRefused(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, adminToken := createRoleUser(t, database, 2, "Admin", permissions.AllPerms&^permissions.Administrator&^permissions.ManageBackups, 80, "backuplinkadmin")
 
 	w := doRequest(t, handler, http.MethodPost, "/backups/chatserver_20260901_100000.db/link", adminToken, map[string]any{})
@@ -154,7 +154,7 @@ func TestBackupLink_RevokedSession(t *testing.T) {
 	}
 	database := openAdminTestDB(t)
 	f := backupLinkFixture{
-		handler: admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database)),
+		handler: admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database)),
 		token:   createAdminUser(t, database),
 		dir:     dir,
 	}

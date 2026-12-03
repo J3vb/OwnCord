@@ -15,7 +15,7 @@ import (
 // saves a normalized list.
 func TestUploadFileTypeSettings_OwnerOnly(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "ftmanager")
 	_, adminToken := createRoleUser(t, database, 21, "Administrator", permissions.Administrator, 90, "ftadministrator")
 	_, ownerToken := createRoleUser(t, database, permissions.OwnerRoleID, "Owner", permissions.Administrator, 100, "ftowner")
@@ -45,7 +45,7 @@ func TestUploadFileTypeSettings_OwnerOnly(t *testing.T) {
 func TestUploadFileTypeSettings_SaveBroadcastsPolicy(t *testing.T) {
 	database := openAdminTestDB(t)
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "bcmanager")
 	_, ownerToken := createRoleUser(t, database, permissions.OwnerRoleID, "Owner", permissions.Administrator, 100, "bcowner")
 
@@ -76,7 +76,7 @@ func TestUploadFileTypeSettings_SaveBroadcastsPolicy(t *testing.T) {
 func TestAdminAPI_GetConfigFacts_UploadFileTypes(t *testing.T) {
 	database := openAdminTestDB(t)
 	cfg := &config.Config{Upload: config.UploadConfig{BlockedExtensions: []string{"bat", "ps1"}, AllowedExtensions: []string{}}}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 	_, managerToken := createRoleUser(t, database, 12, "Manager", permissions.ManageServer, 50, "ftfacts")
 
 	w := doRequest(t, handler, http.MethodGet, "/config", managerToken, nil)
