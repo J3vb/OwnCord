@@ -67,6 +67,8 @@ pub struct HttpProxyState {
 struct ProxyEntry {
     port: u16,
     token: String,
+    // Held so that dropping the entry closes the channel and stops its accept loop.
+    #[cfg_attr(not(test), allow(dead_code))]
     shutdown_tx: tokio::sync::oneshot::Sender<()>,
 }
 
