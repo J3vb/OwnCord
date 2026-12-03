@@ -17,10 +17,14 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 )
 
+// healthcheckConfigPath is the config file RunHealthcheckCLI reads; tests
+// point it at a temporary file.
+var healthcheckConfigPath = config.DefaultPath
+
 // RunHealthcheckCLI probes the local server's /health endpoint and returns a
 // process exit code: 0 healthy, 1 degraded or unreachable.
 func RunHealthcheckCLI() int {
-	p := resolveHealthcheckProbe(config.DefaultPath)
+	p := resolveHealthcheckProbe(healthcheckConfigPath)
 	client := &http.Client{
 		Timeout: 5 * time.Second,
 		Transport: &http.Transport{
