@@ -1168,14 +1168,6 @@ impl NativeSession {
             .set_gain(identity, playout::Volume::Microphone, volume);
     }
 
-    /// The gain for `identity`'s screen-share audio, 1.0 is unity (the web
-    /// path's screen-share element volume, 0 to 1, 0 when muted).
-    pub fn set_screenshare_volume(&self, identity: &str, volume: f32) {
-        self.playout_controls
-            .mixer()
-            .set_gain(identity, playout::Volume::ScreenShare, volume);
-    }
-
     /// Switch the capture or playout device (a running stream moves to it).
     /// An empty id selects the default, the first listed device.
     /// The caller runs [`DeviceSwitch::apply`] on a blocking thread, without

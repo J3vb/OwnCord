@@ -104,7 +104,7 @@ platform invoke bindings, including all conditional platform/feature handlers:
 | ---------------------------------------------------------- | ----- |
 | Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
 | Distinct `invoke` command names called from `Client/src/`  | 134   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 137   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 134   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -211,7 +211,6 @@ download_and_install_update
 external_image
 external_preview
 frontend_ready
-get_cert_fingerprint
 get_gpu_adapters
 get_identity_pin
 get_settings
@@ -229,7 +228,6 @@ login_with_saved_password
 mobile_audio_set_route
 mobile_audio_set_session
 mobile_audio_state
-native_voice_build_info
 native_voice_camera_support
 native_voice_change_camera
 native_voice_change_screen
@@ -313,7 +311,6 @@ start_http_proxy
 start_livekit_proxy
 start_music_audio
 stop_app_audio
-stop_http_proxy
 stop_livekit_proxy
 stop_music_audio
 store_identity_pin
@@ -330,9 +327,7 @@ ws_disconnect
 ws_send
 ```
 
-Three registered handlers have no production platform caller:
-`get_cert_fingerprint` (native E2E), `native_voice_build_info` (native diagnostics)
-and `stop_http_proxy`. `detect_game` (WP 8.3b, the Rust game scanner) has its
+Every registered handler has a production platform caller. `detect_game` (WP 8.3b, the Rust game scanner) has its
 caller since WP 8.3c: `src/platform/desktop/gameDetector.ts`, behind the
 `GameDetector` contract, a twenty-eighth importer; the web build answers "no
 game" and hides the setting. WP 8.3d gives it a second command,

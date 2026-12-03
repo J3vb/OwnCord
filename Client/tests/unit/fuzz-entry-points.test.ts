@@ -69,10 +69,6 @@ const commandCovered: Record<string, Covered> = {
     source: "JSON value from the webview, loaded back from the store file",
     targets: [`${parseTests}/store_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
-  get_cert_fingerprint: {
-    source: "host",
-    targets: [`${parseTests}/pins_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
-  },
   accept_cert_fingerprint: {
     source: "host and fingerprint",
     targets: [`${parseTests}/pins_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
@@ -92,10 +88,6 @@ const commandCovered: Record<string, Covered> = {
   start_http_proxy: {
     source: "server host, then every request head through the tunnel",
     targets: [`${parseTests}/proxy_properties.rs`, `${fuzzTargets}/http_request_head.rs`],
-  },
-  stop_http_proxy: {
-    source: "server host",
-    targets: [`${parseTests}/pins_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
   start_livekit_proxy: {
     source: "server host, then every request head through the tunnel",

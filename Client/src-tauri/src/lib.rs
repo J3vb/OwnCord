@@ -331,7 +331,6 @@ pub fn run() {
             gpu_adapter::set_gpu_adapter,
             commands::get_settings,
             commands::save_settings,
-            commands::get_cert_fingerprint,
             #[cfg(desktop)]
             message_notification::notify_message,
             #[cfg(desktop)]
@@ -414,7 +413,6 @@ pub fn run() {
             livekit_proxy::start_livekit_proxy,
             livekit_proxy::stop_livekit_proxy,
             http_proxy::start_http_proxy,
-            http_proxy::stop_http_proxy,
             external_content::external_preview,
             external_content::external_image,
             #[cfg(not(target_os = "android"))]
@@ -442,8 +440,6 @@ pub fn run() {
             share_in::android::take_shared,
             #[cfg(target_os = "linux")]
             file_transfer::clipboard_files,
-            #[cfg(target_os = "linux")]
-            native_voice::native_voice_build_info,
             #[cfg(target_os = "linux")]
             native_voice::native_voice_set_key,
             #[cfg(target_os = "linux")]

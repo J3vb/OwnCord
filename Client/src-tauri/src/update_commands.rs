@@ -11,7 +11,8 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use tauri_plugin_updater::UpdaterExt;
 
-use crate::tofu::{cert_store_key, load_stored_fingerprint, HostScopedVerifier};
+use crate::tofu::{load_stored_fingerprint, HostScopedVerifier};
+use owncord_parse::pins::url_cert_store_key;
 
 #[cfg(target_os = "android")]
 pub(crate) mod android;
@@ -111,22 +112,6 @@ struct DownloadProgress {
     total: Option<u64>,
 }
 
-/// Extract the host (with port if non-443) from an https:// URL for cert store lookup.
-fn extract_host_for_cert_store(server_url: &str) -> Result<String, String> {
-    let parsed =
-        url::Url::parse(server_url).map_err(|e| format!("failed to parse server URL: {e}"))?;
-    let host = parsed
-        .host_str()
-        .ok_or_else(|| "server URL has no host".to_string())?;
-    let port = parsed.port().unwrap_or(443);
-    let raw = if port == 443 {
-        host.to_string()
-    } else {
-        format!("{host}:{port}")
-    };
-    Ok(cert_store_key(&raw))
-}
-
 /// Build a rustls ClientConfig for the updater. When a TOFU fingerprint is
 /// stored, the pin is enforced for the OwnCord server's host ONLY — the same
 /// HTTP client also downloads the installer from GitHub, whose certificate
@@ -136,15 +121,14 @@ fn build_tls_config(
     app: &AppHandle,
     server_url: &str,
 ) -> Result<Option<rustls::ClientConfig>, String> {
-    let store_key = extract_host_for_cert_store(server_url)?;
+    let parsed =
+        url::Url::parse(server_url).map_err(|e| format!("failed to parse server URL: {e}"))?;
+    let (Some(host), Some(store_key)) = (parsed.host_str(), url_cert_store_key(&parsed)) else {
+        return Err("server URL has no host".to_string());
+    };
     let fingerprint = load_stored_fingerprint(app, &store_key)?;
     match fingerprint {
         Some(fp) => {
-            let parsed = url::Url::parse(server_url)
-                .map_err(|e| format!("failed to parse server URL: {e}"))?;
-            let host = parsed
-                .host_str()
-                .ok_or_else(|| "server URL has no host".to_string())?;
             let verifier = HostScopedVerifier::new(host.to_string(), fp)?;
             let config = rustls::ClientConfig::builder()
                 .dangerous()

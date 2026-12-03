@@ -277,7 +277,6 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "plugin:fs|mkdir":
         case "plugin:fs|write_text_file":
         case "plugin:fs|remove":
-        case "stop_http_proxy":
         case "stop_livekit_proxy":
         case "ptt_set_key":
         case "ptt_stop":

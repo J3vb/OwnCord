@@ -6,6 +6,9 @@
  */
 
 import { type Page, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { normalizeHostForCertCompare } from "../../../src/lib/net/hostNormalize";
 
 // ---------------------------------------------------------------------------
 // Environment config
@@ -20,6 +23,28 @@ export function configureNativeServer(origin: string): void {
   SERVER_URL = origin.replace("https://", "");
   TEST_USER = "alice";
   TEST_PASS = "OwnCord-E2E-pass-123!";
+}
+
+/**
+ * The certificate fingerprint the app has pinned for `host`, read from the
+ * cert store the native E2E build writes: `certs.json` in its app data dir
+ * (`%APPDATA%/com.owncord.e2e`, Tauri's `app_data_dir`), a flat JSON object
+ * from the normalized cert-store key to the fingerprint. `null` until a pin
+ * is written. The store is replaced by an atomic rename, so a read never
+ * sees half a file.
+ */
+export async function readPinnedFingerprint(host: string): Promise<string | null> {
+  const path = join(process.env.APPDATA ?? "", "com.owncord.e2e", "certs.json");
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+  const store: unknown = JSON.parse(text);
+  if (typeof store !== "object" || store === null) return null;
+  const pin: unknown = (store as Record<string, unknown>)[normalizeHostForCertCompare(host)];
+  return typeof pin === "string" ? pin : null;
 }
 
 /** Returns true if real server credentials are configured. */
@@ -69,14 +94,7 @@ export async function nativeLogin(page: Page): Promise<void> {
     await expect(dialog).toContainText(SERVER_URL);
     await dialog.getByRole("button", { name: "Trust This Certificate", exact: true }).click();
     await expect(dialog).toBeHidden();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (host) => (window as any).__TAURI_INTERNALS__.invoke("get_cert_fingerprint", { host }),
-          SERVER_URL,
-        ),
-      )
-      .toMatch(/^[0-9A-Fa-f:]+$/);
+    await expect.poll(() => readPinnedFingerprint(SERVER_URL)).toMatch(/^[0-9A-Fa-f:]+$/);
     confirmed.add(SERVER_URL);
     confirmedHosts.set(page, confirmed);
   }

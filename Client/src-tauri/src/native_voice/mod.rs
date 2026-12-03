@@ -200,14 +200,6 @@ impl NativeVoiceState {
     }
 }
 
-/// Report the native LiveKit SDK version and confirm libwebrtc is linked
-/// (phase 0's proof that the prebuilt archive matched the toolchain).
-#[tauri::command]
-pub fn native_voice_build_info() -> String {
-    let probe = livekit::webrtc::native::create_random_uuid();
-    format!("livekit {} libwebrtc-ok {probe}", livekit::SDK_VERSION)
-}
-
 /// A slot from the webview, checked against the key ring.
 fn key_slot(slot: Option<i32>) -> Result<i32, String> {
     let slot = slot.unwrap_or(session::KEY_INDEX);
