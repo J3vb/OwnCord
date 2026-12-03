@@ -39,8 +39,7 @@ var blockedMagic = []struct {
 	{"Windows shortcut", []byte{0x4c, 0x00, 0x00, 0x00}}, // .lnk files
 }
 
-// ValidateFileType rejects content whose leading bytes match a blocked magic
-// signature, skipping the blocks named in allowed.
+// ValidateFileType rejects a blocked magic signature not named in allowed.
 func ValidateFileType(header []byte, allowed ...string) error {
 	for _, blocked := range blockedMagic {
 		if slices.Contains(allowed, blocked.name) {

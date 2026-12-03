@@ -23,12 +23,9 @@ var DefaultBlockedExtensions = []string{
 
 const maxExtensionLen = 32
 
-// unblockableContent maps the extensions whose content block the owner lifts by
-// letting the extension through to the block it lifts.
 var unblockableContent = map[string]string{"exe": PEExecutable, "dll": PEExecutable}
 
-// FileTypePolicy is the owner's upload policy by extension. Apart from the
-// blocks AllowedContent lifts, it can only narrow what ValidateFileType allows.
+// FileTypePolicy is the owner's upload policy by extension; see AllowedContent.
 type FileTypePolicy struct {
 	// Blocked extensions are refused as the final extension of the name.
 	Blocked []string
@@ -56,9 +53,7 @@ func (p FileTypePolicy) Check(filename string) error {
 	return nil
 }
 
-// AllowedContent names the content blocks Save may skip for filename: a real
-// Windows program named .exe or .dll once the owner lets that extension
-// through. A program under any other name (photo.txt) is still refused.
+// AllowedContent lifts the PE block for a name ending .exe/.dll that the policy lets through.
 func (p FileTypePolicy) AllowedContent(filename string) []string {
 	ext, found := finalExtension(filename)
 	block, ok := unblockableContent[ext]
@@ -68,8 +63,7 @@ func (p FileTypePolicy) AllowedContent(filename string) []string {
 	return []string{block}
 }
 
-// finalExtension returns the lower-cased last extension of filename, ignoring
-// the trailing dots and spaces Windows drops on save.
+// finalExtension ignores the trailing dots and spaces Windows drops on save.
 func finalExtension(filename string) (string, bool) {
 	name := strings.ToLower(strings.TrimRight(filename, ". "))
 	_, rawExt, found := strings.CutLast(name, ".")
