@@ -441,7 +441,6 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             file_transfer::clipboard_files,
             #[cfg(target_os = "linux")]
-            #[cfg(target_os = "linux")]
             native_voice::native_voice_set_key,
             #[cfg(target_os = "linux")]
             native_voice::native_voice_use_key_slot,
