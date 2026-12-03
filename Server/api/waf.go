@@ -110,6 +110,11 @@ func wafInlineEngine(paranoiaLevel int) (coraza.WAF, error) {
 				SecRule REQUEST_URI "@beginsWith /admin/api/discord-imports/upload" "id:900008,phase:1,pass,nolog,ctl:requestBodyAccess=Off"
 				SecRule REQUEST_METHOD "@streq POST" "id:900006,phase:1,pass,nolog,chain"
 					SecRule REQUEST_URI "@rx ^/api/v1/dms/[0-9]+/icon([?]|$)" "ctl:requestBodyAccess=Off"
+
+				# The batch body is a list of paths, not content. Scanned as JSON arguments, a message-page
+				# path trips the rule set; each entry is inspected as a real URI when it re-enters the router.
+				SecRule REQUEST_METHOD "@streq POST" "id:900009,phase:1,pass,nolog,chain"
+					SecRule REQUEST_URI "@rx ^/api/v1/batch([?]|$)" "ctl:requestBodyAccess=Off"
 			`, wafRequestBodyLimit, paranoiaLevel)),
 	)
 }

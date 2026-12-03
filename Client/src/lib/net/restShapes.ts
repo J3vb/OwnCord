@@ -164,6 +164,9 @@ export const SHAPES: readonly Shape[] = [
   [2,["id","username","role_id","role_name","status","created_at","banned"],[1,0,1,0,0,0,2],["avatar","role_ids","last_seen","ban_reason","ban_expires"],[12,65,0,0,0]],
   [0,142],
   [2,["public_key","key_id"],[0,0]],
+  [2,["id","status"],[0,1],["retry_after","body"],[1,4]],
+  [0,145],
+  [2,["responses"],[146]],
 ];
 
 export const REST_SHAPES: Readonly<Record<keyof RestReplyShapes, number>> = {
@@ -227,4 +230,5 @@ export const REST_SHAPES: Readonly<Record<keyof RestReplyShapes, number>> = {
   "AdminUserList": 143,
   "PushVapidResponse": 144,
   "PushSubscribeResponse": 43,
+  "BatchReadsResponse": 147,
 };

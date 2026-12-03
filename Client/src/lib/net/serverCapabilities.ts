@@ -23,6 +23,7 @@ export interface ReadyCapabilityFlags {
   readonly multi_role?: boolean;
   readonly manage_nicknames?: boolean;
   readonly media_suffix?: boolean;
+  readonly batch_reads?: boolean;
   readonly id_mentions?: boolean;
   readonly thread_follows?: boolean;
   readonly voice_messages?: boolean;
@@ -182,6 +183,15 @@ export function manageNicknamesEnabled(): boolean {
  */
 export function mediaSuffixEnabled(): boolean {
   return caps?.media_suffix === true;
+}
+
+/**
+ * Whether the server runs several allow-listed reads in one `POST /batch`.
+ * False sends every read on its own, which is all an older server, or any
+ * server before its `ready`, understands.
+ */
+export function batchReadsEnabled(): boolean {
+  return caps?.batch_reads === true;
 }
 
 /**

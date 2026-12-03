@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import * as dispatcherMocks from "../../helpers/dispatcherMocks";
 import { createMockWs } from "../../helpers/dispatcherHarness";
 import { featureRoutes, wireDispatcher } from "../../../src/app/dispatcher";
+import { resetSafetyStore } from "../../../src/features/safety/store";
+import { expectConsole } from "../../helpers/console";
 
 vi.mock("/src/features/notifications/notifications", () => dispatcherMocks.notificationsMock());
 vi.mock("../../../src/features/voice/livekitSession", () => dispatcherMocks.livekitSessionMock());
@@ -50,5 +52,30 @@ describe("feature routes", () => {
     for (const r of featureRoutes) expect(mock.listeners.get(r.type)?.size, r.type).toBe(1);
     cleanup();
     expect([...mock.listeners.values()].every((set) => set.size === 0)).toBe(true);
+  });
+
+  // A lift arrives while the read the timeout started is still in flight: the
+  // lift's re-read must not take that older answer.
+  it("forget the shared reads before a routed or ordered handler reads again", () => {
+    const mock = createMockWs();
+    const calls: string[] = [];
+    const cleanup = wireDispatcher(mock.ws, {
+      listBlocks: () => Promise.resolve({ blocked_user_ids: [] }),
+      forgetSharedReads: () => calls.push("forget"),
+      getOwnModeration: () => {
+        calls.push("read");
+        return Promise.resolve([]);
+      },
+    });
+    try {
+      mock.dispatch("mod_action", { kind: "timeout", id: 1, reason: "", expires_at: null });
+      expect(calls).toEqual(["forget", "read"]);
+      mock.dispatch("error", { code: "TIMED_OUT", message: "" });
+      expectConsole("error", /\[dispatcher\] Server error/);
+      expect(calls).toEqual(["forget", "read", "forget", "read"]);
+    } finally {
+      cleanup();
+      resetSafetyStore();
+    }
   });
 });

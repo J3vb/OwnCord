@@ -28,9 +28,10 @@ fuzz_target!(|data: &[u8]| {
         parts.next().unwrap_or(""),
     );
     if validate_identity_pin_args(host, user, pin).is_ok() {
+        let host_key = cert_store_key(host);
         assert_eq!(
             identity_pin_key(host, user).rsplit_once(':'),
-            Some((host, user))
+            Some((host_key.as_str(), user))
         );
     }
 });
