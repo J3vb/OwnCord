@@ -153,6 +153,7 @@ release changes the database, and anything an operator must do first.)
 
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
+- Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
 - The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
 - The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
 

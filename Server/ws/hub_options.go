@@ -20,8 +20,8 @@ import (
 )
 
 // HubOptions carries everything a Hub needs before Run starts. What is mutable after Run stays a
-// setter: the event persister, event store and plugin event sink are atomic hot-swaps wired after
-// the loop starts, and SetPendingVoiceModFlags is per-user runtime state.
+// setter: the event persister and event store are atomic hot-swaps wired after the loop starts,
+// and SetPendingVoiceModFlags is per-user runtime state.
 type HubOptions struct {
 	// DB and Limiter are required: every dispatch path reads the database and handler deps capture
 	// the limiter at registration.
