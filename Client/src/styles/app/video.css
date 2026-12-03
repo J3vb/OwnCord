@@ -848,6 +848,32 @@ video[hidden] + .video-surface {
 .video-tile-overlay.muted {
   opacity: 1;
 }
+/* Someone else's screen share (tileIdle.ts): its controls stay off the
+   picture until the pointer moves over it or keyboard focus is in it (a
+   click leaves focus on the tile), on a focused, full-screen or touch tile
+   too. Opacity, not display, so Tab still reaches them. */
+.video-cell--autohide :is(.video-label, .video-viewers) {
+  transition: opacity 0.15s;
+}
+.video-cell.video-cell--autohide:not(.video-cell--active, :focus-visible, :has(:focus-visible))
+  :is(
+    .video-tile-nav,
+    .video-tile-arrange,
+    .video-tile-overlay,
+    .video-label,
+    .video-quality,
+    .video-viewers,
+    .video-live
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-cell--autohide
+    :is(.video-tile-nav, .video-tile-arrange, .video-tile-overlay, .video-label, .video-viewers) {
+    transition: none;
+  }
+}
 .tile-mute-btn {
   background: var(--scrim);
   border-radius: var(--radius-sm);
