@@ -3,7 +3,6 @@ package ws_test
 // handlers_command_test.go — tests for the chat_command handler.
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/plugin"
@@ -13,23 +12,38 @@ import (
 // The registry arrives via HubOptions since B3-4; these tests wire it at
 // construction.
 
-// ─── chat_command dispatch via HandleMessageForTest ───────────────────────────
-
-// TestChatCommand_NoRegistry returns an error when no plugin registry is wired.
-func TestChatCommand_NoRegistry_ReturnsError(t *testing.T) {
-	hub, _ := newTestHub(t)
-	send := make(chan []byte, 4)
+// newCommandTestClient registers one client on hub with a send buffer of size buf.
+func newCommandTestClient(t *testing.T, hub *ws.Hub, buf int) (*ws.Client, chan []byte) {
+	t.Helper()
+	send := make(chan []byte, buf)
 	c := ws.NewTestClient(hub, 1, send)
 	hub.Register(c)
-	defer hub.Unregister(c)
+	t.Cleanup(func() { hub.Unregister(c) })
+	return c, send
+}
 
-	raw := envelope("chat_command", map[string]any{
+// newRegistryHub builds a hub wired to an empty plugin registry.
+func newRegistryHub(t *testing.T) *ws.Hub {
+	t.Helper()
+	database := openTestDB(t)
+	reg, err := plugin.NewRegistry(plugin.Config{Store: database})
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+	return newTestHubWith(t, ws.HubOptions{DB: database, PluginRegistry: reg})
+}
+
+func chatCommandFrame(command string) []byte {
+	return envelope("chat_command", map[string]any{
 		"channel_id": int64(1),
-		"command":    "/hello",
+		"command":    command,
 		"args":       []string{},
 	})
-	hub.HandleMessageForTest(c, raw)
+}
 
+// expectErrorFrame fails unless the next queued frame is an error.
+func expectErrorFrame(t *testing.T, send chan []byte) {
+	t.Helper()
 	select {
 	case msg := <-send:
 		var env map[string]any
@@ -42,61 +56,31 @@ func TestChatCommand_NoRegistry_ReturnsError(t *testing.T) {
 	}
 }
 
+// ─── chat_command dispatch via HandleMessageForTest ───────────────────────────
+
+// TestChatCommand_NoRegistry returns an error when no plugin registry is wired.
+func TestChatCommand_NoRegistry_ReturnsError(t *testing.T) {
+	hub, _ := newTestHub(t)
+	c, send := newCommandTestClient(t, hub, 4)
+	hub.HandleMessageForTest(c, chatCommandFrame("/hello"))
+	expectErrorFrame(t, send)
+}
+
 // TestChatCommand_UnknownCommand returns an error when the registry has no
 // plugin owning the command.
 func TestChatCommand_UnknownCommand_ReturnsError(t *testing.T) {
-	database := openTestDB(t)
-	reg, err := plugin.NewRegistry(plugin.Config{Store: database})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
-	hub := newTestHubWith(t, ws.HubOptions{DB: database, PluginRegistry: reg})
-	send := make(chan []byte, 4)
-	c := ws.NewTestClient(hub, 1, send)
-	hub.Register(c)
-	defer hub.Unregister(c)
-
-	raw := envelope("chat_command", map[string]any{
-		"channel_id": int64(1),
-		"command":    "/notexist",
-		"args":       []string{},
-	})
-	hub.HandleMessageForTest(c, raw)
-
-	select {
-	case msg := <-send:
-		var env map[string]any
-		_ = json.Unmarshal(msg, &env)
-		if env["type"] != "error" {
-			t.Fatalf("expected type=error, got %v", env["type"])
-		}
-	default:
-		t.Fatal("expected error message to client")
-	}
+	hub := newRegistryHub(t)
+	c, send := newCommandTestClient(t, hub, 4)
+	hub.HandleMessageForTest(c, chatCommandFrame("/notexist"))
+	expectErrorFrame(t, send)
 }
 
 // TestChatCommand_MalformedPayload returns bad-request when payload is not valid JSON.
 func TestChatCommand_MalformedPayload_ReturnsBadRequest(t *testing.T) {
-	hub, database := newTestHub(t)
-	_ = database
-	send := make(chan []byte, 4)
-	c := ws.NewTestClient(hub, 1, send)
-	hub.Register(c)
-	defer hub.Unregister(c)
-
-	raw := []byte(`{"type":"chat_command","payload":"not-an-object"}`)
-	hub.HandleMessageForTest(c, raw)
-
-	select {
-	case msg := <-send:
-		var env map[string]any
-		_ = json.Unmarshal(msg, &env)
-		if env["type"] != "error" {
-			t.Fatalf("expected type=error, got %v", env["type"])
-		}
-	default:
-		t.Fatal("expected error message")
-	}
+	hub, _ := newTestHub(t)
+	c, send := newCommandTestClient(t, hub, 4)
+	hub.HandleMessageForTest(c, []byte(`{"type":"chat_command","payload":"not-an-object"}`))
+	expectErrorFrame(t, send)
 }
 
 // TestChatCommand_RateLimited_ReturnsError verifies that chat_command is
@@ -105,25 +89,12 @@ func TestChatCommand_MalformedPayload_ReturnsBadRequest(t *testing.T) {
 // running DispatchCommand (and therefore the plugin's WASM invocation) once
 // per frame with no cap.
 func TestChatCommand_RateLimited_ReturnsError(t *testing.T) {
-	database := openTestDB(t)
-	reg, err := plugin.NewRegistry(plugin.Config{Store: database})
-	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
-	}
-	hub := newTestHubWith(t, ws.HubOptions{DB: database, PluginRegistry: reg})
-	send := make(chan []byte, 32)
-	c := ws.NewTestClient(hub, 1, send)
-	hub.Register(c)
-	defer hub.Unregister(c)
+	hub := newRegistryHub(t)
+	c, send := newCommandTestClient(t, hub, 32)
 
 	sawRateLimited := false
 	for i := range 20 {
-		raw := envelope("chat_command", map[string]any{
-			"channel_id": int64(1),
-			"command":    "/notexist",
-			"args":       []string{},
-		})
-		hub.HandleMessageForTest(c, raw)
+		hub.HandleMessageForTest(c, chatCommandFrame("/notexist"))
 
 		select {
 		case msg := <-send:
@@ -137,7 +108,6 @@ func TestChatCommand_RateLimited_ReturnsError(t *testing.T) {
 			t.Fatalf("expected a response for message %d", i)
 		}
 	}
-
 	if !sawRateLimited {
 		t.Fatal("expected at least one RATE_LIMITED response within 20 rapid chat_command frames")
 	}

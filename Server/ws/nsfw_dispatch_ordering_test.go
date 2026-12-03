@@ -73,6 +73,29 @@ func waitParked(t *testing.T, reached <-chan struct{}, release func()) {
 	}
 }
 
+// emitParkedThen emits one chat message on channelID, holds its dispatch at the
+// content gate, runs change while it waits, then releases it and waits for the
+// dispatch to finish.
+func emitParkedThen(t *testing.T, f *nsfwGateFixture, channelID int64, content string, change func(context.Context) error) {
+	t.Helper()
+	ctx := context.Background()
+	reached, release := dispatchGateBarrier(t)
+	payload, _ := json.Marshal(map[string]any{
+		"type":    MsgTypeChatMessage,
+		"payload": map[string]any{"channel_id": channelID, "content": content},
+	})
+	f.hub.EmitEvents(ctx, []Event{channelEvt{evType: MsgTypeChatMessage, channelID: channelID, payload: payload}})
+	waitParked(t, reached, release)
+	if err := change(ctx); err != nil {
+		release()
+		t.Fatalf("change while the frame waited: %v", err)
+	}
+	release()
+	if err := f.hub.awaitDispatch(ctx); err != nil {
+		t.Fatalf("awaitDispatch: %v", err)
+	}
+}
+
 // TestNSFW_RevokeBetweenEnqueueAndDispatchWithholdsContent is the reported
 // defect: consent revoked while the frame waits in the broadcast queue must
 // stop that frame, and must stop it only for the member who revoked. bob holds
@@ -89,23 +112,9 @@ func TestNSFW_RevokeBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 	bobSend := registerEmitTestClient(f.hub, f.bobID, f.labelledID)
 	aliceSend := registerEmitTestClient(f.hub, f.aliceID, f.labelledID)
 
-	reached, release := dispatchGateBarrier(t)
-
-	payload, _ := json.Marshal(map[string]any{
-		"type":    MsgTypeChatMessage,
-		"payload": map[string]any{"channel_id": f.labelledID, "content": "queued then revoked"},
+	emitParkedThen(t, f, f.labelledID, "queued then revoked", func(ctx context.Context) error {
+		return f.db.RevokeNSFW(ctx, f.aliceID, f.labelledID)
 	})
-	f.hub.EmitEvents(ctx, []Event{channelEvt{evType: MsgTypeChatMessage, channelID: f.labelledID, payload: payload}})
-
-	waitParked(t, reached, release)
-	if err := f.db.RevokeNSFW(ctx, f.aliceID, f.labelledID); err != nil {
-		t.Fatalf("RevokeNSFW(alice): %v", err)
-	}
-	release()
-
-	if err := f.hub.awaitDispatch(ctx); err != nil {
-		t.Fatalf("awaitDispatch: %v", err)
-	}
 
 	if got := len(drainChan(aliceSend, 50*time.Millisecond)); got != 0 {
 		t.Errorf("alice received %d frame(s) after revoking while the frame waited, want 0", got)
@@ -122,29 +131,15 @@ func TestNSFW_RevokeBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 // no acknowledgement — here, both of them.
 func TestNSFW_LabelBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 	f := newNSFWGateFixture(t)
-	ctx := context.Background()
 	startNSFWHub(t, f)
 
 	bobSend := registerEmitTestClient(f.hub, f.bobID, f.controlID)
 	aliceSend := registerEmitTestClient(f.hub, f.aliceID, f.controlID)
 
-	reached, release := dispatchGateBarrier(t)
-
-	payload, _ := json.Marshal(map[string]any{
-		"type":    MsgTypeChatMessage,
-		"payload": map[string]any{"channel_id": f.controlID, "content": "queued unlabelled"},
+	emitParkedThen(t, f, f.controlID, "queued unlabelled", func(ctx context.Context) error {
+		_, err := f.db.ExecContext(ctx, `UPDATE channels SET nsfw = 1 WHERE id = ?`, f.controlID)
+		return err
 	})
-	f.hub.EmitEvents(ctx, []Event{channelEvt{evType: MsgTypeChatMessage, channelID: f.controlID, payload: payload}})
-
-	waitParked(t, reached, release)
-	if _, err := f.db.ExecContext(ctx, `UPDATE channels SET nsfw = 1 WHERE id = ?`, f.controlID); err != nil {
-		t.Fatalf("label the control channel: %v", err)
-	}
-	release()
-
-	if err := f.hub.awaitDispatch(ctx); err != nil {
-		t.Fatalf("awaitDispatch: %v", err)
-	}
 
 	for name, send := range map[string]chan []byte{"bob": bobSend, "alice": aliceSend} {
 		if got := len(drainChan(send, 50*time.Millisecond)); got != 0 {
@@ -166,23 +161,10 @@ func TestNSFW_ChannelDeletedBetweenEnqueueAndDispatchWithholdsContent(t *testing
 	aliceSend := registerEmitTestClient(f.hub, f.aliceID, f.labelledID)
 	controlSend := registerEmitTestClient(f.hub, f.aliceID, f.controlID)
 
-	reached, release := dispatchGateBarrier(t)
-
-	payload, _ := json.Marshal(map[string]any{
-		"type":    MsgTypeChatMessage,
-		"payload": map[string]any{"channel_id": f.labelledID, "content": "queued then deleted"},
+	emitParkedThen(t, f, f.labelledID, "queued then deleted", func(ctx context.Context) error {
+		_, err := f.db.ExecContext(ctx, `DELETE FROM channels WHERE id = ?`, f.labelledID)
+		return err
 	})
-	f.hub.EmitEvents(ctx, []Event{channelEvt{evType: MsgTypeChatMessage, channelID: f.labelledID, payload: payload}})
-
-	waitParked(t, reached, release)
-	if _, err := f.db.ExecContext(ctx, `DELETE FROM channels WHERE id = ?`, f.labelledID); err != nil {
-		t.Fatalf("delete the labelled channel: %v", err)
-	}
-	release()
-
-	if err := f.hub.awaitDispatch(ctx); err != nil {
-		t.Fatalf("awaitDispatch: %v", err)
-	}
 	if got := len(drainChan(aliceSend, 50*time.Millisecond)); got != 0 {
 		t.Errorf("alice received %d frame(s) from a channel that no longer exists, want 0", got)
 	}
