@@ -72,5 +72,4 @@ pub(super) fn installer_opened_result(status: InstallerStatus) -> Result<(), Str
 }
 
 #[cfg(test)]
-#[path = "apk_stage_tests.rs"]
 mod tests;
