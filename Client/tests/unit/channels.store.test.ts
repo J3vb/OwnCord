@@ -711,6 +711,18 @@ describe("channels store", () => {
       expect(channelsStore.getState().channels.get(1)?.unreadCount).toBe(0);
     });
 
+    it("leaves a mention on the active channel uncounted", () => {
+      setChannels([{ ...readyChannels[0]!, unread_count: 0, last_message_id: 100 }]);
+      setActiveChannel(1);
+
+      noteChannelMessage(1, 101, true);
+
+      expect(channelsStore.getState().channels.get(1)).toMatchObject({
+        unreadCount: 0,
+        mentionCount: 0,
+      });
+    });
+
     it("bumps the active channel when evenIfActive is set", () => {
       setChannels([{ ...readyChannels[0]!, unread_count: 1, last_message_id: 100 }]);
       setActiveChannel(1);
