@@ -4,14 +4,20 @@
  * boxes on the connect page.
  */
 
-/** Normalise a connect host to the key the TOFU proxies emit; see lib/ws.ts. */
-export function normalizeHostForCertCompare(host: string): string {
+/** A host lowercased, unbracketed and stripped of a default ":443" (never the
+ *  last hextet of a bare IPv6 literal such as "fd00::443"). */
+function bareHostWithoutDefaultPort(host: string): string {
   let stripped = host;
   if (host.endsWith(":443")) {
     const rest = host.slice(0, -":443".length);
     if (!rest.includes(":") || rest.endsWith("]")) stripped = rest;
   }
   return stripped.replace(/^\[(.*)\]$/, "$1").toLowerCase();
+}
+
+/** Normalise a connect host to the key the TOFU proxies emit; see lib/ws.ts. */
+export function normalizeHostForCertCompare(host: string): string {
+  return bareHostWithoutDefaultPort(host);
 }
 
 /**
@@ -40,7 +46,7 @@ export function bracketBareIPv6Host(host: string): string {
  * as "fd00::443"), and an IPv6 literal bracketed.
  */
 export function normalizeServerAuthority(host: string): string {
-  return bracketBareIPv6Host(normalizeHostForCertCompare(host));
+  return bracketBareIPv6Host(bareHostWithoutDefaultPort(host));
 }
 
 /** `host` with `defaultPort` appended when it names no port, an IPv6 literal
