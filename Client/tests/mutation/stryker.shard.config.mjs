@@ -40,6 +40,7 @@ export const shards = {
     "src/features/voice/uiSounds.ts",
     "src/features/voice/videoGrid/gridPhoneHold.ts",
     "src/features/voice/videoGrid/tileFocus.ts",
+    "src/features/voice/videoGrid/tileIdle.ts",
   ],
   "livekit-6": [
     "src/features/voice/backgroundCamera.ts",

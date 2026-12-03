@@ -196,6 +196,8 @@ export interface CellEntry {
   name: string;
   /** Opens the tile's menu at `x`, `y`; `opener` is the control that asked. */
   openMenu?: (x: number, y: number, opener?: HTMLElement) => void;
+  /** True while the menu opened from this tile is up. */
+  menuOpen?: boolean;
   /** The listeners of the Deck "..." on this tile, ended when it goes. */
   moreOwner?: Disposable;
   /** Set once the tile's listeners end whatever `moreOwner` holds then. */

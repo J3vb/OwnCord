@@ -421,6 +421,30 @@ html.layout-deck
     opacity: 1;
   }
 }
+/* Someone else's screen share: over the touch rule above, its controls stay
+   off the picture until the pointer moves over it (video.css fades them). */
+html.layout-deck
+  .video-grid--deck
+  > .video-cell.video-cell--autohide:not(
+    :fullscreen,
+    .video-cell--theatre,
+    .video-cell--active,
+    .video-cell--stopped,
+    :focus-visible,
+    :has(:focus-visible, .video-stopped, .video-popped)
+  )
+  :is(
+    .video-tile-nav,
+    .video-tile-arrange,
+    .video-tile-overlay,
+    .video-label,
+    .video-quality,
+    .video-viewers,
+    .video-live
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
 /* Full screen and theatre: "..." and CAM stay in the DOM, unseen. */
 html.layout-deck
   .video-grid--deck

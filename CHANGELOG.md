@@ -116,6 +116,10 @@ release changes the database, and anything an operator must do first.)
 - The Send to sheet for something shared from another app names the server it goes to.
 - If pushes to the closed app need a push app and none is set up, the app says so once and points to Settings > Notifications.
 
+**Voice & video**
+
+- On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
+
 ### Fixed
 
 **Android app**
