@@ -11,7 +11,7 @@
  */
 
 import { test, expect } from "../native-fixture";
-import { SERVER_URL } from "./helpers";
+import { SERVER_URL, readPinnedFingerprint } from "./helpers";
 
 test.describe("Native App Smoke Tests", () => {
   test("app window loads with correct title", async ({ nativePage }) => {
@@ -153,14 +153,7 @@ test.describe("Native App Server Connection", () => {
 
     // The pin lands asynchronously in Rust; confirm it before asserting on a
     // probe that would otherwise still be refused.
-    await expect
-      .poll(() =>
-        nativePage.evaluate(
-          (h) => (window as any).__TAURI_INTERNALS__.invoke("get_cert_fingerprint", { host: h }),
-          host,
-        ),
-      )
-      .toMatch(/^[0-9A-Fa-f:]+$/);
+    await expect.poll(() => readPinnedFingerprint(host)).toMatch(/^[0-9A-Fa-f:]+$/);
 
     // A real round trip: the dot must become online/slow (not `unknown`), and
     // the latency badge must show a measurement.

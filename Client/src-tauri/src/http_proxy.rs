@@ -96,8 +96,8 @@ impl HttpProxyState {
     /// Remove the `remote_host` entry, but only if it still points at `port`.
     /// Used by `run_accept_loop`'s accept-error exit path to deregister a dead
     /// tunnel without racing a newer tunnel that may have already replaced it
-    /// (e.g. `stop_http_proxy` + a fresh `start_http_proxy` while this loop
-    /// was mid-shutdown).
+    /// (e.g. the entry was stopped and a fresh `start_http_proxy` ran while
+    /// this loop was mid-shutdown).
     async fn remove_if_port_matches(&self, remote_host: &str, port: u16) {
         let mut inner = self.inner.lock().await;
         if inner
@@ -205,9 +205,10 @@ pub async fn start_http_proxy<R: Runtime>(
     Ok(TunnelEndpoint { port, token })
 }
 
-/// Stop the tunnel for `remote_host` (no-op if none is running).
-#[tauri::command]
-pub async fn stop_http_proxy(
+/// Stop the tunnel for `remote_host` (no-op if none is running). Tunnels live
+/// for the app's lifetime; only the tests stop one.
+#[cfg(test)]
+async fn stop_http_proxy(
     state: tauri::State<'_, HttpProxyState>,
     remote_host: String,
 ) -> Result<(), String> {

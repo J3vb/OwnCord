@@ -49,15 +49,35 @@ pub fn cert_store_key(host: &str) -> String {
     unbracketed.to_ascii_lowercase()
 }
 
-/// Extract the host (with any non-default port) from a `wss://` URL.
+/// Cert-store key for the authority of a URL string (`wss://`, `https://`):
+/// the `scheme://` prefix is dropped when there is one, and the authority
+/// ends at the first `/`, `?` or `#`, so a path, query or fragment never
+/// reaches the key. Input without a scheme is read as an authority.
 pub fn extract_host(url: &str) -> String {
-    cert_store_key(
-        url.strip_prefix("wss://")
-            .unwrap_or(url)
-            .split('/')
-            .next()
-            .unwrap_or(url),
-    )
+    let rest = match url.split_once("://") {
+        Some((scheme, rest)) if is_url_scheme(scheme) => rest,
+        _ => url,
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    cert_store_key(authority)
+}
+
+/// RFC 3986 scheme: a letter, then letters, digits, `+`, `-` or `.`.
+fn is_url_scheme(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+/// Cert-store key for a parsed URL: its host, plus its port unless that is
+/// 443 or the scheme's default (`url` drops a default port), then
+/// [`cert_store_key`]. `None` when the URL has no host.
+pub fn url_cert_store_key(url: &url::Url) -> Option<String> {
+    let host = url.host_str()?;
+    Some(match url.port().unwrap_or(443) {
+        443 => cert_store_key(host),
+        port => cert_store_key(&format!("{host}:{port}")),
+    })
 }
 
 /// The trust decision for an observed fingerprint given the stored pin.
