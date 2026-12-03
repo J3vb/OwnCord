@@ -25,7 +25,8 @@ const POLICY: ColourPolicy = {
   fillOnlyVars: new Set(["--folder-color"]),
   fillProperties: new Set(["background", "background-color", "fill"]),
   keywords: new Set(["none", "transparent", "currentcolor", "inset", "solid", "dashed"]),
-  layoutVar: /^--(deck-[a-z-]+|header-height|safe-bottom|radius-[a-z]+|font-size-[a-z]+)$/,
+  layoutVar:
+    /^--(deck-[a-z-]+|header-height|safe-(top|right|bottom|left)|radius-[a-z]+|font-size-[a-z]+)$/,
   allowOutlineOffset: true,
   exempt: [],
 };

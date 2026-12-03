@@ -87,4 +87,73 @@ class ShareInPluginRetireTest {
     assertEquals(1, share.getJSONArray("files").length())
     fresh.onDestroy(activity)
   }
+
+  private fun waitForShare(plugin: ShareInPlugin): org.json.JSONObject {
+    val deadline = System.currentTimeMillis() + 5_000
+    while (System.currentTimeMillis() < deadline) {
+      val answer = take(plugin)
+      if (answer.has("share")) return answer.getJSONObject("share")
+      Thread.sleep(10)
+    }
+    throw AssertionError("no share")
+  }
+
+  @Test
+  fun aConfigurationChangeKeepsTheShareForTheReloadedPage() {
+    val uri = Uri.parse("content://com.example.fast/kept.txt")
+    shadowOf(activity.applicationContext.contentResolver)
+      .registerInputStream(uri, ByteArrayInputStream("kept".toByteArray()))
+    val worker = RetirableWorker()
+    val plugin = ShareInPlugin(activity, worker)
+    plugin.onNewIntent(shareOf(uri))
+    val copied = CountDownLatch(1)
+    worker.execute { copied.countDown() }
+    assertTrue(copied.await(5, TimeUnit.SECONDS))
+
+    plugin.onDestroy(Robolectric.buildActivity(ChangingActivity::class.java).get())
+
+    assertFalse(worker.isRetired)
+    assertEquals(1, take(plugin).getJSONObject("share").getJSONArray("files").length())
+    plugin.onDestroy(activity)
+  }
+
+  @Test
+  fun theSamePluginTakesSharesAgainOnTheNextActivity() {
+    val uri = Uri.parse("content://com.example.fast/again.txt")
+    shadowOf(activity.applicationContext.contentResolver)
+      .registerInputStream(uri, ByteArrayInputStream("again".toByteArray()))
+    val plugin = ShareInPlugin(activity, RetirableWorker())
+    plugin.onDestroy(activity)
+    plugin.onNewIntent(shareOf(uri))
+    assertFalse(take(plugin).getBoolean("copying"))
+
+    plugin.onShown(Robolectric.buildActivity(AppCompatActivity::class.java).get())
+    plugin.onNewIntent(shareOf(uri))
+    assertEquals(1, waitForShare(plugin).getJSONArray("files").length())
+    plugin.onDestroy(activity)
+  }
+
+  @Test
+  fun aSharePastTheLimitSaysHowManyFilesWereLeftOut() {
+    val resolver = shadowOf(activity.applicationContext.contentResolver)
+    val uris = ArrayList<Uri>()
+    for (i in 0 until ShareInPlugin.MAX_FILES + 3) {
+      val uri = Uri.parse("content://com.example.fast/photo$i.jpg")
+      resolver.registerInputStream(uri, ByteArrayInputStream("p".toByteArray()))
+      uris.add(uri)
+    }
+    val worker = RetirableWorker()
+    val plugin = ShareInPlugin(activity, worker)
+    plugin.onNewIntent(
+      Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/jpeg").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris),
+    )
+    val copied = CountDownLatch(1)
+    worker.execute { copied.countDown() }
+    assertTrue(copied.await(5, TimeUnit.SECONDS))
+
+    val share = take(plugin).getJSONObject("share")
+    assertEquals(ShareInPlugin.MAX_FILES, share.getJSONArray("files").length())
+    assertEquals(3, share.getInt("dropped"))
+    plugin.onDestroy(activity)
+  }
 }

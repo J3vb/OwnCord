@@ -46,6 +46,10 @@ export const pushRegistration: PushRegistration = {
     if (!isAndroidHost()) return;
     await withHost((h) => h.unregister(instance), undefined);
   },
+  async setLive(instance) {
+    if (!isAndroidHost()) return;
+    await withHost((h) => h.setLive(instance), undefined);
+  },
   follow(signal, onEvent) {
     if (!isAndroidHost()) return;
     host().then(

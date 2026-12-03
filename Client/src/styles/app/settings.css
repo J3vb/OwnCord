@@ -1736,13 +1736,12 @@ details.disclose[open] > summary .icon {
     border-radius: 0;
     box-shadow: none;
     /* A phone on its side: clear the side cutout and a side nav bar. */
-    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+    padding-inline: var(--safe-left) var(--safe-right);
   }
   .settings-sidebar {
     width: 100%;
     border-radius: 0;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 0
-      calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 8px);
+    padding: calc(var(--safe-top) + 8px) 0 calc(var(--safe-bottom) + 8px);
   }
   .settings-list-title {
     order: -1;
@@ -1811,8 +1810,7 @@ details.disclose[open] > summary .icon {
   .settings-content {
     display: none;
     max-width: none;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px
-      calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 24px);
+    padding: calc(var(--safe-top) + 8px) 16px calc(var(--safe-bottom) + 24px);
   }
   .settings-content h1 {
     display: flex;
@@ -1828,7 +1826,7 @@ details.disclose[open] > summary .icon {
     display: block;
     padding-top: 0;
     /* A part scrolled to the top lands below the title bar. */
-    scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 60px);
+    scroll-padding-top: calc(var(--safe-top) + 60px);
   }
   /* The open section's title is an opaque bar under Back and Close that stays
      put while the section scrolls beneath it. */
@@ -1837,9 +1835,9 @@ details.disclose[open] > summary .icon {
     top: 0;
     z-index: 5;
     max-width: none;
-    min-height: calc(env(safe-area-inset-top, 0px) + 60px);
+    min-height: calc(var(--safe-top) + 60px);
     margin: 0 -16px 16px;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 60px 8px 52px;
+    padding: calc(var(--safe-top) + 8px) 60px 8px 52px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-primary);
   }
@@ -1849,8 +1847,8 @@ details.disclose[open] > summary .icon {
   }
 
   .settings-close-wrap {
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    top: calc(var(--safe-top) + 8px);
+    right: calc(var(--safe-right) + 8px);
   }
   .settings-close-btn {
     width: 44px;
@@ -1862,8 +1860,8 @@ details.disclose[open] > summary .icon {
   }
   .settings-panel--section .settings-back-btn {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    left: calc(env(safe-area-inset-left, 0px) + 4px);
+    top: calc(var(--safe-top) + 8px);
+    left: calc(var(--safe-left) + 4px);
     z-index: 10;
     display: flex;
     align-items: center;

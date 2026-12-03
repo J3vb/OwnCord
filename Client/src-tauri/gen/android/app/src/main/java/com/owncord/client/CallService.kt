@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -23,7 +24,18 @@ import android.util.Log
 //
 // Its notification has the call's buttons: Mute or Unmute, and Leave. They
 // reach the webview through CallActionReceiver, and the notification is
-// written again when the webview says the microphone's state changed.
+// written again when the webview says the microphone's state changed. On
+// Android 12+ it is Android's own ongoing-call notification (CallStyle), with
+// Leave as its hang-up button: Android 14+ lets the user swipe away any other
+// ongoing notification, buttons and all, but not that one.
+
+// Whether the notification takes that look: only once the webview has given
+// the call its buttons, since the hang-up button needs Leave's label.
+object CallNotice {
+  fun callStyle(wanted: Boolean, sdk: Int, leaveLabel: String): Boolean =
+    wanted && sdk >= Build.VERSION_CODES.S && leaveLabel.isNotEmpty()
+}
+
 class CallService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
 
@@ -56,7 +68,17 @@ class CallService : Service() {
   }
 
   private fun goForeground(camera: Boolean) {
-    val notification = buildNotification()
+    try {
+      startForegroundWith(buildNotification(callStyle = true), camera)
+    } catch (e: IllegalArgumentException) {
+      // Android refused the call look: the plain notification still keeps
+      // the call alive.
+      NativeLog.warn("call notification style refused: ${e.javaClass.simpleName}")
+      startForegroundWith(buildNotification(callStyle = false), camera)
+    }
+  }
+
+  private fun startForegroundWith(notification: Notification, camera: Boolean) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
       startForeground(NOTIFICATION_ID, notification)
       NativeLog.info(ExitInfo.callServiceStarted(granted(Manifest.permission.RECORD_AUDIO), camera))
@@ -84,7 +106,7 @@ class CallService : Service() {
   private fun granted(permission: String): Boolean =
     checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-  private fun buildNotification(): Notification {
+  private fun buildNotification(callStyle: Boolean): Notification {
     val manager = getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, "Calls", NotificationManager.IMPORTANCE_LOW).apply {
@@ -113,10 +135,13 @@ class CallService : Service() {
         CallActionReceiver.button(this, shown.micLabel.orEmpty(), CallActionReceiver.press(this, micAction))
       )
     }
-    if (shown.leaveLabel.isNotEmpty()) {
-      builder.addAction(
-        CallActionReceiver.button(this, shown.leaveLabel, CallActionReceiver.press(this, CallActions.LEAVE))
-      )
+    val leave = CallActionReceiver.press(this, CallActions.LEAVE)
+    val sdk = Build.VERSION.SDK_INT
+    if (sdk >= Build.VERSION_CODES.S && CallNotice.callStyle(callStyle, sdk, shown.leaveLabel)) {
+      val self = Person.Builder().setName("OwnCord").build()
+      builder.setStyle(Notification.CallStyle.forOngoingCall(self, leave))
+    } else if (shown.leaveLabel.isNotEmpty()) {
+      builder.addAction(CallActionReceiver.button(this, shown.leaveLabel, leave))
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       // With buttons to press it shows at once, not after Android's wait.
@@ -126,7 +151,12 @@ class CallService : Service() {
   }
 
   private fun renotify() {
-    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+    val manager = getSystemService(NotificationManager::class.java)
+    try {
+      manager.notify(NOTIFICATION_ID, buildNotification(callStyle = true))
+    } catch (e: IllegalArgumentException) {
+      manager.notify(NOTIFICATION_ID, buildNotification(callStyle = false))
+    }
   }
 
   // Screen off: the CPU may sleep between audio buffers on some phones, which

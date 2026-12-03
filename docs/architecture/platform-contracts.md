@@ -102,9 +102,9 @@ platform invoke bindings, including all conditional platform/feature handlers:
 
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
-| Files under `Client/src/` importing `@tauri-apps/*`        | 32    |
-| Distinct `invoke` command names called from `Client/src/`  | 133   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 136   |
+| Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
+| Distinct `invoke` command names called from `Client/src/`  | 134   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 137   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -137,8 +137,11 @@ alarm that wakes a sleeping phone. That alarm is not exact: Android may hold it
 back, longest while the phone is in Doze. The webview reads the idle time at each
 `look`, and once when it starts to listen, so nothing that happened before is
 lost. The delay goes out one command at a time, like the call audio commands.
-It also includes the four Android-only push registrations (`push.rs`:
-`push_status`, `push_choose`, `push_register` and `push_unregister`). The
+It also includes the five Android-only push registrations (`push.rs`:
+`push_status`, `push_choose`, `push_register`, `push_unregister` and
+`push_set_live`, which names the account the page is signed in to, so that
+while the app is on screen only that server's pushes are left to the page and
+every other server's still show). The
 `owncord-push` plugin (`PushPlugin.kt`) registers each signed-in account with
 the user's UnifiedPush app (ntfy or another distributor; no Google service) and
 answers `push_register` once that app has sent the endpoint and keys. It
@@ -286,6 +289,7 @@ ptt_start
 ptt_stop
 push_choose
 push_register
+push_set_live
 push_status
 push_unregister
 read_staged_file
@@ -413,9 +417,11 @@ quiet, and with the app in front, or when Android will not show the
 notification, the app rings as it does on a desktop
 (`features/direct-messages/callAlerts.ts`).
 `take_shared` (Android only, `src-tauri/src/share_in.rs`) hands over a share
-from another app once, its files staged for `read_staged_file`; its caller is
+from another app once, its files staged for `read_staged_file`, with the
+number of files left out past the ten it takes; its caller is
 `src/platform/desktop/androidShareIn.ts`, loaded lazily behind the
-`ShareSheet` contract's `onReceived`. The three call audio commands (Android
+`ShareSheet` contract's `onReceived`, which also asks on the plugin's `share`
+event for a page already on screen (split screen). The three call audio commands (Android
 only, `src-tauri/src/mobile_audio.rs`) tell the host that a call runs, pick
 where its sound plays (speaker, earpiece, a wired or Bluetooth headset) and
 read the audio state: the routes there are, the one in use, the user's pick

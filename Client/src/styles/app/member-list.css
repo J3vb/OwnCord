@@ -40,7 +40,7 @@
   .member-column {
     position: fixed;
     /* Below the chat header, so its Member List toggle stays clickable. */
-    top: calc(var(--header-height, 48px) + env(safe-area-inset-top));
+    top: calc(var(--header-height, 48px) + var(--safe-top));
     bottom: 0;
     right: 0;
     /* Beats the width MemberColumn sets inline for the in-flow column. */
@@ -358,7 +358,7 @@
   (pointer: coarse) and (max-width: 899px),
   (pointer: coarse) and (max-height: 499px) {
   .member-column {
-    padding: 0 env(safe-area-inset-right) var(--safe-bottom) 0;
+    padding: 0 var(--safe-right) var(--safe-bottom) 0;
   }
 }
 /* Phones: the overlay takes the whole width. */

@@ -258,10 +258,13 @@ describe("WS Dispatcher", () => {
     });
 
     it("rejoins after a shutdown restart from outside the server within its shorter window", async () => {
+      const droppedAt = Date.now();
       announceRestartAndDrop("shutdown");
+      // Runs the call-service hold's own expiry timer too, which moves the
+      // clock to the window's end: count the minute from the drop instead.
       await vi.runAllTimersAsync();
       // D-2: a systemctl/docker restart that is back quickly looks like a blip.
-      vi.setSystemTime(Date.now() + 60_000);
+      vi.setSystemTime(droppedAt + 60_000);
 
       readyAfterRestart(voiceChannels());
 

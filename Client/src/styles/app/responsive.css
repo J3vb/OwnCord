@@ -27,7 +27,7 @@
   }
   /* A sheet or dialog docks to the bottom on a phone: toasts move to the top. */
   body .toast-container.toast-container--over-sheet {
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    top: calc(var(--safe-top) + 8px);
     bottom: auto;
   }
   /* A bottom sheet (350) is modal: its backdrop dims the stack too, between the
@@ -89,7 +89,7 @@
   (pointer: coarse) and (max-width: 899px),
   (pointer: coarse) and (max-height: 499px) {
   .unified-sidebar.drawer-open {
-    padding: env(safe-area-inset-top) 0 var(--safe-bottom) env(safe-area-inset-left);
+    padding: var(--safe-top) 0 var(--safe-bottom) var(--safe-left);
   }
   /* The channel column fills the drawer instead of keeping its 260px. */
   .unified-sidebar.drawer-open .channel-sidebar {

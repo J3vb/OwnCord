@@ -33,6 +33,14 @@
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- "Take photo" in the composer: the WebView's file chooser hands the
+         capture to the camera app, which Android 11+ hides without this. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- The app's local data stays on this device: no cloud backup and no
          device-to-device copy. -->
     <application
@@ -43,8 +51,11 @@
         android:theme="@style/Theme.owncord_client"
         android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:networkSecurityConfig="@xml/network_security_config">
+        <!-- Every system change the WebView can take in place is listed in
+             configChanges: Android would otherwise destroy the activity, and
+             wry reloads the page into a new WebView, ending a call. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|layoutDirection|navigation|touchscreen|colorMode|grammaticalGender"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"

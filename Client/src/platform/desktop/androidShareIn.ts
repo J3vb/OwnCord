@@ -4,7 +4,10 @@
 // staged for `read_staged_file` like a Linux drop. A share brings the app to
 // the front, so the page asks at subscription (the app started from the share
 // sheet) and on every return to the app, and again every half second while
-// the host says a copy is still running.
+// the host says a copy is still running. A page already on screen (split
+// screen) never comes back into view, so it also asks when the host says a
+// share is ready (the plugin's `share` event).
+import { addPluginListener, type PluginListener } from "@tauri-apps/api/core";
 import { Disposable } from "@lib/disposable";
 import { setOwnedTimeout } from "@lib/dom";
 import { createLogger } from "@lib/logger";
@@ -30,6 +33,11 @@ function oversizedFiles(raw: unknown): NativeFile[] {
   });
 }
 
+/** How many files the host left out past its limit; 0 when it says nothing. */
+function droppedCount(raw: unknown): number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : 0;
+}
+
 /** The host's answer as a share; null when there was none or it is empty. */
 export function parseShare(raw: unknown): ReceivedShare | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -37,7 +45,27 @@ export function parseShare(raw: unknown): ReceivedShare | null {
   const text = typeof r["text"] === "string" ? r["text"] : "";
   const files = [...toNativeFiles(r["files"]), ...oversizedFiles(r["oversized"])];
   if (files.length === 0 && text === "") return null;
-  return { files, text };
+  const dropped = droppedCount(r["dropped"]);
+  return dropped > 0 ? { files, text, dropped } : { files, text };
+}
+
+const PLUGIN = "owncord-share-in";
+
+function stop(listener: PluginListener): void {
+  void listener.unregister().catch((err: unknown) => log.debug("Unlisten failed", err));
+}
+
+/** Calls `onReady` on the host's `share` event until `signal` aborts. */
+function followReadyShares(signal: AbortSignal, onReady: () => void): void {
+  addPluginListener<unknown>(PLUGIN, "share", () => {
+    if (!signal.aborted) onReady();
+  }).then(
+    (listener) => {
+      if (signal.aborted) stop(listener);
+      else signal.addEventListener("abort", () => stop(listener), { once: true });
+    },
+    (err: unknown) => log.warn("Share events unavailable", err),
+  );
 }
 
 /** How often the page asks again while the host is still copying a share. */
@@ -80,6 +108,7 @@ export function listenForShares(handler: (share: ReceivedShare) => void): () => 
     if (document.visibilityState === "visible") void take();
   };
   document.addEventListener("visibilitychange", onVisible, { signal });
+  followReadyShares(signal, () => void take());
   void take();
   return () => owner.destroy();
 }

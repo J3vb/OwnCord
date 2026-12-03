@@ -45,6 +45,15 @@ export function sharePreview(share: ReceivedShare): string {
   return parts.join(" · ");
 }
 
+/** The host takes this many files from one share (ShareInPlugin.kt, MAX_FILES). */
+const SHARE_MAX_FILES = 10;
+
+/** What the sheet says about files the host left out; empty when none were. */
+export function droppedNotice(share: ReceivedShare): string {
+  const count = share.dropped ?? 0;
+  return count > 0 ? shareText("dropped", { count, max: SHARE_MAX_FILES }) : "";
+}
+
 export function openSharePicker(opts: SharePickerOptions): void {
   if (opts.signal.aborted) return;
   const hasFiles = opts.share.files.length > 0;
@@ -101,10 +110,20 @@ export function openSharePicker(opts: SharePickerOptions): void {
   appendChildren(header, createElement("h3", { id: "share-title" }, shareText("title")), closeBtn);
 
   const preview = sharePreview(opts.share);
+  const dropped = droppedNotice(opts.share);
   const body = createElement("div", { class: "modal-body" });
   appendChildren(
     body,
     ...(preview === "" ? [] : [createElement("div", { class: "forward-hint" }, preview)]),
+    ...(dropped === ""
+      ? []
+      : [
+          createElement(
+            "div",
+            { class: "forward-hint", role: "status", "data-testid": "share-dropped" },
+            dropped,
+          ),
+        ]),
     search,
     list,
     empty,

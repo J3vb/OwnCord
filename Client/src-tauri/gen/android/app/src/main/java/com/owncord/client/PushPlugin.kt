@@ -35,6 +35,12 @@ class PushInstanceArgs {
 }
 
 @InvokeArg
+class PushLiveArgs {
+  // Empty: the page is signed in nowhere.
+  var instance: String = ""
+}
+
+@InvokeArg
 class PushChooseArgs {
   var distributor: String = ""
 }
@@ -51,6 +57,12 @@ object PushHub {
 
   // The plugin of the running page, if there is one, for events.
   var plugin: PushPlugin? = null
+
+  // The registration the page is signed in to now, or null. The page talks
+  // to one server at a time, so while the app is on screen only this one's
+  // pushes are the page's to show; another server's still show as when the
+  // app is closed. Read off the main thread, by the push service.
+  @Volatile var live: String? = null
 
   fun await(instance: String, invoke: Invoke) {
     take(instance)?.reject(PushErrors.SUPERSEDED)
@@ -119,18 +131,33 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun load(webView: WebView) {
     PushHub.plugin = this
+    // A new activity after the last one ended: events go to the page again.
+    HostScreen.follow { _, _ -> PushHub.plugin = this }
   }
 
   // Back from the push app's install page, or from choosing one: the page
   // looks again and registers by itself. The app is on screen now, so the
-  // push notifications go: the page shows what is new.
+  // push notifications of the server the page is on go: the page shows what
+  // is new there. Other servers' stay.
   override fun onResume() {
-    PushAlerts.clearAll(context)
+    PushHub.live?.let { PushAlerts.clear(context, it) }
     trigger("resume", JSObject())
   }
 
+  // A configuration change rebuilds the activity at once: keep the events.
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     if (PushHub.plugin === this) PushHub.plugin = null
+  }
+
+  // The page signed in to a server (its registration), or out of it.
+  @Command
+  fun setLive(invoke: Invoke) {
+    val args = invoke.parseArgs(PushLiveArgs::class.java)
+    val live = args.instance.ifEmpty { null }
+    PushHub.live = live
+    if (live != null && PushAlerts.appOnScreen()) PushAlerts.clear(context, live)
+    invoke.resolve()
   }
 
   @Command

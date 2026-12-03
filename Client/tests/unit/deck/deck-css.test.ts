@@ -37,7 +37,8 @@ const FILL_PROPERTIES = new Set(["background", "background-color", "fill"]);
 const KEYWORDS = new Set(["none", "transparent", "currentcolor"]);
 // A border shorthand's own words, which are not colours.
 const BORDER_STYLES = new Set(["solid", "dashed", "dotted", "hidden"]);
-const LAYOUT_VAR = /^--(deck-[a-z-]+|header-height|safe-bottom|radius-[a-z]+|font-size-[a-z]+)$/;
+const LAYOUT_VAR =
+  /^--(deck-[a-z-]+|header-height|safe-(top|right|bottom|left)|radius-[a-z]+|font-size-[a-z]+)$/;
 
 const DECK_POLICY: ColourPolicy = {
   colourVars: COLOUR_VARS,
@@ -318,8 +319,8 @@ describe("deck.css", () => {
 
     it("the status bar's padding names both side insets", () => {
       const padding = text(declarationOf(BAR, "padding", null));
-      expect(padding).toContain("safe-area-inset-left");
-      expect(padding).toContain("safe-area-inset-right");
+      expect(padding).toContain("safe-left");
+      expect(padding).toContain("safe-right");
       expect(padding).toContain("safe-bottom");
     });
 

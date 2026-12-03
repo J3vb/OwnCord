@@ -903,7 +903,7 @@ video[hidden] + .video-surface {
      (it starts at the middle) a bar that wraps would take half the screen and
      stack its controls. */
   .video-fs-calls {
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: max(12px, var(--safe-bottom));
     width: max-content;
     max-width: calc(100% - 16px);
     gap: 4px;

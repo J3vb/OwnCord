@@ -25,6 +25,7 @@ import { connectText } from "../../i18n/connect";
 import { noteJoinSent } from "../voice/joinRequest";
 import { sendOwedVoiceLeave } from "../voice/leaveOwed";
 import { applyVideoBitrateCap } from "../voice/videoBitrateCap";
+import { holdCallForRejoin, rejoinAbandoned, releaseCallRejoinHold } from "../voice/rejoinHold";
 export { applyReadyPush } from "../push/readyPush";
 import { livekitSession, log, route } from "./dispatchContext";
 import type { DispatchApi, DispatchWs, Payload, ReconnectClock, WsRoute } from "./dispatchContext";
@@ -166,6 +167,12 @@ export function handleRestartDrop(clock: ReconnectClock, state: ConnectionState)
   // so a switch, join, kick or leave during the countdown is already settled.
   const channelId = voiceStore.getState().currentChannelId;
   clock.voiceRejoinChannelId = clock.voiceRejoinExpiresAt === null ? null : channelId;
+  // Before the call leaves the store: the Android call service stays up for
+  // the rejoin rather than stop now and be refused a start from the
+  // background when it comes.
+  if (clock.voiceRejoinChannelId !== null && clock.voiceRejoinExpiresAt !== null) {
+    holdCallForRejoin(clock.voiceRejoinExpiresAt);
+  }
   if (channelId !== null) {
     void livekitSession().then(({ leaveVoice }) => leaveVoice(false));
     leaveVoiceChannel();
@@ -185,10 +192,26 @@ export function rejoinVoiceAfterRestart(
   ws: DispatchWs,
   payload: Payload<"ready">,
 ): void {
+  try {
+    rejoinOnce(clock, ws, payload);
+  } finally {
+    // Rejoined (the store holds the call again) or given up: the hold is
+    // over, a step that threw included.
+    releaseCallRejoinHold();
+  }
+}
+
+function rejoinOnce(clock: ReconnectClock, ws: DispatchWs, payload: Payload<"ready">): void {
   const channelId = clock.voiceRejoinChannelId;
   const expiresAt = clock.voiceRejoinExpiresAt;
   clock.voiceRejoinChannelId = null;
   if (channelId === null || expiresAt === null) return;
+  if (rejoinAbandoned()) {
+    log.info("Not rejoining voice after restart — the user left the call meanwhile", {
+      channelId,
+    });
+    return;
+  }
   if (Date.now() > expiresAt) {
     log.info("Not rejoining voice after restart — the server was down too long", { channelId });
     return;

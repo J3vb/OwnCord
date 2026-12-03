@@ -98,6 +98,10 @@ export const beforeRenderSteps: readonly StartupStep[] = [
       void import("../features/voice/backgroundCamera")
         .then((m) => m.startBackgroundCamera(new Disposable().signal))
         .catch((e: unknown) => log.warn("Background camera pause failed to start", e));
+      // Signed in nowhere yet, whatever the host kept from before a reload.
+      void import("../features/push/pushSubscription")
+        .then((m) => m.startPushLive())
+        .catch((e: unknown) => log.warn("Push live server not reset", e));
       void import("../features/voice/mobileRoutes")
         .then((m) => m.startMobileRoutes(new Disposable().signal))
         .catch((e: unknown) => log.warn("Call audio failed to start", e));

@@ -300,10 +300,24 @@ class MobileAudioPlugin(private val activity: Activity) : Plugin(activity) {
   private var seq = 0L
 
   override fun load(webView: WebView) {
-    this.webView = webView
+    HostScreen.follow { shown, view -> onShown(shown, view) }
+    attach(activity, webView)
+  }
+
+  // The plugin outlives its activity and webview (HostScreen): a new pair
+  // starts from no call, as a reloaded page does.
+  private fun onShown(shown: Activity, view: WebView) {
+    if (view === webView) return
+    release()
+    destroyed = false
+    attach(shown, view)
+  }
+
+  private fun attach(owner: Activity, view: WebView) {
+    webView = view
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     try {
-      callAudio = CallAudio(activity, canMuteWebView(), ::muteWebView, ::onAudioChange)
+      callAudio = CallAudio(owner, canMuteWebView(), ::muteWebView, ::onAudioChange)
     } catch (e: Exception) {
       NativeLog.warn("[audio] call audio unavailable: ${e.javaClass.name}")
     }
@@ -393,8 +407,15 @@ class MobileAudioPlugin(private val activity: Activity) : Plugin(activity) {
     if (Looper.myLooper() == Looper.getMainLooper()) run.run() else main.post(run)
   }
 
+  // A configuration change rebuilds the activity at once, and the new one
+  // takes over (onShown).
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     destroyed = true
+    release()
+  }
+
+  private fun release() {
     try {
       callAudio?.setActive(false)
     } catch (e: Exception) {

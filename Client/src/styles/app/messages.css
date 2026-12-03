@@ -1602,8 +1602,8 @@ ul.md-list-nested {
    on its side, the side insets; all of them are 0 on a desktop. */
 .image-lightbox-toolbar {
   position: absolute;
-  top: calc(16px + env(safe-area-inset-top, 0px));
-  right: calc(16px + env(safe-area-inset-right, 0px));
+  top: calc(16px + var(--safe-top));
+  right: calc(16px + var(--safe-right));
   display: flex;
   gap: 8px;
   z-index: 1;
@@ -1629,8 +1629,8 @@ ul.md-list-nested {
 /* The Android app's Save and Share, under the image. */
 .image-lightbox-actions {
   position: absolute;
-  left: calc(12px + env(safe-area-inset-left, 0px));
-  right: calc(12px + env(safe-area-inset-right, 0px));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
   bottom: calc(16px + var(--safe-bottom, 0px));
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1656,7 +1656,7 @@ ul.md-list-nested {
 }
 /* The image stays clear of the bar and the toolbar. */
 .image-lightbox:has(.image-lightbox-actions) img {
-  max-height: calc(100vh - 176px - env(safe-area-inset-top, 0px) - var(--safe-bottom, 0px));
+  max-height: calc(100vh - 176px - var(--safe-top) - var(--safe-bottom, 0px));
 }
 /* A phone's Close and toolbar buttons are full touch targets. */
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
@@ -1685,10 +1685,10 @@ ul.md-list-nested {
   z-index: 1;
 }
 .image-lightbox-prev {
-  left: calc(16px + env(safe-area-inset-left, 0px));
+  left: calc(16px + var(--safe-left));
 }
 .image-lightbox-next {
-  right: calc(16px + env(safe-area-inset-right, 0px));
+  right: calc(16px + var(--safe-right));
 }
 .image-lightbox-prev:hover,
 .image-lightbox-next:hover {
@@ -1696,8 +1696,8 @@ ul.md-list-nested {
 }
 .image-lightbox-counter {
   position: absolute;
-  top: calc(16px + env(safe-area-inset-top, 0px));
-  left: calc(16px + env(safe-area-inset-left, 0px));
+  top: calc(16px + var(--safe-top));
+  left: calc(16px + var(--safe-left));
   padding: 6px 12px;
   border-radius: var(--radius-circle);
   background: var(--scrim);

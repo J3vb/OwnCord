@@ -98,6 +98,11 @@ export async function unregister(instance: string): Promise<void> {
   if (!result.ok) log.warn("Push unregister failed", result.error.message);
 }
 
+export async function setLive(instance: string | null): Promise<void> {
+  const result = await tryInvoke<void>("push_set_live", { instance });
+  if (!result.ok) log.warn("Push live server not set", result.error.message);
+}
+
 function readEvent(kind: "endpoint" | "unregistered", payload: unknown): PushHostEvent | null {
   return isRecord(payload) && typeof payload.instance === "string"
     ? { kind, instance: payload.instance }

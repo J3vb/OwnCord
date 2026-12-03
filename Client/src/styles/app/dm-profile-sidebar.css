@@ -19,14 +19,14 @@
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
   .dm-profile-sidebar {
     position: fixed;
-    top: calc(var(--header-height, 48px) + env(safe-area-inset-top));
+    top: calc(var(--header-height, 48px) + var(--safe-top));
     bottom: 0;
     right: 0;
     width: min(340px, 85vw);
     z-index: 100;
     box-shadow: var(--shadow-lg);
     /* The last rows clear the gesture bar, the edge a side nav bar or cutout. */
-    padding: 0 env(safe-area-inset-right, 0px) var(--safe-bottom, 0px) 0;
+    padding: 0 var(--safe-right) var(--safe-bottom, 0px) 0;
   }
 }
 .dps-avatar {

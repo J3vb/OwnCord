@@ -29,6 +29,7 @@ import {
   noteRingSent,
   takeRingChannel,
 } from "../../src/features/direct-messages/pendingRequests";
+import { callHeldForRejoin, holdCallForRejoin } from "../../src/features/voice/rejoinHold";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -610,6 +611,16 @@ const PROBES: readonly Probe[] = [
       expect(requestsApi()).toBeDefined();
     },
     isInitial: () => requestsApi() === undefined,
+  },
+  {
+    // A planned restart's rejoin keeps the Android call service up; it belongs
+    // to the session the call was in.
+    name: "voice:rejoin-hold",
+    mutate: () => {
+      holdCallForRejoin(Date.now() + 60_000);
+      expect(callHeldForRejoin()).toBe(true);
+    },
+    isInitial: () => !callHeldForRejoin(),
   },
   {
     // The push session is only set in the Android app; the setting it shows is

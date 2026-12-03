@@ -16,7 +16,7 @@ import base from "../../stryker.config.mjs";
 // first into the lightest shard. The workflow reads the shard names from
 // this object, so adding a shard here adds a matrix job.
 export const shards = {
-  "livekit-1": ["src/features/voice/videoGrid/packLayout.ts"],
+  "livekit-1": ["src/features/voice/videoGrid/packLayout.ts", "src/features/voice/rejoinHold.ts"],
   "livekit-2": ["src/lib/prefs/serverRailLayout.ts"],
   "livekit-3": [
     "src/features/voice/cameraSwitch.ts",

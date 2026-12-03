@@ -104,6 +104,19 @@ class CallButtons(private val newToken: () -> String) {
     return next
   }
 
+  // A ring a dead process put up and that is still on screen: a new process
+  // takes its token, so its Accept and its end still count. False, and
+  // nothing changes, when this process has shown a ring already.
+  @Synchronized
+  fun restore(channelId: Long, token: String): Boolean {
+    if (this.token != null) return false
+    ringing = channelId
+    lastRing = channelId
+    this.token = token
+    taken.clear()
+    return true
+  }
+
   // The ring for this channel comes down. False when it is not the one up:
   // a ring for another channel stays.
   @Synchronized

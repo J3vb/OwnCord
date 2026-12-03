@@ -66,6 +66,9 @@ pub(crate) mod android {
         files: Vec<String>,
         #[serde(default)]
         oversized: Vec<Oversized>,
+        /// Files past the plugin's limit, left out of the share.
+        #[serde(default)]
+        dropped: u32,
     }
 
     #[derive(Deserialize)]
@@ -90,6 +93,8 @@ pub(crate) mod android {
         text: String,
         files: Vec<StagedFile>,
         oversized: Vec<RefusedFile>,
+        /// How many files the share held past the limit; the page says so.
+        dropped: u32,
     }
 
     /// The share that arrived since the last call, once; `copying` while a
@@ -136,6 +141,7 @@ pub(crate) mod android {
                 text: raw.text,
                 files,
                 oversized,
+                dropped: raw.dropped,
             }),
             copying,
         })

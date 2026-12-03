@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.webkit.WebView
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -52,19 +53,37 @@ object SaveTarget {
 // the user can pick Files or Drive.
 @TauriPlugin
 class FilesPlugin internal constructor(
-  private val activity: Activity,
+  activity: Activity,
   // MediaStore copies can be large: off the main thread, one at a time.
-  private val io: RetirableWorker,
+  worker: RetirableWorker,
 ) : Plugin(activity) {
   // The one Tauri calls; a test passes its own worker to the other.
   constructor(activity: Activity) : this(activity, RetirableWorker())
+
+  // The activity on screen, which share sheets open from. The plugin outlives
+  // it: Android may build a new one (HostScreen).
+  @Volatile private var activity: Activity = activity
+  @Volatile private var io: RetirableWorker = worker
 
   // Storage work holds this, not the activity, so a queued save cannot keep a
   // retired screen alive.
   private val appContext = activity.applicationContext
 
+  override fun load(webView: WebView) {
+    HostScreen.follow { shown, _ -> onShown(shown) }
+  }
+
+  // A configuration change rebuilds the activity at once, and work under way
+  // carries on into the new one. Any other end of the activity cancels what
+  // waits; a new activity takes work again (onShown).
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity.isChangingConfigurations || HostScreen.superseded(activity)) return
     io.retire()
+  }
+
+  internal fun onShown(shown: Activity) {
+    activity = shown
+    if (io.isRetired) io = RetirableWorker()
   }
 
   private fun staged(path: String): File? {

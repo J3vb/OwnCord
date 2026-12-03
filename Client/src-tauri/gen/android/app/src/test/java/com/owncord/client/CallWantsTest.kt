@@ -108,4 +108,16 @@ class CallWantsTest {
     assertEquals(CallWants.Service.STOP, leave.service)
     assertFalse(leave.renotify)
   }
+
+  @Test
+  fun theInCallNotificationTakesAndroidsCallLookOnTwelveAndNewer() {
+    assertTrue(CallNotice.callStyle(wanted = true, sdk = 31, leaveLabel = "Leave"))
+    assertTrue(CallNotice.callStyle(wanted = true, sdk = 36, leaveLabel = "Leave"))
+    // Android 11 has no CallStyle; the plain notification and its buttons stay.
+    assertFalse(CallNotice.callStyle(wanted = true, sdk = 30, leaveLabel = "Leave"))
+    // Before the webview gave the call its buttons, there is no Leave to hang up with.
+    assertFalse(CallNotice.callStyle(wanted = true, sdk = 34, leaveLabel = ""))
+    // Android refused the look once: the plain one is built instead.
+    assertFalse(CallNotice.callStyle(wanted = false, sdk = 34, leaveLabel = "Leave"))
+  }
 }

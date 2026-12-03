@@ -1,8 +1,19 @@
 /* ═══ Layout ═══ */
-/* Chrome on Android draws a viewport-fit=cover page under the gesture bar but
-   can report its dynamic bottom inset as 0; the static max inset is the bar. */
+/* The safe-area insets, one token per side; 0 on desktop. Chrome on Android
+   draws a viewport-fit=cover page under the gesture bar but can report its
+   dynamic bottom inset as 0; the static max inset is the bar. Android System
+   WebView before M136 reports none at all under edge-to-edge, so the app's
+   MainActivity also hands the window's insets over as --native-inset-*; the
+   larger of the two wins. */
 :root {
-  --safe-bottom: max(env(safe-area-inset-bottom, 0px), env(safe-area-max-inset-bottom, 0px));
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-inset-right, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-inset-left, 0px));
+  --safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    env(safe-area-max-inset-bottom, 0px),
+    var(--native-inset-bottom, 0px)
+  );
 }
 /* The page root takes the status bar and camera cutout inset, so every
    banner drawn above .app (update, reconnecting, moderation notices) clears
@@ -13,7 +24,7 @@
   flex-direction: column;
   height: 100vh;
   width: 100%;
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--safe-top);
 }
 html.layout-deck .main-page-root {
   padding-top: 0;
@@ -23,7 +34,7 @@ html.layout-deck .main-page-root {
   flex: 1;
   min-height: 0;
   /* Side and home-indicator insets; 0 on desktop. The root has the top one. */
-  padding: 0 env(safe-area-inset-right) var(--safe-bottom) env(safe-area-inset-left);
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 
 /* ── SVG Icon base ── */
