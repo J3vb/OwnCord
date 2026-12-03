@@ -540,8 +540,7 @@ impl NativeSession {
         let forwarder = tokio::spawn(forward_events(
             events,
             on_event.clone(),
-            frames.observer(),
-            playout.listener(),
+            (frames.observer(), playout.listener()),
             [
                 camera.clone(),
                 screen_publication.clone(),

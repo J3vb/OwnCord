@@ -1,4 +1,8 @@
-use super::events::{audio_slot, is_music, mic_allowed, release_music_slot, track_info};
+use super::events::{
+    audio_slot, forward_events, is_music, mic_allowed, permission_event, release_music_slot,
+    track_info, Republished, RoutedEvent, Subscribed,
+};
+use super::screen_share::{swap_capture, SwapCapture};
 use super::*;
 use livekit::e2ee::key_provider::KeyDerivationAlgorithm;
 use livekit::options::{DegradationPreference, TrackPublishOptions, VideoCodec};
@@ -825,4 +829,616 @@ fn a_stuck_capture_start_frees_the_device_for_the_next_step() {
     assert!(began.elapsed() < std::time::Duration::from_secs(2));
     assert!(matches!(starting.join().unwrap(), Some(Err(_))));
     assert_eq!(*lock(&audio.device), vec!["start", "stop"]);
+}
+
+fn sid(s: &str) -> TrackSid {
+    TrackSid::try_from(s.to_string()).unwrap()
+}
+
+/// What `forward_events` did to the fake events' publications and observers,
+/// in order.
+#[derive(Clone, Default)]
+struct Calls(Arc<Mutex<Vec<String>>>);
+
+impl Calls {
+    fn push(&self, call: String) {
+        lock(&self.0).push(call);
+    }
+    fn all(&self) -> Vec<String> {
+        lock(&self.0).clone()
+    }
+}
+
+struct FakeRepublish {
+    previous: &'static str,
+    sid: &'static str,
+    source: TrackSource,
+    name: &'static str,
+    encrypted: bool,
+}
+
+/// The room events `forward_events` routes, without a room: the SDK keeps its
+/// publication and participant constructors private.
+enum FakeEvent {
+    Republish(FakeRepublish, Calls),
+    Subscribed {
+        sid: &'static str,
+        encrypted: bool,
+        calls: Calls,
+    },
+    LocalPermission(proto::ParticipantPermission),
+}
+
+impl FakeEvent {
+    fn label(&self) -> String {
+        match self {
+            FakeEvent::Republish(r, _) => format!("republish {}", r.sid),
+            FakeEvent::Subscribed { sid, .. } => format!("subscribed {sid}"),
+            FakeEvent::LocalPermission(_) => "permission".into(),
+        }
+    }
+}
+
+struct RepublishView<'a>(&'a FakeRepublish, &'a Calls, TrackSid);
+
+impl Republished for RepublishView<'_> {
+    fn previous_sid(&self) -> &TrackSid {
+        &self.2
+    }
+    fn source(&self) -> TrackSource {
+        self.0.source
+    }
+    fn name(&self) -> String {
+        self.0.name.to_string()
+    }
+    fn sid(&self) -> TrackSid {
+        sid(self.0.sid)
+    }
+    fn encrypted(&self) -> bool {
+        self.0.encrypted
+    }
+    fn identity(&self) -> String {
+        "me:device".into()
+    }
+    fn spawn_unpublish(&self, sid: TrackSid) {
+        self.1.push(format!("unpublish {sid}"));
+    }
+    async fn withdraw(&self) {
+        self.1.push(format!("disable and unpublish {}", self.0.sid));
+    }
+}
+
+struct SubscriptionView<'a>(&'a str, bool, &'a Calls);
+
+impl Subscribed for SubscriptionView<'_> {
+    fn encrypted(&self) -> bool {
+        self.1
+    }
+    fn identity(&self) -> String {
+        "peer:device".into()
+    }
+    fn unsubscribe(&self) {
+        self.2.push(format!("set_subscribed(false) {}", self.0));
+    }
+}
+
+impl RoutedEvent for FakeEvent {
+    type Republish<'a> = RepublishView<'a>;
+    type Subscription<'a> = SubscriptionView<'a>;
+    type Observers = Calls;
+
+    fn republish(&self) -> Option<RepublishView<'_>> {
+        match self {
+            FakeEvent::Republish(r, calls) => Some(RepublishView(r, calls, sid(r.previous))),
+            _ => None,
+        }
+    }
+    fn subscription(&self) -> Option<SubscriptionView<'_>> {
+        match self {
+            FakeEvent::Subscribed {
+                sid,
+                encrypted,
+                calls,
+            } => Some(SubscriptionView(sid, *encrypted, calls)),
+            _ => None,
+        }
+    }
+    fn local_permission(&self) -> Option<&proto::ParticipantPermission> {
+        match self {
+            FakeEvent::LocalPermission(p) => Some(p),
+            _ => None,
+        }
+    }
+    fn observe(&self, observers: &Calls) {
+        observers.push(format!("observe {}", self.label()));
+    }
+    // As `map_event`: a local republish is never forwarded as such.
+    fn into_event(self) -> Option<Event> {
+        match self {
+            FakeEvent::Republish(..) => None,
+            FakeEvent::Subscribed { sid, encrypted, .. } => Some(Event::TrackSubscribed {
+                identity: "peer:device".into(),
+                track: track_info(
+                    sid.into(),
+                    TrackKind::Video,
+                    TrackSource::Camera,
+                    String::new(),
+                    false,
+                    if encrypted {
+                        EncryptionType::Gcm
+                    } else {
+                        EncryptionType::None
+                    },
+                ),
+            }),
+            FakeEvent::LocalPermission(p) => Some(permission_event(&p)),
+        }
+    }
+}
+
+/// Everything one run of the real event loop produced.
+struct Forwarded {
+    events: Vec<Event>,
+    observed: Vec<String>,
+}
+
+/// Run `forward_events` over `events` until the channel closes.
+async fn forward(
+    events: Vec<FakeEvent>,
+    published: [VideoSlot; 4],
+    mic_withdrawn: MicWithdrawn,
+) -> Forwarded {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    for ev in events {
+        tx.send(ev)
+            .unwrap_or_else(|_| panic!("the loop's receiver is open"));
+    }
+    drop(tx);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    let observers = Calls::default();
+    forward_events(
+        rx,
+        Arc::new(move |event| lock(&sink).push(event)),
+        observers.clone(),
+        published,
+        mic_withdrawn,
+    )
+    .await;
+    let events = lock(&seen).clone();
+    Forwarded {
+        events,
+        observed: observers.all(),
+    }
+}
+
+fn slots() -> [VideoSlot; 4] {
+    Default::default()
+}
+
+fn republish(
+    previous: &'static str,
+    sid: &'static str,
+    source: TrackSource,
+    encrypted: bool,
+    calls: &Calls,
+) -> FakeEvent {
+    let name = match source {
+        TrackSource::ScreenshareAudio => "screen_share_audio",
+        _ => "",
+    };
+    FakeEvent::Republish(
+        FakeRepublish {
+            previous,
+            sid,
+            source,
+            name,
+            encrypted,
+        },
+        calls.clone(),
+    )
+}
+
+#[tokio::test]
+async fn an_unencrypted_remote_track_is_unsubscribed_and_reaches_no_one() {
+    let calls = Calls::default();
+    let out = forward(
+        vec![
+            FakeEvent::Subscribed {
+                sid: "TR_plain",
+                encrypted: false,
+                calls: calls.clone(),
+            },
+            FakeEvent::Subscribed {
+                sid: "TR_sealed",
+                encrypted: true,
+                calls: calls.clone(),
+            },
+        ],
+        slots(),
+        MicWithdrawn::default(),
+    )
+    .await;
+    assert_eq!(calls.all(), vec!["set_subscribed(false) TR_plain"]);
+    // The encrypted track behind it shows the loop does deliver: only it
+    // reaches the frame and playout observers and the webview.
+    assert_eq!(out.observed, vec!["observe subscribed TR_sealed"]);
+    assert_eq!(out.events.len(), 1);
+    assert!(matches!(
+        &out.events[0],
+        Event::TrackSubscribed { track, .. } if track.sid == "TR_sealed" && track.encrypted
+    ));
+}
+
+#[tokio::test]
+async fn an_unencrypted_camera_republish_is_withdrawn_and_ends_the_camera() {
+    let calls = Calls::default();
+    let published = slots();
+    *lock(&published[0]) = Some(VideoPublication::of_capture(sid("TR_cam1"), Some(7)));
+    let out = forward(
+        vec![republish(
+            "TR_cam1",
+            "TR_cam2",
+            TrackSource::Camera,
+            false,
+            &calls,
+        )],
+        published.clone(),
+        MicWithdrawn::default(),
+    )
+    .await;
+    assert_eq!(calls.all(), vec!["disable and unpublish TR_cam2"]);
+    assert!(lock(&published[0]).is_none(), "the camera slot is released");
+    assert!(
+        out.observed.is_empty(),
+        "no observer sees the withdrawn track"
+    );
+    assert_eq!(out.events.len(), 2);
+    assert!(matches!(
+        out.events[0],
+        Event::CameraCaptureEnded { capture: 7 }
+    ));
+    assert!(matches!(
+        &out.events[1],
+        Event::EncryptionStatus { identity, encrypted: false } if identity == "me:device"
+    ));
+}
+
+#[tokio::test]
+async fn an_unencrypted_microphone_republish_marks_the_microphone_withdrawn() {
+    let calls = Calls::default();
+    let mic_withdrawn = MicWithdrawn::default();
+    let out = forward(
+        vec![republish(
+            "TR_mic1",
+            "TR_mic2",
+            TrackSource::Microphone,
+            false,
+            &calls,
+        )],
+        slots(),
+        mic_withdrawn.clone(),
+    )
+    .await;
+    assert!(mic_withdrawn.take());
+    assert_eq!(calls.all(), vec!["disable and unpublish TR_mic2"]);
+    assert!(out.observed.is_empty());
+    assert_eq!(out.events.len(), 1);
+    assert!(matches!(
+        out.events[0],
+        Event::EncryptionStatus {
+            encrypted: false,
+            ..
+        }
+    ));
+
+    // An encrypted one changes nothing.
+    let out = forward(
+        vec![republish(
+            "TR_mic2",
+            "TR_mic3",
+            TrackSource::Microphone,
+            true,
+            &calls,
+        )],
+        slots(),
+        mic_withdrawn.clone(),
+    )
+    .await;
+    assert!(!mic_withdrawn.take());
+    assert!(out.events.is_empty());
+}
+
+#[tokio::test]
+async fn a_grant_without_the_microphone_marks_it_withdrawn_and_still_reaches_the_webview() {
+    let mic_withdrawn = MicWithdrawn::default();
+    let out = forward(
+        vec![FakeEvent::LocalPermission(permission(
+            true,
+            &[proto::TrackSource::Camera],
+        ))],
+        slots(),
+        mic_withdrawn.clone(),
+    )
+    .await;
+    assert!(mic_withdrawn.take());
+    assert_eq!(out.observed, vec!["observe permission"]);
+    assert!(matches!(
+        &out.events[..],
+        [Event::Permission {
+            can_publish: true,
+            ..
+        }]
+    ));
+
+    for allowed in [
+        permission(true, &[]),
+        permission(true, &[proto::TrackSource::Microphone]),
+    ] {
+        let out = forward(
+            vec![FakeEvent::LocalPermission(allowed)],
+            slots(),
+            mic_withdrawn.clone(),
+        )
+        .await;
+        assert!(
+            !mic_withdrawn.take(),
+            "the grant still covers the microphone"
+        );
+        assert_eq!(out.events.len(), 1);
+    }
+    forward(
+        vec![FakeEvent::LocalPermission(permission(false, &[]))],
+        slots(),
+        mic_withdrawn.clone(),
+    )
+    .await;
+    assert!(mic_withdrawn.take(), "no publishing at all");
+}
+
+#[tokio::test]
+async fn a_republish_into_an_emptied_video_slot_unpublishes_the_new_sid() {
+    let calls = Calls::default();
+    let published = slots();
+    let out = forward(
+        vec![
+            republish("TR_cam1", "TR_cam2", TrackSource::Camera, true, &calls),
+            republish("TR_scr1", "TR_scr2", TrackSource::Screenshare, true, &calls),
+            republish(
+                "TR_aud1",
+                "TR_aud2",
+                TrackSource::ScreenshareAudio,
+                true,
+                &calls,
+            ),
+        ],
+        published.clone(),
+        MicWithdrawn::default(),
+    )
+    .await;
+    assert_eq!(
+        calls.all(),
+        vec![
+            "unpublish TR_cam2",
+            "unpublish TR_scr2",
+            "unpublish TR_aud2"
+        ]
+    );
+    assert!(published.iter().all(|slot| lock(slot).is_none()));
+    // An encrypted republish still passes on to the observers.
+    assert_eq!(out.observed.len(), 3);
+    assert!(out.events.is_empty());
+}
+
+#[tokio::test]
+async fn a_republish_continuing_a_live_slot_adopts_the_new_sid() {
+    let calls = Calls::default();
+    let published = slots();
+    *lock(&published[1]) = Some(VideoPublication::of_capture(sid("TR_scr1"), Some(3)));
+    forward(
+        vec![republish(
+            "TR_scr1",
+            "TR_scr2",
+            TrackSource::Screenshare,
+            true,
+            &calls,
+        )],
+        published.clone(),
+        MicWithdrawn::default(),
+    )
+    .await;
+    assert!(calls.all().is_empty(), "nothing is unpublished");
+    let slot = lock(&published[1]);
+    let live = slot.as_ref().expect("the share stays published");
+    assert_eq!(live.live, sid("TR_scr2"));
+    assert_eq!(live.issued, "TR_scr1");
+}
+
+/// A screen capture without a display server: it records whose preview and
+/// source it took over.
+struct FakeCapture {
+    id: u64,
+    pid: Option<u32>,
+    took_over: std::cell::Cell<Option<u64>>,
+}
+
+impl FakeCapture {
+    fn new(id: u64, pid: Option<u32>) -> Self {
+        Self {
+            id,
+            pid,
+            took_over: std::cell::Cell::new(None),
+        }
+    }
+}
+
+impl SwapCapture for FakeCapture {
+    fn id(&self) -> u64 {
+        self.id
+    }
+    fn take_over(&self, live: &Self) {
+        self.took_over.set(Some(live.id));
+    }
+    fn app(&self) -> Option<u32> {
+        self.pid
+    }
+}
+
+/// The published share's video and audio slots, both carrying `capture`.
+fn screen_slots(
+    capture: u64,
+) -> (
+    Mutex<Option<VideoPublication>>,
+    Mutex<Option<VideoPublication>>,
+) {
+    (
+        Mutex::new(Some(VideoPublication::of_capture(
+            sid("TR_screen"),
+            Some(capture),
+        ))),
+        Mutex::new(Some(VideoPublication::of_capture(
+            sid("TR_sound"),
+            Some(capture),
+        ))),
+    )
+}
+
+#[test]
+fn a_source_swap_moves_the_share_and_its_sound_onto_the_new_capture() {
+    let (video, audio) = screen_slots(1);
+    let mut pending = Some(FakeCapture::new(2, Some(4242)));
+    let mut live = Some(FakeCapture::new(1, None));
+    let mut app = None;
+    let mut retired = Vec::new();
+    let result = swap_capture(
+        &mut pending,
+        live.as_mut(),
+        2,
+        &video,
+        &audio,
+        |pid| app = Some(pid),
+        &mut retired,
+    );
+    assert_eq!(result, Ok(()));
+    assert!(pending.is_none());
+    let live = live.expect("a share stays live");
+    assert_eq!(live.id, 2);
+    assert_eq!(live.took_over.get(), Some(1));
+    let video = lock(&video);
+    let video = video.as_ref().unwrap();
+    assert_eq!(video.capture, Some(2));
+    assert_eq!(video.live, sid("TR_screen"), "the same publication");
+    assert_eq!(lock(&audio).as_ref().unwrap().capture, Some(2));
+    assert_eq!(app, Some(Some(4242)), "the sound follows the new window");
+    assert_eq!(retired.iter().map(|c| c.id).collect::<Vec<_>>(), vec![1]);
+}
+
+#[test]
+fn a_source_swap_leaves_sound_it_does_not_carry_alone() {
+    let (video, _) = screen_slots(1);
+    // Share audio of another capture (or none at all) is not moved.
+    for audio in [
+        Mutex::new(None),
+        Mutex::new(Some(VideoPublication::of_capture(sid("TR_old"), Some(9)))),
+    ] {
+        *lock(&video) = Some(VideoPublication::of_capture(sid("TR_screen"), Some(1)));
+        let mut pending = Some(FakeCapture::new(2, Some(4242)));
+        let mut live = Some(FakeCapture::new(1, None));
+        let before = audio_capture(&audio);
+        let mut app_set = false;
+        let mut retired = Vec::new();
+        let result = swap_capture(
+            &mut pending,
+            live.as_mut(),
+            2,
+            &video,
+            &audio,
+            |_| app_set = true,
+            &mut retired,
+        );
+        assert_eq!(result, Ok(()));
+        assert!(!app_set);
+        assert_eq!(audio_capture(&audio), before);
+        assert_eq!(lock(&video).as_ref().unwrap().capture, Some(2));
+    }
+}
+
+fn audio_capture(audio: &Mutex<Option<VideoPublication>>) -> Option<Option<u64>> {
+    lock(audio).as_ref().map(|a| a.capture)
+}
+
+#[test]
+fn a_source_swap_after_the_share_stopped_retires_the_pending_capture() {
+    const STOPPED: &str = "the screen share stopped during the source change";
+    // The live capture is gone.
+    let (video, audio) = screen_slots(1);
+    let mut pending = Some(FakeCapture::new(2, None));
+    let mut retired = Vec::new();
+    let result = swap_capture(&mut pending, None, 2, &video, &audio, |_| {}, &mut retired);
+    assert_eq!(result, Err(STOPPED.to_string()));
+    assert!(pending.is_none());
+    assert_eq!(retired.iter().map(|c| c.id).collect::<Vec<_>>(), vec![2]);
+
+    // The capture runs but its publication was cleared, or now carries
+    // another capture.
+    for slot in [
+        None,
+        Some(VideoPublication::of_capture(sid("TR_screen"), Some(5))),
+    ] {
+        let (video, audio) = screen_slots(1);
+        *lock(&video) = slot;
+        let before = lock(&video).as_ref().map(|p| p.capture);
+        let mut pending = Some(FakeCapture::new(2, None));
+        let mut live = Some(FakeCapture::new(1, None));
+        let mut app_set = false;
+        let mut retired = Vec::new();
+        let result = swap_capture(
+            &mut pending,
+            live.as_mut(),
+            2,
+            &video,
+            &audio,
+            |_| app_set = true,
+            &mut retired,
+        );
+        assert_eq!(result, Err(STOPPED.to_string()));
+        assert!(pending.is_none());
+        assert_eq!(retired.iter().map(|c| c.id).collect::<Vec<_>>(), vec![2]);
+        let live = live.unwrap();
+        assert_eq!(live.id, 1);
+        assert_eq!(live.took_over.get(), None);
+        assert_eq!(lock(&video).as_ref().map(|p| p.capture), before);
+        assert_eq!(lock(&audio).as_ref().unwrap().capture, Some(1));
+        assert!(!app_set);
+    }
+}
+
+#[test]
+fn a_superseded_source_swap_changes_nothing() {
+    let (video, audio) = screen_slots(1);
+    // A newer change (capture 3) replaced the one finishing (capture 2).
+    let mut pending = Some(FakeCapture::new(3, None));
+    let mut live = Some(FakeCapture::new(1, None));
+    let mut retired = Vec::new();
+    let result = swap_capture(
+        &mut pending,
+        live.as_mut(),
+        2,
+        &video,
+        &audio,
+        |_| panic!("no app change"),
+        &mut retired,
+    );
+    assert_eq!(
+        result,
+        Err("the screen source change was superseded".to_string())
+    );
+    assert_eq!(pending.as_ref().map(|c| c.id), Some(3));
+    assert_eq!(pending.unwrap().took_over.get(), None);
+    let live = live.unwrap();
+    assert_eq!(live.id, 1);
+    assert_eq!(live.took_over.get(), None);
+    assert!(retired.is_empty());
+    assert_eq!(lock(&video).as_ref().unwrap().capture, Some(1));
+    assert_eq!(lock(&audio).as_ref().unwrap().capture, Some(1));
 }
