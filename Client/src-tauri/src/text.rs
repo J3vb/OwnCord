@@ -151,7 +151,7 @@ pub const UPDATE_CANCELLED: &str = "update cancelled";
 pub const UPDATE_NOT_AUTHORIZED: &str = "update not authorized";
 /// Android may not install apps from OwnCord yet; the settings page that
 /// allows it was opened instead of the installer.
-#[cfg(target_os = "android")]
+#[cfg(any(test, target_os = "android"))]
 pub const UPDATE_INSTALL_PERMISSION: &str = "update install permission needed";
 /// The server now offers a different version from the one the banner showed;
 /// nothing was downloaded. The banner checks again and shows the new one.
