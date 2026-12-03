@@ -1,8 +1,8 @@
 /**
  * On-disk log persistence. Seam for the `logPersistence` exports
- * (`init`/`flush`/`clearPending`/`getDir` mirror `initLogPersistence`,
- * `flushLogs`, `clearPendingPersistedLogs` and `getLogDir` in
- * `lib/logPersistence.ts` exactly). `clearAll` is the no-seam half: today it
+ * (`init`/`flush`/`clearPending` mirror `initLogPersistence`, `flushLogs` and
+ * `clearPendingPersistedLogs` in `lib/logPersistence.ts` exactly; `getDir`
+ * has no facade). `clearAll` is the no-seam half: today it
  * is the private `clearLogFiles` inside `settings/AdvancedTab.ts`, so it gets
  * a contract method now and its suite lands with the seam.
  */

@@ -34,7 +34,6 @@ export const accountText = defineCatalog("account", {
   "profile.unknown": "Unknown",
   "common.save": "Save",
   "profile.newUsername": "New username",
-  "profile.usernameInvalid": "Username must be 2–{max} characters.",
   "profile.usernameSaveFailed": "Failed to update username.",
 
   "avatar.notImage": "Avatar must be a PNG, JPEG or WebP image.",

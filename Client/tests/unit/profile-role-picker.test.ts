@@ -22,7 +22,7 @@ import {
   resetServerCapabilities,
 } from "../../src/lib/net/serverCapabilities";
 import { authStore } from "@stores/auth.store";
-import { membersStore, updateMemberRole } from "@stores/members.store";
+import { membersStore, updateMemberRoles } from "@stores/members.store";
 import { channelsStore, setRoles } from "@stores/channels.store";
 import { Permission, type ReadyRole } from "@lib/types";
 
@@ -189,7 +189,7 @@ describe("profile popup role picker", () => {
   it("follows the roster: the badge and the checked role update on a role change", async () => {
     await open(vi.fn(async () => {}));
     roleButton()!.click();
-    updateMemberRole(7, "moderator");
+    updateMemberRoles([{ userId: 7, role: "moderator" }]);
     await vi.waitFor(() => expect(badgeText()).toContain("Moderator"));
     expect(roleMenu()).not.toBeNull();
     expect(options().map((o) => o.getAttribute("aria-checked"))).toEqual(["true", "false"]);
@@ -298,7 +298,7 @@ describe("profile popup role picker", () => {
     it("closes the picker when the member is promoted to the viewer's rank", async () => {
       await open(vi.fn(async () => {}));
       roleButton()!.click();
-      updateMemberRole(7, "admin");
+      updateMemberRoles([{ userId: 7, role: "admin" }]);
       await vi.waitFor(() => expect(roleButton()).toBeNull());
       expect(badgeText()).toContain("Admin");
     });
@@ -342,7 +342,7 @@ describe("profile popup role chips on a multi_role server", () => {
     membersStore.setState((p) => ({ ...p, members: new Map() }));
     setMember(1, "admin");
     setMember(7, "moderator");
-    updateMemberRole(7, "moderator", [4, 3]);
+    updateMemberRoles([{ userId: 7, role: "moderator", roleIds: [4, 3] }]);
     applyReadyCapabilities({ multi_role: true });
   });
 
@@ -365,7 +365,7 @@ describe("profile popup role chips on a multi_role server", () => {
   });
 
   it("offers roles below the viewer that are not yet held, and sends the chosen id", async () => {
-    updateMemberRole(7, "member", [4]);
+    updateMemberRoles([{ userId: 7, role: "member", roleIds: [4] }]);
     const add = vi.fn(async () => {});
     await openMulti(add);
     expect(xs()).toHaveLength(0);
@@ -384,7 +384,7 @@ describe("profile popup role chips on a multi_role server", () => {
 
   it("moves the chips when a member_update echo changes the held roles", async () => {
     await openMulti();
-    updateMemberRole(7, "member", [4]);
+    updateMemberRoles([{ userId: 7, role: "member", roleIds: [4] }]);
     await vi.waitFor(() => expect(chipEls()).toHaveLength(1));
   });
 });

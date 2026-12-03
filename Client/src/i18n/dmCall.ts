@@ -56,7 +56,6 @@ export const dmCallText = defineCatalog("dmCall", {
     other: "{name} started a call that lasted {count} minutes",
   },
   rowLastedSeconds: "{name} started a call that lasted a few seconds",
-  rowMissed: "You missed a call from {name}",
   rowMissedMinutes: {
     one: "You missed a call from {name} that lasted {count} minute",
     other: "You missed a call from {name} that lasted {count} minutes",

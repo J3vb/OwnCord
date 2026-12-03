@@ -11,7 +11,6 @@ export const gameActivityText = defineCatalog("gameActivity", {
   },
   "playing.hours": "Playing {game} · for {hours} h",
   "playing.hoursMinutes": "Playing {game} · for {hours} h {minutes} min",
-  "icon.label": "Game",
   "settings.title": "Activity",
   "settings.share.label": "Share the game you are playing",
   "settings.share.desc":
@@ -27,7 +26,6 @@ export const gameActivityText = defineCatalog("gameActivity", {
   "games.detectedAs": "Detected as {game}",
   "games.addedByYou": "Added by you",
   "games.show.aria": "Show {game} to others",
-  "games.show.label": "Show to others",
   "games.rename.aria": "Rename {game}",
   "games.rename.input": "Name shown for {game}",
   "games.rename.hint":

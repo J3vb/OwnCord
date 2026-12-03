@@ -96,7 +96,7 @@ export interface MembersState {
   readonly typingUsers: ReadonlyMap<number, ReadonlySet<number>>; // channelId -> Set<userId>
   /** Monotonic counter bumped when membership, a member's role, or a member's
    *  profile (username/displayName/avatar) changes (setMembers/addMember/
-   *  removeMember/updateMemberRole/updateMemberProfile). Subscribers that only
+   *  removeMember/updateMemberRoles/updateMemberProfile). Subscribers that only
    *  care about identity, not presence/typing (e.g. MessageList repainting
    *  author names and avatars), select this instead of rebuilding on every
    *  presence/typing update. Optional only so the many inline test fixtures

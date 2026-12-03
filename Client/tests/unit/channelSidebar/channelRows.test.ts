@@ -361,7 +361,7 @@ describe("ChannelSidebar row listeners across re-renders", () => {
     const row = container.querySelector('[data-channel-id="1"]') as HTMLElement;
     expect(row).not.toBeNull();
 
-    // Provoke renderChannels() the same way incrementUnread does for every
+    // Provoke renderChannels() the same way noteChannelMessage does for every
     // message delivered to a non-active channel: a fresh channels Map with
     // fresh Channel object references flows through the `s.channels`
     // selector, which is not shallow-equal to the previous one.
@@ -461,7 +461,7 @@ describe("ChannelSidebar popovers survive unrelated re-renders", () => {
     expect(document.querySelector('[data-testid="channel-context-menu"]')).not.toBeNull();
 
     // Unrelated re-render, the same shape as a message landing in another
-    // channel (dispatcher -> incrementUnread -> new channels Map ->
+    // channel (dispatcher -> noteChannelMessage -> new channels Map ->
     // renderChannels()). The open menu has nothing to do with this.
     setChannels(testChannels);
     channelsStore.flush();

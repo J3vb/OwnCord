@@ -7,8 +7,10 @@
 // does not count, so a camera nobody is watching never looks stalled.
 import { recordEvent } from "@lib/diagnostics/eventSink";
 
-/** Same value as CAMERA_STALL_THRESHOLD_MS in the catalogue (a test keeps them
- *  equal); copied so this lazy chunk does not pull the whole catalogue in. */
+/** The camera counts as stalled when framesSent stays flat for this long on
+ *  every active camera layer while the track is live and not muted. Layers the
+ *  SFU paused because nobody watches do not count. The diagnostics doc states
+ *  it; eventCodes.test.ts keeps the two equal. */
 export const STALL_THRESHOLD_MS = 2000;
 
 export interface CameraLayerSample {

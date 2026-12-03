@@ -124,7 +124,7 @@ test.describe("@parity mention badge", () => {
   test("an incoming @-mention on a non-active channel bumps its badge", async ({ page }) => {
     // Plain MOCK_CHANNELS (1 general, 2 random). Channel 1 is active by
     // default, so a mention delivered to channel 2 exercises the live WS path
-    // through dispatcher's highlightsCurrentUser -> incrementMention.
+    // through dispatcher's highlightsCurrentUser -> noteChannelMessage.
     await startFullSession(page, { ready: true });
 
     const channelTwo = page.locator("[data-testid='channel-2']");

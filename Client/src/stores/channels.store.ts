@@ -317,61 +317,6 @@ export function getChannelsByCategory(
 }
 
 /**
- * Increment unread count for a channel, unless it is the active channel.
- *
- * `evenIfActive` opts out of that skip: "active" normally means
- * "the user is watching the live tail" — the reason a badge would be
- * redundant there — but the active channel's loaded window can be detached
- * from the live tail (a jump to an old permalink/reply/search hit), in which
- * case the message is genuinely unseen and must still count. Callers own
- * deciding when that applies; this still always skips an unknown channel id.
- */
-export function incrementUnread(channelId: number, evenIfActive = false): void {
-  channelsStore.setState((prev) => {
-    if (prev.activeChannelId === channelId && !evenIfActive) {
-      return prev;
-    }
-    const existing = prev.channels.get(channelId);
-    if (existing === undefined) {
-      return prev;
-    }
-    const updated: Channel = {
-      ...existing,
-      unreadCount: existing.unreadCount + 1,
-    };
-    const next = new Map(prev.channels);
-    next.set(channelId, updated);
-    return { ...prev, channels: next };
-  });
-}
-
-/**
- * Increment the mention count for a channel, unless it is the active channel.
- * Callers also call incrementUnread — a mention is always an unread too, and
- * the two counters are kept independent so the badge can outrank.
- *
- * `evenIfActive` mirrors incrementUnread's escape hatch — see its doc for why.
- */
-export function incrementMention(channelId: number, evenIfActive = false): void {
-  channelsStore.setState((prev) => {
-    if (prev.activeChannelId === channelId && !evenIfActive) {
-      return prev;
-    }
-    const existing = prev.channels.get(channelId);
-    if (existing === undefined) {
-      return prev;
-    }
-    const updated: Channel = {
-      ...existing,
-      mentionCount: existing.mentionCount + 1,
-    };
-    const next = new Map(prev.channels);
-    next.set(channelId, updated);
-    return { ...prev, channels: next };
-  });
-}
-
-/**
  * Record an incoming channel message: bumps unread (and mention, when
  * `isMention`) unless `messageId` is already reflected in the channel's
  * watermark — mirrors dm.store's `updateDmLastMessage`.
@@ -380,11 +325,16 @@ export function incrementMention(channelId: number, evenIfActive = false): void 
  * buildReady is both counted in `ready`'s snapshot (unread_count/
  * last_message_id already advanced) AND redelivered as a queued
  * chat_message once the socket drains. Both counters must sit behind the
- * SAME watermark read in one setState — splitting the guard across
- * incrementUnread/incrementMention can't work, since the first call would
- * already have advanced lastMessageId before the second one checked it.
+ * SAME watermark read in one setState — splitting the guard across two
+ * calls can't work, since the first call would already have advanced
+ * lastMessageId before the second one checked it.
  *
- * `evenIfActive` mirrors incrementUnread's escape hatch — see its doc.
+ * `evenIfActive` opts out of the active-channel skip: "active" normally means
+ * "the user is watching the live tail" — the reason a badge would be
+ * redundant there — but the active channel's loaded window can be detached
+ * from the live tail (a jump to an old permalink/reply/search hit), in which
+ * case the message is genuinely unseen and must still count. Callers own
+ * deciding when that applies; this still always skips an unknown channel id.
  */
 export function noteChannelMessage(
   channelId: number,

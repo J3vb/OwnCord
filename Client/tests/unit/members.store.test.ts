@@ -6,7 +6,7 @@ import {
   applyReadyActivities,
   applyReadyListening,
   removeMember,
-  updateMemberRole,
+  updateMemberRoles,
   updateMemberProfile,
   updatePresence,
   setTyping,
@@ -207,16 +207,16 @@ describe("members store", () => {
     });
   });
 
-  describe("updateMemberRole", () => {
+  describe("updateMemberRoles", () => {
     it("updates role of an existing member", () => {
       setMembers([MEMBER_BOB]);
-      updateMemberRole(2, "admin");
+      updateMemberRoles([{ userId: 2, role: "admin" }]);
       expect(membersStore.getState().members.get(2)?.role).toBe("admin");
     });
 
     it("preserves other fields", () => {
       setMembers([MEMBER_BOB]);
-      updateMemberRole(2, "admin");
+      updateMemberRoles([{ userId: 2, role: "admin" }]);
       const member = membersStore.getState().members.get(2)!;
       expect(member.username).toBe("bob");
       expect(member.status).toBe("idle");
@@ -225,7 +225,7 @@ describe("members store", () => {
     it("returns same state for unknown userId", () => {
       setMembers([MEMBER_ALICE]);
       const before = membersStore.getState();
-      updateMemberRole(999, "admin");
+      updateMemberRoles([{ userId: 999, role: "admin" }]);
       expect(membersStore.getState()).toBe(before);
     });
   });

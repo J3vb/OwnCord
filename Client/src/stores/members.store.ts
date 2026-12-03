@@ -139,14 +139,10 @@ export function removeMember(userId: number): void {
   });
 }
 
-/** Update a member's role from a member_update event. `roleIds` is every held
- *  role; omitted by an older server, which also drops any stale list. */
-export function updateMemberRole(userId: number, role: string, roleIds?: readonly number[]): void {
-  updateMemberRoles([{ userId, role, roleIds }]);
-}
-
-/** Apply several role updates in order as one store change; members the roster
- *  does not know are skipped, and nothing changes when none is known. */
+/** Apply several role updates (member_update events) in order as one store
+ *  change; members the roster does not know are skipped, and nothing changes
+ *  when none is known. `roleIds` is every held role; omitted by an older
+ *  server, which also drops any stale list. */
 export function updateMemberRoles(updates: readonly MemberRoleUpdate[]): void {
   membersStore.setState((prev) => {
     let next: Map<number, Member> | undefined;

@@ -61,18 +61,6 @@ export type VoiceChannelChromeModel = {
   readonly live?: boolean;
 };
 
-/** The fields `patchVoiceChannelChrome` changes in place. */
-export const VOICE_CHROME_PATCH_FIELDS = [
-  "passwordProtected",
-  "afk",
-  "joined",
-  "live",
-  "frozenReason",
-  "timeoutReason",
-  "capacity",
-  "mentionCount",
-] as const;
-
 function drawCapacity(
   channelId: number,
   capacity: NonNullable<VoiceChannelChromeModel["capacity"]>,
@@ -275,7 +263,8 @@ function patchTimeoutNotice(
 }
 
 /**
- * Bring a drawn wrapper to `next`; only `VOICE_CHROME_PATCH_FIELDS` differ.
+ * Bring a drawn wrapper to `next`; only the password, AFK, joined, live,
+ * frozen, timeout, capacity and mention fields may differ.
  * Classes other modules add to the row (a drop indicator) are kept, and
  * `tabindex` is left to the roving navigation that owns it.
  */

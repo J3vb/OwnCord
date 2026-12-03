@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCreateChannelModal } from "../../src/features/channels/CreateChannelModal";
 import {
   channelsStore,
-  incrementUnread,
+  noteChannelMessage,
   resetChannelsStore,
   setChannels,
   type CategoryRef,
@@ -183,7 +183,7 @@ describe("Create channel in Command Deck", () => {
     const preview = q(".ccd-tree");
     const first = preview.firstElementChild;
     preview.scrollTop = 40;
-    incrementUnread(4, true);
+    noteChannelMessage(4, 1, false, true);
     channelsStore.flush();
     expect(channelsStore.getState().channels.get(4)?.unreadCount).toBe(1);
     expect(preview.firstElementChild).toBe(first);

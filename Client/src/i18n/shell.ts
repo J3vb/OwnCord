@@ -127,7 +127,6 @@ export const shellText = defineCatalog("shell", {
     "Your safety number: {safetyNumber} · Compare it with the number they see for you",
   "channel.empty": "No channels yet",
   "channel.emptyHint": "Ask a moderator to create a channel",
-  "channel.markAllRead": "Mark Server as Read",
   "channel.deleteWarning":
     "Delete {channel} for everyone? This can't be undone and all its messages are deleted. To keep them, archive the channel in the admin panel instead.",
   "channel.createFailed": "Failed to create channel",
@@ -187,7 +186,6 @@ export const shellText = defineCatalog("shell", {
   "channelForm.passwordRemove": "Remove",
   "channelForm.passwordRemoved": "The password will be removed when you save.",
   "channelForm.passwordUndo": "Keep password",
-  "channelForm.passwordNew": "New password",
   "channelForm.passwordKeep": "Keep current",
   "channelForm.nameRequired": "Channel name is required",
   "channelForm.creating": "Creating...",

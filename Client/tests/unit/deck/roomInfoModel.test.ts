@@ -75,9 +75,6 @@ function config(quality: string, bitrate: number): VoiceConfig {
   return {
     quality,
     bitrate,
-    threshold_mode: "auto",
-    mixing_threshold: 0,
-    top_speakers: 0,
     max_users: 0,
   };
 }

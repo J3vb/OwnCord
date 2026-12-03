@@ -15,13 +15,14 @@ import {
   LOG_REPLY_PX,
   LOG_ROW_MIN_PX,
   LOG_ROW_PAD_X_PX,
-  LOG_ROW_PAD_Y_PX,
   LOG_TIGHT_GUTTER_PX,
   LOG_TIGHT_WHO_PX,
   LOG_TIME_PX,
   LOG_WHO_PX,
 } from "../../../src/features/messaging/message-list/logGutter";
 
+/** A Log row's top and bottom padding; logGutter.ts folds it into LOG_ROW_MIN_PX. */
+const LOG_ROW_PAD_Y_PX = 2;
 const RULES = sheetRules("app/deck-chat.css");
 const LIST = "html.layout-deck.chat-log .messages-container.log-fit";
 const ROW = `${LIST} .message:not(.call-row, .group-row, .pin-row, .welcome-row)`;

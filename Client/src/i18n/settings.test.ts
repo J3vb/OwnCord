@@ -56,8 +56,6 @@ describe("settings catalogs", () => {
 
   it("inserts user data verbatim rather than treating it as a template", () => {
     expect(voiceText("call.isCalling", { name: "{other}" })).toBe("{other} is calling");
-    expect(accountText("profile.usernameInvalid", { max: 32 })).toBe(
-      "Username must be 2–32 characters.",
-    );
+    expect(accountText("profile.handle", { username: "{max}" })).toBe("@{max}");
   });
 });

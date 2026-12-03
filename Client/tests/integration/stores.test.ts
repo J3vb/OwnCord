@@ -22,6 +22,7 @@ function addPendingSend(correlationId: string, channelId: number): void {
   }));
 }
 import { voiceStore } from "@stores/voice.store";
+import { checkFrame } from "@lib/net/wireCheck";
 import { authStore, setAuth } from "@stores/auth.store";
 import { dmStore } from "@stores/dm.store";
 import { resetVoiceState } from "../helpers/storeSeeds";
@@ -447,7 +448,9 @@ describe("Store integration via dispatcher", () => {
 
   describe("voice config", () => {
     it("stores voice config from voice_config event", () => {
-      ws.simulate("voice_config", {
+      // The server still sends the mixing fields; the frame must keep passing
+      // the wire check, and the store keeps only what the client reads.
+      const payload = {
         channel_id: 3,
         quality: "high",
         bitrate: 128000,
@@ -455,16 +458,15 @@ describe("Store integration via dispatcher", () => {
         mixing_threshold: 5,
         top_speakers: 3,
         max_users: 25,
-      });
+      };
+      expect(checkFrame("voice_config", payload)).toBeNull();
+      ws.simulate("voice_config", payload);
 
-      const config = voiceStore.getState().voiceConfigs.get(3);
-      expect(config).toBeDefined();
-      expect(config!.quality).toBe("high");
-      expect(config!.bitrate).toBe(128000);
-      expect(config!.threshold_mode).toBe("selective");
-      expect(config!.mixing_threshold).toBe(5);
-      expect(config!.top_speakers).toBe(3);
-      expect(config!.max_users).toBe(25);
+      expect(voiceStore.getState().voiceConfigs.get(3)).toEqual({
+        quality: "high",
+        bitrate: 128000,
+        max_users: 25,
+      });
     });
   });
 

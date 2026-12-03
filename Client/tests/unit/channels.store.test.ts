@@ -16,8 +16,6 @@ import {
   getKnownCategories,
   displayCategoryOf,
   UNCATEGORIZED_VOICE_CATEGORY,
-  incrementUnread,
-  incrementMention,
   noteChannelMessage,
   setMentionCount,
   clearUnread,
@@ -188,7 +186,7 @@ describe("channels store", () => {
       // the note "Idempotent add on the client" — the broadcast carries no
       // per-user fields, so a re-add must not reset them.
       setChannels(readyChannels); // channel 1: unreadCount 3, lastMessageId 100
-      incrementMention(1);
+      setMentionCount(1, 1);
       denyCanSend(1);
 
       addChannel({ id: 1, name: "general-renamed", type: "text", category: "Text", position: 0 });
@@ -634,23 +632,10 @@ describe("channels store", () => {
     it("increments the mention count for a non-active channel", () => {
       setChannels(readyChannels);
 
-      incrementMention(1);
-      incrementMention(1);
+      noteChannelMessage(1, 101, true);
+      noteChannelMessage(1, 102, true);
 
       expect(channelsStore.getState().channels.get(1)?.mentionCount).toBe(2);
-    });
-
-    it("skips increment for the active channel", () => {
-      setChannels(readyChannels);
-      setActiveChannel(1);
-
-      incrementMention(1);
-
-      expect(channelsStore.getState().channels.get(1)?.mentionCount).toBe(0);
-    });
-
-    it("is a no-op for an unknown channel id", () => {
-      expectNoStateChange(() => incrementMention(999));
     });
 
     it("clears on activation alongside unread", () => {
@@ -681,33 +666,6 @@ describe("channels store", () => {
       setActiveChannel(1);
 
       expect(channelsStore.getState().channels.get(1)?.mentionCount).toBe(0);
-    });
-  });
-
-  describe("incrementUnread", () => {
-    it("increments unread count for a channel", () => {
-      setChannels(readyChannels);
-
-      incrementUnread(1);
-
-      const ch = channelsStore.getState().channels.get(1);
-      expect(ch?.unreadCount).toBe(4); // was 3
-    });
-
-    it("skips increment for the active channel", () => {
-      setChannels(readyChannels);
-      setActiveChannel(1);
-      // setActiveChannel clears unread, so it's now 0
-      expect(channelsStore.getState().channels.get(1)?.unreadCount).toBe(0);
-
-      incrementUnread(1);
-
-      const ch = channelsStore.getState().channels.get(1);
-      expect(ch?.unreadCount).toBe(0); // unchanged — active channel skips increment
-    });
-
-    it("is a no-op for unknown channel id", () => {
-      expectNoStateChange(() => incrementUnread(999));
     });
   });
 
@@ -760,6 +718,19 @@ describe("channels store", () => {
       noteChannelMessage(1, 101, false, true);
 
       expect(channelsStore.getState().channels.get(1)?.unreadCount).toBe(1);
+    });
+
+    it("bumps unread and mention together on a detached active channel", () => {
+      setChannels([{ ...readyChannels[0]!, unread_count: 1, last_message_id: 100 }]);
+      setActiveChannel(1);
+
+      noteChannelMessage(1, 101, true, true);
+      noteChannelMessage(1, 102, true, true);
+
+      const ch = channelsStore.getState().channels.get(1);
+      expect(ch?.unreadCount).toBe(2);
+      expect(ch?.mentionCount).toBe(2);
+      expect(ch?.lastMessageId).toBe(102);
     });
 
     it("is a no-op for an unknown channel id", () => {
@@ -971,8 +942,8 @@ describe("channels store", () => {
 
     it("captures the unread count as it was before the visit cleared it", () => {
       setChannels(readyChannels); // channel 1 starts at 3 unread
-      incrementUnread(1);
-      incrementUnread(1);
+      noteChannelMessage(1, 101, false);
+      noteChannelMessage(1, 102, false);
 
       setActiveChannel(1);
 
@@ -994,8 +965,8 @@ describe("channels store", () => {
 
     it("is per channel", () => {
       setChannels(readyChannels);
-      incrementUnread(3);
-      incrementUnread(3);
+      noteChannelMessage(3, 51, false);
+      noteChannelMessage(3, 52, false);
 
       setActiveChannel(1);
       setActiveChannel(3);

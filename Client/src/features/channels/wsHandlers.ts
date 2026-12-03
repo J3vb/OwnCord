@@ -313,7 +313,7 @@ function applyMemberUpdates(entries: readonly Payload<"member_update">[]): void 
   const payload = entries.findLast((e) => e.user_id === me.id);
   if (payload !== undefined) {
     // role_ids rides along so the held-role gates follow the echo too.
-    // An absent list drops the old one, as updateMemberRole does.
+    // An absent list drops the old one, as updateMemberRoles does.
     const { role_ids: _old, ...withoutIds } = me;
     authStore.setState((prev) => ({
       ...prev,
