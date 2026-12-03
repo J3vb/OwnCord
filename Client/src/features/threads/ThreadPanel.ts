@@ -21,6 +21,7 @@
 import { createElement } from "@lib/dom";
 import { Disposable } from "@lib/disposable";
 import { createLogger } from "@lib/logger";
+import { claimBackOnPhone } from "@lib/ui/bottomSheet";
 import type { MountableComponent } from "@lib/text/safeRender";
 import type { WsClient } from "@lib/ws";
 import type { ApiClient } from "@lib/api";
@@ -238,6 +239,8 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     const inputSlot = createElement("div", { class: "thread-panel-input" });
     root.append(header.element, starter.element, messagesSlot, inputSlot);
     container.appendChild(root);
+    // On a phone the panel covers the chat: Back closes it, as Close does.
+    claimBackOnPhone(onClose, signal);
 
     messageList = createMessageList({
       channelId: threadId,

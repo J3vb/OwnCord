@@ -164,3 +164,61 @@ describe("room for names at 320 px", () => {
     expect(declared(toast, "z-index")).toContain('"value":340');
   });
 });
+
+describe("touch targets and sheets on a phone", () => {
+  it("New DM's '+' in the Deck's Direct header is 44 px and shows without hover", () => {
+    const sel = "html.layout-deck .server-tree-direct-head .category-add-btn";
+    expect(declared(phoneRule(sel), "min-width")).toContain(FORTY_FOUR);
+    expect(declared(phoneRule(sel), "min-height")).toContain(FORTY_FOUR);
+    const noHover = rules.find((r) => r.selector === sel && r.media.includes('"hover"'));
+    expect(noHover?.media).toContain('"none"');
+    expect(declared(noHover, "opacity")).toContain("1");
+  });
+
+  it("search scope chips and the GIF consent button are 44 px tall", () => {
+    expect(declared(phoneRule(".search-scope-option"), "min-height")).toContain(FORTY_FOUR);
+    expect(declared(phoneRule(".gp-consent"), "min-height")).toContain(FORTY_FOUR);
+  });
+
+  it("Settings' Edit profile covers its whole profile card", () => {
+    expect(declared(phoneRule(".settings-sidebar-profile"), "position")).toContain("relative");
+    const cover = rules.find(
+      (r) =>
+        r.selector.startsWith(".settings-sidebar-edit") &&
+        r.selector !== ".settings-sidebar-edit" &&
+        r.queries.length === 2 &&
+        r.declarations.some((d) => d.property === "inset"),
+    );
+    expect(declared(cover, "position")).toContain("absolute");
+  });
+
+  it("menu sheets scroll instead of shrinking their cards", () => {
+    // `.msg-sheet > *`: the quick reactions and every card keep their height.
+    const keep = rules.find((r) => r.selector === ".msg-sheet child <universal>");
+    expect(keep?.queries).toEqual([]);
+    expect(declared(keep, "flex-shrink")).toContain('"value":0');
+    expect(keyword(cascadedDeclaration(".msg-sheet", "overflow-y"))).toBe("auto");
+  });
+
+  it("a tap that focuses the author name does not raise the message actions bar", () => {
+    // `.message:focus-within:not(:has(:focus-visible)) .msg-actions-bar` under (hover: none).
+    const hide = rules.find(
+      (r) =>
+        r.selector === ".message<pseudo-class><pseudo-class> .msg-actions-bar" &&
+        r.media.includes('"hover"'),
+    );
+    expect(hide?.media).toContain('"none"');
+    const text = JSON.stringify(hide?.declarations);
+    expect(declared(hide, "opacity")).toContain('"value":0');
+    expect(text).toMatch(/pointer-events.*"none"/);
+  });
+
+  it("the page root fills #app, and search results leave room for the keyboard", () => {
+    const height = JSON.stringify(cascadedDeclaration(".main-page-root", "height"));
+    expect(height).toContain('"percentage","value":1');
+    const results = rules.find(
+      (r) => r.selector === ".search-overlay-results" && r.queries.length === 2,
+    );
+    expect(JSON.stringify(results?.declarations)).toContain("app-height");
+  });
+});

@@ -3,6 +3,8 @@
  * pings, formatting shortcuts and the disabled, send-gate and slow-mode states.
  */
 import { setText } from "@lib/dom";
+import { Disposable } from "@lib/disposable";
+import { claimBackOnPhone } from "@lib/ui/bottomSheet";
 import { wrapWithMarker } from "../markdownMarkers";
 import { MAX_MESSAGE_LEN } from "../messageLimits";
 import { composeOutgoing } from "./outgoingText";
@@ -220,12 +222,26 @@ export function createInputComposer(st: InputState, api: InputApi) {
     st.slowModeNoteEl.textContent = st.slowModeNote ?? "";
   }
 
+  /** While a reply is set, Back on a phone drops it, as the bar's close does. */
+  let replyBack: Disposable | null = null;
+  function claimReplyBack(): void {
+    if (replyBack !== null || st.signal.aborted) return;
+    const owner = new Disposable();
+    replyBack = owner;
+    st.signal.addEventListener("abort", () => owner.destroy(), {
+      once: true,
+      signal: owner.signal,
+    });
+    claimBackOnPhone(clearReply, owner.signal);
+  }
+
   function setReplyTo(
     messageId: number,
     username: string,
     opts: Pick<ReplyTarget, "ping" | "self"> = {},
   ): void {
     st.state = { replyTo: { messageId, username, ...opts } };
+    claimReplyBack();
     showReplyBar();
     st.options.onReplyTargetChange?.(messageId);
     st.textarea?.focus();
@@ -233,6 +249,8 @@ export function createInputComposer(st: InputState, api: InputApi) {
   }
 
   function clearReply(): void {
+    replyBack?.destroy();
+    replyBack = null;
     st.state = { ...st.state, replyTo: null };
     hideReplyBar();
     st.options.onReplyTargetChange?.(null);

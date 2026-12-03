@@ -638,7 +638,10 @@ body .toast-container.toast-container--under-dialog {
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   }
   .search-overlay-results {
-    max-height: calc(100dvh - 160px - var(--safe-top));
+    max-height: calc(var(--app-height, 100dvh) - 160px - var(--safe-top));
+  }
+  .search-scope-option {
+    min-height: 44px;
   }
 }
 .search-overlay-load-more {

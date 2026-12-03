@@ -77,6 +77,11 @@
   display: flex;
   gap: 8px;
 }
+/* The sheet scrolls; its rows and cards keep their height. A card's own
+   overflow: hidden would otherwise let it shrink and clip its last actions. */
+.msg-sheet > * {
+  flex-shrink: 0;
+}
 .msg-sheet-quick-btn {
   flex: 1 1 0;
   min-width: 0;

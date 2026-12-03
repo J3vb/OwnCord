@@ -16,7 +16,8 @@
 //   open and close, and the row under the finger is not activated.
 // - A tap on a message does nothing: like Discord, the hold is the only way
 //   to a message's actions on a touch screen.
-// - visualViewport drives --app-height so the keyboard does not hide the composer.
+// - visualViewport drives --app-height so the keyboard does not hide the composer;
+//   a field still under the keyboard keeps the WebView's pan to it.
 // - On a phone, `body.composer-typing` is set while the message box has focus;
 //   `deck.css` reads it.
 
@@ -202,7 +203,9 @@ export function installTouchInput(signal: AbortSignal, options: TouchInputOption
         return;
       }
       root.style.setProperty("--app-height", `${vv.height}px`);
-      window.scrollTo(0, 0);
+      // Line the page back up with the top of the screen, unless the focused
+      // field would then sit under the keyboard: the WebView panned to it.
+      if (focusedFieldFits(vv)) window.scrollTo(0, 0);
     };
     sync();
     vv.addEventListener("resize", sync, { signal });
@@ -222,6 +225,21 @@ export function installTouchInput(signal: AbortSignal, options: TouchInputOption
   );
 
   watchTyping(signal);
+}
+
+const TEXT_FIELD = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+
+/**
+ * Whether the focused text field, if any, would be in view with the page
+ * scrolled to the top and the visual viewport's height of it on screen. Read
+ * after --app-height is set, so the layout is the keyboard-aware one.
+ */
+function focusedFieldFits(vv: VisualViewport): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !active.matches(TEXT_FIELD)) return true;
+  // The rect is in layout-viewport terms; add that viewport's own scroll.
+  const layoutScroll = vv.pageTop - vv.offsetTop;
+  return active.getBoundingClientRect().bottom + layoutScroll <= vv.height;
 }
 
 const TYPING_CLASS = "composer-typing";

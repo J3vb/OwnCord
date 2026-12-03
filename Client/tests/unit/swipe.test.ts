@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SWIPE_DOMINANCE,
   SWIPE_START_PX,
+  SYSTEM_EDGE_PX,
   isHorizontalSwipe,
   swipeMayStartOn,
   watchSwipes,
@@ -110,6 +111,18 @@ describe("watchSwipes", () => {
     expect(rec.start).toHaveBeenCalledTimes(1);
     pointer("pointerup", text, 160, 110);
     expect(rec.end).toHaveBeenCalledWith({}, 60, true);
+  });
+
+  it("leaves a touch that lands in either side's system Back strip to the system", () => {
+    const { root, rec } = surface();
+    const text = root.querySelector("p")!;
+    expect(SYSTEM_EDGE_PX).toBe(24);
+    swipe(text, [SYSTEM_EDGE_PX - 1, 100], [200, 100]);
+    swipe(text, [window.innerWidth - SYSTEM_EDGE_PX + 1, 100], [600, 100]);
+    expect(rec.begin).not.toHaveBeenCalled();
+    swipe(text, [SYSTEM_EDGE_PX, 100], [200, 100]);
+    swipe(text, [window.innerWidth - SYSTEM_EDGE_PX, 100], [600, 100]);
+    expect(rec.end).toHaveBeenCalledTimes(2);
   });
 
   it("only follows touch pointers", () => {

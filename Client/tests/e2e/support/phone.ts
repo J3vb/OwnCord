@@ -335,7 +335,9 @@ async function dragOpen(
   const width = page.viewportSize()?.width ?? 0;
   const box = await page.locator(".chat-header").boundingBox();
   const y = box === null ? 0 : box.y + box.height / 2;
-  const from = { x: panel.side === "left" ? 16 : width - 16, y };
+  // Just past the strip along each side that the system's Back gesture owns
+  // (swipe.ts leaves a touch there alone).
+  const from = { x: panel.side === "left" ? 40 : width - 40, y };
   const dx = panel.side === "left" ? distance : -distance;
   await swipeOnTimed(page, ".chat-header", dx, 0, { ...timing, from });
 }
