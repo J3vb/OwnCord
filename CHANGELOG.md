@@ -102,6 +102,10 @@ release changes the database, and anything an operator must do first.)
 
 ### Changed
 
+**Accounts & admin**
+
+- Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types. Still blocked by default; a program renamed to another extension is still refused.
+
 **Android app**
 
 - The in-call notification uses Android's own call style on Android 12 and later, with Leave as its hang-up button.

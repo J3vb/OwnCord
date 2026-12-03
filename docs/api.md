@@ -2889,7 +2889,7 @@ Upload a file as multipart form data.
 **Body size limit:** 100 MiB, or `upload.max_size_mb` plus 1 MiB of multipart framing when that is larger. A file over `upload.max_size_mb` is refused with `400 BAD_REQUEST` ("file exceeds maximum size of N MB"). The parts after `file` are read to the end too: a body padded past the cap is refused with `413 PAYLOAD_TOO_LARGE` and a malformed tail with `400 BAD_REQUEST`, and the stored file is deleted.
 **Content-Type:** `multipart/form-data`
 
-Files are validated against blocked magic bytes (PE executables, ELF binaries, Mach-O binaries, shell scripts). Files are stored with UUID filenames.
+Files are validated against blocked magic bytes (PE executables, ELF binaries, Mach-O binaries, shell scripts). A PE executable is accepted only when its final extension is `exe` or `dll` and the file-type policy lets that extension through. Files are stored with UUID filenames.
 
 **Transfer deadline:** the body may arrive slowly, but not stall. An upload that
 sends no byte for 30 seconds, or runs past its lifetime, is refused with
@@ -2904,7 +2904,7 @@ retry it. A download is held to the same
 idle rule and a lifetime sized from its file; one cut short has no answer to
 give, so its body ends before `Content-Length`.
 
-Before any of its bytes are read, the file name is checked against the server's file-type policy (`upload.blocked_extensions` and `upload.allowed_extensions` in config.yaml, or the owner's saved `upload_blocked_extensions`/`upload_allowed_extensions` settings, which replace them). Matching is case-insensitive and looks only at the final extension, the one Windows opens the file by, so `report.pdf.bat` is refused when `bat` is blocked and `report.bat.pdf` is not; trailing dots and spaces are ignored. A non-empty allowed list means only those final extensions are accepted. A refused name gets `400 BAD_REQUEST` ("upload rejected: blocked file type: .bat"), the same shape as a magic-byte refusal. Allowing an extension never lifts the magic-byte blocks.
+Before any of its bytes are read, the file name is checked against the server's file-type policy (`upload.blocked_extensions` and `upload.allowed_extensions` in config.yaml, or the owner's saved `upload_blocked_extensions`/`upload_allowed_extensions` settings, which replace them). Matching is case-insensitive and looks only at the final extension, the one Windows opens the file by, so `report.pdf.bat` is refused when `bat` is blocked and `report.bat.pdf` is not; trailing dots and spaces are ignored. A non-empty allowed list means only those final extensions are accepted. A refused name gets `400 BAD_REQUEST` ("upload rejected: blocked file type: .bat"), the same shape as a magic-byte refusal. Allowing an extension lifts no magic-byte block, except that letting `exe` or `dll` through accepts a Windows program carrying that extension.
 
 #### Voice messages
 

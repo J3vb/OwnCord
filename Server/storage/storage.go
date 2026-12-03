@@ -20,12 +20,15 @@ import (
 // permissions) so handlers return 5xx, not a 400 blaming the client.
 var ErrIO = errors.New("storage io failure")
 
+// PEExecutable names the Windows program block, which FileTypePolicy.AllowedContent can lift.
+const PEExecutable = "PE executable"
+
 // blockedMagic maps format names to magic signatures ValidateFileType rejects.
 var blockedMagic = []struct {
 	name  string
 	magic []byte
 }{
-	{"PE executable", []byte("MZ")},                      // Windows .exe / .dll
+	{PEExecutable, []byte("MZ")},                         // Windows .exe / .dll
 	{"ELF binary", []byte("\x7fELF")},                    // Linux binaries
 	{"Mach-O 64", []byte("\xcf\xfa\xed\xfe")},            // macOS 64-bit
 	{"Mach-O 32", []byte("\xce\xfa\xed\xfe")},            // macOS 32-bit
@@ -36,9 +39,13 @@ var blockedMagic = []struct {
 	{"Windows shortcut", []byte{0x4c, 0x00, 0x00, 0x00}}, // .lnk files
 }
 
-// ValidateFileType rejects content whose leading bytes match a blocked magic signature.
-func ValidateFileType(header []byte) error {
+// ValidateFileType rejects content whose leading bytes match a blocked magic
+// signature, skipping the blocks named in allowed.
+func ValidateFileType(header []byte, allowed ...string) error {
 	for _, blocked := range blockedMagic {
+		if slices.Contains(allowed, blocked.name) {
+			continue
+		}
 		if len(header) >= len(blocked.magic) && bytes.Equal(header[:len(blocked.magic)], blocked.magic) {
 			return fmt.Errorf("blocked file type: %s", blocked.name)
 		}
@@ -97,8 +104,8 @@ func (s *Storage) resolvedPath(name string) (string, error) {
 }
 
 // Save writes r to a file named uuid, first checking the first 8 bytes for a
-// blocked type. The caller generates the UUID filename.
-func (s *Storage) Save(uuid string, r io.Reader) (int64, error) {
+// blocked type other than those in allowed. The caller generates the UUID filename.
+func (s *Storage) Save(uuid string, r io.Reader, allowed ...string) (int64, error) {
 	if s.maxSizeMB < 0 {
 		// A negative limit must never reach io.LimitReader (it reads nothing, so every
 		// byte would be discarded while Save claims success): fail loudly.
@@ -119,7 +126,7 @@ func (s *Storage) Save(uuid string, r io.Reader) (int64, error) {
 	}
 	headerSlice := header[:n]
 
-	if err := ValidateFileType(headerSlice); err != nil {
+	if err := ValidateFileType(headerSlice, allowed...); err != nil {
 		return 0, err
 	}
 

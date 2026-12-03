@@ -23,8 +23,12 @@ var DefaultBlockedExtensions = []string{
 
 const maxExtensionLen = 32
 
-// FileTypePolicy is the owner's upload policy by extension. It can only narrow
-// what ValidateFileType allows; the magic-byte blocks in Save always apply.
+// unblockableContent maps the extensions whose content block the owner lifts by
+// letting the extension through to the block it lifts.
+var unblockableContent = map[string]string{"exe": PEExecutable, "dll": PEExecutable}
+
+// FileTypePolicy is the owner's upload policy by extension. Apart from the
+// blocks AllowedContent lifts, it can only narrow what ValidateFileType allows.
 type FileTypePolicy struct {
 	// Blocked extensions are refused as the final extension of the name.
 	Blocked []string
@@ -39,19 +43,37 @@ type FileTypePolicy struct {
 // report.bat.pdf is not. Matching ignores case and trailing dots and spaces,
 // which Windows drops on save.
 func (p FileTypePolicy) Check(filename string) error {
-	name := strings.ToLower(strings.TrimRight(filename, ". "))
-	_, rawExt, found := strings.CutLast(name, ".")
+	ext, found := finalExtension(filename)
 	if !found {
 		if len(p.Allowed) == 0 {
 			return nil
 		}
 		return errors.New("blocked file type: no file extension")
 	}
-	ext := strings.TrimSpace(rawExt)
 	if slices.Contains(p.Blocked, ext) || len(p.Allowed) > 0 && !slices.Contains(p.Allowed, ext) {
 		return fmt.Errorf("blocked file type: .%s", ext)
 	}
 	return nil
+}
+
+// AllowedContent names the content blocks Save may skip for filename: a real
+// Windows program named .exe or .dll once the owner lets that extension
+// through. A program under any other name (photo.txt) is still refused.
+func (p FileTypePolicy) AllowedContent(filename string) []string {
+	ext, found := finalExtension(filename)
+	block, ok := unblockableContent[ext]
+	if !found || !ok || p.Check(filename) != nil {
+		return nil
+	}
+	return []string{block}
+}
+
+// finalExtension returns the lower-cased last extension of filename, ignoring
+// the trailing dots and spaces Windows drops on save.
+func finalExtension(filename string) (string, bool) {
+	name := strings.ToLower(strings.TrimRight(filename, ". "))
+	_, rawExt, found := strings.CutLast(name, ".")
+	return strings.TrimSpace(rawExt), found
 }
 
 // ParseExtensionList parses the admin panel's list: comma- or whitespace-separated, dots optional.

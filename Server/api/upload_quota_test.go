@@ -218,7 +218,7 @@ func TestUploadQuota_ChargeReleasedWhenTheWriteFails(t *testing.T) {
 	t.Parallel()
 	h := newQuotaHarness(t, nil)
 	h.limits(t, 1<<20, 0, nil)
-	rr := doUpload(t, h.router, h.token, "file", "evil.exe", append([]byte("MZ"), make([]byte, 100)...))
+	rr := doUpload(t, h.router, h.token, "file", "evil.png", append([]byte("MZ"), make([]byte, 100)...))
 	requireStatus(t, rr, http.StatusBadRequest)
 	if got := h.used(t); got != 0 {
 		t.Fatalf("counter = %d after a failed write, want 0", got)
