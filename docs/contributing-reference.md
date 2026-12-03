@@ -250,7 +250,12 @@ there (the manifest, `app/build.gradle.kts`), never regenerate it with
   `android-aarch64-apk` target, checks the `.sig` with the desktop updater
   key, and opens Android's package installer
   (`update_commands/android.rs` and `ApkInstallerPlugin.kt`). Android always
-  shows its own Install prompt for an app installed outside a store.
+  shows its own Install prompt for an app installed outside a store. The
+  install permission is asked before the download; the verified APK stays in
+  the cache `updates/` folder so a Retry reopens the installer without
+  downloading again (`update_commands/apk_cache.rs`), and it is removed when a
+  different offer replaces it or once the update has gone in. The installer
+  and the permission page open only while the app is on screen.
 - **Rust:** code that only exists on desktop (tray, unread badge, window
   helpers, game detection) is behind `#[cfg(desktop)]`. CI runs
   `cargo clippy --target aarch64-linux-android -- -D warnings`, so an item that

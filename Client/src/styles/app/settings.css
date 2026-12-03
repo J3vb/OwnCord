@@ -1502,6 +1502,12 @@ details.disclose[open] > summary .icon {
   font-weight: 700;
   color: var(--header-primary);
 }
+.about-update-text .about-update-failed {
+  color: var(--text-danger);
+}
+.about-update-text .about-update-metered {
+  color: var(--text-warning);
+}
 .about-update-notes {
   max-height: 260px;
   overflow-y: auto;

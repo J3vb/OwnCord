@@ -28,7 +28,8 @@ async function insetPhone(page: Page): Promise<CDPSession> {
   return cdp;
 }
 
-/** The base session, with the server offering client 9.9.9. */
+/** The base session, with the server offering client 9.9.9. The install
+ *  stops where Android would first send the user to allow app installs. */
 async function offerUpdate(page: Page): Promise<void> {
   await mockTauriFullSession(page);
   await page.addInitScript(() => {
@@ -38,10 +39,16 @@ async function offerUpdate(page: Page): Promise<void> {
       }
     ).__TAURI_INTERNALS__;
     const orig = t.invoke.bind(t);
-    t.invoke = async (cmd: string, args?: unknown) =>
-      cmd === "check_client_update"
-        ? { available: true, version: "9.9.9", body: "release notes" }
-        : orig(cmd, args);
+    t.invoke = async (cmd: string, args?: unknown) => {
+      if (cmd === "check_client_update") {
+        return { available: true, version: "9.9.9", body: "release notes" };
+      }
+      if (cmd === "download_and_install_update") {
+        // text.rs UPDATE_INSTALL_PERMISSION, as the native side rejects it.
+        throw "update install permission needed";
+      }
+      return orig(cmd, args);
+    };
   });
 }
 
@@ -55,8 +62,9 @@ test.describe("phone update card", () => {
     await offerUpdate(page);
     await page.goto("/");
     await navigateToMainPageReady(page);
+    // Nothing is downloaded before the tap on Android: "available", not "ready".
     await expect(card(page).locator(".update-banner-text")).toHaveText(
-      "OwnCord 9.9.9 is ready to install",
+      "OwnCord 9.9.9 is available",
       { timeout: 10_000 },
     );
     // No banner at the top of the page.
@@ -103,6 +111,41 @@ test.describe("phone update card", () => {
     await expect(overlay).toHaveClass(/open/);
     await expect(overlay.locator(".settings-content h1")).toHaveText("About");
     await cdp.detach();
+  });
+});
+
+test.describe("phone update card across restarts and Settings", () => {
+  test("Later is remembered for that version after a restart", async ({ page }) => {
+    await offerUpdate(page);
+    await page.goto("/");
+    await navigateToMainPageReady(page);
+    await expect(card(page)).toBeVisible({ timeout: 10_000 });
+    await card(page).locator(".update-banner-later").tap();
+    await expect(page.locator(".update-banner")).toHaveCount(0);
+
+    await page.reload();
+    await navigateToMainPageReady(page);
+    // The drawer row comes back from the startup check, the card does not.
+    await page.locator("[data-testid='sidebar-toggle']").tap();
+    await expect(page.locator("[data-testid='update-drawer-row']")).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.locator(".update-banner")).toHaveCount(0);
+  });
+
+  test("an install started from About says what to do next there", async ({ page }) => {
+    await offerUpdate(page);
+    await page.goto("/");
+    await navigateToMainPageReady(page);
+    await expect(card(page)).toBeVisible({ timeout: 10_000 });
+    await card(page).locator(".update-banner-link").tap();
+    const about = page.locator("[data-testid='about-update']");
+    await expect(about).toBeVisible();
+    await about.locator(".about-update-install").tap();
+    await expect(about.locator(".about-update-failed")).toHaveText(
+      "Allow OwnCord to install apps on the settings page that opened, then tap Retry.",
+    );
+    await expect(about.locator(".about-update-install")).toBeEnabled();
   });
 });
 

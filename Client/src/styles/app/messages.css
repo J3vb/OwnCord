@@ -1769,6 +1769,12 @@ ul.md-list-nested {
   background: var(--bg-hover);
   color: var(--text-normal);
 }
+/* A download under way (fileDownload.ts): the toast says which file. */
+.msg-file-download[aria-busy="true"],
+.msg-file-name[aria-busy="true"] {
+  opacity: 0.6;
+  cursor: progress;
+}
 
 /* Text and code file preview (8.5): the file header, the first lines of the
    file in a code box, and an Expand/Collapse footer. Collapsed it shows six

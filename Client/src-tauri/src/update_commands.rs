@@ -15,6 +15,8 @@ use crate::tofu::{cert_store_key, load_stored_fingerprint, HostScopedVerifier};
 
 #[cfg(target_os = "android")]
 pub(crate) mod android;
+#[cfg(any(test, target_os = "android"))]
+mod apk_cache;
 #[cfg(desktop)]
 mod handoff;
 
@@ -449,6 +451,10 @@ pub async fn check_client_update(
         .check()
         .await
         .map_err(|e| format!("update check failed: {e}"))?;
+    // An APK kept for a Retry of another offer (or of none) is no longer
+    // what an install would open.
+    #[cfg(target_os = "android")]
+    android::forget_cached_apk_unless(&app, update.as_ref().map(|u| u.version.as_str()));
 
     match update {
         Some(u) if artifact_matches_this_machine(u.download_url.as_str()) => {
