@@ -189,10 +189,3 @@ export function redactText(input: string): Redacted {
   });
   return { text, counts };
 }
-
-/** Sum two count records. */
-export function addCounts(a: RedactionCounts, b: RedactionCounts): RedactionCounts {
-  const out: Record<string, number> = { ...a };
-  for (const [rule, n] of Object.entries(b)) out[rule] = (out[rule] ?? 0) + n;
-  return out;
-}

@@ -16,7 +16,7 @@ import {
   toMemberActivity,
   toMemberListening,
   updateMemberProfile,
-  updateMemberRole,
+  updateMemberRoles,
   updatePresence,
   type Member,
 } from "@stores/members.store";
@@ -292,17 +292,17 @@ describe("members store presence and profile", () => {
     });
   });
 
-  describe("updateMemberRole", () => {
+  describe("updateMemberRoles", () => {
     it("sets the role and every held role id", () => {
       setMembers([{ ...ALICE, role_ids: [9] }]);
-      updateMemberRole(1, "mod", [4, 2]);
+      updateMemberRoles([{ userId: 1, role: "mod", roleIds: [4, 2] }]);
       expect(member(1)?.role).toBe("mod");
       expect(member(1)?.roleIds).toEqual([4, 2]);
     });
 
     it("drops a stale id list when the event carries none", () => {
       setMembers([{ ...ALICE, role_ids: [9] }]);
-      updateMemberRole(1, "mod");
+      updateMemberRoles([{ userId: 1, role: "mod" }]);
       expect(member(1)?.role).toBe("mod");
       expect(Object.keys(member(1) ?? {})).not.toContain("roleIds");
     });
@@ -310,16 +310,16 @@ describe("members store presence and profile", () => {
     it("bumps the role revision, and not for an unknown member", () => {
       setMembers([ALICE]);
       const before = roleRevision();
-      updateMemberRole(99, "x");
+      updateMemberRoles([{ userId: 99, role: "x" }]);
       expect(roleRevision()).toBe(before);
-      updateMemberRole(1, "x");
+      updateMemberRoles([{ userId: 1, role: "x" }]);
       expect(roleRevision()).toBe(before + 1);
     });
 
     it("counts from 0 when the revision was never set", () => {
       setMembers([ALICE]);
       membersStore.setState((prev) => ({ ...prev, roleRevision: undefined }));
-      updateMemberRole(1, "x");
+      updateMemberRoles([{ userId: 1, role: "x" }]);
       expect(roleRevision()).toBe(1);
     });
   });

@@ -79,9 +79,6 @@ function setMediumConfig(): void {
   const config = {
     quality: "medium",
     bitrate: 64_000,
-    threshold_mode: "auto",
-    mixing_threshold: 0,
-    top_speakers: 0,
     max_users: 0,
   };
   voiceStore.setState((prev) => ({ ...prev, voiceConfigs: new Map([[LOUNGE, config]]) }));

@@ -18,7 +18,7 @@ import { authStore, registerVoiceLogoutTeardown } from "@stores/auth.store";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { noteJoinSucceeded } from "@lib/voice/joinBackoff";
 import { setVoiceDeafened, setVoiceInSession } from "@lib/voice/voiceDeafened";
-import type { VoiceState, VoiceUser, PeerVerification, VoiceStatus } from "./voiceModel";
+import type { VoiceState, PeerVerification, VoiceStatus } from "./voiceModel";
 import { createVoiceState } from "./voiceModel";
 import { cancelPttClose, schedulePttClose } from "./voicePttClose";
 import { saveSelfVoicePrefs, loadSelfVoicePrefs } from "./voiceSelfPrefs";
@@ -469,16 +469,6 @@ export function clearPeerVerifications(): void {
   voiceStore.setState((prev) =>
     (prev.peerVerifications?.size ?? 0) === 0 ? prev : { ...prev, peerVerifications: new Map() },
   );
-}
-
-/** Selector: a peer's verification result, or null if not yet resolved. */
-export function getPeerVerification(userId: number): PeerVerification | null {
-  return voiceStore.select((s) => s.peerVerifications?.get(userId) ?? null);
-}
-
-/** Selector: get all voice users in a specific channel. */
-export function getChannelVoiceUsers(channelId: number): readonly VoiceUser[] {
-  return voiceStore.select((s) => Array.from(s.voiceUsers.get(channelId)?.values() ?? []));
 }
 
 // Re-tells the server our own mute/deafen when its row for us can differ from

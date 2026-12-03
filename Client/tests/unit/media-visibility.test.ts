@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mediaVisibility from "../../src/features/messaging/content/mediaVisibility";
 import {
   observeMedia,
-  unobserveMedia,
   pauseAllMedia,
   playMedia,
 } from "../../src/features/messaging/content/mediaVisibility";
@@ -117,16 +116,6 @@ describe("media-visibility", () => {
     observeMedia(img, "https://example.com/cat.gif", wrap);
     const btn = wrap.querySelector(".gif-play-btn");
     expect(btn).not.toBeNull();
-  });
-
-  it("unobserveMedia stops observing and restores original src", () => {
-    const img = createFakeImg("https://example.com/cat.gif");
-    const wrap = createWrapper();
-    observeMedia(img, "https://example.com/cat.gif", wrap);
-    img.src = "data:image/png;base64,frozen";
-    unobserveMedia(img);
-    expect(unobserveMock).toHaveBeenCalledWith(img);
-    expect(img.src).toBe("https://example.com/cat.gif");
   });
 
   it("does not double-observe same image", () => {
@@ -262,19 +251,6 @@ describe("media-visibility", () => {
     cleanup();
   });
 
-  it("unobserveMedia does not start a dangling auto-timer", () => {
-    const img = createFakeImg("https://example.com/cat.gif");
-    const wrap = createWrapper();
-    observeMedia(img, "https://example.com/cat.gif", wrap);
-    unobserveMedia(img);
-    const cleanup = setupCanvasMocks();
-    vi.advanceTimersByTime(15_000);
-    // toDataURL should NOT have been called (no dangling timer)
-    const canvas = document.createElement("canvas");
-    expect(canvas.toDataURL).not.toHaveBeenCalled();
-    cleanup();
-  });
-
   it("starts frozen when startFrozen is true", () => {
     const cleanup = setupCanvasMocks();
     const img = createFakeImg("https://example.com/cat.gif");
@@ -305,10 +281,10 @@ describe("media-visibility", () => {
     cleanup();
   });
 
-  it("unobserveMedia on an untracked image is a no-op", () => {
+  it("discardMedia on an untracked image is a no-op", () => {
     const img = createFakeImg("https://example.com/unknown.gif");
     // Should not throw
-    unobserveMedia(img);
+    discardMedia(img);
     expect(unobserveMock).not.toHaveBeenCalled();
   });
 
@@ -604,10 +580,9 @@ describe("media-visibility still cache", () => {
     expect(a.src).toBe("blob:still-1");
     discardMedia(a);
     expect(revokeObjectURL).not.toHaveBeenCalled();
-    unobserveMedia(b);
+    discardMedia(b);
     expect(revokeObjectURL).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:still-1");
-    expect(b.src).toBe("https://example.com/pair.gif");
   });
 
   it("a cache clear revokes unused stills and the next row captures afresh", () => {
@@ -642,18 +617,8 @@ describe("media-visibility still cache", () => {
     observeMedia(img, "https://example.com/fb.gif", createWrapper(), true);
     flushCapture();
     expect(img.src).toBe("data:image/png;base64,fb");
-    unobserveMedia(img);
+    discardMedia(img);
     runSessionResets("user");
-    expect(revokeObjectURL).not.toHaveBeenCalled();
-  });
-
-  it("unobserveMedia restores the animated source and releases the still", () => {
-    const img = createFakeImg("https://example.com/restore.gif");
-    observeMedia(img, "https://example.com/restore.gif", createWrapper(), true);
-    flushCapture();
-    expect(img.src).toBe("blob:still-1");
-    unobserveMedia(img);
-    expect(img.src).toBe("https://example.com/restore.gif");
     expect(revokeObjectURL).not.toHaveBeenCalled();
   });
 

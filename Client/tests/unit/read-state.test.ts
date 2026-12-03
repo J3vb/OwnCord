@@ -21,7 +21,7 @@ import {
   channelsStore,
   setChannels,
   setActiveChannel,
-  incrementUnread,
+  noteChannelMessage,
 } from "@stores/channels.store";
 import { dmStore, setDmChannels } from "@stores/dm.store";
 import { closeSettings, openSettings, setActiveView } from "@stores/ui.store";
@@ -303,7 +303,7 @@ describe("unreadChannelIds / markAllRead", () => {
 
       // A new message lands in the deferred channel before its paced send fires
       // — exactly what the dispatcher's chat_message handler does.
-      incrementUnread(deferredId);
+      noteChannelMessage(deferredId, 1, false);
       expect(channelsStore.getState().channels.get(deferredId)?.unreadCount).toBe(2);
 
       vi.advanceTimersByTime(2000);
@@ -449,7 +449,7 @@ describe("noteLiveMessageSeen", () => {
     setChannels([channel(1, 0)]);
 
     noteLiveMessageSeen(1, controller.signal);
-    incrementUnread(1);
+    noteChannelMessage(1, 1, false);
     vi.advanceTimersByTime(1000);
 
     expect(sent).toEqual([]);

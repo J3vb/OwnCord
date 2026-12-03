@@ -19,7 +19,7 @@ export interface PublishOptions {
   /** The selected preset's capture size; the host downscales a larger source. */
   resolution?: { width: number; height: number };
   videoEncoding?: { maxBitrate: number; maxFramerate?: number };
-  /** The codec `resolveVideoCodec` chose; the native engine publishes VP8
+  /** The codec `resolveCodecChoice` chose; the native engine publishes VP8
    *  unless this is `h264` or `vp9`. */
   videoCodec?: string;
 }

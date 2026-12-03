@@ -6,7 +6,7 @@ import type { MemberListOptions } from "../../../src/features/members/MemberList
 import {
   membersStore,
   updatePresence,
-  updateMemberRole,
+  updateMemberRoles,
   updateMemberProfile,
 } from "@stores/members.store";
 import type { Member } from "@stores/members.store";
@@ -325,7 +325,7 @@ describe("MemberList profile fields", () => {
       expect(document.activeElement?.getAttribute("data-testid")).toBe("user-profile-popup"),
     );
 
-    updateMemberRole(3, "admin");
+    updateMemberRoles([{ userId: 3, role: "admin" }]);
     membersStore.flush();
     const after = container.querySelector<HTMLElement>('[data-testid="member-3"]')!;
     expect(after).not.toBe(before);

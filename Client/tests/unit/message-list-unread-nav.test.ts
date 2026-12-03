@@ -24,7 +24,7 @@ import {
   channelsStore,
   setChannels,
   setActiveChannel,
-  incrementUnread,
+  noteChannelMessage,
 } from "@stores/channels.store";
 import { setMarkReadSender } from "../../src/stores/readState";
 import { closeSettings, openSettings } from "@stores/ui.store";
@@ -166,7 +166,7 @@ describe("MessageList — unread navigation", () => {
       mount();
       scrollUp();
       // A message counted while the window was unfocused (wsHandlers, Step A).
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       scrollToEnd();
 
@@ -179,7 +179,7 @@ describe("MessageList — unread navigation", () => {
       setMessages(range(1, 50));
       openChannelWithUnread(0);
       mount();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       scrollUp();
       scrollToEnd();
@@ -194,7 +194,7 @@ describe("MessageList — unread navigation", () => {
       openChannelWithUnread(0);
       mount();
       scrollToEnd();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       hasFocus.mockReturnValue(true);
       window.dispatchEvent(new Event("focus"));
@@ -207,7 +207,7 @@ describe("MessageList — unread navigation", () => {
       setMessages(range(1, 50));
       openChannelWithUnread(0);
       mount();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       scrollTo(SCROLL_HEIGHT - CLIENT_HEIGHT - 50);
 
@@ -226,7 +226,7 @@ describe("MessageList — unread navigation", () => {
       openChannelWithUnread(0);
       mount();
       scrollUp();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       hasFocus.mockReturnValue(true);
       window.dispatchEvent(new Event("focus"));
@@ -255,7 +255,7 @@ describe("MessageList — unread navigation", () => {
       openChannelWithUnread(0);
       setDetached(true);
       mount();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       scrollUp();
       scrollToEnd();
@@ -269,7 +269,7 @@ describe("MessageList — unread navigation", () => {
       setMessages(range(1, 50));
       openChannelWithUnread(0);
       mount();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
       setActiveChannel(999);
 
       scrollUp();
@@ -285,7 +285,7 @@ describe("MessageList — unread navigation", () => {
       openChannelWithUnread(0);
       mount();
       scrollToEnd();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
       msgList!.destroy!();
       msgList = null;
 
@@ -363,7 +363,7 @@ describe("MessageList — unread navigation", () => {
       setMessages(range(1, 50));
       openChannelWithUnread(5);
       mount();
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       markReadButton()!.click();
 
@@ -1024,7 +1024,7 @@ describe("MessageList — unread navigation", () => {
       expect(bar()?.hidden).toBe(false);
       scrollUp();
       // A message counted while the reader was scrolled up.
-      incrementUnread(CHANNEL_ID, true);
+      noteChannelMessage(CHANNEL_ID, 51, false, true);
 
       msgList!.markReadAndJumpToPresent();
 

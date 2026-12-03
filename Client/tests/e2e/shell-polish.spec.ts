@@ -99,7 +99,7 @@ test.describe("shell polish", () => {
     // message path (a mention bumps counts on another channel).
     await row.evaluate((el) => el.setAttribute("data-b9-probe", "1"));
     await page.evaluate(() => {
-      // The same shape incrementUnread produces: a fresh channels Map.
+      // The same shape noteChannelMessage produces: a fresh channels Map.
       const w = window as unknown as { __tauriEmitEvent: (e: string, d: string) => void };
       w.__tauriEmitEvent(
         "ws-message",

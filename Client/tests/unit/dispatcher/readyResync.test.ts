@@ -326,7 +326,7 @@ describe("WS Dispatcher", () => {
       expect(channelsStore.getState().channels.has(50)).toBe(false);
     });
 
-    // incrementUnread/incrementMention bump the mirror in parallel with
+    // noteChannelMessage bumps the mirror in parallel with
     // dmStore once it exists, but only dmStore is restated by `ready` — so a
     // DM read on another device keeps a stale count here that survives every
     // reconnect until this reconciles it too.

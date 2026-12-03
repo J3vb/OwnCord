@@ -2,16 +2,15 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  CAMERA_STALL_THRESHOLD_MS,
   EVENT_AREAS,
   EVENT_CODES,
   EVENT_LOG_CAPS,
   FIELD_PATTERNS,
-  FIELD_TYPES,
   type EventArea,
   type EventCode,
   type EventCodeSpec,
   type FieldSpec,
+  type FieldType,
 } from "./eventCodes";
 import { STALL_THRESHOLD_MS } from "../voice/cameraStallWatchdog";
 import { repoRoot } from "../../../tests/helpers/repoRoot";
@@ -20,6 +19,23 @@ import { repoRoot } from "../../../tests/helpers/repoRoot";
 // this list when its owner starts recording it; the test below fails if a code
 // here gains an emitter, or a code not here has none.
 const NOT_EMITTED_YET = new Set<EventCode>([]);
+
+// Every field type the recorder knows.
+const FIELD_TYPES: readonly FieldType[] = [
+  "enum",
+  "int",
+  "ms",
+  "bool",
+  "hash",
+  "pseudonym",
+  "host",
+  "version",
+  "token",
+  "code",
+];
+
+// The stall threshold docs/ states; the camera watchdog must use the same one.
+const CAMERA_STALL_THRESHOLD_MS = 2000;
 
 const clientRoot = process.cwd();
 const entries = Object.entries(EVENT_CODES) as [EventCode, EventCodeSpec][];

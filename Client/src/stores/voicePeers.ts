@@ -186,9 +186,6 @@ export function withVoiceConfig(prev: VoiceState, payload: VoiceConfigPayload): 
   nextConfigs.set(payload.channel_id, {
     quality: payload.quality,
     bitrate: payload.bitrate,
-    threshold_mode: payload.threshold_mode,
-    mixing_threshold: payload.mixing_threshold,
-    top_speakers: payload.top_speakers,
     max_users: payload.max_users,
   });
   return { ...prev, voiceConfigs: nextConfigs };

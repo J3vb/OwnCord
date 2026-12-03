@@ -51,19 +51,6 @@ export type FieldSpec =
 
 export type FieldType = FieldSpec["type"];
 
-export const FIELD_TYPES: readonly FieldType[] = [
-  "enum",
-  "int",
-  "ms",
-  "bool",
-  "hash",
-  "pseudonym",
-  "host",
-  "version",
-  "token",
-  "code",
-];
-
 /** Patterns the recorder applies to the string-valued field types. */
 export const FIELD_PATTERNS = {
   host: /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/,
@@ -111,13 +98,6 @@ export const EVENT_LOG_CAPS = {
   /** Per code, per rolling minute; the rest are counted in events.dropped. */
   perCodePerMinute: 30,
 } as const;
-
-/**
- * The camera counts as stalled when framesSent stays flat for this long on every
- * active camera layer while the track is live and not muted. Layers the SFU
- * paused because nobody watches do not count.
- */
-export const CAMERA_STALL_THRESHOLD_MS = 2000;
 
 export const EVENT_CODES = {
   "app.started": {

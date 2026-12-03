@@ -39,11 +39,12 @@ describeLogFilesSuite(async () => {
   resetLogFileMocks({ appLogDir, join, mkdir, writeTextFile, readDir, remove, exists });
 
   const mod = await import("../../../src/lib/logPersistence");
+  const { desktop } = await import("../../../src/platform/desktop");
   const legacy: LogFilesSeam = {
     init: mod.initLogPersistence,
     flush: mod.flushLogs,
     clearPending: mod.clearPendingPersistedLogs,
-    getDir: mod.getLogDir,
+    getDir: () => desktop.logFiles.getDir(),
   };
 
   return {

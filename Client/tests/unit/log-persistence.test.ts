@@ -65,7 +65,8 @@ vi.mock("@lib/logger", () => ({
 /** Fresh-import the module so module-level state resets. */
 async function freshImport() {
   const mod = await import("@lib/logPersistence");
-  return mod;
+  const { desktop } = await import("../../src/platform/desktop");
+  return { ...mod, logDir: () => desktop.logFiles.getDir() };
 }
 
 /** Capture the listener callback that initLogPersistence registers. */
@@ -268,20 +269,20 @@ describe("log persistence", () => {
   });
 
   // -----------------------------------------------------------------------
-  // getLogDir
+  // logFiles.getDir
   // -----------------------------------------------------------------------
-  describe("getLogDir", () => {
+  describe("logFiles.getDir", () => {
     it("returns null before initialization", async () => {
-      const { getLogDir } = await freshImport();
-      expect(getLogDir()).toBeNull();
+      const { logDir } = await freshImport();
+      expect(logDir()).toBeNull();
     });
 
     it("returns the resolved path after initialization", async () => {
       captureListener();
-      const { initLogPersistence, getLogDir } = await freshImport();
+      const { initLogPersistence, logDir } = await freshImport();
       await initLogPersistence();
 
-      expect(getLogDir()).toBe("/mock/logs/client-logs");
+      expect(logDir()).toBe("/mock/logs/client-logs");
     });
   });
 
@@ -291,11 +292,11 @@ describe("log persistence", () => {
   describe("log entry buffering and flushing", () => {
     it("does not buffer entries before initialization", async () => {
       // Manually trigger the listener callback without initializing
-      const { getLogDir } = await freshImport();
+      const { logDir } = await freshImport();
 
       // Not initialized, so even if we had a reference to onLogEntry,
-      // nothing happens. We verify via getLogDir being null and no writes.
-      expect(getLogDir()).toBeNull();
+      // nothing happens. We verify via logDir being null and no writes.
+      expect(logDir()).toBeNull();
       expect(mockWriteTextFile).not.toHaveBeenCalled();
     });
 

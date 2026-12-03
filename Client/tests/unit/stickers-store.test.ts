@@ -5,7 +5,6 @@ import {
   clearStickers,
   listStickers,
   findSticker,
-  stickersLoaded,
 } from "../../src/stores/stickers.store";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 
@@ -20,14 +19,14 @@ describe("stickers store", () => {
 
   it("starts empty and not loaded", () => {
     expect(listStickers()).toEqual([]);
-    expect(stickersLoaded()).toBe(false);
+    expect(stickersStore.getState().loaded).toBe(false);
   });
 
   it("replaces the whole set", () => {
     setStickers([wave, party]);
     stickersStore.flush();
     expect(listStickers().map((s) => s.name)).toEqual(["Wave", "Party"]);
-    expect(stickersLoaded()).toBe(true);
+    expect(stickersStore.getState().loaded).toBe(true);
     setStickers([party]);
     stickersStore.flush();
     expect(listStickers().map((s) => s.name)).toEqual(["Party"]);
@@ -88,7 +87,7 @@ describe("stickers store", () => {
     runSessionResets("server_switch");
     stickersStore.flush();
     expect(listStickers()).toEqual([]);
-    expect(stickersLoaded()).toBe(false);
+    expect(stickersStore.getState().loaded).toBe(false);
     // A GET still in flight from the old server cannot bring its set back.
     setStickers([wave], revBefore);
     stickersStore.flush();

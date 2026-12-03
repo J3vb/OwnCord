@@ -148,20 +148,6 @@ export function gpuRenderer(): string | null {
  *  encode 1080p at 120 fps and drops to about 60. */
 export const HARDWARE_CODEC_FPS = 120;
 
-/** The codec for one publish: the preferred one when every channel peer
- *  decodes it, else VP8 (E2EE leaves no backup codec). `peers` is read after
- *  the preferred codec resolves, so it reflects the roster at publish time.
- *  It is a parameter, not a store read, to keep this module (which the
- *  settings UI imports) free of the voice store. Omitted means no peers. */
-export async function resolveVideoCodec(
-  track: MediaStreamTrack,
-  fps: number,
-  bitrate: number,
-  peers: () => PeerDecodeLists = () => [],
-): Promise<PublishCodec> {
-  return (await resolveCodecChoice(track, fps, bitrate, peers)).codec;
-}
-
 /** What one publish resolved: the codec it goes out with, and the one the
  *  user's settings asked for before peers were considered. The live switch
  *  keeps both, so it can tell when `codec` is no longer the pick and
@@ -171,7 +157,12 @@ export interface CodecChoice {
   readonly codec: PublishCodec;
 }
 
-/** `resolveVideoCodec`, also reporting the preferred codec. */
+/** The codec for one publish: the preferred one when every channel peer
+ *  decodes it, else VP8 (E2EE leaves no backup codec), also reporting the
+ *  preferred codec. `peers` is read after the preferred codec resolves, so it
+ *  reflects the roster at publish time. It is a parameter, not a store read,
+ *  to keep this module (which the settings UI imports) free of the voice
+ *  store. Omitted means no peers. */
 export async function resolveCodecChoice(
   track: MediaStreamTrack,
   fps: number,

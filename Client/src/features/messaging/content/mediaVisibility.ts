@@ -337,28 +337,9 @@ export function observeMedia(
   getObserver()?.observe(img);
 }
 
-/** Stop observing an image element. */
-export function unobserveMedia(img: HTMLImageElement): void {
-  const entry = tracked.get(img);
-  if (entry === undefined) return;
-
-  if (entry.autoTimer !== null) {
-    clearTimeout(entry.autoTimer);
-  }
-  cancelCapture(entry);
-  // Restore original src without starting a new auto-timer.
-  if (img.src !== entry.originalSrc) {
-    img.src = entry.originalSrc;
-  }
-  releaseStill(entry);
-  tracked.delete(img);
-  observer?.unobserve(img);
-  allTracked.delete(entry.ref);
-}
-
 /**
- * Stop observing an image that is about to leave the DOM. Unlike
- * `unobserveMedia` it leaves `src` alone, so a frozen GIF is not reloaded.
+ * Stop observing an image that is about to leave the DOM. It leaves `src`
+ * alone, so a frozen GIF is not reloaded.
  */
 export function discardMedia(img: HTMLImageElement): void {
   const entry = tracked.get(img);
