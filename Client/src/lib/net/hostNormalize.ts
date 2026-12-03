@@ -16,9 +16,7 @@ function bareHostWithoutDefaultPort(host: string): string {
 }
 
 /** Normalise a connect host to the key the TOFU proxies emit; see lib/ws.ts. */
-export function normalizeHostForCertCompare(host: string): string {
-  return bareHostWithoutDefaultPort(host);
-}
+export const normalizeHostForCertCompare = bareHostWithoutDefaultPort;
 
 /**
  * Wrap a bare (unbracketed) IPv6 literal in brackets so it can be embedded in
