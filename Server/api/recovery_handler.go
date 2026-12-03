@@ -81,7 +81,7 @@ func handleRecoveryKitStatus(svc AuthService) http.HandlerFunc {
 // kit's, or an owner-issued credential — plus a new password sign the
 // account holder in without the second factor.
 func handleRecover(svc AuthService, trustedProxies []string) http.HandlerFunc {
-	proxyNets := parseCIDRList(trustedProxies)
+	proxyNets := clientip.ParseCIDRListWarn(trustedProxies)
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req recoverRequest
 		if !decodeJSON(w, r, &req) {

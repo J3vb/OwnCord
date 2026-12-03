@@ -266,7 +266,7 @@ func TestLiveKitProxy_WebSocket_CrossOriginRejected(t *testing.T) {
 }
 
 // A reverse proxy (nginx's $host) forwards Host without the default port while
-// the client's Origin keeps it. isOriginAllowed treats the two as the same
+// the client's Origin keeps it. origincheck.IsAllowed treats the two as the same
 // origin, so the upgrade must succeed rather than pass the pre-check and then
 // be refused by websocket.Accept's own literal host comparison.
 func TestLiveKitProxy_WebSocket_DefaultPortOriginBehindProxy(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/httperr"
 	"github.com/J3vb/OwnCord/Server/imgthumb"
+	"github.com/J3vb/OwnCord/Server/origincheck"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
@@ -386,14 +387,9 @@ func serveFileContent(w http.ResponseWriter, r *http.Request, aa *db.AttachmentA
 	w.Header().Set("Cache-Control", "private, no-cache")
 	// Access-Control-Allow-Origin reflects the request Origin, so responses vary by it.
 	w.Header().Set("Vary", "Origin")
-	if origin := r.Header.Get("Origin"); origin != "" {
-		for _, allowed := range allowedOrigins {
-			if allowed == "*" || strings.EqualFold(allowed, origin) {
-				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Access-Control-Expose-Headers", "Content-Type, Content-Length, "+animatedHeader)
-				break
-			}
-		}
+	if origin := r.Header.Get("Origin"); origincheck.MatchesAllowlist(origin, allowedOrigins, false) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Type, Content-Length, "+animatedHeader)
 	}
 
 	w.Header().Set("X-Content-Type-Options", "nosniff")

@@ -253,6 +253,7 @@ func TestSetupWizard_InvalidValuesRejectBeforeAccountCreation(t *testing.T) {
 		"acme without domain":  {"tls_mode": "acme"},
 		"bad domain chars":     {"tls_mode": "acme", "tls_domain": "not a domain!"},
 		"single-label domain":  {"tls_mode": "acme", "tls_domain": "localhost"},
+		"IPv4 literal domain":  {"tls_mode": "acme", "tls_domain": "1.2.3.4"},
 		"upload zero":          {"upload_max_size_mb": 0},
 		"upload too large":     {"upload_max_size_mb": 20000},
 		"bad voice quality":    {"voice_quality": "ultra"},

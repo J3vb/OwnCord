@@ -4,6 +4,7 @@
 package clientip
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
@@ -13,10 +14,25 @@ import (
 // ParseCIDRList parses CIDR strings, skipping invalid entries so a misconfigured
 // one cannot take the server down. Call it at construction, not per request.
 func ParseCIDRList(cidrs []string) []*net.IPNet {
+	return parseCIDRs(cidrs, false)
+}
+
+// ParseCIDRListWarn is ParseCIDRList for an operator-facing setting: each
+// invalid entry is logged once as a warning before it is skipped. Call it at
+// construction, not per request.
+func ParseCIDRListWarn(cidrs []string) []*net.IPNet {
+	return parseCIDRs(cidrs, true)
+}
+
+func parseCIDRs(cidrs []string, warn bool) []*net.IPNet {
 	nets := make([]*net.IPNet, 0, len(cidrs))
 	for _, c := range cidrs {
 		_, n, err := net.ParseCIDR(c)
 		if err != nil {
+			if warn {
+				slog.Warn("ignoring invalid CIDR entry (use address/prefix notation, e.g. 10.0.0.1/32)",
+					"cidr", c, "error", err)
+			}
 			continue
 		}
 		nets = append(nets, n)

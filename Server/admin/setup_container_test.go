@@ -320,9 +320,13 @@ func TestSetupWizard_ContainerWritesTLSDomainOnlyForACME(t *testing.T) {
 
 func TestSetupWizard_ContainerPreviewRefusalIsWarningNoRestart(t *testing.T) {
 	c := newContainerWizard(t, "")
-	// An IPv4 literal passes the wizard's hostname check but not the
-	// overrides rule for tls.domain, so the Preview gate refuses it.
-	code, resp := c.post(t, map[string]any{"tls_mode": "acme", "tls_domain": "192.0.2.1"})
+	// The wizard and the overrides rule for tls.domain share one hostname
+	// check, so the refusal comes from config.yaml: once it no longer parses,
+	// the Preview gate refuses the save after the account exists.
+	if err := os.WriteFile(c.cfgPath, []byte("server: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, resp := c.post(t, map[string]any{"tls_mode": "acme", "tls_domain": "chat.example.com"})
 	if code != http.StatusCreated {
 		t.Fatalf("POST /setup = %d, want 201", code)
 	}
