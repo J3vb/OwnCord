@@ -4,12 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -24,6 +26,15 @@ class ApkInstallerPluginTest {
   private val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
   private val plugin = ApkInstallerPlugin(activity)
   private val updates = File(activity.cacheDir, "updates")
+
+  // FileProvider keeps each authority's roots in a static cache, and every
+  // Robolectric test gets a fresh cache folder: without this, a later test
+  // resolves its APK against an earlier test's folder and is refused.
+  @Before
+  fun forgetFileProviderRoots() {
+    val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+    (cache.get(null) as MutableMap<*, *>).clear()
+  }
 
   private fun allowInstalls(allowed: Boolean) {
     shadowOf(activity.packageManager).setCanRequestPackageInstalls(allowed)
