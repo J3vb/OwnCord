@@ -15,7 +15,7 @@ import { parseTimestamp } from "../messaging/formatting";
 import { authStore } from "@stores/auth.store";
 import { channelsStore } from "@stores/channels.store";
 import { membersStore, memberDisplayName } from "@stores/members.store";
-import { currentUserRoleHasPermission, topPositionFor } from "@stores/permissions";
+import { currentUserHasPermission, topPositionFor } from "@stores/permissions";
 import { Permission, type AdminUser } from "@lib/types";
 import { type ApiClient, ApiClientError, errorText } from "@lib/api";
 import type { ToastContainer, ToastType } from "@lib/ui/toastContainer";
@@ -142,7 +142,7 @@ export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
   async function fetchBanned(): Promise<void> {
     // Read the role live, like MemberList's menu gates do: a role change
     // arrives as a store update, and this section is not remounted for it.
-    if (!currentUserRoleHasPermission(Permission.BAN_MEMBERS)) {
+    if (!currentUserHasPermission(Permission.BAN_MEMBERS)) {
       bannedUsers = [];
       renderBanned();
       return;
@@ -266,7 +266,7 @@ export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
             name: displayName,
             username,
             // The server also requires MANAGE_MESSAGES to delete history.
-            canDeleteMessages: currentUserRoleHasPermission(Permission.MANAGE_MESSAGES),
+            canDeleteMessages: currentUserHasPermission(Permission.MANAGE_MESSAGES),
             submit: (req) =>
               api.adminBanMember(
                 userId,

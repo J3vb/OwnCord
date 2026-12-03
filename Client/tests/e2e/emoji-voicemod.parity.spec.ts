@@ -143,7 +143,7 @@ test.describe("@parity Custom emoji — shortcode autocomplete and render", () =
 // simulated without editing the shared mock builder. What the menu reads is
 // the voice channel's can_moderate_voice (the server's verdict after channel
 // overrides) and, only when that is absent, the *permission bits behind that
-// role name* (permissionsForRole("admin") against `ready.roles`), which
+// role name* (the "admin" mask in `ready.roles`), which
 // readyOverrides.roles does control.
 const ADMIN_WITHOUT_MUTE = MOCK_ROLES.map((r) =>
   r.name === "admin" ? { ...r, permissions: 0x3 } : r,

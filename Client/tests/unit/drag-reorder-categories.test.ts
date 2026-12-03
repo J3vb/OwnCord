@@ -18,7 +18,7 @@ import { channelsStore, setCategories, setRoles } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";
 import { Permission } from "@lib/types";
 import { makeChannel } from "../helpers/channelFactory";
-import { resetAuthState, resetChannelsState } from "../helpers/storeSeeds";
+import { resetAuthState, resetChannelsState, seedOwnerAndAdminRoles } from "../helpers/storeSeeds";
 
 const ROW = 20;
 
@@ -206,6 +206,7 @@ const stored = (id: number): Channel | undefined => channelsStore.getState().cha
 beforeEach(() => {
   resetAuthState();
   resetChannelsState();
+  seedOwnerAndAdminRoles();
   document.body.className = "";
   document.body.innerHTML = "";
 });

@@ -6,7 +6,7 @@ import { channelsStore } from "@stores/channels.store";
 import { setDeveloperMode } from "../helpers/message-actions-fixtures";
 import type { ChannelAccess } from "../../src/features/channels/channelRow.view";
 import type { Channel } from "@stores/channels.store";
-import { signInAs } from "../helpers/storeSeeds";
+import { seedOwnerAndAdminRoles, signInAs } from "../helpers/storeSeeds";
 import { makeChannel } from "../helpers/channelFactory";
 import { contextMenuAt4, useChannelMenuHost } from "../helpers/channelMenuHost";
 
@@ -21,6 +21,7 @@ useChannelMenuHost((c, a) => {
 });
 
 beforeEach(() => {
+  seedOwnerAndAdminRoles();
   signInAs(
     { id: 1, username: "tester", avatar: null, role: "owner" },
     { token: "t", serverName: "s", motd: "" },
@@ -32,11 +33,11 @@ function openMove(
   target: Channel,
   onReorder: (reorders: readonly ChannelReorderData[]) => void,
 ): void {
-  channelsStore.setState(() => ({
+  channelsStore.setState((prev) => ({
     categories: [],
     channels: new Map(rows.map((c) => [c.id, c])),
     activeChannelId: null,
-    roles: [],
+    roles: prev.roles,
   }));
   const el = document.createElement("div");
   container.appendChild(el);

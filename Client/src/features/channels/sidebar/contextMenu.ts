@@ -14,13 +14,7 @@ import { createElement } from "@lib/dom";
 import { createLogger } from "@lib/logger";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import type { Channel } from "@stores/channels.store";
-import {
-  hasPermission,
-  currentUserPermissions,
-  canManageChannels,
-  canManageInvites,
-} from "@stores/permissions";
-import { Permission } from "@lib/types";
+import { canManageMessages, canManageChannels, canManageInvites } from "@stores/permissions";
 import type { ChannelAccess } from "../channelRow.view";
 import { formatChannelLink } from "@lib/nav/deepLink";
 import { navigateToChannel } from "../../navigation/channelNavigation";
@@ -118,8 +112,7 @@ function permissionGates(
     purge:
       h.onPurge !== undefined &&
       channel.type !== "voice" &&
-      (access?.manageMessages ??
-        hasPermission(currentUserPermissions(), Permission.MANAGE_MESSAGES)),
+      (access?.manageMessages ?? canManageMessages()),
     edit: canManage && h.onEdit !== undefined,
     delete: canManage && h.onDelete !== undefined,
     // Keyboard reordering only makes sense with the row's own group at hand.

@@ -15,6 +15,43 @@ export function normalizeHostForCertCompare(host: string): string {
 }
 
 /**
+ * Wrap a bare (unbracketed) IPv6 literal in brackets so it can be embedded in
+ * a URL authority, mirroring the detection api.ts's `isValidHost` uses: more
+ * than one colon means the whole string is the address (a single colon is the
+ * host:port separator instead), and RFC 3986 gives a bare IPv6 literal no way
+ * to carry a port, so this never needs to split one off. A host that is
+ * already bracketed (or is a DNS name / IPv4 literal, with or without a port)
+ * is returned unchanged.
+ */
+export function bracketBareIPv6Host(host: string): string {
+  if (
+    !host.startsWith("[") &&
+    (host.match(/:/g) ?? []).length > 1 &&
+    /^[0-9A-Fa-f:.]+$/.test(host)
+  ) {
+    return `[${host}]`;
+  }
+  return host;
+}
+
+/**
+ * A server host as the authority WHATWG `URL.host` reports for it: lowercased,
+ * a default ":443" dropped (never the last hextet of a bare IPv6 literal such
+ * as "fd00::443"), and an IPv6 literal bracketed.
+ */
+export function normalizeServerAuthority(host: string): string {
+  return bracketBareIPv6Host(normalizeHostForCertCompare(host));
+}
+
+/** `host` with `defaultPort` appended when it names no port, an IPv6 literal
+ *  bracketed first so its last hextet is never read as a port. */
+export function hostWithDefaultPort(host: string, defaultPort = 443): string {
+  const bracketed = bracketBareIPv6Host(host);
+  const hasPort = bracketed.startsWith("[") ? bracketed.includes("]:") : bracketed.includes(":");
+  return hasPort ? bracketed : `${bracketed}:${defaultPort}`;
+}
+
+/**
  * The form of a typed server address the client saves and compares: trimmed,
  * stripped of a pasted link's scheme and path, and lowercased because host
  * names are case-insensitive. A saved host that differs only in case keeps

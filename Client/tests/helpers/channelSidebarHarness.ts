@@ -6,13 +6,19 @@ import { voiceStore } from "../../src/stores/voice.store";
 import type { PeerVerification } from "../../src/stores/voice.store";
 import { type ReadyChannel } from "../../src/lib/types";
 import { resetMembersState } from "./storeResets";
-import { signInAs, resetChannelsState, resetVoiceState } from "./storeSeeds";
+import {
+  signInAs,
+  resetChannelsState,
+  resetVoiceState,
+  seedOwnerAndAdminRoles,
+} from "./storeSeeds";
 import { resetUiState } from "./dmHarness";
 
 export { addVoiceUser } from "./voiceUsers";
 
 export function resetStores(): void {
   resetChannelsState();
+  seedOwnerAndAdminRoles();
   authStore.setState(() => ({
     token: null,
     user: null,

@@ -84,6 +84,15 @@ describe("attachment server-host handling for bare IPv6 literals", () => {
     expect(resolved).toBe("https://[fd00::443]/api/v1/files/7");
   });
 
+  it("brackets the bare loopback ::1 without throwing", () => {
+    setServerHost("::1");
+
+    const resolved = resolveServerUrl("/api/v1/files/7");
+
+    expect(resolved).toBe("https://[::1]/api/v1/files/7");
+    expect(isTrustedServerUrl(resolved)).toBe(true);
+  });
+
   it("still strips an explicit :443 default port from an already-bracketed IPv6 host", () => {
     setServerHost("[2001:db8::1]:443");
 

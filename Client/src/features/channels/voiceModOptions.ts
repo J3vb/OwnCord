@@ -7,7 +7,7 @@
 import { channelsStore } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
 import type { VoiceUser } from "@stores/voice.store";
-import { currentUserRoleHasPermission } from "@stores/permissions";
+import { currentUserHasPermission } from "@stores/permissions";
 import { Permission } from "@lib/types";
 import { voiceText } from "../../i18n/voice";
 import type { VoiceModMenuOptions } from "./sidebar/volumeMenu";
@@ -19,13 +19,13 @@ import type { VoiceModerationCallbacks } from "./channelSidebarTypes";
  *  decides whether a channel with no verdict says why moderation is missing.
  *  Derived through the same helper as the member-list moderation gates. */
 export function canModerateVoice(): boolean {
-  return currentUserRoleHasPermission(Permission.MUTE_MEMBERS);
+  return currentUserHasPermission(Permission.MUTE_MEMBERS);
 }
 
 /** Whether the signed-in user's role holds MOVE_MEMBERS; like
  *  canModerateVoice, only used to explain a channel with no verdict. */
 function canMoveVoiceByRole(): boolean {
-  return currentUserRoleHasPermission(Permission.MOVE_MEMBERS);
+  return currentUserHasPermission(Permission.MOVE_MEMBERS);
 }
 
 /** No usable verdict: explain, to roles that could hold one, when the server

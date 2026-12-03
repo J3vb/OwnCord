@@ -51,9 +51,7 @@ function anyGate(gates: ModerationGates): boolean {
 /**
  * Menu items the signed-in user's role permits, from the permission mask the
  * server ships in `ready`. Administrator implies all three. When the role name
- * has no match in that list (pre-`ready`, or an older server that sent none)
- * the legacy owner/admin name check stands in — a mask of 0 would otherwise
- * hide moderation from every actual admin.
+ * has no match in that list (pre-`ready`) every gate is closed.
  */
 function moderationGates(
   roles: readonly ReadyRole[],

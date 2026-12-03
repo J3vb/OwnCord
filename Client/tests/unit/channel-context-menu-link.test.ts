@@ -7,6 +7,7 @@ import { voiceStore } from "@stores/voice.store";
 import { setChannelMutesHost } from "@lib/prefs/channelMutes";
 import { parseChannelLink } from "@lib/nav/deepLink";
 import { setDeveloperMode } from "../helpers/message-actions-fixtures";
+import { seedOwnerAndAdminRoles } from "../helpers/storeSeeds";
 
 const channel: Channel = makeChannel({ id: 42 });
 
@@ -47,6 +48,7 @@ const item = (id: string): HTMLElement | null =>
 
 beforeEach(() => {
   localStorage.clear();
+  seedOwnerAndAdminRoles();
   setChannelMutesHost("chat.example:8443");
   container = document.createElement("div");
   document.body.appendChild(container);

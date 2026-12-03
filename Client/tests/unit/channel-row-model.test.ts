@@ -48,7 +48,7 @@ function inputs(over: Partial<ChannelListInputs> = {}): ChannelListInputs {
     channels: new Map(),
     activeChannelId: null,
     selfRole: "owner",
-    roles: [],
+    roles: [{ id: 1, name: "Owner", color: null, permissions: Permission.ADMINISTRATOR }],
     categories: [],
     collapsed: new Set(),
     hideMuted: false,
@@ -183,13 +183,11 @@ describe("text channel row model", () => {
 });
 
 describe("channel access", () => {
-  it("manageMessages has no legacy fallback, manageChannels does", () => {
-    // Role "admin" with no role list: the legacy owner/admin names stand in for
-    // the two derivations that have always had a fallback, never for Purge.
+  it("grants nothing before the role list arrives, whatever the role is called", () => {
     expect(channelAccess({ selfRole: "admin", roles: [] })).toEqual({
-      manageChannels: true,
+      manageChannels: false,
       manageMessages: false,
-      manageInvites: true,
+      manageInvites: false,
     });
     expect(channelAccess({ selfRole: "member", roles: [] })).toEqual({
       manageChannels: false,

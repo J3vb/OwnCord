@@ -1,6 +1,7 @@
 /** WebSocket client types, timing constants and URL helpers, re-exported by ws.ts. */
 
 import type { ServerMessage } from "./types";
+import { bracketBareIPv6Host } from "./net/hostNormalize";
 
 export type ConnectionState =
   "disconnected" | "connecting" | "authenticating" | "connected" | "reconnecting";
@@ -136,26 +137,8 @@ export function uuid(): string {
   return crypto.randomUUID();
 }
 
-/**
- * Wrap a bare (unbracketed) IPv6 literal in brackets so it can be embedded in
- * a `wss://` authority, mirroring the detection api.ts's `isValidHost` and
- * livekitSession.ts's `ensureLiveKitProxy` already use: more than one colon
- * means the whole string is the address (a single colon is the host:port
- * separator instead), and RFC 3986 gives a bare IPv6 literal no way to carry
- * a port, so this never needs to split one off. A host that is already
- * bracketed (or is a DNS name / IPv4 literal, with or without a port) is
- * returned unchanged.
- */
-export function bracketBareIPv6Host(host: string): string {
-  if (
-    !host.startsWith("[") &&
-    (host.match(/:/g) ?? []).length > 1 &&
-    /^[0-9A-Fa-f:.]+$/.test(host)
-  ) {
-    return `[${host}]`;
-  }
-  return host;
-}
+/** Re-exported for ws.ts's callers; lib/net/hostNormalize.ts owns it. */
+export { bracketBareIPv6Host };
 
 /** The `wss://` URL of the server's socket endpoint, for a profile host as
  *  the user typed it. A bare IPv6 literal has to be bracketed or the URL

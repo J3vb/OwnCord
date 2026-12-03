@@ -243,11 +243,11 @@ describe("MemberList", () => {
     // A hardcoded list left custom roles unassignable — and unresolvable to a
     // role id, so choosing one silently did nothing.
     setRoles([
-      { id: 1, name: "Owner", color: null, permissions: 0 },
+      { id: 1, name: "Owner", color: null, permissions: Permission.ADMINISTRATOR },
       { id: 2, name: "Staff", color: null, permissions: 0 },
       { id: 3, name: "VIP", color: null, permissions: 0 },
     ]);
-    signInAs({ id: 99, username: "Admin", avatar: null, role: "admin" }, { serverName: "Test" });
+    signInAs({ id: 99, username: "Boss", avatar: null, role: "owner" }, { serverName: "Test" });
     setTestMembers(testMembers);
     memberList.mount(container);
 

@@ -14,7 +14,7 @@
 import { categoryGroups, groupLabel } from "../../stores/channels.store";
 import type { Channel, ChannelsState } from "../../stores/channels.store";
 import { mutedRowHidden } from "../../lib/prefs/hideMutedChannels";
-import { hasPermission, memberHasPermissionIn, permissionsForMemberIn } from "@stores/permissions";
+import { memberHasPermissionIn } from "@stores/permissions";
 import { Permission } from "../../lib/types";
 import type { FollowedThreadRow } from "../../stores/followedThreads.store";
 import type {
@@ -121,18 +121,14 @@ export function entryKey(e: SidebarEntry): string {
 
 type Occupancy = Pick<VoiceRowInputs, "voiceUsers" | "currentChannelId">;
 
-/** The role's channel permissions. `manageMessages` has no legacy owner/admin
- *  fallback, exactly as the Purge gate has always read it; the other two do. */
+/** The role's channel permissions, each closed until `ready` delivers the role list. */
 export function channelAccess(
   list: Pick<ChannelListInputs, "roles" | "selfRole" | "selfRoleIds">,
 ): ChannelAccess {
   const { roles, selfRole, selfRoleIds } = list;
   return {
     manageChannels: memberHasPermissionIn(roles, selfRoleIds, selfRole, Permission.MANAGE_CHANNELS),
-    manageMessages: hasPermission(
-      permissionsForMemberIn(roles, selfRoleIds, selfRole) ?? 0,
-      Permission.MANAGE_MESSAGES,
-    ),
+    manageMessages: memberHasPermissionIn(roles, selfRoleIds, selfRole, Permission.MANAGE_MESSAGES),
     manageInvites: memberHasPermissionIn(roles, selfRoleIds, selfRole, Permission.MANAGE_INVITES),
   };
 }
