@@ -252,12 +252,13 @@ func handleUpload(uploads *service.UploadService, store FileStore, limiter *auth
 		defer part.Close() //nolint:errcheck
 
 		// The owner's file-type policy judges the name the file will carry; storage.Save's content blocks
-		// still apply.
+		// still apply, except a Windows program named .exe or .dll once the owner unblocks that extension.
 		safeFilename := sanitizeUploadFilename(part.FileName())
-		if !checkUploadFileType(r.Context(), w, uploads, safeFilename) {
+		allowedContent, ok := checkUploadFileType(r.Context(), w, uploads, safeFilename)
+		if !ok {
 			return
 		}
-		stored, ok := uploadStoreFile(r.Context(), w, part, res, store)
+		stored, ok := uploadStoreFile(r.Context(), w, part, res, store, allowedContent...)
 		if !ok {
 			return
 		}
@@ -361,7 +362,7 @@ type storedUpload struct {
 // uploadStoreFile sniffs the type, writes through the store under its reservation and measures images. It
 // writes its own error response and reports ok=false. file is an io.Reader because a *multipart.Part is
 // not seekable, so sniffed bytes are re-joined rather than rewound.
-func uploadStoreFile(ctx context.Context, w http.ResponseWriter, file io.Reader, res *service.StorageReservation, store FileStore) (storedUpload, bool) {
+func uploadStoreFile(ctx context.Context, w http.ResponseWriter, file io.Reader, res *service.StorageReservation, store FileStore, allowedContent ...string) (storedUpload, bool) {
 	fileID := uuid.New().String()
 
 	// Sniff the actual bytes, never the client header. Part.Read may return short without EOF, so use
@@ -378,7 +379,7 @@ func uploadStoreFile(ctx context.Context, w http.ResponseWriter, file io.Reader,
 	mime := sniffMIME(sniffBuf[:n])
 	body := io.MultiReader(bytes.NewReader(sniffBuf[:n]), file)
 
-	writtenBytes, saveErr := saveReserved(ctx, res, store, fileID, body)
+	writtenBytes, saveErr := saveReserved(ctx, res, store, fileID, body, allowedContent...)
 	if saveErr != nil {
 		writeStorageSaveError(w, saveErr, "file upload")
 		return storedUpload{}, false

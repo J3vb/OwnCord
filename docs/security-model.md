@@ -234,14 +234,17 @@ disagreement is a bug in this page.
   `auth_ok`'s `upload_policy`. The server has the final say:
   - It works out the type from the file's bytes.
   - It refuses executable and script signatures (`blockedMagic` in
-    `Server/storage/storage.go`).
+    `Server/storage/storage.go`). The one exception is a Windows program
+    named `.exe` or `.dll` once the owner lets that extension through
+    (`FileTypePolicy.AllowedContent`); under any other name it is still
+    refused.
   - It refuses names the owner's file-type policy blocks
     (`storage.FileTypePolicy`). By default that blocks Windows scripts,
     installers and disk images by final extension. An owner can also set an
     allow-only list in the admin panel.
   - It serves HTML, SVG, XML, PDF and XSL as
     `Content-Disposition: attachment` with `X-Content-Type-Options: nosniff`.
-  - Allowing an extension never lifts the signature blocks.
+  - Allowing an extension lifts no other signature block.
 - **Rendering.** The desktop client renders all user content with
   `textContent`/`setText`, never `innerHTML`. The one exception works on a
   compile-time constant and has a runtime guard. Only `http:` and `https:`
@@ -840,7 +843,7 @@ The Tauri desktop client uses the following security measures.
 - **File uploads** accept any type the server's file-type policy allows.
   - The composer checks the size and the policy before sending.
   - The server detects the real type from the content, refuses executables by
-    content, and refuses blocked final extensions by name.
+    content (except `.exe`/`.dll` the owner unblocked), and refuses blocked final extensions by name.
   - By default the blocked extensions are Windows scripts, installers and disk
     images. The owner can change the list in `config.yaml` and the admin panel
     (see [SECURITY.md](../SECURITY.md)).

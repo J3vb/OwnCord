@@ -18,9 +18,9 @@ import (
 // for range requests.
 type FileStore interface {
 	// Save writes r to a file named by uuid, validating content type by
-	// magic bytes and enforcing the size limit. Filesystem-level failures
-	// carry storage.ErrIO.
-	Save(uuid string, r io.Reader) (int64, error)
+	// magic bytes (except the blocks named in allowed) and enforcing the
+	// size limit. Filesystem-level failures carry storage.ErrIO.
+	Save(uuid string, r io.Reader, allowed ...string) (int64, error)
 	Delete(uuid string) error
 	Open(uuid string) (storage.File, error)
 	// OpenThumb and SaveThumb read and keep the thumbnail of the original
@@ -47,11 +47,11 @@ var _ FileStore = (*storage.Storage)(nil)
 // caller's to commit (UploadService.Record, under the same lock) or settle in a
 // defer. TestEveryFileStoreSaveIsReserved fails on any other Save call site; a
 // write bypassing the store (os.WriteFile) is outside it.
-func saveReserved(ctx context.Context, res *service.StorageReservation, store FileStore, name string, r io.Reader) (int64, error) {
+func saveReserved(ctx context.Context, res *service.StorageReservation, store FileStore, name string, r io.Reader, allowed ...string) (int64, error) {
 	if res == nil {
 		return 0, errors.New("api: store write without a storage reservation")
 	}
-	written, err := store.Save(name, r)
+	written, err := store.Save(name, r, allowed...)
 	if err != nil {
 		res.Release(ctx)
 		return 0, err
@@ -73,10 +73,10 @@ func saveReserved(ctx context.Context, res *service.StorageReservation, store Fi
 // keeping the one Save call site.
 type ReservedStore struct{ Store FileStore }
 
-// SaveReserved writes r under name, handing the reservation back on failure and
-// landing it on success.
-func (s ReservedStore) SaveReserved(ctx context.Context, res *service.StorageReservation, name string, r io.Reader) (int64, error) {
-	return saveReserved(ctx, res, s.Store, name, r)
+// SaveReserved writes r under name, skipping the content blocks named in
+// allowed, handing the reservation back on failure and landing it on success.
+func (s ReservedStore) SaveReserved(ctx context.Context, res *service.StorageReservation, name string, r io.Reader, allowed ...string) (int64, error) {
+	return saveReserved(ctx, res, s.Store, name, r, allowed...)
 }
 
 // Delete removes the stored file named name.

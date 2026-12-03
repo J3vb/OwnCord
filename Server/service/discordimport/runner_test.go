@@ -43,8 +43,8 @@ func (a *announcer) count() int {
 // storage directory.
 type testFiles struct{ *storage.Storage }
 
-func (f testFiles) SaveReserved(ctx context.Context, res *service.StorageReservation, name string, r io.Reader) (int64, error) {
-	n, err := f.Save(name, r)
+func (f testFiles) SaveReserved(ctx context.Context, res *service.StorageReservation, name string, r io.Reader, allowed ...string) (int64, error) {
+	n, err := f.Save(name, r, allowed...)
 	if err != nil {
 		res.Release(ctx)
 		return 0, err

@@ -25,17 +25,18 @@ func uploadBodyCap(fileCap int64) int64 {
 
 // checkUploadFileType refuses filename under the upload file-type policy with
 // the storage blocked-file-type refusal, reporting whether the upload may go
-// on. A policy that cannot be read fails closed.
-func checkUploadFileType(ctx context.Context, w http.ResponseWriter, uploads *service.UploadService, filename string) bool {
+// on and which content blocks the policy lifts for it. A policy that cannot be
+// read fails closed.
+func checkUploadFileType(ctx context.Context, w http.ResponseWriter, uploads *service.UploadService, filename string) (allowedContent []string, ok bool) {
 	policy, err := uploads.FileTypePolicy(ctx)
 	if err != nil {
 		slog.Error("upload refused: reading the file-type policy failed", "error", err)
 		writeErr(w, http.StatusInternalServerError, httperr.CodeInternalError, "failed to read the upload policy")
-		return false
+		return nil, false
 	}
 	if err := policy.Check(filename); err != nil {
 		writeStorageSaveError(w, err, "file upload")
-		return false
+		return nil, false
 	}
-	return true
+	return policy.AllowedContent(filename), true
 }
