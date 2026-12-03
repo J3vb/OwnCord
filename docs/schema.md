@@ -1244,7 +1244,9 @@ CREATE TABLE events (
 ### plugins / plugin_kv
 
 Plugin registry and per-plugin key/value storage (migration 015). `plugin_kv`
-is namespaced per plugin via the composite primary key.
+is namespaced per plugin via the composite primary key. Nothing reads or
+writes `plugin_kv` any more (the plugin `storage` host API was removed before
+anything called it); the table stays because a shipped migration created it.
 
 ```sql
 CREATE TABLE plugins (

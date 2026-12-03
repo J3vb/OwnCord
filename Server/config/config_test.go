@@ -969,3 +969,26 @@ func TestLoadRefusesCatchAllTrustedProxy(t *testing.T) {
 		}
 	})
 }
+
+// TestLoad_ReservedPluginsHTTPAllowlistStillLoads: plugins.http_allowlist is
+// reserved (no plugin capability reads it), but a config.yaml that sets it must
+// keep loading without error or an unknown-key warning, and keep its value.
+func TestLoad_ReservedPluginsHTTPAllowlistStillLoads(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	body := "plugins:\n  enabled: false\n  http_allowlist: [\"api.example.com\"]\n"
+	mustDo(t, "write config", os.WriteFile(cfgPath, []byte(body), 0o600))
+
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(prev)
+
+	cfg, err := config.Load(cfgPath)
+	mustDo(t, "Load", err)
+	if got := cfg.Plugins.HTTPAllowlist; len(got) != 1 || got[0] != "api.example.com" {
+		t.Errorf("plugins.http_allowlist = %q, want [api.example.com]", got)
+	}
+	if out := buf.String(); strings.Contains(out, "unknown key") {
+		t.Errorf("plugins.http_allowlist was reported as an unknown key; log:\n%s", out)
+	}
+}

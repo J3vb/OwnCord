@@ -27,15 +27,13 @@ type hubSeams struct {
 	trustedProxyNets []*net.IPNet
 }
 
-// hubEventTier groups event persistence, cold-replay and plugin fan-out state. It holds atomics:
+// hubEventTier groups event persistence and cold-replay state. It holds atomics:
 // never copy it.
 type hubEventTier struct {
 	// Event persistence; nil means ring buffer only. Atomic because internal/app wires these after
 	// Run has started.
 	eventPersister atomic.Pointer[EventPersister]
 	eventStore     atomic.Pointer[EventStore] // read path for cold-tier replay
-
-	pluginSink atomic.Pointer[plugin.EventSink] // hub→plugin event fan-out; nil = no plugins
 
 	coldReplayLimit int
 }

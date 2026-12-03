@@ -59,8 +59,7 @@ type HubOptions struct {
 	LiveKit        *LiveKitClient
 	LiveKitProcess *livekitproc.Process
 
-	// PluginRegistry enables plugin slash commands; nil disables. The plugin event sink consumes
-	// the built hub's broadcaster, so it stays the two-phase SetPluginEventSink.
+	// PluginRegistry enables plugin slash commands; nil disables.
 	PluginRegistry *plugin.Registry
 
 	// Replay budget (event_persistence.replay_ring_size / replay_cold_limit). Zero keeps defaults;

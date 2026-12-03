@@ -428,7 +428,7 @@ same split the shape and disposition columns make.
 | `service.Store`         | `service/datastore.go:13`   | `internal/app/hub.go:46` (`service.New`)                                                | the union of each service's own interface; `New` hands each service only its own                |
 | `ws.HubReaders`         | `ws/readers.go:103`         | `internal/app/hub.go:56` (`ws.DBReaders`, `readers.go:121`)                             | the hub's four read seams: `Visibility`, `Ready`, `Members`, `Dispatch`                         |
 | `ws.EventStore`         | `ws/eventstore.go:14`       | `internal/app/persistence.go:41` (`SetEventStore`), `:33`, `:45` (persister and pruner) | cold-tier replay persistence only: persist, read back, count a range, prune, max seq            |
-| `plugin.PluginStore`    | `plugin/pluginstore.go:12`  | `internal/app/plugins.go:23` (`plugin.Config.Store`)                                    | the plugin registry rows and the per-plugin KV — no other table                                 |
+| `plugin.PluginStore`    | `plugin/pluginstore.go:10`  | `internal/app/plugins.go:22` (`plugin.Config.Store`)                                    | the plugin registry rows — no other table                                                       |
 | `auth.LockoutPersister` | `auth/ratelimit.go:40`      | `internal/app/hub.go:40` (`auth.NewPersistentRateLimiter`, `ratelimit.go:98`)           | four lockout rows, stdlib types only, so `auth` never imports `db` back                         |
 | `permissions.DB`        | `permissions/checker.go:44` | `ws/hub_options.go:172` (`permissions.NewChecker`, `checker.go:61`)                     | three permission-row reads, one of them B5-9's uncached timeout lookup                          |
 | `ws.HubOptions.DB`      | `ws/hub_options.go:28`      | `internal/app/hub.go:51` (`ws.NewHub`)                                                  | **not** a carrier: the bare handle, stored on `Hub.db`, which is why `ws` is walked field-first |
@@ -512,7 +512,7 @@ dispositions:
 | `ConfigureReplay`         | `HubOptions.ReplayRingSize` / `ReplayColdLimit` | same — the dispatch loop reads the ring unlocked, so it is sized exactly once                                              |
 | `SetEventPersister`       | **still a setter** (`ws/hub_events.go`)         | atomic hot-swap; the persister is built one lifecycle stage after the hub and cannot exist before it                       |
 | `SetEventStore`           | **still a setter** (`ws/hub_events.go`)         | same store wiring stage; atomic                                                                                            |
-| `SetPluginEventSink`      | **still a setter** (`ws/hub_events.go`)         | the sink consumes the built hub's broadcaster — a genuine two-phase wire                                                   |
+| `SetPluginEventSink`      | **removed** (2026-12-03)                        | the plugin event sink had no subscriber, so the hub no longer fans broadcasts out to plugins                               |
 | `SetPendingVoiceModFlags` | **still a setter** (`ws/voice_moderation.go`)   | per-user runtime state, the one the B3-0 table already kept                                                                |
 
 `rejectIfRunning` was deleted with its last construction-phase caller. The

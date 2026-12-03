@@ -22,8 +22,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/J3vb/OwnCord/Server/plugin"
 )
 
 // dispatchGateBarrier parks the first content-bearing channel event at the
@@ -121,18 +119,11 @@ func TestNSFW_RevokeBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 // from the other direction: the frame was queued while the channel was still
 // unlabelled, so the parent carried no filter for it at all. Labelling the
 // channel before it dispatches must withhold it from every subscriber who has
-// no acknowledgement — here, both of them — and from the plugin sink, which
-// decision 13 says never receives a labelled channel's content.
+// no acknowledgement — here, both of them.
 func TestNSFW_LabelBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 	f := newNSFWGateFixture(t)
 	ctx := context.Background()
 	startNSFWHub(t, f)
-
-	sink := plugin.NewEventSink()
-	f.hub.SetPluginEventSink(sink)
-	// The drain above delivered the fixture's own events to the sink before it
-	// was installed; this counter starts from here.
-	sink.DispatchCount.Store(0)
 
 	bobSend := registerEmitTestClient(f.hub, f.bobID, f.controlID)
 	aliceSend := registerEmitTestClient(f.hub, f.aliceID, f.controlID)
@@ -159,9 +150,6 @@ func TestNSFW_LabelBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 		if got := len(drainChan(send, 50*time.Millisecond)); got != 0 {
 			t.Errorf("%s received %d frame(s) from a channel labelled while the frame waited, want 0", name, got)
 		}
-	}
-	if got := sink.DispatchCount.Load(); got != 0 {
-		t.Errorf("the plugin sink received %d call(s) for a channel labelled while the frame waited, want 0", got)
 	}
 }
 

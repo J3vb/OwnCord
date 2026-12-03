@@ -1,10 +1,8 @@
 package ws_test
 
-// handlers_command_test.go — tests for the chat_command handler and
-// plugin EventSink wiring (Phase C Step 9).
+// handlers_command_test.go — tests for the chat_command handler.
 
 import (
-	"bytes"
 	"encoding/json"
 	"testing"
 
@@ -143,59 +141,4 @@ func TestChatCommand_RateLimited_ReturnsError(t *testing.T) {
 	if !sawRateLimited {
 		t.Fatal("expected at least one RATE_LIMITED response within 20 rapid chat_command frames")
 	}
-}
-
-// ─── EventSink.Emit ───────────────────────────────────────────────────────────
-
-// TestEventSink_Emit_DeliversToBroadcaster verifies that Emit calls the wired
-// broadcaster with the correct channelID and payload.
-func TestEventSink_Emit_DeliversToBroadcaster(t *testing.T) {
-	sink := plugin.NewEventSink()
-
-	var gotChannelID int64
-	var gotPayload []byte
-	sink.SetBroadcaster(func(channelID int64, payload []byte) {
-		gotChannelID = channelID
-		gotPayload = payload
-	})
-
-	want := []byte(`{"type":"plugin_event"}`)
-	sink.Emit(42, want)
-
-	if gotChannelID != 42 {
-		t.Fatalf("expected channelID=42, got %d", gotChannelID)
-	}
-	if !bytes.Equal(gotPayload, want) {
-		t.Fatalf("expected payload=%s, got %s", want, gotPayload)
-	}
-}
-
-// TestEventSink_Emit_NilBroadcaster_NoOp verifies that Emit is safe when no
-// broadcaster has been set.
-func TestEventSink_Emit_NilBroadcaster_NoOp(t *testing.T) {
-	sink := plugin.NewEventSink()
-	sink.Emit(1, []byte(`{"type":"x"}`)) // must not panic
-}
-
-// TestEventSink_Emit_NilSink_NoOp verifies Emit is nil-safe.
-func TestEventSink_Emit_NilSink_NoOp(t *testing.T) {
-	var sink *plugin.EventSink
-	sink.Emit(1, []byte(`{}`)) // must not panic
-}
-
-// ─── Hub plugin-sink wiring ───────────────────────────────────────────────────
-
-// TestHub_SetPluginEventSink_NoOp verifies that wiring a plugin sink and
-// broadcasting through the hub does not panic (default build no-ops Dispatch).
-func TestHub_SetPluginEventSink_NoOp(t *testing.T) {
-	hub, database := newTestHub(t)
-	_ = database
-	go hub.Run()
-	defer hub.Stop()
-
-	sink := plugin.NewEventSink()
-	hub.SetPluginEventSink(sink)
-
-	// Must not panic.
-	hub.BroadcastToAll([]byte(`{"type":"test"}`))
 }
