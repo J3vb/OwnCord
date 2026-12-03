@@ -104,7 +104,7 @@ release changes the database, and anything an operator must do first.)
 
 **Accounts & admin**
 
-- Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types. Still blocked by default; a program renamed to another extension is still refused.
+- Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
 
 **Android app**
 
