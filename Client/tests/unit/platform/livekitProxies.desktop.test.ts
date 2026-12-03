@@ -66,3 +66,27 @@ describe("nativeProxies on the Linux desktop (native voice)", () => {
     });
   }
 });
+
+// The tunnel target always names a port, and an IPv6 server host is bracketed
+// so its last hextet is never read as one.
+describe("nativeProxies: tunnel target for the server host", () => {
+  for (const [serverHost, remoteHost] of [
+    ["chat.example", "chat.example:443"],
+    ["chat.example:8443", "chat.example:8443"],
+    ["fd00::443", "[fd00::443]:443"],
+    ["::1", "[::1]:443"],
+    ["[::1]", "[::1]:443"],
+    ["[2001:db8::1]:7443", "[2001:db8::1]:7443"],
+  ] as const) {
+    test(`tunnels ${serverHost} to ${remoteHost}`, async () => {
+      vi.resetModules();
+      invoke.mockReset().mockResolvedValue({ port: 40123, token: "tun" });
+      const { nativeProxies } = await import("../../../src/platform/desktop/nativeProxies");
+      nativeProxies.setLiveKitServerHost(serverHost);
+      await expect(nativeProxies.resolveLiveKitUrl("/livekit/rtc")).resolves.toBe(
+        "ws://127.0.0.1:40123/tun/livekit/rtc",
+      );
+      expect(invoke).toHaveBeenCalledWith("start_livekit_proxy", { remoteHost });
+    });
+  }
+});

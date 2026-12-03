@@ -11,7 +11,7 @@ import { setConnectionStatus } from "@stores/ui.store";
 import { voiceStore, type VoiceUser } from "@stores/voice.store";
 import { safetyStore } from "../../../src/features/safety/store";
 import { makeChannel } from "../../helpers/channelFactory";
-import { resetVoiceState, signInAsAdmin } from "../../helpers/storeSeeds";
+import { resetVoiceState, seedOwnerAndAdminRoles, signInAsAdmin } from "../../helpers/storeSeeds";
 import { voiceUser } from "../../helpers/voiceUsers";
 import { useMountContainer } from "../../helpers/mountContainer";
 import {
@@ -65,6 +65,7 @@ function setRooms(...rooms: Array<[number, number[]]>): void {
 /** The viewer is testuser (1). Rin (2) and Marco (3) are in Lounge, Pim (4) in
  *  the AFK room, Dot (5) in a DM call, and Sam (6) in no room. */
 function seedScene(): void {
+  seedOwnerAndAdminRoles();
   signInAsAdmin();
   setTestMembers([
     makeMember({ id: 1, username: "testuser", role: "admin" }),

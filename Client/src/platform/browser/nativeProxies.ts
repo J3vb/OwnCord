@@ -3,17 +3,18 @@
 // LiveKit through the server's proxy path on the page's host.
 import type { NativeProxies } from "../contracts/nativeProxies";
 import { LiveKitAddressError, isProxyPath } from "@lib/voice/livekitAddress";
+import { bracketBareIPv6Host } from "@lib/net/hostNormalize";
 
 /** `ws:`/`wss:` to match the page, so a socket is as secure as the page. */
 function socketScheme(): string {
   return location.protocol === "https:" ? "wss:" : "ws:";
 }
 
-/** `host` as a URL authority (lower case, default port dropped), or null
- *  when it is not one. */
+/** `host` as a URL authority (lower case, default port dropped, IPv6
+ *  bracketed), or null when it is not one. */
 function authority(host: string): string | null {
   try {
-    return new URL(`https://${host}`).host;
+    return new URL(`https://${bracketBareIPv6Host(host)}`).host;
   } catch {
     return null;
   }
