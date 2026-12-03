@@ -330,6 +330,10 @@ pub(super) trait Subscribed {
     fn unsubscribe(&self);
 }
 
+// No test runs the SDK side of the seam (`SdkRepublish`, `SdkSubscription`
+// and `RoutedEvent for RoomEvent`): the SDK keeps its event, publication and
+// participant constructors private. Keep every method here a single
+// forwarding call or one pattern match, so each stays checkable by eye.
 pub(super) struct SdkRepublish<'a> {
     previous_sid: &'a TrackSid,
     publication: &'a LocalTrackPublication,

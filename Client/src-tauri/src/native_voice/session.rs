@@ -1336,4 +1336,6 @@ fn apply_republish(
 }
 
 #[cfg(test)]
+mod events_tests;
+#[cfg(test)]
 mod tests;
