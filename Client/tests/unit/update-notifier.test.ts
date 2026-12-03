@@ -665,6 +665,19 @@ describe("createUpdateNotifier on a phone", () => {
     unsubscribe();
   });
 
+  it("keeps Later for this page only while the window is not phone-sized", async () => {
+    const first = await mountOnPhone();
+    rotate(false);
+    host.querySelector<HTMLButtonElement>(".update-banner-later")!.click();
+    expect(document.querySelector(".update-banner")).toBeNull();
+    first.destroy?.();
+
+    rotate(true);
+    const second = await mountOnPhone();
+    expect(dock().querySelector(".update-banner-text")?.textContent).toContain("1.2.0");
+    second.destroy?.();
+  });
+
   it("dismissing an install started from Settings keeps the earlier Later", async () => {
     const first = await mountOnPhone();
     dock().querySelector<HTMLButtonElement>(".update-banner-later")!.click();

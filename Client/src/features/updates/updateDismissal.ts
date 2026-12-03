@@ -1,6 +1,8 @@
 /**
  * The update version the user put off (Later, or Dismiss on its install
- * banner), kept across restarts and server switches: a phone kills a
+ * banner) on the phone card, kept across restarts and server switches; the
+ * phone's menu dot and drawer row bring it back, and the desktop banner, which
+ * has neither, keeps a put-off for its page only. A phone kills a
  * backgrounded app and a server switch remounts the main page, and neither
  * should bring the same offer back. A newer version is a new offer and shows;
  * Settings > Check for updates shows it again and forgets the put-off.

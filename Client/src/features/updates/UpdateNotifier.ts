@@ -91,10 +91,10 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
    *  reader hears "update available / downloading / installed / failed" once —
    *  never the once-a-percent progress tick, which would read out continuously. */
   let liveRegion: HTMLDivElement | null = null;
-  /** Whether the user dismissed the package-install notice (MANUAL_KEY) on
-   *  this page. A dismissed version is kept in prefs instead (updateDismissal):
-   *  that same offer is not shown again by a background check, a newer one is. */
-  let manualDismissed = false;
+  /** What the user last dismissed on this page (a version, or MANUAL_KEY):
+   *  that same offer is not shown again by a background check, a newer one is.
+   *  On the phone a put-off version is also kept in prefs (updateDismissal). */
+  let dismissedKey: string | null = null;
   /** The offer the banner currently shows. */
   let shownKey: string | null = null;
   /** The version the install button installs: the one the banner showed. */
@@ -119,8 +119,16 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     if (!docked && container !== null) container.prepend(el);
   }
 
+  /** Whether a put-off version outlives this page: only the phone card, whose
+   *  menu dot and drawer row bring the offer back. The desktop banner has no
+   *  such way back, so there Later lasts for this page only. */
+  function keepsPutOff(): boolean {
+    return dockOnPhone && isPhoneLayout();
+  }
+
   function isDismissed(key: string): boolean {
-    return key === MANUAL_KEY ? manualDismissed : loadDismissedUpdate() === key;
+    if (key === dismissedKey) return true;
+    return key !== MANUAL_KEY && keepsPutOff() && loadDismissedUpdate() === key;
   }
 
   /** The user closed the banner: this offer is not shown again by a
@@ -129,8 +137,10 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
    *  earlier put-off. */
   function dismissBanner(): void {
     const key = shownKey;
-    if (key === MANUAL_KEY) manualDismissed = true;
-    else if (key !== null) saveDismissedUpdate(key);
+    if (key !== null) {
+      dismissedKey = key;
+      if (key !== MANUAL_KEY && keepsPutOff()) saveDismissedUpdate(key);
+    }
     removeBanner();
     setAvailableUpdateDismissed(true);
   }
@@ -171,8 +181,8 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
   }
 
   function forgetDismissal(key: string): void {
-    if (key === MANUAL_KEY) manualDismissed = false;
-    else if (loadDismissedUpdate() !== null) saveDismissedUpdate(null);
+    dismissedKey = null;
+    if (key !== MANUAL_KEY && loadDismissedUpdate() !== null) saveDismissedUpdate(null);
   }
 
   /**

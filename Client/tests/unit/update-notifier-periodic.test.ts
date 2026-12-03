@@ -157,6 +157,21 @@ describe("createUpdateNotifier while the app keeps running", () => {
     expect(bannerText()).toBe("OwnCord 2.1.0 is ready to install");
   });
 
+  it("keeps Later on the desktop for this page only, so a fresh page offers it again", async () => {
+    mockCheckForUpdate.mockResolvedValue(update("2.0.0"));
+    await vi.advanceTimersByTimeAsync(3000);
+    click(".update-banner-later");
+    expect(banners()).toBe(0);
+    // Nothing brings a put-off offer back on the desktop, so none is stored.
+    expect(localStorage.length).toBe(0);
+
+    notifier.destroy?.();
+    notifier = createUpdateNotifier({ serverUrl: "https://s.example", keepChecking: true });
+    notifier.mount(host);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(bannerText()).toBe("OwnCord 2.0.0 is ready to install");
+  });
+
   it("a manual check shows the banner again even for a dismissed version", async () => {
     mockCheckForUpdate.mockResolvedValue(update("2.0.0"));
     await vi.advanceTimersByTimeAsync(3000);

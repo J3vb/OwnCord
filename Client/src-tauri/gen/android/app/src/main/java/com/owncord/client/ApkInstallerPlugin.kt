@@ -37,37 +37,53 @@ class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
 
   private val held = HeldLaunch<Launch>()
 
-  private fun onScreen(): Boolean {
-    val owner = activity as? LifecycleOwner ?: return true
-    return owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-  }
+  // Whether OwnCord is on screen, kept from this plugin's own resume and pause
+  // callbacks: right after onResume the activity's lifecycle can still read
+  // STARTED. Read and written under `held`'s lock, so a launch is either
+  // started on screen or held before onResume takes it, never stranded.
+  private var resumed =
+    (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED)
+      ?: true
 
   private fun start(launch: Launch) {
     try {
       activity.startActivity(launch.intent)
-      launch.invoke.resolve(JSObject().put("status", launch.status))
     } catch (e: ActivityNotFoundException) {
       launch.invoke.reject("no app can install the update", e)
+      return
+    } catch (e: RuntimeException) {
+      // A SecurityException or another refusal from the system: answer the
+      // call instead of crashing onResume or leaving it unanswered.
+      launch.invoke.reject("the update screen could not be opened", e)
+      return
     }
+    launch.invoke.resolve(JSObject().put("status", launch.status))
   }
 
   private fun launchWhenOnScreen(launch: Launch) {
-    if (onScreen()) {
-      start(launch)
-      return
+    var replaced: Launch? = null
+    val onScreen = synchronized(held) {
+      if (!resumed) replaced = held.hold(launch)
+      resumed
     }
-    held.hold(launch)?.invoke?.reject("a newer update step replaced this one")
-    // Resumed between the check and the hold: onResume has already run.
-    if (onScreen()) held.take()?.let { activity.runOnUiThread { start(it) } }
+    replaced?.let { it.invoke.reject("a newer update step replaced this one") }
+    if (onScreen) start(launch)
   }
 
-  override fun onResume() {
-    super.onResume()
-    held.take()?.let { start(it) }
+  override fun onResume(activity: AppCompatActivity) {
+    val launch = synchronized(held) {
+      resumed = true
+      held.take()
+    }
+    launch?.let { start(it) }
+  }
+
+  override fun onPause(activity: AppCompatActivity) {
+    synchronized(held) { resumed = false }
   }
 
   override fun onDestroy(activity: AppCompatActivity) {
-    held.take()?.invoke?.reject("the app closed before the update could continue")
+    held.take()?.let { it.invoke.reject("the app closed before the update could continue") }
   }
 
   private fun permissionPage(): Intent =
