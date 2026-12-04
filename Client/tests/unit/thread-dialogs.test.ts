@@ -158,6 +158,28 @@ describe("CreateThreadDialog", () => {
     expect(sentOf(ws)).toHaveLength(2);
   });
 
+  it("keeps Cancel, Escape and a click outside from closing while the request is out", () => {
+    const { ws, name, submit } = open();
+    name.value = "Plan";
+    submit();
+    const cancel = document.querySelector<HTMLButtonElement>(
+      '[data-testid="create-thread-cancel"]',
+    )!;
+    expect(cancel.disabled).toBe(true);
+    cancel.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    (dialog() as HTMLElement).click();
+    expect(dialog()).not.toBeNull();
+    // A refusal frees it again.
+    ws.simulateMessage("error", { code: "BAD_REQUEST", message: "x" }, sentOf(ws)[0]!.id);
+    expect(cancel.disabled).toBe(false);
+    expect(document.querySelector('[data-testid="create-thread-error"]')!.textContent).toBe(
+      "Check the thread name, then try again",
+    );
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(dialog()).toBeNull();
+  });
+
   it("closing while waiting releases the request, so a late reply does nothing", async () => {
     vi.useFakeTimers();
     const { ws, onCreated, onExists, name, submit } = open();
@@ -165,7 +187,8 @@ describe("CreateThreadDialog", () => {
     submit();
     const id = sentOf(ws)[0]!.id;
     expect(isClaimedRequest(id)).toBe(true);
-    document.querySelector<HTMLButtonElement>('[data-testid="create-thread-cancel"]')!.click();
+    // The channel being left closes it; Cancel and Escape are held while the request is out.
+    ac.abort();
     expect(dialog()).toBeNull();
     await Promise.resolve();
     expect(isClaimedRequest(id)).toBe(false);

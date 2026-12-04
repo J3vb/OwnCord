@@ -257,6 +257,39 @@ describe("New Post dialog", () => {
     expect(error()).toBe(postErrorText("OFFLINE"));
   });
 
+  it("counts the message in characters and refuses one past 4000 without sending", () => {
+    open();
+    fill("Dark mode", "x".repeat(4001));
+    byId<HTMLTextAreaElement>("forum-post-message").dispatchEvent(new Event("input"));
+    expect(byId("forum-post-message-count").textContent).toBe("4,001/4,000");
+    submit();
+    expect(sent()).toHaveLength(0);
+    expect(error()).toBe("The message is too long. Shorten it to 4,000 characters or fewer");
+    fill("Dark mode", "😀".repeat(4000));
+    submit();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("names a bad request and a timeout instead of the generic line", () => {
+    expect(postErrorText("BAD_REQUEST")).not.toBe(postErrorText("other"));
+    expect(postErrorText("TIMED_OUT")).not.toBe(postErrorText("other"));
+  });
+
+  it("holds Cancel and Escape while the request is out, so the post is never hidden", () => {
+    open();
+    fill("Dark mode", "Please.");
+    submit();
+    const cancel = byId<HTMLButtonElement>("forum-post-cancel");
+    expect(cancel.disabled).toBe(true);
+    cancel.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(byId("forum-post-dialog")).not.toBeNull();
+    ws.simulateMessage("error", { code: "FORBIDDEN", message: "x" }, sent()[0]!.id);
+    expect(cancel.disabled).toBe(false);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector('[data-testid="forum-post-dialog"]')).toBeNull();
+  });
+
   it("is not closed by a click outside, which would lose the draft", () => {
     open();
     byId<HTMLElement>("forum-post-dialog").click();

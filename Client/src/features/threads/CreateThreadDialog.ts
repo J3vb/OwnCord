@@ -53,6 +53,10 @@ export function createErrorText(code: string): string {
       return threadsText("create.error.NOT_FOUND");
     case WsErrorCode.RATE_LIMITED:
       return threadsText("create.error.RATE_LIMITED");
+    case WsErrorCode.BAD_REQUEST:
+      return threadsText("create.error.BAD_REQUEST");
+    case WsErrorCode.TIMED_OUT:
+      return threadsText("create.error.TIMED_OUT");
     case "UNCONFIRMED":
       return threadsText("create.error.UNCONFIRMED");
     case "OFFLINE":
@@ -130,6 +134,11 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
     ariaLabelledBy: titleId,
     overlayAttrs: { "data-testid": "create-thread-dialog" },
     signal,
+    // While a request is out the dialog stays: closing now would hide a thread that may still be made.
+    closeOnBackdrop: false,
+    onEscape: () => {
+      if (requestId === null) modal.close();
+    },
     onClose: () => owner.destroy(),
     ...(options.fallbackFocus !== undefined && { fallbackFocus: options.fallbackFocus }),
   });
@@ -149,6 +158,7 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
     if (requestId !== null) releaseRequest(requestId);
     requestId = null;
     submit.disabled = false;
+    cancel.disabled = false;
     submit.textContent = threadsText("create.submit");
   }
 
@@ -186,6 +196,7 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
       requestId = id;
       claimRequest(id);
       submit.disabled = true;
+      cancel.disabled = true;
       submit.textContent = threadsText("create.sending");
 
       const unsubs = [
