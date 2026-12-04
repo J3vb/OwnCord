@@ -110,7 +110,7 @@ Or keep the server in charge but use your own copy of the program: set
 | `livekit_api_secret`       | Secret for voice sign-in, at least 32 characters                 | random if unset       |
 | `livekit_url`              | Where LiveKit listens                                            | `ws://localhost:7880` |
 | `livekit_binary`           | Path to your own `livekit-server` program                        | empty                 |
-| `livekit_metrics_url`      | LiveKit's stats page, for the Dashboard's LiveKit card           | empty (card off)      |
+| `livekit_metrics_url`      | LiveKit's stats page, for the Dashboard's LiveKit card           | empty (detect)        |
 | `auto_download_livekit`    | Download and run LiveKit when no program is set                  | on in a new config    |
 | `livekit_version`          | A different LiveKit version to download                          | built-in version      |
 | `node_ip`                  | Fixed public address for voice. Only when detection cannot work. | empty (detect)        |
