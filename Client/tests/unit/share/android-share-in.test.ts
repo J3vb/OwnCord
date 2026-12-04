@@ -91,6 +91,18 @@ describe("parseShare", () => {
     expect(parseShare({ text: "t", dropped: "5" })).not.toHaveProperty("dropped");
   });
 
+  it("reads the left-out counts in the shape take_shared sends", () => {
+    // As share_in.rs serializes a share whose only file did not fit.
+    const share = parseShare({
+      text: "",
+      files: [],
+      oversized: [],
+      dropped: 0,
+      noSpace: 1,
+    });
+    expect(share).toEqual({ files: [], text: "", noSpace: 1 });
+  });
+
   it("keeps a share whose files were all left out for lack of space, so the sheet can say so", () => {
     expect(parseShare({ text: "", files: [], oversized: [], noSpace: 2 })).toEqual({
       files: [],

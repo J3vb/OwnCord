@@ -326,7 +326,6 @@ class ShareInPlugin internal constructor(
     return free - more >= MIN_FREE_BYTES
   }
 
-
   @Command
   fun takeShare(invoke: Invoke) {
     val share = synchronized(lock) {
