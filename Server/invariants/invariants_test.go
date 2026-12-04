@@ -105,7 +105,7 @@ func TestRunExclusions(t *testing.T) {
 	write("ws/real.go")       // reported
 	write("ws/real_test.go")  // excluded: _test.go
 	write("ws/testdata/x.go") // excluded: skipDirs
-	write("api/other.go")     // excluded: out of scope
+	write("admin/other.go")   // excluded: out of scope
 
 	// syncutil-locks alone: this tree has no lock_order.go for lock-inventory.
 	got, err := runWith([]Rule{syncutilLocks}, root)
