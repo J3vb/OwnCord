@@ -5,18 +5,21 @@
 //! cannot skip that prompt: the user confirms with Install, and Android keeps
 //! the app's data. The APK stays cached for a Retry (`apk_cache.rs`).
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use tauri::plugin::{Builder, PluginApi, PluginHandle, TauriPlugin};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Wry};
 
 use super::apk_cache::{self, CachedApk, UPDATES_DIR, UPDATE_APK};
-use super::{
-    build_updater, updater_public_key, verify_apk_artifact, DownloadProgress, InstallGuard,
-    ANDROID_UPDATE_TARGET, UPDATE_IN_PROGRESS,
+use super::apk_stage::{
+    install_permission_result, installer_opened_result, reuse_verified_apk, store_verified_apk,
+    InstallerResponse,
 };
-use crate::text;
+use super::{
+    build_updater, updater_public_key, DownloadProgress, InstallGuard, ANDROID_UPDATE_TARGET,
+    UPDATE_IN_PROGRESS,
+};
 
 struct ApkInstaller(PluginHandle<Wry>);
 
@@ -76,20 +79,6 @@ struct InstallArgs {
     path: String,
 }
 
-#[derive(Deserialize, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-enum InstallerStatus {
-    InstallerOpened,
-    PermissionNeeded,
-    /// `checkInstallPermission` only: OwnCord may install apps.
-    Allowed,
-}
-
-#[derive(Deserialize)]
-struct InstallerResponse {
-    status: InstallerStatus,
-}
-
 /// Ask before downloading whether OwnCord may install apps. When it may not,
 /// the Kotlin side opens that settings page (once OwnCord is on screen) and
 /// this returns `text::UPDATE_INSTALL_PERMISSION`, so nothing is downloaded
@@ -100,10 +89,7 @@ async fn ensure_install_permission(installer: &ApkInstaller) -> Result<(), Strin
         .run_mobile_plugin_async("checkInstallPermission", ())
         .await
         .map_err(|e| format!("download/install failed: {e}"))?;
-    match response.status {
-        InstallerStatus::Allowed => Ok(()),
-        _ => Err(text::UPDATE_INSTALL_PERMISSION.into()),
-    }
+    install_permission_result(response.status)
 }
 
 /// Download the offered APK (or reuse the one a previous attempt verified for
@@ -143,9 +129,7 @@ pub async fn download_and_install_update(
             pubkey.clone(),
         );
         tauri::async_runtime::spawn_blocking(move || {
-            apk_cache::reusable(&dir, &version, &signature, |bytes| {
-                verify_apk_artifact(bytes, &signature, &pubkey)
-            })
+            reuse_verified_apk(&dir, &version, &signature, &pubkey)
         })
         .await
         .map_err(|e| {
@@ -177,21 +161,15 @@ pub async fn download_and_install_update(
         )
         .await
         .map_err(|e| format!("download/install failed: {e}"))?;
-    match response.status {
-        InstallerStatus::InstallerOpened => {
-            log::info!(
-                "[update] Android installer opened for version {}",
-                update.version
-            );
-            // Tells the webview not to relaunch: Android restarts the app
-            // itself once the user taps Install.
-            let _ = app.emit("update-installer-opened", ());
-            Ok(())
-        }
-        InstallerStatus::PermissionNeeded | InstallerStatus::Allowed => {
-            Err(text::UPDATE_INSTALL_PERMISSION.into())
-        }
-    }
+    installer_opened_result(response.status)?;
+    log::info!(
+        "[update] Android installer opened for version {}",
+        update.version
+    );
+    // Tells the webview not to relaunch: Android restarts the app itself once
+    // the user taps Install.
+    let _ = app.emit("update-installer-opened", ());
+    Ok(())
 }
 
 /// Download the APK, verify it is the signed arm64 build, and cache it.
@@ -217,12 +195,10 @@ async fn download_verified(
     let byte_len = bytes.len();
     let entry = CachedApk {
         version: update.version.clone(),
-        signature: signature.clone(),
+        signature,
     };
     let path = tauri::async_runtime::spawn_blocking(move || {
-        verify_apk_artifact(&bytes, &signature, &pubkey)
-            .map_err(|e| format!("download/install failed: {e}"))?;
-        apk_cache::store(&dir, &entry, &bytes)
+        store_verified_apk(&dir, &entry, &bytes, &pubkey)
     })
     .await
     .map_err(|e| {

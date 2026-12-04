@@ -18,6 +18,8 @@ use owncord_parse::pins::url_cert_store_key;
 pub(crate) mod android;
 #[cfg(any(test, target_os = "android"))]
 mod apk_cache;
+#[cfg(any(test, target_os = "android"))]
+mod apk_stage;
 #[cfg(desktop)]
 mod handoff;
 
@@ -897,8 +899,8 @@ mod tests {
     // `tauri signer sign`: without `--app-version` (the shape of every release
     // signed before the CLI recorded one), with `--app-version 2.0.0`, and with
     // `--app-version 99.0.0`. The private key was discarded.
-    const FIXTURE_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE2RDY3NzVFQkQyNjI4NTgKUldSWUtDYTlYbmZXcHQ2WHJqUXpkNXNMUWdVbFVDM1FiOXhLK2lNUlVwWUsvSm8yQTJzWGF6UHkK";
-    const FIXTURE_PAYLOAD: &[u8] = b"owncord update fixture\n";
+    pub(super) const FIXTURE_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE2RDY3NzVFQkQyNjI4NTgKUldSWUtDYTlYbmZXcHQ2WHJqUXpkNXNMUWdVbFVDM1FiOXhLK2lNUlVwWUsvSm8yQTJzWGF6UHkK";
+    pub(super) const FIXTURE_PAYLOAD: &[u8] = b"owncord update fixture\n";
     const SIG_UNVERSIONED: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSWUtDYTlYbmZXcHZ0RGc4VG1JZkxrOW1xWG85QUczUmg4dlhaMzhlMnRKNVZZMlJnWUxCSVdaNmRuYU9EYnJjWHpTQ0VGdGlyTndhblNxRnVBb0w0Zy9BUVNBT1YzendRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkwNzk1ODMxCWZpbGU6YTEKMVJ5YWR0aTlsZDRGa256bGNsS2hjZDg5VTROcys1eDh3a2hVUTRTRXV2bmZmb3VjQk9DU1BOUHY3VVArTkhUK0N2ZU14UnJ1Yjd6eFlXQUg5R24rQWc9PQo=";
     const SIG_V2_0_0: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSWUtDYTlYbmZXcHZnWHdubHBXKzFxSjVWdFpkdkw1enArZDR3NzA4UWRONlhLZXU5dzB3VUFCRklycitzSW1HNVZWcUZqNXRFTU5ETFdsdFZGazBJcFRQZkRiMGs1NkFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkwNzk1ODMxCWZpbGU6YTIJdmVyc2lvbjoyLjAuMAo2cHFWbzZlUFVLTW94NEJ1UlU5SDFIL1RRYnFLb3FleVdlVG5lSG92UFFEd01qcmdVb1FVTVk5S3ZzbXkzczUrTzhUdGNuUUxyZHlROEEreGY5bXNEUT09Cg==";
     const SIG_V99_0_0: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSWUtDYTlYbmZXcG4weWU1Y3JZNWxUbXBoYjVsMnhYV0ZBM3NhT2t2SytacU43c010M3o4M1pSSTBQOHBLenNZNFd5emh5RzlmNE0vcWRoKytmRXpvcVdFeUxOMnNuSUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkwNzk1ODMxCWZpbGU6YTMJdmVyc2lvbjo5OS4wLjAKWEVreUJhdk9SaHFJblBUbkx3eUZSS2xnZ2o5dkpUMU4xYzJNekFQNlRMalUxSzRwWjczNnFRWG56NWE3bWcyUHpRTFY5eU1mT1Fsb2xXOUxCWFFwQ0E9PQo=";
@@ -1000,7 +1002,7 @@ mod tests {
     // Same kind of fixtures as target-fixtures.json for the Android APK: one
     // ephemeral key (private half discarded) signing FIXTURE_PAYLOAD as
     // OwnCord_99.0.0_arm64.apk and as an AppImage archive.
-    fn apk_fixtures() -> serde_json::Value {
+    pub(super) fn apk_fixtures() -> serde_json::Value {
         serde_json::from_str(include_str!("update_commands/apk-fixtures.json"))
             .expect("signed apk fixtures")
     }
