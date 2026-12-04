@@ -2159,8 +2159,9 @@ sends a hint only to those who follow the thread, and does not make them follow 
 
 - **Audience.** Connected users who may view the channel (the same
   `CanViewChannel` verdict as `ready`), for `text`, `announcement` and `voice` channels
-  only (the channels `ready` gives an `unread_count`). Not sent to the channel's
-  topic subscribers (they get `chat_message`), to the author of the window's
+  only (the channels `ready` gives an `unread_count`). Not sent to a connection
+  subscribed to the channel's topic (it gets `chat_message`); the same user's
+  other connections still get the hint. Not sent to the author of the window's
   latest message, or for DMs (their participants get the sequenced
   `chat_message` whatever they have focused). Edits, deletes, pins and
   reactions produce no frame.
