@@ -178,7 +178,8 @@ You should see:
 - The other person sees your screen.
 - They hear the sound from your other app.
 - They do not hear their own voice back, and not OwnCord's sounds.
-- The sound may be mono for now. That is known and is not a fail.
+- The sound is stereo. Play a left/right test tone: on headphones, they hear
+  the left and right sides apart.
 - Stop the share. The picture and the sound stop.
 
 On a machine with an NVIDIA graphics card:

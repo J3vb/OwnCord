@@ -25,6 +25,17 @@ cmdkey /list | findstr /i owncord
 The Credential Manager window hides these entries, so it looks empty even when
 everything is fine.
 
+On Linux, the `credential store:` line says whether the app uses your OS
+keyring or the fallback file. A warning that an account `is stored in the
+encrypted fallback file` also means the keyring is not being used. Check that
+a keyring app is running and unlocked (GNOME Keyring, KWallet or KeePassXC).
+To list what the keyring holds, install `libsecret-tools` (`libsecret` on
+Fedora and Arch) and run:
+
+```bash
+secret-tool search --all service com.owncord.client
+```
+
 ## Technical detail
 
 The rest of this page is for contributors changing the secret store.
