@@ -100,7 +100,6 @@ flowchart TB
     subgraph constraints ["Single-instance constraints (scale-out blockers)"]
         R1["in-memory rate-limiter windows<br/>(lockouts persisted, windows not)"]
         R2["in-memory pub/sub + replay ring buffer"]
-        R3["process-local TOTP replay store"]
         R4["SQLite: one writer connection<br/>plus a read pool"]
         R5["process-local presence/voice state<br/>(wiped and rebuilt per process at boot)"]
     end
@@ -116,7 +115,6 @@ process's memory:
 
 - rate-limit windows;
 - pub/sub and the replay ring buffer;
-- the TOTP replay store;
 - presence and voice state, which is rebuilt from live connections at every
   boot.
 
@@ -136,7 +134,9 @@ Two more parts of the process lifecycle:
 - On SIGINT or SIGTERM the server drains open work before it exits.
 
 **Client platforms.** The desktop client ships for Windows and Linux (x86_64
-and ARM64) only. macOS is left out on purpose. A trustworthy macOS build needs
+and ARM64) only. An experimental Android app (`docs/android.md`) and an
+optional browser client, which the owner enables with
+`server.browser_client_enabled`, run the same UI. macOS is left out on purpose. A trustworthy macOS build needs
 Apple notarization, which means a paid developer account and CI signing
 secrets. An unsigned build would teach users to bypass Gatekeeper. This will be
 revisited if that commitment is made.

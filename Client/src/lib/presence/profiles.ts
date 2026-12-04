@@ -97,7 +97,6 @@ export type FetchFn = typeof globalThis.fetch;
 // The persistence-backend shape is the `SettingsStore` contract
 // (`src/platform/contracts/settings.ts`), re-exported under the name this
 // module's callers already import.
-export type { SettingsStore as PersistenceBackend };
 
 /**
  * The settings backend. Its native half is `platform/desktop/settings.ts`

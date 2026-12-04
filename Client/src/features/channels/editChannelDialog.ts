@@ -46,12 +46,6 @@ import {
 } from "./editChannelFields";
 import { createChannelPasswordSection } from "./editChannelPassword";
 
-export {
-  MAX_SLOW_MODE_SECONDS,
-  MAX_VOICE_LIMIT,
-  clampVoiceLimit,
-  formatSlowMode,
-} from "./editChannelLimits";
 export type { EditChannelData } from "./editChannelFields";
 
 export interface EditChannelModalOptions {

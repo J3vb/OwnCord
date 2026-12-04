@@ -39,10 +39,10 @@ vi.mock("@stores/auth.store", () => mocks.authStoreMock(() => "session-token"));
 
 import {
   clearAttachmentCaches,
-  fetchMediaAsObjectUrl,
   renderAttachment,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { fetchMediaAsObjectUrl } from "../../src/features/messaging/content/attachmentMedia";
 import type { Attachment } from "@lib/types";
 
 const ORIGIN = "http://127.0.0.1:9999/proxytoken";

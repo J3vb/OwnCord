@@ -71,6 +71,7 @@ function clockTime(date: Date): string {
   return formatDate(date, getTimeFormat() === "12h" ? CLOCK_12H : CLOCK_24H);
 }
 
+/** @public Read by tests only. */
 export function formatTime(iso: string): string {
   const d = parseTimestamp(iso);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -184,6 +185,7 @@ onPrefChange(["roleColors", "timeFormat", "dateFormat"], (key) => {
   else refreshTimeFormat();
 });
 
+/** @public Read by tests only. */
 export function getUserRole(userId: number): string {
   return membersStore.getState().members.get(userId)?.role ?? "member";
 }

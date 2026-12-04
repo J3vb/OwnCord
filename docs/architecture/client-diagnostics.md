@@ -5,7 +5,7 @@ the app may record, which fields each event may carry, how much is kept, and
 what must never be in it. Every piece that records an event builds against
 these rules, and the support bundle section says how it all leaves the device.
 A short guide to reading a saved bundle is in
-[Reading a client support bundle](#reading-a-client-support-bundle).
+[Reading a client support bundle](#support-bundle).
 
 The source of truth is the catalogue in
 [`Client/src/lib/diagnostics/eventCodes.ts`](../../Client/src/lib/diagnostics/eventCodes.ts).

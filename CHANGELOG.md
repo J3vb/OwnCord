@@ -141,6 +141,11 @@ release changes the database, and anything an operator must do first.)
 - Turning the camera off as the app went to the background could stop the call's background service and silence your microphone — the service now carries on.
 - Removing a saved server, or the server no longer accepting your saved sign-in, left the phone registered for that server's pushes — its push registration is now removed too.
 - Tapping a message notification from another server opened the app on the server you were last on — it now opens the server the notification came from, and asks first if you are in a call.
+- Leaving a call right after joining it could close the app — the call now ends cleanly.
+- On Android 9 to 11, Back on the main screen closed the app, and ended any call with it — Back there now sends the app to the background, as on newer Android, so a call keeps going.
+- A call that started before you allowed the microphone could lose your voice once the app was in the background — the call picks the microphone up as soon as you allow it.
+- A call joined while the screen was off, or from a ring's Accept before the app had opened, could stay without your microphone once you left the app — it now gets the microphone once you open the app.
+- Accept on a ring that was still showing after the app reloaded did nothing and left the phone ringing — the ring now stops.
 
 ### Added
 

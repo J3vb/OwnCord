@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/messageInputMocks";
 import {
   createMessageInput,
-  wrapWithMarker,
   type MessageInputOptions,
 } from "../../../src/features/messaging/MessageInput";
+import { wrapWithMarker } from "../../../src/features/messaging/markdownMarkers";
 import { canMention, mentionInComposer } from "../../../src/features/messaging/activeComposer";
 import { lastEmojiPickerOptions, lastGifPickerOptions } from "../../helpers/messageInputMocks";
 import {

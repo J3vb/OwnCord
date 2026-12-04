@@ -12,9 +12,7 @@ import { createElement, setText, appendChildren } from "@lib/dom";
 import { assignCacheScope, getCacheScope, idbPrune } from "./attachmentIdb";
 import { clearAttachmentCaches } from "./attachmentCacheState";
 
-export { IMAGE_DB_MAX_BYTES } from "./attachmentIdb";
 export {
-  IMAGE_CACHE_MAX_BYTES,
   imageCache,
   missingImages,
   videoDims,
@@ -37,13 +35,9 @@ export {
   thumbnailUrl,
   smallThumbnailUrl,
   shownImageUrl,
-  isTrustedServerUrl,
   fetchServerFile,
 } from "./attachmentServerFetch";
 export {
-  EXTERNAL_IMAGE_CACHE_MAX,
-  EXTERNAL_IMAGE_CACHE_MAX_BYTES,
-  externalPartition,
   clearExternalImageCache,
   previewExternal,
   isExternalGif,

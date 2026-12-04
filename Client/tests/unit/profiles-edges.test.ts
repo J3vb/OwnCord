@@ -24,9 +24,9 @@ import {
   isValidProfileShape,
   type CreateProfileData,
   type FetchFn,
-  type PersistenceBackend,
   type ServerProfile,
 } from "../../src/lib/presence/profiles";
+import { type SettingsStore as PersistenceBackend } from "../../src/platform/contracts/settings";
 
 const A: CreateProfileData = {
   name: "Alpha",

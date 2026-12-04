@@ -90,7 +90,10 @@ export function memberModelFor(
   return modelMemo;
 }
 
-/** Whether a model is memoised. For tests. */
+/**
+ * Whether a model is memoised. For tests.
+ * @public
+ */
 export function hasMemberModelMemo(): boolean {
   return modelMemo !== null;
 }

@@ -10,7 +10,7 @@ import {
 } from "../../../src/stores/voice.store";
 import { dmStore } from "../../../src/stores/dm.store";
 import { membersStore } from "../../../src/stores/members.store";
-import { openImageLightbox } from "../../../src/features/messaging/content/media";
+import { openImageLightbox } from "../../../src/features/messaging/content/imageViewer";
 import { saveUserStatus } from "../../../src/lib/presence/userStatus";
 import {
   startRingChime,

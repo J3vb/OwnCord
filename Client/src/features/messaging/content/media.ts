@@ -58,7 +58,7 @@ import type { ExternalContentFailure } from "../../../platform/contracts/externa
 // The lightbox lives in attachments.ts, which renders attachment images and
 // must not import this module (that import was a cycle); re-exported here for
 // existing importers.
-export { closeActiveLightbox, openImageLightbox } from "./attachments";
+export { closeActiveLightbox } from "./attachments";
 export { clearMediaCaches, extractYouTubeId, renderYouTubeEmbed };
 
 const log = createLogger("media");

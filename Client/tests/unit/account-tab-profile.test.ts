@@ -7,11 +7,9 @@ vi.mock("../../src/features/messaging/content/attachments", async (importOrigina
   return { ...actual, fetchImageAsObjectUrl: vi.fn(() => Promise.resolve(null)) };
 });
 
-import {
-  buildAccountTab,
-  prepareBannerFile,
-  validateAvatarFile,
-} from "../../src/features/settings/AccountTab";
+import { buildAccountTab } from "../../src/features/settings/AccountTab";
+import { prepareBannerFile } from "../../src/features/settings/AccountBanner";
+import { validateAvatarFile } from "../../src/features/settings/AccountProfile";
 import { authStore, updateUser } from "@stores/auth.store";
 import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { ApiClientError } from "@lib/api";

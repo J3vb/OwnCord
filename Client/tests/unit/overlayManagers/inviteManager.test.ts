@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as mocks from "../../helpers/overlayManagersMocks";
 import { createInviteManager } from "../../../src/features/invites/InviteManager";
-import { mapInviteResponse, createInviteManagerController } from "@pages/main-page/OverlayManagers";
+import { createInviteManagerController } from "@pages/main-page/OverlayManagers";
+import { mapInviteResponse } from "../../../src/features/invites/inviteManagerController";
 import {
   type CopyLinkOpts,
   type FeaturedCodeOpts,
