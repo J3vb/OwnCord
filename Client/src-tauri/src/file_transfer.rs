@@ -78,6 +78,7 @@ impl StagedFiles {
 
     /// Replace what is staged with the regular files among `paths`.
     /// Folders, missing files and anything that is not a plain file are left out.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn stage(&self, paths: impl IntoIterator<Item = PathBuf>) -> Vec<StagedFile> {
         self.stage_with_cleanup(paths, false)
     }
