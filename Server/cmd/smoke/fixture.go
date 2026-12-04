@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
@@ -16,8 +17,9 @@ import (
 	"time"
 )
 
-// The fixture turns a bare server into an install an owner would recognise (owner, attachment, backup): the
-// upgrade question is whether what was there is preserved, which a cold boot cannot answer.
+// The fixture turns a bare server into an install an owner would recognise (owner, member, messages,
+// settings, attachment, backup): the upgrade question is whether what was there is preserved, which a cold
+// boot cannot answer. The community half (member, messages, settings, sign-in) is in fixture_community.go.
 
 const (
 	// fixtureUser and fixturePassword go through POST /admin/api/setup (auth.ValidatePasswordStrength, 8-72
@@ -65,6 +67,12 @@ type fixture struct {
 	attachmentID string
 	// backupName is the backup created before the upgrade, so the first capture can be checked for it.
 	backupName string
+	// memberToken is the member's pre-upgrade session, checked like token.
+	memberToken string
+	// channelID is the text channel the fixture's messages are in.
+	channelID int64
+	// messages is what populateCommunity posted, id -> "author: content", so the first capture is anchored to it.
+	messages map[string]string
 }
 
 func installFixture(baseURL, serverLog string) (fixture, error) {
@@ -73,6 +81,11 @@ func installFixture(baseURL, serverLog string) (fixture, error) {
 		return fixture{}, err
 	}
 	id, err := uploadAttachment(baseURL, token)
+	if err != nil {
+		return fixture{}, err
+	}
+	// Before the backup, so the backup the rollback recipe relies on holds the community too.
+	c, err := populateCommunity(baseURL, token)
 	if err != nil {
 		return fixture{}, err
 	}
@@ -91,8 +104,16 @@ func installFixture(baseURL, serverLog string) (fixture, error) {
 			"the fixture attachment does not round-trip: downloaded %s (%d bytes), uploaded %s (%d bytes)",
 			got.digest, got.length, fixturePayloadDigest, fixturePayloadSize)
 	}
-	fmt.Printf("fixture: owner %q, attachment %s, backup %s\n", fixtureUser, id, backup)
-	return fixture{token: token, attachmentID: id, backupName: backup}, nil
+	fmt.Printf("fixture: owner %q, member %q, %d messages in channel %d, attachment %s, backup %s\n",
+		fixtureUser, fixtureMember, len(c.messages), c.channelID, id, backup)
+	return fixture{
+		token:        token,
+		attachmentID: id,
+		backupName:   backup,
+		memberToken:  c.memberToken,
+		channelID:    c.channelID,
+		messages:     c.messages,
+	}, nil
 }
 
 // createBackup takes the backup the rollback recipe tells owners to take and returns its name; the list is
@@ -127,8 +148,8 @@ func runSetup(baseURL, serverLog string) (string, error) {
 		"password":    fixturePassword,
 		"setup_token": setupTokenIn(serverLog),
 		"wizard": map[string]any{
-			"server_name": "Upgrade Rehearsal",
-			"motd":        "rehearsal fixture",
+			"server_name": fixtureServerName,
+			"motd":        fixtureMOTD,
 		},
 	})
 	if err != nil {
@@ -253,12 +274,17 @@ type state struct {
 	backups  []string // names only: size and date do not survive a copy unchanged
 	download download
 	version  string // as reported by the running server
+	// messages maps a message id in the fixture's channel to "author: content".
+	messages map[string]string
+	// settings holds the fixtureSettings rows the server reports.
+	settings map[string]string
 }
 
-// captureState reads the install at dir and interrogates the server serving it. attachmentID comes from the
-// fixture on the old version, so the question is whether the attachment uploaded before is still
-// downloadable, not whether some attachment is.
-func captureState(dir, baseURL, token, attachmentID string) (state, error) {
+// captureState reads the install at dir and interrogates the server serving it with the fixture's
+// pre-upgrade owner session. The attachment id and channel come from the fixture on the old version, so the
+// question is whether what was made before is still there, not whether something is.
+func captureState(dir, baseURL string, f fixture) (state, error) {
+	token := f.token
 	s := state{keys: map[string]string{}, uploads: map[string]string{}}
 
 	var err error
@@ -281,7 +307,13 @@ func captureState(dir, baseURL, token, attachmentID string) (state, error) {
 	if s.backups, err = listBackups(baseURL, token); err != nil {
 		return state{}, err
 	}
-	if s.download, err = fetchAttachment(baseURL, token, attachmentID); err != nil {
+	if s.download, err = fetchAttachment(baseURL, token, f.attachmentID); err != nil {
+		return state{}, err
+	}
+	if s.messages, err = captureMessages(baseURL, token, f.channelID); err != nil {
+		return state{}, err
+	}
+	if s.settings, err = captureSettings(baseURL, token); err != nil {
 		return state{}, err
 	}
 	if s.version, err = reportedVersion(baseURL, token); err != nil {
@@ -294,7 +326,7 @@ func captureState(dir, baseURL, token, attachmentID string) (state, error) {
 // equally wrong captures (empty backup list, uploads read from the wrong directory, a broken download) would
 // make "nothing was lost" true over nothing.
 func (f fixture) anchor(s state) error {
-	problems := make([]error, 0, 4)
+	problems := make([]error, 0, 6)
 	// The credential branch of compare() can go vacuous: it iterates before.keys, so an empty map compares
 	// nothing. Reachable: OWNCORD_TOTP_KEY on a runner makes loadOrGenerateKeyFile (Server/auth/totp_encrypt.go)
 	// take the env branch and never write data/totp.key, and start() hands the server the harness's environment.
@@ -322,6 +354,23 @@ func (f fixture) anchor(s state) error {
 		problems = append(problems, fmt.Errorf(
 			"the pre-upgrade download of %s is %s (%d bytes), want %s (%d bytes)",
 			f.attachmentID, s.download.digest, s.download.length, fixturePayloadDigest, fixturePayloadSize))
+	}
+	// compare() iterates before.messages and before.settings, so a capture that read the wrong channel or
+	// an empty settings answer would make both branches hold over nothing.
+	if len(f.messages) == 0 {
+		problems = append(problems, errors.New("the fixture posted no messages: the message assertion would hold over nothing"))
+	}
+	for _, id := range slices.Sorted(maps.Keys(f.messages)) {
+		if got, ok := s.messages[id]; !ok || got != f.messages[id] {
+			problems = append(problems, fmt.Errorf(
+				"the pre-upgrade capture has message %s as %q, want the posted %q", id, got, f.messages[id]))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(fixtureSettings)) {
+		if got, ok := s.settings[key]; !ok || got != fixtureSettings[key] {
+			problems = append(problems, fmt.Errorf(
+				"the pre-upgrade capture has setting %s as %q, want the wizard's %q", key, got, fixtureSettings[key]))
+		}
 	}
 	return errors.Join(problems...)
 }

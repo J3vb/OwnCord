@@ -840,14 +840,18 @@ switch with the pick, so a restart after a reconnect shares audio again. When
 no PulseAudio-protocol server answers (`Sources.audio` is false) the picker
 shows a note instead of the switch.
 
-**Published as the web path does**, minus stereo signalling: `dtx` off, `red`
-off, 128 kbps (`musicHighQualityStereo`), under the room key like every track.
+**Published as the web path does**: `dtx` off, `red` off, 128 kbps
+(`musicHighQualityStereo`), stereo, under the room key like every track.
 
-**Viewers hear mono until LP-8d.** The web path asks for stereo in its
-publish request and in the session answer; livekit 0.9.5 sends neither, so
-libwebrtc's Opus encoder most likely runs with one channel. The 2-channel
-source is published anyway. Upstreaming a stereo publish option to the Rust
-SDK is the follow-up (LP-8d).
+**Viewers hear stereo.** Upstream livekit never asks the SFU for stereo, so
+the SFU's answer would drop `stereo=1` and libwebrtc would build a mono Opus
+encoder. OwnCord builds against a vendored livekit
+(`Client/src-tauri/vendor/livekit/OWNCORD-PATCH.md`) that adds
+`TrackPublishOptions::stereo`. `screen_audio_publish_options()`
+(`native_voice/session/publish_options.rs`) sets `stereo: true`, which sends
+`AddTrackRequest.stereo` and `TF_STEREO`, and the source is 48 kHz with two
+channels (`screen_audio_source()`). `session/tests.rs` locks the flag. The
+music share uses the same options.
 
 **Not exercised here.** No sound server exists in CI, so the webview side is
 proved with fakes (the track, the room routing, the picker) and the capture by

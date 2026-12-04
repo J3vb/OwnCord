@@ -72,10 +72,40 @@ type Hub struct {
 		},
 		{
 			name: "package outside scope is ignored",
+			path: "admin/x.go",
+			src: `package admin
+import "sync"
+type S struct{ mu sync.Mutex }
+`,
+			want: 0,
+		},
+		{
+			name: "raw Mutex field in api is flagged",
 			path: "api/x.go",
 			src: `package api
 import "sync"
 type S struct{ mu sync.Mutex }
+`,
+			want: 1,
+		},
+		{
+			name: "raw RWMutex field in plugin is flagged",
+			path: "plugin/x.go",
+			src: `package plugin
+import "sync"
+type Registry struct{ mu sync.RWMutex }
+`,
+			want: 1,
+		},
+		{
+			name: "syncutil locks in api and plugin are clean",
+			path: "plugin/x.go",
+			src: `package plugin
+import "github.com/J3vb/OwnCord/Server/syncutil"
+type Registry struct {
+	mu       syncutil.RWMutex
+	invokeMu syncutil.Mutex
+}
 `,
 			want: 0,
 		},

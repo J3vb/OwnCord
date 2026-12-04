@@ -126,7 +126,6 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.created_at,
        COALESCE(c.voice_max_users, 0) AS voice_max_users,
        c.voice_quality,
-       c.mixing_threshold,
        COALESCE(c.voice_max_video, 0) AS voice_max_video,
        CAST(CASE WHEN p.id IS NULL THEN c.nsfw ELSE p.nsfw END AS INTEGER) AS nsfw,
        c.afk,
@@ -155,7 +154,6 @@ type GetAFKChannelRow struct {
 	CreatedAt                      string  `json:"createdAt"`
 	VoiceMaxUsers                  int64   `json:"voiceMaxUsers"`
 	VoiceQuality                   *string `json:"voiceQuality"`
-	MixingThreshold                *int64  `json:"mixingThreshold"`
 	VoiceMaxVideo                  int64   `json:"voiceMaxVideo"`
 	Nsfw                           int64   `json:"nsfw"`
 	Afk                            int64   `json:"afk"`
@@ -184,7 +182,6 @@ func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
 		&i.CreatedAt,
 		&i.VoiceMaxUsers,
 		&i.VoiceQuality,
-		&i.MixingThreshold,
 		&i.VoiceMaxVideo,
 		&i.Nsfw,
 		&i.Afk,
@@ -209,7 +206,6 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.created_at,
        COALESCE(c.voice_max_users, 0) AS voice_max_users,
        c.voice_quality,
-       c.mixing_threshold,
        COALESCE(c.voice_max_video, 0) AS voice_max_video,
        CAST(CASE WHEN p.id IS NULL THEN c.nsfw ELSE p.nsfw END AS INTEGER) AS nsfw,
        c.afk,
@@ -238,7 +234,6 @@ type GetChannelRow struct {
 	CreatedAt                      string  `json:"createdAt"`
 	VoiceMaxUsers                  int64   `json:"voiceMaxUsers"`
 	VoiceQuality                   *string `json:"voiceQuality"`
-	MixingThreshold                *int64  `json:"mixingThreshold"`
 	VoiceMaxVideo                  int64   `json:"voiceMaxVideo"`
 	Nsfw                           int64   `json:"nsfw"`
 	Afk                            int64   `json:"afk"`
@@ -267,7 +262,6 @@ func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, erro
 		&i.CreatedAt,
 		&i.VoiceMaxUsers,
 		&i.VoiceQuality,
-		&i.MixingThreshold,
 		&i.VoiceMaxVideo,
 		&i.Nsfw,
 		&i.Afk,
@@ -476,7 +470,6 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.created_at,
        COALESCE(c.voice_max_users, 0) AS voice_max_users,
        c.voice_quality,
-       c.mixing_threshold,
        COALESCE(c.voice_max_video, 0) AS voice_max_video,
        CAST(CASE WHEN p.id IS NULL THEN c.nsfw ELSE p.nsfw END AS INTEGER) AS nsfw,
        c.afk,
@@ -507,7 +500,6 @@ type ListChannelsRow struct {
 	CreatedAt                      string  `json:"createdAt"`
 	VoiceMaxUsers                  int64   `json:"voiceMaxUsers"`
 	VoiceQuality                   *string `json:"voiceQuality"`
-	MixingThreshold                *int64  `json:"mixingThreshold"`
 	VoiceMaxVideo                  int64   `json:"voiceMaxVideo"`
 	Nsfw                           int64   `json:"nsfw"`
 	Afk                            int64   `json:"afk"`
@@ -546,7 +538,6 @@ func (q *Queries) ListChannels(ctx context.Context) ([]ListChannelsRow, error) {
 			&i.CreatedAt,
 			&i.VoiceMaxUsers,
 			&i.VoiceQuality,
-			&i.MixingThreshold,
 			&i.VoiceMaxVideo,
 			&i.Nsfw,
 			&i.Afk,

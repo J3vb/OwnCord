@@ -19,6 +19,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/httperr"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
+	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
 type contextKey int
@@ -41,7 +42,7 @@ var middlewareNow = time.Now
 // Remembers when each session hash was last touched so TouchSession runs at most once per interval; one
 // scan per interval drops stale entries, so the map stays small.
 type touchThrottle struct {
-	mu        sync.Mutex
+	mu        syncutil.Mutex
 	seen      map[string]time.Time
 	lastSweep time.Time
 }

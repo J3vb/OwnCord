@@ -61,6 +61,18 @@ describe("shared files in the composer", () => {
     comp.destroy?.();
   });
 
+  it("says why a share sent to a chat you cannot post in was not attached", async () => {
+    const { comp, onUploadFile } = mount(6);
+    comp.setDisabled("You can't send messages here");
+    sendShareTo(6, { files: [file("e.png")], text: "" });
+    await flush();
+    expect(onUploadFile).not.toHaveBeenCalled();
+    expect(document.querySelector(".attachment-upload-error")?.textContent).toContain(
+      "You can't send messages here",
+    );
+    comp.destroy?.();
+  });
+
   it("takes a share sent before the chat opened", async () => {
     sendShareTo(4, { files: [file("c.png")], text: "" });
     const { comp, onUploadFile, textarea } = mount(4);
