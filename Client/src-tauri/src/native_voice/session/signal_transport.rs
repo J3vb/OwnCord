@@ -271,6 +271,6 @@ mod tests {
             vec![],
             1_000,
         ));
-        assert!(matches!(result, Err(TransportError::Other(_))));
+        assert!(matches!(result, Err(TransportError::Other(ref m)) if m.contains("no ws client")));
     }
 }

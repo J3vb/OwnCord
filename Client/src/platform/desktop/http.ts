@@ -5,7 +5,8 @@
  *
  * Lifted from `lib/api.ts`. The host client already implements the
  * Web-standard signature, so this is a pass-through: same URL, the caller's
- * init plus a redirect limit of none, same `Response` back.
+ * init plus a redirect limit of none (and, for loopback, a direct route past
+ * any OS proxy), same `Response` back.
  *
  * `onUploadProgress` (B11b) subscribes to the `upload-progress` event the Rust
  * HTTP proxy emits while an upload's body crosses the loopback tunnel — the
@@ -32,7 +33,8 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
  * exception (a Windows `<local>` entry does not match `127.0.0.1`), so a tunnel
  * request would go to the proxy, which cannot reach this machine. A request
  * that names its own proxy stops the client reading the system settings, and
- * this one is bypassed for every loopback host, so it is never dialled.
+ * this one is bypassed for every loopback host, so it is never dialled. That
+ * holds only while `NO_REDIRECTS` stops a redirect to another host.
  */
 const DIRECT_TO_LOOPBACK = {
   all: { url: "http://127.0.0.1:9", noProxy: "127.0.0.1,::1,localhost" },
