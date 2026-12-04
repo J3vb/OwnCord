@@ -15,7 +15,6 @@ export const settingsShellEntries = {
   "tabs.aboutUpdate": "Update available",
 
   "common.unknown": "Unknown",
-  "common.save": "Save",
   "common.cancel": "Cancel",
 
   "shell.title": "Settings",
