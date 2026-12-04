@@ -11,11 +11,13 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowStatFs
 
 // A share from another app is still copying when Android destroys the
 // activity: the copy's late result must not reach the old plugin, and the next
@@ -23,6 +25,18 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class ShareInPluginRetireTest {
   private val activity = Robolectric.buildActivity(AppCompatActivity::class.java).get()
+
+  // Robolectric's StatFs reports no free space for a path nobody registered,
+  // and a share copy keeps ShareInPlugin.MIN_FREE_BYTES free: give the cache
+  // 4 GiB (4 KiB blocks).
+  @Before
+  fun plentyOfCacheSpace() {
+    cacheSpace(availableBlocks = 1 shl 20)
+  }
+
+  private fun cacheSpace(availableBlocks: Int) {
+    ShadowStatFs.registerStats(activity.applicationContext.cacheDir, 1 shl 21, availableBlocks, availableBlocks)
+  }
 
   // Blocks on the first read until released, like a slow cloud provider.
   private class SlowStream(val reading: CountDownLatch, val release: CountDownLatch) : InputStream() {
@@ -154,6 +168,26 @@ class ShareInPluginRetireTest {
     val share = take(plugin).getJSONObject("share")
     assertEquals(ShareInPlugin.MAX_FILES, share.getJSONArray("files").length())
     assertEquals(3, share.getInt("dropped"))
+    plugin.onDestroy(activity)
+  }
+
+  @Test
+  fun aShareThatWouldLeaveTheCacheLowSaysTheFileWasLeftOut() {
+    // 32 MiB free: below the space a share always leaves.
+    cacheSpace(availableBlocks = 8 * 1024)
+    val uri = Uri.parse("content://com.example.fast/big.jpg")
+    shadowOf(activity.applicationContext.contentResolver)
+      .registerInputStream(uri, ByteArrayInputStream("p".toByteArray()))
+    val worker = RetirableWorker()
+    val plugin = ShareInPlugin(activity, worker)
+    plugin.onNewIntent(shareOf(uri))
+    val copied = CountDownLatch(1)
+    worker.execute { copied.countDown() }
+    assertTrue(copied.await(5, TimeUnit.SECONDS))
+
+    val share = take(plugin).getJSONObject("share")
+    assertEquals(0, share.getJSONArray("files").length())
+    assertEquals(1, share.getInt("noSpace"))
     plugin.onDestroy(activity)
   }
 }
