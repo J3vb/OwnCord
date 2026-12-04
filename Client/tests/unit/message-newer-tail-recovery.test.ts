@@ -8,7 +8,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { loggerMock } from "../helpers/loggerMock";
 vi.mock("@lib/logger", () => loggerMock());
 
-import { createMessageController } from "../../src/features/messaging/MessageController";
 import {
   messagesStore,
   setAroundMessages,
@@ -19,6 +18,7 @@ import {
 } from "../../src/stores/messages.store";
 import type { MessageResponse } from "../../src/lib/types";
 import { buildResponse as response, buildBroadcast as broadcast } from "../helpers/messageFactory";
+import { controllerWith as setup } from "../helpers/messageControllerHarness";
 
 const ids = (): number[] => getChannelMessages(1).map((m) => m.id);
 
@@ -46,11 +46,6 @@ describe("loadNewerMessages: recovering a live message refused while detached", 
       true,
     );
   });
-
-  function setup(getMessages: ReturnType<typeof vi.fn>) {
-    const api = { getMessages } as unknown as Parameters<typeof createMessageController>[0]["api"];
-    return createMessageController({ api, showError: vi.fn() });
-  }
 
   it("puts a message refused during the final page back after the re-attach", async () => {
     const page = deferred<{ messages: MessageResponse[]; has_more: boolean }>();

@@ -60,6 +60,18 @@ export function sendMessage(
   return id;
 }
 
+/** The app's send: refused as OFFLINE until auth_ok marks the session
+ * connected, because the server reads the first frame on a socket as its
+ * auth frame. The auth frame itself goes through sendMessage. */
+export function sendWhenConnected(s: WsState, msg: ClientMessage): string {
+  // A closed proxy is refused by sendRaw.
+  if (!s.proxyOpen || s.state === "connected") return sendMessage(s, msg);
+  const id = uuid();
+  log.warn("Cannot send, session not authenticated", { type: msg.type, state: s.state });
+  queueMicrotask(() => notifySendFailure(s, id, "OFFLINE"));
+  return id;
+}
+
 /** Send a heartbeat and require a fresh pong on this authenticated socket.
  * Pongs are uncorrelated, so this proves liveness, not an RTT measurement. */
 export function pingTransport(s: WsState, signal: AbortSignal, timeoutMs: number): Promise<void> {

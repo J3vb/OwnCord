@@ -1,5 +1,5 @@
 {
-  "nextId": 629,
+  "nextId": 635,
   "findings": [
     {
       "id": "OC-0001",
@@ -14532,6 +14532,144 @@
       "hunt": "client-review-2026-11-24",
       "finder": "claude",
       "fixedDate": "2026-11-24"
+    },
+    {
+      "id": "OC-0629",
+      "title": "An app send made while the session was still signing in could sign the user out",
+      "file": "Client/src/lib/net/ws/wsSend.ts",
+      "line": 42,
+      "severity": "medium",
+      "why": "Between the socket opening and the session being authenticated, a send (a channel click, typing) went straight to the transport ahead of the sign-in frame; the server then refused the session and the client treated it as a failed login. App sends now wait for an authenticated session and report OFFLINE until then; the sign-in frame keeps its own path, and a leftover heartbeat is stopped on a new connect.",
+      "repro": "Reconnect, then switch text channel or type while the reconnect banner shows.",
+      "evidence": "ws.send used the transport whenever the socket was open, before auth_ok.",
+      "suggestedFix": "Gate public sends on the connected state; keep the auth frame ungated; stop the heartbeat in connect().",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/ws-identity-key.test.ts (a send before auth_ok is refused as OFFLINE and the auth frame goes first; a sender re-sends from auth_ok; no ping precedes auth)",
+        "revertProof": "fail"
+      },
+      "lens": "concurrency",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0630",
+      "title": "A message posted while a channel was being opened could be missing from it",
+      "file": "Client/src/features/messaging/MessageController.ts",
+      "line": 209,
+      "severity": "low",
+      "why": "Opening a channel fetches its first page and subscribes to it at the same time; a message posted between the two reached neither the page nor the live feed. The open channel now fetches its tail once more after the subscription settles, also when it opened empty.",
+      "repro": "Switch channels quickly while someone posts in the channel being opened.",
+      "evidence": "No catch-up after mount covered the gap between the page fetch and the subscription.",
+      "suggestedFix": "One owned, per-channel tail catch-up shortly after the mount.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/message-focus-catch-up.test.ts (a message the first page missed appears; empty channel; dropped when the channel is left; one row for a message that also arrives live)",
+        "revertProof": "fail"
+      },
+      "lens": "concurrency",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0631",
+      "title": "Forum posts updated during a reconnect refresh went back to older data",
+      "file": "Client/src/features/forums/ForumView.ts",
+      "line": 279,
+      "severity": "low",
+      "why": "A forum list reloaded after a reconnect wrote its older first page over thread updates that arrived while it loaded, and could drop a post created in that window. Updates that land during the refresh now stay live.",
+      "repro": "Reconnect while a forum is open and someone posts or replies before the list reloads.",
+      "evidence": "The refresh cleared the live set before the page landed.",
+      "suggestedFix": "Keep posts touched during the refresh live when the page lands.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/forum-view.test.ts (keeps live updates that land while a reconnect's first page is in flight)",
+        "revertProof": "fail"
+      },
+      "lens": "concurrency",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0632",
+      "title": "Closing New Post while sending dropped the post's uploads",
+      "file": "Client/src/features/forums/NewPostDialog.ts",
+      "line": 333,
+      "severity": "low",
+      "why": "Closing the dialog while the post was still being created discarded its uploads, so the post could land without its files. Uploads are now kept while the request is in flight and released after a refusal.",
+      "repro": "Attach a file, press Post, then Cancel before the post is confirmed.",
+      "evidence": "onClose discarded every attachment unless the post had been confirmed.",
+      "suggestedFix": "Skip the discard while a request is in flight.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/forum-new-post.test.ts (keeps the uploads when cancelled while the post is in flight, and drops them after a refusal)",
+        "revertProof": "fail"
+      },
+      "lens": "lifecycle",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0633",
+      "title": "Clicking a picture or clip waited behind an automatic load of the same file",
+      "file": "Client/src/features/messaging/content/attachmentImages.ts",
+      "line": 61,
+      "severity": "low",
+      "why": "A click on a picture or clip joined an automatic load of the same URL that was waiting for a request filter to clear, so the viewer stayed blank. A click now promotes that load so it starts at once and jumps the queue, still as one download.",
+      "repro": "With automatic loading paused by a request filter, open a picture in the viewer whose look-ahead load is already queued.",
+      "evidence": "The in-flight map returned the parked automatic promise to a user-initiated call.",
+      "suggestedFix": "Promote the waiting load when a user-initiated call finds it.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/attachments-gateway.test.ts (a click on a waiting picture or clip starts it now; a clicked queued thumbnail jumps ahead)",
+        "revertProof": "fail"
+      },
+      "lens": "correctness",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0634",
+      "title": "A failed invite revoke logged the invite by its code",
+      "file": "Client/src/features/invites/inviteManagerController.ts",
+      "line": 182,
+      "severity": "low",
+      "why": "The failure log for an invite revoke named the invite by its code; it now names it by its id.",
+      "repro": "Revoke an invite while the server answers with an error and read the client log.",
+      "evidence": "log.error carried the code field.",
+      "suggestedFix": "Log the invite id.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/overlayManagers/inviteManager.test.ts (a failed revoke is logged by the invite id, not its code)",
+        "revertProof": "fail"
+      },
+      "lens": "correctness",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
     }
   ]
 }

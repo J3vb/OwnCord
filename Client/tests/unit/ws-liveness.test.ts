@@ -11,7 +11,7 @@ import { desktop } from "../../src/platform/desktop";
 import type { SocketDisconnectOptions } from "../../src/platform/contracts/socket";
 import { expectConsole } from "../helpers/console";
 import { useWsClientFixture } from "../helpers/wsClientFixture";
-import { wsConnectCalls, trackStates, connectAndAuth } from "../helpers/wsSuiteHarness";
+import { wsConnectCalls, trackStates, connectAndAuth, emitAuthOk } from "../helpers/wsSuiteHarness";
 
 describe("client liveness deadline", () => {
   let client: ReturnType<typeof createWsClient>;
@@ -226,6 +226,7 @@ describe("client liveness deadline", () => {
     // Resolving the earlier disconnectProxy must NOT clobber the live socket's proxyOpen.
     finishStaleDisconnect();
     await vi.advanceTimersByTimeAsync(10);
+    emitAuthOk();
 
     mockInvoke.mockClear();
     client.send({

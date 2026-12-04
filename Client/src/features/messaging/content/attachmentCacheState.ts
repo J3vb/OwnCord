@@ -10,6 +10,7 @@ import { clearAnimatedStills } from "@lib/ui/animatedStill";
 import { clearStillCache } from "../emojiStill";
 import { clearTextPreviewCache } from "../textPreview";
 import { ObjectUrlCache, bumpGeneration } from "./attachmentObjectUrls";
+import type { FetchPriority } from "./attachmentFetchTurn";
 
 /** What server images may pin in memory as blob: URLs, for instant re-render. */
 export const IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -19,8 +20,15 @@ export const imageCache = new ObjectUrlCache(IMAGE_CACHE_MAX_BYTES, Number.POSIT
  *  fetched twice in the audit's channel-switch run. Retry and a cache
  *  clear ask again. */
 export const missingImages = new Set<string>();
+/** A download in flight and its place in line, which a click on the same URL
+ *  promotes instead of starting a second download. */
+export interface InFlightLoad {
+  readonly promise: Promise<string | null>;
+  readonly priority: FetchPriority;
+}
+
 /** In-flight fetch promises to prevent duplicate concurrent requests. */
-export const imageInFlight = new Map<string, Promise<string | null>>();
+export const imageInFlight = new Map<string, InFlightLoad>();
 
 /** Each entry pins a whole video/audio Blob, so the cap is in bytes as well as
  *  count: an unbounded map here quietly holds every clip played this session. */
@@ -30,7 +38,7 @@ const MEDIA_CACHE_MAX_BYTES = 256 * 1024 * 1024;
  *  scroll rebuilds the window constantly) reuses one download. */
 export const mediaCache = new ObjectUrlCache(MEDIA_CACHE_MAX_BYTES, MEDIA_CACHE_MAX);
 /** In-flight media fetches, deduplicated the same way images are. */
-export const mediaInFlight = new Map<string, Promise<string | null>>();
+export const mediaInFlight = new Map<string, InFlightLoad>();
 
 /** Real video sizes learnt on play, so a row rebuilt by the virtual list keeps
  *  the clip's shape instead of falling back to the 16:9 placeholder. */

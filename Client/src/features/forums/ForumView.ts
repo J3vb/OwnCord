@@ -273,10 +273,8 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     page: { threads: readonly ThreadInfo[]; has_more: boolean; next_before: string },
   ): void {
     if (refreshing && section === open) {
-      // A refresh: what the old pages showed is replaced by the new first page.
       refreshing = false;
       paged.clear();
-      live.clear();
     }
     writePage(page.threads);
     if (section === open && !section.started) adoptStoredNewer(page.threads, page.has_more);
@@ -332,10 +330,12 @@ export function renderForumView(root: HTMLElement, ctx: ForumViewContext): void 
     void loadMore();
   }
 
-  /** After a reconnect: refetch from the first page, keeping the rows until it lands. */
+  /** After a reconnect: refetch page one; shown rows wait as paged, newer frames stay live. */
   function refresh(): void {
     gen++;
     refreshing = true;
+    for (const id of live) paged.add(id);
+    live.clear();
     open = freshSection();
     older = freshSection();
     paintList();
