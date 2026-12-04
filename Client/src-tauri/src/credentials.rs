@@ -8,6 +8,7 @@ use tokio::time::timeout;
 
 use crate::secret_store;
 
+mod key_loss;
 pub mod session_resume;
 
 /// Data returned from `load_credential`.
@@ -199,25 +200,8 @@ pub async fn save_credential(
             "token": token,
         });
 
-        // The existing blob is read only on the preserve path, and neither a
-        // read failure nor a parse failure may be treated as "no password
-        // stored": both mean the password cannot be preserved, and answering
-        // `None` would rewrite the blob without it. A malformed blob can still
-        // carry a readable password (`parse_credential_blob` also rejects a
-        // missing username or token), so discarding it is a real loss, not
-        // just a theoretical one.
-        let read_existing = || {
-            let Some(blob) = secret_store::get(&app, &account).map_err(|e| {
-                format!("save_credential refused to overwrite an unreadable credential: {e}")
-            })?
-            else {
-                return Ok(None);
-            };
-            let cred = parse_credential_blob(&blob).map_err(|e| {
-                format!("save_credential refused to overwrite an unparseable credential: {e}")
-            })?;
-            Ok(cred.password)
-        };
+        let read_existing =
+            || key_loss::existing_password(&account, secret_store::get(&app, &account));
 
         if let Some(pw) = resolve_password(
             password.as_deref(),

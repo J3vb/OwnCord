@@ -11,6 +11,7 @@ use std::time::Duration;
 use tauri::AppHandle;
 use tokio::time::timeout;
 
+use super::key_loss::key_lost;
 use super::{
     login_account, parse_credential_blob, require_non_empty, run_store_op, tunnel_exchange,
     CredentialData, CLIENT_USER_AGENT,
@@ -75,7 +76,11 @@ pub async fn resume_saved_session(
         secret_store::get(&lookup_app, &account)
             .map_err(|e| format!("resume_saved_session failed: {e}"))
     })
-    .await?;
+    .await;
+    let stored = match stored {
+        Ok(stored) => stored,
+        Err(e) => return unreadable_sign_in(e),
+    };
     let Some(blob) = stored else {
         return Ok(None);
     };
@@ -93,6 +98,18 @@ pub async fn resume_saved_session(
     })
     .await?;
     Ok(Some(resumed))
+}
+
+/// A saved sign-in the store could not read. One whose key the phone's key
+/// store lost can never be read again: the user is asked to sign in again,
+/// and the new sign-in is saved over it. Any other failure stays an error.
+fn unreadable_sign_in(err: String) -> Result<Option<SavedSessionResume>, String> {
+    if key_lost(&err) {
+        log::warn!("[credentials] a saved sign-in can no longer be read: asking to sign in again");
+        Ok(Some(SavedSessionResume::SignInNeeded))
+    } else {
+        Err(err)
+    }
 }
 
 /// What `resume_saved_session` answers for a stored credential. `ask_server`
@@ -214,6 +231,20 @@ fn response_status(raw: &[u8]) -> Option<u16> {
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn a_saved_sign_in_whose_key_is_gone_asks_to_sign_in_again() {
+        let lost = crate::secret_store::android_read_error("secretGet", "secret key missing");
+        assert_eq!(
+            unreadable_sign_in(format!("resume_saved_session failed: {lost}")),
+            Ok(Some(SavedSessionResume::SignInNeeded))
+        );
+        let err = unreadable_sign_in("resume_saved_session failed: keychain locked".into());
+        assert_eq!(
+            err,
+            Err("resume_saved_session failed: keychain locked".to_string())
+        );
+    }
 
     #[test]
     fn saved_session_resume_serializes_a_tagged_outcome() {
