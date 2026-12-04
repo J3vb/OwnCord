@@ -33,6 +33,7 @@ func TestYamlImport_CanonicalAndOtherImportsAreClean(t *testing.T) {
 		"config/b_test.go": {Data: []byte("package config\nimport y \"go.yaml.in/yaml/v3\"\n")},
 		"x/c.go":           {Data: []byte("package x\nimport \"gopkg.in/yaml.v3x\"\nvar s = \"gopkg.in/yaml.v3\"\n")},
 		"db/dbgen/d.go":    {Data: []byte("package dbgen\nimport \"gopkg.in/yaml.v3\"\n")},
+		"x/testdata/e.go":  {Data: []byte("package e\nimport \"gopkg.in/yaml.v2\"\n")},
 	})
 	if len(got) != 0 {
 		t.Errorf("violations = %v, want none", got)
