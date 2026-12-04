@@ -327,6 +327,13 @@ export class AudioElements extends MusicAudioState {
       // Microphone audio: LiveKit's setVolume (element volume, 0-1)
       // Detach any previous <audio> elements to prevent duplicate playback
       // on fast reconnects (new subscription fires before old unsubscription)
+      // A newer subscription to the same track supersedes the older one: the
+      // older track's element goes now, as its own unsubscribe may come later
+      // or, from a room already let go, never.
+      const superseded = track.sid === undefined ? undefined : this.micTracks.get(track.sid);
+      if (superseded !== undefined && superseded.track !== track) {
+        for (const el of superseded.track.detach()) el.remove();
+      }
       const audioEl = attachMicAudioElement(track);
       // Track mic audio elements for cleanup on abnormal disconnect
       if (track.sid !== undefined) {
@@ -356,7 +363,9 @@ export class AudioElements extends MusicAudioState {
       });
     } else {
       for (const el of track.detach()) el.remove();
-      if (track.sid !== undefined) {
+      // Only this track's own entries: a late unsubscribe of a superseded track
+      // must leave the newer subscription's element tracked for cleanup.
+      if (track.sid !== undefined && this.micTracks.get(track.sid)?.track === track) {
         this.remoteMicAudioElements.delete(track.sid);
         this.micTracks.delete(track.sid);
         this.dropMicGraph(track.sid);
