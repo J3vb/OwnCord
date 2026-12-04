@@ -161,6 +161,7 @@ release changes the database, and anything an operator must do first.)
 **Settings**
 
 - Settings > Account kept every past listing of your sessions and API tokens in memory until you closed the tab — a refreshed list now lets the old one go.
+
 **Linux app**
 
 - With an HTTP proxy set (http_proxy), Linux could not sign in or join voice; connections to OwnCord's own local tunnel now skip the proxy.
