@@ -305,7 +305,9 @@ fn get_routed(
     get_fallback: impl Fn(&str) -> Result<Option<String>, String>,
 ) -> Result<Option<String>, String> {
     if account.starts_with(PENDING_MESSAGES_PREFIX) {
-        if let Ok(Some(secret)) = get_fallback(account) {
+        // An unreadable fallback copy may still be the newest queue, so it is
+        // an error, never a reason to load an older keyring copy.
+        if let Some(secret) = get_fallback(account)? {
             return Ok(Some(secret));
         }
     }

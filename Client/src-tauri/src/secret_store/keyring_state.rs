@@ -335,6 +335,13 @@ mod tests {
         assert_eq!(result, Ok(Some("newer".to_string())));
         let result = get_routed(&account, |_| Ok(Some("keyring".to_string())), |_| Ok(None));
         assert_eq!(result, Ok(Some("keyring".to_string())));
+        // An unreadable fallback copy is an error, not an empty one.
+        let result = get_routed(
+            &account,
+            |_| panic!("an older keyring copy must not stand in"),
+            |_| Err("unreadable".to_string()),
+        );
+        assert_eq!(result, Err("unreadable".to_string()));
         // Every other account keeps the keyring first.
         let result = get_routed(
             "identity:7@chat.example",
