@@ -4,10 +4,9 @@
 //
 // jsdom never applies app.css, so these assert the parsed stylesheet rules
 // (tests/helpers/app-css.ts).
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { cascadedDeclaration, varToken } from "../helpers/app-css";
+import { flatMediaRules } from "../helpers/appCssMedia";
 
 describe("qualified text colours", () => {
   it.each([
@@ -35,13 +34,16 @@ describe("qualified text colours", () => {
   });
 
   it("the short-landscape Deck rule repeats the same card width", () => {
-    // app-css only parses unconditional rules, so read the media block's text.
-    const css = readFileSync(resolve(__dirname, "../../src/styles/app/deck.css"), "utf8");
-    const flexes = [
-      ...css.matchAll(/html\.layout-deck \.deck-status-bar \.user-bar \{[^}]*?flex:\s*([^;]+);/g),
-    ].map((m) => m[1]);
-    expect(flexes.filter((f) => f === "0 1 300px")).toHaveLength(2);
-    expect(flexes).not.toContain("0 1 240px");
+    const inMedia = flatMediaRules().filter(
+      (r) =>
+        r.selector === "html.layout-deck .deck-status-bar .user-bar" &&
+        r.media.includes("landscape"),
+    );
+    const flexes = inMedia.flatMap((r) =>
+      r.declarations.filter((d) => d.property === "flex").map((d) => JSON.stringify(d.value)),
+    );
+    expect(flexes).toHaveLength(1);
+    expect(flexes[0]).toContain('"value":300');
   });
 
   it("the voice chip tint stays light enough for the Light theme", () => {
