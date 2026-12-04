@@ -11,6 +11,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -61,10 +62,12 @@ class SecretsPlugin(activity: Activity) : Plugin(activity) {
       // A stored value without its key is unreadable, never "nothing stored".
       val key = existingKey()
       if (key == null) {
-        invoke.reject("the key for a stored secret is missing")
+        invoke.reject(ERR_KEY_MISSING)
         return
       }
       invoke.resolve(JSObject().apply { put("value", SecretSeal.open(key, args.account, stored)) })
+    } catch (error: AEADBadTagException) {
+      invoke.reject(ERR_KEY_MISMATCH, error)
     } catch (error: Exception) {
       invoke.reject("secret did not open", error)
     }
@@ -103,9 +106,11 @@ class SecretsPlugin(activity: Activity) : Plugin(activity) {
       .generateKey()
   }
 
-  private companion object {
+  internal companion object {
     const val KEYSTORE = "AndroidKeyStore"
     const val KEY_ALIAS = "owncord-secrets"
     const val PREFS = "owncord_secrets"
+    const val ERR_KEY_MISSING = "secret key missing"
+    const val ERR_KEY_MISMATCH = "secret key mismatch"
   }
 }

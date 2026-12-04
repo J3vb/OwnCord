@@ -17,11 +17,12 @@
     <!-- A short buzz when a long-press opens a sheet (navigator.vibrate in the WebView). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Keeps a call running in the background (CallService.kt): the service,
-         its microphone and camera types, the "in a call" notification, and a
-         CPU lock while the screen is off. -->
+         its microphone, camera and media-playback types, the "in a call"
+         notification, and a CPU lock while the screen is off. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- An incoming call lights a dark screen and stays on top of whatever
@@ -32,6 +33,12 @@
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
 
     <!-- The app's local data stays on this device: no cloud backup and no
          device-to-device copy. -->
@@ -44,7 +51,7 @@
         android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:networkSecurityConfig="@xml/network_security_config">
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
@@ -88,7 +95,7 @@
           android:name=".CallService"
           android:exported="false"
           android:stopWithTask="true"
-          android:foregroundServiceType="microphone|camera" />
+          android:foregroundServiceType="microphone|camera|mediaPlayback" />
 
         <!-- Push for a closed app, from the user's UnifiedPush app (ntfy or
              another distributor): new endpoints and pushes (OwnCordPushService.kt). -->

@@ -291,8 +291,9 @@ private class CallAudio(
 // The communication device API is Android 12's: an older phone reports
 // `supported: false` and behaves as it did before.
 @TauriPlugin
-class MobileAudioPlugin(private val activity: Activity) : Plugin(activity) {
+class MobileAudioPlugin(activity: Activity) : Plugin(activity) {
   private val main = Handler(Looper.getMainLooper())
+  private var currentActivity: Activity = activity
   private var webView: WebView? = null
   private var callAudio: CallRoutes? = null
   private var destroyed = false
@@ -303,7 +304,7 @@ class MobileAudioPlugin(private val activity: Activity) : Plugin(activity) {
     this.webView = webView
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     try {
-      callAudio = CallAudio(activity, canMuteWebView(), ::muteWebView, ::onAudioChange)
+      callAudio = CallAudio(currentActivity, canMuteWebView(), ::muteWebView, ::onAudioChange)
     } catch (e: Exception) {
       NativeLog.warn("[audio] call audio unavailable: ${e.javaClass.name}")
     }
@@ -393,7 +394,23 @@ class MobileAudioPlugin(private val activity: Activity) : Plugin(activity) {
     if (Looper.myLooper() == Looper.getMainLooper()) run.run() else main.post(run)
   }
 
+  override fun onResume(activity: AppCompatActivity) {
+    super.onResume(activity)
+    currentActivity = activity
+    if (destroyed) {
+      destroyed = false
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && callAudio == null) {
+        try {
+          callAudio = CallAudio(activity, canMuteWebView(), ::muteWebView, ::onAudioChange)
+        } catch (e: Exception) {
+          NativeLog.warn("[audio] call audio unavailable: ${e.javaClass.name}")
+        }
+      }
+    }
+  }
+
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity !== currentActivity || activity.isChangingConfigurations) return
     destroyed = true
     try {
       callAudio?.setActive(false)

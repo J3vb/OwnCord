@@ -560,11 +560,120 @@ const noStoreWriteInWsOn = {
 // socket.ts keeps the resolved command function in `tauriInvoke`.
 const INVOKE_NAMES = new Set(["invoke", "tauriInvoke"]);
 
-/** True when the identifier `name` in scope is a function parameter. */
-function isInjectedInvoke(scope, name) {
+const TRACKED_TAURI_MODULES = new Set([
+  "@tauri-apps/api/app",
+  "@tauri-apps/api/event",
+  "@tauri-apps/api/path",
+  "@tauri-apps/plugin-autostart",
+  "@tauri-apps/plugin-deep-link",
+  "@tauri-apps/plugin-dialog",
+  "@tauri-apps/plugin-process",
+]);
+
+const NON_IPC_EXPORTS = new Set([
+  "Channel",
+  "Window",
+  "getCurrentWebview",
+  "getCurrentWindow",
+  "isTauri",
+]);
+
+// readTextFile is omitted while logFiles.ts's private readLogTail delegates error
+// handling to its callers' try/catch blocks.
+const TRACKED_FS_EXPORTS = new Set([
+  "exists",
+  "mkdir",
+  "readDir",
+  "remove",
+  "writeFile",
+  "writeTextFile",
+]);
+
+const WINDOW_IPC_METHODS = new Set([
+  "availableMonitors",
+  "center",
+  "getByLabel",
+  "isMaximized",
+  "outerPosition",
+  "outerSize",
+  "setFullscreen",
+  "setZoom",
+]);
+
+function resolveVariable(scope, name) {
   for (let s = scope; s; s = s.upper) {
     const variable = s.set.get(name);
-    if (variable !== undefined) return variable.defs[0]?.type === "Parameter";
+    if (variable !== undefined) return variable;
+  }
+  return null;
+}
+
+/** True when the identifier `name` in scope is a function parameter. */
+function isInjectedInvoke(scope, name) {
+  const variable = resolveVariable(scope, name);
+  return variable !== null && variable.defs[0]?.type === "Parameter";
+}
+
+function isTrackedTauriExport(moduleName, exportName) {
+  if (typeof moduleName !== "string" || typeof exportName !== "string") return false;
+  if (NON_IPC_EXPORTS.has(exportName)) return false;
+  if (TRACKED_TAURI_MODULES.has(moduleName)) return true;
+  if (moduleName === "@tauri-apps/plugin-fs") return TRACKED_FS_EXPORTS.has(exportName);
+  if (moduleName === "@tauri-apps/api/window") return WINDOW_IPC_METHODS.has(exportName);
+  return false;
+}
+
+function importModuleName(node) {
+  let expr = node;
+  if (expr?.type === "AwaitExpression") expr = expr.argument;
+  if (expr?.type !== "ImportExpression") return null;
+  return staticString(expr.source);
+}
+
+function isTrackedTauriCall(node, scope, moduleVars) {
+  const { callee } = node;
+  if (callee.type === "Identifier") {
+    if (INVOKE_NAMES.has(callee.name)) return !isInjectedInvoke(scope, callee.name);
+    const variable = resolveVariable(scope, callee.name);
+    const def = variable?.defs[0];
+    if (def === undefined) return false;
+    if (
+      def.type === "ImportBinding" &&
+      def.parent?.type === "ImportDeclaration" &&
+      def.node?.type === "ImportSpecifier"
+    ) {
+      if (def.parent.importKind === "type" || def.node.importKind === "type") return false;
+      const imported =
+        def.node.imported.type === "Identifier"
+          ? def.node.imported.name
+          : staticString(def.node.imported);
+      return isTrackedTauriExport(def.parent.source.value, imported);
+    }
+    if (def.type === "Variable" && def.node?.type === "VariableDeclarator") {
+      const mod = importModuleName(def.node.init);
+      if (mod === null || def.node.id.type !== "ObjectPattern") return false;
+      for (const prop of def.node.id.properties) {
+        if (prop.type !== "Property") continue;
+        if (prop.value.type !== "Identifier" || prop.value.name !== callee.name) continue;
+        const imported = prop.key.type === "Identifier" ? prop.key.name : staticString(prop.key);
+        return isTrackedTauriExport(mod, imported);
+      }
+    }
+    return false;
+  }
+  if (
+    callee.type === "MemberExpression" &&
+    !callee.computed &&
+    callee.property.type === "Identifier"
+  ) {
+    const propName = callee.property.name;
+    if (WINDOW_IPC_METHODS.has(propName)) return true;
+    const directMod = importModuleName(callee.object);
+    if (directMod !== null) return isTrackedTauriExport(directMod, propName);
+    if (callee.object.type === "Identifier") {
+      const mod = moduleVars.get(resolveVariable(scope, callee.object.name));
+      if (mod !== undefined) return isTrackedTauriExport(mod, propName);
+    }
   }
   return false;
 }
@@ -655,23 +764,48 @@ const invokeNeedsTryCatch = {
     type: "suggestion",
     docs: {
       description:
-        "Require a Tauri invoke(...) to sit inside a try block with a catch clause, or to end in " +
-        ".catch(fn) / .then(ok, fn). A bare invoke leaks the raw Rust-side rejection string to its " +
-        "caller; the catch turns it into a typed result or a user-visible error.",
+        "Require Tauri IPC calls (invoke and tracked @tauri-apps/* API/plugin/window calls) to sit " +
+        "inside a try block with a catch clause, or to end in .catch(fn) / .then(ok, fn). A bare " +
+        "call leaks the raw Rust-side rejection string to its caller; the catch turns it into a " +
+        "typed result or a user-visible error.",
     },
     schema: [],
     messages: {
       bareInvoke:
-        "invoke() must be wrapped in try/catch where it is called (awaited inside the try; `return " +
-        "invoke(...)` leaves it), or end in .catch(...). The catch turns the Rust-side rejection " +
-        "into a typed result or a user-visible error; do not let it reach the caller unhandled.",
+        "Tauri IPC call must be wrapped in try/catch where it is called (awaited inside the try; " +
+        "`return invoke(...)` leaves it), or end in .catch(...). The catch turns the Rust-side " +
+        "rejection into a typed result or a user-visible error; do not let it reach the caller unhandled.",
     },
   },
   create(context) {
+    const sourceCode = context.sourceCode;
+    const moduleVars = new Map();
     return {
+      ImportDeclaration(node) {
+        if (node.importKind === "type" || typeof node.source.value !== "string") return;
+        for (const variable of sourceCode.getDeclaredVariables(node)) {
+          if (variable.defs[0]?.node?.type === "ImportNamespaceSpecifier") {
+            moduleVars.set(variable, node.source.value);
+          }
+        }
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "Identifier") return;
+        const mod = importModuleName(node.init);
+        if (mod === null) return;
+        const variable = sourceCode.getDeclaredVariables(node)[0];
+        if (variable !== undefined) moduleVars.set(variable, mod);
+      },
+      AssignmentExpression(node) {
+        if (node.left.type !== "Identifier") return;
+        const mod = importModuleName(node.right);
+        if (mod === null) return;
+        const variable = resolveVariable(sourceCode.getScope(node), node.left.name);
+        if (variable !== null) moduleVars.set(variable, mod);
+      },
       CallExpression(node) {
-        if (node.callee.type !== "Identifier" || !INVOKE_NAMES.has(node.callee.name)) return;
-        if (isInjectedInvoke(context.sourceCode.getScope(node), node.callee.name)) return;
+        const scope = sourceCode.getScope(node);
+        if (!isTrackedTauriCall(node, scope, moduleVars)) return;
         if (!invokeIsGuarded(node)) context.report({ node, messageId: "bareInvoke" });
       },
     };

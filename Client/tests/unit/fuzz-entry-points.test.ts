@@ -134,6 +134,8 @@ const commandPassThrough: Record<string, string> = {
   push_choose: "push app package name used as a lookup key",
   push_register: "instance and VAPID key handed to the push app, notification text shown as-is",
   push_unregister: "instance used as a lookup key",
+  push_unregister_host: "host prefix used as a lookup key",
+  push_clear: "instance used as a lookup key",
   start_app_audio: "window label and surface name used as lookup keys",
   start_music_audio: "app id parsed as pid:<n> and used as a lookup key",
   native_voice_play_sound: "device id used as a lookup key",

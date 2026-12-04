@@ -23,6 +23,14 @@ import {
   importIdentityKeyPair,
 } from "@lib/net/e2eeCrypto";
 import { authStore } from "@stores/auth.store";
+import {
+  deleteIdentityKey,
+  isPermanentAndroidKeyLoss,
+  loadIdentityKey,
+  migrateLegacyIdentityKey,
+  recoverLostAndroidIdentityKey,
+  saveIdentityKey,
+} from "./identityKeyStore";
 
 const log = createLogger("identity");
 
@@ -30,6 +38,7 @@ const log = createLogger("identity");
 // `platform/desktop/identity.ts`. Their names and signatures stay here
 // because their callers import them from this module.
 export type { StoreIdentityPinResult };
+export { saveIdentityKey, loadIdentityKey, deleteIdentityKey };
 
 /**
  * A peer's pin lookup. The pin store holds one slot per `{host}:{userId}`;
@@ -42,35 +51,6 @@ export type IdentityPinLookup =
   | { readonly status: "pinned"; readonly pin: string; readonly pins?: readonly string[] }
   | { readonly status: "unpinned" }
   | { readonly status: "unavailable" };
-
-// ── Identity private key (OS keyring) ──────────────────────────────────────
-
-/** Save the identity private-key blob for a host to the OS keyring. */
-export async function saveIdentityKey(host: string, key: string): Promise<boolean> {
-  return desktop.identity.saveKey(host, key);
-}
-
-/**
- * Load the identity private-key blob for a host, or null when nothing is
- * stored (a clean `load_identity_key` resolution with no value).
- *
- * A command REJECTION is rethrown, not swallowed to null: `secret_store::get`
- * on the Rust side reports `Ok(None)` only when both the keyring and the
- * fallback file genuinely hold nothing, and propagates a keyring read error
- * as `Err` instead. A rejection here is therefore a real, unreadable store —
- * not "nothing stored". Callers (see `loadOrGenerateIdentityKeyPair`) rely on
- * that distinction to abort instead of minting and publishing a fresh
- * identity keypair over an existing one, which would invalidate every peer's
- * TOFU pin.
- */
-export async function loadIdentityKey(host: string): Promise<string | null> {
-  return desktop.identity.loadKey(host);
-}
-
-/** Delete the identity private key for a host from the OS keyring. */
-export async function deleteIdentityKey(host: string): Promise<boolean> {
-  return desktop.identity.deleteKey(host);
-}
 
 // ── Peer identity pins (identity_pins.json, TOFU) ──────────────────────────
 
@@ -284,66 +264,27 @@ export function resetIdentityKeyPairCache(): void {
   identityKeyPairCache.clear();
 }
 
-/**
- * One-time migration for installs from before keys were scoped by user id (see `identityKeyPairCache` above):
- * before that fix, the identity keypair lived under the host-only keyring
- * account (`identity:{host}`, passed here as plain `host`) instead of the
- * scoped `identity:{host}:{uid}`. Without this, every existing install finds
- * nothing at the new scoped account and mints a fresh identity keypair, and
- * every peer who already pinned the old key sees a TOFU mismatch — a MITM
- * warning firing for the whole alpha population at once, training users to
- * click through the one warning meant to matter.
- *
- * Only called when the scoped account is empty, so a genuine first login (or
- * a second account on a host whose legacy key the first already adopted)
- * still gets its own fresh keypair — that distinctness is the point of scoping by user id.
- * On a host that really did have two accounts sharing one key, whichever logs
- * in first adopts it and the other mints fresh: the legacy account records no
- * user id, so there is nothing to match on. That leaves the old shared-key
- * behaviour in place for exactly one account instead of two, and it resolves
- * itself once both have signed in once.
- * The scoped save happens before the legacy delete, so a failed save can't
- * leave the user with neither key; the legacy account just stays put for the
- * next launch to retry.
- *
- * Delete this once the alpha population has rolled onto the scoped account.
- */
-async function migrateLegacyIdentityKey(
+async function readOrMigrateIdentityKey(
   host: string,
   scope: string,
-): Promise<CryptoKeyPair | null> {
-  const legacyBlob = await loadIdentityKey(host);
-  if (!legacyBlob) {
-    return null;
-  }
-  let keyPair: CryptoKeyPair;
+): Promise<string | CryptoKeyPair | null> {
   try {
-    keyPair = await importIdentityKeyPair(legacyBlob);
+    const stored = await loadIdentityKey(scope);
+    if (stored) return stored;
+    return await migrateLegacyIdentityKey(host, scope);
   } catch (err) {
-    log.error("Legacy identity key is corrupt — generating fresh instead of migrating", {
-      host,
-      error: String(err),
-    });
+    if (!isPermanentAndroidKeyLoss(err)) throw err;
+    await recoverLostAndroidIdentityKey(host, scope);
     return null;
   }
-  if (await saveIdentityKey(scope, legacyBlob)) {
-    await deleteIdentityKey(host);
-  } else {
-    log.error(
-      "Failed to migrate legacy identity key to the scoped account — leaving the legacy " +
-        "key in place so the next launch can retry",
-      { host },
-    );
-  }
-  return keyPair;
 }
 
 async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Promise<CryptoKeyPair> {
   const scope = identityScopeKey(host, userId);
-  const stored = await loadIdentityKey(scope);
-  if (stored) {
+  const existing = await readOrMigrateIdentityKey(host, scope);
+  if (typeof existing === "string") {
     try {
-      return await importIdentityKeyPair(stored);
+      return await importIdentityKeyPair(existing);
     } catch (err) {
       log.error("Stored identity key is corrupt — regenerating", {
         host,
@@ -351,11 +292,8 @@ async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Prom
         error: String(err),
       });
     }
-  } else {
-    const migrated = await migrateLegacyIdentityKey(host, scope);
-    if (migrated) {
-      return migrated;
-    }
+  } else if (existing !== null) {
+    return existing;
   }
   const keyPair = await generateIdentityKeyPair();
   const blob = await exportIdentityKeyPair(keyPair.privateKey);

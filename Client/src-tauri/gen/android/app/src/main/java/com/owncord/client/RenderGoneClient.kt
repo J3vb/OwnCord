@@ -1,9 +1,14 @@
 package com.owncord.client
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.os.Message
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.webkit.ClientCertRequest
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
@@ -14,23 +19,64 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 
-// Logs the webview's render process going away (a crash, or Android killing
-// it for memory), which otherwise leaves nothing. Every other call goes to the
-// client the app set (the generated RustWebViewClient), unchanged, and so does
-// this one after the line is written: what happens next stays as it was.
-class RenderGoneClient private constructor(private val inner: WebViewClient) : WebViewClient() {
+// Logs and recovers when the webview's render process goes away (a crash, or
+// Android killing it for memory). Every other call goes to the client the app
+// set (the generated RustWebViewClient), unchanged. Returning true from
+// onRenderProcessGone stops Chromium from killing the whole app process; the
+// dead WebView is detached and destroyed and the activity finishes or restarts.
+class RenderGoneClient internal constructor(
+  private val inner: WebViewClient,
+  private val onGone: ((WebView, Boolean) -> Unit)? = null,
+) : WebViewClient() {
   companion object {
-    fun wrap(webView: WebView) {
+    fun wrap(webView: WebView, onGone: ((WebView, Boolean) -> Unit)? = null) {
       val current = webView.webViewClient
       if (current is RenderGoneClient) return
-      webView.webViewClient = RenderGoneClient(current)
+      webView.webViewClient = RenderGoneClient(current, onGone)
+    }
+
+    private tailrec fun findActivity(context: Context): Activity? = when (context) {
+      is Activity -> context
+      is ContextWrapper -> findActivity(context.baseContext)
+      else -> null
     }
   }
 
   override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-    NativeLog.warn(ExitInfo.renderGoneMessage(detail.didCrash(), detail.rendererPriorityAtExit()))
-    return inner.onRenderProcessGone(view, detail)
+    val didCrash = detail.didCrash()
+    val priority = detail.rendererPriorityAtExit()
+    val appContext = view.context.applicationContext ?: view.context
+    NativeLog.load(view.context)
+    NativeLog.warn(ExitInfo.renderGoneMessage(didCrash, priority))
+    CallService.stop(appContext)
+    (view.parent as? ViewGroup)?.removeView(view)
+    view.destroy()
+    if (onGone != null) {
+      onGone.invoke(view, didCrash)
+    } else {
+      recoverActivity(view)
+    }
+    return true
+  }
+
+  private fun recoverActivity(view: WebView) {
+    val context = view.context
+    val activity = findActivity(context)
+    val visible = try {
+      ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    } catch (_: Throwable) {
+      false
+    }
+    if (visible) {
+      val component = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component
+      if (component != null) {
+        context.startActivity(Intent.makeRestartActivityTask(component))
+      }
+    }
+    activity?.finish()
   }
 
   override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =

@@ -118,6 +118,30 @@ release changes the database, and anything an operator must do first.)
 - In Command Deck on a desktop, the profile card shows role, join date, voice room and game as labelled rows.
 - In Command Deck on a desktop, Create channel shows where the new channel will appear in the list.
 
+### Fixed
+
+**Voice**
+
+- In the Android app, an incoming call ring that arrived while the app was closed or in the background could fail to start the call service on newer Android versions; the call service now starts only when you are in a call with the app on screen, and listen-only calls stay connected with the screen off.
+- In the Android app, pressing Leave on the call notification after Android closed the app left the call notification and screen-lock wake running; Leave now stops the call service right away.
+- In the Android app, a second incoming call no longer wipes out the first call's ring notification; declining or ending the newer ring brings back the earlier one.
+- In the Android app, pressing Back on the home screen during a call closed the activity and cut your voice connection; Back now sends the app to the background so the call keeps going.
+
+**Login & connection**
+
+- In the Android app, removing a saved server or signing out of its last account left its push notifications active; its UnifiedPush registration and notifications are now cleared, and tapping a message notification switches to that server and channel.
+- In the Android app, after restoring a phone backup or moving to a new phone without the old device's hardware keys, saved sign-in and voice identity keys were stuck unreadable; the app now asks you to sign in again and offers to create a new voice security key.
+- In the Android app, if Android's WebView renderer crashed in the background, reopening the app showed a blank screen until force-stopped; the app now restarts cleanly.
+
+**Messages & files**
+
+- In the Android app, choosing Take photo when attaching a file crashed on some phones; camera photos now save and attach cleanly.
+- In the Android app, sharing a file into a read-only channel stayed silent after picking the channel, and sharing very large images could run out of memory; read-only channels are no longer offered, oversize image thumbnails are skipped safely, and temporary shared copies are cleaned up.
+
+**Settings**
+
+- In the Android app, installing an update checked "Install unknown apps" only after downloading the whole update; it now checks before downloading, reuses a verified download if you retry, and Restart to apply reloads the app cleanly on Android.
+
 ### Known issues
 
 - **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.

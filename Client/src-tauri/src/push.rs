@@ -78,6 +78,11 @@ struct InstanceArgs {
 }
 
 #[derive(Serialize)]
+struct HostArgs {
+    host: String,
+}
+
+#[derive(Serialize)]
 struct ChooseArgs {
     distributor: String,
 }
@@ -133,6 +138,20 @@ pub async fn push_register(
 #[tauri::command]
 pub async fn push_unregister(app: AppHandle, instance: String) -> Result<(), String> {
     run::<serde_json::Value>(&app, "unregister", InstanceArgs { instance })
+        .await
+        .map(|_| ())
+}
+
+#[tauri::command]
+pub async fn push_unregister_host(app: AppHandle, host: String) -> Result<(), String> {
+    run::<serde_json::Value>(&app, "unregisterHost", HostArgs { host })
+        .await
+        .map(|_| ())
+}
+
+#[tauri::command]
+pub async fn push_clear(app: AppHandle, instance: String) -> Result<(), String> {
+    run::<serde_json::Value>(&app, "clearInstance", InstanceArgs { instance })
         .await
         .map(|_| ())
 }

@@ -58,6 +58,7 @@ struct InstallArgs {
 #[derive(Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum InstallerStatus {
+    Allowed,
     InstallerOpened,
     PermissionNeeded,
 }
@@ -67,10 +68,26 @@ struct InstallerResponse {
     status: InstallerStatus,
 }
 
+/// Check whether `path` is a regular file whose contents verify against
+/// `signature` and `pubkey`, so a retry after granting install permission
+/// or dismissing Android's prompt reuses the already-verified APK.
+fn cached_apk_matches(path: &std::path::Path, signature: &str, pubkey: &str) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !meta.file_type().is_file() {
+        return false;
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    verify_apk_artifact(&bytes, signature, pubkey).is_ok()
+}
+
 /// Download the offered APK, check it, and open Android's installer on it.
 /// Returns once the installer is showing; Android replaces the running app
 /// after the user taps Install. When OwnCord may not install apps yet, the
-/// Kotlin side opens that settings page and this returns
+/// Kotlin side opens that settings page before any download and this returns
 /// `text::UPDATE_INSTALL_PERMISSION` so the banner can say what to do.
 #[tauri::command]
 pub async fn download_and_install_update(
@@ -89,39 +106,81 @@ pub async fn download_and_install_update(
         .ok_or_else(|| "no update available".to_string())?;
     super::check_announced(expected_version.as_deref(), &update.version)?;
 
-    let progress_app = app.clone();
-    let mut received: u64 = 0;
-    let bytes = update
-        .download(
-            move |chunk_len, total| {
-                received += chunk_len as u64;
-                let _ = progress_app.emit("update-progress", DownloadProgress { received, total });
-            },
-            || {},
-        )
+    let installer = app.state::<ApkInstaller>();
+    let permission: InstallerResponse = installer
+        .0
+        .run_mobile_plugin_async("ensureInstallPermission", serde_json::json!({}))
         .await
         .map_err(|e| format!("download/install failed: {e}"))?;
-    let byte_len = bytes.len();
+    match permission.status {
+        InstallerStatus::Allowed => {}
+        InstallerStatus::PermissionNeeded => {
+            return Err(text::UPDATE_INSTALL_PERMISSION.into());
+        }
+        InstallerStatus::InstallerOpened => {
+            return Err("download/install failed: unexpected installer status".into());
+        }
+    }
+
     let signature = update.signature.clone();
     let pubkey = updater_public_key(&app)?.to_owned();
-    let write_app = app.clone();
-    let path = tauri::async_runtime::spawn_blocking(move || {
-        verify_apk_artifact(&bytes, &signature, &pubkey)
-            .map_err(|e| format!("download/install failed: {e}"))?;
-        write_update_apk(&write_app, &bytes)
-    })
-    .await
-    .map_err(|e| {
-        log::warn!("[update] verify/write task ended early: {e}");
-        "download/install failed".to_string()
-    })??;
-    log::info!(
-        "[update] APK verified and written ({} bytes) for version {}",
-        byte_len,
-        update.version
+    let cached_path = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("download/install failed: {e}"))?
+        .join(UPDATES_DIR)
+        .join(UPDATE_APK);
+    let check_path = cached_path.clone();
+    let check_sig = signature.clone();
+    let check_pubkey = pubkey.clone();
+    let cached_valid = matches!(
+        tauri::async_runtime::spawn_blocking(move || {
+            cached_apk_matches(&check_path, &check_sig, &check_pubkey)
+        })
+        .await,
+        Ok(true)
     );
 
-    let installer = app.state::<ApkInstaller>();
+    let path = if cached_valid {
+        log::info!(
+            "[update] reusing verified cached APK for version {}",
+            update.version
+        );
+        cached_path
+    } else {
+        let progress_app = app.clone();
+        let mut received: u64 = 0;
+        let bytes = update
+            .download(
+                move |chunk_len, total| {
+                    received += chunk_len as u64;
+                    let _ =
+                        progress_app.emit("update-progress", DownloadProgress { received, total });
+                },
+                || {},
+            )
+            .await
+            .map_err(|e| format!("download/install failed: {e}"))?;
+        let byte_len = bytes.len();
+        let write_app = app.clone();
+        let path = tauri::async_runtime::spawn_blocking(move || {
+            verify_apk_artifact(&bytes, &signature, &pubkey)
+                .map_err(|e| format!("download/install failed: {e}"))?;
+            write_update_apk(&write_app, &bytes)
+        })
+        .await
+        .map_err(|e| {
+            log::warn!("[update] verify/write task ended early: {e}");
+            "download/install failed".to_string()
+        })??;
+        log::info!(
+            "[update] APK verified and written ({} bytes) for version {}",
+            byte_len,
+            update.version
+        );
+        path
+    };
+
     let response: InstallerResponse = installer
         .0
         .run_mobile_plugin_async(
@@ -144,6 +203,9 @@ pub async fn download_and_install_update(
             Ok(())
         }
         InstallerStatus::PermissionNeeded => Err(text::UPDATE_INSTALL_PERMISSION.into()),
+        InstallerStatus::Allowed => {
+            Err("download/install failed: unexpected installer status".into())
+        }
     }
 }
 
@@ -163,4 +225,33 @@ fn write_update_apk(app: &AppHandle, bytes: &[u8]) -> Result<PathBuf, String> {
     crate::json_store::write_atomic(&path, bytes)
         .map_err(|e| format!("download/install failed: {e}"))?;
     Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installer_status_deserializes_all_variants() {
+        let allowed: InstallerResponse = serde_json::from_str(r#"{"status":"allowed"}"#).unwrap();
+        assert_eq!(allowed.status, InstallerStatus::Allowed);
+        let needed: InstallerResponse =
+            serde_json::from_str(r#"{"status":"permission_needed"}"#).unwrap();
+        assert_eq!(needed.status, InstallerStatus::PermissionNeeded);
+        let opened: InstallerResponse =
+            serde_json::from_str(r#"{"status":"installer_opened"}"#).unwrap();
+        assert_eq!(opened.status, InstallerStatus::InstallerOpened);
+    }
+
+    #[test]
+    fn cached_apk_matches_rejects_missing_or_unverified_file() {
+        let missing = std::env::temp_dir().join("owncord-nonexistent-apk-test.apk");
+        let _ = std::fs::remove_file(&missing);
+        assert!(!cached_apk_matches(&missing, "bad-sig", "bad-key"));
+
+        let bogus = std::env::temp_dir().join("owncord-bogus-apk-test.apk");
+        std::fs::write(&bogus, b"not-an-apk").unwrap();
+        assert!(!cached_apk_matches(&bogus, "bad-sig", "bad-key"));
+        let _ = std::fs::remove_file(&bogus);
+    }
 }

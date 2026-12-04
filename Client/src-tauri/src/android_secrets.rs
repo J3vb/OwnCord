@@ -34,6 +34,17 @@ struct Stored {
     value: Option<String>,
 }
 
+fn format_error(command: &str, detail: impl std::fmt::Display) -> String {
+    let detail = detail.to_string();
+    if command == "secretGet"
+        && (detail.contains("secret key missing") || detail.contains("secret key mismatch"))
+    {
+        format!("{} {detail}", crate::secret_store::ANDROID_KEY_LOST_PREFIX)
+    } else {
+        format!("Android Keystore {command} failed: {detail}")
+    }
+}
+
 fn call<T: serde::de::DeserializeOwned>(
     app: &AppHandle,
     command: &str,
@@ -45,7 +56,7 @@ fn call<T: serde::de::DeserializeOwned>(
     state
         .0
         .run_mobile_plugin(command, args)
-        .map_err(|e| format!("Android Keystore {command} failed: {e}"))
+        .map_err(|e| format_error(command, e))
 }
 
 pub(crate) fn set(app: &AppHandle, account: &str, secret: &str) -> Result<(), String> {

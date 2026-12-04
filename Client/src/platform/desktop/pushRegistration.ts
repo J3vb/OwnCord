@@ -26,31 +26,43 @@ async function withHost<T>(use: (h: Host) => Promise<T>, fallback: T): Promise<T
   return use(h);
 }
 
+function runVoid(fn: (h: Host) => Promise<void>): Promise<void> {
+  return isAndroidHost() ? withHost(fn, undefined) : Promise.resolve();
+}
+
+function listenHost(fn: (h: Host) => void): void {
+  if (!isAndroidHost()) return;
+  host().then(fn, (err: unknown) => log.warn("Push host side unavailable", err));
+}
+
 export const pushRegistration: PushRegistration = {
   get supported() {
     return isAndroidHost();
   },
   async status() {
-    if (!isAndroidHost()) return null;
-    return withHost((h) => h.status(), null);
+    return isAndroidHost() ? withHost((h) => h.status(), null) : null;
   },
   async choose(distributor) {
-    if (!isAndroidHost()) return false;
-    return withHost((h) => h.choose(distributor), false);
+    return isAndroidHost() ? withHost((h) => h.choose(distributor), false) : false;
   },
   async register(request) {
-    if (!isAndroidHost()) return { ok: false, reason: "failed" };
-    return withHost((h) => h.register(request), { ok: false, reason: "failed" });
+    return isAndroidHost()
+      ? withHost((h) => h.register(request), { ok: false, reason: "failed" })
+      : { ok: false, reason: "failed" };
   },
-  async unregister(instance) {
-    if (!isAndroidHost()) return;
-    await withHost((h) => h.unregister(instance), undefined);
+  unregister(instance) {
+    return runVoid((h) => h.unregister(instance));
+  },
+  unregisterHost(hostName) {
+    return runVoid((h) => h.unregisterHost(hostName));
+  },
+  clear(instance) {
+    return runVoid((h) => h.clear(instance));
   },
   follow(signal, onEvent) {
-    if (!isAndroidHost()) return;
-    host().then(
-      (h) => h.follow(signal, onEvent),
-      (err: unknown) => log.warn("Push host side unavailable", err),
-    );
+    listenHost((h) => h.follow(signal, onEvent));
+  },
+  onOpen(signal, handler) {
+    listenHost((h) => h.onOpen(signal, handler));
   },
 };

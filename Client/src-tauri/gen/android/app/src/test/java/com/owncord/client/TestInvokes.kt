@@ -13,7 +13,8 @@ class RecordedInvoke(args: String = "{}") {
   val answers = CopyOnWriteArrayList<Pair<Boolean, JSONObject>>()
 
   val invoke = Invoke(1L, "test", RESOLVE, REJECT, { callback, data ->
-    answers.add(Pair(callback == RESOLVE, JSONObject(data)))
+    val parsed = if (data.isNullOrEmpty() || data == "null") JSONObject() else JSONObject(data)
+    answers.add(Pair(callback == RESOLVE, parsed))
     answered.countDown()
   }, args, ObjectMapper())
 

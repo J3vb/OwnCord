@@ -52,8 +52,8 @@ uses **UnifiedPush**. It does not use Google services.
 What you get:
 
 - **New messages:** one "New messages on <server>" notification per server.
-  Opening the app clears it. A push never contains the message, the channel or
-  who sent it.
+  Tapping it opens that server, and connecting to that server clears it. A push
+  never contains the message, the channel or who sent it.
 - **Calls:** a direct message call rings like a phone call, with Accept and
   Decline, on the lock screen too. It stops when you answer on another device
   or the caller hangs up. A missed call leaves a notification.

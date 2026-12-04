@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.StatFs
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -89,8 +90,9 @@ object SharedUriFilter {
 // replaces the last, and a share nobody took within ten minutes is dropped.
 @TauriPlugin
 class ShareInPlugin internal constructor(
-  private val activity: Activity,
-  private val io: RetirableWorker,
+  activity: Activity,
+  initialWorker: RetirableWorker,
+  private val workerFactory: () -> RetirableWorker = { RetirableWorker() },
 ) : Plugin(activity) {
   // The one Tauri calls; a test passes its own worker to the other.
   constructor(activity: Activity) : this(activity, RetirableWorker())
@@ -98,6 +100,9 @@ class ShareInPlugin internal constructor(
   // Copy work holds this, not the activity, so a queued copy cannot keep a
   // retired screen alive.
   private val appContext = activity.applicationContext
+  @Volatile private var currentActivity: Activity = activity
+  private var lastSeenActivity: Activity = activity
+  @Volatile private var io: RetirableWorker = initialWorker
   private val lock = Any()
   private var generation = 0
   private var ready: JSObject? = null
@@ -109,19 +114,38 @@ class ShareInPlugin internal constructor(
 
   override fun load(webView: WebView) {
     super.load(webView)
-    val intent = activity.intent
+    val act = currentActivity
+    lastSeenActivity = act
+    val intent = act.intent
     // Reopening the app from Recents replays the intent that started it.
     val fresh = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
     if (fresh && receive(intent!!)) {
       // Taken: a reload of the webview must not offer the same share again.
-      activity.intent = Intent(Intent.ACTION_MAIN)
+      act.intent = Intent(Intent.ACTION_MAIN)
     } else {
       // An earlier run's share nobody sent stays out of the cache.
       io.execute { File(appContext.cacheDir, INCOMING_DIR).deleteRecursively() }
     }
   }
 
+  override fun onResume(activity: AppCompatActivity) {
+    super.onResume(activity)
+    currentActivity = activity
+    if (io.isRetired) {
+      io = workerFactory()
+    }
+    if (activity !== lastSeenActivity) {
+      lastSeenActivity = activity
+      val intent = activity.intent
+      val fresh = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+      if (fresh && receive(intent!!)) {
+        activity.intent = Intent(Intent.ACTION_MAIN)
+      }
+    }
+  }
+
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity !== currentActivity || activity.isChangingConfigurations) return
     synchronized(lock) {
       generation += 1
       ready = null
@@ -137,7 +161,8 @@ class ShareInPlugin internal constructor(
 
   // True when `intent` was a share.
   private fun receive(intent: Intent): Boolean {
-    if (io.isRetired) return false
+    val worker = io
+    if (worker.isRetired) return false
     val action = intent.action
     if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return false
     val uris = sharedUris(intent, action)
@@ -152,7 +177,7 @@ class ShareInPlugin internal constructor(
       copying = true
       generation
     }
-    val accepted = io.execute(onCancelled = { endCopy(gen) }) {
+    val accepted = worker.execute(onCancelled = { endCopy(gen) }) {
       val share = try {
         copyShare(gen, uris, text)
       } catch (e: Exception) {
@@ -219,6 +244,15 @@ class ShareInPlugin internal constructor(
     return (listed + SharedUriFilter.authoritiesOf("$name.fileprovider")).toSet()
   }
 
+  private fun availableCacheBytes(): Long? =
+    try {
+      val cache = appContext.cacheDir
+      if (!cache.exists()) cache.mkdirs()
+      StatFs(cache.absolutePath).availableBytes
+    } catch (_: Exception) {
+      null
+    }
+
   private fun copyShare(gen: Int, uris: List<Uri>, text: String): JSObject {
     val dir = File(File(appContext.cacheDir, INCOMING_DIR), gen.toString())
     dir.deleteRecursively()
@@ -247,18 +281,28 @@ class ShareInPlugin internal constructor(
         })
         return@forEachIndexed
       }
+      val available = availableCacheBytes()
+      if (available != null && size > 0 && available - size < MIN_FREE_BYTES) {
+        NativeLog.info("share: skipped file due to low cache headroom")
+        return@forEachIndexed
+      }
       // One folder per file, so two files of the same name both arrive.
       val target = File(File(dir, index.toString()), name)
       try {
         target.parentFile?.mkdirs()
         val input = resolver.openInputStream(uri) ?: return@forEachIndexed
         val copied = input.use { source -> target.outputStream().use { copyCapped(source, it) } }
-        if (copied < 0) {
+        if (copied == COPY_OVERSIZED) {
           target.delete()
           oversized.put(JSObject().apply {
             put("name", name)
             put("size", MAX_COPY_BYTES + 1)
           })
+          return@forEachIndexed
+        }
+        if (copied == COPY_LOW_SPACE) {
+          target.delete()
+          NativeLog.info("share: stopped file copy due to low cache headroom")
           return@forEachIndexed
         }
         files.put(target.absolutePath)
@@ -274,16 +318,22 @@ class ShareInPlugin internal constructor(
     }
   }
 
-  // Bytes copied, or -1 once the source runs past MAX_COPY_BYTES (a provider
-  // that reported no size).
+  // Bytes copied, COPY_OVERSIZED once the source runs past MAX_COPY_BYTES, or
+  // COPY_LOW_SPACE if free cache headroom falls below MIN_FREE_BYTES.
   private fun copyCapped(source: java.io.InputStream, sink: java.io.OutputStream): Long {
     val buffer = ByteArray(64 * 1024)
     var total = 0L
+    var nextCheck = HEADROOM_CHECK_STEP_BYTES
     while (true) {
       val read = source.read(buffer)
       if (read < 0) return total
       total += read
-      if (total > MAX_COPY_BYTES) return -1
+      if (total > MAX_COPY_BYTES) return COPY_OVERSIZED
+      if (total >= nextCheck) {
+        nextCheck += HEADROOM_CHECK_STEP_BYTES
+        val available = availableCacheBytes()
+        if (available != null && available < MIN_FREE_BYTES) return COPY_LOW_SPACE
+      }
       sink.write(buffer, 0, read)
     }
   }
@@ -311,6 +361,10 @@ class ShareInPlugin internal constructor(
     private const val MAX_FILES = 10
     // The host reads no larger file (file_transfer.rs).
     private const val MAX_COPY_BYTES = 1024L * 1024L * 1024L
+    internal const val MIN_FREE_BYTES = 64L * 1024L * 1024L
+    private const val HEADROOM_CHECK_STEP_BYTES = 1024L * 1024L
+    private const val COPY_OVERSIZED = -1L
+    private const val COPY_LOW_SPACE = -2L
     private const val KEEP_MS = 10L * 60L * 1000L
   }
 }

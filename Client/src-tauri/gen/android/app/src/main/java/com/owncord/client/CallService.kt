@@ -24,13 +24,31 @@ import android.util.Log
 // Its notification has the call's buttons: Mute or Unmute, and Leave. They
 // reach the webview through CallActionReceiver, and the notification is
 // written again when the webview says the microphone's state changed.
-class CallService : Service() {
+open class CallService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val camera = intent?.getBooleanExtra(EXTRA_CAMERA, false) ?: false
+    val shouldStop: Boolean
+    synchronized(Companion) {
+      pendingStart = false
+      shouldStop = stopRequested
+      stopRequested = false
+    }
+    if (shouldStop) {
+      // Rapid Join then Leave before onStartCommand ran: satisfy Android's
+      // fgRequired contract first so stopSelf() does not crash ActiveServices.
+      try {
+        promoteMediaPlayback(buildNotification())
+        stopForeground(STOP_FOREGROUND_REMOVE)
+      } catch (e: Exception) {
+        Log.w(TAG, "foreground start before stop refused: $e")
+      }
+      stopSelf()
+      return START_NOT_STICKY
+    }
     try {
       goForeground(camera)
     } catch (e: Exception) {
@@ -42,17 +60,33 @@ class CallService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    live = this
+    synchronized(Companion) { live = this }
     holdWakeLock()
     return START_NOT_STICKY
   }
 
   override fun onDestroy() {
-    if (live === this) live = null
+    synchronized(Companion) {
+      if (live === this) live = null
+      pendingStart = false
+      stopRequested = false
+    }
     NativeLog.info(ExitInfo.callServiceStopped())
     wakeLock?.let { if (it.isHeld) it.release() }
     wakeLock = null
     super.onDestroy()
+  }
+
+  protected open fun beginForeground(notification: Notification, types: Int) {
+    startForeground(NOTIFICATION_ID, notification, types)
+  }
+
+  private fun promoteMediaPlayback(notification: Notification) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      startForeground(NOTIFICATION_ID, notification)
+    } else {
+      beginForeground(notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+    }
   }
 
   private fun goForeground(camera: Boolean) {
@@ -70,13 +104,21 @@ class CallService : Service() {
       types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
     }
     if (types == 0) {
-      throw SecurityException("no microphone or camera permission")
+      types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
     }
-    startForeground(NOTIFICATION_ID, notification, types)
+    var actualTypes = types
+    try {
+      beginForeground(notification, types)
+    } catch (e: SecurityException) {
+      if (types == ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) throw e
+      Log.w(TAG, "foreground start with types=$types refused, falling back to mediaPlayback: $e")
+      actualTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+      beginForeground(notification, actualTypes)
+    }
     NativeLog.info(
       ExitInfo.callServiceStarted(
-        mic = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0,
-        camera = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA != 0,
+        mic = actualTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0,
+        camera = actualTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA != 0,
       )
     )
   }
@@ -152,20 +194,52 @@ class CallService : Service() {
 
     // The service while it is in the foreground: only then is there a
     // notification to write again.
+    @Volatile
     private var live: CallService? = null
+    @Volatile
+    private var pendingStart = false
+    @Volatile
+    private var stopRequested = false
+
+    val isRunning: Boolean
+      get() = live != null || (pendingStart && !stopRequested)
 
     // The words or the buttons changed while the service runs.
     fun refresh() {
       live?.renotify()
     }
 
+    @Synchronized
     fun start(context: Context, camera: Boolean) {
+      stopRequested = false
+      val wasLive = live != null
+      if (!wasLive) pendingStart = true
       val intent = Intent(context, CallService::class.java).putExtra(EXTRA_CAMERA, camera)
-      context.startForegroundService(intent)
+      try {
+        context.startForegroundService(intent)
+      } catch (e: Exception) {
+        if (!wasLive) pendingStart = false
+        throw e
+      }
     }
 
+    @Synchronized
     fun stop(context: Context) {
+      if (pendingStart && live == null) {
+        stopRequested = true
+        return
+      }
+      stopRequested = false
+      pendingStart = false
       context.stopService(Intent(context, CallService::class.java))
+    }
+
+    @Synchronized
+    internal fun resetForTest() {
+      live = null
+      pendingStart = false
+      stopRequested = false
+      face = CallFace.PLAIN
     }
   }
 }

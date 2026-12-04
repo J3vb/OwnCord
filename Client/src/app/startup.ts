@@ -139,6 +139,19 @@ export function afterCoreSteps(api: ApiClient): readonly StartupStep[] {
       name: "notificationClick",
       run: () => desktop.notifier.onMessageActivated(openNotificationTarget),
     },
+    {
+      // Tapping an Android push notification switches to that server (or
+      // resumes it from the connect page) without clearing other servers' alerts.
+      name: "pushOpen",
+      run: ({ log }) => {
+        if (!isAndroidHost()) return;
+        void import("../features/push/pushOpenActions")
+          .then((m) =>
+            m.installPushOpenActions(() => api.getConfig().host, new Disposable().signal),
+          )
+          .catch((e: unknown) => log.warn("Push open handler failed to load", e));
+      },
+    },
   ];
 }
 

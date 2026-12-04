@@ -377,6 +377,10 @@ pub fn run() {
             #[cfg(target_os = "android")]
             push::push_unregister,
             #[cfg(target_os = "android")]
+            push::push_unregister_host,
+            #[cfg(target_os = "android")]
+            push::push_clear,
+            #[cfg(target_os = "android")]
             mobile_audio::mobile_audio_set_session,
             #[cfg(target_os = "android")]
             mobile_audio::mobile_audio_set_route,

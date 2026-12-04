@@ -57,11 +57,12 @@ const RESUME_PROGRESS_DELAY_MS = 400;
 const REFUSED_RETRY_DELAY_MS = 300;
 
 /**
- * Returns [startup, cancel, forgetHost, certAccepted] as a tuple, not an
- * object: object keys survive minification, and this runs in the startup
+ * Returns [startup, cancel, forgetHost, certAccepted, switchToHost] as a tuple,
+ * not an object: object keys survive minification, and this runs in the startup
  * chunk. `startup` loads the profiles and may resume a session; `cancel` marks
  * the auto-login cancelled; `forgetHost` ends a server wait on that host;
- * `certAccepted` carries on with a resume that host's certificate held up.
+ * `certAccepted` carries on with a resume that host's certificate held up;
+ * `switchToHost` switches the active connect form to a target host.
  */
 export function createAutoLogin(
   api: ApiClient,
@@ -75,7 +76,13 @@ export function createAutoLogin(
     autoConnect: boolean,
   ) => void,
   getProfileList: () => Parameters<ConnectPage["refreshProfiles"]>[0],
-): readonly [() => void, () => void, (host: string) => void, (host: string) => void] {
+): readonly [
+  () => void,
+  () => void,
+  (host: string) => void,
+  (host: string) => void,
+  (host: string) => void,
+] {
   // The web portal's one host; read only behind `__OWNCORD_WEB__`.
   const fixedHost = __OWNCORD_WEB__ ? (desktop.serverScope.fixedHost ?? undefined) : undefined;
   let autoLoginCancelled = false;
@@ -84,6 +91,7 @@ export function createAutoLogin(
     readonly profile: ResumableProfile;
     readonly attempt: SessionScope;
   } | null = null;
+  let profilesReady: Promise<void> = Promise.resolve();
 
   interface ResumableProfile {
     readonly name: string;
@@ -205,6 +213,9 @@ export function createAutoLogin(
         return;
       case "sign_in_needed":
         log.info("Saved sign-in no longer accepted", { host: profile.host });
+        if (desktop.pushRegistration.supported && profile.host !== "") {
+          void desktop.pushRegistration.unregisterHost(profile.host);
+        }
         connectPage.showError(connectText("error.unauthorized"));
         return;
       case "certificate_unverified":
@@ -308,13 +319,15 @@ export function createAutoLogin(
     );
   }
 
+  let switchSeq = 0;
+
   /** Capture ownership and load the saved profiles, then resume the right session. */
   function startup(): void {
     // Profile loading must not later start auto-login over a manual attempt.
     // Capture ownership before its first await, not after credentials arrive.
     const startupAttempt = api.getSession();
     // Load saved profiles and kick off health checks
-    void (async () => {
+    const load = (async () => {
       try {
         await profileManager.loadProfiles();
         if (!pageOwner.isCurrent()) return;
@@ -326,6 +339,11 @@ export function createAutoLogin(
         log.warn("Failed to load profiles, using defaults", err);
         runHealthChecks(connectPage, getProfileList(), pageOwner);
       }
+    })();
+    profilesReady = load;
+    void (async () => {
+      await load;
+      if (!pageOwner.isCurrent()) return;
 
       // Consume any pending skip-auto-login flag on THIS mount regardless of
       // which branch below returns early. It is the single source of truth
@@ -377,6 +395,22 @@ export function createAutoLogin(
       if (held === null || normalizeHostForCertCompare(held.profile.host) !== host) return;
       certHeldResume = null;
       if (!autoLoginCancelled && held.attempt.isCurrent()) void resumeStoredSession(held.profile);
+    },
+    (host) => {
+      if (!pageOwner.isCurrent()) return;
+      const mine = ++switchSeq;
+      api.endSession();
+      serverWait?.scope.dispose();
+      serverWait = null;
+      certHeldResume = null;
+      autoLoginCancelled = false;
+      void (async () => {
+        await profilesReady;
+        if (mine !== switchSeq || !pageOwner.isCurrent() || autoLoginCancelled) return;
+        consumeQuickSwitchTarget();
+        const targetProfile = selectQuickSwitchTarget(host);
+        if (targetProfile !== undefined) void resumeStoredSession(targetProfile);
+      })();
     },
   ];
 }

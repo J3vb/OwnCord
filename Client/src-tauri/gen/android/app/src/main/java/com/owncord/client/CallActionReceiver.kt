@@ -12,6 +12,9 @@ import android.graphics.drawable.Icon
 // reach it.
 class CallActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action == CallActions.LEAVE) {
+      CallService.stop(context.applicationContext)
+    }
     val heard = sink
     if (heard != null) {
       heard(intent)
@@ -22,9 +25,15 @@ class CallActionReceiver : BroadcastReceiver() {
     // is not told, and rings until their call times out.
     if (intent.action != CallActions.DECLINE) return
     if (intent.hasExtra(CallActions.EXTRA_CHANNEL)) {
-      CallRingState.buttons.ringDown(intent.getLongExtra(CallActions.EXTRA_CHANNEL, 0))
+      val channelId = intent.getLongExtra(CallActions.EXTRA_CHANNEL, 0)
+      val instance = intent.getStringExtra(CallActions.EXTRA_INSTANCE)
+      CallRing.applyDismissal(
+        context.applicationContext,
+        CallRingState.buttons.ringDismiss(channelId, instance),
+      )
+    } else {
+      CallRing.cancel(context.applicationContext)
     }
-    CallRing.cancel(context)
   }
 
   companion object {

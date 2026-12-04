@@ -19,9 +19,10 @@ object MeteredMapping {
 }
 
 @TauriPlugin
-class MeteredNetworkPlugin(private val activity: Activity) : Plugin(activity) {
-  private val connectivity = activity.getSystemService(ConnectivityManager::class.java)
+class MeteredNetworkPlugin(activity: Activity) : Plugin(activity) {
+  private val connectivity = activity.applicationContext.getSystemService(ConnectivityManager::class.java)
   private val main = Handler(Looper.getMainLooper())
+  private var currentActivity: Activity = activity
   private var registered = false
   private var destroyed = false
   private var reported: Boolean? = null
@@ -42,10 +43,16 @@ class MeteredNetworkPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun load(webView: WebView) {
+    registerCallback()
+  }
+
+  private fun registerCallback() {
+    if (registered) return
     try {
       // Main-thread delivery also serializes listener registration and destruction.
       connectivity.registerDefaultNetworkCallback(callback, main)
       registered = true
+      registrationError = null
     } catch (error: Exception) {
       registrationError = error
     }
@@ -76,7 +83,20 @@ class MeteredNetworkPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  override fun onResume(activity: AppCompatActivity) {
+    super.onResume(activity)
+    currentActivity = activity
+    if (destroyed) {
+      destroyed = false
+      if (!registered) {
+        registerCallback()
+      }
+      schedule()
+    }
+  }
+
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity !== currentActivity || activity.isChangingConfigurations) return
     destroyed = true
     main.removeCallbacks(publish)
     if (registered) {

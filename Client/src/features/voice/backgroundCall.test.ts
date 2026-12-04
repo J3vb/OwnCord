@@ -217,5 +217,17 @@ describe("background call service", () => {
       await setVideo(false);
       expect(host.update.mock.calls).toEqual([NO_CALL, call(false), call(false, true), NO_CALL]);
     });
+
+    it("keeps a listen-only call active with the screen on while watching video", async () => {
+      startBackgroundCall(owner.signal);
+      voiceStore.setState((s) => ({ ...s, listenOnly: true }));
+      setCall(7, "connected");
+      await setVideo(true);
+      expect(host.update.mock.calls).toEqual([
+        NO_CALL,
+        call(false, false, "locked"),
+        call(false, true, "locked"),
+      ]);
+    });
   });
 });

@@ -167,4 +167,77 @@ class CallButtonsTest {
     assertEquals(token, buttons.ringUp(50))
     assertEquals(CallEvent.OPEN, opened(CallActions.OPEN, 50, token)?.kind)
   }
+
+  @Test
+  fun overlappingRingsRepostTheEarlierRingWhenTheTopEnds() {
+    val argsA = ShowRingArgs().apply { channelId = 7; title = "Alice" }
+    val argsB = ShowRingArgs().apply { channelId = 9; title = "Bob" }
+    val tokA = buttons.ringUp(7, argsA)
+    val tokB = buttons.ringUp(9, argsB)
+    assertTrue(buttons.isUp(7))
+    assertTrue(buttons.isUp(9))
+    assertNull(opened(CallActions.ACCEPT, 7, tokA))
+
+    val dismissal = buttons.ringDismiss(9)
+    assertTrue(dismissal is CallButtons.RingDismissal.Repost)
+    val repost = (dismissal as CallButtons.RingDismissal.Repost).entry
+    assertEquals(7L, repost.channelId)
+    assertEquals(tokA, repost.token)
+    assertEquals("Alice", repost.args?.title)
+    assertFalse(buttons.isUp(9))
+    assertTrue(buttons.isUp(7))
+    assertEquals(CallEvent.ACCEPT, opened(CallActions.ACCEPT, 7, tokA)?.kind)
+    assertEquals(CallEvent.OPEN, opened(CallActions.OPEN, 7, tokA)?.kind)
+
+    assertTrue(buttons.ringDismiss(7) is CallButtons.RingDismissal.CancelAll)
+    assertFalse(buttons.isUp(7))
+  }
+
+  @Test
+  fun aBackgroundedRingEndingLeavesTheNewerRingOnScreen() {
+    val tokA = buttons.ringUp(7, ShowRingArgs().apply { channelId = 7; title = "Alice" })
+    val tokB = buttons.ringUp(9, ShowRingArgs().apply { channelId = 9; title = "Bob" })
+    assertTrue(buttons.ringDismiss(7) is CallButtons.RingDismissal.KeepCurrent)
+    assertFalse(buttons.isUp(7))
+    assertTrue(buttons.isUp(9))
+    assertNull(opened(CallActions.ACCEPT, 7, tokA))
+    assertEquals(9L, opened(CallActions.ACCEPT, 9, tokB)?.channelId)
+    assertTrue(buttons.ringDismiss(9) is CallButtons.RingDismissal.CancelAll)
+  }
+
+  @Test
+  fun sameChannelIdAcrossInstancesTracksEachServerSeparately() {
+    val args1 = ShowRingArgs().apply { channelId = 42; title = "Alice (S1)" }
+    val args2 = ShowRingArgs().apply { channelId = 42; title = "Bob (S2)" }
+    val tok1 = buttons.ringUp(42, args1, instance = "srv-1")
+    val tok2 = buttons.ringUp(42, args2, instance = "srv-2")
+    assertTrue(buttons.hasInstanceRing("srv-1", 42))
+    assertTrue(buttons.hasInstanceRing("srv-2", 42))
+    assertFalse(buttons.ringDown(42, instance = "srv-2"))
+    assertFalse(buttons.hasInstanceRing("srv-2", 42))
+    assertTrue(buttons.hasInstanceRing("srv-1", 42))
+    assertEquals(42L, opened(CallActions.ACCEPT, 42, tok1)?.channelId)
+    assertNull(opened(CallActions.ACCEPT, 42, tok2))
+    assertTrue(buttons.ringDown(42, instance = "srv-1"))
+    assertFalse(buttons.isUp(42))
+  }
+
+  @Test
+  fun attachShownReKeysAndUpdatesArgsForLegacyPushRing() {
+    val args1 = ShowRingArgs().apply { channelId = 42; title = "Alice (S1)" }
+    val args2 = ShowRingArgs().apply { channelId = 42; title = "Bob (S2)" }
+    val tok1 = buttons.ringUp(42)
+    buttons.attachShown(42, tok1, args1, "srv-1")
+    val tok2 = buttons.ringUp(42)
+    buttons.attachShown(42, tok2, args2, "srv-2")
+
+    assertTrue(buttons.hasInstanceRing("srv-1", 42))
+    assertTrue(buttons.hasInstanceRing("srv-2", 42))
+    val dismissal = buttons.ringDismiss(42, "srv-2")
+    assertTrue(dismissal is CallButtons.RingDismissal.Repost)
+    val repost = (dismissal as CallButtons.RingDismissal.Repost).entry
+    assertEquals("srv-1", repost.instance)
+    assertEquals(tok1, repost.token)
+    assertEquals("Alice (S1)", repost.args?.title)
+  }
 }

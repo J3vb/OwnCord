@@ -47,4 +47,10 @@ class SecretSealTest {
       SecretSeal.open(key(), "a", "AAAA")
     }
   }
+
+  @Test
+  fun keyLossErrorStringsAreStable() {
+    assertEquals("secret key missing", SecretsPlugin.ERR_KEY_MISSING)
+    assertEquals("secret key mismatch", SecretsPlugin.ERR_KEY_MISMATCH)
+  }
 }

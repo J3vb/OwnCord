@@ -134,12 +134,41 @@ object CallRing {
     val notification = builder.build()
     // Rings until it is answered or taken down, as a phone call does.
     if (!args.quiet) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+    CallRingState.buttons.attachShown(args.channelId, token, args, instance)
+    CallRingState.pushOwner = instance
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) manager(context).cancel(NOTIFICATION_ID)
     manager(context).notify(NOTIFICATION_ID, notification)
   }
 
   fun cancel(context: Context) {
+    CallRingState.pushOwner = null
     manager(context).cancel(NOTIFICATION_ID)
+  }
+
+  fun applyDismissal(context: Context, dismissal: CallButtons.RingDismissal) {
+    when (dismissal) {
+      is CallButtons.RingDismissal.CancelAll -> cancel(context)
+      is CallButtons.RingDismissal.Repost -> {
+        val entry = dismissal.entry
+        val args = entry.args
+        if (args == null) {
+          cancel(context)
+          return
+        }
+        try {
+          val ch = channel(context, args)
+          if (shows(context, ch)) {
+            post(context, args, ch, entry.token, entry.instance)
+          } else {
+            cancel(context)
+          }
+        } catch (_: Exception) {
+          cancel(context)
+        }
+      }
+      is CallButtons.RingDismissal.KeepCurrent,
+      is CallButtons.RingDismissal.NotFound -> {}
+    }
   }
 
   // Whether the ring is on screen: Android takes it down by itself when its

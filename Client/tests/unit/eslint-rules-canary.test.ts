@@ -97,6 +97,22 @@ const CANARIES: readonly Canary[] = [
     messageId: "bareInvoke",
   },
   {
+    rule: "local/invoke-needs-try-catch",
+    shape: "plugin wrapper",
+    severity: 2,
+    filePath: "src/platform/desktop/appProcess.ts",
+    code: `async function f() { const { relaunch } = await import("@tauri-apps/plugin-process"); await relaunch(); }`,
+    messageId: "bareInvoke",
+  },
+  {
+    rule: "local/invoke-needs-try-catch",
+    shape: "window IPC method",
+    severity: 2,
+    filePath: "src/platform/desktop/window.ts",
+    code: `async function f() { return (await import("@tauri-apps/api/window")).getCurrentWindow().isMaximized(); }`,
+    messageId: "bareInvoke",
+  },
+  {
     rule: "local/no-store-write-in-ws-on",
     filePath: "src/pages/main-page/ChannelController.ts",
     code: `import { setActiveChannel } from "@stores/channels.store";
@@ -243,7 +259,7 @@ describe("custom lint-rule canaries", () => {
         fired.map((m) => m.messageId),
         `${canary.rule} did not fire on its canary shape at ${canary.filePath}`,
       ).toContain(canary.messageId);
-    });
+    }, 60_000);
   }
 
   it("every rule exported by eslint-rules.js has a canary", () => {

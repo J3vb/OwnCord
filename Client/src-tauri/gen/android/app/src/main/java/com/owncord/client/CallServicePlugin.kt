@@ -2,6 +2,7 @@ package com.owncord.client
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -9,6 +10,8 @@ import android.util.Log
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -63,7 +66,7 @@ class CallWants {
     this.face = face
     val service = when {
       active && (changed || !running) -> Service.START
-      !active && changed -> Service.STOP
+      !active && (changed || running) -> Service.STOP
       else -> Service.KEEP
     }
     return Step(service, active && videoOnScreen, active && newFace && service == Service.KEEP)
@@ -75,9 +78,10 @@ class CallWants {
 // it when the camera goes on or off, and stops it when the call ends.
 //
 // On a first call the mic (or camera) permission is asked only after the
-// join, and Android refuses a microphone service without it. The wanted
-// state is kept, and the service starts or widens when the app comes back
-// from the permission dialog (onResume), still in front.
+// join, and Android refuses a microphone service without it (falling back to
+// mediaPlayback for listen-only or pre-permission calls). The wanted state is
+// kept, and the service upgrades when the app comes back from the permission
+// dialog (onResume), still in front.
 //
 // It also keeps the screen on while the call shows a camera or a stream.
 //
@@ -87,13 +91,13 @@ class CallWants {
 // acts on it: this side only shows and takes down, and holds no call.
 @TauriPlugin
 class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
-  private var askedForCallPermissions = false
   private val wants = CallWants()
   private val buttons = CallRingState.buttons
   // Accept or a tap on a ring that started the app: held until the webview
   // listens for actions, which it does only after this plugin loaded.
   private var launchAction: JSObject? = null
   private var started = false
+  private var startedWithMic = false
   private var startedWithCamera = false
   private var screenKeptOn = false
 
@@ -102,12 +106,16 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   // take in place, and this plugin stays.
   private var shownIn: Activity = activity
 
+  internal var appVisible: () -> Boolean = {
+    ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+  }
+
   override fun load(webView: WebView) {
     super.load(webView)
     CallActionReceiver.sink = { intent -> pressed(intent, throughActivity = false) }
     // Reopened from recents, the activity gets the intent that first started it
     // again: that press was acted on then.
-    val launch = activity.intent
+    val launch = shownIn.intent
     val fromHistory = launch != null && (launch.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     launchAction = if (fromHistory) null else actionOf(launch, throughActivity = true)
   }
@@ -144,33 +152,46 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
       else null
     val token = intent.getStringExtra(CallActions.EXTRA_TOKEN)
     val event = buttons.read(intent.action, channelId, token, throughActivity) ?: return null
+    if (event.kind == CallEvent.LEAVE) {
+      started = false
+      startedWithCamera = false
+      startedWithMic = false
+      CallService.stop(shownIn.applicationContext)
+    }
+    val instance = intent.getStringExtra(CallActions.EXTRA_INSTANCE)
     // Declined: it stops ringing at once, whatever the webview is doing. An
     // accepted ring stays up until the webview has joined or said why not.
-    if (event.kind == CallEvent.DECLINE && event.channelId != null && buttons.ringDown(event.channelId)) {
-      CallRing.cancel(activity.applicationContext)
+    if (event.kind == CallEvent.DECLINE && event.channelId != null) {
+      CallRing.applyDismissal(
+        shownIn.applicationContext,
+        buttons.ringDismiss(event.channelId, instance),
+      )
     }
     // Accepted from a push the page never heard: the page joins once it is
     // signed in, which can take seconds, and must not do so under a ringtone.
-    val pushed = intent.hasExtra(CallActions.EXTRA_INSTANCE)
-    if (pushed && event.kind == CallEvent.ACCEPT && event.channelId != null && buttons.ringDown(event.channelId)) {
-      CallRing.cancel(activity.applicationContext)
+    val pushed = instance != null
+    if (pushed && event.kind == CallEvent.ACCEPT && event.channelId != null) {
+      CallRing.applyDismissal(
+        shownIn.applicationContext,
+        buttons.ringDismiss(event.channelId, instance),
+      )
     }
     NativeLog.info(ExitInfo.callButton(event.kind))
     val payload = JSObject()
     payload.put("kind", event.kind)
     if (event.channelId != null) payload.put("channelId", event.channelId)
-    intent.getStringExtra(CallActions.EXTRA_INSTANCE)?.let { payload.put("instance", it) }
+    if (instance != null) payload.put("instance", instance)
     return payload
   }
 
   @Command
   fun showRing(invoke: Invoke) {
     val args = invoke.parseArgs(ShowRingArgs::class.java)
-    val context = activity.applicationContext
+    val context = shownIn.applicationContext
     val refusal = try {
       val channel = CallRing.channel(context, args)
       if (CallRing.shows(context, channel)) {
-        CallRing.post(context, args, channel, buttons.ringUp(args.channelId))
+        CallRing.post(context, args, channel, buttons.ringUp(args.channelId, args, instance = null))
         CallRingState.pushOwner = null
         null
       } else {
@@ -187,14 +208,17 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     // Refused: the webview rings by itself then, as it does with the app in
     // front, so nothing of this ring may stay up here (it was shown before
     // and could not be shown again).
-    if (buttons.ringDown(args.channelId)) CallRing.cancel(context)
+    CallRing.applyDismissal(context, buttons.ringDismiss(args.channelId, instance = null))
     invoke.reject("call ring: $refusal")
   }
 
   @Command
   fun clearRing(invoke: Invoke) {
     val args = invoke.parseArgs(ClearRingArgs::class.java)
-    if (buttons.ringDown(args.channelId)) CallRing.cancel(activity.applicationContext)
+    CallRing.applyDismissal(
+      shownIn.applicationContext,
+      buttons.ringDismiss(args.channelId, instance = null),
+    )
     invoke.resolve()
   }
 
@@ -202,7 +226,8 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   fun setCall(invoke: Invoke) {
     val args = invoke.parseArgs(SetCallArgs::class.java)
     val face = CallFace(args.mic, args.text, args.micLabel, args.leaveLabel)
-    val step = wants.take(args.active, args.camera, args.videoOnScreen, started, face)
+    val running = if (args.active) started && CallService.isRunning else started || CallService.isRunning
+    val step = wants.take(args.active, args.camera, args.videoOnScreen, running, face)
     keepScreenOn(step.screenOn)
     CallService.face = face
     if (step.renotify) CallService.refresh()
@@ -212,7 +237,8 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
         CallWants.Service.STOP -> {
           started = false
           startedWithCamera = false
-          CallService.stop(activity)
+          startedWithMic = false
+          CallService.stop(shownIn.applicationContext)
         }
         CallWants.Service.KEEP -> {}
       }
@@ -245,6 +271,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
 
   // A new activity starts with a window that holds no flag.
   override fun onResume(activity: AppCompatActivity) {
+    CallActionReceiver.sink = { intent -> pressed(intent, throughActivity = false) }
     if (activity === shownIn) return
     shownIn = activity
     if (screenKeptOn) applyScreenFlag()
@@ -252,9 +279,11 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onResume() {
     super.onResume()
+    CallActionReceiver.sink = { intent -> pressed(intent, throughActivity = false) }
     if (!wants.active) return
+    val micNowAllowed = granted(Manifest.permission.RECORD_AUDIO)
     val cameraNowAllowed = wants.camera && granted(Manifest.permission.CAMERA)
-    if (started && (startedWithCamera || !cameraNowAllowed)) return
+    if (started && startedWithMic == micNowAllowed && startedWithCamera == cameraNowAllowed) return
     try {
       startIfAllowed(force = false)
     } catch (e: Exception) {
@@ -263,32 +292,65 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  override fun onDestroy(activity: AppCompatActivity) {
+    if (activity === shownIn && !activity.isChangingConfigurations) {
+      wants.take(
+        active = false,
+        camera = false,
+        videoOnScreen = false,
+        running = started,
+        face = CallFace.PLAIN,
+      )
+      keepScreenOn(false)
+      started = false
+      startedWithCamera = false
+      startedWithMic = false
+      CallActionReceiver.sink = null
+      CallService.stop(activity.applicationContext)
+    }
+  }
+
   private fun startIfAllowed(force: Boolean) {
     val mic = granted(Manifest.permission.RECORD_AUDIO)
     val camera = wants.camera && granted(Manifest.permission.CAMERA)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !mic && !camera) {
-      // Nothing Android lets the service cover yet: wait for onResume.
+    val visible = appVisible()
+    // Never start a brand-new foreground service from the background (Android 12+
+    // throws ForegroundServiceStartNotAllowedException). Wait for onResume().
+    if (!visible && !started) {
       started = false
+      startedWithMic = false
+      startedWithCamera = false
       return
     }
-    if (!force && started && startedWithCamera == camera) return
-    CallService.start(activity, wants.camera)
+    // If already running while hidden and camera turned off, step down FGS types
+    // immediately so CAMERA attribution is released (A9).
+    if (!visible && started) {
+      if (!wants.camera && startedWithCamera) {
+        CallService.start(shownIn.applicationContext, false)
+        startedWithCamera = false
+      }
+      return
+    }
+    if (!force && started && startedWithMic == mic && startedWithCamera == camera) return
+    CallService.start(shownIn.applicationContext, wants.camera)
     started = true
+    startedWithMic = mic
     startedWithCamera = camera
     askForCallPermissionsOnce()
   }
 
   private fun granted(permission: String): Boolean =
-    activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    shownIn.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-  // Asked together, once, only after the mic is granted, so they never cut
-  // across the webview's own mic prompt (Android drops one of two
-  // overlapping asks). Without notifications the service still runs, but
-  // its notification is hidden; without Bluetooth (Android 12+) the
-  // webview leaves a Bluetooth headset's mic out of the call.
+  // Asked together, once, so they never cut across the webview's own mic
+  // prompt (Android drops one of two overlapping asks). Persisted so denied
+  // prompts are not repeated on every cold start. Without notifications the
+  // service still runs, but its notification is hidden; without Bluetooth
+  // (Android 12+) the webview leaves a Bluetooth headset's mic out of the call.
   private fun askForCallPermissionsOnce() {
-    if (askedForCallPermissions) return
-    askedForCallPermissions = true
+    val prefs = shownIn.applicationContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+    if (prefs.getBoolean(PREF_ASKED_CALL_PERMISSIONS, false)) return
+    prefs.edit().putBoolean(PREF_ASKED_CALL_PERMISSIONS, true).apply()
     val wanted = mutableListOf<String>()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       wanted += Manifest.permission.POST_NOTIFICATIONS
@@ -298,11 +360,13 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     }
     val missing = wanted.filter { !granted(it) }
     if (missing.isNotEmpty()) {
-      activity.requestPermissions(missing.toTypedArray(), 41)
+      shownIn.requestPermissions(missing.toTypedArray(), 41)
     }
   }
 
   companion object {
     private const val ACTION_EVENT = "action"
+    private const val PREFS_FILE = "owncord_call"
+    private const val PREF_ASKED_CALL_PERMISSIONS = "asked_call_permissions"
   }
 }

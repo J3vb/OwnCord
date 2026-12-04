@@ -11,6 +11,7 @@ import { Disposable } from "@lib/disposable";
 import { appendChildren, clearChildren, createElement, setText } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { closeOnBackdropClick, createModal, type ModalInstance } from "@lib/ui/modalFactory";
+import { authStore } from "@stores/auth.store";
 import { channelsStore } from "@stores/channels.store";
 import { blocksStore } from "@stores/blocks.store";
 import { dmStore } from "@stores/dm.store";
@@ -140,6 +141,8 @@ export function openSharePicker(opts: SharePickerOptions): void {
     { signal },
   );
   owner.onStoreChange(channelsStore, (s) => s.channels, refreshTargets);
+  owner.onStoreChange(channelsStore, (s) => s.roles, refreshTargets);
+  owner.onStoreChange(authStore, (s) => s.user, refreshTargets);
   owner.onStoreChange(dmStore, (s) => s.channels, refreshTargets);
   owner.onStoreChange(blocksStore, (s) => s.blockedByMe, refreshTargets);
   renderList();

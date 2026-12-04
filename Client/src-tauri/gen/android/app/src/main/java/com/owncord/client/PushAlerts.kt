@@ -86,6 +86,28 @@ object PushStore {
 
   fun allIds(context: Context): Collection<Int> = ids(prefs(context)).values
 
+  // Every instance registered for `host` (`${host}#${userId}`), across id,
+  // title, body and ring keys, so a host cleanup catches half-saved entries too.
+  fun instancesForHost(context: Context, host: String): List<String> {
+    if (host.isEmpty()) return emptyList()
+    val prefix = "$host#"
+    val prefs = prefs(context)
+    val seen = LinkedHashSet<String>()
+    for (key in prefs.all.keys) {
+      val instance = when {
+        key.startsWith(ID) -> key.removePrefix(ID)
+        key.startsWith(TITLE) -> key.removePrefix(TITLE)
+        key.startsWith(BODY) -> key.removePrefix(BODY)
+        key.startsWith(RING) -> key.removePrefix(RING)
+        else -> null
+      }
+      if (instance != null && instance.startsWith(prefix)) {
+        seen.add(instance)
+      }
+    }
+    return seen.toList()
+  }
+
   private fun ids(prefs: SharedPreferences): Map<String, Int> =
     prefs.all.entries
       .filter { it.key.startsWith(ID) && it.value is Int }
@@ -141,6 +163,7 @@ object PushAlerts {
   }
 
   fun clear(context: Context, instance: String) {
+    PushAttention.clear(context, instance)
     val id = PushStore.id(context, instance) ?: return
     context.getSystemService(NotificationManager::class.java).cancel(id)
   }
@@ -183,6 +206,8 @@ object PushAttention {
   private const val ID = 4300
 
   fun onMessage(context: Context, instance: String) {
+    // Only show attention alerts for a currently registered instance.
+    if (PushStore.id(context, instance) == null) return
     val manager = context.getSystemService(NotificationManager::class.java)
     if (manager.getNotificationChannel(CHANNEL) == null) {
       val channel = NotificationChannel(CHANNEL, "Server attention", NotificationManager.IMPORTANCE_LOW).apply {
@@ -202,6 +227,10 @@ object PushAttention {
     // One per server, replaced by the next rather than stacked.
     manager.notify(instance, ID, notification)
   }
+
+  fun clear(context: Context, instance: String) {
+    context.getSystemService(NotificationManager::class.java).cancel(instance, ID)
+  }
 }
 
 // A DM call's ring from push, shown with no page running: the same incoming
@@ -217,14 +246,17 @@ object PushRing {
     val channelId = PushPayload.channelOf(content)
     val buttons = CallRingState.buttons
     val owner = CallRingState.pushOwner
-    val upHere = channelId != null && buttons.isUp(channelId) && CallRing.isUp(context)
+    val pageRingUp = channelId != null && owner == null && buttons.isUp(channelId, null)
+    val instanceRingUp = channelId != null && buttons.isUp(channelId, instance)
     // The page's own ring is for the server it is signed in to, which a push
     // may or may not come from: a push leaves it to the page.
-    val alreadyUp = upHere && (owner == null || owner == instance)
+    val alreadyUp = (pageRingUp || instanceRingUp) && CallRing.isUp(context)
     when (PushRingRule.step(kind, channelId, PushAlerts.appOnScreen(), alreadyUp)) {
       PushRingRule.Step.RING -> if (channelId != null) ring(context, instance, channelId)
       PushRingRule.Step.END ->
-        if (channelId != null && owner == instance && buttons.ringDown(channelId)) CallRing.cancel(context)
+        if (channelId != null) {
+          CallRing.applyDismissal(context, buttons.ringDismiss(channelId, instance))
+        }
       PushRingRule.Step.NONE -> {}
     }
   }
@@ -236,7 +268,8 @@ object PushRing {
     try {
       val channel = CallRing.channel(context, args)
       if (!CallRing.shows(context, channel)) return
-      CallRing.post(context, args, channel, CallRingState.buttons.ringUp(channelId), instance)
+      val token = CallRingState.buttons.ringUp(channelId, args, instance)
+      CallRing.post(context, args, channel, token, instance)
       CallRingState.pushOwner = instance
       NativeLog.info(ExitInfo.callRingShown(args.quiet))
     } catch (e: Exception) {

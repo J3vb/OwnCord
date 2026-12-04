@@ -376,6 +376,7 @@ export const shards = {
   "transport-auth-10": [
     "src/features/message-requests/sync.ts",
     "src/features/messaging/sendErrors.ts",
+    "src/features/push/pushOpenActions.ts",
     "src/features/voice/callChatResize.ts",
     "src/app/dispatcher.ts",
     "src/lib/net/ws/wsInbound.ts",
@@ -397,6 +398,7 @@ export const shards = {
     "src/lib/hostOs.ts",
     "src/lib/net/hostNormalize.ts",
     "src/features/connection/identity.ts",
+    "src/features/connection/identityKeyStore.ts",
     "src/lib/net/ws/authFrame.ts",
     "src/lib/voice/roomSpeakers.ts",
   ],
@@ -404,6 +406,7 @@ export const shards = {
   "lib-rest-2": ["src/features/forums/forumViewParts.ts"],
   "lib-rest-3": [
     "src/features/custom-themes/customThemeSection.ts",
+    "src/features/messaging/composer/inputPreview.ts",
     "src/features/messaging/pickerKeys.ts",
     "src/features/threads/threadJump.ts",
     "src/features/whats-new/appVersion.ts",

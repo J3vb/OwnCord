@@ -57,6 +57,7 @@ export function isRectOnScreen(monitors: readonly MonitorRect[], rect: WindowRec
  */
 export async function initWindowState(): Promise<void> {
   const win = desktop.window;
+  if (!win.available) return;
   try {
     // A maximized window fills a monitor by definition — nothing to correct.
     if (await win.isMaximized()) return;

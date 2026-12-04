@@ -15,12 +15,10 @@ import {
   uploadsDisabledByServer,
   refusedExtension,
   MAX_ATTACHMENTS,
-  fileLabel,
-  appendFileLabel,
-  isPreviewableImage,
   relabelChip,
   paintSpoilerButton,
 } from "./inputShared";
+import { appendPreview as appendPreviewItem, readFileAsDataUrl } from "./inputPreview";
 import { createDropOverlay } from "./inputDrop";
 import { looksLikeFileList, startUpload } from "./inputUpload";
 import type { InputState, InputApi } from "./inputState";
@@ -92,42 +90,8 @@ export function createInputAttachments(st: InputState, api: InputApi) {
     }
   }
 
-  /** Read a File as a data: URL (more reliable than createObjectURL in WebView2). */
-  // oxlint-disable-next-line consistent-function-scoping -- co-located with handlePasteFile for readability
-  function readFileAsDataUrl(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.addEventListener("load", () => resolve(reader.result as string));
-      // i18n-exempt: internal read failure, surfaced only as the caller's own upload toast
-      reader.addEventListener("error", () => reject(new Error("Failed to read file")));
-      reader.readAsDataURL(file);
-    });
-  }
-
-  /** The chip's picture: the image itself when the webview can draw it from
-   *  the picked bytes, else the file icon and name. A restored chip without
-   *  its file has only the name. */
   function appendPreview(item: HTMLDivElement, file: File | undefined, filename: string): void {
-    if (file === undefined || !isPreviewableImage(file)) {
-      appendFileLabel(item, filename);
-      return;
-    }
-    // Read file as data URL for preview (works reliably in WebView2)
-    const img = createElement("img", { class: "attachment-preview-img", alt: filename });
-    item.appendChild(img);
-    // A type the webview cannot decode (a camera RAW, PSD, ...) would leave
-    // a broken-image icon; the file chip is the honest preview for it.
-    const showFileChip = (): void => {
-      if (st.signal.aborted || !img.isConnected) return;
-      img.replaceWith(...fileLabel(img.alt));
-    };
-    img.addEventListener("error", showFileChip, { once: true, signal: st.signal });
-    readFileAsDataUrl(file)
-      .then((dataUrl) => {
-        if (st.signal.aborted) return;
-        img.src = dataUrl;
-      })
-      .catch(showFileChip);
+    appendPreviewItem(item, file, filename, st.signal);
   }
 
   /** The chip's × button; removing the chip cancels its upload, if any. */
@@ -251,7 +215,10 @@ export function createInputAttachments(st: InputState, api: InputApi) {
    *  queue has room for are read, and one at a time, in drop order. */
   async function handleNativeFiles(files: readonly NativeFile[]): Promise<void> {
     if (st.options.onUploadFile === undefined || st.attachmentPreviewBar === null) return;
-    if (st.disabledReason !== null) return;
+    if (st.disabledReason !== null) {
+      api.showUploadError(st.disabledReason);
+      return;
+    }
     const accepted = files.filter((f) => !refuseFile(f.name, f.size));
     const room = Math.max(0, MAX_ATTACHMENTS - st.pendingAttachments.length);
     await attachInOrder(accepted.slice(0, room));
@@ -307,7 +274,10 @@ export function createInputAttachments(st: InputState, api: InputApi) {
 
   async function handlePasteFile(file: File, draftText?: string): Promise<void> {
     if (st.options.onUploadFile === undefined || st.attachmentPreviewBar === null) return;
-    if (st.disabledReason !== null) return;
+    if (st.disabledReason !== null) {
+      api.showUploadError(st.disabledReason);
+      return;
+    }
     if (refuseFile(file.name, file.size)) return;
 
     // Cap the queue at the server's hard limit. Refusing here -- before the

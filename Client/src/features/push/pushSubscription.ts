@@ -104,7 +104,10 @@ export function pushSessionInstance(): string | null {
 export function onReady(api: PushApi): void {
   if (!desktop.pushRegistration.supported) return;
   const scope = api.getSession();
-  if (session?.scope === scope) return;
+  if (session?.scope === scope) {
+    void desktop.pushRegistration.clear(session.instance);
+    return;
+  }
   const user = authStore.getState().user;
   if (user === null) return;
   session = {
@@ -114,6 +117,7 @@ export function onReady(api: PushApi): void {
     serverName: authStore.getState().serverName ?? scope.identity.host,
   };
   const current = session;
+  void desktop.pushRegistration.clear(current.instance);
   desktop.pushRegistration.follow(scope.signal, onHostEvent);
   onPrefChange([NOTIFICATIONS_PREF], () => void registerPush(current), scope.signal);
   // The phone keeps the ring's words from the registration: register again
@@ -142,9 +146,11 @@ function onHostEvent(event: PushHostEvent): void {
   const current = session;
   if (current === null) return;
   if (event.kind === "resume") {
+    void desktop.pushRegistration.clear(current.instance);
     if (RETRY_ON_RESUME.has(pushStore.getState().setting)) void registerPush(current);
     return;
   }
+  if (event.kind === "open") return;
   // The push app moved or dropped this account's registration: register again.
   if (event.instance === current.instance) void registerPush(current);
 }

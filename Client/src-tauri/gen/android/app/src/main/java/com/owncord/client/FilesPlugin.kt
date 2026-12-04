@@ -52,9 +52,10 @@ object SaveTarget {
 // the user can pick Files or Drive.
 @TauriPlugin
 class FilesPlugin internal constructor(
-  private val activity: Activity,
+  activity: Activity,
   // MediaStore copies can be large: off the main thread, one at a time.
-  private val io: RetirableWorker,
+  initialWorker: RetirableWorker,
+  private val workerFactory: () -> RetirableWorker = { RetirableWorker() },
 ) : Plugin(activity) {
   // The one Tauri calls; a test passes its own worker to the other.
   constructor(activity: Activity) : this(activity, RetirableWorker())
@@ -62,8 +63,19 @@ class FilesPlugin internal constructor(
   // Storage work holds this, not the activity, so a queued save cannot keep a
   // retired screen alive.
   private val appContext = activity.applicationContext
+  @Volatile private var currentActivity: Activity = activity
+  @Volatile private var io: RetirableWorker = initialWorker
+
+  override fun onResume(activity: AppCompatActivity) {
+    super.onResume(activity)
+    currentActivity = activity
+    if (io.isRetired) {
+      io = workerFactory()
+    }
+  }
 
   override fun onDestroy(activity: AppCompatActivity) {
+    if (activity !== currentActivity || activity.isChangingConfigurations) return
     io.retire()
   }
 
@@ -75,7 +87,8 @@ class FilesPlugin internal constructor(
 
   @Command
   fun saveFile(invoke: Invoke) {
-    if (io.isRetired) {
+    val worker = io
+    if (worker.isRetired) {
       invoke.reject(CLOSED)
       return
     }
@@ -94,7 +107,7 @@ class FilesPlugin internal constructor(
       }
       return
     }
-    val accepted = io.execute(onCancelled = { invoke.reject(CLOSED) }) {
+    val accepted = worker.execute(onCancelled = { invoke.reject(CLOSED) }) {
       try {
         writeToMediaStore(file, args)
         invoke.resolve(JSObject().apply { put("status", "saved") })
@@ -166,7 +179,7 @@ class FilesPlugin internal constructor(
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, args.text)
       }
-      activity.startActivity(Intent.createChooser(send, null))
+      currentActivity.startActivity(Intent.createChooser(send, null))
       invoke.resolve()
     } catch (e: ActivityNotFoundException) {
       invoke.reject("no app can take the text", e)
@@ -174,18 +187,19 @@ class FilesPlugin internal constructor(
   }
 
   private fun openShareSheet(file: File, name: String, mime: String) {
-    val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+    val act = currentActivity
+    val uri = FileProvider.getUriForFile(act, "${act.packageName}.fileprovider", file)
     val send = Intent(Intent.ACTION_SEND).apply {
       type = mime
       putExtra(Intent.EXTRA_STREAM, uri)
       // The sheet's preview reads the file through this clip.
-      clipData = ClipData.newUri(activity.contentResolver, name, uri)
+      clipData = ClipData.newUri(act.contentResolver, name, uri)
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val chooser = Intent.createChooser(send, null).apply {
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    activity.startActivity(chooser)
+    act.startActivity(chooser)
   }
 
   companion object {

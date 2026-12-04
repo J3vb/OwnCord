@@ -218,6 +218,16 @@ pub fn get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
     )
 }
 
+/// Marker emitted only by `android_secrets` when the Android Keystore key
+/// that sealed an entry was permanently lost or replaced.
+pub const ANDROID_KEY_LOST_PREFIX: &str = "Android Keystore key lost:";
+
+/// Whether a [`get`] error indicates permanent Android Keystore key loss.
+/// Always false for desktop keyring errors.
+pub fn is_permanent_key_loss(err: &str) -> bool {
+    err.contains(ANDROID_KEY_LOST_PREFIX)
+}
+
 /// A failed OS credential store read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ReadFailure {
@@ -1237,5 +1247,31 @@ mod tests {
 
         // A blob moved to another account's slot must not decrypt.
         assert!(crate::dpapi::unprotect(&blob, &fallback_aad("identity:b.example")).is_err());
+    }
+
+    #[test]
+    fn is_permanent_key_loss_matches_android_key_loss_marker_only() {
+        assert!(is_permanent_key_loss(
+            "Android Keystore key lost: secret key missing"
+        ));
+        assert!(is_permanent_key_loss(
+            "load_identity_key failed: Android Keystore key lost: secret key mismatch"
+        ));
+        assert!(!is_permanent_key_loss("keychain locked"));
+        assert!(!is_permanent_key_loss(
+            "Android Keystore secretGet failed: secret did not open"
+        ));
+        assert!(!is_permanent_key_loss("secret key missing"));
+    }
+
+    #[test]
+    fn get_with_propagates_android_key_loss_when_fallback_is_empty() {
+        let result = get_with(
+            "identity:chat.example",
+            |_| Err(failed("Android Keystore key lost: secret key mismatch")),
+            |_| Ok(None),
+        );
+        let err = result.expect_err("key loss must surface as an error");
+        assert!(is_permanent_key_loss(&err), "{err}");
     }
 }

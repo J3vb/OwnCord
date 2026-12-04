@@ -2,6 +2,7 @@ package com.owncord.client
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +33,11 @@ class PushRegisterArgs {
 @InvokeArg
 class PushInstanceArgs {
   var instance: String = ""
+}
+
+@InvokeArg
+class HostPushArgs {
+  var host: String = ""
 }
 
 @InvokeArg
@@ -114,23 +120,85 @@ object PushErrors {
 // signs in to, sends the endpoint and keys to that server, and unregisters on
 // sign-out.
 @TauriPlugin
-class PushPlugin(private val activity: Activity) : Plugin(activity) {
+open class PushPlugin(private val activity: Activity) : Plugin(activity) {
   private val context: Context = activity.applicationContext
+  // Notification tap that started the app: held until the webview registers
+  // its "push" event listener.
+  private var pendingOpenInstance: String? = null
 
   override fun load(webView: WebView) {
+    super.load(webView)
     PushHub.plugin = this
+    pendingOpenInstance = takeOpenIntent(activity)
+  }
+
+  @Command
+  override fun registerListener(invoke: Invoke) {
+    super.registerListener(invoke)
+    flushPendingOpen()
+  }
+
+  internal open fun hasPushListener(): Boolean = hasListener(PUSH_EVENT)
+
+  internal open fun emitPushEvent(data: JSObject) {
+    trigger(PUSH_EVENT, data)
+  }
+
+  internal fun flushPendingOpen() {
+    val instance = pendingOpenInstance ?: return
+    if (!hasPushListener()) return
+    pendingOpenInstance = null
+    emitPushEvent(openPayload(instance))
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    val instance = openInstanceFrom(intent) ?: return
+    emitOrQueueOpen(instance)
+  }
+
+  override fun onResume(activity: AppCompatActivity) {
+    super.onResume(activity)
+    val instance = takeOpenIntent(activity) ?: return
+    emitOrQueueOpen(instance)
   }
 
   // Back from the push app's install page, or from choosing one: the page
-  // looks again and registers by itself. The app is on screen now, so the
-  // push notifications go: the page shows what is new.
-  override fun onResume() {
-    PushAlerts.clearAll(context)
+  // looks again and registers by itself. Do NOT clear all notifications here:
+  // signing into or resuming Server A must leave Server B's unread alert up.
+  public override fun onResume() {
+    super.onResume()
     trigger("resume", JSObject())
   }
 
   override fun onDestroy(activity: AppCompatActivity) {
     if (PushHub.plugin === this) PushHub.plugin = null
+  }
+
+  private fun emitOrQueueOpen(instance: String) {
+    if (hasPushListener()) {
+      emitPushEvent(openPayload(instance))
+    } else {
+      pendingOpenInstance = instance
+    }
+  }
+
+  private fun takeOpenIntent(target: Activity): String? {
+    val instance = openInstanceFrom(target.intent) ?: return null
+    target.intent = Intent(Intent.ACTION_MAIN)
+    return instance
+  }
+
+  private fun openInstanceFrom(intent: Intent?): String? {
+    if (intent == null) return null
+    if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
+    if (intent.action != PushAlerts.ACTION_OPEN) return null
+    return intent.getStringExtra(PushAlerts.EXTRA_INSTANCE)?.takeIf { it.isNotEmpty() }
+  }
+
+  private fun openPayload(instance: String): JSObject = JSObject().apply {
+    put("kind", "open")
+    put("instance", instance)
   }
 
   @Command
@@ -193,6 +261,28 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
+  @Command
+  fun clearInstance(invoke: Invoke) {
+    val args = invoke.parseArgs(PushInstanceArgs::class.java)
+    PushAlerts.clear(context, args.instance)
+    invoke.resolve()
+  }
+
+  @Command
+  fun unregisterHost(invoke: Invoke) {
+    val args = invoke.parseArgs(HostPushArgs::class.java)
+    for (instance in PushStore.instancesForHost(context, args.host)) {
+      PushAlerts.clear(context, instance)
+      PushStore.forget(context, instance)
+      try {
+        UnifiedPush.unregister(context, instance)
+      } catch (error: Exception) {
+        NativeLog.warn("push unregisterHost failed: ${error.javaClass.simpleName}")
+      }
+    }
+    invoke.resolve()
+  }
+
   // The saved push app, else the only one installed; null when it is set.
   private fun ensureDistributor(): String? {
     if (UnifiedPush.getSavedDistributor(context) != null) return null
@@ -214,4 +304,8 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (_: PackageManager.NameNotFoundException) {
       pkg
     }
+
+  private companion object {
+    const val PUSH_EVENT = "push"
+  }
 }

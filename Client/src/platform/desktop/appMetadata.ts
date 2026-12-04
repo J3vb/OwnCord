@@ -6,7 +6,11 @@ import type { AppMetadata } from "../contracts/appMetadata";
 
 export const appMetadata: AppMetadata = {
   async getVersion(): Promise<string> {
-    const { getVersion } = await import("@tauri-apps/api/app");
-    return getVersion();
+    try {
+      const { getVersion } = await import("@tauri-apps/api/app");
+      return await getVersion();
+    } catch (err) {
+      throw err instanceof Error ? err : new Error(String(err));
+    }
   },
 };

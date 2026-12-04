@@ -17,14 +17,27 @@ import { isAndroidHost } from "@lib/hostPlatform";
 import { cleanFileName } from "@lib/text/fileName";
 import type { FileSaver } from "../contracts/fileSave";
 
+function toError(err: unknown): Error {
+  return err instanceof Error ? err : new Error(String(err));
+}
+
 export const fileSaver: FileSaver = {
-  pickSaveLocation: (suggestedName) => {
+  async pickSaveLocation(suggestedName) {
     const name = cleanFileName(suggestedName);
-    return isAndroidHost() ? Promise.resolve(name) : save({ defaultPath: name });
+    if (isAndroidHost()) return name;
+    try {
+      return await save({ defaultPath: name });
+    } catch (err) {
+      throw toError(err);
+    }
   },
-  writeFile: async (path, data) => {
+  async writeFile(path, data) {
     if (isAndroidHost()) return (await import("./androidFiles")).saveToPhone(path, data);
-    await writeFile(path, data);
-    return null;
+    try {
+      await writeFile(path, data);
+      return null;
+    } catch (err) {
+      throw toError(err);
+    }
   },
 };

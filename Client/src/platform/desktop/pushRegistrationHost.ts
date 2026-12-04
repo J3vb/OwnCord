@@ -98,9 +98,25 @@ export async function unregister(instance: string): Promise<void> {
   if (!result.ok) log.warn("Push unregister failed", result.error.message);
 }
 
+export async function unregisterHost(host: string): Promise<void> {
+  const result = await tryInvoke<void>("push_unregister_host", { host });
+  if (!result.ok) log.warn("Push unregisterHost failed", result.error.message);
+}
+
+export async function clear(instance: string): Promise<void> {
+  const result = await tryInvoke<void>("push_clear", { instance });
+  if (!result.ok) log.warn("Push clear failed", result.error.message);
+}
+
 function readEvent(kind: "endpoint" | "unregistered", payload: unknown): PushHostEvent | null {
   return isRecord(payload) && typeof payload.instance === "string"
     ? { kind, instance: payload.instance }
+    : null;
+}
+
+function readOpen(payload: unknown): string | null {
+  return isRecord(payload) && payload.kind === "open" && typeof payload.instance === "string"
+    ? payload.instance
     : null;
 }
 
@@ -131,4 +147,22 @@ export function follow(signal: AbortSignal, onEvent: (event: PushHostEvent) => v
     }
     signal.addEventListener("abort", () => listeners.forEach(stop), { once: true });
   });
+}
+
+export function onOpen(signal: AbortSignal, handler: (instance: string) => void): void {
+  if (signal.aborted) return;
+  void addPluginListener<unknown>(PLUGIN, "push", (payload) => {
+    if (signal.aborted) return;
+    const instance = readOpen(payload);
+    if (instance !== null) handler(instance);
+  }).then(
+    (listener) => {
+      if (signal.aborted) {
+        stop(listener);
+        return;
+      }
+      signal.addEventListener("abort", () => stop(listener), { once: true });
+    },
+    (err: unknown) => log.warn("Push open listener unavailable", err),
+  );
 }

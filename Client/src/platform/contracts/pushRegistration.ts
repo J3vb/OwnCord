@@ -49,11 +49,11 @@ export type PushRegisterResult =
   | { readonly ok: false; readonly reason: PushRegisterFailure };
 
 /** What the host reports while followed: the app came back into view (a push
- *  app may have been installed or chosen meanwhile), or a registration moved
- *  or ended by the push app's own doing. */
+ *  app may have been installed or chosen meanwhile), a registration moved or
+ *  ended by the push app's own doing, or the user tapped a push notification. */
 export type PushHostEvent =
   | { readonly kind: "resume" }
-  | { readonly kind: "endpoint" | "unregistered"; readonly instance: string };
+  | { readonly kind: "endpoint" | "unregistered" | "open"; readonly instance: string };
 
 export interface PushRegistration {
   readonly supported: boolean;
@@ -64,6 +64,12 @@ export interface PushRegistration {
   register(request: PushRegisterRequest): Promise<PushRegisterResult>;
   /** Never rejects: a failure only leaves the push app's side behind. */
   unregister(instance: string): Promise<void>;
+  /** Unregister every push instance registered for `host`. Never rejects. */
+  unregisterHost(host: string): Promise<void>;
+  /** Clear the notification shown for `instance`. Never rejects. */
+  clear(instance: string): Promise<void>;
   /** Until `signal` aborts, report host events. One follower at a time. */
   follow(signal: AbortSignal, onEvent: (event: PushHostEvent) => void): void;
+  /** Until `signal` aborts, report push notification taps (`instance`). */
+  onOpen(signal: AbortSignal, handler: (instance: string) => void): void;
 }

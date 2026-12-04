@@ -108,4 +108,21 @@ class CallWantsTest {
     assertEquals(CallWants.Service.STOP, leave.service)
     assertFalse(leave.renotify)
   }
+
+  @Test
+  fun aListenOnlyCallStartsAndStopsTheService() {
+    val listenOnly = CallFace("locked", "In a call", null, "Leave")
+    val join = wants.take(active = true, camera = false, videoOnScreen = false, running = false, face = listenOnly)
+    assertEquals(CallWants.Service.START, join.service)
+    assertFalse(join.screenOn)
+
+    val leave = wants.take(active = false, camera = false, videoOnScreen = false, running = true, face = CallFace.PLAIN)
+    assertEquals(CallWants.Service.STOP, leave.service)
+  }
+
+  @Test
+  fun anIdleCallStopsALingeringService() {
+    val step = wants.take(active = false, camera = false, videoOnScreen = false, running = true, face = CallFace.PLAIN)
+    assertEquals(CallWants.Service.STOP, step.service)
+  }
 }

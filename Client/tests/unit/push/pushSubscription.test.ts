@@ -17,7 +17,10 @@ const host = vi.hoisted(() => ({
   })),
   choose: vi.fn(async () => true),
   unregister: vi.fn(async () => undefined),
+  unregisterHost: vi.fn(async () => undefined),
+  clear: vi.fn(async () => undefined),
   follow: vi.fn<(signal: AbortSignal, onEvent: (e: PushHostEvent) => void) => void>(),
+  onOpen: vi.fn<(signal: AbortSignal, handler: (instance: string) => void) => void>(),
 }));
 
 vi.mock("../../../src/platform/desktop", () => ({ desktop: { pushRegistration: host } }));
@@ -78,6 +81,7 @@ describe("push subscription", () => {
     onReady(api);
     await settle();
 
+    expect(host.clear).toHaveBeenCalledWith("chat.example:8443#7");
     expect(host.register).toHaveBeenCalledWith(
       expect.objectContaining({
         instance: "chat.example:8443#7",

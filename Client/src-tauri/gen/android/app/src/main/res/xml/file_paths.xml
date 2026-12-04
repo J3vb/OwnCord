@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <cache-path name="updates" path="updates/" />
   <cache-path name="outgoing" path="outgoing/" />
+  <external-files-path name="my_images" path="Pictures/" />
 </paths>

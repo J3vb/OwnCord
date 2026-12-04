@@ -261,6 +261,8 @@ export function renderConnect(
         profileManager.removeProfile(profileId);
         if (host && !profileManager.getAll().some((p) => p.host === host)) {
           void deleteCredential(host);
+          if (desktop.pushRegistration.supported)
+            void desktop.pushRegistration.unregisterHost(host);
           forgetServerWait(host);
         }
         persistProfiles();
@@ -292,7 +294,7 @@ export function renderConnect(
     getProfileList(),
   );
 
-  const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept] =
+  const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept, switchToHost] =
     createAutoLogin(
       api,
       profileManager,
@@ -311,6 +313,20 @@ export function renderConnect(
       (m) => m.mountDeckServerBrowser(appEl, pageOwner.signal, getProfileList),
       () => {},
     );
+  }
+
+  if (desktop.pushRegistration.supported) {
+    void import("../features/push/pushOpenActions")
+      .then(({ onConnectPagePushSwitch }) => {
+        if (!pageOwner.isCurrent()) return;
+        onConnectPagePushSwitch(pageOwner.signal, (host) => {
+          if (!pageOwner.isCurrent()) return;
+          deactivatePendingMessages();
+          abandonInFlight();
+          switchToHost(host);
+        });
+      })
+      .catch((err: unknown) => log.warn("Push open switch hook failed to load", err));
   }
 
   // A server refused this client's protocol epoch as too old: state the

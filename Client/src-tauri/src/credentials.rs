@@ -163,6 +163,29 @@ fn resolve_password(
     }
 }
 
+fn existing_password_from_read(
+    account: &str,
+    read: Result<Option<String>, String>,
+) -> Result<Option<String>, String> {
+    match read {
+        Ok(None) => Ok(None),
+        Ok(Some(blob)) => parse_credential_blob(&blob)
+            .map(|cred| cred.password)
+            .map_err(|e| {
+                format!("save_credential refused to overwrite an unparseable credential: {e}")
+            }),
+        Err(e) if secret_store::is_permanent_key_loss(&e) => {
+            log::warn!(
+                "[credentials] overwriting '{account}' after permanent Android Keystore key loss"
+            );
+            Ok(None)
+        }
+        Err(e) => Err(format!(
+            "save_credential refused to overwrite an unreadable credential: {e}"
+        )),
+    }
+}
+
 /// Save a credential (username + token + optional password) to the system
 /// credential store.
 ///
@@ -195,25 +218,10 @@ pub async fn save_credential(
             "token": token,
         });
 
-        // The existing blob is read only on the preserve path, and neither a
-        // read failure nor a parse failure may be treated as "no password
-        // stored": both mean the password cannot be preserved, and answering
-        // `None` would rewrite the blob without it. A malformed blob can still
-        // carry a readable password (`parse_credential_blob` also rejects a
-        // missing username or token), so discarding it is a real loss, not
-        // just a theoretical one.
-        let read_existing = || {
-            let Some(blob) = secret_store::get(&app, &account).map_err(|e| {
-                format!("save_credential refused to overwrite an unreadable credential: {e}")
-            })?
-            else {
-                return Ok(None);
-            };
-            let cred = parse_credential_blob(&blob).map_err(|e| {
-                format!("save_credential refused to overwrite an unparseable credential: {e}")
-            })?;
-            Ok(cred.password)
-        };
+        // On preserve, fail closed on transient/parse errors, except permanent
+        // Android Keystore key loss where the old blob can never be decrypted.
+        let read_existing =
+            || existing_password_from_read(&account, secret_store::get(&app, &account));
 
         if let Some(pw) = resolve_password(
             password.as_deref(),
@@ -1036,6 +1044,21 @@ mod tests {
         })
         .expect_err("a parse failure must abort the save, not erase the password");
         assert!(err.contains("not valid JSON"), "{err}");
+    }
+
+    #[test]
+    fn existing_password_from_read_heals_on_android_key_loss_but_refuses_transient_errors() {
+        let healed = existing_password_from_read(
+            "chat.example",
+            Err("Android Keystore key lost: key mismatch".into()),
+        );
+        assert_eq!(healed.unwrap(), None);
+        let err =
+            existing_password_from_read("chat.example", Err("keychain locked".into())).unwrap_err();
+        assert!(err.contains("unreadable credential"), "{err}");
+        let parse_err =
+            existing_password_from_read("chat.example", Ok(Some("not json".into()))).unwrap_err();
+        assert!(parse_err.contains("unparseable credential"), "{parse_err}");
     }
     #[test]
     fn resolve_password_erases_only_when_asked() {
