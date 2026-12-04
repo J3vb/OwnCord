@@ -247,6 +247,26 @@ var skipDirs = map[string]bool{
 	"data":     true,
 }
 
+// walkGoFiles calls visit for every .go file under root in fsys, skipping the
+// same directories the per-file walk does. A walk error from fsys is passed on.
+func walkGoFiles(fsys fs.FS, root string, visit func(p string) error) error {
+	return fs.WalkDir(fsys, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if p != root && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		return visit(p)
+	})
+}
+
 // runAll parses every non-test .go file under root and returns every violation,
 // sorted by file then line so failures are deterministic.
 //

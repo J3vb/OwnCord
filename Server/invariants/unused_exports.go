@@ -223,17 +223,8 @@ func unusedParse(fsys fs.FS) (files []*unusedFile, modPath string) {
 		}
 	}
 	fset := token.NewFileSet()
-	_ = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if p != "." && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+	_ = walkGoFiles(fsys, ".", func(p string) error {
+		if strings.HasSuffix(p, "_test.go") {
 			return nil
 		}
 		src, rerr := fs.ReadFile(fsys, p)
