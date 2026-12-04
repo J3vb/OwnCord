@@ -93,7 +93,8 @@ first), or copy the file in by hand if that is what you meant to do.
 	}
 
 	// Staging clears leftovers under these names first, so a source among them would be deleted unread.
-	if real, err := filepath.EvalSymlinks(source); err == nil && strings.HasPrefix(real, dbPath+".restore-") {
+	// Both sides are made absolute: either may be configured or typed relative to the working directory.
+	if isRestoreWorkingFile(source, dbPath) {
 		fmt.Fprintf(os.Stderr, "error: %s is one of the restore's own working files; copy it elsewhere and restore from the copy\n", source)
 		return 1
 	}
@@ -292,6 +293,29 @@ func checkRestoreSource(source, dbPath string) error {
 		}
 	}
 	return nil
+}
+
+// isRestoreWorkingFile reports whether source resolves to one of dbPath's <db>.restore-* files. Both
+// sides resolve symlinks; dbPath through its directory, since the live file may be missing. A path that
+// cannot be made absolute counts as one, so the guard fails closed.
+func isRestoreWorkingFile(source, dbPath string) bool {
+	real, err := filepath.EvalSymlinks(source)
+	if err != nil {
+		real = source
+	}
+	absSrc, err := filepath.Abs(real)
+	if err != nil {
+		return true
+	}
+	dbDir := filepath.Dir(dbPath)
+	if realDir, err := filepath.EvalSymlinks(dbDir); err == nil {
+		dbDir = realDir
+	}
+	absDir, err := filepath.Abs(dbDir)
+	if err != nil {
+		return true
+	}
+	return strings.HasPrefix(absSrc, filepath.Join(absDir, filepath.Base(dbPath))+".restore-")
 }
 
 // safetyCopy VACUUMs the current database to a timestamped pre_restore_ file in backupDir and
