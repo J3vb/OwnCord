@@ -127,3 +127,34 @@ func TestRefreshChannelVisibility_WithdrawsPublishSourceFromMemberInCall(t *test
 		}
 	}
 }
+
+// A member whose socket dropped (call parked in the grace window) still gets the new grants, once.
+func TestEvictRoleRoundVoice_UpdatesParkedCallExactlyOnce(t *testing.T) {
+	h := newVMHarness(t, 1)
+	alice := h.members[0]
+	room := h.chanOf("perm-change-parked")
+	h.connect(alice)
+	h.join(alice, room)
+	_, token := alice.c.voice.state()
+	identity := participantIdentity(alice.userID, token)
+	h.disconnect(alice, true)
+	if h.hub.voiceHub.reg.voiceGrace.get(alice.userID) == nil {
+		t.Fatal("the call was not parked")
+	}
+	before := len(h.sfu.updatesFor(identity))
+
+	if err := h.db.UpsertChannelOverride(context.Background(), room, harvestVoiceRoleID, 0, permissions.UseVideo); err != nil {
+		t.Fatal(err)
+	}
+	h.hub.evictRoleRoundVoice(context.Background(), roleVoiceRecheck{users: []int64{alice.userID}})
+
+	ups := h.sfu.updatesFor(identity)
+	if len(ups)-before != 1 {
+		t.Fatalf("parked identity got %d permission updates, want exactly 1", len(ups)-before)
+	}
+	for _, src := range ups[len(ups)-1].GetPermission().GetCanPublishSources() {
+		if src == lkproto.TrackSource_CAMERA {
+			t.Fatal("camera still publishable for the parked call")
+		}
+	}
+}
