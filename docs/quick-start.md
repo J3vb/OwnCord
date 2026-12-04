@@ -39,11 +39,12 @@ itself. That is normal on a first start: the setup wizard saves them.
 1. Open `https://localhost:8443/admin` in a browser.
 2. The browser warns about the certificate once, because the server made its
    own. Choose **Advanced**, then **Continue**.
-3. Click **Get Started**. Paste the setup token and create your **Owner**
-   account.
-4. Pick a server name, then click **Next** through upload size, voice quality
-   and who can join. The suggested choices are fine, and you can change all of
-   them later. Voice works out of the box: the server runs it for you.
+3. Click **Get Started**. Paste the setup token, choose a username and a
+   password (twice) for your **Owner** account, and click **Next**.
+4. Pick a server name. Keep the port and the security (certificate) choice as
+   they are. Then click **Next** through upload size, voice quality and who
+   can join. The suggested choices are fine, and you can change all of them
+   later. Voice works out of the box: the server runs it for you.
 5. Click **Finish Setup**. The last screen shows the server address, a first
    invite code, the certificate fingerprint and your recovery kit.
 6. **Save your recovery kit.** It is shown only once.

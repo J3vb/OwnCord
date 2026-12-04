@@ -10,11 +10,12 @@
 version cannot open it again. So the copy you take before upgrading is your
 only way back.
 
-**You can skip versions.** Go straight from the version you run to the newest
-one; there is no need to install each release in between. Every night, a test
-upgrades a server with users, messages, settings and files from 2.5.0 and
-2.9.0 straight to the newest code, then checks that everything is still there
-and that everyone can still sign in.
+**You can skip versions from 2.5.0 on.** Go straight from the version you run
+to the newest one; there is no need to install each release in between. Every
+night, a test upgrades a server with users, messages, settings and files from
+2.5.0 and from 2.9.0 straight to the code of the next release, then checks that
+everything is still there and that everyone can still sign in. Older beta
+versions are not tested this way.
 
 ## Before you upgrade: take a copy
 

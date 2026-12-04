@@ -155,11 +155,12 @@ or an update. A ready-made unit file is in the repository at
    sudo install -o root -g root -m 0755 ./chatserver /opt/owncord/chatserver
    ```
 
-3. Get the unit file (it is not in the server download), then install and
-   start the service:
+3. Get the unit file for your version (it is not in the server download),
+   then install and start the service. Replace `<version>` with the version
+   you downloaded, for example `2.12.0`:
 
    ```bash
-   curl -fsSLO https://raw.githubusercontent.com/J3vb/OwnCord/main/deploy/owncord.service
+   curl -fsSLO https://raw.githubusercontent.com/J3vb/OwnCord/v<version>/deploy/owncord.service
    sudo cp owncord.service /etc/systemd/system/owncord.service
    sudo systemctl daemon-reload && sudo systemctl enable --now owncord
    ```
@@ -237,10 +238,11 @@ you copy the new unit file over the old one.
 5. If you use Let's Encrypt, or folders outside `/var/lib/owncord`, edit the
    new unit as described above.
 
-6. Install the new unit and start:
+6. Install the new unit (for the version you run, as in step 3 above) and
+   start:
 
    ```bash
-   curl -fsSLO https://raw.githubusercontent.com/J3vb/OwnCord/main/deploy/owncord.service
+   curl -fsSLO https://raw.githubusercontent.com/J3vb/OwnCord/v<version>/deploy/owncord.service
    sudo cp owncord.service /etc/systemd/system/owncord.service
    sudo systemctl daemon-reload && sudo systemctl start owncord
    ```
