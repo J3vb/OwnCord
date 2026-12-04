@@ -22,7 +22,11 @@ import {
   getScreenShareQuality,
   isScreenShareSimulcast,
 } from "../screenShare";
-import type { NativeVoiceScreenCapture } from "../../../platform/contracts/nativeVoice";
+import type {
+  NativeVoiceScreenCapture,
+  NativeVoiceScreenSource,
+  NativeVoiceScreenSources,
+} from "../../../platform/contracts/nativeVoice";
 import type { StreamQuality } from "../screenShare";
 import { getScreenSourcePicker } from "./screenPickerSlot";
 import { captureOptions } from "./screenTrack";
@@ -68,13 +72,31 @@ let lastPick: ScreenSharePick | null = null;
 /** Set while a restart runs: the next pick is this, with no dialog. */
 let restartPick: ScreenSharePick | null = null;
 
+/** The sources the host listed last, to describe the one that was picked. */
+let listedSources: readonly NativeVoiceScreenSource[] = [];
+
+async function listSources(): Promise<NativeVoiceScreenSources> {
+  const listed = await desktop.nativeVoice.screenSources();
+  listedSources = listed.sources;
+  return listed;
+}
+
+/** The kind and title of the source `id` from the host's last listing, or
+ *  null where none is known (the Wayland portal picks out of our sight). */
+export function pickedSourceInfo(
+  id: string,
+): Pick<NativeVoiceScreenSource, "kind" | "title"> | null {
+  const source = listedSources.find((s) => s.id === id);
+  return source === undefined ? null : { kind: source.kind, title: source.title };
+}
+
 /** Make the next share reuse the last pick when the host still lists its
  *  source. False on Wayland (only the portal dialog can pick) or when the
  *  source is gone. Undo with disarmScreenRestart once the share settles. */
 export async function armScreenRestart(): Promise<boolean> {
   const pick = lastPick;
   if (pick === null || pick.source === "portal") return false;
-  const listed = await desktop.nativeVoice.screenSources();
+  const listed = await listSources();
   if (!listed.sources.some((s) => s.id === pick.source)) return false;
   // The pick is reused as it was, audio included: a sound server that is
   // restarting does not fail the host's publish (it retries and publishes
@@ -97,7 +119,7 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
   }
   const showPicker = getScreenSourcePicker();
   if (showPicker === null) return null;
-  const listed = await desktop.nativeVoice.screenSources();
+  const listed = await listSources();
   const pick = await showPicker({
     sources: listed.sources,
     portal: listed.portal,
@@ -121,7 +143,7 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
  *  closed the picker. Only the source is picked: the share keeps its
  *  quality. On Wayland the portal's own dialog is the picker. */
 export async function pickChangeSource(): Promise<string | null> {
-  const listed = await desktop.nativeVoice.screenSources();
+  const listed = await listSources();
   let source = "portal";
   if (!listed.portal) {
     const showPicker = getScreenSourcePicker();

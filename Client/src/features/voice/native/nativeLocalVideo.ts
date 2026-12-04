@@ -14,6 +14,7 @@ import {
   noteChangedSource,
   pickChangeSource,
   pickScreenSource,
+  pickedSourceInfo,
   shareSettings,
 } from "./screenPicker";
 import type { StreamQuality } from "../screenShare";
@@ -272,6 +273,7 @@ export class NativeLocalVideo {
       (t, q, fps, published) => this.changeScreenQuality(session, t, q, fps, published),
       () => this.host.readStats(),
     );
+    track.describeSource(pickedSourceInfo(pick.source));
     // The old share goes first (its stop also ends its audio), then both of
     // the new one are in place.
     this.screen?.stop();
@@ -313,6 +315,7 @@ export class NativeLocalVideo {
       return;
     }
     track.retarget(started);
+    track.describeSource(pickedSourceInfo(source));
     noteChangedSource(source);
     if (this.endedCapture === track.capture) track.end();
   }

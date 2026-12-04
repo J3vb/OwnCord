@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/videoGridMocks";
+import { describeShareTrack } from "../../../src/lib/voice/shareTrackInfo";
 import {
   type VideoGridComponent,
   type TileConfig,
@@ -390,6 +391,34 @@ describe("VideoGrid", () => {
       expect([...cover.querySelectorAll(".vw-chip")].map((c) => c.textContent)).toEqual([
         "1044p",
         "Audio on",
+      ]);
+    });
+
+    it("reads a native share's window and capture height from the host on your own share's card", () => {
+      const track = {
+        id: "canvas",
+        label: "canvas",
+        getSettings: () => ({ height: 720 }),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      } as unknown as MediaStreamTrack;
+      describeShareTrack(track, { surface: "window", title: "Firefox", height: 1080, fps: 30 });
+      const stream = {
+        getTracks: () => [track],
+        getVideoTracks: () => [track],
+        getAudioTracks: () => [],
+      } as unknown as MediaStream;
+      grid.addStream(1 + 1_000_000, "Your Screen", stream, {
+        isSelf: true,
+        audioUserId: 1,
+        isScreenshare: true,
+      });
+      const cover = cell(1 + 1_000_000).querySelector<HTMLElement>(".video-self-cover")!;
+      expect(cover.querySelector(".video-self-title")!.textContent).toBe("You're sharing a window");
+      expect(cover.querySelector(".video-self-sub")!.textContent).toBe("Firefox");
+      expect([...cover.querySelectorAll(".vw-chip")].map((c) => c.textContent)).toEqual([
+        "1080p",
+        "Audio off",
       ]);
     });
 

@@ -196,6 +196,7 @@ export const shards = {
     "src/features/voice/reconnectDeps.ts",
     "src/features/voice/voiceWidget/qualitySegment.ts",
     "src/features/voice/voiceWidget/shareSource.ts",
+    "src/lib/voice/shareTrackInfo.ts",
     "src/features/voice/widget/streamCardHost.ts",
     "src/features/voice/shareHostLinks.ts",
     "src/features/voice/videoGrid/tileArrange.ts",

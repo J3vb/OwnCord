@@ -14,6 +14,7 @@
 // stop() is idempotent.
 import type {
   NativeVoiceScreenCapture,
+  NativeVoiceScreenSource,
   NativeVoiceScreenStarted,
   NativeVoiceSenderLayer,
   NativeVoiceStats,
@@ -21,6 +22,7 @@ import type {
 import type { PublishCodec } from "../videoCodec";
 import type { StreamQuality } from "../screenShare";
 import { PICKER_DISMISSED, PORTAL_NOT_STARTED } from "@lib/hostOs";
+import { describeShareTrack } from "@lib/voice/shareTrackInfo";
 import { nativeCounters } from "./counters";
 import { NativeVideoRenderer } from "./videoRenderer";
 
@@ -106,6 +108,8 @@ export class NativeScreenTrack {
   height: number;
   private readonly renderer: NativeVideoRenderer;
   private stopped = false;
+  /** The X11 source being captured, or null for the portal's pick. */
+  private picked: Pick<NativeVoiceScreenSource, "kind" | "title"> | null = null;
 
   /** `previewUrl`: the frame socket's `/screen` route. `onStop` stops the
    *  host capture. `publishEncoding` is the per-share quality the picker
@@ -137,6 +141,25 @@ export class NativeScreenTrack {
     this.height = started.height;
     this.renderer = new NativeVideoRenderer(previewUrl);
     nativeCounters.screenTracks++;
+    this.describe();
+  }
+
+  /** The preview track carries neither the kind of source nor the capture's
+   *  size: tell the share card and tile what is going out. */
+  private describe(): void {
+    const source = this.picked;
+    describeShareTrack(this.mediaStreamTrack, {
+      surface: source === null ? null : source.kind === "window" ? "window" : "monitor",
+      title: source?.title ?? null,
+      height: this.height,
+      fps: this.fps,
+    });
+  }
+
+  /** The share now captures `source` (null: one the portal picked). */
+  describeSource(source: Pick<NativeVoiceScreenSource, "kind" | "title"> | null): void {
+    this.picked = source;
+    this.describe();
   }
 
   get mediaStreamTrack(): MediaStreamTrack {
@@ -191,6 +214,7 @@ export class NativeScreenTrack {
     this.fps = settings.fps;
     this.captureRequest = settings.capture;
     this.publishEncoding = settings.encoding;
+    this.describe();
   }
 
   /** The host moved this share onto capture `started`. The preview socket
@@ -199,6 +223,7 @@ export class NativeScreenTrack {
     this.capture = started.capture;
     this.width = started.width;
     this.height = started.height;
+    this.describe();
   }
 
   stop(): void {

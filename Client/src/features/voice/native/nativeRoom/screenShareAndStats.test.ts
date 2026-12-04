@@ -8,6 +8,7 @@ import { setLocalDeafened } from "../../../../stores/voice.store";
 import { createConnectionStatsPoller } from "../../../../lib/voice/connectionStats";
 import { readSenderSample } from "../../shareSenderStats";
 import { applyVideoBitrateCap, resetVideoBitrateCap } from "../../videoBitrateCap";
+import { shareTrackInfo } from "../../../../lib/voice/shareTrackInfo";
 import {
   audio,
   emit,
@@ -103,6 +104,23 @@ describe("NativeRoom screen share", () => {
     expect(host.renderers[0]!.mediaStreamTrack!.events).toContain("ended");
     screen.stop();
     expect(host.calls.at(-1)).toEqual(["stopScreen", [1, 6]]);
+  });
+
+  it("tells the share card what it captures: the source picked, and the capture's size and rate", async () => {
+    const room = createNativeRoom(audio);
+    await room.connect("u", "t");
+    const screen = await share(room);
+    const info = () => shareTrackInfo(screen.mediaStreamTrack);
+    expect(info()).toEqual({ surface: "monitor", title: "DP-1", height: 720, fps: 30 });
+    await screen.changeSource();
+    expect(info()).toEqual({ surface: "window", title: "Firefox", height: 600, fps: 30 });
+    await room.localParticipant.publishTrack(screen, screenOptions);
+    await screen.setQuality("high", 60, "vp8");
+    expect(info()).toEqual({ surface: "window", title: "Firefox", height: 1080, fps: 60 });
+    // The Wayland portal picks out of our sight: no kind, no name.
+    host.pickChange = () => Promise.resolve("portal");
+    await screen.changeSource();
+    expect(info()).toEqual({ surface: null, title: null, height: 600, fps: 60 });
   });
 
   it("a cancelled or refused change leaves the live capture as it was", async () => {

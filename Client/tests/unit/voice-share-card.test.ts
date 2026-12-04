@@ -34,6 +34,7 @@ vi.mock("@lib/voice/connectionStats", () => voiceWidget.connectionStatsMock(true
 
 import { createVoiceWidget } from "../../src/features/voice/VoiceWidget";
 import { registerVideoSurface } from "../../src/lib/voice/videoSurface";
+import { describeShareTrack, type ShareTrackInfo } from "../../src/lib/voice/shareTrackInfo";
 import { voiceStore } from "../../src/stores/voice.store";
 import { setConnectionStatus, uiStore } from "../../src/stores/ui.store";
 
@@ -44,6 +45,18 @@ function windowStream(label = "Like Going Back In Time · YouTube") {
     label,
     getSettings: () => ({ displaySurface: "window", height: 1044, frameRate: 29.4 }),
   };
+  return { getVideoTracks: () => [track], getAudioTracks: () => [] };
+}
+
+/** The Linux native share's preview: a canvas capture that reports no
+ *  surface, a label of its own and the preview's size, described by the host. */
+function nativeStream(info: ShareTrackInfo) {
+  const track = {
+    id: "canvas-1",
+    label: "canvas",
+    getSettings: () => ({ height: 720, frameRate: 0 }),
+  } as unknown as MediaStreamTrack;
+  describeShareTrack(track, info);
   return { getVideoTracks: () => [track], getAudioTracks: () => [] };
 }
 
@@ -139,6 +152,23 @@ describe("the share card", () => {
       expect(card()!.querySelector<HTMLElement>(".vw-card-sub")!.hidden).toBe(true);
       expect(card()!.textContent).not.toContain("window:42:0");
       expect(chips()).toEqual(["1044p", "29 fps", "Audio off"]);
+    });
+
+    it("reads a native share's source and capture size from the host, not the preview track", async () => {
+      share.stream = nativeStream({ surface: "window", title: "Firefox", height: 1080, fps: 30 });
+      await startSharing();
+      expect(card()!.querySelector(".vw-card-title")!.textContent).toBe("You're sharing a window");
+      expect(card()!.querySelector<HTMLElement>(".vw-card-sub")!.textContent).toBe("Firefox");
+      expect(chips()).toEqual(["1080p", "30 fps", "Audio on"]);
+    });
+
+    it("names neither the kind nor the source of a share the portal picked", async () => {
+      share.stream = nativeStream({ surface: null, title: null, height: 1080, fps: 30 });
+      await startSharing();
+      expect(card()!.querySelector(".vw-card-title")!.textContent).toBe("You're sharing");
+      expect(card()!.querySelector<HTMLElement>(".vw-card-sub")!.hidden).toBe(true);
+      expect(card()!.textContent).not.toContain("canvas");
+      expect(chips()).toEqual(["1080p", "30 fps", "Audio on"]);
     });
 
     it("plays a muted preview of the share, and Hide preview stops only the picture", async () => {

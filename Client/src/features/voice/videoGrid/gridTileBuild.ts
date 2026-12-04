@@ -13,6 +13,7 @@ import { voiceText } from "../../../i18n/voice";
 import { isAndroidApp } from "@lib/hostOs";
 import type { ShareSenderSample } from "../shareSenderStats";
 import { shareSource } from "../voiceWidget/shareSource";
+import { shareTrackInfo } from "@lib/voice/shareTrackInfo";
 import {
   STATS_POLL_MS,
   log,
@@ -41,8 +42,9 @@ function selfChips(
   audio: boolean,
 ): HTMLSpanElement[] {
   const chips: HTMLSpanElement[] = [];
-  // Read each time: the share's quality can change while it runs.
-  const shown = track?.getSettings?.().height;
+  // Read each time: the share's quality can change while it runs. A native
+  // share's track is its preview, so the host's capture height comes first.
+  const shown = shareTrackInfo(track)?.height ?? track?.getSettings?.().height;
   // Plain strings: the catalog would group 1080 as "1,080".
   if (shown === undefined) return [selfChip(audioText(audio))];
   chips.push(selfChip(voiceText("tile.qualityHeight", { height: String(shown) })));

@@ -50,6 +50,11 @@ export const host = {
   startScreen: (): Promise<unknown> => Promise.resolve({ capture: 4, width: 1280, height: 720 }),
   changeScreen: (): Promise<unknown> => Promise.resolve({ capture: 6, width: 800, height: 600 }),
   pickChange: (): Promise<string | null> => Promise.resolve("window:9"),
+  /** The listed sources the mocked picker describes; any other is the portal's. */
+  sourceInfo: {
+    "screen:7": { kind: "screen", title: "DP-1" },
+    "window:9": { kind: "window", title: "Firefox" },
+  } as Record<string, { kind: "screen" | "window"; title: string }>,
   publishScreenAudio: (): Promise<string> => Promise.resolve("TR_audio"),
   noted: [] as string[],
   unsubscribed: 0,
@@ -158,6 +163,7 @@ export function screenPickerMock() {
       })[quality],
     pickScreenSource: () => host.pick(),
     pickChangeSource: () => host.pickChange(),
+    pickedSourceInfo: (id: string) => host.sourceInfo[id] ?? null,
     noteChangedSource: (source: string) => host.noted.push(source),
     noteChangedQuality: (quality: string, fps: number) => host.notedQuality.push([quality, fps]),
   };
