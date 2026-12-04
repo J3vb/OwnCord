@@ -213,6 +213,10 @@ html.layout-deck .deck-status-bar .user-bar {
   min-width: 0;
   background: none;
 }
+/* In a call the voice widget needs the room, so your row keeps its old width. */
+html.layout-deck .deck-status-bar:has(.voice-widget.visible) .user-bar {
+  flex-basis: 240px;
+}
 
 /* The voice widget grows the bar upward up to 35vh, then scrolls. */
 html.layout-deck .deck-status-bar .voice-widget {

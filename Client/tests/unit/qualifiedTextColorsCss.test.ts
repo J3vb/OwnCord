@@ -33,6 +33,17 @@ describe("qualified text colours", () => {
     ).toMatch(/300/);
   });
 
+  it("in a call the Deck user card keeps 240 px for the voice widget", () => {
+    expect(
+      JSON.stringify(
+        cascadedDeclaration(
+          "html.layout-deck .deck-status-bar:has(.voice-widget.visible) .user-bar",
+          "flex-basis",
+        )?.value,
+      ),
+    ).toMatch(/240/);
+  });
+
   it("the short-landscape Deck rule repeats the same card width", () => {
     const inMedia = flatMediaRules().filter(
       (r) =>
