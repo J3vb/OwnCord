@@ -81,7 +81,7 @@ func TestBuild_ModuleWithoutLicenceFileGetsANote(t *testing.T) {
 	if bareRow.Note == "" || len(bareRow.Texts) != 0 || bareRow.URL != "https://pkg.go.dev/example.com/bare@v0.1.0" {
 		t.Fatalf("bare module row = %+v; want a note, no texts and its pkg.go.dev link", bareRow)
 	}
-	names := []string{}
+	names := make([]string, 0, len(n.Groups[1].Packages))
 	for _, p := range n.Groups[1].Packages {
 		names = append(names, p.Name)
 	}

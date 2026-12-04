@@ -182,21 +182,23 @@ func build(mods []module, goroot, goversion string) (Notices, error) {
 		}
 		goPkgs = append(goPkgs, p)
 	}
-	stdIDs, stdLicense := t.addDir(goroot)
-	other := []Package{{
-		Name: "Go standard library and runtime", Version: goversion, License: stdLicense,
-		URL: "https://go.dev/LICENSE", Texts: stdIDs,
-	}}
 	// The Docker image bundles livekit-server and other installs download it as the voice companion. It is
 	// LiveKit's Apache-2.0 work, as is the protocol module, whose licence file is the one LiveKit ships.
 	lk, ok := texts["github.com/livekit/protocol"]
 	if !ok || len(lk) == 0 {
 		return Notices{}, errors.New("github.com/livekit/protocol has no licence text to credit the LiveKit server with")
 	}
-	other = append(other, Package{
-		Name: "LiveKit server", Version: livekitproc.DefaultVersion, License: "Apache-2.0",
-		URL: "https://github.com/livekit/livekit", Note: "Bundled in the Docker image, or downloaded as the voice companion.", Texts: lk,
-	})
+	stdIDs, stdLicense := t.addDir(goroot)
+	other := []Package{
+		{
+			Name: "Go standard library and runtime", Version: goversion, License: stdLicense,
+			URL: "https://go.dev/LICENSE", Texts: stdIDs,
+		},
+		{
+			Name: "LiveKit server", Version: livekitproc.DefaultVersion, License: "Apache-2.0",
+			URL: "https://github.com/livekit/livekit", Note: "Bundled in the Docker image, or downloaded as the voice companion.", Texts: lk,
+		},
+	}
 	n := Notices{
 		Format: 1,
 		Groups: []Group{
