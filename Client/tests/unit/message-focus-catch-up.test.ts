@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loggerMock } from "../helpers/loggerMock";
 vi.mock("@lib/logger", () => loggerMock());
 
-import { addMessage, getChannelMessages } from "../../src/stores/messages.store";
+import { addMessage, getChannelMessages, setAroundMessages } from "../../src/stores/messages.store";
 import { controllerWith as setup } from "../helpers/messageControllerHarness";
 import { resetMessagesState } from "../helpers/storeResets";
 import { buildResponse as response, buildBroadcast as broadcast } from "../helpers/messageFactory";
@@ -76,5 +76,22 @@ describe("loadMessages: tail catch-up after the channel's focus settles", () => 
 
     expect(getMessages).toHaveBeenLastCalledWith(1, { limit: 50 }, expect.anything());
     expect(ids()).toEqual([1]);
+  });
+
+  it("leaves a jump made while the catch-up is in flight in place", async () => {
+    let answer: ((page: { messages: unknown[]; has_more: boolean }) => void) | undefined;
+    const getMessages = vi
+      .fn()
+      .mockResolvedValueOnce(firstPage)
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await setup(getMessages).loadMessages(1, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    setAroundMessages(1, [response(2), response(3)], true, true);
+    answer?.({ messages: [response(13)], has_more: true });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(getMessages).toHaveBeenCalledTimes(2);
+    expect(ids()).toEqual([2, 3]);
   });
 });
