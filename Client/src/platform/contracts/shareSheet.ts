@@ -8,6 +8,9 @@ export interface ReceivedShare {
   /** Files the host left out because the share held more than it takes;
    *  absent when none were. */
   readonly dropped?: number;
+  /** Files the host could not copy because the phone was low on storage;
+   *  absent when none were. */
+  readonly noSpace?: number;
 }
 
 /**

@@ -10,6 +10,10 @@ export const shareText = defineCatalog("share", {
     one: "{count} more file was left out: up to {max} can be shared at once.",
     other: "{count} more files were left out: up to {max} can be shared at once.",
   },
+  noSpace: {
+    one: "{count} file was left out: your phone is low on storage.",
+    other: "{count} files were left out: your phone is low on storage.",
+  },
   "search.label": "Search channels and direct messages",
   "search.placeholder": "Search channels and DMs",
   "list.label": "Where to send it",

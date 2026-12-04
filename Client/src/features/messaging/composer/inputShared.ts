@@ -56,6 +56,9 @@ export function refusedExtension(name: string): string | null {
 // orphaned by a send that can never succeed.
 export const MAX_ATTACHMENTS = 10;
 
+/** Largest image the composer previews from its bytes; a larger one shows as a file chip. */
+export const MAX_IMAGE_PREVIEW_BYTES = 15 * 1024 * 1024;
+
 // The counter shows once this few characters are left, as Discord's does.
 export const COUNTER_FROM_REMAINING = 200;
 

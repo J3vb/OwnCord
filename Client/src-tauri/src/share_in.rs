@@ -8,6 +8,10 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
+use crate::file_transfer::StagedFile;
+
 #[cfg(target_os = "android")]
 pub(crate) use android::init;
 
@@ -28,14 +32,88 @@ fn inside_incoming(incoming: &Path, files: Vec<String>) -> Vec<PathBuf> {
         .collect()
 }
 
+#[derive(Deserialize, Default)]
+struct Oversized {
+    name: String,
+    size: u64,
+}
+
+/// A share as `ShareInPlugin.kt`'s `takeShare` returns it.
+#[derive(Deserialize, Default)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[serde(rename_all = "camelCase")]
+struct RawShare {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    files: Vec<String>,
+    #[serde(default)]
+    oversized: Vec<Oversized>,
+    /// Files past the plugin's limit, left out of the share.
+    #[serde(default)]
+    dropped: u32,
+    /// Files left out because the phone was low on storage.
+    #[serde(default)]
+    no_space: u32,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct Taken {
+    #[serde(default)]
+    share: Option<RawShare>,
+    #[serde(default)]
+    copying: bool,
+}
+
+/// A file too large to copy: the page shows it as refused.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RefusedFile {
+    name: String,
+    size: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Share {
+    text: String,
+    files: Vec<StagedFile>,
+    oversized: Vec<RefusedFile>,
+    /// How many files the share held past the limit; the page says so.
+    dropped: u32,
+    /// How many files were left out for lack of storage; the page says so.
+    no_space: u32,
+}
+
+/// The page's view of `raw`, its files already staged as `files`. A share
+/// whose files were all left out still goes to the page, which says why.
+fn to_share(raw: RawShare, files: Vec<StagedFile>) -> Share {
+    let oversized = raw
+        .oversized
+        .into_iter()
+        .map(|o| RefusedFile {
+            name: o.name,
+            size: o.size,
+        })
+        .collect();
+    Share {
+        text: raw.text,
+        files,
+        oversized,
+        dropped: raw.dropped,
+        no_space: raw.no_space,
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(crate) mod android {
-    use super::{inside_incoming, INCOMING_DIR};
-    use serde::{Deserialize, Serialize};
+    use super::{inside_incoming, to_share, Share, Taken, INCOMING_DIR};
+    use serde::Serialize;
     use tauri::plugin::{Builder, PluginApi, PluginHandle, TauriPlugin};
     use tauri::{AppHandle, Manager, Wry};
 
-    use crate::file_transfer::{StagedFile, StagedFiles};
+    use crate::file_transfer::StagedFiles;
 
     struct ShareInHandle(PluginHandle<Wry>);
 
@@ -50,51 +128,6 @@ pub(crate) mod android {
                 Ok(())
             })
             .build()
-    }
-
-    #[derive(Deserialize, Default)]
-    struct Oversized {
-        name: String,
-        size: u64,
-    }
-
-    #[derive(Deserialize, Default)]
-    struct RawShare {
-        #[serde(default)]
-        text: String,
-        #[serde(default)]
-        files: Vec<String>,
-        #[serde(default)]
-        oversized: Vec<Oversized>,
-        /// Files past the plugin's limit, left out of the share.
-        #[serde(default)]
-        dropped: u32,
-    }
-
-    #[derive(Deserialize)]
-    struct Taken {
-        #[serde(default)]
-        share: Option<RawShare>,
-        #[serde(default)]
-        copying: bool,
-    }
-
-    /// A file too large to copy: the page shows it as refused.
-    #[derive(Serialize, Debug, PartialEq, Eq)]
-    #[serde(rename_all = "camelCase")]
-    pub struct RefusedFile {
-        name: String,
-        size: u64,
-    }
-
-    #[derive(Serialize)]
-    #[serde(rename_all = "camelCase")]
-    pub struct Share {
-        text: String,
-        files: Vec<StagedFile>,
-        oversized: Vec<RefusedFile>,
-        /// How many files the share held past the limit; the page says so.
-        dropped: u32,
     }
 
     /// The share that arrived since the last call, once; `copying` while a
@@ -115,7 +148,7 @@ pub(crate) mod android {
             .await
             .map_err(|e| format!("share: {e}"))?;
         let copying = taken.copying;
-        let Some(raw) = taken.share else {
+        let Some(mut raw) = taken.share else {
             return Ok(TakeResult {
                 share: None,
                 copying,
@@ -126,23 +159,10 @@ pub(crate) mod android {
             .app_cache_dir()
             .map(|cache| cache.join(INCOMING_DIR))
             .map_err(|e| format!("no cache folder: {e}"))?;
-        let paths = inside_incoming(&incoming, raw.files);
-        let files = app.state::<StagedFiles>().stage(paths);
-        let oversized = raw
-            .oversized
-            .into_iter()
-            .map(|o| RefusedFile {
-                name: o.name,
-                size: o.size,
-            })
-            .collect();
+        let paths = inside_incoming(&incoming, std::mem::take(&mut raw.files));
+        let files = app.state::<StagedFiles>().stage_temp(paths);
         Ok(TakeResult {
-            share: Some(Share {
-                text: raw.text,
-                files,
-                oversized,
-                dropped: raw.dropped,
-            }),
+            share: Some(to_share(raw, files)),
             copying,
         })
     }
@@ -151,7 +171,8 @@ pub(crate) mod android {
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)] // tests plant files directly
 mod tests {
-    use super::inside_incoming;
+    use super::{inside_incoming, to_share, Taken};
+    use crate::file_transfer::StagedFile;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -204,5 +225,41 @@ mod tests {
         assert!(
             inside_incoming(&tmp.0.join("incoming"), vec![file.display().to_string()]).is_empty()
         );
+    }
+
+    #[test]
+    fn carries_the_left_out_counts_to_the_page() {
+        let taken: Taken = serde_json::from_str(
+            r#"{"share":{"text":"","files":[],"oversized":[{"name":"big.mkv","size":5}],"dropped":3,"noSpace":2},"copying":false}"#,
+        )
+        .unwrap();
+        let raw = taken
+            .share
+            .expect("a share whose files were all left out is still a share");
+        let staged = vec![StagedFile {
+            token: 7,
+            name: "a.jpg".into(),
+            size: 4,
+        }];
+        let json = serde_json::to_value(to_share(raw, staged)).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "text": "",
+                "files": [{"token": 7, "name": "a.jpg", "size": 4}],
+                "oversized": [{"name": "big.mkv", "size": 5}],
+                "dropped": 3,
+                "noSpace": 2,
+            })
+        );
+    }
+
+    #[test]
+    fn a_share_from_an_older_plugin_has_no_left_out_files() {
+        let taken: Taken = serde_json::from_str(r#"{"share":{"text":"hi"}}"#).unwrap();
+        let json = serde_json::to_value(to_share(taken.share.unwrap(), Vec::new())).unwrap();
+        assert_eq!(json["noSpace"], 0);
+        assert_eq!(json["dropped"], 0);
+        assert_eq!(json["files"], serde_json::json!([]));
     }
 }

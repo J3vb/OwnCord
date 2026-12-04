@@ -119,6 +119,15 @@ describe("SharePicker", () => {
     );
   });
 
+  it("says how many files were left out for lack of space", () => {
+    expect(droppedNotice({ files: [], text: "", noSpace: 1 })).toBe(
+      "1 file was left out: your phone is low on storage.",
+    );
+    expect(droppedNotice({ files: [file("a")], text: "", dropped: 2, noSpace: 3 })).toBe(
+      "2 more files were left out: up to 10 can be shared at once. 3 files were left out: your phone is low on storage.",
+    );
+  });
+
   it("shows no left-out notice for a share within the limit", () => {
     open({ files: [file("a.jpg")], text: "" });
     expect(q("[data-testid=share-dropped]")).toBeNull();
