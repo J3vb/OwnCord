@@ -52,5 +52,6 @@ func init() {
 		"evictUserVoiceIfDisallowed: evicted parked participant who may no longer stay in channel":        "evictuservoiceifdisallowed_evicted_parked_participant",
 		"ws fresh connect: voice permission lookup failed, keeping state":                                 "ws_fresh_connect_voice_permission_lookup_failed",
 		"ws: DM voice audience read failed, narrowing to the subject":                                     "ws_dm_voice_audience_read_failed",
+		"ws handleVoiceJoin: channel re-read failed, join rolled back":                                    "ws_handlevoicejoin_channel_re_read_failed",
 	})
 }
