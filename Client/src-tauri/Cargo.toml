@@ -329,6 +329,13 @@ cpal = { version = "0.18", features = ["pulseaudio"] }
 # connections (`cpal-pulseaudio-<pid>`, cpal src/host/pulseaudio/mod.rs): a
 # cpal bump has to re-check that name.
 pulseaudio = "=0.3.2"
+# The native room's signal WebSocket transport (native_voice/session/
+# signal_transport.rs). livekit-net's built-in transport sends ws:// through
+# HTTP_PROXY and ignores NO_PROXY, but the room only ever dials our own
+# loopback tunnel, so the app registers a direct one. Both crates are the
+# versions the livekit tree already builds, so nothing new enters it.
+livekit-net = "=0.1.4"
+async-trait = "0.1"
 # RNNoise for the Enhanced Noise Suppression setting on the native capture
 # path (native_voice/capture.rs): a pure-Rust port of the RNNoise model the web
 # path runs as WASM. Default features only add its command-line tool.

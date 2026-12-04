@@ -154,6 +154,13 @@ release changes the database, and anything an operator must do first.)
 - A call joined while the screen was off, or from a ring's Accept before the app had opened, could stay without your microphone once you left the app — it now gets the microphone once you open the app.
 - Accept on a ring that was still showing after the app reloaded did nothing and left the phone ringing — the ring now stops.
 
+**Linux app**
+
+- With an HTTP proxy set (http_proxy), Linux could not sign in or join voice; connections to OwnCord's own local tunnel now skip the proxy.
+- With KeePassXC as your keyring and closed when OwnCord started, the app made a new voice identity key, so others saw a key-changed warning; it now treats the keyring as unavailable until KeePassXC is open again and keeps the old key.
+- After you cancelled the keyring unlock prompt (or with KWallet closed), every message you sent asked to unlock again; it now asks at most once.
+- The log now says whether saved logins are in the OS keyring or in the encrypted fallback file.
+
 ### Added
 
 - The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
