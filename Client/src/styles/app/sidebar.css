@@ -79,7 +79,7 @@
   transform: rotate(180deg);
 }
 .unified-sidebar-header .server-online {
-  color: var(--text-micro);
+  color: var(--text-muted);
   font-size: var(--font-size-xxs);
 }
 /* The switchable content under the header, and in it the channel (or DM)

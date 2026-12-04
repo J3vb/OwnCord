@@ -44,6 +44,14 @@
   align-items: center;
   gap: 8px;
 }
+.dm-member-picker-status {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.dm-member-picker-status--online {
+  color: var(--text-positive);
+}
 .dm-member-picker-item[hidden] {
   display: none;
 }

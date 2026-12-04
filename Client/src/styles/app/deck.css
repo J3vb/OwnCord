@@ -209,7 +209,7 @@ html.layout-deck .deck-status-bar > .deck-slot {
 html.layout-deck .deck-status-bar .user-bar {
   height: auto;
   min-height: var(--deck-status-min);
-  flex: 0 1 240px;
+  flex: 0 1 300px;
   min-width: 0;
   background: none;
 }
@@ -460,7 +460,7 @@ html.layout-deck .deck-status-bar .vw-pop--tight::after {
     flex: 1 1 auto;
   }
   html.layout-deck .deck-status-bar .user-bar {
-    flex: 0 1 240px;
+    flex: 0 1 300px;
   }
   /* With the keyboard up: the top bar keeps only its inset and the chat
      header goes. */

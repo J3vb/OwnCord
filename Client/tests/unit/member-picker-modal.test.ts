@@ -254,7 +254,7 @@ describe("createMemberPickerModal", () => {
     component.destroy!();
   });
 
-  it("applies green color for online status", () => {
+  it("marks the status label online for an online member", () => {
     setCurrentUser(1);
     setStoreMembers([makeMember({ id: 2, username: "Alice", status: "online" })]);
 
@@ -264,12 +264,12 @@ describe("createMemberPickerModal", () => {
     const spans = item!.querySelectorAll("span");
     // Status span is the last span in the item
     const statusSpan = spans[spans.length - 1]!;
-    expect(statusSpan.style.color).toContain("var(--green)");
+    expect(statusSpan.classList.contains("dm-member-picker-status--online")).toBe(true);
 
     component.destroy!();
   });
 
-  it("applies micro text color for non-online status", () => {
+  it("leaves the status label unmarked for a non-online member", () => {
     setCurrentUser(1);
     setStoreMembers([makeMember({ id: 2, username: "Alice", status: "idle" })]);
 
@@ -278,7 +278,8 @@ describe("createMemberPickerModal", () => {
     const item = container.querySelector(".dm-member-picker-item");
     const spans = item!.querySelectorAll("span");
     const statusSpan = spans[spans.length - 1]!;
-    expect(statusSpan.style.color).toContain("var(--text-micro)");
+    expect(statusSpan.classList.contains("dm-member-picker-status")).toBe(true);
+    expect(statusSpan.classList.contains("dm-member-picker-status--online")).toBe(false);
 
     component.destroy!();
   });

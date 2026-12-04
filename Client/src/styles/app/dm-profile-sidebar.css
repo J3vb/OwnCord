@@ -260,7 +260,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--bg-primary);
-  color: var(--red);
+  color: var(--text-danger);
   font-family: inherit;
   font-size: var(--font-size-sm);
   font-weight: 500;

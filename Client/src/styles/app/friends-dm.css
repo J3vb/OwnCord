@@ -25,7 +25,7 @@
   font-size: var(--font-size-xs);
 }
 .dm-back-subtitle {
-  color: var(--text-micro);
+  color: var(--text-muted);
   font-size: var(--font-size-xxs);
 }
 
@@ -51,7 +51,7 @@
   padding: 16px 16px 4px;
   font-size: var(--font-size-xs);
   font-weight: 700;
-  color: var(--text-faint);
+  color: var(--text-muted);
   letter-spacing: 0.5px;
   text-transform: uppercase;
   display: flex;
@@ -203,7 +203,7 @@
   white-space: nowrap;
 }
 .dm-item.active .dm-preview {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 .dm-item .dm-preview-time {
   flex-shrink: 0;

@@ -300,7 +300,10 @@ export function createMemberPickerModal(opts: MemberPickerOptions): MountableCom
       const statusEl = createElement(
         "span",
         {
-          style: `font-size:0.75rem;margin-left:auto;color:${member.status === "online" ? "var(--green)" : "var(--text-micro)"};`,
+          class:
+            member.status === "online"
+              ? "dm-member-picker-status dm-member-picker-status--online"
+              : "dm-member-picker-status",
         },
         statusLabel(member.status),
       );
