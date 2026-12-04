@@ -12,7 +12,7 @@ import (
 // TestServerInvariants is the gate. It runs every registered rule over the
 // real server tree and reports every violation at once.
 func TestServerInvariants(t *testing.T) {
-	violations, err := Run("..")
+	violations, err := runAll("..")
 	if err != nil {
 		t.Fatalf("walking the server tree: %v", err)
 	}
@@ -80,7 +80,7 @@ import "sync"
 
 type Hub struct{ mu sync.Mutex }
 `
-	got := CheckSource(token.NewFileSet(), "ws/x.go", []byte(src))
+	got := checkSource(token.NewFileSet(), "ws/x.go", []byte(src))
 	if len(got) != 1 {
 		t.Fatalf("got %d violation(s), want 1: %v", len(got), got)
 	}
@@ -110,7 +110,7 @@ func TestRunExclusions(t *testing.T) {
 	// syncutil-locks alone: this tree has no lock_order.go for lock-inventory.
 	got, err := runWith([]Rule{syncutilLocks}, root)
 	if err != nil {
-		t.Fatalf("Run: %v", err)
+		t.Fatalf("runAll: %v", err)
 	}
 	if len(got) != 1 {
 		t.Fatalf("got %d violation(s), want 1:\n%v", len(got), got)

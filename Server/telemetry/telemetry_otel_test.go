@@ -101,7 +101,7 @@ func TestOtelTracerRecordsSpan(t *testing.T) {
 	ctx, span := tracer.Start(context.Background(), "unit_test",
 		String("attr_string", "v"),
 		Int64("attr_int", 42),
-		Float64("attr_float", 1.5),
+		Attr{Key: "attr_float", Value: 1.5},
 	)
 	span.SetAttributes(String("late", "ok"))
 	span.RecordError(errors.New("boom"))
