@@ -10,7 +10,7 @@ import "../../src/styles/base.css";
 import "../../src/styles/app.css";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { messagesStore, type Message } from "@stores/messages.store";
-import { estimateItemHeight } from "../../src/features/messaging/MessageList";
+import { estimateItemHeight } from "../../src/features/messaging/message-list/virtualItems";
 import {
   LOG_CHAR_WIDTH,
   densityInputs,

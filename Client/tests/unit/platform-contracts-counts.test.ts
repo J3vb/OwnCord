@@ -47,6 +47,11 @@ describe("platform-contracts count table matches registrations", () => {
     expect(documentedCount(doc, "TS calls with no matching Rust handler")).toBe(missing.length);
   });
 
+  it("invokes every registered command from the platform layer", () => {
+    const uncalled = [...registered].filter((name) => !platform.commands.has(name)).sort();
+    expect(uncalled).toEqual([]);
+  });
+
   it("documents exactly the registered names, including conditional handlers", () => {
     checkRegistrations(registered, doc);
   });

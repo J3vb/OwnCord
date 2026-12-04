@@ -49,6 +49,7 @@ export type FieldSpec =
   /** Another code from this catalogue. */
   | { readonly type: "code" };
 
+/** @public Read by tests only. */
 export type FieldType = FieldSpec["type"];
 
 /** Patterns the recorder applies to the string-valued field types. */
@@ -80,6 +81,7 @@ export const EVENT_AREAS = [
   "events",
 ] as const;
 
+/** @public Read by tests only. */
 export type EventArea = (typeof EVENT_AREAS)[number];
 
 export interface EventCodeSpec {

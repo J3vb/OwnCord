@@ -14,7 +14,12 @@ include uploads or the key files, and some of those cannot be replaced (see
 
 ## Automatic backups
 
-In the admin panel, open **Backups & restore**. Only the Owner sees it.
+In the admin panel, open **Backups & restore**. Who sees it:
+
+- The Owner, and roles with **Restore Backups**, see **Backups & restore**.
+- Roles with **Manage Backups** (or **Administrator**) see **Backups**: they
+  can make, list and download database backups, but not restore or delete them.
+- Only the Owner can change the schedule and how long backups are kept.
 
 - **Automatic backups:** off, daily or weekly.
 - **What to back up:** **Database only**, or **Everything** (database, uploads,

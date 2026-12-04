@@ -36,8 +36,6 @@ import { connectText } from "../i18n/connect";
 import { persistSessionCredential } from "./sessionCredential";
 import type { PageId } from "./context";
 
-export { READY_TIMEOUT_MS } from "./readyDeadline";
-
 const log = createLogger("main");
 
 let api: ApiClient;

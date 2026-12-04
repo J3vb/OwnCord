@@ -17,8 +17,9 @@ production code. It contains:
 - one typed (V2) command dispatch.
 
 Message-type constants are **generated**. `protocol/schema.json` is the single
-source of truth. `Server/cmd/genprotocol` generates both
-`Server/ws/message_types.go` and `Client/src/lib/protocolTypes.ts` from it
+source of truth. `Server/cmd/genprotocol` generates
+`Server/ws/message_types.go`, `Server/httperr/codes.go` and
+`Client/src/lib/protocolTypes.ts` from it
 (`make protocol-generate`). CI fails on drift through `make protocol-verify`.
 That includes the plugin command family (`chat_command`, `command_reply`,
 `plugin_broadcast`), which is in the schema like every other type; its handler
@@ -38,7 +39,7 @@ sequenceDiagram
     Note over S: no HTTP AuthMiddleware —<br/>auth is in-band, 10s deadline
     C->>S: {type:"auth", payload:{token, last_seq, active_channel_id, epoch}}
     S->>S: validate token hash → session expiry → user → ban
-    S->>H: register (kicks previous conn of same user)
+    S->>H: register (replaces only a conn of the same session, up to 10 per user)
     S-->>C: auth_ok {user, server_name, motd, replay_source}
 
     alt last_seq within in-memory ring buffer (Tier 1)

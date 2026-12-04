@@ -12,7 +12,7 @@ import { outcomeEl, showOutcome } from "./helpers";
 import { ACCEPTED_AVATAR_TYPES } from "./accountImageTypes";
 import type { BannerEditor } from "./AccountBanner";
 
-export { prepareBannerFile, buildBannerEditor, type BannerEditor } from "./AccountBanner";
+export { buildBannerEditor, type BannerEditor } from "./AccountBanner";
 import { createRevealToggle } from "./status";
 import { accountText as t } from "../../i18n/account";
 import { connectText } from "../../i18n/connect";

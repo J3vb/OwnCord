@@ -49,7 +49,6 @@ export type {
   MessageStickerInfo,
 } from "./wireCommon";
 export type {
-  AuthOkPayload,
   UploadPolicy,
   ChannelCategory,
   GameActivity,
@@ -100,13 +99,7 @@ export type {
   VoiceSpeakersPayload,
   DmChannelPayload,
 } from "./wireServer";
-export type {
-  PresenceBatchEntry,
-  MemberJoinPayload,
-  DmRequestListItem,
-  DmRequestState,
-  DmRequestPayload,
-} from "./wireVoiceDm";
+export type { PresenceBatchEntry, MemberJoinPayload, DmRequestListItem } from "./wireVoiceDm";
 export type { PollCreateAnswer } from "./wireClient";
 export type { ServerMessage, ClientMessage } from "./wireUnions";
 

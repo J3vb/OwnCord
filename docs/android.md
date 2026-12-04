@@ -80,6 +80,12 @@ Signing out of a server, or turning off its notifications, stops its pushes.
 - On Android 12 and newer, the sound route button picks Speaker, Earpiece or a
   headset.
 
+## Data saver
+
+**Settings > Text & images > Data saver** saves mobile data. Images, GIFs and
+link preview pictures load only when you tap them, and emoji and stickers stay
+still. Pick **Off**, **On mobile data** or **Always**.
+
 ## Share to OwnCord
 
 From any app, use Android's share menu and pick OwnCord to send photos,

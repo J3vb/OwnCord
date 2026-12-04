@@ -497,4 +497,4 @@ export class MediaControl {
   }
 }
 
-export { publishAllowed, syncShareGrant } from "./publishGrant";
+export { syncShareGrant } from "./publishGrant";

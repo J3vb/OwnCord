@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { attachChannelContextMenu } from "../../src/features/channels/sidebar/contextMenu";
-import type { ChannelReorderData } from "../../src/features/channels/ChannelSidebar";
+import type { ChannelReorderData } from "../../src/features/channels/channelSidebarTypes";
 import { authStore } from "@stores/auth.store";
 import { channelsStore } from "@stores/channels.store";
 import { setDeveloperMode } from "../helpers/message-actions-fixtures";

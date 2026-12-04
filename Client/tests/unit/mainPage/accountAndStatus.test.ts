@@ -11,10 +11,8 @@ import { dmStore } from "../../../src/stores/dm.store";
 import type { ApiClient } from "../../../src/lib/api";
 import { renderYouTubeEmbed } from "../../../src/features/messaging/content/media";
 import { renderGenericLinkPreview } from "../../../src/features/messaging/content/embeds";
-import {
-  externalPartition,
-  fetchExternalImage,
-} from "../../../src/features/messaging/content/attachments";
+import { fetchExternalImage } from "../../../src/features/messaging/content/attachments";
+import { externalPartition } from "../../../src/features/messaging/content/attachmentExternal";
 import { desktop } from "../../../src/platform/desktop";
 import { saveUserStatus } from "../../../src/lib/presence/userStatus";
 import { markAllRead } from "../../../src/stores/readState";

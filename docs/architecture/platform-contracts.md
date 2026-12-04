@@ -437,14 +437,13 @@ There is no `window.__TAURI__` access, and the only environment branching is
 the SDK `isTauri` guard in `features/messaging/pendingMessages.ts` (imported, not global), which is
 good news: every native dependency is a static or dynamic **import**, so a
 static check can find all of them. The only `typeof window` guards in
-`Client/src/lib/` are in `channel-mutes.ts` and `logger.ts`, and are unrelated
+`Client/src/lib/` are in `lib/prefs/channelMutes.ts`, `lib/voice/audioVolumePrefs.ts` and `logger.ts`, and are unrelated
 to desktop/browser branching.
 
 ## Proposed contracts
 
-Nineteen capability clusters (the seventeenth, external content, added by
-B7-16; the eighteenth, global shortcuts, added with U6; the nineteenth,
-system idle, added with P3-09). Each becomes one file
+The `Platform` interface (`Client/src/platform/contracts/index.ts`) now holds
+38 capability clusters; the map below lists 22 of them. Each becomes one file
 under `contracts/` (a few split across two or three), with matching implementations under `desktop/` and
 `browser/`. Since B7-5 the "Files today" column names the app-side callers; the
 native surface itself lives only in `platform/desktop/`.
@@ -528,7 +527,7 @@ readonly member per interface), and `Client/src/platform/desktop/index.ts` was
 a typed `Partial<Platform>` that B7-4/B7-5 filled in one capability at a time —
 a full `Platform` since B7-5.
 
-**B7-4 moved eight of them** (`Client/src/lib/`, `Client/src/components/`):
+**B7-4 moved eight of them** (`Client/src/lib/`, `Client/src/features/`):
 HTTP, WebSocket, credentials, identity, pending messages, settings,
 logs/files, and file save/pick. Each has an implementation file under
 `platform/desktop/`, is registered on `desktop`, and every call site that used
@@ -698,7 +697,7 @@ convention already used in the
 
 ## Source of truth
 
-- `Client/src/lib/`, `Client/src/components/` — the 21 files listed above
+- `Client/src/lib/`, `Client/src/features/` — the 21 files listed above
 - `Client/src-tauri/src/lib.rs` — the `generate_handler!` registration list
 - [`docs/audits/2026-08-23-repository-layout.md`](../audits/2026-08-23-repository-layout.md) — `RL-02`, and the target tree
 - [`docs/plans/beta-requirements-traceability-2026-08-23.md`](../plans/beta-requirements-traceability-2026-08-23.md) — `BPR-025`

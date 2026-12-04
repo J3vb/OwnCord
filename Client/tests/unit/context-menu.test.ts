@@ -699,7 +699,7 @@ describe("submenus and radio rows (3D-3a)", () => {
     menu.append(trigger, flyout);
     document.body.appendChild(menu);
     // Same keyboard model every menu gets.
-    const ready = import("../../src/lib/ui/contextMenu").then(({ enableMenuKeyboard }) => {
+    const ready = import("../../src/lib/ui/contextMenuKeyboard").then(({ enableMenuKeyboard }) => {
       enableMenuKeyboard(menu, { signal: ac.signal, onClose: () => menu.remove() });
     });
     return { onActivate, trigger, flyout, row, ready };

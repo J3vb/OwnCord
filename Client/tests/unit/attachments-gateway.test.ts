@@ -38,10 +38,10 @@ import { authStore, clearAuth } from "../../src/stores/auth.store";
 import {
   clearAttachmentCaches,
   fetchImageAsObjectUrl,
-  fetchMediaAsObjectUrl,
   hasCachedImage,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { fetchMediaAsObjectUrl } from "../../src/features/messaging/content/attachmentMedia";
 import {
   configureGatewayProbe,
   isGatewayBlocked,

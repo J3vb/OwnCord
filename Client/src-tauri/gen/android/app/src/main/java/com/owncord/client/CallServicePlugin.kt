@@ -115,6 +115,8 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   private var loaded = false
   private var started = false
   private var startedWithCamera = false
+  private var startedWithMic = false
+  private var startedInFront = false
   private var screenKeptOn = false
 
   // The activity on screen, whose window holds the screen flag and which
@@ -287,6 +289,8 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
         CallWants.Service.STOP -> {
           started = false
           startedWithCamera = false
+          startedWithMic = false
+          startedInFront = false
           CallService.stop(shownIn)
         }
         CallWants.Service.KEEP -> {}
@@ -328,10 +332,18 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   override fun onResume() {
     super.onResume()
     if (!wants.active) return
-    val cameraNowAllowed = wants.camera && granted(Manifest.permission.CAMERA)
-    if (started && (startedWithCamera || !cameraNowAllowed)) return
+    // Back in front, the service starts again when that gets it more than
+    // it has: a mic or camera granted since (Android adds a type only on a
+    // new start), or a start made from the background, which Android may
+    // have refused inside the service or let run without the mic.
+    val cameraGained = wants.camera && !startedWithCamera && granted(Manifest.permission.CAMERA)
+    val micGained = !startedWithMic && granted(Manifest.permission.RECORD_AUDIO)
+    val onItsWay = CallService.isStarting()
+    val notInFront = started && !startedInFront && !onItsWay
+    val lost = started && !CallService.isLive() && !onItsWay
+    if (started && !cameraGained && !micGained && !notInFront && !lost) return
     try {
-      startIfAllowed(force = false)
+      startIfAllowed(force = notInFront || lost)
     } catch (e: Exception) {
       // Same as above: the call goes on without the background keep-alive.
       Log.w("OwnCordCall", "call service start after resume refused: $e")
@@ -346,10 +358,12 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
       started = false
       return
     }
-    if (!force && started && startedWithCamera == camera) return
+    if (!force && started && startedWithCamera == camera && startedWithMic == mic) return
     CallService.start(shownIn, wants.camera)
     started = true
     startedWithCamera = camera
+    startedWithMic = mic
+    startedInFront = inFront()
     askForCallPermissionsOnce()
   }
 

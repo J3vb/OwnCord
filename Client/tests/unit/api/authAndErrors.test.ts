@@ -5,9 +5,9 @@ import {
   ApiClientError,
   TransportError,
   errorText,
-  REPLY_SHAPE_CODE,
   type OnUnauthorized,
 } from "../../../src/lib/api";
+import { REPLY_SHAPE_CODE } from "../../../src/lib/apiShared";
 import { connectText } from "../../../src/i18n/connect";
 import { expectConsole } from "../../helpers/console";
 import { validReply } from "../../helpers/restReplyFixtures";

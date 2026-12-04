@@ -23,7 +23,7 @@ import { onPhoneLayoutChange } from "./bottomSheet";
 import { isDeckDesktop } from "./deckMode";
 import type { IconName } from "../icons";
 
-export { openMenuOnKeyboard, enableMenuKeyboard } from "./contextMenuKeyboard";
+export { openMenuOnKeyboard } from "./contextMenuKeyboard";
 export {
   createMenuItem,
   createSubmenuTrigger,

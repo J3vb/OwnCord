@@ -19,7 +19,10 @@ export function nativeVideoCodecs(): Promise<NativeVoiceVideoCodecs> {
   return probe;
 }
 
-/** Forget the remembered probe. Tests only. */
+/**
+ * Forget the remembered probe. Tests only.
+ * @public
+ */
 export function resetNativeVideoCodecsForTest(): void {
   probe = null;
 }

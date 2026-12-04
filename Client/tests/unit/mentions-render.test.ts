@@ -10,10 +10,10 @@ import { useMountContainer } from "../helpers/mountContainer";
 vi.mock("../../src/features/voice/livekitSession", () => voiceSession.defaults());
 
 import {
-  renderMentionSegment,
   renderMessageContent,
   resyncMentions,
 } from "../../src/features/messaging/content/contentParser";
+import { renderMentionSegment } from "../../src/features/messaging/content/contentMentions";
 import { setChannelMutesHost } from "../../src/lib/prefs/channelMutes";
 import { setInviteJoinHandler } from "../../src/lib/nav/inviteNavigation";
 import { renderMessage } from "../../src/features/messaging/message-list/renderers";

@@ -101,12 +101,12 @@ import {
   smallThumbnailUrl,
   isAnimatedThumb,
   isSafeUrl,
-  isTrustedServerUrl,
   clearAttachmentCaches,
   renderAttachment,
   fetchImageAsObjectUrl,
   closeActiveLightbox,
 } from "../../src/features/messaging/content/attachments";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 import { authStore } from "@stores/auth.store";
 
 // jsdom implements no object URLs; server images are handed out as blob: URLs.
