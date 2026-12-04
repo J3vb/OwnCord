@@ -10,6 +10,12 @@
 version cannot open it again. So the copy you take before upgrading is your
 only way back.
 
+**You can skip versions.** Go straight from the version you run to the newest
+one; there is no need to install each release in between. Every night, a test
+upgrades a server with users, messages, settings and files from 2.5.0 and
+2.9.0 straight to the newest code, then checks that everything is still there
+and that everyone can still sign in.
+
 ## Before you upgrade: take a copy
 
 Stop the server, then copy the data, the config and the program you are
@@ -72,8 +78,10 @@ shows **Update Now** on its connect screen.
 ## Going back a version
 
 **Everything written after your copy is lost**: messages, uploads, accounts and
-backups. You also need the old program or image. GitHub Releases usually still
-has it, but an update from the admin panel does not keep it.
+backups. You also need the old program or image. Keep the copy of the program
+you took above: the Releases page does not keep every old version, and an
+update from the admin panel does not keep it either. Docker images stay
+available by version, for example `ghcr.io/j3vb/owncord-server:2.9.0`.
 
 **Linux service:**
 

@@ -61,14 +61,15 @@ yourself is in [contributing.md](contributing.md).
 Docker is the easiest way on Linux. The image is
 `ghcr.io/j3vb/owncord-server` and works on both x64 and ARM64.
 
-You need Docker Engine 24 or later with Compose v2. Get the files below from
-the source code attached to a release, or from the `Server/` folder of this
-repository. They are not separate downloads.
+You need Docker Engine 24 or later with Compose v2. The files below come with
+the source code attached to each release (`owncord-src-v<version>.tar.gz`), or
+from the `Server/` folder of this repository. They are not separate downloads.
 
-1. Go to the folder:
+1. Unpack the source code and go to its `Server` folder:
 
    ```bash
-   cd Server
+   tar xzf owncord-src-v<version>.tar.gz
+   cd OwnCord-<version>/Server
    ```
 
 2. Make your three files from the examples:
@@ -146,17 +147,20 @@ or an update. A ready-made unit file is in the repository at
    sudo useradd --system --home /var/lib/owncord --shell /usr/sbin/nologin owncord
    ```
 
-2. Put the program in `/opt/owncord`:
+2. Unpack the download and put the program in `/opt/owncord`:
 
    ```bash
+   tar xzf chatserver-linux-amd64.tar.gz
    sudo install -d -o root -g root -m 0755 /opt/owncord
    sudo install -o root -g root -m 0755 ./chatserver /opt/owncord/chatserver
    ```
 
-3. Install and start the service:
+3. Get the unit file (it is not in the server download), then install and
+   start the service:
 
    ```bash
-   sudo cp deploy/owncord.service /etc/systemd/system/owncord.service
+   curl -fsSLO https://raw.githubusercontent.com/J3vb/OwnCord/main/deploy/owncord.service
+   sudo cp owncord.service /etc/systemd/system/owncord.service
    sudo systemctl daemon-reload && sudo systemctl enable --now owncord
    ```
 
@@ -236,7 +240,8 @@ you copy the new unit file over the old one.
 6. Install the new unit and start:
 
    ```bash
-   sudo cp deploy/owncord.service /etc/systemd/system/owncord.service
+   curl -fsSLO https://raw.githubusercontent.com/J3vb/OwnCord/main/deploy/owncord.service
+   sudo cp owncord.service /etc/systemd/system/owncord.service
    sudo systemctl daemon-reload && sudo systemctl start owncord
    ```
 
