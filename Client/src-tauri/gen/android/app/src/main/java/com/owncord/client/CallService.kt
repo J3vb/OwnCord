@@ -252,6 +252,13 @@ class CallService : Service() {
       live?.renotify()
     }
 
+    // In the foreground: set only once Android let it get there.
+    fun isLive(): Boolean = live != null
+
+    // A start Android has taken that the service has not received yet.
+    @Synchronized
+    fun isStarting(): Boolean = pendingStarts > 0
+
     @Synchronized
     fun start(context: Context, camera: Boolean) {
       val intent = Intent(context, CallService::class.java).putExtra(EXTRA_CAMERA, camera)
