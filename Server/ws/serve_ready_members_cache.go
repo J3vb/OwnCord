@@ -15,6 +15,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
+// readyMembersBeforeFlightHook runs between readyMembers' cache miss and its flight, so a
+// test can finish another caller's flight in that gap. Nil outside tests.
+var readyMembersBeforeFlightHook func()
+
 // memberCache is the ready payload's shared member-list read: a restart herd builds
 // hundreds of ready payloads at once, each would otherwise run its own ListMembers. The list
 // is tagged with the member generation it was read at (bumped by SQLite triggers in the same
@@ -111,7 +115,9 @@ func (c *memberCache) store(gen int64, lapseAt string, roster *memberRoster) {
 // ready at the same generation; callers copy before changing an element. The generation is
 // read before the list, so the list is never older than its tag (a write in between costs
 // one extra read, never a stale one). Callers that read the same generation share one
-// flight: a caller that read generation g started after every write up to g committed.
+// flight: a caller that read generation g started after every write up to g committed. A
+// caller that reaches the flight after another one for its generation finished reuses that
+// flight's stored list instead of reading again.
 func (h *Hub) readyMembers(ctx context.Context, database ReadySnapshotReader) (*memberRoster, error) {
 	gen, err := database.MemberGeneration(ctx)
 	if err != nil {
@@ -119,6 +125,9 @@ func (h *Hub) readyMembers(ctx context.Context, database ReadySnapshotReader) (*
 	}
 	if roster, ok := h.members.lookup(gen); ok {
 		return roster, nil
+	}
+	if readyMembersBeforeFlightHook != nil {
+		readyMembersBeforeFlightHook()
 	}
 	v, err, _ := h.members.flight.Do(strconv.FormatInt(gen, 10), func() (any, error) {
 		// A flight for this generation may have stored its list after the lookup above missed and
