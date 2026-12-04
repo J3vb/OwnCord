@@ -121,6 +121,11 @@ func (h *Hub) readyMembers(ctx context.Context, database ReadySnapshotReader) (*
 		return roster, nil
 	}
 	v, err, _ := h.members.flight.Do(strconv.FormatInt(gen, 10), func() (any, error) {
+		// A flight for this generation may have stored its list after the lookup above missed and
+		// before this flight began: singleflight only joins calls that overlap.
+		if roster, ok := h.members.lookup(gen); ok {
+			return roster, nil
+		}
 		// Detached from the first caller's handshake: that client giving up must not fail every other ready
 		// waiting on this read.
 		readCtx := context.WithoutCancel(ctx)
