@@ -51,6 +51,20 @@ class CallService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val camera = intent?.getBooleanExtra(EXTRA_CAMERA, false) ?: false
+    if (takeStop()) {
+      // Left before this start arrived. Android still requires every
+      // foreground start to reach the foreground, or it ends the app, so go
+      // there and leave at once. stopSelf(startId) waits for any start still
+      // on its way, which takes the same path.
+      try {
+        goForeground(camera = false)
+      } catch (e: Exception) {
+        NativeLog.warn("call service start before stop refused: ${e.javaClass.simpleName}")
+      }
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      stopSelf(startId)
+      return START_NOT_STICKY
+    }
     try {
       goForeground(camera)
     } catch (e: Exception) {
@@ -74,6 +88,10 @@ class CallService : Service() {
 
   override fun onDestroy() {
     if (live === this) live = null
+    synchronized(Companion) {
+      pendingStarts = 0
+      stopPending = false
+    }
     NativeLog.info(ExitInfo.callServiceStopped())
     wakeLock?.let { if (it.isHeld) it.release() }
     wakeLock = null
@@ -214,18 +232,51 @@ class CallService : Service() {
     // notification to write again.
     private var live: CallService? = null
 
+    // Starts asked of Android that the service has not received yet, and
+    // whether a stop came in while any were on their way. A stop then has to
+    // wait for them: stopping a service before it reached the foreground
+    // makes Android end the app.
+    private var pendingStarts = 0
+    private var stopPending = false
+
+    // This start arrived: whether a stop is waiting for it. The stop stays
+    // waiting while further starts are still on their way.
+    @Synchronized
+    private fun takeStop(): Boolean {
+      if (pendingStarts > 0) pendingStarts--
+      val stop = stopPending
+      if (pendingStarts == 0) stopPending = false
+      return stop
+    }
+
     // The words or the buttons changed while the service runs.
     fun refresh() {
       live?.renotify()
     }
 
+    @Synchronized
     fun start(context: Context, camera: Boolean) {
+      stopPending = false
       val intent = Intent(context, CallService::class.java).putExtra(EXTRA_CAMERA, camera)
       context.startForegroundService(intent)
+      pendingStarts++
     }
 
+    @Synchronized
     fun stop(context: Context) {
+      if (pendingStarts > 0) {
+        stopPending = true
+        return
+      }
       context.stopService(Intent(context, CallService::class.java))
+    }
+
+    @Synchronized
+    internal fun resetForTest() {
+      live = null
+      pendingStarts = 0
+      stopPending = false
+      face = CallFace.PLAIN
     }
   }
 }

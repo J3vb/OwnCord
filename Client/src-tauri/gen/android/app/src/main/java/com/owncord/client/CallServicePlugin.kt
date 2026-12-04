@@ -115,6 +115,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   private var loaded = false
   private var started = false
   private var startedWithCamera = false
+  private var startedWithMic = false
   private var screenKeptOn = false
 
   // The activity on screen, whose window holds the screen flag and which
@@ -287,6 +288,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
         CallWants.Service.STOP -> {
           started = false
           startedWithCamera = false
+          startedWithMic = false
           CallService.stop(shownIn)
         }
         CallWants.Service.KEEP -> {}
@@ -328,8 +330,11 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   override fun onResume() {
     super.onResume()
     if (!wants.active) return
-    val cameraNowAllowed = wants.camera && granted(Manifest.permission.CAMERA)
-    if (started && (startedWithCamera || !cameraNowAllowed)) return
+    // A service that started without the mic or the camera takes them on
+    // once they are granted; Android adds a type only on a new start.
+    val cameraGained = wants.camera && !startedWithCamera && granted(Manifest.permission.CAMERA)
+    val micGained = !startedWithMic && granted(Manifest.permission.RECORD_AUDIO)
+    if (started && !cameraGained && !micGained) return
     try {
       startIfAllowed(force = false)
     } catch (e: Exception) {
@@ -346,10 +351,11 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
       started = false
       return
     }
-    if (!force && started && startedWithCamera == camera) return
+    if (!force && started && startedWithCamera == camera && startedWithMic == mic) return
     CallService.start(shownIn, wants.camera)
     started = true
     startedWithCamera = camera
+    startedWithMic = mic
     askForCallPermissionsOnce()
   }
 

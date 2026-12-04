@@ -28,6 +28,7 @@ class CallServicePluginTest {
 
   @After
   fun leaveNoCallState() {
+    CallService.resetForTest()
     CallActionReceiver.sink = null
     CallRingState.buttons.ringDown(CHANNEL)
     CallRing.cancel(context)
@@ -154,6 +155,28 @@ class CallServicePluginTest {
     val started = shadowOf(app).nextStartedService
     assertEquals(CallService::class.java.name, started.component!!.className)
     assertTrue(started.getBooleanExtra(CallService.EXTRA_CAMERA, false))
+    assertNull(shadowOf(app).nextStartedService)
+  }
+
+  // Started for the camera alone, the service takes the mic on as well once
+  // it is granted, and only once.
+  @Test
+  fun aServiceStartedWithoutTheMicTakesItOnOnResume() {
+    shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+    val (plugin, activity) = loaded()
+    plugin.onResume(activity)
+    val call = RecordedInvoke(JSONObject().put("active", true).put("camera", true).toString())
+    plugin.setCall(call.invoke)
+    assertTrue(call.awaitAnswer().first)
+    plugin.onResume()
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    plugin.onResume()
+    assertNull(shadowOf(app).nextStartedService)
+
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    plugin.onResume()
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    plugin.onResume()
     assertNull(shadowOf(app).nextStartedService)
   }
 

@@ -139,6 +139,9 @@ release changes the database, and anything an operator must do first.)
 - A call that reconnected while the app was in the background or the phone was locked turned your camera back on — it now stays off until you return to the app.
 - A call that started ringing with the app open kept ringing only inside the app once you went Home or switched apps — the call notification with Answer and Decline takes over now. Pressing Power leaves the ring in the app, so a phone going into a pocket cannot answer it.
 - Turning the camera off as the app went to the background could stop the call's background service and silence your microphone — the service now carries on.
+- Leaving a call right after joining it could close the app — the call now ends cleanly.
+- On Android 9 to 11, Back on the main screen during a call closed the app and ended the call — the app now goes to the background and the call carries on, as on newer Android.
+- A call that started before you allowed the microphone could lose your voice once the app was in the background — the call picks the microphone up as soon as you allow it.
 
 ### Added
 
