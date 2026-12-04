@@ -54,15 +54,15 @@ class CallService : Service() {
     if (takeStop()) {
       // Left before this start arrived. Android still requires every
       // foreground start to reach the foreground, or it ends the app, so go
-      // there and leave at once. stopSelf(startId) waits for any start still
+      // there and leave at once. stopSelfResult(startId) waits for any start still
       // on its way, which takes the same path.
       try {
-        goForeground(camera = false)
+        goForeground(camera)
       } catch (e: Exception) {
         NativeLog.warn("call service start before stop refused: ${e.javaClass.simpleName}")
       }
       stopForeground(STOP_FOREGROUND_REMOVE)
-      stopSelf(startId)
+      stopSelfResult(startId)
       return START_NOT_STICKY
     }
     try {
@@ -87,11 +87,9 @@ class CallService : Service() {
   }
 
   override fun onDestroy() {
+    // The start count stays: a rejoin can already have asked for the next
+    // instance's start.
     if (live === this) live = null
-    synchronized(Companion) {
-      pendingStarts = 0
-      stopPending = false
-    }
     NativeLog.info(ExitInfo.callServiceStopped())
     wakeLock?.let { if (it.isHeld) it.release() }
     wakeLock = null
@@ -256,9 +254,10 @@ class CallService : Service() {
 
     @Synchronized
     fun start(context: Context, camera: Boolean) {
-      stopPending = false
       val intent = Intent(context, CallService::class.java).putExtra(EXTRA_CAMERA, camera)
       context.startForegroundService(intent)
+      // Only a start Android took cancels a waiting stop.
+      stopPending = false
       pendingStarts++
     }
 
