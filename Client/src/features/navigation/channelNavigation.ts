@@ -11,6 +11,7 @@ import {
   getChannelsByCategory,
 } from "@stores/channels.store";
 import { addDmToChannelsStore, clearDmUnread, dmStore, dmDisplayName } from "@stores/dm.store";
+import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { isCategoryCollapsed, setActiveDmUser, uiStore } from "@stores/ui.store";
 import { isChannelMuted } from "@lib/prefs/channelMutes";
 import { visibleCategories } from "@stores/permissions";
@@ -118,11 +119,49 @@ export function findChannelById(
   return dm === undefined ? null : { id: dm.channelId, name: dmDisplayName(dm), isDm: true };
 }
 
-/** What a link's thread id turned out to be: the thread, gone, or not known for lack of an answer. */
+/**
+ * What a link's thread id turned out to be: the thread, not there for this reader (missing, deleted
+ * or hidden: the server answers alike), not known for lack of an answer, or overtaken by a session
+ * change while the lookup ran.
+ */
 export type ThreadLookup =
   | { readonly kind: "found"; readonly thread: ThreadInfo }
-  | { readonly kind: "gone" }
-  | { readonly kind: "unknown" };
+  | { readonly kind: "missing" }
+  | { readonly kind: "unknown" }
+  | { readonly kind: "stale" };
+
+/** How long a lookup waits for the threads store to take the thread before giving up. */
+const STORE_WRITE_WAIT_MS = 3000;
+
+/** Counts session ends, so a lookup begun for one server never writes into the next one's store. */
+let sessionEpoch = 0;
+void registerSessionReset(
+  "navigation:threadLookup",
+  () => {
+    sessionEpoch++;
+  },
+  { phase: "session" },
+); // app-lifetime
+
+/**
+ * Hand a fetched thread to the threads store, which may still be loading. Settles false when the
+ * session ended meanwhile (nothing is written), or when the store never took it (a reset cleared
+ * its queue, or its chunk failed to load) within STORE_WRITE_WAIT_MS.
+ */
+function recordThread(thread: ThreadInfo, epoch: number): Promise<boolean> {
+  return new Promise<boolean>((settle) => {
+    const timer = setTimeout(() => settle(false), STORE_WRITE_WAIT_MS);
+    withThreadsStore((m) => {
+      clearTimeout(timer);
+      if (epoch !== sessionEpoch) {
+        settle(false);
+        return;
+      }
+      m.adoptThreadSnapshots([thread]);
+      settle(true);
+    });
+  });
+}
 
 /**
  * Ask the server for a thread a link names when no store knows it (a cold start, or a thread
@@ -134,21 +173,20 @@ export async function lookupThreadById(
   api: Pick<ApiClient, "getThread">,
   threadId: number,
 ): Promise<ThreadLookup> {
+  const epoch = sessionEpoch;
   let thread: ThreadInfo;
   try {
     thread = await api.getThread(threadId);
   } catch (err) {
+    if (epoch !== sessionEpoch) return { kind: "stale" };
     return err instanceof ApiClientError && err.status === 404
-      ? { kind: "gone" }
+      ? { kind: "missing" }
       : { kind: "unknown" };
   }
-  await new Promise<void>((done) =>
-    withThreadsStore((m) => {
-      m.adoptThreadSnapshots([thread]);
-      done();
-    }),
-  );
-  return { kind: "found", thread };
+  if (epoch !== sessionEpoch) return { kind: "stale" };
+  return (await recordThread(thread, epoch))
+    ? { kind: "found", thread }
+    : { kind: epoch === sessionEpoch ? "unknown" : "stale" };
 }
 
 /**

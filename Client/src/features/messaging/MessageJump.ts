@@ -151,16 +151,19 @@ export function createMessageJumper(opts: MessageJumpOptions): MessageJumper {
     threadId: number,
     messageId: number,
   ): Promise<boolean> {
-    const found = await lookupThreadById(opts.api, threadId);
-    // The user jumped elsewhere while the answer was on its way.
-    if (gen !== jumpGen) return false;
-    if (found.kind === "gone") {
+    if (loadedThreadsStore()?.isThreadDeleted(threadId) === true) {
       showToast(messagingText("thread.gone"), "info");
       return false;
     }
+    const openChannel = channelsStore.getState().activeChannelId;
+    const found = await lookupThreadById(opts.api, threadId);
+    if (found.kind === "stale") return false;
+    // The user jumped, or opened another channel by hand, while the answer was on its way.
+    if (gen !== jumpGen || channelsStore.getState().activeChannelId !== openChannel) return false;
     if (found.kind === "found" && requestOpenThread(threadId, found.thread.parent_id, messageId)) {
       return true;
     }
+    // Missing, hidden and unreachable read alike: the way refuseJump says it for any id.
     showToast(messagingText("jump.channelUnavailable"), "info");
     return false;
   }

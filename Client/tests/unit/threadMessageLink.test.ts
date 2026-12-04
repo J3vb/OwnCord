@@ -11,10 +11,24 @@ vi.mock("@lib/ui/toast", () => ({
 const requestOpenThread = vi.hoisted(() => vi.fn((): boolean => true));
 vi.mock("../../src/features/threads/threadNavigation", () => ({ requestOpenThread }));
 
+const loader = vi.hoisted(() => ({ swallow: false }));
+vi.mock("@stores/threadsLoader", async (orig) => {
+  const real = await orig<typeof import("@stores/threadsLoader")>();
+  return {
+    ...real,
+    // A store that never takes the job, as after a reset cleared its queue.
+    withThreadsStore: (run: Parameters<typeof real.withThreadsStore>[0]) => {
+      if (!loader.swallow) real.withThreadsStore(run);
+    },
+  };
+});
+
 import { createMessageJumper } from "../../src/features/messaging/MessageJump";
 import { findChannelById } from "../../src/features/navigation/channelNavigation";
 import { withThreadsStore } from "@stores/threadsLoader";
-import { resetThreadsStore, upsertThread } from "@stores/threads.store";
+import { removeThread, resetThreadsStore, upsertThread } from "@stores/threads.store";
+import { setActiveChannel } from "@stores/channels.store";
+import { runSessionResets } from "@lib/net/sessionRegistry";
 import { ApiClientError, type ApiClient } from "@lib/api";
 import { getThread } from "@stores/threads.store";
 import { resetGateStores, setChannel } from "../helpers/message-actions-fixtures";
@@ -28,6 +42,7 @@ beforeEach(async () => {
   resetThreadsStore();
   setChannel({ id: PARENT });
   toasts.length = 0;
+  loader.swallow = false;
   requestOpenThread.mockClear();
   // The store loads on first need, as it does once a thread has been seen.
   await new Promise<void>((done) => withThreadsStore(() => done()));
@@ -91,13 +106,68 @@ describe("a message link into a thread", () => {
       expect(toasts).toEqual([]);
     });
 
-    it("says it no longer exists when the server answers 404", async () => {
+    it("says the channel isn't available when the server answers 404", async () => {
       const jumper = jumperWith(() =>
         Promise.reject(new ApiClientError(404, "NOT_FOUND", "thread not found")),
       );
       expect(await jumper.jumpTo(UNKNOWN, 5)).toBe(false);
       expect(requestOpenThread).not.toHaveBeenCalled();
+      expect(toasts).toEqual(["That channel isn't available"]);
+    });
+
+    it("says the channel isn't available when its parent wants the NSFW acknowledgement", async () => {
+      const jumper = jumperWith(() =>
+        Promise.reject(new ApiClientError(403, "NSFW_ACKNOWLEDGEMENT_REQUIRED", "")),
+      );
+      expect(await jumper.jumpTo(UNKNOWN, 5)).toBe(false);
+      expect(toasts).toEqual(["That channel isn't available"]);
+    });
+
+    it("says it no longer exists when the store recorded it as deleted", async () => {
+      removeThread(UNKNOWN);
+      const getThreadCall = vi.fn();
+      const jumper = jumperWith(getThreadCall);
+      expect(await jumper.jumpTo(UNKNOWN, 5)).toBe(false);
+      expect(getThreadCall).not.toHaveBeenCalled();
       expect(toasts).toEqual(["That thread no longer exists"]);
+    });
+
+    it("is dropped when the user opens another channel while it is looked up", async () => {
+      let answer: (t: unknown) => void = () => {};
+      const jumper = jumperWith(() => new Promise((resolve) => (answer = resolve)));
+      const pending = jumper.jumpTo(UNKNOWN, 5);
+      setActiveChannel(PARENT);
+      answer(makeThread({ id: UNKNOWN, parent_id: PARENT }));
+      expect(await pending).toBe(false);
+      expect(requestOpenThread).not.toHaveBeenCalled();
+      expect(toasts).toEqual([]);
+    });
+
+    it("writes nothing when the session ended during the lookup", async () => {
+      let answer: (t: unknown) => void = () => {};
+      const jumper = jumperWith(() => new Promise((resolve) => (answer = resolve)));
+      const pending = jumper.jumpTo(UNKNOWN, 5);
+      runSessionResets("server_switch");
+      answer(makeThread({ id: UNKNOWN, parent_id: PARENT }));
+      expect(await pending).toBe(false);
+      expect(getThread(UNKNOWN)).toBeUndefined();
+      expect(requestOpenThread).not.toHaveBeenCalled();
+    });
+
+    it("gives up instead of hanging when the store never takes the thread", async () => {
+      vi.useFakeTimers();
+      try {
+        loader.swallow = true;
+        const jumper = jumperWith(() =>
+          Promise.resolve(makeThread({ id: UNKNOWN, parent_id: PARENT })),
+        );
+        const pending = jumper.jumpTo(UNKNOWN, 5);
+        await vi.advanceTimersByTimeAsync(3500);
+        expect(await pending).toBe(false);
+        expect(toasts).toEqual(["That channel isn't available"]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("ignores an answer that lands after a newer jump", async () => {

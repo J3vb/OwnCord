@@ -192,6 +192,11 @@ export function adoptThreadSnapshots(infos: readonly ThreadInfo[]): void {
   );
 }
 
+/** Whether a `thread_deleted` for this id arrived this session. */
+export function isThreadDeleted(threadId: number): boolean {
+  return threadsStore.getState().deleted.has(threadId);
+}
+
 /** A thread was deleted: forget it, close the panel on it, ignore it from now on. */
 export function removeThread(threadId: number): void {
   commit((prev) => {

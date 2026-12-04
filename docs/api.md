@@ -1815,7 +1815,7 @@ One thread or forum post by id, as a list item, with its `parent_id`. A link to 
 **Auth:** Required
 **Permission:** `READ_MESSAGES` on the parent channel (and the NSFW acknowledgement for a labelled parent); archived threads are included
 
-A thread that does not exist and one the caller may not see both answer `404`, so a reply says nothing about a thread the caller cannot read.
+A thread that does not exist and one whose parent the caller cannot view both answer `404`, so a reply says nothing about a thread the caller cannot read. A viewable parent that is NSFW-labelled and not yet acknowledged answers `403 NSFW_ACKNOWLEDGEMENT_REQUIRED`, as the list does.
 
 ### POST /api/v1/channels/{id}/pins/{messageId}
 
