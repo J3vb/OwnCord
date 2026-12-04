@@ -7,6 +7,8 @@
         "frame": {
           "payload": {
             "afk": false,
+            "can_attach": true,
+            "can_bypass_slow_mode": false,
             "can_delete_others": false,
             "can_moderate_voice": false,
             "can_move_voice": false,
@@ -87,6 +89,8 @@
         "frame": {
           "payload": {
             "afk": false,
+            "can_attach": true,
+            "can_bypass_slow_mode": false,
             "can_delete_others": false,
             "can_moderate_voice": false,
             "can_move_voice": false,

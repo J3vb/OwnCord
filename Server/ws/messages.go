@@ -346,6 +346,8 @@ func buildChannelCreateFor(ch *db.Channel, private bool, a channelAffordances) [
 	p.CanDeleteOthers = &a.CanDeleteOthers
 	p.CanPin = &a.CanPin
 	p.CanReact = &a.CanReact
+	p.CanAttach = &a.CanAttach
+	p.CanBypassSlowMode = &a.CanBypassSlow
 	return buildJSON(wsMsg{
 		Type:    MsgTypeChannelCreate,
 		Payload: p,

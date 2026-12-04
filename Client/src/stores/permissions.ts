@@ -131,6 +131,15 @@ export function channelBitOrRole(bit: boolean | undefined): boolean {
 }
 
 /**
+ * Whether slow mode does not apply to the signed-in user in `channelId`: the server's per-channel
+ * verdict (role and override layers), or the role's MANAGE_MESSAGES when an older server never
+ * said. Drives the composer countdown, which must follow what the send path enforces.
+ */
+export function bypassesSlowMode(channelId: number): boolean {
+  return channelBitOrRole(channelsStore.getState().channels.get(channelId)?.canBypassSlowMode);
+}
+
+/**
  * Whether the signed-in user's role holds MANAGE_CHANNELS — create, edit,
  * delete and reorder channels, all of which the server gates on the same bit
  * behind `/api/v1/moderation/channels*`.

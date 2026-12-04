@@ -191,6 +191,13 @@ export interface ReadyChannel {
   readonly can_pin?: boolean;
   /** Whether the current user may react here. Absent from older servers: treat as true. */
   readonly can_react?: boolean;
+  /** Whether the current user may attach files here. Absent from older servers: treat as true. */
+  readonly can_attach?: boolean;
+  /**
+   * Whether slow mode does not apply to the current user here (MANAGE_MESSAGES in the channel).
+   * Absent from older servers: fall back to the role's MANAGE_MESSAGES.
+   */
+  readonly can_bypass_slow_mode?: boolean;
   /**
    * Per-channel cooldown in seconds (0 = off). Drives the composer's
    * slow-mode countdown; the server still enforces. Absent from older servers.
