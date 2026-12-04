@@ -117,8 +117,8 @@ func TestRecovered_NilRecorderIsSafe(t *testing.T) {
 // test can prove an exit was requested without ending the test process.
 func TestFatal_UsesTheInstalledHook(t *testing.T) {
 	called := false
-	SetFatal(func() { called = true })
-	t.Cleanup(func() { SetFatal(func() {}) })
+	setFatal(func() { called = true })
+	t.Cleanup(func() { setFatal(func() {}) })
 	Fatal()
 	if !called {
 		t.Fatal("Fatal did not run the installed hook")

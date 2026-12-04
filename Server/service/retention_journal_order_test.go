@@ -59,7 +59,7 @@ func TestRetention_TickJournalsEachBatchInDeleteTransaction(t *testing.T) {
 	spy := &journalOrderSpy{DB: database, snapshotAt: 1}
 	svc := NewRetentionService(spy)
 	svc.SetFiles(newTestStorage(t, dir))
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 
 	rep, err := svc.Tick(ctx)
 	mustDo(t, "Tick", err)
@@ -121,7 +121,7 @@ func TestRetention_ReplayMarkersSweepsPastOneBudgetAndJournalsEachBatch(t *testi
 	svc := NewRetentionService(spy)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	seq, err := database.SequenceValue(ctx, db.SequenceFloorChannels)
 	mustDo(t, "SequenceValue", err)
 	mustDo(t, "RecordMessagesSweep", markers.RecordMessagesSweep(ctx, chID, retentionNow.Add(-time.Hour).Format("2006-01-02 15:04:05"), seq))

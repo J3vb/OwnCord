@@ -40,7 +40,7 @@ func newCountingRetention(t *testing.T, database *db.DB, dir string) (*Retention
 	svc := NewRetentionService(store)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	return svc, store, markers
 }
 
