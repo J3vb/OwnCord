@@ -58,12 +58,13 @@ export async function recoverRefusedTail(
 ): Promise<void> {
   // An empty window has no cursor, and the server refuses after=0.
   if (after <= 0) return;
+  const detachedBefore = isWindowDetached(channelId);
   try {
     await withLoadJournal(channelId, async () => {
       const tail = await api.getMessages(channelId, { after, limit: RECOVERY_PAGE_SIZE }, signal);
       if (signal?.aborted === true) throw new DOMException("aborted", "AbortError");
       // A jump that landed meanwhile owns the window now.
-      if (isWindowDetached(channelId)) return;
+      if (!detachedBefore && isWindowDetached(channelId)) return;
       if (tail.has_more) {
         invalidateChannelMessageWindow(channelId);
         await reload?.();
@@ -88,10 +89,11 @@ export async function recoverEmptyTail(
   signal: AbortSignal,
   reload: () => Promise<void>,
 ): Promise<void> {
+  const detachedBefore = isWindowDetached(channelId);
   try {
     await withLoadJournal(channelId, async () => {
       const page = await api.getMessages(channelId, { limit: RECOVERY_PAGE_SIZE }, signal);
-      if (signal.aborted || isWindowDetached(channelId)) return;
+      if (signal.aborted || (!detachedBefore && isWindowDetached(channelId))) return;
       if (page.has_more) {
         invalidateChannelMessageWindow(channelId);
         await reload();
