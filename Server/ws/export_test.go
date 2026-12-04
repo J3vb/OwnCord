@@ -898,3 +898,11 @@ func (r *HandlerRegistry) RegisteredV2Types() []string {
 	}
 	return types
 }
+
+// setE2EEAnnounce stores an announce on c's slot whatever its channel, for fixtures that seed
+// a peer's key directly.
+func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
+	c.voice.voiceMu.Lock()
+	defer c.voice.voiceMu.Unlock()
+	c.voice.e2ee = a.clone()
+}
