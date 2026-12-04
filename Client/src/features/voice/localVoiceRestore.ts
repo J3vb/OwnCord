@@ -14,7 +14,7 @@ import { pttGates } from "@lib/ui/inputMode";
 import { createLogger } from "@lib/logger";
 import type { AudioPipeline } from "@lib/voice/audioPipeline";
 import type { AudioElements } from "./audioElements";
-import { type MediaControl, syncShareGrant } from "./mediaControl";
+import { type MediaControl, syncPublishGrants } from "./mediaControl";
 import { voiceText } from "../../i18n/voice";
 import { type LostMedia, restoreLostMedia } from "./mediaLostNotice";
 import { holdCameraUntilShown } from "./backgroundCamera";
@@ -101,7 +101,7 @@ export async function restoreLocalVoiceState(
 ): Promise<void> {
   const room = host.room();
   if (room === null) return;
-  syncShareGrant(room);
+  syncPublishGrants(room);
 
   const state = voiceStore.getState();
   armPttGate(mode, state, host);

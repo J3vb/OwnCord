@@ -224,11 +224,12 @@ export function createGridCallBar(st: GridState, api: GridApi) {
       drawMediaButton(camera, on, on ? "camera-off" : "camera");
       const label = voiceText(on ? "widget.control.cameraOff" : "widget.control.cameraOn");
       camera.setAttribute("aria-label", label);
-      camera.title = mediaLockReason() ?? label;
+      camera.title = mediaLockReason() ?? st.callState.cameraBlock ?? label;
+      if (st.callState.cameraBlock !== undefined) camera.disabled = true;
     }
     const pick = bar.querySelector<HTMLButtonElement>("[data-call-control='camera-device']");
     if (pick !== null) {
-      pick.disabled = mediaLockReason() !== null;
+      pick.disabled = mediaLockReason() !== null || st.callState.cameraBlock !== undefined;
       // Its menu opens in the app window.
       pick.style.display = st.callPop === null ? "" : "none";
     }

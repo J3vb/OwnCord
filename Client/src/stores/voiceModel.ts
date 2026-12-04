@@ -129,6 +129,9 @@ export interface VoiceState {
   /** The SFU grant leaves out screen share (no Share Screen permission here).
    *  Absent reads as allowed. Written from the voice session. */
   readonly shareDenied?: boolean;
+  /** The SFU grant leaves out the camera (no Use Video permission here, or the AFK channel).
+   *  Absent reads as allowed. Written from the voice session. */
+  readonly cameraDenied?: boolean;
   /** Epoch ms when the local user joined the current voice channel (for elapsed timer). */
   readonly joinedAt: number | null;
   /** The channel a switch out of a live call asked for, while the server has

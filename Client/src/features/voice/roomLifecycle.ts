@@ -7,6 +7,7 @@
 import { Room, RoomEvent, Track, type LocalAudioTrack } from "livekit-client";
 import type { WsClient } from "../../lib/ws";
 import { setLocalCamera, setLocalScreenshare, setVoiceStatus } from "../../stores/voice.store";
+import { cancelPendingScreenPicks } from "./native/screenPickerSlot";
 import { loadPref } from "@lib/prefs/preferences";
 import { createLogger } from "../../lib/logger";
 import {
@@ -39,7 +40,7 @@ import type { RoomEventHandlers } from "../../features/voice/roomEventHandlers";
 import { parseUserId, type SessionState } from "./sessionState";
 import { isLinuxDesktop } from "@lib/hostOs";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
-import { syncShareGrant } from "./mediaControl";
+import { syncPublishGrants } from "./mediaControl";
 import { noteVoiceLeave } from "./leaveOwed";
 
 // Same logger tag as before the extraction, so the lifecycle log lines are unchanged.
@@ -72,6 +73,7 @@ export interface RoomLifecycleHost {
   microphonePublishingAllowed(room: VoiceRoom): boolean;
   applyMicMuteState(muted: boolean): Promise<void>;
   dropDeniedVideo(room: VoiceRoom): void;
+  syncSpeakGrant(room: VoiceRoom): void;
 }
 
 export class RoomLifecycle {
@@ -320,8 +322,9 @@ export class RoomLifecycle {
     onRoom(newRoom, RoomEvent.LocalTrackPublished, this._eventHandlers.handleLocalTrackPublished);
     onRoom(newRoom, RoomEvent.ParticipantPermissionsChanged, (_previous, participant) => {
       if (participant === newRoom.localParticipant && this._room === newRoom) {
-        syncShareGrant(newRoom);
+        syncPublishGrants(newRoom);
         this.host.dropDeniedVideo(newRoom);
+        this.host.syncSpeakGrant(newRoom);
       }
       if (
         participant !== newRoom.localParticipant ||
@@ -385,6 +388,7 @@ export class RoomLifecycle {
     // instead of publishing onto the room this leave already disconnected.
     bumpGeneration(this._cameraState);
     bumpGeneration(this._screenState);
+    cancelPendingScreenPicks();
     // Clean up manually published tracks.
     stopManualCameraTrack(this._cameraState, this._room);
     stopManualScreenTracks(this._screenState, this._room);

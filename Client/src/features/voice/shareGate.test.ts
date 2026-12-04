@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { shareBlockReason } from "./shareGate";
+import { cameraBlockReason, shareBlockReason } from "./shareGate";
 import { channelsStore, type Channel } from "../../stores/channels.store";
 import type { VoiceState, VoiceUser } from "../../stores/voice.store";
 
@@ -66,5 +66,20 @@ describe("shareBlockReason", () => {
     expect(shareBlockReason(voice({}, busy))).toBeNull();
     channelsStore.setState((prev) => ({ ...prev, channels: new Map() }));
     expect(shareBlockReason(voice({}, busy))).toBeNull();
+  });
+});
+
+describe("cameraBlockReason", () => {
+  it("names the missing permission while the camera is off", () => {
+    expect(cameraBlockReason(voice({ cameraDenied: true }))).toBe(
+      "You don't have permission to use video here",
+    );
+  });
+
+  it("blocks nothing with the grant, outside a call, or while the camera is on", () => {
+    expect(cameraBlockReason(voice({}))).toBeNull();
+    expect(cameraBlockReason(voice({ cameraDenied: false }))).toBeNull();
+    expect(cameraBlockReason(voice({ currentChannelId: null, cameraDenied: true }))).toBeNull();
+    expect(cameraBlockReason(voice({ localCamera: true, cameraDenied: true }))).toBeNull();
   });
 });

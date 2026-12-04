@@ -17,6 +17,7 @@ import type { AudioPipeline } from "../../lib/voice/audioPipeline";
 import type { AudioElements } from "../../features/voice/audioElements";
 import { type DeviceManager, isMicPolicyGated } from "../../features/voice/deviceManager";
 import { publishAllowed, announceFallbackMute } from "./publishGrant";
+import { dropDenied, refuseUnmute, syncSpeak } from "./grantSync";
 import { voiceText } from "../../i18n/voice";
 import { CodecSwitchController } from "./codecSwitch";
 import { VideoCapFollower } from "./videoCapFollow";
@@ -187,8 +188,14 @@ export class MediaControl {
       log.debug("Ignoring unmute: AFK channel is listen-only");
       return;
     }
+    if (!muted && refuseUnmute(this._room, this.host)) return;
     setLocalMuted(muted);
     this.applyMicMuteState(muted).catch((e) => log.warn("applyMicMuteState failed", e));
+  }
+
+  /** The SFU's microphone grant changed mid-call (see grantSync.ts). */
+  syncSpeakGrant(room: VoiceRoom): void {
+    if (room === this._room) syncSpeak(room, this.host);
   }
 
   setDeafened(deafened: boolean): void {
@@ -340,15 +347,7 @@ export class MediaControl {
    *  server must not keep saying it is on. */
   dropDeniedVideo(room: VoiceRoom): void {
     if (room !== this._room) return;
-    const { localCamera, localScreenshare } = voiceStore.getState();
-    if (localCamera && !publishAllowed(room, Track.Source.Camera)) void this.disableCamera();
-    if (localScreenshare && !publishAllowed(room, Track.Source.ScreenShare))
-      void this.disableScreenshare();
-    if (
-      voiceStore.getState().localMusic === true &&
-      !publishAllowed(room, Track.Source.ScreenShareAudio)
-    )
-      this.host.stopMusic();
+    dropDenied(room, this, () => this.host.stopMusic());
   }
 
   /** Share another window or screen without stopping (the web path swaps the
@@ -497,4 +496,4 @@ export class MediaControl {
   }
 }
 
-export { syncShareGrant } from "./publishGrant";
+export { publishAllowed, syncPublishGrants } from "./publishGrant";

@@ -120,6 +120,7 @@ export class LiveKitSession extends SessionReconnect {
     microphonePublishingAllowed: (room) => this._media.microphonePublishingAllowed(room),
     applyMicMuteState: (muted) => this.applyMicMuteState(muted),
     dropDeniedVideo: (room) => this._media.dropDeniedVideo(room),
+    syncSpeakGrant: (room) => this._media.syncSpeakGrant(room),
   });
   /** Mute/deafen policy, mic publishing, camera/screenshare/device/volume control. */
   protected _media = new MediaControl({

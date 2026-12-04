@@ -223,6 +223,7 @@ export function withJoinedChannel(prev: VoiceState, channelId: number, now: numb
     // before the voice_token round-trip. livekitSession advances it from here.
     voiceStatus: "joining",
     shareDenied: false,
+    cameraDenied: false,
     // A fresh join starts clean — any degraded flag belongs to the
     // previous session's worker, not this one.
     encryptionDegraded: false,
@@ -256,6 +257,7 @@ export function withLeftChannel(prev: VoiceState, currentUserId: number): VoiceS
     localServerDeafened: false,
     encryptionDegraded: false,
     shareDenied: false,
+    cameraDenied: false,
     peerVideoDecode: new Map<number, readonly string[]>(),
     peerKeySlots: new Set<number>(),
     peerBoundOffers: new Set<number>(),

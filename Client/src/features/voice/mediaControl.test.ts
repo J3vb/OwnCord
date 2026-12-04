@@ -62,6 +62,7 @@ vi.mock("../../stores/voice.store", () => ({
   setLocalDeafened: vi.fn(),
   setListenOnly: vi.fn(),
   setShareDenied: vi.fn(),
+  setCameraDenied: vi.fn(),
   bumpLocalCameraRev: vi.fn(),
 }));
 vi.mock("../../lib/prefs/preferences", () => ({
@@ -126,6 +127,7 @@ import {
   setLocalMuted,
   setListenOnly,
   setShareDenied,
+  setCameraDenied,
   bumpLocalCameraRev,
 } from "../../stores/voice.store";
 import { savePref } from "../../lib/prefs/preferences";
@@ -139,7 +141,7 @@ import {
 } from "./screenShare";
 import { CameraDeviceUnusable, CameraSwitchUnavailable } from "./cameraSwitch";
 import { voiceText } from "../../i18n/voice";
-import { MediaControl, syncShareGrant, type MediaControlHost } from "./mediaControl";
+import { MediaControl, syncPublishGrants, type MediaControlHost } from "./mediaControl";
 
 // Taken at load: the tag the module's logger was created with.
 const mediaLoggerTags = [...loggerTags];
@@ -311,16 +313,25 @@ describe("microphonePublishingAllowed", () => {
   });
 });
 
-describe("syncShareGrant", () => {
+describe("syncPublishGrants", () => {
   it("marks share denied only when the grant leaves screen share out", () => {
-    syncShareGrant(fakeRoom());
+    syncPublishGrants(fakeRoom());
     expect(setShareDenied).toHaveBeenLastCalledWith(false);
-    syncShareGrant(fakeRoom({ canPublish: true, canPublishSources: [2, 1] }));
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [2, 1] }));
     expect(setShareDenied).toHaveBeenLastCalledWith(true);
-    syncShareGrant(fakeRoom({ canPublish: true, canPublishSources: [2, 3, 4] }));
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [2, 3, 4] }));
     expect(setShareDenied).toHaveBeenLastCalledWith(false);
-    syncShareGrant(fakeRoom({ canPublish: false, canPublishSources: [] }));
+    syncPublishGrants(fakeRoom({ canPublish: false, canPublishSources: [] }));
     expect(setShareDenied).toHaveBeenLastCalledWith(true);
+  });
+
+  it("marks camera denied only when the grant leaves the camera out", () => {
+    syncPublishGrants(fakeRoom());
+    expect(setCameraDenied).toHaveBeenLastCalledWith(false);
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [2, 3] }));
+    expect(setCameraDenied).toHaveBeenLastCalledWith(true);
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [1, 3] }));
+    expect(setCameraDenied).toHaveBeenLastCalledWith(false);
   });
 });
 

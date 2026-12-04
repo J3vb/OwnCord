@@ -36,7 +36,7 @@ import {
   pickScreenSource,
   shareSettings,
 } from "./screenPicker";
-import { setScreenSourcePicker } from "./screenPickerSlot";
+import { cancelPendingScreenPicks, setScreenSourcePicker } from "./screenPickerSlot";
 import { savePref } from "../../../lib/prefs/preferences";
 
 const x11: NativeVoiceScreenSources = {
@@ -152,6 +152,23 @@ describe("pickScreenSource", () => {
   it("resolves null when the dialog is dismissed", async () => {
     host.pick = () => null;
     await expect(pickScreenSource()).resolves.toBeNull();
+  });
+
+  it("does not open the dialog for a share cancelled while the sources were loading", async () => {
+    const opened = vi.fn(() => null);
+    host.pick = opened;
+    const picking = pickScreenSource();
+    cancelPendingScreenPicks();
+    await expect(picking).resolves.toBeNull();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("opens the dialog for a share started after an earlier one was cancelled", async () => {
+    cancelPendingScreenPicks();
+    const opened = vi.fn(() => null);
+    host.pick = opened;
+    await pickScreenSource();
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 
   it("resolves null when no picker is registered (headless), without touching the host", async () => {

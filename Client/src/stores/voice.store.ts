@@ -335,6 +335,12 @@ export function setShareDenied(denied: boolean): void {
   );
 }
 
+export function setCameraDenied(denied: boolean): void {
+  voiceStore.setState((prev) =>
+    (prev.cameraDenied === true) === denied ? prev : { ...prev, cameraDenied: denied },
+  );
+}
+
 /** Set listen-only mode (mic permission denied or no mic found). */
 export function setListenOnly(listenOnly: boolean): void {
   voiceStore.setState((prev) => ({ ...prev, listenOnly }));

@@ -1,0 +1,61 @@
+// Reactions to the SFU's publish grant changing mid-call, split from mediaControl.ts: the mic
+// follows a Speak grant lost and regained, and media the grant no longer carries is dropped.
+import { Track } from "livekit-client";
+import { setLocalMuted, voiceStore } from "../../stores/voice.store";
+import { voiceText } from "../../i18n/voice";
+import type { VoiceRoom } from "@lib/voice/voiceRoom";
+import { isMicPolicyGated } from "./deviceManager";
+import { announceMute, publishAllowed } from "./publishGrant";
+import type { WsClient } from "../../lib/ws";
+
+/** What the mic follow-up needs from the session. */
+export interface SpeakGrantHost {
+  getWs(): WsClient | null;
+  getCurrentChannelId(): number | null;
+  getPendingMicrophoneRoom(): VoiceRoom | null;
+  setPendingMicrophoneRoom(room: VoiceRoom | null): void;
+  getOnError(): ((message: string) => void) | null;
+}
+
+/** An unmute while the grant leaves out the microphone is refused with the reason, rather than
+ *  showing an open mic that carries nothing. True when refused. */
+export function refuseUnmute(room: VoiceRoom | null, host: SpeakGrantHost): boolean {
+  if (room === null || publishAllowed(room, Track.Source.Microphone)) return false;
+  host.getOnError()?.(voiceText("widget.control.speakDenied"));
+  return true;
+}
+
+/** The SFU's microphone grant changed mid-call. A grant lost while the mic was open mutes the
+ *  user (locally and in every roster) and remembers that the mic should reopen; a grant
+ *  returning for that room unmutes again, unless a moderator's mute or a deafen arrived
+ *  meanwhile. The caller has checked `room` is the session's own. */
+export function syncSpeak(room: VoiceRoom, host: SpeakGrantHost): void {
+  const voice = voiceStore.getState();
+  if (!publishAllowed(room, Track.Source.Microphone)) {
+    if (isMicPolicyGated() || voice.listenOnly) return;
+    host.setPendingMicrophoneRoom(room);
+    setLocalMuted(true);
+    announceMute(host.getWs(), host.getCurrentChannelId(), true);
+    return;
+  }
+  if (host.getPendingMicrophoneRoom() !== room || !voice.localMuted) return;
+  if (voice.localServerMuted === true || voice.localDeafened || voice.inAfkChannel === true) {
+    host.setPendingMicrophoneRoom(null);
+    return;
+  }
+  setLocalMuted(false);
+  announceMute(host.getWs(), host.getCurrentChannelId(), false);
+}
+
+/** Stop the camera, share or music the grant no longer allows. */
+export function dropDenied(
+  room: VoiceRoom,
+  media: { disableCamera(): Promise<void>; disableScreenshare(): Promise<void> },
+  stopMusic: () => void,
+): void {
+  const { localCamera, localScreenshare, localMusic } = voiceStore.getState();
+  if (localCamera && !publishAllowed(room, Track.Source.Camera)) void media.disableCamera();
+  if (localScreenshare && !publishAllowed(room, Track.Source.ScreenShare))
+    void media.disableScreenshare();
+  if (localMusic === true && !publishAllowed(room, Track.Source.ScreenShareAudio)) stopMusic();
+}
