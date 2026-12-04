@@ -6,19 +6,44 @@
  * first use, never at startup.
  */
 
-import { createElement } from "@lib/dom";
+import { createElement, setOwnedTimeout } from "@lib/dom";
 import { Disposable } from "@lib/disposable";
 import { createModal } from "@lib/ui/modalFactory";
 import type { WsClient } from "@lib/ws";
+import { WsErrorCode } from "@lib/protocolTypes";
+import { claimRequest, releaseRequest } from "@lib/net/requestClaims";
 import type { ForumTag, ThreadAutoArchiveMinutes, ThreadInfo } from "@lib/types";
 import { buildTagSection } from "../forums/postTagPicker";
 import {
   AUTO_ARCHIVE_CHOICES,
+  isConnected,
   periodLabel,
-  sendThreadUpdate,
   threadEditChanges,
 } from "./threadCommands";
 import { threadsText } from "../../i18n/threads";
+
+/** How long to wait for the server's answer before saying so. */
+const SAVE_TIMEOUT_MS = 20_000;
+
+/** The dialog's refusal line for a server error code. */
+function editErrorText(code: string): string {
+  switch (code) {
+    case WsErrorCode.THREAD_LOCKED:
+      return threadsText("edit.error.locked");
+    case WsErrorCode.NOT_FOUND:
+      return threadsText("edit.error.gone");
+    case WsErrorCode.FORBIDDEN:
+      return threadsText("edit.error.FORBIDDEN");
+    case WsErrorCode.BAD_REQUEST:
+      return threadsText("edit.error.BAD_REQUEST");
+    case "UNCONFIRMED":
+      return threadsText("edit.error.UNCONFIRMED");
+    case "OFFLINE":
+      return threadsText("toast.notConnected");
+    default:
+      return threadsText("edit.error.other");
+  }
+}
 
 export interface ThreadEditDialogOptions {
   readonly ws: WsClient;
@@ -100,35 +125,97 @@ export function openThreadEditDialog(options: ThreadEditDialogOptions): void {
   form.id = `thread-edit-form-${thread.id}`;
   save.setAttribute("form", form.id);
 
+  let requestId: string | null = null;
+  let stopWaiting: (() => void) | null = null;
+
   const modal = createModal({
     content,
     ariaLabelledBy: titleId,
     overlayAttrs: { "data-testid": "thread-edit-dialog" },
     signal,
+    // While a request is out the dialog stays: closing now would hide the answer.
+    closeOnBackdrop: false,
+    onEscape: () => {
+      if (requestId === null) modal.close();
+    },
     onClose: () => owner.destroy(),
     ...(options.fallbackFocus !== undefined && { fallbackFocus: options.fallbackFocus }),
   });
   cancel.addEventListener("click", () => modal.close(), { signal: owner.signal });
 
+  function showError(text: string): void {
+    errorEl.textContent = text;
+    errorEl.hidden = false;
+  }
+
+  function settle(): void {
+    stopWaiting?.();
+    stopWaiting = null;
+    if (requestId !== null) releaseRequest(requestId);
+    requestId = null;
+    cancel.disabled = false;
+    save.textContent = threadsText("rename.save");
+    paintSave();
+  }
+
+  function fail(code: string): void {
+    settle();
+    showError(editErrorText(code));
+  }
+
   form.addEventListener(
     "submit",
     (e) => {
       e.preventDefault();
-      if (save.disabled) return;
+      if (save.disabled || requestId !== null) return;
+      errorEl.hidden = true;
       const minutes = Number(periodSelect.value) as ThreadAutoArchiveMinutes;
       const changes = threadEditChanges(thread, {
         minutes,
         tagIds: isPost ? [...picked] : null,
       });
-      if (changes !== null && !sendThreadUpdate(ws, thread.id, changes)) {
-        errorEl.textContent = threadsText("toast.notConnected");
-        errorEl.hidden = false;
+      if (changes === null) {
+        modal.close();
         return;
       }
-      modal.close();
-      if (changes !== null) showToast(threadsText("edit.saved"), "success");
+      if (!isConnected()) {
+        showError(editErrorText("OFFLINE"));
+        return;
+      }
+      const id = ws.send({
+        type: "thread_update",
+        payload: { thread_id: thread.id, ...changes },
+      });
+      requestId = id;
+      claimRequest(id);
+      save.disabled = true;
+      cancel.disabled = true;
+      save.textContent = threadsText("edit.sending");
+      const unsubs = [
+        ws.on("thread_update_ok", (_payload, replyId) => {
+          if (replyId !== id) return;
+          settle();
+          modal.close();
+          showToast(threadsText("edit.saved"), "success");
+        }),
+        ws.on("error", (payload, replyId) => {
+          if (replyId === id) fail(payload.code);
+        }),
+        ws.onSendFailure((failedId) => {
+          if (failedId === id) fail("OFFLINE");
+        }),
+      ];
+      const cancelTimer = setOwnedTimeout(owner.signal, () => fail("UNCONFIRMED"), SAVE_TIMEOUT_MS);
+      stopWaiting = () => {
+        for (const unsub of unsubs) unsub();
+        cancelTimer();
+      };
     },
     { signal: owner.signal },
   );
+  owner.addCleanup(() => {
+    stopWaiting?.();
+    if (requestId !== null) releaseRequest(requestId);
+  });
   periodSelect.focus();
 }

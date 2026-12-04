@@ -147,8 +147,10 @@ export function createMessageJumper(opts: MessageJumpOptions): MessageJumper {
     // A message of a thread or forum post: its panel opens beside the parent and scrolls itself.
     const thread = loadedThreadsStore()?.getThread(channelId);
     if (thread !== undefined && channelsStore.getState().channels.get(channelId) === undefined) {
-      requestOpenThread(thread.id, thread.parent_id, messageId);
-      return true;
+      if (requestOpenThread(thread.id, thread.parent_id, messageId)) return true;
+      // The parent is not one this reader can see, so the thread has nowhere to open.
+      showToast(messagingText("jump.channelUnavailable"), "info");
+      return false;
     }
     if (refuseJump(channelId, messageId)) return false;
 

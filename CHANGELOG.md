@@ -100,6 +100,14 @@ release changes the database, and anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+**Messages & files**
+
+- Thread settings, from the thread header, change a thread's auto-archive time and a forum post's tags.
+- A thread's header has a Pins button that lists the messages pinned in that thread.
+- Polls can be created and voted on inside threads and forum posts.
+
 ### Changed
 
 **Accounts & admin**
@@ -155,6 +163,10 @@ release changes the database, and anything an operator must do first.)
 - Two-factor setup has a Cancel on both steps, and says when a setup timed out.
 - Blocking someone clears their waiting message request, so it can no longer be accepted.
 - When someone deletes their account, their messages and your direct message with them disappear for you at once, without a reload.
+**Messages & files**
+
+- Links to a message in a thread, search filters and the thread list jumped to the wrong place or did nothing — they now open the thread at the message.
+- The New Post and Create Thread dialogs closed on a refusal without saying why — they now wait for the answer and show the reason.
 
 **Android app**
 

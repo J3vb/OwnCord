@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  takeThreadJump,
   requestOpenThread,
   requestOpenThreadList,
   setThreadNavigationConsumer,
@@ -56,5 +57,30 @@ describe("threadNavigation", () => {
     settleThreadNavigation(77);
     expect(open).not.toHaveBeenCalled();
     expect(channelsStore.getState().activeChannelId).not.toBe(77);
+  });
+
+  it("reports false for a parent the reader cannot list, and true otherwise", () => {
+    expect(requestOpenThread(91, 77, 5)).toBe(false);
+    expect(requestOpenThread(91, 2, 5)).toBe(true);
+  });
+
+  it("keeps a jump for the request that set it, and hands it out once", () => {
+    requestOpenThread(91, 2, 5);
+    settleThreadNavigation(2);
+    expect(takeThreadJump(92)).toBeUndefined();
+    expect(takeThreadJump(91)).toBe(5);
+    expect(takeThreadJump(91)).toBeUndefined();
+  });
+
+  it("drops a jump when a different open follows", () => {
+    requestOpenThread(91, 2, 5);
+    requestOpenThreadList(1);
+    expect(takeThreadJump(91)).toBeUndefined();
+  });
+
+  it("drops a jump whose open was superseded by another channel mounting", () => {
+    requestOpenThread(91, 2, 5);
+    settleThreadNavigation(1);
+    expect(takeThreadJump(91)).toBeUndefined();
   });
 });

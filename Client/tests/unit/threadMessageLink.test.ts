@@ -8,7 +8,7 @@ vi.mock("@lib/ui/toast", () => ({
   },
   initToast: vi.fn(),
 }));
-const requestOpenThread = vi.hoisted(() => vi.fn());
+const requestOpenThread = vi.hoisted(() => vi.fn((): boolean => true));
 vi.mock("../../src/features/threads/threadNavigation", () => ({ requestOpenThread }));
 
 import { createMessageJumper } from "../../src/features/messaging/MessageJump";
@@ -48,6 +48,17 @@ describe("a message link into a thread", () => {
     expect(await jumper.jumpTo(THREAD, 555)).toBe(true);
     expect(requestOpenThread).toHaveBeenCalledWith(THREAD, PARENT, 555);
     expect(toasts).toEqual([]);
+  });
+
+  it("says so and returns false when the thread's parent is not visible", async () => {
+    requestOpenThread.mockReturnValueOnce(false);
+    const jumper = createMessageJumper({
+      api: {} as ApiClient,
+      getChannelCtrl: () => null,
+      nextFrame: async () => {},
+    });
+    expect(await jumper.jumpTo(THREAD, 555)).toBe(false);
+    expect(toasts).toEqual(["That channel isn't available"]);
   });
 
   it("still says the channel is unavailable for an id that is neither", async () => {

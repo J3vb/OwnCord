@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createThreadHeader } from "../../src/features/threads/threadHeader";
 import { threadEditChanges } from "../../src/features/threads/threadCommands";
 import { resetThreadsStore, upsertThread } from "@stores/threads.store";
-import type { WsClient } from "@lib/ws";
 import { createMockWsClient } from "../helpers/mock-ws";
 import {
   ME,
@@ -36,7 +35,7 @@ const byId = <T extends HTMLElement>(id: string): T | null =>
 
 function mountHeader(): void {
   const header = createThreadHeader({
-    ws: ws as unknown as WsClient,
+    ws,
     threadId: THREAD,
     signal: abort.signal,
     showToast: toast,
@@ -92,7 +91,31 @@ describe("thread settings", () => {
       thread_id: THREAD,
       auto_archive_minutes: 10080,
     });
+    const id = ws.getSentMessages().find((m) => m.type === "thread_update")?.id;
+    ws.simulate("thread_update_ok", { thread_id: THREAD }, id);
     expect(byId("thread-edit-dialog")).toBeNull();
+    expect(toast).toHaveBeenCalledWith("Thread settings saved", "success");
+  });
+
+  it.each([
+    ["THREAD_LOCKED", "This thread is locked, so its settings can't be changed"],
+    ["NOT_FOUND", "This thread no longer exists"],
+  ])("stay open and say why when the server refuses with %s", async (code, text) => {
+    setChannel({ id: PARENT });
+    upsertThread(makeThread({ id: THREAD, owner_id: ME }));
+    mountHeader();
+    byId("thread-edit")!.click();
+    await vi.waitFor(() => expect(byId("thread-edit-dialog")).not.toBeNull());
+    byId<HTMLSelectElement>("thread-edit-period")!.value = "60";
+    byId<HTMLButtonElement>("thread-edit-save")!.click();
+    await flush();
+    const id = ws.getSentMessages().find((m) => m.type === "thread_update")?.id;
+    ws.simulate("error", { code, message: "no" }, id);
+    expect(byId("thread-edit-error")?.hidden).toBe(false);
+    expect(byId("thread-edit-error")?.textContent).toBe(text);
+    expect(byId("thread-edit-dialog")).not.toBeNull();
+    expect(byId<HTMLButtonElement>("thread-edit-save")!.disabled).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("change a forum post's tags, and keep Save off while a required tag is cleared", async () => {
