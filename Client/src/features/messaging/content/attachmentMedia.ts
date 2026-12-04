@@ -7,7 +7,7 @@ import { ensureHttpProxy } from "@lib/net/httpProxy";
 import { isFilterPageStatus, isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
 import { desktop } from "../../../platform/desktop";
 import { log } from "./attachmentUrls";
-import { awaitFetchTurn, releaseFetchSlot } from "./attachmentFetchTurn";
+import { awaitFetchTurn, fetchPriority, releaseFetchSlot } from "./attachmentFetchTurn";
 import { createObjectUrl, currentGeneration, revokeObjectUrl } from "./attachmentObjectUrls";
 import {
   fileLinkInFlight,
@@ -52,14 +52,19 @@ export function fetchMediaAsObjectUrl(
   const cached = mediaCache.get(url);
   if (cached !== undefined) return Promise.resolve(cached);
 
+  // A click promotes a waiting automatic load of the same clip.
   const existing = mediaInFlight.get(url);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) {
+    if (opts?.userInitiated === true) existing.priority.promote();
+    return existing.promise;
+  }
+  const priority = fetchPriority(opts?.userInitiated === true);
 
   const promise = (async (): Promise<string | null> => {
     try {
       // Clips share the image downloads' slots, so a block lifting does not
       // release every waiting clip at once; a click skips the wait.
-      if (!(await awaitFetchTurn(generation, opts?.userInitiated === true))) return null;
+      if (!(await awaitFetchTurn(generation, priority))) return null;
       try {
         return await downloadMedia(url, kind, generation);
       } finally {
@@ -71,9 +76,9 @@ export function fetchMediaAsObjectUrl(
     }
   })();
 
-  mediaInFlight.set(url, promise);
+  mediaInFlight.set(url, { promise, priority });
   void promise.finally(() => {
-    if (mediaInFlight.get(url) === promise) {
+    if (mediaInFlight.get(url)?.promise === promise) {
       mediaInFlight.delete(url);
     }
   });

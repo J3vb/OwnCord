@@ -197,6 +197,43 @@ describe("a load the viewer asked for does not wait", () => {
     void automatic;
   });
 
+  it.each([
+    ["image", (u: string, o?: { userInitiated: true }) => fetchImageAsObjectUrl(u, o), "image/png"],
+    [
+      "clip",
+      (u: string, o?: { userInitiated: true }) => fetchMediaAsObjectUrl(u, "video", o),
+      "video/mp4",
+    ],
+  ])(
+    "a %s click on a URL an automatic load is waiting for starts it now",
+    async (_kind, load, type) => {
+      reportGatewayPage();
+      const automatic = load(url("same"));
+      await flush();
+      expect(recorded).toHaveLength(0);
+      const clicked = load(url("same"), { userInitiated: true });
+      await flush();
+      expect(recorded.map((r) => r.url.split("/").pop())).toEqual(["same"]);
+      recorded[0]!.settle(reply(200, type));
+      expect(await clicked).toBe("blob:test");
+      expect(await automatic).toBe("blob:test");
+      expect(isGatewayBlocked()).toBe(true);
+    },
+  );
+
+  it("a click on a queued thumbnail moves it to the front of the line", async () => {
+    const loads = [1, 2, 3, 4, 5, 6].map((n) => fetchImageAsObjectUrl(url(`p${n}`)));
+    await flush();
+    loads.push(fetchImageAsObjectUrl(url("p7")), fetchImageAsObjectUrl(url("p8")));
+    await flush();
+    loads.push(fetchImageAsObjectUrl(url("p8"), { userInitiated: true }));
+    expect(await nextStartedAfterFirstEnds()).toMatch(/\/p8$/);
+    for (const r of recorded) r.settle(reply(200, "image/png"));
+    await flush();
+    for (const r of recorded.slice(7)) r.settle(reply(200, "image/png"));
+    await Promise.all(loads);
+  });
+
   it("an image jumps ahead of the queued thumbnails", async () => {
     const loads = [1, 2, 3, 4, 5, 6].map((n) => fetchImageAsObjectUrl(url(`q${n}`)));
     await flush();
