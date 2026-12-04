@@ -108,7 +108,7 @@ const FALLBACK_BACKEND: Backend = Backend::EncryptedFile;
 pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, String> {
     #[cfg(target_os = "android")]
     migrate_fallback_once(app);
-    let stored = set_routed(
+    let stored = set_with(
         account,
         secret,
         keyring_state::declined,
@@ -125,46 +125,15 @@ pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, Stri
     stored
 }
 
-/// [`set_with`], unless `declined()` (the OS store refused access earlier in
-/// this run) and `account` is a pending-message queue: then the fallback file
-/// alone takes it, without a keyring call that would raise the unlock prompt
-/// again on every send. No stale keyring copy is purged either, for the same
-/// reason; [`get`] reads these accounts' fallback copy first.
-#[allow(clippy::too_many_arguments)]
-fn set_routed(
-    account: &str,
-    secret: &str,
-    declined: impl Fn() -> bool,
-    keyring_set: impl Fn(&str, &str) -> Result<(), String>,
-    keyring_get: impl Fn(&str) -> Result<Option<String>, String>,
-    keyring_delete: impl Fn(&str) -> Result<(), String>,
-    fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
-    fallback_clear: impl FnOnce(&str) -> Result<(), String>,
-) -> Result<Backend, String> {
-    if !keyring_state::skips_keyring(account, declined()) {
-        return set_with(
-            account,
-            secret,
-            declined,
-            keyring_set,
-            keyring_get,
-            keyring_delete,
-            fallback_set,
-            fallback_clear,
-        );
-    }
-    fallback_set(account, secret)?;
-    log::debug!(
-        "{SERVICE}: account '{account}' went to the encrypted fallback file: the OS \
-         credential store refused access earlier in this run"
-    );
-    Ok(FALLBACK_BACKEND)
-}
-
 /// Core decision logic for [`set`], with the keyring and fallback operations
 /// injected so the branching is testable without a live OS credential store.
 /// `declined` reports whether the OS store has refused access in this run,
 /// which a refused write itself sets.
+///
+/// Once the store has refused, a pending-message queue goes to the fallback
+/// file alone, without a keyring call that would raise the unlock prompt
+/// again on every send. No stale keyring copy is purged either, for the same
+/// reason; [`get_with`] reads these accounts' fallback copy first.
 #[allow(clippy::too_many_arguments)]
 fn set_with(
     account: &str,
@@ -176,6 +145,14 @@ fn set_with(
     fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
     fallback_clear: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<Backend, String> {
+    if keyring_state::skips_keyring(account, declined()) {
+        fallback_set(account, secret)?;
+        log::debug!(
+            "{SERVICE}: account '{account}' went to the encrypted fallback file: the OS \
+             credential store refused access earlier in this run"
+        );
+        return Ok(FALLBACK_BACKEND);
+    }
     // Set only when the keyring write itself failed and a stale prior entry
     // needs to be purged — but not until the fallback write below has proven
     // it actually committed a replacement copy. Deleting eagerly here would,
@@ -288,30 +265,11 @@ fn keep_fallback_current(
 pub fn get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
     #[cfg(target_os = "android")]
     migrate_fallback_once(app);
-    get_routed(
+    get_with(
         account,
         |acct| os_get(app, acct),
         |acct| get_fallback(app, acct),
     )
-}
-
-/// [`get_with`], except that a pending-message queue's fallback copy wins
-/// when there is one. A successful keyring write clears that copy, so one
-/// that exists is the newest write: one [`set_routed`] parked there without
-/// touching the keyring, which may still hold an older queue.
-fn get_routed(
-    account: &str,
-    keyring_get: impl Fn(&str) -> Result<Option<String>, ReadFailure>,
-    get_fallback: impl Fn(&str) -> Result<Option<String>, String>,
-) -> Result<Option<String>, String> {
-    if account.starts_with(PENDING_MESSAGES_PREFIX) {
-        // An unreadable fallback copy may still be the newest queue, so it is
-        // an error, never a reason to load an older keyring copy.
-        if let Some(secret) = get_fallback(account)? {
-            return Ok(Some(secret));
-        }
-    }
-    get_with(account, keyring_get, get_fallback)
 }
 
 /// A failed OS credential store read.
@@ -327,11 +285,23 @@ struct ReadFailure {
 
 /// Core decision logic for [`get`], with the keyring and fallback lookups
 /// injected so the branching is testable without a live OS credential store.
+///
+/// A pending-message queue's fallback copy wins when there is one. A
+/// successful keyring write clears that copy, so one that exists is the
+/// newest write: one [`set_with`] parked there without touching the keyring,
+/// which may still hold an older queue.
 fn get_with(
     account: &str,
     keyring_get: impl Fn(&str) -> Result<Option<String>, ReadFailure>,
     get_fallback: impl Fn(&str) -> Result<Option<String>, String>,
 ) -> Result<Option<String>, String> {
+    if account.starts_with(PENDING_MESSAGES_PREFIX) {
+        // An unreadable fallback copy may still be the newest queue, so it is
+        // an error, never a reason to load an older keyring copy.
+        if let Some(secret) = get_fallback(account)? {
+            return Ok(Some(secret));
+        }
+    }
     match keyring_get(account) {
         Ok(Some(secret)) => Ok(Some(secret)),
         Ok(None) => get_fallback(account),

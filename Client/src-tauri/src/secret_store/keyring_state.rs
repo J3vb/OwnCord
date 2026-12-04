@@ -157,11 +157,9 @@ pub(super) fn report(state: StoreState, detail: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::secret_store::{
-        delete_routed, get_routed, set_routed, set_with, Backend, FALLBACK_BACKEND,
-    };
+    use crate::secret_store::{delete_routed, get_with, set_with, Backend, FALLBACK_BACKEND};
 
-    // -- set_routed / get_routed: a refused keyring is not asked on every send --
+    // -- set_with / get_with: a refused keyring is not asked on every send --
 
     #[test]
     fn pending_queues_skip_a_keyring_that_refused_access_until_it_answers_again() {
@@ -171,7 +169,7 @@ mod tests {
         let keyring_writes = Cell::new(0);
         let fallback = RefCell::new(Vec::new());
         let send = |secret: &str| {
-            set_routed(
+            set_with(
                 &account,
                 secret,
                 || declined.get(),
@@ -281,7 +279,7 @@ mod tests {
 
     #[test]
     fn other_secrets_still_try_a_keyring_that_refused_access() {
-        let result = set_routed(
+        let result = set_with(
             "identity:7@chat.example",
             "key",
             || true,
@@ -327,23 +325,23 @@ mod tests {
     #[test]
     fn a_pending_queue_reads_its_newer_fallback_copy_first() {
         let account = format!("{PENDING_MESSAGES_PREFIX}abc");
-        let result = get_routed(
+        let result = get_with(
             &account,
             |_| panic!("the fallback copy is the newest write"),
             |_| Ok(Some("newer".to_string())),
         );
         assert_eq!(result, Ok(Some("newer".to_string())));
-        let result = get_routed(&account, |_| Ok(Some("keyring".to_string())), |_| Ok(None));
+        let result = get_with(&account, |_| Ok(Some("keyring".to_string())), |_| Ok(None));
         assert_eq!(result, Ok(Some("keyring".to_string())));
         // An unreadable fallback copy is an error, not an empty one.
-        let result = get_routed(
+        let result = get_with(
             &account,
             |_| panic!("an older keyring copy must not stand in"),
             |_| Err("unreadable".to_string()),
         );
         assert_eq!(result, Err("unreadable".to_string()));
         // Every other account keeps the keyring first.
-        let result = get_routed(
+        let result = get_with(
             "identity:7@chat.example",
             |_| Ok(Some("keyring".to_string())),
             |_| Ok(Some("fallback".to_string())),
