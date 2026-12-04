@@ -554,7 +554,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then export CGO_ENABLED=0; fi
-          build() { go build -trimpath -o "$1" -ldflags "-s -w -X main.version=$VERSION" .; }
+          # cmd/notices writes the admin panel's third-party notices (gitignored)
+          # first, in each checkout, so both builds embed the same file.
+          build() { go run ./cmd/notices && go build -trimpath -o "$1" -ldflags "-s -w -X main.version=$VERSION" .; }
           build "$OUT"
           rebuild="$RUNNER_TEMP/rebuild"
           git clone --quiet --no-checkout .. "$rebuild"

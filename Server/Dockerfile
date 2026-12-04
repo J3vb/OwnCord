@@ -48,10 +48,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
 # -trimpath matches release.yml's build, so the image binary carries no
-# builder paths and matches the release binary.
+# builder paths and matches the release binary. cmd/notices first writes the
+# admin panel's third-party notices for the modules this target compiles.
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
+    go run ./cmd/notices -goos linux ${TARGETARCH:+-goarch "$TARGETARCH"} && \
     CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
     -trimpath \
     -o /chatserver \
