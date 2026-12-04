@@ -145,6 +145,7 @@ export function handleCertMismatch(s: WsState, raw: CertTofuEvent): void {
   // permanently kill this socket's reconnect loop.
   if (s.config !== null && raw.host === normalizeHostForCertCompare(s.config.host)) {
     s.certMismatchBlock = true;
+    stopHeartbeat(s);
     stopWakeListeners(s);
     // A reconnect armed before the mismatch arrived would still fire and
     // call connect(), which clears the latch — resuming the loop against

@@ -18,6 +18,7 @@ import {
 } from "../../stores/voice.store";
 import { focusPayload } from "../../lib/prefs/lastChannel";
 import { deleteCredential } from "./credentials";
+import { unregisterPushForHost } from "../push/pushInstance";
 import { PROTOCOL_EPOCH, ServerRestartReason } from "../../lib/protocolTypes";
 import type { ServerRestartReasonValue } from "../../lib/protocolTypes";
 import { safetyText } from "../../i18n/safety";
@@ -92,8 +93,8 @@ export function handleAuthError(
   const epochRefusal = payload.code === WsErrorCode.protocol_epoch_unsupported;
   // Hand the refused host to the connect page so it can name which side
   // updates, and offer the client update when this build is the older one.
+  const host = api?.getConfig?.().host;
   if (epochRefusal) {
-    const host = api?.getConfig?.().host;
     if (host) {
       setUpdateRequiredHost({
         host,
@@ -101,6 +102,11 @@ export function handleAuthError(
         clientEpoch: PROTOCOL_EPOCH,
       });
     }
+  } else if (host) {
+    // The server refused the session itself (revoked, expired, the account
+    // gone): refused before ready, no push session was set up to end, so the
+    // registrations on this server go here.
+    unregisterPushForHost(host);
   }
   // The portal's resume fails here, before auth, so isAuthenticated never
   // flips and the logout teardown never deletes the token: a stale one would
@@ -110,7 +116,6 @@ export function handleAuthError(
     // store for this very connection, and a newer attempt tears this
     // handler down first. (The api config's token is redacted.) A different
     // token another tab has saved since must survive.
-    const host = api?.getConfig?.().host;
     const sent = authStore.getState().token;
     if (host) void deleteCredential(host, sent ?? undefined);
   }

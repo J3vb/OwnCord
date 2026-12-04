@@ -8,7 +8,16 @@ vi.mock("@tauri-apps/api/event", () => wsMocks.tauriEventMock());
 import { mockInvoke } from "./helpers/ws-mocks";
 import { createWsClient, setIdentityKeyProvider } from "../../src/lib/ws";
 import { useWsClientFixture } from "../helpers/wsClientFixture";
-import { openSocket } from "../helpers/wsSuiteHarness";
+import { expectConsole } from "../helpers/console";
+import { authOkFrame, openSocket } from "../helpers/wsSuiteHarness";
+import { emitTauriEvent } from "./helpers/ws-mocks";
+
+/** The `type` of every frame put on the wire, in order. */
+function sentTypes(): string[] {
+  return mockInvoke.mock.calls
+    .filter((c) => c[0] === "ws_send" && typeof c[1]?.message === "string")
+    .map((c) => (JSON.parse((c[1] as { message: string }).message) as { type: string }).type);
+}
 
 function authFrames(): Array<Record<string, unknown>> {
   return mockInvoke.mock.calls
@@ -110,5 +119,44 @@ describe("auth frame: identity_public_key", () => {
   it("sends a frame without the key when no provider is registered", async () => {
     await open();
     expectKeylessAuth();
+  });
+
+  it("refuses a send made before auth_ok as OFFLINE; the auth frame still goes first", async () => {
+    let release: (key: string) => void = () => {};
+    setIdentityKeyProvider(() => new Promise<string | null>((resolve) => (release = resolve)));
+    const failures: Array<[string, string]> = [];
+    client.onSendFailure((id, code) => failures.push([id, code]));
+    await open();
+    expect(client.getState()).toBe("authenticating");
+
+    const id = client.send({ type: "channel_focus", payload: { channel_id: 5 } });
+    expectConsole("warn", /Cannot send, session not authenticated/);
+    release("device-key");
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(sentTypes()).toEqual(["auth"]);
+    expect(failures).toEqual([[id, "OFFLINE"]]);
+  });
+
+  it("lets a sender re-send from its auth_ok listener once the session is connected", async () => {
+    await open();
+    client.send({ type: "channel_focus", payload: { channel_id: 5 } });
+    expectConsole("warn", /Cannot send, session not authenticated/);
+    client.on("auth_ok", () => {
+      client.send({ type: "channel_focus", payload: { channel_id: 5 } });
+    });
+    emitTauriEvent("ws-message", authOkFrame());
+    await vi.advanceTimersByTimeAsync(10);
+    expect(sentTypes()).toEqual(["auth", "channel_focus"]);
+  });
+
+  it("stops the last session's heartbeat on a new connect, so no ping precedes auth", async () => {
+    await open();
+    emitTauriEvent("ws-message", authOkFrame());
+    await vi.advanceTimersByTimeAsync(10);
+    mockInvoke.mockClear();
+    await open();
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(sentTypes()).toEqual(["auth"]);
   });
 });

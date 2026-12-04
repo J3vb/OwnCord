@@ -140,6 +140,8 @@ release changes the database, and anything an operator must do first.)
 - A call that started ringing with the app open kept ringing only inside the app once you went Home or switched apps — the call notification with Answer and Decline takes over now. Pressing Power leaves the ring in the app, so a phone going into a pocket cannot answer it.
 - Turning the camera off as the app went to the background could stop the call's background service and silence your microphone — the service now carries on.
 - After the phone's key store was reset, the app could not use or save your sign-in and could not join encrypted calls — on Android 12 and later it now asks you to sign in again and makes a new voice security key (people you call see that your key changed).
+- Removing a saved server, or the server no longer accepting your saved sign-in, left the phone registered for that server's pushes — its push registration is now removed too.
+- Tapping a message notification from another server opened the app on the server you were last on — it now opens the server the notification came from, and asks first if you are in a call.
 - Files shared to the app from another app stayed in its storage after you attached them — each copy is now removed once it is read.
 - A share that would leave the phone low on storage could fail without a word — the Send to sheet now says how many files were left out.
 - Sharing or pasting a file into a channel you cannot post in did nothing — the message box now says why.
@@ -182,6 +184,11 @@ release changes the database, and anything an operator must do first.)
 
 - **Pictures that loaded while a filter showed its captcha page stayed broken, even after a restart.** That page is no longer saved as a picture, and the picture loads again once the filter lets the app through.
 - **When loading newer messages failed, the app showed an error and tried again every few seconds.** It now shows a Retry button at the bottom of the list.
+- **Switching channel or typing while the app reconnected could sign you out and forget your saved login.** The app now waits until it is signed in again before it sends anything.
+- **A message posted just as you opened a channel could be missing from it until you came back.** The channel checks for new messages once more right after it opens.
+- **A forum reloading after a reconnect could show older reply counts and drop a brand-new post.** Changes that arrive while it reloads now stay.
+- **Closing New Post while it was still sending could post it without its files.** The files are kept until the post is confirmed or refused.
+- **Clicking a picture or clip while automatic loading was paused by a request filter left the viewer blank.** A click now loads it right away.
 
 ### Known issues
 

@@ -75,17 +75,24 @@ Arch, openSUSE and others.
 
    On an ARM64 machine, the file ends in `_aarch64.AppImage`.
 
-### Ubuntu 24.04 needs libfuse2
+### If the AppImage will not start because of FUSE
 
-AppImages need FUSE 2. Ubuntu 24.04 does not ship it by default. If the
-AppImage says it cannot run because of FUSE, install the library:
+The AppImage carries its own FUSE library, so you do not need `libfuse2`.
+It only needs the `fusermount` program, which standard desktops already have.
+If it says `No suitable fusermount binary found`, install it:
 
 ```bash
-sudo apt install libfuse2t64
+sudo apt install fuse3   # Debian and Ubuntu
+sudo dnf install fuse3   # Fedora
+sudo pacman -S fuse3     # Arch
 ```
 
-On Ubuntu 22.04 and Debian the package is called `libfuse2`. On Fedora it is
-`fuse-libs`.
+If it still will not start, for example in a container without `/dev/fuse`,
+run it without FUSE:
+
+```bash
+./OwnCord_*_amd64.AppImage --appimage-extract-and-run
+```
 
 ### What the AppImage does not include
 
@@ -247,7 +254,7 @@ Common problems:
 
 | Problem                                    | What to try                                                                               |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| AppImage will not start, mentions FUSE     | Install `libfuse2t64` (Ubuntu 24.04) or `libfuse2`.                                       |
+| AppImage will not start, mentions FUSE     | Install `fuse3`. See [FUSE](#if-the-appimage-will-not-start-because-of-fuse).             |
 | The window is blank or crashes on Wayland  | Read [Wayland notes](#wayland-notes). Check the log for errors.                           |
 | No tray icon, and closing the window quits | Install the AppIndicator extension. See [The tray icon](#the-tray-icon-gnome-and-fedora). |
 | No red underlines in the message box       | Install a hunspell dictionary. See [A spell-check dictionary](#a-spell-check-dictionary). |
@@ -276,9 +283,21 @@ rm -r ~/.cache/com.owncord.client         # web view cache
 rm ~/.config/autostart/OwnCord.desktop    # only if "start with the system" was on
 ```
 
-If you used the AppImage, a leftover `.desktop` file for the `owncord://` link
-handler may also be in `~/.local/share/applications/`. Look for a file with
-`owncord` in its name.
+Both the `.deb` and the AppImage can leave hidden `.desktop` files behind. One
+opens `owncord://` links. The other lets a Wayland desktop find OwnCord for
+global keys. Remove them too. They may not both exist.
+
+```bash
+rm ~/.local/share/applications/owncord-client-handler.desktop
+rm ~/.local/share/applications/com.owncord.client.desktop
+```
+
+If you used the `.deb` and updated from inside the app, remove its update
+folder as well:
+
+```bash
+sudo rm -r /var/cache/owncord-client   # left by in-app updates
+```
 
 Saved logins live in your keyring. To remove them, open **Passwords and Keys**
 (GNOME) or **KWallet Manager** (KDE) and delete the entries for

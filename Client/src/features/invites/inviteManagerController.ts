@@ -179,7 +179,7 @@ export function createInviteManagerController(opts: {
               await opts.api.revokeInviteByCode(code);
             }
           } catch (err) {
-            log.error("Invite revoke failed", { code, error: String(err) });
+            log.error("Invite revoke failed", { id, error: String(err) });
             throw err;
           }
         },

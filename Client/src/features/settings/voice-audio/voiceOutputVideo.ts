@@ -232,8 +232,9 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
     { signal: sc.signal },
   );
 
-  // Linux: the Wayland portal negotiates 60 fps at most; the picker
-  // greys 120 out there, so say it here as well.
+  // Linux: the Wayland portal negotiates 60 fps at most. 120 is hidden on
+  // every platform for now (SCREEN_SHARE_120_FPS in lib/voice/shareFps.ts),
+  // so the note only matters once 120 comes back; it shows on X11 too.
   sc.fpsGroup = isLinuxDesktop()
     ? [
         sc.fpsHeader,
