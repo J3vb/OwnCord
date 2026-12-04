@@ -204,7 +204,7 @@ export const shards = {
     "src/lib/voice/livekitUrlResolver.ts",
     "src/lib/voice/livekitAddress.ts",
   ],
-  "audio-media-1": ["src/lib/ui/qrCode.ts"],
+  "audio-media-1": ["src/lib/ui/qrCode.ts", "src/lib/ui/pageZoomRatio.ts"],
   "audio-media-2": [
     "src/features/members/listeningLine.ts",
     "src/features/voice-messages/waveform.ts",
