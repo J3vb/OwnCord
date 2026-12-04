@@ -96,6 +96,9 @@
   },
   "overrides": {
     "qs": "6.16.1",
-    "test-exclude": "^8.0.0"
+    "test-exclude": "^8.0.0",
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
