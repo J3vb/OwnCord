@@ -505,6 +505,7 @@ describe("fetchImageAsObjectUrl — network fetch failure", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:9999/img.png", {
       headers: {},
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
 
     fetchMock.mockReset();

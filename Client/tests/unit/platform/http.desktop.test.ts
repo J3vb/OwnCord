@@ -18,6 +18,9 @@ const desktopBinding: HttpClient = mod.http;
 
 const { reset, native } = fetchStub(fetchMock);
 
+/** The per-request proxy that keeps a loopback request off the OS proxy. */
+const DIRECT = { all: { url: "http://127.0.0.1:9", noProxy: "127.0.0.1,::1,localhost" } };
+
 describeHttpClientSuite(async () => {
   reset();
   return {
@@ -40,6 +43,7 @@ describe("desktop HttpClient: redirects", () => {
       headers: { Authorization: "Bearer t" },
       signal,
       maxRedirections: 0,
+      proxy: DIRECT,
     });
   });
 
@@ -48,6 +52,7 @@ describe("desktop HttpClient: redirects", () => {
     await desktopBinding.fetch("http://127.0.0.1:1/api/v1/health");
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:1/api/v1/health", {
       maxRedirections: 0,
+      proxy: DIRECT,
     });
   });
 
@@ -57,5 +62,25 @@ describe("desktop HttpClient: redirects", () => {
     const res = await desktopBinding.fetch("http://127.0.0.1:1/api/v1/x");
     expect(res.ok).toBe(false);
     expect(res.status).toBe(302);
+  });
+});
+
+describe("desktop HttpClient: OS proxy", () => {
+  it.each([
+    "http://127.0.0.1:1/api/v1/x",
+    "http://[::1]:1/api/v1/x",
+    "http://localhost:1/api/v1/x",
+  ])("sends the loopback tunnel request %s direct, past the system proxy", async (url) => {
+    reset();
+    await desktopBinding.fetch(url);
+    expect(fetchMock).toHaveBeenCalledWith(url, { maxRedirections: 0, proxy: DIRECT });
+  });
+
+  it("leaves a request to any other host to the client's own proxy settings", async () => {
+    reset();
+    await desktopBinding.fetch("https://chat.example.com/api/v1/x");
+    expect(fetchMock).toHaveBeenCalledWith("https://chat.example.com/api/v1/x", {
+      maxRedirections: 0,
+    });
   });
 });

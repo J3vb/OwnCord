@@ -157,7 +157,9 @@ pub(super) fn report(state: StoreState, detail: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::secret_store::{delete_routed, get_routed, set_routed, Backend, FALLBACK_BACKEND};
+    use crate::secret_store::{
+        delete_routed, get_routed, set_routed, set_with, Backend, FALLBACK_BACKEND,
+    };
 
     // -- set_routed / get_routed: a refused keyring is not asked on every send --
 
@@ -172,7 +174,7 @@ mod tests {
             set_routed(
                 &account,
                 secret,
-                declined.get(),
+                || declined.get(),
                 |_, _| {
                     keyring_writes.set(keyring_writes.get() + 1);
                     declined.set(true); // what note_refusal does on NoStorageAccess
@@ -184,7 +186,7 @@ mod tests {
                     fallback.borrow_mut().push(s.to_string());
                     Ok(())
                 },
-                |_| {},
+                |_| Ok(()),
             )
         };
         assert_eq!(send("one"), Ok(FALLBACK_BACKEND));
@@ -201,16 +203,93 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_pending_write_does_not_ask_the_keyring_again_to_purge() {
+        use std::cell::Cell;
+        let pending = format!("{PENDING_MESSAGES_PREFIX}abc");
+        let declined = Cell::new(false);
+        let result = set_with(
+            &pending,
+            "queue",
+            || declined.get(),
+            |_, _| {
+                declined.set(true); // what note_refusal does on NoStorageAccess
+                Err("prompt dismissed".to_string())
+            },
+            |_| panic!("no read-back after a failed write"),
+            |_| panic!("a purge would raise the unlock prompt a second time"),
+            |_, _| Ok(()),
+            |_| Ok(()),
+        );
+        assert_eq!(result, Ok(FALLBACK_BACKEND));
+        // Any other account still purges its stale keyring copy.
+        let purged = Cell::new(false);
+        let result = set_with(
+            "identity:7@chat.example.com",
+            "key",
+            || true,
+            |_, _| Err("prompt dismissed".to_string()),
+            |_| panic!("no read-back after a failed write"),
+            |_| {
+                purged.set(true);
+                Ok(())
+            },
+            |_, _| Ok(()),
+            |_| Ok(()),
+        );
+        assert_eq!(result, Ok(FALLBACK_BACKEND));
+        assert!(purged.get());
+    }
+
+    #[test]
+    fn a_pending_queue_fallback_copy_that_cannot_be_removed_is_overwritten() {
+        use std::cell::RefCell;
+        let pending = format!("{PENDING_MESSAGES_PREFIX}abc");
+        let write = |account: &str, fallback_ok: bool| {
+            let written = RefCell::new(None);
+            let result = set_with(
+                account,
+                "newest",
+                || false,
+                |_, _| Ok(()),
+                |_| Ok(Some("newest".to_string())),
+                |_| panic!("round-tripped"),
+                |_, value| {
+                    *written.borrow_mut() = Some(value.to_string());
+                    if fallback_ok {
+                        Ok(())
+                    } else {
+                        Err("disk full".to_string())
+                    }
+                },
+                |_| Err("disk full".to_string()),
+            );
+            (result, written.into_inner())
+        };
+        // The older fallback queue, read first, must not outlive this write.
+        assert_eq!(
+            write(&pending, true),
+            (Ok(Backend::Keyring), Some("newest".to_string()))
+        );
+        let (result, _) = write(&pending, false);
+        assert!(result.is_err(), "an older queue left in place is reported");
+        // Other accounts read the keyring first, so a leftover copy is only logged.
+        assert_eq!(
+            write("identity:7@chat.example.com", true),
+            (Ok(Backend::Keyring), None)
+        );
+    }
+
+    #[test]
     fn other_secrets_still_try_a_keyring_that_refused_access() {
         let result = set_routed(
             "identity:7@chat.example",
             "key",
-            true,
+            || true,
             |_, _| Ok(()),
             |_| Ok(Some("key".to_string())),
             |_| panic!("round-tripped"),
             |_, _| panic!("round-tripped"),
-            |_| {},
+            |_| Ok(()),
         );
         assert_eq!(result, Ok(Backend::Keyring));
     }

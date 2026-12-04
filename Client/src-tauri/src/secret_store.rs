@@ -111,17 +111,12 @@ pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, Stri
     let stored = set_routed(
         account,
         secret,
-        keyring_state::declined(),
+        keyring_state::declined,
         |acct, sec| os_set(app, acct, sec),
         |acct| os_get(app, acct).map_err(|f| f.message),
         |acct| os_delete(app, acct),
         |acct, sec| set_fallback(app, acct, sec),
-        // Best-effort here: the keyring copy just proved it round-trips, so
-        // it is authoritative regardless of whether the stale fallback copy
-        // actually got flushed off disk.
-        |acct| {
-            let _ = clear_fallback(app, acct);
-        },
+        |acct| clear_fallback(app, acct),
     );
     #[cfg(target_os = "linux")]
     if stored == Ok(Backend::Keyring) {
@@ -130,7 +125,7 @@ pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, Stri
     stored
 }
 
-/// [`set_with`], unless `declined` (the OS store refused access earlier in
+/// [`set_with`], unless `declined()` (the OS store refused access earlier in
 /// this run) and `account` is a pending-message queue: then the fallback file
 /// alone takes it, without a keyring call that would raise the unlock prompt
 /// again on every send. No stale keyring copy is purged either, for the same
@@ -139,17 +134,18 @@ pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, Stri
 fn set_routed(
     account: &str,
     secret: &str,
-    declined: bool,
+    declined: impl Fn() -> bool,
     keyring_set: impl Fn(&str, &str) -> Result<(), String>,
     keyring_get: impl Fn(&str) -> Result<Option<String>, String>,
     keyring_delete: impl Fn(&str) -> Result<(), String>,
     fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
-    fallback_clear: impl FnOnce(&str),
+    fallback_clear: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<Backend, String> {
-    if !keyring_state::skips_keyring(account, declined) {
+    if !keyring_state::skips_keyring(account, declined()) {
         return set_with(
             account,
             secret,
+            declined,
             keyring_set,
             keyring_get,
             keyring_delete,
@@ -167,14 +163,18 @@ fn set_routed(
 
 /// Core decision logic for [`set`], with the keyring and fallback operations
 /// injected so the branching is testable without a live OS credential store.
+/// `declined` reports whether the OS store has refused access in this run,
+/// which a refused write itself sets.
+#[allow(clippy::too_many_arguments)]
 fn set_with(
     account: &str,
     secret: &str,
+    declined: impl Fn() -> bool,
     keyring_set: impl Fn(&str, &str) -> Result<(), String>,
     keyring_get: impl Fn(&str) -> Result<Option<String>, String>,
     keyring_delete: impl Fn(&str) -> Result<(), String>,
     fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
-    fallback_clear: impl FnOnce(&str),
+    fallback_clear: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<Backend, String> {
     // Set only when the keyring write itself failed and a stale prior entry
     // needs to be purged — but not until the fallback write below has proven
@@ -190,7 +190,9 @@ fn set_with(
                 // A machine that was previously degraded and has since been
                 // fixed must not keep a stale ciphertext shadowing the real
                 // store on the next read.
-                fallback_clear(account);
+                if let Err(e) = fallback_clear(account) {
+                    keep_fallback_current(account, secret, &e, fallback_set)?;
+                }
                 return Ok(Backend::Keyring);
             }
             Ok(Some(_)) => {
@@ -232,7 +234,12 @@ fn set_with(
 
     fallback_set(account, secret)?;
 
-    if purge_stale_keyring_after_fallback_commits {
+    // A pending-message queue whose write was just refused skips the purge:
+    // it would raise the unlock prompt a second time, and get() reads that
+    // queue's fallback copy first, so the keyring copy shadows nothing.
+    if purge_stale_keyring_after_fallback_commits
+        && !keyring_state::skips_keyring(account, declined())
+    {
         if let Err(de) = keyring_delete(account) {
             log::warn!(
                 "{SERVICE}: could not remove a stale keyring entry for '{account}' after a \
@@ -246,6 +253,32 @@ fn set_with(
          credential store. See docs/credential-storage.md"
     );
     Ok(FALLBACK_BACKEND)
+}
+
+/// The keyring copy round-tripped but the old fallback copy could not be
+/// removed. For most accounts the keyring copy wins every read, so that is
+/// only logged. A pending-message queue's fallback copy is read first, so an
+/// older queue left there would win the next load: it is overwritten with the
+/// value just written, and if that fails too, the write is reported failed.
+fn keep_fallback_current(
+    account: &str,
+    secret: &str,
+    clear_error: &str,
+    fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    if !account.starts_with(PENDING_MESSAGES_PREFIX) {
+        log::warn!(
+            "{SERVICE}: could not remove the fallback copy of '{account}' after a keyring \
+             write: {clear_error}"
+        );
+        return Ok(());
+    }
+    fallback_set(account, secret).map_err(|e| {
+        format!(
+            "the fallback copy of '{account}' could neither be removed ({clear_error}) nor \
+             updated ({e})"
+        )
+    })
 }
 
 /// Load the secret for `account`, or `None` when nothing is stored.
@@ -1212,6 +1245,7 @@ mod tests {
         let result = set_with(
             "acct",
             "new-secret",
+            || false,
             |_, _| Err("write failed".to_string()),
             |_| panic!("keyring_get must not run after a failed write"),
             |_| {
@@ -1219,7 +1253,7 @@ mod tests {
                 Ok(())
             },
             |_, _| Ok(()),
-            |_| {},
+            |_| Ok(()),
         );
         assert_eq!(result, Ok(FALLBACK_BACKEND));
         assert!(
@@ -1242,6 +1276,7 @@ mod tests {
         let result = set_with(
             "acct",
             "new-secret",
+            || false,
             |_, _| Err("write failed".to_string()),
             |_| panic!("keyring_get must not run after a failed write"),
             |_| {
@@ -1249,7 +1284,7 @@ mod tests {
                 Ok(())
             },
             |_, _| Err("fallback failed too".to_string()),
-            |_| {},
+            |_| Ok(()),
         );
         assert!(result.is_err());
         assert!(
@@ -1271,6 +1306,7 @@ mod tests {
         let result = set_with(
             "acct",
             "mine",
+            || false,
             |_, _| Ok(()),
             |_| Ok(Some("someone-elses-secret".to_string())),
             |_| {
@@ -1278,7 +1314,7 @@ mod tests {
                 Ok(())
             },
             |_, _| Err("fallback failed too".to_string()),
-            |_| {},
+            |_| Ok(()),
         );
         assert!(result.is_err());
         assert!(
@@ -1295,6 +1331,7 @@ mod tests {
         let result = set_with(
             "acct",
             "secret",
+            || false,
             |_, s| {
                 assert_eq!(s, "secret");
                 Ok(())
@@ -1302,7 +1339,10 @@ mod tests {
             |_| Ok(Some("secret".to_string())),
             |_| panic!("must not delete a keyring entry that round-tripped"),
             |_, _| panic!("must not touch the fallback on a successful round trip"),
-            |_| cleared.set(true),
+            |_| {
+                cleared.set(true);
+                Ok(())
+            },
         );
         assert_eq!(result, Ok(Backend::Keyring));
         assert!(
@@ -1322,6 +1362,7 @@ mod tests {
         let result = set_with(
             "acct",
             "mine",
+            || false,
             |_, _| Ok(()),
             |_| Ok(Some("someone-elses-secret".to_string())),
             |_| {
@@ -1356,6 +1397,7 @@ mod tests {
         let result = set_with(
             "acct",
             "secret",
+            || false,
             |_, _| Ok(()),
             |_| Ok(None),
             |_| panic!("nothing round-tripped, so there is no entry to delete"),

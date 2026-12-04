@@ -232,18 +232,45 @@ mod tests {
 
     #[test]
     fn a_remote_host_goes_to_the_built_in_transport() {
+        /// Records what it was handed and refuses, so no socket is opened.
+        struct Recorder(std::sync::Mutex<Vec<(String, usize, u64)>>);
+        #[async_trait::async_trait]
+        impl WsClient for Recorder {
+            async fn connect(
+                &self,
+                url: String,
+                headers: Vec<Header>,
+                timeout_ms: u64,
+            ) -> Result<WsConnectResult, TransportError> {
+                crate::sync::lock(&self.0).push((url, headers.len(), timeout_ms));
+                Err(TransportError::Other("recorded".into()))
+            }
+        }
+        let recorder = Arc::new(Recorder(std::sync::Mutex::new(Vec::new())));
+        let other: Arc<dyn WsClient> = recorder.clone();
+        let transport = LoopbackDirect { other: Some(other) };
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
+        let remote = "wss://chat.example.com/rtc?access_token=x".to_string();
+        let header = Header {
+            name: "x-test".into(),
+            value: "1".into(),
+        };
+        let result = rt.block_on(transport.connect(remote.clone(), vec![header], 1_000));
+        assert!(matches!(result, Err(TransportError::Other(ref m)) if m == "recorded"));
+        assert_eq!(
+            *crate::sync::lock(&recorder.0),
+            vec![(remote, 1, 1_000)],
+            "a non-loopback URL is handed over unchanged, not dialled directly"
+        );
+        // With nothing to hand it to, it is refused rather than dialled.
         let result = rt.block_on(LoopbackDirect { other: None }.connect(
             "wss://chat.example.com/rtc".into(),
             vec![],
             1_000,
         ));
-        assert!(
-            matches!(result, Err(TransportError::Other(ref m)) if m.contains("no ws client")),
-            "a non-loopback URL must not be dialled directly"
-        );
+        assert!(matches!(result, Err(TransportError::Other(_))));
     }
 }

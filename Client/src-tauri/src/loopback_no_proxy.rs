@@ -4,14 +4,16 @@
 //! local tunnel on `127.0.0.1` (`http_proxy.rs`), and the plugin builds a
 //! reqwest client that honours `ALL_PROXY`, `HTTP_PROXY` and `NO_PROXY` from
 //! the environment. With a proxy set and no loopback entry in `NO_PROXY`, those
-//! calls, tunnel token and `Authorization` header included, were sent to the
-//! proxy, which cannot reach this machine's loopback, so sign-in failed.
+//! calls went to the proxy, which cannot reach this machine's loopback, so
+//! sign-in failed.
 //!
 //! [`apply`] adds `127.0.0.1`, `::1` and `localhost` to `NO_PROXY` and
 //! `no_proxy` once, at the top of `main`, before any thread exists. Only
 //! loopback destinations change: every other host keeps whatever the
 //! environment said. Our own outbound tunnels (`ws_proxy`, `http_proxy`,
 //! `livekit_proxy`) dial the server directly and never read these variables.
+//! The Windows and macOS system proxy settings are kept off those calls in
+//! the webview's HTTP binding (`platform/desktop/http.ts`).
 
 /// The loopback names every client must reach directly.
 const LOOPBACK: [&str; 3] = ["127.0.0.1", "::1", "localhost"];

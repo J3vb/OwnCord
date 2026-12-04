@@ -59,7 +59,9 @@ and from then on a missing Secret Service is a read error. A provider that the
 bus cannot start, such as KeePassXC while it is closed, would otherwise read
 as "nothing stored", and the client would create a new identity key while the
 old one sat in the closed store. If you removed your last provider for good,
-delete `os-keyring-seen` to go back to the fallback-only behaviour.
+quit OwnCord and delete `~/.local/share/com.owncord.client/os-keyring-seen`
+to go back to the fallback-only behaviour; deleting it while OwnCord runs
+does nothing until the next start.
 
 When the OS store refuses access (an unlock prompt was cancelled, a wallet is
 closed), the client stops asking it for pending-message text for the rest of
