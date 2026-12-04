@@ -215,7 +215,7 @@ func unusedStaleAllow(k string, eligible map[string]bool, unref map[string]unuse
 // build constraints and returns them with the module path from go.mod.
 func unusedParse(fsys fs.FS) (files []*unusedFile, modPath string) {
 	if b, err := fs.ReadFile(fsys, "go.mod"); err == nil {
-		for _, line := range strings.Split(string(b), "\n") {
+		for line := range strings.SplitSeq(string(b), "\n") {
 			if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
 				modPath = strings.Trim(strings.TrimSpace(rest), `"`)
 				break
@@ -231,15 +231,13 @@ func unusedParse(fsys fs.FS) (files []*unusedFile, modPath string) {
 		if rerr != nil {
 			return rerr
 		}
-		f, perr := parser.ParseFile(fset, p, src, parser.ParseComments|parser.SkipObjectResolution)
-		if perr != nil || ast.IsGenerated(f) {
-			return nil
+		if f, perr := parser.ParseFile(fset, p, src, parser.ParseComments|parser.SkipObjectResolution); perr == nil && !ast.IsGenerated(f) {
+			dir := path.Dir(p)
+			if dir == "." {
+				dir = ""
+			}
+			files = append(files, &unusedFile{f: f, fset: fset, rel: p, dir: dir, imports: map[string]string{}})
 		}
-		dir := path.Dir(p)
-		if dir == "." {
-			dir = ""
-		}
-		files = append(files, &unusedFile{f: f, fset: fset, rel: p, dir: dir, imports: map[string]string{}})
 		return nil
 	})
 	return files, modPath
