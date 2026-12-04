@@ -324,17 +324,23 @@ export class AudioElements extends MusicAudioState {
       applySavedOutput(audioEl, "screenshare");
       log.debug("Screenshare audio track subscribed and attached", { userId, trackSid: track.sid });
     } else {
-      // Microphone audio: LiveKit's setVolume (element volume, 0-1)
-      // Detach any previous <audio> elements to prevent duplicate playback
-      // on fast reconnects (new subscription fires before old unsubscription)
-      // A newer subscription to the same track supersedes the older one: the
-      // older track's element goes now, as its own unsubscribe may come later
-      // or, from a room already let go, never.
+      // Microphone audio: LiveKit's setVolume (element volume, 0-1).
+      // A newer subscription to the same track (on a fast reconnect it fires
+      // before the old one's unsubscribe) supersedes the older one: the older
+      // element goes now, as its own unsubscribe may come later or, from a
+      // room already let go, never.
       const superseded = track.sid === undefined ? undefined : this.micTracks.get(track.sid);
       if (superseded !== undefined && superseded.track !== track) {
         for (const el of superseded.track.detach()) el.remove();
       }
       const audioEl = attachMicAudioElement(track);
+      const previousEl =
+        track.sid === undefined ? undefined : this.remoteMicAudioElements.get(track.sid);
+      if (previousEl !== undefined && previousEl !== audioEl) {
+        previousEl.pause();
+        previousEl.srcObject = null;
+        previousEl.remove();
+      }
       // Track mic audio elements for cleanup on abnormal disconnect
       if (track.sid !== undefined) {
         this.remoteMicAudioElements.set(track.sid, audioEl);
@@ -362,10 +368,13 @@ export class AudioElements extends MusicAudioState {
         trackSid: track.sid,
       });
     } else {
-      for (const el of track.detach()) el.remove();
-      // Only this track's own entries: a late unsubscribe of a superseded track
-      // must leave the newer subscription's element tracked for cleanup.
-      if (track.sid !== undefined && this.micTracks.get(track.sid)?.track === track) {
+      const detached = track.detach();
+      for (const el of detached) el.remove();
+      // Only this track's own entries, known by its element: a late unsubscribe
+      // of a superseded track must leave the newer subscription tracked.
+      const tracked =
+        track.sid === undefined ? undefined : this.remoteMicAudioElements.get(track.sid);
+      if (track.sid !== undefined && (tracked === undefined || detached.includes(tracked))) {
         this.remoteMicAudioElements.delete(track.sid);
         this.micTracks.delete(track.sid);
         this.dropMicGraph(track.sid);
