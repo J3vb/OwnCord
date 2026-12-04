@@ -32,6 +32,10 @@ export interface InputState {
   disabledReason: string | null;
   /** Slow-mode-style gate: refuses the send without freezing the composer. */
   sendGateReason: string | null;
+  /** Why files cannot be attached here (no Attach Files permission), or null. */
+  attachGateReason: string | null;
+  /** The idle hint set after mount (a rename); null keeps the one the options gave. */
+  idleHint: string | null;
   /** True once the server has told us GIFs are off, or if no GIF api was wired. */
   gifUnavailable: boolean;
   readonly controlButtons: HTMLButtonElement[];
@@ -144,9 +148,16 @@ export interface InputApi {
   applyDisabledState(): void;
   setDisabled(reason: string | null): void;
   setSendGate(reason: string | null): void;
+  setAttachGate(reason: string | null): void;
+  setIdleHint(text: string): void;
   setSlowModeNote(text: string | null): void;
   applySlowModeNote(): void;
   setReplyTo(messageId: number, username: string, opts?: Pick<ReplyTarget, "ping" | "self">): void;
+  requestReply(
+    messageId: number,
+    username: string,
+    opts?: Pick<ReplyTarget, "ping" | "self">,
+  ): void;
   clearReply(): void;
   focus(): void;
   isIdle(): boolean;

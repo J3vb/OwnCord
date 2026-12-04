@@ -7,6 +7,8 @@ import {
   rejoinVoiceAfterRestart,
 } from "./wsHandlers";
 import { cancelVoiceRejoin, createReconnectClock } from "./dispatchContext";
+import type { Payload } from "./dispatchContext";
+import { claimFocusRefusal } from "../channels/focusRefusal";
 import {
   abandonCallRejoin,
   callHeldForRejoin,
@@ -88,6 +90,17 @@ describe("handleAuthOk", () => {
       type: "channel_focus",
       payload: { channel_id: 42 },
     });
+  });
+
+  it("remembers the focus frame so a refusal of it can be claimed", () => {
+    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 42 }));
+    const ws = socketStub();
+    ws.send.mockReturnValue("focus-frame");
+
+    handleAuthOk(ws, createReconnectClock(), { user, server_name: "s", motd: "" });
+
+    const refusal = { code: "FORBIDDEN", message: "access denied" } as Payload<"error">;
+    expect(claimFocusRefusal(refusal, "focus-frame")).toBe(true);
   });
 
   describe("voice restate on a resumed socket", () => {

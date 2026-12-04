@@ -235,7 +235,7 @@ function fillActionsBar(
   const stage = document.createDocumentFragment();
   appendQuickReactions(stage, msg, opts, gates, signal);
   appendReactButton(stage, msg, opts, gates, signal);
-  const own = gates.edit.shown;
+  const own = msg.user.id === opts.currentUserId;
   if (own) appendEditButton(stage, msg, opts, signal);
   appendReplyButton(stage, msg, opts, own, signal);
   if (gates.pin.shown) appendPinButton(stage, msg, opts, signal);

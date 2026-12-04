@@ -13,10 +13,11 @@ import { createTypingIndicator } from "../../../features/messaging/TypingIndicat
 import { getChannelMessages } from "@stores/messages.store";
 import { lastOwnEditable } from "../../../features/messaging/lastOwnEditable";
 import { watchReplyTarget } from "../../../features/messaging/composer/replyTargetWatch";
-import { canManageMessages } from "@stores/permissions";
+import { bypassesSlowMode } from "@stores/permissions";
 import { blocksStore, dmComposerBlockReason } from "@stores/blocks.store";
 import { dmStore, dmDisplayName } from "@stores/dm.store";
 import { composerPlaceholder } from "../../../features/messaging/composerPlaceholder";
+import { slowModeNoteText, watchComposerContext } from "../../../features/messaging/composerWatch";
 import { membersStore } from "@stores/members.store";
 import { channelsStore } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
@@ -192,12 +193,7 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
   // The standing slow-mode note: shown from the first moment, for anyone
   // slow mode would limit. Not a send gate, so the first send still goes.
   ms.refreshSlowModeNote = (): void => {
-    const seconds = channelsStore.getState().channels.get(ms.channelId)?.slowMode ?? 0;
-    st.messageInput?.setSlowModeNote(
-      seconds > 0 && !canManageMessages()
-        ? messagingText("composer.slowModeNote", { seconds: String(seconds) })
-        : null,
-    );
+    st.messageInput?.setSlowModeNote(slowModeNoteText(ms.channelId));
   };
 
   ms.refreshComposerState = (): void => {
@@ -227,7 +223,7 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
   };
 
   ms.startSlowMode = (seconds: number): void => {
-    if (seconds <= 0 || canManageMessages()) return;
+    if (seconds <= 0 || bypassesSlowMode(ms.channelId)) return;
     cc.recordSlowModeSend(ms.channelId, seconds);
     ms.armSlowModeTicker();
   };
@@ -295,7 +291,7 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
   ms.refreshComposerState();
 
   // Returning to a channel still inside its cooldown: re-arm the countdown.
-  if (canManageMessages()) st.slowModeSentAtByChannel.delete(ms.channelId);
+  if (bypassesSlowMode(ms.channelId)) st.slowModeSentAtByChannel.delete(ms.channelId);
   else if (!cc.slowModeWindowOver(ms.channelId) || ms.slowModeRemaining() > 0)
     ms.armSlowModeTicker();
   else if (!cc.slowModeRetained(ms.channelId)) st.slowModeSentAtByChannel.delete(ms.channelId);
@@ -326,6 +322,12 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
     safetyStore.subscribeSelector(
       (s) => s.timeout,
       () => ms.refreshComposerState(),
+    ),
+  );
+
+  st.composerGatingUnsubs.push(
+    ...watchComposerContext(st.messageInput, ms.channelId, ms.channelType, () =>
+      ms.refreshComposerState(),
     ),
   );
 

@@ -80,7 +80,20 @@ function createThreadAllowed(msg: Message, opts: MessageListOptions): boolean {
  *  server refuses to edit any of them. */
 function canEdit(msg: Message, on: boolean, own: boolean): boolean {
   return (
-    on && own && msg.forward === undefined && msg.poll === undefined && msg.sticker === undefined
+    on &&
+    own &&
+    msg.forward === undefined &&
+    msg.poll === undefined &&
+    msg.sticker === undefined &&
+    channelAllowsWrites(msg)
+  );
+}
+
+/** The server refuses an edit wherever it refuses a post (timed out, no Send Messages, archived,
+ *  locked thread), and says so in the channel's can_send; unknown (a DM, an older server) is open. */
+function channelAllowsWrites(msg: Message): boolean {
+  return (
+    channelsStore.getState().channels.get(authorityChannelId(msg.channelId))?.canSend !== false
   );
 }
 

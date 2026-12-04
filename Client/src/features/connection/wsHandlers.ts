@@ -25,6 +25,7 @@ import {
 import { focusPayload } from "../../lib/prefs/lastChannel";
 import { deleteCredential } from "./credentials";
 import { unregisterPushForHost } from "../push/pushInstance";
+import { claimFocusRefusal, noteConnectFocus } from "../channels/focusRefusal";
 import { PROTOCOL_EPOCH, ServerRestartReason } from "../../lib/protocolTypes";
 import type { ServerRestartReasonValue } from "../../lib/protocolTypes";
 import { safetyText } from "../../i18n/safety";
@@ -74,7 +75,7 @@ export function handleAuthOk(
   // server) covers that gap on every connect, resume included.
   const activeChannelId = channelsStore.select((s) => s.activeChannelId);
   if (activeChannelId !== null) {
-    ws.send({ type: "channel_focus", payload: focusPayload(activeChannelId) });
+    noteConnectFocus(ws.send({ type: "channel_focus", payload: focusPayload(activeChannelId) }));
   }
 
   // A resumed socket gets no ready, so a mute/deafen toggled while it was down
@@ -264,10 +265,16 @@ function rejoinOnce(clock: ReconnectClock, ws: DispatchWs, payload: Payload<"rea
 
 /**
  * The `BANNED`, `SESSION_REPLACED` and `ANOTHER_DEVICE_ACTIVE` branches of
- * `error`. Returns true when the frame was one of them and the error chain
- * must stop.
+ * `error`, plus the refusal of the focus re-sent on connect. Returns true when
+ * the frame was one of them and the error chain must stop.
  */
-export function handleConnectionError(ws: DispatchWs, payload: Payload<"error">): boolean {
+export function handleConnectionError(
+  ws: DispatchWs,
+  payload: Payload<"error">,
+  id?: string,
+): boolean {
+  // The focus re-sent on connect, refused for a channel that is no longer ours: ready says why.
+  if (claimFocusRefusal(payload, id)) return true;
   if (payload.code === WsErrorCode.BANNED) {
     // Banned users must not reconnect — show error and force logout.
     // The server answers a ban with a generic `error` frame (not

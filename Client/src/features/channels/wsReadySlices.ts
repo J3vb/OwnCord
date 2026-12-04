@@ -27,6 +27,8 @@ import {
   stickersEnabled,
 } from "../../lib/net/serverCapabilities";
 import { applyServerTime } from "../../lib/net/serverClock";
+import { showToast } from "../../lib/ui/toast";
+import { connectText } from "../../i18n/connect";
 import type { DispatchApi, Payload } from "../connection/dispatchContext";
 import { log } from "../connection/dispatchContext";
 
@@ -86,6 +88,8 @@ export function applyReadyActiveChannel(payload: Payload<"ready">): number | nul
     if (!stillPresent) {
       setActiveChannel(null);
       activeChannelCleared = true;
+      // Access went (or the channel did) while offline: the same words as the live path.
+      showToast(connectText("app.channelDeleted"), "info");
     }
   }
   return activeChannelCleared ? null : currentActive;

@@ -1,6 +1,6 @@
 /** What the mounted channel does when the server accepts a send. */
 
-import { canManageMessages } from "@stores/permissions";
+import { bypassesSlowMode } from "@stores/permissions";
 import type { ChatSendOkPayload } from "@lib/wireServer";
 import { channelsStore } from "@stores/channels.store";
 import type {
@@ -64,5 +64,5 @@ function startMountedCooldown(ms: MountScope): void {
  *  now, without arming the mounted channel's ticker. */
 function chargeLeftChannel(cc: ChannelApi, sentTo: number, sentAt: number | undefined): void {
   const seconds = channelsStore.getState().channels.get(sentTo)?.slowMode ?? 0;
-  if (seconds > 0 && !canManageMessages()) cc.recordSlowModeSend(sentTo, seconds, sentAt);
+  if (seconds > 0 && !bypassesSlowMode(sentTo)) cc.recordSlowModeSend(sentTo, seconds, sentAt);
 }

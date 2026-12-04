@@ -31,6 +31,8 @@ vi.mock("../../src/features/messaging/MessageInput", () => ({
       isIdle: vi.fn(() => true),
       setDisabled: vi.fn(),
       setSendGate: vi.fn(),
+      setAttachGate: vi.fn(),
+      setIdleHint: vi.fn(),
       setSlowModeNote: vi.fn(),
       getDraft: vi.fn(() => ({ content: "", replyTo: null, attachments: [] })),
       peekDraft: vi.fn(() => ({ content: "", replyTo: null })),

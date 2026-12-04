@@ -12,6 +12,7 @@ import { idMentionsEnabled, voiceMessagesEnabled } from "@lib/net/serverCapabili
 import { composerButtonShown } from "../composerButtons";
 import { composerPlaceholder } from "../composerPlaceholder";
 import { messagingText } from "../../../i18n/messaging";
+import { voiceMessagesText } from "../../../i18n/voiceMessages";
 import {
   TYPING_THROTTLE_MS,
   MAX_TEXTAREA_HEIGHT,
@@ -135,22 +136,33 @@ export function createInputComposer(st: InputState, api: InputApi) {
   }
 
   function idlePlaceholder(): string {
-    return st.options.placeholder ?? composerPlaceholder("channel", st.options.channelName);
+    return (
+      st.idleHint ??
+      st.options.placeholder ??
+      composerPlaceholder("channel", st.options.channelName)
+    );
+  }
+
+  /** The mic needs what "+" needs (an upload, and permission to attach) and a server that keeps
+   *  the clip's metadata. */
+  function applyMicState(btn: HTMLElement, disabled: boolean, uploadsOff: boolean): void {
+    btn.hidden = uploadsOff || !voiceMessagesEnabled() || !composerButtonShown("voice");
+    if (disabled || st.attachGateReason !== null) btn.setAttribute("disabled", "true");
+    else btn.removeAttribute("disabled");
+    btn.title = st.attachGateReason ?? voiceMessagesText("mic.label");
   }
 
   /** One composer button's disabled and hidden state. */
   function applyButtonState(btn: HTMLElement, disabled: boolean, uploadsOff: boolean): void {
-    // The mic needs what "+" needs (an upload) and a server that keeps the clip's metadata.
     if (btn.classList.contains("mic-btn")) {
-      btn.hidden = uploadsOff || !voiceMessagesEnabled() || !composerButtonShown("voice");
-      if (disabled) btn.setAttribute("disabled", "true");
-      else btn.removeAttribute("disabled");
+      applyMicState(btn, disabled, uploadsOff);
       return;
     }
     const isAttach = btn.classList.contains("attach-btn");
     // "+" also holds Poll and Sticker, so uploads being off leaves it usable.
-    const attachOff = isAttach && uploadsOff && !st.attachHasActions();
-    if (isAttach) btn.title = attachOff ? messagingText("attach.serverDisabled") : "";
+    const attachReason = uploadsOff ? messagingText("attach.serverDisabled") : st.attachGateReason;
+    const attachOff = isAttach && attachReason !== null && !st.attachHasActions();
+    if (isAttach) btn.title = attachOff && attachReason !== null ? attachReason : "";
     if (disabled || attachOff) {
       btn.setAttribute("disabled", "true");
       return;
@@ -211,6 +223,22 @@ export function createInputComposer(st: InputState, api: InputApi) {
     applyDisabledState();
   }
 
+  function setIdleHint(text: string): void {
+    st.idleHint = text;
+    applyDisabledState();
+  }
+
+  function setAttachGate(reason: string | null): void {
+    if (reason === st.attachGateReason) return;
+    if (st.uploadErrorEl?.textContent === st.attachGateReason && reason === null) {
+      api.clearUploadError();
+    }
+    st.attachGateReason = reason;
+    applyDisabledState();
+    // A reason that arrives while files wait in the composer is said once, here.
+    if (reason !== null && st.pendingAttachments.length > 0) api.showUploadError(reason);
+  }
+
   function setSlowModeNote(text: string | null): void {
     st.slowModeNote = text;
     applySlowModeNote();
@@ -246,6 +274,15 @@ export function createInputComposer(st: InputState, api: InputApi) {
     st.options.onReplyTargetChange?.(messageId);
     st.textarea?.focus();
     st.options.onDraftChange?.();
+  }
+
+  function requestReply(
+    messageId: number,
+    username: string,
+    opts: Pick<ReplyTarget, "ping" | "self"> = {},
+  ): void {
+    if (st.disabledReason !== null) api.showUploadError(st.disabledReason);
+    else setReplyTo(messageId, username, opts);
   }
 
   function clearReply(): void {
@@ -297,9 +334,12 @@ export function createInputComposer(st: InputState, api: InputApi) {
     applyDisabledState,
     setDisabled,
     setSendGate,
+    setAttachGate,
+    setIdleHint,
     setSlowModeNote,
     applySlowModeNote,
     setReplyTo,
+    requestReply,
     clearReply,
     focus,
     isIdle,

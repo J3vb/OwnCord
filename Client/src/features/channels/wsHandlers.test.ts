@@ -138,6 +138,20 @@ describe("applyReadyActiveChannel", () => {
 
     expect(channelsStore.getState().activeChannelId).toBeNull();
     expect(seen).toBeNull();
+    // The reader lost the channel while offline: the same words as when it happens live.
+    expect(showToast).toHaveBeenCalledWith(
+      "You no longer have access to this channel, or it was deleted",
+      "info",
+    );
+  });
+
+  it("says nothing when the open channel is still in the snapshot or none was open", () => {
+    setChannels([channel(3, "text", 0)]);
+    setActiveChannel(3);
+    applyReadyActiveChannel(ready([channel(3, "text", 0)]));
+    resetChannelsStore();
+    applyReadyActiveChannel(ready([channel(1, "text", 0)]));
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it("restores the server's last channel instead of the first text channel", () => {
