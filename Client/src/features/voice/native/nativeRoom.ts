@@ -90,6 +90,7 @@ export class NativeRoom extends NativeRoomRemote {
     ): Promise<void> => {
       // i18n-exempt: internal native-room state guard, consumed by joinOrchestration's catalog toast
       if (this.sessionId === null) throw new Error("native room is not connected");
+      const call = ++this.micCall;
       if (enabled) {
         await desktop.nativeVoice.setPttGated(this.sessionId, this.ptt.gated);
         // A new session starts with no sensitivity gate and at 100 %.
@@ -98,6 +99,8 @@ export class NativeRoom extends NativeRoomRemote {
         }
         if (this.inputGainPercent !== 100)
           await desktop.nativeVoice.setInputGain(this.sessionId, this.inputGainPercent);
+        // A later call (a mute, or another enable) decides the microphone.
+        if (call !== this.micCall) return;
       }
       // A device-switch re-enable passes no options: keep the last bitrate
       // so a first publish after a failed one is not left at the default.
@@ -176,6 +179,9 @@ export class NativeRoom extends NativeRoomRemote {
   /** Whether the session's capture runs, so a report still in flight after a
    *  mute or leave cannot repaint the meter. */
   private capturing = false;
+  /** Counts setMicrophoneEnabled calls, so an enable still sending its gates
+   *  yields to a call made meanwhile. */
+  private micCall = 0;
   /** Whether this room is counted in `nativeCounters.openRooms`. */
   private counted = false;
   /** Hold the published camera or share `track` under `maxBitrate` bits per
@@ -316,6 +322,18 @@ export class NativeRoom extends NativeRoomRemote {
     if (!this.capturing) return;
     this.capturing = false;
     this.onInputLevel?.(null, false);
+  }
+
+  /** After a full reconnect the host republishes the microphone itself, but
+   *  a republish that failed leaves it unpublished with no event. An enable
+   *  while the capture is live lets the host publish it again (unmuting an
+   *  intact publication otherwise), so a user who stays unmuted or holds
+   *  push-to-talk is heard again without toggling. */
+  private reenableMicrophone(): void {
+    if (!this.capturing) return;
+    this.localParticipant
+      .setMicrophoneEnabled(true)
+      .catch((err) => log.warn("Microphone could not be enabled again after reconnect", err));
   }
 
   /** Native playout needs no autoplay gesture. */
@@ -459,6 +477,7 @@ export class NativeRoom extends NativeRoomRemote {
       case "reconnected":
         this.state = "connected";
         this.emit(RoomEvent.Reconnected);
+        this.reenableMicrophone();
         break;
       case "disconnected":
         this.onDisconnected(event.reason);

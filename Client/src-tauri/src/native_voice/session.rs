@@ -726,10 +726,11 @@ impl NativeSession {
     pub async fn begin_microphone(&mut self, enabled: bool, bitrate: Option<u64>) -> MicStep {
         self.mic_epoch += 1;
         let epoch = self.mic_epoch;
-        let was_withdrawn = enabled && self.mic_withdrawn.take();
+        let was_withdrawn = enabled && (self.mic_withdrawn.take() || self.mic_is_orphaned());
         if was_withdrawn {
-            // The SFU dropped the publication; the track is dead. Best effort
-            // unpublish, then fall through to a fresh first publish.
+            // The SFU dropped the publication, or a reconnect's republish of
+            // it failed; the track is dead. Best effort unpublish, then fall
+            // through to a fresh first publish.
             if let Some(track) = self.mic.take() {
                 let _ = self
                     .room
@@ -772,6 +773,21 @@ impl NativeSession {
             track.mute();
         }
         self.stop_step()
+    }
+
+    /// The microphone track has no publication behind it while the room is
+    /// connected: the SDK's republish after a full reconnect failed and
+    /// left the track unpublished, with no event to say so.
+    fn mic_is_orphaned(&self) -> bool {
+        self.mic.as_ref().is_some_and(|track| {
+            mic_orphaned(
+                self.room.connection_state() == ConnectionState::Connected,
+                self.room
+                    .local_participant()
+                    .track_publications()
+                    .contains_key(&track.sid()),
+            )
+        })
     }
 
     fn stop_step(&self) -> MicStep {
@@ -1276,6 +1292,16 @@ fn release_slot(slot: &mut Option<VideoPublication>, sid: &TrackSid) -> Option<u
         return slot.take().and_then(|p| p.capture);
     }
     None
+}
+
+/// Whether a held microphone track needs a fresh publish. Judged only while
+/// connected: a full reconnect sets Connected after its republish tasks
+/// finish, so an enable during that restart does not publish a second
+/// microphone beside the SDK's republish (which nothing would unpublish). A
+/// signal resume can also set Connected while a republish still runs; that
+/// overlap is narrow and not guarded here.
+fn mic_orphaned(connected: bool, published: bool) -> bool {
+    connected && !published
 }
 
 /// Shared between `forward_events` (sets it on a revocation) and
