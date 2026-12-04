@@ -32,6 +32,7 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
+    CaptureCleanup.startIn(this)
   }
 
   // Brought back while a ring is up, or after it ended while away.

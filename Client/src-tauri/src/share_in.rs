@@ -127,7 +127,7 @@ pub(crate) mod android {
             .map(|cache| cache.join(INCOMING_DIR))
             .map_err(|e| format!("no cache folder: {e}"))?;
         let paths = inside_incoming(&incoming, raw.files);
-        let files = app.state::<StagedFiles>().stage(paths);
+        let files = app.state::<StagedFiles>().stage_temp(paths);
         let oversized = raw
             .oversized
             .into_iter()

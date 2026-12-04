@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -251,6 +252,7 @@ class ShareInPlugin internal constructor(
     dir.deleteRecursively()
     val files = JSArray()
     val oversized = JSArray()
+    var noSpace = 0
     val resolver = appContext.contentResolver
     uris.forEachIndexed { index, uri ->
       // A newer share replaced this one: stop copying.
@@ -274,13 +276,22 @@ class ShareInPlugin internal constructor(
         })
         return@forEachIndexed
       }
+      if (size > 0 && !roomFor(size)) {
+        noSpace += 1
+        return@forEachIndexed
+      }
       // One folder per file, so two files of the same name both arrive.
       val target = File(File(dir, index.toString()), name)
       try {
         target.parentFile?.mkdirs()
         val input = resolver.openInputStream(uri) ?: return@forEachIndexed
-        val copied = input.use { source -> target.outputStream().use { copyCapped(source, it) } }
-        if (copied < 0) {
+        val copied = input.use { source -> target.outputStream().use { copyCapped(source, it, ::roomFor) } }
+        if (copied == COPY_LOW_SPACE) {
+          target.delete()
+          noSpace += 1
+          return@forEachIndexed
+        }
+        if (copied == COPY_OVERSIZED) {
           target.delete()
           oversized.put(JSObject().apply {
             put("name", name)
@@ -299,22 +310,22 @@ class ShareInPlugin internal constructor(
       put("files", files)
       put("oversized", oversized)
       put("dropped", dropped)
+      put("noSpace", noSpace)
     }
   }
 
-  // Bytes copied, or -1 once the source runs past MAX_COPY_BYTES (a provider
-  // that reported no size).
-  private fun copyCapped(source: java.io.InputStream, sink: java.io.OutputStream): Long {
-    val buffer = ByteArray(64 * 1024)
-    var total = 0L
-    while (true) {
-      val read = source.read(buffer)
-      if (read < 0) return total
-      total += read
-      if (total > MAX_COPY_BYTES) return -1
-      sink.write(buffer, 0, read)
+  // True while `more` bytes still leave MIN_FREE_BYTES free in the cache, or
+  // when the free space cannot be read (the copy then fails on its own).
+  private fun roomFor(more: Long): Boolean {
+    val free = try {
+      appContext.cacheDir.mkdirs()
+      StatFs(appContext.cacheDir.absolutePath).availableBytes
+    } catch (_: Exception) {
+      return true
     }
+    return free - more >= MIN_FREE_BYTES
   }
+
 
   @Command
   fun takeShare(invoke: Invoke) {
@@ -341,5 +352,35 @@ class ShareInPlugin internal constructor(
     // The host reads no larger file (file_transfer.rs).
     private const val MAX_COPY_BYTES = 1024L * 1024L * 1024L
     private const val KEEP_MS = 10L * 60L * 1000L
+    // Free cache space a share always leaves, so the phone and the app's own
+    // files are never starved by a copy.
+    internal const val MIN_FREE_BYTES = 64L * 1024L * 1024L
+    private const val SPACE_CHECK_STEP = 1024L * 1024L
+    internal const val COPY_OVERSIZED = -1L
+    internal const val COPY_LOW_SPACE = -2L
+
+    // Bytes copied; COPY_OVERSIZED once the source runs past MAX_COPY_BYTES (a
+    // provider that reported no size), COPY_LOW_SPACE once `roomFor` says the
+    // next mebibyte would eat into MIN_FREE_BYTES.
+    internal fun copyCapped(
+      source: java.io.InputStream,
+      sink: java.io.OutputStream,
+      roomFor: (Long) -> Boolean,
+    ): Long {
+      val buffer = ByteArray(64 * 1024)
+      var total = 0L
+      var nextCheck = 0L
+      while (true) {
+        if (total >= nextCheck) {
+          if (!roomFor(SPACE_CHECK_STEP)) return COPY_LOW_SPACE
+          nextCheck = total + SPACE_CHECK_STEP
+        }
+        val read = source.read(buffer)
+        if (read < 0) return total
+        total += read
+        if (total > MAX_COPY_BYTES) return COPY_OVERSIZED
+        sink.write(buffer, 0, read)
+      }
+    }
   }
 }
