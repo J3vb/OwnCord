@@ -972,6 +972,20 @@ describe("a tap on a saved server's push notification", () => {
     expect(hoisted.startSession.mock.calls.map((c) => c[0])).toEqual(["beta.example"]);
   });
 
+  it("returns the form to idle when the tapped server has nothing to resume", async () => {
+    const credential = gate<unknown>();
+    hoisted.resumeSavedSession.mockReturnValueOnce(credential.promise);
+    startup();
+    loadGate.resolve();
+    await flush();
+    hoisted.resumeSavedSession.mockResolvedValue(null);
+    switchTo("beta.example");
+    credential.resolve({ outcome: "resumed", username: "ann", token: "tok" });
+    await flush();
+    expect(page.resetToIdle).toHaveBeenCalled();
+    expect(hoisted.startSession).not.toHaveBeenCalled();
+  });
+
   it("lets the later of two taps win, and undoes an earlier Cancel", async () => {
     startup();
     cancel();

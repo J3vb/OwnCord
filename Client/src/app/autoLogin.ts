@@ -427,6 +427,9 @@ export function createAutoLogin(
       serverWait = null;
       certHeldResume = null;
       autoLoginCancelled = false;
+      // The ended attempt never clears its own progress, so the form is
+      // usable when the tapped server has nothing to resume.
+      connectPage.resetToIdle();
       void profilesReady.then(() => {
         if (mine !== switchSeq || !pageOwner.isCurrent() || autoLoginCancelled) return;
         const target = selectQuickSwitchTarget(host);
