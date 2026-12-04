@@ -179,6 +179,18 @@ Channels):
 - Channel and category **permissions** let you allow or deny any permission
   for one role or one member, for example to make a channel read-only.
 
+### Server settings
+
+In the admin panel › **Settings**:
+
+- **Idle members (AFK).** Pick an **AFK channel** and how long to wait
+  (**Move after**). A member who is idle for 10 minutes plus that time is moved
+  there and can only listen. **None** turns it off.
+- **Max video upload per person** caps what one person sends for camera and
+  screen share together. Lower it if your server's upload line is slow: every
+  viewer gets their own copy from the server.
+- **Welcome channel** posts a line greeting each new member in that channel.
+
 ### Importing a Discord channel
 
 Admin panel › Channels › **Import from Discord** brings one Discord channel's
