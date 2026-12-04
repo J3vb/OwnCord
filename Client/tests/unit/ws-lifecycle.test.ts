@@ -176,6 +176,7 @@ describe("WebSocket Client (Tauri proxy)", () => {
 
   it("send returns correlation ID", async () => {
     await openSocket(client);
+    emitAuthOk();
 
     const id = sendChat(client);
 

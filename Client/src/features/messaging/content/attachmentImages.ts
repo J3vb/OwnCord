@@ -12,7 +12,12 @@ import type {
 } from "../../../platform/contracts/externalContent";
 import { rememberBlobSize } from "./imageSizes";
 import { log } from "./attachmentUrls";
-import { awaitFetchTurn, releaseFetchSlot } from "./attachmentFetchTurn";
+import {
+  awaitFetchTurn,
+  fetchPriority,
+  releaseFetchSlot,
+  type FetchPriority,
+} from "./attachmentFetchTurn";
 import { createObjectUrl, currentGeneration, revokeObjectUrl } from "./attachmentObjectUrls";
 import {
   fetchServerFile,
@@ -57,14 +62,19 @@ export function fetchImageAsObjectUrl(
   if (cached !== undefined) return Promise.resolve(cached);
   if (missingImages.has(url)) return Promise.resolve(null);
 
-  // 2. Deduplicate concurrent requests for the same URL
+  // 2. Deduplicate concurrent requests for the same URL; a click promotes a
+  // waiting automatic load rather than queueing behind it
   const existing = imageInFlight.get(url);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) {
+    if (opts?.userInitiated === true) existing.priority.promote();
+    return existing.promise;
+  }
+  const priority = fetchPriority(opts?.userInitiated === true);
 
   const promise = (async (): Promise<string | null> => {
     // 3. IndexedDB cache (persists across restarts), then the network
     const stored = scope === null ? null : await idbGet(idbKey(scope, url));
-    const blob = stored ?? (await fetchImageBlob(url, generation, opts?.userInitiated === true));
+    const blob = stored ?? (await fetchImageBlob(url, generation, priority));
     if (blob === null || generation !== currentGeneration()) return null;
     const objectUrl = createObjectUrl(blob);
     if (objectUrl === null) return null;
@@ -82,9 +92,9 @@ export function fetchImageAsObjectUrl(
     return objectUrl;
   })();
 
-  imageInFlight.set(url, promise);
+  imageInFlight.set(url, { promise, priority });
   void promise.finally(() => {
-    if (imageInFlight.get(url) === promise) {
+    if (imageInFlight.get(url)?.promise === promise) {
       imageInFlight.delete(url);
     }
   });
@@ -130,9 +140,9 @@ export function isAnimatedThumb(objectUrl: string): boolean {
 async function fetchImageBlob(
   url: string,
   generation: number,
-  userInitiated: boolean,
+  priority: FetchPriority,
 ): Promise<Blob | null> {
-  if (!(await awaitFetchTurn(generation, userInitiated))) return null;
+  if (!(await awaitFetchTurn(generation, priority))) return null;
   try {
     return await readImageBlob(url, generation);
   } catch (err) {

@@ -5,6 +5,7 @@
 
 import { isGatewayPageError, type ApiClient } from "@lib/api";
 import { isGatewayBlocked } from "@lib/net/gatewayBlock";
+import { setOwnedTimeout } from "@lib/dom";
 import type { MessageResponse, MessagesResponse } from "@lib/types";
 import { createLogger } from "@lib/logger";
 import { shellText } from "../../i18n/shell";
@@ -15,6 +16,7 @@ import {
   newestSentId,
   pageBackTo,
   recoverAfterReattach,
+  recoverEmptyTail,
   recoverRefusedTail,
   revalidateOlderRows,
   withLoadJournal,
@@ -40,6 +42,10 @@ const log = createLogger("message-ctrl");
 const PAGE_SIZE = 50;
 /** The server's largest history page (maxMessageLimit). */
 const MAX_PAGE_SIZE = 100;
+/** The server applies a channel_focus over its 5-per-second budget once a
+ *  slot frees (up to about a second later); a message posted before then
+ *  is in neither the first page nor the live feed. */
+const FOCUS_CATCH_UP_MS = 1_500;
 
 // ---------------------------------------------------------------------------
 // Message Controller
@@ -129,6 +135,7 @@ function isBlockedByGatewayPage(err: unknown): boolean {
 export function createMessageController(opts: MessageControllerOptions): MessageController {
   const { api, showError } = opts;
   const warmup = createChannelWarmup(api, PAGE_SIZE);
+  const tailCatchUps = new Map<number, () => void>();
 
   /** The page the press already asked for when this is a first visit, else the normal request. */
   async function firstPage(
@@ -199,6 +206,7 @@ export function createMessageController(opts: MessageControllerOptions): Message
         recoverAfterReattach(api, channelId, wasDetached, signal, () =>
           loadMessages(channelId, signal),
         );
+        armTailCatchUp(channelId, signal);
         // The page was read before channel_focus left, so a message posted, edited
         // or deleted in between reached neither the page nor the live feed: the
         // revisit refetch reconciles the rows just shown, off the paint path.
@@ -212,6 +220,39 @@ export function createMessageController(opts: MessageControllerOptions): Message
       // landed means this fetch lost the race and is discarded silently.
       if (!signal.aborted && !isChannelLoaded(channelId)) reportLoadFailure(channelId, err);
     }
+  }
+
+  /** One tail fetch after the focus has settled, owned by the mount's signal:
+   *  leaving the channel first drops it, and a newer install re-arms it. Rows
+   *  already present (a live copy) are skipped by the merge. */
+  function armTailCatchUp(channelId: number, signal: AbortSignal): void {
+    tailCatchUps.get(channelId)?.();
+    const forget = (): void => {
+      signal.removeEventListener("abort", forget);
+      if (tailCatchUps.get(channelId) === drop) tailCatchUps.delete(channelId);
+    };
+    const cancelTimer = setOwnedTimeout(
+      signal,
+      () => {
+        forget();
+        runTailCatchUp(channelId, signal);
+      },
+      FOCUS_CATCH_UP_MS,
+    );
+    const drop = (): void => {
+      cancelTimer();
+      forget();
+    };
+    signal.addEventListener("abort", forget, { once: true });
+    tailCatchUps.set(channelId, drop);
+  }
+
+  function runTailCatchUp(channelId: number, signal: AbortSignal): void {
+    if (isWindowDetached(channelId)) return;
+    const after = newestSentId(channelId);
+    const reload = (): Promise<void> => loadMessages(channelId, signal);
+    if (after > 0) void recoverRefusedTail(api, channelId, after, signal, reload);
+    else void recoverEmptyTail(api, channelId, signal, reload);
   }
 
   function reportLoadFailure(channelId: number, err: unknown): void {

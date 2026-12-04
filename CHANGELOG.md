@@ -188,6 +188,11 @@ release changes the database, and anything an operator must do first.)
 
 - **Pictures that loaded while a filter showed its captcha page stayed broken, even after a restart.** That page is no longer saved as a picture, and the picture loads again once the filter lets the app through.
 - **When loading newer messages failed, the app showed an error and tried again every few seconds.** It now shows a Retry button at the bottom of the list.
+- **Switching channel or typing while the app reconnected could sign you out and forget your saved login.** The app now waits until it is signed in again before it sends anything.
+- **A message posted just as you opened a channel could be missing from it until you came back.** The channel checks for new messages once more right after it opens.
+- **A forum reloading after a reconnect could show older reply counts and drop a brand-new post.** Changes that arrive while it reloads now stay.
+- **Closing New Post while it was still sending could post it without its files.** The files are kept until the post is confirmed or refused.
+- **Clicking a picture or clip while automatic loading was paused by a request filter left the viewer blank.** A click now loads it right away.
 
 ### Known issues
 
