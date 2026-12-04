@@ -33,7 +33,7 @@ export function routePushOpen(host: string, name: string): void {
   else held = { host, name };
 }
 
-/** Tests only. */
+/** @internal Tests only. */
 export function resetPushOpenRouteForTest(): void {
   handler = null;
   held = null;
