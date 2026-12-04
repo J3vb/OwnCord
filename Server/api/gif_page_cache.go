@@ -1,14 +1,15 @@
 package api
 
 import (
-	"sync"
 	"time"
+
+	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
 // gifPageCache keeps upstream GIF pages for a short while, keyed on the
 // upstream query without the API key. A nil cache keeps nothing.
 type gifPageCache struct {
-	mu      sync.Mutex
+	mu      syncutil.Mutex
 	ttl     time.Duration
 	max     int
 	now     func() time.Time
