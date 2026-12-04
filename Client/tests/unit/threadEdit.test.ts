@@ -42,6 +42,7 @@ function mountHeader(): void {
     showToast: toast,
     onClose: vi.fn(),
     setRootLabel: vi.fn(),
+    onTogglePins: vi.fn(),
   });
   document.body.appendChild(header.element);
   header.paint();

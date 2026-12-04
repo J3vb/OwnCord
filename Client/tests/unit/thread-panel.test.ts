@@ -81,6 +81,7 @@ const api = {
   gifSearch: vi.fn(async () => ({ results: [] })),
   gifTrending: vi.fn(async () => ({ results: [] })),
   gifFavorites: vi.fn(async () => ({ favorites: [] })),
+  getPins: vi.fn(async () => ({ messages: [], has_more: false })),
   uploadFile: vi.fn(async (file: File) => ({
     id: `up-${file.name}`,
     url: "/f",
@@ -445,6 +446,7 @@ describe("a locked or archived thread", () => {
     const rows = [...sheet.querySelectorAll<HTMLElement>("[data-testid^='thread-sheet-']")];
     expect(rows.map((r) => r.dataset["testid"])).toEqual([
       "thread-sheet-follow",
+      "thread-sheet-pins",
       "thread-sheet-rename",
       "thread-sheet-edit",
       "thread-sheet-archive",
@@ -454,7 +456,7 @@ describe("a locked or archived thread", () => {
     // Each row leads with the icon its header button draws; Delete stays red.
     expect(
       rows.map((r) => r.querySelector(":scope > .menu-item-icon svg")?.getAttribute("data-icon")),
-    ).toEqual(["bell", "pencil", "settings", "archive", "lock", "trash-2"]);
+    ).toEqual(["bell", "pin", "pencil", "settings", "archive", "lock", "trash-2"]);
     expect(sheet.querySelector('[data-testid="thread-sheet-delete"]')!.classList).toContain(
       "danger",
     );
@@ -468,11 +470,13 @@ describe("a locked or archived thread", () => {
     });
   });
 
-  it("hides the actions button when the viewer may use none of them", () => {
+  it("keeps only Pins in the actions sheet when the viewer may use no other action", () => {
     upsertThread(makeThread({ id: THREAD, parent_id: PARENT, owner_id: OTHER }));
     mountPanel();
     expect(q<HTMLButtonElement>('[data-testid="thread-follow"]').hidden).toBe(true);
-    expect(q<HTMLButtonElement>('[data-testid="thread-more"]').hidden).toBe(true);
+    q<HTMLButtonElement>('[data-testid="thread-more"]').click();
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-testid^='thread-sheet-']")];
+    expect(rows.map((r) => r.dataset["testid"])).toEqual(["thread-sheet-pins"]);
     expect(q<HTMLButtonElement>('[data-testid="thread-close"]').hidden).toBe(false);
   });
 });
@@ -1121,6 +1125,31 @@ describe("ThreadPanel detached window", () => {
     await flush();
     expect(msgCtrl.loadNewerMessages).toHaveBeenCalledWith(THREAD, expect.any(AbortSignal));
   });
+  it("lists the thread's own pins from the header, jumps to one, and closes", async () => {
+    const getPins = api.getPins as unknown as ReturnType<typeof vi.fn>;
+    getPins.mockResolvedValue({
+      messages: [
+        {
+          id: 100,
+          channel_id: THREAD,
+          user: { id: OTHER, username: "alice", avatar: null },
+          content: "first reply",
+          timestamp: "2026-10-21T09:30:00Z",
+        },
+      ],
+      has_more: false,
+    });
+    mountPanel();
+    q<HTMLButtonElement>('[data-testid="thread-pins"]').click();
+    await vi.waitFor(() => expect(container.querySelector(".pinned-panel")).not.toBeNull());
+    expect(getPins).toHaveBeenCalledWith(THREAD, expect.anything());
+    expect(q('[data-testid="thread-panel"]').classList.contains("pins-open")).toBe(true);
+    expect(container.querySelector(".pinned-msg")?.textContent).toContain("first reply");
+    q<HTMLButtonElement>('[data-testid="thread-pins"]').click();
+    await vi.waitFor(() => expect(container.querySelector(".pinned-panel")).toBeNull());
+    expect(q('[data-testid="thread-panel"]').classList.contains("pins-open")).toBe(false);
+  });
+
   it("offers the Poll button when the server has polls, and none when it does not", () => {
     mountPanel();
     expect(container.querySelector('[data-testid="poll-btn"]')).toBeNull();

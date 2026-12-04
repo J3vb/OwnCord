@@ -64,6 +64,7 @@ import { messagingText } from "../../i18n/messaging";
 import { shellText } from "../../i18n/shell";
 import { threadsText } from "../../i18n/threads";
 import { createThreadHeader } from "./threadHeader";
+import type { ThreadPins } from "./threadPins";
 import { createThreadSender, currentUser, currentUserId, type ThreadSender } from "./threadSender";
 import { createThreadStarter } from "./threadStarter";
 
@@ -93,6 +94,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
   let root: HTMLElement | null = null;
   let messageList: MessageListComponent | null = null;
   let messageInput: MessageInputComponent | null = null;
+  let pins: ThreadPins | null = null;
 
   const thread = () => getThread(threadId);
   const parentId = (): number => thread()?.parent_id ?? 0;
@@ -104,6 +106,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     showToast,
     onClose,
     setRootLabel: (name) => root?.setAttribute("aria-label", name),
+    onTogglePins: () => void pins?.toggle(),
   });
   const starter = createThreadStarter({ api, threadId, signal });
   const sender = createThreadSender({
@@ -224,6 +227,32 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       toast,
     );
 
+  /** The pinned list loads on the first click, as the channel's does. */
+  function createPinsLazy(slot: HTMLElement): ThreadPins {
+    let loaded: ThreadPins | null = null;
+    return {
+      isOpen: () => loaded?.isOpen() === true,
+      toggle: async () => {
+        try {
+          loaded ??= (await import("./threadPins")).createThreadPins({
+            api,
+            threadId,
+            slot,
+            signal,
+            showToast,
+            onJumpToMessage: (messageId) => void jumpTo(messageId),
+            onToggle: (open) => root?.classList.toggle("pins-open", open),
+          });
+        } catch (err) {
+          log.error("Pinned messages failed to load", { error: String(err) });
+          showToast(shellText("pins.loadFailed"), "error");
+          return;
+        }
+        await loaded.toggle();
+      },
+    };
+  }
+
   /** The Poll dialog loads on the first click, as in a channel. */
   function openPoll(inputSlot: HTMLElement): void {
     import("../messaging/PollComposer").then(
@@ -255,7 +284,14 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       "data-testid": "thread-panel-messages",
     });
     const inputSlot = createElement("div", { class: "thread-panel-input" });
-    root.append(header.element, starter.element, messagesSlot, inputSlot);
+    // The thread's pinned messages take the place of its messages while open.
+    const pinsSlot = createElement("div", {
+      class: "thread-panel-pins",
+      "data-testid": "thread-panel-pins",
+    });
+    pinsSlot.hidden = true;
+    root.append(header.element, pinsSlot, starter.element, messagesSlot, inputSlot);
+    pins = createPinsLazy(pinsSlot);
     container.appendChild(root);
     // On a phone the panel covers the chat: Back closes it, as Close does.
     claimBackOnPhone(onClose, signal);
@@ -305,6 +341,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       onPinClick: (messageId, channelId, currentlyPinned) =>
         togglePin(pinsInFlight, api, showToast, messageId, channelId, currentlyPinned),
       onJumpToMessage: (messageId) => void jumpTo(messageId),
+      onOpenPins: () => void pins?.toggle(),
       // Poll votes and their end come back as poll_update through the dispatcher.
       onPollVote: (messageId, answerIds) => votePoll(ws, messageId, answerIds, signal),
       onPollEnd: (messageId) => endPoll(ws, messageId, signal),

@@ -39,6 +39,8 @@ export interface ChatHeaderRefs {
    *  unless the active channel is the joined voice channel with the grid open;
    *  `setChatHeaderCallChat` is its only writer and the page wires the click. */
   readonly callChatBtn: HTMLButtonElement;
+  /** The channel's pinned messages; hidden on a forum, whose posts hold their own pins. */
+  readonly pinBtn: HTMLButtonElement;
   /** The channel's Threads list. Shown only for a text channel on a
    *  server with threads; `setChatHeaderThreads` is its only writer. */
   readonly threadsBtn?: HTMLButtonElement;
@@ -266,10 +268,7 @@ export function buildChatHeader(opts: ChatHeaderOptions): {
   });
   mediaBtn.appendChild(createIcon("image", 18));
   mediaBtn.hidden = true;
-  if (opts.onToggleMedia !== undefined) {
-    const toggle = opts.onToggleMedia;
-    mediaBtn.addEventListener("click", () => toggle());
-  }
+  mediaBtn.addEventListener("click", () => opts.onToggleMedia?.());
   const pinBtn = createElement("button", {
     type: "button",
     class: "pin-btn pins-btn",
@@ -279,9 +278,7 @@ export function buildChatHeader(opts: ChatHeaderOptions): {
     "data-testid": "pin-btn",
   });
   pinBtn.appendChild(createIcon("pin", 18));
-  pinBtn.addEventListener("click", () => {
-    opts.onTogglePins();
-  });
+  pinBtn.addEventListener("click", () => opts.onTogglePins());
   // A trigger styled as a field: readonly so Tab can pass over it without
   // opening search; a click, Enter or the first typed character opens it.
   const searchInput = createElement("input", {
@@ -358,6 +355,7 @@ export function buildChatHeader(opts: ChatHeaderOptions): {
       membersBtn,
       memberListBtn,
       callChatBtn,
+      pinBtn,
       threadsBtn,
       mediaBtn,
       avatarEl,
@@ -382,6 +380,7 @@ export function setChatHeaderChannelType(
   refs: ChatHeaderRefs,
   type: ChannelType | undefined,
 ): void {
+  refs.pinBtn.hidden = type === "forum";
   if (type === "announcement" || type === "voice" || type === "forum") {
     refs.hashEl.dataset["channelType"] = type;
     refs.hashEl.replaceChildren(

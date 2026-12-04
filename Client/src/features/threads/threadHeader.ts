@@ -28,6 +28,7 @@ import {
 } from "./threadCommands";
 import { currentUserId } from "./threadSender";
 import { threadsText } from "../../i18n/threads";
+import { messagingText } from "../../i18n/messaging";
 
 export interface ThreadHeader {
   readonly element: HTMLDivElement;
@@ -44,8 +45,10 @@ export function createThreadHeader(options: {
   readonly onClose: () => void;
   /** The panel's accessible name follows the thread's. */
   readonly setRootLabel: (name: string) => void;
+  /** Show or hide the thread's pinned messages. */
+  readonly onTogglePins: () => void;
 }): ThreadHeader {
-  const { ws, threadId, signal, showToast, onClose, setRootLabel } = options;
+  const { ws, threadId, signal, showToast, onClose, setRootLabel, onTogglePins } = options;
   const thread = () => getThread(threadId);
 
   const nameEl = createElement("span", { class: "thread-panel-name" });
@@ -80,6 +83,9 @@ export function createThreadHeader(options: {
   }
 
   const renameBtn = iconButton("pencil", "thread-rename", () => startRename());
+  const pinsBtn = iconButton("pin", "thread-pins", onTogglePins);
+  pinsBtn.title = messagingText("header.pins");
+  pinsBtn.setAttribute("aria-label", messagingText("header.pins"));
   const editBtn = iconButton("settings", "thread-edit", () => openEdit());
   const archiveBtn = iconButton("archive", "thread-archive", () => {
     const t = thread();
@@ -134,6 +140,12 @@ export function createThreadHeader(options: {
       testId: "thread-sheet-follow",
       icon: "bell",
       onClick: () => followBtn.click(),
+    });
+    items.push({
+      label: messagingText("header.pins"),
+      testId: "thread-sheet-pins",
+      icon: "pin",
+      onClick: onTogglePins,
     });
     row(renameBtn, {
       label: threadsText("action.rename"),
@@ -325,9 +337,6 @@ export function createThreadHeader(options: {
     archiveBtn.hidden = !manage;
     lockBtn.hidden = !moderator;
     deleteBtn.hidden = !moderator;
-    moreBtn.hidden = [followBtn, renameBtn, editBtn, archiveBtn, lockBtn, deleteBtn].every(
-      (b) => b.hidden,
-    );
     const archiveLabel = threadsText(t.archived ? "action.unarchive" : "action.archive");
     archiveBtn.title = archiveLabel;
     archiveBtn.setAttribute("aria-label", archiveLabel);
@@ -347,6 +356,7 @@ export function createThreadHeader(options: {
   titleEl.append(nameEl, parentEl, statusEl, tagsEl);
   actionsEl.append(
     followBtn,
+    pinsBtn,
     renameBtn,
     editBtn,
     archiveBtn,
