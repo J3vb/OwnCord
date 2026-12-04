@@ -34,6 +34,7 @@ import { ApiClientError, type ApiClient } from "@lib/api";
 import type { UserWithRole } from "@lib/types";
 import { authStore, clearAuth, isAccountDeleting, onAuthCleared } from "@stores/auth.store";
 import { showToast } from "@lib/ui/toast";
+import { setTransientNotice, uiStore } from "@stores/ui.store";
 import { pruneAttachmentCacheScope } from "../../../../src/features/messaging/content/attachments";
 import { accountText } from "../../../../src/i18n/account";
 import { createAccountSettingsOverlay } from "../../../../src/features/settings/mountSettings";
@@ -70,6 +71,7 @@ function mount(api: Partial<Record<keyof ApiClient, unknown>>, cacheScope: strin
 const totpEnabled = () => authStore.getState().user?.totp_enabled;
 
 beforeEach(() => {
+  setTransientNotice(null);
   vi.clearAllMocks();
   order.length = 0;
   captured.deps = null;
@@ -130,12 +132,9 @@ describe("deleting the account in Settings", () => {
 
       await deps.onDeleteAccount!("pw");
 
-      expect(order).toEqual([
-        "deleteAccount",
-        "clearAuth",
-        "prune:scope-chat.example",
-        `toast:${accountText("toast.accountDeleted")}`,
-      ]);
+      expect(order).toEqual(["deleteAccount", "clearAuth", "prune:scope-chat.example"]);
+      // The main page's toasts go with the session, so the connect page carries the news.
+      expect(uiStore.getState().transientNotice).toBe(accountText("toast.accountDeleted"));
     } finally {
       stopListening();
     }
@@ -153,10 +152,8 @@ describe("deleting the account in Settings", () => {
     await deleting;
 
     expect(isAccountDeleting()).toBe(false);
-    expect(order).toEqual([
-      "prune:scope-chat.example",
-      `toast:${accountText("toast.accountDeleted")}`,
-    ]);
+    expect(order).toEqual(["prune:scope-chat.example"]);
+    expect(uiStore.getState().transientNotice).toBe(accountText("toast.accountDeleted"));
   });
 
   it("stays signed in and prunes nothing when the server refuses", async () => {

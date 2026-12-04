@@ -337,6 +337,21 @@ describe("ConnectPage", () => {
     page.destroy?.();
   });
 
+  it("shows a notice left for the page as news, whether it was set before or after mount", async () => {
+    const { setTransientNotice, uiStore } = await import("../../../src/stores/ui.store");
+    setTransientNotice("Account deleted");
+    const page = mountPage(container);
+    const notice = container.querySelector(".info-notice")!;
+    expect(notice.classList.contains("visible")).toBe(true);
+    expect(notice.textContent).toBe("Account deleted");
+    expect(uiStore.getState().transientNotice).toBeNull();
+
+    setTransientNotice("Again");
+    await vi.waitFor(() => expect(notice.textContent).toBe("Again"));
+    expect(container.querySelector(".error-banner.visible")).toBeNull();
+    page.destroy?.();
+  });
+
   it("clears an info notice when the form next shows an error or goes idle", () => {
     const page = mountPage(container);
 

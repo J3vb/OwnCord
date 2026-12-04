@@ -5,7 +5,13 @@ import { Disposable } from "@lib/disposable";
 import { createElement, appendChildren, setText } from "@lib/dom";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { createLogger } from "@lib/logger";
-import { openSettings, closeSettings, uiStore, setTransientError } from "@stores/ui.store";
+import {
+  openSettings,
+  closeSettings,
+  uiStore,
+  setTransientError,
+  setTransientNotice,
+} from "@stores/ui.store";
 import type { Compatibility, HealthStatus } from "@lib/presence/profiles";
 import { PROTOCOL_EPOCH } from "@lib/protocolTypes";
 import type { RegistrationMode } from "@lib/types";
@@ -278,6 +284,7 @@ export function createConnectPage(
   let settingsOverlayLoading = false;
   let unsubSettingsOpen: (() => void) | null = null;
   let unsubTransientError: (() => void) | null = null;
+  let unsubTransientNotice: (() => void) | null = null;
 
   // The settings overlay (whose tabs pull in the LiveKit stack) is created
   // lazily on first open so it stays out of the startup path. Once created it
@@ -324,6 +331,21 @@ export function createConnectPage(
         }
       },
     );
+    // A notice left for this page (the account was just deleted) reads as news, not as a failure.
+    unsubTransientNotice = uiStore.subscribeSelector(
+      (s) => s.transientNotice ?? null,
+      (msg) => {
+        if (msg) {
+          loginForm.showNotice(msg);
+          setTransientNotice(null);
+        }
+      },
+    );
+    const pendingNotice = uiStore.getState().transientNotice;
+    if (pendingNotice) {
+      loginForm.showNotice(pendingNotice);
+      setTransientNotice(null);
+    }
     // Show any pending auth error (e.g. "already connected from another client")
     const pendingError = uiStore.getState().transientError;
     if (pendingError) {
@@ -343,6 +365,8 @@ export function createConnectPage(
     unsubSettingsOpen = null;
     unsubTransientError?.();
     unsubTransientError = null;
+    unsubTransientNotice?.();
+    unsubTransientNotice = null;
     settingsOverlay?.destroy?.();
     settingsOverlay = null;
 

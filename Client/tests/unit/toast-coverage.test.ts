@@ -8,6 +8,7 @@ import {
   showChangeOutcomeToast,
   dockNotice,
 } from "../../src/lib/ui/toast";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 import type { ToastContainer } from "../../src/lib/ui/toastContainer";
 
 /**
@@ -47,6 +48,16 @@ describe("toast global helper", () => {
       const next = createMockContainer();
       initToast(next);
       expect(next.show).not.toHaveBeenCalled();
+    });
+
+    it("drops held notices when the session ends, so they never speak on another account", () => {
+      showToastWhenReady("old account news");
+      runSessionResets("user");
+      const container = createMockContainer();
+
+      initToast(container);
+
+      expect(container.show).not.toHaveBeenCalled();
     });
 
     it("shows at once when the app shell is already up", () => {

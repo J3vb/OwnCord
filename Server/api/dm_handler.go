@@ -327,6 +327,7 @@ func handleBlockUser(svc *service.Services, broadcaster DMBroadcaster) http.Hand
 			return
 		}
 
+		waiting := svc.MessageRequests.PendingFrom(r.Context(), user.ID, targetID)
 		if err := svc.Blocks.BlockUser(r.Context(), user.ID, targetID); err != nil {
 			writeServiceError(r.Context(), w, err)
 			return
@@ -334,8 +335,10 @@ func handleBlockUser(svc *service.Services, broadcaster DMBroadcaster) http.Hand
 
 		evictBlockedUserFromVoice(context.WithoutCancel(r.Context()), svc, broadcaster, user.ID, targetID)
 		// Blocking decides the sender's waiting request too: the blocker's other devices drop its inbox row.
-		if req := svc.MessageRequests.BlockedRequestFrom(r.Context(), user.ID, targetID); req != nil {
-			notifyDMRequestTransition(r.Context(), svc, broadcaster, user.ID, req, false)
+		if waiting != nil {
+			if req := svc.MessageRequests.Decided(r.Context(), user.ID, waiting.ID); req != nil {
+				notifyDMRequestTransition(r.Context(), svc, broadcaster, user.ID, req, false)
+			}
 		}
 
 		writeJSON(w, http.StatusOK, map[string]string{"message": "user blocked"})

@@ -104,11 +104,20 @@ func (s *MessageRequestService) Block(ctx context.Context, userID, id int64) (re
 	return req, current.SenderID, err
 }
 
-// BlockedRequestFrom is the request from senderID that blocking them just decided, or nil when
-// there is none: the caller then owes the recipient's other devices a dm_request frame for it.
-func (s *MessageRequestService) BlockedRequestFrom(ctx context.Context, recipientID, senderID int64) *db.MessageRequest {
+// PendingFrom is the request from senderID still waiting in recipientID's inbox, or nil. Read before a
+// block: blocking decides it, and the caller then owes the recipient's other devices a dm_request frame.
+func (s *MessageRequestService) PendingFrom(ctx context.Context, recipientID, senderID int64) *db.MessageRequest {
 	req, err := s.st.GetMessageRequestByPair(ctx, senderID, recipientID)
-	if err != nil || req == nil || req.State != msgReqBlocked {
+	if err != nil || req == nil || req.State != msgReqPending {
+		return nil
+	}
+	return req
+}
+
+// Decided is request id as it stands now (after a block decided it), or nil.
+func (s *MessageRequestService) Decided(ctx context.Context, recipientID, id int64) *db.MessageRequest {
+	req, err := s.st.GetMessageRequest(ctx, id, recipientID)
+	if err != nil || req == nil || req.State == msgReqPending {
 		return nil
 	}
 	return req

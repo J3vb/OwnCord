@@ -25,7 +25,7 @@ import type { DispatcherModule } from "./sessionDispatcher";
 import { startReadyDeadline } from "./readyDeadline";
 import { setIdentityKeyProvider } from "@lib/ws";
 import { setLastChannelHost } from "@lib/prefs/lastChannel";
-import { authStore, clearAuth, type LogoutReason } from "@stores/auth.store";
+import { authStore, clearAuth, setAccountDeleting, type LogoutReason } from "@stores/auth.store";
 import { setTransientError } from "@stores/ui.store";
 import { leaveVoiceChannel } from "@stores/voice.store";
 import { createConnectedOverlay } from "../features/connection/ConnectedOverlay";
@@ -152,6 +152,8 @@ export function startSession(
   autoConnect = false,
 ): void {
   log.info("Post-auth wiring", { host, username });
+  // A deletion's own sign-out is over once someone signs in again; a later refusal is a real one.
+  setAccountDeleting(false);
   // Start downloading/parsing the MainPage chunk now so it overlaps the
   // socket handshake; the import at "connected" and the mount hit the cache.
   prefetchMainPage();

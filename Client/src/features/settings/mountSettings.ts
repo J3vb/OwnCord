@@ -14,7 +14,7 @@ import { showToast, showChangeOutcomeToast } from "@lib/ui/toast";
 import { accountText as account } from "../../i18n/account";
 import { logout } from "../connection/logout";
 import { authStore, clearAuth, setAccountDeleting, updateUser } from "@stores/auth.store";
-import { closeSettings } from "@stores/ui.store";
+import { closeSettings, setTransientNotice } from "@stores/ui.store";
 import {
   fetchImageAsObjectUrl,
   formatFileSize,
@@ -198,10 +198,11 @@ export function createAccountSettingsOverlay(
       }
       // The socket's redial may have ended the session already; that path signs out too.
       if (authStore.getState().isAuthenticated) clearAuth();
+      // The main page and its toasts are gone with the session, so the connect page says it.
+      setTransientNotice(account("toast.accountDeleted"));
       // The account is gone, so its cached server images go too.
       // clearAuth has already disarmed the scope, so no late write follows.
       if (deps.cacheScope !== null) await pruneAttachmentCacheScope(deps.cacheScope);
-      showToast(account("toast.accountDeleted"), "success");
     },
     onEnableTotp: async (password) => {
       try {

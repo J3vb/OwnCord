@@ -600,3 +600,29 @@ func TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest(t *testing.T) 
 	}
 	requireStatus(t, dmPost(t, router, fmt.Sprintf("/api/v1/dm-requests/%d/accept", reqID), recipientTok, nil), http.StatusConflict)
 }
+
+// A request that was already decided (ignored) is not "decided by the block": no dm_request frame goes out.
+func TestDMRequestHandler_BlockElsewhere_NoFrameForAnAlreadyDecidedRequest(t *testing.T) {
+	t.Parallel()
+	database := newDMTestDB(t)
+	bc := &mockBroadcaster{}
+	router, svc := buildDMRequestRouter(database, bc)
+	senderID, _, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
+	sendResult, err := svc.Messages.SendMessage(context.Background(), service.SendMessageParams{
+		ChannelID: channelID, UserID: senderID, Username: "alice", Content: "hi bob",
+	})
+	if err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	reqID := sendResult.RequestCreatedFor[0].ID
+	requireStatus(t, dmPost(t, router, fmt.Sprintf("/api/v1/dm-requests/%d/ignore", reqID), recipientTok, nil), http.StatusOK)
+	bc.sent = nil
+
+	requireStatus(t, dmPut(t, router, fmt.Sprintf("/api/v1/blocks/%d", senderID), recipientTok), http.StatusOK)
+
+	for _, m := range bc.sent {
+		if strings.Contains(string(m.Msg), `"type":"dm_request"`) {
+			t.Errorf("unexpected dm_request frame after blocking an already-ignored request: %s", m.Msg)
+		}
+	}
+}
