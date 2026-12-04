@@ -103,8 +103,10 @@ const pushRegistration: PushRegistration = {
   choose: async () => false,
   register: async () => ({ ok: false, reason: "failed" }),
   unregister: async () => undefined,
+  unregisterHost: async () => undefined,
   setLive: async () => undefined,
   follow: () => undefined,
+  onOpen: () => undefined,
 };
 
 // No share sheet in a tab: callers offer no Share.

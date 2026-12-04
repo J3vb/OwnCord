@@ -25,6 +25,8 @@ import type { UpdateRequired } from "@stores/ui.store";
 import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
+import { unregisterPushForHost } from "../features/push/pushInstance";
+import { takePushOpens } from "../features/push/pushOpenRoute";
 import { createAutoLogin } from "./autoLogin";
 import { createConnectProfiles } from "./connectProfiles";
 import {
@@ -277,6 +279,7 @@ export function renderConnect(
           void removeSavedSignIn(host).then((removed) => {
             if (!removed) reportSignInStillStored([host]);
           });
+          unregisterPushForHost(host);
           forgetServerWait(host);
         }
         persistProfiles();
@@ -340,7 +343,7 @@ export function renderConnect(
     }
   }
 
-  const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept] =
+  const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept, switchTo] =
     createAutoLogin(
       api,
       profileManager,
@@ -436,6 +439,14 @@ export function renderConnect(
   if (pendingInvite !== null) connectPage.applyInviteLink(pendingInvite.code, pendingInvite.host);
 
   startAutoLogin();
+
+  // A tap on a saved server's push notification (the Android app) signs in to
+  // that server instead of the one this page was resuming or showing.
+  takePushOpens(pageOwner.signal, (host) => {
+    deactivatePendingMessages();
+    abandonInFlight();
+    switchTo(host);
+  });
 
   return [
     page,

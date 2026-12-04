@@ -2,6 +2,7 @@ package com.owncord.client
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +33,11 @@ class PushRegisterArgs {
 @InvokeArg
 class PushInstanceArgs {
   var instance: String = ""
+}
+
+@InvokeArg
+class PushHostArgs {
+  var host: String = ""
 }
 
 @InvokeArg
@@ -129,10 +135,55 @@ object PushErrors {
 class PushPlugin(private val activity: Activity) : Plugin(activity) {
   private val context: Context = activity.applicationContext
 
+  // A tap on a push notification that started or reached the app before the
+  // page listened: the server it was for, told once the page listens.
+  private var heldOpen: String? = null
+
   override fun load(webView: WebView) {
+    super.load(webView)
     PushHub.plugin = this
-    // A new activity after the last one ended: events go to the page again.
-    HostScreen.follow { _, _ -> PushHub.plugin = this }
+    // A new activity after the last one ended: events go to the page again,
+    // and a tap that started it is heard.
+    HostScreen.follow { shown, _ ->
+      PushHub.plugin = this
+      if (shown !== activity && LaunchIntent.isNew(shown.intent, HostScreen.restored(shown))) {
+        opened(shown.intent)
+      }
+    }
+    // Reopened from recents, or rebuilt from saved state, the activity gets
+    // the intent that first started it again: that tap was acted on then.
+    if (LaunchIntent.isNew(activity.intent, HostScreen.restored(activity as? AppCompatActivity))) {
+      opened(activity.intent)
+    }
+  }
+
+  @Command
+  override fun registerListener(invoke: Invoke) {
+    super.registerListener(invoke)
+    val held = heldOpen ?: return
+    if (!hasListener(OPEN_EVENT)) return
+    heldOpen = null
+    trigger(OPEN_EVENT, JSObject().put("instance", held))
+  }
+
+  // A tap on a push notification while the app runs.
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    opened(intent)
+  }
+
+  // The page switches to the tapped server. Only a tap on this phone's own
+  // notice for a server it still registers for: the activity is exported, so
+  // any app can send this action, but only the notice holds its secret.
+  private fun opened(intent: Intent?) {
+    val instance = PushOpen.instanceOf(intent?.action, intent?.getStringExtra(PushAlerts.EXTRA_INSTANCE))
+      ?: return
+    if (!PushStore.isOwnTap(context, instance, intent?.getStringExtra(PushAlerts.EXTRA_TAP))) return
+    if (hasListener(OPEN_EVENT)) {
+      trigger(OPEN_EVENT, JSObject().put("instance", instance))
+    } else {
+      heldOpen = instance
+    }
   }
 
   // Back from the push app's install page, or from choosing one: the page
@@ -210,14 +261,28 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun unregister(invoke: Invoke) {
     val args = invoke.parseArgs(PushInstanceArgs::class.java)
-    PushAlerts.clear(context, args.instance)
-    PushStore.forget(context, args.instance)
+    drop(args.instance)
+    invoke.resolve()
+  }
+
+  // A saved server removed, or its sign-in refused: every account's
+  // registration on it goes, so none holds a slot or the push app's endpoint.
+  @Command
+  fun unregisterHost(invoke: Invoke) {
+    val args = invoke.parseArgs(PushHostArgs::class.java)
+    for (instance in PushStore.instancesForHost(context, args.host)) drop(instance)
+    invoke.resolve()
+  }
+
+  private fun drop(instance: String) {
+    PushAlerts.clear(context, instance)
+    PushAttention.clear(context, instance)
+    PushStore.forget(context, instance)
     try {
-      UnifiedPush.unregister(context, args.instance)
+      UnifiedPush.unregister(context, instance)
     } catch (error: Exception) {
       NativeLog.warn("push unregister failed: ${error.javaClass.simpleName}")
     }
-    invoke.resolve()
   }
 
   // The saved push app, else the only one installed; null when it is set.
@@ -241,4 +306,8 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (_: PackageManager.NameNotFoundException) {
       pkg
     }
+
+  private companion object {
+    const val OPEN_EVENT = "open"
+  }
 }

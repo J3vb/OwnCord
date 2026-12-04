@@ -64,10 +64,17 @@ export interface PushRegistration {
   register(request: PushRegisterRequest): Promise<PushRegisterResult>;
   /** Never rejects: a failure only leaves the push app's side behind. */
   unregister(instance: string): Promise<void>;
+  /** Unregister every account's registration on the server at `host`.
+   *  Never rejects. */
+  unregisterHost(host: string): Promise<void>;
   /** The registration the page is signed in to now, or null for none. While
    *  the app is on screen the host leaves only that one's pushes to the page,
    *  and shows every other server's as when the app is closed. Never rejects. */
   setLive(instance: string | null): Promise<void>;
   /** Until `signal` aborts, report host events. One follower at a time. */
   follow(signal: AbortSignal, onEvent: (event: PushHostEvent) => void): void;
+  /** Until `signal` aborts, report taps on a push notification: the
+   *  registration (instance) it was for. A tap before anyone listens is held
+   *  for the first listener. */
+  onOpen(signal: AbortSignal, onOpen: (instance: string) => void): void;
 }
