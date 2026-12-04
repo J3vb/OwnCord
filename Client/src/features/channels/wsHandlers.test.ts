@@ -9,9 +9,9 @@ import {
   handleChannelActivity,
   handleMentionCount,
   markReadyActiveChannelRead,
-  MENTION_ALERT_GRACE_MS,
   resetChannelActivity,
 } from "./wsHandlers";
+import { MENTION_ALERT_GRACE_MS } from "./wsMentionAlerts";
 import {
   channelsStore,
   resetChannelsStore,

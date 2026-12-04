@@ -6,7 +6,8 @@ vi.mock("@lib/logger", () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-import type { DmRequestListItem, DmRequestPayload, DmRequestState } from "@lib/types";
+import type { DmRequestListItem } from "@lib/types";
+import type { DmRequestPayload, DmRequestState } from "@lib/wireVoiceDm";
 import type { WsClient } from "@lib/ws";
 import { wireDispatcher } from "../../app/dispatcher";
 import { clearAuth } from "@stores/auth.store";

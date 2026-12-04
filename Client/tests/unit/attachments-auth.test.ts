@@ -23,9 +23,9 @@ vi.stubGlobal("indexedDB", mocks.failingIndexedDb());
 import {
   clearAttachmentCaches,
   fetchImageAsObjectUrl,
-  isTrustedServerUrl,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 
 // jsdom implements no object URLs; server images are handed out as blob: URLs.
 URL.createObjectURL = vi.fn(() => "blob:test-image");

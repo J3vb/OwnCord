@@ -14,7 +14,7 @@ import {
   importedColor,
   importedName,
 } from "../../src/features/messaging/importedAuthor";
-import { mapToPinnedMessage } from "../../src/pages/main-page/OverlayManagers";
+import { mapToPinnedMessage } from "../../src/features/messaging/pinnedPanel";
 import type { MessageResponse } from "@lib/types";
 import type { Message } from "@stores/messages.store";
 import {

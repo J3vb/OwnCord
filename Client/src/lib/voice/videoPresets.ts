@@ -17,12 +17,7 @@ import { shareMotionArm, getShareMotionPolicy } from "./shareFlags";
 import type { PublishCodec } from "../../features/voice/videoCodec";
 import { budgetedRate, shareBudgetFitsLayers } from "./videoBudget";
 
-export {
-  CAMERA_BUDGET_FLOOR,
-  budgetedRate,
-  shareBudgetFitsLayers,
-  videoBudget,
-} from "./videoBudget";
+export { budgetedRate } from "./videoBudget";
 
 // ---------------------------------------------------------------------------
 // Stream quality presets

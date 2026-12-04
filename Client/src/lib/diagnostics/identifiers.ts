@@ -36,7 +36,10 @@ export function pseudonym(kind: "u" | "c", id: string | number): string {
   return next;
 }
 
-/** Test seam: a fresh key and empty tables. */
+/**
+ * Test seam: a fresh key and empty tables.
+ * @public
+ */
 export function resetIdentifiersForTests(): void {
   key = randomKey();
   tables.u.clear();

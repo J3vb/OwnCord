@@ -37,9 +37,9 @@ import {
 import type { OgMeta } from "../../src/features/messaging/content/embeds";
 import {
   clearExternalImageCache,
-  externalPartition,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { externalPartition } from "../../src/features/messaging/content/attachmentExternal";
 
 function previewOk(title: string | null): PreviewResult {
   return { ok: true, value: { title, description: null, siteName: null, image: null } };

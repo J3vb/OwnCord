@@ -48,7 +48,7 @@ The admin panel (`Server/admin/static/js`, Server-owned) is checked only by `npm
 
 - `npm run lint:ox`: oxlint with `--deny-warnings` and `Client/.oxlintrc.json` (correctness errors; suspicious and perf warnings; `no-underscore-dangle`). Any warning fails.
 - `npm run lint:cycles`: oxlint `import/no-cycle` at `--max-warnings=0`. A new import cycle in `src/` fails; invert the dependency edge rather than importing upward.
-- `npx knip` (blocking; `Client/knip.json`, project `src/**/*.ts`): fails on an unused file, export or dependency.
+- `npx knip` and `npm run knip:prod` (blocking; `Client/knip.json`): fail on an unused file, export or dependency. The production run also fails an export that only a test imports; keep a deliberate test seam with a JSDoc `@public` tag, point a test at the defining module rather than a facade re-export.
 
 **Custom ESLint rules** (`Client/eslint-rules.js`). Each encodes one invariant from `Client/CLAUDE.md` as a lint rule rather than prose. All are `error`.
 

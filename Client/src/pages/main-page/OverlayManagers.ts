@@ -23,13 +23,9 @@ import { holdTypeAhead } from "@lib/ui/typeAhead";
 
 export {
   createInviteManagerController,
-  mapInviteResponse,
   type InviteManagerController,
 } from "../../features/invites/inviteManagerController";
-export {
-  createPinnedPanelController,
-  mapToPinnedMessage,
-} from "../../features/messaging/pinnedPanel";
+export { createPinnedPanelController } from "../../features/messaging/pinnedPanel";
 
 const log = createLogger("overlays");
 

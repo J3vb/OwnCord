@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { savePref } from "@lib/prefs/preferences";
 import {
-  CAMERA_BUDGET_FLOOR,
   budgetedRate,
   cameraPublishOptions,
   SCREENSHARE_SIMULCAST_LAYERS,
   screenVideoPublishOptions,
-  shareBudgetFitsLayers,
-  videoBudget,
 } from "./videoPresets";
+import { CAMERA_BUDGET_FLOOR, shareBudgetFitsLayers, videoBudget } from "./videoBudget";
 
 const BOTH = { camera: true, screen: true };
 

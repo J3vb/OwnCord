@@ -36,10 +36,7 @@ import { createRoleArea, type RoleArea } from "./userProfileRoles";
 import type { UserProfilePopupComponent, UserProfilePopupOptions } from "./userProfileTypes";
 
 export type {
-  UserProfileData,
-  ProfileRoleControl,
   ProfileRolesState,
-  ProfileRolesControl,
   UserProfilePopupOptions,
   UserProfilePopupComponent,
 } from "./userProfileTypes";

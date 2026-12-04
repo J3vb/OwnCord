@@ -61,7 +61,10 @@ export function decodePinSlotWithMeta(slot: string): DecodedPinSlot | null {
   return { keys, unacknowledged };
 }
 
-/** Keys trusted for a peer, oldest first. Null when `slot` is malformed. */
+/**
+ * Keys trusted for a peer, oldest first. Null when `slot` is malformed.
+ * @public
+ */
 export function decodePinSlot(slot: string): readonly string[] | null {
   return decodePinSlotWithMeta(slot)?.keys ?? null;
 }
@@ -75,7 +78,10 @@ export function encodePinSlotWithMeta(
   return keys.map((k) => (unacknowledged.has(k) ? `${UNACK_PREFIX}${k}` : k)).join(PIN_SEPARATOR);
 }
 
-/** The string to store for `keys` (oldest first, at least one). */
+/**
+ * The string to store for `keys` (oldest first, at least one).
+ * @public
+ */
 export function encodePinSlot(keys: readonly string[]): string {
   return keys.join(PIN_SEPARATOR);
 }

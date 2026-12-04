@@ -32,7 +32,6 @@ import type { MessageListOptions, MessageListComponent } from "./messageListOpti
  * role-colored usernames, @mention highlighting, infinite scroll, and
  * virtual scrolling (DOM windowing) for performance with large message counts.
  */
-export { estimateItemHeight, type VirtualItem } from "./message-list/virtualItems";
 
 export type { MessageListOptions, MessageListComponent } from "./messageListOptions";
 

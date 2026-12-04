@@ -3,9 +3,9 @@ import * as mocks from "../../helpers/channelSidebarMocks";
 import { cascadedDeclaration } from "../../helpers/app-css";
 import {
   createChannelSidebar,
-  type ChannelReorderData,
   type ChannelSidebarOptions,
 } from "../../../src/features/channels/ChannelSidebar";
+import { type ChannelReorderData } from "../../../src/features/channels/channelSidebarTypes";
 import {
   channelsStore,
   noteChannelMessage,

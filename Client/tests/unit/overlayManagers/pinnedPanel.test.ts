@@ -6,7 +6,7 @@ import { channelsStore } from "@stores/channels.store";
 import { messagesStore } from "@stores/messages.store";
 import { membersStore } from "@stores/members.store";
 import { uiStore, setConnectionStatus } from "@stores/ui.store";
-import { mapToPinnedMessage } from "@pages/main-page/OverlayManagers";
+import { mapToPinnedMessage } from "../../../src/features/messaging/pinnedPanel";
 import { pickAvatarColor } from "../../../src/features/profiles/avatar";
 import {
   createPinnedPanelController,

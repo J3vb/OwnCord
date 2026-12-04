@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  PHONE_LAYOUT_QUERY,
   claimBackOnPhone,
   closeBottomSheet,
   isPhoneLayout,
@@ -9,6 +8,7 @@ import {
   watchNextBottomSheet,
   type BottomSheetOptions,
 } from "../../src/lib/ui/bottomSheet";
+import { PHONE_LAYOUT_QUERY } from "../../src/lib/ui/phoneLayout";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 
 function content(): HTMLElement {
