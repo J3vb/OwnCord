@@ -181,8 +181,12 @@ export function createAutoLogin(
     // to remember; it now preserves the stored password unless asked
     // to clear it, so this path can refresh the token normally.
     api.setConfig({ host: profile.host });
+    // A switch (a push tap) ends this attempt while the profile saves: the
+    // resume must not sign in after it.
+    const attempt = api.getSession();
+    const live = (): boolean => pageOwner.isCurrent() && !autoLoginCancelled && attempt.isCurrent();
     const start = (): void => {
-      if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+      if (!live()) return;
       startSession(
         profile.host,
         token,
@@ -200,7 +204,7 @@ export function createAutoLogin(
     ensureProfileExists(profile.host, username, profile.rememberPassword, profile.autoConnect).then(
       start,
       (err: unknown) => {
-        if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+        if (!live()) return;
         resumeFailed(profile, err, false);
       },
     );

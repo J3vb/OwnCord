@@ -187,9 +187,9 @@ export function mountVoiceAndSwitcher(sc: SidebarScope): void {
       })
       .catch((err: unknown) => {
         sc.confirmingSwitch = false;
-        // Better a switch without the question than a button that does nothing.
+        // Better no question than a dead button, but never end a call unasked.
         log.warn("Server switch confirm failed to load", err);
-        if (!sc.tornDown) switchToServer(host);
+        if (!sc.tornDown && !alwaysAsk) switchToServer(host);
       });
   };
 

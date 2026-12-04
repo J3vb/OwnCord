@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as mocks from "../helpers/sidebarAreaMocks";
 import { lightSidebarAreaOpts } from "../helpers/sidebarAreaOpts";
+import { expectConsole } from "../helpers/console";
 
 vi.mock("../../src/features/voice/livekitSession", () => mocks.rePinSessionMock());
 vi.mock("@lib/net/e2eeCrypto", () => mocks.e2eeCryptoMock());
@@ -8,10 +9,22 @@ vi.mock("@lib/presence/profiles", () => mocks.presenceProfilesMock());
 vi.mock("../../src/features/voice/UserBar", () => mocks.userBarMock());
 vi.mock("../../src/features/voice/VoiceWidget", () => mocks.voiceWidgetMock());
 vi.mock("../../src/features/members/MemberList", () => mocks.memberListMock());
-const { createQuickSwitchOverlay, switchToServer } = vi.hoisted(() => ({
+const { createQuickSwitchOverlay, switchToServer, dialogFails } = vi.hoisted(() => ({
   createQuickSwitchOverlay: vi.fn(),
   switchToServer: vi.fn(),
+  dialogFails: { now: false },
 }));
+// The question's chunk failing to load, as a test asks.
+vi.mock("../../src/features/server-rail/switchConfirmDialog", async (load) => {
+  const real = await load<typeof import("../../src/features/server-rail/switchConfirmDialog")>();
+  return {
+    ...real,
+    openServerSwitchConfirm: (...args: Parameters<typeof real.openServerSwitchConfirm>) => {
+      if (dialogFails.now) throw new Error("chunk failed to load");
+      return real.openServerSwitchConfirm(...args);
+    },
+  };
+});
 vi.mock("../../src/features/navigation/QuickSwitchOverlay", () => ({ createQuickSwitchOverlay }));
 vi.mock("../../src/features/server-rail/switchServer", () => ({
   switchToServer,
@@ -113,6 +126,7 @@ describe("SidebarArea - a tap on another server's push notification", () => {
     voiceStore.setState((prev) => ({ ...prev, currentChannelId: null }));
     localStorage.clear();
     resetPushOpenRouteForTest();
+    dialogFails.now = false;
   });
 
   it("switches like picking the server, and ignores a tap for the server already open", () => {
@@ -131,6 +145,19 @@ describe("SidebarArea - a tap on another server's push notification", () => {
     expect(switchToServer).not.toHaveBeenCalled();
     document.querySelector<HTMLElement>('[data-testid="server-switch-cancel"]')?.click();
     expect(switchToServer).not.toHaveBeenCalled();
+  });
+
+  it("switches without the question when it fails to load, but never out of a call", async () => {
+    dialogFails.now = true;
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: 7 }));
+    routePushOpen("b.example", "Beta");
+    await vi.waitFor(() => expectConsole("warn", /Server switch confirm failed to load/));
+    expect(switchToServer).not.toHaveBeenCalled();
+
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: null }));
+    routePushOpen("b.example", "Beta");
+    await vi.waitFor(() => expect(switchToServer).toHaveBeenCalledExactlyOnceWith("b.example"));
+    expectConsole("warn", /Server switch confirm failed to load/);
   });
 
   it("stops taking taps once the page goes away", () => {

@@ -20,6 +20,8 @@ object PushStore {
   private const val BODY = "body:"
   private const val ID = "id:"
   private const val RING = "ring:"
+  private const val TAP = "tap:"
+  private val random = java.security.SecureRandom()
 
   private fun prefs(context: Context): SharedPreferences =
     context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -29,12 +31,30 @@ object PushStore {
   fun save(context: Context, instance: String, title: String, body: String): Boolean {
     val prefs = prefs(context)
     val id = PushSlots.idFor(instance, ids(prefs)) ?: return false
+    // A notice already shown keeps working after a register again.
+    val tap = prefs.getString(TAP + instance, null) ?: newTapToken()
     prefs.edit()
       .putString(TITLE + instance, title)
       .putString(BODY + instance, body)
       .putInt(ID + instance, id)
+      .putString(TAP + instance, tap)
       .apply()
     return true
+  }
+
+  private fun newTapToken(): String {
+    val bytes = ByteArray(16).also { random.nextBytes(it) }
+    return bytes.joinToString("") { "%02x".format(it) }
+  }
+
+  // The secret a tap on this registration's notification carries. The
+  // activity is exported, so a tap is believed only with it.
+  fun tapToken(context: Context, instance: String): String? =
+    prefs(context).getString(TAP + instance, null)
+
+  fun isOwnTap(context: Context, instance: String, token: String?): Boolean {
+    val own = tapToken(context, instance)
+    return own != null && token == own
   }
 
   fun forget(context: Context, instance: String) {
@@ -43,6 +63,7 @@ object PushStore {
       .remove(BODY + instance)
       .remove(ID + instance)
       .remove(RING + instance)
+      .remove(TAP + instance)
       .apply()
   }
 
@@ -98,7 +119,7 @@ object PushStore {
 // Which saved registrations belong to a server. An instance is
 // "<host>#<user id>"; the keys are the store's, each a prefix and an instance.
 object PushHosts {
-  private val PREFIXES = listOf("title:", "body:", "id:", "ring:")
+  private val PREFIXES = listOf("title:", "body:", "id:", "ring:", "tap:")
 
   fun instances(keys: Collection<String>, host: String): List<String> {
     if (host.isEmpty()) return emptyList()
@@ -125,6 +146,7 @@ object PushAlerts {
   private const val CHANNEL = "messages"
   const val EXTRA_INSTANCE = "com.owncord.client.PUSH_INSTANCE"
   const val ACTION_OPEN = "com.owncord.client.PUSH_OPEN"
+  const val EXTRA_TAP = "com.owncord.client.PUSH_TAP"
 
   fun onMessage(context: Context, instance: String, content: String) {
     val kind = PushPayload.kindOf(content)
@@ -180,6 +202,7 @@ object PushAlerts {
       .setClass(context, MainActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
       .putExtra(EXTRA_INSTANCE, instance)
+      .putExtra(EXTRA_TAP, PushStore.tapToken(context, instance))
     return PendingIntent.getActivity(
       context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )

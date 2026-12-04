@@ -172,12 +172,13 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
     opened(intent)
   }
 
-  // The page switches to the tapped server. Only a server this phone still
-  // registers for: the activity is exported, so any app can send this action.
+  // The page switches to the tapped server. Only a tap on this phone's own
+  // notice for a server it still registers for: the activity is exported, so
+  // any app can send this action, but only the notice holds its secret.
   private fun opened(intent: Intent?) {
     val instance = PushOpen.instanceOf(intent?.action, intent?.getStringExtra(PushAlerts.EXTRA_INSTANCE))
       ?: return
-    if (PushStore.id(context, instance) == null) return
+    if (!PushStore.isOwnTap(context, instance, intent?.getStringExtra(PushAlerts.EXTRA_TAP))) return
     if (hasListener(OPEN_EVENT)) {
       trigger(OPEN_EVENT, JSObject().put("instance", instance))
     } else {

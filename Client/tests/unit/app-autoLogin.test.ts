@@ -942,6 +942,36 @@ describe("a tap on a saved server's push notification", () => {
     expect(hoisted.startSession.mock.calls[0]?.[0]).toBe("beta.example");
   });
 
+  it("drops a resume whose profile is still saving when the tap arrives", async () => {
+    const saving = gate<void>();
+    ensureProfileExists.mockReturnValueOnce(saving.promise);
+    startup();
+    loadGate.resolve();
+    await flush();
+    expect(ensureProfileExists).toHaveBeenCalledWith("alpha.example", "ann", true, true);
+    hoisted.resumeSavedSession.mockResolvedValue(asBob);
+    switchTo("beta.example");
+    await flush();
+    saving.resolve();
+    await flush();
+    expect(hoisted.startSession.mock.calls.map((c) => c[0])).toEqual(["beta.example"]);
+  });
+
+  it("drops the failure of a profile save the tap superseded", async () => {
+    const saving = gate<void>();
+    ensureProfileExists.mockReturnValueOnce(saving.promise);
+    startup();
+    loadGate.resolve();
+    await flush();
+    hoisted.resumeSavedSession.mockResolvedValue(asBob);
+    switchTo("beta.example");
+    await flush();
+    saving.reject(new Error("disk full"));
+    await flush();
+    expect(page.showError).not.toHaveBeenCalled();
+    expect(hoisted.startSession.mock.calls.map((c) => c[0])).toEqual(["beta.example"]);
+  });
+
   it("lets the later of two taps win, and undoes an earlier Cancel", async () => {
     startup();
     cancel();
