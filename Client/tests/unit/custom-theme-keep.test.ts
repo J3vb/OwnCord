@@ -6,11 +6,11 @@ vi.mock("../../src/platform/desktop", () => ({
 }));
 
 import { buildCustomThemeSection } from "../../src/features/custom-themes/customThemeSection";
-import { hideCustomThemeKeepPrompt } from "../../src/features/custom-themes/customThemeKeepPrompt";
 import {
   applyStoredCustomTheme,
   customThemeTrialFallback,
   getActiveCustomThemeId,
+  loadCustomThemes,
   saveCustomThemes,
   setActiveCustomTheme,
 } from "../../src/features/custom-themes/customTheme";
@@ -55,7 +55,6 @@ describe("confirm-to-keep prompt for a custom theme", () => {
   });
 
   afterEach(() => {
-    hideCustomThemeKeepPrompt();
     owner.abort();
     section.remove();
     setActiveCustomTheme(null);
@@ -111,8 +110,7 @@ describe("confirm-to-keep prompt for a custom theme", () => {
   it("an app restart before Keep starts on the previous theme", () => {
     setActiveCustomTheme("calm");
     useButtonOf(section, "Hider").click();
-    // The prompt and its timer die with the page; storage is what a restart sees.
-    hideCustomThemeKeepPrompt();
+    // Storage is what a restart sees; the old page's prompt goes when the theme changes.
     expect(getActiveCustomThemeId()).toBe("hide");
     applyStoredCustomTheme();
     expect(getActiveCustomThemeId()).toBe("calm");
@@ -135,9 +133,26 @@ describe("confirm-to-keep prompt for a custom theme", () => {
     expect(getActiveCustomThemeId()).toBeNull();
   });
 
+  it("a refused theme does not end a trial an earlier Use started", () => {
+    saveCustomThemes([
+      ...loadCustomThemes(),
+      { id: "bad", name: "Refused", css: "a { background: url(https://x.example/i.png); }" },
+    ]);
+    section.remove();
+    section = buildCustomThemeSection(owner.signal);
+    document.body.appendChild(section);
+    setActiveCustomTheme("calm");
+    useButtonOf(section, "Hider").click();
+    expect(customThemeTrialFallback()).toBe("calm");
+    useButtonOf(section, "Refused").click();
+    expect(customThemeTrialFallback()).toBe("calm");
+    expect(getActiveCustomThemeId()).toBe("hide");
+    expect(prompt()).not.toBeNull();
+  });
+
   it("turning the theme off while the prompt is up removes it and ends the trial", () => {
     useButtonOf(section, "Hider").click();
-    setActiveCustomTheme(null);
+    [...section.querySelectorAll("button")].find((b) => b.textContent === "Turn off")!.click();
     expect(prompt()).toBeNull();
     expect(customThemeTrialFallback()).toBeUndefined();
     setActiveCustomTheme("calm");

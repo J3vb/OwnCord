@@ -554,14 +554,23 @@ function toggleRetentionEdit(){
    Poll the unauthenticated setup-status route until the old process has
    gone and a new one answers, then reload. A restart quicker than one poll
    never shows the gap, so an answer after 20 s counts as back too. */
-function waitForRestart(statusId){
+function waitForRestart(statusId,verify){
   const started=Date.now();let sawDown=false;
   const tick=async()=>{
     let up=false;
     try{up=(await fetch('/admin/api/setup/status',{cache:'no-store'})).ok}catch(e){}
     if(!up)sawDown=true;
     const elapsed=Date.now()-started;
-    if(up&&(sawDown||elapsed>20000)){location.reload();return}
+    if(up&&(sawDown||elapsed>20000)){
+      /* verify, when given, says why this restart should not simply reload
+         (an update that did not take effect); it returns that message or ''. */
+      const problem=verify?await verify():'';
+      if(!problem){location.reload();return}
+      lockModal(false);state.updateApplying=false;
+      const el=document.getElementById(statusId);
+      if(el)el.innerHTML=esc(problem)+' <button class="link-btn" data-action="reloadPage">Reload this page</button>.';
+      return;
+    }
     if(elapsed>120000){
       /* Nothing left to wait for: let the dialog close again. */
       lockModal(false);
@@ -886,6 +895,18 @@ function syncUpdateConfirm(){
   if(b)b.textContent=backup instanceof HTMLInputElement&&backup.checked?'Back up and update':'Update without a backup';
 }
 
+/* The server answers "applying" before the swap runs, so a swap that then
+   fails leaves the old version running. An unchanged version is the
+   tell; an unreadable answer is left to the reload. */
+async function updateNotApplied(before){
+  if(!before)return'';
+  try{
+    const now=await api('GET','/updates');
+    if(now&&now.current===before)return'The update did not apply and the server is still on '+verLabel(before)+'. The Audit log says why.';
+  }catch(e){/* not answering yet: reload and let the page sort it out */}
+  return'';
+}
+
 async function confirmApplyUpdate(){
   const btn=document.getElementById('updateConfirmBtn');
   if(btn instanceof HTMLButtonElement){if(btn.disabled)return;btn.disabled=true}
@@ -900,10 +921,11 @@ async function confirmApplyUpdate(){
   if(btn)btn.textContent='Updating…';
   state.updateApplying=true;
   lockModal(true);
+  const before=(state.updateInfo||{}).current;
   try{
     await api('POST','/updates/apply');
-    setModalHTML(restartingHTML('Updating to '+((state.updateInfo||{}).latest||'the latest version'),'The update was started and the server is restarting. If the version does not change after the page reloads, the Audit log says why.'));
-    waitForRestart('restartWait');
+    setModalHTML(restartingHTML('Updating to '+((state.updateInfo||{}).latest||'the latest version'),'The update was started and the server is restarting.'));
+    waitForRestart('restartWait',()=>updateNotApplied(before));
   }catch(e){
     lockModal(false);
     state.updateApplying=false;syncUpdateConfirm();fail(e.message);

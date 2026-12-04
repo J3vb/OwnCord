@@ -58,11 +58,6 @@ function button(label: string, onClick: () => void, style: string): HTMLButtonEl
   return btn;
 }
 
-/** Remove the prompt, if one is up, without answering it. */
-export function hideCustomThemeKeepPrompt(): void {
-  stop?.();
-}
-
 /**
  * Show the prompt for the theme now active. The trial's fallback must already
  * be stored (`beginCustomThemeTrial`), so a restart before the user answers
@@ -130,13 +125,12 @@ export function showCustomThemeKeepPrompt(): void {
     revertCustomThemeTrial();
   }, 1000);
 
-  // The theme was turned off (the shortcut, the Appearance list): nothing is
-  // left to confirm. Swapped for another, a new prompt takes this one's place
-  // and the trial keeps its original fallback.
+  // The theme was turned off or swapped: this prompt is done. Whoever changed
+  // it ends the trial (turning off) or carries it on (a new prompt takes this
+  // one's place with the original fallback).
   onCustomThemeChange(() => {
     const active = getActiveCustomThemeId();
     if (active === trialId) return;
-    if (active === null) endCustomThemeTrial();
     finish();
   }, life.signal);
 }

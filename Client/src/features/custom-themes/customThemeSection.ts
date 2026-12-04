@@ -86,14 +86,18 @@ function button(
 
 function toggleUse(theme: CustomTheme, active: boolean): void {
   if (active) {
+    endCustomThemeTrial();
     setActiveCustomTheme(null);
   } else {
+    const before = getActiveCustomThemeId();
     // The previous theme is stored first, so a restart before Keep goes back to it.
-    beginCustomThemeTrial(getActiveCustomThemeId());
+    const began = beginCustomThemeTrial(before);
     if (setActiveCustomTheme(theme.id)) {
       showCustomThemeKeepPrompt();
     } else {
-      endCustomThemeTrial();
+      // A trial already running belongs to an earlier Use and stays.
+      if (began) endCustomThemeTrial();
+      else if (before !== null && setActiveCustomTheme(before)) showCustomThemeKeepPrompt();
       showToast(t("appearance.customThemes.applyFailed"), "error");
     }
   }
@@ -303,7 +307,10 @@ export function buildCustomThemeSection(
             return;
           }
           saveThemeBackground(theme.id, null);
-          if (getActiveCustomThemeId() === theme.id) setActiveCustomTheme(null);
+          if (getActiveCustomThemeId() === theme.id) {
+            endCustomThemeTrial();
+            setActiveCustomTheme(null);
+          }
           if (editing === theme.id) closeEditor();
           render();
         },
