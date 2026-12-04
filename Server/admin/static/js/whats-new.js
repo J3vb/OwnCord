@@ -122,11 +122,11 @@ async function renderWhatsNew(){
   }else{
     html+='<p class="card-note">This build has no release notes. <a class="whats-new-link" href="'+REPO_URL+'/releases" target="_blank" rel="noopener noreferrer">See the releases on GitHub</a>.</p>';
   }
+  /* The panel carries only the stable line's notes; older ones live on GitHub. */
   const older=versions.filter(v=>v!==current);
-  if(older.length){
-    html+='<div class="section-card"><div class="section-card-header"><h3>Version history</h3></div><div class="section-card-body whats-new-history">'
-      +older.map(v=>disclosure(esc(verLabel(v.version)),changelogHtml(v.body),false)).join('')+'</div></div>';
-  }
+  const full='<p class="card-note"><a class="whats-new-full-history" href="'+REPO_URL+'/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Full release history on GitHub</a></p>';
+  html+='<div class="section-card"><div class="section-card-header"><h3>Version history</h3></div><div class="section-card-body whats-new-history">'
+    +older.map(v=>disclosure(esc(verLabel(v.version)),changelogHtml(v.body),false)).join('')+full+'</div></div>';
   return html;
 }
 
