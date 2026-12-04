@@ -8,9 +8,9 @@ import {
   pendingMessageBeforeRestore,
   pendingMessageExpired,
   type PendingMessageOwner,
-  type PendingMessagePersistence,
   type PendingTextMessage,
 } from "../../src/features/messaging/pendingMessages";
+import { type PendingMessageStore as PendingMessagePersistence } from "../../src/platform/contracts/pendingMessages";
 
 const owner = { host: "chat.example:55000", userId: 7 };
 const key = (scope: PendingMessageOwner) => JSON.stringify(scope);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { ThreadInfo } from "@lib/types";
-import { openNewPostDialog, postErrorText } from "../../src/features/forums/NewPostDialog";
+import { openNewPostDialog } from "../../src/features/forums/NewPostDialog";
+import { postErrorText } from "../../src/features/forums/newPostParts";
 import { resetChannelsStore } from "@stores/channels.store";
 import { resetThreadsStore } from "@stores/threads.store";
 import { setConnectionStatus } from "@stores/ui.store";

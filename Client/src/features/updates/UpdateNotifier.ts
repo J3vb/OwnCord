@@ -50,8 +50,6 @@ export interface UpdateNotifierOptions {
 
 const MANUAL_KEY = "manual-upgrade";
 
-export { formatDownloadProgress, formatDownloadSize } from "./installText";
-
 export function isWindows(): boolean {
   return typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 }

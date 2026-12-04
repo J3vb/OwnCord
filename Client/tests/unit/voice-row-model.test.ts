@@ -16,10 +16,12 @@ import {
 import {
   drawVoiceChannelChrome,
   patchVoiceChannelChrome,
+} from "../../src/features/channels/voiceRow.view";
+import {
   drawVoiceUserRow,
   patchVoiceUserRow,
   VOICE_USER_PATCH_FIELDS,
-} from "../../src/features/channels/voiceRow.view";
+} from "../../src/features/channels/voiceUserRow.view";
 import { createAvatarElement } from "../../src/features/profiles/avatar";
 import { reconcileModels, sameModel } from "../../src/lib/net/reconcile";
 import type { Channel } from "../../src/stores/channels.store";

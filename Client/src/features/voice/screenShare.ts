@@ -14,21 +14,14 @@ import type { VoiceRoom } from "@lib/voice/voiceRoom";
 export {
   CAMERA_PRESETS,
   CAMERA_PUBLISH_BITRATES,
-  cameraSimulcastLayers,
-  videoLayerOptions,
-  cameraPublishOptions,
   SCREENSHARE_AUDIO_PUBLISH,
   SCREENSHARE_PRESETS,
-  SCREENSHARE_PUBLISH_BITRATES,
   getCameraQuality,
   getScreenShareQuality,
   isScreenShareSimulcast,
-  SCREENSHARE_SIMULCAST_LAYERS,
   getScreenShareFps,
   getEffectiveScreenShareFps,
-  screenShareDegradation,
   getScreenShareMaxBitrate,
-  screenVideoPublishOptions,
   getScreenShareCaptureOptions,
 } from "../../lib/voice/videoPresets";
 export type { StreamQuality } from "../../lib/voice/videoPresets";
@@ -42,7 +35,6 @@ export {
   type VideoTrackDeps,
   type CameraTrackState,
   type ScreenTrackState,
-  type AppAudioRelease,
   type InPlaceSourceChange,
   type InPlaceQualityChange,
 } from "./videoTrackState";

@@ -110,7 +110,10 @@ export function shownImageUrl(fileUrl: string, mime: string): string {
   return isConvertedImageMime(mime) ? thumbnailUrl(fileUrl, mime) : fileUrl;
 }
 
-/** Report whether a URL targets the configured OwnCord server host. */
+/**
+ * Report whether a URL targets the configured OwnCord server host.
+ * @public
+ */
 export function isTrustedServerUrl(url: string): boolean {
   return isServerUrl(url);
 }

@@ -29,7 +29,6 @@ export interface PendingTextMessage {
 // is `platform/desktop/pendingMessages.ts`. Re-exported under the names
 // this module's callers already import, so the move stayed a pure rename.
 export type { PendingMessageOwner, PendingMessageStore };
-export type { PendingMessageStore as PendingMessagePersistence };
 
 function sameOwner(a: PendingMessageOwner, b: PendingMessageOwner): boolean {
   return a.host === b.host && a.userId === b.userId;

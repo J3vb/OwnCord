@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   createUserProfilePopup,
-  type ProfileRolesControl,
   type ProfileRolesState,
-  type UserProfileData,
 } from "../../src/features/profiles/userProfilePopup";
+import {
+  type ProfileRolesControl,
+  type UserProfileData,
+} from "../../src/features/profiles/userProfileTypes";
 import { createNoteBinding } from "../../src/features/profiles/userNotes";
 import { useMountContainer } from "../helpers/mountContainer";
 import { pickAvatarColor } from "../../src/features/profiles/avatar";

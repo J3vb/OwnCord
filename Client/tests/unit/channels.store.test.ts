@@ -12,7 +12,6 @@ import {
   setActiveChannel,
   getActiveChannel,
   getChannelsByCategory,
-  groupChannelsByCategory,
   getKnownCategories,
   displayCategoryOf,
   UNCATEGORIZED_VOICE_CATEGORY,
@@ -23,6 +22,7 @@ import {
   resetChannelsStore,
   type Channel,
 } from "../../src/stores/channels.store";
+import { groupChannelsByCategory } from "../../src/stores/channelGroups";
 import type { ReadyChannel, ChannelCreatePayload, ChannelUpdatePayload } from "../../src/lib/types";
 import { makeChannel } from "../helpers/channelFactory";
 import { resetChannelsState } from "../helpers/storeSeeds";
