@@ -366,11 +366,14 @@ function loadTrialPrevious(): { readonly previous: string | null } | null {
   );
 }
 
-/** Start a trial that falls back to `previous`; one already running keeps its own
- *  fallback. True only when this call started the trial. */
-export function beginCustomThemeTrial(previous: string | null): boolean {
-  if (loadTrialPrevious() !== null) return false;
-  return saveStoredJson(TRIAL_KEY, { previous });
+/**
+ * Start a trial that falls back to `previous`. "running": one already runs and
+ * keeps its own fallback. "failed": the fallback could not be stored, so a
+ * restart could not go back and the switch should not go ahead.
+ */
+export function beginCustomThemeTrial(previous: string | null): "started" | "running" | "failed" {
+  if (loadTrialPrevious() !== null) return "running";
+  return saveStoredJson(TRIAL_KEY, { previous }) ? "started" : "failed";
 }
 
 /** The theme a running trial goes back to: undefined when no trial runs. */

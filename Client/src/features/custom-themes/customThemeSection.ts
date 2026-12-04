@@ -92,11 +92,17 @@ function toggleUse(theme: CustomTheme, active: boolean): void {
     const before = getActiveCustomThemeId();
     // The previous theme is stored first, so a restart before Keep goes back to it.
     const began = beginCustomThemeTrial(before);
+    if (began === "failed") {
+      showToast(t("appearance.customThemes.applyFailed"), "error");
+      return;
+    }
     if (setActiveCustomTheme(theme.id)) {
-      showCustomThemeKeepPrompt();
+      showCustomThemeKeepPrompt(() =>
+        document.querySelector<HTMLElement>(`[data-custom-theme-use="${theme.id}"]`),
+      );
     } else {
       // A trial already running belongs to an earlier Use and stays.
-      if (began) endCustomThemeTrial();
+      if (began === "started") endCustomThemeTrial();
       else if (before !== null && setActiveCustomTheme(before)) showCustomThemeKeepPrompt();
       showToast(t("appearance.customThemes.applyFailed"), "error");
     }
@@ -354,6 +360,7 @@ export function buildCustomThemeSection(
         signal,
       );
       use.setAttribute("aria-pressed", active ? "true" : "false");
+      use.setAttribute("data-custom-theme-use", theme.id);
       const deleteBtn: HTMLButtonElement = button(
         t("appearance.customThemes.delete"),
         t("appearance.customThemes.deleteAria", { name: theme.name }),

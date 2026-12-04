@@ -5,6 +5,9 @@ vi.mock("../../src/platform/desktop", () => ({
   desktop: { fileSaver: {}, shareSheet: { available: false } },
 }));
 
+import { initToast, teardownToast } from "@lib/ui/toast";
+import type { ToastContainer } from "@lib/ui/toastContainer";
+import { trapFocus } from "@lib/ui/a11y";
 import { buildCustomThemeSection } from "../../src/features/custom-themes/customThemeSection";
 import {
   applyStoredCustomTheme,
@@ -69,6 +72,52 @@ describe("confirm-to-keep prompt for a custom theme", () => {
     expect(host?.style.getPropertyPriority("display")).toBe("important");
     expect(host?.style.getPropertyPriority("z-index")).toBe("important");
     expect(promptButton("Keep theme")).toBeInstanceOf(HTMLButtonElement);
+  });
+
+  it("takes focus from an open Settings panel, wraps Tab between its buttons and gives focus back", () => {
+    // Settings traps Tab inside its panel; the prompt lives outside it.
+    section.remove();
+    const panel = document.createElement("div");
+    section = buildCustomThemeSection(owner.signal);
+    panel.appendChild(section);
+    document.body.appendChild(panel);
+    trapFocus(panel, owner.signal);
+    const use = useButtonOf(section, "Calm");
+    use.focus();
+    use.click();
+    const host = prompt()!;
+    expect(document.activeElement).toBe(host);
+    expect(host.shadowRoot!.activeElement).toBe(promptButton("Keep theme"));
+    const tab = (shift: boolean): void => {
+      host
+        .shadowRoot!.querySelector("[role='alert']")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Tab", shiftKey: shift, bubbles: true }),
+        );
+    };
+    promptButton("Go back").focus();
+    tab(false);
+    expect(host.shadowRoot!.activeElement).toBe(promptButton("Keep theme"));
+    tab(true);
+    expect(host.shadowRoot!.activeElement).toBe(promptButton("Go back"));
+    promptButton("Keep theme").click();
+    expect(prompt()).toBeNull();
+    expect(document.activeElement).toBe(section.querySelector("[data-custom-theme-use='calm']"));
+    panel.remove();
+  });
+
+  it("refuses the switch when the fallback cannot be stored", () => {
+    const show = vi.fn();
+    initToast({ show } as unknown as ToastContainer);
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    useButtonOf(section, "Hider").click();
+    write.mockRestore();
+    expect(getActiveCustomThemeId()).toBeNull();
+    expect(prompt()).toBeNull();
+    expect(show).toHaveBeenCalledTimes(1);
+    teardownToast();
   });
 
   it("keeps the theme, and keeps it past the countdown, when Keep is pressed", () => {

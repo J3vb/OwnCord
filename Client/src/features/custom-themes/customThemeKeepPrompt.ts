@@ -61,9 +61,10 @@ function button(label: string, onClick: () => void, style: string): HTMLButtonEl
 /**
  * Show the prompt for the theme now active. The trial's fallback must already
  * be stored (`beginCustomThemeTrial`), so a restart before the user answers
- * also goes back.
+ * also goes back. `focusAfter` finds the control to give focus back to once the
+ * prompt is answered (the one that switched the theme on may have been redrawn).
  */
-export function showCustomThemeKeepPrompt(): void {
+export function showCustomThemeKeepPrompt(focusAfter?: () => HTMLElement | null): void {
   stop?.();
   const trialId = getActiveCustomThemeId();
   if (trialId === null || customThemeTrialFallback() === undefined) return;
@@ -84,13 +85,19 @@ export function showCustomThemeKeepPrompt(): void {
   };
   paintMessage();
 
+  // Where focus was (the Settings control that switched the theme on), so it
+  // can go back there once the prompt is answered.
+  const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const life = new Disposable();
   let timer: ReturnType<typeof setInterval> | null = null;
   const finish = (): void => {
     if (timer !== null) clearInterval(timer);
     timer = null;
     life.destroy();
+    const hadFocus = document.activeElement === host;
     host.remove();
+    const target = focusAfter?.() ?? returnTo;
+    if (hadFocus && target?.isConnected === true) target.focus();
     if (stop === finish) stop = null;
   };
   stop = finish;
@@ -114,6 +121,24 @@ export function showCustomThemeKeepPrompt(): void {
   bar.append(message, keep, undo);
   root.append(bar);
   document.documentElement.appendChild(host);
+  // The prompt sits outside any open dialog, whose Tab trap cannot reach it,
+  // so it takes focus and keeps Tab between its own two buttons.
+  bar.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Tab") return;
+      const inside = root.activeElement;
+      if (e.shiftKey && inside === keep) {
+        e.preventDefault();
+        undo.focus();
+      } else if (!e.shiftKey && inside === undo) {
+        e.preventDefault();
+        keep.focus();
+      }
+    },
+    { signal: life.signal },
+  );
+  keep.focus();
 
   timer = setInterval(() => {
     remaining -= 1;
