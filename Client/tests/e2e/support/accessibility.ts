@@ -193,7 +193,12 @@ async function walkUnnamedControls(root: Locator): Promise<string[]> {
   return unnamed;
 }
 
-/** The focusable controls under `root`, as a stable per-element id sequence. */
+/**
+ * The focusable controls under `root`, as a stable per-element id sequence with
+ * each one's visibility. A control hidden mid-walk (a loading row swapped for its
+ * result) leaves the aria tree between the visibility check and the name read, so
+ * its snapshot comes back empty: the walk only counts when that did not happen.
+ */
 function controlIdentities(root: Locator): Promise<string> {
   return root.locator(FOCUSABLE).evaluateAll((els) => {
     const store = window as unknown as {
@@ -204,7 +209,7 @@ function controlIdentities(root: Locator): Promise<string> {
     return els
       .map((el) => {
         if (!ids.has(el)) ids.set(el, (store.__controlSeq = (store.__controlSeq ?? 0) + 1));
-        return String(ids.get(el));
+        return `${String(ids.get(el))}${el.checkVisibility() ? "" : "h"}`;
       })
       .join(",");
   });
