@@ -131,6 +131,31 @@ class CallServiceStopTest {
     controller.destroy()
   }
 
+  // A refused start (no permission yet) stops only for itself: a later start
+  // on its way still arrives, and the count of starts on their way ends at
+  // zero, so the next Leave stops the service.
+  @Test
+  fun aRefusedStartLeavesALaterStartToArrive() {
+    shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+    CallService.start(app, camera = false)
+    CallService.start(app, camera = false)
+
+    val controller = deliver(1)
+    val service = shadowOf(controller.get())
+    assertTrue(service.isStoppedBySelf)
+    assertEquals(1, service.stopSelfResultId)
+
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    controller.startCommand(0, 2)
+    assertEquals(CALL_NOTIFICATION, service.lastForegroundNotificationId)
+    assertFalse(CallService.isStarting())
+    assertTrue(CallService.isLive())
+
+    CallService.stop(app)
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)
+    controller.destroy()
+  }
+
   private companion object {
     const val CALL_NOTIFICATION = 4101
   }

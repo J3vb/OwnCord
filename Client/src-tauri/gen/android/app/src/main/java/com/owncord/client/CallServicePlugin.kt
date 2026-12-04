@@ -338,8 +338,9 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     // have refused inside the service or let run without the mic.
     val cameraGained = wants.camera && !startedWithCamera && granted(Manifest.permission.CAMERA)
     val micGained = !startedWithMic && granted(Manifest.permission.RECORD_AUDIO)
-    val notInFront = started && !startedInFront
-    val lost = started && !CallService.isLive() && !CallService.isStarting()
+    val onItsWay = CallService.isStarting()
+    val notInFront = started && !startedInFront && !onItsWay
+    val lost = started && !CallService.isLive() && !onItsWay
     if (started && !cameraGained && !micGained && !notInFront && !lost) return
     try {
       startIfAllowed(force = notInFront || lost)

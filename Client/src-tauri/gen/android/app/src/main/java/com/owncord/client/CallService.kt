@@ -52,10 +52,9 @@ class CallService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val camera = intent?.getBooleanExtra(EXTRA_CAMERA, false) ?: false
     if (takeStop()) {
-      // Left before this start arrived. Android still requires every
-      // foreground start to reach the foreground, or it ends the app, so go
-      // there and leave at once. stopSelfResult(startId) waits for any start still
-      // on its way, which takes the same path.
+      // Left before this start arrived. Android ends the app for a start
+      // that never reached the foreground, so get there, then leave; a
+      // later start still on its way takes the same path.
       try {
         goForeground(camera)
       } catch (e: Exception) {
@@ -75,7 +74,8 @@ class CallService : Service() {
       NativeLog.warn(ExitInfo.callServiceRefused(e))
       val keep = CallNotice.afterRefusal(wasLive = live === this, liveTypes = liveTypes)
       if (keep == null) {
-        stopSelf()
+        // Only if no later start is on its way: that one may succeed.
+        stopSelfResult(startId)
       } else {
         keepForeground(keep)
       }
