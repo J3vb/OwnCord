@@ -334,6 +334,7 @@ export const shards = {
     "src/features/profiles/openUserProfilePopup.ts",
     "src/features/push/pushInstance.ts",
     "src/features/push/pushOpenActions.ts",
+    "src/features/push/pushOpenMainPage.ts",
     "src/features/push/pushOpenRoute.ts",
     "src/lib/net/ws/generation.ts",
     "src/lib/net/ws/wsReconnect.ts",

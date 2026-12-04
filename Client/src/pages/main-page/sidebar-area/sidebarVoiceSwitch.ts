@@ -17,8 +17,7 @@ import { shouldConfirmServerSwitch } from "../../../features/server-rail/switchC
 import { dmStore } from "@stores/dm.store";
 import { voiceStore } from "@stores/voice.store";
 import { createProfileManager, createTauriBackend } from "@lib/presence/profiles";
-import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
-import { takePushOpens } from "../../../features/push/pushOpenRoute";
+import { takeMainPagePushOpens } from "../../../features/push/pushOpenMainPage";
 import { log } from "./sidebarShared";
 import type { SidebarScope } from "./sidebarScope";
 
@@ -162,14 +161,8 @@ export function mountVoiceAndSwitcher(sc: SidebarScope): void {
 
   // The question loads on demand; this owner closes it with the page.
   sc.switchConfirmOwner = new Disposable();
-
   sc.confirmingSwitch = false;
-
-  sc.requestServerSwitch = function requestServerSwitch(
-    host: string,
-    name: string,
-    alwaysAsk = false,
-  ): void {
+  sc.requestServerSwitch = (host: string, name: string, alwaysAsk = false): void => {
     if (!alwaysAsk && !shouldConfirmServerSwitch()) {
       switchToServer(host);
       return;
@@ -200,14 +193,7 @@ export function mountVoiceAndSwitcher(sc: SidebarScope): void {
       });
   };
 
-  // A tap on another server's push notification: the same switch as picking
-  // that server, and asked first during a call, which the switch would end.
-  takePushOpens(sc.switchConfirmOwner.signal, (host, name) => {
-    const here = sc.api.getConfig().host ?? "";
-    if (normalizeHostForCertCompare(here) === normalizeHostForCertCompare(host)) return;
-    sc.requestServerSwitch(host, name, voiceStore.getState().currentChannelId !== null);
-  });
-
+  takeMainPagePushOpens(sc.switchConfirmOwner.signal, sc.api, sc.requestServerSwitch);
   sc.closeQuickSwitch = function closeQuickSwitch(): void {
     if (sc.quickSwitchInstance !== null) {
       sc.quickSwitchInstance.destroy?.();
