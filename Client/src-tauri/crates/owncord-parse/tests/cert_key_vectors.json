@@ -1,0 +1,11 @@
+[
+  { "input": "::1", "key": "::1" },
+  { "input": "[::1]", "key": "::1" },
+  { "input": "[::1]:443", "key": "::1" },
+  { "input": "[::1]:8443", "key": "[::1]:8443" },
+  { "input": "fd00::443", "key": "fd00::443" },
+  { "input": "[fd00::443]:443", "key": "fd00::443" },
+  { "input": "Example.COM:443", "key": "example.com" },
+  { "input": "example.com:8443", "key": "example.com:8443" },
+  { "input": "[2001:DB8::1]", "key": "2001:db8::1" }
+]

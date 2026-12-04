@@ -67,7 +67,7 @@ func (r Rule) inScope(dir string) bool {
 }
 
 // Rules is the registry every gate runs.
-var Rules = []Rule{syncutilLocks, dbImportBoundary, authzChokepoint, egressSites, fileSizes, voiceMembershipWrites, requestPathGo, lockInventory, lockRank, roleMirrorReads, replyHelpers, dbTimeLayouts, wsPayloadIDs, plainTextReplies, errorCodeLiterals, fuzzEntryPoints, yamlImport}
+var Rules = []Rule{syncutilLocks, dbImportBoundary, authzChokepoint, egressSites, fileSizes, voiceMembershipWrites, requestPathGo, lockInventory, lockRank, roleMirrorReads, replyHelpers, dbTimeLayouts, wsPayloadIDs, plainTextReplies, errorCodeLiterals, fuzzEntryPoints, unusedExports, yamlImport}
 
 // importNames returns the local identifiers this file binds to the import
 // path, and separately every dot-import of it (import . "p"), which binds no
@@ -192,14 +192,14 @@ func allowIndex(f *ast.File, fset *token.FileSet, rel string) (map[int]map[strin
 	return idx, bad
 }
 
-// CheckSource runs every in-scope rule over one file's source. rel must be the
+// checkSource runs every in-scope rule over one file's source. rel must be the
 // slash-separated path relative to the tree root, because Scope matching and
 // the reported File both derive from it.
-func CheckSource(fset *token.FileSet, rel string, src []byte) []Violation {
+func checkSource(fset *token.FileSet, rel string, src []byte) []Violation {
 	return checkSourceWith(Rules, fset, rel, src)
 }
 
-// checkSourceWith is CheckSource against an explicit rule set rather than the
+// checkSourceWith is checkSource against an explicit rule set rather than the
 // global registry, so one rule's tests can run it in isolation instead of
 // tripping over violations from fixtures written for a sibling rule.
 func checkSourceWith(rules []Rule, fset *token.FileSet, rel string, src []byte) []Violation {
@@ -247,18 +247,38 @@ var skipDirs = map[string]bool{
 	"data":     true,
 }
 
-// Run parses every non-test .go file under root and returns every violation,
+// walkGoFiles calls visit for every .go file under root in fsys, skipping the
+// same directories the per-file walk does. A walk error from fsys is passed on.
+func walkGoFiles(fsys fs.FS, root string, visit func(p string) error) error {
+	return fs.WalkDir(fsys, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if p != root && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		return visit(p)
+	})
+}
+
+// runAll parses every non-test .go file under root and returns every violation,
 // sorted by file then line so failures are deterministic.
 //
 // The tree is walked through os.Root, which confines every read to root and
 // cannot be escaped by a symlink. That also makes the walk paths slash-
 // separated and already relative to root, which is exactly the form
-// CheckSource and Violation.File want.
-func Run(root string) ([]Violation, error) {
+// checkSource and Violation.File want.
+func runAll(root string) ([]Violation, error) {
 	return runWith(Rules, root)
 }
 
-// runWith is Run against an explicit rule set rather than the global registry
+// runWith is runAll against an explicit rule set rather than the global registry
 // — the walker counterpart of checkSourceWith, so one rule's tests can sweep
 // the real tree in isolation.
 func runWith(rules []Rule, root string) ([]Violation, error) {

@@ -94,7 +94,10 @@ export async function localVideoDecode(): Promise<readonly VideoCodecName[]> {
   return memo;
 }
 
-/** Forget the memoised probe (tests). */
+/**
+ * Forget the memoised probe (tests).
+ * @public
+ */
 export function resetLocalVideoDecodeForTest(): void {
   memo = null;
 }

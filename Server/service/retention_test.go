@@ -58,7 +58,7 @@ func newRetention(t *testing.T, database *db.DB, dir string) *RetentionService {
 	svc := NewRetentionService(database)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(newTestMarkers(t))
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	return svc
 }
 
@@ -377,7 +377,7 @@ func TestRetention_MarkerFailureDeletesNothing(t *testing.T) {
 	svc := NewRetentionService(database)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	rep, err := svc.Tick(ctx)
 	if err == nil {
 		t.Fatal("Tick with an unavailable marker store succeeded")
@@ -410,7 +410,7 @@ func TestRetention_ReplayMarkersResweepsARestoredBackup(t *testing.T) {
 	svc := NewRetentionService(database)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	if rep, err := svc.Tick(ctx); err != nil || rep.Messages != 3 {
 		t.Fatalf("Tick = %+v, %v", rep, err)
 	}
@@ -497,7 +497,7 @@ func pinnedRetentionFixture(t *testing.T) (database *db.DB, dir string, markers 
 	svc := NewRetentionService(database)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	if rep, err := svc.Tick(ctx); err != nil || rep.Messages != 3 {
 		t.Fatalf("Tick = %+v, %v", rep, err)
 	}
@@ -584,7 +584,7 @@ func tickingRetention(t *testing.T, database *db.DB, dir string, markers *db.Mar
 	svc := NewRetentionService(database)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	return svc
 }
 

@@ -32,13 +32,13 @@ vi.mock("@stores/auth.store", () => mocks.authStoreMock(() => "session-token"));
 
 import {
   clearAttachmentCaches,
-  fetchMediaAsObjectUrl,
   isAudioMime,
   isVideoAttachment,
-  isVideoMime,
   renderAttachment,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { fetchMediaAsObjectUrl } from "../../src/features/messaging/content/attachmentMedia";
+import { isVideoMime } from "../../src/features/messaging/content/attachmentUrls";
 import type { Attachment } from "@lib/types";
 import { configureGatewayProbe, reportGatewayPage } from "../../src/lib/net/gatewayBlock";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";

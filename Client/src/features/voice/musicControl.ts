@@ -112,7 +112,10 @@ export function watchMusicSupport(listener: () => void, signal: AbortSignal): vo
   }
 }
 
-/** Forget the cached probe (a test, or a retry after the host changed). */
+/**
+ * Forget the cached probe (a test, or a retry after the host changed).
+ * @public
+ */
 export function resetMusicSupport(): void {
   settled = null;
   last = null;

@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"sort"
 	"strconv"
-	"strings"
 )
 
 // yamlImportID is the rule's stable id.
@@ -34,38 +33,24 @@ var yamlImport = Rule{
 	Tree: func(fsys fs.FS) []Violation {
 		var out []Violation
 		fset := token.NewFileSet()
-		_ = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
+		_ = walkGoFiles(fsys, ".", func(p string) error {
+			src, rerr := fs.ReadFile(fsys, p)
+			if rerr != nil {
+				return rerr
 			}
-			if d.IsDir() {
-				if p != "." && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
-					return fs.SkipDir
+			if f, perr := parser.ParseFile(fset, p, src, parser.ImportsOnly); perr == nil {
+				for _, imp := range f.Imports {
+					ip, err := strconv.Unquote(imp.Path.Value)
+					if err != nil || !yamlImportBanned[ip] {
+						continue
+					}
+					out = append(out, Violation{
+						Rule: yamlImportID,
+						File: p,
+						Line: fset.Position(imp.Pos()).Line,
+						Msg:  "import of " + ip + ": the tree uses " + yamlImportCanonical + " only",
+					})
 				}
-				return nil
-			}
-			if !strings.HasSuffix(p, ".go") {
-				return nil
-			}
-			src, err := fs.ReadFile(fsys, p)
-			if err != nil {
-				return nil
-			}
-			f, err := parser.ParseFile(fset, p, src, parser.ImportsOnly)
-			if err != nil {
-				return nil
-			}
-			for _, imp := range f.Imports {
-				ip, err := strconv.Unquote(imp.Path.Value)
-				if err != nil || !yamlImportBanned[ip] {
-					continue
-				}
-				out = append(out, Violation{
-					Rule: yamlImportID,
-					File: p,
-					Line: fset.Position(imp.Pos()).Line,
-					Msg:  "import of " + ip + ": the tree uses " + yamlImportCanonical + " only",
-				})
 			}
 			return nil
 		})

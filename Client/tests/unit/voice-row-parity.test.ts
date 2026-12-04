@@ -49,10 +49,8 @@ import { resetSafetyStore, safetyStore, setActiveTimeout } from "../../src/featu
 import { markVoiceDropTarget } from "../../src/features/voice/dragMove";
 import { createAvatarElement, pickAvatarColor } from "../../src/features/profiles/avatar";
 import { getUserLocalMute, getUserVolume } from "../../src/features/voice/livekitSession";
-import {
-  drawVoiceChannelChrome,
-  drawVoiceUserRow,
-} from "../../src/features/channels/voiceRow.view";
+import { drawVoiceChannelChrome } from "../../src/features/channels/voiceRow.view";
+import { drawVoiceUserRow } from "../../src/features/channels/voiceUserRow.view";
 import {
   channelVoiceUsers,
   voiceChannelChrome,

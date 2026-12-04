@@ -77,12 +77,12 @@ import { clearAuth } from "../../src/stores/auth.store";
 import { getChannelMessages } from "../../src/stores/messages.store";
 import { voiceStore, setPeerVerification, joinVoiceChannel } from "../../src/stores/voice.store";
 import type {
-  AuthOkPayload,
   ChatMessagePayload,
   ReadyPayload,
   ReadyVoiceState,
   VoiceStatePayload,
 } from "../../src/lib/types";
+import type { AuthOkPayload } from "../../src/lib/wireServer";
 
 const HOST = "localhost:8443";
 const TOKEN = "test-token";

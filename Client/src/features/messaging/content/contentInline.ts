@@ -165,6 +165,7 @@ export function appendInline(parent: Node, nodes: readonly InlineNode[], info?: 
 /**
  * Render one run of inline text: markdown styles, code spans, masked links,
  * mentions and autolinked URLs.
+ * @public
  */
 export function renderInlineContent(text: string, info?: MentionInfo): DocumentFragment {
   const fragment = document.createDocumentFragment();

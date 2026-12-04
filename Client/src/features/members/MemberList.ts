@@ -37,7 +37,6 @@ import {
 import { closeActiveMenu, createMemberItem, getMenuRowKey, type RowHooks } from "./memberRowMenu";
 
 export type { MemberListOptions } from "./memberListOptions";
-export { hasMemberModelMemo, memberModelFor } from "./memberListModel";
 
 /** The member list, plus a way for its owner to return focus to a member's row. */
 export interface MemberListComponent extends MountableComponent {

@@ -93,7 +93,7 @@ describe("isLoopbackDirectUrl", () => {
     expect(isLoopbackDirectUrl("http://127.0.0.1:7880")).toBe(true);
   });
 
-  it("refuses the IPv6 loopback, which connect-src does not list", () => {
+  it("refuses the IPv6 loopback, which connect-src cannot list", () => {
     expect(isLoopbackDirectUrl("ws://[::1]:7880")).toBe(false);
     expect(isLoopbackDirectUrl("http://[::1]:7880")).toBe(false);
   });
