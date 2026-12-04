@@ -13,7 +13,7 @@ import { createSettingsOverlay } from "./SettingsOverlay";
 import { showToast, showChangeOutcomeToast } from "@lib/ui/toast";
 import { accountText as account } from "../../i18n/account";
 import { logout } from "../connection/logout";
-import { authStore, clearAuth, updateUser } from "@stores/auth.store";
+import { authStore, clearAuth, setAccountDeleting, updateUser } from "@stores/auth.store";
 import { closeSettings } from "@stores/ui.store";
 import {
   fetchImageAsObjectUrl,
@@ -190,8 +190,14 @@ export function createAccountSettingsOverlay(
       return host;
     },
     onDeleteAccount: async (password) => {
-      await api.deleteAccount(password);
-      clearAuth();
+      setAccountDeleting(true);
+      try {
+        await api.deleteAccount(password);
+      } finally {
+        setAccountDeleting(false);
+      }
+      // The socket's redial may have ended the session already; that path signs out too.
+      if (authStore.getState().isAuthenticated) clearAuth();
       // The account is gone, so its cached server images go too.
       // clearAuth has already disarmed the scope, so no late write follows.
       if (deps.cacheScope !== null) await pruneAttachmentCacheScope(deps.cacheScope);

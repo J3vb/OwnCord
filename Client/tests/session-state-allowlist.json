@@ -2,6 +2,12 @@
   "_doc": "Top-level per-server-looking state that registers no session reset (tests/unit/session-state-ownership.test.ts). This list only shrinks: the test fails an entry whose binding is gone or whose file now registers a reset. Keys are file + binding, never a line number. Categories: app-lifetime, host-keyed, dom-owned, pure-cache, transient, reset-elsewhere.",
   "entries": [
     {
+      "file": "lib/ui/toast.ts",
+      "binding": "pending",
+      "category": "transient",
+      "reason": "Notices raised before the app shell mounts; initToast shows and empties them, so none outlives the sign-in that raised it."
+    },
+    {
       "file": "features/messaging/content/attachmentFetchTurn.ts",
       "binding": "slotWaiters",
       "category": "transient",

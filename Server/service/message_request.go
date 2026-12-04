@@ -95,8 +95,23 @@ func (s *MessageRequestService) Block(ctx context.Context, userID, id int64) (re
 	if err := s.blocks.BlockUser(ctx, userID, current.SenderID); err != nil {
 		return nil, 0, err
 	}
+	// BlockUser decides a pending request from that sender itself; only a request it did not
+	// reach still needs the transition.
+	if decided, getErr := s.st.GetMessageRequest(ctx, id, userID); getErr == nil && decided.State == msgReqBlocked {
+		return decided, current.SenderID, nil
+	}
 	req, err = s.transition(ctx, userID, id, msgReqBlocked)
 	return req, current.SenderID, err
+}
+
+// BlockedRequestFrom is the request from senderID that blocking them just decided, or nil when
+// there is none: the caller then owes the recipient's other devices a dm_request frame for it.
+func (s *MessageRequestService) BlockedRequestFrom(ctx context.Context, recipientID, senderID int64) *db.MessageRequest {
+	req, err := s.st.GetMessageRequestByPair(ctx, senderID, recipientID)
+	if err != nil || req == nil || req.State != msgReqBlocked {
+		return nil
+	}
+	return req
 }
 
 // transition is the guarded UPDATE for Ignore/Delete/Block: zero rows is ambiguous between "not yours" and

@@ -87,6 +87,21 @@ describe("ConnectPage", () => {
     page.destroy?.();
   });
 
+  it("a verified code swaps the spent card for the connecting state", async () => {
+    const onTotpSubmit = vi.fn().mockResolvedValue(undefined);
+    const { page, totpInput } = mountTotp(container, { onTotpSubmit });
+    totpInput.value = "123456";
+    clickVerify(container);
+
+    await vi.waitFor(() => {
+      expect(
+        container.querySelector(".totp-overlay")!.classList.contains("totp-overlay--hidden"),
+      ).toBe(true);
+    });
+    expect(container.querySelector(".status-bar.visible")).not.toBeNull();
+    page.destroy?.();
+  });
+
   it("TOTP Enter key submits the code", async () => {
     const onTotpSubmit = vi.fn().mockResolvedValue(undefined);
     const { page, totpInput } = mountTotp(container, { onTotpSubmit });

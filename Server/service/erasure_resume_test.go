@@ -355,3 +355,73 @@ func seedSecondMember(t *testing.T, database *db.DB) (int64, error) {
 	uid := mustCreateUser(t, database, "second-member", "hash", 4)
 	return uid, nil
 }
+
+// Once the erasure commits, connected clients are told what it removed with the frames that
+// already mean it: the subject's newest messages leave their channels, and the survivor of a
+// 1:1 DM loses that conversation from the sidebar.
+func TestErasureService_AnnouncesWhatTheErasureRemoved(t *testing.T) {
+	t.Parallel()
+	database := newTestDB(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	uid, _ := seedErasureMember(ctx, t, database, dir)
+	other, err := database.CreateUser(ctx, "erasure-survivor", "hash", 4)
+	mustDo(t, "CreateUser", err)
+	dm, _, err := database.GetOrCreateDMChannel(ctx, uid, other)
+	mustDo(t, "GetOrCreateDMChannel", err)
+	_, err = database.OpenDM(ctx, other, dm.ID)
+	mustDo(t, "OpenDM", err)
+	dmMsg, err := database.CreateMessage(ctx, dm.ID, uid, "hello", nil)
+	mustDo(t, "CreateMessage", err)
+	hub := &recordingErasureHub{}
+	svc := NewErasureService(database)
+	svc.SetFiles(newTestStorage(t, dir))
+	svc.SetHub(hub)
+
+	mustDo(t, "Erase", svc.Erase(ctx, uid))
+
+	if got := hub.bulkDeleted[dm.ID]; len(got) != 1 || got[0] != dmMsg {
+		t.Errorf("bulk deleted in the DM = %v, want [%d]", got, dmMsg)
+	}
+	if want := fmt.Sprintf("%d:%d", other, dm.ID); len(hub.dmCloses) != 1 || hub.dmCloses[0] != want {
+		t.Errorf("dm closes = %v, want [%s]", hub.dmCloses, want)
+	}
+}
+
+// A job resumed by the maintenance loop (after a crash or a failed stage) has no lock-stage
+// snapshot: it still closes the DM, and sends no message ids it does not have.
+func TestErasureService_ResumedJobStillClosesTheDM(t *testing.T) {
+	t.Parallel()
+	database := newTestDB(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	uid, _ := seedErasureMember(ctx, t, database, dir)
+	other, err := database.CreateUser(ctx, "erasure-survivor", "hash", 4)
+	mustDo(t, "CreateUser", err)
+	dm, _, err := database.GetOrCreateDMChannel(ctx, uid, other)
+	mustDo(t, "GetOrCreateDMChannel", err)
+	_, err = database.OpenDM(ctx, other, dm.ID)
+	mustDo(t, "OpenDM", err)
+	hub := &recordingErasureHub{}
+	svc := NewErasureService(database)
+	svc.SetFiles(newTestStorage(t, dir))
+	svc.SetHub(hub)
+	installFailDrain(t, database)
+	if err := svc.Erase(ctx, uid); !errors.Is(err, ErrErasureInProgress) {
+		t.Fatalf("Erase with a failing drain = %v, want ErrErasureInProgress", err)
+	}
+	if len(hub.dmCloses) != 0 {
+		t.Fatalf("dm closed before the erasure committed: %v", hub.dmCloses)
+	}
+	clearFailDrain(t, database)
+
+	if _, err := svc.Resume(ctx); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	if want := fmt.Sprintf("%d:%d", other, dm.ID); len(hub.dmCloses) != 1 || hub.dmCloses[0] != want {
+		t.Errorf("dm closes after resume = %v, want [%s]", hub.dmCloses, want)
+	}
+	if len(hub.bulkDeleted) != 0 {
+		t.Errorf("resumed job named messages it never snapshotted: %v", hub.bulkDeleted)
+	}
+}

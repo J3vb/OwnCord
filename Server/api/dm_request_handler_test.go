@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/api"
@@ -562,4 +563,40 @@ func normalizeMessagesForCompare(t *testing.T, body []byte) []byte {
 		t.Fatalf("marshal: %v", err)
 	}
 	return out
+}
+
+// TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest: blocking the sender from their profile
+// (not from the request) must take the waiting request out of the inbox, tell the blocker's devices,
+// and leave nothing to accept.
+func TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest(t *testing.T) {
+	t.Parallel()
+	database := newDMTestDB(t)
+	bc := &mockBroadcaster{}
+	router, svc := buildDMRequestRouter(database, bc)
+	senderID, recipientID, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
+	sendResult, err := svc.Messages.SendMessage(context.Background(), service.SendMessageParams{
+		ChannelID: channelID, UserID: senderID, Username: "alice", Content: "hi bob",
+	})
+	if err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	reqID := sendResult.RequestCreatedFor[0].ID
+
+	requireStatus(t, dmPut(t, router, fmt.Sprintf("/api/v1/blocks/%d", senderID), recipientTok), http.StatusOK)
+
+	var frames int
+	for _, m := range bc.sent {
+		if m.UserID == recipientID && strings.Contains(string(m.Msg), `"type":"dm_request"`) && strings.Contains(string(m.Msg), `"state":"blocked"`) {
+			frames++
+		}
+	}
+	if frames != 1 {
+		t.Errorf("dm_request(blocked) frames to the blocker = %d, want 1; sent=%v", frames, bc.sent)
+	}
+	list := dmGet(t, router, "/api/v1/dm-requests", recipientTok)
+	requireStatus(t, list, http.StatusOK)
+	if strings.Contains(list.Body.String(), `"username":"alice"`) {
+		t.Errorf("inbox still lists the blocked sender: %s", list.Body.String())
+	}
+	requireStatus(t, dmPost(t, router, fmt.Sprintf("/api/v1/dm-requests/%d/accept", reqID), recipientTok, nil), http.StatusConflict)
 }

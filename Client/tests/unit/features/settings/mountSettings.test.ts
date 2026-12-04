@@ -32,7 +32,7 @@ vi.mock("../../../../src/features/messaging/content/attachments", () => ({
 import { createDeferred } from "../../../helpers/deferred";
 import { ApiClientError, type ApiClient } from "@lib/api";
 import type { UserWithRole } from "@lib/types";
-import { authStore, onAuthCleared } from "@stores/auth.store";
+import { authStore, clearAuth, isAccountDeleting, onAuthCleared } from "@stores/auth.store";
 import { showToast } from "@lib/ui/toast";
 import { pruneAttachmentCacheScope } from "../../../../src/features/messaging/content/attachments";
 import { accountText } from "../../../../src/i18n/account";
@@ -141,11 +141,30 @@ describe("deleting the account in Settings", () => {
     }
   });
 
+  it("still confirms when the socket's redial already signed this device out", async () => {
+    const answer = createDeferred<void>();
+    const deps = mount({ deleteAccount: () => answer.promise }, "scope-chat.example");
+
+    const deleting = deps.onDeleteAccount!("pw");
+    // The server dropped the socket mid-erasure and the redial's auth_error ended the session.
+    expect(isAccountDeleting()).toBe(true);
+    clearAuth("user");
+    answer.resolve();
+    await deleting;
+
+    expect(isAccountDeleting()).toBe(false);
+    expect(order).toEqual([
+      "prune:scope-chat.example",
+      `toast:${accountText("toast.accountDeleted")}`,
+    ]);
+  });
+
   it("stays signed in and prunes nothing when the server refuses", async () => {
     const deps = mount({ deleteAccount: async () => Promise.reject(new Error("wrong password")) });
     await expect(deps.onDeleteAccount!("pw")).rejects.toThrow("wrong password");
     expect(authStore.getState().token).toBe("tok-1");
     expect(pruneAttachmentCacheScope).not.toHaveBeenCalled();
+    expect(isAccountDeleting()).toBe(false);
   });
 });
 

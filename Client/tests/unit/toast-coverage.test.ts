@@ -3,6 +3,7 @@ import {
   initToast,
   teardownToast,
   showToast,
+  showToastWhenReady,
   showActionToast,
   showChangeOutcomeToast,
   dockNotice,
@@ -29,6 +30,31 @@ describe("toast global helper", () => {
   beforeEach(() => {
     // Reset module state between tests
     teardownToast();
+  });
+
+  // ── showToastWhenReady ───────────────────────────────────
+
+  describe("showToastWhenReady", () => {
+    it("holds a notice raised before the app shell exists and shows it once, in order", () => {
+      showToastWhenReady("first", "warning", () => true, 12_000);
+      showToastWhenReady("second");
+      const container = createMockContainer();
+
+      initToast(container);
+      expect(container.show).toHaveBeenNthCalledWith(1, "first", "warning", 12_000);
+      expect(container.show).toHaveBeenNthCalledWith(2, "second", "info", undefined);
+
+      const next = createMockContainer();
+      initToast(next);
+      expect(next.show).not.toHaveBeenCalled();
+    });
+
+    it("shows at once when the app shell is already up", () => {
+      const container = createMockContainer();
+      initToast(container);
+      showToastWhenReady("now", "success");
+      expect(container.show).toHaveBeenCalledWith("now", "success", undefined);
+    });
   });
 
   // ── initToast ────────────────────────────────────────────
