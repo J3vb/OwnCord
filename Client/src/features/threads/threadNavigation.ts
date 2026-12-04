@@ -25,6 +25,26 @@ export interface ThreadNavigationConsumer {
 let consumer: ThreadNavigationConsumer | null = null;
 let pending: ThreadNavigationRequest | null = null;
 
+/** A message to scroll to once a thread's panel is up (a link into the thread). */
+let pendingJump: { readonly threadId: number; readonly messageId: number } | null = null;
+/** A panel that is already open for its thread takes a jump at once; true when it did. */
+type ThreadJumpListener = (threadId: number, messageId: number) => boolean;
+const jumpListeners = new Set<ThreadJumpListener>();
+
+/** An open thread panel listens for jumps to its own messages; returns the way to stop. */
+export function onThreadJump(listener: ThreadJumpListener): () => void {
+  jumpListeners.add(listener);
+  return () => void jumpListeners.delete(listener);
+}
+
+/** The panel just mounted for `threadId` asks for the message a link named, once. */
+export function takeThreadJump(threadId: number): number | undefined {
+  const jump = pendingJump;
+  if (jump?.threadId !== threadId) return undefined;
+  pendingJump = null;
+  return jump.messageId;
+}
+
 /** The channel controller registers itself while it exists. */
 export function setThreadNavigationConsumer(next: ThreadNavigationConsumer | null): void {
   consumer = next;
@@ -40,7 +60,10 @@ export function settleThreadNavigation(channelId: number): void {
 
 function submit(next: ThreadNavigationRequest): void {
   // A parent the reader cannot list has no row to come from; do nothing.
-  if (!channelsStore.getState().channels.has(next.parentId)) return;
+  if (!channelsStore.getState().channels.has(next.parentId)) {
+    pendingJump = null;
+    return;
+  }
   if (consumer?.currentChannelId === next.parentId) {
     consumer.open(next);
     return;
@@ -49,8 +72,12 @@ function submit(next: ThreadNavigationRequest): void {
   navigateToChannel(next.parentId);
 }
 
-/** Open the parent channel and the thread's panel. */
-export function requestOpenThread(threadId: number, parentId: number): void {
+/** Open the parent channel and the thread's panel, scrolled to `messageId` when given. */
+export function requestOpenThread(threadId: number, parentId: number, messageId?: number): void {
+  pendingJump = null;
+  if (messageId !== undefined && ![...jumpListeners].some((l) => l(threadId, messageId))) {
+    pendingJump = { threadId, messageId };
+  }
   submit({ kind: "thread", threadId, parentId });
 }
 

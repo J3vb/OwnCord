@@ -16,6 +16,7 @@ import { isChannelMuted } from "@lib/prefs/channelMutes";
 import { visibleCategories } from "@stores/permissions";
 import { hiddenByMute } from "@lib/prefs/hideMutedChannels";
 import { hasUnread } from "@stores/readState";
+import { loadedThreadsStore } from "@stores/threadsLoader";
 
 const reselectListeners = new Set<(channelId: number) => void>();
 
@@ -108,6 +109,9 @@ export function findChannelById(
 ): { id: number; name: string; isDm: boolean } | null {
   const ch = channelsStore.getState().channels.get(channelId);
   if (ch !== undefined) return { id: ch.id, name: ch.name, isDm: ch.type === "dm" };
+  // A thread or forum post is no channel of the sidebar, yet its messages carry its id.
+  const thread = loadedThreadsStore()?.getThread(channelId);
+  if (thread !== undefined) return { id: thread.id, name: thread.name, isDm: false };
   const dm = dmStore.getState().channels.find((c) => c.channelId === channelId);
   return dm === undefined ? null : { id: dm.channelId, name: dmDisplayName(dm), isDm: true };
 }

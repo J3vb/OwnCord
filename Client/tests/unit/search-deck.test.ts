@@ -202,6 +202,19 @@ describe("the Deck search dropdown", () => {
     expect(loadMoreButton(container).style.display).toBe("none");
   });
 
+  it("a full page of best matches says it stops there", async () => {
+    useDeckDesktop();
+    const full = Array.from({ length: 50 }, (_, i) => general(i + 1));
+    await searchPages(container, [{ results: [general(1)], next_before: 1 }, { results: full }]);
+    const status = (): string =>
+      container.querySelector<HTMLElement>(".search-overlay-status")?.textContent ?? "";
+    expect(status()).toBe("");
+
+    sortOptions(container)[1]!.click();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(status()).toBe("Showing the best 50 matches. Add words or a filter to narrow it down.");
+  });
+
   it("opens under the chat header box when opened from it", () => {
     useDeckDesktop();
     const { header } = searchBoxes();

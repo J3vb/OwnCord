@@ -248,6 +248,9 @@ export function createChannelsApi(t: ApiTransport) {
       signal?: AbortSignal,
     ): Promise<SearchResponse> {
       const params = new URLSearchParams({ q: query });
+      // before:/after:/during: mean the reader's days, not UTC's.
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz !== undefined && tz !== "") params.set("tz", tz);
       if (options?.channelId !== undefined) params.set("channel_id", String(options.channelId));
       if (options?.limit !== undefined) params.set("limit", String(options.limit));
       if (options?.sort !== undefined) params.set("sort", options.sort);

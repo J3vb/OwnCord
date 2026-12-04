@@ -18,6 +18,7 @@ vi.mock("../../src/stores/readState", async (importOriginal) => ({
 import { createThreadPanel } from "../../src/features/threads/ThreadPanel";
 import { createMessageList } from "../../src/features/messaging/MessageList";
 import { resumeThreadFocus, withThreadsStore } from "../../src/stores/threadsLoader";
+import { requestOpenThread } from "../../src/features/threads/threadNavigation";
 import { createThreadPanelHost } from "../../src/pages/main-page/ThreadPanelHost";
 import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { authStore } from "@stores/auth.store";
@@ -514,6 +515,31 @@ describe("ThreadPanelHost", () => {
     expect(
       focusFrames().filter((m) => (m.payload as { thread_id: number | null }).thread_id === THREAD),
     ).toHaveLength(2);
+  });
+
+  it("scrolls to the message a link named, when the panel opens and when it is already open", async () => {
+    const around = api.getMessagesAround as unknown as ReturnType<typeof vi.fn>;
+    around.mockClear();
+    requestOpenThread(THREAD, PARENT, 100);
+    const { host, slot } = await makeHost();
+    host.open(getThread(THREAD)!);
+    await vi.waitFor(() => expect(around).toHaveBeenCalledWith(THREAD, 100, expect.anything()));
+    expect(slot.querySelector('[data-testid="thread-panel"]')).not.toBeNull();
+    requestOpenThread(THREAD, PARENT, 999);
+    await vi.waitFor(() => expect(around).toHaveBeenCalledWith(THREAD, 999, expect.anything()));
+  });
+
+  it("does not replay a link's jump when the thread is opened again later", async () => {
+    const around = api.getMessagesAround as unknown as ReturnType<typeof vi.fn>;
+    const { host } = await makeHost();
+    requestOpenThread(THREAD, PARENT, 999);
+    host.open(getThread(THREAD)!);
+    await vi.waitFor(() => expect(around).toHaveBeenCalledWith(THREAD, 999, expect.anything()));
+    host.close();
+    around.mockClear();
+    host.open(getThread(THREAD)!);
+    await flush();
+    expect(around).not.toHaveBeenCalled();
   });
 
   it("opens the panel and sends thread_focus, then closes with null", async () => {

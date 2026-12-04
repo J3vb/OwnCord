@@ -15,6 +15,9 @@ import type { ApiClient } from "@lib/api";
 import { createLogger } from "@lib/logger";
 import { ApiClientError } from "@lib/api";
 import { showToast } from "@lib/ui/toast";
+import { channelsStore } from "@stores/channels.store";
+import { loadedThreadsStore } from "@stores/threadsLoader";
+import { requestOpenThread } from "../threads/threadNavigation";
 import { findChannelById, navigateToChannel } from "../navigation/channelNavigation";
 import {
   setAroundMessages,
@@ -141,6 +144,12 @@ export function createMessageJumper(opts: MessageJumpOptions): MessageJumper {
   async function jumpTo(channelId: number, messageId: number): Promise<boolean> {
     const gen = ++jumpGen;
 
+    // A message of a thread or forum post: its panel opens beside the parent and scrolls itself.
+    const thread = loadedThreadsStore()?.getThread(channelId);
+    if (thread !== undefined && channelsStore.getState().channels.get(channelId) === undefined) {
+      requestOpenThread(thread.id, thread.parent_id, messageId);
+      return true;
+    }
     if (refuseJump(channelId, messageId)) return false;
 
     const ctrl = opts.getChannelCtrl();

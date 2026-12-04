@@ -45,6 +45,7 @@ import { createMessageInput, type MessageInputComponent } from "../messaging/Mes
 import { lastOwnEditable } from "../messaging/lastOwnEditable";
 import { watchReplyTarget } from "../messaging/composer/replyTargetWatch";
 import { createThreadJump } from "./threadJump";
+import { onThreadJump, takeThreadJump } from "./threadNavigation";
 import {
   bindTrackedFailures,
   createTrackedStore,
@@ -366,6 +367,16 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     header.paint();
     starter.paint();
     starter.fetchIfMissing();
+    // A link into this thread scrolls it, now or once it has opened.
+    const start = takeThreadJump(threadId);
+    if (start !== undefined) void jumpTo(start);
+    disposable.addCleanup(
+      onThreadJump((id, messageId) => {
+        if (id !== threadId) return false;
+        void jumpTo(messageId);
+        return true;
+      }),
+    );
     paintComposer();
 
     // Everything the panel shows follows the stores it reads.
