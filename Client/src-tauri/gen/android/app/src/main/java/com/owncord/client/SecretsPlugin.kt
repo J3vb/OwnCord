@@ -20,12 +20,27 @@ class SecretArgs {
   var secret: String? = null
 }
 
+// Where the one key the secrets are sealed under lives: the Android Keystore
+// in the app. A JVM test, which has no Keystore, gives its own.
+internal interface SecretKeys {
+  // The key, or null when there is none (never made, or the Keystore lost it).
+  fun existing(): SecretKey?
+
+  fun create(): SecretKey
+}
+
 // The app's secret store: one AES-256 key in the Android Keystore, and each
 // value sealed under it (SecretSeal) in a private preferences file. Only the
 // Rust `secret_store` calls it, from a background thread; the commands run on
 // the main thread one at a time, so key creation cannot race.
 @TauriPlugin
-class SecretsPlugin(activity: Activity) : Plugin(activity) {
+class SecretsPlugin internal constructor(
+  activity: Activity,
+  private val keys: SecretKeys,
+) : Plugin(activity) {
+  // The one Tauri calls; a test passes its own keys to the other.
+  constructor(activity: Activity) : this(activity, KeystoreKeys)
+
   private val prefs =
     activity.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -38,7 +53,7 @@ class SecretsPlugin(activity: Activity) : Plugin(activity) {
         invoke.reject("account and secret are required")
         return
       }
-      val sealed = SecretSeal.seal(existingKey() ?: createKey(), args.account, secret)
+      val sealed = SecretSeal.seal(keys.existing() ?: keys.create(), args.account, secret)
       if (prefs.edit().putString(args.account, sealed).commit()) {
         invoke.resolve()
       } else {
@@ -59,7 +74,7 @@ class SecretsPlugin(activity: Activity) : Plugin(activity) {
         return
       }
       // A stored value without its key is unreadable, never "nothing stored".
-      val key = existingKey()
+      val key = keys.existing()
       if (key == null) {
         invoke.reject("the key for a stored secret is missing")
         return
@@ -84,12 +99,21 @@ class SecretsPlugin(activity: Activity) : Plugin(activity) {
     }
   }
 
-  private fun existingKey(): SecretKey? {
+  private companion object {
+    const val PREFS = "owncord_secrets"
+  }
+}
+
+private object KeystoreKeys : SecretKeys {
+  private const val KEYSTORE = "AndroidKeyStore"
+  private const val KEY_ALIAS = "owncord-secrets"
+
+  override fun existing(): SecretKey? {
     val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
     return (store.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
   }
 
-  private fun createKey(): SecretKey {
+  override fun create(): SecretKey {
     val spec = KeyGenParameterSpec.Builder(
       KEY_ALIAS,
       KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
@@ -101,11 +125,5 @@ class SecretsPlugin(activity: Activity) : Plugin(activity) {
     return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
       .apply { init(spec) }
       .generateKey()
-  }
-
-  private companion object {
-    const val KEYSTORE = "AndroidKeyStore"
-    const val KEY_ALIAS = "owncord-secrets"
-    const val PREFS = "owncord_secrets"
   }
 }
