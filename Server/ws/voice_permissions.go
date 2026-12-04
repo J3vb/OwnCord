@@ -11,6 +11,10 @@ import (
 
 var errVoiceMediaPending = errors.New("voice media update pending")
 
+// errVoiceMembershipChanged means the join a permission update was meant for has ended or been
+// replaced; there is nothing left to update.
+var errVoiceMembershipChanged = errors.New("voice membership changed")
+
 // syncVoiceParticipantPermissions serializes reconciliation with moderation.
 // The channel and join token identify the session that requested this work;
 // a newer membership is never followed by an older permission update.
@@ -62,6 +66,31 @@ func (h *Hub) ReconcileChannelVoicePermissions(channelID int64) {
 		}
 		if err := h.syncVoiceParticipantPermissions(ctx, c.userID, channelID, joinToken); err != nil && !liveKitParticipantMissing(err) {
 			slog.Warn("voice permission reconciliation deferred", "user_id", c.userID, "channel_id", channelID, "err", err)
+		}
+	}
+}
+
+// reapplyVoicePermissions pushes the current publish grants to userID's live call (restricted to
+// onlyChannelID when non-zero), so a Speak, Video or Share Screen change reaches a member already
+// in the call now instead of at the next sweep. A member evictUserVoiceIfDisallowed just removed is
+// no longer in a channel and is skipped; one who left or switched since is skipped by the join
+// token. The caller holds no ranked lock: the update takes the moderation lock and calls LiveKit.
+func (h *Hub) reapplyVoicePermissions(ctx context.Context, userID, onlyChannelID int64) {
+	if h.livekit == nil || userID == 0 {
+		return
+	}
+	for _, c := range h.clientsOf(userID) {
+		if ctx.Err() != nil {
+			return
+		}
+		chID, joinToken := c.voice.state()
+		if chID == 0 || joinToken == "" || (onlyChannelID != 0 && chID != onlyChannelID) {
+			continue
+		}
+		h.clearRevokedVoiceMedia(ctx, c, chID)
+		err := h.syncVoiceParticipantPermissions(ctx, userID, chID, joinToken)
+		if err != nil && !liveKitParticipantMissing(err) && !errors.Is(err, errVoiceMembershipChanged) {
+			slog.Warn("voice permission reconciliation deferred", "user_id", userID, "channel_id", chID, "err", err)
 		}
 	}
 }
@@ -130,7 +159,7 @@ func (h *Hub) updateVoiceParticipantPermissions(ctx context.Context, userID, cha
 		return err
 	}
 	if !live {
-		return fmt.Errorf("voice membership changed")
+		return errVoiceMembershipChanged
 	}
 	return h.livekit.updateParticipantPublishing(ctx, channelID, userID, joinToken,
 		grants.microphone, grants.camera, grants.screenshare)

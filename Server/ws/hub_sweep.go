@@ -390,6 +390,10 @@ func (h *Hub) voiceStillAllowed(ctx context.Context, userID, channelID int64) (a
 	return permissions.CanStayInVoice(sub) == nil, nil
 }
 
+// voiceChannelRemovedReason is shown to a member whose call ended because its channel was deleted
+// or archived.
+const voiceChannelRemovedReason = "This voice channel was deleted or archived"
+
 // cleanupVoiceRaceClearHook runs before CleanupVoiceForChannel clears a still-matching client's
 // voice state. Test-only: the window is two voiceMu acquisitions with no I/O.
 var cleanupVoiceRaceClearHook func(*Client)
@@ -424,6 +428,11 @@ func (h *Hub) CleanupVoiceForChannel(channelID int64) {
 		for _, client := range h.clientsOf(vs.UserID) {
 			if cleanupVoiceRaceClearHook != nil {
 				cleanupVoiceRaceClearHook(client)
+			}
+			// Tell the device that holds the call why it ended; a device not in this channel
+			// (another session, or one that moved since the snapshot) is left alone.
+			if client.voice.channel() == channelID {
+				client.sendMsg(buildVoiceDisconnected(channelID, voiceChannelRemovedReason))
 			}
 			txn.clearIfChannel(client, channelID)
 		}

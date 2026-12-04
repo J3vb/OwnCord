@@ -57,6 +57,7 @@ func (h *Hub) evictRoleRoundVoice(ctx context.Context, r roleVoiceRecheck) {
 			return
 		}
 		h.evictUserVoiceIfDisallowed(ctx, uid, 0)
+		h.reapplyVoicePermissions(ctx, uid, 0)
 		if roleRoundVoiceCheckedHook != nil {
 			roleRoundVoiceCheckedHook(uid)
 		}

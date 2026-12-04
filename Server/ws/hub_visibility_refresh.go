@@ -91,6 +91,7 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 
 		if live.voice.channel() == ch.ID {
 			h.evictUserVoiceIfDisallowed(ctx, c.user.ID, ch.ID)
+			h.reapplyVoicePermissions(ctx, c.user.ID, ch.ID)
 		}
 
 		if visible {

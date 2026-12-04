@@ -195,6 +195,7 @@ func (h *Hub) revokeUnreadableChannels(userID int64) {
 	defer cancel()
 
 	h.evictUserVoiceIfDisallowed(ctx, userID, 0)
+	h.reapplyVoicePermissions(ctx, userID, 0)
 	if !hasLive {
 		return
 	}
