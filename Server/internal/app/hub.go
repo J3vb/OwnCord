@@ -69,14 +69,6 @@ func StartRuntime(cfg *config.Config, database *db.DB, pluginRegistry *plugin.Re
 		return api.Runtime{}, fmt.Errorf("app: building hub: %w", err)
 	}
 
-	// The plugin event sink consumes the built hub's broadcaster, so this is a
-	// two-phase wire.
-	if pluginRegistry != nil {
-		sink := pluginRegistry.Sink()
-		sink.SetBroadcaster(hub.BroadcastToChannel)
-		hub.SetPluginEventSink(sink)
-	}
-
 	// Built before the LiveKit process starts so an error return cannot leave
 	// that child running.
 	writerStats, readerStats := service.PoolStatsSources(database)

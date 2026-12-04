@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/config"
-	"github.com/J3vb/OwnCord/Server/plugin"
 )
 
 func (h *Hub) nextSeq() uint64 {
@@ -54,30 +53,6 @@ func (h *Hub) SetEventStore(s EventStore) {
 	var guarded EventStore = purgeGuardedStore{EventStore: s, purge: &h.tombstones}
 	h.events.eventStore.Store(&guarded)
 }
-
-// SetPluginEventSink wires the sink that fans each sequenced broadcast out to plugins; nil
-// disables. A setter because the sink consumes the built hub's broadcaster, so it cannot exist
-// before the hub.
-func (h *Hub) SetPluginEventSink(s *plugin.EventSink) {
-	h.events.pluginSink.Store(s)
-}
-
-func (h *Hub) dispatchToPlugins(msg []byte) {
-	sink := h.events.pluginSink.Load()
-	if sink == nil {
-		return
-	}
-	eventType := extractEventType(msg)
-	if eventType == "" {
-		eventType = "broadcast"
-	}
-	if hook := pluginDispatchHook.Load(); hook != nil {
-		(*hook)(h, msg)
-	}
-	sink.Dispatch(context.Background(), eventType, msg)
-}
-
-var pluginDispatchHook atomic.Pointer[func(h *Hub, msg []byte)]
 
 // ReconnectTierStats returns the per-tier resume hit counters (buffer, db, full); the OTel meters
 // read the same atomics.

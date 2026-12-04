@@ -31,12 +31,16 @@ func TestAbsenceContract_NoPluginModerationCapability(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "plugin", "host_*.go"))
 	mustDo(t, "glob host_*.go", err)
 	var scanned int
+	var sawCommands bool
 	var hits []string
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
 		scanned++
+		if filepath.Base(f) == "host_commands.go" {
+			sawCommands = true
+		}
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
@@ -49,9 +53,10 @@ func TestAbsenceContract_NoPluginModerationCapability(t *testing.T) {
 		}
 	}
 	// Vacuity guard: the walk must have actually scanned the plugin host
-	// surface, not an empty or renamed directory.
-	if scanned < 4 {
-		t.Fatalf("scanned only %d non-test host_*.go files; expected the full plugin host surface (>= 4)", scanned)
+	// surface, not an empty or renamed directory. host_commands.go is the one
+	// host capability that exists; any later host_*.go joins the scan.
+	if scanned < 1 || !sawCommands {
+		t.Fatalf("scanned %d non-test host_*.go files without host_commands.go; expected the plugin host surface", scanned)
 	}
 	if len(hits) > 0 {
 		t.Fatalf("Server/plugin host files name a moderation capability, which must not exist:\n  %s", strings.Join(hits, "\n  "))

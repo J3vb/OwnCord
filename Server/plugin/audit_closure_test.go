@@ -10,7 +10,6 @@ package plugin
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 )
 
@@ -73,113 +72,5 @@ func TestManifestCommandsValidation(t *testing.T) {
 	}
 	if !m.DeclaresCommand("kick") || m.DeclaresCommand("ban") {
 		t.Fatalf("DeclaresCommand wrong: %+v", m.Commands)
-	}
-}
-
-// TestStorageKeysIsolatedPerPlugin locks finding #2 (per-plugin key
-// isolation). The namespace is the caller's Instance.ID, which no plugin-
-// supplied input can influence, and plugin_kv's PRIMARY KEY (plugin_id, key)
-// keeps identical keys from two plugins in separate rows.
-func TestStorageKeysIsolatedPerPlugin(t *testing.T) {
-	ctx := context.Background()
-	mem := openPluginTestDB(t)
-	reg, err := NewRegistry(Config{Store: mem})
-	mustDo(t, "NewRegistry", err)
-	newInst := func(name string) *Instance {
-		id, instErr := mem.InstallPlugin(ctx, name, "0.1", "{}")
-		if instErr != nil {
-			t.Fatalf("InstallPlugin(%s): %v", name, instErr)
-		}
-		return &Instance{
-			ID:       id,
-			Manifest: &Manifest{Name: name, Permissions: []string{string(CapStorage)}},
-		}
-	}
-	alice, mallory := newInst("alice"), newInst("mallory")
-
-	mustDo(t, "StoragePut alice", reg.StoragePut(ctx, alice, "secret", []byte("alice-value")))
-	// Same key, different plugin: the writes must not collide.
-	mustDo(t, "StoragePut mallory", reg.StoragePut(ctx, mallory, "secret", []byte("mallory-value")))
-	got, err := reg.StorageGet(ctx, alice, "secret")
-	if err != nil || string(got) != "alice-value" {
-		t.Fatalf("alice's value was clobbered: got %q err %v", got, err)
-	}
-
-	// Scan is namespaced too: an empty prefix returns only the caller's keys.
-	all, err := reg.StorageScan(ctx, mallory, "", 0)
-	mustDo(t, "StorageScan", err)
-	if len(all) != 1 || string(all["secret"]) != "mallory-value" {
-		t.Fatalf("scan leaked across plugin namespaces: %v", all)
-	}
-
-	// Deleting from one namespace leaves the other intact.
-	mustDo(t, "StorageDelete", reg.StorageDelete(ctx, mallory, "secret"))
-	if got, err := reg.StorageGet(ctx, alice, "secret"); err != nil || string(got) != "alice-value" {
-		t.Fatalf("alice's key was deleted by mallory: got %q err %v", got, err)
-	}
-}
-
-func TestStorageRejectsOversizedKeyAndValue(t *testing.T) {
-	ctx := context.Background()
-	mem := openPluginTestDB(t)
-	reg, err := NewRegistry(Config{Store: mem})
-	mustDo(t, "NewRegistry", err)
-	id, err := mem.InstallPlugin(ctx, "bloat", "0.1", "{}")
-	mustDo(t, "InstallPlugin", err)
-	inst := &Instance{ID: id, Manifest: &Manifest{Name: "bloat", Permissions: []string{string(CapStorage)}}}
-
-	if err := reg.StoragePut(ctx, inst, "", []byte("v")); err == nil {
-		t.Fatal("empty key must be rejected")
-	}
-	if err := reg.StoragePut(ctx, inst, strings.Repeat("k", maxPluginKeyBytes+1), []byte("v")); err == nil {
-		t.Fatal("oversized key must be rejected")
-	}
-	if err := reg.StoragePut(ctx, inst, "k", make([]byte, maxPluginValueBytes+1)); err == nil {
-		t.Fatal("oversized value must be rejected")
-	}
-	mustDo(t, "at-limit key/value must be accepted", reg.StoragePut(ctx, inst, strings.Repeat("k", maxPluginKeyBytes), make([]byte, maxPluginValueBytes)))
-}
-
-// TestEventDeliveryHasNoGuestPath locks finding #4. Dispatch is called on the
-// hub's broadcast path (ws/hub.go) whenever plugins are enabled, but the
-// finding (a plugin slowing the server by handling events slowly) is not
-// reachable today: Subscribe requires the capability and has no production
-// callers, and Dispatch invokes no guest code in either build. If this test
-// has to change because Dispatch grew a real delivery path, that change must
-// also bring the per-plugin rate limit — see the SECURITY GATE comment on
-// EventSink.Dispatch.
-func TestEventDeliveryHasNoGuestPath(t *testing.T) {
-	sink := NewEventSink()
-	noCap := &Instance{ID: 1, Manifest: &Manifest{Name: "nocap"}}
-	if err := sink.Subscribe("message_send", noCap); !errors.Is(err, ErrCapabilityNotGranted) {
-		t.Fatalf("Subscribe without the events capability = %v, want ErrCapabilityNotGranted", err)
-	}
-
-	sub := &Instance{ID: 2, Manifest: &Manifest{Name: "sub", Permissions: []string{string(CapEvents)}}}
-	mustDo(t, "Subscribe", sink.Subscribe("message_send", sub))
-	// inst.module is nil here, so a real guest call would panic or error.
-	sink.Dispatch(context.Background(), "message_send", []byte(`{}`))
-
-	sink.UnsubscribeAll(sub)
-	sink.mu.Lock()
-	remaining := len(sink.subs)
-	sink.mu.Unlock()
-	if remaining != 0 {
-		t.Fatalf("UnsubscribeAll left %d topics behind", remaining)
-	}
-}
-
-// TestEmptyAllowlistDeniesEveryHost locks the standing mitigation for finding
-// #5 (HTTP exfiltration to allowlisted hosts): the shipped default
-// `plugins.http_allowlist` is empty (config.DefaultConfig), and an empty
-// allowlist must deny every destination rather than fall open.
-func TestEmptyAllowlistDeniesEveryHost(t *testing.T) {
-	for _, allowlist := range [][]string{nil, {}, {"", "  "}} {
-		reg := newTestRegistry(allowlist)
-		for _, host := range []string{"example.com", "api.github.com", "attacker.test", "localhost"} {
-			if reg.hostAllowed(host) {
-				t.Fatalf("allowlist %v must not permit %q", allowlist, host)
-			}
-		}
 	}
 }

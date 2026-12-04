@@ -9,8 +9,8 @@
 // the paragraph below); it just never carried the tag.
 //
 // registry.go is the largest source file in the plugin package and its
-// lifecycle half — Sink, activate, EnablePlugin, DisablePlugin,
-// UninstallPlugin, List, UITabBindings — had no coverage. The wazero-tagged
+// lifecycle half — activate, EnablePlugin, DisablePlugin,
+// UninstallPlugin, List — had no coverage. The wazero-tagged
 // build has its own activation tests in sandbox_wazero_test.go; what is pinned
 // here is the behaviour that holds *without* a runtime: enabling must roll the
 // store flag back when activation fails, disabling must drop command bindings,
@@ -67,23 +67,11 @@ func simpleManifest(name string) string {
 	return `{"name":"` + name + `","version":"1.0.0","entrypoint":"` + name + `.wasm","permissions":["storage"]}`
 }
 
-// ─── NewRegistry / Sink ─────────────────────────────────────────────────────
+// ─── NewRegistry ───────────────────────────────────────────────────────────
 
 func TestNewRegistry_RequiresStore(t *testing.T) {
 	if _, err := NewRegistry(Config{Directory: t.TempDir()}); err == nil {
 		t.Error("NewRegistry with a nil Store succeeded; want an error")
-	}
-}
-
-func TestRegistry_Sink(t *testing.T) {
-	r, _, _ := newRegistryWithDir(t)
-
-	sink := r.Sink()
-	if sink == nil {
-		t.Fatal("Sink() = nil; the hub dereferences this on every broadcast")
-	}
-	if r.Sink() != sink {
-		t.Error("Sink() returned a different EventSink on the second call; it must be stable")
 	}
 }
 
@@ -432,37 +420,6 @@ func TestRegistry_UninstallPlugin_UnknownID(t *testing.T) {
 
 	if err := r.UninstallPlugin(context.Background(), 999); err != nil {
 		t.Errorf("UninstallPlugin on an unknown id = %v, want nil", err)
-	}
-}
-
-// ─── UITabBindings ──────────────────────────────────────────────────────────
-
-func TestRegistry_UITabBindings(t *testing.T) {
-	r, _, _ := newRegistryWithDir(t)
-
-	if got := r.UITabBindings(); len(got) != 0 {
-		t.Errorf("UITabBindings() = %v on a fresh registry, want empty", got)
-	}
-
-	binding := UITabBinding{
-		PluginID:   7,
-		PluginName: "alpha",
-		Tab:        UITab{ID: "main", Label: "Alpha", Asset: "index.html"},
-	}
-	r.mu.Lock()
-	r.uiTabs = append(r.uiTabs, binding)
-	r.mu.Unlock()
-
-	got := r.UITabBindings()
-	if len(got) != 1 || got[0].PluginName != "alpha" {
-		t.Fatalf("UITabBindings() = %+v, want the one registered binding", got)
-	}
-
-	// The returned slice is a copy — the client bridge must not be able to
-	// rewrite the registry's bindings through it.
-	got[0].PluginName = "mutated"
-	if again := r.UITabBindings(); again[0].PluginName != "alpha" {
-		t.Errorf("UITabBindings() returned the backing array; caller mutation leaked as %q", again[0].PluginName)
 	}
 }
 

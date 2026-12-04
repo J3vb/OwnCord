@@ -27,7 +27,6 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
-	"github.com/J3vb/OwnCord/Server/plugin"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -535,8 +534,7 @@ func (r *erroringGetChannelReader) GetChannel(context.Context, int64) (*db.Chann
 // "deliver unfiltered" to deliverBroadcast, which would leak the frame to
 // every topic subscriber regardless of acknowledgement, the exact disclosure
 // decision 13 exists to prevent. This proves the socket path fails closed
-// (deny-all), not just the plugin sink (already covered by
-// TestNSFW_PluginSinkGetsNoLabelledContent).
+// (deny-all).
 func TestNSFW_ChannelLookupFailureDeniesEverySocketRecipient(t *testing.T) {
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
@@ -710,51 +708,6 @@ func TestNSFW_AdministratorAcknowledgesLikeAnyoneElse(t *testing.T) {
 	}
 	if err := f.svc.Uploads.Authorize(ctx, aa, adminUser, adminRole); err != nil {
 		t.Errorf("Authorize(admin with a row) = %v, want nil", err)
-	}
-}
-
-// TestNSFW_PluginSinkGetsNoLabelledContent asserts on the sink itself (P2-7),
-// not merely the gate's verdict: EventSink.Dispatch's own doc records that no
-// production code calls Subscribe today, so its subscriber loop never
-// iterates in either build — DispatchCount is what proves the hub withheld
-// the CALL, which is the actual decision 13 guarantee (a plugin sees nothing
-// of a labelled channel, not just "nothing forwarded to a subscriber list
-// that's empty anyway"). A control publish to the unlabelled channel proves
-// the sink is wired at all, so a suppression bug can't hide behind "nothing
-// ever reaches Dispatch".
-func TestNSFW_PluginSinkGetsNoLabelledContent(t *testing.T) {
-	f := newNSFWGateFixture(t)
-	ctx := context.Background()
-
-	sink := plugin.NewEventSink()
-	f.hub.SetPluginEventSink(sink)
-	go f.hub.Run()
-	t.Cleanup(f.hub.Stop)
-
-	waitUntilRunning(t, f.hub)
-
-	labelledPayload, _ := json.Marshal(map[string]any{
-		"type":    MsgTypeChatMessage,
-		"payload": map[string]any{"channel_id": f.labelledID, "content": "labelled live"},
-	})
-	f.hub.EmitEvents(ctx, []Event{channelEvt{evType: MsgTypeChatMessage, channelID: f.labelledID, payload: labelledPayload}})
-	if err := f.hub.awaitDispatch(ctx); err != nil {
-		t.Fatalf("awaitDispatch: %v", err)
-	}
-	if got := sink.DispatchCount.Load(); got != 0 {
-		t.Errorf("plugin sink received %d call(s) for the labelled channel's content, want 0", got)
-	}
-
-	controlPayload, _ := json.Marshal(map[string]any{
-		"type":    MsgTypeChatMessage,
-		"payload": map[string]any{"channel_id": f.controlID, "content": "control live"},
-	})
-	f.hub.EmitEvents(ctx, []Event{channelEvt{evType: MsgTypeChatMessage, channelID: f.controlID, payload: controlPayload}})
-	if err := f.hub.awaitDispatch(ctx); err != nil {
-		t.Fatalf("awaitDispatch: %v", err)
-	}
-	if got := sink.DispatchCount.Load(); got != 1 {
-		t.Fatalf("plugin sink received %d call(s) for the unlabelled control channel, want exactly 1 (sink not wired?)", got)
 	}
 }
 

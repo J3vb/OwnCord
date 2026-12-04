@@ -271,7 +271,7 @@ Controls the Wazero WASM plugin runtime. Requires building with `-tags wazero`. 
 | `plugins.directory`      | string   | `"data/plugins"` | Directory scanned for plugin packages on startup. Must not be or contain `server.data_dir`, `upload.storage_dir` or `backup.dir`, and in a container sits under `server.data_dir` |
 | `plugins.max_memory_mb`  | int      | `64`             | Maximum WASM linear memory per plugin (megabytes)                                                                                                                                 |
 | `plugins.cpu_budget_ms`  | int      | `100`            | Maximum CPU time per plugin invocation (milliseconds)                                                                                                                             |
-| `plugins.http_allowlist` | string[] | `[]`             | Host suffixes plugins may reach via the `host_http` capability (e.g. `["api.steampowered.com"]`). Empty = no outbound HTTP.                                                       |
+| `plugins.http_allowlist` | string[] | `[]`             | Reserved, no effect: no plugin capability makes outbound requests. Still accepted (hostnames only) so existing `config.yaml` files load.                                          |
 
 ### GIF Picker (`gif`)
 

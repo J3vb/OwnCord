@@ -588,6 +588,21 @@ func TestLoadPushDefaultsAndTemplate(t *testing.T) {
 	}
 }
 
+// loadYAMLCapturingLog writes body as config.yaml, loads it with the default logger
+// capturing every level, and returns the config and the log text.
+func loadYAMLCapturingLog(t *testing.T, body string) (*config.Config, string) {
+	t.Helper()
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	mustDo(t, "write config", os.WriteFile(cfgPath, []byte(body), 0o600))
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(prev)
+	cfg, err := config.Load(cfgPath)
+	mustDo(t, "Load() returned error", err)
+	return cfg, buf.String()
+}
+
 // TestLoadPushDeprecatedDispatchKey proves an existing config file or environment that still names
 // push.dispatch_enabled loads without error and without an unknown-key warning, the value changes
 // nothing, and one Info line says the key is deprecated.
@@ -602,22 +617,13 @@ func TestLoadPushDeprecatedDispatchKey(t *testing.T) {
 		{name: "environment", yaml: "push:\n  enabled: true\n", env: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
-			mustDo(t, "write config", os.WriteFile(cfgPath, []byte(tc.yaml), 0o600))
 			if tc.env {
 				t.Setenv("OWNCORD_PUSH_DISPATCH_ENABLED", "false")
 			}
-			var buf bytes.Buffer
-			prev := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-			defer slog.SetDefault(prev)
-
-			cfg, err := config.Load(cfgPath)
-			mustDo(t, "Load() returned error", err)
+			cfg, out := loadYAMLCapturingLog(t, tc.yaml)
 			if !cfg.Push.Enabled {
 				t.Error("push.enabled = false, want true")
 			}
-			out := buf.String()
 			if got := strings.Count(out, "push.dispatch_enabled is deprecated"); got != 1 {
 				t.Errorf("deprecation Info lines = %d, want 1; log:\n%s", got, out)
 			}
@@ -968,4 +974,17 @@ func TestLoadRefusesCatchAllTrustedProxy(t *testing.T) {
 			t.Errorf("TrustedProxies = %v, want the three entries", cfg.Server.TrustedProxies)
 		}
 	})
+}
+
+// TestLoad_ReservedPluginsHTTPAllowlistStillLoads: plugins.http_allowlist is
+// reserved (no plugin capability reads it), but a config.yaml that sets it must
+// keep loading without error or an unknown-key warning, and keep its value.
+func TestLoad_ReservedPluginsHTTPAllowlistStillLoads(t *testing.T) {
+	cfg, out := loadYAMLCapturingLog(t, "plugins:\n  enabled: false\n  http_allowlist: [\"api.example.com\"]\n")
+	if got := cfg.Plugins.HTTPAllowlist; len(got) != 1 || got[0] != "api.example.com" {
+		t.Errorf("plugins.http_allowlist = %q, want [api.example.com]", got)
+	}
+	if strings.Contains(out, "unknown key") {
+		t.Errorf("plugins.http_allowlist was reported as an unknown key; log:\n%s", out)
+	}
 }
