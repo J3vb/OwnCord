@@ -327,6 +327,7 @@ take_shared
 voice_shortcuts_set_keys
 voice_shortcuts_start
 voice_shortcuts_supported
+window_attention_supported
 ws_connect
 ws_disconnect
 ws_send

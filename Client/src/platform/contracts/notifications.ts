@@ -48,10 +48,17 @@ export interface Notifier {
   readonly ringsCalls?: boolean;
   /**
    * Whether `flashTaskbar` can do anything here: false where there is no app
-   * window to flash (a browser tab, the Android app), so a settings surface
-   * leaves its switch out.
+   * window to flash (a browser tab, the Android app), or where the desktop
+   * ignores the window's attention request (a Linux Wayland session, known
+   * once `loadCapabilities` has resolved), so a settings surface leaves its
+   * switch out.
    */
   readonly canFlash: boolean;
+  /**
+   * Asks the host what it supports here, once at startup; `canFlash` follows
+   * the answer. Never rejects: an unanswered question keeps the defaults.
+   */
+  loadCapabilities?(): Promise<void>;
   permissionGranted(): Promise<boolean>;
   requestPermission(): Promise<boolean>;
   show(title: string, body: string, options?: NotifierShowOptions): Promise<void>;

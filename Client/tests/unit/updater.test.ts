@@ -323,6 +323,22 @@ describe("downloadAndInstallUpdate", () => {
     unsubscribe();
   });
 
+  it("an AppImage in a folder it cannot write ends failed with reason location-readonly", async () => {
+    invoke.mockRejectedValueOnce("update location not writable");
+    const state = vi.fn();
+    const unsubscribe = subscribeToUpdateInstall(state);
+
+    await expect(downloadAndInstallUpdate("https://s.example")).rejects.toBe(
+      "update location not writable",
+    );
+    expect(state).toHaveBeenLastCalledWith({
+      status: "failed",
+      restartRequired: false,
+      reason: "location-readonly",
+    });
+    unsubscribe();
+  });
+
   it("a version change ends failed with reason version-changed, then idle for later pages", async () => {
     invoke.mockRejectedValueOnce("update version changed");
     const state = vi.fn();

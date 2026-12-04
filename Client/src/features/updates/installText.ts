@@ -51,6 +51,7 @@ export function failedText(state: FailedInstallState): string {
   if (state.reason === "android-confirm") return connectText("update.androidConfirm");
   if (state.reason === "android-permission") return connectText("update.androidPermission");
   if (state.reason === "version-changed") return connectText("update.versionChanged");
+  if (state.reason === "location-readonly") return connectText("update.locationReadonly");
   return connectText("update.failed");
 }
 

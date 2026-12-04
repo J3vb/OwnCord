@@ -121,6 +121,8 @@ the [trust model](trust-model.md).
 - Enhanced noise suppression uses RNNoise, not the Windows app's speech model.
   So there is no **Let more soft speech through** switch and no **Voice
   buffer** slider.
+- On Wayland, OwnCord cannot flash its taskbar button for a mention or a
+  call, so Settings has no Flash taskbar switch there.
 
 ## FAQ
 
