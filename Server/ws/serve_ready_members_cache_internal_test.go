@@ -22,14 +22,7 @@ func (r *listCountingReader) ListMembers(ctx context.Context) ([]db.MemberSummar
 // flight for the same generation stored its list and finished, reuses that list: singleflight
 // joins only calls that overlap, so without the re-check inside the flight it reads again.
 func TestReadyMembers_LateCallerReusesAFinishedFlight(t *testing.T) {
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := db.Migrate(database); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
+	database := newTeardownTestDB(t)
 	ctx := context.Background()
 	if _, err := database.CreateUser(ctx, "late-caller", "hash", 4); err != nil {
 		t.Fatalf("CreateUser: %v", err)
