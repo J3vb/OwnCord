@@ -7,6 +7,7 @@
 
 import type { ToastAction, ToastContainer, ToastExtras, ToastType } from "@lib/ui/toastContainer";
 import type { PartialSuccessResponse } from "@lib/types";
+import { registerSessionReset } from "../net/sessionRegistry";
 
 let instance: ToastContainer | null = null;
 /** Notices raised before any container was up, shown by the next initToast
@@ -16,6 +17,11 @@ let held: {
   readonly type: ToastType;
   readonly wanted: () => boolean;
 }[] = [];
+
+// A held notice is about the sign-in it was raised in: a new one starts clean.
+void registerSessionReset("toast:held", () => {
+  held = [];
+});
 
 /** A partial-success warning tells the user to go and revoke sessions by
  *  hand, which the default 5 s would not leave time to read. */

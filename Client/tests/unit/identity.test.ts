@@ -37,8 +37,8 @@ import {
   publishIdentityKey,
   ensureIdentityKeyPublished,
   getDeviceIdentityPublicKey,
-  isKeyStoreLost,
 } from "../../src/features/connection/identity";
+import { isKeyStoreLost } from "../../src/features/connection/identityKeyLoss";
 import { voiceText } from "../../src/i18n/voice";
 import {
   generateIdentityKeyPair,

@@ -33,8 +33,7 @@ import {
   importIdentityKeyPair,
 } from "@lib/net/e2eeCrypto";
 import { authStore } from "@stores/auth.store";
-import { showToastWhenReady } from "@lib/ui/toast";
-import { voiceText } from "../../i18n/voice";
+import { isKeyStoreLost, noticeIdentityKeyReset } from "./identityKeyLoss";
 
 const log = createLogger("identity");
 
@@ -357,17 +356,6 @@ async function migrateLegacyIdentityKey(
   return keyPair;
 }
 
-// Starts the error `load_identity_key` gives when the phone's key store lost
-// the key a value was sealed under (`ANDROID_KEY_LOST_PREFIX` in
-// `secret_store.rs`): that value can never be read again. Every other read
-// error may pass, and aborts as before.
-const KEY_STORE_LOST = "load_identity_key failed: Android Keystore key lost:"; // i18n-exempt: error marker from the native side, never rendered
-
-/** Whether `err` says the phone's key store can never open this value again. */
-export function isKeyStoreLost(err: unknown): boolean {
-  return (err instanceof Error ? err.message : String(err)).startsWith(KEY_STORE_LOST);
-}
-
 async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Promise<CryptoKeyPair> {
   const scope = identityScopeKey(host, userId);
   // The phone's key store was reset: the old key is gone for good, so the
@@ -403,14 +391,8 @@ async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Prom
     if (migrated) return migrated;
   }
   // Only for a key this account used: an unreadable legacy one may never have
-  // been this account's. Held until the main page can show it.
-  if (keyStoreLost) {
-    // Only while this sign-in lasts: a notice held for a sign-in that was
-    // left would name the wrong account.
-    const token = authStore.getState().token;
-    const sameSignIn = (): boolean => token !== null && authStore.getState().token === token;
-    showToastWhenReady(voiceText("identity.keyStoreReset"), "warning", sameSignIn);
-  }
+  // been this account's.
+  if (keyStoreLost) noticeIdentityKeyReset();
   const keyPair = await generateIdentityKeyPair();
   const blob = await exportIdentityKeyPair(keyPair.privateKey);
   if (await saveIdentityKey(scope, blob)) {

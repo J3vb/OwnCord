@@ -622,4 +622,18 @@ describe("showToastWhenReady", () => {
     initToast(container);
     expect(show).not.toHaveBeenCalled();
   });
+
+  it("drops a held notice when the session is reset", async () => {
+    const { initToast, teardownToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const { listSessionResets, runSessionResets } =
+      await import("../../src/lib/net/sessionRegistry");
+    const show = vi.fn();
+
+    teardownToast();
+    showToastWhenReady("about the old server", "warning");
+    expect(listSessionResets()).toContain("toast:held");
+    runSessionResets("server_switch");
+    initToast({ show } as unknown as ToastContainer);
+    expect(show).not.toHaveBeenCalled();
+  });
 });

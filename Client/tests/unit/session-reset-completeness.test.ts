@@ -134,6 +134,8 @@ import type { DispatchApi } from "../../src/features/connection/dispatchContext"
 import type { GifFavoritesApi } from "../../src/lib/media/gifProvider";
 import type { ReadyMember } from "../../src/lib/types";
 import { applyServerTime, serverNow } from "../../src/lib/net/serverClock";
+import { initToast, showToastWhenReady, teardownToast } from "../../src/lib/ui/toast";
+import type { ToastContainer } from "../../src/lib/ui/toastContainer";
 
 interface Probe {
   /** The registry name this probe covers. */
@@ -431,6 +433,23 @@ const PROBES: readonly Probe[] = [
       expect(renderInlineImage(IMAGE_URL).style.aspectRatio).toBe("400 / 333");
     },
     isInitial: () => renderInlineImage(IMAGE_URL).style.minHeight === "200px",
+  },
+  {
+    // A notice held for the main page is about the sign-in it was raised in.
+    name: "toast:held",
+    mutate: () => {
+      teardownToast();
+      showToastWhenReady("reset-probe", "warning");
+    },
+    isInitial: () => {
+      const show = vi.fn();
+      initToast({ show } as unknown as ToastContainer);
+      teardownToast();
+      const held = show.mock.calls.some((call) => call[0] === "reset-probe");
+      // Looking shows it: hold it again so the look changes nothing.
+      if (held) showToastWhenReady("reset-probe", "warning");
+      return !held;
+    },
   },
   {
     // The persisted per-URL image boxes go with the session too.
