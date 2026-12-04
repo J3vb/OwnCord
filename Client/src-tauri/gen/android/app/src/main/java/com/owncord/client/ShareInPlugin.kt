@@ -370,12 +370,12 @@ class ShareInPlugin internal constructor(
       var total = 0L
       var nextCheck = 0L
       while (true) {
-        if (total >= nextCheck) {
+        val read = source.read(buffer)
+        if (read < 0) return total
+        if (total + read > nextCheck) {
           if (!roomFor(SPACE_CHECK_STEP)) return COPY_LOW_SPACE
           nextCheck = total + SPACE_CHECK_STEP
         }
-        val read = source.read(buffer)
-        if (read < 0) return total
         total += read
         if (total > MAX_COPY_BYTES) return COPY_OVERSIZED
         sink.write(buffer, 0, read)

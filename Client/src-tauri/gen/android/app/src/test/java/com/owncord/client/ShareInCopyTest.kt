@@ -36,4 +36,17 @@ class ShareInCopyTest {
     assertEquals(ShareInPlugin.COPY_LOW_SPACE, copied)
     assertEquals(0, sink.size())
   }
+
+  @Test
+  fun aFinishedCopyIsKeptEvenWhenTheRoomRunsOutRightAfter() {
+    var asked = 0
+    val sink = ByteArrayOutputStream()
+    val copied = ShareInPlugin.copyCapped(ByteArrayInputStream(ByteArray(mib)), sink) {
+      asked += 1
+      asked == 1
+    }
+    assertEquals(mib.toLong(), copied)
+    assertEquals(1, asked)
+    assertEquals(mib, sink.size())
+  }
 }
