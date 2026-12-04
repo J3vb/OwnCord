@@ -40,6 +40,7 @@ struct Oversized {
 
 /// A share as `ShareInPlugin.kt`'s `takeShare` returns it.
 #[derive(Deserialize, Default)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 #[serde(rename_all = "camelCase")]
 struct RawShare {
     #[serde(default)]
@@ -57,6 +58,7 @@ struct RawShare {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 struct Taken {
     #[serde(default)]
     share: Option<RawShare>,
