@@ -424,16 +424,7 @@ describe("a join that is superseded", () => {
     ).toEqual({ channelId: 6, myGeneration: 1 });
     expect(ctx.rooms[0]!.disconnect).toHaveBeenCalledTimes(1);
     expect(ctx.onError).not.toHaveBeenCalled();
-    expect(ctx.host.leaveVoice).not.toHaveBeenCalled();
-    expect(vi.mocked(leaveVoiceChannel)).not.toHaveBeenCalled();
-    expect(joinRetryInMs()).toBe(0);
-    expect(lastJoinCount()).toBe(before);
-    expect(ctx.getState()).toEqual({
-      type: "connecting",
-      channelId: 1,
-      pendingJoin: null,
-      joinGeneration: 99,
-    });
+    expectLeftToNewerAttempt(ctx, before);
   });
 
   it.each([
@@ -929,16 +920,7 @@ describe("a join that throws", () => {
     await expect(ctx.join.connectAndSetup("t", "/livekit", 6)).resolves.toBe(false);
 
     expectConsole("error", /Failed to connect to LiveKit/);
-    expect(ctx.host.leaveVoice).not.toHaveBeenCalled();
-    expect(vi.mocked(leaveVoiceChannel)).not.toHaveBeenCalled();
-    expect(joinRetryInMs()).toBe(0);
-    expect(lastJoinCount()).toBe(before);
-    expect(ctx.getState()).toEqual({
-      type: "connecting",
-      channelId: 1,
-      pendingJoin: null,
-      joinGeneration: 99,
-    });
+    expectLeftToNewerAttempt(ctx, before);
   });
 
   it("keeps a queued join and does not leave the channel when the connect fails", async () => {
@@ -983,6 +965,21 @@ describe("the session state when a join ends", () => {
     expect(ctx.getState()).toEqual({ type: "idle" });
   });
 });
+
+/** A superseded attempt left the newer attempt's state, the channel and the
+ *  join backoff alone. */
+const expectLeftToNewerAttempt = (ctx: ReturnType<typeof setup>, before: number): void => {
+  expect(ctx.host.leaveVoice).not.toHaveBeenCalled();
+  expect(vi.mocked(leaveVoiceChannel)).not.toHaveBeenCalled();
+  expect(joinRetryInMs()).toBe(0);
+  expect(lastJoinCount()).toBe(before);
+  expect(ctx.getState()).toEqual({
+    type: "connecting",
+    channelId: 1,
+    pendingJoin: null,
+    joinGeneration: 99,
+  });
+};
 
 const connectedState = (room: Room, channelId = 1): SessionState => ({
   type: "connected",

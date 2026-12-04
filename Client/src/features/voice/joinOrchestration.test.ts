@@ -29,6 +29,22 @@ function fakeRoom(state = "connected"): Room {
   } as unknown as Room;
 }
 
+function fakeE2EE(keyExchange: () => Promise<boolean> = async () => true) {
+  return {
+    clearState: vi.fn(),
+    holdAnnouncesForQueuedJoin: vi.fn(),
+    releaseHeldAnnounces: vi.fn(),
+    setupKeyExchange: vi.fn(keyExchange),
+  };
+}
+
+const connectingTo = (channelId: number): SessionState => ({
+  type: "connecting",
+  channelId,
+  pendingJoin: null,
+  joinGeneration: 1,
+});
+
 function setup(initial: SessionState = { type: "idle" }) {
   let state = initial;
   let generation = 0;
@@ -39,12 +55,7 @@ function setup(initial: SessionState = { type: "idle" }) {
     }),
     nextJoinGeneration: vi.fn(() => ++generation),
     getRoom: () => (state.type === "connected" ? state.room : null),
-    getE2EE: () => ({
-      clearState: vi.fn(),
-      holdAnnouncesForQueuedJoin: vi.fn(),
-      releaseHeldAnnounces: vi.fn(),
-      setupKeyExchange: vi.fn(async () => true),
-    }),
+    getE2EE: () => fakeE2EE(),
     getAudioPipeline: () => ({ setRoom: vi.fn(), setupAudioPipeline: vi.fn() }),
     getAudioElements: () => ({ setRoom: vi.fn() }),
     getDeviceManager: () => ({
@@ -228,24 +239,14 @@ describe("connectAndSetup", () => {
   it("backs off the next join after the key exchange gives up, and clears it on a success", async () => {
     store.currentChannelId = 7;
     const { host, join } = setup();
-    host.getE2EE = () => ({
-      clearState: vi.fn(),
-      holdAnnouncesForQueuedJoin: vi.fn(),
-      releaseHeldAnnounces: vi.fn(),
-      setupKeyExchange: vi.fn(async () => false),
-    });
+    host.getE2EE = () => fakeE2EE(async () => false);
 
     await expect(join.connectAndSetup("t", "/livekit", 7)).resolves.toBe(false);
     expect(host.leaveVoice).toHaveBeenCalledWith(true, false);
     expect(joinRetryInMs()).toBeGreaterThan(0);
 
     const releaseHeldAnnounces = vi.fn();
-    host.getE2EE = () => ({
-      clearState: vi.fn(),
-      holdAnnouncesForQueuedJoin: vi.fn(),
-      releaseHeldAnnounces,
-      setupKeyExchange: vi.fn(async () => true),
-    });
+    host.getE2EE = () => ({ ...fakeE2EE(), releaseHeldAnnounces });
     await expect(join.connectAndSetup("t", "/livekit", 7)).resolves.toBe(true);
     expect(joinRetryInMs()).toBe(0);
     expect(releaseHeldAnnounces).toHaveBeenCalledWith(7);
@@ -274,12 +275,7 @@ describe("connectAndSetup", () => {
 
   it("skips the key exchange when a switch to another channel queues before it starts", async () => {
     const { host, join, getState } = setup();
-    const e2ee = {
-      clearState: vi.fn(),
-      holdAnnouncesForQueuedJoin: vi.fn(),
-      releaseHeldAnnounces: vi.fn(),
-      setupKeyExchange: vi.fn(async () => true),
-    };
+    const e2ee = fakeE2EE();
     host.getE2EE = () => e2ee;
     const room = fakeRoom();
     host.createRoom.mockResolvedValueOnce(room);
@@ -380,12 +376,7 @@ describe("handleVoiceToken", () => {
   });
 
   it("queues the latest join while another attempt is connecting", async () => {
-    const { host, join, getState } = setup({
-      type: "connecting",
-      channelId: 1,
-      pendingJoin: null,
-      joinGeneration: 1,
-    });
+    const { host, join, getState } = setup(connectingTo(1));
     await join.handleVoiceToken("t", "u", 2, "d", true);
     expect(getState()).toEqual({
       type: "connecting",
@@ -397,18 +388,8 @@ describe("handleVoiceToken", () => {
   });
 
   it("holds the key announcements of the channel it queues, retargeting on each switch", async () => {
-    const { host, join } = setup({
-      type: "connecting",
-      channelId: 1,
-      pendingJoin: null,
-      joinGeneration: 1,
-    });
-    const e2ee = {
-      clearState: vi.fn(),
-      holdAnnouncesForQueuedJoin: vi.fn(),
-      releaseHeldAnnounces: vi.fn(),
-      setupKeyExchange: vi.fn(async () => true),
-    };
+    const { host, join } = setup(connectingTo(1));
+    const e2ee = fakeE2EE();
     host.getE2EE = () => e2ee;
 
     await join.handleVoiceToken("t2", "u", 2, "d", false);
@@ -418,18 +399,8 @@ describe("handleVoiceToken", () => {
   });
 
   it("aborts the in-flight key exchange only for a join queued to another channel", async () => {
-    const { host, join } = setup({
-      type: "connecting",
-      channelId: 2,
-      pendingJoin: null,
-      joinGeneration: 1,
-    });
-    const e2ee = {
-      clearState: vi.fn(),
-      holdAnnouncesForQueuedJoin: vi.fn(),
-      releaseHeldAnnounces: vi.fn(),
-      setupKeyExchange: vi.fn(async () => true),
-    };
+    const { host, join } = setup(connectingTo(2));
+    const e2ee = fakeE2EE();
     host.getE2EE = () => e2ee;
 
     await join.handleVoiceToken("t2", "u", 2, "d", false);
@@ -440,18 +411,8 @@ describe("handleVoiceToken", () => {
   });
 
   it("keeps the held announcements when the queued join sheds the attempt it replaces", async () => {
-    const { host, join } = setup({
-      type: "connecting",
-      channelId: 1,
-      pendingJoin: null,
-      joinGeneration: 1,
-    });
-    const e2ee = {
-      clearState: vi.fn(),
-      holdAnnouncesForQueuedJoin: vi.fn(),
-      releaseHeldAnnounces: vi.fn(),
-      setupKeyExchange: vi.fn(async () => true),
-    };
+    const { host, join } = setup(connectingTo(1));
+    const e2ee = fakeE2EE();
     host.getE2EE = () => e2ee;
 
     await join.connectAndSetup("t2", "/livekit", 2);
