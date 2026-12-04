@@ -57,7 +57,7 @@ services:
       OWNCORD_VOICE_LIVEKIT_METRICS_URL: http://livekit:6789/metrics
     volumes:
       # Mount your config.yaml for non-secret settings (server name, TLS, etc.)
-      # See the example config at: https://github.com/J3vb/OwnCord#configuration
+      # Every setting: https://github.com/J3vb/OwnCord/blob/main/docs/server-configuration.md
       - ./config.yaml:/app/config.yaml:ro
       # Persistent data (SQLite DB + uploaded files)
       - owncord-data:/app/data

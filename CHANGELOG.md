@@ -140,6 +140,12 @@ release changes the database, and anything an operator must do first.)
 - A call that started ringing with the app open kept ringing only inside the app once you went Home or switched apps — the call notification with Answer and Decline takes over now. Pressing Power leaves the ring in the app, so a phone going into a pocket cannot answer it.
 - Turning the camera off as the app went to the background could stop the call's background service and silence your microphone — the service now carries on.
 - After the phone's key store was reset, the app could not use or save your sign-in and could not join encrypted calls — on Android 12 and later it now asks you to sign in again and makes a new voice security key (people you call see that your key changed).
+- Files shared to the app from another app stayed in its storage after you attached them — each copy is now removed once it is read.
+- A share that would leave the phone low on storage could fail without a word — the Send to sheet now says how many files were left out.
+- Sharing or pasting a file into a channel you cannot post in did nothing — the message box now says why.
+- Photos from Take photo stayed in the app's storage after they were sent — the app clears ones older than a day when it starts.
+- Restart now, after changing the screen layout, did not restart the app on a phone — it now reloads the app.
+- Attaching a very large picture (over 15 MB) could run the app short of memory while it drew the preview — it now shows as a file instead.
 - Leaving a call right after joining it could close the app — the call now ends cleanly.
 - On Android 9 to 11, Back on the main screen closed the app, and ended any call with it — Back there now sends the app to the background, as on newer Android, so a call keeps going.
 - A call that started before you allowed the microphone could lose your voice once the app was in the background — the call picks the microphone up as soon as you allow it.

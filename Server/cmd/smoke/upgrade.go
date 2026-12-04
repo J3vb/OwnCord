@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"slices"
 )
@@ -63,7 +62,7 @@ func runUpgrade(oldRef, newRef string, useDocker bool) error {
 	if err != nil {
 		return t.annotate(phasePopulate, err)
 	}
-	before, err := captureState(dir, t.baseURL(), f.token, f.attachmentID)
+	before, err := captureState(dir, t.baseURL(), f)
 	if err != nil {
 		return t.annotate(phasePopulate, err)
 	}
@@ -102,17 +101,17 @@ func runUpgrade(oldRef, newRef string, useDocker bool) error {
 	if err != nil {
 		return t.annotate(phaseVerify, err)
 	}
-	after, err := captureState(dir, t.baseURL(), f.token, f.attachmentID)
+	after, err := captureState(dir, t.baseURL(), f)
 	if err != nil {
 		return t.annotate(phaseVerify, err)
 	}
 	if err := upgraded(f, before, after); err != nil {
 		return t.annotate(phaseVerify, err)
 	}
-	if err := sessionSurvived(t.baseURL(), f); err != nil {
+	if err := signInStillWorks(t.baseURL(), f); err != nil {
 		return t.annotate(phaseVerify, err)
 	}
-	fmt.Printf("%s: %s -> %s, nothing lost, the pre-upgrade session still works\n",
+	fmt.Printf("%s: %s -> %s, nothing lost, both pre-upgrade sessions and password sign-ins still work\n",
 		phaseVerify, before.version, after.version)
 
 	return rollBack(t, f, before, after, archiveDir)
@@ -145,19 +144,19 @@ func rollBack(t target, f fixture, before, after state, archiveDir string) error
 	if err != nil {
 		return t.annotate(phaseRollback, err)
 	}
-	rolledBack, err := captureState(dir, t.baseURL(), f.token, f.attachmentID)
+	rolledBack, err := captureState(dir, t.baseURL(), f)
 	if err != nil {
 		return t.annotate(phaseRollback, err)
 	}
 	if err := restored(before, rolledBack); err != nil {
 		return t.annotate(phaseRollback, err)
 	}
-	// The pre-upgrade token, carried through both version swaps, still
-	// authenticates as the owner against the old binary and restored database.
-	if err := sessionSurvived(t.baseURL(), f); err != nil {
+	// The pre-upgrade tokens, carried through both version swaps, still authenticate against the old binary
+	// and restored database, and the old binary still accepts the passwords.
+	if err := signInStillWorks(t.baseURL(), f); err != nil {
 		return t.annotate(phaseRollback, err)
 	}
-	fmt.Printf("%s: %s -> %s, everything the pre-upgrade capture recorded is back, the pre-upgrade session still works\n",
+	fmt.Printf("%s: %s -> %s, everything the pre-upgrade capture recorded is back, sessions and sign-in still work\n",
 		phaseRollback, after.version, rolledBack.version)
 
 	// The last server is drained, not killed by t.cleanup(): the old binary has
@@ -202,7 +201,7 @@ func upgraded(f fixture, before, after state) error {
 	if err := compare(before, after); err != nil {
 		problems = append(problems, err)
 	}
-	// The database was not recreated. sessionSurvived carries most of this; this adds the pre-upgrade backup, a
+	// The database was not recreated. signInStillWorks carries most of this; this adds the pre-upgrade backup, a
 	// file the upgrade could sweep while leaving a working database, without which the rollback recipe is
 	// worthless.
 	if !slices.Contains(after.backups, f.backupName) {
@@ -210,19 +209,4 @@ func upgraded(f fixture, before, after state) error {
 			"the pre-upgrade backup %s is not listed after the upgrade, only %v", f.backupName, after.backups))
 	}
 	return errors.Join(problems...)
-}
-
-// sessionSurvived is the credential assertion with teeth: the pre-upgrade session still authenticates as the
-// same owner; a fresh login would pass against a recreated database.
-func sessionSurvived(baseURL string, f fixture) error {
-	var me struct {
-		Username string `json:"username"`
-	}
-	if err := request(http.MethodGet, baseURL+"/api/v1/auth/me", f.token, "", nil, http.StatusOK, &me); err != nil {
-		return fmt.Errorf("the pre-upgrade session no longer authenticates: %w", err)
-	}
-	if me.Username != fixtureUser {
-		return fmt.Errorf("the pre-upgrade session authenticates as %q, want the fixture owner %q", me.Username, fixtureUser)
-	}
-	return nil
 }

@@ -45,6 +45,21 @@ describe("MessageInput attachment preview", () => {
     comp.destroy?.();
   });
 
+  it("shows a very large image as a file chip without reading it into memory", async () => {
+    const readAsDataURL = vi.spyOn(FileReader.prototype, "readAsDataURL");
+    const { comp } = mountUploadingComposer(container);
+    const big = new File(["x"], "huge.jpg", { type: "image/jpeg" });
+    Object.defineProperty(big, "size", { value: 15 * 1024 * 1024 + 1 });
+    queueFile(container, big);
+    await vi.waitFor(() =>
+      expect(container.querySelector(".attachment-preview-file")).not.toBeNull(),
+    );
+    expect(container.querySelector(".attachment-preview-img")).toBeNull();
+    expect(readAsDataURL).not.toHaveBeenCalled();
+    readAsDataURL.mockRestore();
+    comp.destroy?.();
+  });
+
   it("swaps an image that fails to decode for the file chip", async () => {
     const { comp } = mountUploadingComposer(container);
     queueFile(container, new File(["x"], "raw.dng", { type: "image/x-adobe-dng" }));

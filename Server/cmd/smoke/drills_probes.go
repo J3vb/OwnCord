@@ -118,9 +118,15 @@ func createInvite(baseURL, token string) (string, error) {
 // registerUser registers the account phase R erases through the public invitee endpoint, so the erasure runs
 // against a user the server itself made.
 func registerUser(baseURL, invite, username string) (string, int64, error) {
+	return registerAccount(baseURL, invite, username, drillPassword)
+}
+
+// registerAccount is registerUser with the password chosen by the caller: the upgrade fixture signs its member
+// in again later with a password of its own.
+func registerAccount(baseURL, invite, username, password string) (string, int64, error) {
 	body, err := json.Marshal(map[string]any{
 		"username":    username,
-		"password":    drillPassword,
+		"password":    password,
 		"invite_code": invite,
 	})
 	if err != nil {

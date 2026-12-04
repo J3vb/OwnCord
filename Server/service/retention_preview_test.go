@@ -93,7 +93,7 @@ func TestRetentionPreviewBindingAndStaleRevision(t *testing.T) {
 	database := newTestDB(t)
 	uid, _ := database.CreateUser(ctx, "preview-owner", "hash", 1)
 	svc := NewRetentionService(database)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	c := RetentionChange{Scope: "server", Days: new(14)}
 	preview := previewChange(t, svc, uid, c)
 	for _, tc := range []struct {
@@ -114,11 +114,11 @@ func TestRetentionPreviewBindingAndStaleRevision(t *testing.T) {
 			}
 		})
 	}
-	svc.SetClock(func() time.Time { return retentionNow.Add(16 * time.Minute) })
+	svc.setClock(func() time.Time { return retentionNow.Add(16 * time.Minute) })
 	if err := svc.ApplyChange(ctx, uid, c, preview.Token); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("expired preview = %v", err)
 	}
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	// A -> B -> A is still stale, even inside the same timestamp second.
 	for _, days := range []string{"60", "0"} {
 		mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: days}))

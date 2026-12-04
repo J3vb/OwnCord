@@ -43,10 +43,26 @@ pub struct StagedFile {
     pub size: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StagedEntry {
+    pub(crate) path: PathBuf,
+    pub(crate) temp_copy: bool,
+}
+
 #[derive(Default)]
 struct Staged {
     next: u64,
-    files: HashMap<u64, PathBuf>,
+    files: HashMap<u64, StagedEntry>,
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        for (_, entry) in self.files.drain() {
+            if entry.temp_copy {
+                let _ = std::fs::remove_file(entry.path);
+            }
+        }
+    }
 }
 
 /// The files of the latest drop or paste, each readable once.
@@ -62,36 +78,74 @@ impl StagedFiles {
 
     /// Replace what is staged with the regular files among `paths`.
     /// Folders, missing files and anything that is not a plain file are left out.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn stage(&self, paths: impl IntoIterator<Item = PathBuf>) -> Vec<StagedFile> {
-        let mut staged = lock(&self.inner);
-        staged.files.clear();
+        self.stage_with_cleanup(paths, false)
+    }
+
+    /// Like `stage`, marking staged paths as private temporary copies that
+    /// are deleted best-effort once read, replaced, or dropped.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn stage_temp(&self, paths: impl IntoIterator<Item = PathBuf>) -> Vec<StagedFile> {
+        self.stage_with_cleanup(paths, true)
+    }
+
+    fn stage_with_cleanup(
+        &self,
+        paths: impl IntoIterator<Item = PathBuf>,
+        temp_copy: bool,
+    ) -> Vec<StagedFile> {
         let mut out = Vec::new();
+        let mut accepted = Vec::new();
         for path in paths {
             let Ok(meta) = std::fs::metadata(&path) else {
+                if temp_copy {
+                    let _ = std::fs::remove_file(&path);
+                }
                 continue;
             };
             if !meta.is_file() {
                 continue;
             }
             let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+                if temp_copy {
+                    let _ = std::fs::remove_file(&path);
+                }
                 continue;
             };
-            staged.next += 1;
-            let token = staged.next;
-            staged.files.insert(token, path);
-            out.push(StagedFile {
-                token,
-                name,
-                size: meta.len(),
-            });
+            accepted.push((path, name, meta.len()));
+        }
+        let retired_temp: Vec<PathBuf> = {
+            let mut staged = lock(&self.inner);
+            let retired = staged
+                .files
+                .drain()
+                .filter_map(|(_, entry)| entry.temp_copy.then_some(entry.path))
+                .collect();
+            for (path, name, size) in accepted {
+                staged.next += 1;
+                let token = staged.next;
+                staged.files.insert(token, StagedEntry { path, temp_copy });
+                out.push(StagedFile { token, name, size });
+            }
+            retired
+        };
+        for path in retired_temp {
+            let _ = std::fs::remove_file(path);
         }
         out
     }
 
-    /// The path behind `token`, removed so it can be read only once.
-    pub fn take(&self, token: u64) -> Option<PathBuf> {
+    /// The entry behind `token`, removed so it can be read only once.
+    pub(crate) fn take_entry(&self, token: u64) -> Option<StagedEntry> {
         let mut staged = lock(&self.inner);
         staged.files.remove(&token)
+    }
+
+    /// The path behind `token`, removed so it can be read only once.
+    #[cfg(test)]
+    pub fn take(&self, token: u64) -> Option<PathBuf> {
+        self.take_entry(token).map(|entry| entry.path)
     }
 }
 
@@ -174,16 +228,24 @@ fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("cannot read file: {e}"))
 }
 
+fn read_staged_entry(entry: StagedEntry) -> Result<Vec<u8>, String> {
+    let res = read_capped(&entry.path);
+    if entry.temp_copy {
+        let _ = std::fs::remove_file(&entry.path);
+    }
+    res
+}
+
 /// The bytes of a staged file. Each token reads once.
 #[tauri::command]
 pub async fn read_staged_file(
     token: u64,
     state: State<'_, StagedFiles>,
 ) -> Result<tauri::ipc::Response, String> {
-    let path = state
-        .take(token)
+    let entry = state
+        .take_entry(token)
         .ok_or_else(|| "file is no longer available".to_string())?;
-    let bytes = tauri::async_runtime::spawn_blocking(move || read_capped(&path))
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_staged_entry(entry))
         .await
         .map_err(|e| format!("read task failed: {e}"))??;
     Ok(tauri::ipc::Response::new(bytes))
@@ -328,5 +390,69 @@ mod tests {
     fn read_capped_refuses_a_folder() {
         let dir = TempDir::new();
         assert!(read_capped(dir.path()).is_err());
+    }
+
+    #[test]
+    fn stage_never_deletes_user_files_on_read_or_replacement() {
+        let dir = TempDir::new();
+        let a = dir.path().join("user-a.txt");
+        let b = dir.path().join("user-b.txt");
+        std::fs::write(&a, b"alpha").expect("write a");
+        std::fs::write(&b, b"beta").expect("write b");
+
+        let staged = StagedFiles::new();
+        let first = staged.stage(vec![a.clone()]);
+        let entry = staged.take_entry(first[0].token).expect("entry");
+        assert!(!entry.temp_copy);
+        assert_eq!(read_staged_entry(entry).expect("read"), b"alpha");
+        assert!(
+            a.exists(),
+            "desktop user file must never be deleted on read"
+        );
+
+        let _unconsumed = staged.stage(vec![a.clone()]);
+        let _next = staged.stage(vec![b.clone()]);
+        assert!(
+            a.exists(),
+            "desktop user file must never be deleted on replace"
+        );
+        drop(staged);
+        assert!(
+            b.exists(),
+            "desktop user file must never be deleted on drop"
+        );
+    }
+
+    #[test]
+    fn stage_temp_deletes_copy_on_read_and_replacement_and_drop() {
+        let dir = TempDir::new();
+        let first_copy = dir.path().join("share-1.jpg");
+        let second_copy = dir.path().join("share-2.jpg");
+        let third_copy = dir.path().join("share-3.jpg");
+        std::fs::write(&first_copy, b"one").expect("write 1");
+        std::fs::write(&second_copy, b"two").expect("write 2");
+        std::fs::write(&third_copy, b"three").expect("write 3");
+
+        let staged = StagedFiles::new();
+        let first = staged.stage_temp(vec![first_copy.clone()]);
+        let entry = staged.take_entry(first[0].token).expect("entry");
+        assert!(entry.temp_copy);
+        assert_eq!(read_staged_entry(entry).expect("read"), b"one");
+        assert!(!first_copy.exists(), "temp copy must be deleted after read");
+
+        let _unconsumed = staged.stage_temp(vec![second_copy.clone()]);
+        assert!(second_copy.exists());
+        let _replaced = staged.stage_temp(vec![third_copy.clone()]);
+        assert!(
+            !second_copy.exists(),
+            "unconsumed temp copy must be deleted on replace"
+        );
+        assert!(third_copy.exists());
+
+        drop(staged);
+        assert!(
+            !third_copy.exists(),
+            "unconsumed temp copy must be deleted on drop"
+        );
     }
 }

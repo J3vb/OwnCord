@@ -114,7 +114,7 @@ func (u *Updater[T]) fetchLatestRelease() { _, _ = http.Get("https://example.inv
 		t.Run(tc.name, func(t *testing.T) {
 			fset := token.NewFileSet()
 			got := 0
-			for _, v := range CheckSource(fset, tc.rel, []byte(tc.src)) {
+			for _, v := range checkSource(fset, tc.rel, []byte(tc.src)) {
 				if v.Rule == egressSitesID {
 					got++
 				}
