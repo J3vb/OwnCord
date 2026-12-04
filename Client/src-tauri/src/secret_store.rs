@@ -286,6 +286,11 @@ fn get_with(
                 Ok(Some(secret)) => Ok(Some(secret)),
                 Ok(None) if failure.no_store => Ok(None),
                 Ok(None) => Err(e),
+                // The fallback may still hold the value, so a lost key with a
+                // failed fallback read is not a permanent loss.
+                Err(fallback) if is_permanent_key_loss(&e) => {
+                    Err(format!("fallback read failed: {fallback}; {e}"))
+                }
                 Err(fallback) => Err(format!("{e}; fallback: {fallback}")),
             }
         }
@@ -895,6 +900,23 @@ mod tests {
         )
         .expect_err("a lost key is an error, never \"nothing stored\"");
         assert!(is_permanent_key_loss(&err), "{err}");
+    }
+
+    #[test]
+    fn a_lost_key_with_an_unreadable_fallback_is_not_a_permanent_loss() {
+        let err = get_with(
+            "identity:chat.example",
+            |_| {
+                Err(failed(&android_read_error(
+                    "secretGet",
+                    "secret key missing",
+                )))
+            },
+            |_| Err("fallback key file unreadable".to_string()),
+        )
+        .expect_err("a failed fallback read is an error");
+        assert!(!is_permanent_key_loss(&err), "{err}");
+        assert!(err.contains("fallback key file unreadable"), "{err}");
     }
 
     fn failed(message: &str) -> ReadFailure {
