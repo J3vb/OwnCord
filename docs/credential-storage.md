@@ -409,6 +409,20 @@ back goes to the encrypted fallback file, and the Keystore wins again once it
 round-trips. A stored value whose key is gone is an error, never "nothing
 stored". The log line reads `credential store: Android Keystore`.
 
+A key the Keystore lost (an OEM or Keystore reset), or a newer key made after
+that, can never open the values sealed before. `SecretsPlugin` refuses those
+reads with `secret key missing` or `secret key mismatch`, and only those
+become an error starting `Android Keystore key lost:`. "Missing" is reported
+only when the Keystore proves there is no such key (Android 12 and later); a
+Keystore that fails or cannot tell gives an ordinary read error, and no new key
+is made while sealed values are stored
+(`secret_store::is_permanent_key_loss`). With that error, and no other, the
+saved sign-in reads as "sign in again" and the new sign-in is saved over it,
+and the voice identity key is made again (with a notice; peers see a changed
+key). Any other read failure still fails closed. Keystore values are not in
+cloud backup or device transfer (`data_extraction_rules.xml`), so a restore
+to a new phone starts empty instead.
+
 The first store call of each run moves what `credential_fallback.json` still
 holds into the Keystore: an entry leaves the file only after its Keystore copy
 reads back byte for byte, and an entry the Keystore already holds is dropped

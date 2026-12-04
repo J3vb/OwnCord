@@ -218,6 +218,34 @@ pub fn get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
     )
 }
 
+/// Starts a read error from the Android Keystore store when the key that
+/// sealed the value is gone (lost, or replaced by a new one): the value can
+/// never be read again, so writing over it loses nothing.
+pub const ANDROID_KEY_LOST_PREFIX: &str = "Android Keystore key lost:";
+
+/// Whether a [`get`] error says the value can never be read again. Only the
+/// Android store says so; every desktop error, and every other Android one
+/// (a store that failed or is busy), may pass and is never this.
+pub fn is_permanent_key_loss(err: &str) -> bool {
+    cfg!(any(target_os = "android", test)) && err.starts_with(ANDROID_KEY_LOST_PREFIX)
+}
+
+/// The error for a failed Android Keystore plugin call: a read refused
+/// because the key is gone carries [`ANDROID_KEY_LOST_PREFIX`], nothing else
+/// does. `detail` is the plugin's rejection as Tauri shows it, which is the
+/// bare reason when the plugin sets no code (as `SecretsPlugin` does not).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn android_read_error(command: &str, detail: &str) -> String {
+    // The plugin's two refusals for a value whose key can never open it again
+    // (`SecretsPlugin.KEY_MISSING`, `KEY_MISMATCH`).
+    const ANDROID_KEY_LOST_REASONS: [&str; 2] = ["secret key missing", "secret key mismatch"];
+    if command == "secretGet" && ANDROID_KEY_LOST_REASONS.contains(&detail) {
+        format!("{ANDROID_KEY_LOST_PREFIX} {detail}")
+    } else {
+        format!("Android Keystore {command} failed: {detail}")
+    }
+}
+
 /// A failed OS credential store read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ReadFailure {
@@ -258,6 +286,11 @@ fn get_with(
                 Ok(Some(secret)) => Ok(Some(secret)),
                 Ok(None) if failure.no_store => Ok(None),
                 Ok(None) => Err(e),
+                // The fallback may still hold the value, so a lost key with a
+                // failed fallback read is not a permanent loss.
+                Err(fallback) if is_permanent_key_loss(&e) => {
+                    Err(format!("fallback read failed: {fallback}; {e}"))
+                }
                 Err(fallback) => Err(format!("{e}; fallback: {fallback}")),
             }
         }
@@ -831,6 +864,60 @@ mod tests {
     }
 
     // -- get_with: finding "a keyring read error must not read as 'not stored'" --
+
+    #[test]
+    fn only_a_read_refused_for_a_lost_key_is_marked() {
+        let lost = |c: &str, d: &str| is_permanent_key_loss(&android_read_error(c, d));
+        assert!(lost("secretGet", "secret key missing"));
+        assert!(lost("secretGet", "secret key mismatch"));
+        assert!(!lost("secretGet", "secret did not open"));
+        assert!(!lost("secretSet", "secret key missing"));
+        assert!(!is_permanent_key_loss("keychain locked"));
+        assert!(!is_permanent_key_loss("secret key missing"));
+        // Only the exact reason marks a read, and only at the start of an error.
+        assert!(!lost("secretGet", "[E] - secret key missing"));
+        assert!(!lost("secretGet", "secret key missing!"));
+        assert!(!is_permanent_key_loss(&format!(
+            "other: {ANDROID_KEY_LOST_PREFIX} secret key missing"
+        )));
+        assert_eq!(
+            android_read_error("secretDelete", "secret was not removed"),
+            "Android Keystore secretDelete failed: secret was not removed"
+        );
+    }
+
+    #[test]
+    fn a_lost_key_survives_the_read_with_an_empty_fallback() {
+        let err = get_with(
+            "identity:chat.example",
+            |_| {
+                Err(failed(&android_read_error(
+                    "secretGet",
+                    "secret key mismatch",
+                )))
+            },
+            |_| Ok(None),
+        )
+        .expect_err("a lost key is an error, never \"nothing stored\"");
+        assert!(is_permanent_key_loss(&err), "{err}");
+    }
+
+    #[test]
+    fn a_lost_key_with_an_unreadable_fallback_is_not_a_permanent_loss() {
+        let err = get_with(
+            "identity:chat.example",
+            |_| {
+                Err(failed(&android_read_error(
+                    "secretGet",
+                    "secret key missing",
+                )))
+            },
+            |_| Err("fallback key file unreadable".to_string()),
+        )
+        .expect_err("a failed fallback read is an error");
+        assert!(!is_permanent_key_loss(&err), "{err}");
+        assert!(err.contains("fallback key file unreadable"), "{err}");
+    }
 
     fn failed(message: &str) -> ReadFailure {
         ReadFailure {

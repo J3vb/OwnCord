@@ -45,7 +45,7 @@ fn call<T: serde::de::DeserializeOwned>(
     state
         .0
         .run_mobile_plugin(command, args)
-        .map_err(|e| format!("Android Keystore {command} failed: {e}"))
+        .map_err(|e| crate::secret_store::android_read_error(command, &e.to_string()))
 }
 
 pub(crate) fn set(app: &AppHandle, account: &str, secret: &str) -> Result<(), String> {
