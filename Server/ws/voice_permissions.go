@@ -70,29 +70,72 @@ func (h *Hub) ReconcileChannelVoicePermissions(channelID int64) {
 	}
 }
 
-// reapplyVoicePermissions pushes the current publish grants to userID's live call (restricted to
-// onlyChannelID when non-zero), so a Speak, Video or Share Screen change reaches a member already
-// in the call now instead of at the next sweep. A member evictUserVoiceIfDisallowed just removed is
-// no longer in a channel and is skipped; one who left or switched since is skipped by the join
-// token. The caller holds no ranked lock: the update takes the moderation lock and calls LiveKit.
-func (h *Hub) reapplyVoicePermissions(ctx context.Context, userID, onlyChannelID int64) {
-	if h.livekit == nil || userID == 0 {
+// reapplyVoicePermissions pushes the current publish grants to the live and parked calls of users
+// (restricted to onlyChannelID when non-zero), so a Speak, Video or Share Screen change reaches a
+// member already in the call now instead of at the next sweep. It runs after the caller's own
+// work, on its own budget: a slow SFU never spends the caller's deadline. A member
+// evictUserVoiceIfDisallowed just removed is in no channel and is skipped; one who left or
+// switched since is skipped by the join token. The pass stops at the first deadline or transport
+// error (the sweep finishes it), so an unreachable SFU costs one timeout, not one per member. The
+// caller holds no ranked lock: each update takes the moderation lock and calls LiveKit.
+func (h *Hub) reapplyVoicePermissions(users []int64, onlyChannelID int64) {
+	if h.livekit == nil || len(users) == 0 {
 		return
 	}
-	for _, c := range h.clientsOf(userID) {
-		if ctx.Err() != nil {
-			return
-		}
-		chID, joinToken := c.voice.state()
-		if chID == 0 || joinToken == "" || (onlyChannelID != 0 && chID != onlyChannelID) {
+	parent := h.lifecycle.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, sweepTimeout)
+	defer cancel()
+	seen := make(map[int64]struct{}, len(users))
+	for _, uid := range users {
+		if _, dup := seen[uid]; dup || uid == 0 {
 			continue
 		}
-		h.clearRevokedVoiceMedia(ctx, c, chID)
-		err := h.syncVoiceParticipantPermissions(ctx, userID, chID, joinToken)
-		if err != nil && !liveKitParticipantMissing(err) && !errors.Is(err, errVoiceMembershipChanged) {
-			slog.Warn("voice permission reconciliation deferred", "user_id", userID, "channel_id", chID, "err", err)
+		seen[uid] = struct{}{}
+		if !h.reapplyUserVoicePermissions(ctx, uid, onlyChannelID) {
+			return
 		}
 	}
+}
+
+// reapplyUserVoicePermissions covers one user's live sockets and parked call; false means stop
+// the pass.
+func (h *Hub) reapplyUserVoicePermissions(ctx context.Context, userID, onlyChannelID int64) bool {
+	type join struct {
+		client    *Client
+		chID      int64
+		joinToken string
+	}
+	var joins []join
+	for _, c := range h.clientsOf(userID) {
+		if chID, tok := c.voice.state(); chID != 0 && tok != "" {
+			joins = append(joins, join{c, chID, tok})
+		}
+	}
+	if e := h.voiceHub.reg.voiceGrace.get(userID); e != nil && e.snap.chID != 0 && e.snap.joinToken != "" {
+		joins = append(joins, join{nil, e.snap.chID, e.snap.joinToken})
+	}
+	for _, j := range joins {
+		if ctx.Err() != nil {
+			return false
+		}
+		if onlyChannelID != 0 && j.chID != onlyChannelID {
+			continue
+		}
+		if j.client != nil {
+			h.clearRevokedVoiceMedia(ctx, j.client, j.chID)
+		}
+		err := h.syncVoiceParticipantPermissions(ctx, userID, j.chID, j.joinToken)
+		switch {
+		case err == nil, liveKitParticipantMissing(err), errors.Is(err, errVoiceMembershipChanged):
+		default:
+			slog.Warn("voice permission reconciliation deferred to the sweep", "user_id", userID, "channel_id", j.chID, "err", err)
+			return false
+		}
+	}
+	return true
 }
 
 type voicePublishGrants struct {

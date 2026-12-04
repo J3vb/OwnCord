@@ -32,6 +32,15 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 	if ch == nil {
 		return
 	}
+	// The publish grants of members who stay in the call follow the walk, outside its fanout
+	// bracket and budget: LiveKit calls must not hold reconnects on a full ready.
+	h.reapplyVoicePermissions(h.refreshChannelVisibilityWalk(ch), ch.ID)
+}
+
+// refreshChannelVisibilityWalk is RefreshChannelVisibility's walk; it returns the users in the
+// channel's call, live or parked, that it checked.
+func (h *Hub) refreshChannelVisibilityWalk(ch *db.Channel) []int64 {
+	var voiceUsers []int64
 
 	// The sends are unsequenced and walk a snapshot, so a reconnect registering mid-loop is skipped
 	// and its last_seq can sit above any single leading watermark bump. begin/endTargetedFanout
@@ -66,7 +75,7 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 			// Out of time: this client and the rest were not judged, so move the watermark and send
 			// each to a resync.
 			h.markVisibilityWalkTimedOut(ctx, ch.ID, clients[i:])
-			return
+			return voiceUsers
 		}
 		if err != nil {
 			slog.Warn("hub: RefreshChannelVisibility could not resolve permissions, revoking",
@@ -91,7 +100,7 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 
 		if live.voice.channel() == ch.ID {
 			h.evictUserVoiceIfDisallowed(ctx, c.user.ID, ch.ID)
-			h.reapplyVoicePermissions(ctx, c.user.ID, ch.ID)
+			voiceUsers = append(voiceUsers, c.user.ID)
 		}
 
 		if visible {
@@ -107,7 +116,7 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 				// The affordances may have failed closed on the expiry, so this client's frame is
 				// not trustworthy either.
 				h.markVisibilityWalkTimedOut(ctx, ch.ID, clients[i:])
-				return
+				return voiceUsers
 			}
 			continue
 		}
@@ -124,8 +133,10 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 	for _, p := range h.voiceHub.reg.voiceGrace.snapshotEntries() {
 		if p.channelID == ch.ID {
 			h.evictUserVoiceIfDisallowed(ctx, p.userID, ch.ID)
+			voiceUsers = append(voiceUsers, p.userID)
 		}
 	}
+	return voiceUsers
 }
 
 // markVisibilityWalkTimedOut handles a walk that ran out of time: it moves the visibility watermark

@@ -28,7 +28,8 @@ export function refuseUnmute(room: VoiceRoom | null, host: SpeakGrantHost): bool
 /** The SFU's microphone grant changed mid-call. A grant lost while the mic was open mutes the
  *  user (locally and in every roster) and remembers that the mic should reopen; a grant
  *  returning for that room unmutes again, unless a moderator's mute or a deafen arrived
- *  meanwhile. The caller has checked `room` is the session's own. */
+ *  meanwhile. The caller has checked `room` is the session's own. A reconnect while Speak is
+ *  denied clears the waiting room, so a later re-grant leaves the mic muted (it fails safe). */
 export function syncSpeak(room: VoiceRoom, host: SpeakGrantHost): void {
   const voice = voiceStore.getState();
   if (!publishAllowed(room, Track.Source.Microphone)) {

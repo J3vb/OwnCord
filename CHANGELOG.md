@@ -127,6 +127,15 @@ release changes the database, and anything an operator must do first.)
 
 ### Fixed
 
+**Voice & video**
+
+- Taking Speak, Video or Share Screen away from someone already in a call now applies to them straight away.
+- A call that ends because its channel was deleted or archived now says so.
+- Without video permission the camera button is switched off and says why, instead of lighting the webcam and failing.
+- When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
+- A screen share picker you had already cancelled no longer opens afterwards.
+- Declining two different calls within a few seconds now reaches both callers.
+
 **Android app**
 
 - Changing the font size, display size or bold text in the phone's settings reloaded the app, and could drop a call — the app now just adjusts.
