@@ -333,7 +333,9 @@ caller since WP 8.3c: `src/platform/desktop/gameDetector.ts`, behind the
 game" and hides the setting. WP 8.3d gives it a second command,
 `list_running_programs` (the user's own running programs for the "Add a game"
 picker; the list is shown only in that local picker and never stored or sent),
-and an optional `{ manual, hidden }` argument to `detect_game`. `detect_media`
+and an optional `{ manual, hidden }` argument to `detect_game`. A `detect_game`
+that starts while another scan runs rejects with `"busy"`, which the binding
+answers as `"busy"` so the caller keeps the game it showed. `detect_media`
 (WP 8.10b, the Rust reader of the song playing in the OS media session: GSMTC
 on Windows, MPRIS on Linux, nothing playing elsewhere; it takes `{ hidden }`
 and answers a tagged `{ state: "playing", title, artist, player, playerId,

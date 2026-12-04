@@ -43,6 +43,8 @@ mod libraries;
 #[cfg(target_os = "linux")]
 mod proc_linux;
 #[cfg(test)]
+mod scan_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(windows)]
 mod win;
@@ -138,15 +140,25 @@ impl Prefs {
     }
 }
 
+/// Why a scan gave no answer. Sent to the webview as `"busy"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScanRefused {
+    /// Another scan is still running; this one says nothing about the game.
+    Busy,
+}
+
 /// The game being played, or `None` when nothing recognised is running or the
 /// OS cannot list processes. Read-only; the frontend polls it while the setting
 /// is on, passing the user's manual and hidden games. The scan runs on a
-/// blocking thread, not the IPC main thread or an async worker.
+/// blocking thread, not the IPC main thread or an async worker. A scan that
+/// starts while another one runs is refused with [`ScanRefused::Busy`], so the
+/// caller can keep what it showed instead of reading "no game".
 #[tauri::command(async)]
-pub async fn detect_game(prefs: Option<DetectPrefs>) -> Option<DetectedGame> {
+pub async fn detect_game(prefs: Option<DetectPrefs>) -> Result<Option<DetectedGame>, ScanRefused> {
     tauri::async_runtime::spawn_blocking(move || detect_game_guarded(&SCANNING, prefs))
         .await
-        .unwrap_or(None)
+        .unwrap_or(Ok(None))
 }
 
 /// Set while a scan or a picker listing runs, so polls do not pile up behind a
@@ -154,9 +166,14 @@ pub async fn detect_game(prefs: Option<DetectPrefs>) -> Option<DetectedGame> {
 static SCANNING: AtomicBool = AtomicBool::new(false);
 static LISTING: AtomicBool = AtomicBool::new(false);
 
-fn detect_game_guarded(flag: &AtomicBool, prefs: Option<DetectPrefs>) -> Option<DetectedGame> {
-    let _guard = crate::media_activity::BusyGuard::acquire(flag)?;
-    detect_game_blocking(prefs)
+fn detect_game_guarded(
+    flag: &AtomicBool,
+    prefs: Option<DetectPrefs>,
+) -> Result<Option<DetectedGame>, ScanRefused> {
+    let Some(_guard) = crate::media_activity::BusyGuard::acquire(flag) else {
+        return Err(ScanRefused::Busy);
+    };
+    Ok(detect_game_blocking(prefs))
 }
 
 fn detect_game_blocking(prefs: Option<DetectPrefs>) -> Option<DetectedGame> {
