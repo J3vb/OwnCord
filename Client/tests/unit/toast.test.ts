@@ -607,4 +607,19 @@ describe("showToastWhenReady", () => {
     showToastWhenReady("now", "info");
     expect(show).toHaveBeenLastCalledWith("now", "info");
   });
+
+  it("drops a held notice when the page goes away or its sign-in was left", async () => {
+    const { initToast, teardownToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const show = vi.fn();
+    const container = { show } as unknown as ToastContainer;
+
+    showToastWhenReady("left with the page", "warning");
+    teardownToast();
+    let signedIn = true;
+    showToastWhenReady("about a sign-in", "warning", () => signedIn);
+    signedIn = false;
+    showToastWhenReady("never applied", "warning", () => false);
+    initToast(container);
+    expect(show).not.toHaveBeenCalled();
+  });
 });

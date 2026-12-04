@@ -404,7 +404,13 @@ async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Prom
   }
   // Only for a key this account used: an unreadable legacy one may never have
   // been this account's. Held until the main page can show it.
-  if (keyStoreLost) showToastWhenReady(voiceText("identity.keyStoreReset"), "warning");
+  if (keyStoreLost) {
+    // Only while this sign-in lasts: a notice held for a sign-in that was
+    // left would name the wrong account.
+    const token = authStore.getState().token;
+    const sameSignIn = (): boolean => token !== null && authStore.getState().token === token;
+    showToastWhenReady(voiceText("identity.keyStoreReset"), "warning", sameSignIn);
+  }
   const keyPair = await generateIdentityKeyPair();
   const blob = await exportIdentityKeyPair(keyPair.privateKey);
   if (await saveIdentityKey(scope, blob)) {

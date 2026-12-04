@@ -440,6 +440,8 @@ describe("getOrCreateIdentityKeyPair", () => {
       return Promise.resolve(undefined);
     });
 
+    authStore.setState((prev) => ({ ...prev, token: "signed-in" }));
+
     const kp = await getOrCreateIdentityKeyPair("chat.example", 1);
 
     expect(kp.publicKey).toBeDefined();
@@ -447,7 +449,14 @@ describe("getOrCreateIdentityKeyPair", () => {
     expect(toastMock).toHaveBeenCalledExactlyOnceWith(
       voiceText("identity.keyStoreReset"),
       "warning",
+      expect.any(Function),
     );
+    // Held only while this sign-in lasts.
+    const wanted = toastMock.mock.calls[0]![2] as () => boolean;
+    expect(wanted()).toBe(true);
+    authStore.setState((prev) => ({ ...prev, token: "another" }));
+    expect(wanted()).toBe(false);
+    authStore.setState((prev) => ({ ...prev, token: null }));
     // Nothing to adopt from an older account: its value is sealed the same way.
     const loads = invokeMock.mock.calls.filter((c) => c[0] === "load_identity_key");
     expect(loads.map((c) => (c[1] as { host: string }).host)).toEqual([

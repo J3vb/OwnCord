@@ -72,17 +72,12 @@ pub async fn resume_saved_session(
 
     let account = login_account(&host);
     let lookup_app = app.clone();
-    let stored = run_store_op(move || {
-        secret_store::get(&lookup_app, &account)
-            .map_err(|e| format!("resume_saved_session failed: {e}"))
-    })
-    .await;
-    let stored = match stored {
-        Ok(stored) => stored,
-        Err(e) => return unreadable_sign_in(e),
-    };
-    let Some(blob) = stored else {
-        return Ok(None);
+    let stored =
+        run_store_op(move || stored_sign_in(secret_store::get(&lookup_app, &account))).await?;
+    let blob = match stored {
+        StoredSignIn::Blob(blob) => blob,
+        StoredSignIn::Nothing => return Ok(None),
+        StoredSignIn::KeyLost => return Ok(Some(SavedSessionResume::SignInNeeded)),
     };
     let cred = parse_credential_blob(&blob)?;
 
@@ -100,15 +95,30 @@ pub async fn resume_saved_session(
     Ok(Some(resumed))
 }
 
-/// A saved sign-in the store could not read. One whose key the phone's key
-/// store lost can never be read again: the user is asked to sign in again,
-/// and the new sign-in is saved over it. Any other failure stays an error.
-fn unreadable_sign_in(err: String) -> Result<Option<SavedSessionResume>, String> {
-    if key_lost(&err) {
-        log::warn!("[credentials] a saved sign-in can no longer be read: asking to sign in again");
-        Ok(Some(SavedSessionResume::SignInNeeded))
-    } else {
-        Err(err)
+/// What the store holds for a saved sign-in.
+#[derive(Debug, PartialEq, Eq)]
+enum StoredSignIn {
+    Blob(String),
+    Nothing,
+    /// The phone's key store lost the key it was sealed under: it can never
+    /// be read again, so the user is asked to sign in again and the new
+    /// sign-in is saved over it.
+    KeyLost,
+}
+
+/// Sort the store's own answer, before any wrapping: only its raw error
+/// says whether the key is gone. Any other failure stays an error.
+fn stored_sign_in(read: Result<Option<String>, String>) -> Result<StoredSignIn, String> {
+    match read {
+        Ok(Some(blob)) => Ok(StoredSignIn::Blob(blob)),
+        Ok(None) => Ok(StoredSignIn::Nothing),
+        Err(e) if key_lost(&e) => {
+            log::warn!(
+                "[credentials] a saved sign-in can no longer be read: asking to sign in again"
+            );
+            Ok(StoredSignIn::KeyLost)
+        }
+        Err(e) => Err(format!("resume_saved_session failed: {e}")),
     }
 }
 
@@ -234,15 +244,24 @@ mod tests {
 
     #[test]
     fn a_saved_sign_in_whose_key_is_gone_asks_to_sign_in_again() {
+        // The error exactly as `secret_store::get` gives it on Android.
         let lost = crate::secret_store::android_read_error("secretGet", "secret key missing");
-        assert_eq!(
-            unreadable_sign_in(format!("resume_saved_session failed: {lost}")),
-            Ok(Some(SavedSessionResume::SignInNeeded))
+        assert_eq!(stored_sign_in(Err(lost)), Ok(StoredSignIn::KeyLost));
+        let fallback_too = format!(
+            "{}; fallback: none",
+            crate::secret_store::android_read_error("secretGet", "secret key mismatch")
         );
-        let err = unreadable_sign_in("resume_saved_session failed: keychain locked".into());
+        assert_eq!(stored_sign_in(Err(fallback_too)), Ok(StoredSignIn::KeyLost));
         assert_eq!(
-            err,
+            stored_sign_in(Err("keychain locked".into())),
             Err("resume_saved_session failed: keychain locked".to_string())
+        );
+        let other = crate::secret_store::android_read_error("secretGet", "secret did not open");
+        assert!(stored_sign_in(Err(other)).is_err());
+        assert_eq!(stored_sign_in(Ok(None)), Ok(StoredSignIn::Nothing));
+        assert_eq!(
+            stored_sign_in(Ok(Some("{}".into()))),
+            Ok(StoredSignIn::Blob("{}".into()))
         );
     }
 
@@ -488,7 +507,7 @@ mod tests {
         assert_eq!(body.matches("#[tauri::command(async)]").count(), 1);
         assert!(body.contains("#[tauri::command(async)]\npub async fn resume_saved_session("));
         assert_eq!(body.matches("secret_store::").count(), 1);
-        assert!(body.contains("run_store_op(move || {\n        secret_store::get("));
+        assert!(body.contains("run_store_op(move || stored_sign_in(secret_store::get("));
     }
 
     /// A loopback server that answers one request with `reply` and closes.

@@ -9,8 +9,13 @@ import type { ToastAction, ToastContainer, ToastExtras, ToastType } from "@lib/u
 import type { PartialSuccessResponse } from "@lib/types";
 
 let instance: ToastContainer | null = null;
-/** Notices raised before any container was up, shown by the next initToast. */
-let held: { readonly message: string; readonly type: ToastType }[] = [];
+/** Notices raised before any container was up, shown by the next initToast
+ *  while still `wanted`. */
+let held: {
+  readonly message: string;
+  readonly type: ToastType;
+  readonly wanted: () => boolean;
+}[] = [];
 
 /** A partial-success warning tells the user to go and revoke sessions by
  *  hand, which the default 5 s would not leave time to read. */
@@ -24,7 +29,7 @@ export function initToast(container: ToastContainer): void {
   instance = container;
   const waiting = held;
   held = [];
-  for (const notice of waiting) container.show(notice.message, notice.type);
+  for (const notice of waiting) if (notice.wanted()) container.show(notice.message, notice.type);
 }
 
 /**
@@ -32,6 +37,7 @@ export function initToast(container: ToastContainer): void {
  */
 export function teardownToast(): void {
   instance = null;
+  held = [];
 }
 
 /**
@@ -45,11 +51,20 @@ export function showToast(message: string, type: ToastType = "info", durationMs?
 /**
  * Show a toast the user must not miss: one raised before the container is up
  * (work done while signing in, before the main page mounts) is held and shown
- * when it is. The same message is held once.
+ * when it is, unless `wanted` then says it no longer applies (the sign-in it
+ * was about was left). The same message is held once; leaving the page drops
+ * every held one.
  */
-export function showToastWhenReady(message: string, type: ToastType = "info"): void {
+export function showToastWhenReady(
+  message: string,
+  type: ToastType = "info",
+  wanted: () => boolean = () => true,
+): void {
+  if (!wanted()) return;
   if (instance !== null) instance.show(message, type);
-  else if (!held.some((notice) => notice.message === message)) held.push({ message, type });
+  else if (!held.some((notice) => notice.message === message)) {
+    held.push({ message, type, wanted });
+  }
 }
 
 /**
