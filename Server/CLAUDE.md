@@ -20,6 +20,9 @@ coraza WAF, prometheus.
   `cmd/gendocs/` rewrites the route, table and config-key index blocks in
   `docs/` and must be run as `go run -tags otel,wazero ./cmd/gendocs`
   (`make docs-verify` fails on drift).
+  `cmd/notices/` writes the admin panel's third-party notices
+  (`admin/static/third-party-notices.json`, gitignored) from the modules the
+  binary compiles; release.yml and the Dockerfile run it before `go build`.
   `scripts/` holds shell/JS tooling only; no Go entry point lives there
 - `admin/` web admin panel · `updater/` self-update + signature verification ·
   `plugin/` WASM plugin runtime (`-tags wazero`) · `telemetry/` OTel (`-tags otel`)

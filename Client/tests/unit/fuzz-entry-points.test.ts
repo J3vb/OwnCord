@@ -58,6 +58,7 @@ const clientTrusted: Record<string, string> = {
   "credentials.parseCredential": "this client's browser credential store",
   "settings.load": "this client's browser settings",
   "emojiImage.fetchJson": "the Twemoji packs bundled with this client's own build",
+  "thirdPartyNotices.parseNotices": "the notice list bundled with this client's own build",
 };
 
 const parseTests = "src-tauri/crates/owncord-parse/tests";

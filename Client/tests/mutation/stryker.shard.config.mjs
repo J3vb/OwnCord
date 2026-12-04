@@ -899,6 +899,7 @@ export const shards = {
     "src/features/people-home/PeopleHome.ts",
     "src/features/settings/settingsRequests.ts",
     "src/features/settings/status.ts",
+    "src/features/settings/thirdPartyNotices.ts",
   ],
   "safety-moderation-6": [
     "src/features/moderation/NicknameDialog.ts",

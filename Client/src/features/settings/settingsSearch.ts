@@ -336,6 +336,10 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
     platformText(whatsNewText("about.desktop"), whatsNewText("about.android")),
     whatsNewText("about.emojiCredit"),
     whatsNewText("about.history"),
+    whatsNewText("about.licenceSection"),
+    whatsNewText("about.licenceText"),
+    whatsNewText("about.noticesDesc"),
+    whatsNewText("about.noticesTitle"),
   ],
 };
 
