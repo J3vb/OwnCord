@@ -57,6 +57,10 @@ mouse. A visible ring shows where keyboard focus is.
 - **Narrow windows.** When the window is narrow or zoomed in a lot, the
   sidebar folds away. The menu button at the top opens it as a panel; Escape
   closes it.
+- **Command Deck message menu** (desktop). While it is open, one key runs a
+  row: R replies, F forwards, T starts a thread, U marks unread, P pins or
+  unpins, Delete deletes. Each row shows its key.
+- **Command Deck People view** (desktop). Press `/` to jump to the search box.
 
 Shortcuts (Ctrl+/ shows the full list in the app):
 
