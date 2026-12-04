@@ -26,6 +26,14 @@
 # costs building an image from the released tag's source tree, which is not a
 # price worth paying per push.
 #
+# The skip-version job answers what the main job cannot: an owner who sat on
+# an older release upgrades straight to this revision, running every migration
+# in between in one boot. It rehearses the same eight phases from each release
+# in its matrix, nightly and on dispatch only (`release: true` skips it, like the drills). A nightly failure there
+# still blocks a release through verify-nightly-drills.mjs, which is the point:
+# a server that cannot upgrade from a release people run is not releasable.
+# Its only network steps (a tag fetch, module downloads) retry.
+#
 # No `concurrency:` group. Both legs bind 127.0.0.1:8443, so they must not run
 # at the same time — which is why they are sequential steps of ONE job rather
 # than two jobs. Two runs of this workflow get two runners and never share that
@@ -307,3 +315,69 @@ jobs:
       - name: Remove the rehearsal images
         if: always()
         run: docker image rm -f owncord-rehearsal:from owncord-rehearsal:head || true
+
+  skip-version-rehearsal:
+    # Not a required status context either — see the header.
+    name: Skip-version Upgrade (${{ matrix.from-tag }})
+    if: ${{ !inputs.release }}
+    runs-on: ubuntu-latest
+    # Two server builds and one eight-phase rehearsal; a cold run is about five
+    # minutes.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      # Each release is its own answer: one failing must not cancel the other.
+      fail-fast: false
+      matrix:
+        # Releases owners may still run, chosen so the jump crosses the
+        # migrations that rewrote the most rows (2.5.0 is the first release
+        # after the beta numbering; 2.9.0 is before the 2.10 password hashing
+        # change). Add a release here rather than replacing one.
+        from-tag: [v2.5.0, v2.9.0]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Same choice as the main job's checkout: the nightly rehearses dev.
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache-dependency-path: Server/go.sum
+
+      # Releases before 2.10.0 no longer carry downloadable assets, so the old
+      # server is built from its tag with release.yml's own flags (-trimpath,
+      # CGO off, -s -w, the version stamped). The stamp is load-bearing: the
+      # rehearsal asserts the reported version changes, and an unstamped build
+      # would report `dev` on both sides.
+      - name: Build the server at ${{ matrix.from-tag }}
+        env:
+          FROM_TAG: ${{ matrix.from-tag }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if git fetch --no-tags --depth 1 origin "refs/tags/$FROM_TAG:refs/tags/$FROM_TAG"; then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::could not fetch $FROM_TAG"; exit 1; fi
+            sleep "$((attempt * 10))"
+          done
+          git worktree prune
+          git worktree add --detach "$RUNNER_TEMP/from-src" "$FROM_TAG"
+          cd "$RUNNER_TEMP/from-src/Server"
+          for attempt in 1 2 3; do
+            if go mod download; then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::could not download the modules of $FROM_TAG"; exit 1; fi
+            sleep "$((attempt * 10))"
+          done
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/chatserver-from" \
+            -ldflags "-s -w -X main.version=${FROM_TAG#v}" .
+
+      # Unstamped, as in the main job: it reports `dev`.
+      - name: Build the server at this revision
+        working-directory: Server
+        run: go build -o "$RUNNER_TEMP/chatserver-head" .
+
+      - name: Rehearse the upgrade from ${{ matrix.from-tag }} and the rollback
+        working-directory: Server
+        run: go run ./cmd/smoke -upgrade -from "$RUNNER_TEMP/chatserver-from" "$RUNNER_TEMP/chatserver-head"

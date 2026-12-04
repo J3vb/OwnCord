@@ -33,6 +33,11 @@ func baseState() state {
 			length: 65536,
 		},
 		version: "1.2.0-alpha.4",
+		messages: map[string]string{
+			"1": "rehearsal-owner: rehearsal message from the owner",
+			"2": "rehearsal-member: rehearsal message from the member",
+		},
+		settings: maps.Clone(fixtureSettings),
 	}
 }
 
@@ -41,6 +46,8 @@ func clone(s state) state {
 	out.keys = maps.Clone(s.keys)
 	out.uploads = maps.Clone(s.uploads)
 	out.backups = slices.Clone(s.backups)
+	out.messages = maps.Clone(s.messages)
+	out.settings = maps.Clone(s.settings)
 	return out
 }
 
@@ -127,6 +134,34 @@ func TestCompare(t *testing.T) {
 			wantAdded:   "chatserver_20260912_120000.db",
 		},
 		{
+			// A migration that drops or rewrites message rows is the loss an owner notices first, and the
+			// one a skip-version upgrade is most likely to cause.
+			name:        "a lost message names its id",
+			mutateAfter: func(s *state) { delete(s.messages, "2") },
+			wantErr:     "message 2 is gone",
+		},
+		{
+			// A lost author join shows as an empty username, not a missing row.
+			name:        "a message that lost its author is named",
+			mutateAfter: func(s *state) { s.messages["1"] = ": rehearsal message from the owner" },
+			wantErr:     "message 1 changed",
+		},
+		{
+			name:        "a message only the newer install has is informational",
+			mutateAfter: func(s *state) { s.messages["3"] = "system: welcome" },
+			wantAdded:   "message 3",
+		},
+		{
+			name:        "a reset server name is named",
+			mutateAfter: func(s *state) { s.settings["server_name"] = "OwnCord Server" },
+			wantErr:     "setting server_name changed",
+		},
+		{
+			name:        "a setting the server stopped reporting is named",
+			mutateAfter: func(s *state) { delete(s.settings, "motd") },
+			wantErr:     "setting motd is gone",
+		},
+		{
 			// The upgrade EXPECTS the version to differ and the rollback
 			// expects it to match, so compare cannot hold an opinion; the
 			// caller asserts it in whichever direction its phase needs.
@@ -203,6 +238,7 @@ func TestAnchor(t *testing.T) {
 		token:        "session-token",
 		attachmentID: "9f1c-attachment",
 		backupName:   "chatserver_20260912_101500.db",
+		messages:     baseState().messages,
 	}
 	// anchored is what installFixture's own work looks like once captured.
 	anchored := func() state {
@@ -262,6 +298,22 @@ func TestAnchor(t *testing.T) {
 			mutate:  func(s *state) { s.download.length = 10 },
 			wantErr: "want " + fixturePayloadDigest,
 		},
+		{
+			// captureMessages read a different channel: compare() would iterate an empty before.messages.
+			name:    "a capture without the posted messages does not anchor",
+			mutate:  func(s *state) { s.messages = map[string]string{} },
+			wantErr: "message 1",
+		},
+		{
+			name:    "a capture with a posted message under another author does not anchor",
+			mutate:  func(s *state) { s.messages["2"] = "rehearsal-owner: rehearsal message from the member" },
+			wantErr: "message 2",
+		},
+		{
+			name:    "a capture without the wizard's settings does not anchor",
+			mutate:  func(s *state) { s.settings = map[string]string{} },
+			wantErr: "setting motd",
+		},
 	}
 
 	for _, tt := range tests {
@@ -287,7 +339,7 @@ func TestAnchor(t *testing.T) {
 // other: the state anchor accepts is the state compare sees no change in, so
 // neither check is quietly asserting a different shape from the other.
 func TestAnchoredStateAlsoComparesClean(t *testing.T) {
-	f := fixture{attachmentID: "9f1c-attachment", backupName: "chatserver_20260912_101500.db"}
+	f := fixture{attachmentID: "9f1c-attachment", backupName: "chatserver_20260912_101500.db", messages: baseState().messages}
 	s := clone(baseState())
 	s.uploads["9f1c-attachment"] = fixturePayloadDigest
 	s.download = download{id: "9f1c-attachment", digest: fixturePayloadDigest, length: fixturePayloadSize}
@@ -296,5 +348,18 @@ func TestAnchoredStateAlsoComparesClean(t *testing.T) {
 	}
 	if err := compare(s, clone(s)); err != nil {
 		t.Fatalf("compare() = %v, want no error", err)
+	}
+}
+
+// TestAnchorRefusesAFixtureWithNoMessages covers the other vacuous shape: populateCommunity posted nothing, so
+// the posted list is empty and every capture "contains" it.
+func TestAnchorRefusesAFixtureWithNoMessages(t *testing.T) {
+	f := fixture{attachmentID: "9f1c-attachment", backupName: "chatserver_20260912_101500.db"}
+	s := clone(baseState())
+	s.uploads["9f1c-attachment"] = fixturePayloadDigest
+	s.download = download{id: "9f1c-attachment", digest: fixturePayloadDigest, length: fixturePayloadSize}
+	err := f.anchor(s)
+	if err == nil || !strings.Contains(err.Error(), "posted no messages") {
+		t.Fatalf("anchor() = %v, want it to refuse a fixture that posted no messages", err)
 	}
 }
