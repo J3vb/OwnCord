@@ -39,10 +39,18 @@ function isFocusable(el: HTMLElement, container: HTMLElement): boolean {
   return visibility !== "hidden" && visibility !== "collapse";
 }
 
-function queryFocusable(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) =>
-    isFocusable(el, container),
-  );
+/** The first visible focusable in `candidates`, scanning in the order given. */
+function firstVisible(candidates: readonly HTMLElement[], container: HTMLElement) {
+  return candidates.find((el) => isFocusable(el, container));
+}
+
+/** The first and last focusable controls, checking only as many as needed. */
+function focusableEdges(container: HTMLElement): { first: HTMLElement; last: HTMLElement } | null {
+  const all = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  const first = firstVisible(all, container);
+  if (first === undefined) return null;
+  const last = firstVisible(all.toReversed(), container) ?? first;
+  return { first, last };
 }
 
 export interface DialogSemanticsOptions {
@@ -78,14 +86,13 @@ export function trapFocus(container: HTMLElement, signal: AbortSignal): void {
     "keydown",
     (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
-      const focusable = queryFocusable(container);
-      if (focusable.length === 0) {
+      const edges = focusableEdges(container);
+      if (edges === null) {
         // Nothing tabbable inside — keep focus on the container itself.
         e.preventDefault();
         return;
       }
-      const first = focusable[0]!;
-      const last = focusable[focusable.length - 1]!;
+      const { first, last } = edges;
       // Focus outside the set (e.g. on the container) also wraps to an edge.
       const active = document.activeElement;
       if (e.shiftKey && (active === first || active === container)) {
@@ -248,7 +255,7 @@ export function focusDialog(
   fallback?: () => HTMLElement | null,
 ): () => void {
   const previous = document.activeElement;
-  const firstFocusable = queryFocusable(container)[0];
+  const firstFocusable = focusableEdges(container)?.first;
   (firstFocusable ?? container).focus();
   return () => {
     if (

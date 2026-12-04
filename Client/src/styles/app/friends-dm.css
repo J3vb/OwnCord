@@ -202,14 +202,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dm-item.active .dm-preview {
-  color: var(--text-muted);
-}
 .dm-item .dm-preview-time {
   flex-shrink: 0;
   align-self: flex-start;
   font-size: var(--font-size-xxs);
-  color: var(--text-micro);
+  color: var(--text-muted);
 }
 .dm-item .dm-close {
   width: 24px;

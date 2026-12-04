@@ -487,7 +487,9 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     root = null;
     if (deck !== null) {
       deck.restoreFocus();
-    } else if (opener?.isConnected === true) {
+    } else if (opener?.isConnected === true && document.activeElement === document.body) {
+      // Focus fell out with the removed overlay; if it moved elsewhere (a hit
+      // jumped into the message list), leave it there.
       opener.focus();
     }
     opener = null;
