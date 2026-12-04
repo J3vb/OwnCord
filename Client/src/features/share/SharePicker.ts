@@ -53,7 +53,11 @@ const SHARE_MAX_FILES = 10;
 /** What the sheet says about files the host left out; empty when none were. */
 export function droppedNotice(share: ReceivedShare): string {
   const count = share.dropped ?? 0;
-  return count > 0 ? shareText("dropped", { count, max: SHARE_MAX_FILES }) : "";
+  const noSpace = share.noSpace ?? 0;
+  const parts: string[] = [];
+  if (count > 0) parts.push(shareText("dropped", { count, max: SHARE_MAX_FILES }));
+  if (noSpace > 0) parts.push(shareText("noSpace", { count: noSpace }));
+  return parts.join(" ");
 }
 
 export function openSharePicker(opts: SharePickerOptions): void {
@@ -171,6 +175,8 @@ export function openSharePicker(opts: SharePickerOptions): void {
     { signal },
   );
   owner.onStoreChange(channelsStore, (s) => s.channels, refreshTargets);
+  owner.onStoreChange(channelsStore, (s) => s.roles, refreshTargets);
+  owner.onStoreChange(authStore, (s) => s.user, refreshTargets);
   owner.onStoreChange(dmStore, (s) => s.channels, refreshTargets);
   owner.onStoreChange(blocksStore, (s) => s.blockedByMe, refreshTargets);
   renderList();

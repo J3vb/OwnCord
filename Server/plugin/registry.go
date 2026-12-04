@@ -10,7 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+
+	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
 // Config is the runtime configuration sourced from PluginsConfig.
@@ -25,7 +26,7 @@ type Config struct {
 type Registry struct {
 	cfg Config
 
-	mu       sync.RWMutex
+	mu       syncutil.RWMutex
 	plugins  map[int64]*Instance  // by plugin row id
 	byName   map[string]*Instance // by manifest name
 	commands map[string]*Instance // command name → owning plugin
@@ -44,7 +45,7 @@ type Instance struct {
 	Enabled  bool
 
 	// invokeMu serializes guest calls: Function.Call is not goroutine-safe.
-	invokeMu sync.Mutex //nolint:unused // used only by the wazero-tagged build
+	invokeMu syncutil.Mutex //nolint:unused // used only by the wazero-tagged build
 
 	// module is the wazero module (wazero build only).
 	module any //nolint:unused // assigned by wazero-tagged build

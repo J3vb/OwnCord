@@ -90,7 +90,7 @@ func newRetentionFixture(t *testing.T) *retentionFixture {
 	svc := NewRetentionService(store)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(newTestMarkers(t))
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	return &retentionFixture{database: database, store: store, svc: svc, owner: owner, channel: channel}
 }
 

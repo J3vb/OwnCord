@@ -44,7 +44,7 @@ func TestFileSizes_Rule(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fset := token.NewFileSet()
 			got := 0
-			for _, v := range CheckSource(fset, tc.rel, []byte(tc.src)) {
+			for _, v := range checkSource(fset, tc.rel, []byte(tc.src)) {
 				if v.Rule == fileSizesID {
 					got++
 				}

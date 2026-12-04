@@ -21,6 +21,8 @@ func compare(before, after state) error {
 	}
 	problems = append(problems, lostOrChanged("credential file", before.keys, after.keys)...)
 	problems = append(problems, lostOrChanged("upload", before.uploads, after.uploads)...)
+	problems = append(problems, lostOrChanged("message", before.messages, after.messages)...)
+	problems = append(problems, lostOrChanged("setting", before.settings, after.settings)...)
 	for _, name := range before.backups {
 		if !slices.Contains(after.backups, name) {
 			problems = append(problems, fmt.Errorf("backup %s is gone from the backup list", name))
@@ -61,6 +63,7 @@ func additions(before, after state) string {
 	added := slices.Concat(
 		onlyIn("credential file", before.keys, after.keys),
 		onlyIn("upload", before.uploads, after.uploads),
+		onlyIn("message", before.messages, after.messages),
 	)
 	for _, name := range after.backups {
 		if !slices.Contains(before.backups, name) {

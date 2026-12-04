@@ -48,17 +48,8 @@ var errorCodeLiterals = Rule{
 		}
 		var out []Violation
 		for _, dir := range errorCodeScope {
-			_ = fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
-				if err != nil {
-					return nil
-				}
-				if d.IsDir() {
-					if p != dir && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
-						return fs.SkipDir
-					}
-					return nil
-				}
-				if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || generated[p] {
+			_ = walkGoFiles(fsys, dir, func(p string) error {
+				if strings.HasSuffix(p, "_test.go") || generated[p] {
 					return nil
 				}
 				out = append(out, errorCodeLiteralsIn(fsys, path.Clean(p), codes)...)
