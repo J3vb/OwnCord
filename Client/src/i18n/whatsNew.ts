@@ -37,6 +37,7 @@ export const whatsNewText = defineCatalog("whatsNew", {
   "about.noticesFailed": "Couldn't load the notices.",
   "about.noticesGroup": "{title} ({count})",
   "about.noticesNoLicence": "See the licence text",
+  "about.noticesText": "Licence text of {name}",
   "dialog.updatedTo": "Updated to {version}",
   "dialog.title": "What's new in OwnCord",
   "dialog.history": "Version history",

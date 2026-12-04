@@ -76,6 +76,20 @@ export async function loadNotices(): Promise<Notices | null> {
   return parseNotices(mod.default);
 }
 
+// A capped, scrolling panel: focusable and named, so a keyboard user can reach and scroll it.
+function noticeText(text: string, name: string): HTMLPreElement {
+  return createElement(
+    "pre",
+    {
+      class: "notice-text",
+      tabindex: "0",
+      role: "region",
+      "aria-label": t("about.noticesText", { name }),
+    },
+    text,
+  );
+}
+
 function packageBody(pkg: NoticePackage, texts: readonly string[]): HTMLDivElement {
   const body = createElement("div", { class: "notice-body" });
   if (pkg.note !== undefined)
@@ -89,10 +103,11 @@ function packageBody(pkg: NoticePackage, texts: readonly string[]): HTMLDivEleme
       ),
     );
   }
-  for (const i of pkg.texts) {
-    const text = texts[i];
-    if (text !== undefined) body.appendChild(createElement("pre", { class: "notice-text" }, text));
-  }
+  const shown = pkg.texts.flatMap((i) => texts[i] ?? []);
+  shown.forEach((text, k) => {
+    const name = shown.length > 1 ? `${pkg.name} (${k + 1}/${shown.length})` : pkg.name;
+    body.appendChild(noticeText(text, name));
+  });
   return body;
 }
 
