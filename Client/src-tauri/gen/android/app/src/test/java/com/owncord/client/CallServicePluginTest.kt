@@ -28,6 +28,7 @@ class CallServicePluginTest {
 
   @After
   fun leaveNoCallState() {
+    CallService.resetForTest()
     CallActionReceiver.sink = null
     CallRingState.buttons.ringDown(CHANNEL)
     CallRing.cancel(context)
@@ -155,6 +156,79 @@ class CallServicePluginTest {
     assertEquals(CallService::class.java.name, started.component!!.className)
     assertTrue(started.getBooleanExtra(CallService.EXTRA_CAMERA, false))
     assertNull(shadowOf(app).nextStartedService)
+  }
+
+  // Started for the camera alone, the service takes the mic on as well once
+  // it is granted, and only once.
+  @Test
+  fun aServiceStartedWithoutTheMicTakesItOnOnResume() {
+    shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+    val (plugin, activity) = loaded()
+    plugin.onResume(activity)
+    val call = RecordedInvoke(JSONObject().put("active", true).put("camera", true).toString())
+    plugin.setCall(call.invoke)
+    assertTrue(call.awaitAnswer().first)
+    plugin.onResume()
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    plugin.onResume()
+    assertNull(shadowOf(app).nextStartedService)
+
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    plugin.onResume()
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    plugin.onResume()
+    assertNull(shadowOf(app).nextStartedService)
+  }
+
+  // Joined while the app was out of sight (Accept on a push ring, screen off
+  // before sign-in finished): Android may have refused the service inside or
+  // let it run without the mic, so it starts again once the app is in front.
+  @Test
+  fun aServiceStartedFromTheBackgroundStartsAgainInFront() {
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume()
+    val activity = controller.get()
+    val plugin = CallServicePlugin(activity)
+    plugin.load(WebView(activity))
+    controller.pause().stop()
+
+    val call = RecordedInvoke(JSONObject().put("active", true).toString())
+    plugin.setCall(call.invoke)
+    assertTrue(call.awaitAnswer().first)
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    deliverService()
+
+    controller.start().resume()
+    plugin.onResume()
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    deliverService()
+    plugin.onResume()
+    assertNull(shadowOf(app).nextStartedService)
+  }
+
+  @Test
+  fun aServiceStartedInFrontIsNotStartedAgainOnResume() {
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume()
+    val activity = controller.get()
+    val plugin = CallServicePlugin(activity)
+    plugin.load(WebView(activity))
+
+    val call = RecordedInvoke(JSONObject().put("active", true).toString())
+    plugin.setCall(call.invoke)
+    assertTrue(call.awaitAnswer().first)
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    deliverService()
+
+    plugin.onResume()
+    assertNull(shadowOf(app).nextStartedService)
+  }
+
+  // Android hands the start to the service, which reaches the foreground.
+  private fun deliverService() {
+    Robolectric.buildService(CallService::class.java, Intent(context, CallService::class.java))
+      .create()
+      .startCommand(0, 1)
   }
 
   // Started without the mic or camera, the service gives up on the

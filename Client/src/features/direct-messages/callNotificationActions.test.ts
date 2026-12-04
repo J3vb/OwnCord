@@ -322,8 +322,16 @@ describe("the incoming call notification's buttons", () => {
       expect(joined).toEqual([]);
       expect(declined).toEqual([]);
       expect(opened).not.toHaveBeenCalled();
+      expect(host.clearCall).not.toHaveBeenCalled();
     },
   );
+
+  it("accept on a ring an earlier page left on the host takes it down and joins nothing", () => {
+    press({ kind: "accept", channelId: 77 });
+    expect(host.clearCall.mock.calls).toEqual([[77, false]]);
+    expect(joined).toEqual([]);
+    expect(acceptRing).not.toHaveBeenCalled();
+  });
 
   it.each(["accept", "open"] as const)(
     "%s for a ring of another server opens nothing on this one",
