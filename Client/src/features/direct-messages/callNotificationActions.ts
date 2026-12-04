@@ -16,7 +16,7 @@ import { desktop } from "../../platform/desktop";
 import type { CallAction } from "../../platform/contracts/callService";
 import { isSelfMuted, voiceStore } from "../../stores/voice.store";
 import type { PageApi, PageState } from "../../pages/main-page/pageState";
-import { isHostRing } from "./callAlerts";
+import { isHostRing, withdrawHostCall } from "./callAlerts";
 import { actOnPushRing } from "./pushRingActions";
 import { pushSessionInstance } from "../push/pushSubscription";
 import { abandonCallRejoin, callHeldForRejoin } from "../voice/rejoinHold";
@@ -31,6 +31,16 @@ type Rings = Pick<PageState, "ringCtrl" | "ws">;
 type Answers = Pick<PageApi, "acceptRing" | "joinDmCall">;
 type RingAction = Extract<CallAction, { readonly channelId: number }>;
 
+/**
+ * A ring an earlier session left on screen is not this page's. Nobody here
+ * will answer it, so it comes down rather than leave the phone ringing.
+ * Decline is already taken down by the host, and a ring this page shows in
+ * the app is its own to end.
+ */
+function leaveEarlierRing(action: RingAction, ringing: boolean): void {
+  if (!ringing && action.kind !== "decline") withdrawHostCall(action.channelId);
+}
+
 /** Accept, Decline or a tap on the ringing call's notification. */
 function actOnRing(action: RingAction, st: Rings, pg: Answers, owner: AbortSignal): void {
   const ringing = st.ringCtrl?.current()?.channelId === action.channelId;
@@ -42,8 +52,10 @@ function actOnRing(action: RingAction, st: Rings, pg: Answers, owner: AbortSigna
   }
   // Another server's or account's ring with the same channel id as this page's.
   if (instance !== undefined && instance !== pushSessionInstance()) return;
-  // A ring an earlier session left on screen is not this page's.
-  if (instance === undefined && !isHostRing(action.channelId)) return;
+  if (instance === undefined && !isHostRing(action.channelId)) {
+    leaveEarlierRing(action, ringing);
+    return;
+  }
   if (action.kind === "decline") {
     if (ringing) st.ringCtrl?.decline();
   } else if (action.kind === "accept" && ringing) {

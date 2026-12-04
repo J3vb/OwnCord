@@ -130,6 +130,7 @@ export function defineCatalog<const C extends Entries>(
  * Pseudo-expansion for layout tests: the template gains about 40 % of its own
  * words and a bracket at each end, so clipping shows as a missing `⟧`.
  * Placeholders are kept, and parameters are inserted unexpanded.
+ * @public
  */
 export function expandText(template: string): string {
   const words = template.replace(/\{\w+\}/g, "").trim();
@@ -145,7 +146,10 @@ export function expandText(template: string): string {
   return `⟦${template}${pad}⟧`;
 }
 
-/** Test only: rewrite every catalog template before interpolation, or restore English with null. */
+/**
+ * Test only: rewrite every catalog template before interpolation, or restore English with null.
+ * @public
+ */
 export function setTextTransformForTesting(fn: ((template: string) => string) | null): void {
   transform = fn;
 }

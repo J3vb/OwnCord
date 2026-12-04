@@ -1,6 +1,6 @@
 # REST API Reference
 
-OwnCord server REST API reference. All endpoints use the base URL `https://{server}:{port}/api/v1`.
+OwnCord server REST API reference. Client routes use the base URL `https://{server}:{port}/api/v1`. `/health`, `/livekit/*`, `/metrics/*` and `/admin/api/*` are mounted at the server root, not under `/api/v1`.
 
 ---
 
@@ -359,6 +359,8 @@ renamed once shipped, because clients compare it. The common ones:
 | `REVERSAL_FAILED`                | 409         | Overturning an appeal hit a genuine error applying its ledger reversal — nothing committed, including the decision itself (B5-10)                                                                                                                                                                                                                                                                                                                                          |
 | `INTERNAL_ERROR`                 | 500         | Internal server error                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `STORAGE_ERROR`                  | 507         | Upload could not be persisted (storage backend write failure)                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `STORAGE_LOW_DISK`               | 507         | An upload, backup, archive or import was refused because it would take the data volume under `server.min_free_disk_mb`                                                                                                                                                                                                                                                                                                                                                     |
+| `STORAGE_QUOTA_EXCEEDED`         | 507         | An upload would take the caller past their storage quota (`user_storage.quota_mb`, else `upload.user_quota_mb`)                                                                                                                                                                                                                                                                                                                                                            |
 | `BAD_GATEWAY`                    | 502         | Upstream failure (GitHub API, LiveKit, GIF provider, asset download)                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `GIF_DISABLED`                   | 503         | GIF proxy is not configured on this server (no `gif.api_key`)                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `GIF_FAVORITES_FULL`             | 409         | You have reached the favorite GIF limit (250)                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1292,6 +1294,94 @@ anything was revoked. Limited to 5 calls per account per minute
 
 `current_session_revoked` is always `true`: the route takes a login session,
 and that session is among those revoked.
+
+---
+
+### GET /api/v1/users/me/notes/{userId}
+
+Read your private note about another user. A note is yours alone: there is no
+route that reads anyone else's, and nothing is broadcast.
+
+**Auth:** Required
+
+#### Response 200 OK
+
+```json
+{ "user_id": 7, "note": "met at the meetup" }
+```
+
+`note` is `""` when you have none. A non-positive or non-numeric `userId` is
+`400 INVALID_INPUT`.
+
+---
+
+### PUT /api/v1/users/me/notes/{userId}
+
+Set your note about a user, replacing any earlier one. An empty note (after
+trimming) deletes it.
+
+**Auth:** Required
+**Rate limit:** 30 requests/minute
+
+```json
+{ "note": "met at the meetup" }
+```
+
+#### Response 200 OK
+
+The stored note, as for `GET`.
+
+#### Errors
+
+| Status | Code            | When                                          |
+| ------ | --------------- | --------------------------------------------- |
+| 400    | `INVALID_INPUT` | `note` missing, or longer than 256 characters |
+| 404    | `NOT_FOUND`     | No such user                                  |
+| 429    | `RATE_LIMITED`  | Over the budget                               |
+
+---
+
+### GET /api/v1/users/me/privacy
+
+Your direct message privacy settings. Both default to `true`.
+
+**Auth:** Required
+
+#### Response 200 OK
+
+```json
+{ "allow_member_dms": true, "message_requests": true }
+```
+
+`allow_member_dms` is whether members you have not trusted can start a direct
+message with you. `message_requests` is whether a first message from such a
+member waits in your inbox as a request (see [Message Requests](#message-requests)).
+
+---
+
+### PUT /api/v1/users/me/privacy
+
+Replace both settings. Both fields are required, and an unknown field is
+refused.
+
+**Auth:** Required
+**Rate limit:** 10 requests/minute
+
+```json
+{ "allow_member_dms": false, "message_requests": true }
+```
+
+#### Response 200 OK
+
+The stored settings, as for `GET`. Turning `allow_member_dms` off also removes
+anyone you do not trust from your one-to-one DM voice calls.
+
+#### Errors
+
+| Status | Code            | When                          |
+| ------ | --------------- | ----------------------------- |
+| 400    | `INVALID_INPUT` | A field is missing or unknown |
+| 429    | `RATE_LIMITED`  | Over the budget               |
 
 ---
 
@@ -2933,6 +3023,14 @@ Send both or neither; with neither the upload is an ordinary one, exactly as bef
 
 `width` and `height` are only present for image files. `duration_ms` (integer) and `waveform` (string, the canonical base64url form) are only present for a voice upload and are omitted otherwise.
 
+#### Storage errors
+
+| Status | Code                     | When                                                                                        |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------- |
+| 507    | `STORAGE_QUOTA_EXCEEDED` | The file would take the caller past their upload limit (see `GET /api/v1/users/me/storage`) |
+| 507    | `STORAGE_LOW_DISK`       | The file would leave the data volume under `server.min_free_disk_mb`                        |
+| 507    | `STORAGE_ERROR`          | The file could not be written                                                               |
+
 ---
 
 ### DELETE /api/v1/uploads/{id}
@@ -2961,7 +3059,7 @@ How much of the upload quota the caller has used, for the My uploads page. Rate-
 
 #### Response 200 OK
 
-`{ "used_bytes": 1234, "quota_bytes": 104857600 }`. `used_bytes` is the same counter uploads are admitted against, so it includes sent files, unsent uploads and the caller's avatar and banner; a user who never uploaded reads `0`. `quota_bytes` is `upload.user_quota_mb` in bytes, and `0` means no limit.
+`{ "used_bytes": 1234, "quota_bytes": 104857600 }`. `used_bytes` is the same counter uploads are admitted against, so it includes sent files, unsent uploads and the caller's avatar and banner; a user who never uploaded reads `0`. `quota_bytes` is the caller's own limit when an administrator has set one (`user_storage.quota_mb`, through `PATCH /admin/api/users/{id}/upload-limit`), and `upload.user_quota_mb` in bytes only when none is set. `0` means no limit.
 
 ---
 
@@ -3044,6 +3142,47 @@ Serve a previously uploaded file by its UUID.
 Supports HTTP range requests and conditional requests. MIME types that could
 execute under the app origin (HTML, SVG, XML, PDF) are served with
 `Content-Disposition: attachment` to force download.
+
+Besides the `Authorization` header, this route accepts a file link, so a
+`<video>` element that cannot send a header can still stream with range
+requests: `GET /api/v1/files/{id}?link={token}`. A link that is expired, was
+issued for another file or has lost its credential answers `403 FORBIDDEN`
+with one message for every case. The thumbnail route does not take links.
+
+---
+
+### POST /api/v1/files/{id}/link
+
+Mint a file link for one file you can read.
+
+**Auth:** Required, under exactly the access rule of `GET /api/v1/files/{id}`
+**Rate limit:** 600 requests/minute per user
+
+#### Response 200 OK
+
+```json
+{
+  "path": "/api/v1/files/a1b2c3d4-e5f6-7890-abcd-ef1234567890.mp4?link=3f9c...",
+  "expires_at": "2026-12-04T12:00:00Z"
+}
+```
+
+`path` is relative to the server root. A link lasts one hour and works for any
+number of requests until then. It is bound to this file and to the credential
+that asked, and every use re-checks that credential and your access, so
+signing out, a ban or a lost channel role voids it at once. A restart voids
+every link. Asking again for the same file while a link has more than ten
+minutes left returns that link. The reply is `Cache-Control: no-store`.
+
+#### Errors
+
+| Status | Code                            | When                                                        |
+| ------ | ------------------------------- | ----------------------------------------------------------- |
+| 403    | `FORBIDDEN`                     | You may not read the file (as for the download)             |
+| 403    | `NSFW_ACKNOWLEDGEMENT_REQUIRED` | The file is in a labelled channel you have not acknowledged |
+| 404    | none (plain 404)                | No such file                                                |
+| 429    | `RATE_LIMITED`                  | Over the budget                                             |
+| 503    | `SERVICE_UNAVAILABLE`           | A link token could not be generated                         |
 
 ---
 
@@ -3137,6 +3276,64 @@ its removal (`link_previews.thumbnail_unused_days`).
 **Errors:** `404` for a hash that is not 64 lower-case hex characters, one with no
 stored thumbnail, or one whose file is gone (the sweep removed it). A card whose
 thumbnail was removed arrives without `image` on its next read.
+
+---
+
+### GET /api/v1/external/preview
+
+A link preview fetched by the server on the viewer's behalf. The browser
+client has no native broker, so the server reads the page and the viewer's
+browser never contacts a host a message author chose. Mounted only when
+`server.browser_client_enabled` is on.
+
+**Auth:** Required
+**Rate limit:** 300 requests/minute per IP address
+**Query:** `url`, an `https` address on port 443
+
+#### Response 200 OK
+
+```json
+{
+  "ok": true,
+  "value": {
+    "title": "Example",
+    "description": "A page",
+    "site_name": "example.com",
+    "image": "handle-id",
+    "image_width": 1200,
+    "image_height": 630
+  }
+}
+```
+
+`title`, `description`, `site_name` and `image` are `null` when the page has
+none; `image_width` and `image_height` appear only with an image. `image` is a
+handle for `GET /api/v1/external/image`, private to the caller and expiring,
+so the reply is `Cache-Control: no-store`. The server reads the first 64 KiB
+of the page, follows at most 3 redirects, and refuses private and internal
+destinations.
+
+A refusal is still `200`, with `{"ok": false, "failure": "<name>"}`. The names
+are `blocked-destination`, `too-many-redirects`, `oversized`, `wrong-type`,
+`expired-handle` and `unavailable`. A failed fetch is remembered for five
+minutes.
+
+---
+
+### GET /api/v1/external/image
+
+One image for a preview, fetched by the server.
+
+**Auth:** Required, same rate limit as the preview
+**Query:** exactly one of `handle` (from a preview) or `url` (an `https` address on port 443)
+
+#### Response 200 OK
+
+The image bytes, with its `Content-Type` (PNG, JPEG, GIF, WebP or BMP, at most
+16 MiB; never SVG), `X-Content-Type-Options: nosniff`, a sandboxing
+`Content-Security-Policy` and `Cache-Control: private, max-age=3600`. A refusal
+is the same `200` JSON body as for the preview. Sending both parameters, or
+neither, is `blocked-destination`.
 
 ---
 
@@ -3613,11 +3810,13 @@ Nothing leaves a closed state — closing an already-closed report answers
 
 ### Member actions: `/api/v1/moderation/members`
 
-`GET /`, `PATCH /{id}` and `DELETE /{id}/sessions` are the member-list actions
-of the desktop client (list members with their ban state, ban/unban and change
-role, force logout). They run the same handlers, the same bearer-token
+`GET /`, `PATCH /{id}`, `PUT`/`DELETE /{id}/roles/{roleId}` and
+`DELETE /{id}/sessions` are the member-list actions of the desktop client (list
+members with their ban state, ban/unban and change role, add or remove a role,
+force logout). They run the same handlers, the same bearer-token
 authentication and the same `ModerationService` permission and rank checks as
-`/admin/api/users`, `/admin/api/users/{id}` and `/admin/api/users/{id}/sessions`
+`/admin/api/users`, `/admin/api/users/{id}`, `/admin/api/users/{id}/roles/{roleId}`
+and `/admin/api/users/{id}/sessions`
 (request and response shapes are identical), but live outside `/admin` so a
 reverse proxy that answers `/admin` with a web page does not break them, and
 they are not subject to `server.admin_allowed_cidrs`. They accept only a
@@ -3627,10 +3826,12 @@ outrank, or a role at or above the caller's own, is refused with `403`.
 
 ### Channel actions: `/api/v1/moderation/channels`
 
-`POST /`, `PATCH /{id}` and `DELETE /{id}` are the channel create, edit and
-delete actions of the desktop client. They run the same handlers, with the same
-request and response shapes, as `POST /admin/api/channels` and
-`PATCH`/`DELETE /admin/api/channels/{id}`, but live outside `/admin` so a
+`POST /`, `PATCH /{id}`, `DELETE /{id}`, `PUT /{id}/forum` and the
+`/categories` routes are the channel create, edit, delete, forum settings and
+category actions of the desktop client. They run the same handlers, with the same
+request and response shapes, as `POST /admin/api/channels`,
+`PATCH`/`DELETE /admin/api/channels/{id}`, `PUT /admin/api/channels/{id}/forum`
+and `/admin/api/channels/categories`, but live outside `/admin` so a
 reverse proxy that answers `/admin` with a web page does not break them, and
 they are not subject to `server.admin_allowed_cidrs`. They accept only a
 session or API token issued by this server (any other token gets `401`) and
@@ -6006,6 +6207,297 @@ Settings page shows until the owner saves its own.
 
 ---
 
+### GET /admin/api/config/settings
+
+The settings the **Server configuration** page edits, one row per key. How the
+overrides file works, and which keys it covers, is in
+[server-configuration.md](server-configuration.md#changing-settings-from-the-admin-panel).
+
+**Auth:** Owner role or `MANAGE_CONFIG` (`ADMINISTRATOR` does not pass)
+
+#### Response 200 OK
+
+```json
+{
+  "restart_pending": false,
+  "restart_handoff": "container",
+  "settings": [
+    {
+      "key": "server.port",
+      "type": "int",
+      "value": 8443,
+      "override": null,
+      "fallback": 8443,
+      "env_locked": false,
+      "requires_confirmation": true
+    }
+  ]
+}
+```
+
+- `restart_pending` is `true` once a change is saved and not yet applied.
+  `restart_handoff` says how the server comes back from a restart: `container`,
+  `supervisor`, `spawn` or `unsupervised`.
+- `type` is `bool`, `int`, `float`, `string`, `list` or `secret`. `value` is
+  what the server runs with. `override` is the saved panel value, `null` when
+  none. `fallback` is what a reset returns to (`config.yaml` plus environment).
+- `env_locked` marks a key set through the environment: the page cannot change
+  it. `options` lists the allowed values of an enum key.
+- `requires_confirmation` marks a key that could lock you out or stop the
+  server from starting.
+- A `secret` row has no `value`, `override` or `fallback`, only
+  `configured` and `override_set`. A secret is never returned.
+
+#### Errors
+
+| Status | Code                 | Cause                                                     |
+| ------ | -------------------- | --------------------------------------------------------- |
+| 503    | `CONFIG_UNAVAILABLE` | The admin API was built without the running configuration |
+
+---
+
+### PATCH /admin/api/config/settings
+
+Save one or more overrides. A change applies at the next start.
+
+**Auth:** Owner role or `MANAGE_CONFIG`
+
+```json
+{ "server.port": 9443, "voice.quality": null }
+```
+
+A key set to `null` removes its override. The server checks every value and
+runs its own checks on the configuration the next start would use before it
+writes anything, so a refused request saves nothing. Each key changed writes a
+`config_override_change` audit entry that names the key, never the value.
+
+A key marked `requires_confirmation` needs an `X-OwnCord-Confirm` header
+holding a comma-separated list of the keys being confirmed.
+
+#### Response 200 OK
+
+The same body as `GET`, with `restart_pending: true`.
+
+#### Errors
+
+| Status | Code                    | Cause                                                                       |
+| ------ | ----------------------- | --------------------------------------------------------------------------- |
+| 400    | `BAD_REQUEST`           | An empty body, a key the panel does not own, a bad value, or a failed check |
+| 409    | `ENV_OVERRIDDEN`        | A key is set by the environment                                             |
+| 409    | `LOCKOUT`               | The change would exclude your address from the admin panel                  |
+| 428    | `CONFIRMATION_REQUIRED` | A key that needs confirmation is not named in `X-OwnCord-Confirm`           |
+| 503    | `CONFIG_UNAVAILABLE`    | The admin API was built without the running configuration                   |
+
+---
+
+### POST /admin/api/restart
+
+Restart the server, to apply saved overrides or on demand. It uses the same
+machinery as update and restore, and how the server comes back follows
+`server.restart_mode`.
+
+**Auth:** Owner role or `MANAGE_CONFIG`
+
+#### Response 202 Accepted
+
+```json
+{ "restarting": true }
+```
+
+A `server_restart_requested` audit entry records the reason, `config_change`
+when overrides were pending and `manual` otherwise.
+
+#### Errors
+
+| Status | Code                 | Cause                                    |
+| ------ | -------------------- | ---------------------------------------- |
+| 409    | `RESTART_PENDING`    | A restart is already under way           |
+| 409    | `UPDATE_IN_PROGRESS` | An update or a backup restore is running |
+
+---
+
+## Storage
+
+The admin **Storage** page: what fills the disk, every member's uploads, and
+per-member upload limits. All routes need `MANAGE_SERVER`.
+
+### GET /admin/api/storage/summary
+
+#### Response 200 OK
+
+```json
+{
+  "uploads": [{ "kind": "image", "count": 120, "bytes": 52428800 }],
+  "upload_bytes": 104857600,
+  "upload_count": 340,
+  "database_bytes": 8388608,
+  "backup_bytes": 20971520,
+  "disk_free_bytes": 53687091200,
+  "user_quota_bytes": 1073741824
+}
+```
+
+`uploads` has one row for each kind that has files (`image`, `video`, `audio`, `other`).
+`database_bytes` includes the WAL and shared-memory files, and `backup_bytes`
+the files in the backup directory. `disk_free_bytes` is left out when the
+volume cannot be read. `user_quota_bytes` is `upload.user_quota_mb` in bytes,
+`0` for no limit.
+
+---
+
+### GET /admin/api/storage/files
+
+One page of every member's uploads.
+
+| Query             | Meaning                                       |
+| ----------------- | --------------------------------------------- |
+| `sort`            | `largest` (default) or `newest`               |
+| `q`               | Part of the file name, at most 100 characters |
+| `kind`            | `image`, `video`, `audio` or `other`          |
+| `uploader`        | A user id                                     |
+| `channel`         | A channel id                                  |
+| `older_than_days` | 0 to 36500                                    |
+| `limit`           | 1 to 100, default 50                          |
+| `cursor`          | The `next_cursor` of the previous page        |
+
+#### Response 200 OK
+
+```json
+{
+  "items": [
+    {
+      "attachment": {
+        "id": "a1b2…",
+        "filename": "clip.mp4",
+        "size": 9437184,
+        "mime": "video/mp4",
+        "url": "/api/v1/files/a1b2…"
+      },
+      "uploaded_at": "2026-11-30 09:15:00",
+      "uploader_id": 7,
+      "uploader": "alice",
+      "channel_id": 4,
+      "channel_name": "general",
+      "channel_type": "text",
+      "message_id": 5120,
+      "state": "message",
+      "removable": true
+    }
+  ],
+  "next_cursor": "opaque"
+}
+```
+
+`state` is `message`, `deleted` (its message was deleted), `pending` (uploaded,
+not sent), `avatar`, `banner` or `group_icon`. Only the first three are
+`removable`. `channel_name` and `channel_type` are left out for a DM.
+`next_cursor` is absent on the last page. A bad filter is `400 BAD_REQUEST`.
+
+---
+
+### POST /admin/api/storage/files/delete
+
+Delete up to 100 files, whoever uploaded them.
+
+```json
+{ "ids": ["a1b2…", "c3d4…"] }
+```
+
+#### Response 200 OK
+
+```json
+{
+  "deleted": ["a1b2…"],
+  "already_gone": [],
+  "in_use": ["c3d4…"],
+  "failed": [],
+  "freed_bytes": 9437184,
+  "files_kept": 0
+}
+```
+
+`in_use` lists an avatar, banner or group icon that is still in use, which
+this route does not remove. `already_gone` counts as done. `files_kept` counts
+rows removed whose bytes could not be, which the leftover scan then finds. Each
+file is removed whole even if the caller disconnects: row, bytes, the
+`chat_edited` or `chat_deleted` update to the message's readers,
+and an audit entry. An empty `ids`, or more than 100, is `400 BAD_REQUEST`.
+
+---
+
+### GET /admin/api/storage/leftovers
+
+Count the files in the upload directory that no row names and that are more
+than 24 hours old.
+
+#### Response 200 OK
+
+```json
+{ "count": 3, "bytes": 1048576 }
+```
+
+---
+
+### POST /admin/api/storage/leftovers
+
+Remove those files, up to 1000 at a time. No body.
+
+#### Response 200 OK
+
+```json
+{ "removed": 3, "count": 0, "bytes": 0 }
+```
+
+`count` and `bytes` are what is still left. A removal writes a
+`storage_cleanup` audit entry.
+
+---
+
+### GET /admin/api/storage/members
+
+Upload bytes and limit for members.
+
+**Query:** `ids`, up to 100 user ids separated by commas
+
+#### Response 200 OK
+
+```json
+{
+  "members": [{ "user_id": 7, "bytes_used": 5242880, "quota_mb": null }],
+  "user_quota_bytes": 1073741824
+}
+```
+
+`quota_mb` is the member's own limit: `null` follows `upload.user_quota_mb`, and
+`0` means no limit for them. A member who never uploaded reads `0` bytes.
+
+---
+
+### PATCH /admin/api/users/{id}/upload-limit
+
+Set one member's upload limit.
+
+```json
+{ "quota_mb": 500 }
+```
+
+`quota_mb` is `null` to return the member to the server-wide limit, `0` for no
+limit, or a number of MiB up to 10,000,000. The change is audited
+(`upload_limit_change`).
+
+#### Response 200 OK
+
+The member's row, as in `GET /admin/api/storage/members`.
+
+#### Errors
+
+| Status | Code          | When                                      |
+| ------ | ------------- | ----------------------------------------- |
+| 400    | `BAD_REQUEST` | `quota_mb` out of range, or a bad user id |
+| 404    | `NOT_FOUND`   | No such user                              |
+
+---
+
 ## API Tokens
 
 Owner role or `MANAGE_TOKENS` (WP 8.4d; `ADMINISTRATOR` does not pass): minting a
@@ -6395,6 +6887,45 @@ Each event's data is one JSON record:
 
 ---
 
+### GET /admin/api/logs/history
+
+Saved log lines from before this run or beyond the live stream's buffer,
+newest first. Lines are kept under `<server.data_dir>/logs` for
+`logging.history_days` days and `logging.history_max_mb` MiB.
+
+**Auth:** `VIEW_DIAGNOSTICS` (`ADMINISTRATOR` passes)
+
+| Query    | Meaning                                                                                   |
+| -------- | ----------------------------------------------------------------------------------------- |
+| `from`   | RFC 3339 time, the oldest line wanted                                                     |
+| `to`     | RFC 3339 time, the newest line wanted (default now)                                       |
+| `level`  | One or more of `DEBUG`, `INFO`, `WARN`, `ERROR`, separated by commas                      |
+| `q`      | Text to find in the message, source or attributes, ignoring case (200 characters at most) |
+| `cursor` | The `next_cursor` of the previous page                                                    |
+
+#### Response 200 OK
+
+```json
+{
+  "enabled": true,
+  "entries": [
+    { "ts": "2026-12-04T12:00:00Z", "level": "INFO", "msg": "…", "source": "…", "attrs": "…" }
+  ],
+  "next_cursor": "opaque",
+  "partial": false
+}
+```
+
+A page holds up to 200 entries, each shaped like a stream record.
+`next_cursor` continues to older entries and is absent once the start of
+history is reached. `partial` is `true` when the scan limit stopped the page
+before it filled, so a short page does not mean there are no more matches.
+`enabled` is `false`, with no entries, when history is off.
+
+A bad time, level, search or cursor is `400 BAD_REQUEST`.
+
+---
+
 ### GET /admin/api/logs/level
 
 The log level the server is running at, the level it started with (and
@@ -6664,7 +7195,7 @@ a voice one; the desktop client offers them for voice channels alone and omits
 the keys entirely elsewhere, so a text-channel edit cannot wipe limits the row
 happens to hold.
 
-`type` must be `text`, `voice` or `announcement` (`400 INVALID_INPUT`
+`type` must be `text`, `voice`, `announcement` or `forum` (`400 INVALID_INPUT`
 otherwise). **`category` constrains nothing.** Categories are free text and a
 channel of any type may live under any of them — a voice channel under
 "Gaming", a text channel under "Voice Channels". Grouping is a display concern:
@@ -6680,6 +7211,46 @@ works on create and `PATCH`: it is matched to a category by name ignoring case,
 a name that matches none creates the category, and an empty string means none.
 `category_id` wins when both are sent, and a `PATCH` that names neither leaves
 the category alone.
+
+### PUT /admin/api/channels/{id}/forum
+
+Set a forum's tags and posting defaults in one write. The body is the whole of
+the forum's settings: it replaces what is there, as a list of available tags
+does elsewhere. Also served as `PUT /api/v1/moderation/channels/{id}/forum`.
+
+**Auth:** `MANAGE_CHANNELS`
+
+```json
+{
+  "require_tag": true,
+  "default_auto_archive_minutes": 4320,
+  "tags": [
+    { "id": 3, "name": "Bug", "emoji": "🐛" },
+    { "name": "Idea", "emoji": "" }
+  ]
+}
+```
+
+- A tag with no `id` is created. A tag with a listed `id` is renamed and given
+  the emoji sent, and its position is its place in the list. A tag of the forum
+  that is missing from the list is deleted, with its links to posts.
+- `default_auto_archive_minutes` is `60`, `1440`, `4320` or `10080`.
+- At most 20 tags. A name is 1 to 20 characters and unique ignoring case, an
+  `id` appears once, and `emoji` is empty or a valid emoji.
+- `require_tag` needs at least one tag.
+
+#### Response 200 OK
+
+The updated channel, as `PATCH /admin/api/channels/{id}` returns it. The change is audited
+and sent to clients as `channel_update`.
+
+#### Errors
+
+| Status | Code            | When                                                        |
+| ------ | --------------- | ----------------------------------------------------------- |
+| 400    | `INVALID_INPUT` | The channel is not a forum, or the body breaks a rule above |
+| 403    | `FORBIDDEN`     | Missing `MANAGE_CHANNELS`                                   |
+| 404    | `NOT_FOUND`     | No such channel                                             |
 
 ### Categories (WP 6.5a)
 

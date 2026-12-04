@@ -41,7 +41,8 @@ const {
   readRelayedLogin,
   loginWithSavedPassword,
 } = await import("../../src/features/connection/credentials");
-const { ApiClientError, TransportError, REPLY_SHAPE_CODE } = await import("@lib/api");
+const { ApiClientError, TransportError } = await import("@lib/api");
+const { REPLY_SHAPE_CODE } = await import("@lib/apiShared");
 
 // Logger names are taken when the module loads, before the per-test mock clear.
 const loggerCallsAtLoad = [...createLoggerMock.mock.calls];

@@ -35,7 +35,6 @@ export {
   categoryGroups,
   displayCategoryOf,
   firstTextInSidebarOrder,
-  groupChannelsByCategory,
 } from "./channelGroups";
 
 export interface ChannelsState {

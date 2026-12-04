@@ -147,6 +147,57 @@ described in [`docs/protocol.md`](../docs/protocol.md), _Compatibility_. A
 failure in the tolerant half means an old handler throws on a new frame; guard
 the frame so it is ignorable.
 
+## Epoch 2 retirement checklist
+
+Epoch 1 carries compatibility code for clients and servers older than the
+current release. None of it can go while epoch 1 is accepted, and all of it
+should go in the change that bumps `protocol_epoch` to 2, so the bump leaves no
+permanent branches behind. Work through the list in that one change, using the
+`protocol-change` skill and `npm run gen:wire` for the wire items.
+
+1. **Handshake floor.** Raise `minClientEpoch` in `Server/ws/messages.go` from
+   `0` to `ProtocolEpoch`. `GET /api/v1/client-update`
+   (`Server/api/client_update.go`) today refuses only a release whose epoch is
+   newer than the server's; make it also refuse one older than
+   `minClientEpoch`, so a manifest without `protocol_epoch` (read as 0 by
+   `ReleaseProtocolEpoch` in `Server/updater/verify.go`) is never offered.
+2. **Client feature gates.** Drop the `featureForums` and `featureCallSync`
+   filtering in `Server/ws/client_features.go`: every epoch-2 client has both.
+   Keep `featureMobile`; it describes the device, not the client's age.
+3. **Reserved voice fields.** Remove `voice_state.speaking` and
+   `voice_config.threshold_mode`, `mixing_threshold` and `top_speakers` from
+   `protocol/schema.json`, `Server/ws/messages_voice.go` and
+   `Client/src/lib/wireServerChannels.ts`, then regenerate.
+4. **Always-true `ready.capabilities` flags.** Retire the flags that
+   `readyCapabilities` in `Server/ws/ready_capabilities.go` hard-codes to
+   `true`, and the fallback branch for each in
+   `Client/src/lib/net/serverCapabilities.ts`: `batch_reads`, `channel_media`,
+   `dm_privacy`, `id_mentions`, `manage_nicknames`, `media_suffix`,
+   `message_deduplication`, `multi_role`, `polls`, `profile_banners`,
+   `read_pointer`, `stickers`, `user_notes`, `voice_messages` and
+   `voice_speaking`. Keep the flags that follow a runtime switch (`forums`,
+   `threads`, `thread_follows`, `game_activity`, `listening_activity`,
+   `link_previews`) and the retry timings.
+5. **Optional fields an old server omits.** Make the client require them and
+   delete its fallbacks: `role_ids` on members
+   (`Client/src/stores/members.store.ts`), `category_id` on channels and
+   `can_send`, `can_delete_others` and `can_pin` per channel
+   (`Client/src/stores/channelModel.ts`, `channelBitOrRole` in
+   `Client/src/stores/permissions.ts`), and the identity `signature` on
+   `voice_e2ee_announce` (`Server/ws/voice_e2ee.go` accepts it empty today).
+6. **Retired config key.** Remove `push.dispatch_enabled`: the
+   `DispatchEnabled` field in `Server/config/sections.go`, its warning in
+   `Server/config/config.go`, and `deprecatedPushDispatchKey` in
+   `Server/config/overrides.go`, which today keeps a stored value in the
+   overrides file so a downgrade still reads it. This is a config change, not a
+   wire one; it rides the same bump because both drop support for an older
+   release.
+
+Once epoch 1 is refused, its frozen transcripts under
+`protocol/fixtures/epoch-1/` no longer describe a client the server accepts:
+retire their replay in `Server/ws/protocol_epoch1_contract_test.go` and start
+`protocol/fixtures/epoch-2/` in the same change.
+
 ## Further reading
 
 - The narrative protocol reference: [`docs/protocol.md`](../docs/protocol.md)

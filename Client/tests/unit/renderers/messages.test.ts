@@ -1,14 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import * as mocks from "../../helpers/renderersMocks";
 import {
-  formatTime,
-  formatFullDate,
   isSameDay,
   shouldGroup,
   renderDayDivider,
   renderMessage,
-  renderMentions,
 } from "../../../src/features/messaging/message-list/renderers";
+import { formatTime, formatFullDate } from "../../../src/features/messaging/formatting";
+import { renderMentions } from "../../../src/features/messaging/content/contentInline";
 import {
   clearReactionUsersCache,
   setReactionUsersFetcher,

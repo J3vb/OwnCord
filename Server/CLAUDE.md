@@ -25,8 +25,10 @@ coraza WAF, prometheus.
   `plugin/` WASM plugin runtime (`-tags wazero`) · `telemetry/` OTel (`-tags otel`)
 - `safefetch/` the one bounded outbound-content boundary (C-09 clauses 2-6).
   Every server fetch of content the server did not choose goes through it —
-  the GIF proxy, Web Push dispatch and the external-content broker. A new
-  outbound content path adopts it rather than reaching for `http.Client`
+  the GIF proxy, Web Push dispatch and the external-content broker
+  (`externalcontent/`, which serves the browser client's external images and
+  embeds, and the server-side link previews in `unfurl/`). A new outbound
+  content path adopts it rather than reaching for `http.Client`
 - `syncutil/` lock helpers that gain deadlock detection under `-tags deadlock`
 
 ## Gotchas

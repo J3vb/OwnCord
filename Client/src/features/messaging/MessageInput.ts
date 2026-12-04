@@ -10,7 +10,6 @@ import type { MountableComponent } from "@lib/text/safeRender";
 import { claimComposer, focusComposer } from "./activeComposer";
 import { acceptSharesFor } from "../share/shareInbox";
 import type { PickedMention } from "@lib/text/pickedMentions";
-import { wrapWithMarker } from "./markdownMarkers";
 import { onPrefChange } from "@lib/prefs/preferences";
 import { COMPOSER_BUTTON_PREF_KEYS } from "./composerButtons";
 import type { VoiceUploadMeta } from "@lib/types";
@@ -34,8 +33,6 @@ import {
   wirePlusMenu,
   wireVoiceMic,
 } from "./composer/inputWidgets";
-
-export { wrapWithMarker };
 
 export interface MessageInputOptions {
   readonly channelId: number;

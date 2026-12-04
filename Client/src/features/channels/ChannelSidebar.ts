@@ -28,11 +28,7 @@ import {
 } from "./sidebarInputs";
 import { createVoiceRows } from "./voiceSidebarRows";
 
-export type {
-  ChannelReorderData,
-  ChannelSidebarOptions,
-  VoiceModerationCallbacks,
-} from "./channelSidebarTypes";
+export type { ChannelSidebarOptions, VoiceModerationCallbacks } from "./channelSidebarTypes";
 export { buildVoiceModOptions } from "./voiceModOptions";
 
 export function createChannelSidebar(options: ChannelSidebarOptions): MountableComponent {

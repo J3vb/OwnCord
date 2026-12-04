@@ -466,7 +466,8 @@ export function flattenModel(model: MemberModel, query: string): ListItem[] {
 }
 
 /** `flattenModel(buildModel(...))`: the from-scratch reference the incremental
- *  path must equal. */
+ *  path must equal.
+ *  @public */
 export function buildItems(
   members: ReadonlyMap<number, Member>,
   roles: readonly ReadyRole[],

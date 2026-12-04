@@ -52,12 +52,10 @@ import {
 import { authStore, clearAuth } from "../../src/stores/auth.store";
 import { emojiStore, setCustomEmoji } from "../../src/stores/emoji.store";
 import { stickersStore, setStickers } from "../../src/stores/stickers.store";
-import {
-  externalPartition,
-  fetchMediaAsObjectUrl,
-  isTrustedServerUrl,
-  setServerHost,
-} from "../../src/features/messaging/content/attachments";
+import { setServerHost } from "../../src/features/messaging/content/attachments";
+import { externalPartition } from "../../src/features/messaging/content/attachmentExternal";
+import { fetchMediaAsObjectUrl } from "../../src/features/messaging/content/attachmentMedia";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 import {
   fetchServerFile,
   wireMediaPath,
@@ -95,7 +93,7 @@ import {
   uiStore,
 } from "../../src/stores/ui.store";
 import { membersStore, setMembers, setTyping } from "../../src/stores/members.store";
-import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/MemberList";
+import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/memberListModel";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
 import type { DmChannel } from "../../src/stores/dm.store";
 import { safetyStore, setReadyNotices } from "../../src/features/safety/store";

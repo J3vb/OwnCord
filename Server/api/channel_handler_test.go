@@ -210,6 +210,11 @@ func TestChannelList_WithChannels(t *testing.T) {
 	if len(resp) != 2 {
 		t.Errorf("expected 2 channels, got %d", len(resp))
 	}
+	// The test schema keeps the legacy mixing_threshold column; the reply
+	// must stay free of it.
+	if strings.Contains(rr.Body.String(), "mixing_threshold") {
+		t.Errorf("channel list carries mixing_threshold: %s", rr.Body.String())
+	}
 }
 
 // ─── GET /api/v1/channels/{id}/messages ──────────────────────────────────────

@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import * as mocks from "../../helpers/mediaMocks";
 import {
   renderYouTubeEmbed,
-  openImageLightbox,
   closeActiveLightbox,
   clearMediaCaches,
 } from "../../../src/features/messaging/content/media";
+import { openImageLightbox } from "../../../src/features/messaging/content/imageViewer";
 import {
   oembedResponse,
   oembedFail,

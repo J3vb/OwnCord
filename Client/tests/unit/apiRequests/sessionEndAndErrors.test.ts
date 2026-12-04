@@ -6,9 +6,9 @@ import {
   createApiClient,
   errorText,
   httpError,
-  serverErrorCopy,
   serverErrorText,
 } from "../../../src/lib/api";
+import { serverErrorCopy } from "../../../src/lib/apiShared";
 import { connectText } from "../../../src/i18n/connect";
 import { validReply } from "../../helpers/restReplyFixtures";
 import { messageStatusText } from "../../../src/i18n/messageStatus";

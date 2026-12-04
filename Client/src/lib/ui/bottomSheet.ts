@@ -20,7 +20,7 @@ import { claimBack, type BackClaim } from "./backHistory";
 import { closeOnBackdropClick } from "./modalFactory";
 import { isPhoneLayout } from "./phoneLayout";
 
-export { PHONE_LAYOUT_QUERY, isPhoneLayout } from "./phoneLayout";
+export { isPhoneLayout } from "./phoneLayout";
 
 /**
  * Run `handler` when a resize or a rotation moves the window onto or off the

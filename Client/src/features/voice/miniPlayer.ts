@@ -44,7 +44,10 @@ export interface MiniPlayer {
 /** Where the player sits, kept for the session (not across restarts). */
 let position: { left: number; top: number } | null = null;
 
-/** Forget the session's position (tests). */
+/**
+ * Forget the session's position (tests).
+ * @public
+ */
 export function resetMiniPlayerPosition(): void {
   position = null;
 }

@@ -38,8 +38,6 @@ import {
 export { setActiveChannelProvider, setIdentityKeyProvider } from "./net/ws/authFrame";
 export {
   toConnectionStatus,
-  parseStoredFingerprint,
-  CERT_NOT_ACCEPTED,
   isCertDeclined,
   PREAUTH_CONNECT_TIMEOUT_MS,
   PREAUTH_BUSY_CAP_MS,

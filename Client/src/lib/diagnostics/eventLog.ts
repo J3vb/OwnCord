@@ -203,7 +203,10 @@ export function onEventLogCleared(listener: () => void): () => void {
   };
 }
 
-/** Test seam: forget everything, including the sink attachment. */
+/**
+ * Test seam: forget everything, including the sink attachment.
+ * @public
+ */
 export function resetEventLogForTests(): void {
   detach?.();
   detach = null;
