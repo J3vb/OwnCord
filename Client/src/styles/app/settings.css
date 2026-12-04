@@ -1546,6 +1546,38 @@ details.disclose[open] > summary .icon {
 .about-history details.disclose > .changelog-body {
   padding: 0 0 var(--space-3) var(--space-6);
 }
+.about-notices .notice-group,
+.notice-list details.disclose {
+  border-top: 1px solid var(--border);
+}
+.about-notices .notice-group:first-child {
+  border-top: 0;
+}
+.notice-list,
+.notice-body {
+  padding: 0 0 var(--space-2) var(--space-6);
+}
+.notice-link {
+  display: block;
+  width: fit-content;
+  margin-bottom: var(--space-2);
+  color: var(--text-link);
+  overflow-wrap: anywhere;
+}
+.notice-text {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-normal);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .changelog-body {
   color: var(--text-normal);
   font-size: var(--font-size-md);

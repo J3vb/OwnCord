@@ -17,6 +17,7 @@ import type { ProfileManager, ServerProfile } from "@lib/presence/profiles";
 import type { SessionScope } from "@lib/net/sessionScope";
 import type { createConnectPage } from "@pages/ConnectPage";
 import { connectText } from "../i18n/connect";
+import { unregisterPushForHost } from "../features/push/pushInstance";
 import { desktop } from "../platform/desktop";
 import { checkHealth, runHealthChecks } from "./serverHealth";
 import { startSession } from "./session";
@@ -57,11 +58,13 @@ const RESUME_PROGRESS_DELAY_MS = 400;
 const REFUSED_RETRY_DELAY_MS = 300;
 
 /**
- * Returns [startup, cancel, forgetHost, certAccepted] as a tuple, not an
- * object: object keys survive minification, and this runs in the startup
- * chunk. `startup` loads the profiles and may resume a session; `cancel` marks
- * the auto-login cancelled; `forgetHost` ends a server wait on that host;
- * `certAccepted` carries on with a resume that host's certificate held up.
+ * Returns [startup, cancel, forgetHost, certAccepted, switchTo] as a tuple,
+ * not an object: object keys survive minification, and this runs in the
+ * startup chunk. `startup` loads the profiles and may resume a session;
+ * `cancel` marks the auto-login cancelled; `forgetHost` ends a server wait on
+ * that host; `certAccepted` carries on with a resume that host's certificate
+ * held up; `switchTo` drops whatever sign-in is under way for the saved server
+ * at that host (a tap on its push notification), once startup has run.
  */
 export function createAutoLogin(
   api: ApiClient,
@@ -78,7 +81,13 @@ export function createAutoLogin(
   // Runs once the saved profiles are loaded (or failed to load), on a page
   // that is still current, before any session is resumed.
   onProfilesLoaded?: () => void,
-): readonly [() => void, () => void, (host: string) => void, (host: string) => void] {
+): readonly [
+  () => void,
+  () => void,
+  (host: string) => void,
+  (host: string) => void,
+  (host: string) => void,
+] {
   // The web portal's one host; read only behind `__OWNCORD_WEB__`.
   const fixedHost = __OWNCORD_WEB__ ? (desktop.serverScope.fixedHost ?? undefined) : undefined;
   let autoLoginCancelled = false;
@@ -87,6 +96,13 @@ export function createAutoLogin(
     readonly profile: ResumableProfile;
     readonly attempt: SessionScope;
   } | null = null;
+
+  // Settles once startup has loaded the saved profiles (or failed to).
+  let profilesLoaded: (() => void) | undefined;
+  const profilesReady = new Promise<void>((resolve) => {
+    profilesLoaded = resolve;
+  });
+  let switchSeq = 0;
 
   interface ResumableProfile {
     readonly name: string;
@@ -165,8 +181,12 @@ export function createAutoLogin(
     // to remember; it now preserves the stored password unless asked
     // to clear it, so this path can refresh the token normally.
     api.setConfig({ host: profile.host });
+    // A switch (a push tap) ends this attempt while the profile saves: the
+    // resume must not sign in after it.
+    const attempt = api.getSession();
+    const live = (): boolean => pageOwner.isCurrent() && !autoLoginCancelled && attempt.isCurrent();
     const start = (): void => {
-      if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+      if (!live()) return;
       startSession(
         profile.host,
         token,
@@ -184,7 +204,7 @@ export function createAutoLogin(
     ensureProfileExists(profile.host, username, profile.rememberPassword, profile.autoConnect).then(
       start,
       (err: unknown) => {
-        if (!pageOwner.isCurrent() || autoLoginCancelled) return;
+        if (!live()) return;
         resumeFailed(profile, err, false);
       },
     );
@@ -220,6 +240,8 @@ export function createAutoLogin(
         return;
       case "sign_in_needed":
         log.info("Saved sign-in no longer accepted", { host: profile.host });
+        // Its accounts' pushes would go on arriving for a sign-in that is gone.
+        unregisterPushForHost(profile.host);
         connectPage.showError(connectText("error.unauthorized"));
         return;
       case "certificate_unverified":
@@ -342,6 +364,7 @@ export function createAutoLogin(
         runHealthChecks(connectPage, getProfileList(), pageOwner);
       }
       onProfilesLoaded?.();
+      profilesLoaded?.();
 
       // Consume any pending skip-auto-login flag on THIS mount regardless of
       // which branch below returns early. It is the single source of truth
@@ -393,6 +416,25 @@ export function createAutoLogin(
       if (held === null || normalizeHostForCertCompare(held.profile.host) !== host) return;
       certHeldResume = null;
       if (!autoLoginCancelled && held.attempt.isCurrent()) void resumeStoredSession(held.profile);
+    },
+    (host) => {
+      if (!pageOwner.isCurrent()) return;
+      const mine = ++switchSeq;
+      // The startup resume, a server wait or a sign-in under way belong to
+      // the attempt this ends: none of them signs in after the switch.
+      api.endSession();
+      serverWait?.scope.dispose();
+      serverWait = null;
+      certHeldResume = null;
+      autoLoginCancelled = false;
+      // The ended attempt never clears its own progress, so the form is
+      // usable when the tapped server has nothing to resume.
+      connectPage.resetToIdle();
+      void profilesReady.then(() => {
+        if (mine !== switchSeq || !pageOwner.isCurrent() || autoLoginCancelled) return;
+        const target = selectQuickSwitchTarget(host);
+        if (target !== undefined) void resumeStoredSession(target);
+      });
     },
   ];
 }

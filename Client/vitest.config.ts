@@ -1,7 +1,7 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import { readFileSync } from "node:fs";
 import { resolve } from "path";
-import { changelogModule } from "./vite.config.ts";
+import { changelogModule, thirdPartyNotices } from "./vite.config.ts";
 import { browserPlatform } from "./vite.config.web.ts";
 
 // D7 of the check-reliability pain-points report: the aggregate statements floor
@@ -72,7 +72,7 @@ const NODE_PROCESS_FILES = [
 ];
 
 export default defineConfig({
-  plugins: [changelogModule()],
+  plugins: [changelogModule(), thirdPartyNotices()],
   define: { __OWNCORD_WEB__: false },
   resolve: {
     alias: {

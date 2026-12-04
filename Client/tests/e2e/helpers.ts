@@ -1055,7 +1055,7 @@ export function buildTauriMockScript(opts: {
         // the mocked app, so Settings offers to get one; calls stay in __invokeLog.
         if (cmd === "push_status") return { distributors: [], current: null };
         if (cmd === "push_register") throw "push register: NO_DISTRIBUTOR";
-        if (["push_choose", "push_unregister", "push_set_live",
+        if (["push_choose", "push_unregister", "push_unregister_host", "push_set_live",
              "plugin:owncord-push|register_listener",
              "plugin:owncord-push|remove_listener"].includes(cmd)) return null;
         if (["plugin:owncord-metered-network|register_listener",

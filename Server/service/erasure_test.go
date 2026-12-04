@@ -372,7 +372,17 @@ func TestErasureService_LineageChecklistOnAlphaSnapshot(t *testing.T) {
 
 	svc := NewErasureService(database)
 	svc.SetFiles(newTestStorage(t, dir))
-	mustDo(t, "Erase", svc.Erase(ctx, uid))
+	// A slow runner can spend the whole inline budget draining this member's
+	// rows. Erase then hands the rest to the maintenance loop, which is the
+	// contract callers rely on, so the test runs that loop's Resume itself.
+	if err := svc.Erase(ctx, uid); errors.Is(err, ErrErasureInProgress) {
+		t.Logf("Erase handed off past the inline budget; resuming")
+		if done, err := svc.Resume(ctx); done != 1 || err != nil {
+			t.Fatalf("Resume after the hand-off = %d, %v; want the one job finished", done, err)
+		}
+	} else {
+		mustDo(t, "Erase", err)
+	}
 
 	after, err := database.TakeInventory(ctx, uid, uname)
 	mustDo(t, "TakeInventory", err)

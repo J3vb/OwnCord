@@ -16,6 +16,8 @@ config.yaml
 # Developer tooling (not needed in image; the image builds the root package)
 scripts/
 cmd/
+# Except the generator the build runs for the admin panel's third-party notices.
+!cmd/notices/
 
 # Plugin examples: source for a disabled subsystem, plus a prebuilt .wasm a
 # developer may still have on disk untracked. Nothing in the image reads either.

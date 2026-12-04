@@ -17,6 +17,7 @@ import { shouldConfirmServerSwitch } from "../../../features/server-rail/switchC
 import { dmStore } from "@stores/dm.store";
 import { voiceStore } from "@stores/voice.store";
 import { createProfileManager, createTauriBackend } from "@lib/presence/profiles";
+import { takeMainPagePushOpens } from "../../../features/push/pushOpenMainPage";
 import { log } from "./sidebarShared";
 import type { SidebarScope } from "./sidebarScope";
 
@@ -160,11 +161,9 @@ export function mountVoiceAndSwitcher(sc: SidebarScope): void {
 
   // The question loads on demand; this owner closes it with the page.
   sc.switchConfirmOwner = new Disposable();
-
   sc.confirmingSwitch = false;
-
-  sc.requestServerSwitch = function requestServerSwitch(host: string, name: string): void {
-    if (!shouldConfirmServerSwitch()) {
+  sc.requestServerSwitch = (host: string, name: string, alwaysAsk = false): void => {
+    if (!alwaysAsk && !shouldConfirmServerSwitch()) {
       switchToServer(host);
       return;
     }
@@ -188,12 +187,13 @@ export function mountVoiceAndSwitcher(sc: SidebarScope): void {
       })
       .catch((err: unknown) => {
         sc.confirmingSwitch = false;
-        // Better a switch without the question than a button that does nothing.
+        // Better no question than a dead button, but never end a call unasked.
         log.warn("Server switch confirm failed to load", err);
-        if (!sc.tornDown) switchToServer(host);
+        if (!sc.tornDown && !alwaysAsk) switchToServer(host);
       });
   };
 
+  takeMainPagePushOpens(sc.switchConfirmOwner.signal, sc.api, sc.requestServerSwitch);
   sc.closeQuickSwitch = function closeQuickSwitch(): void {
     if (sc.quickSwitchInstance !== null) {
       sc.quickSwitchInstance.destroy?.();

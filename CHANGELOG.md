@@ -139,6 +139,9 @@ release changes the database, and anything an operator must do first.)
 - A call that reconnected while the app was in the background or the phone was locked turned your camera back on — it now stays off until you return to the app.
 - A call that started ringing with the app open kept ringing only inside the app once you went Home or switched apps — the call notification with Answer and Decline takes over now. Pressing Power leaves the ring in the app, so a phone going into a pocket cannot answer it.
 - Turning the camera off as the app went to the background could stop the call's background service and silence your microphone — the service now carries on.
+- After the phone's key store was reset, the app could not use or save your sign-in and could not join encrypted calls — on Android 12 and later it now asks you to sign in again and makes a new voice security key (people you call see that your key changed).
+- Removing a saved server, or the server no longer accepting your saved sign-in, left the phone registered for that server's pushes — its push registration is now removed too.
+- Tapping a message notification from another server opened the app on the server you were last on — it now opens the server the notification came from, and asks first if you are in a call.
 - Files shared to the app from another app stayed in its storage after you attached them — each copy is now removed once it is read.
 - A share that would leave the phone low on storage could fail without a word — the Send to sheet now says how many files were left out.
 - Sharing or pasting a file into a channel you cannot post in did nothing — the message box now says why.
@@ -150,6 +153,13 @@ release changes the database, and anything an operator must do first.)
 - A call that started before you allowed the microphone could lose your voice once the app was in the background — the call picks the microphone up as soon as you allow it.
 - A call joined while the screen was off, or from a ring's Accept before the app had opened, could stay without your microphone once you left the app — it now gets the microphone once you open the app.
 - Accept on a ring that was still showing after the app reloaded did nothing and left the phone ringing — the ring now stops.
+
+**Linux app**
+
+- With an HTTP proxy set (http_proxy), Linux could not sign in or join voice; connections to OwnCord's own local tunnel now skip the proxy.
+- With KeePassXC as your keyring and closed when OwnCord started, the app made a new voice identity key, so others saw a key-changed warning; it now treats the keyring as unavailable until KeePassXC is open again and keeps the old key.
+- After you cancelled the keyring unlock prompt (or with KWallet closed), every message you sent asked to unlock again; it now asks at most once.
+- The log now says whether saved logins are in the OS keyring or in the encrypted fallback file.
 
 ### Added
 

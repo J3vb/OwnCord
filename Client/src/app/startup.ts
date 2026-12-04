@@ -102,6 +102,10 @@ export const beforeRenderSteps: readonly StartupStep[] = [
       void import("../features/push/pushSubscription")
         .then((m) => m.startPushLive())
         .catch((e: unknown) => log.warn("Push live server not reset", e));
+      // A tap on a push notification opens that notification's server.
+      void import("../features/push/pushOpenActions")
+        .then((m) => m.startPushOpens(new Disposable().signal))
+        .catch((e: unknown) => log.warn("Push notification taps not heard", e));
       void import("../features/voice/mobileRoutes")
         .then((m) => m.startMobileRoutes(new Disposable().signal))
         .catch((e: unknown) => log.warn("Call audio failed to start", e));

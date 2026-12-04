@@ -97,3 +97,9 @@ export function settleOpenRequest(req: Record<string, unknown>): void {
     success?.(new Event("success"));
   });
 }
+
+/** The per-request proxy the desktop HTTP client adds to every loopback
+ * tunnel request, so it goes direct past an OS proxy. */
+export const LOOPBACK_DIRECT = {
+  all: { url: "http://127.0.0.1:9", noProxy: "127.0.0.1,::1,localhost" },
+};

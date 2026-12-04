@@ -33,6 +33,7 @@ import {
   importIdentityKeyPair,
 } from "@lib/net/e2eeCrypto";
 import { authStore } from "@stores/auth.store";
+import { isKeyStoreLost, noticeIdentityKeyReset } from "./identityKeyLoss";
 
 const log = createLogger("identity");
 
@@ -357,7 +358,19 @@ async function migrateLegacyIdentityKey(
 
 async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Promise<CryptoKeyPair> {
   const scope = identityScopeKey(host, userId);
-  const stored = await loadIdentityKey(scope);
+  // The phone's key store was reset: the old key is gone for good, so the
+  // only honest state is a new one, which peers see as a changed key.
+  const lostOrThrow = (err: unknown): null => {
+    if (!isKeyStoreLost(err)) throw err;
+    log.error("The key store lost an identity key — making a new one", { host, userId });
+    return null;
+  };
+  let keyStoreLost = false;
+  const stored = await loadIdentityKey(scope).catch((err: unknown) => {
+    const none = lostOrThrow(err);
+    keyStoreLost = true;
+    return none;
+  });
   if (stored) {
     try {
       return await importIdentityKeyPair(stored);
@@ -368,14 +381,18 @@ async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Prom
         error: String(err),
       });
     }
-  } else {
+  } else if (!keyStoreLost) {
     const normalizedHost = normalizeHostForCertCompare(host);
-    const migrated =
+    const migrate = async (): Promise<CryptoKeyPair | null> =>
       (await migrateLegacyIdentityKey(`${userId}@${host}`, scope)) ??
       (await migrateLegacyIdentityKey(host, scope)) ??
       (normalizedHost !== host ? await migrateLegacyIdentityKey(normalizedHost, scope) : null);
+    const migrated = await migrate().catch(lostOrThrow);
     if (migrated) return migrated;
   }
+  // Only for a key this account used: an unreadable legacy one may never have
+  // been this account's.
+  if (keyStoreLost) noticeIdentityKeyReset();
   const keyPair = await generateIdentityKeyPair();
   const blob = await exportIdentityKeyPair(keyPair.privateKey);
   if (await saveIdentityKey(scope, blob)) {

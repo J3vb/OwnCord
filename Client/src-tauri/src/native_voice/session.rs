@@ -39,6 +39,7 @@ mod events;
 mod music;
 mod publish_options;
 mod screen_share;
+mod signal_transport;
 mod video_bitrate;
 
 use audio_line::off_runtime;
@@ -513,6 +514,7 @@ impl NativeSession {
                 .into_iter()
                 .collect::<Vec<_>>()
         );
+        signal_transport::install();
         let (room, events) = Room::connect(url, token, options)
             .await
             .map_err(|e| e.to_string())?;

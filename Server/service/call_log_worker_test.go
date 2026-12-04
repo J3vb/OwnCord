@@ -636,7 +636,8 @@ func TestCallLog_ConcurrentJoinsAndLeavesOneChannel(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `UPDATE channels SET is_group = 1 WHERE id = ?`, clDM); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewCallLogService(database, NewDMService(database, permSvc))
+	st := &passCountingStore{DB: database}
+	svc := NewCallLogService(st, NewDMService(database, permSvc))
 	svc.coalesce, svc.tick, svc.grace = 5*time.Millisecond, 50*time.Millisecond, 40*time.Millisecond
 	voice := NewVoiceService(database)
 	voice.SetCallLog(svc)
@@ -655,18 +656,44 @@ func TestCallLog_ConcurrentJoinsAndLeavesOneChannel(t *testing.T) {
 				}
 				voice.NoteJoinCompleted(clDM, uid)
 				time.Sleep(time.Millisecond)
-				if st, err := voice.State(ctx, uid); err == nil && st != nil {
-					_, _ = voice.LeaveIfMatch(ctx, uid, clDM, st.JoinedAt)
+				state, err := voice.State(ctx, uid)
+				if err != nil || state == nil {
+					t.Errorf("user %d voice state after joining = %+v, %v", uid, state, err)
+					return
+				}
+				if left, err := voice.LeaveIfMatch(ctx, uid, clDM, state.JoinedAt); err != nil || !left {
+					t.Errorf("user %d leave = %v, %v", uid, left, err)
+					return
 				}
 			}
 		}(uid)
 	}
 	wg.Wait()
+	if states, err := database.GetChannelVoiceStates(ctx, clDM); err != nil || len(states) != 0 {
+		t.Fatalf("voice rows after everyone left = %d, %v", len(states), err)
+	}
 
+	// The worker still holds notes from the last joins, and a note that names
+	// a joiner can start a new call after the previous one ended. So the run
+	// has settled only once no call is open, no note waits, and a whole worker
+	// pass has begun since then: any pass that was mid-reconcile has finished.
+	settled := func() bool {
+		svc.callLogMu.Lock()
+		pending := len(svc.dirty)
+		svc.callLogMu.Unlock()
+		oc, err := database.GetOpenCall(ctx, clDM)
+		return err == nil && oc == nil && pending == 0
+	}
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if oc, err := database.GetOpenCall(ctx, clDM); err == nil && oc == nil {
-			break
+		if settled() {
+			passes := st.listOpen.Load()
+			for st.listOpen.Load() < passes+2 && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if settled() {
+				break
+			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -765,4 +792,16 @@ func TestCallLog_CalleeDeclinesIsCalleeNeverJoining(t *testing.T) {
 	if got := f.sink.ended[0].Call.Participants; !slices.Equal(got, []int64{clAlice}) {
 		t.Errorf("participants = %v, want the caller only", got)
 	}
+}
+
+// passCountingStore counts ListOpenCalls, which the worker runs once at the
+// start of every tick pass, so a test can wait for a pass that began later.
+type passCountingStore struct {
+	*db.DB
+	listOpen atomic.Int64
+}
+
+func (s *passCountingStore) ListOpenCalls(ctx context.Context) ([]db.OpenCall, error) {
+	s.listOpen.Add(1)
+	return s.DB.ListOpenCalls(ctx)
 }

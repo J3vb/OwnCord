@@ -60,6 +60,7 @@ mod linux_media;
 #[cfg(target_os = "linux")]
 mod linux_spellcheck;
 mod livekit_proxy;
+mod loopback_no_proxy;
 mod media_activity;
 // Message notifications that open their message on click (the plugin's desktop
 // backend drops clicks). Desktop-only: the plugin's mobile backend has its own
@@ -198,6 +199,12 @@ pub fn prepare_linux_launch() {
     stderr_capture::start_at_launch();
     realtime_limits::drop_realtime_priority();
     launch_env::use_private_gstreamer_registry();
+}
+
+/// Keep requests to our own `127.0.0.1` tunnels off any HTTP proxy the
+/// environment names. Call first in `main`, before any thread starts.
+pub fn keep_loopback_off_proxies() {
+    loopback_no_proxy::apply();
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -375,6 +382,8 @@ pub fn run() {
             push::push_register,
             #[cfg(target_os = "android")]
             push::push_unregister,
+            #[cfg(target_os = "android")]
+            push::push_unregister_host,
             #[cfg(target_os = "android")]
             push::push_set_live,
             #[cfg(target_os = "android")]

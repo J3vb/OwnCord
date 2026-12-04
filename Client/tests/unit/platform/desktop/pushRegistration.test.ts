@@ -128,6 +128,34 @@ describe("push registration on the Android host", () => {
     expectConsole("warn", "Push live server not set");
   });
 
+  it("drops every registration on a server, and a refusal never reaches the page", async () => {
+    native.invoke.mockResolvedValue(null);
+    await pushRegistration.unregisterHost("chat.example");
+    expect(native.invoke).toHaveBeenLastCalledWith("push_unregister_host", {
+      host: "chat.example",
+    });
+    native.invoke.mockRejectedValue("push unregisterHost: Plugin owncord-push not initialized");
+    await expect(pushRegistration.unregisterHost("chat.example")).resolves.toBeUndefined();
+    expectConsole("warn", "Push unregister for a server failed");
+  });
+
+  it("reports taps on a push notification until stopped, and ignores a malformed one", async () => {
+    const owner = new AbortController();
+    const tapped: string[] = [];
+    pushRegistration.onOpen(owner.signal, (instance) => tapped.push(instance));
+    await settle();
+    const open = native.listen.mock.calls.find(([, event]) => event === "open");
+    const cb = open?.[2] as (p: unknown) => void;
+    cb({ instance: "h#1" });
+    cb({ instance: "" });
+    cb({ nope: 1 });
+    expect(tapped).toEqual(["h#1"]);
+    owner.abort();
+    expect(native.unregister).toHaveBeenCalledTimes(1);
+    cb({ instance: "h#2" });
+    expect(tapped).toEqual(["h#1"]);
+  });
+
   it("does nothing outside the Android app", async () => {
     native.android = false;
     expect(pushRegistration.supported).toBe(false);
@@ -137,6 +165,10 @@ describe("push registration on the Android host", () => {
     });
     await expect(pushRegistration.status()).resolves.toBeNull();
     await pushRegistration.setLive("h#1");
+    await pushRegistration.unregisterHost("h");
+    pushRegistration.onOpen(new AbortController().signal, () => {});
+    await settle();
     expect(native.invoke).not.toHaveBeenCalled();
+    expect(native.listen).not.toHaveBeenCalled();
   });
 });

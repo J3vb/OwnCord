@@ -166,4 +166,6 @@ Cutting a release is in [docs/maintainers.md](docs/maintainers.md).
 
 ## License
 
-AGPL-3.0
+AGPL-3.0. The apps (Settings > About) and the admin panel (What's new) link
+the source of the running version and list the third-party software they ship
+with and its licences.
