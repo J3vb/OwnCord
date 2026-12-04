@@ -406,6 +406,7 @@ export const shards = {
   "lib-rest-2": ["src/features/forums/forumViewParts.ts"],
   "lib-rest-3": [
     "src/features/custom-themes/customThemeSection.ts",
+    "src/features/custom-themes/customThemeKeepPrompt.ts",
     "src/features/messaging/pickerKeys.ts",
     "src/features/threads/threadJump.ts",
     "src/features/whats-new/appVersion.ts",

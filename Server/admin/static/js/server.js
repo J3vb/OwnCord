@@ -709,9 +709,15 @@ async function saveBackupPolicy(){
   catch(e){showToast(e.message,'error');if(btn instanceof HTMLButtonElement)btn.disabled=false}
 }
 
+/* The page is repainted afterwards only if the Backups page is still the one
+   on screen: an admin who moved on to Settings or Config keeps what they
+   typed there. */
 async function createBackup(){
+  if(state.backupRunning)return;
   state.backupRunning=true;renderContent();
-  try{await api('POST','/backup');state.backupRunning=false;showToast('Backup created');renderContent()}catch(e){state.backupRunning=false;showToast(e.message,'error');renderContent()}
+  const done=()=>{state.backupRunning=false;if(state.section==='backups')renderContent()};
+  try{await api('POST','/backup');showToast('Backup created')}catch(e){showToast(e.message,'error')}
+  done();
 }
 
 /* The archive can be tens of gigabytes, so it is NOT fetched into a Blob
@@ -896,7 +902,7 @@ async function confirmApplyUpdate(){
   lockModal(true);
   try{
     await api('POST','/updates/apply');
-    setModalHTML(restartingHTML('Updating to '+((state.updateInfo||{}).latest||'the latest version'),'The update was applied and the server is restarting.'));
+    setModalHTML(restartingHTML('Updating to '+((state.updateInfo||{}).latest||'the latest version'),'The update was started and the server is restarting. If the version does not change after the page reloads, the Audit log says why.'));
     waitForRestart('restartWait');
   }catch(e){
     lockModal(false);

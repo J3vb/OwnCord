@@ -37,6 +37,7 @@ export const MAX_THEME_NAME_CHARS = 40;
 
 const LIST_KEY = "owncord:theme:custom:list";
 const ACTIVE_KEY = "owncord:theme:custom:active";
+const TRIAL_KEY = "owncord:theme:custom:trial";
 const STYLE_ID = "owncord-custom-theme";
 const ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 const BACKGROUND_PREFIX = "owncord:theme:custom:bg:";
@@ -347,8 +348,53 @@ function activate(id: string | null): boolean {
   return true;
 }
 
+/**
+ * A theme just switched on is a trial until the user keeps it. The theme to go
+ * back to is stored with the trial, so an app restart before it is kept (a
+ * screen the theme blanked, then a force close) starts on the previous theme
+ * instead of the one that hid the controls.
+ */
+function loadTrialPrevious(): { readonly previous: string | null } | null {
+  return loadStoredJson<{ readonly previous: string | null } | null>(
+    TRIAL_KEY,
+    (value) => {
+      if (typeof value !== "object" || value === null) return null;
+      const { previous } = value as Record<string, unknown>;
+      return previous === null || typeof previous === "string" ? { previous } : null;
+    },
+    null,
+  );
+}
+
+/** Start a trial that falls back to `previous`; one already running keeps its own fallback. */
+export function beginCustomThemeTrial(previous: string | null): void {
+  if (loadTrialPrevious() !== null) return;
+  saveStoredJson(TRIAL_KEY, { previous });
+}
+
+/** The theme a running trial goes back to: undefined when no trial runs. */
+export function customThemeTrialFallback(): string | null | undefined {
+  return loadTrialPrevious()?.previous;
+}
+
+/** The user kept the theme (or it was turned off by other means): no fallback is owed. */
+export function endCustomThemeTrial(): void {
+  removeStored(TRIAL_KEY);
+}
+
+/** Go back to the theme the trial started from; false when no trial runs. */
+export function revertCustomThemeTrial(): boolean {
+  const trial = loadTrialPrevious();
+  endCustomThemeTrial();
+  if (trial === null) return false;
+  setActiveCustomTheme(trial.previous);
+  return true;
+}
+
 /** Paint the stored active theme at startup; a stale or refused one is cleared. */
 export function applyStoredCustomTheme(): void {
+  // A theme that was never kept does not survive a restart.
+  if (revertCustomThemeTrial()) return;
   const id = getActiveCustomThemeId();
   if (id !== null) setActiveCustomTheme(id);
 }
@@ -371,6 +417,7 @@ export function installCustomThemeEscape(signal: AbortSignal): void {
         return;
       }
       e.preventDefault();
+      endCustomThemeTrial();
       setActiveCustomTheme(null);
     },
     // Capture, so a field or dialog that stops the key cannot swallow the way out.

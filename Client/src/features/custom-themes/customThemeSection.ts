@@ -13,8 +13,10 @@ import {
   MAX_CUSTOM_THEMES,
   MAX_THEME_CSS_CHARS,
   MAX_THEME_NAME_CHARS,
+  beginCustomThemeTrial,
   checkThemeCss,
   cleanThemeName,
+  endCustomThemeTrial,
   getActiveCustomThemeId,
   loadCustomThemes,
   loadThemeBackground,
@@ -33,6 +35,7 @@ import { settingsText as t } from "../../i18n/settings";
 import { isAndroidApp } from "@lib/hostOs";
 import { runningScreenLayout } from "../../lib/prefs/screenLayout";
 import { buildBackgroundEditor } from "./themeBackgroundEditor";
+import { showCustomThemeKeepPrompt } from "./customThemeKeepPrompt";
 
 const log = createLogger("custom-theme");
 
@@ -84,8 +87,15 @@ function button(
 function toggleUse(theme: CustomTheme, active: boolean): void {
   if (active) {
     setActiveCustomTheme(null);
-  } else if (!setActiveCustomTheme(theme.id)) {
-    showToast(t("appearance.customThemes.applyFailed"), "error");
+  } else {
+    // The previous theme is stored first, so a restart before Keep goes back to it.
+    beginCustomThemeTrial(getActiveCustomThemeId());
+    if (setActiveCustomTheme(theme.id)) {
+      showCustomThemeKeepPrompt();
+    } else {
+      endCustomThemeTrial();
+      showToast(t("appearance.customThemes.applyFailed"), "error");
+    }
   }
 }
 

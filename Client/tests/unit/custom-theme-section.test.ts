@@ -28,6 +28,7 @@ import {
   buildCustomThemeSection,
   themeFileName,
 } from "../../src/features/custom-themes/customThemeSection";
+import { hideCustomThemeKeepPrompt } from "../../src/features/custom-themes/customThemeKeepPrompt";
 import {
   MAX_CUSTOM_THEMES,
   getActiveCustomThemeId,
@@ -70,6 +71,7 @@ describe("custom theme section", () => {
   });
 
   afterEach(() => {
+    hideCustomThemeKeepPrompt();
     owner.abort();
     section.remove();
     painted()?.remove();

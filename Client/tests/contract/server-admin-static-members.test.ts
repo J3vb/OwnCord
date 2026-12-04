@@ -157,6 +157,29 @@ describe("Server/admin/static — Members", () => {
     );
   });
 
+  it("says the pending list failed to load instead of showing an empty queue", async () => {
+    let fail = true;
+    const { doc, settle, show } = await boot([], (p) => {
+      if (p.startsWith("/registrations"))
+        return fail
+          ? { __status: 500, body: { error: "INTERNAL", message: "database is locked" } }
+          : [{ id: 9, username: "applicant", created_at: "2026-09-01 10:00:00" }];
+      if (p === "/roles") return ROLES;
+      if (p.startsWith("/users?")) return [];
+      return {};
+    });
+    await show({ id: 1, permissions: ADMINISTRATOR, role_position: 100, is_owner: true });
+    (doc.getElementById("membersTab-pending") as HTMLElement).click();
+    await settle();
+    const panel = doc.getElementById("membersPanel")!;
+    expect(panel.textContent).toContain("database is locked");
+    expect(panel.textContent).not.toContain("No registrations are waiting");
+    fail = false;
+    (panel.querySelector('[data-action="renderContent"]') as HTMLElement).click();
+    await settle(20);
+    expect(doc.getElementById("membersPanel")!.textContent).toContain("applicant");
+  });
+
   it("asks for confirmation before denying an application, and can cancel", async () => {
     const calls: string[] = [];
     const { doc, settle, show } = await boot(calls, (p) => {
@@ -659,6 +682,34 @@ describe("Server/admin/static — Members", () => {
       expect(input(body).value).toBe("Cap Hook");
       expect(body.querySelector("#memberNickMsg")!.textContent).toBe("Nickname saved");
       expect(env.bridge.state.section).toBe("users");
+    });
+
+    it("closes without a discard prompt after a save, and refreshes the list behind", async () => {
+      const calls: string[] = [];
+      const env = await boot(calls, (p, method) => {
+        if (p.startsWith("/users?")) return [member()];
+        if (p === "/roles") return ROLES;
+        if (method === "PUT" && p === NICK_PATH) return { user_id: 4, display_name: "Cap" };
+        return {};
+      });
+      const asked: string[] = [];
+      dom!.window.confirm = (m?: string) => {
+        asked.push(String(m));
+        return false;
+      };
+      await env.show(ME);
+      const body = await openEditUser(env, 4);
+      input(body).value = "Cap";
+      input(body).dispatchEvent(new dom!.window.Event("input", { bubbles: true }));
+      expect(env.bridge.state.modalDirty).toBe(true);
+      await press(env, "memberNickSave");
+      expect(env.bridge.state.modalDirty).toBe(false);
+      calls.length = 0;
+      env.key(env.doc.body, "Escape");
+      await env.settle(20);
+      expect(asked).toEqual([]);
+      expect(env.doc.getElementById("modal")!.classList.contains("visible")).toBe(false);
+      expect(calls.some((c) => c.startsWith("GET /users?"))).toBe(true);
     });
 
     it("sends null when Reset is pressed", async () => {
