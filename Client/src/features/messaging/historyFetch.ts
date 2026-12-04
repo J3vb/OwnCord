@@ -78,6 +78,31 @@ export async function recoverRefusedTail(
   invalidateChannelMessageWindow(channelId);
 }
 
+/** `recoverRefusedTail` for a window with no delivered row: there is no `after`
+ *  cursor, so the newest page is read and merged instead. */
+export async function recoverEmptyTail(
+  api: Pick<ApiClient, "getMessages">,
+  channelId: number,
+  signal: AbortSignal,
+  reload: () => Promise<void>,
+): Promise<void> {
+  try {
+    await withLoadJournal(channelId, async () => {
+      const page = await api.getMessages(channelId, { limit: RECOVERY_PAGE_SIZE }, signal);
+      if (signal.aborted) return;
+      if (page.has_more) {
+        invalidateChannelMessageWindow(channelId);
+        await reload();
+      } else {
+        mergeTailMessages(channelId, page.messages);
+      }
+    });
+  } catch (err) {
+    if (!signal.aborted)
+      log.warn("Failed to read the newest page", { channelId, error: String(err) });
+  }
+}
+
 /** After an install: when it cleared the detached flag, fetch what a live
  *  message refused meanwhile left out. */
 export function recoverAfterReattach(
