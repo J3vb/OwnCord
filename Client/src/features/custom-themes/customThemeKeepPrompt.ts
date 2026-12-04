@@ -37,9 +37,12 @@ const HOST_STYLE: Readonly<Record<string, string>> = {
 
 const BAR_STYLE =
   "display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;" +
+  // i18n-exempt: inline CSS, never rendered as text
   "padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:#1e1f22;color:#f2f3f5;" +
+  // i18n-exempt: inline CSS, never rendered as text
   "font:14px/1.4 system-ui,sans-serif;border-top:2px solid #5865f2;box-sizing:border-box";
 const BUTTON_STYLE =
+  // i18n-exempt: inline CSS, never rendered as text
   "min-height:44px;min-width:44px;padding:8px 16px;border-radius:8px;border:1px solid #f2f3f5;" +
   "font:inherit;font-weight:600;cursor:pointer;background:transparent;color:#f2f3f5";
 const KEEP_STYLE = BUTTON_STYLE.replace(
