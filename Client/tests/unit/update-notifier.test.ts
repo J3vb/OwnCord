@@ -253,6 +253,9 @@ describe("createUpdateNotifier download progress", () => {
     expect(bannerText()).toBe(
       "OwnCord cannot replace its AppImage in this folder. Move it to a folder you own, such as ~/Applications, or download the new AppImage by hand.",
     );
+    // A retry would fail the same way until the AppImage moves: Dismiss only.
+    expect(host.querySelector(".update-banner-install")).toBeNull();
+    expect(host.querySelector(".update-banner-later")).not.toBeNull();
     notifier.destroy?.();
   });
 

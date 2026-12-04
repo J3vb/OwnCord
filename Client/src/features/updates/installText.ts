@@ -55,6 +55,13 @@ export function failedText(state: FailedInstallState): string {
   return connectText("update.failed");
 }
 
+/** Whether a failed install offers Retry: not once the update is installed
+ *  (only a restart helps), and not for an AppImage in a folder this user
+ *  cannot write, where every retry fails the same way until it moves. */
+export function canRetry(state: FailedInstallState): boolean {
+  return !state.restartRequired && state.reason !== "location-readonly";
+}
+
 /** A failure the user should act on (Retry, or allow the permission): not
  *  the installer waiting for its Install tap, and not an installed update. */
 export function isActionableFailure(state: UpdateInstallState): boolean {

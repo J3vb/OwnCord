@@ -261,6 +261,13 @@ You should see:
 - Left-click on the tray icon may do nothing on some desktops. Use the menu.
 - Tray menu, **Quit**: OwnCord exits.
 
+Also run this on an X11 desktop whose tray is XEmbed only: i3 with i3bar's
+tray, or Openbox with tint2, and no snixembed running. You should see:
+
+- The OwnCord icon really shows in the tray.
+- Closing the window hides it to that icon. It does not quit.
+- Tray menu, **Show/Hide**: the window comes back.
+
 ## 15. Close with no tray
 
 Do: use stock GNOME with no AppIndicator extension. Make sure **Close to tray**
