@@ -10,7 +10,7 @@
 // There is no bundler or module system for the panel — its scripts are
 // classic scripts sharing one global scope — so the only faithful way to test
 // it is to actually run it, not to re-implement its logic in TypeScript.
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import {
   adminHtmlWithBridge,
@@ -785,6 +785,25 @@ describe("Server/admin/static — Apply update dialog", () => {
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
     expect((document.getElementById("updateBackupFirst") as HTMLInputElement).checked).toBe(true);
     expect(document.getElementById("updateLastBackup")?.textContent).toContain(BACKUP);
+  });
+
+  it("says the update did not apply when the server comes back on the old version", async () => {
+    const { bridge, document } = await openDialog([]);
+    const win = dom!.window;
+    // Skip the 2 s polls and the 20 s wait: every poll finds the server up, long after the start.
+    const realSetTimeout = win.setTimeout.bind(win);
+    win.setTimeout = ((fn: () => void) => realSetTimeout(fn, 0)) as typeof win.setTimeout;
+    let clock = 0;
+    win.Date.now = () => (clock += 25_000);
+    (document.getElementById("updateBackupFirst") as HTMLInputElement).checked = false;
+    await bridge.confirmApplyUpdate();
+    await vi.waitFor(() =>
+      expect(document.getElementById("restartWait")?.textContent).toContain(
+        "The update did not apply and the server is still on v1.0.0",
+      ),
+    );
+    expect(document.getElementById("restartWait")?.textContent).toContain("Audit log");
+    expect(document.querySelector('#restartWait [data-action="reloadPage"]')).not.toBeNull();
   });
 
   it("takes the backup before applying the update", async () => {

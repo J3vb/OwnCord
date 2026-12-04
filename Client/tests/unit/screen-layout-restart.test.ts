@@ -17,6 +17,8 @@ import { buildScreenLayoutRow } from "../../src/features/settings/screenLayoutRo
 import { setRunningScreenLayout } from "@lib/prefs/screenLayout";
 import { joinVoiceChannel, leaveVoiceChannel } from "@stores/voice.store";
 import { settingsText as t } from "../../src/i18n/settings";
+import { initToast, teardownToast } from "@lib/ui/toast";
+import type { ToastContainer } from "@lib/ui/toastContainer";
 
 const KEY = "owncord:settings:screenLayout";
 const BUTTON = "[data-testid='screen-layout-restart']";
@@ -156,12 +158,21 @@ describe("Screen layout row: Restart now", () => {
 
     it("a rejected relaunch logs one error, re-enables, and the next click asks again", async () => {
       mockRelaunch.mockRejectedValueOnce(new Error("no relaunch"));
+      const show = vi.fn();
+      initToast({ show } as unknown as ToastContainer);
       hostDesktopApp();
       const btn = mountPending();
       btn.click();
       btn.click();
       await flush();
       expectConsole("error", /restart failed/);
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(show).toHaveBeenCalledWith(
+        t("appearance.screenLayout.restartFailed"),
+        "error",
+        undefined,
+      );
+      teardownToast();
       expect(btn.disabled).toBe(false);
       expect(btn.textContent).toBe(t("appearance.screenLayout.restart"));
       btn.click();

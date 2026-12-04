@@ -5,6 +5,7 @@
 
 import { createElement, appendChildren, setOwnedTimeout } from "@lib/dom";
 import { createLogger } from "@lib/logger";
+import { showToast } from "@lib/ui/toast";
 import { clearPendingPersistedLogs } from "@lib/logPersistence";
 import { desktop } from "../../platform/desktop";
 import type { WindowPrefName, WindowPrefsState } from "../../platform/contracts/windowPrefs";
@@ -305,6 +306,7 @@ function buildAutostartRow(signal: AbortSignal): HTMLDivElement {
           toggle.classList.toggle("on", enabled);
           toggle.setAttribute("aria-checked", String(enabled));
           log.warn("Failed to change autostart", { error: String(err) });
+          showToast(t("advanced.launchOnLogin.failed"), "error");
         }
       })();
     },

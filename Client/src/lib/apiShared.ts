@@ -243,6 +243,15 @@ export function serverErrorText(code: string, message: string, fallback: string)
   return message ? capitalise(message) : fallback;
 }
 
+/**
+ * True when an upload route is not served: 404, or 405 where the router mounts
+ * only other methods on the same path (a server with file storage off). The
+ * caller names the cause instead of showing "Method Not Allowed".
+ */
+export function isUploadRouteMissing(err: unknown): boolean {
+  return err instanceof ApiClientError && (err.status === 404 || err.status === 405);
+}
+
 /** The ban response's own part: `purge` is present only when messages were
  *  asked for and the server handled the field. Its shape is not checked here;
  *  the Ban dialog reads it defensively. */

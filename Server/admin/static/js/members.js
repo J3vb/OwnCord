@@ -24,7 +24,8 @@ function openDenyRegistration(id,uname){
     +'<div class="modal-footer"><button class="btn btn-ghost" data-action="closeModal">Cancel</button><button class="btn btn-danger" data-action="confirmDenyRegistration" data-args="'+actArgs(id)+'">Deny registration</button></div>');
 }
 
-async function confirmDenyRegistration(id){
+async function confirmDenyRegistration(id){return once('denyRegistration',()=>runDenyRegistration(id))}
+async function runDenyRegistration(id){
   try{await api('POST','/registrations/'+id+'/deny');closeModal();showToast('Registration denied');renderContent()}
   catch(e){showToast(e.message,'error')}
 }
@@ -74,8 +75,8 @@ async function renderUsers(){
   if(state.membersTab==='pending'&&!pendingAllowed)state.membersTab='all';
   /* Approval-mode applications wait on the Pending tab until someone with
      MANAGE_SERVER decides. The fetch also keeps the nav badge current. */
-  let pending=[];
-  if(pendingAllowed)pending=await pendingPageRows();
+  let pending=[],pendingErr='';
+  if(pendingAllowed){try{pending=await pendingPageRows()}catch(e){pendingErr=(e&&e.message)||'The list could not be loaded.'}}
   const tab=state.membersTab;
   let html='<div class="page-title">Members</div><div class="page-desc">Search, review and moderate the people on this server</div>';
   html+='<div class="member-tabs" role="tablist" aria-label="Member lists">'+MEMBER_TABS.filter(t=>t[0]!=='pending'||pendingAllowed).map(([id,label])=>{
@@ -84,7 +85,7 @@ async function renderUsers(){
     return'<button class="member-tab" role="tab" id="membersTab-'+id+'" aria-selected="'+sel+'" aria-controls="membersPanel" tabindex="'+(sel?0:-1)+'" data-action="setMembersTab" data-args="'+actArgs(id)+'">'+label+count+'</button>';
   }).join('')+'</div>';
   html+='<div role="tabpanel" id="membersPanel" aria-labelledby="membersTab-'+tab+'">';
-  if(tab==='pending')html+=pendingHtml(pending);
+  if(tab==='pending')html+=pendingHtml(pending,pendingErr);
   else{
     const roles=await membersRoleList();
     html+='<div class="filter-bar members-filter" role="search">'
@@ -105,13 +106,14 @@ async function renderUsers(){
    nav badge and the tab count current (noteBadgeSource). A page emptied by
    the decisions on it steps back one page. */
 async function pendingPageRows(){
-  const fetchPage=async()=>{try{const r=await api('GET','/registrations?limit='+(REGISTRATIONS_PAGE+1)+'&offset='+(state.pendingPage-1)*REGISTRATIONS_PAGE);return Array.isArray(r)?r:[]}catch(e){return[]}};
+  const fetchPage=async()=>{const r=await api('GET','/registrations?limit='+(REGISTRATIONS_PAGE+1)+'&offset='+(state.pendingPage-1)*REGISTRATIONS_PAGE);return Array.isArray(r)?r:[]};
   let rows=await fetchPage();
   if(!rows.length&&state.pendingPage>1){state.pendingPage--;rows=await fetchPage()}
   return rows;
 }
 
-function pendingHtml(rows){
+function pendingHtml(rows,err){
+  if(err)return'<div class="section-card"><div class="section-card-body"><p style="color:var(--text-danger)">'+esc(err)+'</p><button class="btn btn-accent" data-action="renderContent">Retry</button></div></div>';
   const hasMore=rows.length>REGISTRATIONS_PAGE;const pending=rows.slice(0,REGISTRATIONS_PAGE);const page=state.pendingPage;
   if(!pending.length)return'<div class="section-card"><div class="section-card-body members-empty">No registrations are waiting for a decision.</div></div>';
   let html='<div class="section-card"><div class="section-card-body no-pad"><table class="tbl"><thead><tr><th scope="col">Applicant</th><th scope="col">Applied</th><th scope="col" class="col-actions">Decision</th></tr></thead><tbody>';
@@ -477,6 +479,8 @@ async function changeMemberNickname(uid,reset){
   const shown=(data&&data.display_name)||'';
   const u=membersRows[uid];if(u)u.display_name=shown||null;
   input.value=shown;
+  state.modalDirty=false;
+  markModalStale();
   setNicknameMsg(shown?'Nickname saved':'Nickname reset',false);
 }
 function saveMemberNickname(uid){return changeMemberNickname(uid,false)}
@@ -501,7 +505,8 @@ async function changeMemberRole(uid,rid,add){
     u.role_ids=cur;u.role_id=cur[0];u.role_name=(roleFromCache(cur[0])||{}).name||'';
   }
   showToast(add?'Role added':'Role removed');
-  openEditUser(uid,u?u.username:'',u?u.role_id:rid);
+  markModalStale();
+  await openEditUser(uid,u?u.username:'',u?u.role_id:rid);
 }
 function addMemberRole(uid){
   const sel=/** @type {HTMLSelectElement|null} */(document.getElementById('editRoleSelect'));if(!sel||!sel.value)return;
@@ -522,7 +527,8 @@ function openIssueRecovery(uid,uname){
   openModal('<div class="modal-header"><h3>Issue Recovery Credential</h3><button class="modal-close" aria-label="Close dialog" data-action="closeModal">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:12px">Give <strong style="color:var(--text-normal)">'+esc(uname)+'</strong> a one-time credential to get back in. Redeeming it sets a new password, signs out every device and skips two-factor. It works once and expires in 15 minutes. Make sure you know who you are talking to first.</p><div class="form-group"><label class="form-label" for="recoveryVerification">How did you verify them?</label><select class="form-input" id="recoveryVerification"><option value="in_person">In person</option><option value="voice_call">Voice call</option><option value="video_call">Video call</option><option value="trusted_contact">Through a trusted contact</option></select></div></div><div class="modal-footer"><button class="btn btn-ghost" data-action="closeModal">Cancel</button><button class="btn btn-primary" data-action="confirmIssueRecovery" data-args="'+actArgs(uid)+'">Issue credential</button></div>');
 }
 
-async function confirmIssueRecovery(uid){
+async function confirmIssueRecovery(uid){return once('issueRecovery',()=>runIssueRecovery(uid))}
+async function runIssueRecovery(uid){
   const vsel=document.getElementById('recoveryVerification');
   const verification=vsel instanceof HTMLSelectElement?vsel.value:'';
   try{
@@ -532,7 +538,8 @@ async function confirmIssueRecovery(uid){
   }catch(e){showToast(e.message,'error')}
 }
 
-async function confirmBan(uid){
+async function confirmBan(uid){return once('banUser',()=>runBan(uid))}
+async function runBan(uid){
   const rbox=document.getElementById('banReason');
   const reason=rbox instanceof HTMLTextAreaElement?rbox.value:'';
   const sel=document.getElementById('banDuration');
@@ -561,7 +568,8 @@ function openEraseUser(uid,uname){
     +'<div class="modal-footer"><button class="btn btn-ghost" data-action="closeModal">Cancel</button><button class="btn btn-danger" data-action="confirmEraseUser" data-args="'+actArgs(uid,uname)+'">Erase permanently</button></div>');
 }
 
-async function confirmEraseUser(uid,uname){
+async function confirmEraseUser(uid,uname){return once('eraseUser',()=>runEraseUser(uid,uname))}
+async function runEraseUser(uid,uname){
   const cbox=document.getElementById('eraseConfirm');
   const typed=cbox instanceof HTMLInputElement?cbox.value.trim():'';
   if(typed!==uname){showToast('Type the username exactly to confirm','error');return}

@@ -27,6 +27,8 @@ export const settingsAdvancedEntries = {
   "advanced.button.clearRestart": "Clear & restart",
   "advanced.button.confirmAgain": "Are you sure? Click again",
   "advanced.launchOnLogin.label": "Launch on login",
+  "advanced.launchOnLogin.failed":
+    "Could not change launch on login. Your system refused the change.",
   "advanced.launchOnLogin.desc": "Start OwnCord automatically when you sign in to your computer",
   "advanced.minimizeToTray.label": "Close to tray",
   "advanced.minimizeToTray.desc":
