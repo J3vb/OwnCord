@@ -15,7 +15,8 @@ import { createMessageJumper } from "../../src/features/messaging/MessageJump";
 import { findChannelById } from "../../src/features/navigation/channelNavigation";
 import { withThreadsStore } from "@stores/threadsLoader";
 import { resetThreadsStore, upsertThread } from "@stores/threads.store";
-import type { ApiClient } from "@lib/api";
+import { ApiClientError, type ApiClient } from "@lib/api";
+import { getThread } from "@stores/threads.store";
 import { resetGateStores, setChannel } from "../helpers/message-actions-fixtures";
 import { makeThread } from "../helpers/thread-fixtures";
 
@@ -70,5 +71,45 @@ describe("a message link into a thread", () => {
     expect(await jumper.jumpTo(404, 1)).toBe(false);
     expect(requestOpenThread).not.toHaveBeenCalled();
     expect(toasts).toHaveLength(1);
+  });
+
+  describe("a thread no store knows", () => {
+    const UNKNOWN = 77;
+    const jumperWith = (getThreadCall: () => Promise<unknown>) =>
+      createMessageJumper({
+        api: { getThread: getThreadCall } as unknown as ApiClient,
+        getChannelCtrl: () => null,
+        nextFrame: async () => {},
+      });
+
+    it("is fetched, recorded and opened at the message", async () => {
+      const thread = makeThread({ id: UNKNOWN, parent_id: PARENT, name: "Cold" });
+      const jumper = jumperWith(() => Promise.resolve(thread));
+      expect(await jumper.jumpTo(UNKNOWN, 5)).toBe(true);
+      expect(getThread(UNKNOWN)?.name).toBe("Cold");
+      expect(requestOpenThread).toHaveBeenCalledWith(UNKNOWN, PARENT, 5);
+      expect(toasts).toEqual([]);
+    });
+
+    it("says it no longer exists when the server answers 404", async () => {
+      const jumper = jumperWith(() =>
+        Promise.reject(new ApiClientError(404, "NOT_FOUND", "thread not found")),
+      );
+      expect(await jumper.jumpTo(UNKNOWN, 5)).toBe(false);
+      expect(requestOpenThread).not.toHaveBeenCalled();
+      expect(toasts).toEqual(["That thread no longer exists"]);
+    });
+
+    it("ignores an answer that lands after a newer jump", async () => {
+      let answer: (t: unknown) => void = () => {};
+      const slow = jumperWith(() => new Promise((resolve) => (answer = resolve)));
+      const first = slow.jumpTo(UNKNOWN, 5);
+      expect(await slow.jumpTo(THREAD, 6)).toBe(true);
+      requestOpenThread.mockClear();
+      answer(makeThread({ id: UNKNOWN, parent_id: PARENT }));
+      expect(await first).toBe(false);
+      expect(requestOpenThread).not.toHaveBeenCalled();
+      expect(toasts).toEqual([]);
+    });
   });
 });

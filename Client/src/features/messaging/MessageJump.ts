@@ -18,7 +18,11 @@ import { showToast } from "@lib/ui/toast";
 import { channelsStore } from "@stores/channels.store";
 import { loadedThreadsStore } from "@stores/threadsLoader";
 import { requestOpenThread } from "../threads/threadNavigation";
-import { findChannelById, navigateToChannel } from "../navigation/channelNavigation";
+import {
+  findChannelById,
+  lookupThreadById,
+  navigateToChannel,
+} from "../navigation/channelNavigation";
 import {
   setAroundMessages,
   hasMessageLoaded,
@@ -141,10 +145,32 @@ export function createMessageJumper(opts: MessageJumpOptions): MessageJumper {
     return true;
   }
 
-  async function jumpTo(channelId: number, messageId: number): Promise<boolean> {
-    const gen = ++jumpGen;
+  /** Open the thread `threadId` names though no store knew it; false (with a notice) when it cannot be. */
+  async function openUnlistedThread(
+    gen: number,
+    threadId: number,
+    messageId: number,
+  ): Promise<boolean> {
+    const found = await lookupThreadById(opts.api, threadId);
+    // The user jumped elsewhere while the answer was on its way.
+    if (gen !== jumpGen) return false;
+    if (found.kind === "gone") {
+      showToast(messagingText("thread.gone"), "info");
+      return false;
+    }
+    if (found.kind === "found" && requestOpenThread(threadId, found.thread.parent_id, messageId)) {
+      return true;
+    }
+    showToast(messagingText("jump.channelUnavailable"), "info");
+    return false;
+  }
 
-    // A message of a thread or forum post: its panel opens beside the parent and scrolls itself.
+  /** A message of a thread or forum post: its panel opens beside the parent. Null when the id is no thread's. */
+  function jumpIntoThread(
+    gen: number,
+    channelId: number,
+    messageId: number,
+  ): boolean | Promise<boolean> | null {
     const thread = loadedThreadsStore()?.getThread(channelId);
     if (thread !== undefined && channelsStore.getState().channels.get(channelId) === undefined) {
       if (requestOpenThread(thread.id, thread.parent_id, messageId)) return true;
@@ -152,6 +178,16 @@ export function createMessageJumper(opts: MessageJumpOptions): MessageJumper {
       showToast(messagingText("jump.channelUnavailable"), "info");
       return false;
     }
+    // An id no store knows may still be a thread (a link opened on a fresh start): ask the server.
+    if (findChannelById(channelId) === null) return openUnlistedThread(gen, channelId, messageId);
+    return null;
+  }
+
+  async function jumpTo(channelId: number, messageId: number): Promise<boolean> {
+    const gen = ++jumpGen;
+
+    const asThread = jumpIntoThread(gen, channelId, messageId);
+    if (asThread !== null) return asThread;
     if (refuseJump(channelId, messageId)) return false;
 
     const ctrl = opts.getChannelCtrl();

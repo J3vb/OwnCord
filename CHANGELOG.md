@@ -166,6 +166,7 @@ release changes the database, and anything an operator must do first.)
 **Messages & files**
 
 - Links to a message in a thread, search filters and the thread list jumped to the wrong place or did nothing — they now open the thread at the message.
+- A link to a message in a thread opens it when you open OwnCord from the link, and says the thread is gone when it was deleted.
 - The New Post and Create Thread dialogs closed on a refusal without saying why — they now wait for the answer and show the reason.
 
 **Android app**

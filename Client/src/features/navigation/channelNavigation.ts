@@ -16,7 +16,9 @@ import { isChannelMuted } from "@lib/prefs/channelMutes";
 import { visibleCategories } from "@stores/permissions";
 import { hiddenByMute } from "@lib/prefs/hideMutedChannels";
 import { hasUnread } from "@stores/readState";
-import { loadedThreadsStore } from "@stores/threadsLoader";
+import { loadedThreadsStore, withThreadsStore } from "@stores/threadsLoader";
+import { ApiClientError, type ApiClient } from "@lib/api";
+import type { ThreadInfo } from "@lib/types";
 
 const reselectListeners = new Set<(channelId: number) => void>();
 
@@ -114,6 +116,39 @@ export function findChannelById(
   if (thread !== undefined) return { id: thread.id, name: thread.name, isDm: false };
   const dm = dmStore.getState().channels.find((c) => c.channelId === channelId);
   return dm === undefined ? null : { id: dm.channelId, name: dmDisplayName(dm), isDm: true };
+}
+
+/** What a link's thread id turned out to be: the thread, gone, or not known for lack of an answer. */
+export type ThreadLookup =
+  | { readonly kind: "found"; readonly thread: ThreadInfo }
+  | { readonly kind: "gone" }
+  | { readonly kind: "unknown" };
+
+/**
+ * Ask the server for a thread a link names when no store knows it (a cold start, or a thread
+ * made since the lists loaded). A found thread is recorded as a snapshot in the threads store
+ * before this resolves, so the panel that opens for it can read it. The server answers 404 for
+ * a missing thread and one this reader may not see alike; any other failure is "unknown".
+ */
+export async function lookupThreadById(
+  api: Pick<ApiClient, "getThread">,
+  threadId: number,
+): Promise<ThreadLookup> {
+  let thread: ThreadInfo;
+  try {
+    thread = await api.getThread(threadId);
+  } catch (err) {
+    return err instanceof ApiClientError && err.status === 404
+      ? { kind: "gone" }
+      : { kind: "unknown" };
+  }
+  await new Promise<void>((done) =>
+    withThreadsStore((m) => {
+      m.adoptThreadSnapshots([thread]);
+      done();
+    }),
+  );
+  return { kind: "found", thread };
 }
 
 /**

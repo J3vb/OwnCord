@@ -5,6 +5,7 @@ import type {
   MessagesAroundResponse,
   PurgeResponse,
   ReactionUsersResponse,
+  ThreadInfo,
   ThreadListResponse,
   ChannelMediaQuery,
   ChannelMediaPage,
@@ -145,6 +146,11 @@ export function createChannelsApi(t: ApiTransport) {
           signal,
         ),
       );
+    },
+
+    /** One thread by id, with its parent id; 404 when it is gone or the caller may not see it. */
+    getThread(threadId: number, signal?: AbortSignal): Promise<ThreadInfo> {
+      return t.request("ThreadInfo", "GET", `/threads/${threadId}`, undefined, signal);
     },
 
     /** One page of a channel's media gallery (`channel_media` capability). */

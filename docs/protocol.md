@@ -2316,7 +2316,7 @@ An open thread is archived when `auto_archive_minutes` pass with no message. A p
 
 ### Thread list
 
-`GET /api/v1/channels/{id}/threads` (see the REST reference) lists a channel's threads, gated by the parent's `READ_MESSAGES`.
+`GET /api/v1/channels/{id}/threads` (see the REST reference) lists a channel's threads, gated by the parent's `READ_MESSAGES`. `GET /api/v1/threads/{id}` returns one thread (the same object, with `parent_id`) to a reader who could see it in that list, archived threads included; a missing thread and one the reader may not see both answer 404.
 
 ---
 
