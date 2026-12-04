@@ -406,6 +406,40 @@ describe("New Post attachments", () => {
     expect(discardUpload).toHaveBeenCalledWith("up-2");
   });
 
+  it("keeps the uploads when cancelled while the post is in flight, and drops them after a refusal", async () => {
+    vi.useFakeTimers();
+    uploadFile.mockResolvedValue({ id: "up-1" });
+    open();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", {
+      value: [new File(["x"], "a.png", { type: "image/png" })],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event("change"));
+    await vi.advanceTimersByTimeAsync(0);
+    fill("Dark mode", "");
+    submit();
+    expect(sent()[0]!.payload["attachments"]).toEqual(["up-1"]);
+    byId("forum-post-cancel").click();
+    expect(discardUpload).not.toHaveBeenCalled();
+
+    // A refused attempt is settled: the next cancel releases the upload.
+    open();
+    const input2 = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input2, "files", {
+      value: [new File(["x"], "b.png", { type: "image/png" })],
+      configurable: true,
+    });
+    uploadFile.mockResolvedValue({ id: "up-2" });
+    input2.dispatchEvent(new Event("change"));
+    await vi.advanceTimersByTimeAsync(0);
+    fill("Dark mode", "");
+    submit();
+    ws.simulateMessage("error", { code: "FORBIDDEN", message: "no" }, sent()[1]!.id);
+    byId("forum-post-cancel").click();
+    expect(discardUpload).toHaveBeenCalledWith("up-2");
+  });
+
   it("tells the user when the server skipped some attachments", () => {
     const show = vi.fn();
     initToast({ show } as unknown as ToastContainer);

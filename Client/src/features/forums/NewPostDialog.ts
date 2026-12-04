@@ -327,8 +327,9 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
       stopWaiting?.();
       stopWaiting = null;
       offOk?.();
-      // Uploads that never became a post are released.
-      if (!posted && !unconfirmed) for (const a of attachments) discard(a);
+      // Uploads that never became a post are released. A request still in
+      // flight may yet link them; the server sweeps them if it does not.
+      if (!posted && !unconfirmed && requestId === null) for (const a of attachments) discard(a);
       owner.destroy();
       options.onClosed?.();
     },
