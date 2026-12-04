@@ -1,5 +1,5 @@
 {
-  "nextId": 635,
+  "nextId": 640,
   "findings": [
     {
       "id": "OC-0001",
@@ -14669,6 +14669,121 @@
       "found": "2026-12-04",
       "hunt": "adversarial-review-2026-12-04",
       "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0635",
+      "title": "Linux: a closed KeePassXC read as an empty keyring, so a new voice identity key was made",
+      "file": "Client/src-tauri/src/secret_store.rs",
+      "line": 494,
+      "severity": "medium",
+      "why": "A ServiceUnknown error with no activatable provider is taken to mean 'the OS store can hold nothing', so get() returns Ok(None). KeePassXC (and any provider that is not D-Bus-activatable) still holds the secrets; it just is not running. identity.ts mints and publishes a new key on None, and when KeePassXC returns the old keyring copy wins again, while the fallback copy stays and wins the next time KeePassXC is closed.",
+      "repro": "Linux, KeePassXC with Secret Service integration as the only provider (no gnome-keyring). Sign in with Remember password and join voice once, so the login and identity:{uid}@{host} are in KeePassXC. Quit KeePassXC, start OwnCord: no prefill/auto-login (load_credential/resume -> None). Sign in by hand: load_identity_key -> None -> new key is generated and published; peers get the 'key changed' TOFU warning. Quit, start KeePassXC, start OwnCord: the keyring returns the old key, which is published again (second warning). Close KeePassXC again: the fallback copy of the new key loads (third flip).",
+      "evidence": "secret_store.rs:467-477 (no_os_store walks to the dbus::Error), 494-501 (ServiceUnknown -> confirm()), 513-538 (1 s wait, then NameHasOwner false + not in ListActivatableNames -> absent), 234-259 (Ok(None) if failure.no_store); features/connection/identity.ts:358-381 (None -> legacy migration finds nothing -> generateIdentityKeyPair + save); secret_store.rs:126-205 (save with no provider -> fallback file, keyring copy untouched); get_with prefers keyring (234-238), fallback never cleared because set() is not called while a key loads. Crate source checked: dbus-secret-service-keyring-store 1.0.",
+      "suggestedFix": "Remember that this install has had a working Secret Service: write a plain marker (no secret) in app_data_dir the first time set_with returns Backend::Keyring or keyring_get returns Ok(Some) on Linux. In keyring_get, when the marker exists, report ServiceUnknown with no_store=false (keep NoServer/FileNotFound/NotSupported as no-store), so get_with propagates the error and identity load fails closed instead of minting.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/secret_store/keyring_state.rs tests, secret_store.rs tests",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "medium",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0636",
+      "title": "Linux: after a cancelled keyring unlock, every sent message asked to unlock again",
+      "file": "Client/src-tauri/src/secret_store.rs",
+      "line": 143,
+      "severity": "medium",
+      "why": "Every plain-text send on a dedup server awaits save_pending_messages before chat_send, and secret_store::set always tries the OS keyring first. On a locked collection the Secret Service store unlocks it with a blocking prompt (about a year of timeout). The app has no memory that the user declined, so each send raises a new prompt, and the send chain holds that message and every later one until the prompt is answered. Windows Credential Manager never prompts.",
+      "repro": "GNOME with automatic login (login keyring stays locked) or lock the keyring in Seahorse; KDE with KWallet closed. Start OwnCord, cancel the unlock prompt(s). Open a text channel on a server that advertises deduplication and send 'a': an 'Unlock Login Keyring' prompt appears and 'a' is not sent until you answer. Cancel: 'a' sends (fallback file). Send 'b': the prompt appears again. Same for every message.",
+      "evidence": "features/messaging/outboundSend.ts:98-102 (persistId for plain text), 247-257 (send chain awaits persistPendingText before sendNow); features/messaging/pendingMessages.ts:153-178 (put -> write -> persistence.save); credentials.rs:430-445 (save_pending_messages -> secret_store::set under CREDENTIAL_LOCK); secret_store.rs:126-176 (keyring_set first on every call, fallback only after it fails). Crate source checked: dbus-secret-service-keyring-store 1.0.1 cred.rs set_secret -> create_item, service.rs:53-80 + 207-219 (get_collection unlocks a locked default collection); dbus-secret-service 4.1.0 l",
+      "suggestedFix": "In secret_store, keep a process-wide AtomicBool set when a keyring op fails with keyring_core::Error::NoStorageAccess and cleared on the next Ok keyring read/write. While it is set, set_with for `pending-messages:` accounts skips keyring_set and the stale-entry purge and writes the fallback only (get for those accounts reads the fallback first). One guard in set/get, no caller change.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/secret_store/keyring_state.rs tests",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0637",
+      "title": "Linux: voice could not connect with an HTTP proxy set",
+      "file": "Client/src-tauri/src/native_voice/session.rs",
+      "line": 516,
+      "severity": "medium",
+      "why": "Linux voice connects to the loopback LiveKit tunnel (ws://127.0.0.1:<port>/<token>/...) through the LiveKit Rust SDK's default native transport, which sends every ws:// connect as an HTTP CONNECT through HTTP_PROXY/http_proxy and never reads NO_PROXY. The remote proxy cannot reach the user's own loopback (Squid also refuses CONNECT to non-SSL ports), so the signal connection fails. On Windows WebView2 (Chromium) skips the proxy for loopback.",
+      "repro": "Linux, export http_proxy=http://proxy.example:3128 and no_proxy=localhost,127.0.0.1 (as in /etc/environment on a managed desktop), start OwnCord, sign in (REST works with that no_proxy), join a voice channel: the join fails or times out; the log shows livekit-net 'Using proxy: http://proxy.example:3128' and 'Proxy connection failed'. Same account on Windows with the same proxy joins.",
+      "evidence": "native_voice/session.rs:516 (Room::connect(url,...)); platform/desktop/nativeProxies.ts:179-187 (URL is ws://127.0.0.1:{port}/{token}{path}); no livekit_net::set_ws_client anywhere in src-tauri/src, so livekit-net lib.rs ws_client() returns the native transport. Crate source checked: livekit-net 0.1.4 src/native/proxy.rs:46-58 (reads HTTP_PROXY/http_proxy for ws://, HTTPS_PROXY for wss://, no NO_PROXY check, grep count 0), 77-145 (CONNECT, non-200 -> error); livekit-signaling 0.1.9 lib.rs:1233-1234 + signal_stream.rs:70 (signal uses livekit_net::ws_client()). Cargo.lock: livekit-net 0.1.4 from",
+      "suggestedFix": "Register a direct transport before the first Room::connect (once, e.g. in native_voice init): livekit_net::set_ws_client(Arc::new(DirectWs)), where DirectWs::connect builds the request with the given headers and calls tokio_tungstenite::connect_async under the given timeout, wrapping the stream in a small WsConnection impl (livekit-net's NativeConnection is private). Add livekit-net = \"=0.1.4\" as a direct Linux dependency (already in the tree). The URL is always our loopback tunnel, so no proxy is ever wanted there.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/native_voice/session/signal_transport.rs tests",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0638",
+      "title": "Linux: sign-in failed with an HTTP proxy set and 127.0.0.1 not in no_proxy",
+      "file": "Client/src/platform/desktop/http.ts",
+      "line": 31,
+      "severity": "medium",
+      "why": "All REST goes through tauri-plugin-http to the loopback tunnel http://127.0.0.1:<port>/<token>/api/... . The plugin builds reqwest::ClientBuilder::new(), which adds the system proxy matcher (env HTTP_PROXY/http_proxy, plus the registry on Windows) with no loopback exception, so the request is forwarded in plain HTTP to the proxy, Authorization header and tunnel token included, and the proxy cannot reach the user's loopback. Env proxies are the normal Linux mechanism; on Windows the common PAC/WPAD setup is not read by reqwest, so it mostly hits Linux, though a Windows manual proxy in Internet ",
+      "repro": "Linux, export http_proxy=http://proxy.example:3128 with no no_proxy (or no_proxy=localhost only), start OwnCord, sign in with a typed password: the login request fails (502/connection error from the proxy). The proxy's access log shows GET/POST http://127.0.0.1:<port>/<token>/api/v1/... with an Authorization header. A saved-password login (raw socket in credentials.rs) gets through, then every following API call fails.",
+      "evidence": "platform/desktop/http.ts:31 (plugin fetch, no proxy option); nativeProxies.ts:88-91 (origin http://127.0.0.1:{port}/{token}); attachmentMedia.ts:166-170 (Bearer header on tunnel fetch); lib.rs:256 (tauri_plugin_http::init(), no client override). Crate source checked: tauri-plugin-http 2.7.0 commands.rs:290-319 (ClientBuilder::new(), proxy attached only if JS passes one); reqwest 0.12.28 async_impl/client.rs:419-421 (auto_sys_proxy -> ProxyMatcher::system()), Cargo.toml:105/180 (system-proxy default); hyper-util 0.1.20 client/proxy/matcher.rs:122-133 (only NO_PROXY bypasses), 228-246 (env, then",
+      "suggestedFix": "At the top of main() (before prepare_linux_launch and any thread), append \"127.0.0.1,::1,localhost\" to NO_PROXY and no_proxy (create them if unset, skip entries already present). Every plugin-http request targets the loopback tunnel, so this takes the proxy off that path on all desktop OSes; the updater and livekit-net's reqwest HTTP client only gain a loopback exception. Does not fix LXSN-3 (livekit-net's WS path ignores NO_PROXY).",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/loopback_no_proxy.rs tests",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0639",
+      "title": "Linux: the credential store log line did not say whether the keyring or the fallback file was used",
+      "file": "docs/credential-storage.md",
+      "line": 16,
+      "severity": "low",
+      "why": "The doc tells users to look for the 'credential store:' line and treat anything but 'OS keyring, persists until deleted' as the problem. On Linux that line is hard-coded from the compiled store class and is always 'OS keyring, persists until deleted (on disk)', even on a machine with no Secret Service where every secret is in credential_fallback.json. The no-store read is logged at debug only. The only check command given is Windows cmdkey.",
+      "repro": "Sway without any Secret Service provider: start OwnCord, sign in with Remember password, open the log folder: the line reads 'credential store: OS keyring, persists until deleted (on disk)' although the login went to the fallback file (a separate 'com.owncord.client: account ... is stored in the encrypted fallback file' warning appears only on write).",
+      "evidence": "docs/credential-storage.md:16-26; secret_store.rs:338-348 (Linux returns UntilDelete without touching D-Bus), 361-372 (the logged line), 243-246 (no-store read at debug), 200-203 (fallback warning wording).",
+      "suggestedFix": "In 'For users', add the Linux signs: a log warning 'is stored in the encrypted fallback file' means the keyring is not being used, and `secret-tool search --all service com.owncord.client` (libsecret-tools) lists the keyring entries. Optionally raise the no-store read at secret_store.rs:245 to one info line per run.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/secret_store/keyring_state.rs tests (log once per change)",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "medium",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
       "fixedDate": "2026-12-04"
     }
   ]

@@ -582,3 +582,58 @@ describe("ToastContainer", () => {
     });
   });
 });
+
+describe("showToastWhenReady", () => {
+  afterEach(async () => {
+    const { teardownToast } = await import("../../src/lib/ui/toast");
+    teardownToast();
+  });
+
+  it("holds a notice raised before the container is up and shows it once on init", async () => {
+    const { initToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const show = vi.fn();
+    const container = { show } as unknown as ToastContainer;
+
+    showToastWhenReady("key changed", "warning");
+    showToastWhenReady("key changed", "warning");
+    expect(show).not.toHaveBeenCalled();
+
+    initToast(container);
+    expect(show).toHaveBeenCalledExactlyOnceWith("key changed", "warning");
+
+    initToast(container);
+    expect(show).toHaveBeenCalledOnce();
+
+    showToastWhenReady("now", "info");
+    expect(show).toHaveBeenLastCalledWith("now", "info");
+  });
+
+  it("drops a held notice when the page goes away or its sign-in was left", async () => {
+    const { initToast, teardownToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const show = vi.fn();
+    const container = { show } as unknown as ToastContainer;
+
+    showToastWhenReady("left with the page", "warning");
+    teardownToast();
+    let signedIn = true;
+    showToastWhenReady("about a sign-in", "warning", () => signedIn);
+    signedIn = false;
+    showToastWhenReady("never applied", "warning", () => false);
+    initToast(container);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("drops a held notice when the session is reset", async () => {
+    const { initToast, teardownToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const { listSessionResets, runSessionResets } =
+      await import("../../src/lib/net/sessionRegistry");
+    const show = vi.fn();
+
+    teardownToast();
+    showToastWhenReady("about the old server", "warning");
+    expect(listSessionResets()).toContain("toast:held");
+    runSessionResets("server_switch");
+    initToast({ show } as unknown as ToastContainer);
+    expect(show).not.toHaveBeenCalled();
+  });
+});

@@ -402,6 +402,7 @@ export const shards = {
     "src/lib/hostOs.ts",
     "src/lib/net/hostNormalize.ts",
     "src/features/connection/identity.ts",
+    "src/features/connection/identityKeyLoss.ts",
     "src/lib/net/ws/authFrame.ts",
     "src/lib/voice/roomSpeakers.ts",
   ],
