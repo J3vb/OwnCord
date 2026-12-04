@@ -48,6 +48,15 @@ function profilePresence(
  * refresh below so the two can never disagree on how a status/name is
  * derived.
  */
+/** The name a Block or Report confirm uses: the display name when one is set (the server sends
+ *  "" for none), else the account name, else `fallback`. */
+export function dmProfileBlockName(
+  user: Pick<DmProfileData, "displayName" | "username"> | null,
+  fallback: string,
+): string {
+  return (user?.displayName ?? "") || user?.username || fallback;
+}
+
 export function buildDmProfileUser(channelId: number): DmProfileData | null {
   const dmChannel = dmStore.getState().channels.find((c) => c.channelId === channelId);
   // A group has no single "recipient" — dm.store.ts documents .recipient as

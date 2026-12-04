@@ -27,7 +27,7 @@ beforeEach(() => {
 function open(opts: Partial<Parameters<typeof createMemberPickerModal>[0]> = {}) {
   const picker = createMemberPickerModal({
     onSelect: vi.fn(),
-    onSelectGroup: vi.fn(),
+    onSelectGroup: vi.fn().mockResolvedValue(null),
     onClose: vi.fn(),
     ...opts,
   });
@@ -71,7 +71,7 @@ describe("member picker — multi-select", () => {
   });
 
   it("offers a group DM for two or more selections", () => {
-    const onSelectGroup = vi.fn();
+    const onSelectGroup = vi.fn().mockResolvedValue(null);
     open({ onSelectGroup });
 
     rows()[0]!.click();
@@ -123,5 +123,41 @@ describe("member picker — multi-select", () => {
     rows()[0]!.click();
     confirm().click();
     expect(document.querySelector(".modal-overlay.visible")).toBeNull();
+  });
+
+  it("closes once a group is created", async () => {
+    open();
+    rows()[0]!.click();
+    rows()[1]!.click();
+    confirm().click();
+    // Held while the request runs, so a second press cannot create it twice.
+    expect((confirm() as HTMLButtonElement).disabled).toBe(true);
+    await vi.waitFor(() => expect(document.querySelector(".modal-overlay.visible")).toBeNull());
+  });
+
+  it("stays open with the picks and the name when the create is refused, and tries again", async () => {
+    const onSelectGroup = vi
+      .fn()
+      .mockResolvedValueOnce("One of these people can't be added right now.")
+      .mockResolvedValueOnce(null);
+    open({ onSelectGroup });
+    rows()[0]!.click();
+    rows()[1]!.click();
+    nameInput().value = "Lunch crew";
+    confirm().click();
+
+    const error = (): HTMLElement =>
+      document.querySelector('[data-testid="dm-picker-error"]') as HTMLElement;
+    await vi.waitFor(() => expect(error().hidden).toBe(false));
+    expect(error().textContent).toBe("One of these people can't be added right now.");
+    expect(document.querySelector(".modal-overlay.visible")).not.toBeNull();
+    expect(nameInput().value).toBe("Lunch crew");
+    expect(confirm().textContent).toBe("Create Group DM (3)");
+    expect((confirm() as HTMLButtonElement).disabled).toBe(false);
+
+    confirm().click();
+    await vi.waitFor(() => expect(document.querySelector(".modal-overlay.visible")).toBeNull());
+    expect(onSelectGroup).toHaveBeenCalledTimes(2);
+    expect(onSelectGroup).toHaveBeenLastCalledWith([2, 3], "Lunch crew");
   });
 });

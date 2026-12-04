@@ -361,7 +361,7 @@ describe("new group DM name field", () => {
   });
 
   it("does not create a group with an over-limit name and keeps the picker open", () => {
-    const onSelectGroup = vi.fn();
+    const onSelectGroup = vi.fn().mockResolvedValue(null);
     const picker = createMemberPickerModal({
       onSelect: vi.fn(),
       onSelectGroup,

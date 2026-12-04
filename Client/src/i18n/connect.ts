@@ -279,7 +279,11 @@ export const connectText = defineCatalog("connect", {
   "app.channelDeleted": "You no longer have access to this channel, or it was deleted",
   "app.dmNoMessages": "No messages yet",
   "app.dmCreateFailed": "Failed to create DM",
+  "dm.closedActive": "This conversation was closed",
+  "dm.removedFromGroup": "You're no longer in this group conversation",
   "app.dmCreateGroupFailed": "Failed to create group DM",
+  "app.dmGroupRefused":
+    "One of these people can't be added right now. A pending message request can cause this.",
   "app.reactionLimit": "This message has reached the reaction limit (20)",
   "app.sendBeforeRestore":
     "The server was restored — check the conversation before sending this again.",

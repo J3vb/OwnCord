@@ -423,3 +423,7 @@ html.layout-deck .server-tree-direct .dm-member-count {
     opacity: 1;
   }
 }
+
+html.layout-deck .server-tree-direct .server-tree-direct-search {
+  padding: 4px 8px;
+}

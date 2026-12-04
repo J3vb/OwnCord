@@ -43,9 +43,11 @@ export interface MemberPickerOptions {
   readonly onSelect: (userId: number) => void;
   /**
    * Two or more picked — create a group DM. Optional: without it the picker
-   * stays single-select and behaves exactly as it did before groups.
+   * stays single-select and behaves exactly as it did before groups. Resolves
+   * to null on success (the picker closes) or the error text to show in the
+   * picker, which then stays open with the selection and name intact.
    */
-  readonly onSelectGroup?: (userIds: readonly number[], name: string) => void;
+  readonly onSelectGroup?: (userIds: readonly number[], name: string) => Promise<string | null>;
   /** Called when the modal is dismissed (cancel or overlay click). */
   readonly onClose: () => void;
   /**
@@ -355,6 +357,30 @@ export function createMemberPickerModal(opts: MemberPickerOptions): MountableCom
     );
     enableRovingNavigation(listContainer, VISIBLE_ROW, pickerOwner.signal, "vertical");
 
+    // An add or a create is in flight: hold the button, then close on success or keep the picker,
+    // its selection and the typed name, and say why. A dismissed picker says it in a toast instead.
+    const settle = (pending: Promise<string | null>): void => {
+      errorEl.hidden = true;
+      confirmBtn.disabled = true;
+      pending
+        .then((failure) => {
+          if (closed) {
+            if (failure !== null) showToast(failure, "error");
+            return;
+          }
+          if (failure === null) {
+            close();
+            return;
+          }
+          setText(errorEl, failure);
+          errorEl.hidden = false;
+          confirmBtn.disabled = false;
+        })
+        .catch(() => {
+          confirmBtn.disabled = false;
+        });
+    };
+
     // One button for both outcomes, relabelled by the selection size. A
     // separate "make it a group" control would ask the user to declare their
     // intent before picking who is in it, when the picking is the declaration.
@@ -362,27 +388,7 @@ export function createMemberPickerModal(opts: MemberPickerOptions): MountableCom
       const ids = [...selected];
       if (ids.length === 0) return;
       if (opts.onAdd !== undefined) {
-        const onAdd = opts.onAdd;
-        errorEl.hidden = true;
-        confirmBtn.disabled = true;
-        onAdd(ids)
-          .then((failure) => {
-            if (closed) {
-              // Dismissed while the add was in flight: say how it ended.
-              if (failure !== null) showToast(failure, "error");
-              return;
-            }
-            if (failure === null) {
-              close();
-              return;
-            }
-            setText(errorEl, failure);
-            errorEl.hidden = false;
-            confirmBtn.disabled = false;
-          })
-          .catch(() => {
-            confirmBtn.disabled = false;
-          });
+        settle(opts.onAdd(ids));
         return;
       }
       if (ids.length === 1) {
@@ -398,8 +404,12 @@ export function createMemberPickerModal(opts: MemberPickerOptions): MountableCom
         nameHint.showError(connectText("limits.groupNameTooLong", { max: MAX_GROUP_DM_NAME_LEN }));
         return;
       }
-      close();
-      opts.onSelectGroup?.(ids, name);
+      const onSelectGroup = opts.onSelectGroup;
+      if (onSelectGroup === undefined) {
+        close();
+        return;
+      }
+      settle(onSelectGroup(ids, name));
     });
 
     const cancelBtn = createElement(

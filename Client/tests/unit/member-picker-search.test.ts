@@ -49,7 +49,7 @@ describe("member picker search, sort and chips", () => {
   );
 
   beforeEach(() => {
-    onSelectGroup.mockReset();
+    onSelectGroup.mockReset().mockResolvedValue(null);
   });
 
   function mount(): void {

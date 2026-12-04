@@ -35,6 +35,8 @@ export interface DmConversation {
   readonly icon?: string;
   /** Everyone but the current user. Drives the stack and the count. */
   readonly participants?: readonly DmParticipant[];
+  /** Every name this conversation answers to, lower-cased, for the search box. */
+  readonly searchText?: string;
   readonly lastMessage: string;
   readonly timestamp: string;
   readonly unread: boolean;
