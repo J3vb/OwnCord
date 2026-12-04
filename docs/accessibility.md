@@ -35,7 +35,8 @@ Open **Settings** (Ctrl+,) and pick a tab.
   follow your system's light or dark setting. Each choice is a tile with a
   small preview of the theme; arrow keys move between them. A new install starts on the Gunmetal theme, except in the Android app.
 - **Screen layout**: Command Deck or Classic. On desktop, in the browser and on phones. Applies the next time OwnCord starts or reloads; Restart now applies it at once.
-- **Compact mode** fits more messages on screen.
+- **Compact mode** fits more messages on screen. In Command Deck on desktop this
+  is **Chat density** instead: **Cosy**, **Compact** or **Log**.
 - **Time format**: 12-hour or 24-hour clocks. Until you pick one, the clock and the date order follow the device language.
 
 **Keybinds** lets you change many shortcuts, set push to talk, and set global

@@ -117,6 +117,8 @@ old data:
 | `backups/`                                  | manual and scheduled backups, and `pre_restore_*.db` / `pre_migrate_*.db` | **Keep backups for (days)** on the **Backups & restore** page                                         | retention; it always keeps the newest backup and keeps the newest 3 `pre_restore_*` and 3 `pre_migrate_*` copies                                                                                                                             |
 | `acme_certs/`                               | `tls.mode: acme` only                                                     | one certificate for your domain                                                                       | the ACME client handles renewal                                                                                                                                                                                                              |
 | `livekit/`                                  | `voice.auto_download_livekit`                                             | one pinned LiveKit release                                                                            | never; delete the file to force a fresh download                                                                                                                                                                                             |
+| `logs/`                                     | the server's log, for the **Server logs** page's History tab              | `logging.history_days` (default 7) and `logging.history_max_mb` (default 200)                         | the server, oldest first; `history_days: 0` turns it off                                                                                                                                                                                     |
+| `link-previews/`                            | shrunk thumbnails for link previews                                       | `link_previews.thumbnail_cache_mb` (default 512)                                                      | maintenance drops thumbnails nothing has shown for `link_previews.thumbnail_unused_days` (default 30)                                                                                                                                        |
 | `plugins/`                                  | plugins, in builds made with `-tags wazero`                               | whatever the plugins write                                                                            | never                                                                                                                                                                                                                                        |
 | `cert.pem`, `key.pem`                       | first run, `tls.mode: self_signed`                                        | one TLS pair                                                                                          | never; replacing them is [rotation](tls-and-proxy.md#replacing-the-self-signed-certificate)                                                                                                                                                  |
 | `totp.key`, `erasure.key`, `push_vapid.key` | first run                                                                 | three small files                                                                                     | never, and they must never be: losing one is permanent (see [Backup Strategy](backups.md))                                                                                                                                                   |
@@ -216,7 +218,13 @@ applied` summary, so a slow upgrade can be traced to the migration behind it.
 
 ### Admin Backup Endpoint
 
-All of these are Owner-only.
+Who may call them:
+
+- **Create, list and get a download link for a backup:** the Owner, or a role
+  with **Manage Backups** (an **Administrator** passes too).
+- **Restore or delete a backup, and the full archive:** the Owner, or a role
+  with **Restore Backups**. **Administrator** alone is not enough. Holders of
+  **Restore Backups** can also list backups.
 
 | Endpoint                            | Method | What it does                                                    |
 | ----------------------------------- | ------ | --------------------------------------------------------------- |
@@ -259,13 +267,16 @@ backups to that folder fail.
 
 ### Scheduled Backups
 
-The admin panel's **Backups & restore** page has two settings:
+The admin panel's **Backups & restore** page has three settings:
 
 - **Automatic backups:** off, daily or weekly.
+- **What to back up:** **Database only**, or **Everything**. Everything also
+  saves a full archive (`scheduled_<time>.zip`) next to each database copy and
+  keeps at most 3 of them. Details: [What Everything does](backups.md#what-everything-does).
 - **Keep backups for (days):** `0` keeps them forever. Otherwise 7 to 3650
   days.
 
-Only the Owner can see that page and change them. The server's maintenance
+Only the Owner can change them. The server's maintenance
 loop applies them, checking every 15 minutes:
 
 - A scheduled backup runs when the newest backup is older than the schedule.
@@ -297,8 +308,8 @@ Details:
   needs free space of about the data folder's size plus the database again. If
   building it would leave less than `server.min_free_disk_mb` free, the server
   refuses.
-- Only the Owner can download it, because it contains password hashes and the
-  key files.
+- Only the Owner or a role with **Restore Backups** can download it, because
+  it contains password hashes and the key files.
 - Only one archive is built at a time. A second request during a build is
   refused.
 
@@ -306,7 +317,7 @@ Details:
 opens it as a normal download. The browser saves the archive straight to disk,
 so its size is not limited by the page's memory.
 
-- The link is random, single-use, tied to the Owner, and expires within a
+- The link is random, single-use, tied to the person who asked for it, and expires within a
   minute.
 - The download must finish within 2 hours. For a very large server on a slow
   link, take the archive by hand instead (see
@@ -666,8 +677,7 @@ files from GitHub Releases:
   polkit agent, which every desktop session has. Without either, the client
   keeps the old banner and the new `.deb` is installed by hand. A release that
   adds a hard dependency makes the in-app update need the network. The first
-  update onto a version that carries this feature is manual; an RPM install
-  still updates by hand.
+  update onto a version that carries this feature is manual.
 
 Each update is checked with an Ed25519 signature before it is applied.
 
@@ -785,8 +795,8 @@ connections.
 
 The server writes its log to **standard output** (stdout), as `slog` text. It
 also keeps the last 10,000 lines in memory for the admin panel's live log view.
-There is no log file and no rotation inside the server. So where the log ends
-up depends on your supervisor:
+It also saves a searchable copy under `<data_dir>/logs` (see **Saved logs**
+below). The main log on stdout ends up wherever your supervisor puts it:
 
 | Supervisor      | Where the log goes                             | How to read it                                                                         |
 | --------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -1353,16 +1363,17 @@ What the endpoint does:
 
 `chatserver` has a few subcommands. Run `chatserver --help` to see them.
 
-| Command                                  | What it does                                                                 |
-| ---------------------------------------- | ---------------------------------------------------------------------------- |
-| `chatserver`                             | Starts the server. Reads `config.yaml` in the working folder, or creates it. |
-| `chatserver --version`                   | Prints the version and exits.                                                |
-| `chatserver --help`                      | Prints help and exits.                                                       |
-| `chatserver healthcheck`                 | Checks the running server's `/health`. Exits 0 if healthy, 1 if not.         |
-| `chatserver token create --label <name>` | Creates an API token. Options: `--user <username>`, `--expires <duration>`.  |
-| `chatserver token list`                  | Lists API tokens. Never prints the raw token.                                |
-| `chatserver token revoke <id\|label>`    | Revokes a token by ID or label.                                              |
-| `chatserver restore [--force] <file>`    | Puts a database backup back while the server is stopped.                     |
+| Command                                               | What it does                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `chatserver`                                          | Starts the server. Reads `config.yaml` in the working folder, or creates it.                                   |
+| `chatserver --version`                                | Prints the version and exits.                                                                                  |
+| `chatserver --help`                                   | Prints help and exits.                                                                                         |
+| `chatserver healthcheck`                              | Checks the running server's `/health`. Exits 0 if healthy, 1 if not.                                           |
+| `chatserver token create --label <name>`              | Creates an API token. Options: `--user <username>`, `--expires <duration>`.                                    |
+| `chatserver token list`                               | Lists API tokens. Never prints the raw token.                                                                  |
+| `chatserver token revoke <id\|label>`                 | Revokes a token by ID or label.                                                                                |
+| `chatserver restore [--force] <file>`                 | Puts a database backup back while the server is stopped.                                                       |
+| `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
 
 The `token` commands do not migrate an existing database. If it has pending migrations they exit with an error: start the server once so it can back up and migrate, then run them again. A brand-new database is set up for you.
 
@@ -1371,7 +1382,7 @@ and [Restoring without a running server](backups.md#when-the-server-will-not-sta
 
 ## Background maintenance
 
-A maintenance loop runs every 15 minutes. It runs thirteen steps in this
+A maintenance loop runs every 15 minutes. It runs fourteen steps in this
 order. Later steps see what earlier ones left this run.
 
 1. Delete expired login sessions.
@@ -1380,16 +1391,19 @@ order. Later steps see what earlier ones left this run.
 4. Remove stale push subscriptions.
 5. Run backup maintenance: the schedule check and retention.
 6. Delete orphaned attachments: uploaded but never linked and older than 24 hours, or linked to a message deleted over 1 hour ago.
-7. Run the message retention sweep, if a window is set.
-8. Remove closed reports' content older than
+7. Trim link-preview thumbnails: drop previews and thumbnails nothing has
+   shown for `link_previews.thumbnail_unused_days`, then trim to
+   `link_previews.thumbnail_cache_mb`.
+8. Run the message retention sweep, if a window is set.
+9. Remove closed reports' content older than
    `moderation.report_retention_days`.
-9. Clean up orphaned voice mutes.
-10. Remove retired moderation actions older than
+10. Clean up orphaned voice mutes.
+11. Remove retired moderation actions older than
     `moderation.action_retention_days`. An action that still owns a voice mute
     is never removed.
-11. Resume pending account erasures.
-12. Check stored files against the database (up to 500 files per run).
-13. Recount storage use. This runs last on purpose, so it counts what the steps
+12. Resume pending account erasures.
+13. Check stored files against the database (up to 500 files per run).
+14. Recount storage use. This runs last on purpose, so it counts what the steps
     above freed.
 
 If a step fails, it is logged and the rest of the run continues. After five

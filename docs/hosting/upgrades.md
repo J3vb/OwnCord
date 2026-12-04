@@ -132,8 +132,7 @@ The desktop app updates itself and checks each update's signature first.
 - **Windows:** the installer updates in place.
 - **Linux AppImage:** updates in place.
 - **Linux .deb:** asks for your password once per update. It needs `pkexec`,
-  which most desktops have. Without it, install the new `.deb` by hand. RPM
-  installs always update by hand.
+  which most desktops have. Without it, install the new `.deb` by hand.
 
 What the server checks before it installs an update, and the exact steps, are
 in the [reference](reference.md#how-a-server-update-works).
