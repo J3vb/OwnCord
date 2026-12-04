@@ -18,6 +18,18 @@ import { threadsText } from "../../i18n/threads";
 /** The periods the dialog offers, shortest first; 24 hours is the default. */
 export const AUTO_ARCHIVE_CHOICES: readonly ThreadAutoArchiveMinutes[] = [60, 1440, 4320, 10080];
 export const DEFAULT_AUTO_ARCHIVE: ThreadAutoArchiveMinutes = 1440;
+const PERIOD_KEYS = {
+  60: "period.60",
+  1440: "period.1440",
+  4320: "period.4320",
+  10080: "period.10080",
+} as const satisfies Record<ThreadAutoArchiveMinutes, string>;
+
+/** The label of an idle period. */
+export function periodLabel(minutes: ThreadAutoArchiveMinutes): string {
+  return threadsText(PERIOD_KEYS[minutes]);
+}
+
 /** The server's limit on a thread name, in characters. */
 export const THREAD_NAME_MAX = 100;
 
@@ -62,6 +74,27 @@ export function sendThreadUpdate(ws: WsClient, threadId: number, fields: UpdateF
   if (!isConnected()) return false;
   ws.send({ type: "thread_update", payload: { thread_id: threadId, ...fields } });
   return true;
+}
+
+/**
+ * What a settings save must send: only the fields that differ from the thread (a patch that changes
+ * nothing is not sent). `tagIds` is null for a thread that is not a forum post.
+ */
+export function threadEditChanges(
+  thread: ThreadInfo,
+  next: { readonly minutes: ThreadAutoArchiveMinutes; readonly tagIds: readonly number[] | null },
+): UpdateFields | null {
+  const fields: { auto_archive_minutes?: ThreadAutoArchiveMinutes; tag_ids?: number[] } = {};
+  if (next.minutes !== thread.auto_archive_minutes) fields.auto_archive_minutes = next.minutes;
+  const have = (thread.post?.tag_ids ?? []).toSorted((a, b) => a - b);
+  const want = next.tagIds === null ? have : next.tagIds.toSorted((a, b) => a - b);
+  if (
+    next.tagIds !== null &&
+    (have.length !== want.length || have.some((id, i) => id !== want[i]))
+  ) {
+    fields.tag_ids = want;
+  }
+  return Object.keys(fields).length === 0 ? null : fields;
 }
 
 /** Send a `thread_delete` (moderators only); false when the socket is down. */

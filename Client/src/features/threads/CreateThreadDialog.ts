@@ -22,6 +22,7 @@ import {
   THREAD_NAME_MAX,
   cleanThreadName,
   isConnected,
+  periodLabel,
   suggestThreadName,
 } from "./threadCommands";
 import { threadsText } from "../../i18n/threads";
@@ -29,13 +30,6 @@ import { WsErrorCode } from "@lib/protocolTypes";
 
 /** How long to wait for the server's answer before saying so. */
 const CREATE_TIMEOUT_MS = 20_000;
-
-const PERIOD_KEYS = {
-  60: "period.60",
-  1440: "period.1440",
-  4320: "period.4320",
-  10080: "period.10080",
-} as const satisfies Record<ThreadAutoArchiveMinutes, string>;
 
 export interface CreateThreadDialogOptions {
   readonly ws: WsClient;
@@ -91,17 +85,17 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
   nameInput.value = suggestThreadName(starter?.content ?? "");
 
   const periodId = `create-thread-period-${messageId}`;
-  const periodLabel = createElement("label", { for: periodId }, threadsText("create.periodLabel"));
+  const periodLabelEl = createElement(
+    "label",
+    { for: periodId },
+    threadsText("create.periodLabel"),
+  );
   const periodSelect = createElement("select", {
     id: periodId,
     "data-testid": "create-thread-period",
   });
   for (const minutes of AUTO_ARCHIVE_CHOICES) {
-    const option = createElement(
-      "option",
-      { value: String(minutes) },
-      threadsText(PERIOD_KEYS[minutes]),
-    );
+    const option = createElement("option", { value: String(minutes) }, periodLabel(minutes));
     if (minutes === DEFAULT_AUTO_ARCHIVE) option.selected = true;
     periodSelect.appendChild(option);
   }
@@ -125,7 +119,7 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
     threadsText("create.submit"),
   );
   footer.append(cancel, submit);
-  form.append(nameLabel, nameInput, periodLabel, periodSelect, errorEl);
+  form.append(nameLabel, nameInput, periodLabelEl, periodSelect, errorEl);
   content.append(header, form, footer);
   // The submit button sits in the footer, outside the form element.
   form.id = `create-thread-form-${messageId}`;

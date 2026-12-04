@@ -445,6 +445,7 @@ describe("a locked or archived thread", () => {
     expect(rows.map((r) => r.dataset["testid"])).toEqual([
       "thread-sheet-follow",
       "thread-sheet-rename",
+      "thread-sheet-edit",
       "thread-sheet-archive",
       "thread-sheet-lock",
       "thread-sheet-delete",
@@ -452,7 +453,7 @@ describe("a locked or archived thread", () => {
     // Each row leads with the icon its header button draws; Delete stays red.
     expect(
       rows.map((r) => r.querySelector(":scope > .menu-item-icon svg")?.getAttribute("data-icon")),
-    ).toEqual(["bell", "pencil", "archive", "lock", "trash-2"]);
+    ).toEqual(["bell", "pencil", "settings", "archive", "lock", "trash-2"]);
     expect(sheet.querySelector('[data-testid="thread-sheet-delete"]')!.classList).toContain(
       "danger",
     );

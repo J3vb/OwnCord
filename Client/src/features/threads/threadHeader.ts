@@ -80,6 +80,7 @@ export function createThreadHeader(options: {
   }
 
   const renameBtn = iconButton("pencil", "thread-rename", () => startRename());
+  const editBtn = iconButton("settings", "thread-edit", () => openEdit());
   const archiveBtn = iconButton("archive", "thread-archive", () => {
     const t = thread();
     if (t !== undefined) update({ archived: !t.archived });
@@ -140,6 +141,12 @@ export function createThreadHeader(options: {
       icon: "pencil",
       onClick: () => startRename(),
     });
+    row(editBtn, {
+      label: threadsText("action.edit"),
+      testId: "thread-sheet-edit",
+      icon: "settings",
+      onClick: () => openEdit(),
+    });
     row(archiveBtn, {
       label: archiveBtn.getAttribute("aria-label") ?? "",
       testId: "thread-sheet-archive",
@@ -160,6 +167,28 @@ export function createThreadHeader(options: {
       onClick: () => confirmDelete(),
     });
     return items;
+  }
+
+  /** The settings dialog (idle period, forum tags) loads on first use. */
+  function openEdit(): void {
+    const t = thread();
+    if (t === undefined) return;
+    const forum = channelsStore.getState().channels.get(t.parent_id)?.forum;
+    import("./ThreadEditDialog").then(
+      ({ openThreadEditDialog }) => {
+        if (signal.aborted) return;
+        openThreadEditDialog({
+          ws,
+          thread: t,
+          forumTags: forum?.tags ?? [],
+          requireTag: forum?.require_tag === true,
+          signal,
+          showToast,
+          fallbackFocus: () => actionFocus(editBtn),
+        });
+      },
+      () => showToast(threadsText("edit.loadFailed"), "error"),
+    );
   }
 
   function openActionsSheet(): void {
@@ -292,16 +321,21 @@ export function createThreadHeader(options: {
     const manage = canManageThread(t, currentUserId());
     const moderator = isThreadModerator(t);
     renameBtn.hidden = !manage;
+    editBtn.hidden = !manage;
     archiveBtn.hidden = !manage;
     lockBtn.hidden = !moderator;
     deleteBtn.hidden = !moderator;
-    moreBtn.hidden = [followBtn, renameBtn, archiveBtn, lockBtn, deleteBtn].every((b) => b.hidden);
+    moreBtn.hidden = [followBtn, renameBtn, editBtn, archiveBtn, lockBtn, deleteBtn].every(
+      (b) => b.hidden,
+    );
     const archiveLabel = threadsText(t.archived ? "action.unarchive" : "action.archive");
     archiveBtn.title = archiveLabel;
     archiveBtn.setAttribute("aria-label", archiveLabel);
     const lockLabel = threadsText(t.locked ? "action.unlock" : "action.lock");
     lockBtn.title = lockLabel;
     lockBtn.setAttribute("aria-label", lockLabel);
+    editBtn.title = threadsText("action.edit");
+    editBtn.setAttribute("aria-label", threadsText("action.edit"));
     renameBtn.title = threadsText("action.rename");
     renameBtn.setAttribute("aria-label", threadsText("action.rename"));
     deleteBtn.title = threadsText("action.delete");
@@ -311,7 +345,16 @@ export function createThreadHeader(options: {
 
   const header = createElement("div", { class: "thread-panel-header" });
   titleEl.append(nameEl, parentEl, statusEl, tagsEl);
-  actionsEl.append(followBtn, renameBtn, archiveBtn, lockBtn, deleteBtn, moreBtn, closeBtn);
+  actionsEl.append(
+    followBtn,
+    renameBtn,
+    editBtn,
+    archiveBtn,
+    lockBtn,
+    deleteBtn,
+    moreBtn,
+    closeBtn,
+  );
   header.append(titleEl, renameForm, actionsEl);
 
   return { element: header, paint: paintHeader };

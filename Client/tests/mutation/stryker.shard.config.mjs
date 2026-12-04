@@ -625,6 +625,7 @@ export const shards = {
   ],
   "lib-rest-26": [
     "src/features/messaging/historyRevalidate.ts",
+    "src/features/threads/ThreadEditDialog.ts",
     "src/features/threads/ThreadList.ts",
     "src/features/updates/UpdateCheckRow.ts",
     "src/features/voice/popoutDocuments.ts",
