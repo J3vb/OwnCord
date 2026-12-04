@@ -20,6 +20,8 @@ vi.mock("../../src/features/server-rail/switchServer", () => ({
 
 import { createSidebarArea, type SidebarAreaOptions } from "../../src/pages/main-page/SidebarArea";
 import { signInAs } from "../helpers/storeSeeds";
+import { voiceStore } from "@stores/voice.store";
+import { resetPushOpenRouteForTest, routePushOpen } from "../../src/features/push/pushOpenRoute";
 
 function opts(): SidebarAreaOptions {
   return lightSidebarAreaOpts("a.example");
@@ -88,6 +90,53 @@ describe("SidebarArea - quick switcher asks before switching", () => {
     torn = true;
     expect(dialog()).toBeNull();
     confirm.click();
+    expect(switchToServer).not.toHaveBeenCalled();
+  });
+});
+
+describe("SidebarArea - a tap on another server's push notification", () => {
+  let area: ReturnType<typeof createSidebarArea>;
+  const dialog = () => document.querySelector('[data-testid="server-switch-dialog"]');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    resetPushOpenRouteForTest();
+    signInAs({ id: 2, username: "Member", avatar: null, role: "member" }, { serverName: "Alpha" });
+    area = createSidebarArea(opts());
+    document.body.appendChild(area.sidebarWrapper);
+  });
+
+  afterEach(() => {
+    for (const unsub of area.unsubscribers) unsub();
+    area.sidebarWrapper.remove();
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: null }));
+    localStorage.clear();
+    resetPushOpenRouteForTest();
+  });
+
+  it("switches like picking the server, and ignores a tap for the server already open", () => {
+    localStorage.setItem("owncord:settings:confirmServerSwitch", "false");
+    routePushOpen("A.example", "Alpha");
+    expect(switchToServer).not.toHaveBeenCalled();
+    routePushOpen("b.example", "Beta");
+    expect(switchToServer).toHaveBeenCalledExactlyOnceWith("b.example");
+  });
+
+  it("asks first during a call even with the question turned off", async () => {
+    localStorage.setItem("owncord:settings:confirmServerSwitch", "false");
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: 7 }));
+    routePushOpen("b.example", "Beta");
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain("Switch to Beta?"));
+    expect(switchToServer).not.toHaveBeenCalled();
+    document.querySelector<HTMLElement>('[data-testid="server-switch-cancel"]')?.click();
+    expect(switchToServer).not.toHaveBeenCalled();
+  });
+
+  it("stops taking taps once the page goes away", () => {
+    localStorage.setItem("owncord:settings:confirmServerSwitch", "false");
+    for (const unsub of area.unsubscribers) unsub();
+    routePushOpen("b.example", "Beta");
     expect(switchToServer).not.toHaveBeenCalled();
   });
 });
