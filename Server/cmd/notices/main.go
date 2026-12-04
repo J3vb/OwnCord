@@ -113,7 +113,8 @@ func run(args []string) error {
 func listModules(ctx context.Context, dir, goos, goarch string) ([]module, error) {
 	cmd := exec.CommandContext(ctx, "go", "list", "-deps", "-json=Module", ".")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
+	// CGO_ENABLED is inherited, so the listing compiles what the build beside it compiles.
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	raw, err := cmd.Output()
@@ -175,7 +176,7 @@ func build(mods []module, goroot, goversion string) (Notices, error) {
 	for _, m := range mods {
 		ids, license := t.addDir(m.Dir)
 		texts[m.Path] = ids
-		p := Package{Name: m.Path, Version: m.Version, License: license, URL: "https://pkg.go.dev/" + m.Path + "@" + m.Version, Texts: ids}
+		p := Package{Name: m.Path, Version: m.Version, License: license, URL: moduleURL(m), Texts: ids}
 		if len(ids) == 0 {
 			p.Note = "No licence file ships with this module; see its source."
 		}
@@ -205,6 +206,14 @@ func build(mods []module, goroot, goversion string) (Notices, error) {
 		Texts: t.texts,
 	}
 	return n, nil
+}
+
+// moduleURL is the module's pkg.go.dev page; a local replacement has no version to pin.
+func moduleURL(m module) string {
+	if m.Version == "" {
+		return "https://pkg.go.dev/" + m.Path
+	}
+	return "https://pkg.go.dev/" + m.Path + "@" + m.Version
 }
 
 var (

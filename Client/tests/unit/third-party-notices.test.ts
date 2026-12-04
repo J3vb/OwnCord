@@ -169,6 +169,10 @@ describe("third-party notices builder", () => {
 
   it("has a notice row for every library the Android app packs", () => {
     expect(unlistedAndroidLibraries(readFileSync(ANDROID_GRADLE, "utf8"))).toEqual([]);
+    // A shipped dependency in a shape the list cannot read fails rather than slip past.
+    for (const line of ["    api(libs.androidx.core)", "    runtimeOnly('com.example:x:1')"]) {
+      expect(() => unlistedAndroidLibraries(line)).toThrow(/unrecognised Android dependency/);
+    }
     expect(
       unlistedAndroidLibraries(
         '    implementation("com.example:new:1.0")\n    testImplementation("junit:junit:4")',

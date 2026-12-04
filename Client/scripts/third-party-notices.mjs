@@ -218,11 +218,23 @@ export function rustPackages(metadata, table) {
   return rows.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 }
 
-/** `implementation("group:artifact:version")` lines of the Android app's Gradle file. */
+/** Dependency lines of the configurations Gradle packs into the APK. */
+const SHIPPED_DEPENDENCY = /^\s*(implementation|api|runtimeOnly)\b/;
+
+/**
+ * `implementation("group:artifact:version")` lines of the Android app's Gradle
+ * file. Any other shape on a shipped configuration (a version catalog entry,
+ * a project, another quote style) throws, so no library slips past the list.
+ */
 export function gradleDependencies(gradleText) {
-  return [...gradleText.matchAll(/^\s*implementation\("([^":]+):([^":]+):([^"]+)"\)/gm)].map(
-    (m) => ({ id: `${m[1]}:${m[2]}`, version: m[3] }),
-  );
+  const deps = [];
+  for (const line of gradleText.split("\n")) {
+    if (!SHIPPED_DEPENDENCY.test(line)) continue;
+    const m = /^\s*implementation\("([^":]+):([^":]+):([^"]+)"\)\s*(\/\/.*)?$/.exec(line);
+    if (m === null) throw new Error(`unrecognised Android dependency line: ${line.trim()}`);
+    deps.push({ id: `${m[1]}:${m[2]}`, version: m[3] });
+  }
+  return deps;
 }
 
 export const ANDROID_GRADLE = join(CLIENT, "src-tauri/gen/android/app/build.gradle.kts");

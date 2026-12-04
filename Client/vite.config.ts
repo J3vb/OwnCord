@@ -61,6 +61,11 @@ export function thirdPartyNotices(): Plugin {
       building = config.command === "build";
     },
     buildStart() {
+      // Release jobs set OWNCORD_NATIVE_NOTICES so a native build that lost its
+      // Tauri target fails here instead of shipping npm-only notices.
+      if (building && !triple && process.env.OWNCORD_NATIVE_NOTICES === "1") {
+        this.error("third-party notices: OWNCORD_NATIVE_NOTICES is set but Tauri gave no target");
+      }
       if (!building || !triple) return;
       rust = cargoMetadata(triple);
       // Awaited in renderChunk; until then a failure must not count as unhandled.
@@ -87,7 +92,9 @@ export function thirdPartyNotices(): Plugin {
       const literal = JSON.stringify(JSON.stringify(notices));
       // The minifier may pick any quote for the placeholder string.
       const placeholder = new RegExp(`(["'\`])${NOTICES_PLACEHOLDER}\\1`);
-      return { code: code.replace(placeholder, () => literal), map: null };
+      const replaced = code.replace(placeholder, () => literal);
+      if (replaced === code) this.error("third-party notices: placeholder not replaced");
+      return { code: replaced, map: null };
     },
   };
 }

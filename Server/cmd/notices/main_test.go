@@ -90,6 +90,12 @@ func TestBuild_ModuleWithoutLicenceFileGetsANote(t *testing.T) {
 	}
 }
 
+func TestModuleURL_LocalReplacementHasNoVersion(t *testing.T) {
+	if got := moduleURL(module{Path: "example.com/fork"}); got != "https://pkg.go.dev/example.com/fork" {
+		t.Fatalf("moduleURL = %q", got)
+	}
+}
+
 func TestBuild_FailsWithoutLiveKitLicence(t *testing.T) {
 	_, err := build([]module{{Path: "example.com/x", Version: "v1", Dir: t.TempDir()}}, t.TempDir(), "go1")
 	if err == nil {

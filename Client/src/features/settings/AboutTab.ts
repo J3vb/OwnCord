@@ -194,22 +194,23 @@ function buildLicenceCard(versionRead: Promise<string | null>): HTMLDivElement {
   const { details } = createDisclosure(t("about.noticesTitle"));
   details.classList.add("about-notices-disclosure");
   const status = createElement("p", { class: "setting-desc" }, t("about.noticesLoading"));
-  details.addEventListener(
-    "toggle",
-    () => {
-      if (!details.open) return;
-      details.appendChild(status);
-      import("./thirdPartyNotices")
-        .then(async (m) => {
-          status.replaceWith(m.renderNotices(await m.loadNotices()));
-        })
-        .catch((err: unknown) => {
-          log.warn("Third-party notices unavailable", { error: String(err) });
-          status.textContent = t("about.noticesFailed");
-        });
-    },
-    { once: true },
-  );
+  // Loaded on the first open; a failed load tries again on the next one.
+  let loading = false;
+  details.addEventListener("toggle", () => {
+    if (!details.open || loading) return;
+    loading = true;
+    status.textContent = t("about.noticesLoading");
+    details.appendChild(status);
+    import("./thirdPartyNotices")
+      .then(async (m) => {
+        status.replaceWith(m.renderNotices(await m.loadNotices()));
+      })
+      .catch((err: unknown) => {
+        log.warn("Third-party notices unavailable", { error: String(err) });
+        status.textContent = t("about.noticesFailed");
+        loading = false;
+      });
+  });
   appendChildren(
     card,
     createElement("div", { class: "setting-desc" }, t("about.licenceText")),
