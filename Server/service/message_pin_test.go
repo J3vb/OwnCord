@@ -80,7 +80,7 @@ func TestSetMessagePinned_FollowsChannelOverride(t *testing.T) {
 	ctx := context.Background()
 
 	seedChannelUserOverride(t, database, 2, 10, 0, permissions.ManageMessages)
-	permSvc.InvalidateChannel(10)
+	permSvc.InvalidateAll()
 	if _, err := svc.SetMessagePinned(ctx, 2, 10, msgID, true); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("moderator with a user deny of MANAGE pinned: err = %v, want ErrForbidden", err)
 	}
@@ -89,7 +89,7 @@ func TestSetMessagePinned_FollowsChannelOverride(t *testing.T) {
 		t.Fatalf("member without MANAGE pinned: err = %v, want ErrForbidden", err)
 	}
 	seedChannelUserOverride(t, database, 1, 10, permissions.ManageMessages, 0)
-	permSvc.InvalidateChannel(10)
+	permSvc.InvalidateAll()
 	if _, err := svc.SetMessagePinned(ctx, 1, 10, msgID, true); err != nil {
 		t.Fatalf("member with a user allow of MANAGE must pin: %v", err)
 	}

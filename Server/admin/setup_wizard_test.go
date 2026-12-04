@@ -47,7 +47,7 @@ func wizardHandler(t *testing.T, database *db.DB, cfgPath string, restarted chan
 	if _, set := os.LookupEnv("OWNCORD_CONTAINER"); !set {
 		t.Setenv("OWNCORD_CONTAINER", "0")
 	}
-	return admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, nil, newTestServices(database),
+	return admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{
 			ConfigPath: cfgPath,
 			RunningCfg: wizardRunningCfg(),
@@ -253,6 +253,7 @@ func TestSetupWizard_InvalidValuesRejectBeforeAccountCreation(t *testing.T) {
 		"acme without domain":  {"tls_mode": "acme"},
 		"bad domain chars":     {"tls_mode": "acme", "tls_domain": "not a domain!"},
 		"single-label domain":  {"tls_mode": "acme", "tls_domain": "localhost"},
+		"IPv4 literal domain":  {"tls_mode": "acme", "tls_domain": "1.2.3.4"},
 		"upload zero":          {"upload_max_size_mb": 0},
 		"upload too large":     {"upload_max_size_mb": 20000},
 		"bad voice quality":    {"voice_quality": "ultra"},

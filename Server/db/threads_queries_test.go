@@ -400,7 +400,4 @@ func TestChannelThreadHelpers(t *testing.T) {
 	if err != nil || pc == nil || pc.IsThread() || pc.AuthorityID() != f.parent {
 		t.Errorf("parent channel IsThread/AuthorityID wrong: %+v, %v", pc, err)
 	}
-	if !db.IsThreadParentType("text") || db.IsThreadParentType("voice") || db.IsThreadParentType("thread") {
-		t.Error("IsThreadParentType accepts a type other than text")
-	}
 }

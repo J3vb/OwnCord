@@ -12,12 +12,23 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import {
-  VOICE_CHROME_PATCH_FIELDS,
   drawVoiceChannelChrome,
   patchVoiceChannelChrome,
   type VoiceChannelChromeModel,
 } from "../../src/features/channels/voiceRow.view";
 import { assertEveryFieldDraws } from "../helpers/rowModelProperty";
+
+/** The fields `patchVoiceChannelChrome` changes in place. */
+const VOICE_CHROME_PATCH_FIELDS = [
+  "passwordProtected",
+  "afk",
+  "joined",
+  "live",
+  "frozenReason",
+  "timeoutReason",
+  "capacity",
+  "mentionCount",
+] as const;
 
 const text = fc.stringMatching(/^[A-Za-z0-9]{1,8}$/);
 

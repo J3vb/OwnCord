@@ -13,7 +13,9 @@ source only: the `.wasm` is not checked in.
 ## Manifest
 
 `plugin.json` lists the `commands`, `events` and `storage` capabilities under
-`permissions`.
+`permissions`. Only `commands` grants anything: `events`, `storage`, `http`
+and `ui` are reserved names the manifest still accepts, with no host API
+behind them, so the example's `on_event` export is never called.
 
 - The manifest is the only file the default build (without `-tags wazero`)
   needs. The registry saves it into the plugins table without running the

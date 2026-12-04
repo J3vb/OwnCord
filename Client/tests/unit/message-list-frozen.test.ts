@@ -20,7 +20,6 @@ import {
   ATTACHMENT_BOX_MAX_H,
   fitImageBox,
   getImageBox,
-  knownImageHeight,
   setImageBox,
   clearImageSizes,
 } from "../../src/features/messaging/content/imageSizes";
@@ -84,7 +83,7 @@ function knownAttachmentHeight(att: Message["attachments"][number]): number | un
     const box = fitImageBox(att.width, att.height, ATTACHMENT_BOX_MAX_H);
     if (box !== null) return box.h;
   }
-  return knownImageHeight(thumbnailUrl(resolveServerUrl(att.url), att.mime));
+  return getImageBox(thumbnailUrl(resolveServerUrl(att.url), att.mime))?.h;
 }
 
 /** Height of the mosaic `.msg-image-grid` makes for `count` tiles (messages.css):

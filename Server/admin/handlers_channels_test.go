@@ -23,7 +23,7 @@ import (
 func newChannelTestAPI(t *testing.T) (http.Handler, string, *db.DB) {
 	t.Helper()
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	return handler, createAdminUser(t, database), database
 }
 
@@ -78,7 +78,7 @@ func TestCreateChannel_UnknownTypeRejected(t *testing.T) {
 func TestCreateChannel_ForumAccepted(t *testing.T) {
 	// The real migrations: the shared test schema has no forum tables.
 	database := openMigratedAdminDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 
 	w := doRequest(t, handler, http.MethodPost, "/channels", token, map[string]any{

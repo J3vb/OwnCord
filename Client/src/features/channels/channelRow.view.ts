@@ -29,11 +29,11 @@ export function treeItemAttrs(kind: TreeKind): Record<string, string> {
 /** What the signed-in user's role may do to channels, decided when a row's
  *  handlers are bound. Not drawn: a change rebinds the row. */
 export type ChannelAccess = {
-  /** MANAGE_CHANNELS, with the legacy owner/admin fallback. */
+  /** MANAGE_CHANNELS. */
   readonly manageChannels: boolean;
-  /** MANAGE_MESSAGES, with no legacy fallback (Purge). */
+  /** MANAGE_MESSAGES (Purge). */
   readonly manageMessages: boolean;
-  /** MANAGE_INVITES, with the legacy owner/admin fallback. */
+  /** MANAGE_INVITES. */
   readonly manageInvites: boolean;
 };
 

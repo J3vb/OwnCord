@@ -20,14 +20,12 @@ import {
   setSpeakers,
   setLocalGateSpeaking,
   setVoiceConfig,
-  getChannelVoiceUsers,
   setVoiceStatus,
   setSwitchingTo,
   setEncryptionDegraded,
   setPeerVerification,
   clearPeerVerification,
   clearPeerVerifications,
-  getPeerVerification,
   setLocalSessionFingerprint,
   setLocalSafetyNumber,
   setPttPollingLive,
@@ -43,6 +41,16 @@ import { noteJoinFailed, joinRetryInMs } from "../../src/lib/voice/joinBackoff";
 // reset. Those tests re-import against this already-loaded instance instead,
 // so the singleton stays one.
 import * as appLogger from "../../src/lib/logger";
+
+/** The voice users the store lists in a channel. */
+function channelVoiceUsers(channelId: number) {
+  return Array.from(voiceStore.getState().voiceUsers.get(channelId)?.values() ?? []);
+}
+
+/** A peer's verification as the store holds it, or null. */
+function peerVerification(userId: number) {
+  return voiceStore.getState().peerVerifications?.get(userId) ?? null;
+}
 
 function signInAsMe(): void {
   signInAs(
@@ -660,20 +668,20 @@ describe("voice store", () => {
     });
   });
 
-  describe("getChannelVoiceUsers", () => {
+  describe("voice users by channel", () => {
     it("returns all voice users for a channel", () => {
       setVoiceStates([VOICE_STATE_1, VOICE_STATE_2]);
-      const users = getChannelVoiceUsers(10);
+      const users = channelVoiceUsers(10);
       expect(users).toHaveLength(2);
       expect(users.map((u) => u.userId).sort()).toEqual([1, 2]);
     });
 
     it("returns empty array for unknown channel", () => {
-      expect(getChannelVoiceUsers(999)).toHaveLength(0);
+      expect(channelVoiceUsers(999)).toHaveLength(0);
     });
 
     it("returns empty array when no voice states exist", () => {
-      expect(getChannelVoiceUsers(10)).toHaveLength(0);
+      expect(channelVoiceUsers(10)).toHaveLength(0);
     });
   });
 
@@ -825,9 +833,6 @@ describe("voice store", () => {
       expect(config).toEqual({
         quality: "high",
         bitrate: 128000,
-        threshold_mode: "forwarding",
-        mixing_threshold: 5,
-        top_speakers: 3,
         max_users: 50,
       });
     });
@@ -1140,19 +1145,19 @@ describe("voice store", () => {
     });
   });
 
-  describe("setPeerVerification / clearPeerVerification / clearPeerVerifications / getPeerVerification (F3 TOFU)", () => {
-    it("getPeerVerification returns null for an unknown peer", () => {
-      expect(getPeerVerification(1)).toBeNull();
+  describe("setPeerVerification / clearPeerVerification / clearPeerVerifications (F3 TOFU)", () => {
+    it("a peer with no verification reads as null for an unknown peer", () => {
+      expect(peerVerification(1)).toBeNull();
     });
 
-    it("setPeerVerification records a peer's verification, readable via getPeerVerification", () => {
+    it("setPeerVerification records a peer's verification, readable from the store", () => {
       setPeerVerification({
         userId: 1,
         status: "verified",
         safetyNumber: "abcd-1234",
         sessionFingerprint: "fp-1",
       });
-      expect(getPeerVerification(1)).toEqual({
+      expect(peerVerification(1)).toEqual({
         userId: 1,
         status: "verified",
         safetyNumber: "abcd-1234",
@@ -1173,8 +1178,8 @@ describe("voice store", () => {
         safetyNumber: null,
         sessionFingerprint: "fp-2",
       });
-      expect(getPeerVerification(1)?.status).toBe("mismatch");
-      expect(getPeerVerification(1)?.sessionFingerprint).toBe("fp-2");
+      expect(peerVerification(1)?.status).toBe("mismatch");
+      expect(peerVerification(1)?.sessionFingerprint).toBe("fp-2");
     });
 
     it("clearPeerVerification removes a single peer's verification", () => {
@@ -1193,8 +1198,8 @@ describe("voice store", () => {
 
       clearPeerVerification(1);
 
-      expect(getPeerVerification(1)).toBeNull();
-      expect(getPeerVerification(2)).not.toBeNull();
+      expect(peerVerification(1)).toBeNull();
+      expect(peerVerification(2)).not.toBeNull();
     });
 
     it("clearPeerVerification is a no-op (same state reference) for a peer with no verification", () => {

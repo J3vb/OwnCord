@@ -64,12 +64,7 @@ import {
 } from "../../src/stores/messages.store";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
 import { emojiStore } from "../../src/stores/emoji.store";
-import {
-  voiceStore,
-  getChannelVoiceUsers,
-  resetVoiceStore,
-  setVoiceStates,
-} from "../../src/stores/voice.store";
+import { voiceStore, resetVoiceStore, setVoiceStates } from "../../src/stores/voice.store";
 import { uiStore } from "../../src/stores/ui.store";
 import { resetBlocksStore } from "../../src/stores/blocks.store";
 import type { WsClient } from "../../src/lib/ws";
@@ -96,6 +91,11 @@ import { createOutgoingCall, createRingController } from "../../src/lib/voice/ca
 // Fixture loading and placeholder substitution live in tests/helpers/protocolFixtures.ts.
 
 // ─── harness ─────────────────────────────────────────────────────────────────
+
+/** The voice users the store lists in a channel. */
+function channelVoiceUsers(channelId: number) {
+  return Array.from(voiceStore.getState().voiceUsers.get(channelId)?.values() ?? []);
+}
 
 /** Reset every store a dispatcher write can reach, so one replay cannot leak
  *  into the next. */
@@ -385,7 +385,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
 
   it("voice-join-e2ee-leave: voice_state adds the named user to the roster", async () => {
     await dispatch("voice-join-e2ee-leave", "voice_state");
-    expect(getChannelVoiceUsers(2).some((u) => u.username === "alice")).toBe(true);
+    expect(channelVoiceUsers(2).some((u) => u.username === "alice")).toBe(true);
   });
 
   it("voice-join-e2ee-leave: voice_config is keyed on the fixture's channel id", async () => {
@@ -393,7 +393,6 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     expect(voiceStore.getState().voiceConfigs.get(2)).toMatchObject({
       quality: "medium",
       bitrate: 64000,
-      threshold_mode: "top_speakers",
       max_users: 0,
     });
   });
@@ -413,7 +412,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
       },
     ]);
     await dispatch("voice-join-e2ee-leave", "voice_leave", { user_id: USER_ID });
-    expect(getChannelVoiceUsers(2).some((u) => u.userId === USER_ID)).toBe(false);
+    expect(channelVoiceUsers(2).some((u) => u.userId === USER_ID)).toBe(false);
   });
 
   // ── WP 7.3a: voice self-state, moderation, calls and error frames ─────────
@@ -451,7 +450,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     const counter = { n: 0 };
     for (const [i, frame] of aliceOnly.entries()) {
       await send(frame, { user_id: USER_ID }, counter);
-      const user = getChannelVoiceUsers(2).find((u) => u.userId === USER_ID);
+      const user = channelVoiceUsers(2).find((u) => u.userId === USER_ID);
       expect(user, `voice_state ${i}`).toMatchObject(expected[i]!);
     }
   });
@@ -480,7 +479,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     for (const frame of states) {
       await send(frame, { user_id: USER_ID }, counter);
       const p = frame.payload as { server_muted: boolean; server_deafened: boolean };
-      const user = getChannelVoiceUsers(2).find((u) => u.userId === USER_ID);
+      const user = channelVoiceUsers(2).find((u) => u.userId === USER_ID);
       expect(user).toMatchObject({
         serverMuted: p.server_muted,
         serverDeafened: p.server_deafened,

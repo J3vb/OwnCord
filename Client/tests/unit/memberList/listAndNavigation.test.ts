@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createMemberList } from "../../../src/features/members/MemberList";
 import type { MemberListOptions } from "../../../src/features/members/MemberList";
-import { membersStore, updatePresence, updateMemberRole } from "@stores/members.store";
+import { membersStore, updatePresence, updateMemberRoles } from "@stores/members.store";
 import type { Member } from "@stores/members.store";
 import { authStore } from "@stores/auth.store";
 import { channelsStore, setRoles } from "@stores/channels.store";
@@ -243,11 +243,11 @@ describe("MemberList", () => {
     // A hardcoded list left custom roles unassignable — and unresolvable to a
     // role id, so choosing one silently did nothing.
     setRoles([
-      { id: 1, name: "Owner", color: null, permissions: 0 },
+      { id: 1, name: "Owner", color: null, permissions: Permission.ADMINISTRATOR },
       { id: 2, name: "Staff", color: null, permissions: 0 },
       { id: 3, name: "VIP", color: null, permissions: 0 },
     ]);
-    signInAs({ id: 99, username: "Admin", avatar: null, role: "admin" }, { serverName: "Test" });
+    signInAs({ id: 99, username: "Boss", avatar: null, role: "owner" }, { serverName: "Test" });
     setTestMembers(testMembers);
     memberList.mount(container);
 
@@ -667,7 +667,7 @@ describe("MemberList", () => {
     probe.style.background = pickAvatarColor("Pal");
     expect(bg()).toBe(probe.style.background);
 
-    updateMemberRole(1, "moderator");
+    updateMemberRoles([{ userId: 1, role: "moderator" }]);
     membersStore.flush();
     expect(bg()).toBe(probe.style.background);
   });
@@ -784,7 +784,7 @@ describe("MemberList", () => {
 
     const eveRowBefore = container.querySelector('[data-testid="member-5"]');
 
-    updateMemberRole(5, "admin");
+    updateMemberRoles([{ userId: 5, role: "admin" }]);
     membersStore.flush();
 
     // Structural change → rebuild: new row element, Eve now in the ADMIN group.
@@ -814,7 +814,7 @@ describe("MemberList", () => {
 
     // Structural change (role change) -> renderList rebuild, discarding the
     // old row in favor of a freshly rendered one.
-    updateMemberRole(5, "admin");
+    updateMemberRoles([{ userId: 5, role: "admin" }]);
     membersStore.flush();
     expect(container.contains(eveRowBefore)).toBe(false);
 

@@ -14,7 +14,14 @@
 
 import { test, expect } from "../native-fixture";
 import type { Page } from "@playwright/test";
-import { SERVER_URL, TEST_USER, TEST_PASS, SKIP_SERVER, hasCredentials } from "./helpers";
+import {
+  SERVER_URL,
+  TEST_USER,
+  TEST_PASS,
+  SKIP_SERVER,
+  hasCredentials,
+  readPinnedFingerprint,
+} from "./helpers";
 
 /** Fill the login form. Does not submit. */
 async function fillLogin(page: Page, username: string, password: string): Promise<void> {
@@ -52,14 +59,7 @@ async function submitLogin(page: Page): Promise<void> {
     // Accepting the fingerprint writes it asynchronously in Rust; confirming
     // the pin landed before resubmitting avoids a second first_use refusal —
     // the same wait helpers.nativeLogin performs.
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (host) => (window as any).__TAURI_INTERNALS__.invoke("get_cert_fingerprint", { host }),
-          SERVER_URL,
-        ),
-      )
-      .toMatch(/^[0-9A-Fa-f:]+$/);
+    await expect.poll(() => readPinnedFingerprint(SERVER_URL)).toMatch(/^[0-9A-Fa-f:]+$/);
     await expect(submit).toBeEnabled({ timeout: 10_000 });
     await submit.click();
   }

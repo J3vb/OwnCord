@@ -14,17 +14,11 @@ export function hasPermission(userPerms: number, perm: Permission): boolean {
 }
 
 /**
- * Permission mask for a role name, from the role list the server sends in
- * `ready`. Returns null when that list has no matching entry (pre-`ready`, or
- * an older server that sent none) so callers can distinguish "unknown role"
- * from "role with no bits" and fall back instead of hiding everything.
+ * Permission mask for a role name, from a role list the caller already holds
+ * (the one the server sends in `ready`), so a builder fed by a snapshot reads
+ * no store. Null when that list has no matching entry (pre-`ready`), so
+ * callers can tell "unknown role" from "role with no bits".
  */
-export function permissionsForRole(roleName: string): number | null {
-  return permissionsForRoleIn(channelsStore.getState().roles, roleName);
-}
-
-/** `permissionsForRole` over a role list the caller already holds, so a
- *  builder fed by a snapshot reads no store. */
 export function permissionsForRoleIn(
   roles: ChannelsState["roles"],
   roleName: string,
@@ -82,45 +76,14 @@ export function topPositionFor(
 }
 
 /**
- * Legacy owner/admin name check. Only meaningful as a fallback for servers
- * that send no role list; the permission mask is authoritative whenever one
- * is available.
- */
-export function isLegacyAdminRole(roleName: string): boolean {
-  const name = roleName.toLowerCase();
-  return name === "owner" || name === "admin";
-}
-
-/**
- * Whether `roleName` grants `perm`, from the role list the server sends in
- * `ready`. When that list has no matching entry (pre-`ready`, or an older
- * server that sent none) the legacy owner/admin name check stands in — a mask
- * of 0 would otherwise hide moderation from every actual admin.
+ * Whether a member who may hold several roles has `perm`: the OR of the held
+ * masks. False when nothing resolves (pre-`ready`) — deny by default.
  *
  * This is the single derivation every moderation affordance uses for the
  * permission bits, so the member-list gates and the voice moderation menu
  * cannot drift apart. The member list also mirrors the rank rule through
  * `topPositionFor`; the voice moderation menu does not. Drives affordances
  * only — the server is still the authority on every action and on rank.
- */
-export function roleHasPermission(roleName: string, perm: Permission): boolean {
-  return roleHasPermissionIn(channelsStore.getState().roles, roleName, perm);
-}
-
-/** `roleHasPermission` over a role list the caller already holds. */
-export function roleHasPermissionIn(
-  roles: ChannelsState["roles"],
-  roleName: string,
-  perm: Permission,
-): boolean {
-  const perms = permissionsForRoleIn(roles, roleName);
-  if (perms === null) return isLegacyAdminRole(roleName);
-  return hasPermission(perms, perm);
-}
-
-/**
- * `roleHasPermissionIn` for a member who may hold several roles: the OR of the
- * held masks, with the same legacy owner/admin fallback when nothing resolves.
  */
 export function memberHasPermissionIn(
   roles: ChannelsState["roles"],
@@ -129,17 +92,7 @@ export function memberHasPermissionIn(
   perm: Permission,
 ): boolean {
   const perms = permissionsForMemberIn(roles, roleIds, roleName);
-  if (perms === null) return isLegacyAdminRole(roleName);
-  return hasPermission(perms, perm);
-}
-
-/**
- * Whether the signed-in user holds `perm` through any held role, with the
- * legacy owner/admin fallback. Read live from the stores.
- */
-export function currentUserRoleHasPermission(perm: Permission): boolean {
-  const me = authStore.getState().user;
-  return memberHasPermissionIn(channelsStore.getState().roles, me?.role_ids, me?.role ?? "", perm);
+  return perms !== null && hasPermission(perms, perm);
 }
 
 /**
@@ -182,14 +135,11 @@ export function channelBitOrRole(bit: boolean | undefined): boolean {
  * delete and reorder channels, all of which the server gates on the same bit
  * behind `/api/v1/moderation/channels*`.
  *
- * Routed through `roleHasPermission` rather than `currentUserHasPermission` so
- * a server that sent no role list still shows the affordances to owner/admin
- * instead of hiding channel management from everyone. The one derivation for
- * every channel-management affordance, so the category "+", the context menu
+ * The one derivation for every channel-management affordance, so the category "+", the context menu
  * and the audit-log entry cannot disagree about who may manage channels.
  */
 export function canManageChannels(): boolean {
-  return currentUserRoleHasPermission(Permission.MANAGE_CHANNELS);
+  return currentUserHasPermission(Permission.MANAGE_CHANNELS);
 }
 
 /**
@@ -208,7 +158,7 @@ export function visibleCategories(): ChannelsState["categories"] {
  * on every request.
  */
 export function canViewAuditLog(): boolean {
-  return currentUserRoleHasPermission(Permission.VIEW_AUDIT_LOG);
+  return currentUserHasPermission(Permission.VIEW_AUDIT_LOG);
 }
 
 /**
@@ -217,7 +167,7 @@ export function canViewAuditLog(): boolean {
  * header Invite button is only offered to roles that can use it.
  */
 export function canManageInvites(): boolean {
-  return currentUserRoleHasPermission(Permission.MANAGE_INVITES);
+  return currentUserHasPermission(Permission.MANAGE_INVITES);
 }
 
 /**
@@ -226,5 +176,5 @@ export function canManageInvites(): boolean {
  * queue read and action.
  */
 export function canModerateMembers(): boolean {
-  return currentUserRoleHasPermission(Permission.MODERATE_MEMBERS);
+  return currentUserHasPermission(Permission.MODERATE_MEMBERS);
 }

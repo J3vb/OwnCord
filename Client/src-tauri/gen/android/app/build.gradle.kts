@@ -83,6 +83,13 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // Robolectric tests read the merged manifest and resources: the app's
+    // AppCompat theme and the FileProvider that hands out the update APK.
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 kotlin {

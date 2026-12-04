@@ -23,7 +23,7 @@ func wizardTLSHandler(t *testing.T, certFile, keyFile string) (http.Handler, fun
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	running := wizardRunningCfg()
 	running.TLS = config.TLSConfig{Mode: "off", CertFile: certFile, KeyFile: keyFile}
-	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{ConfigPath: cfgPath, RunningCfg: running, Restart: func(string) {}})
 	users := func() int64 {
 		n, err := database.UserCount(context.Background())

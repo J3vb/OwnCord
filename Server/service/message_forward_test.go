@@ -195,7 +195,8 @@ func TestForward_CopiesSnapshotAndFilesToTheForwarder(t *testing.T) {
 
 	// Later changes to the original change nothing: delete it and sweep.
 	mustDo(t, "DeleteMessage", f.database.DeleteMessage(ctx, f.srcID, fwdAlice, false))
-	swept, err := f.database.DeleteOrphanedAttachments(ctx, time.Now().Add(time.Hour))
+	cutoff := time.Now().Add(time.Hour)
+	swept, err := f.database.DeleteOrphanedAttachmentsBefore(ctx, cutoff, cutoff)
 	mustDo(t, "DeleteOrphanedAttachments", err)
 	if len(swept) != 1 || swept[0] != f.srcFile {
 		t.Fatalf("sweep removed %v, want only the original's file %s", swept, f.srcFile)

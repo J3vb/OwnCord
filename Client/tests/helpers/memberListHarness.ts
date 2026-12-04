@@ -29,9 +29,7 @@ export function resetStore(): void {
   setRoles([]);
   // The moderation-menu gate now reads the live authStore role (see "re-reads
   // the current user's role live..." below), so a user left behind by an
-  // earlier test — the "admin"/"owner" role names in particular fall back to
-  // isLegacyAdminRole's full-access grant when that name isn't in the
-  // per-test role list — would otherwise leak into unrelated gate tests.
+  // earlier test would otherwise leak into unrelated gate tests.
   resetAuthState();
 }
 

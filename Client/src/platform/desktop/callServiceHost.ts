@@ -110,6 +110,8 @@ export interface CallRing {
   readonly quiet: boolean;
   /** Android takes it down by itself after this long. */
   readonly timeoutMs: number;
+  /** Refused while the screen is off (a ring handed over as the user left). */
+  readonly screenOnOnly?: boolean;
 }
 
 /** Settles when the last ring command was answered; the next goes out then,
@@ -140,13 +142,17 @@ export function showRing(ring: CallRing): Promise<void> {
         ),
         quiet: ring.quiet,
         timeoutMs: ring.timeoutMs,
+        ...(ring.screenOnOnly === true ? { screenOnOnly: true } : {}),
       },
     }),
   );
 }
 
 /** Take the incoming call's notification down, if the one up is this
- *  conversation's. */
-export function clearRing(channelId: number): Promise<void> {
-  return ringCommand(() => invokeOrThrow<void>("clear_call_ring", { channelId }));
+ *  conversation's. `inApp`: the user answered it in the app, so the app
+ *  stays over the lock screen for the call. */
+export function clearRing(channelId: number, inApp = false): Promise<void> {
+  return ringCommand(() =>
+    invokeOrThrow<void>("clear_call_ring", inApp ? { channelId, answered: true } : { channelId }),
+  );
 }

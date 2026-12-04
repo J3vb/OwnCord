@@ -38,7 +38,7 @@ func newOwnerTypeFixture(t *testing.T) ownerTypeFixture {
 		t.Fatal(err)
 	}
 	database := openAdminTestDB(t)
-	api := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, admin.NewRingBuffer(8), nil, nil, newTestServices(database),
+	api := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, admin.NewRingBuffer(8), nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: dir})
 	_, owner := createRoleUser(t, database, permissions.OwnerRoleID, "Owner", permissions.AllPerms, 100, "ownertypeowner")
 	return ownerTypeFixture{api: api, database: database, dir: dir, owner: owner}
@@ -166,7 +166,7 @@ func TestEraseAccounts_HolderWithoutAdministrator(t *testing.T) {
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	if _, err := database.ExecContext(context.Background(),
 		`INSERT INTO roles (id, name, permissions, position, is_default) VALUES (20, 'Erasers', ?, 60, 0), (21, 'Peers', ?, 60, 0)`,
 		permissions.EraseAccounts, permissions.ReadMessages); err != nil {

@@ -11,7 +11,7 @@ func plainTextViolations(t *testing.T, rel, src string) []Violation {
 }
 
 func TestPlainTextReplies_HTTPErrorIsFlaggedEverywhere(t *testing.T) {
-	for _, rel := range []string{"api/plugins_handler.go", "admin/logstream.go", "ws/serve.go", "plugin/host_ui.go"} {
+	for _, rel := range []string{"api/plugins_handler.go", "admin/logstream.go", "ws/serve.go", "plugin/registry.go"} {
 		src := "package x\nimport h \"net/http\"\nfunc f() { h.Error(w, \"nope\", h.StatusBadRequest) }\n"
 		if got := plainTextViolations(t, rel, src); len(got) != 1 || got[0].Rule != plainTextRepliesID {
 			t.Errorf("%s: violations = %v, want one under an import alias", rel, got)

@@ -260,8 +260,8 @@ func (e PresenceEvent) deliveryClass() deliveryClass { return classPresence }
 func (e PresenceEvent) Payload() []byte              { return e.payload }
 
 // PresenceOthersEvent is the "offline" half of an invisible user's presence, to
-// everyone except the subject. EmitEvents routes it onto BroadcastToAllExcept
-// (normal priority, replayable) so it shares the durable FIFO of the user's other
+// everyone except the subject. EmitEvents routes it onto the hub's broadcast queue
+// (broadcastPresenceFrame: normal priority, replayable) so it shares the durable FIFO of the user's other
 // presence frames, not the drop-on-overflow one.
 type PresenceOthersEvent struct {
 	excludeUserID int64

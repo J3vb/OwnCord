@@ -136,6 +136,85 @@ class MobileAudioPolicyTest {
     }
   }
 
+  // android.media.AudioManager.AUDIOFOCUS_*
+  private val focusGain = 1
+  private val focusLoss = -1
+  private val focusLossTransient = -2
+  private val focusLossTransientCanDuck = -3
+
+  @Test
+  fun anotherAppsAnsweredCallInterruptsThroughTheAudioFocus() {
+    // WhatsApp, Signal or Teams run in the same communication mode as this call.
+    assertTrue(MobileAudioPolicy.interrupts(modeInCommunication, focusTaken = true))
+    assertTrue(MobileAudioPolicy.interrupts(modeNormal, focusTaken = true))
+    // While it only rings, the call carries on, as for a ringing phone.
+    assertFalse(MobileAudioPolicy.interrupts(modeInCommunication, focusTaken = true, ringing = true))
+    assertFalse(MobileAudioPolicy.interrupts(modeRingtone, focusTaken = true))
+    // An answered phone call holds the call whatever the focus says.
+    assertTrue(MobileAudioPolicy.interrupts(modeInCall, focusTaken = false, ringing = true))
+  }
+
+  @Test
+  fun onlyAFocusLossThatLastsCountsAsAnotherCall() {
+    val hold = FocusHold()
+    val wait = hold.change(focusLossTransient)!!
+    // Not yet: a VoIP ringtone or a short prompt gives it back at once.
+    assertFalse(hold.taken)
+    assertTrue(hold.settle(wait))
+    assertTrue(hold.taken)
+    // The other call ended and gave the focus back.
+    assertNull(hold.change(focusGain))
+    assertFalse(hold.taken)
+  }
+
+  @Test
+  fun aFocusLossGivenBackInTimeHoldsNothing() {
+    val hold = FocusHold()
+    val wait = hold.change(focusLossTransient)!!
+    hold.change(focusGain)
+    assertFalse(hold.settle(wait))
+    assertFalse(hold.taken)
+    // A second loss starts its own wait: the first one's end counts for nothing.
+    val first = hold.change(focusLossTransient)!!
+    val second = hold.change(focusLossTransient)!!
+    assertFalse(hold.settle(first))
+    assertTrue(hold.settle(second))
+  }
+
+  @Test
+  fun aFocusLossForGoodIsNoCallButIsAskedForAgain() {
+    val hold = FocusHold()
+    val wait = hold.change(focusLossTransient)!!
+    // Music the user started takes it for good, before the wait ran out.
+    assertNull(hold.change(focusLoss))
+    assertFalse(hold.settle(wait))
+    assertFalse(hold.taken)
+    assertTrue(hold.lostForGood)
+    // A navigation prompt lets the call play on, quieter: nothing changes.
+    assertNull(hold.change(focusLossTransientCanDuck))
+    assertTrue(hold.lostForGood)
+
+    assertTrue(MobileAudioPolicy.askFocusAgain(active = true, lostForGood = true, othersPlaying = false))
+    // Not while the music plays, not outside a call, not when it was not lost.
+    assertFalse(MobileAudioPolicy.askFocusAgain(active = true, lostForGood = true, othersPlaying = true))
+    assertFalse(MobileAudioPolicy.askFocusAgain(active = false, lostForGood = true, othersPlaying = false))
+    assertFalse(MobileAudioPolicy.askFocusAgain(active = true, lostForGood = false, othersPlaying = false))
+
+    hold.reset()
+    assertFalse(hold.lostForGood)
+  }
+
+  @Test
+  fun theScreenGoesDarkNearTheEarOnlyOnTheEarpieceInACall() {
+    assertTrue(MobileAudioPolicy.proximityOff(active = true, route = "earpiece", interrupted = false))
+    for (route in listOf("speaker", "wired", "bluetooth")) {
+      assertFalse(MobileAudioPolicy.proximityOff(active = true, route = route, interrupted = false))
+    }
+    // The call ended, or something else holds it.
+    assertFalse(MobileAudioPolicy.proximityOff(active = false, route = "earpiece", interrupted = false))
+    assertFalse(MobileAudioPolicy.proximityOff(active = true, route = "earpiece", interrupted = true))
+  }
+
   @Test
   fun aDeviceIsAskedForOnlyInTheAppsOwnCallMode() {
     assertTrue(MobileAudioPolicy.mayRequest(modeInCommunication))

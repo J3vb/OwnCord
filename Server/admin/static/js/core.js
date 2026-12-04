@@ -132,7 +132,6 @@ function utcDate(s){const v=String(s);return new Date(/[Zz]|[+-]\d\d:?\d\d$/.tes
    Intl.DateTimeFormat (the log viewer asks for the time alone). */
 function fmtLocal(s,fmt){if(!s)return'';const d=utcDate(s);if(isNaN(d.getTime()))return esc(String(s));return'<span title="'+esc(d.toISOString())+'">'+esc(fmt?fmt.format(d):d.toLocaleString())+'</span>'}
 function actionBadge(a){if(!a)return'badge-muted';if(a.includes('ban')||a.includes('kick')||a.includes('delete'))return'badge-red';if(a.includes('create'))return'badge-green';if(a.includes('update'))return'badge-yellow';return'badge-accent'}
-function actionColor(a){if(!a)return'var(--accent)';if(a.includes('ban')||a.includes('kick')||a.includes('delete'))return'var(--text-danger)';if(a.includes('create'))return'var(--text-positive)';if(a.includes('update'))return'var(--text-warning)';return'var(--accent)'}
 /* Audit actions in plain words: the verb phrase that follows the actor's
    name. A phrase that acts on the entry's target ends in {t}, which
    auditTarget always fills; any other phrase names its own object, and a

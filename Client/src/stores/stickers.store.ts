@@ -90,8 +90,3 @@ export function listStickers(): readonly Sticker[] {
 export function findSticker(id: number): Sticker | null {
   return stickersStore.getState().stickers.find((s) => s.id === id) ?? null;
 }
-
-/** Whether the set has arrived since the last session reset. */
-export function stickersLoaded(): boolean {
-  return stickersStore.getState().loaded;
-}

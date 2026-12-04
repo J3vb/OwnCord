@@ -141,3 +141,31 @@ func TestManifestValidateRejectsUnknownPermission(t *testing.T) {
 		t.Fatal("expected validation failure for unknown permission")
 	}
 }
+
+// TestManifestReservedCapabilitiesStillParse: `events`, `storage`, `http` and
+// `ui` grant nothing, but a manifest that declares them (and `ui.tabs`) must
+// keep loading so a plugin installed before they were reserved still lists and
+// enables. An unknown permission is still refused.
+func TestManifestReservedCapabilitiesStillParse(t *testing.T) {
+	raw := `{"name":"legacy","version":"1.0.0","entrypoint":"legacy.wasm",` +
+		`"permissions":["commands","http","storage","ui","events"],` +
+		`"commands":[{"name":"ping"}],` +
+		`"ui":{"tabs":[{"id":"main","label":"Main","asset":"ui/index.html"}]}}`
+	m, err := ParseManifest([]byte(raw))
+	if err != nil {
+		t.Fatalf("ParseManifest with reserved capabilities = %v, want nil", err)
+	}
+	for _, c := range []Capability{CapCommands, CapHTTP, CapStorage, CapUI, CapEvents} {
+		if !m.HasCapability(c) {
+			t.Errorf("HasCapability(%q) = false, want the declared permission kept", c)
+		}
+	}
+	if !m.DeclaresCommand("ping") {
+		t.Error("DeclaresCommand(ping) = false alongside reserved capabilities")
+	}
+
+	bad := `{"name":"legacy","version":"1.0.0","entrypoint":"legacy.wasm","permissions":["commands","network"]}`
+	if _, err := ParseManifest([]byte(bad)); err == nil || !strings.Contains(err.Error(), `unknown permission "network"`) {
+		t.Errorf("ParseManifest with an unknown permission = %v, want the unknown-permission error", err)
+	}
+}

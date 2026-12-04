@@ -126,3 +126,39 @@ func TestNormalizeExtensions(t *testing.T) {
 		t.Error("NormalizeExtensions(a b) = nil error, want invalid")
 	}
 }
+
+func TestFileTypePolicy_AllowedContent(t *testing.T) {
+	cases := []struct {
+		name   string
+		policy storage.FileTypePolicy
+		file   string
+		want   []string
+	}{
+		{"default blocks exe", storage.FileTypePolicy{Blocked: storage.DefaultBlockedExtensions}, "tool.exe", nil},
+		{"unblocked exe", storage.FileTypePolicy{Blocked: []string{"bat"}}, "Tool.EXE. ", []string{storage.PEExecutable}},
+		{"unblocked dll", storage.FileTypePolicy{}, "lib.dll", []string{storage.PEExecutable}},
+		{"renamed program", storage.FileTypePolicy{}, "photo.txt", nil},
+		{"inner extension only", storage.FileTypePolicy{}, "tool.exe.txt", nil},
+		{"no extension", storage.FileTypePolicy{}, "exe", nil},
+		{"allow-only without exe", storage.FileTypePolicy{Allowed: []string{"txt"}}, "tool.exe", nil},
+		{"allow-only with exe", storage.FileTypePolicy{Allowed: []string{"exe"}}, "tool.exe", []string{storage.PEExecutable}},
+	}
+	for _, tc := range cases {
+		if got := tc.policy.AllowedContent(tc.file); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: AllowedContent(%q) = %v, want %v", tc.name, tc.file, got, tc.want)
+		}
+	}
+}
+
+func TestValidateFileType_AllowedSkipsOnlyThatBlock(t *testing.T) {
+	pe := []byte("MZ\x90\x00\x03\x00\x00\x00")
+	if err := storage.ValidateFileType(pe); err == nil {
+		t.Fatal("ValidateFileType(PE) = nil, want a block")
+	}
+	if err := storage.ValidateFileType(pe, storage.PEExecutable); err != nil {
+		t.Fatalf("ValidateFileType(PE, allowed) = %v, want nil", err)
+	}
+	if err := storage.ValidateFileType([]byte("\x7fELF\x02\x01"), storage.PEExecutable); err == nil {
+		t.Fatal("ValidateFileType(ELF, PE allowed) = nil, want the ELF block")
+	}
+}

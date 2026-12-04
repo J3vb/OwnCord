@@ -125,7 +125,7 @@ func TestRetention_IdleTickRepairsUnrecordedSweep(t *testing.T) {
 	}
 	_, err = f.database.ExecContext(ctx, `UPDATE messages SET pinned = 0 WHERE channel_id = ?`, f.channel)
 	mustDo(t, "unpin", err)
-	mustDo(t, "SetChannelRetention", f.database.SetChannelRetention(ctx, f.channel, 90, f.owner))
+	setChannelRetention(t, f.database, f.channel, 90, f.owner)
 	delete(f.store.fail, "record-swept")
 	if _, err := f.svc.Tick(ctx); err != nil {
 		t.Fatalf("repair Tick = %v", err)

@@ -125,7 +125,7 @@ func TestRoleRefresh_NamedUserRevokedWhileRoundHeld(t *testing.T) {
 	if _, err := database.CreateSession(ctx, adminID, auth.HashToken("rv-token"), "t", "127.0.0.1"); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, perms, svcs)
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, svcs)
 	body, _ := json.Marshal(map[string]any{"role_id": 4})
 	req := httptest.NewRequest(http.MethodPatch, "/users/"+strconv.FormatInt(demoted, 10), bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer rv-token")

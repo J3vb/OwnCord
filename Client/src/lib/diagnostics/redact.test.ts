@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REDACTION_RULES, addCounts, redactText } from "./redact";
+import { REDACTION_RULES, redactText } from "./redact";
 
 // Fake secrets and personal values, each in the forms a log line can carry
 // them: plain, inside JSON, JSON-escaped twice, URL-encoded and wrapped onto
@@ -248,9 +248,5 @@ describe("redactText keeps what a reader needs", () => {
     const out = redactText(`a ${SECRETS.email} b ${SECRETS.email} c ${SECRETS.ipv4}`);
     expect(out.counts).toEqual({ email: 2, ipv4: 1 });
     for (const rule of Object.keys(out.counts)) expect(REDACTION_RULES).toContain(rule);
-  });
-
-  it("adds count records", () => {
-    expect(addCounts({ email: 1 }, { email: 2, url: 1 })).toEqual({ email: 3, url: 1 });
   });
 });

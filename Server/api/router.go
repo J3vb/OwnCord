@@ -121,7 +121,7 @@ func routerMiddleware(r chi.Router, cfg *config.Config, slow *metrics.SlowRoutes
 	r.Use(recoverer) // slog-routing panic recovery (replaces chi's stderr-only Recoverer)
 	// The access log is proxy-aware so a reverse-proxy deployment records the real client; parsed once, never
 	// per request.
-	proxyNets := parseCIDRList(cfg.Server.TrustedProxies)
+	proxyNets := clientip.ParseCIDRListWarn(cfg.Server.TrustedProxies)
 	r.Use(requestLogger(proxyNets, slow)) // structured request/response logging
 	r.Use(SecurityHeadersWithTLS(cfg.TLS.Mode))
 	r.Use(MaxBodySizeUnless(defaultMaxBodySize, bodyCapExemptPattern, bodyCapExemptPrefixes...))

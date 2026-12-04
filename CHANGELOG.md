@@ -102,9 +102,28 @@ release changes the database, and anything an operator must do first.)
 
 ### Changed
 
+**Accounts & admin**
+
+- Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
+
 **Android app**
 
 - The in-call notification uses Android's own call style on Android 12 and later, with Leave as its hang-up button.
+- If you choose Later on an app update, it stays put off for that version, even after a restart. The dot on the phone menu and the row in the drawer bring it back; a newer version is offered again.
+- Settings > About shows how far an app update has got, what to do next, and why it failed.
+- The update offer says the new version is available (nothing is downloaded until you tap Update Now), and warns you when you are on mobile data.
+- Download and Share show a notice and a busy button as soon as you tap them, and a second tap tells you the first is still running.
+- The Send to sheet for something shared from another app names the server it goes to.
+- If pushes to the closed app need a push app and none is set up, the app says so once and points to Settings > Notifications.
+- Full screen on a call tile fills the app's window, with its name and buttons clear of the status bar, the camera cutout and the gesture bar.
+- Music and other sound from other apps play on, quieter, during a call.
+- Another app's call (WhatsApp, Signal, Teams) puts the OwnCord call on hold while it lasts, as a phone call already did; a call that only rings does not.
+- Holding the phone to your ear on the earpiece turns the screen off, so your cheek cannot press Leave or Mute.
+- A call that rings on a locked phone opens the app over the lock screen, where you can answer it without unlocking, and the answered call stays in view until it ends. The notification's own Accept button still asks you to unlock first.
+
+**Voice & video**
+
+- On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
 
 ### Fixed
 
@@ -114,6 +133,12 @@ release changes the database, and anything an operator must do first.)
 - With the app open, pushes from your other servers did not show — only the server you are looking at is left to the app now.
 - Sharing more than ten files to the app dropped the rest without a word — the Send to sheet now says how many were left out.
 - Take photo could not open the camera app on some phones, or got no picture back — it works now.
+- An app update was downloaded again after you allowed installs or backed out of the installer — Retry now uses the download it already checked.
+- An app update that finished downloading while you were in another app reported an install prompt you never saw — the installer now opens once you are back in the app.
+- Full screen on a call tile flickered back to the grid — it now opens.
+- A call that reconnected while the app was in the background or the phone was locked turned your camera back on — it now stays off until you return to the app.
+- A call that started ringing with the app open kept ringing only inside the app once you went Home or switched apps — the call notification with Answer and Decline takes over now. Pressing Power leaves the ring in the app, so a phone going into a pocket cannot answer it.
+- Turning the camera off as the app went to the background could stop the call's background service and silence your microphone — the service now carries on.
 
 ### Added
 
@@ -132,6 +157,14 @@ release changes the database, and anything an operator must do first.)
 - When a security filter in front of the server (CrowdSec, a captcha page) answers instead of OwnCord, the app shows one notice and waits, instead of many errors and retries. Pictures and messages you click still load right away.
 - When the server says to slow down, automatic loading waits as long as it asks (at most 5 minutes).
 - The app asks for the same list once when several parts of it need it at the same moment, so opening Settings sends fewer requests.
+
+**Hosting**
+
+- The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
+- The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
+- Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
+- The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
+- The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
 
 ### Fixed
 

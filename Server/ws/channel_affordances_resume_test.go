@@ -52,7 +52,7 @@ func TestResume_AcrossOverrideChange_FullReadyCarriesNewPin(t *testing.T) {
 	if err := database.UpsertChannelUserOverride(ctx, chID, userID, permissions.ManageMessages, 0); err != nil {
 		t.Fatalf("UpsertChannelUserOverride: %v", err)
 	}
-	svc.Permissions.InvalidateChannel(chID)
+	svc.Permissions.InvalidateAll()
 	ch, err := database.GetChannel(ctx, chID)
 	if err != nil || ch == nil {
 		t.Fatalf("GetChannel: %v", err)

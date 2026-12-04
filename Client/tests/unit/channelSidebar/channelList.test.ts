@@ -8,7 +8,7 @@ import {
 } from "../../../src/features/channels/ChannelSidebar";
 import {
   channelsStore,
-  incrementUnread,
+  noteChannelMessage,
   setChannels,
   setActiveChannel,
   setRoles,
@@ -1045,7 +1045,7 @@ describe("ChannelSidebar text rows and groups on models", () => {
     expect(document.activeElement).toBe(focused);
     expect(focused.classList.contains("unread")).toBe(true);
 
-    incrementUnread(1);
+    noteChannelMessage(1, 101, false);
     channelsStore.flush();
 
     // 2 -> 3: the row looks the same, so the node, its focus and its roving
@@ -1064,7 +1064,7 @@ describe("ChannelSidebar text rows and groups on models", () => {
     before.focus();
     expect(before.classList.contains("unread")).toBe(false);
 
-    incrementUnread(2);
+    noteChannelMessage(2, 51, false);
     channelsStore.flush();
 
     const after = row(2)!;

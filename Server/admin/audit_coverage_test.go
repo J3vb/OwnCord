@@ -30,8 +30,7 @@ func TestAuditCoverage_AdminMutations(t *testing.T) {
 	fixture := func(t *testing.T, opts ...admin.SetupOptions) (http.Handler, *db.DB, string, int64) {
 		t.Helper()
 		database := openAdminTestDB(t)
-		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{},
-			newTestServices(database), opts...)
+		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), opts...)
 		token := createAdminUser(t, database)
 		chID := mustCreateChannel(t, database, "secret", "text")
 		return handler, database, token, chID
@@ -252,7 +251,7 @@ func logLevelFixture(t *testing.T) (http.Handler, *db.DB, string) {
 	var lv slog.LevelVar
 	lvl := admin.NewLogLevelController(&lv, slog.LevelInfo)
 	t.Cleanup(lvl.Close)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{LogLevel: lvl})
 	return handler, database, createAdminUser(t, database)
 }

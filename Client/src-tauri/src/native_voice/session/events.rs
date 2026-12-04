@@ -285,31 +285,190 @@ pub(super) fn map_event(ev: RoomEvent) -> Option<Event> {
     })
 }
 
-pub(super) async fn forward_events(
-    mut events: UnboundedReceiver<RoomEvent>,
+/// What `forward_events` reads from, and does with, a room event. The SDK's
+/// `RoomEvent` is the only production implementation: its views borrow the
+/// event in place. Tests drive the same loop with events of their own, since
+/// the SDK keeps its publication and participant constructors to itself.
+pub(super) trait RoutedEvent: Send + Sized + 'static {
+    type Republish<'a>: Republished
+    where
+        Self: 'a;
+    type Subscription<'a>: Subscribed
+    where
+        Self: 'a;
+    /// What sees every forwarded event before the webview does.
+    type Observers: Send;
+
+    /// The local track the SDK published again after a full reconnect.
+    fn republish(&self) -> Option<Self::Republish<'_>>;
+    /// A remote track this participant just subscribed to.
+    fn subscription(&self) -> Option<Self::Subscription<'_>>;
+    /// The server's new grant for the local participant.
+    fn local_permission(&self) -> Option<&livekit_protocol::ParticipantPermission>;
+    fn observe(&self, observers: &Self::Observers);
+    fn into_event(self) -> Option<Event>;
+}
+
+/// A `LocalTrackRepublished` event's publication and participant.
+pub(super) trait Republished {
+    fn previous_sid(&self) -> &TrackSid;
+    fn source(&self) -> TrackSource;
+    fn name(&self) -> String;
+    fn sid(&self) -> TrackSid;
+    fn encrypted(&self) -> bool;
+    fn identity(&self) -> String;
+    /// Unpublish `sid` in a task of its own.
+    fn spawn_unpublish(&self, sid: TrackSid);
+    /// Stop and unpublish the republished track.
+    fn withdraw(&self) -> impl std::future::Future<Output = ()> + Send;
+}
+
+/// A `TrackSubscribed` event's publication and participant.
+pub(super) trait Subscribed {
+    fn encrypted(&self) -> bool;
+    fn identity(&self) -> String;
+    fn unsubscribe(&self);
+}
+
+// No test runs the SDK side of the seam (`SdkRepublish`, `SdkSubscription`
+// and `RoutedEvent for RoomEvent`): the SDK keeps its event, publication and
+// participant constructors private. Keep every method here a single
+// forwarding call or one pattern match, so each stays checkable by eye.
+pub(super) struct SdkRepublish<'a> {
+    previous_sid: &'a TrackSid,
+    publication: &'a LocalTrackPublication,
+    participant: &'a LocalParticipant,
+}
+
+impl Republished for SdkRepublish<'_> {
+    fn previous_sid(&self) -> &TrackSid {
+        self.previous_sid
+    }
+    fn source(&self) -> TrackSource {
+        self.publication.source()
+    }
+    fn name(&self) -> String {
+        self.publication.name()
+    }
+    fn sid(&self) -> TrackSid {
+        self.publication.sid()
+    }
+    fn encrypted(&self) -> bool {
+        is_encrypted(self.publication.encryption_type())
+    }
+    fn identity(&self) -> String {
+        self.participant.identity().to_string()
+    }
+    fn spawn_unpublish(&self, sid: TrackSid) {
+        let participant = self.participant.clone();
+        tokio::spawn(async move {
+            if let Err(e) = participant.unpublish_track(&sid).await {
+                log::warn!("[native_voice] orphan video unpublish: {e}");
+            }
+        });
+    }
+    fn withdraw(&self) -> impl std::future::Future<Output = ()> + Send {
+        withdraw_unencrypted(self.participant, self.publication)
+    }
+}
+
+pub(super) struct SdkSubscription<'a> {
+    publication: &'a RemoteTrackPublication,
+    participant: &'a RemoteParticipant,
+}
+
+impl Subscribed for SdkSubscription<'_> {
+    fn encrypted(&self) -> bool {
+        is_encrypted(self.publication.encryption_type())
+    }
+    fn identity(&self) -> String {
+        self.participant.identity().to_string()
+    }
+    fn unsubscribe(&self) {
+        self.publication.set_subscribed(false);
+    }
+}
+
+impl RoutedEvent for RoomEvent {
+    type Republish<'a> = SdkRepublish<'a>;
+    type Subscription<'a> = SdkSubscription<'a>;
+    type Observers = (Observer, playout::Listener);
+
+    fn republish(&self) -> Option<SdkRepublish<'_>> {
+        match self {
+            RoomEvent::LocalTrackRepublished {
+                previous_sid,
+                publication,
+                participant,
+                ..
+            } => Some(SdkRepublish {
+                previous_sid,
+                publication,
+                participant,
+            }),
+            _ => None,
+        }
+    }
+
+    fn subscription(&self) -> Option<SdkSubscription<'_>> {
+        match self {
+            RoomEvent::TrackSubscribed {
+                publication,
+                participant,
+                ..
+            } => Some(SdkSubscription {
+                publication,
+                participant,
+            }),
+            _ => None,
+        }
+    }
+
+    fn local_permission(&self) -> Option<&livekit_protocol::ParticipantPermission> {
+        match self {
+            RoomEvent::ParticipantPermissionChanged {
+                participant: Participant::Local(_),
+                permission: Some(permission),
+            } => Some(permission),
+            _ => None,
+        }
+    }
+
+    fn observe(&self, (frames, playout): &Self::Observers) {
+        // Before the webview hears of a video track, so its frame socket
+        // finds it.
+        frames.observe(self);
+        playout.observe(self);
+    }
+
+    fn into_event(self) -> Option<Event> {
+        map_event(self)
+    }
+}
+
+pub(super) async fn forward_events<E: RoutedEvent>(
+    mut events: UnboundedReceiver<E>,
     on_event: EventSink,
-    frames: Observer,
-    playout: playout::Listener,
+    observers: E::Observers,
     published: [VideoSlot; 4],
     mic_withdrawn: MicWithdrawn,
 ) {
     while let Some(ev) = events.recv().await {
-        if let RoomEvent::LocalTrackRepublished {
-            previous_sid,
-            publication,
-            participant,
-            ..
-        } = &ev
-        {
-            let source = publication.source();
+        if let Some(republished) = ev.republish() {
+            let source = republished.source();
             let slot = match source {
                 TrackSource::Camera => Some(&published[0]),
                 TrackSource::Screenshare => Some(&published[1]),
-                TrackSource::ScreenshareAudio => Some(&published[audio_slot(&publication.name())]),
+                TrackSource::ScreenshareAudio => Some(&published[audio_slot(&republished.name())]),
                 _ => None,
             };
             let orphan = slot.and_then(|slot| {
-                apply_republish(&mut lock(slot), source, previous_sid, &publication.sid())
+                apply_republish(
+                    &mut lock(slot),
+                    source,
+                    republished.previous_sid(),
+                    &republished.sid(),
+                )
             });
             if let Some(sid) = orphan {
                 // The video was stopped (slot emptied) or replaced while the
@@ -318,28 +477,16 @@ pub(super) async fn forward_events(
                 // to attach to, so no frames are driven for it and the webview
                 // already considers it off. Unpublish it, or it lingers beside
                 // the next one.
-                let participant = participant.clone();
-                tokio::spawn(async move {
-                    if let Err(e) = participant.unpublish_track(&sid).await {
-                        log::warn!("[native_voice] orphan video unpublish: {e}");
-                    }
-                });
+                republished.spawn_unpublish(sid);
             }
-        }
-        if let RoomEvent::LocalTrackRepublished {
-            publication,
-            participant,
-            ..
-        } = &ev
-        {
-            if !is_encrypted(publication.encryption_type()) {
-                withdraw_unencrypted(participant, publication).await;
+            if !republished.encrypted() {
+                republished.withdraw().await;
                 // Clear what the session holds for the withdrawn track, so the
                 // next enable publishes a fresh one: the microphone republishes
                 // on its next unmute, and a camera or screen share is ended
                 // the way a capture that stops on its own is.
-                let sid = publication.sid();
-                let ended = match publication.source() {
+                let sid = republished.sid();
+                let ended = match republished.source() {
                     TrackSource::Microphone => {
                         mic_withdrawn.set();
                         None
@@ -348,7 +495,7 @@ pub(super) async fn forward_events(
                         .map(|capture| Event::CameraCaptureEnded { capture }),
                     TrackSource::Screenshare => release_slot(&mut lock(&published[1]), &sid)
                         .map(|capture| Event::ScreenCaptureEnded { capture }),
-                    TrackSource::ScreenshareAudio if is_music(&publication.name()) => {
+                    TrackSource::ScreenshareAudio if is_music(&republished.name()) => {
                         release_music_slot(&mut lock(&published[3]), &sid)
                             .then_some(Event::MusicShareEnded)
                     }
@@ -362,23 +509,18 @@ pub(super) async fn forward_events(
                     on_event(ended);
                 }
                 on_event(Event::EncryptionStatus {
-                    identity: participant.identity().to_string(),
+                    identity: republished.identity(),
                     encrypted: false,
                 });
                 continue;
             }
         }
-        if let RoomEvent::TrackSubscribed {
-            publication,
-            participant,
-            ..
-        } = &ev
-        {
+        if let Some(subscribed) = ev.subscription() {
             // Only end-to-end encrypted tracks reach playout, the frame
             // socket and the webview.
-            if !is_encrypted(publication.encryption_type()) {
-                publication.set_subscribed(false);
-                let identity = participant.identity().to_string();
+            if !subscribed.encrypted() {
+                subscribed.unsubscribe();
+                let identity = subscribed.identity();
                 log::warn!(
                     "[native_voice] refusing a track from {} published without end-to-end encryption",
                     identity.split(':').next().unwrap_or_default()
@@ -386,20 +528,13 @@ pub(super) async fn forward_events(
                 continue;
             }
         }
-        if let RoomEvent::ParticipantPermissionChanged {
-            participant: Participant::Local(_),
-            permission: Some(permission),
-        } = &ev
-        {
+        if let Some(permission) = ev.local_permission() {
             if !mic_allowed(permission) {
                 mic_withdrawn.set();
             }
         }
-        // Before the webview hears of a video track, so its frame socket
-        // finds it.
-        frames.observe(&ev);
-        playout.observe(&ev);
-        if let Some(mapped) = map_event(ev) {
+        ev.observe(&observers);
+        if let Some(mapped) = ev.into_event() {
             on_event(mapped);
         }
     }

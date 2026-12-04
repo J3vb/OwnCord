@@ -6,7 +6,6 @@ import {
   fitImageBox,
   getImageBox,
   imageSizeGeneration,
-  knownImageHeight,
   rememberBlobSize,
   setImageBox,
 } from "../../src/features/messaging/content/imageSizes";
@@ -49,8 +48,8 @@ describe("image box cache", () => {
   it("answers from memory and gives the list its estimate", () => {
     setImageBox("https://a.test/1.png", { w: 400, h: 267 });
     expect(getImageBox("https://a.test/1.png")).toEqual({ w: 400, h: 267 });
-    expect(knownImageHeight("https://a.test/1.png")).toBe(267);
-    expect(knownImageHeight("https://a.test/other.png")).toBeUndefined();
+    expect(getImageBox("https://a.test/1.png")?.h).toBe(267);
+    expect(getImageBox("https://a.test/other.png")?.h).toBeUndefined();
     vi.useRealTimers();
   });
 

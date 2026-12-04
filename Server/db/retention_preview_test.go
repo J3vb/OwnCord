@@ -100,7 +100,7 @@ func TestProposedRetentionFailsSafeForMalformedWindows(t *testing.T) {
 	uid, _ := database.CreateUser(ctx, "malformed-owner", "hash", 1)
 	channel, _ := database.CreateChannel(ctx, "malformed", "text", "", "", 0)
 	other, _ := database.CreateChannel(ctx, "other", "text", "", "", 0)
-	mustDo(t, "SetChannelRetention", database.SetChannelRetention(ctx, channel, db.RetentionMaxDays+1, uid))
+	setChannelRetention(t, database, channel, db.RetentionMaxDays+1, uid)
 	mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "106752"}))
 	p, err := database.RetentionPolicySnapshot(ctx)
 	if err != nil || p.ServerDays != 0 {

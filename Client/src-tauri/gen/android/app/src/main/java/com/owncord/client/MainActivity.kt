@@ -20,6 +20,9 @@ class MainActivity : TauriActivity() {
     // First, so a crash anywhere after it leaves a line in the native log.
     NativeLog.installCrashHandler(this)
     restored = savedInstanceState != null
+    // Started by a ring's full-screen intent on a locked phone: over the lock
+    // screen, with the screen on, while the ring is up.
+    RingOverLock.applyTo(this)
     // Light status and navigation bar icons whatever the phone's own light or
     // dark mode: the app draws under both bars, and its default theme is dark,
     // so the system's choice for a light phone (dark icons) would be unreadable.
@@ -29,6 +32,12 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
+  }
+
+  // Brought back while a ring is up, or after it ended while away.
+  override fun onResume() {
+    super.onResume()
+    RingOverLock.applyTo(this)
   }
 
   // Tauri hands a new intent only to the plugins already loaded. A call

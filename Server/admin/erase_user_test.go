@@ -35,7 +35,7 @@ func TestAdminAPI_DeleteUser_ErasesTheAccount(t *testing.T) {
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, svc)
 	ownerID, ownerToken := sessionFor(t, database, "erase-owner", 1)
 	targetID, _ := sessionFor(t, database, "erase-target", 4)
 
@@ -62,7 +62,7 @@ func TestAdminAPI_DeleteUser_Refusals(t *testing.T) {
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	ownerID, ownerToken := sessionFor(t, database, "refuse-owner", 1)
 	adminID, adminToken := sessionFor(t, database, "refuse-admin", 2)
 	memberID, memberToken := sessionFor(t, database, "refuse-member", 4)
@@ -98,7 +98,7 @@ func TestAdminAPI_DeleteUser_NoModerationServiceFailsClosed(t *testing.T) {
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	svc.Moderation = nil
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	_, ownerToken := sessionFor(t, database, "closed-owner", 1)
 	targetID, _ := sessionFor(t, database, "closed-target", 4)
 

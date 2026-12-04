@@ -5,7 +5,7 @@
 import { createLogger } from "@lib/logger";
 import { formatByteSize } from "@lib/voice/connectionStats";
 import { authStore } from "@stores/auth.store";
-import { bracketBareIPv6Host } from "@lib/ws";
+import { normalizeServerAuthority } from "@lib/net/hostNormalize";
 import type { Attachment } from "@lib/types";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { setExternalConsentScope } from "../../content-consent/external";
@@ -17,30 +17,13 @@ export const log = createLogger("attachments");
 /** Module-level server host for resolving relative attachment URLs. */
 export let serverHost: string | null = null;
 
-/** Set the server host (called once from MainPage on connect).
- *  Strips a trailing default-HTTPS ":443" and lowercases, mirroring
- *  normalizeHostForCertCompare in lib/ws.ts and cert_store_key in
- *  src-tauri/src/tofu.rs — config hosts are stored verbatim (e.g.
- *  "Example.COM:443") but WHATWG URL drops the default port for https:,
- *  so isServerUrl's host comparison must normalize the same way or a
- *  ":443"-suffixed host never matches its own resolved URLs.
- *
- *  Only strip the trailing ":443" when what's left is unambiguously a host
- *  (no remaining colon) or a bracketed IPv6 literal (ends in "]", as in
- *  "[::1]:443") — otherwise a bare IPv6 literal whose final hextet is "443"
- *  (e.g. "fd00::443") would have that hextet eaten as if it were a port,
- *  same guard as tofu.rs::cert_store_key.
- *
- *  A bare (unbracketed) IPv6 literal is then wrapped in brackets so it forms
- *  a parseable authority: resolveServerUrl interpolates serverHost directly
- *  into a URL, and WHATWG's URL.host is always the bracketed form for IPv6,
- *  so isServerUrl's comparison also needs the bracketed form to ever match. */
+/** Set the server host (called once from MainPage on connect), as the
+ *  authority WHATWG URL reports for it: config hosts are stored verbatim
+ *  (e.g. "Example.COM:443", or a bare "fd00::443"), but URL.host lowercases,
+ *  drops the default https port and brackets IPv6, so isServerUrl's host
+ *  comparison and resolveServerUrl's interpolation need the same form. */
 export function setServerHost(host: string): void {
-  const withoutPort =
-    host.endsWith(":443") && (!host.slice(0, -4).includes(":") || host.slice(0, -4).endsWith("]"))
-      ? host.slice(0, -4)
-      : host;
-  serverHost = bracketBareIPv6Host(withoutPort).toLowerCase();
+  serverHost = normalizeServerAuthority(host);
   setExternalConsentScope(serverHost);
 }
 

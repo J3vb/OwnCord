@@ -97,30 +97,6 @@ func TestRegistryInstallFromDisk(t *testing.T) {
 	}
 }
 
-func TestStorageGatedByCapability(t *testing.T) {
-	mem := openPluginTestDB(t)
-	reg, err := NewRegistry(Config{Store: mem})
-	mustDo(t, "NewRegistry", err)
-	inst := &Instance{
-		ID:       1,
-		Manifest: &Manifest{Name: "x", Permissions: []string{}},
-	}
-	if err := reg.StoragePut(context.Background(), inst, "k", []byte("v")); err == nil {
-		t.Fatal("expected ErrCapabilityNotGranted")
-	}
-	inst.Manifest.Permissions = []string{string(CapStorage)}
-	// Pre-create the plugin row so the KV foreign-key-equivalent succeeds.
-	if _, err := mem.InstallPlugin(context.Background(), "x", "0.1", "{}"); err != nil {
-		t.Fatal(err)
-	}
-	mustDo(t, "StoragePut", reg.StoragePut(context.Background(), inst, "k", []byte("v")))
-	got, err := reg.StorageGet(context.Background(), inst, "k")
-	mustDo(t, "StorageGet", err)
-	if string(got) != "v" {
-		t.Fatalf("expected v, got %q", got)
-	}
-}
-
 // TestReinstallRebindsCommands locks the W2-3 fix: an in-place upgrade
 // replaces the *Instance, so stale command bindings must be cleared on
 // reinstall and ownership compared by plugin identity — the same plugin can

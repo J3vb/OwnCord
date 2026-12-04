@@ -30,10 +30,7 @@ func TestMaintenance_SweepLinkPreviewsTrimsWhileDisabled(t *testing.T) {
 	m := newMaintenance(slog.Default(), cfg, database, nil, nil)
 	m.linkPreviews = store
 
-	hash, err := store.PutImage(ctx, []byte("thumbnail"), "image/webp", 4, 4)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hash := putThumbnailCard(t, store, "thumbnail", []byte("thumbnail"), "image/webp")
 	file := filepath.Join(dataDir, linkpreview.DirName, hash[:2], hash)
 
 	mustDo(t, "sweepLinkPreviews", m.sweepLinkPreviews(ctx))
@@ -66,8 +63,8 @@ func TestMaintenance_SweepLinkPreviewsPrunesUnreferencedCards(t *testing.T) {
 
 	oldStamp := linkpreview.FormatTime(time.Now().Add(-60 * 24 * time.Hour))
 	newStamp := linkpreview.FormatTime(time.Now())
-	mustDo(t, "old card", store.PutPreview(ctx, linkpreview.Preview{UrlHash: "old", Url: "https://a/", FetchedAt: oldStamp, LastUsedAt: oldStamp}))
-	mustDo(t, "new card", store.PutPreview(ctx, linkpreview.Preview{UrlHash: "new", Url: "https://b/", FetchedAt: newStamp, LastUsedAt: newStamp}))
+	mustDo(t, "old card", store.PutCard(ctx, linkpreview.Preview{UrlHash: "old", Url: "https://a/", FetchedAt: oldStamp, LastUsedAt: oldStamp}, nil, 0))
+	mustDo(t, "new card", store.PutCard(ctx, linkpreview.Preview{UrlHash: "new", Url: "https://b/", FetchedAt: newStamp, LastUsedAt: newStamp}, nil, 0))
 
 	mustDo(t, "sweepLinkPreviews", m.sweepLinkPreviews(ctx))
 	if _, err := store.Preview(ctx, "old"); !errors.Is(err, db.ErrNotFound) {
@@ -76,4 +73,20 @@ func TestMaintenance_SweepLinkPreviewsPrunesUnreferencedCards(t *testing.T) {
 	if _, err := store.Preview(ctx, "new"); err != nil {
 		t.Errorf("recent card: %v", err)
 	}
+}
+
+// putThumbnailCard stores a card with data as its thumbnail through PutCard, the
+// store's one writer, and returns the thumbnail's hash.
+func putThumbnailCard(t *testing.T, store *linkpreview.Store, urlHash string, data []byte, mime string) string {
+	t.Helper()
+	stamp := linkpreview.FormatTime(time.Now())
+	card := linkpreview.Preview{UrlHash: urlHash, Url: "https://example.com/" + urlHash, FetchedAt: stamp, LastUsedAt: stamp}
+	if err := store.PutCard(t.Context(), card, &linkpreview.NewImage{Data: data, MIME: mime, Width: 4, Height: 4}, linkpreview.MaxImageBytes); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.Preview(t.Context(), urlHash)
+	if err != nil || stored.ImageHash == nil {
+		t.Fatalf("stored card = %+v, %v; want one with a thumbnail", stored, err)
+	}
+	return *stored.ImageHash
 }

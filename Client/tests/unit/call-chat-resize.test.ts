@@ -1,23 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   CALL_CHAT_WIDTH_PREF,
-  clampCallChatWidth,
   createCallChatResize,
   type CallChatResize,
 } from "../../src/features/voice/callChatResize";
 import { savePref } from "../../src/lib/prefs/preferences";
-
-describe("clampCallChatWidth", () => {
-  it("keeps 280-640 and leaves the grid 360 px", () => {
-    expect(clampCallChatWidth(100, 0)).toBe(280);
-    expect(clampCallChatWidth(999, 0)).toBe(640);
-    expect(clampCallChatWidth(500, 800)).toBe(440);
-    expect(clampCallChatWidth(500, 1200)).toBe(500);
-    // A column too narrow for both still gets the minimum (the split stacks).
-    expect(clampCallChatWidth(500, 500)).toBe(280);
-    expect(clampCallChatWidth(Number.NaN, 0)).toBe(360);
-  });
-});
 
 describe("createCallChatResize", () => {
   let column: HTMLElement;
@@ -51,6 +38,24 @@ describe("createCallChatResize", () => {
   afterEach(() => {
     resize?.destroy();
     column.remove();
+  });
+
+  it("keeps 280-640 and leaves the grid 360 px", () => {
+    const shown = (saved: number, columnWidth: number): string => {
+      resize?.destroy();
+      savePref(CALL_CHAT_WIDTH_PREF, saved);
+      resize = createCallChatResize(column);
+      resize.attach();
+      resize.refit(columnWidth);
+      return width();
+    };
+    expect(shown(100, 0)).toBe("280px");
+    expect(shown(999, 0)).toBe("640px");
+    expect(shown(500, 800)).toBe("440px");
+    expect(shown(500, 1200)).toBe("500px");
+    // A column too narrow for both still gets the minimum (the split stacks).
+    expect(shown(500, 500)).toBe("280px");
+    expect(shown(Number.NaN, 0)).toBe("360px");
   });
 
   it("attach adds a labelled separator and applies the saved width", () => {

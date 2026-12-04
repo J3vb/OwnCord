@@ -92,7 +92,7 @@ func MountAuthRoutes(r chi.Router, svc AuthService, requireAuth func(http.Handle
 }
 
 func handleRegister(svc AuthService, trustedProxies []string) http.HandlerFunc {
-	proxyNets := parseCIDRList(trustedProxies) // parse once at construction
+	proxyNets := clientip.ParseCIDRListWarn(trustedProxies) // parse once at construction
 	return func(w http.ResponseWriter, r *http.Request) {
 		// The policy gate runs before any credential is read: a closed server refuses even a malformed body.
 		if err := svc.RegistrationPolicy(r.Context()); err != nil {
@@ -171,7 +171,7 @@ func registerReadRequest(w http.ResponseWriter, r *http.Request) (registerReques
 }
 
 func handleLogin(svc AuthService, trustedProxies []string) http.HandlerFunc {
-	proxyNets := parseCIDRList(trustedProxies) // parse once at construction
+	proxyNets := clientip.ParseCIDRListWarn(trustedProxies) // parse once at construction
 	return func(w http.ResponseWriter, r *http.Request) {
 		req, ok := loginReadRequest(w, r)
 		if !ok {
@@ -250,7 +250,7 @@ type deleteAccountRequest struct {
 // The lockout, compare and member_ban broadcast are the service's. The logged IP is resolved through
 // trusted_proxies like every other auth route's.
 func handleDeleteAccount(svc AuthService, trustedProxies []string) http.HandlerFunc {
-	proxyNets := parseCIDRList(trustedProxies)
+	proxyNets := clientip.ParseCIDRListWarn(trustedProxies)
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := principal(r)
 		if !ok {

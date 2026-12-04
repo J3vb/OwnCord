@@ -9,7 +9,6 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
-	"github.com/J3vb/OwnCord/Server/plugin"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -177,23 +176,6 @@ func TestCallLogSink_ReopenComesBeforeChatMessage(t *testing.T) {
 	}
 	if got := callFrames(f.aliceSend, 100*time.Millisecond); len(got) != 1 {
 		t.Errorf("alice frames = %d, want only the chat_message", len(got))
-	}
-}
-
-// Plugins never see call rows: the sink goes through the sequenced DM path,
-// which skips the plugin hook.
-func TestCallLogSink_PluginsNeverSeeCallRows(t *testing.T) {
-	f := newCallSinkFixture(t)
-	sink := plugin.NewEventSink()
-	f.hub.SetPluginEventSink(sink)
-	ended := "2026-10-16 10:05:00"
-	f.hub.CallLogCreated(context.Background(), f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00"}, "started a call."))
-	f.hub.CallLogEnded(context.Background(), f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00", EndedAt: &ended}, "started a call that lasted 5 minutes."))
-	if len(callFrames(f.bobSend, 300*time.Millisecond)) != 2 {
-		t.Fatal("the frames were not delivered")
-	}
-	if n := sink.DispatchCount.Load(); n != 0 {
-		t.Errorf("plugin sink received %d dispatches for call rows, want 0", n)
 	}
 }
 

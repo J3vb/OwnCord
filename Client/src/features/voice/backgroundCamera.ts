@@ -15,6 +15,21 @@ interface Paused {
 
 const hidden = (): boolean => document.visibilityState === "hidden";
 
+/** The running follower's way to take a camera as paused; null while none
+ *  runs (outside the Android app). */
+let holdPaused: (() => boolean) | null = null;
+
+/**
+ * A camera that something other than the user would turn on while the page is
+ * hidden (a reconnect bringing back what the drop stopped) is held as paused
+ * instead, for this call, and comes back when the user returns. False when the
+ * page is shown, no follower runs, or there is no call (connected or
+ * reconnecting) to hold it for: the caller then turns it on itself.
+ */
+export function holdCameraUntilShown(): boolean {
+  return hidden() && holdPaused !== null && holdPaused();
+}
+
 /** Follow the page's visibility until `signal` aborts. */
 export function startBackgroundCamera(signal: AbortSignal): void {
   if (signal.aborted) return;
@@ -54,6 +69,17 @@ export function startBackgroundCamera(signal: AbortSignal): void {
     await enableCamera();
   };
 
+  const hold = (): boolean => {
+    const state = voiceStore.getState();
+    // Reconnecting counts: the restore can run before the status says
+    // connected, and the resume waits for connected anyway.
+    const live = state.voiceStatus === "connected" || state.voiceStatus === "reconnecting";
+    if (state.currentChannelId === null || !live) return false;
+    paused = { channelId: state.currentChannelId, joinedAt: state.joinedAt };
+    return true;
+  };
+  holdPaused = hold;
+
   const enqueue = (step: () => Promise<void>, what: string): void => {
     chain = chain.then(step).catch((e: unknown) => log.warn(`Failed to ${what} the camera`, e));
   };
@@ -82,6 +108,7 @@ export function startBackgroundCamera(signal: AbortSignal): void {
     () => {
       stop();
       stopStatus();
+      if (holdPaused === hold) holdPaused = null;
     },
     { once: true },
   );

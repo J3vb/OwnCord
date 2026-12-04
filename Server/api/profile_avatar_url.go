@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/netclass"
+	"github.com/J3vb/OwnCord/Server/origincheck"
 	"github.com/google/uuid"
 )
 
@@ -70,12 +71,12 @@ func configuredSelfHosts(cfg *config.Config) []string {
 
 // isSelfHost reports whether parsed names this server (host:port matches a self host or the request Host).
 func isSelfHost(parsed *url.URL, selfHosts []string, requestHost string) bool {
-	parsedHost := stripDefaultPort(parsed.Scheme, parsed.Host)
+	parsedHost := origincheck.StripDefaultPort(parsed.Scheme, parsed.Host)
 	for _, candidate := range append(slices.Clip(selfHosts), requestHost) {
 		if candidate == "" {
 			continue
 		}
-		if strings.EqualFold(parsedHost, stripDefaultPort(parsed.Scheme, candidate)) {
+		if strings.EqualFold(parsedHost, origincheck.StripDefaultPort(parsed.Scheme, candidate)) {
 			return true
 		}
 	}

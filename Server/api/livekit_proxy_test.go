@@ -71,153 +71,6 @@ func TestIsWebSocketUpgrade_ConnectionKeepAlive(t *testing.T) {
 	}
 }
 
-// --- isOriginAllowed tests ---
-
-func TestIsOriginAllowed_EmptyOriginAllowed(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "/livekit/", nil)
-	// No Origin header = same-origin or non-browser
-	if !isOriginAllowed(r, []string{"https://example.com"}) {
-		t.Error("expected true when no Origin header (same-origin)")
-	}
-}
-
-// Note: fixtures use origins distinct from httptest's default request host
-// (example.com) so these exercise the allowlist path, not the same-origin
-// allowance.
-func TestIsOriginAllowed_MatchingOrigin(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "/livekit/", nil)
-	r.Header.Set("Origin", "https://app.example.net")
-	if !isOriginAllowed(r, []string{"https://app.example.net"}) {
-		t.Error("expected true for matching origin")
-	}
-}
-
-func TestIsOriginAllowed_CaseInsensitive(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "/livekit/", nil)
-	r.Header.Set("Origin", "HTTPS://APP.EXAMPLE.NET")
-	if !isOriginAllowed(r, []string{"https://app.example.net"}) {
-		t.Error("expected true for case-insensitive origin match")
-	}
-}
-
-func TestIsOriginAllowed_NonMatchingOrigin(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "/livekit/", nil)
-	r.Header.Set("Origin", "https://evil.com")
-	if isOriginAllowed(r, []string{"https://example.com"}) {
-		t.Error("expected false for non-matching origin")
-	}
-}
-
-func TestIsOriginAllowed_WildcardAllowsAll(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "/livekit/", nil)
-	r.Header.Set("Origin", "https://anything.com")
-	if !isOriginAllowed(r, []string{"*"}) {
-		t.Error("expected true for wildcard origin")
-	}
-}
-
-func TestIsOriginAllowed_EmptyAllowlistDenies(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "/livekit/", nil)
-	r.Header.Set("Origin", "https://cross.example.net")
-	if isOriginAllowed(r, []string{}) {
-		t.Error("expected false when allowlist is empty")
-	}
-}
-
-func TestIsOriginAllowed_MultipleAllowedOrigins(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "/livekit/", nil)
-	r.Header.Set("Origin", "https://b.com")
-	allowed := []string{"https://a.com", "https://b.com", "https://c.com"}
-	if !isOriginAllowed(r, allowed) {
-		t.Error("expected true for origin in multi-origin allowlist")
-	}
-}
-
-// The desktop client's webview issues LiveKit signal/validate requests
-// directly (not via its Origin-stripping Rust proxy), so its fixed origins
-// must pass even on the default empty allowlist — otherwise voice 403s on
-// every fresh install for any client not on the server machine.
-func TestIsOriginAllowed_FirstPartyDesktopOrigins(t *testing.T) {
-	t.Parallel()
-	for _, origin := range []string{
-		"http://tauri.localhost",  // WebView2 (Windows)
-		"https://tauri.localhost", // WebView2, https variant
-		"tauri://localhost",       // WKWebView / WebKitGTK (macOS, Linux)
-		"HTTP://TAURI.LOCALHOST",  // case-insensitive
-	} {
-		r := httptest.NewRequest("GET", "/livekit/", nil)
-		r.Header.Set("Origin", origin)
-		if !isOriginAllowed(r, nil) {
-			t.Errorf("expected true for first-party desktop origin %q with empty allowlist", origin)
-		}
-	}
-}
-
-// A browser always attaches the page's origin to WebSocket handshakes, so a
-// page served by this very server (Origin host == request Host) must pass
-// even on the default empty allowlist. This mirrors websocket.Accept's
-// default same-origin policy, which the chat WS endpoint already applies —
-// without it a same-origin client can chat but voice 403s.
-func TestIsOriginAllowed_SameOriginAllowed(t *testing.T) {
-	t.Parallel()
-	for _, origin := range []string{
-		"https://192.168.0.125:8443",
-		"HTTPS://192.168.0.125:8443", // case-insensitive
-	} {
-		r := httptest.NewRequest("GET", "https://192.168.0.125:8443/livekit/", nil)
-		r.Header.Set("Origin", origin)
-		if !isOriginAllowed(r, nil) {
-			t.Errorf("expected true for same-origin %q with empty allowlist", origin)
-		}
-	}
-}
-
-// Same host but a different port is a different origin and must not pass.
-func TestIsOriginAllowed_SameHostDifferentPortDenied(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "https://192.168.0.125:8443/livekit/", nil)
-	r.Header.Set("Origin", "https://192.168.0.125:9999")
-	if isOriginAllowed(r, nil) {
-		t.Error("expected false for same host with different port")
-	}
-}
-
-// An explicit default port (as the client's proxy synthesizes behind a
-// reverse proxy that strips the port from Host, e.g. nginx's $host) must be
-// treated as equivalent to the implicit default port, on either side.
-func TestIsOriginAllowed_ExplicitDefaultPortMatchesImplicit(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest("GET", "https://chat.example.com/livekit/", nil)
-	r.Header.Set("Origin", "https://chat.example.com:443")
-	if !isOriginAllowed(r, nil) {
-		t.Error("expected true for explicit :443 origin against a port-stripped Host")
-	}
-}
-
-// A lookalike origin must NOT ride along with the first-party allowance.
-func TestIsOriginAllowed_FirstPartyLookalikesDenied(t *testing.T) {
-	t.Parallel()
-	for _, origin := range []string{
-		"http://tauri.localhost.evil.com",
-		"http://eviltauri.localhost",
-		"http://tauri.localhost:8080",
-		"tauri://evil",
-	} {
-		r := httptest.NewRequest("GET", "/livekit/", nil)
-		r.Header.Set("Origin", origin)
-		if isOriginAllowed(r, nil) {
-			t.Errorf("expected false for lookalike origin %q", origin)
-		}
-	}
-}
-
 // --- NewLiveKitProxy HTTP routing tests ---
 
 func TestLiveKitProxy_BlocksAdminPath(t *testing.T) {
@@ -294,19 +147,36 @@ func TestLiveKitProxy_BlocksCrossOriginHTTP(t *testing.T) {
 	}
 }
 
-func TestLiveKitProxy_AllowsSameOriginHTTP(t *testing.T) {
+// A configured origin passes; the desktop client's webview, which issues
+// LiveKit validate requests directly (not via its Origin-stripping Rust proxy),
+// passes even on the default empty allowlist; a lookalike or foreign origin
+// does not.
+func TestLiveKitProxy_OriginGateHTTP(t *testing.T) {
 	t.Parallel()
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer backend.Close()
 
-	proxy := NewLiveKitProxy(backend.URL, []string{"https://myapp.com"}, AdmitAllVoiceSessionsForTest)
-	r := httptest.NewRequest("GET", "/rtc/validate?access_token=client", nil)
-	r.Header.Set("Origin", "https://myapp.com")
-	w := serveRequest(proxy, r)
-	if w.Code != http.StatusOK {
-		t.Errorf("expected 200 for same-origin HTTP, got %d", w.Code)
+	configured := NewLiveKitProxy(backend.URL, []string{"https://myapp.com"}, AdmitAllVoiceSessionsForTest)
+	unconfigured := NewLiveKitProxy(backend.URL, nil, AdmitAllVoiceSessionsForTest)
+	for _, tc := range []struct {
+		proxy  http.Handler
+		origin string
+		want   int
+	}{
+		{configured, "https://myapp.com", http.StatusOK},
+		{unconfigured, "tauri://localhost", http.StatusOK},
+		{unconfigured, "http://tauri.localhost", http.StatusOK},
+		{unconfigured, "https://tauri.localhost", http.StatusOK},
+		{unconfigured, "http://tauri.localhost.evil.com", http.StatusForbidden},
+		{unconfigured, "https://cross.example.net", http.StatusForbidden},
+	} {
+		r := httptest.NewRequest("GET", "/rtc/validate?access_token=client", nil)
+		r.Header.Set("Origin", tc.origin)
+		if w := serveRequest(tc.proxy, r); w.Code != tc.want {
+			t.Errorf("Origin %q: status %d, want %d", tc.origin, w.Code, tc.want)
+		}
 	}
 }
 

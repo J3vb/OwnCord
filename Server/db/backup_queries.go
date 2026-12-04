@@ -29,15 +29,9 @@ var BackupVACUUMPreExecHook func()
 // first on Linux or fail on Windows.
 var backupPublishMu syncutil.Mutex
 
-// BackupTo creates an online backup using VACUUM INTO; the destination must not exist
-// and must resolve under safeRoot. The path reaches SQLite as a bound value, never SQL
-// text.
-func (d *DB) BackupTo(ctx context.Context, path string) error {
-	return d.BackupToSafe(ctx, path, filepath.Join("data", "backups"))
-}
-
-// BackupToSafe is BackupTo with an explicit safe root, exported for testing. It
-// runs on the reader pool (VACUUM INTO only reads; holding the writer stalled
+// BackupToSafe creates an online backup using VACUUM INTO; the destination must not
+// exist and must resolve under safeRoot. The path reaches SQLite as a bound value,
+// never SQL text. It runs on the reader pool (VACUUM INTO only reads; holding the writer stalled
 // every write for 0.4-1.3 s daily). It writes to a unique sibling ".tmp" file
 // and renames it into place after the VACUUM succeeds, so a killed backup leaves
 // a ".tmp" the listing and retention scans never offer, not a truncated ".db".

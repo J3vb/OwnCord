@@ -349,7 +349,7 @@ func TestRecount_ReturnsBytesAfterErasure(t *testing.T) {
 	res, err := svc.Reserve(ctx, quotaTestUser, 300)
 	mustDo(t, "Reserve", err)
 	commitWithRow(t, svc, res, "att-1", quotaTestUser, 300)
-	if _, err := database.EraseAccount(ctx, quotaTestUser, ""); err != nil {
+	if _, err := eraseAccountStages(ctx, database, quotaTestUser, ""); err != nil {
 		t.Fatalf("EraseAccount: %v", err)
 	}
 	var rows int

@@ -137,7 +137,7 @@ func wizardValidateNetwork(wr *setupWizardRequest) error {
 	if wr.TLSDomain != nil {
 		domain := strings.ToLower(strings.TrimSpace(*wr.TLSDomain))
 		if domain != "" {
-			if err := validateHostname(domain); err != nil {
+			if err := config.ValidateACMEDomain(domain); err != nil {
 				return fmt.Errorf("tls_domain: %w", err)
 			}
 		}
@@ -160,32 +160,6 @@ func wizardValidateMedia(wr *setupWizardRequest) error {
 			return err
 		}
 		*wr.VoiceQuality = q
-	}
-	return nil
-}
-
-// validateHostname checks an LDH DNS name suitable for ACME: dotted, labels 1-63 chars, no edge hyphens, 253
-// max, lowercase input.
-func validateHostname(h string) error {
-	if len(h) > 253 {
-		return fmt.Errorf("hostname too long")
-	}
-	labels := strings.Split(h, ".")
-	if len(labels) < 2 {
-		return fmt.Errorf("must be a fully qualified domain name (e.g. chat.example.com)")
-	}
-	for _, label := range labels {
-		if label == "" || len(label) > 63 {
-			return fmt.Errorf("invalid hostname label")
-		}
-		if label[0] == '-' || label[len(label)-1] == '-' {
-			return fmt.Errorf("hostname labels cannot start or end with a hyphen")
-		}
-		for _, c := range label {
-			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-				return fmt.Errorf("hostname contains invalid characters")
-			}
-		}
 	}
 	return nil
 }

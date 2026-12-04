@@ -20,9 +20,8 @@ type Request struct {
 	Header map[string]string
 
 	// AllowHost, when set, is consulted for the "host:port" of every hop and the
-	// fetch is refused if it says no. It layers a caller's rule (the plugin
-	// `http` host allowlist) on the address policy, per request so one Fetcher
-	// can serve different host rules.
+	// fetch is refused if it says no. It layers a caller's own host rule on the
+	// address policy, per request so one Fetcher can serve different host rules.
 	AllowHost func(hostport string) bool
 }
 

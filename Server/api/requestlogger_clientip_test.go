@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/J3vb/OwnCord/Server/clientip"
 )
 
 // loggedRequestThroughProxy runs req through the production request-id +
@@ -41,7 +43,7 @@ func TestRequestLogger_TrustedProxyLogsClientIP(t *testing.T) {
 	req.RemoteAddr = "10.0.0.5:4321"
 	req.Header.Set("X-Forwarded-For", "203.0.113.7")
 
-	out := loggedRequestThroughProxy(t, req, parseCIDRList([]string{"10.0.0.0/8"}))
+	out := loggedRequestThroughProxy(t, req, clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}))
 
 	if !strings.Contains(out, "client_ip=203.0.113.7") {
 		t.Errorf("access log did not record the client IP: %q", out)

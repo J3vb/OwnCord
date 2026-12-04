@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as mocks from "../helpers/sidebarStubMocks";
 import * as stubs from "../helpers/sidebarStubs";
-import { resetChannelsState, signInAs } from "../helpers/storeSeeds";
+import { resetChannelsState, seedOwnerAndAdminRoles, signInAs } from "../helpers/storeSeeds";
 
 vi.mock("../../src/features/voice/livekitSession", () => mocks.rePinOnlySessionMock());
 vi.mock("@lib/net/e2eeCrypto", () => mocks.inertE2eeCryptoMock());
@@ -169,6 +169,7 @@ describe("text before voice inside a category (N23)", () => {
     const onReorder = vi.fn();
     const el = document.createElement("div");
     document.body.appendChild(el);
+    seedOwnerAndAdminRoles();
     signInAs(
       { id: 1, username: "o", avatar: null, role: "owner" },
       { token: "t", serverName: "s", motd: "" },

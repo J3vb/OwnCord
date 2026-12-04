@@ -4302,6 +4302,7 @@ dependencies = [
  "ring",
  "rustls",
  "rustls-platform-verifier",
+ "semver",
  "serde",
  "serde_json",
  "socket2",

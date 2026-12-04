@@ -51,7 +51,7 @@ type Store interface {
 
 // Files is the storage the media is copied into; api.ReservedStore implements it.
 type Files interface {
-	SaveReserved(ctx context.Context, res *service.StorageReservation, name string, r io.Reader) (int64, error)
+	SaveReserved(ctx context.Context, res *service.StorageReservation, name string, r io.Reader, allowed ...string) (int64, error)
 	Delete(name string) error
 }
 

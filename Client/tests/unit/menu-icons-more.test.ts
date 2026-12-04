@@ -52,7 +52,7 @@ import type { ContextMenuItem } from "@lib/ui/contextMenu";
 import type { RailItem, RailLayout } from "@lib/prefs/serverRailLayout";
 import { setDeveloperMode } from "../helpers/message-actions-fixtures";
 import { menuRowLabel } from "../helpers/menuRowLabel";
-import { signInAs } from "../helpers/storeSeeds";
+import { seedOwnerAndAdminRoles, signInAs } from "../helpers/storeSeeds";
 
 let ac: AbortController;
 
@@ -189,6 +189,7 @@ describe("thread and category menu icons", () => {
   }
 
   it("gives every category row an icon, Delete kept red, for a manager", () => {
+    seedOwnerAndAdminRoles();
     signInAs({ id: 1, username: "o", avatar: null, role: "owner" });
     expect(iconsOf(openCategoryMenu("IconsA"))).toEqual({
       "ctx-category-mark-read": "check-check",

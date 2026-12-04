@@ -20,7 +20,7 @@ import { getChannelMutesHost } from "../../lib/prefs/channelMutes";
 import { ringSoundOn, setHostRinging } from "../../lib/media/notificationSound";
 import { showToast } from "../../lib/ui/toast";
 import { createLogger } from "../../lib/logger";
-import type { RingState } from "../../lib/voice/callRing";
+import { RING_TIMEOUT_MS, type RingEndReason, type RingState } from "../../lib/voice/callRing";
 import { desktop } from "../../platform/desktop";
 import type { NotificationTarget } from "../../platform/contracts/notifications";
 import { dmCallText } from "../../i18n/dmCall";
@@ -33,6 +33,8 @@ const log = createLogger("call-alerts");
 interface HostRing {
   readonly channelId: number;
   readonly settings: Disposable;
+  /** Handed over from the app as the user left it: shown again the same way. */
+  readonly handover: boolean;
 }
 
 /** The ring the host was asked to show and ring for. Its identity is the
@@ -70,12 +72,17 @@ function showCall(
   ring: RingState,
   ringing: boolean,
   quiet?: boolean,
+  handover = false,
 ): Promise<void> {
   const target = { host: signedInHost(), channelId: ring.channelId };
   const body = dmCallText("voiceCall");
-  return quiet === undefined
-    ? desktop.notifier.showCall(title, body, target, ringing)
-    : desktop.notifier.showCall(title, body, target, ringing, quiet);
+  if (quiet === undefined) return desktop.notifier.showCall(title, body, target, ringing);
+  // The host's notification goes when this ring's own answer window does.
+  const answerBy = ring.startedAt === undefined ? undefined : ring.startedAt + RING_TIMEOUT_MS;
+  return desktop.notifier.showCall(title, body, target, ringing, quiet, {
+    answerBy,
+    screenOnOnly: handover,
+  });
 }
 
 /**
@@ -91,9 +98,9 @@ function popup(title: string, ring: RingState, ringing: boolean): void {
 }
 
 /** Take the host's notification of the ring in `channelId` down. */
-function withdraw(channelId: number): void {
+function withdraw(channelId: number, answered = false): void {
   desktop.notifier
-    .clearCall(channelId)
+    .clearCall(channelId, answered)
     .catch((err: unknown) => log.debug("Call notification not withdrawn", err));
 }
 
@@ -113,9 +120,9 @@ function handBack(ring: RingState): void {
  * chime stays quiet; with the ring sound off in the app the host shows it
  * without a sound.
  */
-function ringOnHost(title: string, ring: RingState): void {
+function ringOnHost(title: string, ring: RingState, handover = false): void {
   const loud = ringSoundOn();
-  const mine = { channelId: ring.channelId, settings: new Disposable() };
+  const mine = { channelId: ring.channelId, settings: new Disposable(), handover };
   hold(mine);
   lastHostRing = { host: signedInHost(), channelId: ring.channelId };
   setHostRinging(true);
@@ -127,11 +134,11 @@ function ringOnHost(title: string, ring: RingState): void {
     "any",
     () => {
       if (!popupsOn()) handBack(ring);
-      else if (loud && !ringSoundOn()) ringOnHost(title, ring);
+      else if (loud && !ringSoundOn()) ringOnHost(title, ring, handover);
     },
     mine.settings.signal,
   );
-  showCall(title, ring, true, !loud).catch((err: unknown) => {
+  showCall(title, ring, true, !loud, handover).catch((err: unknown) => {
     log.debug("Call notification not available", err);
     // A refusal that comes back after this ring ended, or after it was shown
     // again, is not this ring's any more.
@@ -144,6 +151,48 @@ function ringOnHost(title: string, ring: RingState): void {
 const ringTitle = (ring: RingState): string =>
   dmCallText("notifyIncoming", { name: ring.fromUsername });
 
+/** A ring the app sounds itself on a host that rings by itself, because it
+ *  came in with the app in front, and the watch that hands it to the host
+ *  once the app leaves the screen. */
+interface AppRing {
+  ring: RingState;
+  readonly watch: Disposable;
+}
+
+let appRing: AppRing | null = null;
+
+function stopAppRing(): void {
+  appRing?.watch.destroy();
+  appRing = null;
+}
+
+/**
+ * Follow a ring the app sounds itself: when the user goes Home or switches app
+ * while it rings, the host's call notification takes it (Answer and Decline,
+ * the phone's ringtone), as it would have for a ring that came in with the app
+ * out of sight. Once there it stays there, as such a ring does when the app
+ * comes back.
+ *
+ * The host refuses it while the screen is off: the Power button on a phone on
+ * its way into a pocket must not put the ring on the lock screen, where a
+ * pocket could answer it. The app keeps it then, and hands it over the next
+ * time the user leaves the app.
+ */
+function followAppRing(ring: RingState): void {
+  stopAppRing();
+  const mine: AppRing = { ring, watch: new Disposable() };
+  appRing = mine;
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (appRing !== mine || document.visibilityState !== "hidden") return;
+      if (hostRing !== null || !popupsOn()) return;
+      ringOnHost(ringTitle(mine.ring), mine.ring, true);
+    },
+    { signal: mine.watch.signal },
+  );
+}
+
 /**
  * A new ring: one OS notification and one attention request. The acceptance
  * "exactly one OS notification and one attention request per ring" applies
@@ -151,9 +200,13 @@ const ringTitle = (ring: RingState): string =>
  * the ringtone.
  */
 export function alertIncomingCall(ring: RingState): void {
+  stopAppRing();
   if (desktop.notifier.ringsCalls !== true) popup(ringTitle(ring), ring, true);
   else if (popupsOn() && !inFront()) ringOnHost(ringTitle(ring), ring);
-  else setHostRinging(false);
+  else {
+    setHostRinging(false);
+    followAppRing(ring);
+  }
   // Flashes until the window is focused. A ringing call is urgent, so unlike a
   // message's flash it stays under DND: in the tray it is the only signal left.
   if (document.hasFocus() || !loadPref<boolean>("flashTaskbar", true)) return;
@@ -191,8 +244,10 @@ export function alertSupersededCall(ring: RingState): void {
  * again, as it is for every ring.
  */
 export function alertRedial(ring: RingState): void {
+  // Handed over later, it is shown with this ring's new time.
+  if (appRing?.ring.channelId === ring.channelId) appRing.ring = ring;
   if (hostRing?.channelId !== ring.channelId) return;
-  if (popupsOn()) ringOnHost(ringTitle(ring), ring);
+  if (popupsOn()) ringOnHost(ringTitle(ring), ring, hostRing.handover);
   else handBack(ring);
 }
 
@@ -207,9 +262,12 @@ export function isHostRing(channelId: number): boolean {
 }
 
 /** The ring ended, however it ended: withdraw its notification, which would
- *  otherwise sit in the notification centre offering a call that is over. */
-export function clearIncomingCall(ring: RingState): void {
+ *  otherwise sit in the notification centre offering a call that is over.
+ *  An answered ring says so, so the Android app stays over the lock screen
+ *  for the call it answered. */
+export function clearIncomingCall(ring: RingState, reason?: RingEndReason): void {
+  if (appRing?.ring.channelId === ring.channelId) stopAppRing();
   if (hostRing?.channelId === ring.channelId) hold(null);
   if (desktop.notifier.ringsCalls === true) setHostRinging(null);
-  withdraw(ring.channelId);
+  withdraw(ring.channelId, reason === "accepted");
 }

@@ -76,9 +76,9 @@ func (h *Hub) publishMemberTimeouts(targetID int64) {
 // invalidated the permission cache. A role edit can make a client a moderator or not:
 // moderators get the full list again; a client holding the full list that is no longer a
 // moderator gets its own-only list; own-only holders who stay non-moderators get nothing.
-// only restricts the pass to role-changed users (nil: all connected). refreshVisibilityUsers
-// bumps timeoutView.gen on entry so an earlier publish resolves again; begin/endTargetedFanout
-// force a resume across it onto a full ready.
+// only restricts the pass to role-changed users (nil: all connected). beginVisibilityRefresh
+// bumps timeoutView.gen at the start of the round so an earlier publish resolves again;
+// begin/endTargetedFanout force a resume across it onto a full ready.
 func (h *Hub) refreshTimeoutViewsAfterRoleChange() {
 	h.refreshTimeoutViewsFor(context.Background(), nil)
 }

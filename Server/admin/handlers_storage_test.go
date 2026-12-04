@@ -63,7 +63,7 @@ func newStorageFixture(t *testing.T, locked string) *storageFixture {
 	f := &storageFixture{database: database, files: files, store: &lockedStore{Storage: files, locked: locked}, dir: dir}
 	f.owner, f.token = sessionFor(t, database, "st-owner", 1)
 	f.member, f.mToken = sessionFor(t, database, "st-member", 4)
-	f.handler = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc,
+	f.handler = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc,
 		admin.SetupOptions{UploadFiles: f.store, BackupDir: filepath.Join(dir, "backups")})
 	return f
 }

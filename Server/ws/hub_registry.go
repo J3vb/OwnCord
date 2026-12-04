@@ -15,11 +15,6 @@ func (h *Hub) Register(c *Client) {
 	h.clientEvents <- clientEvent{c: c, add: true}
 }
 
-// Unregister queues a client for removal from the hub.
-func (h *Hub) Unregister(c *Client) {
-	h.clientEvents <- clientEvent{c: c}
-}
-
 // registerNow adds c to the hub and subscribes it to its topics. readableChannelIDs (from the
 // handshake) gates only the inherited voice-channel subscription; nil denies it.
 // A new connection replaces only an existing one of the same session (this device's reload,
@@ -99,7 +94,7 @@ func (h *Hub) registerNow(c *Client, readableChannelIDs map[int64]bool, txn *voi
 	inheritedVoiceChID := txn.inherit(c)
 
 	// Subscribe immediately after UnsubscribeAll(old). This does not make strip+resubscribe atomic:
-	// they are separate ps.mu acquisitions and PublishGlobal takes ps.mu alone, so a
+	// they are separate ps.mu acquisitions and a global Publish takes ps.mu alone, so a
 	// deliverBroadcast landing between finds no subscriber, and that frame is unrecoverable (seq
 	// already allocated, replay snapshot older, client tracks only max(seq)). Only a caller holding
 	// h.seqMu closes the window.

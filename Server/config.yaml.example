@@ -145,7 +145,7 @@ voice:
 #   directory: "data/plugins"
 #   max_memory_mb: 64         # per-plugin memory cap
 #   cpu_budget_ms: 100        # per-invocation CPU budget
-#   http_allowlist: []        # hostnames plugins may reach via the http capability
+#   http_allowlist: []        # reserved, no effect: plugins cannot make web requests
 
 # GIF picker (Klipy). Disabled by default: with no api_key the /api/v1/gif/*
 # endpoints answer 503 GIF_DISABLED and the client hides its GIF button. The

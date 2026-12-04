@@ -7,6 +7,7 @@ import { createElement, appendChildren } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { Disposable } from "@lib/disposable";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
+import { isAndroidApp } from "@lib/hostOs";
 import { voiceText } from "../../../i18n/voice";
 import { beginPhoneFullscreen } from "../phoneFullscreen";
 import { log, isShown, isFullscreenKey, isSelfCamera } from "./gridShared";
@@ -250,7 +251,10 @@ export function createGridLayout(st: GridState, api: GridApi) {
     // own window has a full-screen control of its own).
     entry.popout?.close();
     const request = entry.el.requestFullscreen as (() => Promise<void>) | undefined;
-    if (typeof request !== "function") {
+    // The Android app's WebView leaves element full screen in the same step it
+    // enters it (its host hides the full-screen view at once) and reports no
+    // refusal, so the window-filling view is the full screen there.
+    if (typeof request !== "function" || isAndroidApp()) {
       enterTheatre(tileId);
       return;
     }

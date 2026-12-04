@@ -257,7 +257,7 @@ func TestPreviewRoundTrip(t *testing.T) {
 	h := f.card(ctx, "https://example.com/x", nil)
 	failure := "unavailable"
 	stamp := FormatTime(f.clock.now())
-	if err := f.store.PutPreview(ctx, dbPreview(h, "https://example.com/x", &failure, stamp)); err != nil {
+	if err := f.store.PutCard(ctx, dbPreview(h, "https://example.com/x", &failure, stamp), nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	p, err := f.store.Preview(ctx, h)

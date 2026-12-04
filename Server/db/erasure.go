@@ -33,11 +33,13 @@ const (
 	ErasureStateDone   = "done"
 )
 
-// EraseAccount hard-deletes every data class attributable to userID
+// ReplayEraseAccount hard-deletes every data class attributable to userID
 // (docs/architecture/data-lifecycle.md, classes 1-20; class 21, the audit history, is
-// unlinked) in three short writer transactions: lock, drain in chunks, finish
-// (erasure_chunks.go). secure_delete is on and the WAL is truncated after the last
-// commit.
+// unlinked) for a deletion-marker replay (MarkerStore.ReplayAccounts), running the
+// three stages (EraseAccountLock, EraseAccountDrain, EraseAccountFinish) back to
+// back. It skips the last-admin guard: the recorded erasure already passed it, and
+// a backup from before an admin handover would otherwise keep the subject for good.
+// The caller says so when no admin-class account remains.
 // Children go before the users row because messages.user_id, invites.created_by,
 // emoji.uploaded_by and stickers.uploaded_by carry no ON DELETE action. Emoji are
 // server-wide: reassigned to the oldest remaining admin-class account, else any
@@ -48,21 +50,12 @@ const (
 // subjectToken is the deletion marker's token: audit rows naming the subject keep
 // action, time and order but lose the id (actor_id / target_id become 0, detail
 // cleared) and carry the token; empty unlinks without one.
-// Returns ErrLastAdmin for the last admin-class account and ErrNotFound for no such user.
-func (d *DB) EraseAccount(ctx context.Context, userID int64, subjectToken string) (*ErasureJob, error) {
-	return d.eraseAccount(ctx, userID, subjectToken, true)
-}
-
-// ReplayEraseAccount is EraseAccount for a deletion-marker replay
-// (MarkerStore.ReplayAccounts), without the last-admin guard: the recorded
-// erasure already passed it, and a backup from before an admin handover would
-// otherwise keep the subject for good. The caller says so when no admin-class
-// account remains.
+// Returns ErrNotFound for no such user.
 func (d *DB) ReplayEraseAccount(ctx context.Context, userID int64, subjectToken string) (*ErasureJob, error) {
 	return d.eraseAccount(ctx, userID, subjectToken, false)
 }
 
-// EraseAccountPreflight runs EraseAccount's refusals (user exists, last-admin guard)
+// EraseAccountPreflight runs EraseAccountLock's refusals (user exists, last-admin guard)
 // on the reader so a caller can avoid writing a deletion marker for a refused erasure.
 // The transaction checks again.
 func (d *DB) EraseAccountPreflight(ctx context.Context, userID int64) error {

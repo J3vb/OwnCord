@@ -21,7 +21,6 @@ export const LOG_TIGHT_GUTTER_PX = LOG_TIME_PX + LOG_GAP_PX + LOG_TIGHT_WHO_PX;
 /** A line of message text, and a row's minimum height with its 2 + 2 px padding. */
 export const LOG_LINE_PX = 21;
 export const LOG_ROW_MIN_PX = 25;
-export const LOG_ROW_PAD_Y_PX = 2;
 /** The row's right padding. */
 export const LOG_ROW_PAD_X_PX = 6;
 /** The top margin of a row that starts a group. */

@@ -9,7 +9,7 @@ import (
 // send picked mentions as tokens is always on.
 func TestReadyCapabilities_AdvertiseIDMentions(t *testing.T) {
 	t.Parallel()
-	raw, err := json.Marshal(readyCapabilities(0, false, false, false, false))
+	raw, err := json.Marshal(readyCapabilities(0, false, false, false))
 	if err != nil {
 		t.Fatalf("marshal capabilities: %v", err)
 	}
@@ -26,7 +26,7 @@ func TestReadyCapabilities_AdvertiseIDMentions(t *testing.T) {
 func TestReadyCapabilities_LinkPreviewsFollowTheSwitch(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{true, false} {
-		raw, err := json.Marshal(readyCapabilities(0, false, false, false, on))
+		raw, err := json.Marshal(readyCapabilities(0, false, false, on))
 		if err != nil {
 			t.Fatalf("marshal capabilities: %v", err)
 		}

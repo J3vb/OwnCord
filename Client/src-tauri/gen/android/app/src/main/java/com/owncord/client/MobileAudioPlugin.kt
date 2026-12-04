@@ -1,12 +1,16 @@
 package com.owncord.client
 
 import android.app.Activity
+import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.annotation.RequiresApi
@@ -87,9 +91,25 @@ object MobileAudioPolicy {
     return if (headsetArrived || manual == autoKind(after)) null else manual
   }
 
-  /** A phone call that was answered or dialled holds the audio. A ringing
-   *  phone does not: the call carries on until the user picks up. */
-  fun interrupts(mode: Int): Boolean = mode == AudioManager.MODE_IN_CALL
+  /** A phone call that was answered or dialled holds the audio, and so does
+   *  another app's call that took the audio focus for a while (a WhatsApp,
+   *  Signal or Teams call: those run in the same communication mode as this
+   *  one, so the mode alone does not tell). A ringing phone or app does not:
+   *  the call carries on until the user picks up. */
+  fun interrupts(mode: Int, focusTaken: Boolean = false, ringing: Boolean = false): Boolean =
+    mode == AudioManager.MODE_IN_CALL ||
+      (focusTaken && !ringing && mode != AudioManager.MODE_RINGTONE)
+
+  /** Whether to ask for the call's audio focus again after a loss for good:
+   *  in a call, once nothing but call audio plays (the music the user started
+   *  stopped), so a later call from another app is still heard of. */
+  fun askFocusAgain(active: Boolean, lostForGood: Boolean, othersPlaying: Boolean): Boolean =
+    active && lostForGood && !othersPlaying
+
+  /** Whether the screen goes dark while near the user's face: on the
+   *  earpiece, as a phone call does, while the call is not held. */
+  fun proximityOff(active: Boolean, route: String, interrupted: Boolean): Boolean =
+    active && !interrupted && route == EARPIECE
 
   /** Android honours a device request only while an app's own call holds the
    *  audio mode. */
@@ -115,6 +135,66 @@ object MobileAudioPolicy {
     }
 
     fun reset() = taken.clear()
+  }
+}
+
+/** What the call's audio focus says of other apps, from Android's reports.
+ *  A loss for a while counts as another call only once it has lasted
+ *  `HOLD_AFTER_MS`: a VoIP app's ringtone or a short prompt that takes the
+ *  focus and gives it back at once does not flip the call's microphone. A
+ *  loss for good (music the user started) is no call, and one that lets this
+ *  call play on quieter (a navigation prompt) is no reason to pause it. */
+class FocusHold {
+  var taken = false
+    private set
+
+  /** Lost for good: no word comes when it is free again, so it is asked for
+   *  again (`MobileAudioPolicy.askFocusAgain`). */
+  var lostForGood = false
+    private set
+
+  private var wait = 0L
+
+  /** Android reported `change`: the number of the wait after which the loss
+   *  counts (`settle`), or null when there is nothing to wait for. */
+  @Synchronized
+  fun change(change: Int): Long? =
+    when (change) {
+      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+        lostForGood = false
+        ++wait
+      }
+      AudioManager.AUDIOFOCUS_GAIN -> {
+        reset()
+        null
+      }
+      AudioManager.AUDIOFOCUS_LOSS -> {
+        reset()
+        lostForGood = true
+        null
+      }
+      else -> null
+    }
+
+  /** The wait numbered `number` ran out: true when the loss it waited on
+   *  still stands, which now holds the call. */
+  @Synchronized
+  fun settle(number: Long): Boolean {
+    if (number != wait || taken) return false
+    taken = true
+    return true
+  }
+
+  /** The focus was asked for (again), or the call ended. */
+  @Synchronized
+  fun reset() {
+    wait++
+    taken = false
+    lostForGood = false
+  }
+
+  companion object {
+    const val HOLD_AFTER_MS = 1_500L
   }
 }
 
@@ -153,7 +233,37 @@ private class CallAudio(
   private val audio: AudioManager = activity.getSystemService(AudioManager::class.java)
   private val executor = activity.mainExecutor
   private val main = Handler(Looper.getMainLooper())
+  /** Turns the screen off against the user's ear; null where the phone has
+   *  no proximity sensor. */
+  private val proximity: PowerManager.WakeLock? = proximityLock(activity)
   private var active = false
+  /** What other apps did with the audio focus this call took. */
+  private val focusHold = FocusHold()
+  /** How often the focus is asked for again after a loss for good. */
+  private val focusAsks = MobileAudioPolicy.Budget(max = 3, windowMs = 60_000)
+  private val onFocus = AudioManager.OnAudioFocusChangeListener { change ->
+    val wait = focusHold.change(change)
+    if (wait != null) {
+      main.postDelayed({ if (focusHold.settle(wait)) onChange() }, FocusHold.HOLD_AFTER_MS)
+    }
+    onChange()
+  }
+  // Asked for the whole call, to learn when another call takes the audio. It
+  // lets other sound play on, quieter: music and games are not paused.
+  private val focus =
+    AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+      .setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+      )
+      .setOnAudioFocusChangeListener(onFocus, main)
+      .build()
+  private val onPlayback =
+    object : AudioManager.AudioPlaybackCallback() {
+      override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = onChange()
+    }
   private var manual: String? = null
   private var requested = false
   private var interrupted = false
@@ -184,13 +294,71 @@ private class CallAudio(
       audio.addOnCommunicationDeviceChangedListener(executor, onDevice)
       audio.addOnModeChangedListener(executor, onMode)
       audio.registerAudioDeviceCallback(onDevices, main)
+      audio.registerAudioPlaybackCallback(onPlayback, main)
+      takeFocus()
     } else {
       audio.removeOnCommunicationDeviceChangedListener(onDevice)
       audio.removeOnModeChangedListener(onMode)
       audio.unregisterAudioDeviceCallback(onDevices)
+      audio.unregisterAudioPlaybackCallback(onPlayback)
+      audio.abandonAudioFocusRequest(focus)
+      focusHold.reset()
       release()
       setInterrupted(false)
+      setProximityOff(false)
     }
+  }
+
+  private fun takeFocus() {
+    focusHold.reset()
+    focusAsks.reset()
+    askFocus()
+  }
+
+  /** True when Android granted the focus. */
+  private fun askFocus(): Boolean {
+    val granted = audio.requestAudioFocus(focus)
+    if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+      NativeLog.info("[audio] call audio focus not granted ($granted)")
+      return false
+    }
+    return true
+  }
+
+  /** Lost for good while the call goes on: asked for again once nothing but
+   *  call audio plays, a few times a minute at most. */
+  private fun askFocusAgainIfFree() {
+    // Every player that is not call audio counts, this app's WebView among
+    // them (a chime, a video): Android does not say whose a player is. Such a
+    // sound only puts the ask off until it stops.
+    val others = audio.activePlaybackConfigurations.any {
+      it.audioAttributes.usage != AudioAttributes.USAGE_VOICE_COMMUNICATION
+    }
+    if (!MobileAudioPolicy.askFocusAgain(active, focusHold.lostForGood, others)) return
+    if (!focusAsks.take(SystemClock.elapsedRealtime())) return
+    // Refused, it stays lost for good, and is asked for again later.
+    if (!askFocus()) return
+    focusHold.reset()
+    NativeLog.info("[audio] call audio focus asked for again and granted")
+  }
+
+  /** Something plays as a ringtone now: an incoming phone or app call. */
+  private fun ringing(): Boolean =
+    audio.activePlaybackConfigurations.any {
+      it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+    }
+
+  private fun setProximityOff(on: Boolean) {
+    val lock = proximity ?: return
+    if (on == lock.isHeld) return
+    if (on) {
+      lock.acquire()
+    } else {
+      // Ended with the phone still at the ear: the screen comes on when it
+      // moves away, not against the cheek.
+      lock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
+    }
+    NativeLog.info(if (on) "[audio] earpiece: screen off near the ear" else "[audio] proximity screen-off released")
   }
 
   /** The user tapped a route. Outside a call there is nothing to route. */
@@ -210,13 +378,18 @@ private class CallAudio(
     val now = routes.mapTo(LinkedHashSet()) { it.kind }
     manual = MobileAudioPolicy.manualAfterChange(manual, kinds, now)
     kinds = now
-    setInterrupted(active && canMute && MobileAudioPolicy.interrupts(mode))
+    askFocusAgainIfFree()
+    val focusTaken = focusHold.taken
+    val ringingNow = focusTaken && ringing()
+    setInterrupted(active && canMute && MobileAudioPolicy.interrupts(mode, focusTaken, ringingNow))
     request(mode, devices)
     val current = if (MobileAudioPolicy.mayRequest(mode)) audio.communicationDevice?.type else null
+    val shown = MobileAudioPolicy.active(manual, current, now)
+    setProximityOff(MobileAudioPolicy.proximityOff(active, shown, interrupted))
     return JSObject().apply {
       put("supported", true)
       put("routes", JSArray().apply { for (route in routes) put(routeJson(route)) })
-      put("active", MobileAudioPolicy.active(manual, current, now))
+      put("active", shown)
       put("manual", manual ?: JSONObject.NULL)
       put("interrupted", interrupted)
       put("lost", lost)
@@ -273,20 +446,38 @@ private class CallAudio(
   }
 }
 
+private fun proximityLock(activity: Activity): PowerManager.WakeLock? =
+  try {
+    val power = activity.getSystemService(PowerManager::class.java)
+    if (power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
+      power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "OwnCord:earpiece").apply {
+        setReferenceCounted(false)
+      }
+    } else {
+      null
+    }
+  } catch (e: Exception) {
+    NativeLog.warn("[audio] no proximity screen-off: ${e.javaClass.name}")
+    null
+  }
+
 // Where a call's sound goes on the phone, and the pause for a phone call.
 //
 // The WebView runs the call's audio by itself: it enters Android's call mode
 // while a microphone capture with voice processing is open, and picks the
 // route (a connected headset, else the speaker). This plugin never sets the
-// audio mode and never takes audio focus, so music and games keep playing
-// beside a call. While the webview says a call runs, it adds two things:
+// audio mode. It takes audio focus only so far as to learn of another call:
+// its request lets music and games keep playing beside a call, quieter. While
+// the webview says a call runs, it adds three things:
 //
 // - The route the user picked. Android is asked for that device only while the
 //   call mode is on, and asked again when something else moves the route. With
 //   no pick nothing is asked for and the WebView's own choice stands.
-// - A phone call. While Android reports one, the WebView's sound is muted and
-//   the webview hears `interrupted`, so it closes the microphone; both come
-//   back when the phone call ends.
+// - A phone call, or another app's call that takes the audio focus. While one
+//   holds the audio, the WebView's sound is muted and the webview hears
+//   `interrupted`, so it closes the microphone; both come back when it ends.
+// - The earpiece held to the ear: while the sound goes there, the screen goes
+//   dark near the face, so the cheek cannot press Leave or Mute.
 //
 // The communication device API is Android 12's: an older phone reports
 // `supported: false` and behaves as it did before.

@@ -174,7 +174,7 @@ func TestUpload_BlockedFileType_Executable(t *testing.T) {
 
 	// PE executable starts with "MZ".
 	exeContent := append([]byte("MZ"), make([]byte, 100)...)
-	rr := doUpload(t, router, token, "file", "malware.exe", exeContent)
+	rr := doUpload(t, router, token, "file", "malware.png", exeContent)
 
 	expectStatus(t, rr, http.StatusBadRequest)
 

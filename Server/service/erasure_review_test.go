@@ -248,7 +248,7 @@ func TestErasureService_PendingMarkerSurvivesACrashAndARestore(t *testing.T) {
 	mustDo(t, "SequenceValue", err)
 	tok, _, err := markers.RecordPendingAccount(ctx, uid, seq)
 	mustDo(t, "RecordPendingAccount", err)
-	if _, err := database.EraseAccount(ctx, uid, tok); err != nil {
+	if _, err := eraseAccountStages(ctx, database, uid, tok); err != nil {
 		t.Fatalf("EraseAccount: %v", err)
 	}
 

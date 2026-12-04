@@ -1,6 +1,7 @@
 // Package plugin implements the OwnCord plugin runtime: manifests, the registry
-// and lifecycle, on-disk loading, and capability-scoped host APIs. The default
-// build ships a stub runtime; `-tags wazero` builds the real Wazero one.
+// and lifecycle, on-disk loading, and the capability-scoped `commands` host API.
+// The default build ships a stub runtime; `-tags wazero` builds the real Wazero
+// one.
 package plugin
 
 import (
@@ -46,7 +47,8 @@ type Resources struct {
 	CPUBudgetMs int `json:"cpu_budget_ms"`
 }
 
-// UISpec describes the optional client-side rendering surface.
+// UISpec describes the reserved client-side rendering surface. It is validated
+// (tab assets must be canonical relative paths) but nothing serves it.
 type UISpec struct {
 	Tabs []UITab `json:"tabs"`
 }
@@ -61,6 +63,10 @@ type UITab struct {
 // Capability is a permission name a plugin may request.
 type Capability string
 
+// CapCommands is the only capability the runtime grants. CapEvents, CapStorage,
+// CapHTTP and CapUI are reserved: a manifest may declare them, so plugins built
+// against the earlier manifest schema keep loading, but they grant nothing — no
+// host import, route or store backs them.
 const (
 	CapCommands Capability = "commands"
 	CapEvents   Capability = "events"
@@ -69,7 +75,8 @@ const (
 	CapUI       Capability = "ui"
 )
 
-// validCapabilities is the closed set of capability names a manifest may declare.
+// validCapabilities is the closed set of capability names a manifest may declare,
+// reserved ones included.
 var validCapabilities = map[Capability]bool{
 	CapCommands: true,
 	CapEvents:   true,

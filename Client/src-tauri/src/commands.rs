@@ -1,7 +1,7 @@
 use owncord_parse::pins::{identity_pin_key, merge_identity_pin_slots, validate_identity_pin_args};
 use serde_json::Value;
 
-use crate::constants::{CERTS_STORE, IDENTITY_PINS_STORE, SETTINGS_STORE};
+use crate::constants::{IDENTITY_PINS_STORE, SETTINGS_STORE};
 
 /// Maximum length for a settings key to prevent denial-of-service.
 const MAX_SETTINGS_KEY_LEN: usize = 128;
@@ -80,46 +80,12 @@ pub fn save_settings(app: tauri::AppHandle, key: String, value: Value) -> Result
 }
 
 // ---------------------------------------------------------------------------
-// Certificate fingerprint commands
-// ---------------------------------------------------------------------------
-
-#[tauri::command(async)]
-pub fn get_cert_fingerprint(app: tauri::AppHandle, host: String) -> Result<Option<String>, String> {
-    read_cert_pin(&app, &host)
-}
-
-/// The pinned fingerprint for `host`, read under the normalized cert-store key
-/// (the one `accept_cert_fingerprint` writes), so any spelling of the same
-/// server finds its pin.
-fn read_cert_pin<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    host: &str,
-) -> Result<Option<String>, String> {
-    if host.is_empty() {
-        return Err("host must not be empty".into());
-    }
-
-    let store = crate::json_store::open(app, CERTS_STORE)
-        .map_err(|e| format!("failed to open certs store: {e}"))?;
-
-    let value = store.get(crate::tofu::cert_store_key(host)).and_then(|v| {
-        if let Value::String(s) = v {
-            Some(s)
-        } else {
-            None
-        }
-    });
-
-    Ok(value)
-}
-
-// ---------------------------------------------------------------------------
 // Voice E2EE identity-key pin commands (TOFU)
 // ---------------------------------------------------------------------------
 //
-// Near-verbatim mirror of the cert-fingerprint commands above, but the store is
-// keyed on `{host}:{userId}` and the value is a peer's base64 identity public
-// key (opaque here — the JS side parses it) instead of a SHA-256 fingerprint.
+// The store is keyed on `{host}:{userId}` (the host under its normalized
+// cert-store key) and the value is a peer's base64 identity public key
+// (opaque here — the JS side parses it).
 
 fn find_matching_pin_keys(
     keys: impl IntoIterator<Item = String>,
@@ -271,32 +237,6 @@ pub fn open_devtools(window: tauri::WebviewWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_cert_pin_written_under_one_host_form_is_read_under_another() {
-        let app = tauri::test::mock_builder()
-            .manage(crate::json_store::JsonStores::default())
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .expect("mock app");
-        let handle = app.handle();
-        let fp = "aa:bb:cc:dd";
-        // accept_cert_fingerprint writes under the normalized key.
-        let store = crate::json_store::open(handle, CERTS_STORE).expect("store");
-        store.set(
-            crate::tofu::cert_store_key("Host.Example.COM:443"),
-            Value::String(fp.into()),
-        );
-
-        for host in [
-            "host.example.com",
-            "Host.Example.COM:443",
-            "HOST.example.com",
-        ] {
-            assert_eq!(read_cert_pin(handle, host).unwrap().as_deref(), Some(fp));
-        }
-        assert_eq!(read_cert_pin(handle, "other.example.com").unwrap(), None);
-        assert!(read_cert_pin(handle, "").is_err());
-    }
 
     #[test]
     fn allowed_key_owncord_prefix() {

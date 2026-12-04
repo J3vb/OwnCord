@@ -38,7 +38,7 @@ import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/server
 import { markReadyActiveChannelRead } from "../../src/features/channels/wsHandlers";
 import {
   channelsStore,
-  incrementUnread,
+  noteChannelMessage,
   setActiveChannel,
   setChannels,
 } from "@stores/channels.store";
@@ -540,7 +540,7 @@ describe("closing the window with a live-seen send pending", () => {
       noteLiveMessageSeen(2, controller.signal);
       markActiveChannelReadOnUnload();
       expect(reads).toEqual([[1, 10]]);
-      incrementUnread(2);
+      noteChannelMessage(2, 1, false);
       vi.advanceTimersByTime(2000);
       expect(reads).toEqual([[1, 10]]);
       expect(channelsStore.getState().channels.get(2)?.unreadCount).toBe(1);

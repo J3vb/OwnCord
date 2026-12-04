@@ -308,8 +308,8 @@ type trackedStore struct {
 	onDisk *atomic.Uint64
 }
 
-func (t trackedStore) Save(name string, r io.Reader) (int64, error) {
-	n, err := t.FileStore.Save(name, r)
+func (t trackedStore) Save(name string, r io.Reader, allowed ...string) (int64, error) {
+	n, err := t.FileStore.Save(name, r, allowed...)
 	if err == nil {
 		t.onDisk.Add(uint64(n))
 	}

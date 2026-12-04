@@ -85,7 +85,9 @@ type TelemetryConfig struct {
 	ServiceName  string `yaml:"service_name"`
 }
 
-// PluginsConfig controls the Wazero plugin runtime.
+// PluginsConfig controls the Wazero plugin runtime. HTTPAllowlist is reserved and
+// has no effect: no plugin host capability makes outbound requests. The key still
+// loads and validates so existing config.yaml files keep working.
 type PluginsConfig struct {
 	Enabled       bool     `yaml:"enabled"`
 	Directory     string   `yaml:"directory"`

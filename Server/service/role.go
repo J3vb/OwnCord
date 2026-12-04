@@ -273,16 +273,6 @@ func (s *RoleService) createRoleLocked(ctx context.Context, actorID int64, in Ro
 	return role, nil
 }
 
-// AllRoles is the unscoped role list (highest position first, no actor filter or member counts)
-// behind the roles_update broadcast every mutation ends with.
-func (s *RoleService) AllRoles(ctx context.Context) ([]*db.Role, error) {
-	roles, err := s.st.ListRoles(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("%w: failed to list roles: %w", ErrInternal, err)
-	}
-	return roles, nil
-}
-
 // AffectedUserIDs returns the users holding roleID and whether the lookup succeeded. On ok=false handlers
 // must invalidate everything, since a nil list read as "nobody" leaves stale masks.
 func (s *RoleService) AffectedUserIDs(ctx context.Context, roleID int64) ([]int64, bool) {

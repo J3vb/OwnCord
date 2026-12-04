@@ -32,6 +32,16 @@ guest-reachable entry points today are `command_dispatch` (via the WS
 imports is what makes #5 exploitable at all and is the point at which #4's
 rate limit must exist.
 
+**Amended 2026-12-03:** the unwired `http`, `storage`, `events` and `ui` host
+APIs (`HTTPDo`, `Storage*`, `EventSink`, `RegisterUI`/`AssetHandler`) were
+removed, with the hub's per-broadcast call into `EventSink.Dispatch`. Findings
+#2, #4 and #5 therefore have no code left to apply to, and the tests the rows
+below cite for them (`TestStorageKeysIsolatedPerPlugin`,
+`TestEventDeliveryHasNoGuestPath`, `TestEmptyAllowlistDeniesEveryHost`) went
+with it. The manifest still accepts the four permission names as reserved, and
+`plugins.http_allowlist` still loads with no effect. Wiring any of these
+capabilities in future reopens the matching finding.
+
 | # | Sev | Finding | Status |
 |---|-----|---------|--------|
 | 1 | CRITICAL | Plugin `invokeCommand` has no timeout | **CLOSED 2026-07-20** — verified in code. Every guest call (`allocate` / `command_dispatch` / `deallocate`) runs under a per-invocation deadline: `budgetMs` = manifest `resources.cpu_budget_ms` → `plugins.cpu_budget_ms` → hard 100 ms floor, applied via `context.WithTimeout` (`Server/plugin/sandbox_wazero.go:257-268`). The runtime is built `WithCloseOnContextDone(true)` (`sandbox_wazero.go:69-73`) so an expired deadline interrupts a runaway guest (`for {}`), and `releaseClosedModule` (`sandbox_wazero.go:326-338`) drops the closed module so the next dispatch re-instantiates lazily instead of bricking the plugin (regression W1-1). Landed in PR #1182 (`0f58ddd` budget, `2111976` W1-1). Pinned by `TestWazeroCPUBudgetOverrunDoesNotBrickPlugin` (`sandbox_wazero_test.go:271`) |

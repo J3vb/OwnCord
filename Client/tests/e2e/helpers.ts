@@ -912,7 +912,6 @@ export function buildTauriMockScript(opts: {
         // transport is still plugin:http|fetch and route matching is
         // substring-based, so the fake origin never has to be listened on.
         if (cmd === "start_http_proxy") return { port: 45123, token: "e2e-tunnel" };
-        if (cmd === "stop_http_proxy") return;
 
         // ---- LiveKit proxy ----
         if (cmd === "start_livekit_proxy") return { port: 7880, token: "e2e-tunnel" };
@@ -967,7 +966,6 @@ export function buildTauriMockScript(opts: {
         if (cmd === "save_settings") return;
 
         // ---- Certs ----
-        if (cmd === "get_cert_fingerprint") return null;
         if (cmd === "accept_cert_fingerprint") return null;
 
         // ---- E2EE identity (keyring blob + TOFU pins) ----

@@ -18,7 +18,7 @@ func devBuildAPI(t *testing.T, hits *atomic.Int32) (http.Handler, string) {
 	u := updater.NewUpdater("dev", "", "J3vb", "OwnCord")
 	u.SetBaseURL(releaseServer(t, hits).URL)
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "dev", nil, u, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "dev", nil, u, nil, nil, newTestServices(database))
 	return handler, createAdminUser(t, database)
 }
 

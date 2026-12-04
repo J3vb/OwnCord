@@ -35,12 +35,14 @@ type readyCapabilitiesPayload struct {
 	VoiceSpeaking             bool  `json:"voice_speaking"` // voice_speak and its voice_speaking relay
 }
 
-func readyCapabilities(retryFloorMS int64, threads, forums, gameActivity, linkPreviews bool) readyCapabilitiesPayload {
+// readyCapabilities builds the payload. threadsAndForums is one switch: forums ride the thread
+// service, so both are advertised exactly when it is wired.
+func readyCapabilities(retryFloorMS int64, threadsAndForums, gameActivity, linkPreviews bool) readyCapabilitiesPayload {
 	return readyCapabilitiesPayload{
 		BatchReads:                true,
 		ChannelMedia:              true,
 		DMPrivacy:                 true,
-		Forums:                    forums,
+		Forums:                    threadsAndForums,
 		GameActivity:              gameActivity,
 		IDMentions:                true,
 		LinkPreviews:              linkPreviews,
@@ -55,8 +57,8 @@ func readyCapabilities(retryFloorMS int64, threads, forums, gameActivity, linkPr
 		ProfileBanners:            true,
 		ReadPointer:               true,
 		Stickers:                  true,
-		ThreadFollows:             threads,
-		Threads:                   threads,
+		ThreadFollows:             threadsAndForums,
+		Threads:                   threadsAndForums,
 		UserNotes:                 true,
 		VoiceMessages:             true,
 		VoiceSpeaking:             true,

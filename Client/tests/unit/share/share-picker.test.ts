@@ -9,6 +9,7 @@ import {
 import { channelsStore, type Channel } from "../../../src/stores/channels.store";
 import { dmStore, type DmChannel } from "../../../src/stores/dm.store";
 import { resetBlocksStore } from "../../../src/stores/blocks.store";
+import { authStore } from "../../../src/stores/auth.store";
 import type { ReceivedShare } from "../../../src/platform/contracts/shareSheet";
 import type { NativeFile } from "../../../src/platform/contracts/nativeFiles";
 
@@ -63,6 +64,21 @@ describe("SharePicker", () => {
   it("lists the channels and DMs the viewer can post in", () => {
     open({ files: [file("a.jpg")], text: "" });
     expect(rows()).toEqual(["share-target-1", "share-target-4", "share-target-50"]);
+  });
+
+  it("names the connected server, the only one a share can go to", () => {
+    authStore.setState((s) => ({ ...s, serverName: "Home Lab" }));
+    try {
+      open({ files: [file("a.jpg")], text: "" });
+      expect(q("[data-testid=share-server]")?.textContent).toBe("On Home Lab");
+    } finally {
+      authStore.setState((s) => ({ ...s, serverName: null }));
+    }
+  });
+
+  it("names no server while it has no name", () => {
+    open({ files: [file("a.jpg")], text: "" });
+    expect(q("[data-testid=share-server]")).toBeNull();
   });
 
   it("narrows the list by the typed name", () => {

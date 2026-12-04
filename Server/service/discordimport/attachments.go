@@ -58,7 +58,7 @@ func (r *Runner) copyAttachment(ctx context.Context, ex Export, st *runState, a 
 	mime := http.DetectContentType(sniff[:n])
 	fileID := uuid.New().String()
 	width, height := imageSize(sniff[:n], mime)
-	written, err := r.cfg.Files.SaveReserved(ctx, res, fileID, io.MultiReader(bytes.NewReader(sniff[:n]), media.Reader))
+	written, err := r.cfg.Files.SaveReserved(ctx, res, fileID, io.MultiReader(bytes.NewReader(sniff[:n]), media.Reader), st.policy.AllowedContent(name)...)
 	if err != nil {
 		if errors.Is(err, storage.ErrIO) || errors.Is(err, ErrZipTooLarge) {
 			return "", fmt.Errorf("storing attachment: %w", err)

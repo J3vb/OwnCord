@@ -145,11 +145,11 @@ var routeGroups = []routeGroup{
 
 func mountAdminRoutes(r chi.Router, d *routeDeps) {
 	svc, hub, cfg := d.svc, d.hub, d.cfg
-	adminHandler := admin.NewHandler(d.database, d.ver, hub, d.rt.Updater, d.logBuf, cfg.Server.AllowedOrigins, svc.Permissions, svc,
+	adminHandler := admin.NewHandler(d.database, d.ver, hub, d.rt.Updater, d.logBuf, cfg.Server.AllowedOrigins, svc,
 		withSystemDatabase(adminSetupOptions(cfg, d.rt, newDiscordImporter(d.database, svc, hub, d.store, d.rt), d.database.TotalAttachmentBytes, d.slowRoutes), d.database))
 	// Reachable without the /admin prefix (see admin.NewMemberAPI), deliberately outside the admin CIDR
 	// gate: they accept only a session or API token issued by this server, plus permission and rank checks.
-	r.Mount("/api/v1/moderation/members", admin.NewMemberAPI(svc, hub, svc.Permissions))
+	r.Mount("/api/v1/moderation/members", admin.NewMemberAPI(svc, hub))
 	r.Mount("/api/v1/moderation/channels", admin.NewChannelAPI(svc, hub))
 	d.portalReady = mountBrowserClient(d.bgCtx, r, cfg, d.rt.WebClient)
 	r.Group(func(r chi.Router) {

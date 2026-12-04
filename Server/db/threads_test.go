@@ -255,7 +255,7 @@ func TestThreadRetentionFollowsParent(t *testing.T) {
 	t.Parallel()
 	f := newThreadFixture(t)
 	ctx := context.Background()
-	mustDo(t, "SetChannelRetention", f.db.SetChannelRetention(ctx, f.parent, 30, f.user))
+	setChannelRetention(t, f.db, f.parent, 30, f.user)
 	ws, err := f.db.RetentionWindows(ctx)
 	mustDo(t, "RetentionWindows", err)
 	found := false

@@ -62,7 +62,7 @@ var serviceStoreBaselines = map[reflect.Type]int{
 	reflect.TypeFor[ThreadService]():         7,
 	reflect.TypeFor[TokenService]():          10,
 	reflect.TypeFor[UploadService]():         15,
-	reflect.TypeFor[UserService]():           17,
+	reflect.TypeFor[UserService]():           16,
 	reflect.TypeFor[userSessions]():          5,
 	reflect.TypeFor[registrationQueue]():     4,
 	reflect.TypeFor[VoiceService]():          18,

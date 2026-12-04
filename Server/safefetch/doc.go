@@ -1,7 +1,7 @@
 // Package safefetch is the server's one bounded outbound-content boundary.
 //
 // Every server-side fetch of content the server did not choose goes through a
-// Fetcher (the GIF proxy and the plugin `http` host capability).
+// Fetcher (the GIF proxy, Web Push dispatch and the external-content broker).
 //
 // # What one fetch is bounded by
 //

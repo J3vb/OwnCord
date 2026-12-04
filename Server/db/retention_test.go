@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -94,7 +95,7 @@ func TestRetentionWindows_ServerAndChannelPrecedence(t *testing.T) {
 		t.Fatalf("windows with no policy = %v, %v; want none", ws, err)
 	}
 	// A channel override alone applies even without a server window.
-	mustDo(t, "SetChannelRetention", database.SetChannelRetention(ctx, shorter, 3, owner))
+	setChannelRetention(t, database, shorter, 3, owner)
 	ws, err := database.RetentionWindows(ctx)
 	if err != nil || len(ws) != 1 || ws[0].ChannelID != shorter || ws[0].Days != 3 || ws[0].Source != "channel" {
 		t.Fatalf("windows with one override = %+v, %v", ws, err)
@@ -102,7 +103,7 @@ func TestRetentionWindows_ServerAndChannelPrecedence(t *testing.T) {
 	// Server window 30: general inherits, forever opts out with 0, shorter
 	// stays at 3, the DM is never listed.
 	mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "30"}))
-	mustDo(t, "SetChannelRetention", database.SetChannelRetention(ctx, forever, 0, owner))
+	setChannelRetention(t, database, forever, 0, owner)
 	ws, err = database.RetentionWindows(ctx)
 	mustDo(t, "RetentionWindows", err)
 	got := map[int64]db.RetentionWindow{}
@@ -127,17 +128,14 @@ func TestRetentionWindows_ServerAndChannelPrecedence(t *testing.T) {
 		t.Errorf("malformed retention_days = %d, want 0", days)
 	}
 	// Clearing the override.
-	if removed, err := database.DeleteChannelRetention(ctx, shorter); err != nil || !removed {
-		t.Fatalf("DeleteChannelRetention = %v, %v", removed, err)
-	}
-	if removed, _ := database.DeleteChannelRetention(ctx, shorter); removed {
-		t.Error("a second delete reported a row")
+	clearChannelRetention(t, database, shorter, owner)
+	p, err := database.RetentionPolicySnapshot(ctx)
+	mustDo(t, "RetentionPolicySnapshot", err)
+	if _, err := database.ApplyRetentionChange(ctx, owner, db.RetentionChange{Scope: "channel", ChannelID: shorter}, p.Revision); !errors.Is(err, db.ErrNotFound) {
+		t.Errorf("a second clear = %v, want ErrNotFound", err)
 	}
 	if c, _ := database.GetChannelRetention(ctx, shorter); c != nil {
 		t.Errorf("override still present: %+v", c)
-	}
-	if err := database.SetChannelRetention(ctx, shorter, -1, owner); err == nil {
-		t.Error("negative days accepted")
 	}
 }
 
@@ -159,8 +157,8 @@ func TestServerRetentionDays_OutOfRangeKeepsForever(t *testing.T) {
 }
 
 // The same class of corrupt row reaches RetentionWindows through a
-// channel_retention override — SetChannelRetention has no upper bound, only
-// SetChannelPolicy's caller-side check does, so a direct write (or a
+// channel_retention override — the table has no upper bound, only the
+// service's validateRetentionChange does, so a direct write (or a
 // restored/migrated row) can carry any value. It must be dropped from the
 // effective windows, not applied raw and not fallen back to the server
 // window.
@@ -227,15 +225,15 @@ func TestSweepRetention_RemovesOnlyPastWindowUnpinned(t *testing.T) {
 	}
 
 	// Bounded: one per call, then the rest.
-	ids, files, err := database.SweepRetention(ctx, ch, cutoff, 1)
+	runID, ids, files, err := database.SweepRetentionJournaled(ctx, 0, ch, cutoff, 1, true)
 	if err != nil || len(ids) != 1 || len(files) != 1 || files[0] != "stored-0" {
 		t.Fatalf("first sweep = %v, %v, %v", ids, files, err)
 	}
-	ids, files, err = database.SweepRetention(ctx, ch, cutoff, 100)
+	runID, ids, files, err = database.SweepRetentionJournaled(ctx, runID, ch, cutoff, 100, false)
 	if err != nil || len(ids) != 1 || len(files) != 1 || files[0] != "stored-1" {
 		t.Fatalf("second sweep = %v, %v, %v", ids, files, err)
 	}
-	if ids, _, err := database.SweepRetention(ctx, ch, cutoff, 100); err != nil || len(ids) != 0 {
+	if _, ids, _, err := database.SweepRetentionJournaled(ctx, runID, ch, cutoff, 100, false); err != nil || len(ids) != 0 {
 		t.Fatalf("third sweep = %v, %v; want none", ids, err)
 	}
 	if has, err := database.HasRetentionCandidates(ctx, ch, cutoff); err != nil || has {

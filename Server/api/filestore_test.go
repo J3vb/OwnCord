@@ -16,7 +16,7 @@ import (
 // (disk full, permissions) after the charge has been taken.
 type failingStore struct{}
 
-func (failingStore) Save(string, io.Reader) (int64, error) {
+func (failingStore) Save(string, io.Reader, ...string) (int64, error) {
 	return 0, errors.New("simulated write failure")
 }
 func (failingStore) Delete(string) error               { return nil }

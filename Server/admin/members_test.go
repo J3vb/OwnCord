@@ -20,7 +20,7 @@ func membersTestAPI(t *testing.T) (http.Handler, func(string, int) (int64, strin
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	return handler, func(name string, role int) (int64, string) { return sessionFor(t, database, name, role) }
 }
 
@@ -94,7 +94,7 @@ func membersNicknameAPI(t *testing.T) (http.Handler, string) {
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	_, ownerToken := sessionFor(t, database, "owner", 1)
 	aliceID, _ := sessionFor(t, database, "alice", 4)
 	sessionFor(t, database, "bob", 4)
@@ -159,7 +159,7 @@ func TestAdminAPI_MembersSelfAndRankGuard(t *testing.T) {
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	ownerID, ownerToken := sessionFor(t, database, "guard-owner", 1)
 	adminID, adminToken := sessionFor(t, database, "guard-admin", 2)
 	peerID, _ := sessionFor(t, database, "guard-peer", 2)

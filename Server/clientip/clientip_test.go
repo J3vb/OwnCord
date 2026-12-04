@@ -13,8 +13,11 @@ package clientip
 //   - With no trusted networks (the default), RemoteAddr is always used.
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -114,6 +117,27 @@ func TestResolve_RemoteAddrWithoutPort(t *testing.T) {
 func TestParseCIDRList_SkipsInvalid(t *testing.T) {
 	if nets := ParseCIDRList([]string{"not-a-cidr", "10.0.0.0/8"}); len(nets) != 1 {
 		t.Errorf("ParseCIDRList = %d nets, want 1 (invalid skipped)", len(nets))
+	}
+}
+
+// TestParseCIDRListWarn_WarnsOncePerInvalidEntry pins that the operator-facing
+// parse returns the same networks and names each bad entry in one warning.
+// Not parallel: it swaps the default logger.
+func TestParseCIDRListWarn_WarnsOncePerInvalidEntry(t *testing.T) {
+	logged := new(bytes.Buffer)
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, nil)))
+
+	nets := ParseCIDRListWarn([]string{"not-a-cidr", "10.0.0.0/8", "10.0.0.1", "fd00::/8"})
+	if len(nets) != 2 || nets[0].String() != "10.0.0.0/8" || nets[1].String() != "fd00::/8" {
+		t.Errorf("ParseCIDRListWarn = %v, want [10.0.0.0/8 fd00::/8]", nets)
+	}
+	out := logged.String()
+	if n := strings.Count(out, "ignoring invalid CIDR entry"); n != 2 {
+		t.Errorf("logged %d warnings, want 2:\n%s", n, out)
+	}
+	if !strings.Contains(out, "cidr=not-a-cidr") || !strings.Contains(out, "cidr=10.0.0.1") {
+		t.Errorf("warnings do not name the bad entries:\n%s", out)
 	}
 }
 

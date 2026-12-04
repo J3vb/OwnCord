@@ -1,11 +1,7 @@
 // What marks a publication as music, and the store reducers that track who
 // shares music in the current voice channel.
 import { describe, expect, it } from "vitest";
-import {
-  isMusicPublication,
-  isStreamAudioPublication,
-  MUSIC_TRACK_NAME,
-} from "../../src/lib/voice/musicTrack";
+import { isMusicPublication, MUSIC_TRACK_NAME } from "../../src/lib/voice/musicTrack";
 import {
   withLocalMusic,
   withMusicSharer,
@@ -21,16 +17,13 @@ describe("music track naming", () => {
     const stream = { source: "screen_share_audio", trackName: "" };
     const unnamed = { source: "screen_share_audio" };
     expect(isMusicPublication(music)).toBe(true);
-    expect(isStreamAudioPublication(music)).toBe(false);
     expect(isMusicPublication(stream)).toBe(false);
-    expect(isStreamAudioPublication(stream)).toBe(true);
-    expect(isStreamAudioPublication(unnamed)).toBe(true);
+    expect(isMusicPublication(unnamed)).toBe(false);
   });
 
   it("never calls another source music, whatever its name", () => {
     const mic = { source: "microphone", trackName: MUSIC_TRACK_NAME };
     expect(isMusicPublication(mic)).toBe(false);
-    expect(isStreamAudioPublication(mic)).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 package api
 
 // White-box tests for clientIP and the trusted-proxy CIDR matching
-// (parseCIDRList + clientip.InNets — the W3-3a replacement for isTrustedProxy).
+// (clientip.ParseCIDRListWarn + clientip.InNets — the W3-3a replacement for isTrustedProxy).
 // These live in package api (not api_test) so they can reach unexported symbols.
 
 import (
@@ -12,12 +12,12 @@ import (
 	"github.com/J3vb/OwnCord/Server/clientip"
 )
 
-// ─── parseCIDRList + clientip.InNets ────────────────────────────────────────────────
+// ─── clientip.ParseCIDRListWarn + clientip.InNets ────────────────────────────────────────────────
 
 // inCIDRs is the test shorthand for the old isTrustedProxy semantics: does ip
 // fall inside any of the (string) CIDRs?
 func inCIDRs(ip string, cidrs []string) bool {
-	return clientip.InNets(ip, parseCIDRList(cidrs))
+	return clientip.InNets(ip, clientip.ParseCIDRListWarn(cidrs))
 }
 
 func TestIPInNets_EmptyList_ReturnsFalse(t *testing.T) {
@@ -66,8 +66,8 @@ func TestParseCIDRList_InvalidCIDR_Skipped(t *testing.T) {
 	t.Parallel()
 	// Invalid entries are skipped (with a startup warning) — they never match,
 	// so a fully invalid list grants nothing (fail closed at the call sites).
-	if nets := parseCIDRList([]string{"not-a-cidr"}); len(nets) != 0 {
-		t.Errorf("parseCIDRList(invalid) = %d nets, want 0", len(nets))
+	if nets := clientip.ParseCIDRListWarn([]string{"not-a-cidr"}); len(nets) != 0 {
+		t.Errorf("clientip.ParseCIDRListWarn(invalid) = %d nets, want 0", len(nets))
 	}
 	if inCIDRs("10.0.0.1", []string{"not-a-cidr"}) {
 		t.Error("invalid CIDR matched an IP, want no match")
@@ -77,16 +77,16 @@ func TestParseCIDRList_InvalidCIDR_Skipped(t *testing.T) {
 func TestParseCIDRList_BarePlainIP_SkippedNotPanic(t *testing.T) {
 	t.Parallel()
 	// Bare IP without mask is not valid CIDR notation — skipped, no panic.
-	if nets := parseCIDRList([]string{"10.0.0.1"}); len(nets) != 0 {
-		t.Errorf("parseCIDRList(bare IP) = %d nets, want 0", len(nets))
+	if nets := clientip.ParseCIDRListWarn([]string{"10.0.0.1"}); len(nets) != 0 {
+		t.Errorf("clientip.ParseCIDRListWarn(bare IP) = %d nets, want 0", len(nets))
 	}
 }
 
 func TestParseCIDRList_MixedValidInvalid_KeepsValid(t *testing.T) {
 	t.Parallel()
-	nets := parseCIDRList([]string{"not-a-cidr", "10.0.0.0/8"})
+	nets := clientip.ParseCIDRListWarn([]string{"not-a-cidr", "10.0.0.0/8"})
 	if len(nets) != 1 {
-		t.Fatalf("parseCIDRList(mixed) = %d nets, want 1", len(nets))
+		t.Fatalf("clientip.ParseCIDRListWarn(mixed) = %d nets, want 1", len(nets))
 	}
 	if !clientip.InNets("10.1.2.3", nets) {
 		t.Error("valid entry from mixed list did not match")
@@ -121,7 +121,7 @@ func TestClientIP_TrustedProxy_UsesXRealIP(t *testing.T) {
 	req.RemoteAddr = "10.0.0.1:9999"
 	req.Header.Set("X-Real-IP", "203.0.113.42")
 
-	ip := clientip.Resolve(req, parseCIDRList([]string{"10.0.0.0/8"}))
+	ip := clientip.Resolve(req, clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}))
 	if ip != "203.0.113.42" {
 		t.Errorf("clientIP trusted proxy = %q, want %q", ip, "203.0.113.42")
 	}
@@ -133,7 +133,7 @@ func TestClientIP_TrustedProxy_NoXRealIP_FallsBackToRemoteAddr(t *testing.T) {
 	req.RemoteAddr = "10.0.0.1:9999"
 	// No X-Real-IP header set.
 
-	ip := clientip.Resolve(req, parseCIDRList([]string{"10.0.0.0/8"}))
+	ip := clientip.Resolve(req, clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}))
 	if ip != "10.0.0.1" {
 		t.Errorf("clientIP trusted proxy no header = %q, want %q", ip, "10.0.0.1")
 	}
@@ -145,7 +145,7 @@ func TestClientIP_UntrustedSource_IgnoresXRealIP(t *testing.T) {
 	req.RemoteAddr = "8.8.8.8:12345"
 	req.Header.Set("X-Real-IP", "192.168.1.1") // attacker-supplied
 
-	ip := clientip.Resolve(req, parseCIDRList([]string{"10.0.0.0/8"}))
+	ip := clientip.Resolve(req, clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}))
 	// Must use RemoteAddr, not the forged X-Real-IP.
 	if ip != "8.8.8.8" {
 		t.Errorf("clientIP untrusted source = %q, want %q", ip, "8.8.8.8")
@@ -159,7 +159,7 @@ func TestClientIP_XForwardedFor_UsedWhenNoXRealIP(t *testing.T) {
 	req.Header.Set("X-Forwarded-For", "203.0.113.10, 10.0.0.1")
 	// No X-Real-IP; X-Forwarded-For first entry should be used.
 
-	ip := clientip.Resolve(req, parseCIDRList([]string{"10.0.0.0/8"}))
+	ip := clientip.Resolve(req, clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}))
 	if ip != "203.0.113.10" {
 		t.Errorf("clientIP X-Forwarded-For = %q, want %q", ip, "203.0.113.10")
 	}
@@ -180,7 +180,7 @@ func TestClientIP_TrustedProxy_XForwardedForWinsOverXRealIP(t *testing.T) {
 	req.Header.Set("X-Real-IP", "192.168.1.50")                // attacker-supplied; proxy never overwrites it
 	req.Header.Set("X-Forwarded-For", "203.0.113.9, 10.0.0.2") // proxy-appended, trustworthy
 
-	ip := clientip.Resolve(req, parseCIDRList([]string{"10.0.0.0/8"}))
+	ip := clientip.Resolve(req, clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}))
 	if ip != "203.0.113.9" {
 		t.Errorf("clientIP trusted proxy with both headers = %q, want %q (X-Forwarded-For)", ip, "203.0.113.9")
 	}
@@ -193,7 +193,7 @@ func TestClientIP_TrustedProxy_XForwardedForWinsOverXRealIP(t *testing.T) {
 // lock out everyone). The leftmost valid XFF entry keeps clients distinct.
 func TestClientIP_BroadTrustedCIDRKeepsClientsDistinct(t *testing.T) {
 	t.Parallel()
-	trusted := parseCIDRList([]string{"10.0.0.0/8"}) // covers proxy AND LAN clients
+	trusted := clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}) // covers proxy AND LAN clients
 
 	newReq := func(xff string) *http.Request {
 		req := httptest.NewRequest("GET", "/", nil)
@@ -224,7 +224,7 @@ func TestClientIP_SpoofedXFFFromUntrustedRemoteIgnored(t *testing.T) {
 	req.RemoteAddr = "203.0.113.9:1234"
 	req.Header.Set("X-Forwarded-For", "10.5.1.7")
 
-	ip := clientip.Resolve(req, parseCIDRList([]string{"10.0.0.0/8"}))
+	ip := clientip.Resolve(req, clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"}))
 	if ip != "203.0.113.9" {
 		t.Fatalf("spoofed XFF from untrusted remote honoured: got %q", ip)
 	}
@@ -237,7 +237,7 @@ func TestClientIP_SpoofedXFFFromUntrustedRemoteIgnored(t *testing.T) {
 // "not-an-ip" / "garbage" as the key.
 func TestClientIP_XForwardedFor_SkipsMalformedEntries(t *testing.T) {
 	t.Parallel()
-	trusted := parseCIDRList([]string{"10.0.0.0/8"})
+	trusted := clientip.ParseCIDRListWarn([]string{"10.0.0.0/8"})
 
 	tests := []struct {
 		name string

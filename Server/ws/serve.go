@@ -29,11 +29,12 @@ const (
 )
 
 // ServeWS upgrades an HTTP connection to WebSocket, authenticates in-band, then drives the
-// read/write loops. Do not wrap with AuthMiddleware. allowedOrigins: nil or {"*"}
-// allows all (insecure, development). maxConns > 0 refuses with 503 once that many clients are
-// registered or handshaking, before the upgrade.
+// read/write loops. Do not wrap with AuthMiddleware. A browser Origin that originAllowed refuses
+// gets 403 before any capacity is reserved; allowedOrigins {"*"} admits any origin and an empty
+// list only same-origin pages and the desktop client. maxConns > 0 refuses with 503 once that
+// many clients are registered or handshaking, before the upgrade.
 func ServeWS(hub *Hub, allowedOrigins []string, maxConns int) http.HandlerFunc {
-	acceptOpts := OriginAcceptOptions(allowedOrigins)
+	logOriginPolicy(allowedOrigins)
 	// pending counts admitted sockets that have not started their pumps. admissionMu serializes
 	// the capacity decision with the release so the hub's active count and pending read as one
 	// consistent pair: registerNow (under h.mu) runs before startPumps' release, and a slot is held
@@ -42,6 +43,11 @@ func ServeWS(hub *Hub, allowedOrigins []string, maxConns int) http.HandlerFunc {
 	var admissionMu syncutil.Ranked[lockRankSerialiser]
 	var pending atomic.Int64
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !originAllowed(r, allowedOrigins) {
+			slog.Warn("ws upgrade refused: origin not allowed", "origin", r.Header.Get("Origin"), "host", r.Host)
+			httperr.Write(w, http.StatusForbidden, httperr.CodeForbidden, "origin not allowed")
+			return
+		}
 		reject := func() {
 			hub.stats.ConnRejects.Add(1)
 			w.Header().Set("Retry-After", "30")
@@ -75,7 +81,7 @@ func ServeWS(hub *Hub, allowedOrigins []string, maxConns int) http.HandlerFunc {
 		}
 		defer endPending()
 
-		conn, err := websocket.Accept(w, r, acceptOpts)
+		conn, err := websocket.Accept(w, r, acceptOptions)
 		if err != nil {
 			slog.Warn("ws upgrade failed", "err", err)
 			return

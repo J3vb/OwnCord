@@ -54,7 +54,7 @@ func newFileRestoreFixture(t *testing.T) fileRestoreFixture {
 		t.Fatalf("MigrateFS: %v", err)
 	}
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{DatabasePath: dbPath})
 	token := createAdminUser(t, database)
 

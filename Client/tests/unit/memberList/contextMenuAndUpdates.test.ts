@@ -3,7 +3,7 @@ import { useMountContainer } from "../../helpers/mountContainer";
 import "../../helpers/memberListMocks";
 import { createMemberList } from "../../../src/features/members/MemberList";
 import type { MemberListOptions } from "../../../src/features/members/MemberList";
-import { membersStore, updatePresence, updateMemberRole } from "@stores/members.store";
+import { membersStore, updatePresence, updateMemberRoles } from "@stores/members.store";
 import type { Member } from "@stores/members.store";
 import { authStore } from "@stores/auth.store";
 import { channelsStore, setRoles, type Channel } from "@stores/channels.store";
@@ -440,7 +440,7 @@ describe("MemberList rows update in place (3C-4a)", () => {
     document.body.querySelectorAll(".context-menu").forEach((m) => m.remove());
 
     const before = row(7);
-    updateMemberRole(7, "Admin");
+    updateMemberRoles([{ userId: 7, role: "Admin" }]);
     membersStore.flush();
     // Same colour as Mod, so the row is reused; the actor no longer outranks it.
     expect(row(7)).toBe(before);

@@ -781,7 +781,7 @@ func TestAppeal_DecidingModeratorErasureUnlinks(t *testing.T) {
 	mustDo(t, "Decide", f.appeals.Decide(ctx, fixturePeerMod, publicID, "upheld", "no"))
 
 	const token = "erased-mod-token"
-	if _, err := f.database.EraseAccount(ctx, fixturePeerMod, token); err != nil {
+	if _, err := eraseAccountStages(ctx, f.database, fixturePeerMod, token); err != nil {
 		t.Fatalf("EraseAccount(deciding moderator): %v", err)
 	}
 

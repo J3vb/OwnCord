@@ -24,7 +24,6 @@ export const forumsText = defineCatalog("forums", {
   "empty.none": "No posts yet",
   "empty.noneHint": "Start the first conversation with New Post.",
   "empty.tags": "No posts with these tags",
-  "post.open": "Open post {title}",
   "post.replies": { one: "{count} reply", other: "{count} replies" },
   "post.noReplies": "No replies yet",
   "post.deleted": "The opening message was deleted",

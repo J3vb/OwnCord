@@ -334,8 +334,8 @@ func TestRoleInput_HoistAndMentionable(t *testing.T) {
 	if err != nil || updated.Hoist || !updated.Mentionable {
 		t.Fatalf("UpdateRole = %+v, %v, want hoist cleared and mentionable kept", updated, err)
 	}
-	all, err := svc.AllRoles(ctx)
-	mustDo(t, "AllRoles", err)
+	all, err := svc.st.ListRoles(ctx)
+	mustDo(t, "ListRoles", err)
 	for _, r := range all {
 		if r.ID == role.ID && (r.Hoist || !r.Mentionable) {
 			t.Errorf("stored role = %+v, want hoist false mentionable true", r)

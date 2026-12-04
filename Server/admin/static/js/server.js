@@ -178,7 +178,7 @@ async function renderSettings(){
   const owner=isOwner();
   const extInput=k=>'<input class="form-input" id="s-'+k+'" value="'+esc(v(k).split(',').filter(Boolean).join(', '))+'" aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged"'+(owner?'':' disabled')+'>';
   html+=settingsCard('Upload file types',
-    '<p class="setting-desc">Executables and scripts that start with a program signature are always refused by their content. These lists refuse files by their last extension, however it is capitalised, so <code>report.pdf.bat</code> is refused for <code>bat</code>. Separate extensions with commas.'+(owner?'':' Only the server owner can change the file types.')+'</p>'
+    '<p class="setting-desc">Executables and scripts that start with a program signature are refused by their content. The one exception: removing <code>exe</code> or <code>dll</code> from the blocked list lets Windows programs with that extension through (a renamed one is still refused). These lists refuse files by their last extension, however it is capitalised, so <code>report.pdf.bat</code> is refused for <code>bat</code>. Separate extensions with commas.'+(owner?'':' Only the server owner can change the file types.')+'</p>'
     +settingsRow('upload_blocked_extensions','Blocked file types','Never accepted',extInput('upload_blocked_extensions'))
     +settingsRow('upload_allowed_extensions','Allow only these file types','Leave empty to accept any file type that is not blocked',extInput('upload_allowed_extensions')));
   /* Facts, not inputs: these take effect from config.yaml at start-up, so

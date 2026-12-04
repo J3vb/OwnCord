@@ -22,7 +22,6 @@ export const voiceText = defineCatalog("voice", {
     "{name} is using a key you haven't seen before. The call continues. If you didn't expect this, compare safety numbers with them.",
 
   "widget.channelFallback": "Voice Channel",
-  "widget.volume": "Volume",
   "widget.mutedByModerator": "You were muted by a moderator",
   "widget.deafenedByModerator": "You were deafened by a moderator",
   "widget.moderatedMutedDeafened": "You were muted and deafened by a moderator",
@@ -325,7 +324,6 @@ export const voiceText = defineCatalog("voice", {
   "music.share": "Share music",
   "music.stop": "Stop music",
   "music.lost": "Music sharing stopped when the connection dropped",
-  "music.sharing": "Sharing music",
   "music.volume": "Music volume: {percent}%",
   "music.mute": "Mute music",
   "music.tile.label": "{name}'s music",

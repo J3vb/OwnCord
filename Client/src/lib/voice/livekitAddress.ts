@@ -20,15 +20,29 @@ export function isProxyPath(url: string): boolean {
   return url.startsWith("/");
 }
 
+/** Whether `host` (a host or host:port, IPv6 bracketed or bare) names this
+ *  machine: localhost in any case, 127.0.0.1 or ::1. */
+export function isLoopbackHost(host: string): boolean {
+  let name: string;
+  if (host.startsWith("[")) {
+    name = host.slice(1, host.indexOf("]"));
+  } else if ((host.match(/:/g) ?? []).length > 1) {
+    name = host;
+  } else {
+    name = host.split(":")[0] ?? "";
+  }
+  name = name.toLowerCase();
+  return name === "localhost" || name === "127.0.0.1" || name === "::1";
+}
+
 /** True when `url` is a plain ws:/http: URL on a loopback host — exactly the
  *  LiveKit origins tauri.conf.json's connect-src allows. */
 export function isLoopbackDirectUrl(url: string): boolean {
   try {
     const { protocol, hostname } = new URL(url);
-    return (
-      (protocol === "ws:" || protocol === "http:") &&
-      (hostname === "localhost" || hostname === "127.0.0.1")
-    );
+    // connect-src lists localhost and 127.0.0.1 only, so the webview would block [::1].
+    if (hostname.startsWith("[")) return false;
+    return (protocol === "ws:" || protocol === "http:") && isLoopbackHost(hostname);
   } catch {
     return false;
   }

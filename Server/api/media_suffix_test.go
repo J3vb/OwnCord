@@ -351,10 +351,7 @@ func TestMediaSuffix_LinkPreviewImageThroughRouter(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := []byte("stored preview bytes")
-	hash, err := store.PutImage(t.Context(), body, "image/jpeg", 10, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hash := putThumbnailCard(t, store, "media-suffix-card", body, "image/jpeg")
 	path := "/api/v1/link-previews/images/" + hash + ".jpg"
 	requireStatus(t, doAPI(t, router, http.MethodGet, path, "", nil), http.StatusUnauthorized)
 	got := doAPI(t, router, http.MethodGet, path, token, nil)

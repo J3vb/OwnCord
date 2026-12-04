@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/J3vb/OwnCord/Server/db"
 )
 
 // TestChatSend_BroadcastCarriesMentions locks that the chat_message fan-out
@@ -174,7 +176,7 @@ func TestBuildReady_CarriesMentionCount(t *testing.T) {
 	}
 	chID := mustCreateChannel(t, database, "general", "text")
 	msgID := mustCreateMessage(t, database, chID, user.ID, "@you")
-	if err := database.IncrementMentionCounts(ctx, chID, msgID, []int64{user.ID}); err != nil {
+	if _, err := database.IncrementMentionCountsBatch(ctx, chID, []db.MentionBatchEntry{{MsgID: msgID, UserIDs: []int64{user.ID}}}); err != nil {
 		t.Fatalf("IncrementMentionCounts: %v", err)
 	}
 

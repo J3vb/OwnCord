@@ -29,9 +29,6 @@ export type VoiceStatus = "idle" | "joining" | "securing" | "connected" | "recon
 export interface VoiceConfig {
   readonly quality: string;
   readonly bitrate: number;
-  readonly threshold_mode: string;
-  readonly mixing_threshold: number;
-  readonly top_speakers: number;
   readonly max_users: number;
 }
 

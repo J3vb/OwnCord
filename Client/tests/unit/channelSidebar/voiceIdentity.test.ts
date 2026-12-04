@@ -350,7 +350,7 @@ describe("ChannelSidebar identity-mismatch modal lifetime", () => {
     await waitForModal();
 
     // Unrelated re-render, the same shape as a message landing in another
-    // channel (dispatcher -> incrementUnread -> new channels Map ->
+    // channel (dispatcher -> noteChannelMessage -> new channels Map ->
     // renderChannels()). Nothing about the open modal should care.
     setChannels(testChannels);
     channelsStore.flush();

@@ -22,6 +22,16 @@ export interface NotificationTarget {
   readonly messageId?: number;
 }
 
+/** What a host that rings by itself (`ringsCalls`) may hear of a ring. */
+export interface CallRingTiming {
+  /** When the ring's answer window ends, in ms since the epoch: the host's
+   *  notification goes by itself a little after it. */
+  readonly answerBy?: number;
+  /** A ring the app hands over as the user leaves it: the host shows it only
+   *  while the screen is on, and refuses it otherwise. */
+  readonly screenOnOnly?: boolean;
+}
+
 export interface Notifier {
   /**
    * Whether `permissionGranted()` observes the OS setting. The Tauri desktop
@@ -61,7 +71,8 @@ export interface Notifier {
    * its time over. `quiet` asks a host that rings by itself (`ringsCalls`) to
    * show this ring without its sound; on such a host the ringing call's
    * notification has buttons, and those and its tap come back through
-   * `CallService.onAction`, not `onMessageActivated`.
+   * `CallService.onAction`, not `onMessageActivated`. `ring` says more of a
+   * ringing call to such a host (`CallRingTiming`).
    */
   showCall(
     title: string,
@@ -69,12 +80,14 @@ export interface Notifier {
     target: { host: string; channelId: number },
     ringing?: boolean,
     quiet?: boolean,
+    ring?: CallRingTiming,
   ): Promise<void>;
   /**
    * Withdraw the ringing call notification for `channelId` from the
-   * notification centre. Windows and Android; elsewhere a no-op.
+   * notification centre. Windows and Android; elsewhere a no-op. `answered`
+   * says the user answered the ring in the app.
    */
-  clearCall(channelId: number): Promise<void>;
+  clearCall(channelId: number, answered?: boolean): Promise<void>;
   /**
    * Withdraw the message notifications shown for `channelId` (every one when
    * no id is given) once the reader has seen that channel. Android only: a

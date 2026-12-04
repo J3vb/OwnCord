@@ -85,7 +85,6 @@ type Unfurler struct {
 
 	dropped     atomic.Uint64
 	rateLimited atomic.Uint64
-	processed   atomic.Uint64
 }
 
 var _ linkpreview.Unfurler = (*Unfurler)(nil)
@@ -159,12 +158,6 @@ func (u *Unfurler) Start(ctx context.Context) (wait func(context.Context) bool) 
 
 // Dropped counts jobs a full queue refused.
 func (u *Unfurler) Dropped() uint64 { return u.dropped.Load() }
-
-// RateLimited counts jobs refused because their author was over the per-minute link cap.
-func (u *Unfurler) RateLimited() uint64 { return u.rateLimited.Load() }
-
-// Processed counts jobs run to the end.
-func (u *Unfurler) Processed() uint64 { return u.processed.Load() }
 
 // Enqueue implements linkpreview.Unfurler. A message with no links is skipped unless it was
 // edited, since an edit may have removed the links its cards belong to.
@@ -270,5 +263,4 @@ func (u *Unfurler) run(ctx context.Context, job linkpreview.Job) {
 		}
 	}()
 	u.process(ctx, job)
-	u.processed.Add(1)
 }

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"github.com/J3vb/OwnCord/Server/api"
@@ -191,8 +192,15 @@ func TestUserNote_ErasedTargetThen404(t *testing.T) {
 	if rr := noteDo(t, router, http.MethodPut, notePath(target), token, `{"note":"x"}`); rr.Code != http.StatusOK {
 		t.Fatalf("put = %d", rr.Code)
 	}
-	if _, err := database.EraseAccount(context.Background(), target, ""); err != nil {
-		t.Fatalf("EraseAccount: %v", err)
+	ctx := context.Background()
+	if _, err := database.EraseAccountLock(ctx, target, true); err != nil {
+		t.Fatalf("EraseAccountLock: %v", err)
+	}
+	if _, err := database.EraseAccountDrain(ctx, target, time.Time{}); err != nil {
+		t.Fatalf("EraseAccountDrain: %v", err)
+	}
+	if _, err := database.EraseAccountFinish(ctx, target, ""); err != nil {
+		t.Fatalf("EraseAccountFinish: %v", err)
 	}
 	if rr := noteDo(t, router, http.MethodPut, notePath(target), token, `{"note":"again"}`); rr.Code != http.StatusNotFound {
 		t.Errorf("PUT after erasure = %d, want 404", rr.Code)

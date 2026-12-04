@@ -42,7 +42,7 @@ import {
 import { ApiClientError } from "@lib/api";
 import type { ReadyChannel } from "../../src/lib/types";
 import { resetMembersState } from "../helpers/storeResets";
-import { signInAs } from "../helpers/storeSeeds";
+import { seedOwnerAndAdminRoles, signInAs } from "../helpers/storeSeeds";
 
 type Row = Partial<ReadyChannel> & Pick<ReadyChannel, "id" | "name" | "type" | "position">;
 
@@ -56,6 +56,7 @@ function keys(): (string | null)[] {
 
 beforeEach(() => {
   resetChannelsStore();
+  seedOwnerAndAdminRoles();
 });
 
 describe("grouping and order (D7)", () => {

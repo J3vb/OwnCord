@@ -16,11 +16,10 @@ func initPlugins(bgCtx context.Context, log *slog.Logger, cfg *config.Config, da
 	var pluginRegistry *plugin.Registry
 	if cfg.Plugins.Enabled {
 		registry, plugErr := plugin.NewRegistry(plugin.Config{
-			Directory:     cfg.Plugins.Directory,
-			MaxMemoryMB:   cfg.Plugins.MaxMemoryMB,
-			CPUBudgetMs:   cfg.Plugins.CPUBudgetMs,
-			HTTPAllowlist: cfg.Plugins.HTTPAllowlist,
-			Store:         database,
+			Directory:   cfg.Plugins.Directory,
+			MaxMemoryMB: cfg.Plugins.MaxMemoryMB,
+			CPUBudgetMs: cfg.Plugins.CPUBudgetMs,
+			Store:       database,
 		})
 		if plugErr != nil {
 			log.Warn("plugin runtime init failed; continuing without plugins", "error", plugErr)

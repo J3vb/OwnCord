@@ -885,7 +885,7 @@ it downloads the file. Both are NULL for every other attachment, and a forward
 copies them with the file.
 `ON DELETE SET NULL` (migration 030, was CASCADE) means a cascaded message
 delete unlinks the row instead of removing it, leaving the periodic orphan
-sweep (`DeleteOrphanedAttachments`) a handle on the stored file so the bytes
+sweep (`DeleteOrphanedAttachmentsBefore`) a handle on the stored file so the bytes
 are reclaimed rather than stranded.
 
 ---
@@ -1244,7 +1244,9 @@ CREATE TABLE events (
 ### plugins / plugin_kv
 
 Plugin registry and per-plugin key/value storage (migration 015). `plugin_kv`
-is namespaced per plugin via the composite primary key.
+is namespaced per plugin via the composite primary key. Nothing reads or
+writes `plugin_kv` any more (the plugin `storage` host API was removed before
+anything called it); the table stays because a shipped migration created it.
 
 ```sql
 CREATE TABLE plugins (
