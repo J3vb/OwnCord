@@ -1,6 +1,6 @@
 /**
  * SidebarDrawer — the narrow-width (<=800px) way into the unified sidebar
- * (WCAG 1.4.10 Reflow; the beta treats accessibility as a release property).
+ * (WCAG 1.4.10 Reflow; accessibility is treated as a release property).
  *
  * Above 800px the sidebar is always in flow and this does nothing. Below it
  * `responsive.css` takes the sidebar out of flow and off-screen, and every
