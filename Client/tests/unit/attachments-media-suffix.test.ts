@@ -22,10 +22,10 @@ vi.stubGlobal("indexedDB", mocks.failingIndexedDb());
 import {
   clearAttachmentCaches,
   fetchImageAsObjectUrl,
-  fetchMediaAsObjectUrl,
   renderAttachment,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { fetchMediaAsObjectUrl } from "../../src/features/messaging/content/attachmentMedia";
 import type { Attachment } from "@lib/types";
 import { log } from "../../src/features/messaging/content/attachmentUrls";
 import { fetchServerFile } from "../../src/features/messaging/content/attachmentServerFetch";

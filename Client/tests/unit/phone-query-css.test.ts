@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PHONE_LAYOUT_QUERY } from "../../src/lib/ui/bottomSheet";
+import { PHONE_LAYOUT_QUERY } from "../../src/lib/ui/phoneLayout";
 
 const STYLES = join(process.cwd(), "src/styles");
 

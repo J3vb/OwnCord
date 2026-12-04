@@ -42,7 +42,6 @@ import {
   buildProfileFields,
   paintAvatar,
 } from "./AccountProfile";
-export { validateAvatarFile, prepareBannerFile } from "./AccountProfile";
 
 // ---------------------------------------------------------------------------
 // Security card: the account's protection at a glance, forms on demand

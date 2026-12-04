@@ -63,13 +63,8 @@ export {
   applyReadyEmoji,
   applyReadyStickers,
 } from "./wsReadySlices";
-export {
-  applyReadyGameActivities,
-  applyAuthOkGameActivityPolicy,
-  handlePresence,
-  handlePresenceBatch,
-} from "./wsGameActivity";
-export { MENTION_ALERT_GRACE_MS, resetChannelActivity } from "./wsMentionAlerts";
+export { applyReadyGameActivities, applyAuthOkGameActivityPolicy } from "./wsGameActivity";
+export { resetChannelActivity } from "./wsMentionAlerts";
 
 /**
  * read_state: the server moved this user's read pointer in a channel or DM and

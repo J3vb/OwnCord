@@ -98,7 +98,7 @@ function popup(title: string, ring: RingState, ringing: boolean): void {
 }
 
 /** Take the host's notification of the ring in `channelId` down. */
-function withdraw(channelId: number, answered = false): void {
+export function withdrawHostCall(channelId: number, answered = false): void {
   desktop.notifier
     .clearCall(channelId, answered)
     .catch((err: unknown) => log.debug("Call notification not withdrawn", err));
@@ -111,7 +111,7 @@ function withdraw(channelId: number, answered = false): void {
 function handBack(ring: RingState): void {
   hold(null);
   setHostRinging(false);
-  withdraw(ring.channelId);
+  withdrawHostCall(ring.channelId);
 }
 
 /**
@@ -269,5 +269,5 @@ export function clearIncomingCall(ring: RingState, reason?: RingEndReason): void
   if (appRing?.ring.channelId === ring.channelId) stopAppRing();
   if (hostRing?.channelId === ring.channelId) hold(null);
   if (desktop.notifier.ringsCalls === true) setHostRinging(null);
-  withdraw(ring.channelId, reason === "accepted");
+  withdrawHostCall(ring.channelId, reason === "accepted");
 }

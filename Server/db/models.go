@@ -130,7 +130,6 @@ type Channel struct {
 	CreatedAt        string  `json:"created_at"`
 	VoiceMaxUsers    int     `json:"voice_max_users"`
 	VoiceQuality     *string `json:"voice_quality,omitempty"`
-	MixingThreshold  *int    `json:"mixing_threshold,omitempty"`
 	VoiceMaxVideo    int     `json:"voice_max_video"`
 	// NSFW is metadata only: the server stores and audits it but imposes no behaviour; clients decide.
 	NSFW bool `json:"nsfw"`

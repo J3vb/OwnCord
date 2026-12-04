@@ -38,17 +38,14 @@ import {
 } from "./apiFetchParts";
 export {
   TLS_CERT_CODE,
-  REPLY_SHAPE_CODE,
   ApiClientError,
   isGatewayPageError,
   TransportError,
   httpError,
-  serverErrorCopy,
   serverErrorText,
   errorText,
   appealLine,
   signInErrorText,
-  channelMediaParams,
 } from "./apiShared";
 export type {
   ApiClientConfig,
@@ -65,7 +62,6 @@ export type {
   MyAppeal,
   ReportTargetType,
   ReportReason,
-  FileReportRequest,
   OwnReportSummary,
   ModerationQueueFilter,
   ModerationQueueRow,

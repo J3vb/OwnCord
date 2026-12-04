@@ -8,22 +8,7 @@
 // -- Re-exports (only the names consumers actually import; everything else is
 // -- available directly from the split modules) -------------------------------
 
-export {
-  formatTime,
-  formatFullDate,
-  formatMessageTimestamp,
-  isSameDay,
-  shouldGroup,
-  getUserRole,
-  roleColorVar,
-} from "../formatting";
-
-export {
-  renderInlineContent,
-  renderMentions,
-  renderMentionSegment,
-  renderMessageContent,
-} from "../content/contentParser";
+export { isSameDay, shouldGroup } from "../formatting";
 
 export { setServerHost } from "../content/attachments";
 

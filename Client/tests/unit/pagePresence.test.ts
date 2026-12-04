@@ -10,7 +10,7 @@ import {
   type StatusOrigin,
 } from "@lib/presence/userStatus";
 import { startStatusTimerWatcher } from "../../src/features/presence/statusTimer";
-import { handlePresence } from "../../src/features/channels/wsHandlers";
+import { handlePresence } from "../../src/features/channels/wsGameActivity";
 import { setChannelMutesHost } from "@lib/prefs/channelMutes";
 import { savePref } from "@lib/prefs/preferences";
 import { createPagePresence } from "../../src/pages/main-page/pagePresence";

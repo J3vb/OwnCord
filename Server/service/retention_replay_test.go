@@ -247,7 +247,7 @@ func TestRetention_ReplayMarkersPurgesPersistedEvents(t *testing.T) {
 	svc := NewRetentionService(database)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	seq, err := database.SequenceValue(ctx, db.SequenceFloorChannels)
 	mustDo(t, "SequenceValue", err)
 	mustDo(t, "RecordMessagesSweep", markers.RecordMessagesSweep(ctx, chID, retentionNow.Add(-7*24*time.Hour).Format("2006-01-02 15:04:05"), seq))

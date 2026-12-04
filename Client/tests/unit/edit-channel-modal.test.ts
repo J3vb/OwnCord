@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useMountContainer } from "../helpers/mountContainer";
+import { createEditChannelModal } from "../../src/features/channels/editChannelDialog";
 import {
-  createEditChannelModal,
   clampVoiceLimit,
   formatSlowMode,
   MAX_SLOW_MODE_SECONDS,
   MAX_VOICE_LIMIT,
-} from "../../src/features/channels/editChannelDialog";
+} from "../../src/features/channels/editChannelLimits";
 import type {
   EditChannelModalOptions,
   EditChannelData,

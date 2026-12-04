@@ -81,7 +81,10 @@ export function clearStickers(): void {
 }
 void registerSessionReset("stickers:store", clearStickers); // app-lifetime
 
-/** The whole set, for the picker. */
+/**
+ * The whole set, for the picker.
+ * @public
+ */
 export function listStickers(): readonly Sticker[] {
   return stickersStore.getState().stickers;
 }

@@ -437,7 +437,11 @@ CREATE TABLE users (
     identity_public_key TEXT,
     display_name  TEXT,
     about         TEXT,
-    custom_status TEXT
+    custom_status TEXT,
+    registration_status      TEXT NOT NULL DEFAULT 'active',
+    custom_status_expires_at TEXT,
+    banner_id    TEXT REFERENCES attachments(id) ON DELETE SET NULL,
+    banner_color TEXT
 );
 
 CREATE INDEX idx_users_avatar ON users(avatar) WHERE avatar IS NOT NULL;
@@ -568,6 +572,9 @@ CREATE TABLE channels (
     voice_max_video  INTEGER NOT NULL DEFAULT 25,
     nsfw             INTEGER NOT NULL DEFAULT 0,
     is_group         INTEGER NOT NULL DEFAULT 0,
+    dm_owner_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    dm_icon          TEXT REFERENCES attachments(id) ON DELETE SET NULL,
+    afk              INTEGER NOT NULL DEFAULT 0 CHECK (afk IN (0, 1)),
     parent_channel_id           INTEGER REFERENCES channels(id) ON DELETE CASCADE,
     thread_starter_message_id   INTEGER REFERENCES messages(id) ON DELETE SET NULL,
     thread_owner_id             INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -578,6 +585,9 @@ CREATE TABLE channels (
     forum_require_tag           INTEGER NOT NULL DEFAULT 0,
     forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
     thread_post_message_id      INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+    permissions_synced          INTEGER NOT NULL DEFAULT 0,
+    password_hash               TEXT,
+    password_version            INTEGER NOT NULL DEFAULT 0,
     import_pending              INTEGER NOT NULL DEFAULT 0
 );
 ```
@@ -749,7 +759,9 @@ CREATE TABLE messages (
     deleted    INTEGER NOT NULL DEFAULT 0,
     pinned     INTEGER NOT NULL DEFAULT 0,
     timestamp  TEXT    NOT NULL DEFAULT (datetime('now')),
-    mentions_everyone INTEGER NOT NULL DEFAULT 0
+    mentions_everyone INTEGER NOT NULL DEFAULT 0,
+    pinned_at  TEXT,
+    kind       INTEGER NOT NULL DEFAULT 0
 );
 ```
 
@@ -760,6 +772,9 @@ or `@here` **and** the author held `MENTION_EVERYONE` on that channel. It is a
 column rather than a sentinel row in `message_mentions` so that table never
 holds a `mentioned_user_id` that is not a real user. The message row and its
 mention rows are written in one writer transaction, and an edit rewrites both.
+
+`pinned_at` (migration 056) is stamped when a message is pinned, so the pinned
+panel orders by pin recency rather than message id.
 
 `kind` (migration 064, `INTEGER NOT NULL DEFAULT 0`) is 0 for a message a user
 sent and 1 for a call log row. Only the server's call log worker writes kind 1
@@ -1057,9 +1072,16 @@ CREATE TABLE audit_log (
     target_type TEXT    NOT NULL DEFAULT '',
     target_id   INTEGER NOT NULL DEFAULT 0,
     detail      TEXT    NOT NULL DEFAULT '',
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+    subject_token TEXT,
+    actor_token   TEXT
 );
 ```
+
+An erasure zeroes `actor_id` and `target_id` and rewrites free-text detail.
+`subject_token` and `actor_token` (migrations 038 and 041) are the HMAC tokens
+that keep the history's integrity without naming the erased subject or actor.
+Both are `NULL` on a row that names no erased principal.
 
 ---
 
@@ -1078,6 +1100,7 @@ CREATE TABLE voice_states (
     screenshare INTEGER NOT NULL DEFAULT 0,
     server_muted    INTEGER NOT NULL DEFAULT 0,
     server_deafened INTEGER NOT NULL DEFAULT 0,
+    server_muted_by INTEGER REFERENCES moderation_actions(id) ON DELETE SET NULL,
     joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 ```
@@ -1085,7 +1108,8 @@ CREATE TABLE voice_states (
 `server_muted` / `server_deafened` are moderator-imposed (`MUTE_MEMBERS`) and,
 unlike `muted` / `deafened`, the user cannot clear them. They survive a channel
 switch (the join upsert does not reset them) but not a leave, which deletes the
-row.
+row. `server_muted_by` names the timeout row in `moderation_actions` that owns
+an outstanding server mute; `NULL` means nobody, or a manual moderator mute.
 
 ---
 
@@ -1276,7 +1300,7 @@ CREATE TABLE plugin_kv (
 | `idx_sessions_expires_at`         | sessions               | `(expires_at)`                                                      | Sargable 15-minute session-expiry sweep (031)                                                                                      |
 | `idx_messages_channel`            | messages               | `(channel_id, id DESC)`                                             | Latest messages in channel query                                                                                                   |
 | `idx_messages_user`               | messages               | `(user_id)`                                                         | Filter by author                                                                                                                   |
-| `idx_messages_channel_live`       | messages               | `(channel_id, id)` partial: `WHERE deleted = 0`                     | Unread counts per channel from the index alone (088)                                                                               |
+| `idx_messages_channel_live`       | messages               | `(channel_id, id)` partial: `WHERE deleted = 0`                     | Unread counts per channel from the index alone (089)                                                                               |
 | `idx_messages_pinned`             | messages               | `(channel_id, id DESC)` partial: `WHERE pinned = 1 AND deleted = 0` | Pinned-message listing without scanning channel history (019)                                                                      |
 | `idx_audit_timestamp`             | audit_log              | `(created_at DESC)`                                                 | Pagination of audit log                                                                                                            |
 | `idx_audit_log_actor`             | audit_log              | `(actor_id)`                                                        | Filter by actor                                                                                                                    |
@@ -1305,9 +1329,12 @@ dropped by migration 020.
 
 ## Permission Bitfield System
 
-Permissions are stored as an integer bitfield (31 bits used) in
-`roles.permissions`, `channel_overrides.allow`/`deny`, and
-`channel_user_overrides.allow`/`deny`.
+Permissions are stored as an integer bitfield (30 bits defined; bits 29 and 31
+reserved) in `roles.permissions`, `channel_overrides.allow`/`deny`,
+`channel_user_overrides.allow`/`deny`, and the category templates
+`category_overrides.allow`/`deny` and `category_user_overrides.allow`/`deny`.
+A category's rows are copied onto its synced channels (`channels.permissions_synced`),
+so a permission check only ever reads the channel rows.
 
 ### Bit Map
 
@@ -1385,11 +1412,14 @@ See `docs/api.md` for the per-route mapping.
 ### Permission Checking Logic
 
 ```
-1. Get the user's role -> role.Permissions (base)
-2. If (base & ADMINISTRATOR) != 0 -> ALLOW everything
-3. Get channel_overrides      for (channel_id, role_id) -> allow,  deny
+1. Get every role the user holds (user_roles) -> role.Permissions (base each)
+2. If any base & ADMINISTRATOR != 0 -> ALLOW (except MOVE_MEMBERS and the five
+   owner-tier bits, which need the bit held explicitly or the owner role)
+3. For each held role, get channel_overrides for (channel_id, role_id) -> allow, deny.
+   A synced channel's rows are the copy of its category's category_overrides.
 4. Get channel_user_overrides for (channel_id, user_id) -> uAllow, uDeny
-5. roleLayer = (base      & ~deny)  | allow
+5. For each held role: layer = (base & ~deny) | allow
+   roleLayer = OR of every role's layer
 6. effective = (roleLayer & ~uDeny) | uAllow
 7. Check: (effective & required_permission) == required_permission
 ```
@@ -1422,7 +1452,10 @@ A member holding several roles is composed per role: each held role is resolved
 with its own override in the channel (`(perms &^ deny) | allow`), the results are
 OR'd, then the member layer applies (`(roleLayer &^ userDeny) | userAllow`);
 `ADMINISTRATOR` in any held role bypasses. A member with one role resolves
-exactly as the table above. `permissions.MemberChannelPerms` is the
+exactly as the table above. The bypass does not reach `MOVE_MEMBERS`, which the
+base role must hold explicitly, or the five owner-tier bits (`MANAGE_CONFIG`,
+`MANAGE_UPDATES`, `MANAGE_TOKENS`, `ISSUE_RECOVERY`, `RESTORE_BACKUPS`), which
+only the owner or an explicit holder passes. `permissions.MemberChannelPerms` is the
 implementation, fed by `Subject.Layers`.
 
 DM channels bypass role permissions entirely and use participant-based authorization instead.

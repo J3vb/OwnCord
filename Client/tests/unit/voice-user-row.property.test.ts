@@ -31,7 +31,7 @@ import {
   type VoiceAudioModel,
   type VoiceUserRowModel,
   type VoiceVerifyModel,
-} from "../../src/features/channels/voiceRow.view";
+} from "../../src/features/channels/voiceUserRow.view";
 import { createAvatarElement } from "../../src/features/profiles/avatar";
 
 const draw = (model: VoiceUserRowModel): HTMLElement =>

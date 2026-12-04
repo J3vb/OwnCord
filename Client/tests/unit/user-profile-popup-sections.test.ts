@@ -1,8 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import {
-  createUserProfilePopup,
-  type UserProfileData,
-} from "../../src/features/profiles/userProfilePopup";
+import { createUserProfilePopup } from "../../src/features/profiles/userProfilePopup";
+import { type UserProfileData } from "../../src/features/profiles/userProfileTypes";
 import type { NoteBinding } from "../../src/features/profiles/userNotes";
 import { useMountContainer } from "../helpers/mountContainer";
 

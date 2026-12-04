@@ -9,13 +9,13 @@ import {
   createProfileManager,
   createTauriBackend,
   deriveCompatibility,
-  type PersistenceBackend,
   type CreateProfileData,
   type ServerProfile,
   type FetchFn,
   type HealthStatus,
   type ProfilesState,
 } from "@lib/presence/profiles";
+import { type SettingsStore as PersistenceBackend } from "../../src/platform/contracts/settings";
 
 // ---------------------------------------------------------------------------
 // Deterministic UUID stub

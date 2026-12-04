@@ -190,4 +190,4 @@ export function buildPasswordSection(
   );
   return row;
 }
-export { buildTotpSection, totpSecretOf } from "./AccountTotp";
+export { buildTotpSection } from "./AccountTotp";

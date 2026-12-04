@@ -15,8 +15,9 @@ vi.mock("../../src/features/messaging/message-list/listDensity", async (importOr
   return { ...actual, takeEstimateBasis: vi.fn(actual.takeEstimateBasis) };
 });
 
-import { createMessageList, estimateItemHeight } from "../../src/features/messaging/MessageList";
-import type { VirtualItem } from "../../src/features/messaging/MessageList";
+import { createMessageList } from "../../src/features/messaging/MessageList";
+import { estimateItemHeight } from "../../src/features/messaging/message-list/virtualItems";
+import type { VirtualItem } from "../../src/features/messaging/message-list/virtualItems";
 import {
   anchorShift,
   appliedDensity,

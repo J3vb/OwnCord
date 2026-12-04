@@ -29,8 +29,8 @@ export {
   stripSpoilers,
   stripUrlTrailingPunctuation,
 } from "./contentRegex";
-export { renderInlineContent, renderMentions } from "./contentInline";
-export { renderMentionSegment, resyncMentions } from "./contentMentions";
+export { renderMentions } from "./contentInline";
+export { resyncMentions } from "./contentMentions";
 export { clearContentParseCache } from "./contentParse";
 export type { MentionInfo };
 

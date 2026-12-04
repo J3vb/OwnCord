@@ -10,14 +10,14 @@ import fc from "fast-check";
 
 import {
   relabelInlineTimestamps as liveRelabel,
-  renderInlineContent as liveInline,
-  renderMentionSegment as liveSegment,
   renderMentions as liveMentions,
   renderMessageContent as liveMessage,
   resyncMentions as liveResync,
   clearContentParseCache as liveClear,
   stripUrlTrailingPunctuation as liveStrip,
 } from "../../src/features/messaging/content/contentParser";
+import { renderInlineContent as liveInline } from "../../src/features/messaging/content/contentInline";
+import { renderMentionSegment as liveSegment } from "../../src/features/messaging/content/contentMentions";
 import { setRoles } from "../../src/stores/channels.store";
 import { seedMembersAndChannels } from "../helpers/contentRenderHarness";
 import { createElement, setText } from "@lib/dom";

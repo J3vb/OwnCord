@@ -21,11 +21,8 @@ vi.mock("@lib/net/updater", () => ({
   subscribeToUpdateInstall: mockSubscribeToUpdateInstall,
 }));
 
-import {
-  createUpdateNotifier,
-  formatDownloadProgress,
-  formatDownloadSize,
-} from "../../src/features/updates/UpdateNotifier";
+import { createUpdateNotifier } from "../../src/features/updates/UpdateNotifier";
+import { formatDownloadProgress, formatDownloadSize } from "../../src/features/updates/installText";
 import {
   getAvailableUpdate,
   subscribeDismissedUpdate,
