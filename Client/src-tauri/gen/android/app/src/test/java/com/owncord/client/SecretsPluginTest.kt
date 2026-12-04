@@ -24,8 +24,10 @@ class SecretsPluginTest {
   private class HeldKeys : SecretKeys {
     var key: SecretKey? = null
     var made = 0
+    // How a look for a held-back key answers: proven gone, unknown, or failing.
+    var withoutKey: () -> KeyLookup = { KeyLookup.Missing }
 
-    override fun existing(): SecretKey? = key
+    override fun lookup(): KeyLookup = key?.let { KeyLookup.Found(it) } ?: withoutKey()
 
     override fun create(): SecretKey {
       made++
@@ -117,6 +119,43 @@ class SecretsPluginTest {
     val (resolved, payload) = get("identity:chat.example")
     assertFalse(resolved)
     assertEquals("secret did not open", payload.getString("message"))
+  }
+
+  // A Keystore that fails, or cannot prove the key is gone, is not a lost key:
+  // the read fails as any other, and no new key replaces one that may be fine.
+  @Test
+  fun aKeystoreThatFailsOrCannotTellIsNotALostKey() {
+    assertTrue(set("identity:chat.example", "private key").first)
+    val held = keys.key
+    keys.key = null
+    val lookups = listOf<() -> KeyLookup>(
+      { throw java.security.KeyStoreException("system busy") },
+      { KeyLookup.Unknown },
+    )
+    for (lookup in lookups) {
+      keys.withoutKey = lookup
+      val (resolved, payload) = get("identity:chat.example")
+      assertFalse(resolved)
+      assertEquals("secret did not open", payload.getString("message"))
+
+      val (saved, answer) = set("login:chat.example", "token")
+      assertFalse(saved)
+      assertEquals("secret was not saved", answer.getString("message"))
+      assertEquals(1, keys.made)
+    }
+
+    keys.key = held
+    assertEquals("private key", get("identity:chat.example").second.getString("value"))
+  }
+
+  // With nothing stored, a key that cannot be found may be made: nothing
+  // sealed can be lost by it.
+  @Test
+  fun aFirstSaveMakesAKeyEvenWhenTheLookCannotTell() {
+    keys.withoutKey = { KeyLookup.Unknown }
+    assertTrue(set("login:chat.example", "token").first)
+    assertEquals(1, keys.made)
+    assertEquals("token", get("login:chat.example").second.getString("value"))
   }
 
   @Test

@@ -10,6 +10,22 @@ pub(super) fn key_lost(err: &str) -> bool {
     secret_store::is_permanent_key_loss(err)
 }
 
+/// A saved sign-in read for use: one whose key is gone reads as none saved,
+/// so the connect page asks to sign in again instead of showing the store's
+/// error. Every other failure still fails.
+pub(super) fn readable_sign_in(
+    account: &str,
+    read: Result<Option<String>, String>,
+) -> Result<Option<String>, String> {
+    match read {
+        Err(e) if key_lost(&e) => {
+            log::warn!("[credentials] '{account}' can no longer be read (its key is gone)");
+            Ok(None)
+        }
+        other => other,
+    }
+}
+
 /// The password a stored credential keeps, read only on the preserve path.
 ///
 /// Neither a read failure nor a parse failure may be treated as "no password
@@ -47,6 +63,16 @@ pub(super) fn existing_password(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_in_whose_key_is_gone_reads_as_none_saved() {
+        let lost = secret_store::android_read_error("secretGet", "secret key missing");
+        assert_eq!(readable_sign_in("login:chat.example", Err(lost)), Ok(None));
+        let other = secret_store::android_read_error("secretGet", "secret did not open");
+        assert!(readable_sign_in("login:chat.example", Err(other)).is_err());
+        let blob = Ok(Some("{}".to_string()));
+        assert_eq!(readable_sign_in("login:chat.example", blob.clone()), blob);
+    }
 
     #[test]
     fn a_credential_whose_key_is_gone_is_saved_over_but_no_other_failure_is() {

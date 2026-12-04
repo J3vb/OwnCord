@@ -235,9 +235,9 @@ pub async fn load_credential(
     run_store_op(move || {
         require_non_empty(&host, "host")?;
 
-        let Some(json_str) = secret_store::get(&app, &login_account(&host))
-            .map_err(|e| format!("load_credential failed: {e}"))?
-        else {
+        let account = login_account(&host);
+        let read = key_loss::readable_sign_in(&account, secret_store::get(&app, &account));
+        let Some(json_str) = read.map_err(|e| format!("load_credential failed: {e}"))? else {
             return Ok(None);
         };
 
@@ -537,7 +537,7 @@ pub async fn login_with_saved_password(
     let account = login_account(&host);
     let lookup_app = app.clone();
     let stored = run_store_op(move || {
-        secret_store::get(&lookup_app, &account)
+        key_loss::readable_sign_in(&account, secret_store::get(&lookup_app, &account))
             .map_err(|e| format!("login_with_saved_password failed: {e}"))
     })
     .await?;

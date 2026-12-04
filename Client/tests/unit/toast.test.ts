@@ -582,3 +582,29 @@ describe("ToastContainer", () => {
     });
   });
 });
+
+describe("showToastWhenReady", () => {
+  afterEach(async () => {
+    const { teardownToast } = await import("../../src/lib/ui/toast");
+    teardownToast();
+  });
+
+  it("holds a notice raised before the container is up and shows it once on init", async () => {
+    const { initToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const show = vi.fn();
+    const container = { show } as unknown as ToastContainer;
+
+    showToastWhenReady("key changed", "warning");
+    showToastWhenReady("key changed", "warning");
+    expect(show).not.toHaveBeenCalled();
+
+    initToast(container);
+    expect(show).toHaveBeenCalledExactlyOnceWith("key changed", "warning");
+
+    initToast(container);
+    expect(show).toHaveBeenCalledOnce();
+
+    showToastWhenReady("now", "info");
+    expect(show).toHaveBeenLastCalledWith("now", "info");
+  });
+});

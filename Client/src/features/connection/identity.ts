@@ -33,7 +33,7 @@ import {
   importIdentityKeyPair,
 } from "@lib/net/e2eeCrypto";
 import { authStore } from "@stores/auth.store";
-import { showToast } from "@lib/ui/toast";
+import { showToastWhenReady } from "@lib/ui/toast";
 import { voiceText } from "../../i18n/voice";
 
 const log = createLogger("identity");
@@ -357,28 +357,32 @@ async function migrateLegacyIdentityKey(
   return keyPair;
 }
 
-// Starts the error `secret_store.rs` gives (`ANDROID_KEY_LOST_PREFIX`) when
-// the phone's key store lost the key a value was sealed under: that value can
-// never be read again. Every other read error may pass, and aborts as before.
-const KEY_STORE_LOST = "Android Keystore key lost:"; // i18n-exempt: error marker from the native side, never rendered
+// Starts the error `load_identity_key` gives when the phone's key store lost
+// the key a value was sealed under (`ANDROID_KEY_LOST_PREFIX` in
+// `secret_store.rs`): that value can never be read again. Every other read
+// error may pass, and aborts as before.
+const KEY_STORE_LOST = "load_identity_key failed: Android Keystore key lost:"; // i18n-exempt: error marker from the native side, never rendered
 
 /** Whether `err` says the phone's key store can never open this value again. */
 export function isKeyStoreLost(err: unknown): boolean {
-  return (err instanceof Error ? err.message : String(err)).includes(KEY_STORE_LOST);
+  return (err instanceof Error ? err.message : String(err)).startsWith(KEY_STORE_LOST);
 }
 
 async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Promise<CryptoKeyPair> {
   const scope = identityScopeKey(host, userId);
   // The phone's key store was reset: the old key is gone for good, so the
   // only honest state is a new one, which peers see as a changed key.
-  let keyStoreLost = false;
   const lostOrThrow = (err: unknown): null => {
     if (!isKeyStoreLost(err)) throw err;
-    keyStoreLost = true;
-    log.error("The key store lost the identity key — making a new one", { host, userId });
+    log.error("The key store lost an identity key — making a new one", { host, userId });
     return null;
   };
-  const stored = await loadIdentityKey(scope).catch(lostOrThrow);
+  let keyStoreLost = false;
+  const stored = await loadIdentityKey(scope).catch((err: unknown) => {
+    const none = lostOrThrow(err);
+    keyStoreLost = true;
+    return none;
+  });
   if (stored) {
     try {
       return await importIdentityKeyPair(stored);
@@ -398,7 +402,9 @@ async function loadOrGenerateIdentityKeyPair(host: string, userId: number): Prom
     const migrated = await migrate().catch(lostOrThrow);
     if (migrated) return migrated;
   }
-  if (keyStoreLost) showToast(voiceText("identity.keyStoreReset"), "warning");
+  // Only for a key this account used: an unreadable legacy one may never have
+  // been this account's. Held until the main page can show it.
+  if (keyStoreLost) showToastWhenReady(voiceText("identity.keyStoreReset"), "warning");
   const keyPair = await generateIdentityKeyPair();
   const blob = await exportIdentityKeyPair(keyPair.privateKey);
   if (await saveIdentityKey(scope, blob)) {

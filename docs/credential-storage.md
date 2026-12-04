@@ -401,7 +401,10 @@ stored". The log line reads `credential store: Android Keystore`.
 A key the Keystore lost (an OEM or Keystore reset), or a newer key made after
 that, can never open the values sealed before. `SecretsPlugin` refuses those
 reads with `secret key missing` or `secret key mismatch`, and only those
-become an error starting `Android Keystore key lost:`
+become an error starting `Android Keystore key lost:`. "Missing" is reported
+only when the Keystore proves there is no such key (Android 12 and later); a
+Keystore that fails or cannot tell gives an ordinary read error, and no new key
+is made while sealed values are stored
 (`secret_store::is_permanent_key_loss`). With that error, and no other, the
 saved sign-in reads as "sign in again" and the new sign-in is saved over it,
 and the voice identity key is made again (with a notice; peers see a changed

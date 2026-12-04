@@ -22,7 +22,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 vi.mock("@lib/logger", () => ({ createLogger: createLoggerMock }));
-vi.mock("@lib/ui/toast", () => ({ showToast: toastMock }));
+vi.mock("@lib/ui/toast", () => ({ showToastWhenReady: toastMock }));
 
 import {
   saveIdentityKey,
@@ -456,13 +456,15 @@ describe("getOrCreateIdentityKeyPair", () => {
     ]);
   });
 
-  it("makes a new key when an older account's key it would adopt was lost the same way", async () => {
+  it("makes a new key, without the notice, when an older account's key it would adopt was lost", async () => {
     const store = new Map<string, string>();
     invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
       const host = args?.host as string;
       if (cmd === "load_identity_key") {
         if (host === "chat.example") {
-          return Promise.reject(new Error("Android Keystore key lost: secret key missing"));
+          return Promise.reject(
+            new Error("load_identity_key failed: Android Keystore key lost: secret key missing"),
+          );
         }
         return Promise.resolve(store.get(host) ?? null);
       }
@@ -473,14 +475,16 @@ describe("getOrCreateIdentityKeyPair", () => {
     await getOrCreateIdentityKeyPair("chat.example", 1);
 
     expect(store.has("1@chat.example")).toBe(true);
-    expect(toastMock).toHaveBeenCalledOnce();
+    // That key may never have been this account's: nothing to tell them.
+    expect(toastMock).not.toHaveBeenCalled();
   });
 
   it("tells only the lost-key error apart from a store that may come back", () => {
-    expect(isKeyStoreLost(new Error("x: Android Keystore key lost: secret key missing"))).toBe(
-      true,
-    );
-    expect(isKeyStoreLost("Android Keystore key lost: secret key mismatch")).toBe(true);
+    const lost = "load_identity_key failed: Android Keystore key lost: secret key missing";
+    expect(isKeyStoreLost(new Error(lost))).toBe(true);
+    expect(isKeyStoreLost(`${lost}; fallback: none`)).toBe(true);
+    expect(isKeyStoreLost(`other: ${lost}`)).toBe(false);
+    expect(isKeyStoreLost("Android Keystore key lost: secret key mismatch")).toBe(false);
     expect(
       isKeyStoreLost(new Error("Android Keystore secretGet failed: secret did not open")),
     ).toBe(false);

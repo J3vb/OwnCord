@@ -227,18 +227,19 @@ pub const ANDROID_KEY_LOST_PREFIX: &str = "Android Keystore key lost:";
 /// Android store says so; every desktop error, and every other Android one
 /// (a store that failed or is busy), may pass and is never this.
 pub fn is_permanent_key_loss(err: &str) -> bool {
-    cfg!(any(target_os = "android", test)) && err.contains(ANDROID_KEY_LOST_PREFIX)
+    cfg!(any(target_os = "android", test)) && err.starts_with(ANDROID_KEY_LOST_PREFIX)
 }
 
 /// The error for a failed Android Keystore plugin call: a read refused
 /// because the key is gone carries [`ANDROID_KEY_LOST_PREFIX`], nothing else
-/// does.
+/// does. `detail` is the plugin's rejection as Tauri shows it, which is the
+/// bare reason when the plugin sets no code (as `SecretsPlugin` does not).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn android_read_error(command: &str, detail: &str) -> String {
     // The plugin's two refusals for a value whose key can never open it again
     // (`SecretsPlugin.KEY_MISSING`, `KEY_MISMATCH`).
     const ANDROID_KEY_LOST_REASONS: [&str; 2] = ["secret key missing", "secret key mismatch"];
-    if command == "secretGet" && ANDROID_KEY_LOST_REASONS.iter().any(|r| detail.contains(r)) {
+    if command == "secretGet" && ANDROID_KEY_LOST_REASONS.contains(&detail) {
         format!("{ANDROID_KEY_LOST_PREFIX} {detail}")
     } else {
         format!("Android Keystore {command} failed: {detail}")
@@ -868,6 +869,12 @@ mod tests {
         assert!(!lost("secretSet", "secret key missing"));
         assert!(!is_permanent_key_loss("keychain locked"));
         assert!(!is_permanent_key_loss("secret key missing"));
+        // Only the exact reason marks a read, and only at the start of an error.
+        assert!(!lost("secretGet", "[E] - secret key missing"));
+        assert!(!lost("secretGet", "secret key missing!"));
+        assert!(!is_permanent_key_loss(&format!(
+            "other: {ANDROID_KEY_LOST_PREFIX} secret key missing"
+        )));
         assert_eq!(
             android_read_error("secretDelete", "secret was not removed"),
             "Android Keystore secretDelete failed: secret was not removed"

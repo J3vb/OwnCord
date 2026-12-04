@@ -9,6 +9,8 @@ import type { ToastAction, ToastContainer, ToastExtras, ToastType } from "@lib/u
 import type { PartialSuccessResponse } from "@lib/types";
 
 let instance: ToastContainer | null = null;
+/** Notices raised before any container was up, shown by the next initToast. */
+let held: { readonly message: string; readonly type: ToastType }[] = [];
 
 /** A partial-success warning tells the user to go and revoke sessions by
  *  hand, which the default 5 s would not leave time to read. */
@@ -20,6 +22,9 @@ const PARTIAL_SUCCESS_TOAST_MS = 12_000;
  */
 export function initToast(container: ToastContainer): void {
   instance = container;
+  const waiting = held;
+  held = [];
+  for (const notice of waiting) container.show(notice.message, notice.type);
 }
 
 /**
@@ -35,6 +40,16 @@ export function teardownToast(): void {
  */
 export function showToast(message: string, type: ToastType = "info", durationMs?: number): void {
   instance?.show(message, type, durationMs);
+}
+
+/**
+ * Show a toast the user must not miss: one raised before the container is up
+ * (work done while signing in, before the main page mounts) is held and shown
+ * when it is. The same message is held once.
+ */
+export function showToastWhenReady(message: string, type: ToastType = "info"): void {
+  if (instance !== null) instance.show(message, type);
+  else if (!held.some((notice) => notice.message === message)) held.push({ message, type });
 }
 
 /**
