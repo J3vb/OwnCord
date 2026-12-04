@@ -134,3 +134,15 @@ func TestUnusedExports_StaleAllowEntryFails(t *testing.T) {
 		t.Errorf("a live allow entry must not fail:\n%s", got)
 	}
 }
+
+// unusedExportAllowCeiling only goes down: a stale entry already fails the rule, and this stops a new one
+// being added to silence a dead export.
+const unusedExportAllowCeiling = 17
+
+func TestUnusedExports_AllowMapOnlyShrinks(t *testing.T) {
+	if got := len(UnusedExportAllow); got > unusedExportAllowCeiling {
+		t.Fatalf("UnusedExportAllow has %d entries, ceiling %d: delete or unexport the dead export instead", got, unusedExportAllowCeiling)
+	} else if got < unusedExportAllowCeiling {
+		t.Fatalf("UnusedExportAllow shrank to %d: lower unusedExportAllowCeiling to %d", got, got)
+	}
+}
