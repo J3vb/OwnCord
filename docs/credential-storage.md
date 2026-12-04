@@ -52,7 +52,23 @@ bus, or nobody owns the Secret Service's name and no provider could be started
 for it (checked on the bus, after a one-second wait the first time in a run,
 for a provider still starting from autostart), the OS store can hold nothing.
 Then an empty fallback means "nothing stored" and the first write creates the
-fallback copy. A provider whose start fails is an error, as before.
+fallback copy. A provider whose start fails is an error, as before. That
+exception ends once a provider has returned or kept a secret for this install:
+the client then writes an empty `os-keyring-seen` file to its app data dir,
+and from then on a missing Secret Service is a read error. A provider that the
+bus cannot start, such as KeePassXC while it is closed, would otherwise read
+as "nothing stored", and the client would create a new identity key while the
+old one sat in the closed store. If you removed your last provider for good,
+delete `os-keyring-seen` to go back to the fallback-only behaviour.
+
+When the OS store refuses access (an unlock prompt was cancelled, a wallet is
+closed), the client stops asking it for pending-message text for the rest of
+the run, since those are saved on every send: they go to the fallback file
+alone until a keyring read or write succeeds again; a queue that empties in
+that time is kept there as an empty queue rather than removed from the
+keyring. A pending-message queue's fallback copy is read before the
+keyring's, because a successful keyring write removes the fallback copy, so
+one that exists is the newest.
 
 A fallback entry that cannot be decrypted or decoded is an error, never
 "nothing stored", so an identity key is never replaced because its copy could
@@ -296,7 +312,15 @@ OS app-log dir:
 credential store: OS keyring, persists until deleted (on disk)
 ```
 
-Anything else is an error line naming the problem.
+Anything else is an error line naming the problem. On Linux the startup line
+reads `credential store: OS keyring (Secret Service), persists until deleted
+(on disk); the store in use is logged at first use`, because whether a Secret
+Service answers is known only when it is first asked. Each time the answer
+changes in a run, one more line names it: `credential store: OS keyring in
+use`, `credential store: no OS keyring on this desktop (...)` (info, secrets
+are kept in the encrypted fallback file), or `credential store: OS keyring not
+answering (...)` (warning). These come from the first read or write on every
+desktop OS.
 
 ### From Windows directly
 

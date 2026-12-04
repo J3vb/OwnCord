@@ -412,7 +412,7 @@ fn pending_messages_account(host: &str, user_id: u64) -> Result<String, String> 
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    Ok(format!("pending-messages:{digest}"))
+    Ok(format!("{}{digest}", secret_store::PENDING_MESSAGES_PREFIX))
 }
 
 fn validate_pending_messages(value: &str) -> Result<(), String> {
