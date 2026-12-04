@@ -24,7 +24,7 @@ can take?
 
 | Shape                      | Verdict | Why                                                                                                                                                                                                                                                                            |
 | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Fresh install              | off     | default `false` (`config.go`, `PluginsConfig`); the generated `config.yaml` has the block commented out                                                                                                                                                                        |
+| Fresh install              | off     | default `false` (`config/sections.go` `PluginsConfig`, `config/defaults.go`); the generated `config.yaml` has the block commented out                                                                                                                                          |
 | Upgraded install           | off     | an older `config.yaml` has no `plugins` key; the loader starts from the compiled defaults, so the absent key reads as `false`. A misspelled key is warned about and ignored (`Server/config/config.go`, "unknown key ignored"), which also leaves the default `false` in force |
 | Docker                     | off     | image built without the tag (`Dockerfile`); `OWNCORD_PLUGINS_ENABLED=true` (`Server/config/env.go` `envOverrides`) would flip the flag but the binary still cannot execute a module                                                                                            |
 | Standalone release binary  | off     | same — no tag (`release.yml`)                                                                                                                                                                                                                                                  |
@@ -109,8 +109,9 @@ The trust statements these back are in [../trust-model.md](../trust-model.md).
 
 ## Maintenance
 
-**Source of truth:** `Server/plugin/`, `Server/config/config.go` (`PluginsConfig`
-and its defaults), `Server/main.go` (registry construction),
+**Source of truth:** `Server/plugin/`, `Server/config/sections.go` (`PluginsConfig`),
+`Server/config/defaults.go` (its defaults), `Server/internal/app/plugins.go`
+(registry construction),
 `.github/workflows/release.yml` and `Server/Dockerfile` (build flags),
 `Server/plugin/examples/hello/README.md` (ABI and toolchain). A change to any of
 those that alters a row above updates this document in the same PR. The

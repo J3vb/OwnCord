@@ -1,14 +1,14 @@
 # Data Model
 
-**Verified against:** `origin/dev` at `ac6ffc4e`, 2026-10-13 (migrations
-001–059).
+**Verified against:** `origin/dev` at `ad3cdc18`, 2026-12-04 (migrations
+001–095).
 
 This page shows how OwnCord's database tables relate to each other, grouped by
 area. Read it to find where a kind of data lives before you change a query or
 add a migration. For every column, see [`docs/schema.md`](../schema.md), whose
 table list is generated from the migrated schema.
 
-The schema is the ordered migration set `Server/migrations/001–059`. The
+The schema is the ordered migration set `Server/migrations/001–095`. The
 migrations are embedded with `go:embed`, applied by the runner in
 `Server/db/migrate.go`, and recorded in the `schema_versions` table. SQLite is
 the only supported engine: start-up refuses any other `database.type`
@@ -16,9 +16,11 @@ the only supported engine: start-up refuses any other `database.type`
 
 ## D5 — Entity-relationship overview
 
-There are 50 application tables. (`docs/schema.md` lists 57, because it also
+There are 78 application tables. (`docs/schema.md` lists 85, because it also
 counts `schema_versions`, `sqlite_sequence` and the full-text search tables
-behind `messages_fts`.) The diagram shows the relationships, not every column.
+behind `messages_fts`.) The diagram shows the relationships of the core 50, not
+every table and not every column; for the rest (polls, stickers, message calls,
+link previews, retention, import jobs and others) see `docs/schema.md`.
 
 ```mermaid
 erDiagram

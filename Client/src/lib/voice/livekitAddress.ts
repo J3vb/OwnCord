@@ -40,7 +40,8 @@ export function isLoopbackHost(host: string): boolean {
 export function isLoopbackDirectUrl(url: string): boolean {
   try {
     const { protocol, hostname } = new URL(url);
-    // connect-src lists localhost and 127.0.0.1 only, so the webview would block [::1].
+    // CSP has no valid bracketed IPv6 host-source, so the webview blocks [::1];
+    // a [::1] LiveKit is reached through the 127.0.0.1 tunnel instead.
     if (hostname.startsWith("[")) return false;
     return (protocol === "ws:" || protocol === "http:") && isLoopbackHost(hostname);
   } catch {

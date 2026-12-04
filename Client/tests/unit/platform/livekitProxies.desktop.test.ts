@@ -90,3 +90,29 @@ describe("nativeProxies: tunnel target for the server host", () => {
     });
   }
 });
+
+// A server on the IPv6 loopback gets its voice through the tunnel, not the
+// direct `ws://[::1]:7880` URL: connect-src cannot list a bracketed IPv6
+// host-source (Chromium logs "invalid source ... It will be ignored" and the
+// webview would block the socket), so the only loopback origin the webview may
+// open is the tunnel's ws://127.0.0.1:{port}.
+describe("nativeProxies: voice join on an IPv6 loopback server", () => {
+  for (const [serverHost, remoteHost] of [
+    ["[::1]:8443", "[::1]:8443"],
+    ["[::1]", "[::1]:443"],
+    ["::1", "[::1]:443"],
+  ] as const) {
+    for (const directUrl of ["ws://[::1]:7880", "http://[::1]:7880"]) {
+      test(`tunnels ${directUrl} for server ${serverHost}`, async () => {
+        vi.resetModules();
+        invoke.mockReset().mockResolvedValue({ port: 40123, token: "tun" });
+        const { nativeProxies } = await import("../../../src/platform/desktop/nativeProxies");
+        nativeProxies.setLiveKitServerHost(serverHost);
+        await expect(nativeProxies.resolveLiveKitUrl("/livekit/rtc", directUrl)).resolves.toBe(
+          "ws://127.0.0.1:40123/tun/livekit/rtc",
+        );
+        expect(invoke).toHaveBeenCalledWith("start_livekit_proxy", { remoteHost });
+      });
+    }
+  }
+});
