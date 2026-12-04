@@ -55,6 +55,7 @@ import {
   togglePin,
   type TrackedEdit,
 } from "../messaging/trackedActions";
+import { endPoll, votePoll } from "../messaging/pollSend";
 import { createThreadSendQueue } from "./threadSendQueue";
 import { importedName } from "../messaging/importedAuthor";
 import type { MessageController } from "../messaging/MessageController";
@@ -222,6 +223,22 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       toast,
     );
 
+  /** The Poll dialog loads on the first click, as in a channel. */
+  function openPoll(inputSlot: HTMLElement): void {
+    import("../messaging/PollComposer").then(
+      ({ openPollComposer }) => {
+        if (signal.aborted) return;
+        openPollComposer({
+          ws,
+          channelId: threadId,
+          signal,
+          fallbackFocus: () => inputSlot.querySelector<HTMLElement>("textarea"),
+        });
+      },
+      () => showToast(messagingText("poll.loadFailed"), "error"),
+    );
+  }
+
   // ── Mount ─────────────────────────────────────────────────────────────────
 
   function mount(container: Element): void {
@@ -287,6 +304,9 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       onPinClick: (messageId, channelId, currentlyPinned) =>
         togglePin(pinsInFlight, api, showToast, messageId, channelId, currentlyPinned),
       onJumpToMessage: (messageId) => void jumpTo(messageId),
+      // Poll votes and their end come back as poll_update through the dispatcher.
+      onPollVote: (messageId, answerIds) => votePoll(ws, messageId, answerIds, signal),
+      onPollEnd: (messageId) => endPoll(ws, messageId, signal),
       onRetry: (correlationId) => {
         if (!queue.retry(correlationId)) sender.retryDraft(correlationId);
       },
@@ -312,6 +332,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       onUploadFile: uploadFile,
       onDiscardUpload: (id) => api.discardUpload(id),
       onTyping: () => {},
+      onCreatePoll: () => openPoll(inputSlot),
       onReplyTargetChange: (messageId) => messageList?.setReplyTarget(messageId),
       placeholder: threadsText("composer.placeholder"),
       dropZone: ".thread-panel",

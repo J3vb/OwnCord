@@ -1094,4 +1094,57 @@ describe("ThreadPanel detached window", () => {
     await flush();
     expect(msgCtrl.loadNewerMessages).toHaveBeenCalledWith(THREAD, expect.any(AbortSignal));
   });
+  it("offers the Poll button when the server has polls, and none when it does not", () => {
+    mountPanel();
+    expect(container.querySelector('[data-testid="poll-btn"]')).toBeNull();
+    disposers.pop()?.();
+    container.replaceChildren();
+    applyReadyCapabilities({ threads: true, polls: true });
+    mountPanel();
+    expect(container.querySelector('[data-testid="poll-btn"]')).not.toBeNull();
+  });
+
+  it("a poll in the thread can be voted on", async () => {
+    setConnectionStatus("connected");
+    applyReadyCapabilities({ threads: true, polls: true });
+    const answers = [
+      { answer_id: 1, text: "Pizza", emoji: null },
+      { answer_id: 2, text: "Sushi", emoji: null },
+    ];
+    seedMessages(THREAD, [
+      makeMessage({
+        id: 300,
+        channelId: THREAD,
+        content: "Lunch?",
+        poll: {
+          question: "Lunch?",
+          answers,
+          allow_multiselect: false,
+          expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+          ended: false,
+          ended_at: null,
+          results: {
+            version: 1,
+            total_voters: 0,
+            counts: answers.map((a) => ({ answer_id: a.answer_id, count: 0 })),
+            me: [],
+          },
+          selfVersion: 1,
+        },
+      }),
+    ]);
+    ws.simulateStateChange("connected");
+    mountPanel();
+    await flush();
+    const radio = q<HTMLInputElement>('[data-testid="poll-choice-300-1"]');
+    radio.checked = true;
+    radio.dispatchEvent(new Event("change", { bubbles: true }));
+    q<HTMLButtonElement>('[data-testid="poll-vote-300"]').click();
+    const sent = ws.getSentMessages() as unknown as { type: string; payload: unknown }[];
+    expect(sent.find((m) => m.type === "poll_vote")?.payload).toEqual({
+      message_id: 300,
+      answer_ids: [1],
+    });
+    expect(container.querySelector('[data-testid="poll-error"]')).toBeNull();
+  });
 });
