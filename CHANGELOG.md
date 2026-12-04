@@ -115,6 +115,11 @@ release changes the database, and anything an operator must do first.)
 - Download and Share show a notice and a busy button as soon as you tap them, and a second tap tells you the first is still running.
 - The Send to sheet for something shared from another app names the server it goes to.
 - If pushes to the closed app need a push app and none is set up, the app says so once and points to Settings > Notifications.
+- Full screen on a call tile fills the app's window, with its name and buttons clear of the status bar, the camera cutout and the gesture bar.
+- Music and other sound from other apps play on, quieter, during a call.
+- Another app's call (WhatsApp, Signal, Teams) puts the OwnCord call on hold while it lasts, as a phone call already did; a call that only rings does not.
+- Holding the phone to your ear on the earpiece turns the screen off, so your cheek cannot press Leave or Mute.
+- A call that rings on a locked phone opens the app over the lock screen, where you can answer it without unlocking, and the answered call stays in view until it ends. The notification's own Accept button still asks you to unlock first.
 
 **Voice & video**
 
@@ -130,6 +135,10 @@ release changes the database, and anything an operator must do first.)
 - Take photo could not open the camera app on some phones, or got no picture back — it works now.
 - An app update was downloaded again after you allowed installs or backed out of the installer — Retry now uses the download it already checked.
 - An app update that finished downloading while you were in another app reported an install prompt you never saw — the installer now opens once you are back in the app.
+- Full screen on a call tile flickered back to the grid — it now opens.
+- A call that reconnected while the app was in the background or the phone was locked turned your camera back on — it now stays off until you return to the app.
+- A call that started ringing with the app open kept ringing only inside the app once you went Home or switched apps — the call notification with Answer and Decline takes over now. Pressing Power leaves the ring in the app, so a phone going into a pocket cannot answer it.
+- Turning the camera off as the app went to the background could stop the call's background service and silence your microphone — the service now carries on.
 
 ### Added
 

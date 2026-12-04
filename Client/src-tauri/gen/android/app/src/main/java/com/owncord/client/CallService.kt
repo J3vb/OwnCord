@@ -34,10 +34,18 @@ import android.util.Log
 object CallNotice {
   fun callStyle(wanted: Boolean, sdk: Int, leaveLabel: String): Boolean =
     wanted && sdk >= Build.VERSION_CODES.S && leaveLabel.isNotEmpty()
+
+  // What a refused start leaves. A service that was already in the
+  // foreground keeps the types it had (0 for none known): stopping it would
+  // silence the call in the background, which a refusal must never do. Only
+  // a service that never got there stops.
+  fun afterRefusal(wasLive: Boolean, liveTypes: Int): Int? = if (wasLive) liveTypes else null
 }
 
 class CallService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
+  // The foreground types Android last granted this service.
+  private var liveTypes = 0
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,7 +59,12 @@ class CallService : Service() {
       Log.w(TAG, "foreground start refused: $e")
       NativeLog.load(this)
       NativeLog.warn(ExitInfo.callServiceRefused(e))
-      stopSelf()
+      val keep = CallNotice.afterRefusal(wasLive = live === this, liveTypes = liveTypes)
+      if (keep == null) {
+        stopSelf()
+      } else {
+        keepForeground(keep)
+      }
       return START_NOT_STICKY
     }
     live = this
@@ -65,6 +78,22 @@ class CallService : Service() {
     wakeLock?.let { if (it.isHeld) it.release() }
     wakeLock = null
     super.onDestroy()
+  }
+
+  // Already in the foreground when a new start was refused: answer this start
+  // with the types the service had, which Android granted before. Whatever
+  // happens, the running service stays.
+  private fun keepForeground(types: Int) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || types == 0) return
+    try {
+      try {
+        startForeground(NOTIFICATION_ID, buildNotification(callStyle = true), types)
+      } catch (e: IllegalArgumentException) {
+        startForeground(NOTIFICATION_ID, buildNotification(callStyle = false), types)
+      }
+    } catch (e: Exception) {
+      NativeLog.warn("call service kept as it was: ${e.javaClass.simpleName}")
+    }
   }
 
   private fun goForeground(camera: Boolean) {
@@ -95,6 +124,7 @@ class CallService : Service() {
       throw SecurityException("no microphone or camera permission")
     }
     startForeground(NOTIFICATION_ID, notification, types)
+    liveTypes = types
     NativeLog.info(
       ExitInfo.callServiceStarted(
         mic = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0,

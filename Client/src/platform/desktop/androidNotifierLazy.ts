@@ -15,9 +15,9 @@ export const androidNotifier: Notifier = {
   requestPermission: async () => (await load()).requestPermission(),
   show: async (title, body, options) => (await load()).show(title, body, options),
   showMessage: async (title, body, target) => (await load()).showMessage(title, body, target),
-  showCall: async (title, body, target, ringing, quiet) =>
-    (await load()).showCall(title, body, target, ringing, quiet),
-  clearCall: async (channelId) => (await load()).clearCall(channelId),
+  showCall: async (title, body, target, ringing, quiet, ring) =>
+    (await load()).showCall(title, body, target, ringing, quiet, ring),
+  clearCall: async (channelId, answered) => (await load()).clearCall(channelId, answered),
   clearMessages: async (channelId) => (await load()).clearMessages(channelId),
   onMessageActivated(handler) {
     let active = true;

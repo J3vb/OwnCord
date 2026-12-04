@@ -75,7 +75,7 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
     onMissed: (ring) => void callAlerts().then((m) => m.alertMissedCall(ring)),
     onRingEnd: (ring, reason) =>
       void callAlerts().then((m) => {
-        m.clearIncomingCall(ring);
+        m.clearIncomingCall(ring, reason);
         if (reason === "superseded") m.alertSupersededCall(ring);
       }),
   });

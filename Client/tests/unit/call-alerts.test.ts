@@ -142,7 +142,7 @@ describe("an incoming call", () => {
   // D-13: the ring's toast must not outlive the ring in the notification centre.
   it("withdraws the ring's notification when the ring ends", () => {
     clearIncomingCall(ring);
-    expect(clearCall.mock.calls).toEqual([[50]]);
+    expect(clearCall.mock.calls).toEqual([[50, false]]);
   });
 
   // The banner is the answer surface while the app is in front of the user;
@@ -468,6 +468,10 @@ describe("the ringback", () => {
 describe("on a host whose call notification rings by itself", () => {
   const other: RingState = { channelId: 51, fromUserId: 11, fromUsername: "Mira" };
   const HOST_RING = ["Otto is calling you", "Voice call", { host: "a.example", channelId: 50 }];
+  /** What the host hears of a ring with no arrival time: no window to end. */
+  const ASKED = { screenOnOnly: false };
+  /** A ring the app hands over as the user leaves it. */
+  const HANDED_OVER = { screenOnOnly: true };
 
   /** The page's order: the chime is asked for at once, the alert follows. */
   function ringStarts(which = ring): void {
@@ -496,7 +500,7 @@ describe("on a host whose call notification rings by itself", () => {
 
   it("lets the host ring while the app is out of sight, and keeps the chime quiet", async () => {
     ringStarts();
-    expect(showCall.mock.calls).toEqual([[...HOST_RING, true, false]]);
+    expect(showCall.mock.calls).toEqual([[...HOST_RING, true, false, ASKED]]);
     await hostAnswered();
     expect(frequencies).toEqual([]);
   });
@@ -506,7 +510,7 @@ describe("on a host whose call notification rings by itself", () => {
     async (pref) => {
       testPrefs.set(pref, false);
       ringStarts();
-      expect(showCall.mock.calls).toEqual([[...HOST_RING, true, true]]);
+      expect(showCall.mock.calls).toEqual([[...HOST_RING, true, true, ASKED]]);
       await hostAnswered();
       expect(frequencies).toEqual([]);
     },
@@ -520,6 +524,111 @@ describe("on a host whose call notification rings by itself", () => {
     alertIncomingCall(ring);
     expect(showCall).not.toHaveBeenCalled();
     expect(frequencies.length).toBeGreaterThan(0);
+  });
+
+  describe("a ring that came in with the app in front", () => {
+    let visibility: DocumentVisibilityState;
+    function leaveApp(): void {
+      visibility = "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    function returnToApp(): void {
+      visibility = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    beforeEach(() => {
+      visibility = "visible";
+      vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+      appInFront();
+    });
+
+    it("moves to the host's notification when the user leaves the app while it rings", async () => {
+      ringStarts();
+      expect(showCall).not.toHaveBeenCalled();
+      leaveApp();
+      expect(showCall.mock.calls).toEqual([[...HOST_RING, true, false, HANDED_OVER]]);
+      const chimed = frequencies.length;
+      await hostAnswered();
+      // The host rings now: the app's own chime has stopped.
+      expect(frequencies.length).toBe(chimed);
+      expect(isHostRing(50)).toBe(true);
+    });
+
+    it("stays on the host when the user comes back, and is moved only once", () => {
+      ringStarts();
+      leaveApp();
+      returnToApp();
+      leaveApp();
+      expect(showCall).toHaveBeenCalledOnce();
+      expect(clearCall).not.toHaveBeenCalled();
+    });
+
+    it("is not moved once it ended", () => {
+      ringStarts();
+      ringEnds();
+      leaveApp();
+      expect(showCall).not.toHaveBeenCalled();
+    });
+
+    it("is not moved with notifications off in the app or under do not disturb", () => {
+      testPrefs.set("desktopNotifications", false);
+      ringStarts();
+      leaveApp();
+      returnToApp();
+      ringEnds();
+      testPrefs.set("desktopNotifications", true);
+      testPrefs.set("userStatus", "dnd");
+      ringStarts();
+      leaveApp();
+      expect(showCall).not.toHaveBeenCalled();
+    });
+
+    it("gives the host the ring's own answer window, not a fresh one", () => {
+      const startedAt = Date.now() - 12_000;
+      ringStarts({ ...ring, startedAt });
+      leaveApp();
+      expect(showCall.mock.calls[0]![5]).toEqual({
+        answerBy: startedAt + 30_000,
+        screenOnOnly: true,
+      });
+    });
+
+    it("shows a handed-over ring that is rung again the same way", () => {
+      ringStarts();
+      leaveApp();
+      alertRedial(ring);
+      expect(showCall.mock.calls).toEqual([
+        [...HOST_RING, true, false, HANDED_OVER],
+        [...HOST_RING, true, false, HANDED_OVER],
+      ]);
+    });
+
+    it("keeps a ring the host refused with the screen off, and hands it over next time", async () => {
+      showCall.mockRejectedValueOnce(new Error("call ring: the screen is off"));
+      ringStarts();
+      leaveApp();
+      await hostAnswered();
+      returnToApp();
+      leaveApp();
+      expect(showCall).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves the ring that took its place to its own path", () => {
+      ringStarts();
+      ringEnds();
+      ringStarts(other);
+      leaveApp();
+      expect(showCall.mock.calls).toEqual([
+        [
+          "Mira is calling you",
+          "Voice call",
+          { host: "a.example", channelId: 51 },
+          true,
+          false,
+          HANDED_OVER,
+        ],
+      ]);
+    });
   });
 
   it("counts an app that has focus but is not on screen as out of sight", () => {
@@ -572,8 +681,8 @@ describe("on a host whose call notification rings by itself", () => {
     // That ring only: another call rung again is not the one the host has.
     alertRedial(other);
     expect(showCall.mock.calls).toEqual([
-      [...HOST_RING, true, false],
-      [...HOST_RING, true, false],
+      [...HOST_RING, true, false, ASKED],
+      [...HOST_RING, true, false, ASKED],
     ]);
   });
 
@@ -593,11 +702,22 @@ describe("on a host whose call notification rings by itself", () => {
     expect(showCall).toHaveBeenCalledOnce();
   });
 
+  it("tells the host a ring ended because it was answered", () => {
+    ringStarts();
+    stopRingChime();
+    clearIncomingCall(ring, "accepted");
+    clearIncomingCall(other, "declined");
+    expect(clearCall.mock.calls).toEqual([
+      [50, true],
+      [51, false],
+    ]);
+  });
+
   it("takes the ring down when it ends, and waits for the word again at the next", () => {
     appInFront();
     ringStarts();
     ringEnds();
-    expect(clearCall.mock.calls).toEqual([[50]]);
+    expect(clearCall.mock.calls).toEqual([[50, false]]);
     frequencies.length = 0;
 
     startRingChime();
@@ -665,8 +785,8 @@ describe("on a host whose call notification rings by itself", () => {
   // What the member switches off while the phone rings holds for that ring at
   // once, as it would for the app's own chime.
   describe("when a setting is saved while the host rings", () => {
-    const LOUD = [...HOST_RING, true, false];
-    const QUIET = [...HOST_RING, true, true];
+    const LOUD = [...HOST_RING, true, false, ASKED];
+    const QUIET = [...HOST_RING, true, true, ASKED];
     const refusal = (): Error => new Error("call ring: notifications are off");
 
     it.each(["callSounds", "soundRing"])(
@@ -700,7 +820,7 @@ describe("on a host whose call notification rings by itself", () => {
     it("takes the ring down and rings by itself once notifications are off in the app", () => {
       ringStarts();
       saved("desktopNotifications", false);
-      expect(clearCall.mock.calls).toEqual([[50]]);
+      expect(clearCall.mock.calls).toEqual([[50, false]]);
       expect(showCall).toHaveBeenCalledOnce();
       expect(frequencies.length).toBeGreaterThan(0);
     });
@@ -709,7 +829,7 @@ describe("on a host whose call notification rings by itself", () => {
       ringStarts();
       saved("userStatus", "dnd");
       await hostAnswered();
-      expect(clearCall.mock.calls).toEqual([[50]]);
+      expect(clearCall.mock.calls).toEqual([[50, false]]);
       expect(showCall).toHaveBeenCalledOnce();
       expect(frequencies).toEqual([]);
     });
@@ -729,7 +849,7 @@ describe("on a host whose call notification rings by itself", () => {
       testPrefs.set("desktopNotifications", false);
       alertRedial(ring);
       expect(showCall).toHaveBeenCalledOnce();
-      expect(clearCall.mock.calls).toEqual([[50]]);
+      expect(clearCall.mock.calls).toEqual([[50, false]]);
       expect(frequencies.length).toBeGreaterThan(0);
     });
 

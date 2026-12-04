@@ -1,5 +1,6 @@
 package com.owncord.client
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +12,8 @@ import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import app.tauri.annotation.InvokeArg
 import java.util.UUID
 
@@ -25,11 +28,17 @@ class ShowRingArgs {
   var channelDescription: String = ""
   var quiet: Boolean = false
   var timeoutMs: Long = 35_000
+  // Handed over from the app as the user left it: shown only while the
+  // screen is on, so a ring is never moved to the lock screen by the Power
+  // button with the phone on its way into a pocket.
+  var screenOnOnly: Boolean = false
 }
 
 @InvokeArg
 class ClearRingArgs {
   var channelId: Long = 0
+  // The ring ended because the user answered it in the app.
+  var answered: Boolean = false
 }
 
 // The ring the process has up, whoever showed it: the page (CallServicePlugin)
@@ -175,8 +184,10 @@ object CallRing {
       .setCategory(Notification.CATEGORY_CALL)
       .setOngoing(true)
       .setContentIntent(intoApp(context, CallActions.OPEN, args.channelId, token, instance))
-      // Screen off: Android lights it and brings the app up, behind the lock
-      // screen if there is one. Screen on: the notification stays on top.
+      // Screen off: Android lights it and brings the app up, over the lock
+      // screen while the ring is up (RingOverLock), where the app's own ring
+      // screen answers without an unlock. The notification's own Accept
+      // still asks for one first. Screen on: the notification stays on top.
       .setFullScreenIntent(toFront(context), true)
       .setTimeoutAfter(args.timeoutMs)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -193,11 +204,13 @@ object CallRing {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) manager(context).cancel(NOTIFICATION_ID)
     manager(context).notify(NOTIFICATION_ID, notification)
     CallRingStore.save(context, CallRingStore.Saved(args.channelId, token, instance))
+    RingOverLock.up(args.timeoutMs)
   }
 
   fun cancel(context: Context) {
     manager(context).cancel(NOTIFICATION_ID)
     CallRingStore.clear(context)
+    RingOverLock.down()
   }
 
   // Whether the ring is on screen: Android takes it down by itself when its
@@ -239,5 +252,64 @@ object CallRing {
     return PendingIntent.getActivity(
       context, REQUEST_FRONT, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
+  }
+}
+
+// The app's activity over the lock screen while a ring is up, and through the
+// call answered from it (OverLock).
+object RingOverLock {
+  // How long an answer waits for its call to join before the lock screen
+  // comes back: as long as a ring lasts.
+  private const val JOIN_WAIT_MS = 30_000L
+
+  private val state = OverLock()
+  private val main = Handler(Looper.getMainLooper())
+
+  fun up(timeoutMs: Long) {
+    val ring = state.ringUp()
+    show()
+    if (ring != null) expireAfter(ring, timeoutMs)
+  }
+
+  fun down() {
+    state.ringDown()
+    show()
+  }
+
+  // `inCall`: a call is already joined, so the answer holds the screen for
+  // it at once, with no wait for a join that may never come.
+  fun answered(inCall: Boolean = false) {
+    val wait = state.answered(inCall)
+    show()
+    if (wait != null) expireAfter(wait, JOIN_WAIT_MS)
+  }
+
+  fun callJoined() {
+    state.callJoined()
+    show()
+  }
+
+  fun callEnded() {
+    state.callEnded()
+    show()
+  }
+
+  private fun expireAfter(number: Long, ms: Long) {
+    main.postDelayed({ if (state.expired(number)) show() }, ms)
+  }
+
+  // An activity as it is created or comes back: before its window shows.
+  fun applyTo(activity: Activity) {
+    val on = state.up
+    try {
+      activity.setShowWhenLocked(on)
+      activity.setTurnScreenOn(on)
+    } catch (e: Exception) {
+      NativeLog.warn("ring over the lock screen not set: ${e.javaClass.simpleName}")
+    }
+  }
+
+  private fun show() {
+    main.post { HostScreen.shownNow()?.let(::applyTo) }
   }
 }
