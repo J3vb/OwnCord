@@ -55,24 +55,14 @@ describe("VideoGrid tile sizes under the app zoom", () => {
     vi.restoreAllMocks();
   });
 
-  it("counts the zoom that WebKit's devicePixelRatio leaves out", () => {
-    useEngine(WEBKIT_UA);
+  it.each([
+    ["counts the zoom that WebKit's devicePixelRatio leaves out", WEBKIT_UA, 699, 393],
+    ["does not count it twice where Chromium's already does", CHROMIUM_UA, 466, 262],
+  ])("%s", (_name, ua, width, height) => {
+    useEngine(ua);
     notePageZoom(1.5);
     resize({ 2: [466, 262], 3: [466, 262] });
-    expect(setStreamView).toHaveBeenLastCalledWith(3, {
-      enabled: true,
-      size: { width: 699, height: 393 },
-    });
-  });
-
-  it("does not count it twice where Chromium's devicePixelRatio already does", () => {
-    useEngine(CHROMIUM_UA);
-    notePageZoom(1.5);
-    resize({ 2: [466, 262], 3: [466, 262] });
-    expect(setStreamView).toHaveBeenLastCalledWith(3, {
-      enabled: true,
-      size: { width: 466, height: 262 },
-    });
+    expect(setStreamView).toHaveBeenLastCalledWith(3, { enabled: true, size: { width, height } });
   });
 
   it("sends the sizes again when the zoom changes and the CSS sizes do not", () => {

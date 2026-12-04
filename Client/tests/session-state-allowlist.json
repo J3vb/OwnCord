@@ -518,12 +518,6 @@
       "reason": "WeakMap keyed by a native share's preview MediaStreamTrack; the entry goes with the track when the share's renderer is disposed"
     },
     {
-      "file": "features/voice/native/screenPicker.ts",
-      "binding": "listedSources",
-      "category": "app-lifetime",
-      "reason": "This machine's screens and windows as the host last listed them, not a server's; each listing replaces it"
-    },
-    {
       "file": "lib/ui/pageZoomRatio.ts",
       "binding": "listeners",
       "category": "dom-owned",

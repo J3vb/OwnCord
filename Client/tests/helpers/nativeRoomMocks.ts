@@ -161,10 +161,16 @@ export function screenPickerMock() {
           simulcast: true,
         },
       })[quality],
-    pickScreenSource: () => host.pick(),
-    pickChangeSource: () => host.pickChange(),
-    pickedSourceInfo: (id: string) => host.sourceInfo[id] ?? null,
-    noteChangedSource: (source: string) => host.noted.push(source),
+    // The real picker describes a source from the listing it was picked from.
+    pickScreenSource: async () => {
+      const pick = (await host.pick()) as { source: string } | null;
+      return pick === null ? null : { sourceInfo: host.sourceInfo[pick.source] ?? null, ...pick };
+    },
+    pickChangeSource: async () => {
+      const source = await host.pickChange();
+      return source === null ? null : { source, sourceInfo: host.sourceInfo[source] ?? null };
+    },
+    noteChangedSource: (pick: { source: string }) => host.noted.push(pick.source),
     noteChangedQuality: (quality: string, fps: number) => host.notedQuality.push([quality, fps]),
   };
 }

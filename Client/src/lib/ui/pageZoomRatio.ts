@@ -8,7 +8,10 @@
 let factor = 1;
 const listeners = new Set<() => void>();
 
-/** Whether this engine's `devicePixelRatio` already carries the page zoom. */
+/** Whether this engine's `devicePixelRatio` already carries the page zoom.
+ *  Every Chromium-based engine puts `Chrome/<version>` in its user agent:
+ *  WebView2 (Windows) and Android System WebView match, and both fold the
+ *  zoom in; WebKitGTK and WKWebView do not name Chrome. */
 function ratioCarriesZoom(): boolean {
   return typeof navigator !== "undefined" && /\bChrome\//.test(navigator.userAgent);
 }

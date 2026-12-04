@@ -9,6 +9,7 @@ import { createConnectionStatsPoller } from "../../../../lib/voice/connectionSta
 import { readSenderSample } from "../../shareSenderStats";
 import { applyVideoBitrateCap, resetVideoBitrateCap } from "../../videoBitrateCap";
 import { shareTrackInfo } from "../../../../lib/voice/shareTrackInfo";
+import { createDeferred } from "../../../../../tests/helpers/deferred";
 import {
   audio,
   emit,
@@ -121,6 +122,28 @@ describe("NativeRoom screen share", () => {
     host.pickChange = () => Promise.resolve("portal");
     await screen.changeSource();
     expect(info()).toEqual({ surface: null, title: null, height: 600, fps: 60 });
+  });
+
+  it("describes the share from its own pick when the sources are listed again mid-start", async () => {
+    const room = createNativeRoom(audio);
+    await room.connect("u", "t");
+    const started = createDeferred<unknown>();
+    host.startScreen = () => started.promise;
+    const tracks = room.localParticipant.createScreenTracks();
+    await settle();
+    // A newer listing while the capture starts (the window was retitled).
+    const listed = host.sourceInfo;
+    host.sourceInfo = { ...listed, "screen:7": { kind: "screen", title: "HDMI-1" } };
+    started.resolve({ capture: 4, width: 1280, height: 720 });
+    try {
+      const [screen] = await tracks;
+      expect(shareTrackInfo(screen!.mediaStreamTrack)).toMatchObject({
+        surface: "monitor",
+        title: "DP-1",
+      });
+    } finally {
+      host.sourceInfo = listed;
+    }
   });
 
   it("a cancelled or refused change leaves the live capture as it was", async () => {
