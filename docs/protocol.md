@@ -3191,7 +3191,9 @@ always allowed.
 { "type": "voice_camera", "payload": { "enabled": true } }
 ```
 
-Rate limited: 2/sec. Requires `USE_VIDEO` permission.
+Rate limited: 2/sec. Requires `USE_VIDEO` permission. While the sender is
+timed out, an enable is refused with `TIMED_OUT`; turning the camera off is
+always allowed.
 
 ### voice_screenshare (Client -> Server)
 
@@ -3199,7 +3201,13 @@ Rate limited: 2/sec. Requires `USE_VIDEO` permission.
 { "type": "voice_screenshare", "payload": { "enabled": true } }
 ```
 
-Rate limited: 2/sec. Requires `SHARE_SCREEN` permission.
+Rate limited: 2/sec. Requires `SHARE_SCREEN` permission. While the sender is
+timed out, an enable is refused with `TIMED_OUT`; turning the share off is
+always allowed.
+
+A timeout applied to a member already in voice turns a camera or screen share
+off (a `voice_state` with `camera` / `screenshare` false) and withdraws both
+from the member's LiveKit grant; the grant comes back when the timeout ends.
 
 ### voice_token_refresh (Client -> Server)
 

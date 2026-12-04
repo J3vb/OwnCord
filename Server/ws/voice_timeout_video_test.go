@@ -1,0 +1,292 @@
+package ws
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	lkproto "github.com/livekit/protocol/livekit"
+
+	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/permissions"
+	"github.com/J3vb/OwnCord/Server/service"
+)
+
+// timeOut gives userID an hour-long timeout issued by a fresh Owner-role actor and returns the actor.
+func timeOut(t *testing.T, database *db.DB, userID int64) (actorID int64) {
+	t.Helper()
+	ctx := context.Background()
+	actorID, err := database.CreateUser(ctx, "timeout-actor", "hash", 1)
+	if err != nil {
+		t.Fatalf("CreateUser actor: %v", err)
+	}
+	if _, _, err := database.TimeoutUser(ctx, userID, actorID, nil, "cool off", time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("TimeoutUser: %v", err)
+	}
+	return actorID
+}
+
+func liftTimeout(t *testing.T, database *db.DB, userID, actorID int64) {
+	t.Helper()
+	if _, err := database.LiftTimeout(context.Background(), userID, actorID); err != nil {
+		t.Fatalf("LiftTimeout: %v", err)
+	}
+}
+
+// A timed-out member already in voice cannot turn a camera or a screen share on.
+func TestVoiceStreamEnable_TimedOutRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result
+		flag func(vs *db.VoiceState) bool
+	}{
+		{
+			name: "camera",
+			run: func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result {
+				return handleVoiceCameraV2(ctx, VoiceCameraCmd{userID: userID, Enabled: true}, info, d)
+			},
+			flag: func(vs *db.VoiceState) bool { return vs.Camera },
+		},
+		{
+			name: "screenshare",
+			run: func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result {
+				return handleVoiceScreenshareV2(ctx, VoiceScreenshareCmd{userID: userID, Enabled: true}, info, d)
+			},
+			flag: func(vs *db.VoiceState) bool { return vs.Screenshare },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			database := newOC0023VideoLimitDB(t)
+			chID := mustCreateVideoCappedChannel(t, database, "timeout-room", 0)
+			userID := seedOC0023VideoLimitUser(t, database, "timed-out-"+tc.name)
+			mustJoinVoice(t, database, userID, chID)
+			actorID := timeOut(t, database, userID)
+
+			d := VoiceDeps{Voice: service.NewVoiceService(database), Reader: database, Permissions: permissions.NewChecker(database)}
+			info := ClientInfo{UserID: userID, VoiceChannelID: chID}
+			res := tc.run(ctx, userID, info, d)
+
+			var ce ClientError
+			if !errors.As(res.Error, &ce) || ce.Code != ErrCodeTimedOut {
+				t.Fatalf("error = %+v, want ClientError{Code: %q}", res.Error, ErrCodeTimedOut)
+			}
+			if len(res.Events) != 0 {
+				t.Errorf("events = %+v, want none", res.Events)
+			}
+			vs, err := database.GetVoiceState(ctx, userID)
+			if err != nil || vs == nil {
+				t.Fatalf("GetVoiceState: %v", err)
+			}
+			if tc.flag(vs) {
+				t.Errorf("%s flag set while timed out", tc.name)
+			}
+
+			liftTimeout(t, database, userID, actorID)
+			if res := tc.run(ctx, userID, info, d); res.Error != nil {
+				t.Fatalf("enable after the timeout ended: %+v", res.Error)
+			}
+		})
+	}
+}
+
+// recordingTokenGen records the publish grants of the last minted token.
+type recordingTokenGen struct {
+	mic, video, screen bool
+}
+
+func (r *recordingTokenGen) GenerateToken(_ int64, _ string, _ int64, _ string, mic, video, screen bool) (string, error) {
+	r.mic, r.video, r.screen = mic, video, screen
+	return "tok", nil
+}
+
+func (r *recordingTokenGen) URL() string { return "ws://lk" }
+
+// A token refresh during a timeout withholds camera and screen share; they come back once it ends.
+func TestVoiceTokenRefresh_TimedOutWithholdsVideo(t *testing.T) {
+	ctx := context.Background()
+	database := newOC0023VideoLimitDB(t)
+	chID := mustCreateVideoCappedChannel(t, database, "refresh-room", 0)
+	userID := seedOC0023VideoLimitUser(t, database, "refresh-timed-out")
+	mustJoinVoice(t, database, userID, chID)
+	actorID := timeOut(t, database, userID)
+
+	gen := &recordingTokenGen{}
+	d := VoiceDeps{Voice: service.NewVoiceService(database), Reader: database, Permissions: permissions.NewChecker(database), TokenGen: gen}
+	info := ClientInfo{UserID: userID, VoiceChannelID: chID, VoiceJoinToken: "join"}
+	refresh := func() {
+		t.Helper()
+		if res := handleVoiceTokenRefreshV2(ctx, VoiceTokenRefreshCmd{}, info, d); res.Error != nil {
+			t.Fatalf("refresh: %+v", res.Error)
+		}
+	}
+
+	refresh()
+	if gen.video || gen.screen {
+		t.Errorf("timed-out token grants video=%v screen=%v, want neither", gen.video, gen.screen)
+	}
+	if !gen.mic {
+		t.Error("the microphone grant follows the server mute, not the timeout itself")
+	}
+
+	liftTimeout(t, database, userID, actorID)
+	refresh()
+	if !gen.video || !gen.screen {
+		t.Errorf("after the timeout video=%v screen=%v, want both", gen.video, gen.screen)
+	}
+}
+
+// The grant reconcile (SFU updates, session admission) withholds video during a timeout.
+func TestVoiceGrants_TimedOutWithholdsVideo(t *testing.T) {
+	ctx := context.Background()
+	database := newOC0023VideoLimitDB(t)
+	chID := mustCreateVideoCappedChannel(t, database, "grants-room", 0)
+	userID := seedOC0023VideoLimitUser(t, database, "grants-timed-out")
+	mustJoinVoice(t, database, userID, chID)
+	vs, err := database.GetVoiceState(ctx, userID)
+	if err != nil || vs == nil {
+		t.Fatalf("GetVoiceState: %v", err)
+	}
+	h := newTestHub(t, database, nil, nil)
+	actorID := timeOut(t, database, userID)
+
+	grants, live, err := h.currentVoiceGrants(ctx, userID, chID, vs.JoinedAt)
+	if err != nil || !live {
+		t.Fatalf("currentVoiceGrants: live=%v err=%v", live, err)
+	}
+	if grants.camera || grants.screenshare {
+		t.Errorf("timed-out grants = %+v, want no camera or screen share", grants)
+	}
+
+	liftTimeout(t, database, userID, actorID)
+	if grants, _, _ = h.currentVoiceGrants(ctx, userID, chID, vs.JoinedAt); !grants.camera || !grants.screenshare {
+		t.Errorf("grants after the timeout = %+v, want camera and screen share", grants)
+	}
+}
+
+func hasSource(u *lkproto.UpdateParticipantRequest, src lkproto.TrackSource) bool {
+	return slices.Contains(u.GetPermission().GetCanPublishSources(), src)
+}
+
+// Applying a timeout turns a live camera off (flag and SFU grant), as the timeout's mic mute does;
+// ending it hands the grant back.
+func TestTimeoutNotice_TurnsVideoOffAndBack(t *testing.T) {
+	h := newVMHarness(t, 1)
+	m := h.members[0]
+	chID := h.chanOf("timeout-video")
+	h.connect(m)
+	if !h.join(m, chID) {
+		t.Fatal("join did not complete")
+	}
+	ctx := context.Background()
+	if err := h.hub.voice.SetCamera(ctx, m.userID, true); err != nil {
+		t.Fatalf("SetCamera: %v", err)
+	}
+	_, token := m.c.voice.state()
+	identity := participantIdentity(m.userID, token)
+
+	actorID := timeOut(t, h.db, m.userID)
+	expires := time.Now().Add(time.Hour)
+	h.hub.NotifyModAction(m.userID, 1, "timeout", "cool off", &expires)
+
+	vs, err := h.db.GetVoiceState(ctx, m.userID)
+	if err != nil || vs == nil {
+		t.Fatalf("GetVoiceState: %v", err)
+	}
+	if vs.Camera {
+		t.Error("camera flag still on after the timeout was applied")
+	}
+	ups := h.sfu.updatesFor(identity)
+	if len(ups) == 0 || hasSource(ups[len(ups)-1], lkproto.TrackSource_CAMERA) {
+		t.Fatalf("SFU updates = %v, want the last one without CAMERA", ups)
+	}
+
+	liftTimeout(t, h.db, m.userID, actorID)
+	h.hub.NotifyModAction(m.userID, 0, "timeout", "", nil)
+	ups = h.sfu.updatesFor(identity)
+	if !hasSource(ups[len(ups)-1], lkproto.TrackSource_CAMERA) {
+		t.Errorf("SFU updates = %v, want CAMERA granted again once the timeout ended", ups)
+	}
+}
+
+// videoHarness joins one member with the camera on and returns the harness, member and SFU identity.
+func videoHarness(t *testing.T, name string) (*vmHarness, *vmMember, string) {
+	t.Helper()
+	h := newVMHarness(t, 1)
+	m := h.members[0]
+	h.connect(m)
+	if !h.join(m, h.chanOf(name)) {
+		t.Fatal("join did not complete")
+	}
+	if err := h.hub.voice.SetCamera(context.Background(), m.userID, true); err != nil {
+		t.Fatalf("SetCamera: %v", err)
+	}
+	_, token := m.c.voice.state()
+	return h, m, participantIdentity(m.userID, token)
+}
+
+func lastGrantHasCamera(t *testing.T, h *vmHarness, identity string) bool {
+	t.Helper()
+	ups := h.sfu.updatesFor(identity)
+	if len(ups) == 0 {
+		t.Fatal("no SFU permission update was sent")
+	}
+	return hasSource(ups[len(ups)-1], lkproto.TrackSource_CAMERA)
+}
+
+// The expiry timer hands the camera grant back once the timeout ran out on its own.
+func TestTimeoutExpiry_RestoresVideoGrant(t *testing.T) {
+	h, m, identity := videoHarness(t, "timeout-expiry-video")
+	actorID := timeOut(t, h.db, m.userID)
+	expires := time.Now().Add(time.Hour)
+	h.hub.NotifyModAction(m.userID, 1, "timeout", "cool off", &expires)
+	if lastGrantHasCamera(t, h, identity) {
+		t.Fatal("precondition: the timeout did not withdraw the camera grant")
+	}
+
+	liftTimeout(t, h.db, m.userID, actorID) // stands in for the clock passing expires_at
+	h.hub.onTimeoutExpiry(m.userID)
+	if !lastGrantHasCamera(t, h, identity) {
+		t.Error("the expiry left the camera grant withdrawn")
+	}
+}
+
+// A call parked in the reconnect grace when the timeout changes is brought in line when a
+// resume inherits it, both when the timeout starts and when it ends.
+func TestTimeoutWhileParked_ResumeAppliesVideoGrants(t *testing.T) {
+	t.Run("timeout starts while parked", func(t *testing.T) {
+		h, m, identity := videoHarness(t, "timeout-parked-start")
+		h.disconnect(m, true)
+		timeOut(t, h.db, m.userID)
+		expires := time.Now().Add(time.Hour)
+		h.hub.NotifyModAction(m.userID, 1, "timeout", "cool off", &expires)
+
+		h.resume(m)
+		vs, err := h.db.GetVoiceState(context.Background(), m.userID)
+		if err != nil || vs == nil {
+			t.Fatalf("GetVoiceState: %v", err)
+		}
+		if vs.Camera {
+			t.Error("camera flag still on after the resume")
+		}
+		if lastGrantHasCamera(t, h, identity) {
+			t.Error("camera grant still held after the resume")
+		}
+	})
+	t.Run("timeout ends while parked", func(t *testing.T) {
+		h, m, identity := videoHarness(t, "timeout-parked-end")
+		actorID := timeOut(t, h.db, m.userID)
+		expires := time.Now().Add(time.Hour)
+		h.hub.NotifyModAction(m.userID, 1, "timeout", "cool off", &expires)
+		h.disconnect(m, true)
+		liftTimeout(t, h.db, m.userID, actorID)
+		h.hub.NotifyModAction(m.userID, 0, "timeout", "", nil)
+
+		h.resume(m)
+		if !lastGrantHasCamera(t, h, identity) {
+			t.Error("camera grant not handed back after the resume")
+		}
+	})
+}

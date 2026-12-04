@@ -477,7 +477,7 @@ func (h *vmHarness) resume(m *vmMember) {
 	}
 	c.user = user
 	h.hub.dropOrphanVoiceGrace(context.Background(), m.userID)
-	h.hub.registerNowTest(c, nil)
+	h.hub.applyInheritedVoiceMedia(context.Background(), c, h.hub.registerNowTest(c, nil))
 	m.c = c
 	h.note("resume %s", m.name)
 	h.check()

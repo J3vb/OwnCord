@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -135,6 +136,9 @@ func voiceStreamToggleV2(ctx context.Context, d VoiceDeps, info ClientInfo, enab
 		if r := requirePerm(ctx, d.Reader, d.Permissions, d.PermSvc, userID, voiceChID, t.perm, t.permLabel); r != nil {
 			return *r
 		}
+		if r := refuseVideoPublish(ctx, d, userID, voiceChID, t.perm, t.permLabel); r != nil {
+			return *r
+		}
 		// Enforce the shared voice_max_video budget atomically: enableVideoSlot counts camera = 1 OR
 		// screenshare = 1 rows, so neither kind occupies a slot meant to be denied or hides from the other's
 		// count.
@@ -233,6 +237,25 @@ func enableVideoSlot(
 		Code:    ErrCodeVideoLimit,
 		Message: fmt.Sprintf("maximum %d video streams reached", ch.VoiceMaxVideo),
 	}}
+}
+
+// refuseVideoPublish asks permissions.CanPublishVideo over the live subject, so a timed-out
+// member already in the room cannot turn a camera or screen share on. A lookup failure is
+// INTERNAL, not a denial.
+func refuseVideoPublish(ctx context.Context, d VoiceDeps, userID, voiceChID, perm int64, label string) *Result {
+	sub, err := subjectFor(ctx, d.Reader, d.Permissions, d.PermSvc, userID, voiceChID)
+	if err != nil {
+		slog.Error("ws refuseVideoPublish subject", "err", err, "user_id", userID, "channel_id", voiceChID)
+		return &Result{Error: ClientError{Code: ErrCodeInternal, Message: "permission check failed"}}
+	}
+	switch err := permissions.CanPublishVideo(sub, perm); {
+	case err == nil:
+		return nil
+	case errors.Is(err, permissions.ErrTimedOut):
+		return &Result{Error: ClientError{Code: ErrCodeTimedOut, Message: "you are timed out"}}
+	default:
+		return &Result{Error: ClientError{Code: ErrCodeForbidden, Message: "missing " + label + " permission"}}
+	}
 }
 
 // refuseIfServerSilenced refuses a self-unmute (deafen=false) or self-undeafen (deafen=true)
