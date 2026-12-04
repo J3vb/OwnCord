@@ -4139,33 +4139,46 @@ code treats it as an unknown error string.
 
 All rate limits are enforced server-side using a token bucket rate limiter.
 
-| Action                                      | Limit | Window                                     | Error Response       |
-| ------------------------------------------- | ----- | ------------------------------------------ | -------------------- |
-| Chat send                                   | 10    | 1 second                                   | `RATE_LIMITED` error |
-| Chat edit                                   | 10    | 1 second                                   | `RATE_LIMITED` error |
-| Chat delete                                 | 10    | 1 second                                   | `RATE_LIMITED` error |
-| Typing                                      | 1     | 3 seconds                                  | Silently dropped     |
-| Presence                                    | 1     | 10 seconds                                 | `RATE_LIMITED` error |
-| Reactions                                   | 5     | 1 second                                   | `RATE_LIMITED` error |
-| Voice join / leave                          | 5     | 1 second                                   | `RATE_LIMITED` error |
-| Voice camera                                | 2     | 1 second                                   | `RATE_LIMITED` error |
-| Voice screenshare                           | 2     | 1 second                                   | `RATE_LIMITED` error |
-| Voice token refresh                         | 1     | 60 seconds                                 | `RATE_LIMITED` error |
-| Voice E2EE announce                         | 5     | 1 second                                   | `RATE_LIMITED` error |
-| Voice E2EE offer                            | 64    | 1 second                                   | `RATE_LIMITED` error |
-| Voice moderation (mute/deafen/move/kick)    | 5     | 1 second                                   | `RATE_LIMITED` error |
-| Call ring                                   | 1     | 3 seconds                                  | `RATE_LIMITED` error |
-| Call decline                                | 1     | 3 seconds                                  | `RATE_LIMITED` error |
-| Forward (`chat_forward`)                    | 5     | 10 seconds                                 | `RATE_LIMITED` error |
-| Poll create (`poll_create`)                 | 5     | 10 minutes                                 | `RATE_LIMITED` error |
-| Poll vote and end (`poll_vote`, `poll_end`) | 10    | 10 seconds (one shared budget)             | `RATE_LIMITED` error |
-| Plugin command (`chat_command`)             | 5     | 1 second                                   | `RATE_LIMITED` error |
-| Channel focus                               | 5     | 1 second                                   | Deferred             |
-| Thread create                               | 5     | 10 minutes                                 | `RATE_LIMITED` error |
-| Thread update                               | 5     | 1 second (own budget)                      | `RATE_LIMITED` error |
-| Thread focus                                | 5     | 1 second (own budget)                      | `RATE_LIMITED` error |
-| Mark read                                   | 5     | 1 second (own budget, separate from focus) | Silently dropped     |
-| Ping                                        | 2     | 1 second                                   | Silently dropped     |
+| Action                                               | Limit | Window                                     | Error Response       |
+| ---------------------------------------------------- | ----- | ------------------------------------------ | -------------------- |
+| Chat send                                            | 10    | 1 second                                   | `RATE_LIMITED` error |
+| Chat edit                                            | 10    | 1 second                                   | `RATE_LIMITED` error |
+| Chat delete                                          | 10    | 1 second                                   | `RATE_LIMITED` error |
+| Typing                                               | 1     | 3 seconds                                  | Silently dropped     |
+| Game activity (`activity_update`)                    | 1     | 10 seconds                                 | `RATE_LIMITED` error |
+| Listening (`listening_update`)                       | 1     | 10 seconds                                 | `RATE_LIMITED` error |
+| Presence                                             | 1     | 10 seconds                                 | `RATE_LIMITED` error |
+| Reactions                                            | 5     | 1 second                                   | `RATE_LIMITED` error |
+| Voice join / leave                                   | 5     | 1 second                                   | `RATE_LIMITED` error |
+| Voice mute (`voice_mute`)                            | 2     | 1 second                                   | `RATE_LIMITED` error |
+| Voice deafen (`voice_deafen`)                        | 2     | 1 second                                   | `RATE_LIMITED` error |
+| Voice watch (`voice_watch`)                          | 10    | 5 seconds                                  | `RATE_LIMITED` error |
+| Voice speaking (`voice_speak`)                       | 40    | 5 seconds                                  | Silently dropped     |
+| Voice channel password attempts                      | 5     | 1 minute, per channel                      | `RATE_LIMITED` error |
+| Voice camera                                         | 2     | 1 second                                   | `RATE_LIMITED` error |
+| Voice screenshare                                    | 2     | 1 second                                   | `RATE_LIMITED` error |
+| Voice token refresh                                  | 1     | 60 seconds                                 | `RATE_LIMITED` error |
+| Voice E2EE announce                                  | 5     | 1 second                                   | `RATE_LIMITED` error |
+| Voice E2EE offer                                     | 64    | 1 second                                   | `RATE_LIMITED` error |
+| Voice moderation (mute/deafen/move/kick)             | 5     | 1 second                                   | `RATE_LIMITED` error |
+| Call ring                                            | 1     | 3 seconds                                  | `RATE_LIMITED` error |
+| Call decline                                         | 1     | 3 seconds                                  | `RATE_LIMITED` error |
+| Forward (`chat_forward`)                             | 5     | 10 seconds                                 | `RATE_LIMITED` error |
+| Poll create (`poll_create`)                          | 5     | 10 minutes                                 | `RATE_LIMITED` error |
+| Poll vote and end (`poll_vote`, `poll_end`)          | 10    | 10 seconds (one shared budget)             | `RATE_LIMITED` error |
+| Plugin command (`chat_command`)                      | 5     | 1 second                                   | `RATE_LIMITED` error |
+| Channel focus                                        | 5     | 1 second                                   | Deferred             |
+| Thread create (`thread_create`, `forum_post_create`) | 5     | 10 minutes (one shared budget)             | `RATE_LIMITED` error |
+| Thread update                                        | 5     | 1 second (own budget)                      | `RATE_LIMITED` error |
+| Thread focus                                         | 5     | 1 second (own budget)                      | `RATE_LIMITED` error |
+| Thread follow (`thread_follow`)                      | 5     | 1 second (own budget)                      | `RATE_LIMITED` error |
+| Mark read                                            | 5     | 1 second (own budget, separate from focus) | Silently dropped     |
+| Mark unread (`mark_unread`)                          | 5     | 1 second (own budget)                      | `RATE_LIMITED` error |
+| Ping                                                 | 2     | 1 second                                   | Silently dropped     |
+
+Beside these per-type budgets, every frame an account sends, across all its
+sockets together, counts toward one inbound cap of 600 frames per 5 seconds. A
+frame over the cap is answered `RATE_LIMITED`, and repeated strikes close the socket.
 
 The E2EE offer budget is deliberately higher than the announce budget: a key
 rotation fires one offer per peer in a single burst, so the limit is sized to
@@ -4190,7 +4203,7 @@ from which the Go and TypeScript constant files are generated
 (`make protocol-generate` / verified in CI by `make protocol-verify`). The
 tables below add per-type behavioral notes.
 
-### Client -> Server (28 types)
+### Client -> Server (42 types)
 
 | Type                  | Rate Limit                                                  | Notes                                                           |
 | --------------------- | ----------------------------------------------------------- | --------------------------------------------------------------- |
@@ -4208,6 +4221,9 @@ tables below add per-type behavioral notes.
 | `channel_focus`       | 5/sec (deferred, see above)                                 | Updates read state                                              |
 | `thread_focus`        | 5/sec, own budget (`RATE_LIMITED`)                          | Second focus slot for a thread; marks it read                   |
 | `thread_create`       | 5/10min                                                     | `RATE_LIMITED`; a retry by the owner is free                    |
+| `forum_post_create`   | 5/10min (shared with `thread_create`)                       | `RATE_LIMITED`; a retry is free; answers `forum_post_create_ok` |
+| `thread_update`       | 5/sec, own budget (`RATE_LIMITED`)                          | Owner or moderator; answers `thread_update_ok`                  |
+| `thread_delete`       | None                                                        | `MANAGE_MESSAGES` only; removes the thread and its messages     |
 | `thread_follow`       | 5/sec, own budget (`RATE_LIMITED`)                          | Follow or unfollow a thread; idempotent                         |
 | `mark_read`           | 5/sec, own budget (silently dropped)                        | Updates read state without moving focus; answers `read_state`   |
 | `mark_unread`         | 5/sec, own budget (`RATE_LIMITED`)                          | Moves the read pointer back; answers `read_state`               |
@@ -4234,7 +4250,7 @@ tables below add per-type behavioral notes.
 | `chat_command`        | 5/sec                                                       | Plugin slash command; max 64 args; broadcast gated by `CanPost` |
 | `ping`                | 2/sec (silently dropped)                                    | Heartbeat                                                       |
 
-### Server -> Client (46 types)
+### Server -> Client (69 types)
 
 | Type                    | Has seq? | Delivery                                                                                               |
 | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
@@ -4248,6 +4264,7 @@ tables below add per-type behavioral notes.
 | `poll_vote_ok`          | No       | Direct to sender                                                                                       |
 | `poll_end_ok`           | No       | Direct to sender                                                                                       |
 | `thread_create_ok`      | No       | Direct to sender                                                                                       |
+| `forum_post_create_ok`  | No       | Direct to sender                                                                                       |
 | `thread_update_ok`      | No       | Direct to sender                                                                                       |
 | `thread_follow_ok`      | No       | Direct to sender                                                                                       |
 | `thread_follow_update`  | No       | The one user (low queue, not replayed)                                                                 |
@@ -4298,6 +4315,7 @@ tables below add per-type behavioral notes.
 | `member_timeouts`       | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders (full list) and each timed-out member (own entry) |
 | `channel_categories`    | No       | Connected `MANAGE_CHANNELS`/`ADMINISTRATOR` holders only (full list, judged at send time)              |
 | `appeal_status`         | No       | Direct to the appellant only                                                                           |
+| `channel_activity`      | No       | Each reader not viewing the channel (batched, at most about 1 frame per second)                        |
 | `mention_count`         | No       | Direct to the reader whose mention badge changed (DP-27)                                               |
 | `read_state`            | No       | Direct to the caller after an accepted `mark_read` or `mark_unread` (WP 3D-5c)                         |
 | `error`                 | No       | Direct to requester                                                                                    |
