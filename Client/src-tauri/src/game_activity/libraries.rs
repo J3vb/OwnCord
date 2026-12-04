@@ -273,16 +273,70 @@ fn add_library(libs: &mut BTreeMap<PathBuf, BTreeSet<String>>, raw: &Path) {
     }
 }
 
-/// Read every Steam library reachable from the given Steam install folders.
+/// A Steam that runs in a sandbox (the Flatpak): its folder on the host, and
+/// the spellings of that folder inside the sandbox. Its games' process paths
+/// and its `libraryfolders.vdf` use the inside spellings, which do not exist
+/// on the host (or name another Steam), so they cannot be canonicalised.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SteamSandbox {
+    pub host: PathBuf,
+    pub inside: Vec<PathBuf>,
+}
+
+impl SteamSandbox {
+    /// `path` as the host sees it: an inside spelling becomes the host folder.
+    fn to_host(&self, path: &Path) -> PathBuf {
+        self.inside
+            .iter()
+            .find_map(|inside| path.strip_prefix(inside).ok())
+            .map_or_else(|| path.to_path_buf(), |rest| self.host.join(rest))
+    }
+}
+
+/// Let the library found at `host` match its sandbox spelling `inside` too,
+/// as a plain string. A spelling that a Steam on the host owns stays its own.
+fn add_inside_alias(libs: &mut BTreeMap<PathBuf, BTreeSet<String>>, host: &Path, inside: &Path) {
+    if inside.join("steamapps").is_dir() {
+        return;
+    }
+    let Ok(canonical) = fs::canonicalize(host) else {
+        return;
+    };
+    if let Some(aliases) = libs.get_mut(&canonical) {
+        let alias = normalize_path(&inside.to_string_lossy());
+        aliases.insert(alias.trim_end_matches('/').to_string());
+    }
+}
+
+/// Read every Steam library reachable from the given Steam install folders,
+/// none of them sandboxed.
+#[cfg(test)]
 pub(super) fn read_steam(roots: &[PathBuf]) -> Libraries {
+    read_steam_sandboxed(roots, &[])
+}
+
+/// Read every Steam library reachable from the given Steam install folders;
+/// the sandboxed Steams among them are also known by their inside spellings.
+pub(super) fn read_steam_sandboxed(roots: &[PathBuf], sandboxes: &[SteamSandbox]) -> Libraries {
     let mut libs = BTreeMap::new();
     for root in roots {
+        let sandbox = sandboxes.iter().find(|s| s.host == *root);
         add_library(&mut libs, root);
         let vdf = root.join("steamapps").join("libraryfolders.vdf");
         if let Ok(text) = fs::read_to_string(vdf) {
             for path in steam_library_paths(&text) {
-                add_library(&mut libs, Path::new(&path));
+                let path = PathBuf::from(path);
+                let host = sandbox.map_or_else(|| path.clone(), |s| s.to_host(&path));
+                add_library(&mut libs, &host);
+                if host != path {
+                    add_inside_alias(&mut libs, &host, &path);
+                }
             }
+        }
+    }
+    for sandbox in sandboxes {
+        for inside in &sandbox.inside {
+            add_inside_alias(&mut libs, &sandbox.host, inside);
         }
     }
     let mut out = Libraries::default();
@@ -326,14 +380,26 @@ fn read_manifests(steamapps: &Path) -> Vec<(String, String)> {
 }
 
 /// Where Steam may be installed on Linux, under the given home folder: the
-/// classic symlink, the XDG data dir and the Flatpak copy.
+/// classic symlink, the XDG data dir, the Flatpak copy and the Snap copy.
 #[cfg(any(target_os = "linux", test))]
 pub(super) fn linux_steam_roots(home: &Path) -> Vec<PathBuf> {
     vec![
         home.join(".steam/steam"),
         home.join(".local/share/Steam"),
         home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        home.join("snap/steam/common/.local/share/Steam"),
     ]
+}
+
+/// The Flatpak Steam keeps its home in `~/.var/app/com.valvesoftware.Steam`
+/// but runs with the host's `$HOME` path, so its games see the folder as the
+/// native Steam's spellings. (The Snap keeps host paths: a root suffices.)
+#[cfg(any(target_os = "linux", test))]
+pub(super) fn linux_steam_sandboxes(home: &Path) -> Vec<SteamSandbox> {
+    vec![SteamSandbox {
+        host: home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        inside: vec![home.join(".local/share/Steam"), home.join(".steam/steam")],
+    }]
 }
 
 fn steam_roots() -> Vec<PathBuf> {
@@ -351,6 +417,19 @@ fn steam_roots() -> Vec<PathBuf> {
             .unwrap_or_default()
     }
     #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        Vec::new()
+    }
+}
+
+fn steam_sandboxes() -> Vec<SteamSandbox> {
+    #[cfg(target_os = "linux")]
+    {
+        std::env::var_os("HOME")
+            .map(|home| linux_steam_sandboxes(Path::new(&home)))
+            .unwrap_or_default()
+    }
+    #[cfg(not(target_os = "linux"))]
     {
         Vec::new()
     }
@@ -456,7 +535,7 @@ fn epic_manifest_dir() -> Option<PathBuf> {
 
 /// Read every library on this machine.
 pub(super) fn load_installed() -> Libraries {
-    let mut libs = read_steam(&steam_roots());
+    let mut libs = read_steam_sandboxed(&steam_roots(), &steam_sandboxes());
     if let Some(dir) = epic_manifest_dir() {
         libs.extend_games(read_epic(&dir));
     }

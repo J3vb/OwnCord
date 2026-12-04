@@ -43,6 +43,8 @@ mod libraries;
 #[cfg(target_os = "linux")]
 mod proc_linux;
 #[cfg(test)]
+mod steam_sandbox_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(windows)]
 mod win;

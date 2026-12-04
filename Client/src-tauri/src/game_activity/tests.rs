@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::libraries::{
-    linux_steam_roots, parse_app_manifest, parse_epic_item, parse_vdf, read_epic, read_steam,
-    steam_library_paths, Libraries, Vdf,
+    parse_app_manifest, parse_epic_item, parse_vdf, read_epic, read_steam, steam_library_paths,
+    Libraries, Vdf,
 };
 use super::*;
 
@@ -44,7 +44,7 @@ pub(super) fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-fn acf(appid: u32, name: &str, installdir: &str) -> String {
+pub(super) fn acf(appid: u32, name: &str, installdir: &str) -> String {
     format!(
         "\"AppState\"\n{{\n\t\"appid\"\t\t\"{appid}\"\n\t\"Universe\"\t\t\"1\"\n\
          \t\"name\"\t\t\"{name}\"\n\t\"StateFlags\"\t\t\"4\"\n\
@@ -104,7 +104,7 @@ fn steam_libs(base: &Path) -> Libraries {
 }
 
 /// Normalised spelling of a fixture path, as `Proc` paths are.
-fn norm(path: &Path) -> String {
+pub(super) fn norm(path: &Path) -> String {
     normalize_path(&path.to_string_lossy())
 }
 
@@ -277,19 +277,6 @@ fn a_symlinked_steam_root_is_one_library_that_matches_either_spelling() {
             Some("Hades")
         );
     }
-}
-
-#[test]
-fn linux_steam_roots_cover_native_and_flatpak() {
-    let roots = linux_steam_roots(Path::new("/home/u"));
-    assert_eq!(
-        roots,
-        [
-            PathBuf::from("/home/u/.steam/steam"),
-            PathBuf::from("/home/u/.local/share/Steam"),
-            PathBuf::from("/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam"),
-        ]
-    );
 }
 
 #[test]
