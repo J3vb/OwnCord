@@ -7,28 +7,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loggerMock } from "../helpers/loggerMock";
 vi.mock("@lib/logger", () => loggerMock());
 
-import { createMessageController } from "../../src/features/messaging/MessageController";
-import { messagesStore, addMessage, getChannelMessages } from "../../src/stores/messages.store";
+import { addMessage, getChannelMessages } from "../../src/stores/messages.store";
+import { controllerWith as setup } from "../helpers/messageControllerHarness";
+import { resetMessagesState } from "../helpers/storeResets";
 import { buildResponse as response, buildBroadcast as broadcast } from "../helpers/messageFactory";
 
 const ids = (): number[] => getChannelMessages(1).map((m) => m.id);
 const firstPage = { messages: [12, 11, 10].map((id) => response(id)), has_more: false };
 
-function setup(getMessages: ReturnType<typeof vi.fn>) {
-  const api = { getMessages } as unknown as Parameters<typeof createMessageController>[0]["api"];
-  return createMessageController({ api, showError: vi.fn() });
-}
-
 describe("loadMessages: tail catch-up after the channel's focus settles", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    messagesStore.setState((prev) => ({
-      ...prev,
-      messagesByChannel: new Map(),
-      loadedChannels: new Set(),
-      hasMore: new Map(),
-      detachedChannels: new Set(),
-    }));
+    resetMessagesState();
   });
 
   afterEach(() => {

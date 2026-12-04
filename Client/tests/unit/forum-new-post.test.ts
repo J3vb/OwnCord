@@ -51,6 +51,18 @@ function submit(): void {
 }
 const error = (): string => byId("forum-post-error").textContent ?? "";
 
+/** Pick a file in the open dialog; its upload answers with `id`. */
+async function attach(name: string, id: string): Promise<void> {
+  uploadFile.mockResolvedValue({ id });
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, "files", {
+    value: [new File(["x"], name, { type: "image/png" })],
+    configurable: true,
+  });
+  input.dispatchEvent(new Event("change"));
+  await vi.advanceTimersByTimeAsync(0);
+}
+
 beforeEach(() => {
   ac = new AbortController();
   ws = createMockWsClient();
@@ -376,15 +388,8 @@ describe("New Post attachments", () => {
 
   it("keeps the uploads when cancelled after an unconfirmed attempt, and drops them otherwise", async () => {
     vi.useFakeTimers();
-    uploadFile.mockResolvedValue({ id: "up-1" });
     open();
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, "files", {
-      value: [new File(["x"], "a.png", { type: "image/png" })],
-      configurable: true,
-    });
-    input.dispatchEvent(new Event("change"));
-    await vi.advanceTimersByTimeAsync(0);
+    await attach("a.png", "up-1");
     fill("Dark mode", "");
     submit();
     expect(sent()[0]!.payload["attachments"]).toEqual(["up-1"]);
@@ -394,29 +399,15 @@ describe("New Post attachments", () => {
 
     // A cancel with no attempt in doubt still releases them.
     open();
-    const input2 = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input2, "files", {
-      value: [new File(["x"], "b.png", { type: "image/png" })],
-      configurable: true,
-    });
-    uploadFile.mockResolvedValue({ id: "up-2" });
-    input2.dispatchEvent(new Event("change"));
-    await vi.advanceTimersByTimeAsync(0);
+    await attach("b.png", "up-2");
     byId("forum-post-cancel").click();
     expect(discardUpload).toHaveBeenCalledWith("up-2");
   });
 
   it("keeps the uploads when cancelled while the post is in flight, and drops them after a refusal", async () => {
     vi.useFakeTimers();
-    uploadFile.mockResolvedValue({ id: "up-1" });
     open();
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, "files", {
-      value: [new File(["x"], "a.png", { type: "image/png" })],
-      configurable: true,
-    });
-    input.dispatchEvent(new Event("change"));
-    await vi.advanceTimersByTimeAsync(0);
+    await attach("a.png", "up-1");
     fill("Dark mode", "");
     submit();
     expect(sent()[0]!.payload["attachments"]).toEqual(["up-1"]);
@@ -425,14 +416,7 @@ describe("New Post attachments", () => {
 
     // A refused attempt is settled: the next cancel releases the upload.
     open();
-    const input2 = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input2, "files", {
-      value: [new File(["x"], "b.png", { type: "image/png" })],
-      configurable: true,
-    });
-    uploadFile.mockResolvedValue({ id: "up-2" });
-    input2.dispatchEvent(new Event("change"));
-    await vi.advanceTimersByTimeAsync(0);
+    await attach("b.png", "up-2");
     fill("Dark mode", "");
     submit();
     ws.simulateMessage("error", { code: "FORBIDDEN", message: "no" }, sent()[1]!.id);
