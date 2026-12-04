@@ -75,7 +75,12 @@ export function handleAuthOk(
   // server) covers that gap on every connect, resume included.
   const activeChannelId = channelsStore.select((s) => s.activeChannelId);
   if (activeChannelId !== null) {
-    noteConnectFocus(ws.send({ type: "channel_focus", payload: focusPayload(activeChannelId) }));
+    const id = ws.send({ type: "channel_focus", payload: focusPayload(activeChannelId) });
+    // Only a full flow's ready explains a refusal; a resumed socket gets none, so its refusal
+    // stays with the generic error path.
+    noteConnectFocus(
+      payload.replay_source === "buffer" || payload.replay_source === "db" ? "" : id,
+    );
   }
 
   // A resumed socket gets no ready, so a mute/deafen toggled while it was down

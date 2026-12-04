@@ -103,6 +103,22 @@ describe("handleAuthOk", () => {
     expect(claimFocusRefusal(refusal, "focus-frame")).toBe(true);
   });
 
+  it("leaves a refused focus on a resumed socket to the generic error path", () => {
+    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 42 }));
+    const ws = socketStub();
+    ws.send.mockReturnValue("focus-frame");
+
+    handleAuthOk(ws, createReconnectClock(), {
+      user,
+      server_name: "s",
+      motd: "",
+      replay_source: "buffer",
+    });
+
+    const refusal = { code: "FORBIDDEN", message: "access denied" } as Payload<"error">;
+    expect(claimFocusRefusal(refusal, "focus-frame")).toBe(false);
+  });
+
   describe("voice restate on a resumed socket", () => {
     const resumed = { user, server_name: "s", motd: "", replay_source: "buffer" } as const;
 

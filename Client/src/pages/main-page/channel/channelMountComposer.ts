@@ -163,7 +163,7 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
 
   ms.slowModeRemaining = (): number => {
     const entry = st.slowModeSentAtByChannel.get(ms.channelId);
-    if (entry === undefined) return 0;
+    if (entry === undefined || bypassesSlowMode(ms.channelId)) return 0;
     const seconds = channelsStore.getState().channels.get(ms.channelId)?.slowMode ?? 0;
     entry.window = Math.max(entry.window, seconds);
     return Math.max(0, Math.ceil((entry.sentAt + seconds * 1000 - Date.now()) / 1000));

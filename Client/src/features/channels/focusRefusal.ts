@@ -8,14 +8,14 @@ import type { Payload } from "../connection/dispatchContext";
 
 let focusFrameId: string | undefined;
 
-/** Remember the frame id of the focus just sent on connect, replacing the last attempt's. */
+/** Remember the frame id of the focus just sent on connect, replacing the last attempt's; "" claims none. */
 export function noteConnectFocus(id: string): void {
   focusFrameId = id;
 }
 
 /** True when this error answers the connect-time focus with FORBIDDEN: nothing more to show. */
 export function claimFocusRefusal(payload: Payload<"error">, id: string | undefined): boolean {
-  if (id === undefined || id !== focusFrameId) return false;
+  if (id === undefined || id === "" || id !== focusFrameId) return false;
   focusFrameId = undefined;
   return payload.code === WsErrorCode.FORBIDDEN;
 }

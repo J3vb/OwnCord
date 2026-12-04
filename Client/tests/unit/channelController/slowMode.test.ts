@@ -179,6 +179,29 @@ describe("createChannelController", () => {
     });
 
     it(
+      "lifts a running cooldown when an override exempts the member mid-way",
+      fakeTimersTest(() => {
+        const { opts } = mountSeeded(30);
+        wsHandler(opts, "chat_send_ok")({} as never);
+        expect(mockSetSendGate).toHaveBeenLastCalledWith("Slow mode — 30s");
+
+        addChannel({
+          id: 42,
+          name: "general",
+          type: "text",
+          category: null,
+          position: 0,
+          can_send: true,
+          slow_mode: 30,
+          can_bypass_slow_mode: true,
+        });
+        channelsStore.flush();
+
+        expect(mockSetSendGate).toHaveBeenLastCalledWith(null);
+      }),
+    );
+
+    it(
       "gates a Manage Messages role the channel does not exempt, and on a SLOW_MODE refusal",
       fakeTimersTest(() => {
         setChannels([
