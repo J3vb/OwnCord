@@ -223,7 +223,10 @@ export function createUserBar(options?: UserBarOptions): MountableComponent {
 
     renderAvatar(subject);
     if (nameEl !== null) {
-      setText(nameEl, resolveDisplayName(subject));
+      const name = resolveDisplayName(subject);
+      setText(nameEl, name);
+      // The name is clipped to the card's width; the full text stays reachable.
+      nameEl.title = name;
     }
     if (statusEl !== null) {
       // The bar shows the user's own chosen status, invisible included —

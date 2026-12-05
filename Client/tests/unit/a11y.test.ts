@@ -712,6 +712,41 @@ describe("trapFocus: what counts as focusable", () => {
     ac.abort();
   });
 
+  it("skips a control hidden by a stylesheet rule, not only inline style", () => {
+    const style = document.createElement("style");
+    style.textContent = ".css-hidden { display: none; } .css-invisible { visibility: hidden; }";
+    document.head.appendChild(style);
+    const ac = new AbortController();
+    const first = mkEl("button");
+    const last = mkEl("button");
+    const hiddenLast = mkEl("button");
+    hiddenLast.className = "css-hidden";
+    const invisible = mkEl("button");
+    invisible.className = "css-invisible";
+    const dialog = dialogWith(first, last, hiddenLast, invisible);
+    trapFocus(dialog, ac.signal);
+    last.focus();
+    expect(tab(last).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+    ac.abort();
+    style.remove();
+  });
+
+  it("skips a control inside a display:none ancestor", () => {
+    const ac = new AbortController();
+    const first = mkEl("button");
+    const last = mkEl("button");
+    const wrap = document.createElement("div");
+    wrap.style.display = "none";
+    wrap.appendChild(mkEl("button"));
+    const dialog = dialogWith(first, last, wrap);
+    trapFocus(dialog, ac.signal);
+    last.focus();
+    expect(tab(last).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+    ac.abort();
+  });
+
   it("keeps a control shown with an explicit display value", () => {
     const ac = new AbortController();
     const first = mkEl("button");

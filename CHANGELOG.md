@@ -168,6 +168,10 @@ release changes the database, and anything an operator must do first.)
 - An AppImage kept in a folder you cannot write to (such as /opt) downloaded the whole update and then failed; it now says at once to move it to a folder you own.
 - After an in-app restart, the AppImage passed its own media settings on to programs it opened, such as the file manager.
 - The .deb now lists the sound library (libasound2) it needs, so a minimal install starts.
+- On Linux, the share card and your own share tile said "your screen" when you shared one window, and showed the preview's size instead of the share's.
+- On Linux at app zoom above 100%, other people's video in small tiles was blurrier than on Windows.
+- On Linux, a touchpad pinch magnified the whole app; it now does nothing (hold Ctrl and scroll to zoom a picture or video).
+- Games started from the Flatpak or Snap version of Steam did not show as "Playing".
 
 ### Added
 

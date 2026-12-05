@@ -7,6 +7,7 @@ import { createElement, appendChildren } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { Disposable } from "@lib/disposable";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
+import { onZoomOutsidePixelRatioChange } from "@lib/ui/pageZoomRatio";
 import { isAndroidApp } from "@lib/hostOs";
 import { voiceText } from "../../../i18n/voice";
 import { beginPhoneFullscreen } from "../phoneFullscreen";
@@ -358,16 +359,19 @@ export function createGridLayout(st: GridState, api: GridApi) {
   }
 
   /** Send the tile sizes again when the grid's window changes its pixel
-   *  ratio (moved onto a monitor with another scale): the CSS sizes stay the
+   *  ratio (moved onto a monitor with another scale, or the app zoom where
+   *  the engine keeps it out of that ratio): the CSS sizes may stay the
    *  same, so no resize reports it. A resolution query matches one ratio
    *  only, so each change watches the new one. */
   function watchPixelRatio(): void {
     st.pixelRatioWatch?.destroy();
     st.pixelRatioWatch = null;
-    const view = doc().defaultView ?? window;
-    if (st.root === null || typeof view.matchMedia !== "function") return;
+    if (st.root === null) return;
     const watch = new Disposable();
     st.pixelRatioWatch = watch;
+    onZoomOutsidePixelRatioChange(() => api.scheduleViewSync(), watch.signal);
+    const view = doc().defaultView ?? window;
+    if (typeof view.matchMedia !== "function") return;
     view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`).addEventListener(
       "change",
       () => {

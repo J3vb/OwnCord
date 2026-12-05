@@ -166,6 +166,14 @@ describe("UserBar", () => {
     expect(disconnectBtn).toBeNull();
   });
 
+  it("exposes the full name as a title when the card clips it", () => {
+    setAuthState({ username: "charlie" }, true);
+    comp = createUserBar();
+    comp.mount(container);
+
+    expect(container.querySelector<HTMLElement>(".ub-name")?.title).toBe("charlie");
+  });
+
   it("updates username reactively when auth store changes", () => {
     setAuthState({ username: "alice" }, true);
     comp = createUserBar();

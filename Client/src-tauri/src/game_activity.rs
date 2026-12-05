@@ -45,6 +45,8 @@ mod proc_linux;
 #[cfg(test)]
 mod scan_tests;
 #[cfg(test)]
+mod steam_sandbox_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(windows)]
 mod win;

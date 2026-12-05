@@ -169,6 +169,13 @@ describe("About tab", () => {
     rows[0]!.open = true;
     rows[0]!.dispatchEvent(new Event("toggle"));
     expect(rows[0]!.textContent).toContain("Old thing");
+    const full = el.querySelector<HTMLAnchorElement>(
+      "[data-testid=about-history] .about-full-history",
+    )!;
+    expect(full.getAttribute("href")).toBe(
+      "https://github.com/J3vb/OwnCord/blob/main/CHANGELOG.md",
+    );
+    expect(full.textContent).toContain("Full release history on GitHub");
   });
 
   it("points at GitHub when this version has no notes, and keeps the version", async () => {

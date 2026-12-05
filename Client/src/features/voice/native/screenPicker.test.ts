@@ -75,6 +75,7 @@ describe("pickScreenSource", () => {
     });
     await expect(pickScreenSource()).resolves.toEqual({
       source: "window:81",
+      sourceInfo: { kind: "window", title: "Terminal" },
       quality: "high",
       fps: 30,
       capture: { fps: 30, maxWidth: 1920, maxHeight: 1080 },
@@ -107,6 +108,7 @@ describe("pickScreenSource", () => {
     host.pick = () => ({ source: "screen:277", quality: "low", fps: 30 });
     await expect(pickScreenSource()).resolves.toEqual({
       source: "screen:277",
+      sourceInfo: { kind: "screen", title: "screen" },
       quality: "low",
       fps: 30,
       capture: { fps: 5, maxWidth: 1280, maxHeight: 720 },
@@ -120,6 +122,7 @@ describe("pickScreenSource", () => {
     host.pick = () => ({ source: "screen:277", quality: "source", fps: 60 });
     await expect(pickScreenSource()).resolves.toEqual({
       source: "screen:277",
+      sourceInfo: { kind: "screen", title: "screen" },
       quality: "source",
       fps: 60,
       capture: { fps: 60, maxWidth: 0, maxHeight: 0 },
@@ -273,12 +276,16 @@ describe("pickChangeSource", () => {
       expect(opts.sourceOnly).toBe(true);
       return { source: "screen:277", quality: "low", fps: 5 };
     };
-    await expect(pickChangeSource()).resolves.toBe("screen:277");
-    noteChangedSource("screen:277");
+    const changed = await pickChangeSource();
+    expect(changed).toEqual({
+      source: "screen:277",
+      sourceInfo: { kind: "screen", title: "screen" },
+    });
+    noteChangedSource(changed!);
 
     await expect(armScreenRestart()).resolves.toBe(true);
     // Same capture and encoding as the share's own pick, the new source.
-    await expect(pickScreenSource()).resolves.toEqual({ ...first, source: "screen:277" });
+    await expect(pickScreenSource()).resolves.toEqual({ ...first, ...changed });
   });
 
   it("offers the listed sources, not the portal, to the dialog", async () => {
@@ -297,7 +304,7 @@ describe("pickChangeSource", () => {
     host.sources = { portal: true, sources: [], audio: false };
     const shown = vi.fn(() => null);
     host.pick = shown;
-    await expect(pickChangeSource()).resolves.toBe("portal");
+    await expect(pickChangeSource()).resolves.toEqual({ source: "portal", sourceInfo: null });
     expect(shown).not.toHaveBeenCalled();
   });
 
@@ -305,7 +312,7 @@ describe("pickChangeSource", () => {
     host.pick = () => ({ source: "window:81", quality: "high", fps: 30 });
     const first = await pickScreenSource();
     host.pick = () => ({ source: "screen:277", quality: "low", fps: 5 });
-    await expect(pickChangeSource()).resolves.toBe("screen:277");
+    await expect(pickChangeSource()).resolves.toMatchObject({ source: "screen:277" });
 
     await expect(armScreenRestart()).resolves.toBe(true);
     await expect(pickScreenSource()).resolves.toEqual(first);
@@ -314,6 +321,24 @@ describe("pickChangeSource", () => {
   it("resolves null when the dialog is dismissed", async () => {
     host.pick = () => null;
     await expect(pickChangeSource()).resolves.toBeNull();
+  });
+
+  it("describes each pick from the listing it was made from, not a later one", async () => {
+    host.pick = () => ({ source: "window:81", quality: "high", fps: 30 });
+    const first = await pickScreenSource();
+    // The window is retitled and the host lists again (a restart check).
+    host.sources = {
+      ...x11,
+      sources: x11.sources.map((s) => (s.id === "window:81" ? { ...s, title: "vim" } : s)),
+    };
+    await armScreenRestart();
+    disarmScreenRestart();
+    expect(first?.sourceInfo).toEqual({ kind: "window", title: "Terminal" });
+    host.pick = () => ({ source: "window:81", quality: "low", fps: 5 });
+    await expect(pickChangeSource()).resolves.toEqual({
+      source: "window:81",
+      sourceInfo: { kind: "window", title: "vim" },
+    });
   });
 });
 
@@ -363,6 +388,7 @@ describe("noteChangedQuality", () => {
     await expect(armScreenRestart()).resolves.toBe(true);
     await expect(pickScreenSource()).resolves.toEqual({
       source: "window:81",
+      sourceInfo: { kind: "window", title: "Terminal" },
       quality: "low",
       fps: 30,
       ...shareSettings("low", 30),

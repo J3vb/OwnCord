@@ -1,5 +1,5 @@
 {
-  "nextId": 653,
+  "nextId": 657,
   "findings": [
     {
       "id": "OC-0001",
@@ -14972,6 +14972,121 @@
     },
     {
       "id": "OC-0648",
+      "title": "Linux: the share card said 'your screen' for a window share and showed the preview's size",
+      "file": "Client/src/features/voice/voiceWidget/shareSource.ts",
+      "line": 19,
+      "severity": "low",
+      "why": "shareSource/shareFormat read displaySurface, label, height and frameRate from the track's getSettings(), but on Linux that track is the preview canvas's captureStream(0) track. A canvas track has no displaySurface, its label is WebKit's canvas-capture name, and its size is the preview canvas (scaled to at most 1280x720).",
+      "repro": "Linux X11: share one window (for example Firefox) at High (1080p). Windows shows 'You're sharing a window' with the window title and 1080p. Linux shows 'You're sharing your screen', no title (or WebKit's canvas track label), and a height chip of at most 720p with no fps chip on the stream card.",
+      "evidence": "Client/src/features/voice/voiceWidget/shareSource.ts:19-27 (displaySurface/label), :33-46 (height/frameRate); Client/src/features/voice/voiceWidget/streamCard.ts:147,159; Client/src/features/voice/videoGrid/gridTileBuild.ts:45,101; the track is Client/src/features/voice/native/screenTrack.ts:142-144 -> Client/src/features/voice/native/videoRenderer.ts:143 (canvas.captureStream(0)); preview scale Client/src-tauri/src/native_voice/video.rs:352 (PREVIEW_MAX 1280x720). The X11 pick already has the source kind and title (screen.rs Source.kind/title) and NativeScreenTrack has width/height and fps.",
+      "suggestedFix": "One lookup in the shared helpers, not in each caller: NativeScreenTrack registers its canvas MediaStreamTrack in a WeakMap<MediaStreamTrack, {surface: 'monitor'|'window'|null, title: string|null, height: number, fps: number}> (beside registerVideoSurface), filled from the picked X11 source (Source.kind/title; portal = null) and its capture size/fps; shareSource/shareFormat consult it before getSettings(), and with surface null show a neutral 'You're sharing' and no name.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/voice-share-card.test.ts, videoGrid/tileInteraction.test.ts, native/nativeRoom/screenShareAndStats.test.ts, screenPicker.test.ts",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "medium",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-05"
+    },
+    {
+      "id": "OC-0649",
+      "title": "Linux: at app zoom above 100%, small video tiles asked for a lower quality",
+      "file": "Client/src/features/voice/videoGrid/gridWatch.ts",
+      "line": 61,
+      "severity": "low",
+      "why": "Tile layer requests multiply the CSS size by devicePixelRatio. Chromium counts WebView2 zoom in devicePixelRatio. WebKit returns page->deviceScaleFactor() only, so at 150% zoom Linux asks for about 2/3 of the real size and crosses the 320/640 layer thresholds early.",
+      "repro": "Linux, scale 1, Settings zoom 150%. Join a call with 3 or 4 remote cameras so unfocused tiles are about 500 physical px wide. Linux asks 333 -> 'medium' (360p) where Windows asks 500 -> 'medium' and 700 -> 'high'. A tile of 700 physical px gets 360p on Linux and 720p on Windows. Same in the mini player.",
+      "evidence": "gridWatch.ts:30-31 and 46-67 (size = rect * devicePixelRatio); nativeRoomModel.ts:140-143 (<=320 low, <=640 medium); platform/desktop/window.ts:34-37 (setZoom -> webkit zoom level); WebKitGTK 2.44 LocalDOMWindow.cpp:1689-1699 (devicePixelRatio = page->deviceScaleFactor()); Document.cpp:8357-8398 (client rects divided by effective zoom, so CSS px)",
+      "suggestedFix": "In gridWatch.ts pixelRatioOf, on the Linux desktop host multiply devicePixelRatio by webviewZoom() (platform/desktop/webviewZoom.ts) for the main window's document only (pop-outs are not zoomed by setZoom), and call the grid's view sync when the zoom controller applies a new level.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/videoGrid/pageZoom.test.ts",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "medium",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-05"
+    },
+    {
+      "id": "OC-0650",
+      "title": "Linux: a touchpad pinch magnified the whole app",
+      "file": "Client/src/features/messaging/content/imageViewer.ts",
+      "line": 291,
+      "severity": "low",
+      "why": "Windows gets a touchpad pinch as ctrl+wheel, which the lightbox and tiles use to zoom the picture. WebKitGTK sends pinches to its own GtkGestureZoom, which magnifies the whole page (ViewGestureController::setMagnification). The page cannot cancel it, and nothing in src-tauri turns it off. Ctrl+0 resets only the webkit zoom level, not this magnification.",
+      "repro": "On GNOME or KDE Wayland with a touchpad, open an image in the lightbox (or a screen-share tile) and pinch out. The whole OwnCord UI scales up around the fingers. On Windows the image or tile zooms. Pinch back in to undo.",
+      "evidence": "imageViewer.ts:291-294 (wheel -> view.wheel); zoomPan.ts:399-405 (ctrl+wheel only); WebKitGTK 2.44 WebKitWebViewBase.cpp:634 (GDK_TOUCHPAD_GESTURE_MASK), 2150-2200 (ZoomBegin/Changed -> controller->setMagnification), 2421-2429 (gtk_gesture_zoom_new on the view); ViewGestureController.cpp:667-709; grep of Client/src-tauri/src finds no zoom-gesture or pinch handling",
+      "suggestedFix": "In the Linux webview setup (with_webview, next to linux_media.rs) set the view's zoom gesture to GTK_PHASE_NONE (g_object_get_data(webview, \"wk-view-zoom-gesture\") is a private key, so prefer connecting the WebKitWebView 'event' signal in capture and returning TRUE for GDK_TOUCHPAD_PINCH), optionally forwarding the pinch scale to the page as ctrl+wheel. Smallest alternative: a known-limitations.md Linux line.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/linux_pinch.rs tests",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "medium",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-05"
+    },
+    {
+      "id": "OC-0651",
+      "title": "Linux: games from Flatpak or Snap Steam did not show as Playing",
+      "file": "Client/src-tauri/src/game_activity/libraries.rs",
+      "line": 331,
+      "severity": "low",
+      "why": "The Flatpak Steam root is registered only under its host path (~/.var/app/com.valvesoftware.Steam/.local/share/Steam), but its games run inside the sandbox, whose home is that folder, so their command line (and a Proton game's Z:\\ path) says ~/.local/share/Steam/steamapps/common/..., which matches no alias; libraryfolders.vdf inside the Flatpak also names the sandbox path, which add_library drops because it does not exist on the host. The Snap Steam's folder (~/snap/steam/common/.local/share/Steam) is not a root at all.",
+      "repro": "Install Steam from Flathub only (no native Steam), install and start any game outside games.json (e.g. Hades via Proton), Settings > Advanced > Activity shows 'No game detected' and members see nothing. Same with Steam from the Ubuntu App Center (snap).",
+      "evidence": "libraries.rs:331-337 (roots), libraries.rs:262-275 (alias = raw + canonical host spelling only; non-existent sandbox path from libraryfolders.vdf skipped at 263-268), libraries.rs:277-310 (game dirs built only from those aliases), proc_linux.rs:51-66 (paths = argv0 and exe as the process sees them), game_activity.rs:549-561 (prefix match against GameDir.dir); tests.rs:283-293 only checks the root list, no Flatpak process path is matched in any test.",
+      "suggestedFix": "In libraries.rs: add home.join(\"snap/steam/common/.local/share/Steam\") to linux_steam_roots; when the Flatpak root is found, also register its manifests under the sandbox spellings $HOME/.local/share/Steam and $HOME/.steam/steam as plain alias strings (not through canonicalize, which fails on the host), skipped when a native Steam owns those paths, and map libraryfolders.vdf entries under $HOME/.local/share/Steam to the Flatpak root before add_library.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/game_activity/steam_sandbox_tests.rs",
+        "revertProof": "not run (tests call new functions)"
+      },
+      "lens": "correctness",
+      "confidence": "low",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "linux-parity-2026-12-04",
+      "finder": "claude",
+      "fixedDate": "2026-12-05"
+    },
+    {
+      "id": "OC-0652",
+      "title": "The game shown to others disappeared while Settings > Activity was open",
+      "file": "Client/src-tauri/src/game_activity.rs",
+      "line": 174,
+      "severity": "low",
+      "why": "A game scan refused because another was running answered the same as no game, so the presence loop cleared the shown game. A refused scan now answers busy and keeps the shown game, while a game hidden meanwhile is still cleared.",
+      "repro": "Play a game with Settings > Activity open so its refresh overlaps the presence scan.",
+      "evidence": "detect_game returned None for a busy scan.",
+      "suggestedFix": "Return a busy error and leave the last sent activity alone.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/game-activity.test.ts, game-activity-ui.test.ts, gameDetector.desktop.test.ts; Rust game_activity/scan_tests.rs",
+        "revertProof": "fail"
+      },
+      "lens": "correctness",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0653",
       "title": "In an encrypted call, a key holder's reconnect during a key change could leave some members unable to hear others",
       "file": "Client/src/features/voice/e2eeSetup.ts",
       "line": 336,
@@ -14994,7 +15109,7 @@
       "fixedDate": "2026-12-04"
     },
     {
-      "id": "OC-0649",
+      "id": "OC-0654",
       "title": "Switching voice channel while a join was still connecting waited about 15 seconds",
       "file": "Client/src/features/voice/joinSupport.ts",
       "line": 178,
@@ -15017,7 +15132,7 @@
       "fixedDate": "2026-12-04"
     },
     {
-      "id": "OC-0650",
+      "id": "OC-0655",
       "title": "Confirming a member's key now promotes only that key",
       "file": "Client/src/features/voice/e2eePeerState.ts",
       "line": 163,
@@ -15040,7 +15155,7 @@
       "fixedDate": "2026-12-04"
     },
     {
-      "id": "OC-0651",
+      "id": "OC-0656",
       "title": "Linux: the microphone could stay silent after a voice reconnect",
       "file": "Client/src-tauri/src/native_voice/session.rs",
       "line": 1303,
@@ -15055,29 +15170,6 @@
         "revertProof": "fail"
       },
       "lens": "lifecycle",
-      "confidence": "high",
-      "status": "fixed",
-      "found": "2026-12-04",
-      "hunt": "adversarial-review-2026-12-04",
-      "finder": "opus",
-      "fixedDate": "2026-12-04"
-    },
-    {
-      "id": "OC-0652",
-      "title": "The game shown to others disappeared while Settings > Activity was open",
-      "file": "Client/src-tauri/src/game_activity.rs",
-      "line": 174,
-      "severity": "low",
-      "why": "A game scan refused because another was running answered the same as no game, so the presence loop cleared the shown game. A refused scan now answers busy and keeps the shown game, while a game hidden meanwhile is still cleared.",
-      "repro": "Play a game with Settings > Activity open so its refresh overlaps the presence scan.",
-      "evidence": "detect_game returned None for a busy scan.",
-      "suggestedFix": "Return a busy error and leave the last sent activity alone.",
-      "fix": {
-        "commit": "pending",
-        "test": "Client/tests/unit/game-activity.test.ts, game-activity-ui.test.ts, gameDetector.desktop.test.ts; Rust game_activity/scan_tests.rs",
-        "revertProof": "fail"
-      },
-      "lens": "correctness",
       "confidence": "high",
       "status": "fixed",
       "found": "2026-12-04",

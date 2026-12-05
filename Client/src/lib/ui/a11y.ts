@@ -13,9 +13,9 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Elements the app hides via inline `style.display = "none"` (the codebase's
- * standard show/hide idiom — e.g. a group-name field revealed only once a
- * second member is picked) still match FOCUSABLE_SELECTOR: the selector is
+ * Elements hidden by an inline `style.display = "none"` or by a stylesheet
+ * rule (the codebase's standard show/hide idioms — e.g. a group-name field
+ * revealed only once a second member is picked) still match FOCUSABLE_SELECTOR: the selector is
  * structural, not a visibility check. A browser silently refuses to move
  * focus onto a display:none element, so treating one as the dialog's "first"
  * or "last" focusable leaves .focus() a no-op and the Tab trap comparing
@@ -27,14 +27,30 @@ const FOCUSABLE_SELECTOR =
  * `document.body`, outside the container the trap listens on), so it is
  * excluded at the selector level above rather than here.
  */
-function isFocusable(el: HTMLElement): boolean {
-  return el.style.display !== "none" && el.style.visibility !== "hidden";
+function isFocusable(el: HTMLElement, container: HTMLElement): boolean {
+  // Stylesheet rules count too (a control hidden at some widths only), and
+  // display:none on an ancestor hides the whole subtree, so walk up to the
+  // container. visibility is inherited, so the element's own value covers it.
+  for (let node: HTMLElement | null = el; node !== null; node = node.parentElement) {
+    if (getComputedStyle(node).display === "none") return false;
+    if (node === container) break;
+  }
+  const visibility = getComputedStyle(el).visibility;
+  return visibility !== "hidden" && visibility !== "collapse";
 }
 
-function queryFocusable(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    isFocusable,
-  );
+/** The first visible focusable in `candidates`, scanning in the order given. */
+function firstVisible(candidates: readonly HTMLElement[], container: HTMLElement) {
+  return candidates.find((el) => isFocusable(el, container));
+}
+
+/** The first and last focusable controls, checking only as many as needed. */
+function focusableEdges(container: HTMLElement): { first: HTMLElement; last: HTMLElement } | null {
+  const all = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  const first = firstVisible(all, container);
+  if (first === undefined) return null;
+  const last = firstVisible(all.toReversed(), container) ?? first;
+  return { first, last };
 }
 
 export interface DialogSemanticsOptions {
@@ -70,14 +86,13 @@ export function trapFocus(container: HTMLElement, signal: AbortSignal): void {
     "keydown",
     (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
-      const focusable = queryFocusable(container);
-      if (focusable.length === 0) {
+      const edges = focusableEdges(container);
+      if (edges === null) {
         // Nothing tabbable inside — keep focus on the container itself.
         e.preventDefault();
         return;
       }
-      const first = focusable[0]!;
-      const last = focusable[focusable.length - 1]!;
+      const { first, last } = edges;
       // Focus outside the set (e.g. on the container) also wraps to an edge.
       const active = document.activeElement;
       if (e.shiftKey && (active === first || active === container)) {
@@ -240,7 +255,7 @@ export function focusDialog(
   fallback?: () => HTMLElement | null,
 ): () => void {
   const previous = document.activeElement;
-  const firstFocusable = queryFocusable(container)[0];
+  const firstFocusable = focusableEdges(container)?.first;
   (firstFocusable ?? container).focus();
   return () => {
     if (

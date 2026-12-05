@@ -1767,7 +1767,7 @@
   margin-top: 6px;
   font-size: var(--font-size-xs);
   line-height: 1.45;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 /* Limit hint (WP 3C-9): the rule under a name or status input; the limit and
    refusal states change the words as well as the colour. */

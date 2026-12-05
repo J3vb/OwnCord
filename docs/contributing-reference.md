@@ -91,18 +91,18 @@ Run these from `Client/`.
 
 **Build and dev**
 
-| Command                      | What it does                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                | Start the Vite dev server with hot reload (alias for `dev:desktop`)                                                    |
-| `npm run dev:desktop`        | Vite dev server with the Tauri overlay (`vite.config.desktop.ts`)                                                      |
-| `npm run build`              | TypeScript check and Vite production build (alias for `build:desktop`)                                                 |
-| `npm run build:desktop`      | TypeScript check and production build of the Tauri target                                                              |
-| `npm run build:budget`       | Scratch `--manifest` build into `dist-budget/` (input to `check:budgets`)                                              |
-| `npm run check:budgets`      | Bundle budget gate: gzip sizes against `bundle-budgets.json`                                                           |
-| `npm run preview`            | Serve the production build with `vite preview`                                                                         |
-| `npm run tauri dev`          | Launch the Tauri app in dev mode                                                                                       |
-| `npm run tauri build`        | Build the release installer (NSIS on Windows, AppImage and deb on Linux)                                               |
-| `npm run screenshots:readme` | Retake the three README images in `.github/images/` from a real server with demo data (about 3 minutes; not run by CI) |
+| Command                      | What it does                                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                | Start the Vite dev server with hot reload (alias for `dev:desktop`)                                                   |
+| `npm run dev:desktop`        | Vite dev server with the Tauri overlay (`vite.config.desktop.ts`)                                                     |
+| `npm run build`              | TypeScript check and Vite production build (alias for `build:desktop`)                                                |
+| `npm run build:desktop`      | TypeScript check and production build of the Tauri target                                                             |
+| `npm run build:budget`       | Scratch `--manifest` build into `dist-budget/` (input to `check:budgets`)                                             |
+| `npm run check:budgets`      | Bundle budget gate: gzip sizes against `bundle-budgets.json`                                                          |
+| `npm run preview`            | Serve the production build with `vite preview`                                                                        |
+| `npm run tauri dev`          | Launch the Tauri app in dev mode                                                                                      |
+| `npm run tauri build`        | Build the release installer (NSIS on Windows, AppImage and deb on Linux)                                              |
+| `npm run screenshots:readme` | Retake the four README images in `.github/images/` from a real server with demo data (about 3 minutes; not run by CI) |
 
 **Linux build prerequisite: native voice.** The Linux client links LiveKit's
 Rust SDK (`livekit`). Its `webrtc-sys` crate compiles C++ against Chromium's

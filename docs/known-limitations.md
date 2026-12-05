@@ -77,6 +77,8 @@ the [trust model](trust-model.md).
 - **Some video, colour emoji and PipeWire cameras need extra packages.** The
   `.deb` installs them unless you skip recommended packages. See
   [Recommended extras](linux-install.md#recommended-extras).
+- **A touchpad pinch does not zoom a picture or a video.** Hold Ctrl and
+  scroll over it instead. A pinch no longer magnifies the whole window.
 - **Updating and removing depend on how you installed.** See
   [Updating](linux-install.md#updating) and
   [Uninstall](linux-install.md#uninstall).
