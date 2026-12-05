@@ -2053,6 +2053,14 @@ jobs:
         env:
           OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server
         run: npm run test:e2e:web
+      # Temporary, removed before merge: repeat the suite on the runner as
+      # evidence that it is steady enough to block.
+      - name: Repeat the portal suite (temporary evidence)
+        env:
+          OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server
+        run: |
+          npx playwright test --config tests/e2e/config/playwright.config.web.ts -g "voice join" --repeat-each=30
+          npx playwright test --config tests/e2e/config/playwright.config.web.ts --repeat-each=5
       # The binary that run built has the web bundle embedded and is still on
       # disk. Release smokes the shipped assets the same way, so this exercises
       # the -browser-client path before a tag does.
