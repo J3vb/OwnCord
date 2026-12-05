@@ -127,11 +127,11 @@ export const MOCK_CHANNELS_WITH_CATEGORIES = [
 ];
 
 export const MOCK_MEMBERS_MULTI_ROLE = [
-  { id: 1, username: "testuser", avatar: "", status: "online", role: "admin" },
-  { id: 2, username: "moderator1", avatar: "", status: "online", role: "moderator" },
-  { id: 3, username: "member1", avatar: "", status: "idle", role: "member" },
-  { id: 4, username: "member2", avatar: "", status: "dnd", role: "member" },
-  { id: 5, username: "offlineuser", avatar: "", status: "offline", role: "member" },
+  { id: 1, username: "testuser", avatar: "", status: "online", role: "admin", role_ids: [1] },
+  { id: 2, username: "moderator1", avatar: "", status: "online", role: "moderator", role_ids: [2] },
+  { id: 3, username: "member1", avatar: "", status: "idle", role: "member", role_ids: [3] },
+  { id: 4, username: "member2", avatar: "", status: "dnd", role: "member", role_ids: [3] },
+  { id: 5, username: "offlineuser", avatar: "", status: "offline", role: "member", role_ids: [3] },
 ];
 
 export const MOCK_MESSAGES_RICH = {

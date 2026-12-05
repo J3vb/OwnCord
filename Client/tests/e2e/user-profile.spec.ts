@@ -6,8 +6,8 @@
  *     @handle), role badge, status, the Message action that starts a DM, and
  *     the close paths (Escape / outside click).
  *   - The DM profile sidebar (`features/direct-messages/DmProfileSidebar.ts`, opened by
- *     clicking the DM chat header) — identity/status, the local-only Note
- *     (persisted per user), live status while open, and its close paths.
+ *     clicking the DM chat header) — identity/status, the Note (kept on the
+ *     server, per user), live status while open, and its close paths.
  *
  * Assertions are on the rendered UI or on the outgoing IPC traffic the app
  * actually issued (`window.__invokeLog`, populated by the Tauri mock), so a
@@ -72,6 +72,22 @@ const CREATE_DM_RESPONSE = {
   created: true,
 };
 
+/** The caller's private notes, kept on the server: none yet for either partner. */
+const NOTE_ROUTES = [OTHER_ID, THIRD_ID].flatMap((id) => [
+  {
+    pattern: `/api/v1/users/me/notes/${id}`,
+    method: "GET",
+    status: 200,
+    body: { user_id: id, note: "" },
+  },
+  {
+    pattern: `/api/v1/users/me/notes/${id}`,
+    method: "PUT",
+    status: 200,
+    body: { user_id: id, note: "Ping me about the deploy" },
+  },
+]);
+
 async function mockSession(page: Page): Promise<void> {
   await page.addInitScript(
     buildTauriMockScript({
@@ -80,6 +96,7 @@ async function mockSession(page: Page): Promise<void> {
         { pattern: "/pins", status: 200, body: MOCK_PINNED_MESSAGES },
         { pattern: "/api/v1/dms", method: "GET", status: 200, body: { dm_channels: DM_CHANNELS } },
         { pattern: "/api/v1/dms", method: "POST", status: 200, body: CREATE_DM_RESPONSE },
+        ...NOTE_ROUTES,
       ],
       simulateWsFlow: true,
       // The profile popup's Call action joins the DM's voice channel and rings
@@ -142,7 +159,7 @@ test.describe("User profile popup — member list", () => {
     // The nickname is the heading; the username stays as the @handle you type.
     await expect(popup(page).locator(".upp-username")).toHaveText("Otto");
     await expect(popup(page).locator(".upp-username-handle")).toHaveText("@otheruser");
-    await expect(popup(page).locator(".upp-role-badge")).toContainText("Member");
+    await expect(popup(page).locator(".upp-chip")).toHaveText(["member"]);
     await expect(popup(page).locator(".upp-status-line")).toContainText("Online");
     await expect(page.locator("[data-testid='upp-message-btn']")).toBeVisible();
   });
@@ -280,39 +297,34 @@ test.describe("DM profile sidebar", () => {
     await expect(page.locator("[data-testid='dps-note']")).toBeVisible();
   });
 
-  test("the Note is local-only and scoped per user", async ({ page }) => {
+  test("the Note is saved to the server under that partner, and the next partner has their own", async ({
+    page,
+  }) => {
     await expectDmProfileOpen(page);
 
     const note = page.locator("[data-testid='dps-note']");
     await expect(note).toHaveAttribute("placeholder", "Click to add a note");
-    const fetchesBefore = (await fetchCalls(page)).length;
-    const wsSendCount = () =>
-      page.evaluate(
-        () =>
-          (window as unknown as { __invokeLog: Array<{ cmd: string }> }).__invokeLog.filter(
-            (e) => e.cmd === "ws_send",
-          ).length,
-      );
-    const wsSendsBefore = await wsSendCount();
     await note.fill("Ping me about the deploy");
 
-    // Close and reopen: the note is read back from local storage.
+    // Closing the panel saves the note for this partner only.
     await page.locator("[data-testid='dps-close']").click();
     await expect(profileSidebar(page)).toHaveCount(0);
-    await openDmProfile(page);
-    await expect(note).toHaveValue("Ping me about the deploy");
+    const save = await waitForFetch(
+      page,
+      (c) => c.method === "PUT" && c.url.includes(`/api/v1/users/me/notes/${OTHER_ID}`),
+    );
+    expect(JSON.parse(decodeBody(save) ?? "{}")).toEqual({ note: "Ping me about the deploy" });
 
-    // Local-only: writing the note sent nothing to the server, over HTTP or WS.
-    const writes = (await fetchCalls(page)).slice(fetchesBefore).filter((c) => c.method !== "GET");
-    expect(writes).toEqual([]);
-    expect(await wsSendCount()).toBe(wsSendsBefore);
-
-    // A different DM partner must not inherit that note.
-    await page.locator("[data-testid='dps-close']").click();
+    // A different DM partner must not inherit that note: theirs is read from
+    // their own key and starts empty.
     await page.locator("[data-testid='dm-back-header']").click();
     await openDm(page, 1);
     await openDmProfile(page);
     await expect(page.locator("[data-testid='dps-username']")).toHaveText("thirduser");
+    await waitForFetch(
+      page,
+      (c) => c.method === "GET" && c.url.includes(`/api/v1/users/me/notes/${THIRD_ID}`),
+    );
     await expect(note).toHaveValue("");
   });
 

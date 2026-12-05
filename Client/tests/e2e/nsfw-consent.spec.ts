@@ -97,7 +97,9 @@ test.describe("NSFW consent gate", () => {
     await page.locator("[data-testid='pin-btn']").click();
     expect(await contentTraffic(page)).toEqual([]);
 
-    // Accept with the keyboard: decline comes first in the tab order.
+    // Accept with the keyboard: decline comes first in the tab order. Start
+    // from the gate's heading again; the pins click above moved focus.
+    await page.getByRole("heading", { name: "#general is age-restricted" }).focus();
     await page.keyboard.press("Tab");
     await expect(page.locator("[data-testid='nsfw-gate-back']")).toBeFocused();
     await page.keyboard.press("Tab");

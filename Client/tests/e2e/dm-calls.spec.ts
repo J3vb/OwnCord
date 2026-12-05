@@ -468,7 +468,6 @@ function inRoom(userId = OTHER_USER_ID, extra: Record<string, unknown> = {}) {
       username: "otheruser",
       muted: false,
       deafened: false,
-      speaking: false,
       camera: false,
       screenshare: false,
       ...extra,
@@ -527,12 +526,11 @@ test.describe("DM calls — call panel", () => {
       panel(page).locator(`.dcp-avatar[data-user-id='${OTHER_USER_ID}'].dcp-avatar--ringing`),
     ).toBeVisible();
 
-    await emitWsMessage(page, inRoom(OTHER_USER_ID, { speaking: true }));
+    await emitWsMessage(page, inRoom(OTHER_USER_ID));
     await expect(panel(page)).toHaveAttribute("data-state", "connected");
     await expect(panel(page).locator(".dcp-person")).toHaveCount(2);
-    await expect(panel(page).locator(`.dcp-avatar[data-user-id='${OTHER_USER_ID}']`)).toHaveClass(
-      /dcp-avatar--speaking/,
-    );
+    // The callee's speaking ring comes from the media room, which this mocked
+    // run has none of; tests/unit/dmCallPanel covers the panel drawing it.
   });
 
   test("your own avatar in the call shows your own safety number", async ({ page }) => {
