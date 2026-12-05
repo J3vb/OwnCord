@@ -66,6 +66,13 @@
 #       the `webclient` capability like Workflow Security Lint: `skipped` on a
 #       dev PR with no web-client change, a full run on main.
 #
+#       Protocol N-1 Compatibility (release) added 2026-12-05 (3.0.0 epoch 2).
+#       Job-level gated to PRs into main and pushes to main, like Server Docker
+#       Build, but with no matrix, so on a dev PR it reports `skipped` under its
+#       own name and passes. Pinning it here is what makes
+#       scripts/release/verify-gate-evidence.mjs demand it green on the
+#       push-to-main run of a tagged commit.
+#
 #       Deliberately NOT pinned, and why:
 #         Server Docker Build (verify)  reports "skipping" on a dev PR
 #                                       (if: ref_name=='main' || base_ref=='main')
@@ -111,7 +118,8 @@ gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
       "Analyze (javascript-typescript)",
       "Analyze (actions)",
       "Workflow Security Lint",
-      "Supply-chain Scan"
+      "Supply-chain Scan",
+      "Protocol N-1 Compatibility (release)"
     ]
   },
   "enforce_admins": true,

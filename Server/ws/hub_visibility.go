@@ -34,9 +34,12 @@ func (h *Hub) channelReadAudienceImpl(ctx context.Context, channelID int64, igno
 		ch, err = h.readers.Visibility.GetChannel(ctx, channelID)
 		if err != nil {
 			// Fail closed: an unresolvable channel must not fall through to the role scan, which
-			// would treat it as a readable non-DM channel.
+			// would treat it as a readable non-DM channel. Everyone denied for the failed read is
+			// marked for resync, as an unresolved user is below.
 			slog.Error("ws: channelReadAudience GetChannel failed, denying",
 				"channel_id", channelID, "err", err)
+			userIDs, _ := h.connectedSnapshot()
+			h.noteRecipientsLoss(userIDs)
 			return []int64{}
 		}
 		// Fail closed on a missing row too: GetChannel returns (nil, nil) for a deleted channel and
@@ -157,6 +160,7 @@ func (h *Hub) channelReadAudienceDM(ctx context.Context, channelID int64, userID
 	if err != nil {
 		slog.Error("ws: channelReadAudience GetDMParticipantIDs failed, denying",
 			"channel_id", channelID, "err", err)
+		h.noteRecipientsLoss(userIDs)
 		return []int64{}
 	}
 	connected := make(map[int64]struct{}, len(userIDs))

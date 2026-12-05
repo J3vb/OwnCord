@@ -79,6 +79,7 @@ func (h *Hub) handleReconnect(
 		return true, false
 	}
 	h.syncRegisteredVoice(c, inheritedVoiceChID)
+	h.applyInheritedVoiceMedia(ctx, c, inheritedVoiceChID)
 
 	// nsfwReadableChannelIDs is a stale snapshot; an acknowledge, revoke or re-label between
 	// frames would leak, so reconnectWriteReplay re-checks each content frame live

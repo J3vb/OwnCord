@@ -183,7 +183,7 @@ test("a ref-suffixed workflow path still identifies ci.yml", () => {
 // ── The required set, ci.yml and the docs must agree ────────────────────────
 // A required name that no ci.yml job carries never reports and blocks every PR;
 // a required job left `continue-on-error` reports success while red; a required
-// check the testing doc does not list as gating misleads whoever reads it.
+// check the testing doc lists as blocking nothing misleads whoever reads it.
 // CodeQL's Analyze contexts come from repository settings, not ci.yml.
 
 const CI_WORKFLOW = ".github/workflows/ci.yml";
@@ -270,10 +270,15 @@ test("the browser client's web portal suite is a required, blocking check", () =
   assert.equal(jobFor(jobs, "Client E2E (web portal)")?.continueOnError, null);
 });
 
-test(`${TESTING_DOC} lists every required context as gating dev merges`, () => {
+test(`${TESTING_DOC} lists every required context as blocking something`, () => {
+  // Most required checks gate dev merges; a main-only one (skipped on a dev PR)
+  // gates the release. Either way the doc must not call it "Nothing".
   const documented = documentedChecks(readFileSync(join(ROOT, TESTING_DOC), "utf8"));
   const wrong = real
-    .filter((c) => !documented.get(c)?.startsWith("PR merge into `dev`"))
+    .filter((c) => {
+      const blocks = documented.get(c);
+      return !blocks || blocks.startsWith("Nothing");
+    })
     .map((c) => `${c}: ${documented.get(c) ?? "not in the table"}`);
   assert.deepEqual(wrong, []);
 });

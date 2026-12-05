@@ -98,7 +98,8 @@ func (s *voiceSlot) setState(chID int64, joinToken string) {
 	s.voiceChID = chID
 	s.voiceJoinToken = joinToken
 	s.voiceJoinCompleted = false
-	s.watching = nil // a new join instance watches nothing yet
+	s.e2ee = e2eeAnnounce{} // a new join instance announces its own key
+	s.watching = nil        // a new join instance watches nothing yet
 	s.listeningTo = 0
 }
 
@@ -234,10 +235,16 @@ func (s *voiceSlot) takeModFlags() (serverMuted, serverDeafened bool, serverMute
 	return serverMuted, serverDeafened, serverMutedBy
 }
 
-func (s *voiceSlot) setE2EE(a e2eeAnnounce) {
+// setE2EEIfChannel stores the announce only while the slot is in chID, so an announce decided
+// against an old channel cannot land on a cleared slot or a newer membership.
+func (s *voiceSlot) setE2EEIfChannel(chID int64, a e2eeAnnounce) bool {
 	s.voiceMu.Lock()
 	defer s.voiceMu.Unlock()
+	if chID == 0 || s.voiceChID != chID {
+		return false
+	}
 	s.e2ee = a
+	return true
 }
 
 func (s *voiceSlot) e2eeCopy() e2eeAnnounce {

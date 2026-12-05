@@ -48,7 +48,7 @@ change.
 - `gotestsum` — only the failures of a Go run: `cd Server && gotestsum -- -race ./...`
 - `lk` (livekit-cli) — voice/video without a browser: `lk load-test --rooms 1 --publishers 2 --layout 5x5 --url <ws>`
 - `ctx7` — current library docs: `npx ctx7@latest library <name> "<question>"`
-- `osv-scanner` — after moving any lockfile; invocation and baseline in `osv-scanner.toml`
+- `osv-scanner` — after moving any lockfile; invocation and baseline in `osv-scanner.toml`, stale-ignore check `node scripts/checks/osv-stale-ignores.mjs`
 - `cargo-deny` — after changing `Client/src-tauri/Cargo.toml`/`.lock`: `cargo deny --manifest-path Client/src-tauri/Cargo.toml check`
 - `zizmor` — after editing `.github/workflows/`: `zizmor --offline .github/workflows/`
 - `actionlint` — after editing a workflow (CI pins 1.7.7): `actionlint .github/workflows/*.yml`
