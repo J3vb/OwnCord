@@ -513,8 +513,9 @@ func threadOperations(svc *ThreadService) map[string]func() error {
 			_, err := svc.Update(bg(), UpdateThreadParams{UserID: thrOwner, ThreadID: 1, Name: &name})
 			return err
 		},
-		"delete": func() error { _, err := svc.Delete(bg(), thrMod, 1); return err },
-		"get":    func() error { _, err := svc.Get(bg(), 1); return err },
+		"delete":      func() error { _, err := svc.Delete(bg(), thrMod, 1); return err },
+		"get visible": func() error { _, err := svc.GetVisible(bg(), thrOwner, 1); return err },
+		"get":         func() error { _, err := svc.Get(bg(), 1); return err },
 		"list": func() error {
 			_, _, _, err := svc.List(bg(), thrOwner, thrParent, ThreadListParams{}, ThreadCursor{}, 5)
 			return err

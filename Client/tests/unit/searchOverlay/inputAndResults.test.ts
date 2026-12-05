@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { ApiClientError } from "@lib/api";
 import { pressComposingEnter } from "../../helpers/keyEvents";
 import { createSearchOverlay } from "../../../src/features/navigation/SearchOverlay";
 import { setDmChannels } from "../../../src/stores/dm.store";
@@ -153,7 +154,7 @@ describe("createSearchOverlay", () => {
       .mockResolvedValue({ results: [makeResult({ timestamp: at.toISOString() })] });
     const { overlay } = await searchFor(container, { onSearch }, "hello");
 
-    const time = container.querySelector(".search-result-time")!.textContent!;
+    const time = container.querySelector(".search-result-time")!.textContent;
     expect(time).toContain("18:34");
     expect(time).not.toMatch(/AM|PM/i);
 
@@ -223,6 +224,18 @@ describe("createSearchOverlay", () => {
 
     const status = container.querySelector(".search-overlay-status");
     expect(status!.textContent).toBe("Search failed");
+
+    overlay.destroy?.();
+  });
+
+  it("a refused query says the filter is not valid and offers no Retry", async () => {
+    const onSearch = vi.fn().mockRejectedValue(new ApiClientError(400, "BAD_REQUEST", "invalid"));
+    const { overlay } = await searchFor(container, { onSearch }, "before:2026-1");
+
+    const status = container.querySelector(".search-overlay-status");
+    expect(status!.textContent).toBe("That filter isn't valid yet. Finish or remove it.");
+    const retry = container.querySelector<HTMLElement>('[data-testid="search-retry"]');
+    expect(retry === null || retry.style.display === "none").toBe(true);
 
     overlay.destroy?.();
   });

@@ -265,3 +265,38 @@ func TestThreadList_TextParentKeepsBehaviour(t *testing.T) {
 		t.Fatalf("tag on text parent = %d, want 400", rr.Code)
 	}
 }
+
+func TestThreadGet_VisibleMissingAndHidden(t *testing.T) {
+	t.Parallel()
+	_, token, forum, _, posts, database := forumListSetup(t)
+	r := chi.NewRouter()
+	svc := service.New(database, auth.NewRateLimiter())
+	api.MountThreadRoutes(r, svc)
+	path := func(id int64) string { return "/api/v1/threads/" + itoa(id) }
+
+	rr := chGet(t, r, path(posts[1]), token)
+	got := decodeBody[db.ThreadInfo](t, rr)
+	if rr.Code != http.StatusOK || got.ID != posts[1] || got.ParentID != forum {
+		t.Fatalf("visible: %d %+v", rr.Code, got)
+	}
+	if rr := chGet(t, r, path(posts[1]), ""); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated = %d", rr.Code)
+	}
+	if rr := chGet(t, r, "/api/v1/threads/abc", token); rr.Code != http.StatusBadRequest {
+		t.Fatalf("bad id = %d", rr.Code)
+	}
+	missing := chGet(t, r, path(987654), token)
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("missing = %d", missing.Code)
+	}
+
+	if _, err := database.ExecContext(context.Background(),
+		`INSERT INTO channel_overrides (channel_id, role_id, allow, deny) VALUES (?, 4, 0, ?)`, forum, permissions.ReadMessages); err != nil {
+		t.Fatal(err)
+	}
+	svc.Permissions.InvalidateAll()
+	hidden := chGet(t, r, path(posts[1]), token)
+	if hidden.Code != http.StatusNotFound || hidden.Body.String() != missing.Body.String() {
+		t.Fatalf("hidden = %d %s, want the missing reply %s", hidden.Code, hidden.Body, missing.Body)
+	}
+}

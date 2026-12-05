@@ -6,11 +6,15 @@ const createThreadList = vi.hoisted(() =>
   vi.fn((_opts: { onOpenThread: (t: unknown) => void; onClose: () => void }) => list),
 );
 vi.mock("../../src/features/threads/ThreadList", () => ({ createThreadList }));
-vi.mock("@lib/ui/toast", () => ({ showToast: vi.fn() }));
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock("@lib/ui/toast", () => ({ showToast }));
 vi.mock("@lib/logger", () => loggerMock());
 
 import { createThreadListPanelController } from "../../src/features/threads/threadListPanel";
 import type { ApiClient } from "@lib/api";
+import { withThreadsStore } from "@stores/threadsLoader";
+import { removeThread, upsertThread } from "@stores/threads.store";
+import { makeThread } from "../helpers/thread-fixtures";
 import {
   channelsStore,
   removeChannel,
@@ -78,6 +82,17 @@ describe("createThreadListPanelController", () => {
     createThreadList.mock.calls[0]![0].onOpenThread({ id: 9 });
     expect(list.destroy).toHaveBeenCalledOnce();
     expect(onOpenThread).toHaveBeenCalledWith({ id: 9 });
+  });
+
+  it("says so, and opens nothing, for a row whose thread was deleted meanwhile", async () => {
+    await new Promise<void>((done) => withThreadsStore(() => done()));
+    upsertThread(makeThread({ id: 9, parent_id: 5 }));
+    removeThread(9);
+    const ctrl = make();
+    await ctrl.open();
+    createThreadList.mock.calls[0]![0].onOpenThread({ id: 9 });
+    expect(showToast).toHaveBeenCalledWith("That thread no longer exists", "info");
+    expect(onOpenThread).not.toHaveBeenCalled();
   });
 
   it("closes when the viewer switches channel", async () => {

@@ -134,7 +134,12 @@ import { pushSessionInstance } from "../../src/features/push/pushSubscription";
 import { pushStore, setPushSetting } from "../../src/features/push/store";
 import type { DispatchApi } from "../../src/features/connection/dispatchContext";
 import type { GifFavoritesApi } from "../../src/lib/media/gifProvider";
-import type { ReadyMember } from "../../src/lib/types";
+import type { ReadyMember, ThreadInfo } from "../../src/lib/types";
+import {
+  lookupThreadById,
+  type ThreadLookup,
+} from "../../src/features/navigation/channelNavigation";
+import { makePost } from "../helpers/forum-fixtures";
 import { applyServerTime, serverNow } from "../../src/lib/net/serverClock";
 import { initToast, showToastWhenReady, teardownToast } from "../../src/lib/ui/toast";
 import type { ToastContainer } from "../../src/lib/ui/toastContainer";
@@ -162,6 +167,8 @@ const dm = makeDm({
   mentionCount: 1,
 }) as DmChannel;
 
+let answerLookup: (thread: ThreadInfo) => void = () => {};
+let lookupResult: Promise<ThreadLookup> = Promise.resolve({ kind: "unknown" });
 let roleRevBefore = 0;
 let snapshotRevBefore = 0;
 const COLLAPSED_KEY = "owncord:collapsed:a.example";
@@ -689,6 +696,20 @@ const PROBES: readonly Probe[] = [
     name: "serverClock:offset",
     mutate: () => applyServerTime(Date.now() - 3_600_000),
     isInitial: () => Math.abs(serverNow() - Date.now()) < 1000,
+  },
+  {
+    name: "navigation:threadLookup",
+    // A lookup begun before the reset must not write into the next session's store.
+    mutate: () => {
+      const answer = new Promise<ThreadInfo>((resolve) => {
+        answerLookup = resolve;
+      });
+      lookupResult = lookupThreadById({ getThread: () => answer }, 41);
+    },
+    isInitial: async () => {
+      answerLookup(makePost(41));
+      return (await lookupResult).kind === "stale";
+    },
   },
   {
     name: "net:requestClaims",

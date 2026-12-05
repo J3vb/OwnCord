@@ -213,6 +213,9 @@
   color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
+.forum-title-count.over {
+  color: var(--text-danger);
+}
 .forum-post-preview.muted {
   font-style: italic;
 }

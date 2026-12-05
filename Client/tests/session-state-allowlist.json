@@ -236,10 +236,10 @@
       "reason": "The bundled changelog, not server data"
     },
     {
-      "file": "features/navigation/channelNavigation.ts",
-      "binding": "reselectListeners",
+      "file": "features/threads/threadNavigation.ts",
+      "binding": "jumpListeners",
       "category": "dom-owned",
-      "reason": "Listeners removed by the disposer each subscriber holds"
+      "reason": "One listener per open thread panel, removed when the panel is destroyed"
     },
     {
       "file": "features/messaging/formatting.ts",

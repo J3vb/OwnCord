@@ -84,6 +84,15 @@ export function parseRetryAfterMs(res: Response): number | undefined {
 }
 
 /**
+ * A search failure that needs no toast: one the caller cancelled, or a query the server refused as
+ * not understood (a half-typed filter), which the search overlay words itself.
+ */
+export function isQuietSearchFailure(err: unknown): boolean {
+  if (err instanceof DOMException && err.name === "AbortError") return true;
+  return err instanceof ApiClientError && err.status === 400;
+}
+
+/**
  * A request that never reached the server: the host is offline or
  * unreachable. `cause` keeps the transport's raw text for the log; the
  * display copy is `errorText`'s.

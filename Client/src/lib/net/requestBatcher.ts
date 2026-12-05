@@ -51,6 +51,7 @@ export const BATCH_ALLOWED_PATTERNS: readonly string[] = [
   "^/channels/[0-9]+/messages/around/[0-9]+$",
   "^/channels/[0-9]+/pins$",
   "^/channels/[0-9]+/threads$",
+  "^/threads/[0-9]+$",
   "^/reports/mine$",
   "^/appeals/mine$",
 ];

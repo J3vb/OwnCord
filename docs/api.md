@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 269 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 270 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -260,6 +260,7 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | DELETE  | `/api/v1/stickers/{id}`                                              |
 | PATCH   | `/api/v1/stickers/{id}`                                              |
 | GET     | `/api/v1/stickers/{id}/image`                                        |
+| GET     | `/api/v1/threads/{id}`                                               |
 | POST    | `/api/v1/uploads`                                                    |
 | DELETE  | `/api/v1/uploads/{id}`                                               |
 | PATCH   | `/api/v1/users/me/`                                                  |
@@ -407,7 +408,7 @@ Runs up to 20 GET requests in one HTTP call. Advertised by the `batch_reads` rea
 
 - `requests` holds 1 to 20 entries. `id` is 1 to 32 characters of `A-Za-z0-9_-`, unique in the batch. `path` is relative to `/api/v1`, starts with `/`, is at most 2048 bytes and may carry a query string. A path containing `..`, `//`, `\`, `#`, a space, a NUL or other control character, or a percent-encoded slash or dot in its path part is refused. A malformed body or any malformed entry makes the whole request `400 INVALID_INPUT` and nothing runs.
 - Each entry is served one after another through the whole router, as a request of its own that carries the caller's `Authorization`, `User-Agent`, `Accept-Language` and client-address headers, and `Accept: application/json`. Authentication, permissions, the WAF, the request deadline, each route's own rate limit and the request log all apply. **Each entry counts toward its own route's rate limit**, so a route can answer `429` inside a batch. A session revoked mid-batch makes the later entries `401`. The request log shows each entry's request id as the batch's id plus `.b<n>`.
-- Only these GET routes run; any other path gets its own entry result `{"status":400,"body":{"error":"INVALID_INPUT",...}}` and the rest still run: `/auth/me`, `/users/me/recovery-kit`, `/users/me/sessions`, `/users/me/api-tokens`, `/users/me/privacy`, `/users/me/notes/{userId}`, `/users/me/storage`, `/users/me/moderation`, `/dms`, `/dm-requests`, `/blocks`, `/emoji`, `/stickers`, `/gif/favorites`, `/push/vapid`, `/channels/{id}/messages`, `/channels/{id}/messages/around/{messageId}`, `/channels/{id}/pins`, `/channels/{id}/threads`, `/reports/mine` and `/appeals/mine`. Files, images, the WebSocket, LiveKit, admin, metrics, client updates and the batch itself are never allowed.
+- Only these GET routes run; any other path gets its own entry result `{"status":400,"body":{"error":"INVALID_INPUT",...}}` and the rest still run: `/auth/me`, `/users/me/recovery-kit`, `/users/me/sessions`, `/users/me/api-tokens`, `/users/me/privacy`, `/users/me/notes/{userId}`, `/users/me/storage`, `/users/me/moderation`, `/dms`, `/dm-requests`, `/blocks`, `/emoji`, `/stickers`, `/gif/favorites`, `/push/vapid`, `/channels/{id}/messages`, `/channels/{id}/messages/around/{messageId}`, `/channels/{id}/pins`, `/channels/{id}/threads`, `/threads/{id}`, `/reports/mine` and `/appeals/mine`. Files, images, the WebSocket, LiveKit, admin, metrics, client updates and the batch itself are never allowed.
 
 ```json
 {
@@ -1806,6 +1807,15 @@ List the threads of a text channel or the posts of a forum, newest activity firs
 `{ "threads": [ThreadInfo, ...], "has_more": bool, "next_before": string }`; `next_before` is the cursor for the following page and is `""` when `has_more` is false. The cursor carries the last row's activity time and id, so activity in that thread between requests does not shift the paging; see [Threads](protocol.md#threads) for `ThreadInfo`. Order is `thread_last_activity_at DESC, id DESC` (activity has one-second resolution, so `id` breaks ties) or `id DESC` for `sort=created`; the cursor is the sort's own, so a `next_before` from one sort is refused under the other. A post that gains a reply while a viewer pages moves to the top: rows already past the cursor are never repeated, but a post that was still below it jumps above the cursor and is not returned by later pages, so a client merges live `thread_changed` frames into the list and dedupes by id. A forum parent uses the same `limit` bounds as a text channel. `400 BAD_REQUEST` for a malformed query, an unknown `sort`, a `tag` that is not a tag of this forum, more than 5 tags, a `tag` on a non-forum channel, or a cursor from the other sort, `403 FORBIDDEN` without read, `404 NOT_FOUND` for an unknown channel or a thread id.
 
 ---
+
+### GET /api/v1/threads/{id}
+
+One thread or forum post by id, as a list item, with its `parent_id`. A link to a message in a thread carries only the thread id, so this is how a client opens it before it has listed the parent's threads.
+
+**Auth:** Required
+**Permission:** `READ_MESSAGES` on the parent channel (and the NSFW acknowledgement for a labelled parent); archived threads are included
+
+A thread that does not exist and one whose parent the caller cannot view both answer `404`, so a reply says nothing about a thread the caller cannot read. A viewable parent that is NSFW-labelled and not yet acknowledged answers `403 NSFW_ACKNOWLEDGEMENT_REQUIRED`, as the list does.
 
 ### POST /api/v1/channels/{id}/pins/{messageId}
 

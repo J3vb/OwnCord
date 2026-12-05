@@ -144,3 +144,46 @@ func ParseThreadCursor(raw string) (ThreadCursor, error) {
 	}
 	return ThreadCursor{Activity: activity, ID: id}, nil
 }
+
+// GetVisible returns one thread by id for a caller who could see it in List: the parent's read gate (channel
+// view, NSFW acknowledgement) decides, archived threads included. A parent the caller cannot view reads as
+// ErrNotFound, the same as a missing thread, so a caller learns nothing about a thread it may not see; an
+// unacknowledged NSFW parent is the list's own refusal.
+func (s *ThreadService) GetVisible(ctx context.Context, userID, threadID int64) (*db.ThreadInfo, error) {
+	ts, err := s.store()
+	if err != nil {
+		return nil, err
+	}
+	if threadID <= 0 {
+		return nil, fmt.Errorf("%w: thread not found", ErrNotFound)
+	}
+	info, err := ts.GetThread(ctx, threadID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: load thread: %w", ErrInternal, err)
+	}
+	if info == nil {
+		return nil, fmt.Errorf("%w: thread not found", ErrNotFound)
+	}
+	ch, err := lookupChannel(ctx, s.st, info.ParentID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, fmt.Errorf("%w: thread not found", ErrNotFound)
+		}
+		return nil, err
+	}
+	if ch.IsThread() {
+		return nil, fmt.Errorf("%w: thread not found", ErrNotFound)
+	}
+	sub, err := readSubject(ctx, s.st, s.perms, userID, ch)
+	if err != nil {
+		return nil, err
+	}
+	if permissions.CanViewChannel(sub) != nil {
+		return nil, fmt.Errorf("%w: thread not found", ErrNotFound)
+	}
+	// A reader who may view the parent gets the list's own answer for the NSFW gate.
+	if err := readContentDenial(permissions.CanReadContent(sub)); err != nil {
+		return nil, err
+	}
+	return info, nil
+}

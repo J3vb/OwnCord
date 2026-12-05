@@ -208,6 +208,22 @@ describe("voting", () => {
     expect(q<HTMLInputElement>(el, "poll-choice-1")!.checked).toBe(true);
   });
 
+  it("a vote cancelled by leaving the channel shows no error line", async () => {
+    const vote = vi.fn(async (): Promise<PollOutcome<unknown>> => ({
+      ok: false,
+      code: "CANCELLED",
+    }));
+    const msg = pollMessage(pollView({}, [0, 0]));
+    const el = draw(msg, { onPollVote: vote });
+    const radio = q<HTMLInputElement>(el, "poll-choice-1")!;
+    radio.checked = true;
+    radio.dispatchEvent(new Event("change", { bubbles: true }));
+    q<HTMLButtonElement>(el, "poll-vote")!.click();
+    await flush();
+    expect(pollCardState(msg.id).error).toBeNull();
+    expect(q(el, "poll-error")).toBeNull();
+  });
+
   it("a request that settles after the row was rebuilt redraws the card now showing", async () => {
     let settle: (o: PollOutcome<unknown>) => void = noop;
     const vote = vi.fn(() => new Promise<PollOutcome<unknown>>((r) => (settle = r)));

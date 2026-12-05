@@ -5,6 +5,8 @@ import { Disposable } from "@lib/disposable";
 import type { ThreadInfo } from "@lib/types";
 import { createAsyncOverlayController } from "@lib/ui/asyncOverlay";
 import { createLazyScreen } from "@lib/ui/lazyScreen";
+import { showToast } from "@lib/ui/toast";
+import { loadedThreadsStore } from "@stores/threadsLoader";
 import { nsfwContentBlocked } from "../content-consent/nsfw";
 import { closeWhenChannelLeft, sidePanelStale } from "../messaging/sidePanelScope";
 import { messagingText } from "../../i18n/messaging";
@@ -47,6 +49,11 @@ export function createThreadListPanelController(opts: {
         channelId: id,
         onOpenThread: (thread) => {
           close();
+          // The list is a snapshot: a thread deleted since is said so, not silently dropped.
+          if (loadedThreadsStore()?.threadsStore.getState().deleted.has(thread.id) === true) {
+            showToast(messagingText("thread.gone"), "info");
+            return;
+          }
           opts.onOpenThread(thread);
         },
         onClose: close,
