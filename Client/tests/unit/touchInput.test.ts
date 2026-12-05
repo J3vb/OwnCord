@@ -548,6 +548,17 @@ describe("the typing class", () => {
     expect(document.activeElement).toBe(text);
   });
 
+  it("does not read a window shrunk before the box had focus as its keyboard", async () => {
+    usePhone();
+    const { text } = page();
+    keyboardTo(260);
+    text.focus();
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).toBe(text);
+    expect(typing()).toBe(true);
+  });
+
   it("leaves another focused field alone when the keyboard closes", async () => {
     usePhone();
     page();

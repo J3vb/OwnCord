@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useMountContainer } from "../helpers/mountContainer";
 import { createTypingIndicator } from "../../src/features/messaging/TypingIndicator";
-import { membersStore, setMembers, setTyping } from "@stores/members.store";
+import { membersStore, setMembers, setTyping, updateMemberProfile } from "@stores/members.store";
 import type { ReadyMember } from "@lib/types";
 
 const MEMBER_BOB: ReadyMember = {
@@ -129,6 +129,15 @@ describe("TypingIndicator", () => {
       membersStore.flush();
       w.destroy();
       expect(w.records).toEqual([]);
+    });
+
+    it("follows a typer's new display name", () => {
+      const w = watched();
+      updateMemberProfile(2, { username: "bob", avatar: null, displayName: "Robert" });
+      membersStore.flush();
+      const text = container.textContent;
+      w.destroy();
+      expect(text).toContain("Robert is typing...");
     });
 
     it("still rewrites it when who is typing changes", () => {

@@ -9,6 +9,7 @@ import type { MountableComponent } from "@lib/text/safeRender";
 import { Disposable } from "@lib/disposable";
 import { membersStore, getTypingUsers, memberDisplayName } from "@stores/members.store";
 import type { Member } from "@stores/members.store";
+import type { MembersState } from "@stores/memberStoreModel";
 import { shellText } from "../../i18n/shell";
 
 export interface TypingIndicatorOptions {
@@ -50,6 +51,28 @@ function appendTypingText(root: HTMLElement, users: readonly Member[]): void {
   root.appendChild(document.createTextNode(text + template.slice(last)));
 }
 
+/**
+ * Who the indicator names: each typer other than `selfId` with a member
+ * record, by id and display name. A polite live region given new nodes is
+ * announced again even with the same text, so the region is rewritten only
+ * when this changes; a member record or name arriving later changes it too.
+ */
+function typersKey(typers: readonly Member[]): string {
+  return JSON.stringify(typers.map((u) => [u.id, memberDisplayName(u)]));
+}
+
+/** typersKey over the store state, for the subscription. */
+function namedTypers(s: MembersState, channelId: number, selfId: number): string {
+  const ids = s.typingUsers.get(channelId);
+  if (ids === undefined || ids.size === 0) return "[]";
+  const typers: Member[] = [];
+  for (const id of ids) {
+    const member = id === selfId ? undefined : s.members.get(id);
+    if (member !== undefined) typers.push(member);
+  }
+  return typersKey(typers);
+}
+
 export function createTypingIndicator(options: TypingIndicatorOptions): MountableComponent {
   const disposable = new Disposable();
   let root: HTMLDivElement | null = null;
@@ -61,8 +84,7 @@ export function createTypingIndicator(options: TypingIndicatorOptions): Mountabl
 
     const allTyping = getTypingUsers(options.channelId);
     const filtered = allTyping.filter((u) => u.id !== options.currentUserId);
-    // A polite region with new nodes is announced again, even with the same text.
-    const shown = JSON.stringify(filtered.map((u) => [u.id, memberDisplayName(u)]));
+    const shown = typersKey(filtered);
     if (shown === rendered) return;
     rendered = shown;
 
@@ -99,7 +121,7 @@ export function createTypingIndicator(options: TypingIndicatorOptions): Mountabl
 
     disposable.onStoreChange(
       membersStore,
-      (s) => s.typingUsers.get(options.channelId),
+      (s) => namedTypers(s, options.channelId, options.currentUserId),
       () => {
         updateFromState();
       },

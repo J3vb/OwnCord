@@ -296,9 +296,16 @@ function watchKeyboard(vv: VisualViewport, signal: AbortSignal): void {
     tallest = Math.max(tallest, vv.height);
     const nowOpen = tallest - vv.height >= KEYBOARD_MIN_PX;
     if (open && !nowOpen) releaseBox();
-    open = nowOpen;
+    // Only a drop that comes while the box has focus is its keyboard; a window
+    // shrunk for something else (split screen) never counts as one closing.
+    open = nowOpen && (open || focusInBox());
   };
   vv.addEventListener("resize", onResize, { signal });
+}
+
+function focusInBox(): boolean {
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active.closest(".message-input-box") !== null;
 }
 
 function releaseBox(): void {
@@ -306,7 +313,7 @@ function releaseBox(): void {
   // change clears the class; its box keeps focus, as on any wide screen.
   if (!document.body.classList.contains(TYPING_CLASS) || !isPhoneLayout()) return;
   const active = document.activeElement;
-  if (active instanceof HTMLElement && active.closest(".message-input-box") !== null) active.blur();
+  if (focusInBox() && active instanceof HTMLElement) active.blur();
 }
 
 /**
