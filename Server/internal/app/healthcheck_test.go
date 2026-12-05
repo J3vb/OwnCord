@@ -276,15 +276,13 @@ func TestHealthcheckTLSConfig_ACMEIgnoresStaleCertAndUsesDomain(t *testing.T) {
 	}
 }
 
-// useHealthcheckConfig points RunHealthcheckCLI at a config.yaml in a temp
-// dir for the length of the test.
-func useHealthcheckConfig(t *testing.T, body string) {
+// useHealthcheckConfig writes a config.yaml in a temp dir and returns its
+// path, for RunHealthcheckCLI.
+func useHealthcheckConfig(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeHealthcheckConfig(t, path, body)
-	prev := healthcheckConfigPath
-	healthcheckConfigPath = path
-	t.Cleanup(func() { healthcheckConfigPath = prev })
+	return path
 }
 
 func loopbackPort(t *testing.T, rawURL string) int {
@@ -319,13 +317,13 @@ func TestRunHealthcheckCLI_ExitCodes(t *testing.T) {
 		return loopbackPort(t, srv.Listener.Addr().String())
 	}
 
-	useHealthcheckConfig(t, plain(serve(http.StatusOK)))
-	if code := RunHealthcheckCLI(); code != 0 {
+	cfgPath := useHealthcheckConfig(t, plain(serve(http.StatusOK)))
+	if code := RunHealthcheckCLI(cfgPath); code != 0 {
 		t.Errorf("200 from /health: exit %d, want 0", code)
 	}
 
-	useHealthcheckConfig(t, plain(serve(http.StatusServiceUnavailable)))
-	if code := RunHealthcheckCLI(); code != 1 {
+	cfgPath = useHealthcheckConfig(t, plain(serve(http.StatusServiceUnavailable)))
+	if code := RunHealthcheckCLI(cfgPath); code != 1 {
 		t.Errorf("503 from /health: exit %d, want 1", code)
 	}
 
@@ -333,8 +331,8 @@ func TestRunHealthcheckCLI_ExitCodes(t *testing.T) {
 	mustDo(t, "reserve a port", err)
 	unbound := loopbackPort(t, ln.Addr().String())
 	mustDo(t, "release the port", ln.Close())
-	useHealthcheckConfig(t, plain(unbound))
-	if code := RunHealthcheckCLI(); code != 1 {
+	cfgPath = useHealthcheckConfig(t, plain(unbound))
+	if code := RunHealthcheckCLI(cfgPath); code != 1 {
 		t.Errorf("nothing listening: exit %d, want 1", code)
 	}
 
@@ -343,9 +341,9 @@ func TestRunHealthcheckCLI_ExitCodes(t *testing.T) {
 	srv := newPinnedTLSServer(t, leaf, http.StatusOK)
 	certFile := filepath.Join(t.TempDir(), "cert.pem")
 	mustDo(t, "write cert", os.WriteFile(certFile, leafPEM, 0o600))
-	useHealthcheckConfig(t, fmt.Sprintf("server:\n  port: %d\n  data_dir: %q\ntls:\n  mode: self_signed\n  cert_file: %q\n",
+	cfgPath = useHealthcheckConfig(t, fmt.Sprintf("server:\n  port: %d\n  data_dir: %q\ntls:\n  mode: self_signed\n  cert_file: %q\n",
 		loopbackPort(t, srv.Listener.Addr().String()), dataDir, filepath.ToSlash(certFile)))
-	if code := RunHealthcheckCLI(); code != 0 {
+	if code := RunHealthcheckCLI(cfgPath); code != 0 {
 		t.Errorf("self_signed server with the pinned leaf: exit %d, want 0", code)
 	}
 }
@@ -378,9 +376,9 @@ func TestRunHealthcheckCLI_ReachesAnIPv6LoopbackBind(t *testing.T) {
 	srv.Listener = ln
 	srv.Start()
 	t.Cleanup(srv.Close)
-	useHealthcheckConfig(t, fmt.Sprintf("server:\n  port: %d\n  bind_address: \"::1\"\n  data_dir: %q\ntls:\n  mode: \"off\"\n",
+	cfgPath := useHealthcheckConfig(t, fmt.Sprintf("server:\n  port: %d\n  bind_address: \"::1\"\n  data_dir: %q\ntls:\n  mode: \"off\"\n",
 		ln.Addr().(*net.TCPAddr).Port, filepath.ToSlash(t.TempDir())))
-	if code := RunHealthcheckCLI(); code != 0 {
+	if code := RunHealthcheckCLI(cfgPath); code != 0 {
 		t.Errorf("server bound to ::1: exit %d, want 0", code)
 	}
 }

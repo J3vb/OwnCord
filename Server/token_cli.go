@@ -16,13 +16,13 @@ import (
 
 // runTokenCLI implements `server token <create|list|revoke>` directly against the database, with
 // no HTTP or login, so an operator can mint the first API token (bootstrap). Returns an exit code.
-func runTokenCLI(args []string) int {
+func runTokenCLI(cfgPath string, args []string) int {
 	if len(args) == 0 {
 		tokenUsage()
 		return 2
 	}
 
-	cfg, err := config.Load(config.DefaultPath)
+	cfg, err := config.LoadOffline(cfgPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: load config: %v\n", err)
 		return 1
