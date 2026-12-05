@@ -90,7 +90,8 @@ async function renderStickers(){
   return html;
 }
 
-async function uploadSticker(){
+async function uploadSticker(){return once('uploadSticker',runUploadSticker)}
+async function runUploadSticker(){
   const nameInput=document.getElementById('stickerName');
   const emojiInput=document.getElementById('stickerEmoji');
   const fileInput=document.getElementById('stickerFile');

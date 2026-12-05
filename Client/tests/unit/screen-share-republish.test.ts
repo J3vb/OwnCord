@@ -11,14 +11,13 @@ import type { LocalTrack, LocalVideoTrack, Room } from "livekit-client";
 import type { WsClient } from "@lib/ws";
 import { expectConsole } from "../helpers/console";
 import {
-  cameraPublishOptions,
   republishVideo,
-  screenVideoPublishOptions,
   disableScreenshare,
   type CameraTrackState,
   type ScreenTrackState,
   type VideoTrackDeps,
 } from "../../src/features/voice/screenShare";
+import { cameraPublishOptions, screenVideoPublishOptions } from "../../src/lib/voice/videoPresets";
 import { voiceStore } from "@stores/voice.store";
 import { getScreenShareCaptureOptions } from "../../src/lib/voice/videoPresets";
 

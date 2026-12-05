@@ -57,9 +57,9 @@ func SetPanicRecorder(fn func(time.Time)) {
 	panicRecorder = fn
 }
 
-// SetFatal replaces the exit hook used on a hardware fault; production keeps os.Exit(1), tests substitute a
+// setFatal replaces the exit hook used on a hardware fault; production keeps os.Exit(1), tests substitute a
 // recorder.
-func SetFatal(fn func()) {
+func setFatal(fn func()) {
 	fatalMu.Lock()
 	defer fatalMu.Unlock()
 	fatalFn = fn

@@ -13,10 +13,8 @@ vi.mock("../../src/features/profiles/openUserProfilePopup", () => ({
   closeUserProfilePopup: vi.fn(),
 }));
 
-import {
-  createChannelSidebar,
-  type ChannelReorderData,
-} from "../../src/features/channels/ChannelSidebar";
+import { createChannelSidebar } from "../../src/features/channels/ChannelSidebar";
+import { type ChannelReorderData } from "../../src/features/channels/channelSidebarTypes";
 import { setChannels } from "../../src/stores/channels.store";
 import { uiStore } from "../../src/stores/ui.store";
 import { voiceStore } from "../../src/stores/voice.store";

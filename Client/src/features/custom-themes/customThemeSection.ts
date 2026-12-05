@@ -13,8 +13,10 @@ import {
   MAX_CUSTOM_THEMES,
   MAX_THEME_CSS_CHARS,
   MAX_THEME_NAME_CHARS,
+  beginCustomThemeTrial,
   checkThemeCss,
   cleanThemeName,
+  endCustomThemeTrial,
   getActiveCustomThemeId,
   loadCustomThemes,
   loadThemeBackground,
@@ -33,6 +35,7 @@ import { settingsText as t } from "../../i18n/settings";
 import { isAndroidApp } from "@lib/hostOs";
 import { runningScreenLayout } from "../../lib/prefs/screenLayout";
 import { buildBackgroundEditor } from "./themeBackgroundEditor";
+import { showCustomThemeKeepPrompt } from "./customThemeKeepPrompt";
 
 const log = createLogger("custom-theme");
 
@@ -83,9 +86,26 @@ function button(
 
 function toggleUse(theme: CustomTheme, active: boolean): void {
   if (active) {
+    endCustomThemeTrial();
     setActiveCustomTheme(null);
-  } else if (!setActiveCustomTheme(theme.id)) {
-    showToast(t("appearance.customThemes.applyFailed"), "error");
+  } else {
+    const before = getActiveCustomThemeId();
+    // The previous theme is stored first, so a restart before Keep goes back to it.
+    const began = beginCustomThemeTrial(before);
+    if (began === "failed") {
+      showToast(t("appearance.customThemes.applyFailed"), "error");
+      return;
+    }
+    if (setActiveCustomTheme(theme.id)) {
+      showCustomThemeKeepPrompt(() =>
+        document.querySelector<HTMLElement>(`[data-custom-theme-use="${theme.id}"]`),
+      );
+    } else {
+      // A trial already running belongs to an earlier Use and stays.
+      if (began === "started") endCustomThemeTrial();
+      else if (before !== null && setActiveCustomTheme(before)) showCustomThemeKeepPrompt();
+      showToast(t("appearance.customThemes.applyFailed"), "error");
+    }
   }
 }
 
@@ -293,7 +313,10 @@ export function buildCustomThemeSection(
             return;
           }
           saveThemeBackground(theme.id, null);
-          if (getActiveCustomThemeId() === theme.id) setActiveCustomTheme(null);
+          if (getActiveCustomThemeId() === theme.id) {
+            endCustomThemeTrial();
+            setActiveCustomTheme(null);
+          }
           if (editing === theme.id) closeEditor();
           render();
         },
@@ -337,6 +360,7 @@ export function buildCustomThemeSection(
         signal,
       );
       use.setAttribute("aria-pressed", active ? "true" : "false");
+      use.setAttribute("data-custom-theme-use", theme.id);
       const deleteBtn: HTMLButtonElement = button(
         t("appearance.customThemes.delete"),
         t("appearance.customThemes.deleteAria", { name: theme.name }),

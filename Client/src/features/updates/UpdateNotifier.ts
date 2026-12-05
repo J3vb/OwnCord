@@ -24,6 +24,7 @@ import {
   formatDownloadSize,
   installStateAnnouncement,
   installStateText,
+  canRetry,
   isActionableFailure,
   meteredUpdateNote,
   offerText,
@@ -49,8 +50,6 @@ export interface UpdateNotifierOptions {
 }
 
 const MANUAL_KEY = "manual-upgrade";
-
-export { formatDownloadProgress, formatDownloadSize } from "./installText";
 
 export function isWindows(): boolean {
   return typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
@@ -325,7 +324,7 @@ export function createUpdateNotifier(options: UpdateNotifierOptions): MountableC
     target: HTMLDivElement,
     state: Extract<UpdateInstallState, { status: "failed" }>,
   ): void {
-    if (!state.restartRequired) {
+    if (canRetry(state)) {
       const retryBtn = createElement(
         "button",
         { class: "update-banner-btn update-banner-install" },

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loggerMock } from "../helpers/loggerMock";
 import { useMountContainer } from "../helpers/mountContainer";
+import { initToast, teardownToast } from "@lib/ui/toast";
+import type { ToastContainer } from "@lib/ui/toastContainer";
 
 const {
   mockReadDir,
@@ -808,6 +810,8 @@ describe("AdvancedTab — Launch on login (autostart)", () => {
 
   it("still reverts the toggle when the OS write itself fails", async () => {
     mockEnable.mockRejectedValueOnce(new Error("not permitted"));
+    const show = vi.fn();
+    initToast({ show } as unknown as ToastContainer);
 
     const toggle = getAutostartToggle();
     await tick(3);
@@ -817,6 +821,12 @@ describe("AdvancedTab — Launch on login (autostart)", () => {
 
     expect(toggle.classList.contains("on")).toBe(false);
     expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(show).toHaveBeenCalledWith(
+      "Could not change launch on login. Your system refused the change.",
+      "error",
+      undefined,
+    );
+    teardownToast();
   });
 });
 

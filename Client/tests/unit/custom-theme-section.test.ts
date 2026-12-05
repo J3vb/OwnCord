@@ -70,6 +70,7 @@ describe("custom theme section", () => {
   });
 
   afterEach(() => {
+    setActiveCustomTheme(null);
     owner.abort();
     section.remove();
     painted()?.remove();

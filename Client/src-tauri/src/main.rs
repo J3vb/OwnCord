@@ -10,6 +10,10 @@ extern "C" {
 }
 
 fn main() {
+    // First: it sets environment variables, which is only sound while the
+    // process has one thread.
+    owncord_client_lib::keep_loopback_off_proxies();
+
     // Before any library can print or GStreamer can read its settings.
     #[cfg(target_os = "linux")]
     owncord_client_lib::prepare_linux_launch();

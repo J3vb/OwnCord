@@ -57,6 +57,14 @@ describe("tauri.conf.json — Linux GStreamer runtime", () => {
     expect(tauriConf.bundle.linux.deb.depends).toContain("libwebkit2gtk-4.1-0 (>= 2.44)");
   });
 
+  // The binary links libasound.so.2 (cpal pulls alsa-sys on Linux whatever
+  // its audio host), so a system installed without recommends must still get
+  // ALSA's library. Debian 13 and Ubuntu 24.04 name it libasound2t64,
+  // Debian 12 libasound2.
+  it("declares ALSA's library, which the binary links", () => {
+    expect(tauriConf.bundle.linux.deb.depends).toContain("libasound2t64 | libasound2");
+  });
+
   it("bundles GStreamer into the AppImage", () => {
     expect(tauriConf.bundle.linux.appimage.bundleMediaFramework).toBe(true);
   });

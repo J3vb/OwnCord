@@ -81,21 +81,19 @@ func TestRole_NilColor(t *testing.T) {
 func TestChannel_JSONRoundTrip(t *testing.T) {
 	t.Parallel()
 	quality := "high"
-	threshold := 10
 	original := db.Channel{
-		ID:              42,
-		Name:            "general",
-		Type:            "text",
-		Category:        "Main",
-		Topic:           "General chat",
-		Position:        0,
-		SlowMode:        5,
-		Archived:        false,
-		CreatedAt:       "2026-01-01T00:00:00Z",
-		VoiceMaxUsers:   25,
-		VoiceQuality:    &quality,
-		MixingThreshold: &threshold,
-		VoiceMaxVideo:   4,
+		ID:            42,
+		Name:          "general",
+		Type:          "text",
+		Category:      "Main",
+		Topic:         "General chat",
+		Position:      0,
+		SlowMode:      5,
+		Archived:      false,
+		CreatedAt:     "2026-01-01T00:00:00Z",
+		VoiceMaxUsers: 25,
+		VoiceQuality:  &quality,
+		VoiceMaxVideo: 4,
 	}
 
 	data, err := json.Marshal(original)
@@ -110,9 +108,6 @@ func TestChannel_JSONRoundTrip(t *testing.T) {
 	if decoded.VoiceQuality == nil || *decoded.VoiceQuality != quality {
 		t.Errorf("VoiceQuality = %v, want %q", decoded.VoiceQuality, quality)
 	}
-	if decoded.MixingThreshold == nil || *decoded.MixingThreshold != threshold {
-		t.Errorf("MixingThreshold = %v, want %d", decoded.MixingThreshold, threshold)
-	}
 }
 
 func TestChannel_OmitEmptyFields(t *testing.T) {
@@ -123,12 +118,12 @@ func TestChannel_OmitEmptyFields(t *testing.T) {
 	var raw map[string]json.RawMessage
 	mustDo(t, "Unmarshal", json.Unmarshal(data, &raw))
 
-	// voice_quality and mixing_threshold have omitempty — should be absent when nil.
+	// voice_quality has omitempty: absent when nil. mixing_threshold is no longer a channel field at all.
 	if _, ok := raw["voice_quality"]; ok {
 		t.Error("nil VoiceQuality should be omitted")
 	}
 	if _, ok := raw["mixing_threshold"]; ok {
-		t.Error("nil MixingThreshold should be omitted")
+		t.Error("channel JSON must not carry mixing_threshold")
 	}
 }
 

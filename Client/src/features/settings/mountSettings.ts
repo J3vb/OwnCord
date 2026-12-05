@@ -4,7 +4,7 @@
  * only it owns (the API client, its focus fallback, presence and the cache
  * scope) and mounts the result.
  */
-import { ApiClientError, errorText } from "@lib/api";
+import { errorText, isUploadRouteMissing } from "@lib/api";
 import type { ApiClient } from "@lib/api";
 import { createLogger } from "@lib/logger";
 import { loadCredential, saveCredential } from "../connection/credentials";
@@ -116,7 +116,9 @@ export function createAccountSettingsOverlay(
         showToast(account("toast.avatarUpdated"), "success");
         return uploaded.url;
       } catch (err) {
-        const msg = errorText(err, account("toast.avatarUploadFailed"));
+        const msg = isUploadRouteMissing(err)
+          ? account("profile.avatarStorageOff")
+          : errorText(err, account("toast.avatarUploadFailed"));
         showToast(msg, "error");
         throw err;
       }
@@ -143,12 +145,11 @@ export function createAccountSettingsOverlay(
         showToast(account("toast.bannerUpdated"), "success");
         return uploaded.url;
       } catch (err) {
-        // 404: the server advertises banners but has attachment storage off,
-        // so the upload route is not mounted.
-        const msg =
-          err instanceof ApiClientError && err.status === 404
-            ? account("profile.bannerStorageOff")
-            : errorText(err, account("profile.bannerUploadFailed"));
+        // 404 or 405: the server advertises banners but has attachment storage
+        // off, so the upload route is not mounted.
+        const msg = isUploadRouteMissing(err)
+          ? account("profile.bannerStorageOff")
+          : errorText(err, account("profile.bannerUploadFailed"));
         showToast(msg, "error");
         throw err;
       }

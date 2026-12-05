@@ -27,7 +27,7 @@ import { createMessageController } from "../../src/features/messaging/MessageCon
 import { createMessageList } from "../../src/features/messaging/MessageList";
 import type { MessageListOptions } from "../../src/features/messaging/MessageList";
 import { renderMessage } from "../../src/features/messaging/message-list/renderers";
-import { renderMentionSegment } from "../../src/features/messaging/content/contentParser";
+import { renderMentionSegment } from "../../src/features/messaging/content/contentMentions";
 import { jumpToMessage, setMessageJumpHandler } from "@lib/nav/messageNavigation";
 import {
   deleteMessage,

@@ -31,12 +31,18 @@ OwnCord has two parts:
 You start the server, give your friends an invite code, and that is it.
 
 <p align="center">
-  <img src=".github/images/Client.png" alt="OwnCord Client" width="700">
+  <img src=".github/images/Client.png" alt="OwnCord client in the Command Deck layout" width="700">
+  <br><em>Command Deck, the layout a new install starts with</em>
 </p>
 
 <p align="center">
-  <img src=".github/images/loginpage.png" alt="Login Page" width="340">
-  <img src=".github/images/Admin_Panel.png" alt="Admin Panel" width="340">
+  <img src=".github/images/Client-classic.png" alt="OwnCord client in the Classic layout" width="700">
+  <br><em>Classic, one switch away in Settings</em>
+</p>
+
+<p align="center">
+  <img src=".github/images/loginpage.png" alt="Sign-in page with the server list" width="340">
+  <img src=".github/images/Admin_Panel.png" alt="Admin panel dashboard" width="340">
 </p>
 
 ## Start here
@@ -175,4 +181,6 @@ Cutting a release is in [docs/maintainers.md](docs/maintainers.md).
 
 ## License
 
-AGPL-3.0
+AGPL-3.0. The apps (Settings > About) and the admin panel (What's new) link
+the source of the running version and list the third-party software they ship
+with and its licences.

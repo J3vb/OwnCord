@@ -24,8 +24,10 @@ class SecretsPluginTest {
   private class HeldKeys : SecretKeys {
     var key: SecretKey? = null
     var made = 0
+    // How a look for a held-back key answers: proven gone, unknown, or failing.
+    var withoutKey: () -> KeyLookup = { KeyLookup.Missing }
 
-    override fun existing(): SecretKey? = key
+    override fun lookup(): KeyLookup = key?.let { KeyLookup.Found(it) } ?: withoutKey()
 
     override fun create(): SecretKey {
       made++
@@ -83,9 +85,77 @@ class SecretsPluginTest {
 
     val (resolved, payload) = get("identity:chat.example")
     assertFalse(resolved)
-    assertEquals("the key for a stored secret is missing", payload.getString("message"))
+    assertEquals(SecretsPlugin.KEY_MISSING, payload.getString("message"))
     assertEquals(1, keys.made)
     assertTrue(stored().contains("identity:chat.example"))
+  }
+
+  // A new key made after the old one was lost (another account saved since)
+  // cannot open what the old one sealed: that says so too, and the value stays
+  // until the app writes over it.
+  @Test
+  fun aStoredSecretSealedUnderAnEarlierKeyIsRefusedAsAMismatch() {
+    assertTrue(set("identity:chat.example", "private key").first)
+    keys.key = null
+    assertTrue(set("login:chat.example", "token").first)
+
+    val (resolved, payload) = get("identity:chat.example")
+    assertFalse(resolved)
+    assertEquals(SecretsPlugin.KEY_MISMATCH, payload.getString("message"))
+    assertEquals(2, keys.made)
+    assertTrue(stored().contains("identity:chat.example"))
+
+    assertTrue(set("identity:chat.example", "new private key").first)
+    assertEquals("new private key", get("identity:chat.example").second.getString("value"))
+  }
+
+  // Anything else that stops a read is not a lost key, so nothing may write
+  // over the value on its account.
+  @Test
+  fun aDamagedValueIsNotReportedAsALostKey() {
+    assertTrue(set("identity:chat.example", "private key").first)
+    stored().edit().putString("identity:chat.example", "not sealed").commit()
+
+    val (resolved, payload) = get("identity:chat.example")
+    assertFalse(resolved)
+    assertEquals("secret did not open", payload.getString("message"))
+  }
+
+  // A Keystore that fails, or cannot prove the key is gone, is not a lost key:
+  // the read fails as any other, and no new key replaces one that may be fine.
+  @Test
+  fun aKeystoreThatFailsOrCannotTellIsNotALostKey() {
+    assertTrue(set("identity:chat.example", "private key").first)
+    val held = keys.key
+    keys.key = null
+    val lookups = listOf<() -> KeyLookup>(
+      { throw java.security.KeyStoreException("system busy") },
+      { KeyLookup.Unknown },
+    )
+    for (lookup in lookups) {
+      keys.withoutKey = lookup
+      val (resolved, payload) = get("identity:chat.example")
+      assertFalse(resolved)
+      assertEquals("secret did not open", payload.getString("message"))
+
+      val (saved, answer) = set("login:chat.example", "token")
+      assertFalse(saved)
+      assertEquals("secret was not saved", answer.getString("message"))
+      assertEquals(1, keys.made)
+    }
+
+    keys.key = held
+    assertEquals("private key", get("identity:chat.example").second.getString("value"))
+  }
+
+  // With nothing stored, a key that cannot be found may be made: nothing
+  // sealed can be lost by it.
+  @Test
+  fun aFirstSaveMakesAKeyEvenWhenTheLookCannotTell() {
+    keys.withoutKey = { KeyLookup.Unknown }
+    assertTrue(set("login:chat.example", "token").first)
+    assertEquals(1, keys.made)
+    assertEquals("token", get("login:chat.example").second.getString("value"))
   }
 
   @Test
@@ -120,9 +190,11 @@ class SecretsPluginTest {
     val sealed = stored().getString("identity:a.example", null)
     stored().edit().putString("identity:b.example", sealed).commit()
 
+    // GCM cannot tell another account's value from another key's: either way
+    // it never opens here.
     val (resolved, payload) = get("identity:b.example")
     assertFalse(resolved)
-    assertEquals("secret did not open", payload.getString("message"))
+    assertEquals(SecretsPlugin.KEY_MISMATCH, payload.getString("message"))
     assertEquals("secret of a", get("identity:a.example").second.getString("value"))
   }
 

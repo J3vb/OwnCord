@@ -15,10 +15,8 @@ import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 
 import { parseInline, parseBlocks } from "../../src/lib/text/markdown";
-import {
-  renderInlineContent,
-  renderMessageContent,
-} from "../../src/features/messaging/content/contentParser";
+import { renderMessageContent } from "../../src/features/messaging/content/contentParser";
+import { renderInlineContent } from "../../src/features/messaging/content/contentInline";
 import { useContentContainer } from "../helpers/contentRenderHarness";
 
 useContentContainer();

@@ -12,6 +12,7 @@ import { mockInvoke, emitTauriEvent } from "./helpers/ws-mocks";
 import { createWsClient } from "../../src/lib/ws";
 import { expectConsole } from "../helpers/console";
 import { useWsClientFixture } from "../helpers/wsClientFixture";
+import { emitAuthOk } from "../helpers/wsSuiteHarness";
 
 // disconnectProxy() awaits the transport's disconnect and then marks the proxy
 // closed. If a newer connect() opened its own proxy while that await was
@@ -51,6 +52,7 @@ describe("disconnectProxy vs a newer connect", () => {
 
     finishStaleDisconnect();
     await vi.advanceTimersByTimeAsync(10);
+    emitAuthOk();
 
     mockInvoke.mockClear();
     client.send(chat);

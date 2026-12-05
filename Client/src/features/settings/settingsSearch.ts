@@ -336,6 +336,10 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
     platformText(whatsNewText("about.desktop"), whatsNewText("about.android")),
     whatsNewText("about.emojiCredit"),
     whatsNewText("about.history"),
+    whatsNewText("about.licenceSection"),
+    whatsNewText("about.licenceText"),
+    whatsNewText("about.noticesDesc"),
+    whatsNewText("about.noticesTitle"),
   ],
 };
 
@@ -348,11 +352,13 @@ export function normalizeQuery(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-/** Lower-cased search text per tab and platform, built on first use. */
+/** Lower-cased search text per tab and platform, built on first use. Keyed
+ *  on the taskbar flash too: the host's answer arrives after startup. */
 const searchTextCache = new Map<string, string>();
 
 function indexedText(tab: SearchableTab): string {
-  const key = `${tab}:${isAndroidApp() ? "android" : "desktop"}:${layoutSearchKey()}:${densitySearchKey()}`;
+  const host = `${isAndroidApp() ? "android" : "desktop"}:${desktop.notifier.canFlash ? "flash" : "no-flash"}`;
+  const key = `${tab}:${host}:${layoutSearchKey()}:${densitySearchKey()}`;
   let text = searchTextCache.get(key);
   if (text === undefined) {
     text = SETTINGS_SEARCH_INDEX[tab]().join("\n").toLowerCase();

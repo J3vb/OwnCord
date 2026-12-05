@@ -21,7 +21,7 @@ const syncutilLocksID = "syncutil-locks"
 // around it."
 var syncutilLocks = Rule{
 	ID:    syncutilLocksID,
-	Scope: []string{"ws", "service", "livekitproc"},
+	Scope: []string{"ws", "service", "livekitproc", "api", "plugin"},
 	Check: checkSyncutilLocks,
 }
 

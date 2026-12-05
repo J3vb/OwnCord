@@ -1,7 +1,7 @@
 /** Account tab: the profile card, avatar and banner uploaders, and the profile fields. */
 
 import { createElement, appendChildren, setText, focusIsOurs } from "@lib/dom";
-import { errorText, ApiClientError } from "@lib/api";
+import { errorText, ApiClientError, isUploadRouteMissing } from "@lib/api";
 import { authStore } from "@stores/auth.store";
 import { avatarInitial } from "@lib/ui/avatar";
 import { setAvatarSource, isRenderableAvatar } from "../profiles/avatar";
@@ -12,7 +12,7 @@ import { outcomeEl, showOutcome } from "./helpers";
 import { ACCEPTED_AVATAR_TYPES } from "./accountImageTypes";
 import type { BannerEditor } from "./AccountBanner";
 
-export { prepareBannerFile, buildBannerEditor, type BannerEditor } from "./AccountBanner";
+export { buildBannerEditor, type BannerEditor } from "./AccountBanner";
 import { createRevealToggle } from "./status";
 import { accountText as t } from "../../i18n/account";
 import { connectText } from "../../i18n/connect";
@@ -324,7 +324,12 @@ export function buildAvatarUploader(
             }),
           );
         } catch (err) {
-          setText(errorEl, errorText(err, t("profile.uploadFailed")));
+          setText(
+            errorEl,
+            isUploadRouteMissing(err)
+              ? t("profile.avatarStorageOff")
+              : errorText(err, t("profile.uploadFailed")),
+          );
         } finally {
           input.value = "";
           uploadBtn.disabled = false;

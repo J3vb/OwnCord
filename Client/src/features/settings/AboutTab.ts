@@ -45,8 +45,17 @@ function externalLink(href: string, text: string, className: string): HTMLAnchor
 
 function buildHistory(versions: readonly ChangelogVersion[]): HTMLDivElement {
   const list = createElement("div", { class: "about-history", "data-testid": "about-history" });
+  // The build carries only the stable line's notes; older ones live on GitHub.
+  const fullHistory = externalLink(
+    `${REPO_URL}/blob/main/CHANGELOG.md`,
+    t("about.fullHistory"),
+    "about-full-history",
+  );
   if (versions.length === 0) {
-    list.appendChild(createElement("p", { class: "setting-desc" }, t("about.historyEmpty")));
+    list.append(
+      createElement("p", { class: "setting-desc" }, t("about.historyEmpty")),
+      fullHistory,
+    );
     return list;
   }
   for (const entry of versions) {
@@ -60,6 +69,7 @@ function buildHistory(versions: readonly ChangelogVersion[]): HTMLDivElement {
     });
     list.appendChild(details);
   }
+  list.appendChild(fullHistory);
   return list;
 }
 
@@ -172,6 +182,56 @@ function buildUpdateCard(signal: AbortSignal, installed: Promise<string | null>)
   return card;
 }
 
+/** OwnCord's own licence, and the source tree of a released version (dev when unknown). */
+const LICENCE_URL = `${REPO_URL}/blob/dev/LICENSE`;
+function sourceUrl(version: string | null): string {
+  return version !== null && /^\d+\.\d+\.\d+$/.test(version)
+    ? `${REPO_URL}/tree/v${version}`
+    : `${REPO_URL}/tree/dev`;
+}
+
+/**
+ * The licence, the source of this version and the third-party notices. The
+ * notices are a lazy chunk of their own (thirdPartyNotices.ts), loaded the
+ * first time the disclosure opens.
+ */
+function buildLicenceCard(versionRead: Promise<string | null>): HTMLDivElement {
+  const card = createElement("div", { class: "about-header about-licence" });
+  const sourceLink = externalLink(sourceUrl(null), t("about.sourceLink"), "about-repo-link");
+  void versionRead.then((version) => {
+    sourceLink.href = sourceUrl(version);
+  });
+  const { details } = createDisclosure(t("about.noticesTitle"));
+  details.classList.add("about-notices-disclosure");
+  const status = createElement("p", { class: "setting-desc" }, t("about.noticesLoading"));
+  // Loaded on the first open; a failed load tries again on the next one.
+  let loading = false;
+  details.addEventListener("toggle", () => {
+    if (!details.open || loading) return;
+    loading = true;
+    status.textContent = t("about.noticesLoading");
+    details.appendChild(status);
+    import("./thirdPartyNotices")
+      .then(async (m) => {
+        status.replaceWith(m.renderNotices(await m.loadNotices()));
+      })
+      .catch((err: unknown) => {
+        log.warn("Third-party notices unavailable", { error: String(err) });
+        status.textContent = t("about.noticesFailed");
+        loading = false;
+      });
+  });
+  appendChildren(
+    card,
+    createElement("div", { class: "setting-desc" }, t("about.licenceText")),
+    externalLink(LICENCE_URL, t("about.licenceLink"), "about-repo-link"),
+    sourceLink,
+    createElement("div", { class: "setting-desc" }, t("about.noticesDesc")),
+    details,
+  );
+  return card;
+}
+
 /** The licence of the Twemoji graphics (features/messaging/content/emojiImage.ts). */
 const EMOJI_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
 
@@ -224,7 +284,11 @@ export function buildAboutTab(signal: AbortSignal): HTMLDivElement {
   const historySection = buildSettingsSection({ label: t("about.history") });
   const history = createElement("div", {});
   historySection.card.appendChild(history);
-  appendChildren(section, notesSection.el, historySection.el);
+  const licenceSection = buildSettingsSection({
+    label: t("about.licenceSection"),
+    card: buildLicenceCard(versionRead),
+  });
+  appendChildren(section, notesSection.el, historySection.el, licenceSection.el);
 
   void versionRead.then((version) => {
     if (version !== null && !signal.aborted) name.textContent = t("about.appName", { version });

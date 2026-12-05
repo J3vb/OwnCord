@@ -100,12 +100,12 @@ import {
   abandonInFlight,
   configureSession,
   installLogoutTeardown,
-  READY_TIMEOUT_MS,
   sessionInFlight,
   sessionTarget,
   signInPending,
   startSession,
 } from "../../src/app/session";
+import { READY_TIMEOUT_MS } from "../../src/app/readyDeadline";
 import type { PageId } from "../../src/app/context";
 import { connectText } from "../../src/i18n/connect";
 import { readyFrame } from "../helpers/wsSuiteHarness";

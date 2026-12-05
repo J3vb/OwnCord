@@ -21,10 +21,10 @@ vi.stubGlobal("indexedDB", mocks.failingIndexedDb());
 import {
   clearAttachmentCaches,
   fetchImageAsObjectUrl,
-  isTrustedServerUrl,
   resolveServerUrl,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 
 // jsdom implements no object URLs; server images are handed out as blob: URLs.
 URL.createObjectURL = vi.fn(() => "blob:test-image");
@@ -68,6 +68,7 @@ describe("attachment server-host handling for bare IPv6 literals", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-123", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 

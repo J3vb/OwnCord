@@ -333,6 +333,9 @@ export const shards = {
     "src/features/messaging/chatNotify.ts",
     "src/features/profiles/openUserProfilePopup.ts",
     "src/features/push/pushInstance.ts",
+    "src/features/push/pushOpenActions.ts",
+    "src/features/push/pushOpenMainPage.ts",
+    "src/features/push/pushOpenRoute.ts",
     "src/lib/net/ws/generation.ts",
     "src/lib/net/ws/wsReconnect.ts",
     "src/features/messaging/pendingMessages.ts",
@@ -399,6 +402,7 @@ export const shards = {
     "src/lib/hostOs.ts",
     "src/lib/net/hostNormalize.ts",
     "src/features/connection/identity.ts",
+    "src/features/connection/identityKeyLoss.ts",
     "src/lib/net/ws/authFrame.ts",
     "src/lib/voice/roomSpeakers.ts",
   ],
@@ -406,6 +410,7 @@ export const shards = {
   "lib-rest-2": ["src/features/forums/forumViewParts.ts"],
   "lib-rest-3": [
     "src/features/custom-themes/customThemeSection.ts",
+    "src/features/custom-themes/customThemeKeepPrompt.ts",
     "src/features/messaging/pickerKeys.ts",
     "src/features/threads/threadJump.ts",
     "src/features/whats-new/appVersion.ts",
@@ -896,6 +901,7 @@ export const shards = {
     "src/features/people-home/PeopleHome.ts",
     "src/features/settings/settingsRequests.ts",
     "src/features/settings/status.ts",
+    "src/features/settings/thirdPartyNotices.ts",
   ],
   "safety-moderation-6": [
     "src/features/moderation/NicknameDialog.ts",

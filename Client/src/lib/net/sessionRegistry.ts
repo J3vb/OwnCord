@@ -77,7 +77,10 @@ export function runSessionResets(reason: SessionResetReason): readonly string[] 
   return failed;
 }
 
-/** Registered names in run order. For tests. */
+/**
+ * Registered names in run order. For tests.
+ * @public
+ */
 export function listSessionResets(): readonly string[] {
   const names: string[] = [];
   for (const phase of PHASE_ORDER) {

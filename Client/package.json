@@ -44,6 +44,7 @@
     "lint:ox": "oxlint --deny-warnings src/",
     "lint:cycles": "oxlint -c .oxlintrc.cycles.json --tsconfig tsconfig.json --max-warnings=0 src/",
     "knip": "knip",
+    "knip:prod": "knip --production --include exports,types,files",
     "test:mutate": "stryker run",
     "test:mutate:dry": "stryker run --dryRunOnly",
     "test:e2e:build-server": "node tests/e2e/scripts/build-server.mjs",
@@ -95,6 +96,9 @@
   },
   "overrides": {
     "qs": "6.16.1",
-    "test-exclude": "^8.0.0"
+    "test-exclude": "^8.0.0",
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.8"
+    }
   }
 }

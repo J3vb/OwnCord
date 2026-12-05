@@ -20,6 +20,8 @@ pub(crate) mod android;
 mod apk_cache;
 #[cfg(any(test, target_os = "android"))]
 mod apk_stage;
+#[cfg(target_os = "linux")]
+mod appimage_location;
 #[cfg(desktop)]
 mod handoff;
 
@@ -604,6 +606,9 @@ pub async fn download_and_install_update(
     expected_version: Option<String>,
 ) -> Result<(), String> {
     let install_guard = InstallGuard::acquire(&UPDATE_IN_PROGRESS)?;
+    // Before anything is downloaded: an AppImage that cannot replace itself.
+    #[cfg(target_os = "linux")]
+    appimage_location::check(bundle_type().as_ref())?;
     let BuiltUpdater {
         updater, handoff, ..
     } = build_updater(&app, &server_url)?;

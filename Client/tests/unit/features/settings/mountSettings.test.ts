@@ -168,12 +168,25 @@ describe("revoking every session in Settings", () => {
 });
 
 describe("editing the profile and banner in Settings", () => {
-  it("names banner storage being off when the upload route is missing", async () => {
-    const refusal = new ApiClientError(404, "NOT_FOUND", "not found");
-    const deps = mount({ uploadBanner: async () => Promise.reject(refusal) });
-    await expect(deps.onUploadBanner!(new File(["x"], "b.png"))).rejects.toBe(refusal);
-    expect(showToast).toHaveBeenCalledWith(accountText("profile.bannerStorageOff"), "error");
-  });
+  it.each([404, 405])(
+    "names banner storage being off when the upload route answers %i",
+    async (status) => {
+      const refusal = new ApiClientError(status, "NOT_FOUND", "not found");
+      const deps = mount({ uploadBanner: async () => Promise.reject(refusal) });
+      await expect(deps.onUploadBanner!(new File(["x"], "b.png"))).rejects.toBe(refusal);
+      expect(showToast).toHaveBeenCalledWith(accountText("profile.bannerStorageOff"), "error");
+    },
+  );
+
+  it.each([404, 405])(
+    "names avatar storage being off when the upload route answers %i",
+    async (status) => {
+      const refusal = new ApiClientError(status, "UNKNOWN", "Method Not Allowed");
+      const deps = mount({ uploadAvatar: async () => Promise.reject(refusal) });
+      await expect(deps.onUploadAvatar!(new File(["x"], "a.png"))).rejects.toBe(refusal);
+      expect(showToast).toHaveBeenCalledWith(accountText("profile.avatarStorageOff"), "error");
+    },
+  );
 
   it("fills in the stored username and keeps the banner colour an older server omits", async () => {
     const updateProfile = vi.fn(async (body: { username: string; display_name?: string }) => ({

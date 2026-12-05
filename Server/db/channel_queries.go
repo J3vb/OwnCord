@@ -26,7 +26,6 @@ type channelFields struct {
 	CreatedAt                      string
 	VoiceMaxUsers                  int64
 	VoiceQuality                   *string
-	MixingThreshold                *int64
 	VoiceMaxVideo                  int64
 	Nsfw                           int64
 	Afk                            int64
@@ -55,7 +54,6 @@ func channelFromFields(f channelFields) Channel {
 		CreatedAt:        f.CreatedAt,
 		VoiceMaxUsers:    int(f.VoiceMaxUsers),
 		VoiceQuality:     f.VoiceQuality,
-		MixingThreshold:  ptrI64toI(f.MixingThreshold),
 		VoiceMaxVideo:    int(f.VoiceMaxVideo),
 		NSFW:             f.Nsfw != 0,
 		AFK:              f.Afk != 0,

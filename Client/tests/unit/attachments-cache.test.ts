@@ -167,19 +167,21 @@ vi.stubGlobal("indexedDB", {
 
 import {
   clearAttachmentCaches,
-  EXTERNAL_IMAGE_CACHE_MAX,
-  EXTERNAL_IMAGE_CACHE_MAX_BYTES,
   clearExternalImageCache,
   fetchExternalImage,
   fetchImageAsObjectUrl,
-  IMAGE_CACHE_MAX_BYTES,
-  IMAGE_DB_MAX_BYTES,
   recoverEvictedImage,
   renderAttachment,
   setAttachmentCacheScope,
   setServerHost,
   pruneAttachmentCacheScope,
 } from "../../src/features/messaging/content/attachments";
+import {
+  EXTERNAL_IMAGE_CACHE_MAX,
+  EXTERNAL_IMAGE_CACHE_MAX_BYTES,
+} from "../../src/features/messaging/content/attachmentExternal";
+import { IMAGE_CACHE_MAX_BYTES } from "../../src/features/messaging/content/attachmentCacheState";
+import { IMAGE_DB_MAX_BYTES } from "../../src/features/messaging/content/attachmentIdb";
 import { createAvatarElement } from "../../src/features/profiles/avatar";
 
 const { imageResponse } = mocks;

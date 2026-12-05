@@ -143,7 +143,9 @@ func TestMessageDeletedByUpload_ChannelReaders(t *testing.T) {
 	chID := seedTestChannel(t, database, "files")
 	reader := seedTestUser(t, database, "reader")
 	readerSend := make(chan []byte, 8)
-	hub.Register(ws.NewTestClientWithChannel(hub, reader, chID, readerSend))
+	// Register queues the client for hub.Run; the delete must not go out before
+	// the reader is subscribed, so register synchronously.
+	hub.RegisterNowForTest(ws.NewTestClientWithChannel(hub, reader, chID, readerSend))
 
 	hub.MessageDeletedByUpload(context.Background(), &service.DeleteMessageResult{MessageID: 13, ChannelID: chID})
 	f := nextFrame(t, readerSend)

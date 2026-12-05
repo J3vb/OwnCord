@@ -5,6 +5,8 @@ use tauri::{
 };
 
 use crate::text;
+#[cfg(target_os = "linux")]
+use std::time::{Duration, Instant};
 
 /// The tray icon's id, so `unread_badge` can reach it to set the tooltip.
 pub const TRAY_ID: &str = "main";
@@ -113,8 +115,24 @@ pub fn create_tray<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), tauri::E
 
 fn toggle_window_visibility<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
-        let minimized = window.is_minimized().unwrap_or(false);
-        if window.is_visible().unwrap_or(false) && !minimized {
+        #[cfg(target_os = "linux")]
+        let (wayland, in_use) = (
+            crate::shortcuts::wayland_now(),
+            recently_in_use(
+                window.is_focused().unwrap_or(false),
+                *crate::sync::lock(&FOCUS_LOST_AT),
+                Instant::now(),
+            ),
+        );
+        #[cfg(not(target_os = "linux"))]
+        let (wayland, in_use) = (false, true);
+        let choice = toggle_choice(
+            wayland,
+            window.is_visible().unwrap_or(false),
+            window.is_minimized().unwrap_or(false),
+            in_use,
+        );
+        if choice == Toggle::Hide {
             let _ = window.hide();
         } else {
             let _ = window.unminimize();
@@ -122,6 +140,47 @@ fn toggle_window_visibility<R: Runtime>(app: &tauri::AppHandle<R>) {
             let _ = window.set_focus();
         }
     }
+}
+
+/// What Show/Hide does with the main window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Toggle {
+    Hide,
+    Restore,
+}
+
+/// Hide a window the user can see, bring back any other. Wayland never
+/// reports a minimised window (xdg-shell has no such state), so there a
+/// visible window counts as seen only while the user is in it (`in_use`);
+/// otherwise it is restored, which also brings it in front of other windows.
+fn toggle_choice(wayland: bool, visible: bool, minimized: bool, in_use: bool) -> Toggle {
+    if !visible || minimized || (wayland && !in_use) {
+        Toggle::Restore
+    } else {
+        Toggle::Hide
+    }
+}
+
+/// When the main window last lost focus; lib.rs's window events feed it.
+#[cfg(target_os = "linux")]
+static FOCUS_LOST_AT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+/// How long after losing focus the window still counts as the one the user is
+/// in. Opening the tray menu can take focus from the window, so a pick made
+/// right after is about the window the user just left.
+#[cfg(target_os = "linux")]
+const MENU_FOCUS_GRACE: Duration = Duration::from_secs(2);
+
+/// Records that the main window lost focus.
+#[cfg(target_os = "linux")]
+pub(crate) fn note_focus_lost() {
+    *crate::sync::lock(&FOCUS_LOST_AT) = Some(Instant::now());
+}
+
+/// Whether the user is in the window: it has focus, or had it a moment ago.
+#[cfg(target_os = "linux")]
+fn recently_in_use(focused: bool, lost_at: Option<Instant>, now: Instant) -> bool {
+    focused || lost_at.is_some_and(|at| now.saturating_duration_since(at) < MENU_FOCUS_GRACE)
 }
 
 /// What a menu pick does. Kept apart from the side effects so the id → action
@@ -253,6 +312,31 @@ mod tests {
         assert_eq!(menu_action("open_logs"), Some(MenuAction::OpenLogs));
         assert_eq!(menu_action("quit"), Some(MenuAction::Quit));
         assert_eq!(menu_action("nope"), None);
+    }
+
+    #[test]
+    fn show_hide_restores_a_window_the_user_cannot_see() {
+        for wayland in [false, true] {
+            assert_eq!(toggle_choice(wayland, false, false, true), Toggle::Restore);
+            assert_eq!(toggle_choice(wayland, true, true, true), Toggle::Restore);
+            assert_eq!(toggle_choice(wayland, true, false, true), Toggle::Hide);
+        }
+        // X11 and Windows report minimised windows, so focus does not matter.
+        assert_eq!(toggle_choice(false, true, false, false), Toggle::Hide);
+        // Wayland never reports one: a window the user is not in is restored.
+        assert_eq!(toggle_choice(true, true, false, false), Toggle::Restore);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_window_left_for_the_tray_menu_still_counts_as_in_use() {
+        let now = Instant::now();
+        let just_now = now.checked_sub(Duration::from_millis(500));
+        let long_ago = now.checked_sub(Duration::from_secs(30));
+        assert!(recently_in_use(true, None, now));
+        assert!(recently_in_use(false, just_now, now));
+        assert!(!recently_in_use(false, long_ago, now));
+        assert!(!recently_in_use(false, None, now));
     }
 
     #[test]

@@ -377,8 +377,8 @@ days) before expiry) has passed unrenewed and critical two thirds in, so 20
 and 10 days for a 90-day certificate; and unknown with TLS off or before
 ACME's first handshake. Attention state stays
 on the server: it is served
-only to `ADMINISTRATOR` holders through `GET /admin/api/attention` and is not
-exported to telemetry. Below each key's minimum the default applies, with a
+only to holders of `VIEW_DIAGNOSTICS` (which `ADMINISTRATOR` also passes)
+through `GET /admin/api/attention` and is not exported to telemetry. Below each key's minimum the default applies, with a
 warning.
 
 | Key                                | Type | Default | Description                                                                                                                                                                                                                              |
@@ -390,8 +390,8 @@ warning.
 
 ## Changing settings from the admin panel
 
-The owner can change most settings from the **Server configuration** page in
-the admin panel, without editing `config.yaml` or opening a shell. The page
+The owner, or a role holding `MANAGE_CONFIG`, can change most settings from the
+**Server configuration** page in the admin panel, without editing `config.yaml` or opening a shell. The page
 writes its values to a JSON file beside the database,
 `<server.data_dir>/config-overrides.json`, owned and readable only by the
 server's user (mode `0600`).
@@ -433,7 +433,8 @@ Other rules:
 
 - The confirm button is disabled while the page has unsaved edits, because
   they would not apply. Save or discard them first.
-- Only the Owner can restart.
+- Only the Owner or a role holding `MANAGE_CONFIG` can restart
+  (`POST /admin/api/restart`).
 - A restart is refused while an update or a backup restore is running.
 - Only one restart is accepted per run. A second request gets
   `409 RESTART_PENDING`.
@@ -460,13 +461,19 @@ runs its own checks on the configuration the next boot would use before saving.
 The update source (`github.owner`, `github.repo`) and the host-only
 diagnostics (`server.pprof_*`) are changed here too.
 
-Only two groups stay off the overrides file:
+These keys stay off the overrides file:
 
 - `server.data_dir`, shown read-only: the overrides file, and the TOTP,
   erasure and VAPID keys, live inside it. See [Moving
   `server.data_dir`](#moving-serverdata_dir).
 - `upload.blocked_extensions` and `upload.allowed_extensions`, which already
   have live rows on the **Settings** page; this page links there.
+- `voice.livekit_metrics_url`: set it in `config.yaml` or the environment.
+- `voice.restrict_data_publishing`: a voice grant rule read once at start-up,
+  set in `config.yaml` or the environment.
+- `push.dispatch_enabled`: retired, because `push.enabled` alone turns on
+  sending. A value already stored in `config-overrides.json` is kept in the
+  file for a downgrade but never applied.
 
 `server.name` is likewise not offered a second time: the **Settings** page owns
 it and this page links there.
@@ -672,7 +679,9 @@ with `OWNCORD_`.
 
 **Format:** `OWNCORD_<SECTION>_<KEY>`, in capitals. The first `_` after the
 prefix stands for the dot between section and key. For example,
-`server.port` becomes `OWNCORD_SERVER_PORT`. This works for **every** key. The
+`server.port` becomes `OWNCORD_SERVER_PORT`. The two sections with an
+underscore in their name keep it: `OWNCORD_EVENT_PERSISTENCE_<KEY>` and
+`OWNCORD_LINK_PREVIEWS_<KEY>`. This works for **every** key. The
 table below is only a sample.
 
 **Values:**
@@ -739,7 +748,7 @@ that are meant as text, such as `tls.domain` or a version number.
 
 The best example is the file the server writes itself. On first start, it
 writes `config.yaml` into its working folder, with comments.
-That template lives in `Server/config/config.go` (`defaultYAML`).
+That template lives in `Server/config/defaults.go` (`defaultYAML`).
 
 `Server/config.yaml.example`, which the Docker quick start copies, is an exact
 copy of that template. A test keeps them identical

@@ -1,7 +1,7 @@
 /** Account tab banner: the banner file preparation and the banner colour and upload editor. */
 
 import { createElement, appendChildren, setText } from "@lib/dom";
-import { errorText, ApiClientError } from "@lib/api";
+import { errorText, isUploadRouteMissing } from "@lib/api";
 import { authStore } from "@stores/auth.store";
 import { type CropResult, cropImage } from "@lib/ui/imageCrop";
 import { isAnimatedImage } from "@lib/ui/animatedStill";
@@ -185,11 +185,11 @@ export function buildBannerEditor(
           }
           await upload(prepared.file);
         } catch (err) {
-          // 404: the server advertises banners with attachment storage off, so
-          // the upload route is not mounted.
+          // 404 or 405: the server advertises banners with attachment storage
+          // off, so the upload route is not mounted.
           setText(
             errorEl,
-            err instanceof ApiClientError && err.status === 404
+            isUploadRouteMissing(err)
               ? t("profile.bannerStorageOff")
               : errorText(err, t("profile.bannerUploadFailed")),
           );

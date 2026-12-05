@@ -15,22 +15,6 @@
 # list whenever a lockfile moves (cargo-deny, below, does fail on its own stale
 # Rust ignores).
 
-# --- npm: dev-only. minimatch 10.2.6 reaches us only through
-# @stryker-mutator/core (latest 10.1.1 pins ~10.2.4), ships in no artifact, and
-# `npm audit --omit=dev --audit-level=high` gates the shipped tree. eslint and
-# typescript-eslint already resolve minimatch 11. Both fixes are 11.x only (no
-# 10.x backport). GHSA-g3hv-75wg-m249 needs an attacker-supplied glob pattern;
-# every pattern here comes from our own mutation config. GHSA-c859-jr93-m5j4 is
-# in minimatch.escape(), which stryker never calls (it only builds Minimatch
-# matchers from config globs). Drop both once stryker accepts minimatch 11.
-[[IgnoredVulns]]
-id = "GHSA-g3hv-75wg-m249"
-reason = "minimatch dev-only via stryker, which pins ~10.2; fix only in 11.x; patterns are our own config"
-
-[[IgnoredVulns]]
-id = "GHSA-c859-jr93-m5j4"
-reason = "minimatch dev-only via stryker, which pins ~10.2; fix only in 11.x; affects escape(), which stryker never calls"
-
 # --- npm: dev-only. picomatch 2.3.2 and 4.0.7 reach us only through build and
 # test tools (vite, vitest, knip, tinyglobby, micromatch via patch-package, and
 # the root tooling), ship in no artifact, and no patched version exists yet.

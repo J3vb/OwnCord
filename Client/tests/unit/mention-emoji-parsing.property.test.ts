@@ -29,10 +29,8 @@ import {
   buildCustomEmojiNode,
   isEmojiOnlyMessage,
 } from "../../src/features/messaging/content/customEmoji";
-import {
-  renderMessageContent,
-  renderMentionSegment,
-} from "../../src/features/messaging/content/contentParser";
+import { renderMessageContent } from "../../src/features/messaging/content/contentParser";
+import { renderMentionSegment } from "../../src/features/messaging/content/contentMentions";
 import { emojiStore, setCustomEmoji, clearCustomEmoji } from "../../src/stores/emoji.store";
 import { membersStore } from "../../src/stores/members.store";
 import { channelsStore, setChannels, setRoles } from "../../src/stores/channels.store";

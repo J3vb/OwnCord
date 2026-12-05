@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const showToast = vi.fn();
 vi.mock("@lib/ui/toast", () => ({ showToast: (...args: unknown[]) => showToast(...args) }));
 
-import { ApiClientError, type FileReportRequest } from "@lib/api";
+import { ApiClientError } from "@lib/api";
+import { type FileReportRequest } from "@lib/apiSharedTypes";
 import type { ModalInstance } from "@lib/ui/modalFactory";
 import { openMessageReport, openUserReport } from "./openers";
 import { checkReportDetail, reportFailureText } from "./reportDialog";

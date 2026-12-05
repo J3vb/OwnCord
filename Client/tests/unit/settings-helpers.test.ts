@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { loadPref, savePref, STORAGE_PREFIX } from "../../src/features/settings/helpers";
+import { loadPref, savePref } from "../../src/features/settings/helpers";
+import { STORAGE_PREFIX } from "../../src/lib/prefs/preferences";
 import { applyTheme, applyThemeChoice, THEMES } from "../../src/lib/prefs/themes";
 
 describe("settings/helpers", () => {

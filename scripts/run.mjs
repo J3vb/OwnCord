@@ -164,6 +164,7 @@ const CHECK_CLIENT = [
   step("npm", ["run", "check:admin-types"], "Client"),
   step("npm", ["run", "lint"], "Client"),
   step("npm", ["run", "knip"], "Client"),
+  step("npm", ["run", "knip:prod"], "Client"),
   // D6: the CI job that runs this on every PR (client-check) mirrors ci.yml, so
   // the nightly mutation union check cannot drift unnoticed.
   step("node", ["scripts/check-mutation-shards.mjs"], "Client"),

@@ -8,6 +8,7 @@ use tokio::time::timeout;
 
 use crate::secret_store;
 
+mod key_loss;
 pub mod session_resume;
 
 /// Data returned from `load_credential`.
@@ -199,25 +200,8 @@ pub async fn save_credential(
             "token": token,
         });
 
-        // The existing blob is read only on the preserve path, and neither a
-        // read failure nor a parse failure may be treated as "no password
-        // stored": both mean the password cannot be preserved, and answering
-        // `None` would rewrite the blob without it. A malformed blob can still
-        // carry a readable password (`parse_credential_blob` also rejects a
-        // missing username or token), so discarding it is a real loss, not
-        // just a theoretical one.
-        let read_existing = || {
-            let Some(blob) = secret_store::get(&app, &account).map_err(|e| {
-                format!("save_credential refused to overwrite an unreadable credential: {e}")
-            })?
-            else {
-                return Ok(None);
-            };
-            let cred = parse_credential_blob(&blob).map_err(|e| {
-                format!("save_credential refused to overwrite an unparseable credential: {e}")
-            })?;
-            Ok(cred.password)
-        };
+        let read_existing =
+            || key_loss::existing_password(&account, secret_store::get(&app, &account));
 
         if let Some(pw) = resolve_password(
             password.as_deref(),
@@ -251,9 +235,9 @@ pub async fn load_credential(
     run_store_op(move || {
         require_non_empty(&host, "host")?;
 
-        let Some(json_str) = secret_store::get(&app, &login_account(&host))
-            .map_err(|e| format!("load_credential failed: {e}"))?
-        else {
+        let account = login_account(&host);
+        let read = key_loss::readable_sign_in(&account, secret_store::get(&app, &account));
+        let Some(json_str) = read.map_err(|e| format!("load_credential failed: {e}"))? else {
             return Ok(None);
         };
 
@@ -412,7 +396,7 @@ fn pending_messages_account(host: &str, user_id: u64) -> Result<String, String> 
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    Ok(format!("pending-messages:{digest}"))
+    Ok(format!("{}{digest}", secret_store::PENDING_MESSAGES_PREFIX))
 }
 
 fn validate_pending_messages(value: &str) -> Result<(), String> {
@@ -553,7 +537,7 @@ pub async fn login_with_saved_password(
     let account = login_account(&host);
     let lookup_app = app.clone();
     let stored = run_store_op(move || {
-        secret_store::get(&lookup_app, &account)
+        key_loss::readable_sign_in(&account, secret_store::get(&lookup_app, &account))
             .map_err(|e| format!("login_with_saved_password failed: {e}"))
     })
     .await?;

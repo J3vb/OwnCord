@@ -7,7 +7,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loggerMock } from "../helpers/loggerMock";
 vi.mock("@lib/logger", () => loggerMock());
 
-import { createMessageController } from "../../src/features/messaging/MessageController";
 import { WARM_MAX_AGE_MS } from "../../src/features/messaging/channelWarmup";
 import { getChannelMessages, isChannelLoaded } from "../../src/stores/messages.store";
 import { warmChannel, cancelChannelWarm } from "../../src/features/navigation/channelNavigation";
@@ -18,6 +17,7 @@ import { resetMessagesState } from "../helpers/storeResets";
 import { createDeferred as deferred } from "../helpers/deferred";
 import { makeChannel } from "../helpers/channelFactory";
 import { buildResponse as response } from "../helpers/messageFactory";
+import { controllerWith as setup } from "../helpers/messageControllerHarness";
 
 type Page = { messages: MessageResponse[]; has_more: boolean };
 
@@ -29,11 +29,6 @@ const page = (...ids: number[]): Page => ({
   has_more: false,
 });
 const ids = (channelId: number): number[] => getChannelMessages(channelId).map((m) => m.id);
-
-function setup(getMessages: ReturnType<typeof vi.fn>) {
-  const api = { getMessages } as unknown as Parameters<typeof createMessageController>[0]["api"];
-  return createMessageController({ api, showError: vi.fn() });
-}
 
 describe("press-to-warm first page", () => {
   beforeEach(() => {
