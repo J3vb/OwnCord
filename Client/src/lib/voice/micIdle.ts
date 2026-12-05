@@ -38,6 +38,9 @@ export function watchMicIdle(
     cancel();
     timer = setTimeout(() => {
       timer = null;
+      if (!track.isMuted) return;
+      // The stopped capture's silence closes an open gate within a second; one
+      // that stays open only re-arms this, once a grace, until the unmute.
       if (gateClosed()) void processor.setIdle(true);
       else schedule();
     }, MIC_IDLE_GRACE_MS);

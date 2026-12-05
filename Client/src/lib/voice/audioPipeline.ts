@@ -153,7 +153,8 @@ export class AudioPipeline {
     return this.processor?.gainValue ?? null;
   }
 
-  /** Current AudioContext state, or null if inactive. */
+  /** Current AudioContext state, or null if inactive. "suspended" is normal
+   *  once the microphone has been muted for 5 s (lib/voice/micIdle.ts). */
   get ctxState(): string | null {
     return this.processor?.context.state ?? null;
   }

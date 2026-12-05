@@ -295,6 +295,21 @@ describe("createMicProcessor", () => {
       expect(ctx.suspend).toHaveBeenCalledTimes(1);
     });
 
+    it("tries the resume again on the next wake when one failed", async () => {
+      const { processor, ctx } = await started();
+      await processor.setIdle(true);
+      ctx.resume.mockRejectedValueOnce(new Error("resume refused"));
+
+      await processor.setIdle(false);
+      expect(ctx.state).toBe("suspended");
+      await processor.setIdle(false);
+      expect(ctx.state).toBe("running");
+      // A running graph needs no resume.
+      const resumes = ctx.resume.mock.calls.length;
+      await processor.setIdle(false);
+      expect(ctx.resume).toHaveBeenCalledTimes(resumes);
+    });
+
     it("closes the context anyway when the worklet never reports stopped", async () => {
       vi.useFakeTimers();
       try {

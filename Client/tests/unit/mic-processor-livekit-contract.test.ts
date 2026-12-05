@@ -235,6 +235,22 @@ describe("a muted microphone's processor", () => {
     expect(ring.filter((speaking) => speaking === true)).toHaveLength(1);
   });
 
+  it("suspends a processor attached to a track that is already muted, as a reconnect while muted does", async () => {
+    const track = micTrack();
+    await track.mute();
+    const pipeline = new AudioPipeline();
+    await pipeline.attach(track);
+    await settle(MIC_IDLE_GRACE_MS - 1);
+    const ctx = contextOf(track);
+    expect(ctx.suspend).not.toHaveBeenCalled();
+    await settle(1);
+    expect(ctx.state).toBe("suspended");
+
+    pipeline.wakeMicProcessor();
+    await track.unmute();
+    expect(ctx.state).toBe("running");
+  });
+
   it("resumes a suspended graph to stop it on a track swap or leave, and a superseded track never suspends the new one", async () => {
     const first = micTrack();
     const pipeline = new AudioPipeline();

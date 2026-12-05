@@ -380,11 +380,18 @@ export function createMicProcessor(): MicProcessor {
     },
 
     async setIdle(next: boolean): Promise<void> {
-      if (destroyed || next === idle) return;
-      idle = next;
-      await (next ? ctx.suspend() : ctx.resume()).catch((err: unknown) =>
-        log.debug("AudioContext idle change failed", err),
-      );
+      if (destroyed) return;
+      if (next) {
+        if (idle) return;
+        idle = true;
+        await ctx.suspend().catch((err: unknown) => log.debug("AudioContext suspend failed", err));
+        return;
+      }
+      // A wake reads the context, not the flag: a resume that failed left it
+      // suspended, and the next wake has to try again.
+      if (!idle && ctx.state === "running") return;
+      idle = false;
+      await ctx.resume().catch((err: unknown) => log.warn("AudioContext resume failed", err));
     },
 
     setSileroActive(active: boolean): void {
