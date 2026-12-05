@@ -92,12 +92,14 @@ jobs:
   # The release rehearsal (upgrade-rehearsal job below) skips the failure and
   # recovery drills, so the nightly is their only run — and from 2026-10-02 it
   # failed every night while two betas shipped, because nothing here read it.
-  # The latest scheduled run must be green. The override is the dry run's
+  # Nightly Test Depth (long soak, fuzzing, mutation baseline) runs only at
+  # night too. The latest run of each must be green; for Nightly Test Depth a
+  # manual run dispatched on dev counts as well. The override is the dry run's
   # allow_red_nightly input or, for a tag push (which has no inputs), the
   # RELEASE_ALLOW_RED_NIGHTLY repository variable; both print a warning. The
   # decision logic is a script ci.yml self-tests on every PR.
   nightly-drills:
-    name: Latest nightly drills must be green
+    name: Latest nightlies must be green
     runs-on: ubuntu-latest
     permissions:
       contents: read

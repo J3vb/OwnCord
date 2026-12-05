@@ -50,7 +50,7 @@ func TestHealthcheckProbeReadsOverridesFile(t *testing.T) {
 // in the developer's or CI's shell cannot leak into a test.
 func clearHealthcheckEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"OWNCORD_SERVER_PORT", "OWNCORD_SERVER_DATA_DIR", "OWNCORD_TLS_MODE", "OWNCORD_TLS_CERT_FILE", "OWNCORD_TLS_DOMAIN"} {
+	for _, name := range []string{"OWNCORD_SERVER_PORT", "OWNCORD_SERVER_BIND_ADDRESS", "OWNCORD_SERVER_DATA_DIR", "OWNCORD_TLS_MODE", "OWNCORD_TLS_CERT_FILE", "OWNCORD_TLS_DOMAIN"} {
 		t.Setenv(name, "")
 	}
 }
@@ -347,5 +347,40 @@ func TestRunHealthcheckCLI_ExitCodes(t *testing.T) {
 		loopbackPort(t, srv.Listener.Addr().String()), dataDir, filepath.ToSlash(certFile)))
 	if code := RunHealthcheckCLI(); code != 0 {
 		t.Errorf("self_signed server with the pinned leaf: exit %d, want 0", code)
+	}
+}
+
+// A server bound to one address answers only there, so the probe dials it; an
+// every-interface bind, or an unreadable value, keeps 127.0.0.1.
+func TestHealthcheckProbe_DialsTheBindAddress(t *testing.T) {
+	clearHealthcheckEnv(t)
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.yaml")
+	for bind, want := range map[string]string{"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "127.0.0.1", "::1": "::1", "192.168.1.10": "192.168.1.10", "localhost": "127.0.0.1"} {
+		writeHealthcheckConfig(t, cfgPath, fmt.Sprintf("server:\n  data_dir: %q\n  bind_address: %q\n", filepath.ToSlash(dir), bind))
+		if p := resolveHealthcheckProbe(cfgPath); p.host != want {
+			t.Errorf("bind_address %q: host = %q, want %q", bind, p.host, want)
+		}
+	}
+	t.Setenv("OWNCORD_SERVER_BIND_ADDRESS", "127.0.0.2")
+	if p := resolveHealthcheckProbe(cfgPath); p.host != "127.0.0.2" {
+		t.Errorf("OWNCORD_SERVER_BIND_ADDRESS: host = %q, want 127.0.0.2", p.host)
+	}
+}
+
+func TestRunHealthcheckCLI_ReachesAnIPv6LoopbackBind(t *testing.T) {
+	clearHealthcheckEnv(t)
+	ln, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skip("no IPv6 loopback on this host")
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	srv.Listener = ln
+	srv.Start()
+	t.Cleanup(srv.Close)
+	useHealthcheckConfig(t, fmt.Sprintf("server:\n  port: %d\n  bind_address: \"::1\"\n  data_dir: %q\ntls:\n  mode: \"off\"\n",
+		ln.Addr().(*net.TCPAddr).Port, filepath.ToSlash(t.TempDir())))
+	if code := RunHealthcheckCLI(); code != 0 {
+		t.Errorf("server bound to ::1: exit %d, want 0", code)
 	}
 }

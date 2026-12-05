@@ -1,0 +1,38 @@
+{
+  "total_count": 3,
+  "workflow_runs": [
+    {
+      "id": 47470412203,
+      "name": "Nightly Test Depth",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_branch": "main",
+      "head_sha": "ed984d90f9286cca1503852d49340355722c40e1",
+      "created_at": "2026-12-05T02:56:21Z",
+      "html_url": "https://github.com/J3vb/OwnCord/actions/runs/47470412203"
+    },
+    {
+      "id": 47318276443,
+      "name": "Nightly Test Depth",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_branch": "main",
+      "head_sha": "ed984d90f9286cca1503852d49340355722c40e1",
+      "created_at": "2026-12-04T10:41:27Z",
+      "html_url": "https://github.com/J3vb/OwnCord/actions/runs/47318276443"
+    },
+    {
+      "id": 47202186287,
+      "name": "Nightly Test Depth",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_branch": "main",
+      "head_sha": "ed984d90f9286cca1503852d49340355722c40e1",
+      "created_at": "2026-12-03T21:01:31Z",
+      "html_url": "https://github.com/J3vb/OwnCord/actions/runs/47202186287"
+    }
+  ]
+}

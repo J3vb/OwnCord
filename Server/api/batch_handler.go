@@ -110,13 +110,19 @@ var batchAllowed = []batchAllowedRoute{
 	batchAllow(`^/api/v1/appeals/mine$`, "/api/v1/appeals/mine", "/api/v1/appeals/mine"),
 }
 
-func batchPathAllowed(escapedPath string) bool {
+// batchRow returns the allow-list row escapedPath matches.
+func batchRow(escapedPath string) (batchAllowedRoute, bool) {
 	for _, a := range batchAllowed {
 		if a.pattern.MatchString(escapedPath) {
-			return true
+			return a, true
 		}
 	}
-	return false
+	return batchAllowedRoute{}, false
+}
+
+func batchPathAllowed(escapedPath string) bool {
+	_, ok := batchRow(escapedPath)
+	return ok
 }
 
 // batchSubKey marks a context as a batch sub-request's, so a nested batch is refused even if it were ever
@@ -397,12 +403,19 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 			out.Responses = append(out.Responses, entry)
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusOK)
-		enc := json.NewEncoder(w)
-		enc.SetEscapeHTML(false)
-		_ = enc.Encode(out)
+		reply := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusOK)
+			enc := json.NewEncoder(w)
+			enc.SetEscapeHTML(false)
+			_ = enc.Encode(out)
+		})
+		if batchCompressible(body.Requests) {
+			compressJSON(reply).ServeHTTP(w, r)
+			return
+		}
+		reply(w, r)
 	}
 }
 

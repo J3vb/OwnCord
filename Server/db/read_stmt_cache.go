@@ -113,8 +113,9 @@ func (d *DB) queryCached(ctx context.Context, query string, args ...any) (*sql.R
 
 type cachedReadsKey struct{}
 
-// withCachedReads marks ctx so sqlc reads under it use the statement cache; only code
-// whose reads are constant or padded with padIDs may set it.
+// withCachedReads marks ctx so sqlc reads under it use the statement cache, QueryRow
+// included. Only code whose SQL is constant, padded with padIDs or bound as one idsJSON
+// argument may set it: any other dynamic SQL would cache one statement per spelling.
 func withCachedReads(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cachedReadsKey{}, true)
 }

@@ -6,6 +6,8 @@ import {
   parseChangelog,
   releaseUrl,
   renderChangelogBody,
+  renderUpdateNotes,
+  UPDATE_NOTES_MAX_CHARS,
 } from "../../src/features/whats-new/changelog";
 import { isNewVersion, markVersionSeen } from "../../src/features/whats-new/seenVersion";
 
@@ -112,6 +114,42 @@ describe("renderChangelogBody", () => {
     expect(el.querySelector("img")).toBeNull();
     expect(el.querySelector("b")).toBeNull();
     expect(el.querySelector("li")?.textContent).toBe("<img src=x onerror=alert(1)> <b>bold</b>");
+  });
+});
+
+describe("renderUpdateNotes", () => {
+  it("renders the offer's notes like the bundled ones, with links that ask before opening", () => {
+    const el = renderUpdateNotes("### Added\n\n- See [the docs](https://example.com/docs)", 3);
+    expect(el.querySelector("h3")?.textContent).toBe("Added");
+    const link = el.querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("https://example.com/docs");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.classList.contains("masked")).toBe(true);
+  });
+
+  it("keeps plain links in the bundled notes", () => {
+    const link = renderChangelogBody("[the docs](https://example.com/docs)").querySelector("a")!;
+    expect(link.classList.contains("masked")).toBe(false);
+  });
+
+  it("shows at most the first UPDATE_NOTES_MAX_CHARS characters of the offer's notes", () => {
+    expect(UPDATE_NOTES_MAX_CHARS).toBe(20_000);
+    const el = renderUpdateNotes("a".repeat(UPDATE_NOTES_MAX_CHARS) + "TAIL");
+    const text = el.textContent ?? "";
+    expect(text.startsWith("a".repeat(UPDATE_NOTES_MAX_CHARS))).toBe(true);
+    expect(text).not.toContain("TAIL");
+    expect(text.length).toBeLessThanOrEqual(UPDATE_NOTES_MAX_CHARS + 1);
+  });
+
+  it("renders a long line of unmatched brackets in time proportional to its length", () => {
+    const line = "[".repeat(1_000_000) + "[a](".repeat(250_000);
+    const start = performance.now();
+    const bundled = renderChangelogBody(line);
+    const offered = renderUpdateNotes(line);
+    const elapsed = performance.now() - start;
+    expect(bundled.textContent).toBe(line);
+    expect(offered.querySelector("a")).toBeNull();
+    expect(elapsed).toBeLessThan(1_500);
   });
 });
 

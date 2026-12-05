@@ -106,6 +106,7 @@ import {
   startSession,
 } from "../../src/app/session";
 import { READY_TIMEOUT_MS } from "../../src/app/readyDeadline";
+import { retryRefusedRemovals } from "../../src/app/credentialCleanup";
 import type { PageId } from "../../src/app/context";
 import { connectText } from "../../src/i18n/connect";
 import { readyFrame } from "../helpers/wsSuiteHarness";
@@ -510,6 +511,62 @@ describe("logout teardown", () => {
     expect(sessionStorage.getItem("owncord:skip-auto-login")).toBe("1");
     expect(hoisted.deleteCredential).toHaveBeenCalledWith("a.example:8443");
     disconnect.mockRestore();
+  });
+
+  it("retries a sign-out removal the store refused, whatever the saved server keeps", async () => {
+    await signIn();
+    hoisted.deleteCredential.mockResolvedValueOnce(false);
+    api.endSession();
+    clearAuth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+    expect(uiStore.getState().transientError).toBe(connectText("session.signInRemoveFailed"));
+    expect(hoisted.warn).toHaveBeenCalled();
+
+    // The connect page's retry: the saved server still keeps its password.
+    hoisted.deleteCredential.mockResolvedValueOnce(true);
+    await expect(retryRefusedRemovals(() => false)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(2);
+    expect(hoisted.deleteCredential).toHaveBeenLastCalledWith("a.example:8443");
+    await expect(retryRefusedRemovals(() => true)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a waiting sign-out removal once the host is signed in to and saved again", async () => {
+    await signIn();
+    hoisted.deleteCredential.mockResolvedValueOnce(false);
+    api.endSession();
+    clearAuth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+
+    startSession("a.example:8443", "tok-b", "casey", "pw", true, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.saveCredential).toHaveBeenCalled();
+    await expect(retryRefusedRemovals(() => true)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+  });
+
+  it("a sign-out removal that fails after the host was saved again stays off the list", async () => {
+    await signIn();
+    let finish: (removed: boolean) => void = () => {};
+    hoisted.deleteCredential.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve)),
+    );
+    api.endSession();
+    clearAuth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+
+    // Signed in and saved again while the removal still runs.
+    startSession("a.example:8443", "tok-b", "casey", "pw", true, true);
+    expect(hoisted.saveCredential).toHaveBeenCalled();
+    uiStore.setState((s) => ({ ...s, transientError: null }));
+    finish(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(uiStore.getState().transientError).toBeNull();
+    await expect(retryRefusedRemovals(() => true)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the credential on a server switch", async () => {
