@@ -139,6 +139,9 @@ type archiveBuildOptions struct {
 	// raw archives the database files as they lie (main file, -wal, -shm) instead of a snapshot; the offline
 	// restore uses it for a live database it cannot read, which a snapshot would fail on.
 	raw bool
+	// heldLock is another process-lock file left out: the offline restore holds the base path's open when
+	// the panel moved the database.
+	heldLock string
 }
 
 // archiveOutWrapper, when set, wraps the zip's output; tests use it to fail a write part way, as a disk that
@@ -149,7 +152,13 @@ func buildArchiveWith(ctx context.Context, database *db.DB, opts SetupOptions, p
 	cfg := opts.RunningCfg
 	snapshot := filepath.Join(work, "snapshot.db")
 	plan := func() (*archiveTree, error) {
-		return planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot, bo.raw)
+		t, err := planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot, bo.raw)
+		if err == nil && bo.heldLock != "" {
+			if t.heldLock, err = resolvePath(bo.heldLock); err != nil {
+				return nil, fmt.Errorf("resolving the held lock path: %w", err)
+			}
+		}
+		return t, err
 	}
 	t, err := plan()
 	if err != nil {
@@ -327,6 +336,7 @@ type archiveTree struct {
 	ctx           context.Context
 	db            string
 	dbLock        string
+	heldLock      string
 	uploads       string
 	snapshot      string
 	skip          []string
@@ -411,7 +421,7 @@ func (t *archiveTree) walk(root, prefix string) error {
 // open (on Windows with no sharing, so it cannot be read); *.tmp files are in-progress writes; the
 // restore's working folders and journal belong to no state worth restoring.
 func (t *archiveTree) leftOut(root, path string, d os.DirEntry) (bool, error) {
-	if !d.IsDir() && ((!t.raw && strings.HasPrefix(path, t.db+"-")) || path == t.dbLock || strings.HasSuffix(path, ".tmp")) {
+	if !d.IsDir() && ((!t.raw && strings.HasPrefix(path, t.db+"-")) || path == t.dbLock || (t.heldLock != "" && path == t.heldLock) || strings.HasSuffix(path, ".tmp")) {
 		return true, nil
 	}
 	if path != root && IsRestoreWorkName(d.Name()) {

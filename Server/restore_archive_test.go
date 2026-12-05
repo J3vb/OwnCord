@@ -574,13 +574,20 @@ func TestArchiveRestore_RefusesWhileBasePathLockHeldAndPathMoved(t *testing.T) {
 	if err := config.SaveOverrides(config.OverridesPath(s.dataDir), map[string]any{"database.path": moved}); err != nil {
 		t.Fatal(err)
 	}
+	// The lock file exists before the fingerprint, which is taken while nobody holds it: on Windows a
+	// held lock file cannot be read.
 	release, err := db.AcquireProcessLock(s.dbPath)
 	if err != nil {
 		t.Fatalf("AcquireProcessLock: %v", err)
 	}
-	defer release()
+	release()
 	before := tree(t, s.root)
-	if code := s.restore(t, "--force", archive); code == 0 {
+	if release, err = db.AcquireProcessLock(s.dbPath); err != nil {
+		t.Fatalf("AcquireProcessLock: %v", err)
+	}
+	code := s.restore(t, "--force", archive)
+	release()
+	if code == 0 {
 		t.Fatal("restore ran while the base path lock was held, want a refusal")
 	}
 	sameTree(t, "a refused restore", before, tree(t, s.root))
