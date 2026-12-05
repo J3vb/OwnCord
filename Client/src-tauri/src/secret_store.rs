@@ -131,32 +131,6 @@ pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, Stri
     stored
 }
 
-/// [`set_checked`] for a fallback file whose entries carry no mark.
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-fn set_with(
-    account: &str,
-    secret: &str,
-    declined: impl Fn() -> bool,
-    keyring_set: impl Fn(&str, &str) -> Result<(), String>,
-    keyring_get: impl Fn(&str) -> Result<Option<String>, String>,
-    keyring_delete: impl Fn(&str) -> Result<(), String>,
-    fallback_set: impl Fn(&str, &str) -> Result<(), String>,
-    fallback_clear: impl FnOnce(&str) -> Result<(), String>,
-) -> Result<Backend, String> {
-    set_checked(
-        account,
-        secret,
-        declined,
-        keyring_set,
-        keyring_get,
-        keyring_delete,
-        fallback_set,
-        fallback_clear,
-        |_| false,
-    )
-}
-
 /// Core decision logic for [`set`], with the keyring and fallback operations
 /// injected so the branching is testable without a live OS credential store.
 /// `declined` reports whether the OS store has refused access in this run,
@@ -1070,6 +1044,8 @@ mod removal_tests;
 mod set_with_tests;
 #[cfg(target_os = "android")]
 use fallback_move::migrate_fallback_with;
+#[cfg(test)]
+use set_with_tests::set_with;
 
 #[cfg(target_os = "android")]
 fn may_remove_fallback_key(dir: &std::path::Path) -> bool {
