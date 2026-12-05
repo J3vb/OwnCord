@@ -490,6 +490,9 @@ describe("Server/admin/static — panel behaviour", () => {
     // Earlier versions sit in the history; the repository is linked.
     expect(host.querySelector(".whats-new-history")!.textContent).toContain("v1.1.0");
     expect(host.querySelector(".whats-new-history")!.textContent).toContain("Older change");
+    expect(host.querySelector<HTMLAnchorElement>(".whats-new-full-history")!.href).toBe(
+      "https://github.com/J3vb/OwnCord/blob/main/CHANGELOG.md",
+    );
     expect(host.querySelector<HTMLAnchorElement>(".whats-new-repo")!.href).toBe(
       "https://github.com/J3vb/OwnCord",
     );

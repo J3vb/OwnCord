@@ -45,8 +45,17 @@ function externalLink(href: string, text: string, className: string): HTMLAnchor
 
 function buildHistory(versions: readonly ChangelogVersion[]): HTMLDivElement {
   const list = createElement("div", { class: "about-history", "data-testid": "about-history" });
+  // The build carries only the stable line's notes; older ones live on GitHub.
+  const fullHistory = externalLink(
+    `${REPO_URL}/blob/main/CHANGELOG.md`,
+    t("about.fullHistory"),
+    "about-full-history",
+  );
   if (versions.length === 0) {
-    list.appendChild(createElement("p", { class: "setting-desc" }, t("about.historyEmpty")));
+    list.append(
+      createElement("p", { class: "setting-desc" }, t("about.historyEmpty")),
+      fullHistory,
+    );
     return list;
   }
   for (const entry of versions) {
@@ -60,6 +69,7 @@ function buildHistory(versions: readonly ChangelogVersion[]): HTMLDivElement {
     });
     list.appendChild(details);
   }
+  list.appendChild(fullHistory);
   return list;
 }
 

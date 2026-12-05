@@ -14,6 +14,7 @@ export const whatsNewText = defineCatalog("whatsNew", {
   "about.notesLabel": "Release notes",
   "about.history": "Version history",
   "about.historyEmpty": "No earlier versions are listed.",
+  "about.fullHistory": "Full release history on GitHub",
   "about.notesMissing": "This build has no release notes. See the releases on GitHub.",
   "about.loadFailed": "Couldn't load the release notes. See the releases on GitHub.",
   "about.version": "Version {version}",
