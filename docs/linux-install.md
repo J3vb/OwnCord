@@ -223,6 +223,9 @@ You also need PipeWire for the capture itself.
 
 - **AppImage.** The app updates itself. When your server has a newer client,
   the app offers it. It checks the signature, then replaces the AppImage file.
+  That needs a folder you can write, such as `~/Applications`. In a folder you
+  cannot write, such as `/opt`, the app says so before it downloads anything:
+  move the AppImage, or download the new one by hand.
 - **.deb.** The app updates itself too. Click Update Now, and the desktop asks
   once for your administrator password. OwnCord then installs the new package
   and restarts. This needs a polkit password agent, which every full desktop has. On a bare

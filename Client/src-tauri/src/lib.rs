@@ -343,6 +343,8 @@ pub fn run() {
             #[cfg(desktop)]
             message_notification::clear_call_notification,
             #[cfg(desktop)]
+            message_notification::window_attention_supported,
+            #[cfg(desktop)]
             unread_badge::set_unread_badge,
             commands::store_identity_pin,
             commands::get_identity_pin,
@@ -709,13 +711,25 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 popout::close_all(&handle);
             }
             // Refresh the tray answer while the user is here, so the close
-            // button does not wait on the bus (window_prefs.rs).
+            // button does not wait on the bus (window_prefs.rs). Also clear
+            // the X11 urgency hint: neither GTK nor every WM drops it on
+            // focus, and while it stays set the next attention request is
+            // not a change, so the taskbar does not react to it.
             #[cfg(target_os = "linux")]
-            tauri::WindowEvent::Focused(true) => window_prefs::warm_tray_probe(
-                handle
-                    .state::<window_prefs::WindowPrefs>()
-                    .minimize_to_tray(),
-            ),
+            tauri::WindowEvent::Focused(true) => {
+                if let Err(e) = main.request_user_attention(None) {
+                    log::debug!("[window] clearing the attention request failed: {e}");
+                }
+                window_prefs::warm_tray_probe(
+                    handle
+                        .state::<window_prefs::WindowPrefs>()
+                        .minimize_to_tray(),
+                );
+            }
+            // Tray Show/Hide on Wayland tells a minimised window from one the
+            // user just left for the tray menu by this (tray.rs).
+            #[cfg(target_os = "linux")]
+            tauri::WindowEvent::Focused(false) => tray::note_focus_lost(),
             // The window's close button, Alt+F4, or the desktop
             // closing it: a quit, unless close to tray hides it.
             #[cfg(desktop)]
