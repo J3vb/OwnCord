@@ -634,8 +634,8 @@ func TestRestore_RefusesAFullArchive(t *testing.T) {
 	w := doRequest(t, s.handler, http.MethodPost, "/backups/"+names[0]+"/restore", s.token, map[string]any{})
 	requireStatus(t, w, http.StatusBadRequest)
 	if !strings.Contains(w.Body.String(), "full archive") || !strings.Contains(w.Body.String(), "docs/hosting/backups.md") ||
-		!strings.Contains(w.Body.String(), "remove the data folder") || !strings.Contains(w.Body.String(), "config.yaml") {
-		t.Errorf("restore refusal does not point at the manual steps: %s", w.Body.String())
+		!strings.Contains(w.Body.String(), "chatserver restore --force") || !strings.Contains(w.Body.String(), "Stop the server") {
+		t.Errorf("restore refusal does not point at the offline restore: %s", w.Body.String())
 	}
 	if _, err := os.Stat(filepath.Join(s.backups, names[0])); err != nil {
 		t.Errorf("the refused archive is gone: %v", err)

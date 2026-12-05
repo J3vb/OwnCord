@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/syncutil"
@@ -312,4 +313,40 @@ func pruneArchives(ctx context.Context, database *db.DB, backupDir string, days,
 		db.WriteAudit(ctx, database, 0, "backup_delete", "server", 0,
 			fmt.Sprintf("retention pruned %d full archive(s)", pruned))
 	}
+}
+
+// WritePreRestoreArchive writes the safety copy an offline full-archive restore takes before it touches
+// the live files: a full archive, in the panel's format, of the data folder, uploads and config.yaml as
+// they are now, stored as pre_restore_<time>.zip in the backup folder, so `chatserver restore` can put
+// them back. live is the live database opened for the snapshot; nil archives its files as they lie
+// because it cannot be read. It refuses, writing nothing, when the build would take the backup volume
+// below server.min_free_disk_mb.
+func WritePreRestoreArchive(ctx context.Context, cfg *config.Config, configPath string, live *db.DB) (string, error) {
+	paths := backupPaths{dir: ResolveBackupDir(cfg.Backup.Dir), dbFile: cfg.Database.Path}
+	if paths.dbFile == "" {
+		paths.dbFile = defaultDatabaseFile()
+	}
+	if err := os.MkdirAll(paths.dir, 0o750); err != nil {
+		return "", fmt.Errorf("creating backup dir: %w", err)
+	}
+	work, err := os.MkdirTemp(paths.dir, archiveWorkPrefix)
+	if err != nil {
+		return "", fmt.Errorf("creating archive work dir: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(work) }()
+
+	opts := SetupOptions{RunningCfg: cfg, ConfigPath: configPath}
+	built, err := buildArchiveWith(ctx, live, opts, paths, work, archiveBuildOptions{durable: true, raw: live == nil})
+	if err != nil {
+		return "", fmt.Errorf("building the pre-restore archive: %w", err)
+	}
+	dest, err := freeBackupPathExt(paths.dir, PreRestoreBackupPrefix+time.Now().UTC().Format("20060102_150405"), ".zip")
+	if err != nil {
+		return "", fmt.Errorf("naming the pre-restore archive: %w", err)
+	}
+	if err := os.Rename(built, dest); err != nil {
+		return "", fmt.Errorf("storing the pre-restore archive: %w", err)
+	}
+	syncDir(paths.dir)
+	return dest, nil
 }
