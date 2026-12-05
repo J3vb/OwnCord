@@ -15,7 +15,7 @@ import (
 // plain until someone reviews it. Mount compression only through
 // compressJSON, never restGzip or gzhttp directly, so that test sees it.
 // POST /api/v1/batch is not on the list: it compresses a reply only when
-// every entry's route is (batchCompressible), which batch tests pin.
+// every entry is on its own reviewed subset, batchGzipRoutes.
 
 // restCompressMinSize skips replies too small to gain from gzip.
 const restCompressMinSize = 1024

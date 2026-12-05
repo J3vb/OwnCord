@@ -61,49 +61,92 @@ func gunzipBatch(t *testing.T, rr *httptest.ResponseRecorder) *httptest.Response
 	return rr
 }
 
-// Every batchable route is tried next to a compressed history page: the reply is gzipped exactly when
-// that route is on the reviewed REST compression list on its own, so a batch row added without that
-// review keeps its batches plain.
-func TestBatch_GzipOnlyWhenEveryEntryIsOnTheCompressionList(t *testing.T) {
+// The batch gzip list is exactly the reviewed set, each entry also compressed on its own and batchable.
+// Adding a route means reviewing it against every other route on the list (they share one stream) and then
+// adding it here.
+func TestBatchGzipRoutes_AreTheReviewedSubset(t *testing.T) {
 	t.Parallel()
-	h, token, history := batchGzipEnv(t)
-	listed := api.CompressedRESTRoutesForTest()
-	routes, samples := api.BatchAllowedForTest()
-	plainSeen, gzipSeen := 0, 0
-	for i, route := range routes {
-		_, want := listed[http.MethodGet+" "+route]
-		path := strings.TrimPrefix(samples[i], "/api/v1")
-		rr := postBatchAccepting(t, h, token, "gzip", history, path)
-		got := rr.Header().Get("Content-Encoding") == "gzip"
-		if got != want {
-			t.Errorf("batch with %s: gzipped %v, want %v (route on the compression list: %v)", route, got, want, want)
-			continue
-		}
-		if got {
-			gzipSeen++
-			if !strings.Contains(rr.Header().Get("Vary"), "Accept-Encoding") {
-				t.Errorf("batch with %s: Vary %q lacks Accept-Encoding", route, rr.Header().Get("Vary"))
-			}
-			rr = gunzipBatch(t, rr)
-		} else {
-			plainSeen++
-		}
-		if n := len(batchEntries(t, rr)); n != 2 {
-			t.Errorf("batch with %s: %d entries, want 2", route, n)
-		}
+	want := map[string]bool{
+		"/api/v1/emoji/":                                    true,
+		"/api/v1/stickers/":                                 true,
+		"/api/v1/channels/{id}/messages":                    true,
+		"/api/v1/channels/{id}/messages/around/{messageId}": true,
+		"/api/v1/channels/{id}/pins":                        true,
+		"/api/v1/channels/{id}/threads":                     true,
 	}
-	if plainSeen == 0 || gzipSeen == 0 {
-		t.Fatalf("plain %d, gzipped %d: both directions must be exercised", plainSeen, gzipSeen)
+	got := api.BatchGzipRoutesForTest()
+	if len(got) != len(want) {
+		t.Errorf("batchGzipRoutes has %d routes, want %d: %v", len(got), len(want), got)
+	}
+	batchable, _ := api.BatchAllowedForTest()
+	isBatchable := map[string]bool{}
+	for _, r := range batchable {
+		isBatchable[r] = true
+	}
+	listed := api.CompressedRESTRoutesForTest()
+	for _, route := range got {
+		if !want[route] {
+			t.Errorf("%s is on batchGzipRoutes without review", route)
+		}
+		if _, ok := listed[http.MethodGet+" "+route]; !ok {
+			t.Errorf("%s is on batchGzipRoutes but not compressed on its own", route)
+		}
+		if !isBatchable[route] {
+			t.Errorf("%s is on batchGzipRoutes but cannot be batched", route)
+		}
 	}
 }
 
-// One entry off the list anywhere in the batch, a refused path included, keeps the whole reply plain.
-func TestBatch_OneEntryOffTheCompressionListKeepsReplyPlain(t *testing.T) {
+// A batch is gzipped only when every entry is on the list and all of them are one channel's content or all
+// server-wide lists. Requester-private lists, other channels (a DM's history among them) and refused paths
+// keep the whole reply plain.
+func TestBatch_GzipDecision(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		paths []string
+		want  bool
+	}{
+		{[]string{"/channels/5/messages?limit=50", "/channels/5/pins", "/channels/5/threads"}, true},
+		{[]string{"/channels/5/messages/around/9", "/channels/5/pins"}, true},
+		{[]string{"/emoji", "/stickers/"}, true},
+		{[]string{"/channels/5/messages"}, true},
+		{[]string{"/channels/5/messages", "/channels/6/messages"}, false},
+		{[]string{"/channels/5/messages", "/channels/5/pins", "/channels/50/threads"}, false},
+		{[]string{"/channels/5/messages", "/emoji"}, false},
+		{[]string{"/channels/5/messages", "/dms"}, false},
+		{[]string{"/channels/5/messages", "/dm-requests"}, false},
+		{[]string{"/channels/5/messages", "/gif/favorites"}, false},
+		{[]string{"/dms", "/dm-requests"}, false},
+		{[]string{"/gif/favorites"}, false},
+		{[]string{"/emoji", "/users/me/recovery-kit"}, false},
+		{[]string{"/channels/5/messages", "/auth/me"}, false},
+		{[]string{"/channels/5/messages", "/files/abc"}, false},
+	} {
+		if got := api.BatchCompressibleForTest(tc.paths...); got != tc.want {
+			t.Errorf("%v: gzip %v, want %v", tc.paths, got, tc.want)
+		}
+	}
+}
+
+// Every batchable route not on the batch gzip list keeps a batch plain next to a channel-open batch that
+// would otherwise be compressed, whichever position it takes.
+func TestBatch_EveryUnlistedRouteKeepsReplyPlain(t *testing.T) {
 	t.Parallel()
 	h, token, history := batchGzipEnv(t)
-	for _, odd := range []string{"/users/me/recovery-kit", "/users/me/sessions", "/users/me/api-tokens", "/auth/me", "/files/abc", "/emoji/1/image"} {
-		for _, paths := range [][]string{{odd, history, "/emoji", "/dms"}, {history, "/emoji", "/dms", odd}} {
-			rr := postBatchAccepting(t, h, token, "gzip, deflate, br", paths...)
+	onList := map[string]bool{}
+	for _, r := range api.BatchGzipRoutesForTest() {
+		onList[r] = true
+	}
+	routes, samples := api.BatchAllowedForTest()
+	checked := 0
+	for i, route := range routes {
+		if onList[route] {
+			continue
+		}
+		checked++
+		odd := strings.TrimPrefix(samples[i], "/api/v1")
+		for _, paths := range [][]string{{odd, history}, {history, odd}} {
+			rr := postBatchAccepting(t, h, token, "gzip", paths...)
 			if ce := rr.Header().Get("Content-Encoding"); ce != "" {
 				t.Errorf("batch %v: Content-Encoding %q, want none", paths, ce)
 				continue
@@ -113,13 +156,31 @@ func TestBatch_OneEntryOffTheCompressionListKeepsReplyPlain(t *testing.T) {
 			}
 		}
 	}
+	if checked < 10 {
+		t.Fatalf("checked %d unlisted routes", checked)
+	}
 }
 
-// A compressed batch decodes to the same entries a client that does not accept gzip gets.
+// A channel's history next to a DM list, a refused path, or another channel stays plain end to end.
+func TestBatch_MixedScopesStayPlain(t *testing.T) {
+	t.Parallel()
+	h, token, history := batchGzipEnv(t)
+	for _, odd := range []string{"/dms", "/dm-requests", "/gif/favorites", "/users/me/recovery-kit", "/files/abc", "/emoji", "/channels/999/pins"} {
+		rr := postBatchAccepting(t, h, token, "gzip, deflate, br", history, odd)
+		if ce := rr.Header().Get("Content-Encoding"); ce != "" {
+			t.Errorf("history + %s: Content-Encoding %q, want none", odd, ce)
+		}
+	}
+}
+
+// A channel-open batch (history, pins, threads of one channel) is gzipped and decodes to the same entries a
+// client that does not accept gzip gets.
 func TestBatch_GzipReplyMatchesThePlainOne(t *testing.T) {
 	t.Parallel()
 	h, token, history := batchGzipEnv(t)
-	paths := []string{history, "/emoji", "/stickers", "/dms", "/dm-requests", "/gif/favorites"}
+	pathPart, _, _ := strings.Cut(history, "?")
+	channel := strings.TrimSuffix(pathPart, "/messages")
+	paths := []string{history, channel + "/pins", channel + "/threads"}
 	plain := postBatchAccepting(t, h, token, "", paths...)
 	if ce := plain.Header().Get("Content-Encoding"); ce != "" {
 		t.Fatalf("no Accept-Encoding: Content-Encoding %q, want none", ce)

@@ -125,23 +125,6 @@ func batchPathAllowed(escapedPath string) bool {
 	return ok
 }
 
-// batchCompressible reports whether every entry resolves to a route compressedRESTRoutes lists, so the
-// reply puts nothing next to each other that is not already compressed on its own. One entry outside the
-// list, refused ones included, keeps the whole reply plain.
-func batchCompressible(entries []batchRequestEntry) bool {
-	for _, e := range entries {
-		pathPart, _, _ := strings.Cut(e.Path, "?")
-		row, ok := batchRow(batchSubPathPrefix + pathPart)
-		if !ok {
-			return false
-		}
-		if _, listed := compressedRESTRoutes[http.MethodGet+" "+row.route]; !listed {
-			return false
-		}
-	}
-	return true
-}
-
 // batchSubKey marks a context as a batch sub-request's, so a nested batch is refused even if it were ever
 // added to the allow-list.
 type batchSubKey struct{}
