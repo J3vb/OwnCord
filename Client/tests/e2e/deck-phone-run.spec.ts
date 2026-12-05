@@ -352,8 +352,11 @@ test.describe("phone Command Deck at 360 x 640", () => {
     const list = await boxOf(page.locator(".messages-container").first());
     expect(list.height).toBeGreaterThanOrEqual(240);
 
+    // Polled: the stats pane is re-placed on the window's resize event, which
+    // lands a frame after the viewport changes; until then the pane can sit
+    // where it was, over Leave.
     const expectCallRowInView = async (where: string): Promise<void> => {
-      expect(await reachableCount(page, LEAVE), `Leave, ${where}`).toBe(1);
+      await expect.poll(() => reachableCount(page, LEAVE), `Leave, ${where}`).toBe(1);
       await expect(statusBar(page).locator(".vw-header"), where).toBeInViewport({ ratio: 1 });
     };
     await statusBar(page).locator(".vw-signal").tap();
