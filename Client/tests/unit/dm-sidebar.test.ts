@@ -155,6 +155,31 @@ describe("DmSidebar", () => {
     sidebar.destroy?.();
   });
 
+  it("finds a conversation by the account name or a group member behind its label", () => {
+    const sidebar = mountSidebar([
+      makeConvo({ channelId: 1, userId: 1, username: "Robert", searchText: "robert\nbob_77" }),
+      makeConvo({
+        channelId: 2,
+        isGroup: true,
+        username: "Lunch crew",
+        searchText: "lunch crew\nsasha\ntomas",
+      }),
+    ]);
+    const visible = (): string[] =>
+      [...container.querySelectorAll<HTMLElement>(".dm-item")]
+        .filter((el) => !el.hidden)
+        .map((el) => el.querySelector(".dm-name")?.textContent ?? "");
+
+    typeSearch("bob_77");
+    expect(visible()).toEqual(["Robert"]);
+    typeSearch("TOMAS");
+    expect(visible()).toEqual(["Lunch crew"]);
+    typeSearch("nobody");
+    expect(visible()).toEqual([]);
+
+    sidebar.destroy?.();
+  });
+
   it("updates rows in place, keeping the search input and its value", () => {
     const sidebar = mountSidebar([makeConvo({ channelId: 1, userId: 1, username: "Alice" })]);
 

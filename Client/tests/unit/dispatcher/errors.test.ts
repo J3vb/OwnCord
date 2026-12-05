@@ -24,6 +24,7 @@ import {
   mock,
 } from "../../helpers/dispatcherHarness";
 import { resetMessagesState } from "../../helpers/storeResets";
+import { noteConnectFocus } from "../../../src/features/channels/focusRefusal";
 
 vi.mock("/src/features/notifications/notifications", () => dispatcherMocks.notificationsMock());
 vi.mock("../../../src/features/voice/livekitSession", () => dispatcherMocks.livekitSessionMock());
@@ -130,6 +131,20 @@ describe("WS Dispatcher", () => {
     } finally {
       setActivityRefusalHandler(null);
     }
+  });
+
+  it("claims the refusal of the connect-time channel focus: ready explains it, no bare toast", () => {
+    mockShowToast.mockClear();
+    noteConnectFocus("focus-1");
+
+    mock.dispatch("error", { code: "FORBIDDEN", message: "access denied" }, "focus-1");
+    expectConsole("error", /\[dispatcher\] Server error/);
+    expect(mockShowToast).not.toHaveBeenCalled();
+
+    // The same code answering any other frame still reaches the user.
+    mock.dispatch("error", { code: "FORBIDDEN", message: "access denied" }, "other-1");
+    expectConsole("error", /\[dispatcher\] Server error/);
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
   });
 
   it.each([

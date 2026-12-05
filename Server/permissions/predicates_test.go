@@ -408,6 +408,33 @@ func TestCanPinMessage(t *testing.T) {
 	})
 }
 
+func TestCanAttachFiles(t *testing.T) {
+	runPredicate(t, "CanAttachFiles", CanAttachFiles, []predicateCase{
+		{"member with the bit", Subject{RolePerms: memberBits | AttachFiles, Channel: text(false)}, nil},
+		{"member without the bit", Subject{RolePerms: memberBits &^ AttachFiles, Channel: text(false)}, ErrPermissionDenied},
+		{"role deny refuses", Subject{RolePerms: memberBits | AttachFiles, Override: deny(AttachFiles), Channel: text(false)}, ErrPermissionDenied},
+		{"user allow beats role deny", Subject{RolePerms: memberBits, Override: ChannelOverride{Deny: AttachFiles, UserAllow: AttachFiles}, Channel: text(false)}, nil},
+		{"channel allow grants it", Subject{RolePerms: SendMessages, Override: allow(AttachFiles), Channel: text(false)}, nil},
+		{"admin bypasses a deny", Subject{RolePerms: Administrator, Override: deny(AttachFiles), Channel: text(false)}, nil},
+		{"dm participant", Subject{Channel: dm(), DMParticipant: true}, nil},
+		{"dm non-participant", Subject{Channel: dm()}, ErrNotDMParticipant},
+		{"zero subject refused", Subject{}, ErrPermissionDenied},
+	})
+}
+
+func TestCanBypassSlowMode(t *testing.T) {
+	runPredicate(t, "CanBypassSlowMode", CanBypassSlowMode, []predicateCase{
+		{"role-level moderator", Subject{RolePerms: modBits, Channel: text(false)}, nil},
+		{"member", Subject{RolePerms: memberBits, Channel: text(false)}, ErrPermissionDenied},
+		{"channel allow grants a member", Subject{RolePerms: memberBits, Override: allow(ManageMessages), Channel: text(false)}, nil},
+		{"channel deny refuses a moderator", Subject{RolePerms: modBits, Override: deny(ManageMessages), Channel: text(false)}, ErrPermissionDenied},
+		{"user deny refuses a moderator", Subject{RolePerms: modBits, Override: userDeny(ManageMessages), Channel: text(false)}, ErrPermissionDenied},
+		{"admin", Subject{RolePerms: Administrator, Channel: text(false)}, nil},
+		{"dm has no slow mode", Subject{RolePerms: Administrator, Channel: dm(), DMParticipant: true}, ErrPermissionDenied},
+		{"zero subject refused", Subject{}, ErrPermissionDenied},
+	})
+}
+
 func TestCanMentionRole(t *testing.T) {
 	runPredicate(t, "CanMentionRole", func(s Subject) error { return CanMentionRole(s, false) }, []predicateCase{
 		{"member without the bit", Subject{RolePerms: memberBits, Channel: text(false)}, ErrPermissionDenied},

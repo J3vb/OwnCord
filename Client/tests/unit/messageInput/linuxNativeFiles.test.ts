@@ -142,6 +142,25 @@ describe("Linux native files", () => {
     comp.destroy?.();
   });
 
+  it("says why when a file is dropped on a composer that cannot take it", async () => {
+    const { comp, onUploadFile, messages, overlay } = mount();
+    comp.setDisabled("You don't have permission to send messages here");
+    pointAt(messages);
+    emit({ kind: "over", x: 1, y: 1 });
+    expect(overlay.hidden).toBe(true);
+
+    const f = nativeFile("a.txt");
+    emit({ kind: "drop", x: 1, y: 1, files: [f] });
+    await vi.waitFor(() =>
+      expect(container.querySelector(".attachment-upload-error")?.textContent).toBe(
+        "You don't have permission to send messages here",
+      ),
+    );
+    expect(f.reads).toBe(0);
+    expect(onUploadFile).not.toHaveBeenCalled();
+    comp.destroy?.();
+  });
+
   it("refuses an oversized dropped file without reading it", async () => {
     const { comp, onUploadFile, messages } = mount();
     pointAt(messages);

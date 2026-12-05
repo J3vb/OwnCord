@@ -1,7 +1,7 @@
 // What a live chat message does beyond the store: unread and mention badges, DM previews, and the desktop notification (never for a reconnect's replayed burst).
 import { noteChannelMessage } from "../../stores/channels.store";
-import { updateDmLastMessage, updateDmLastMessagePreview } from "../../stores/dm.store";
-import { blocksStore } from "../../stores/blocks.store";
+import { dmStore, updateDmLastMessage, updateDmLastMessagePreview } from "../../stores/dm.store";
+import { blocksStore, setUserBlockedByThem } from "../../stores/blocks.store";
 import { parseTimestamp } from "./formatting";
 import { notifyIncomingMessage } from "../notifications/notifications";
 import { mentionsCurrentUser } from "./mentions";
@@ -107,6 +107,11 @@ export function noteChannelUnread(
   if (isAway && payload.channel_id === activeId) noteAwayUnread(payload.channel_id);
 }
 
+function isOneToOneDm(channelId: number): boolean {
+  const dm = dmStore.getState().channels.find((c) => c.channelId === channelId);
+  return dm !== undefined && !dm.isGroup;
+}
+
 /**
  * Update the DM store's last message when the message belongs to a DM channel.
  * Skip unread increment for own messages and the currently focused DM
@@ -121,6 +126,10 @@ export function noteDmMessage(
   isAway: boolean,
 ): void {
   const isDmActive = payload.channel_id === activeId && !isAway;
+  // A message from the person we were refused by is proof the block is gone: no event says so.
+  if (!isOwnMessage && isOneToOneDm(payload.channel_id)) {
+    setUserBlockedByThem(payload.user.id, false);
+  }
   // The list row shows the same text the conversation does for a blocked author.
   const preview = blocksStore.getState().blockedByMe.has(payload.user.id)
     ? messagingText("blocked.message")

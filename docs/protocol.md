@@ -580,7 +580,7 @@ Sent once after `auth_ok` (fresh connection or replay fallback).
 These fields describe the retry window and the restore floor of retry-safe
 `chat_send` (see `client_message_id`).
 
-**channels[]:** `id`, `name`, `type` (`text`/`voice`/`announcement`/`forum`), `category`, `category_id`, `category_position`, `topic`, `position`, `can_send`, `can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin`, `can_react`, `slow_mode`, `nsfw`, `afk`, `private`, `nsfw_acknowledged`, `voice_max_users`, `voice_max_video`, `unread_count` (text, announcement and voice), `last_message_id` (text, announcement and voice), `mention_count` (text, announcement and voice), `last_read_message_id` (text, announcement and voice)
+**channels[]:** `id`, `name`, `type` (`text`/`voice`/`announcement`/`forum`), `category`, `category_id`, `category_position`, `topic`, `position`, `can_send`, `can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin`, `can_react`, `can_attach`, `can_bypass_slow_mode`, `slow_mode`, `nsfw`, `afk`, `private`, `nsfw_acknowledged`, `voice_max_users`, `voice_max_video`, `unread_count` (text, announcement and voice), `last_message_id` (text, announcement and voice), `mention_count` (text, announcement and voice), `last_read_message_id` (text, announcement and voice)
 
 `last_read_message_id` is the caller's own read pointer (`read_states.last_message_id`):
 the newest message id they have read, or `0` when they have no read state for the
@@ -683,6 +683,15 @@ An Administrator gets all three `true`. A timed-out moderator keeps
 both there, but `can_react` follows the timeout. Older servers omit all three;
 a client then keeps its role-only behaviour and must not treat absent as
 `false`. No override data is sent.
+
+`can_attach` and `can_bypass_slow_mode` are the caller's per-channel composer
+affordances, present on every non-DM channel and absent from `dm_channels`
+entries. `can_attach` is `permissions.CanAttachFiles` (`ATTACH_FILES` in the
+channel, role and both override layers), the bit the send path checks when a
+message carries files. `can_bypass_slow_mode` is `permissions.CanBypassSlowMode`
+(`MANAGE_MESSAGES` in the channel), the exemption the send path applies before
+charging slow mode. Older servers omit both; a client then keeps its role-only
+behaviour and must not treat absent as `false`.
 
 `mention_count` is the number of unread messages that mention this user — a
 direct `@username` or an authorized `@everyone`/`@here` — in that channel. It is
@@ -2346,7 +2355,7 @@ Channel messages are triggered by REST API calls from admins and reach only the 
 ```
 
 Every `channel_create` is addressed to one client and carries that viewer's own
-`can_send`, `can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin` and `can_react`
+`can_send`, `can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin`, `can_react`, `can_attach` and `can_bypass_slow_mode`
 — the same values `ready` ships per channel.
 It has no `seq` and is not replayed: a client that misses one is forced onto a
 full `ready` on resume instead. It is sent in three cases:
@@ -2364,7 +2373,7 @@ full `ready` on resume instead. It is sent in three cases:
   timeout without a reconnect.
 
 `category_id`, `can_send`, `can_delete_others` and `can_pin` are always present.
-**Treat an absent `can_moderate_voice`, `can_move_voice` or `can_react` as "unchanged", never as `false`.**
+**Treat an absent `can_moderate_voice`, `can_move_voice`, `can_react`, `can_attach` or `can_bypass_slow_mode` as "unchanged", never as `false`.**
 
 ### channel_update (Server -> Client, broadcast)
 
@@ -2399,7 +2408,7 @@ every viewer including the one that just turned the label on, since those
 frames carry no message content; `nsfw_acknowledged` is per-viewer and ships
 only in `ready` (above), not in this broadcast, the same reason `can_send` is
 omitted from it. None of the per-viewer fields (`can_send`,
-`can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin`, `can_react`) ship here:
+`can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin`, `can_react`, `can_attach`, `can_bypass_slow_mode`) ship here:
 this is one encoded frame for every recipient, and a single value would be
 wrong for some of them. See `PUT`/`DELETE
 /api/v1/channels/{id}/nsfw-acknowledgement` (`docs/api.md`) for how a client

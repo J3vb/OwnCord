@@ -171,6 +171,23 @@ anything an operator must do first.)
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
 
+**Messages & files**
+
+- The attach button stayed usable (or locked) when your role changed — it now follows Attach Files in that channel at once, and says why when it is withheld.
+- Moderators and members a channel exempts from slow mode still saw the slow-mode note or got held by a running cooldown — the exemption is now shown and applied as soon as it is granted.
+- A reply to a message in a channel you cannot post in did nothing — the message box now says why.
+- Deleting a failed message that carried only files left its uploads behind — they are now released.
+
+**Login & connection**
+
+- Coming back after losing access to the open channel showed an unexplained error — the app now says the channel was removed, on a resumed connection too.
+- The reconnect notice named the wrong state for a dropped connection — it now says what is happening.
+
+**Direct messages**
+
+- Group chats refused by the server (full group, blocked member) showed a generic error — the refusal now names the reason.
+- Direct message list, folder, member picker and profile panel fixes: search finds people in the Direct Messages folder, previews and names stay current, and the picker no longer shows stale results.
+
 **Accounts & admin**
 
 - Signing in again after being signed out from another device, kicked, or having your session expire now says you were signed out, instead of showing "invalid token".
@@ -270,6 +287,7 @@ anything an operator must do first.)
 - Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
 - Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
 - A Let's Encrypt renewal that keeps failing now logs a warning ("Let's Encrypt certificate renewal is failing", support event `acme_renewal_failing`) within about two hours of the first failed try, and every 6 hours while it lasts. Before, only the admin panel's attention list showed it.
+- The `ready` frame and channel updates now carry two more per-channel fields, `can_attach` and `can_bypass_slow_mode`, next to `can_send`, so clients show Attach Files and the slow-mode exemption the way the server will enforce them.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.

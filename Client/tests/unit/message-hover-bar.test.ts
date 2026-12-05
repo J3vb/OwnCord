@@ -75,6 +75,13 @@ describe("message hover bar", () => {
     expect(btn("msg-edit-1").classList.contains("msg-shift-only")).toBe(false);
   });
 
+  it("own message where the channel refuses writes: no Edit, and Reply stays Shift-only", () => {
+    setChannel({ canSend: false });
+    render(mine());
+    expect(btn("msg-edit-1")).toBeNull();
+    expect(btn("msg-reply-1").classList.contains("msg-shift-only")).toBe(true);
+  });
+
   it("someone else's message: Reply is always shown and there is no Edit", () => {
     render(makeMessage());
     expect(btn("msg-edit-1")).toBeNull();

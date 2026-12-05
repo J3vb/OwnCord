@@ -65,10 +65,7 @@ export function mountDmSidebar(sc: SidebarScope): void {
             sc.closePickerModal();
             void handleCreateDm(userId, sc.dmDeps);
           },
-          onSelectGroup: (userIds, name) => {
-            sc.closePickerModal();
-            void handleCreateGroupDm(userIds, name, sc.dmDeps);
-          },
+          onSelectGroup: (userIds, name) => handleCreateGroupDm(userIds, name, sc.dmDeps),
           onClose: () => {
             sc.activeModal = null;
           },

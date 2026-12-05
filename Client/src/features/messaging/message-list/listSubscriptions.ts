@@ -246,7 +246,7 @@ export function subscribeListStores(st: ListState, api: ListApi): void {
     channelsStore.subscribeSelector(
       (s) => {
         const ch = s.channels.get(authorityChannelId(st.options.channelId));
-        return `${String(ch?.canDeleteOthers)}|${String(ch?.canPin)}`;
+        return `${String(ch?.canDeleteOthers)}|${String(ch?.canPin)}|${String(ch?.canSend)}`;
       },
       () => api.renderAll(),
     ),

@@ -132,10 +132,10 @@ export function mountMessageList(st: ChannelState, cc: ChannelApi, ms: MountScop
     onReplyClick: (msgId: number) => {
       const msgs = getChannelMessages(ms.channelId);
       const msg = msgs.find((m) => m.id === msgId);
-      if (msg === undefined) st.messageInput?.setReplyTo(msgId, "");
+      if (msg === undefined) st.messageInput?.requestReply(msgId, "");
       else {
         const { messageId, username, ...replyOpts } = cc.replyTargetOf(msg);
-        st.messageInput?.setReplyTo(messageId, username, replyOpts);
+        st.messageInput?.requestReply(messageId, username, replyOpts);
       }
     },
     onEditClick: (msgId: number) => {

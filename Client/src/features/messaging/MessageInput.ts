@@ -175,6 +175,12 @@ export interface DraftUpload {
 
 export type MessageInputComponent = MountableComponent & {
   setReplyTo(messageId: number, username: string, opts?: Pick<ReplyTarget, "ping" | "self">): void;
+  /** A user's reply click: refused with the composer's reason while it is read-only. */
+  requestReply(
+    messageId: number,
+    username: string,
+    opts?: Pick<ReplyTarget, "ping" | "self">,
+  ): void;
   clearReply(): void;
   /** Put the caret back in the composer (the inline editor closed). */
   focus(): void;
@@ -214,6 +220,14 @@ export type MessageInputComponent = MountableComponent & {
    */
   setSendGate(reason: string | null): void;
   /**
+   * Refuse files (the "+" file sources, paste, drop, voice notes) with a visible reason because
+   * this channel withholds Attach Files, while text still sends. Pass null to lift. Files already
+   * staged keep their chips but cannot be sent until removed.
+   */
+  setAttachGate(reason: string | null): void;
+  /** Replace the idle hint ("Message #name") when the channel or group is renamed. */
+  setIdleHint(text: string): void;
+  /**
    * Show a persistent note under the composer (slow mode is on), or hide it
    * with null. Unlike setSendGate it never refuses a send: it only tells the
    * user about the limit before the first message.
@@ -251,6 +265,8 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     replyPingBtn: null,
     disabledReason: options.disabledReason ?? null,
     sendGateReason: null,
+    attachGateReason: null,
+    idleHint: null,
     gifUnavailable: options.gifApi === undefined,
     controlButtons: [],
     voice: null,
@@ -420,12 +436,15 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     mount,
     destroy,
     setReplyTo: api.setReplyTo,
+    requestReply: api.requestReply,
     clearReply: api.clearReply,
     focus: api.focus,
     insertMention: api.insertMentionAtCaret,
     isIdle: api.isIdle,
     setDisabled: api.setDisabled,
     setSendGate: api.setSendGate,
+    setAttachGate: api.setAttachGate,
+    setIdleHint: api.setIdleHint,
     setSlowModeNote: api.setSlowModeNote,
     openFilePicker: api.openFilePicker,
     togglePicker: api.togglePicker,

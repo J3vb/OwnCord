@@ -12,9 +12,11 @@ type channelAffordances struct {
 	CanDeleteOthers  bool // permissions.CanDeleteMessage as a moderation action
 	CanPin           bool // permissions.CanPinMessage
 	CanReact         bool // permissions.CanAddReaction
+	CanAttach        bool // permissions.CanAttachFiles
+	CanBypassSlow    bool // permissions.CanBypassSlowMode
 }
 
-// affordancesFor is the only place the six predicates are asked; the zero subject
+// affordancesFor is the only place the eight predicates are asked; the zero subject
 // yields all false.
 func affordancesFor(sub permissions.Subject) channelAffordances {
 	asMod, delErr := permissions.CanDeleteMessage(sub, false)
@@ -25,6 +27,8 @@ func affordancesFor(sub permissions.Subject) channelAffordances {
 		CanDeleteOthers:  delErr == nil && asMod,
 		CanPin:           permissions.CanPinMessage(sub) == nil,
 		CanReact:         permissions.CanAddReaction(sub) == nil,
+		CanAttach:        permissions.CanAttachFiles(sub) == nil,
+		CanBypassSlow:    permissions.CanBypassSlowMode(sub) == nil,
 	}
 }
 
@@ -35,4 +39,6 @@ func (a channelAffordances) spreadInto(entry map[string]any) {
 	entry["can_delete_others"] = a.CanDeleteOthers
 	entry["can_pin"] = a.CanPin
 	entry["can_react"] = a.CanReact
+	entry["can_attach"] = a.CanAttach
+	entry["can_bypass_slow_mode"] = a.CanBypassSlow
 }

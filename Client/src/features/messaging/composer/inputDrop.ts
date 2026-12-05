@@ -72,16 +72,19 @@ export function createDropOverlay(
     document.addEventListener("dragend", hide, { signal: st.signal });
   }
 
-  /** A file dragged in from the OS lands on `target`: true when this
-   *  composer takes it. */
-  function acceptsDropAt(target: EventTarget | null): boolean {
+  /** `target` is a slot this composer owns, with nothing modal in front of it. */
+  function inDropZone(target: EventTarget | null): boolean {
     return (
       target instanceof Element &&
       target.closest(st.options.dropZone ?? DROP_SLOTS) !== null &&
-      st.disabledReason === null &&
-      !uploadsDisabledByServer() &&
       !dialogOpen()
     );
+  }
+
+  /** A file dragged in from the OS lands on `target`: true when this
+   *  composer takes it. */
+  function acceptsDropAt(target: EventTarget | null): boolean {
+    return inDropZone(target) && st.disabledReason === null && !uploadsDisabledByServer();
   }
 
   /** Drops the host reads itself (Linux): the overlay follows the native
@@ -100,7 +103,8 @@ export function createDropOverlay(
         return;
       }
       hide();
-      if (acceptsDropAt(target)) void handleNativeFiles(drag.files);
+      // A drop the composer cannot take still lands on it: the files say why they were refused.
+      if (inDropZone(target)) void handleNativeFiles(drag.files);
     });
     st.signal.addEventListener("abort", stop, { once: true });
   }

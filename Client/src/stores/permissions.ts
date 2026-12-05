@@ -117,6 +117,16 @@ export function canManageMessages(): boolean {
 }
 
 /**
+ * Whether slow mode does not apply to the signed-in user in `channelId`: the server's per-channel
+ * verdict (role and override layers), or the role's MANAGE_MESSAGES when the server never said
+ * (a server from before can_bypass_slow_mode). Drives the composer countdown, which must follow
+ * what the send path enforces.
+ */
+export function bypassesSlowMode(channelId: number): boolean {
+  return channelsStore.getState().channels.get(channelId)?.canBypassSlowMode ?? canManageMessages();
+}
+
+/**
  * Whether the signed-in user's role holds MANAGE_CHANNELS — create, edit,
  * delete and reorder channels, all of which the server gates on the same bit
  * behind `/api/v1/moderation/channels*`.

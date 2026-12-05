@@ -23,7 +23,7 @@ import {
   reattachToPresent,
   isWindowDetached,
 } from "@stores/messages.store";
-import { canManageMessages } from "@stores/permissions";
+import { bypassesSlowMode } from "@stores/permissions";
 import { channelsStore, setNsfwAcknowledged } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
 import { markChannelReadSeen } from "@stores/readState";
@@ -113,7 +113,7 @@ export function mountSendPipeline(st: ChannelState, cc: ChannelApi, ms: MountSco
       // Like the composer gate: the channel's current slow_mode, none for moderators.
       slowWindow: () => {
         const sent = st.slowModeSentAtByChannel.get(entry.channelId);
-        if (sent === undefined || canManageMessages()) return undefined;
+        if (sent === undefined || bypassesSlowMode(entry.channelId)) return undefined;
         const window = channelsStore.getState().channels.get(entry.channelId)?.slowMode ?? 0;
         return { sentAt: sent.sentAt, window };
       },
@@ -302,6 +302,8 @@ export function mountSendPipeline(st: ChannelState, cc: ChannelApi, ms: MountSco
       removeOptimistic(correlationId);
       return;
     }
+    // A deleted failed row never retries: withdraw the files its send had staged.
+    st.draftByCorrelation.get(correlationId)?.attachments?.forEach((f) => ms.discardQuietly(f.id));
     const id =
       st.draftByCorrelation.get(correlationId)?.clientMessageId ??
       recoveredPendingText(ms.owner, correlationId)?.clientMessageId;

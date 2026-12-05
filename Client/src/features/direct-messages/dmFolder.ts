@@ -31,6 +31,8 @@ import {
   uiStore,
 } from "@stores/ui.store";
 import { shellText } from "../../i18n/shell";
+import { requestsText } from "../../i18n/requests";
+import { dmMatchesQuery, dmSearchText } from "./dmSearch";
 import type { ContentViewId, NavigationDestinations } from "../navigation/destinations";
 import type { TreeSection } from "../channels/channelSidebarTypes";
 import type { DmMenuActions } from "./dmContextMenu";
@@ -126,7 +128,17 @@ export function createDmFolder(opts: DmFolderOptions): TreeSection {
     entry.setAttribute("tabindex", "-1");
   }
   const list = createElement("div", { class: "server-tree-direct-list" });
-  appendChildren(group, ...entries, list);
+  // Narrows the conversations below to the ones that answer to the typed name.
+  const filterBox = createElement("div", { class: "server-tree-direct-search", role: "none" });
+  const filter = createElement("input", {
+    class: "dm-search",
+    type: "search",
+    placeholder: requestsText("dm.find"),
+    "aria-label": requestsText("dm.find"),
+    "data-testid": "dm-folder-search",
+  });
+  filterBox.appendChild(filter);
+  appendChildren(group, ...entries, filterBox, list);
   appendChildren(root, head, group);
 
   function paintHeader(channels: readonly DmChannel[], collapsed: boolean): void {
@@ -146,11 +158,12 @@ export function createDmFolder(opts: DmFolderOptions): TreeSection {
     // Collapsed, only the open conversation, the unread ones (by the badge's own
     // measure) and the joined call are passed: the reconciler removes the rest.
     const callId = voiceStore.getState().currentChannelId;
-    const shown = collapsed
+    const kept = collapsed
       ? channels.filter(
           (dm) => dm.channelId === activeId || dm.channelId === callId || dmUnreadCount(dm) > 0,
         )
       : channels;
+    const shown = kept.filter((dm) => dmMatchesQuery(dmSearchText(dm), filter.value));
     const hadFocus = list.contains(document.activeElement);
     reconcileModels<DmChannel, DmFolderRowModel>(list, shown, {
       key: (dm) => String(dm.channelId),
@@ -173,6 +186,7 @@ export function createDmFolder(opts: DmFolderOptions): TreeSection {
   }
 
   head.addEventListener("click", () => toggleCategory(DM_SECTION_COLLAPSED_KEY));
+  filter.addEventListener("input", render, { signal: owner.signal });
   const openMenu = (x: number, y: number): void => {
     showContextMenu({
       x,

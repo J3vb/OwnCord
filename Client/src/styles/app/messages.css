@@ -1740,6 +1740,9 @@ ul.md-list-nested {
   font-size: var(--font-size-sm);
   color: var(--text-link);
   cursor: pointer;
+  /* A long name wraps inside the card instead of running under the download button. */
+  display: block;
+  overflow-wrap: anywhere;
 }
 .msg-file-name:hover {
   text-decoration: underline;
