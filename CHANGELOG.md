@@ -125,6 +125,10 @@ release changes the database, and anything an operator must do first.)
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
 
+**Moderation**
+
+- A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
+
 ### Fixed
 
 **Android app**
@@ -220,6 +224,11 @@ release changes the database, and anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **With a channel open on one device, your other devices got no unread dot for it.** Each device now gets it unless it has that channel open itself.
+- **When a caller reloaded the app or lost connection, the other person's phone kept ringing for about 30 seconds.** The ring now stops right away.
+- **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
+- **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
+- **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
 
 ### Known issues
 
