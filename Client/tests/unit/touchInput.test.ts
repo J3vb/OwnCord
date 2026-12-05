@@ -481,6 +481,84 @@ describe("the typing class", () => {
     expect(typing()).toBe(false);
   });
 
+  /** The keyboard opening or closing: the visual viewport shrinks or grows back. */
+  const keyboardTo = (height: number): void => {
+    vv.height = height;
+    vv.dispatchEvent(new Event("resize"));
+  };
+
+  it("clears, and lets go of the box, when Back closes the keyboard and leaves focus in it", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    expect(typing()).toBe(true);
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).not.toBe(text);
+    expect(typing()).toBe(false);
+  });
+
+  it("keeps the box while the keyboard only changes height", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    keyboardTo(300);
+    await settle();
+    expect(document.activeElement).toBe(text);
+    expect(typing()).toBe(true);
+  });
+
+  it("keeps the box when the screen grows with no keyboard having been open", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(560);
+    await settle();
+    expect(document.activeElement).toBe(text);
+    expect(typing()).toBe(true);
+  });
+
+  it("measures a phone turned on its side afresh instead of reading a keyboard closing", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    const width = window.innerWidth;
+    try {
+      Object.defineProperty(window, "innerWidth", { value: width + 300, configurable: true });
+      keyboardTo(400);
+      await settle();
+      expect(document.activeElement).toBe(text);
+      expect(typing()).toBe(true);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+    }
+  });
+
+  it("keeps the box when the keyboard closing also leaves the phone layout (a tablet)", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    usePhone(false);
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).toBe(text);
+  });
+
+  it("leaves another focused field alone when the keyboard closes", async () => {
+    usePhone();
+    page();
+    const search = document.querySelector<HTMLInputElement>(".deck-search-field")!;
+    search.focus();
+    keyboardTo(260);
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).toBe(search);
+  });
+
   it("clears at the next press when the focused box was removed without a focusout", () => {
     usePhone();
     const { box, text } = page();

@@ -19,7 +19,8 @@
 // - visualViewport drives --app-height so the keyboard does not hide the composer;
 //   a field still under the keyboard keeps the WebView's pan to it.
 // - On a phone, `body.composer-typing` is set while the message box has focus;
-//   `deck.css` reads it.
+//   `deck.css` reads it. Android's Back closes the keyboard but leaves focus in
+//   the box, so a keyboard closing (the visual viewport growing back) lets go of it.
 
 import { Disposable } from "../disposable";
 import { setOwnedTimeout, wantsNativeMenu } from "../dom";
@@ -34,6 +35,8 @@ const CLICK_SUPPRESS_MS = 600;
 /** How long after a long-press a sheet still counts as the one it opened. */
 const SHEET_WAIT_MS = 1500;
 const BUZZ_MS = 10;
+/** How far the visual viewport drops below its tallest at this width when a keyboard is open. */
+const KEYBOARD_MIN_PX = 120;
 
 export interface TouchInputOptions {
   /** Buzz when a long-press opens a sheet. The caller decides where that is wanted (the Android app). */
@@ -209,6 +212,7 @@ export function installTouchInput(signal: AbortSignal, options: TouchInputOption
     };
     sync();
     vv.addEventListener("resize", sync, { signal });
+    watchKeyboard(vv, signal);
     vv.addEventListener("scroll", sync, { signal });
     signal.addEventListener("abort", () => root.style.removeProperty("--app-height"), {
       once: true,
@@ -270,6 +274,42 @@ function clearTyping(): void {
 }
 
 /**
+ * Lets go of the message box when the keyboard closes with focus still in it:
+ * Android's Back does that, and the typing class would otherwise keep the
+ * bottom bar folded until a tap elsewhere. The blur's focusout clears the
+ * class; a tap on the box opens the keyboard and sets it again. A keyboard that
+ * only changes height (a suggestion strip) is still open and changes nothing.
+ */
+function watchKeyboard(vv: VisualViewport, signal: AbortSignal): void {
+  let width = window.innerWidth;
+  let tallest = vv.height;
+  let open = false;
+  const onResize = (): void => {
+    if (vv.scale > 1.01) return;
+    if (window.innerWidth !== width) {
+      // Turned on its side: a new screen, measured afresh.
+      width = window.innerWidth;
+      tallest = vv.height;
+      open = false;
+      return;
+    }
+    tallest = Math.max(tallest, vv.height);
+    const nowOpen = tallest - vv.height >= KEYBOARD_MIN_PX;
+    if (open && !nowOpen) releaseBox();
+    open = nowOpen;
+  };
+  vv.addEventListener("resize", onResize, { signal });
+}
+
+function releaseBox(): void {
+  // A tablet the keyboard had put in the phone layout leaves it now, and that
+  // change clears the class; its box keeps focus, as on any wide screen.
+  if (!document.body.classList.contains(TYPING_CLASS) || !isPhoneLayout()) return;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.closest(".message-input-box") !== null) active.blur();
+}
+
+/**
  * While typing in a call, a press on a status-bar button keeps focus in the
  * message box: the bar keeps its one row, so the button stays under the finger
  * until its click, and the keyboard stays open. Keys still reach the buttons.
@@ -285,8 +325,8 @@ function keepBoxFocus(event: MouseEvent): void {
 
 /**
  * Keeps the typing class in step with focus. On Android, Back closes the
- * keyboard but leaves focus in the box, so the class stays until focus goes
- * elsewhere. The one session reset clears it.
+ * keyboard but leaves focus in the box; watchKeyboard lets go of it then. The
+ * one session reset clears the class.
  */
 function watchTyping(signal: AbortSignal): void {
   document.addEventListener("focusin", recomputeTyping, { signal });

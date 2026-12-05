@@ -230,6 +230,9 @@ release changes the database, and anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **On a phone in Command Deck, the bottom bar stayed hidden after you closed the keyboard with Back.** It comes back as the keyboard closes; your draft stays, and a tap on the message box opens the keyboard again.
+- **Screen readers said "is typing" again every few seconds while someone kept typing.** It is said once, and again only when who is typing changes.
+- **Screen readers now hear the Push to talk key** in Settings, the prompt to press one, and the key you picked. The prompt's colour is easier to read on dark themes.
 
 ### Known issues
 
@@ -238,7 +241,6 @@ release changes the database, and anything an operator must do first.)
 - **Scrolling far back in a long channel while it reloads can make the list jump** to another spot. Scroll back to where you were; nothing is lost.
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on updates; choose "More info", then "Run anyway".
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
-- **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
 
 ## v2.12.0
