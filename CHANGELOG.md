@@ -230,6 +230,8 @@ release changes the database, and anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **Safari and other WebKit browsers could not connect from the browser client when the server ran without TLS (`tls.mode: off`) on plain HTTP.** The page now allows a plain `ws://` connection to its own server; a page served over HTTPS still allows only `wss://`.
+- **A Linux service whose server failed at every start (an invalid config, a database from a newer version) restarted forever.** The shipped systemd unit now stops after 5 starts within a minute and shows the service as failed. Copy the new `deploy/owncord.service` to get this; after fixing the cause, run `systemctl reset-failed owncord` and start it.
 
 ### Known issues
 
