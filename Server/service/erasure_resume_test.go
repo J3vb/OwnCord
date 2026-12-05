@@ -356,21 +356,28 @@ func seedSecondMember(t *testing.T, database *db.DB) (int64, error) {
 	return uid, nil
 }
 
+// seedErasureMemberWithOpenDM seeds an erasable member sharing an open 1:1 DM with a survivor.
+func seedErasureMemberWithOpenDM(t *testing.T) (database *db.DB, ctx context.Context, dir string, uid, other int64, dm *db.Channel) {
+	t.Helper()
+	database = newTestDB(t)
+	ctx = context.Background()
+	dir = t.TempDir()
+	uid, _ = seedErasureMember(ctx, t, database, dir)
+	other, err := database.CreateUser(ctx, "erasure-survivor", "hash", 4)
+	mustDo(t, "CreateUser", err)
+	dm, _, err = database.GetOrCreateDMChannel(ctx, uid, other)
+	mustDo(t, "GetOrCreateDMChannel", err)
+	_, err = database.OpenDM(ctx, other, dm.ID)
+	mustDo(t, "OpenDM", err)
+	return database, ctx, dir, uid, other, dm
+}
+
 // Once the erasure commits, connected clients are told what it removed with the frames that
 // already mean it: the subject's newest messages leave their channels, and the survivor of a
 // 1:1 DM loses that conversation from the sidebar.
 func TestErasureService_AnnouncesWhatTheErasureRemoved(t *testing.T) {
 	t.Parallel()
-	database := newTestDB(t)
-	ctx := context.Background()
-	dir := t.TempDir()
-	uid, _ := seedErasureMember(ctx, t, database, dir)
-	other, err := database.CreateUser(ctx, "erasure-survivor", "hash", 4)
-	mustDo(t, "CreateUser", err)
-	dm, _, err := database.GetOrCreateDMChannel(ctx, uid, other)
-	mustDo(t, "GetOrCreateDMChannel", err)
-	_, err = database.OpenDM(ctx, other, dm.ID)
-	mustDo(t, "OpenDM", err)
+	database, ctx, dir, uid, other, dm := seedErasureMemberWithOpenDM(t)
 	dmMsg, err := database.CreateMessage(ctx, dm.ID, uid, "hello", nil)
 	mustDo(t, "CreateMessage", err)
 	hub := &recordingErasureHub{}
@@ -392,16 +399,7 @@ func TestErasureService_AnnouncesWhatTheErasureRemoved(t *testing.T) {
 // snapshot: it still closes the DM, and sends no message ids it does not have.
 func TestErasureService_ResumedJobStillClosesTheDM(t *testing.T) {
 	t.Parallel()
-	database := newTestDB(t)
-	ctx := context.Background()
-	dir := t.TempDir()
-	uid, _ := seedErasureMember(ctx, t, database, dir)
-	other, err := database.CreateUser(ctx, "erasure-survivor", "hash", 4)
-	mustDo(t, "CreateUser", err)
-	dm, _, err := database.GetOrCreateDMChannel(ctx, uid, other)
-	mustDo(t, "GetOrCreateDMChannel", err)
-	_, err = database.OpenDM(ctx, other, dm.ID)
-	mustDo(t, "OpenDM", err)
+	database, ctx, dir, uid, other, dm := seedErasureMemberWithOpenDM(t)
 	hub := &recordingErasureHub{}
 	svc := NewErasureService(database)
 	svc.SetFiles(newTestStorage(t, dir))

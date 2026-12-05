@@ -565,11 +565,16 @@ func normalizeMessagesForCompare(t *testing.T, body []byte) []byte {
 	return out
 }
 
-// TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest: blocking the sender from their profile
-// (not from the request) must take the waiting request out of the inbox, tell the blocker's devices,
-// and leave nothing to accept.
-func TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest(t *testing.T) {
-	t.Parallel()
+// pendingDMRequest is a router over a fresh DB holding alice's unanswered first message to bob.
+type pendingDMRequest struct {
+	router                       http.Handler
+	bc                           *mockBroadcaster
+	senderID, recipientID, reqID int64
+	recipientTok                 string
+}
+
+func seedPendingDMRequest(t *testing.T) pendingDMRequest {
+	t.Helper()
 	database := newDMTestDB(t)
 	bc := &mockBroadcaster{}
 	router, svc := buildDMRequestRouter(database, bc)
@@ -580,7 +585,16 @@ func TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest(t *testing.T) 
 	if err != nil {
 		t.Fatalf("SendMessage: %v", err)
 	}
-	reqID := sendResult.RequestCreatedFor[0].ID
+	return pendingDMRequest{router, bc, senderID, recipientID, sendResult.RequestCreatedFor[0].ID, recipientTok}
+}
+
+// TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest: blocking the sender from their profile
+// (not from the request) must take the waiting request out of the inbox, tell the blocker's devices,
+// and leave nothing to accept.
+func TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest(t *testing.T) {
+	t.Parallel()
+	p := seedPendingDMRequest(t)
+	router, bc, senderID, recipientID, recipientTok, reqID := p.router, p.bc, p.senderID, p.recipientID, p.recipientTok, p.reqID
 
 	requireStatus(t, dmPut(t, router, fmt.Sprintf("/api/v1/blocks/%d", senderID), recipientTok), http.StatusOK)
 
@@ -604,17 +618,8 @@ func TestDMRequestHandler_BlockElsewhere_DecidesThePendingRequest(t *testing.T) 
 // A request that was already decided (ignored) is not "decided by the block": no dm_request frame goes out.
 func TestDMRequestHandler_BlockElsewhere_NoFrameForAnAlreadyDecidedRequest(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
-	bc := &mockBroadcaster{}
-	router, svc := buildDMRequestRouter(database, bc)
-	senderID, _, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
-	sendResult, err := svc.Messages.SendMessage(context.Background(), service.SendMessageParams{
-		ChannelID: channelID, UserID: senderID, Username: "alice", Content: "hi bob",
-	})
-	if err != nil {
-		t.Fatalf("SendMessage: %v", err)
-	}
-	reqID := sendResult.RequestCreatedFor[0].ID
+	p := seedPendingDMRequest(t)
+	router, bc, senderID, recipientTok, reqID := p.router, p.bc, p.senderID, p.recipientTok, p.reqID
 	requireStatus(t, dmPost(t, router, fmt.Sprintf("/api/v1/dm-requests/%d/ignore", reqID), recipientTok, nil), http.StatusOK)
 	bc.sent = nil
 
