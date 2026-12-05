@@ -81,7 +81,8 @@ Signal and noise suppression are 44 px. While the message box has focus on a
 phone, the status bar's contents hide out of a call and keep its bottom inset;
 in a call the status bar stays, and the call bar and the tall widget panels
 hide. On Android, Back closes the keyboard but keeps focus in the box, so the
-bar comes back only after a tap outside it.
+box lets go of focus when the keyboard closes (the visual viewport grows back)
+and the bar comes back; a tap on the box opens the keyboard again.
 
 Command Deck runs on phones too, in phone browsers and in the Android app. A
 new install starts on Command Deck, and an install that ran Classic before

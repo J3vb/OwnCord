@@ -143,6 +143,8 @@ var FuzzTrustedDecodes = map[string]string{
 	"admin.supportDetail":      "attributes of the server's own log records, read back from its database",
 
 	"config.ReadOverrides":                       "the operator's override file",
+	"..runArchiveRestoreCLI":                     "a full archive the operator hands the offline restore command, which already runs with the data folder's rights; its entries are still checked before use (checkArchive)",
+	"..readRestoreJournal":                       "the journal the offline restore command wrote",
 	"internal/app.readBootMarker":                "a marker file the server wrote",
 	"service.(*RetentionService).retentionClaim": "a retention claim the server stored",
 

@@ -801,7 +801,7 @@ describe("VoiceAudioTab input mode", () => {
     });
     const { el, ac } = mount();
     const keyButton = (): HTMLElement =>
-      pttBox(el).querySelector<HTMLElement>('button[aria-label^="Push to talk keybind"]')!;
+      pttBox(el).querySelector<HTMLElement>('button[data-testid="ptt-key"]')!;
     expect(keyButton().textContent).toBe("A");
 
     option(el, "ptt").click();

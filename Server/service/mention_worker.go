@@ -15,7 +15,7 @@ import (
 // badges are cosmetic and a send must never wait on badge bookkeeping.
 const mentionQueueSize = 4096
 
-// mentionFlushInterval is how often the worker checks the coalesce window; it bounds latency, not throughput.
+// mentionFlushInterval is how often the worker checks the coalesce window while jobs are pending; it bounds latency, not throughput.
 const mentionFlushInterval = 50 * time.Millisecond
 
 // mentionJobCoalesceWindow delays a job's write so messages sent close together share one
@@ -74,6 +74,9 @@ type mentionWorker struct {
 	// overtaken by an older total, leaving the badge stale-low until the next ready.
 	// StartMentionWorker points this at mentionState's locks.
 	emitLocks *mentionEmitLocks
+
+	// ticked, when set, runs on loop after each flush tick; tests count wakeups with it.
+	ticked func()
 }
 
 func newMentionWorker(st mentionBatchStore) *mentionWorker {
@@ -176,8 +179,22 @@ func (w *mentionWorker) sendFlush(ctx context.Context, match func(mentionJob) bo
 
 func (w *mentionWorker) loop(ctx context.Context) {
 	defer close(w.done)
+	// The ticker runs only while jobs are pending, so an idle server takes no
+	// wakeups here; setTicking is the only place it starts or stops.
 	tick := time.NewTicker(mentionFlushInterval)
+	tick.Stop()
 	defer tick.Stop()
+	var tickC <-chan time.Time
+	setTicking := func(on bool) {
+		switch {
+		case on && tickC == nil:
+			tick.Reset(mentionFlushInterval)
+			tickC = tick.C
+		case !on && tickC != nil:
+			tick.Stop()
+			tickC = nil
+		}
+	}
 
 	pending := make([]mentionJob, 0, 64)
 	for {
@@ -190,6 +207,7 @@ func (w *mentionWorker) loop(ctx context.Context) {
 			return
 		case job := <-w.queue:
 			pending = append(pending, job)
+			setTicking(true)
 		case req := <-w.flushReq:
 			for {
 				select {
@@ -207,8 +225,13 @@ func (w *mentionWorker) loop(ctx context.Context) {
 				pending = w.flushSelected(ctx, pending, req.match)
 			}
 			close(req.reply)
-		case now := <-tick.C:
+			setTicking(len(pending) > 0)
+		case now := <-tickC:
 			pending = w.sweep(pending, now, ctx)
+			if w.ticked != nil {
+				w.ticked()
+			}
+			setTicking(len(pending) > 0)
 		}
 	}
 }

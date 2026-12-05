@@ -1,0 +1,130 @@
+package ws
+
+import (
+	"context"
+	"math/rand/v2"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/J3vb/OwnCord/Server/db"
+)
+
+// countingEventStore records how many events reached PersistEvents.
+type countingEventStore struct {
+	EventStore
+	persisted atomic.Int64
+}
+
+func (s *countingEventStore) PersistEvents(_ context.Context, events []db.PersistedEvent) (int, error) {
+	s.persisted.Add(int64(len(events)))
+	return len(events), nil
+}
+
+// waitPersisterPersisted waits, without calling Flush, until want events are written.
+func waitPersisterPersisted(t *testing.T, s *countingEventStore, want int64) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for s.persisted.Load() < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("persisted %d of %d events: a queued event was left without a timer", s.persisted.Load(), want)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestEventPersister_IdleTakesNoTimerWakeups pins the on-demand flush timer: an
+// empty persister takes no timer fires, one event is written by the timer alone,
+// and that single fire is the last one.
+func TestEventPersister_IdleTakesNoTimerWakeups(t *testing.T) {
+	t.Parallel()
+	const every = 5 * time.Millisecond
+	store := &countingEventStore{}
+	p := NewEventPersister(store, 64, 50, every)
+	var fires atomic.Int32
+	p.ticked = func() { fires.Add(1) }
+	p.Start(t.Context())
+	defer p.Stop(context.Background())
+
+	time.Sleep(10 * every)
+	if n := fires.Load(); n != 0 {
+		t.Fatalf("idle persister's timer fired %d times, want 0", n)
+	}
+
+	p.Enqueue(1, "broadcast", 0, []byte(`{}`))
+	waitPersisterPersisted(t, store, 1)
+	for deadline := time.Now().Add(5 * time.Second); fires.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(10 * every)
+	if n := fires.Load(); n != 1 {
+		t.Fatalf("timer fired %d times for one event, want 1", n)
+	}
+}
+
+// TestEventPersister_EventQueuedAsLoopGoesIdleIsWritten queues an event inside
+// the timed flush, after the batch is written and before the loop lets the timer
+// lapse: it must still be written on the next fire, with no Flush.
+func TestEventPersister_EventQueuedAsLoopGoesIdleIsWritten(t *testing.T) {
+	t.Parallel()
+	store := &countingEventStore{}
+	p := NewEventPersister(store, 64, 50, 5*time.Millisecond)
+	var queued atomic.Bool
+	p.ticked = func() {
+		if queued.CompareAndSwap(false, true) {
+			p.Enqueue(2, "broadcast", 0, []byte(`{}`))
+		}
+	}
+	p.Start(t.Context())
+	defer p.Stop(context.Background())
+
+	p.Enqueue(1, "broadcast", 0, []byte(`{}`))
+	waitPersisterPersisted(t, store, 2)
+}
+
+// TestEventPersister_ConcurrentEnqueuesAllWritten races producers against the
+// timer arming and lapsing: every event must be written without a Flush.
+func TestEventPersister_ConcurrentEnqueuesAllWritten(t *testing.T) {
+	t.Parallel()
+	const every = 2 * time.Millisecond
+	store := &countingEventStore{}
+	p := NewEventPersister(store, 1024, 8, every)
+	p.Start(t.Context())
+	defer p.Stop(context.Background())
+
+	const producers, perProducer = 4, 50
+	var seq atomic.Int64
+	var wg sync.WaitGroup
+	for range producers {
+		wg.Go(func() {
+			for range perProducer {
+				p.Enqueue(seq.Add(1), "broadcast", 0, []byte(`{}`))
+				time.Sleep(rand.N(2 * every))
+			}
+		})
+	}
+	wg.Wait()
+	waitPersisterPersisted(t, store, producers*perProducer)
+	if _, dropped, _, _ := p.Stats(); dropped != 0 {
+		t.Fatalf("dropped %d events, want 0", dropped)
+	}
+}
+
+// TestEventPersister_OwnerCancelWritesEventsBeforeTheTimer pins shutdown with
+// the timer armed and not yet fired: cancelling the owner still writes them.
+func TestEventPersister_OwnerCancelWritesEventsBeforeTheTimer(t *testing.T) {
+	t.Parallel()
+	store := &countingEventStore{}
+	p := NewEventPersister(store, 64, 50, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	p.Start(ctx)
+	for i := range 5 {
+		p.Enqueue(int64(i+1), "broadcast", 0, []byte(`{}`))
+	}
+	cancel()
+	p.Stop(context.Background())
+	if n := store.persisted.Load(); n != 5 {
+		t.Fatalf("persisted %d of 5 events at shutdown", n)
+	}
+}

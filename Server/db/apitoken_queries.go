@@ -38,7 +38,7 @@ func (d *DB) CreateAPIToken(ctx context.Context, userID int64, tokenHash, label 
 
 // GetActiveAPIToken returns the usable token matching tokenHash, or nil.
 func (d *DB) GetActiveAPIToken(ctx context.Context, tokenHash string) (*APIToken, error) {
-	t, err := d.q.GetActiveAPIToken(withCachedReads(ctx), tokenHash)
+	t, err := d.qc.GetActiveAPIToken(ctx, tokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

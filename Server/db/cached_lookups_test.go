@@ -164,3 +164,55 @@ func TestHistoryBatchReads_StatementCacheStaysSmall(t *testing.T) {
 		t.Errorf("snippets read from another channel = %v, %v; want none", refs, err)
 	}
 }
+
+// A session row written before device and IP were always set still resolves, with
+// both read as empty.
+func TestGetSessionByTokenHash_NullDeviceAndIP(t *testing.T) {
+	t.Parallel()
+	database := openMigratedMemory(t)
+	ctx := context.Background()
+	userID := seedUser(t, database, "legacy")
+	_, err := database.ExecContext(ctx,
+		`INSERT INTO sessions (user_id, token, device, ip_address, expires_at) VALUES (?, 'hash-null', NULL, NULL, datetime('now', '+1 day'))`,
+		userID)
+	mustDo(t, "insert legacy session", err)
+
+	sess, err := database.GetSessionByTokenHash(ctx, "hash-null")
+	mustDo(t, "GetSessionByTokenHash", err)
+	if sess == nil {
+		t.Fatal("a session with no device or IP did not resolve")
+	}
+	if sess.UserID != userID || sess.TokenHash != "hash-null" || sess.Device != "" || sess.IP != "" || sess.ExpiresAt == "" {
+		t.Errorf("session = %+v, want user %d, token hash-null, empty device and IP, an expiry", *sess, userID)
+	}
+
+	_, err = database.CreateSession(ctx, userID, "hash-set", "desktop", "203.0.113.9")
+	mustDo(t, "CreateSession", err)
+	set, err := database.GetSessionByTokenHash(ctx, "hash-set")
+	mustDo(t, "GetSessionByTokenHash", err)
+	if set == nil || set.Device != "desktop" || set.IP != "203.0.113.9" {
+		t.Errorf("session with device and IP = %+v", set)
+	}
+}
+
+// A member's role ids and masks share one array; growing one must not write into the other.
+func TestGetMemberRoles_IDsAndMasksStayApart(t *testing.T) {
+	t.Parallel()
+	database := openMigratedMemory(t)
+	ctx := context.Background()
+	userID := seedUser(t, database, "holder")
+	extra, err := database.CreateRole(ctx, "extra", nil, 0, 50, false, false)
+	mustDo(t, "CreateRole", err)
+	mustDo(t, "AddUserRole", database.AddUserRole(ctx, userID, extra.ID))
+
+	held, err := database.GetMemberRoles(ctx, userID)
+	mustDo(t, "GetMemberRoles", err)
+	if held == nil || len(held.IDs) != 2 || len(held.Masks) != 2 || !slices.Contains(held.IDs, extra.ID) {
+		t.Fatalf("GetMemberRoles = %+v, want two roles including %d", held, extra.ID)
+	}
+	masks := slices.Clone(held.Masks)
+	_ = append(held.IDs, -1, -2)
+	if !slices.Equal(held.Masks, masks) {
+		t.Errorf("appending to IDs changed Masks from %v to %v", masks, held.Masks)
+	}
+}
