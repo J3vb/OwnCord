@@ -12,6 +12,7 @@ import type { RegistrationMode } from "@lib/types";
 import { createServerPanel } from "../features/connection/ServerPanel";
 import { createLoginForm } from "../features/connection/LoginForm";
 import { createIncompatibleNotice } from "../features/connection/IncompatibleNotice";
+import { watchConnectNotice } from "../features/connection/watchConnectNotice";
 import { loadCredential } from "../features/connection/credentials";
 import { desktop } from "../platform/desktop";
 import { createConnectBranding } from "../features/connection/connectBranding";
@@ -278,6 +279,7 @@ export function createConnectPage(
   let settingsOverlayLoading = false;
   let unsubSettingsOpen: (() => void) | null = null;
   let unsubTransientError: (() => void) | null = null;
+  let unsubTransientNotice: (() => void) | null = null;
 
   // The settings overlay (whose tabs pull in the LiveKit stack) is created
   // lazily on first open so it stays out of the startup path. Once created it
@@ -309,11 +311,8 @@ export function createConnectPage(
     );
     if (uiStore.getState().settingsOpen) ensureSettingsOverlay();
 
-    // Surface a transient error for as long as this page is mounted — not
-    // just one already pending at mount time. A WS auth_error, a cert-
-    // mismatch reject, or a background credential-save warning can all set
-    // this while the connect page is already up; a one-time getState() read
-    // here would silently drop them.
+    // Surface every transient error while mounted (auth_error, cert reject, credential-save
+    // warning can arrive with the page already up), not only one pending at mount time.
     unsubTransientError = uiStore.subscribeSelector(
       (s) => s.transientError,
       (msg) => {
@@ -324,6 +323,7 @@ export function createConnectPage(
         }
       },
     );
+    unsubTransientNotice = watchConnectNotice((msg) => loginForm.showNotice(msg));
     // Show any pending auth error (e.g. "already connected from another client")
     const pendingError = uiStore.getState().transientError;
     if (pendingError) {
@@ -343,6 +343,7 @@ export function createConnectPage(
     unsubSettingsOpen = null;
     unsubTransientError?.();
     unsubTransientError = null;
+    unsubTransientNotice?.(); // mounted once; nothing re-reads it
     settingsOverlay?.destroy?.();
     settingsOverlay = null;
 

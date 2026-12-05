@@ -5,6 +5,8 @@ import { createSettingsOverlay } from "../../src/features/settings/SettingsOverl
 import type { SettingsOverlayOptions } from "../../src/features/settings/SettingsOverlay";
 import { updateUser } from "@stores/auth.store";
 import { ApiClientError } from "@lib/api";
+import { accountText } from "../../src/i18n/account";
+import { createDeferred } from "../helpers/deferred";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 
@@ -112,6 +114,87 @@ describe("TOTP Settings", () => {
     overlay.open();
     return { options, overlay };
   }
+
+  describe("starting over", () => {
+    it("Cancel on the password step returns to the Enable button", () => {
+      const { overlay } = openOverlay();
+      try {
+        byTestId<HTMLElement>("totp-enable-btn").click();
+        byTestId<HTMLInputElement>("totp-password-input").value = "typed";
+
+        byTestId<HTMLElement>("totp-cancel-btn").click();
+
+        expect(byTestId<HTMLElement>("totp-enable-btn").style.display).toBe("");
+        expect(byTestId<HTMLInputElement>("totp-password-input").value).toBe("");
+        expect(byTestId<HTMLInputElement>("totp-password-input").parentElement!.style.display).toBe(
+          "none",
+        );
+      } finally {
+        overlay.destroy?.();
+      }
+    });
+
+    it("Cancel on the code step drops the setup and offers Enable again", async () => {
+      const { overlay } = openOverlay();
+      try {
+        await reachCodeStep("pw");
+
+        byTestId<HTMLElement>("totp-start-over-btn").click();
+
+        expect(q("[data-testid='totp-qr-uri']")).toBeNull();
+        expect(byTestId<HTMLElement>("totp-enable-btn").style.display).toBe("");
+      } finally {
+        overlay.destroy?.();
+      }
+    });
+
+    it("ignores an enrolment reply that lands after Cancel", async () => {
+      const reply = createDeferred<{ qr_uri: string; backup_codes: string[] }>();
+      const { options, overlay } = openOverlay({ onEnableTotp: vi.fn(() => reply.promise) });
+      try {
+        submitEnrolPassword("pw");
+        expect(options.onEnableTotp).toHaveBeenCalledTimes(1);
+
+        byTestId<HTMLElement>("totp-cancel-btn").click();
+        reply.resolve({
+          qr_uri: "otpauth://totp/OwnCord:testuser?secret=TESTSECRET",
+          backup_codes: [],
+        });
+        await reply.promise;
+        await Promise.resolve();
+
+        expect(q("[data-testid='totp-qr-uri']")).toBeNull();
+        expect(byTestId<HTMLElement>("totp-enable-btn").style.display).toBe("");
+        expect(byTestId<HTMLInputElement>("totp-password-input").parentElement!.style.display).toBe(
+          "none",
+        );
+      } finally {
+        overlay.destroy?.();
+      }
+    });
+
+    it("says the setup timed out when the server no longer holds it", async () => {
+      const onConfirmTotp = vi
+        .fn()
+        .mockRejectedValue(
+          new ApiClientError(400, "BAD_REQUEST", "no pending two-factor enrollment found"),
+        );
+      const { overlay } = openOverlay({ onConfirmTotp });
+      try {
+        await reachCodeStep("pw");
+
+        submitCode("123456");
+
+        await vi.waitFor(() => {
+          const errors = container.querySelectorAll("[data-testid='totp-error']");
+          expect(errors[errors.length - 1]!.textContent).toBe(accountText("totp.setupExpired"));
+        });
+        expect(byTestId<HTMLButtonElement>("totp-confirm-btn").disabled).toBe(false);
+      } finally {
+        overlay.destroy?.();
+      }
+    });
+  });
 
   // -----------------------------------------------------------------------
   // OC-0354: the store's totp_enabled is a stale default until the profile
