@@ -134,6 +134,7 @@ func TestHistoryBatchReads_StatementCacheStaysSmall(t *testing.T) {
 		ids[i] = mustCreateMessage(t, database, chID, userID, "row", nil)
 	}
 
+	before := db.ReadStmtCountForTest(database)
 	refs, err := database.GetReferencedMessages(ctx, chID, ids[:1])
 	mustDo(t, "GetReferencedMessages", err)
 	if len(refs) != 1 || refs[ids[0]] == nil {
@@ -142,6 +143,9 @@ func TestHistoryBatchReads_StatementCacheStaysSmall(t *testing.T) {
 	_, err = database.ListLinkPreviewsForMessages(ctx, ids[:1])
 	mustDo(t, "ListLinkPreviewsForMessages", err)
 	start := db.ReadStmtCountForTest(database)
+	if start-before < 2 {
+		t.Fatalf("one-id snippet and preview reads added %d cached statements, want at least 2", start-before)
+	}
 	for n := 2; n <= len(ids); n++ {
 		refs, err := database.GetReferencedMessages(ctx, chID, ids[:n])
 		mustDo(t, "GetReferencedMessages", err)
