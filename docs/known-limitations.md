@@ -106,8 +106,6 @@ the [trust model](trust-model.md).
 - **Voice needs open ports.** UDP for the media and TCP 7881 as a fallback. A
   web proxy cannot carry voice. If people join but hear nothing, a port is
   almost always missing: [Port forwarding](port-forwarding.md).
-- **Old Linux apps (v2.0.0-beta.1 and older) can fail to join voice.** Update
-  the app: [The Linux app cannot join voice](hosting/troubleshooting.md#the-linux-app-cannot-join-voice).
 
 ### On Linux
 
@@ -150,9 +148,6 @@ is in [Port forwarding](port-forwarding.md).
 **I get a `403` on `/admin`.**
 The admin panel only opens from the server itself and your home network by
 default. See [First run](deployment.md#first-run).
-
-**Voice works on Windows but not on Linux.**
-Update the Linux app. Versions v2.0.0-beta.1 and older have voice bugs.
 
 ## See also
 
