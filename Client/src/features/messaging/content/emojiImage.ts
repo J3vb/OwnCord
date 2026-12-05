@@ -51,8 +51,11 @@ type Pack = Readonly<Record<string, string>>;
 export const KEPT_PACKS = 4;
 
 let packStarts: Promise<readonly string[] | null> | null = null;
-/** Least recently used first. */
-const packs = new Map<number, Promise<Pack | null>>();
+/** Parsed packs, least recently used first. */
+const packs = new Map<number, Pack>();
+/** Loads in flight, kept apart from `packs` so a pass that spans more packs
+ *  than are kept still shares one load per pack. */
+const loads = new Map<number, Promise<Pack | null>>();
 const svgUrls = new Map<string, string>();
 
 async function fetchJson<T>(file: string): Promise<T | null> {
@@ -64,23 +67,28 @@ async function fetchJson<T>(file: string): Promise<T | null> {
   }
 }
 
-/** One load per pack while it is kept; a failed load is forgotten so the next use retries. */
+/** One load per pack while it is loading or kept; a failed load is not kept, so the next use retries. */
 function loadPack(i: number): Promise<Pack | null> {
-  const cached = packs.get(i);
-  if (cached !== undefined) {
+  const kept = packs.get(i);
+  if (kept !== undefined) {
     packs.delete(i);
-    packs.set(i, cached);
-    return cached;
+    packs.set(i, kept);
+    return Promise.resolve(kept);
   }
+  const inFlight = loads.get(i);
+  if (inFlight !== undefined) return inFlight;
   const loading = fetchJson<Pack>(`pack-${i}.json`).then((pack) => {
-    if (pack === null && packs.get(i) === loading) packs.delete(i);
+    loads.delete(i);
+    if (pack !== null) {
+      packs.set(i, pack);
+      for (const oldest of packs.keys()) {
+        if (packs.size <= KEPT_PACKS) break;
+        packs.delete(oldest);
+      }
+    }
     return pack;
   });
-  packs.set(i, loading);
-  for (const oldest of packs.keys()) {
-    if (packs.size <= KEPT_PACKS) break;
-    packs.delete(oldest);
-  }
+  loads.set(i, loading);
   return loading;
 }
 
