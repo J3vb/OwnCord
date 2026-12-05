@@ -129,6 +129,12 @@ Optional extras (GIF picker, experimental WASM plugins) are in
 | Desktop app   | Yes (installer) | Yes (installer) | Yes (AppImage, .deb) | Yes (AppImage, .deb) |
 | Docker server | No              | No              | Yes                  | Yes                  |
 
+- **Windows warns on install, and that is expected:** the installers are not
+  code-signed, so SmartScreen shows "Windows protected your PC" the first
+  time and again on each update. Click **More info**, check it says "Unknown
+  publisher", then **Run anyway**. The app checks each update's signature
+  itself; to check a download by hand, see
+  [Verifying a download](docs/hosting/reference.md#verifying-a-download).
 - **Android (experimental):** each release has an arm64 APK for Android 9 and
   newer. Android asks once to allow installs from OwnCord; after that the app
   offers updates itself. See [docs/android.md](docs/android.md).
