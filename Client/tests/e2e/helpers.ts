@@ -405,14 +405,22 @@ export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
       type: "chat_send",
       handler: `
         var p = parsed.payload;
+        var messageId = Date.now();
+        var sentAt = new Date().toISOString();
+        var ack = {
+          type: "chat_send_ok",
+          id: parsed.id,
+          payload: { message_id: messageId, timestamp: sentAt, client_message_id: p.client_message_id, deduplicated: false }
+        };
         var echo = {
           type: "chat_message",
           payload: {
-            id: Date.now(),
+            id: messageId,
+            client_message_id: p.client_message_id,
             channel_id: p.channel_id,
             user: { id: 1, username: "testuser", avatar: "" },
             content: p.content,
-            timestamp: new Date().toISOString(),
+            timestamp: sentAt,
             edited_at: null,
             attachments: p.attachments || [],
             reactions: [],
@@ -421,7 +429,9 @@ export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
             deleted: false
           }
         };
+        // A real server answers the sender first, then broadcasts the message.
         setTimeout(function() {
+          __tauriEmitEvent("ws-message", JSON.stringify(ack));
           __tauriEmitEvent("ws-message", JSON.stringify(echo));
         }, 50);
       `,

@@ -65,7 +65,7 @@ func newPacedReadSocket(t *testing.T, readGap time.Duration) *pacedReadSocket {
 	conn.SetReadLimit(-1)
 	s.conn = conn
 	t.Cleanup(func() { _ = conn.CloseNow() })
-	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token}})
+	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token, "epoch": ProtocolEpoch}})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)
 	}
