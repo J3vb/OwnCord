@@ -65,6 +65,8 @@ func TestBindAddress_RefusesNonLiterals(t *testing.T) {
 		`"127.0.0.1:8443"`:     "server.port",
 		`"[::1]"`:              "without the brackets",
 		`"fe80::1%eth0"`:       "zone",
+		`"fe80::1"`:            "link-local",
+		`"169.254.10.1"`:       "link-local",
 		`"256.1.1.1"`:          "IP address",
 		`"http://127.0.0.1/"`:  "IP address",
 		`"127.0.0.1 10.0.0.1"`: "IP address",

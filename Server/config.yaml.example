@@ -5,7 +5,8 @@ server:
   data_dir: "data"
   # bind_address: ""          # IP address to listen on. Empty, "0.0.0.0" or "::" = every
   #                           # interface. "127.0.0.1" or "::1" = this machine only, for a
-  #                           # reverse proxy on the same host. A bare IP, no hostname or port.
+  #                           # reverse proxy on the same host. A bare IP in quotes, no
+  #                           # hostname or port.
   # max_ws_connections: 4000  # live connections at once; more are refused until others
   #                           # leave. 0 = no limit.
   # min_free_disk_mb: 256     # reserved headroom on the volumes the server writes to:

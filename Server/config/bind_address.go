@@ -34,8 +34,8 @@ func normalizeBindAddress(raw string) (string, error) {
 		}
 		return "", fmt.Errorf("%w: %q is not an IP address; %s", ErrInvalidBindAddress, s, hint)
 	}
-	if addr.Zone() != "" {
-		return "", fmt.Errorf("%w: %q carries an interface zone, which is not supported; use an address without one",
+	if addr.Zone() != "" || addr.IsLinkLocalUnicast() {
+		return "", fmt.Errorf("%w: %q is link-local and needs an interface zone, which is not supported; use a routable or loopback address",
 			ErrInvalidBindAddress, s)
 	}
 	return addr.Unmap().String(), nil
