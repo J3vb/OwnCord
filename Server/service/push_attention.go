@@ -63,15 +63,15 @@ func (d *PushDispatcher) SendAttention(ctx context.Context) {
 			items = append(items, pushRoundItem{sub: sub, req: req})
 		}
 	}
+	job := d.messageLane.newJob()
 	for attempt := 1; attempt <= pushMaxAttempts && len(items) > 0; attempt++ {
 		if attempt > 1 {
 			d.sleep(ctx, pushRetryBackoffs[attempt-2])
 		}
 		items = d.runRound(items, func(item pushRoundItem) bool {
-			if !d.subscriptionStillCurrent(ctx, item) {
-				return false
-			}
-			return d.deliver(ctx, item, attempt == pushMaxAttempts)
+			return d.deliver(ctx, job, item, attempt == pushMaxAttempts, func() bool {
+				return d.subscriptionStillCurrent(ctx, item)
+			})
 		})
 	}
 }

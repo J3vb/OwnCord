@@ -179,7 +179,7 @@ func (h *Hub) handleMessageSessionRecheck(ctx context.Context, c *Client) bool {
 		}
 		if sessionUserBanned(result.Banned, result.BanExpires) {
 			slog.Info("ws user banned, closing connection", "user_id", c.userID)
-			c.sendMsg(buildErrorMsg(ErrCodeBanned, "you are banned"))
+			c.sendCloseNote(buildErrorMsg(ErrCodeBanned, "you are banned"))
 			h.kickClientTerminal(c)
 			return true
 		}

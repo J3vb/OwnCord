@@ -177,7 +177,7 @@ func routerUploadRoutes(r chi.Router, sessions *service.SessionService, limiter 
 
 func routerDMRoutes(r chi.Router, svc *service.Services, hub *ws.Hub, limiter *auth.RateLimiter, store FileStore) {
 	MountDMRoutes(r, svc, hub, limiter, store)
-	MountDMRequestRoutes(r, svc, hub)
+	MountDMRequestRoutes(r, svc, hub, limiter)
 }
 
 func routerChannelRoutes(r chi.Router, svc *service.Services, limiter *auth.RateLimiter, cfg *config.Config, hub *ws.Hub) {

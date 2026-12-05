@@ -341,7 +341,7 @@ func TestPushDispatch_CoalesceOnlyReservedAfterEligibility(t *testing.T) {
 }
 
 // TestPushDispatch_RetriesRunAfterEveryFirstAttempt is item 2 of the third
-// Codex review round: with more subscriptions than pushMaxConcurrentSends,
+// Codex review round: with more subscriptions than can be sent at once,
 // no subscription's second attempt may happen before every subscription
 // has had its first -- a bare per-subscription retry-with-backoff loop
 // running inside a bounded worker pool lets a handful of always-transient

@@ -429,3 +429,6 @@ func BatchCompressibleForTest(paths ...string) bool {
 	}
 	return batchCompressible(entries)
 }
+
+// UserActionPerMinute is the per-account budget of perUserActionLimit.
+const UserActionPerMinute = userActionRateLimitPerMinute

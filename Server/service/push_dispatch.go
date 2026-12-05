@@ -28,9 +28,6 @@ const pushCoalesceMapCap = 10000
 
 const pushDispatchTimeout = 60 * time.Second
 
-// pushMaxConcurrentSends bounds concurrent deliveries per round, within pushFetcher's MaxConcurrent (8).
-const pushMaxConcurrentSends = 4
-
 const pushMaxAttempts = 3
 
 // pushRetryBackoffs is the backoff between rounds (1s, 4s, 16s); only the first two are used.
@@ -111,6 +108,10 @@ type PushDispatcher struct {
 
 	rings pushRingBook
 
+	// messageLane and ringLane hold the send slots (push_lanes.go).
+	messageLane *pushLane
+	ringLane    *pushLane
+
 	dispatched atomic.Uint64
 	failed     atomic.Uint64
 	pruned     atomic.Uint64
@@ -130,6 +131,9 @@ func NewPushDispatcher(st pushDispatchStore, perms *PermissionService, push *Pus
 		sleep:    sleepUnlessDone,
 		lastSent: make(map[pushCoalesceKey]time.Time),
 		rings:    pushRingBook{live: make(map[int64]*pushRing)},
+
+		messageLane: newPushLane(pushMessageSlots, pushMessageJobSends, pushPerRecipientSends, 0),
+		ringLane:    newPushLane(pushRingSlots, pushRingJobSends, pushPerRecipientSends, pushRingAttemptTimeout),
 	}
 }
 
@@ -221,30 +225,29 @@ func (d *PushDispatcher) Notify(ctx context.Context, channelID, authorID int64, 
 
 	// Round-based delivery: every item's Nth attempt runs before any item's (N+1)th, so slow endpoints cannot
 	// hold pool slots through every retry and starve first attempts.
+	job := d.messageLane.newJob()
 	for attempt := 1; attempt <= pushMaxAttempts && len(items) > 0; attempt++ {
 		if attempt > 1 {
 			d.sleep(ctx, pushRetryBackoffs[attempt-2])
 		}
 		items = d.runRound(items, func(item pushRoundItem) bool {
-			return d.attemptOne(ctx, channelID, authorID, item, attempt)
+			return d.attemptOne(ctx, job, channelID, authorID, item, attempt)
 		})
 	}
 }
 
-// runRound runs try (one attempt) for every item, at most pushMaxConcurrentSends at a time, and returns the
-// items try asked to retry.
+// runRound runs try (one attempt) for every item at once and returns the items try asked to retry. Sends
+// in flight are bounded by the job and its lane (push_lanes.go), not here, so an item waiting for its
+// recipient's place never holds up another recipient's item.
 func (d *PushDispatcher) runRound(items []pushRoundItem, try func(pushRoundItem) bool) []pushRoundItem {
-	sem := make(chan struct{}, pushMaxConcurrentSends)
 	var wg sync.WaitGroup
 	var mu syncutil.Mutex
 	retry := make([]pushRoundItem, 0, len(items))
 	for i := range items {
 		item := &items[i]
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(item *pushRoundItem) {
 			defer wg.Done()
-			defer func() { <-sem }()
 			if try(*item) {
 				mu.Lock()
 				retry = append(retry, *item)
@@ -302,24 +305,37 @@ func (d *PushDispatcher) prepareRequest(sub db.PushSubscriptionForDispatch, payl
 	}, true
 }
 
-// attemptOne performs one delivery attempt, re-checking eligibility first, and reports whether to retry;
-// every terminal outcome lands in exactly one counter.
-func (d *PushDispatcher) attemptOne(ctx context.Context, channelID, authorID int64, item pushRoundItem, attempt int) bool {
+// attemptOne performs one delivery attempt, re-checking eligibility once the send slot is held, and reports
+// whether to retry; every terminal outcome lands in exactly one counter.
+func (d *PushDispatcher) attemptOne(ctx context.Context, job *pushJob, channelID, authorID int64, item pushRoundItem, attempt int) bool {
 	// Subscription first, then eligibility: this makes the saved, never re-encrypted item.req safe to re-send.
-	// Both run before every fetch, so a revocation or block anywhere in the dispatch's lifetime stops the work.
-	if !d.subscriptionStillCurrent(ctx, item) {
-		return false
-	}
-	if !d.stillEligible(ctx, channelID, authorID, item.sub.UserID) {
-		return false
-	}
-	return d.deliver(ctx, item, attempt == pushMaxAttempts)
+	// Both run right before every fetch, so a revocation or block anywhere in the dispatch's lifetime, the
+	// wait for a slot included, stops the work.
+	return d.deliver(ctx, job, item, attempt == pushMaxAttempts, func() bool {
+		return d.subscriptionStillCurrent(ctx, item) && d.stillEligible(ctx, channelID, authorID, item.sub.UserID)
+	})
 }
 
-// deliver sends item once and reports whether to retry (never after the last attempt); every terminal outcome
-// lands in exactly one counter.
-func (d *PushDispatcher) deliver(ctx context.Context, item pushRoundItem, last bool) bool {
-	resp, err := d.fetch.Fetch(ctx, item.req)
+// deliver sends item once as part of job and reports whether to retry (never after the last attempt); every
+// terminal outcome lands in exactly one counter. ready runs once the lane slot is held, just before the send;
+// false drops the item unsent and uncounted. The wait for the slot runs on ctx, outside the send's own
+// deadline.
+func (d *PushDispatcher) deliver(ctx context.Context, job *pushJob, item pushRoundItem, last bool, ready func() bool) bool {
+	if err := job.acquire(ctx, item.sub.UserID); err != nil {
+		return d.settle(ctx, item, nil, err, last)
+	}
+	defer job.release(item.sub.UserID)
+	if !ready() {
+		return false
+	}
+	sendCtx, cancel := job.lane.sendContext(ctx)
+	defer cancel()
+	resp, err := d.fetch.Fetch(sendCtx, item.req)
+	return d.settle(ctx, item, resp, err, last)
+}
+
+// settle counts one send's outcome and reports whether to retry it.
+func (d *PushDispatcher) settle(ctx context.Context, item pushRoundItem, resp *safefetch.Response, err error, last bool) bool {
 	if err == nil {
 		switch {
 		case resp.StatusCode == http.StatusCreated:

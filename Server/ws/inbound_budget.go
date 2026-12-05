@@ -94,7 +94,14 @@ func (h *Hub) strikeFrame(c *Client, kind frameStrike, attrs ...any) {
 	}
 	if kind.closes() && count >= frameStrikeLimit {
 		slog.Warn("ws too many invalid messages, closing connection", "user_id", c.userID, "strikes", count)
-		h.kickClient(c)
+		// Invalid frames come from this socket alone, so that close is terminal: teardown ends its
+		// call at once. The inbound budget is shared by the account's devices, so an over-budget
+		// close stays an ordinary one and a call this device holds is kept for a resume.
+		if kind == strikeInvalidJSON {
+			h.kickClientTerminal(c)
+		} else {
+			h.kickClient(c)
+		}
 	}
 }
 

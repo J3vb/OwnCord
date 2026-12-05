@@ -184,7 +184,7 @@ func (h *Hub) applySessionVerdict(c *Client, verdict service.SessionVerdict) {
 	case service.SessionBanned:
 		slog.Info("session sweep: banned user, disconnecting",
 			"user_id", c.userID)
-		c.sendMsg(buildErrorMsg(ErrCodeBanned, "you are banned"))
+		c.sendCloseNote(buildErrorMsg(ErrCodeBanned, "you are banned"))
 		h.kickClientTerminal(c)
 	case service.SessionLive:
 	}
