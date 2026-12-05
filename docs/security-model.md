@@ -566,6 +566,23 @@ owner-level permission the holder lacks.
 - Issuing and using it are audited (`recovery_assist_issued`,
   `recovery_assist_used`).
 
+**Offline owner recovery.** `chatserver owner-recovery` issues the same kind of
+credential to an account with the Owner role, for an owner who lost both the
+password and the recovery kit.
+
+- It runs on the server's host with the server stopped: it takes the database's
+  process lock (at the configured path and at a path moved from the panel) and
+  refuses while a server holds it, while a restore is staged, and while the
+  database still needs this version's migrations.
+- Access to the host is the proof of identity, recorded as the fixed
+  verification `host_shell`. The panel's route cannot issue that value.
+- The credential is printed once to standard output, never logged, works once
+  and expires after an hour (the owner still has to start the server). Only
+  its argon2id verifier is stored.
+- The credential, the removal of the account's recovery lockout and the audit
+  row (`owner_recovery_issued`) are written in one transaction.
+- It redeems through the same route with the same results.
+
 ## First-run setup in detail
 
 **Single-use download links.** The full-archive download uses the same
@@ -659,7 +676,7 @@ database file.
 
 - **Auth:** `user_register`, `user_login`, `user_logout`, `login_blocked_banned`, `account_deleted`, `password_change`, `session_revoke`, `session_revoke_all`, `recovery_kit_issued`, `recovery_kit_used`, `recovery_kit_locked`, `recovery_assist_used`, `account_erasure_replayed`
 - **2FA:** `totp_enabled`, `totp_verified`, `totp_disabled`, `recovery_codes_regenerated`
-- **Admin:** `role_change`, `role_add`, `role_remove`, `role_create`, `role_update`, `role_delete`, `role_reorder`, `user_ban`, `user_unban`, `force_logout`, `setting_change`, `server_setup`, `api_token_create`, `api_token_revoke`, `config_write`, `config_override_change`, `invite_create`, `invite_revoke`, `registration_mode_change`, `registration_approve`, `registration_deny`, `recovery_assist_issued`, `plugin_install`, `plugin_uninstall`, `retention_policy_change`, `channel_retention_change`, `permission_explain`, `permission_preview`
+- **Admin:** `role_change`, `role_add`, `role_remove`, `role_create`, `role_update`, `role_delete`, `role_reorder`, `user_ban`, `user_unban`, `force_logout`, `setting_change`, `server_setup`, `api_token_create`, `api_token_revoke`, `config_write`, `config_override_change`, `invite_create`, `invite_revoke`, `registration_mode_change`, `registration_approve`, `registration_deny`, `recovery_assist_issued`, `owner_recovery_issued`, `plugin_install`, `plugin_uninstall`, `retention_policy_change`, `channel_retention_change`, `permission_explain`, `permission_preview`
 - **Content:** `channel_create`, `channel_update`, `channel_delete`, `channel_perms_update`, `channel_perms_clear`, `channel_user_perms_update`, `channel_user_perms_clear`, `discord_import_start`, `discord_import_publish`, `discord_import_cancel`, `message_delete`, `message_purge`, `emoji_create`, `emoji_delete`, `sticker_create`, `sticker_update`, `sticker_delete`
 - **Voice moderation:** `voice_mod_mute`, `voice_mod_deafen`, `voice_mod_move`, `voice_mod_kick`
 - **Profile:** `profile_update`, `identity_key_update`
