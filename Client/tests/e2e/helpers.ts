@@ -398,6 +398,11 @@ function buildReadyPayload(overrides?: {
  * Chat echo handlers for E2E testing.
  * Returns wsHandler entries that simulate server-side chat_send, chat_edit,
  * and chat_delete echo responses.
+ *
+ * The chat_message echo carries the send's client_message_id, as the server's
+ * broadcast does (Server/ws/messages_chat.go). Every send carries one since
+ * protocol epoch 2, and the client reconciles its pending row by that id
+ * alone; an echo without it leaves the pending row beside the echoed one.
  */
 export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
   return [
@@ -408,6 +413,7 @@ export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
         var echo = {
           type: "chat_message",
           payload: {
+            client_message_id: p.client_message_id,
             id: Date.now(),
             channel_id: p.channel_id,
             user: { id: 1, username: "testuser", avatar: "" },
