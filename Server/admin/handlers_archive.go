@@ -152,13 +152,7 @@ func buildArchiveWith(ctx context.Context, database *db.DB, opts SetupOptions, p
 	cfg := opts.RunningCfg
 	snapshot := filepath.Join(work, "snapshot.db")
 	plan := func() (*archiveTree, error) {
-		t, err := planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot, bo.raw)
-		if err == nil && bo.heldLock != "" {
-			if t.heldLock, err = resolvePath(bo.heldLock); err != nil {
-				return nil, fmt.Errorf("resolving the held lock path: %w", err)
-			}
-		}
-		return t, err
+		return planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot, bo)
 	}
 	t, err := plan()
 	if err != nil {
@@ -282,7 +276,7 @@ func checkArchiveSpace(dir string, need, floor uint64) error {
 // the backup and work dirs, the database's WAL sidecars and process lock file, and in-progress *.tmp files;
 // the live database is replaced by the snapshot. Also left out: an offline restore's working folders and journal.
 // raw keeps the database files as they lie (archiveBuildOptions.raw).
-func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPaths, work, snapshot string, raw bool) (*archiveTree, error) {
+func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPaths, work, snapshot string, bo archiveBuildOptions) (*archiveTree, error) {
 	absData, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolving data dir: %w", err)
@@ -291,12 +285,17 @@ func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPath
 	if err != nil {
 		return nil, fmt.Errorf("resolving data dir: %w", err)
 	}
-	t := &archiveTree{ctx: ctx, snapshot: snapshot, raw: raw}
+	t := &archiveTree{ctx: ctx, snapshot: snapshot, raw: bo.raw}
 	if t.db, err = resolvePath(paths.dbFile); err != nil {
 		return nil, fmt.Errorf("resolving database path: %w", err)
 	}
 	if t.dbLock, err = resolvePath(db.LockFilePath(paths.dbFile)); err != nil {
 		return nil, fmt.Errorf("resolving database lock path: %w", err)
+	}
+	if bo.heldLock != "" {
+		if t.heldLock, err = resolvePath(bo.heldLock); err != nil {
+			return nil, fmt.Errorf("resolving the held lock path: %w", err)
+		}
 	}
 	if t.uploads, err = resolvePath(uploadsDir); err != nil {
 		return nil, fmt.Errorf("resolving uploads dir: %w", err)
