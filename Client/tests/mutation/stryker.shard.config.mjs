@@ -473,14 +473,9 @@ export const shards = {
   ],
   "lib-rest-10": [
     "src/features/messaging/composerPlaceholder.ts",
-    "src/features/messaging/content/attachmentFetchTurn.ts",
     "src/features/threads/threadListPanel.ts",
     "src/lib/diagnostics/eventLog.ts",
-    "src/lib/net/gatewayBlock.ts",
-    "src/lib/net/sharedGets.ts",
-    "src/lib/net/requestBatcher.ts",
     "src/lib/prefs/keybindCatalog.ts",
-    "src/stores/messagePageFailures.ts",
     "src/lib/prefs/preferences.ts",
     "src/lib/text/ime.ts",
   ],
@@ -808,6 +803,15 @@ export const shards = {
     "src/features/voice/videoGrid/stagePlate.ts",
     "src/features/voice/videoGrid/deckTiles.ts",
     "src/features/voice/videoGrid/deckTileMenu.ts",
+  ],
+  // lib-rest-10 ran 35 minutes until these five joined it on 2026-12-02, then 72
+  // minutes on 12-03 and past the 90-minute ceiling from 12-05.
+  "lib-rest-51": ["src/lib/net/requestBatcher.ts"],
+  "lib-rest-52": [
+    "src/features/messaging/content/attachmentFetchTurn.ts",
+    "src/lib/net/gatewayBlock.ts",
+    "src/lib/net/sharedGets.ts",
+    "src/stores/messagePageFailures.ts",
   ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
