@@ -105,6 +105,7 @@ release changes the database, and anything an operator must do first.)
 **Accounts & admin**
 
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
+- Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
 
 **Android app**
 
@@ -240,6 +241,10 @@ release changes the database, and anything an operator must do first.)
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+
+### Under the hood
+
+- Faster server paths: a batch of reads of one channel (history, pins, threads) is sent gzipped, and big photo thumbnails are made about a quarter faster.
 
 ## v2.12.0
 
