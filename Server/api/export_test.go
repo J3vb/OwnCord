@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/netip"
@@ -247,6 +248,12 @@ func SetRestRequestDeadlineForTest(t testing.TB, d time.Duration) {
 func ValidateHEICForTest(r io.ReaderAt, size int64) (quarterTurn bool, err error) {
 	info, err := validateHEIC(r, size)
 	return info.quarterTurn, err
+}
+
+// ConvertedSizeForTest exposes convertedSize: the upright size and the color
+// model a HEIC or TIFF conversion is sized by.
+func ConvertedSizeForTest(r io.ReadSeeker, mimeType string) (image.Config, error) {
+	return convertedSize(r, mimeType)
 }
 
 // HEICItemForTest is an item the HEIC layout check found the decoder reads:
