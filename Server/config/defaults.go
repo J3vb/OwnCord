@@ -22,9 +22,10 @@ func defaults() Config {
 				"192.168.0.0/16", // private class C
 				"fc00::/7",       // IPv6 unique local
 			},
-			WAFCRSMode:    "detect",
-			RestartMode:   "auto",
-			MinFreeDiskMB: 256,
+			WAFCRSMode:       "detect",
+			RestartMode:      "auto",
+			MinFreeDiskMB:    256,
+			MaxWSConnections: DefaultMaxWSConnections,
 			// Applied only while PprofEnabled is true, so a disabled
 			// profiler still adds nothing at runtime.
 			PprofBlockProfileRate:     100_000,
@@ -112,6 +113,11 @@ server:
   port: 8443
   name: "OwnCord Server"
   data_dir: "data"
+  # bind_address: ""          # IP address to listen on. Empty, "0.0.0.0" or "::" = every
+  #                           # interface. "127.0.0.1" or "::1" = this machine only, for a
+  #                           # reverse proxy on the same host. A bare IP, no hostname or port.
+  # max_ws_connections: 4000  # live connections at once; more are refused until others
+  #                           # leave. 0 = no limit.
   # min_free_disk_mb: 256     # reserved headroom on the volumes the server writes to:
   #                           # below it the banner errors, /health reports degraded
   #                           # and uploads are refused with 507. 0 disables the floor.

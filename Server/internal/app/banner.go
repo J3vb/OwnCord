@@ -24,16 +24,15 @@ func printBanner(cfg *config.Config, ver string, tls bool, fingerprint string) {
 		scheme = "https"
 	}
 
-	addrs := netclass.LocalAddrs()
-	localIP, addrKind := pickBannerAddr(addrs)
 	port := cfg.Server.Port
+	localIP, _, lanIP, qualifier := bannerAddress(&cfg.Server, netclass.LocalAddrs(), port)
 	baseURL := scheme + "://" + net.JoinHostPort(localIP, strconv.Itoa(port))
 	adminURL := baseURL + "/admin"
 
 	// The most reachable address can be a global IPv6 outside the default admin
 	// allowlist (loopback, private, unique-local), so that admin URL answers
 	// 403 even from the host; offer a LAN address too.
-	lanLine := bannerLANAdminLine(scheme, pickBannerLANAddr(addrs), localIP, port)
+	lanLine := bannerLANAdminLine(scheme, lanIP, localIP, port)
 
 	tlsStatus := "disabled"
 	if tls {
@@ -71,8 +70,7 @@ func printBanner(cfg *config.Config, ver string, tls bool, fingerprint string) {
     Press Ctrl+C to stop the server.
 
 `, cfg.Server.Name, ver, tlsStatus, runtime.GOOS, runtime.GOARCH, fpLine,
-		baseURL, wsURL(scheme, localIP, port), adminURL, baseURL, lanLine,
-		bannerQualifier(addrKind, localIP, port))
+		baseURL, wsURL(scheme, localIP, port), adminURL, baseURL, lanLine, qualifier)
 
 	_, _ = fmt.Fprint(os.Stderr, banner)
 }
