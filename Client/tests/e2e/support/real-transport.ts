@@ -312,6 +312,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
         // share picker offers no "Share the app's sound" switch.
         case "app_audio_available":
           return false;
+        // The window's attention request reaches the desktop (not Wayland).
+        case "window_attention_supported":
+          return true;
         case "external_preview":
         case "external_image":
           // No external network in this stack: the broker refuses. Teardown

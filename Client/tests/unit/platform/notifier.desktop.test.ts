@@ -128,3 +128,24 @@ describe("desktop unread badge ordering", () => {
     await again;
   });
 });
+
+// GTK's Wayland backend drops the attention request, so the host says so and
+// Settings leaves the Flash taskbar switch out there. The answer is kept for
+// the module's lifetime, so the order of these two cases matters.
+describe("desktop window attention support", () => {
+  it("keeps the switch where the host cannot answer (an older build)", async () => {
+    invoke.mockReset().mockRejectedValue(new Error("command window_attention_supported not found"));
+    const { notifier } = await import("../../../src/platform/desktop/notifications");
+    expect(notifier.canFlash).toBe(true);
+    await notifier.loadCapabilities?.();
+    expect(invoke).toHaveBeenCalledWith("window_attention_supported");
+    expect(notifier.canFlash).toBe(true);
+  });
+
+  it("follows the host's answer that nothing can flash here (Wayland)", async () => {
+    invoke.mockReset().mockResolvedValue(false);
+    const { notifier } = await import("../../../src/platform/desktop/notifications");
+    await notifier.loadCapabilities?.();
+    expect(notifier.canFlash).toBe(false);
+  });
+});
