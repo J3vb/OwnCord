@@ -10863,9 +10863,10 @@
       "finder": "b9-exit-audit",
       "note": "Declined 2026-09-25 as screen-reader-only work; fixed at the owner's request 2026-12-05.",
       "fix": {
-        "commit": "pending",
+        "commit": "4e9479ab",
         "test": "Client/tests/unit/typing-indicator-component.test.ts (a repeated typing heartbeat)",
-        "revertProof": "fail (3 of 4 new cases fail without the fix: the map is replaced, and the live region is rewritten on a repeat and on another channel's typing)"
+        "revertProof": "fail (3 of 4 new cases fail without the fix: the map is replaced, and the live region is rewritten on a repeat and on another channel's typing)",
+        "pr": 3745
       },
       "fixedDate": "2026-12-05"
     },
@@ -10912,9 +10913,10 @@
       "finder": "b9-exit-audit",
       "note": "Declined 2026-09-25 as screen-reader-only work; fixed at the owner's request 2026-12-05.",
       "fix": {
-        "commit": "pending",
+        "commit": "4e9479ab",
         "test": "Client/tests/unit/pttControlsA11y.test.ts, Client/tests/unit/accent-text-colour.test.ts",
-        "revertProof": "fail (all 9 new cases fail without the fix)"
+        "revertProof": "fail (all 9 new cases fail without the fix)",
+        "pr": 3745
       },
       "fixedDate": "2026-12-05"
     },
