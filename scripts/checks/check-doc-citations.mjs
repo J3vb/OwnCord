@@ -61,9 +61,6 @@ const backtickSpan = /`([^`\n]+)`/g;
 // because that means the step landed and the exemption is stale.
 export const PLANNED_PATHS = {
   "docs/architecture/community-services.md": {},
-  "protocol/README.md": {
-    "protocol/fixtures/epoch-2/": "the protocol_epoch 2 bump records its first fixtures there",
-  },
 };
 
 /**

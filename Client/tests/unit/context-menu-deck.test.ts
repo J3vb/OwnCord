@@ -103,14 +103,11 @@ function openMember(): void {
     y: 5,
     userId: 7,
     username: "alice",
-    currentRole: "member",
-    availableRoles: [],
     showAdminActions: false,
     isBlocked: false,
     onToggleBlock: vi.fn(),
     onKick: vi.fn(),
     onBan: vi.fn(),
-    onChangeRole: vi.fn(),
   });
 }
 
@@ -126,7 +123,7 @@ beforeEach(() => {
   signInAs("moderator");
   setChannel();
   resetMembersState();
-  applyReadyCapabilities({ threads: true, read_pointer: true });
+  applyReadyCapabilities({ threads: true });
   saveTimeFormat("24h");
   listAc = new AbortController();
   targetRow = document.createElement("div");

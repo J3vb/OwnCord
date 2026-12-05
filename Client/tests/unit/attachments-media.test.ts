@@ -407,7 +407,7 @@ describe("renderAttachment — video", () => {
     // Server-bound: routed through the cert-pinned proxy origin with the
     // session bearer token attached.
     const [url, init] = fileCalls()[0] as [string, { headers: Record<string, string> }];
-    expect(url).toBe("http://127.0.0.1:9999/api/v1/files/a1");
+    expect(url).toBe("http://127.0.0.1:9999/api/v1/files/a1.mp4");
     expect(init.headers["Authorization"]).toBe("Bearer session-token");
   });
 

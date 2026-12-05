@@ -17,8 +17,9 @@ import type { DmChannelPayload, GameActivity, ListeningActivity } from "./wireSe
 export interface VoiceE2EEAnnouncePayload {
   readonly user_id: number;
   readonly public_key: string;
-  /** Sender's identity-key signature over the ephemeral key (F3 TOFU).
-   *  Omitted for legacy clients that have not published an identity key. */
+  /** Sender's identity-key signature over the ephemeral key (F3 TOFU). An
+   *  epoch-2 server relays only signed announces; the receiver still checks it,
+   *  and still rejects a missing one from a peer with a published key. */
   readonly signature?: string;
   /** Identity public key (base64) of the announcing device. Peers verify
    *  `signature` against it. Absent from an older server or older peer: the
@@ -131,8 +132,8 @@ export interface UploadPolicyPayload {
 export interface MemberUpdatePayload {
   readonly user_id: number;
   readonly role: string;
-  /** Every role the member holds now, top first; absent from an older server. */
-  readonly role_ids?: readonly number[];
+  /** Every role the member holds now, top first. */
+  readonly role_ids: readonly number[];
 }
 
 /** member_update for several members (a role rename, delete or reorder); entries

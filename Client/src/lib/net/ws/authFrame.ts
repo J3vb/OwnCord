@@ -5,20 +5,14 @@ import { PROTOCOL_EPOCH } from "../../protocolTypes";
 import { IDENTITY_KEY_WAIT_MS } from "../../wsConfig";
 import type { WsState } from "./wsState";
 
-/**
- * What this client can render, declared in every `auth` frame. The
- * server withholds the matching channels and frames from a socket that does not
- * declare them, so an older client never shows a broken forum. `call_sync`:
- * this client ends a ring when its own account declines on another device.
- */
-const CLIENT_FEATURES: readonly string[] = ["forums", "call_sync"];
-
-/** CLIENT_FEATURES plus `mobile` in the Android app (and only there: a phone's
- *  browser is a web client and counts as a desktop). It tells the server to show
- *  other members the phone shape on this account's status. Read per auth frame,
- *  since the host does not change but tests stub it. */
-function clientFeatures(): readonly string[] {
-  return isAndroidHost() ? [...CLIENT_FEATURES, "mobile"] : CLIENT_FEATURES;
+/** The `features` the auth frame declares: `mobile` in the Android app, and
+ *  only there (a phone's browser is a web client and counts as a desktop). It
+ *  tells the server to show other members the phone shape on this account's
+ *  status. Since protocol epoch 2 every client renders forums and ends its own
+ *  declined rings, so nothing else is declared. Read per auth frame, since the
+ *  host does not change but tests stub it. */
+function clientFeatures(): { features?: readonly string[] } {
+  return isAndroidHost() ? { features: ["mobile"] } : {};
 }
 
 /** The server's host name for the event log: no port, and nothing for an IP address. */
@@ -80,7 +74,7 @@ export function buildAuthFrame(
   active_channel_id?: number;
   wake?: true;
   full_state?: true;
-  features: readonly string[];
+  features?: readonly string[];
 } {
   // active_channel_id only matters on a resume (last_seq > 0); on a
   // fresh connect the ready payload re-establishes everything anyway.
@@ -105,7 +99,7 @@ export function buildAuthFrame(
     ...(activeChannelId !== null ? { active_channel_id: activeChannelId } : {}),
     ...(s.pendingWake ? { wake: true as const } : {}),
     ...(s.fullStateOwed ? { full_state: true as const } : {}),
-    features: clientFeatures(),
+    ...clientFeatures(),
   };
 }
 

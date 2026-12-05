@@ -161,11 +161,11 @@ describe("My reports", () => {
     expect(signals).toEqual([tab.signal]);
   });
 
-  it("puts Blocked users first in the pane, above the other sections", async () => {
+  it("puts Blocked users right after DM privacy, above the other sections", async () => {
     const pane = buildSafetyPane(tab.signal, api);
     await vi.waitFor(() => expect(pane.querySelector("section.blocked-users")).not.toBeNull());
     await vi.waitFor(() => expect(pane.querySelector("section.my-reports")).not.toBeNull());
-    expect(pane.firstElementChild?.matches("section.blocked-users")).toBe(true);
+    expect(pane.firstElementChild?.nextElementSibling?.matches("section.blocked-users")).toBe(true);
     expect(pane.querySelector("section.blocked-users h2")?.textContent).toBe("Blocked users");
   });
 

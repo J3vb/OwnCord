@@ -43,7 +43,7 @@ function signIn(role: string, roleIds?: readonly number[]): void {
       username: "me",
       avatar: null,
       role,
-      ...(roleIds === undefined ? {} : { role_ids: roleIds }),
+      role_ids: roleIds ?? [],
     },
     serverName: null,
     motd: null,
@@ -99,12 +99,6 @@ describe("role mentions", () => {
     expect(mentionsCurrentUser("x", { mentionRoles: [5] })).toBe(true);
   });
 
-  it("falls back to the role name's id when role_ids is absent", () => {
-    signIn("mods");
-    expect(mentionsCurrentUser("x", { mentionRoles: [5] })).toBe(true);
-    expect(mentionsCurrentUser("x", { mentionRoles: [6] })).toBe(false);
-  });
-
   it("trusts mention_roles over the content once the server sends it", () => {
     // The server declined the token (gate failed): listed none.
     expect(mentionsCurrentUser("<@&5>", { mentionRoles: [] })).toBe(false);
@@ -127,17 +121,12 @@ describe("currentUserHeldRoleIds", () => {
     expect(currentUserHeldRoleIds()).toEqual([]);
   });
 
-  it("is the id of the role name without role_ids, case-insensitively", () => {
-    signIn("DEVS");
-    expect(currentUserHeldRoleIds()).toEqual([6]);
-  });
-
   it("is empty for an unknown role name, a null role or nobody signed in", () => {
     signIn("ghost");
     expect(currentUserHeldRoleIds()).toEqual([]);
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 12, username: "me", avatar: null, role: null as unknown as string },
+      user: { role_ids: [], id: 12, username: "me", avatar: null, role: null as unknown as string },
     }));
     expect(currentUserHeldRoleIds()).toEqual([]);
     authStore.setState((prev) => ({ ...prev, user: null }));

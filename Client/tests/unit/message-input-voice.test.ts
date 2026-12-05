@@ -83,18 +83,10 @@ beforeEach(() => {
   Object.defineProperty(navigator, "mediaDevices", { value: mediaDevices, configurable: true });
   vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
   vi.stubGlobal("AudioContext", FakeAudioContext);
-  applyReadyCapabilities({ voice_messages: true });
   authStore.setState((s) => ({ ...s, uploadPolicy: { max_upload_bytes: 10 * 1024 * 1024 } }));
 });
 
 describe("mic button gates", () => {
-  it("is hidden when the server does not advertise voice_messages", () => {
-    resetServerCapabilities();
-    applyReadyCapabilities({});
-    mountComposer();
-    expect(q<HTMLButtonElement>('[data-testid="voice-mic-btn"]')?.hidden).toBe(true);
-  });
-
   it("is hidden when uploads are disabled on the server", () => {
     authStore.setState((s) => ({ ...s, uploadPolicy: { max_upload_bytes: 0 } }));
     mountComposer();

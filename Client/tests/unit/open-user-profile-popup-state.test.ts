@@ -24,14 +24,11 @@ import {
   type OpenUserProfilePopupOptions,
 } from "../../src/features/profiles/openUserProfilePopup";
 import { setNotesContextSource } from "../../src/features/profiles/userNotes";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { setRoles } from "@stores/channels.store";
 import { channelsStore } from "@stores/channels.store";
 import type { UserProfilePopupComponent } from "../../src/features/profiles/userProfilePopup";
-import type {
-  ProfileRoleControl,
-  ProfileRolesControl,
-} from "../../src/features/profiles/userProfileTypes";
+import type { ProfileRolesControl } from "../../src/features/profiles/userProfileTypes";
 import { Permission } from "@lib/types";
 import { resetBlocksStore, setUserBlockedByMe, setUserBlockedByThem } from "@stores/blocks.store";
 import { authStore } from "@stores/auth.store";
@@ -117,7 +114,6 @@ interface Props {
   readonly onReport?: (id: number) => void;
   readonly onClose: () => void;
   readonly fallbackFocus?: () => HTMLElement | null;
-  readonly roleControl?: ProfileRoleControl;
   readonly rolesControl?: ProfileRolesControl;
 }
 
@@ -127,7 +123,7 @@ const flushStores = (): void => {
   channelsStore.flush();
 };
 
-import { signInUserOne, useOfflineNotesContext } from "../helpers/profilePopupFixtures";
+import { signInUserOne, useNotesContext } from "../helpers/profilePopupFixtures";
 
 const popups = (): Props[] => createPopupMock.mock.calls.map((c) => c[0] as Props);
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
@@ -245,7 +241,7 @@ describe("openUserProfilePopup card contents and lifetime", () => {
         [1, { id: 1, username: "me", avatar: null, role: "member", status: "online" } as never],
       ]),
     }));
-    useOfflineNotesContext();
+    useNotesContext();
     const props = await openFull({
       userId: 1,
       callbacks: { onMessage: vi.fn(), onCall: vi.fn(), onReport: vi.fn() },
@@ -278,7 +274,7 @@ describe("openUserProfilePopup card contents and lifetime", () => {
   });
 
   it("drops a card whose owner went away while it was loading, flushing its note", async () => {
-    useOfflineNotesContext();
+    useNotesContext();
     const owner = new AbortController();
     openUserProfilePopup({ userId: 7, anchorX: 1, anchorY: 1, signal: owner.signal });
     owner.abort();
@@ -289,7 +285,7 @@ describe("openUserProfilePopup card contents and lifetime", () => {
   });
 
   it("gives the card its note and flushes it when the card says so", async () => {
-    useOfflineNotesContext();
+    useNotesContext();
     const props = await openFull();
     expect(props.note).toBe(bindings[0]);
     expect(props.onNoteFlush).toBeTypeOf("function");
@@ -338,14 +334,12 @@ describe("openUserProfilePopup card contents and lifetime", () => {
 
 describe("openUserProfilePopup role controls follow the stores", () => {
   const callbacks = {
-    onChangeRole: vi.fn(async () => {}),
     onAddRole: vi.fn(async () => {}),
     onRemoveRole: vi.fn(async () => {}),
   };
 
   beforeEach(() => {
     createPopupMock.mockClear();
-    callbacks.onChangeRole.mockClear();
     callbacks.onAddRole.mockClear();
     callbacks.onRemoveRole.mockClear();
     resetBlocksStore();
@@ -360,7 +354,6 @@ describe("openUserProfilePopup role controls follow the stores", () => {
       user: { ...(p.user as object), id: 1, role: "admin", role_ids: [2] } as never,
     }));
     setMembers7({ roleIds: [4] });
-    applyReadyCapabilities({ multi_role: true });
     flushStores();
   });
 
@@ -369,21 +362,11 @@ describe("openUserProfilePopup role controls follow the stores", () => {
     resetServerCapabilities();
   });
 
-  const pickerCallbacks = { onChangeRole: callbacks.onChangeRole };
-  const controls: readonly [
-    string,
-    typeof callbacks | typeof pickerCallbacks,
-    (p: Props) => { subscribe: (l: () => void) => () => void },
-  ][] = [
-    ["picker", pickerCallbacks, (p) => p.roleControl!],
-    ["chips", callbacks, (p) => p.rolesControl!],
-  ];
-
-  describe.each(controls)("the %s", (_name, given, pick) => {
+  describe("the chips", () => {
     async function subscribed(): Promise<{ listener: ReturnType<typeof vi.fn>; stop: () => void }> {
-      const props = await openFull({ callbacks: given });
+      const props = await openFull({ callbacks });
       const listener = vi.fn();
-      const stop = pick(props).subscribe(listener);
+      const stop = props.rolesControl!.subscribe(listener);
       return { listener, stop };
     }
 
@@ -396,7 +379,7 @@ describe("openUserProfilePopup role controls follow the stores", () => {
 
     it("re-reads when the viewer's role changes, or their role list", async () => {
       const { listener } = await subscribed();
-      authStore.setState((p) => ({ ...p, user: { ...p.user!, role: "moderator" } }));
+      authStore.setState((p) => ({ ...p, user: { ...p.user!, role: "moderator", role_ids: [] } }));
       flushStores();
       expect(listener).toHaveBeenCalledTimes(1);
       authStore.setState((p) => ({ ...p, user: { ...p.user!, role_ids: [12] } }));
@@ -425,7 +408,7 @@ describe("openUserProfilePopup role controls follow the stores", () => {
       authStore.setState((p) => ({ ...p, user: null }));
       flushStores();
       listener.mockClear();
-      authStore.setState((p) => ({ ...p, user: { id: 5, role: "" } as never }));
+      authStore.setState((p) => ({ ...p, user: { id: 5, role: "", role_ids: [] } as never }));
       flushStores();
       expect(listener).not.toHaveBeenCalled();
     });
@@ -434,7 +417,7 @@ describe("openUserProfilePopup role controls follow the stores", () => {
       const { listener, stop } = await subscribed();
       stop();
       setMembers7({ role: "moderator", roleIds: [3] });
-      authStore.setState((p) => ({ ...p, user: { ...p.user!, role: "moderator" } }));
+      authStore.setState((p) => ({ ...p, user: { ...p.user!, role: "moderator", role_ids: [] } }));
       setRoles([{ id: 9, name: "new", color: null, permissions: 0, position: 1 }]);
       flushStores();
       expect(listener).not.toHaveBeenCalled();
@@ -463,13 +446,5 @@ describe("openUserProfilePopup role controls follow the stores", () => {
     expect(callbacks.onAddRole).toHaveBeenCalledExactlyOnceWith(7, "bob", 3);
     await props.rolesControl!.remove(4);
     expect(callbacks.onRemoveRole).toHaveBeenCalledExactlyOnceWith(7, "bob", 4);
-  });
-
-  it("changes the single role under the member's current handle", async () => {
-    resetServerCapabilities();
-    const props = await openFull({ callbacks });
-    expect(props.rolesControl).toBeUndefined();
-    await props.roleControl!.change("moderator");
-    expect(callbacks.onChangeRole).toHaveBeenCalledExactlyOnceWith(7, "bob", "moderator");
   });
 });

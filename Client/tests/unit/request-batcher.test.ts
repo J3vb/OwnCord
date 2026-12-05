@@ -11,10 +11,7 @@ import {
   isGatewayBlocked,
 } from "../../src/lib/net/gatewayBlock";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../src/lib/net/serverCapabilities";
+import { resetServerCapabilities } from "../../src/lib/net/serverCapabilities";
 import { expectConsole } from "../helpers/console";
 import { validReply } from "../helpers/restReplyFixtures";
 
@@ -157,7 +154,6 @@ function client(onUnauthorized?: () => void) {
 beforeEach(() => {
   vi.useFakeTimers();
   configureGatewayProbe(() => Promise.resolve(false));
-  applyReadyCapabilities({ batch_reads: true });
   mockFetch.mockReset();
   mockProxy.mockReset().mockImplementation((host: string) => Promise.resolve(`https://${host}`));
 });
@@ -271,16 +267,6 @@ describe("reads fired together", () => {
       "DELETE",
       "GET",
     ]);
-  });
-
-  it("without batch_reads nothing is batched", async () => {
-    resetServerCapabilities();
-    serve();
-    const api = client();
-    const both = readTwo(api);
-    await both;
-    expect(batchCalls()).toHaveLength(0);
-    expect(directPaths().toSorted()).toEqual(["/auth/me", "/push/vapid"]);
   });
 
   it("21 GETs make two batches of 20 and 1", async () => {

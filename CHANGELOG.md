@@ -114,10 +114,16 @@ release changes the database, and anything an operator must do first.)
 
 ### Changed
 
+**Login & connection**
+
+- Server and apps now speak protocol version 2. A 2.12.x (or older) app connecting to an updated server is told to update instead of half-working, and its built-in updater offers the new version. Update the server and the apps together.
+- An app that cannot sign its call key now reports that the key exchange failed.
+
 **Accounts & admin**
 
 - A sign-in that overlaps a password change, a two-factor change or a recovery is asked to sign in again.
 - Push notifications registered with an API token end when that token is revoked or expires, and with signing out everywhere or a recovery.
+- The retired `push.dispatch_enabled` setting is gone. A value left in the config file or the stored settings is ignored with a warning; phone pushes are switched with `push.enabled`, as before.
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
 - Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
 

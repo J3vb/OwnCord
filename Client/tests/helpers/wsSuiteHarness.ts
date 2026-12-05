@@ -30,7 +30,7 @@ export function authOkFrame(opts: AuthOkOptions = {}): string {
     type: "auth_ok",
     ...(opts.seq !== undefined ? { seq: opts.seq } : {}),
     payload: {
-      user: { id: 1, username: opts.username ?? "a", avatar: null, role: "admin" },
+      user: { id: 1, username: opts.username ?? "a", avatar: null, role: "admin", role_ids: [] },
       server_name: opts.serverName ?? "S",
       motd: opts.motd ?? "",
       ...(opts.replaySource !== undefined ? { replay_source: opts.replaySource } : {}),

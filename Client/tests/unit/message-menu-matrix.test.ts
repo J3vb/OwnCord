@@ -174,7 +174,7 @@ describe("menu items", () => {
   });
 
   it("Mark Unread sits between Pin and Copy Link when the server has a read pointer", () => {
-    applyReadyCapabilities({ threads: true, read_pointer: true });
+    applyReadyCapabilities({ threads: true });
     const ids = openFor(theirs(), {}, { markUnread: vi.fn() });
     const at = ids.indexOf("msg-menu-mark-unread");
     expect(at).toBeGreaterThan(-1);
@@ -183,7 +183,7 @@ describe("menu items", () => {
   });
 
   it("no Mark Unread without the callback", () => {
-    applyReadyCapabilities({ threads: true, read_pointer: true });
+    applyReadyCapabilities({ threads: true });
     expect(openFor(theirs())).not.toContain("msg-menu-mark-unread");
   });
 

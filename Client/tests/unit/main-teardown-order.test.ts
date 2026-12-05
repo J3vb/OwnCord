@@ -177,7 +177,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const USER = { id: 7, username: "casey", avatar: null, role: "member" };
+const USER = { id: 7, username: "casey", avatar: null, role: "member", role_ids: [] };
 
 async function startLogin(host: string): Promise<void> {
   mockLogin.mockResolvedValue({ token: "test-token", requires_2fa: false });

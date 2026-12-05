@@ -13,6 +13,7 @@ import {
 import { previewMock, imageMock } from "./renderersMocks";
 import { resetMembersState } from "./storeResets";
 import { resetAuthState, signInAs } from "./storeSeeds";
+import { makeChannel } from "./channelFactory";
 
 export let blobCounter = 0;
 
@@ -30,15 +31,23 @@ export async function brokerImages(count: number): Promise<HTMLImageElement[]> {
 
 export function resetStores(): void {
   resetMembersState();
-  channelsStore.setState((prev) => ({ ...prev, roles: [] }));
+  channelsStore.setState((prev) => ({ ...prev, roles: [], channels: new Map() }));
   resetAuthState();
   setConnectionStatus("connected");
 }
 
-/** Seed a moderator role (MANAGE_MESSAGES) so permission-gated actions render. */
+/** Seed a moderator role (MANAGE_MESSAGES) so permission-gated actions render, and the
+ *  message channel with the verdicts the server sends that role. */
 export function seedMessageManager(): void {
   setRoles([{ id: 2, name: "moderator", color: null, permissions: 0x10000 }]);
-  signInAs({ id: 999, username: "Mod", avatar: null, role: "moderator" }, { serverName: null });
+  signInAs(
+    { role_ids: [2], id: 999, username: "Mod", avatar: null, role: "moderator" },
+    { serverName: null },
+  );
+  channelsStore.setState((prev) => ({
+    ...prev,
+    channels: new Map([[1, makeChannel({ id: 1, canDeleteOthers: true, canPin: true })]]),
+  }));
 }
 
 /** Seed the member list so @tokens resolve — unresolvable tokens stay plain text. */
@@ -139,7 +148,10 @@ export function mountMessage(
 /** Seed a member with no permissions, so permission-gated actions stay hidden. */
 export function seedPlainMember(): void {
   setRoles([{ id: 3, name: "member", color: null, permissions: 0 }]);
-  signInAs({ id: 999, username: "Nobody", avatar: null, role: "member" }, { serverName: null });
+  signInAs(
+    { role_ids: [], id: 999, username: "Nobody", avatar: null, role: "member" },
+    { serverName: null },
+  );
 }
 
 /** Renders Alice's message for viewer 999, who is not its author. */

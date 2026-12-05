@@ -302,6 +302,7 @@ describe("handleMessage size boundary", () => {
           username: `user${i}`,
           avatar: null,
           role: "member",
+          role_ids: [],
           status: "online",
         })),
         voice_states: [],
@@ -322,7 +323,7 @@ describe("handleMessage size boundary", () => {
     const msg = {
       type: "auth_ok",
       payload: {
-        user: { id: 1, username: "a".repeat(limit), avatar: null, role: "admin" },
+        user: { id: 1, username: "a".repeat(limit), avatar: null, role: "admin", role_ids: [] },
         server_name: "S",
         motd: "",
       },
@@ -646,7 +647,7 @@ describe("send edge cases", () => {
           type: "auth_ok",
           seq: i + 2,
           payload: {
-            user: { id: 1, username: "a", avatar: null, role: "admin" },
+            user: { id: 1, username: "a", avatar: null, role: "admin", role_ids: [] },
             server_name: "S",
             motd: "",
           },

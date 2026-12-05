@@ -26,7 +26,7 @@ import {
   setActiveChannel,
   noteChannelMessage,
 } from "@stores/channels.store";
-import { setMarkReadSender } from "../../src/stores/readState";
+import { setMarkReadSender, writeReadPointer } from "../../src/stores/readState";
 import { closeSettings, openSettings } from "@stores/ui.store";
 import { handleChatMessage } from "../../src/features/messaging/wsHandlers";
 import { createReconnectClock } from "../../src/features/connection/dispatchContext";
@@ -43,6 +43,7 @@ import {
   stubElementHeights,
 } from "../helpers/messageListHarness";
 import { buildMessage } from "../helpers/messageFactory";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 const CHANNEL_ID = 1;
 const ME = 1;
@@ -78,7 +79,11 @@ function range(from: number, to: number): Message[] {
   return Array.from({ length: to - from + 1 }, (_, i) => makeMessage(from + i));
 }
 
+/** The newest message the test seeded: where the server's read pointer sits when nothing is unread. */
+let seededTop = 0;
+
 function setMessages(messages: readonly Message[]): void {
+  seededTop = messages.reduce((top, m) => Math.max(top, m.id), 0);
   setMessagesFlushed(CHANNEL_ID, messages);
 }
 
@@ -88,8 +93,9 @@ function setDetached(detached: boolean): void {
 
 /** Seed the channel with `unread` unread messages and open it the way the app
  *  does (the badge clears and the count is snapshotted for the divider). */
-function openChannelWithUnread(unread: number): void {
+function openChannelWithUnread(unread: number, pointer = Math.max(0, seededTop - unread)): void {
   openChannel(CHANNEL_ID, unread);
+  writeReadPointer(CHANNEL_ID, pointer);
 }
 
 function toResponse(m: Message): MessageResponse {
@@ -162,7 +168,7 @@ describe("MessageList — unread navigation", () => {
   describe("Step A: marks read when the bottom is seen", () => {
     it("marks the channel read when the reader reaches the bottom with the window focused", () => {
       setMessages(range(1, 50));
-      openChannelWithUnread(0);
+      openChannelWithUnread(0, 49);
       mount();
       scrollUp();
       // A message counted while the window was unfocused (wsHandlers, Step A).
@@ -170,7 +176,7 @@ describe("MessageList — unread navigation", () => {
 
       scrollToEnd();
 
-      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID);
+      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID, 50);
       expect(unreadCount()).toBe(0);
     });
 
@@ -191,7 +197,7 @@ describe("MessageList — unread navigation", () => {
     it("marks read when focus returns with the bottom in view", () => {
       hasFocus.mockReturnValue(false);
       setMessages(range(1, 50));
-      openChannelWithUnread(0);
+      openChannelWithUnread(0, 49);
       mount();
       scrollToEnd();
       noteChannelMessage(CHANNEL_ID, 51, false, true);
@@ -199,13 +205,13 @@ describe("MessageList — unread navigation", () => {
       hasFocus.mockReturnValue(true);
       window.dispatchEvent(new Event("focus"));
 
-      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID);
+      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID, 50);
       expect(unreadCount()).toBe(0);
     });
 
     it("does not mark read while 50px above the bottom", () => {
       setMessages(range(1, 50));
-      openChannelWithUnread(0);
+      openChannelWithUnread(0, 49);
       mount();
       noteChannelMessage(CHANNEL_ID, 51, false, true);
 
@@ -216,7 +222,7 @@ describe("MessageList — unread navigation", () => {
 
       scrollToEnd();
 
-      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID);
+      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID, 50);
       expect(unreadCount()).toBe(0);
     });
 
@@ -715,11 +721,12 @@ describe("MessageList — unread navigation", () => {
       scrollUp();
 
       handleChatMessage(createReconnectClock(), liveMessage(51));
+      messagesStore.flush();
       expect(unreadCount()).toBe(1);
 
       scrollToEnd();
 
-      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID);
+      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID, 51);
       expect(unreadCount()).toBe(0);
     });
 
@@ -865,7 +872,7 @@ describe("MessageList — unread navigation", () => {
       vi.advanceTimersByTime(2000);
 
       expect(sendMarkRead).toHaveBeenCalledTimes(1);
-      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID);
+      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID, 51);
       expect(unreadCount()).toBe(0);
     });
 
@@ -879,7 +886,7 @@ describe("MessageList — unread navigation", () => {
       vi.advanceTimersByTime(2000);
 
       expect(sendMarkRead).toHaveBeenCalledTimes(1);
-      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID);
+      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID, 1);
     });
 
     it("coalesces three messages within 500 ms into one trailing send", () => {
@@ -959,6 +966,7 @@ describe("MessageList — unread navigation", () => {
       mountAtBottom();
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: CHANNEL_ID,
           name: "general",
           type: "text",
@@ -968,11 +976,7 @@ describe("MessageList — unread navigation", () => {
           mention_count: 0,
         },
         {
-          id: 2,
-          name: "other",
-          type: "text",
-          category: null,
-          position: 1,
+          ...readyChannel(2, "other", 1),
           unread_count: 0,
           mention_count: 0,
         },
@@ -995,7 +999,8 @@ describe("MessageList — unread navigation", () => {
 
       vi.advanceTimersByTime(2000);
 
-      expect(sendMarkRead).not.toHaveBeenCalled();
+      // Only the message watched at the bottom went to the server; 52 stays unread.
+      expect(sendMarkRead.mock.calls).toEqual([[CHANNEL_ID, 51]]);
       expect(unreadCount()).toBe(1);
     });
 
@@ -1019,7 +1024,7 @@ describe("MessageList — unread navigation", () => {
 
     it("Escape marks read once, drops the unread bar and goes to the bottom", () => {
       setMessages(range(1, 50));
-      openChannelWithUnread(5);
+      openChannelWithUnread(5, 0);
       mount();
       expect(bar()?.hidden).toBe(false);
       scrollUp();
@@ -1029,7 +1034,7 @@ describe("MessageList — unread navigation", () => {
       msgList!.markReadAndJumpToPresent();
 
       expect(sendMarkRead).toHaveBeenCalledOnce();
-      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID);
+      expect(sendMarkRead).toHaveBeenCalledWith(CHANNEL_ID, expect.any(Number));
       expect(unreadCount()).toBe(0);
       expect(bar()?.hidden).toBe(true);
       expect(root().scrollTop).toBe(SCROLL_HEIGHT);

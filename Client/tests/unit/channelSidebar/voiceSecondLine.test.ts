@@ -32,6 +32,9 @@ vi.mock("../../../src/features/profiles/openUserProfilePopup", () =>
 
 const VOICE = 7;
 const LOUNGE: ReadyChannel = {
+  can_send: true,
+  can_delete_others: false,
+  can_pin: false,
   id: VOICE,
   name: "lounge",
   type: "voice",
@@ -40,6 +43,7 @@ const LOUNGE: ReadyChannel = {
   position: 0,
 };
 const member = (id: number, username: string): ReadyMember => ({
+  role_ids: [],
   id,
   username,
   avatar: null,

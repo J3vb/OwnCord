@@ -3,8 +3,8 @@ import { loadLastChannel, rememberLastChannel, setLastChannelHost } from "@lib/p
 import { viewChannel } from "../../src/features/channels/viewChannel";
 import type { WsClient } from "@lib/ws";
 import { focusPayload } from "@lib/prefs/lastChannel";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { channelsStore, resetChannelsStore, setChannels } from "@stores/channels.store";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("last-channel", () => {
   beforeEach(() => {
@@ -67,7 +67,6 @@ describe("last-channel storage and focus details", () => {
   beforeEach(() => {
     localStorage.clear();
     setLastChannelHost(null);
-    resetServerCapabilities();
     resetChannelsStore();
   });
 
@@ -92,21 +91,23 @@ describe("last-channel storage and focus details", () => {
     expect(loadLastChannel()).toBe(1);
   });
 
-  it("focuses with the plain payload, or without marking read when the server keeps a read pointer", () => {
-    expect(focusPayload(4)).toEqual({ channel_id: 4 });
-    applyReadyCapabilities({ read_pointer: true });
+  it("focuses without marking the channel read", () => {
     expect(focusPayload(4)).toEqual({ channel_id: 4, read: false });
-    applyReadyCapabilities({});
-    expect(focusPayload(4)).toEqual({ channel_id: 4 });
   });
 
   it("sends the focus frame and clears the channel's badge when it is viewed", () => {
     setChannels([
-      { id: 4, name: "general", type: "text", category: null, position: 0, unread_count: 3 },
+      {
+        ...readyChannel(4, "general"),
+        unread_count: 3,
+      },
     ]);
     const ws = { send: vi.fn() } as unknown as WsClient;
     viewChannel(4, undefined, ws);
-    expect(ws.send).toHaveBeenCalledWith({ type: "channel_focus", payload: { channel_id: 4 } });
+    expect(ws.send).toHaveBeenCalledWith({
+      type: "channel_focus",
+      payload: { channel_id: 4, read: false },
+    });
     expect(channelsStore.getState().channels.get(4)?.unreadCount).toBe(0);
     expect(loadLastChannel()).toBe(4);
   });

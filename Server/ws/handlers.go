@@ -331,10 +331,6 @@ func (h *Hub) applySetChannelID(c *Client, newChID int64) {
 	if newChID <= 0 {
 		return
 	}
-	if h.refusesForumTopic(c, newChID) {
-		h.unwindChannelFocus(c, newChID)
-		return
-	}
 	h.pubsub.Subscribe(c, ChannelTopic(newChID))
 	// The re-validation is permissions.CanAdmitSession, the predicate of
 	// HandleChannelFocus's gate (DMs participant-gated, non-DMs need
@@ -346,10 +342,6 @@ func (h *Hub) applySetChannelID(c *Client, newChID int64) {
 		return
 	}
 	if ch != nil {
-		if ch.Type == channelTypeForum && !c.features.forums {
-			h.unwindChannelFocus(c, newChID)
-			return
-		}
 		sub, subErr := h.subjectFor(c.ctx, c.userID, newChID)
 		if subErr != nil {
 			return

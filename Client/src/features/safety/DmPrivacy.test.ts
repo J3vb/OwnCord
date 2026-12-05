@@ -8,7 +8,7 @@ import type { DmPrivacy } from "@lib/api";
 // Loaded here so the avatar module's app-lifetime listeners predate the first test.
 import "../profiles/avatar";
 import "../reports/myReports";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { buildSafetyPane } from "../reports/safetyPane";
 import { buildDmPrivacySection, type DmPrivacyApi } from "./DmPrivacy";
 
@@ -581,21 +581,12 @@ describe("DmPrivacy in the Safety pane", () => {
     unblockUser: () => Promise.resolve(),
   };
 
-  it("sits above Blocked users when the server has dm_privacy", async () => {
-    applyReadyCapabilities({ dm_privacy: true });
+  it("sits above Blocked users", async () => {
     const pane = buildSafetyPane(tab.signal, paneApi);
     await vi.waitFor(() => expect(pane.querySelector("section.blocked-users") !== null).toBe(true));
     await vi.waitFor(() => expect(pane.querySelector("section.dm-privacy") !== null).toBe(true));
     expect(pane.firstElementChild?.matches("section.dm-privacy")).toBe(true);
     expect(pane.firstElementChild?.nextElementSibling?.matches("section.blocked-users")).toBe(true);
     expect(gets).toHaveLength(1);
-  });
-
-  it("is hidden, and never fetched, without the capability", async () => {
-    applyReadyCapabilities({});
-    const pane = buildSafetyPane(tab.signal, paneApi);
-    await vi.waitFor(() => expect(pane.querySelector("section.blocked-users") !== null).toBe(true));
-    expect(pane.querySelector("section.dm-privacy")).toBeNull();
-    expect(gets).toHaveLength(0);
   });
 });

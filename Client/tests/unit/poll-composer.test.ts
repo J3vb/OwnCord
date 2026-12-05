@@ -270,7 +270,6 @@ describe("the poll dialog", () => {
     activatePendingMessages(
       { host: "h", userId: 7 },
       { id: 7, username: "me", avatar: null },
-      true,
       floor,
     );
     try {

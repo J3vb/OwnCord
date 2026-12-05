@@ -19,10 +19,7 @@ import { membersStore } from "../../src/stores/members.store";
 import { authStore } from "../../src/stores/auth.store";
 import { channelsStore, setRoles } from "../../src/stores/channels.store";
 import { resetMessagesStore, setMessages } from "../../src/stores/messages.store";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../src/lib/net/serverCapabilities";
+import { resetServerCapabilities } from "../../src/lib/net/serverCapabilities";
 import type { MessageResponse } from "../../src/lib/types";
 import { Permission } from "../../src/lib/types";
 import {
@@ -188,19 +185,6 @@ describe("filterMentionSuggestions", () => {
     expect(filterMentionSuggestions("every").map((s) => s.token)).toEqual(["everyone"]);
   });
 
-  // Without id mentions both parsers (client features/messaging/mentions.ts, server
-  // mentions.go) only accept [\p{L}\p{N}_.-]{1,64} -- a username with a space
-  // or "@" would be a dead token. With them, see mention-spaced-names.test.ts.
-  it("skips members whose username cannot be expressed as a mention token", () => {
-    seedMembers(["alice", "John Smith", "weird@name"]);
-    expect(filterMentionSuggestions("").map((s) => s.token)).toEqual(["alice"]);
-  });
-
-  it("skips an inexpressible username even when the query would otherwise match it", () => {
-    seedMembers(["John Smith"]);
-    expect(filterMentionSuggestions("john")).toEqual([]);
-  });
-
   it("matches a member by display name and shows it, keeping the username as the token", () => {
     seedMemberEntries([
       { username: "alice_w", displayName: "Alice" },
@@ -318,7 +302,6 @@ describe("createMentionAutocomplete", () => {
 
   it("gives @everyone, @here and role rows no avatar", () => {
     signInAs("member", Permission.SEND_MESSAGES | Permission.MENTION_EVERYONE);
-    applyReadyCapabilities({ id_mentions: true });
     setRoles([
       { id: 1, name: "member", color: null, permissions: Permission.MENTION_EVERYONE },
       { id: 2, name: "mods", color: null, permissions: 0, mentionable: true },
@@ -699,7 +682,6 @@ function seedRoleRoster(permissions: number): void {
 
 describe("role suggestions", () => {
   it("offers mentionable roles", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     const got = filterMentionSuggestions("");
     // Roles come after every user.
@@ -714,7 +696,6 @@ describe("role suggestions", () => {
   });
 
   it("hides others without MENTION_EVERYONE", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     expect(filterMentionSuggestions("st")).toEqual([]);
     expect(filterMentionSuggestions("leg")).toEqual([]);
@@ -723,13 +704,7 @@ describe("role suggestions", () => {
     expect(filterMentionSuggestions("leg").map((s) => s.token)).toEqual(["Legacy"]);
   });
 
-  it("offers no role on a server without id mentions", () => {
-    seedRoleRoster(Permission.SEND_MESSAGES | Permission.MENTION_EVERYONE);
-    expect(filterMentionSuggestions("").map((s) => s.kind)).not.toContain("role");
-  });
-
   it("does not offer a role named like a broadcast word", () => {
-    applyReadyCapabilities({ id_mentions: true });
     signInAs("member", Permission.SEND_MESSAGES);
     setRoles([
       { id: 1, name: "member", color: null, permissions: Permission.SEND_MESSAGES },
@@ -751,7 +726,6 @@ describe("composer id tokens", () => {
   const press = (k: string): boolean => pressIn(container, k);
 
   it("sends id tokens only with the capability", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     type("hey @al");
     press("Enter"); // picks Alan (id 2)
@@ -782,7 +756,6 @@ describe("composer id tokens", () => {
   }
 
   it("refuses a draft that is within the limit as typed but over it once mentions expand, and keeps it", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     pickLongIdMember();
     const draft = `@Zed @Zed ${"a".repeat(3989)}`;
@@ -795,7 +768,6 @@ describe("composer id tokens", () => {
   });
 
   it("counts the expanded content in the character counter", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     pickLongIdMember();
     type(`@Zed @Zed ${"a".repeat(3989)}`);
@@ -806,7 +778,6 @@ describe("composer id tokens", () => {
   });
 
   it("sends a draft whose expanded content is exactly the limit", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     pickLongIdMember();
     // 15 + 1 + 3984 = 4000 once `@Zed` is `<@123456789012>`.
@@ -815,16 +786,7 @@ describe("composer id tokens", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it("sends plain @name without the capability", () => {
-    seedRoleRoster(Permission.SEND_MESSAGES);
-    type("hey @al");
-    press("Enter");
-    press("Enter");
-    expect(onSend).toHaveBeenCalledWith("hey @Alan", null, [], [], false);
-  });
-
   it("sends an edited picked span as plain text", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     type("hey @al");
     press("Enter");
@@ -835,7 +797,6 @@ describe("composer id tokens", () => {
   });
 
   it("forgets the picks once the message is sent", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     type("@al");
     press("Enter");
@@ -850,7 +811,6 @@ describe("composer id tokens", () => {
   });
 
   it("carries the picks through a draft capture and restore", () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedRoleRoster(Permission.SEND_MESSAGES);
     type("@al");
     press("Enter");

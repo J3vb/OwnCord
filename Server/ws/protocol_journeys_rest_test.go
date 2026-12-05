@@ -206,7 +206,7 @@ func journeyChatForumPost(t *testing.T, r *epochRig) {
 	a.send(map[string]any{
 		"type":    "auth",
 		"id":      "req-auth-a",
-		"payload": map[string]any{"token": aliceTok, "last_seq": 0, "features": []string{"forums"}},
+		"payload": map[string]any{"token": aliceTok, "last_seq": 0, "epoch": ws.ProtocolEpoch},
 	})
 	a.drain("auth_ok", "ready", "member_join", "presence_batch")
 

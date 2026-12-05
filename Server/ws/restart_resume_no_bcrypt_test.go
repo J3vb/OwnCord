@@ -59,7 +59,7 @@ func TestResumeAfterRestartTakesNoAdmissionSlot(t *testing.T) {
 
 	raw, _ := json.Marshal(map[string]any{
 		"type":    "auth",
-		"payload": map[string]any{"token": token, "last_seq": 500},
+		"payload": map[string]any{"token": token, "last_seq": 500, "epoch": ProtocolEpoch},
 	})
 	if err := conn.Write(dialCtx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)

@@ -10,7 +10,6 @@
 
 import { channelsStore, clearUnread, setReadPointer } from "@stores/channels.store";
 import { dmStore, clearDmUnread, setDmReadPointer } from "@stores/dm.store";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
 import { isChannelAway, isChannelCovered, isWindowAway, setTailInView } from "./readStateAway";
 import { announceMarkUnreadFailure, type MarkUnreadNotice } from "@lib/readStateNotices";
 import { cancelPendingMarkAll, queueMarkRead } from "@lib/readStateBulk";
@@ -197,10 +196,6 @@ function cancelPendingLiveSeen(): void {
  * and sends for one channel stay at least `LIVE_SEEN_MARK_READ_MS` apart.
  * `signal` is the mounted list's lifetime; its abort drops the pending send
  * (leaving the channel is covered by the channel switch, which marks it read).
- *
- * The send is skipped if the channel shows an unread badge by the time it
- * fires: something arrived while the reader was away, and only the reader
- * getting back to the bottom (`MessageList`'s `markReadIfSeen`) may mark that.
  */
 export function noteLiveMessageSeen(channelId: number, signal: AbortSignal): void {
   if (signal.aborted || pendingLiveSeen.has(channelId)) return;
@@ -213,13 +208,10 @@ export function noteLiveMessageSeen(channelId: number, signal: AbortSignal): voi
     if (pendingLiveSeen.get(channelId) === timer) pendingLiveSeen.delete(channelId);
     // Settings or a dialog may have opened since the arrival that armed this.
     if (isChannelCovered()) return;
-    if (readPointerEnabled()) {
-      // What gates the send is the pointer, not a badge: a channel just
-      // released from Mark Unread still shows one.
-      markChannelReadSeen(channelId);
-    } else if (!hasUnread(channelId)) {
-      markChannelRead(channelId);
-    }
+    // Only what was seen is sent, and the badge stays: a live-seen arrival is
+    // never counted, so a badge here belongs to a message that came in unseen
+    // or to a channel just released from Mark Unread.
+    sendSeen(channelId);
   }, LIVE_SEEN_MARK_READ_MS);
   pendingLiveSeen.set(channelId, timer);
   signal.addEventListener("abort", release, { once: true });
@@ -230,28 +222,20 @@ export function noteLiveMessageSeen(channelId: number, signal: AbortSignal): voi
  * usually read live and the throttled send above may not have fired yet; a
  * channel switch marks the old channel read but closing the window does not.
  * Same predicate as the live path: the active channel, with the reader not away
- * from it, nothing covering the chat, and no unread badge (a badge means
- * something arrived unseen).
+ * from it and nothing covering the chat.
  */
 export function markActiveChannelReadOnUnload(): void {
   const active = channelsStore.getState().activeChannelId;
   if (active === null || isChannelAway(active) || isChannelCovered()) return;
-  if (readPointerEnabled()) {
-    // The pointer only moves to what was seen, so no unread-badge gate: a
-    // message that arrived unseen is simply above the highest seen id.
-    cancelPendingLiveSeen();
-    sendSeen(active);
-    return;
-  }
-  if (hasUnread(active)) return;
+  // The pointer only moves to what was seen, so no unread-badge gate: a
+  // message that arrived unseen is simply above the highest seen id.
   cancelPendingLiveSeen();
-  markChannelRead(active);
+  sendSeen(active);
 }
 
 // -- Read pointer --------------------------------------------------
 //
-// With the server's `read_pointer` capability, leaving a channel no longer
-// marks it read: only what the reader saw does. The mark is a `mark_read` with
+// Leaving a channel does not mark it read: only what the reader saw does. The mark is a `mark_read` with
 // the highest message id that was on screen while they were not away.
 
 /** Highest message id the reader saw per channel while not away. */
@@ -353,12 +337,12 @@ export function writeReadPointer(
 
 /**
  * Record that the reader saw `messageId` (the newest message of the window) in
- * a channel. Ignored without the capability, while the reader is away, and
- * while the channel is held after Mark Unread. `live` marks an arrival that
+ * a channel. Ignored while the reader is away, and while the channel is held
+ * after Mark Unread. `live` marks an arrival that
  * landed with the tail in view, the one thing that may release the hold.
  */
 export function noteMessageSeen(channelId: number, messageId: number, live = false): void {
-  if (!readPointerEnabled() || messageId <= 0 || isChannelAway(channelId)) return;
+  if (messageId <= 0 || isChannelAway(channelId)) return;
   if (unreadHold.has(channelId)) {
     if (!live || unreadHold.get(channelId) !== true) return;
     unreadHold.delete(channelId);
@@ -386,7 +370,7 @@ function raiseHighestSeen(channelId: number, messageId: number): void {
  * happens on leaving.
  */
 export function noteVisibleMessageSeen(channelId: number, messageId: number): void {
-  if (!readPointerEnabled() || messageId <= 0) return;
+  if (messageId <= 0) return;
   if (isWindowAway(channelId)) return;
   if (unreadHold.has(channelId)) return;
   raiseHighestSeen(channelId, messageId);
@@ -408,13 +392,9 @@ function sendSeen(channelId: number): void {
 /**
  * The reader reached the bottom, or the channel must be settled (Escape, a
  * ready resync, sending from a detached window): mark read what was seen and
- * clear the local badges. Without the capability this is `markChannelRead`.
+ * clear the local badges.
  */
 export function markChannelReadSeen(channelId: number): void {
-  if (!readPointerEnabled()) {
-    markChannelRead(channelId);
-    return;
-  }
   sendSeen(channelId);
   // A channel just marked unread keeps its badge: nothing was seen since.
   if (!unreadHold.has(channelId) && hasUnread(channelId)) {
@@ -424,15 +404,10 @@ export function markChannelReadSeen(channelId: number): void {
 }
 
 /**
- * Leaving a channel. Without the capability that marks it read, as it always
- * has. With it, only what was seen is marked — a channel left with messages
- * unseen keeps its badge — and the channel's seen state is dropped.
+ * Leaving a channel. Only what was seen is marked — a channel left with
+ * messages unseen keeps its badge — and the channel's seen state is dropped.
  */
 export function leaveChannel(channelId: number): void {
-  if (!readPointerEnabled()) {
-    markChannelRead(channelId);
-    return;
-  }
   sendSeen(channelId);
   highestSeen.delete(channelId);
   unreadHold.delete(channelId);
@@ -448,8 +423,7 @@ export function isHeldUnread(channelId: number): boolean {
  * features/messaging/message-list/markUnread.ts): `send` puts the `mark_unread` frame
  * on the wire and returns its id; the local pointer moves to `pointer`, what
  * was seen is forgotten, and the channel is held so nothing on screen marks it
- * read straight away. False, and nothing sent, without the capability or for an
- * unknown channel.
+ * read straight away. False, and nothing sent, for an unknown channel.
  */
 export function beginMarkUnread(
   channelId: number,
@@ -457,7 +431,7 @@ export function beginMarkUnread(
   pointer: number,
   send: () => string,
 ): boolean {
-  if (!readPointerEnabled() || !isKnownChannel(channelId)) return false;
+  if (!isKnownChannel(channelId)) return false;
   const requestId = send();
   pendingMarkUnread.set(requestId, {
     channelId,

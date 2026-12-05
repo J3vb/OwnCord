@@ -77,7 +77,8 @@ func handleCallRingV2(ctx context.Context, cmd Command, info ClientInfo, deps an
 // handleCallDeclineV2 tells the DM's other participants the caller is not picking
 // up. Addressed to everyone else because there is no call state to say who was
 // ringing; advisory, ignored by a client already answered. It also reaches the
-// decliner's own call_sync sockets, so a device of theirs still ringing stops.
+// decliner's own sockets, so a device of theirs still ringing stops (the one that
+// declined ignores it).
 func handleCallDeclineV2(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
 	d := deps.(CallDeps)
 	declineCmd := cmd.(CallDeclineCmd)

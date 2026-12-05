@@ -43,11 +43,16 @@ import { ApiClientError } from "@lib/api";
 import type { ReadyChannel } from "../../src/lib/types";
 import { resetMembersState } from "../helpers/storeResets";
 import { seedOwnerAndAdminRoles, signInAs } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 type Row = Partial<ReadyChannel> & Pick<ReadyChannel, "id" | "name" | "type" | "position">;
 
 function ch(row: Row, category: string | null = null): ReadyChannel {
-  return { category, ...row };
+  return {
+    ...CHANNEL_VERDICTS,
+    category,
+    ...row,
+  };
 }
 
 function keys(): (string | null)[] {
@@ -206,7 +211,10 @@ describe("grouping and order (D7)", () => {
       ["cat:2", "Real name"],
       ["cat:3", "Other"],
     ]);
-    signInAs({ id: 2, username: "Me", avatar: null, role: "member" }, { serverName: "S" });
+    signInAs(
+      { role_ids: [], id: 2, username: "Me", avatar: null, role: "member" },
+      { serverName: "S" },
+    );
     expect(visibleCategories()).toEqual([]);
     expect(getKnownCategories(visibleCategories()).map((k) => k.name)).toEqual([
       "Real name",
@@ -285,7 +293,7 @@ describe("category header menu", () => {
   function signIn(role: string): void {
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 2, username: "Me", avatar: null, role },
+      user: { role_ids: [], id: 2, username: "Me", avatar: null, role },
       serverName: "Test Server",
       motd: null,
       isAuthenticated: true,

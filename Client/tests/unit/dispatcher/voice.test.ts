@@ -61,7 +61,7 @@ describe("WS Dispatcher", () => {
 
   function signInVoiceUser(id: number, username: string): void {
     signInAs(
-      { id, username, avatar: null, role: "member" },
+      { role_ids: [], id, username, avatar: null, role: "member" },
       { token: "test-token", serverName: "Test", motd: "" },
     );
   }
@@ -685,8 +685,9 @@ describe("WS Dispatcher", () => {
     // down whatever *is* live instead.
     it("rolls back the optimistic join on a first-time CHANNEL_FULL", () => {
       patchVoice({ currentChannelId: 5, voiceStatus: "joining" });
+      noteJoinSent("join-1");
 
-      mock.dispatch("error", { code: "CHANNEL_FULL", message: "full" });
+      mock.dispatch("error", { code: "CHANNEL_FULL", message: "full" }, "join-1");
       expectConsole("error", /\[dispatcher\] Server error/);
 
       expect(voiceStore.getState().currentChannelId).toBeNull();
@@ -718,8 +719,9 @@ describe("WS Dispatcher", () => {
     // voice_leave to trigger it).
     it("rolls back the optimistic join on a voice_join refusal other than CHANNEL_FULL", () => {
       patchVoice({ currentChannelId: 5, voiceStatus: "joining" });
+      noteJoinSent("join-1");
 
-      mock.dispatch("error", { code: "VOICE_ERROR", message: "voice is not configured" });
+      mock.dispatch("error", { code: "VOICE_ERROR", message: "voice is not configured" }, "join-1");
       expectConsole("error", /\[dispatcher\] Server error/);
 
       expect(voiceStore.getState().currentChannelId).toBeNull();
@@ -731,11 +733,16 @@ describe("WS Dispatcher", () => {
     it("hands a voice_join refusal to the session's pending reconnect rejoin", async () => {
       vi.mocked(mockFailPendingRejoin).mockClear();
       patchVoice({ currentChannelId: 5, voiceStatus: "joining" });
+      noteJoinSent("join-1");
 
-      mock.dispatch("error", {
-        code: "FORBIDDEN",
-        message: "You were removed from this voice channel",
-      });
+      mock.dispatch(
+        "error",
+        {
+          code: "FORBIDDEN",
+          message: "You were removed from this voice channel",
+        },
+        "join-1",
+      );
       expectConsole("error", /\[dispatcher\] Server error/);
       await vi.runAllTimersAsync();
 
@@ -746,8 +753,13 @@ describe("WS Dispatcher", () => {
 
     it("rolls back the optimistic join on FORBIDDEN (revoked CONNECT_VOICE / blocked)", () => {
       patchVoice({ currentChannelId: 5, voiceStatus: "joining" });
+      noteJoinSent("join-1");
 
-      mock.dispatch("error", { code: "FORBIDDEN", message: "missing CONNECT_VOICE permission" });
+      mock.dispatch(
+        "error",
+        { code: "FORBIDDEN", message: "missing CONNECT_VOICE permission" },
+        "join-1",
+      );
       expectConsole("error", /\[dispatcher\] Server error/);
 
       expect(voiceStore.getState().currentChannelId).toBeNull();
@@ -772,8 +784,13 @@ describe("WS Dispatcher", () => {
       // by the same guard as the in-flight case exercised below.
       vi.mocked(mockIsVoiceSessionActive).mockReturnValue(true);
       patchVoice({ currentChannelId: 7, voiceStatus: "joining" });
+      noteJoinSent("join-1");
 
-      mock.dispatch("error", { code: "FORBIDDEN", message: "missing CONNECT_VOICE permission" });
+      mock.dispatch(
+        "error",
+        { code: "FORBIDDEN", message: "missing CONNECT_VOICE permission" },
+        "join-1",
+      );
       expectConsole("error", /\[dispatcher\] Server error/);
       await vi.runAllTimersAsync();
 

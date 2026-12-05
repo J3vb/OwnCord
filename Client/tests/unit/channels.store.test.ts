@@ -4,7 +4,6 @@ import {
   setChannels,
   setCategories,
   setRoles,
-  getRoleIdByName,
   addChannel,
   updateChannel,
   updateChannelPosition,
@@ -27,12 +26,16 @@ import type { ReadyChannel, ChannelCreatePayload, ChannelUpdatePayload } from ".
 import { makeChannel } from "../helpers/channelFactory";
 import { resetChannelsState } from "../helpers/storeSeeds";
 
+/** What every ready channel and channel_create carries since epoch 2. */
+const WIRE = { category_id: 0, can_send: true, can_delete_others: false, can_pin: false } as const;
+
 function resetStore(): void {
   resetChannelsState();
 }
 
 const readyChannels: ReadyChannel[] = [
   {
+    ...WIRE,
     id: 1,
     name: "general",
     type: "text",
@@ -41,8 +44,9 @@ const readyChannels: ReadyChannel[] = [
     unread_count: 3,
     last_message_id: 100,
   },
-  { id: 2, name: "voice-lobby", type: "voice", category: "Voice", position: 0 },
+  { ...WIRE, id: 2, name: "voice-lobby", type: "voice", category: "Voice", position: 0 },
   {
+    ...WIRE,
     id: 3,
     name: "announcements",
     type: "announcement",
@@ -57,6 +61,8 @@ const storedChannel = (overrides: Partial<Channel>) => ({
   ...makeChannel(),
   categoryId: 0,
   categoryPosition: 0,
+  canDeleteOthers: false,
+  canPin: false,
   nsfwAcknowledged: false,
   afk: false,
   ...overrides,
@@ -123,7 +129,7 @@ describe("channels store", () => {
     });
 
     it("defaults unread_count to 0 and last_message_id to null", () => {
-      setChannels([{ id: 10, name: "test", type: "text", category: null, position: 0 }]);
+      setChannels([{ ...WIRE, id: 10, name: "test", type: "text", category: null, position: 0 }]);
       const ch = channelsStore.getState().channels.get(10);
       expect(ch?.unreadCount).toBe(0);
       expect(ch?.lastMessageId).toBeNull();
@@ -152,6 +158,7 @@ describe("channels store", () => {
       setChannels(readyChannels);
 
       const payload: ChannelCreatePayload = {
+        ...WIRE,
         id: 4,
         name: "new-channel",
         type: "text",
@@ -173,7 +180,7 @@ describe("channels store", () => {
       setChannels(readyChannels);
       const before = channelsStore.getState().channels;
 
-      addChannel({ id: 5, name: "extra", type: "text", category: null, position: 0 });
+      addChannel({ ...WIRE, id: 5, name: "extra", type: "text", category: null, position: 0 });
       const after = channelsStore.getState().channels;
 
       expect(before).not.toBe(after);
@@ -189,14 +196,22 @@ describe("channels store", () => {
       setMentionCount(1, 1);
       denyCanSend(1);
 
-      addChannel({ id: 1, name: "general-renamed", type: "text", category: "Text", position: 0 });
+      addChannel({
+        ...WIRE,
+        id: 1,
+        name: "general-renamed",
+        type: "text",
+        category: "Text",
+        position: 0,
+      });
 
       const ch = channelsStore.getState().channels.get(1)!;
       expect(ch.name).toBe("general-renamed"); // payload fields still apply
       expect(ch.unreadCount).toBe(3);
       expect(ch.mentionCount).toBe(1);
       expect(ch.lastMessageId).toBe(100);
-      expect(ch.canSend).toBe(false);
+      // can_send is carried by every channel_create, so the frame's verdict applies.
+      expect(ch.canSend).toBe(true);
     });
 
     // v017: can_send used to be computed only in the ready payload, so a role
@@ -208,6 +223,9 @@ describe("channels store", () => {
       setChannels(readyChannels); // channel 1 starts canSend: true
 
       addChannel({
+        category_id: 0,
+        can_delete_others: false,
+        can_pin: false,
         id: 1,
         name: "general",
         type: "text",
@@ -222,6 +240,7 @@ describe("channels store", () => {
     it("maps can_move_voice from ready and from a targeted channel_create", () => {
       setChannels([
         {
+          ...WIRE,
           id: 2,
           name: "lobby",
           type: "voice",
@@ -229,15 +248,16 @@ describe("channels store", () => {
           position: 0,
           can_move_voice: true,
         },
-        { id: 3, name: "other", type: "voice", category: "Voice", position: 1 },
+        { ...WIRE, id: 3, name: "other", type: "voice", category: "Voice", position: 1 },
       ]);
       expect(channelsStore.getState().channels.get(2)!.canMoveVoice).toBe(true);
       expect(channelsStore.getState().channels.get(3)!.canMoveVoice).toBeUndefined();
 
       // A channel_create without the field keeps the verdict; one with it replaces it.
-      addChannel({ id: 2, name: "lobby", type: "voice", category: "Voice", position: 0 });
+      addChannel({ ...WIRE, id: 2, name: "lobby", type: "voice", category: "Voice", position: 0 });
       expect(channelsStore.getState().channels.get(2)!.canMoveVoice).toBe(true);
       addChannel({
+        ...WIRE,
         id: 2,
         name: "lobby",
         type: "voice",
@@ -253,6 +273,9 @@ describe("channels store", () => {
       denyCanSend(1);
 
       addChannel({
+        category_id: 0,
+        can_delete_others: false,
+        can_pin: false,
         id: 1,
         name: "general",
         type: "text",
@@ -440,8 +463,8 @@ describe("channels store", () => {
     it("groupChannelsByCategory equals getChannelsByCategory for the store's map", () => {
       setChannels([
         ...readyChannels,
-        { id: 9, name: "loose", type: "text", category: null, position: 4 },
-        { id: 10, name: "lounge", type: "voice", category: null, position: 3 },
+        { ...WIRE, id: 9, name: "loose", type: "text", category: null, position: 4 },
+        { ...WIRE, id: 10, name: "lounge", type: "voice", category: null, position: 3 },
       ]);
       const viaStore = getChannelsByCategory([]);
       const pure = groupChannelsByCategory(channelsStore.getState().channels, []);
@@ -481,9 +504,9 @@ describe("channels store", () => {
 
     it("breaks position ties by channel id, as the server does", () => {
       setChannels([
-        { id: 1, name: "a", type: "text", category: "Text", position: 0 },
-        { id: 3, name: "c", type: "text", category: "Text", position: 1 },
-        { id: 2, name: "b", type: "text", category: "Text", position: 2 },
+        { ...WIRE, id: 1, name: "a", type: "text", category: "Text", position: 0 },
+        { ...WIRE, id: 3, name: "c", type: "text", category: "Text", position: 1 },
+        { ...WIRE, id: 2, name: "b", type: "text", category: "Text", position: 2 },
       ]);
       updateChannel({ id: 2, position: 3 });
       updateChannel({ id: 3, position: 3 });
@@ -496,7 +519,9 @@ describe("channels store", () => {
     });
 
     it("handles null category", () => {
-      setChannels([{ id: 1, name: "uncategorized", type: "text", category: null, position: 0 }]);
+      setChannels([
+        { ...WIRE, id: 1, name: "uncategorized", type: "text", category: null, position: 0 },
+      ]);
 
       const grouped = getChannelsByCategory([]);
       expect(grouped.has(null)).toBe(true);
@@ -512,8 +537,8 @@ describe("channels store", () => {
     // carries, and text/voice channels share a category happily.
     it("groups a voice channel under an arbitrary category alongside text", () => {
       setChannels([
-        { id: 1, name: "chat", type: "text", category: "Gaming", position: 0 },
-        { id: 2, name: "lounge", type: "voice", category: "Gaming", position: 1 },
+        { ...WIRE, id: 1, name: "chat", type: "text", category: "Gaming", position: 0 },
+        { ...WIRE, id: 2, name: "lounge", type: "voice", category: "Gaming", position: 1 },
       ]);
 
       const grouped = getChannelsByCategory([]);
@@ -523,9 +548,9 @@ describe("channels store", () => {
 
     it("falls back to a Voice group only for uncategorized voice channels", () => {
       setChannels([
-        { id: 1, name: "loose-text", type: "text", category: null, position: 0 },
-        { id: 2, name: "loose-voice", type: "voice", category: null, position: 1 },
-        { id: 3, name: "blank-voice", type: "voice", category: "", position: 2 },
+        { ...WIRE, id: 1, name: "loose-text", type: "text", category: null, position: 0 },
+        { ...WIRE, id: 2, name: "loose-voice", type: "voice", category: null, position: 1 },
+        { ...WIRE, id: 3, name: "blank-voice", type: "voice", category: "", position: 2 },
       ]);
 
       const grouped = getChannelsByCategory([]);
@@ -538,8 +563,8 @@ describe("channels store", () => {
 
     it("keeps DM channels out of every group", () => {
       setChannels([
-        { id: 1, name: "chat", type: "text", category: "Gaming", position: 0 },
-        { id: 2, name: "dm", type: "dm", category: null, position: 0 },
+        { ...WIRE, id: 1, name: "chat", type: "text", category: "Gaming", position: 0 },
+        { ...WIRE, id: 2, name: "dm", type: "dm", category: null, position: 0 },
       ]);
       const grouped = getChannelsByCategory([]);
       expect(grouped.size).toBe(1);
@@ -549,13 +574,15 @@ describe("channels store", () => {
 
   describe("displayCategoryOf", () => {
     it("prefers the channel's own category over the voice fallback", () => {
-      setChannels([{ id: 1, name: "lounge", type: "voice", category: "Gaming", position: 0 }]);
+      setChannels([
+        { ...WIRE, id: 1, name: "lounge", type: "voice", category: "Gaming", position: 0 },
+      ]);
       const channel = channelsStore.getState().channels.get(1)!;
       expect(displayCategoryOf(channel)).toBe("Gaming");
     });
 
     it("returns null for an uncategorized text channel", () => {
-      setChannels([{ id: 1, name: "loose", type: "text", category: null, position: 0 }]);
+      setChannels([{ ...WIRE, id: 1, name: "loose", type: "text", category: null, position: 0 }]);
       const channel = channelsStore.getState().channels.get(1)!;
       expect(displayCategoryOf(channel)).toBeNull();
     });
@@ -564,12 +591,12 @@ describe("channels store", () => {
   describe("getKnownCategories", () => {
     it("returns distinct non-empty categories in sidebar order, DMs excluded", () => {
       setChannels([
-        { id: 1, name: "a", type: "text", category: "Zeta", position: 0 },
-        { id: 2, name: "b", type: "voice", category: "Alpha", position: 1 },
-        { id: 3, name: "c", type: "text", category: "Alpha", position: 2 },
-        { id: 4, name: "d", type: "text", category: null, position: 3 },
-        { id: 5, name: "e", type: "text", category: "", position: 4 },
-        { id: 6, name: "dm", type: "dm", category: "Hidden", position: 5 },
+        { ...WIRE, id: 1, name: "a", type: "text", category: "Zeta", position: 0 },
+        { ...WIRE, id: 2, name: "b", type: "voice", category: "Alpha", position: 1 },
+        { ...WIRE, id: 3, name: "c", type: "text", category: "Alpha", position: 2 },
+        { ...WIRE, id: 4, name: "d", type: "text", category: null, position: 3 },
+        { ...WIRE, id: 5, name: "e", type: "text", category: "", position: 4 },
+        { ...WIRE, id: 6, name: "dm", type: "dm", category: "Hidden", position: 5 },
       ]);
 
       // Name-only categories (no ids) keep the order of their first channel.
@@ -582,6 +609,9 @@ describe("channels store", () => {
     it("returns real categories by (position, id), a manager's empty ones included", () => {
       setChannels([
         {
+          can_send: true,
+          can_delete_others: false,
+          can_pin: false,
           id: 1,
           name: "a",
           type: "text",
@@ -591,6 +621,9 @@ describe("channels store", () => {
           position: 0,
         },
         {
+          can_send: true,
+          can_delete_others: false,
+          can_pin: false,
           id: 2,
           name: "b",
           type: "text",
@@ -613,7 +646,7 @@ describe("channels store", () => {
     });
 
     it("returns an empty list when nothing is categorized", () => {
-      setChannels([{ id: 1, name: "a", type: "text", category: null, position: 0 }]);
+      setChannels([{ ...WIRE, id: 1, name: "a", type: "text", category: null, position: 0 }]);
       expect(getKnownCategories([])).toEqual([]);
     });
   });
@@ -822,52 +855,6 @@ describe("channels store", () => {
     });
   });
 
-  describe("getRoleIdByName", () => {
-    it("returns role id for matching name (case-insensitive)", () => {
-      setRoles([
-        { id: 1, name: "Admin", color: "#ff0000", permissions: 0 },
-        { id: 2, name: "Member", color: "#00ff00", permissions: 0 },
-      ]);
-      expect(getRoleIdByName("admin")).toBe(1);
-      expect(getRoleIdByName("ADMIN")).toBe(1);
-      expect(getRoleIdByName("member")).toBe(2);
-    });
-
-    it("returns undefined for non-existent role", () => {
-      setRoles([{ id: 1, name: "admin", color: "#ff0000", permissions: 0 }]);
-      expect(getRoleIdByName("moderator")).toBeUndefined();
-    });
-
-    it("returns undefined when no roles set", () => {
-      expect(getRoleIdByName("admin")).toBeUndefined();
-    });
-
-    // Role CRUD makes the list mutable at runtime, so these lookups have to
-    // track a replacement list rather than the one shipped in `ready`.
-    it("resolves a custom role added after the initial role list", () => {
-      setRoles([{ id: 4, name: "Member", color: null, permissions: 0 }]);
-      expect(getRoleIdByName("contractor")).toBeUndefined();
-
-      setRoles([
-        { id: 4, name: "Member", color: null, permissions: 0 },
-        { id: 9, name: "Contractor", color: "#123456", permissions: 3, position: 30 },
-      ]);
-      // Case-insensitive, which is safe because the server enforces role names
-      // to be unique case-insensitively (migration 023).
-      expect(getRoleIdByName("contractor")).toBe(9);
-      expect(getRoleIdByName("CONTRACTOR")).toBe(9);
-    });
-
-    it("stops resolving a role's old name after it is renamed", () => {
-      setRoles([{ id: 9, name: "Contractor", color: null, permissions: 0 }]);
-      expect(getRoleIdByName("contractor")).toBe(9);
-
-      setRoles([{ id: 9, name: "Partner", color: null, permissions: 0 }]);
-      expect(getRoleIdByName("contractor")).toBeUndefined();
-      expect(getRoleIdByName("partner")).toBe(9);
-    });
-  });
-
   describe("updateChannelPosition", () => {
     it("updates a channel position", () => {
       setChannels(readyChannels);
@@ -905,8 +892,8 @@ describe("channels store", () => {
   describe("getChannelsByCategory — DM filtering", () => {
     it("excludes DM channels from category grouping", () => {
       setChannels([
-        { id: 1, name: "general", type: "text", category: "Text", position: 0 },
-        { id: 2, name: "dm-channel", type: "dm", category: null, position: 0 },
+        { ...WIRE, id: 1, name: "general", type: "text", category: "Text", position: 0 },
+        { ...WIRE, id: 2, name: "dm-channel", type: "dm", category: null, position: 0 },
       ]);
 
       const grouped = getChannelsByCategory([]);
@@ -923,9 +910,9 @@ describe("channels store", () => {
   describe("getChannelsByCategory — sort order", () => {
     it("sorts channels within same category by position", () => {
       setChannels([
-        { id: 1, name: "c-channel", type: "text", category: "Text", position: 2 },
-        { id: 2, name: "a-channel", type: "text", category: "Text", position: 0 },
-        { id: 3, name: "b-channel", type: "text", category: "Text", position: 1 },
+        { ...WIRE, id: 1, name: "c-channel", type: "text", category: "Text", position: 2 },
+        { ...WIRE, id: 2, name: "a-channel", type: "text", category: "Text", position: 0 },
+        { ...WIRE, id: 3, name: "b-channel", type: "text", category: "Text", position: 1 },
       ]);
 
       const grouped = getChannelsByCategory([]);
@@ -1022,15 +1009,9 @@ describe("channels store", () => {
   describe("channel feature flags", () => {
     it("reads the flags out of the ready payload", () => {
       setChannels([
+        { ...WIRE, id: 1, name: "spicy", type: "text", category: null, position: 0, nsfw: true },
         {
-          id: 1,
-          name: "spicy",
-          type: "text",
-          category: null,
-          position: 0,
-          nsfw: true,
-        },
-        {
+          ...WIRE,
           id: 2,
           name: "lounge",
           type: "voice",
@@ -1052,7 +1033,7 @@ describe("channels store", () => {
     });
 
     it("defaults to unflagged and unlimited when a server omits the keys", () => {
-      setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+      setChannels([{ ...WIRE, id: 1, name: "general", type: "text", category: null, position: 0 }]);
       const ch = channelsStore.getState().channels.get(1);
       expect(ch?.nsfw).toBe(false);
       expect(ch?.voiceMaxUsers).toBe(0);
@@ -1080,6 +1061,7 @@ describe("channels store", () => {
     it("reads password_protected from ready, channel_create and channel_update", () => {
       setChannels([
         {
+          ...WIRE,
           id: 1,
           name: "vault",
           type: "voice",
@@ -1087,7 +1069,7 @@ describe("channels store", () => {
           position: 0,
           password_protected: true,
         },
-        { id: 2, name: "lounge", type: "voice", category: null, position: 1 },
+        { ...WIRE, id: 2, name: "lounge", type: "voice", category: null, position: 1 },
       ]);
       expect(channelsStore.getState().channels.get(1)?.passwordProtected).toBe(true);
       // An older server omits it: unprotected.
@@ -1113,7 +1095,7 @@ describe("channels store", () => {
     });
 
     it("applies a channel_update that flips the flags", () => {
-      setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+      setChannels([{ ...WIRE, id: 1, name: "general", type: "text", category: null, position: 0 }]);
 
       updateChannel({
         id: 1,
@@ -1132,7 +1114,7 @@ describe("channels store", () => {
 
     it("clears the flag when a channel_update says false", () => {
       setChannels([
-        { id: 1, name: "spicy", type: "text", category: null, position: 0, nsfw: true },
+        { ...WIRE, id: 1, name: "spicy", type: "text", category: null, position: 0, nsfw: true },
       ]);
 
       updateChannel({ id: 1, nsfw: false } as ChannelUpdatePayload);
@@ -1145,6 +1127,7 @@ describe("channels store", () => {
     it("leaves flags alone when a partial update omits them", () => {
       setChannels([
         {
+          ...WIRE,
           id: 1,
           name: "spicy",
           type: "text",
@@ -1166,7 +1149,9 @@ describe("channels store", () => {
     });
 
     it("moves a channel between categories on a channel_update", () => {
-      setChannels([{ id: 1, name: "general", type: "text", category: "Chat", position: 0 }]);
+      setChannels([
+        { ...WIRE, id: 1, name: "general", type: "text", category: "Chat", position: 0 },
+      ]);
 
       updateChannel({ id: 1, category: "Hangout" } as ChannelUpdatePayload);
 
@@ -1176,7 +1161,9 @@ describe("channels store", () => {
     // "" is a real value — it is how a channel becomes uncategorized — so it
     // must not be confused with "the server did not send a category".
     it("uncategorizes on an empty-string category", () => {
-      setChannels([{ id: 1, name: "general", type: "text", category: "Chat", position: 0 }]);
+      setChannels([
+        { ...WIRE, id: 1, name: "general", type: "text", category: "Chat", position: 0 },
+      ]);
 
       updateChannel({ id: 1, category: "" } as ChannelUpdatePayload);
 
@@ -1184,7 +1171,7 @@ describe("channels store", () => {
     });
 
     it("keeps the store immutable across a flag update", () => {
-      setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+      setChannels([{ ...WIRE, id: 1, name: "general", type: "text", category: null, position: 0 }]);
       const before = channelsStore.getState().channels.get(1);
 
       updateChannel({ id: 1, nsfw: true } as ChannelUpdatePayload);
@@ -1203,36 +1190,36 @@ describe("channels store", () => {
     const base = { id: 1, name: "staff", type: "text", category: null, position: 0 } as const;
 
     it("defaults to not private when ready omits the key (older server)", () => {
-      setChannels([{ ...base }]);
+      setChannels([{ ...WIRE, ...base }]);
       expect(channelsStore.getState().channels.get(1)?.isPrivate).toBe(false);
     });
 
     it("reads private off ready", () => {
-      setChannels([{ ...base, private: true }]);
+      setChannels([{ ...WIRE, ...base, private: true }]);
       expect(channelsStore.getState().channels.get(1)?.isPrivate).toBe(true);
     });
 
     it("a channel_create for an existing row with private absent keeps the lock", () => {
-      setChannels([{ ...base, private: true }]);
-      addChannel({ ...base });
+      setChannels([{ ...WIRE, ...base, private: true }]);
+      addChannel({ ...WIRE, ...base });
       expect(channelsStore.getState().channels.get(1)?.isPrivate).toBe(true);
     });
 
     it("a channel_create sets the lock after an override flip, in both directions", () => {
-      setChannels([{ ...base, private: false }]);
-      addChannel({ ...base, private: true });
+      setChannels([{ ...WIRE, ...base, private: false }]);
+      addChannel({ ...WIRE, ...base, private: true });
       expect(channelsStore.getState().channels.get(1)?.isPrivate).toBe(true);
-      addChannel({ ...base, private: false });
+      addChannel({ ...WIRE, ...base, private: false });
       expect(channelsStore.getState().channels.get(1)?.isPrivate).toBe(false);
     });
 
     it("a brand-new channel_create without the key is not private", () => {
-      addChannel({ ...base });
+      addChannel({ ...WIRE, ...base });
       expect(channelsStore.getState().channels.get(1)?.isPrivate).toBe(false);
     });
 
     it("a channel_update without private does not reset it", () => {
-      setChannels([{ ...base, private: true }]);
+      setChannels([{ ...WIRE, ...base, private: true }]);
       updateChannel({ id: 1, name: "staff-room" });
       const ch = channelsStore.getState().channels.get(1);
       expect(ch?.name).toBe("staff-room");
@@ -1240,7 +1227,7 @@ describe("channels store", () => {
     });
 
     it("a channel_update carrying private applies it", () => {
-      setChannels([{ ...base, private: true }]);
+      setChannels([{ ...WIRE, ...base, private: true }]);
       updateChannel({ id: 1, private: false });
       expect(channelsStore.getState().channels.get(1)?.isPrivate).toBe(false);
       updateChannel({ id: 1, private: true });

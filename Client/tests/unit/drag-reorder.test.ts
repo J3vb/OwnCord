@@ -26,7 +26,7 @@ import { resetAuthState, resetChannelsState, seedOwnerAndAdminRoles } from "../h
 // ── helpers ────────────────────────────────────────────────────────────────
 
 function makeUser(role: string): UserWithRole {
-  return { id: 1, username: "tester", avatar: null, role };
+  return { role_ids: [], id: 1, username: "tester", avatar: null, role };
 }
 
 function signIn(role: string): void {

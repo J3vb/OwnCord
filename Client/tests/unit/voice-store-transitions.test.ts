@@ -39,7 +39,6 @@ function payload(userId: number, over: Partial<VoiceStatePayload> = {}): VoiceSt
     username: `u${userId}`,
     muted: false,
     deafened: false,
-    speaking: false,
     camera: false,
     screenshare: false,
     ...over,
@@ -49,7 +48,7 @@ function payload(userId: number, over: Partial<VoiceStatePayload> = {}): VoiceSt
 function signIn(id: number | null): void {
   authStore.setState((prev) => ({
     ...prev,
-    user: id === null ? null : { id, username: "me", avatar: null, role: "member" },
+    user: id === null ? null : { id, username: "me", avatar: null, role: "member", role_ids: [] },
   }));
 }
 

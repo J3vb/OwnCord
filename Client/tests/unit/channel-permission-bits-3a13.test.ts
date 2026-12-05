@@ -1,14 +1,12 @@
 /**
  * 3A-13: Delete, Pin and React follow the server's per-channel verdicts
- * (can_delete_others, can_pin, can_react), falling back to the role's
- * MANAGE_MESSAGES (delete, pin) or "allowed" (react) when an older server
- * sends none.
+ * (can_delete_others, can_pin, can_react). ready and channel_create always
+ * carry the first two; an absent can_react reads as "allowed".
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useMountContainer } from "../helpers/mountContainer";
 
 import { createMessageList } from "../../src/features/messaging/MessageList";
-import { channelBitOrRole } from "../../src/stores/permissions";
 import { Permission } from "@lib/types";
 import { addChannel, channelsStore, setChannels, setRoles } from "@stores/channels.store";
 import type { Message } from "@stores/messages.store";
@@ -29,7 +27,7 @@ function setRole(manage: boolean): void {
     { id: 1, name: "member", color: null, permissions: manage ? Permission.MANAGE_MESSAGES : 0 },
   ]);
   signInAs(
-    { id: ME, username: "me", avatar: null, role: "member" },
+    { role_ids: [], id: ME, username: "me", avatar: null, role: "member" },
     { token: "t", serverName: null },
   );
 }
@@ -37,7 +35,20 @@ function setRole(manage: boolean): void {
 type Bits = { can_delete_others?: boolean; can_pin?: boolean; can_react?: boolean };
 
 function setChannel(bits: Bits, type: "text" | "dm" = "text"): void {
-  setChannels([{ id: 1, name: "general", type, category: "Text", position: 0, ...bits }]);
+  setChannels([
+    {
+      id: 1,
+      name: "general",
+      type,
+      category: "Text",
+      category_id: 0,
+      position: 0,
+      can_send: true,
+      can_delete_others: false,
+      can_pin: false,
+      ...bits,
+    },
+  ]);
 }
 
 function msg(id: number, userId: number): Message {
@@ -113,29 +124,37 @@ describe("channel permission bits (3A-13)", () => {
   });
 
   describe("store mapping", () => {
-    it("maps the three bits from ready and leaves absent ones undefined", () => {
+    it("maps the three bits from ready and leaves an absent can_react undefined", () => {
       setChannel({ can_delete_others: true, can_pin: false, can_react: true });
       const ch = channelsStore.getState().channels.get(1)!;
       expect([ch.canDeleteOthers, ch.canPin, ch.canReact]).toEqual([true, false, true]);
-      setChannel({});
+      setChannel({ can_pin: true });
       const bare = channelsStore.getState().channels.get(1)!;
-      expect([bare.canDeleteOthers, bare.canPin, bare.canReact]).toEqual([
-        undefined,
-        undefined,
-        undefined,
-      ]);
+      expect([bare.canDeleteOthers, bare.canPin, bare.canReact]).toEqual([false, true, undefined]);
     });
 
-    it("channel_create keeps the existing verdicts when it omits the keys", () => {
+    it("channel_create keeps the existing can_react when it omits it", () => {
       setChannel({ can_delete_others: false, can_pin: true, can_react: false });
-      addChannel({ id: 1, name: "general", type: "text", category: "Text", position: 0 });
+      addChannel({
+        id: 1,
+        name: "general",
+        type: "text",
+        category: "Text",
+        category_id: 0,
+        position: 0,
+        can_send: true,
+        can_delete_others: true,
+        can_pin: false,
+      });
       const ch = channelsStore.getState().channels.get(1)!;
-      expect([ch.canDeleteOthers, ch.canPin, ch.canReact]).toEqual([false, true, false]);
+      expect([ch.canDeleteOthers, ch.canPin, ch.canReact]).toEqual([true, false, false]);
     });
 
     it("channel_create replaces the verdicts when it carries them", () => {
       setChannel({ can_delete_others: false, can_pin: true, can_react: false });
       addChannel({
+        category_id: 0,
+        can_send: true,
         id: 1,
         name: "general",
         type: "text",
@@ -149,20 +168,20 @@ describe("channel permission bits (3A-13)", () => {
       expect([ch.canDeleteOthers, ch.canPin, ch.canReact]).toEqual([true, false, true]);
     });
 
-    it("a brand-new channel_create without the keys stays unknown", () => {
-      addChannel({ id: 1, name: "new", type: "text", category: "Text", position: 0 });
-      expect(channelsStore.getState().channels.get(1)!.canPin).toBeUndefined();
-    });
-  });
-
-  describe("channelBitOrRole", () => {
-    it("uses the bit when present and the role when absent", () => {
-      setRole(true);
-      expect(channelBitOrRole(false)).toBe(false);
-      expect(channelBitOrRole(undefined)).toBe(true);
-      setRole(false);
-      expect(channelBitOrRole(true)).toBe(true);
-      expect(channelBitOrRole(undefined)).toBe(false);
+    it("a brand-new channel_create without can_react leaves it unknown", () => {
+      addChannel({
+        id: 1,
+        name: "new",
+        type: "text",
+        category: "Text",
+        category_id: 0,
+        position: 0,
+        can_send: true,
+        can_delete_others: false,
+        can_pin: true,
+      });
+      const ch = channelsStore.getState().channels.get(1)!;
+      expect([ch.canPin, ch.canReact]).toEqual([true, undefined]);
     });
   });
 
@@ -188,18 +207,6 @@ describe("channel permission bits (3A-13)", () => {
       expect(has("msg-delete-10")).toBe(true);
     });
 
-    it("falls back to the role when the bit is absent", () => {
-      setRole(true);
-      setChannel({});
-      mount();
-      expect(has("msg-delete-11")).toBe(true);
-      list?.destroy?.();
-      container.replaceChildren();
-      setRole(false);
-      mount();
-      expect(has("msg-delete-11")).toBe(false);
-    });
-
     it("never offers delete on the other person's message in a DM", () => {
       setRole(true);
       setChannel({ can_delete_others: true }, "dm");
@@ -219,18 +226,6 @@ describe("channel permission bits (3A-13)", () => {
       container.replaceChildren();
       setRole(true);
       setChannel({ can_pin: false });
-      mount();
-      expect(has("msg-pin-11")).toBe(false);
-    });
-
-    it("falls back to the role when absent", () => {
-      setRole(true);
-      setChannel({});
-      mount();
-      expect(has("msg-pin-11")).toBe(true);
-      list?.destroy?.();
-      container.replaceChildren();
-      setRole(false);
       mount();
       expect(has("msg-pin-11")).toBe(false);
     });

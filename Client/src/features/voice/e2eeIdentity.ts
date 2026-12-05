@@ -18,6 +18,16 @@ export function rawFromBase64(base64: string): Uint8Array {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
+/** A voice_e2ee_announce payload: always signed since protocol epoch 2. */
+export interface SignedAnnounce {
+  public_key: string;
+  signature: string;
+  identity_public_key: string;
+  video_decode: readonly string[];
+  key_slots: true;
+  bound_offers: true;
+}
+
 export interface E2EEIdentityDeps {
   getServerHost: () => string | null;
 }
@@ -36,8 +46,8 @@ export class E2EEIdentity {
   /** Load (once per session) this client's long-term identity keypair from the
    *  OS keyring so we can sign ephemeral announces. Returns null when there is
    *  no server host (identity is host-scoped) OR no authenticated user id yet
-   *  (identity is host+user scoped) — the announce then goes out
-   *  unsigned and peers treat us as a legacy/unverified client. A missing user
+   *  (identity is host+user scoped) — there is then nothing to sign the
+   *  announce with, so none is sent. A missing user
    *  id must never fall back to a placeholder scope like `?? 0`:
    *  `getOrCreateIdentityKeyPair` would mint (or migrate-and-DELETE the real
    *  legacy key into) a bogus `host:0` keyring account, and a later
@@ -51,7 +61,7 @@ export class E2EEIdentity {
     const myUserId = authStore.getState().user?.id;
     if (myUserId === undefined) {
       log.warn(
-        "E2EE: no authenticated user id yet — announcing unsigned instead of scoping under a placeholder id",
+        "E2EE: no authenticated user id yet — not announcing rather than scoping under a placeholder id",
       );
       return null;
     }
@@ -82,7 +92,7 @@ export class E2EEIdentity {
 
   /** Our own safety number: the fingerprint of the identity key we sign
    *  announces with, which is what a peer sees as our safety number. Null when
-   *  no identity key is loaded (the announce went out unsigned). */
+   *  no identity key is loaded (no announce went out). */
   async safetyNumber(): Promise<string | null> {
     const pair = this._identityKeyPair;
     if (pair === null) return null;
@@ -104,55 +114,44 @@ export class E2EEIdentity {
    *  public half as `identity_public_key`: the `auth` frame cannot (the user id
    *  that scopes the key only arrives in `auth_ok`, so the first connection of
    *  an app start goes without it), while by the time we announce the user id is
-   *  known. The server prefers this key over the auth-frame one. Signing
-   *  failures degrade to an unsigned announce rather than blocking the join. */
-  async buildAnnouncePayload(ephemeralPubBase64: string): Promise<{
-    public_key: string;
-    signature?: string;
-    identity_public_key?: string;
-    video_decode: readonly string[];
-    key_slots: true;
-    bound_offers: true;
-  }> {
+   *  known. The server prefers this key over the auth-frame one. Null when the
+   *  key cannot be signed: since protocol epoch 2 the server refuses an unsigned
+   *  announce, so the caller treats null as a failed key exchange. */
+  async buildAnnouncePayload(ephemeralPubBase64: string): Promise<SignedAnnounce | null> {
     // Started before the key load so the load's staleness guards see the same
     // ordering as before the decode list became async.
     const decoding = localVideoDecode();
-    let signature: string | undefined;
-    let identityPublicKey: string | undefined;
+    const signed = await this.signEphemeral(ephemeralPubBase64);
+    const video_decode = await decoding;
+    if (signed === null) return null;
+    return {
+      public_key: ephemeralPubBase64,
+      signature: signed.signature,
+      identity_public_key: signed.identityPublicKey,
+      video_decode,
+      key_slots: true,
+      bound_offers: true,
+    };
+  }
+
+  /** The identity-key signature over the ephemeral key and the public half
+   *  that verifies it, or null when there is no key to sign with or signing
+   *  fails. */
+  private async signEphemeral(
+    ephemeralPubBase64: string,
+  ): Promise<{ signature: string; identityPublicKey: string } | null> {
     try {
       const idKeyPair = await this.ensureIdentityKeyPair();
-      if (idKeyPair) {
-        const myUserId = authStore.getState().user?.id ?? 0;
-        const ephemeralRaw = rawFromBase64(ephemeralPubBase64);
-        signature = await signEphemeralKey(idKeyPair.privateKey, myUserId, ephemeralRaw);
-        // The same key that signed: a peer verifies the signature against it.
-        identityPublicKey = await exportPublicKey(idKeyPair.publicKey);
-      }
+      if (!idKeyPair) return null;
+      const myUserId = authStore.getState().user?.id ?? 0;
+      const ephemeralRaw = rawFromBase64(ephemeralPubBase64);
+      const signature = await signEphemeralKey(idKeyPair.privateKey, myUserId, ephemeralRaw);
+      // The same key that signed: a peer verifies the signature against it.
+      const identityPublicKey = await exportPublicKey(idKeyPair.publicKey);
+      return { signature, identityPublicKey };
     } catch (err) {
-      log.error("E2EE: failed to sign announce — sending unsigned", err);
-      signature = undefined;
-      identityPublicKey = undefined;
+      log.error("E2EE: failed to sign announce — not announcing", err);
+      return null;
     }
-    const video_decode = await decoding;
-    if (signature !== undefined && identityPublicKey !== undefined) {
-      return {
-        public_key: ephemeralPubBase64,
-        signature,
-        identity_public_key: identityPublicKey,
-        video_decode,
-        key_slots: true,
-        bound_offers: true,
-      };
-    }
-    if (signature !== undefined) {
-      return {
-        public_key: ephemeralPubBase64,
-        signature,
-        video_decode,
-        key_slots: true,
-        bound_offers: true,
-      };
-    }
-    return { public_key: ephemeralPubBase64, video_decode, key_slots: true, bound_offers: true };
   }
 }

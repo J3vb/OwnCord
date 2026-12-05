@@ -37,14 +37,7 @@ const AFK = makeChannel({ id: AFK_ID, name: "Sleepers", type: "voice", afk: true
 const DM = makeChannel({ id: DM_ID, name: "dm", type: "dm" });
 
 /** Classic's top-level items for an admin on a member, as before Join. */
-const CLASSIC_LABELS: readonly string[] = [
-  "Profile",
-  "Mention",
-  "Change Role",
-  "Force Logout",
-  "Ban",
-  "Block",
-];
+const CLASSIC_LABELS: readonly string[] = ["Profile", "Mention", "Force Logout", "Ban", "Block"];
 
 function setChannelList(...list: Channel[]): void {
   channelsStore.setState((prev) => ({ ...prev, channels: new Map(list.map((c) => [c.id, c])) }));

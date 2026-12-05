@@ -75,7 +75,7 @@ describe("main.ts when the main page chunk fails to load", () => {
       JSON.stringify({
         type: "auth_ok",
         payload: {
-          user: { id: 1, username: "alex", avatar: null, role: "member" },
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
           server_name: "A",
           motd: "",
         },

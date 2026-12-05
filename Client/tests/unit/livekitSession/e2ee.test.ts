@@ -111,6 +111,7 @@ describe("LiveKitSession", () => {
 
     function seedPeer(identityPublicKey: string | null): void {
       const peer: ReadyMember = {
+        role_ids: [],
         id: PEER_ID,
         username: "peer",
         avatar: null,
@@ -142,7 +143,7 @@ describe("LiveKitSession", () => {
       // Kept below PEER_ID so key-holder election (lowest id wins) is unchanged.
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 1, username: "me", role: "member" } as never,
+        user: { id: 1, username: "me", role: "member", role_ids: [] } as never,
         isAuthenticated: true,
       }));
     });

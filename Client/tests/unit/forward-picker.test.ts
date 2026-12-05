@@ -136,7 +136,7 @@ describe("ForwardPicker", () => {
     setRoles([{ id: 1, name: "member", color: null, permissions: 0x6, position: 1 }]);
     authStore.setState((s) => ({
       ...s,
-      user: { id: 1, username: "me", avatar: null, role: "member" } as never,
+      user: { id: 1, username: "me", avatar: null, role: "member", role_ids: [] } as never,
     }));
     dmStore.setState(() => ({ channels: [dmChannel(50)] }));
     openForwardPicker({ ws, channelId: 1, messageId: 901, signal: abort.signal });

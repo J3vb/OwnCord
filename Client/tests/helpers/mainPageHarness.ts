@@ -24,7 +24,7 @@ import {
 export function resetStores(): void {
   resetChannelsState();
   signInAs(
-    { id: 1, username: "alice", avatar: null, role: "member" },
+    { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
     { token: "t", serverName: null },
   );
   uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected", settingsOpen: false }));

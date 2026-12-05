@@ -565,7 +565,7 @@ describe("ensureIdentityKeyPublished (login/ready publish flow)", () => {
   beforeEach(() => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
     }));
   });
 
@@ -968,7 +968,7 @@ describe("getDeviceIdentityPublicKey (auth frame key)", () => {
     keyringDouble();
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
     }));
     const key = await getDeviceIdentityPublicKey("chat.example");
     const pair = await getOrCreateIdentityKeyPair("chat.example", 1);
@@ -986,7 +986,7 @@ describe("getDeviceIdentityPublicKey (auth frame key)", () => {
     invokeMock.mockRejectedValue(new Error("keyring locked"));
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
     }));
     await expect(getDeviceIdentityPublicKey("chat.example")).resolves.toBeNull();
   });

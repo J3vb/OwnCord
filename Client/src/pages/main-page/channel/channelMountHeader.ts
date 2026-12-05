@@ -17,7 +17,7 @@ import { membersStore } from "@stores/members.store";
 import { channelsStore } from "@stores/channels.store";
 import { requestsText } from "../../../i18n/requests";
 import { shellText, statusLabel } from "../../../i18n/shell";
-import { channelMediaEnabled, threadsEnabled } from "@lib/net/serverCapabilities";
+import { threadsEnabled } from "@lib/net/serverCapabilities";
 import { buildDmHeaderAvatar, dmHeaderAvatarKey } from "./channelShared";
 import type { ChannelState, ChannelApi, MountScope } from "./channelState";
 
@@ -101,10 +101,7 @@ export function mountDmHeader(st: ChannelState, cc: ChannelApi, ms: MountScope):
       setChatHeaderChannelType(typeRefs, typeOf());
       setChatHeaderThreads(typeRefs, typeOf() === "text" && threadsEnabled());
       const type = typeOf();
-      setChatHeaderMedia(
-        typeRefs,
-        (type === "text" || type === "announcement") && channelMediaEnabled(),
-      );
+      setChatHeaderMedia(typeRefs, type === "text" || type === "announcement");
     };
     syncHeaderType();
     st.composerGatingUnsubs.push(

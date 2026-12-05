@@ -10,6 +10,7 @@ import {
   makeOpts,
   useChannelControllerHarness,
 } from "../../helpers/channelControllerHarness";
+import { readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 vi.mock("@lib/dom", () => mocks.domMock());
@@ -319,11 +320,7 @@ describe("createChannelController", () => {
     it("keeps the header name live when the channel is renamed mid-session (mirrors the topic subscription)", () => {
       setChannels([
         {
-          id: 42,
-          name: "general",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "general"),
           can_send: true,
           nsfw: false,
         },
@@ -344,11 +341,7 @@ describe("createChannelController", () => {
     it("shows the header lock for a password channel and follows a password change", () => {
       setChannels([
         {
-          id: 42,
-          name: "secret",
-          type: "voice",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "secret", 0, "voice"),
           can_send: true,
           nsfw: false,
           password_protected: true,

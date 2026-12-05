@@ -20,6 +20,7 @@ import type { ReadyMember, MemberJoinPayload } from "../../src/lib/types";
 const CREATED = "2025-03-04T10:00:00Z";
 
 const BOB: ReadyMember = {
+  role_ids: [],
   id: 7,
   username: "bob",
   avatar: null,
@@ -45,6 +46,7 @@ describe("about and created_at on members (3C-7a)", () => {
   it("member_join stores about and created_at", () => {
     const payload: MemberJoinPayload = {
       user: {
+        role_ids: [],
         id: 8,
         username: "cy",
         avatar: null,
@@ -61,7 +63,9 @@ describe("about and created_at on members (3C-7a)", () => {
   });
 
   it("an older server (fields absent) leaves them undefined", () => {
-    setMembers([{ id: 9, username: "old", avatar: null, role: "member", status: "online" }]);
+    setMembers([
+      { role_ids: [], id: 9, username: "old", avatar: null, role: "member", status: "online" },
+    ]);
     const m = membersStore.getState().members.get(9)!;
     expect(m.about).toBeUndefined();
     expect(m.createdAt).toBeUndefined();
@@ -89,7 +93,14 @@ describe("banner on user_update", () => {
     setMembers([{ ...BOB, banner: "/api/v1/files/5", banner_color: "#123456" }]);
     authStore.setState((p) => ({
       ...p,
-      user: { id: 7, username: "bob", avatar: null, role: "member", banner: "/api/v1/files/5" },
+      user: {
+        role_ids: [],
+        id: 7,
+        username: "bob",
+        avatar: null,
+        role: "member",
+        banner: "/api/v1/files/5",
+      },
     }));
   });
 
@@ -140,7 +151,9 @@ describe("profile popup receives about and join date (3C-7a)", () => {
   });
 
   it("omits both when the server did not send them", async () => {
-    setMembers([{ id: 7, username: "bob", avatar: null, role: "member", status: "online" }]);
+    setMembers([
+      { role_ids: [], id: 7, username: "bob", avatar: null, role: "member", status: "online" },
+    ]);
     const { user } = await open();
     expect("about" in user).toBe(false);
     expect("joinDate" in user).toBe(false);

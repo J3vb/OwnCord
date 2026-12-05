@@ -150,7 +150,7 @@ describe("MessageList profile popup", () => {
     expect(chipOf()?.hasAttribute("role")).toBe(false);
 
     // A role change bumps roleRevision, which re-resolves every rendered mention.
-    updateMemberRoles([{ userId: 9, role: "admin" }]);
+    updateMemberRoles([{ userId: 9, role: "admin", roleIds: [] }]);
     membersStore.flush();
     await flush();
 

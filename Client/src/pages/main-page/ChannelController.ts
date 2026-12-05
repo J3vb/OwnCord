@@ -28,8 +28,7 @@ import {
 } from "../../features/threads/threadNavigation";
 import { channelsStore, setActiveChannel, setNsfwAcknowledged } from "@stores/channels.store";
 import { viewChannel } from "../../features/channels/viewChannel";
-import { leaveChannel, markChannelRead } from "@stores/readState";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
+import { leaveChannel } from "@stores/readState";
 import { WsErrorCode } from "@lib/protocolTypes";
 import { log, abortQueued } from "./channel/channelShared";
 import type { ChannelApi } from "./channel/channelState";
@@ -211,14 +210,13 @@ export function createChannelController(opts: ChannelControllerOptions): Channel
     // channel's server-side read state; leaving one never does. Without this,
     // messages read while focused here restate as unread/mention badges on
     // the next full `ready`. mark_read is a local no-op (already zeroed on
-    // open) — it only repairs the server's view. With a read pointer, leaving
-    // marks only what the reader saw (leaveChannel), never "everything".
+    // open) — it only repairs the server's view. Leaving marks only what the
+    // reader saw (leaveChannel), never "everything".
     // A forum holds no messages, so it has no read state to repair.
     ms.leftForum =
       channelsStore.getState().channels.get(ms.previousChannelId ?? 0)?.type === "forum";
     if (ms.previousChannelId !== null && !ms.leftForum) {
-      if (readPointerEnabled()) leaveChannel(ms.previousChannelId);
-      else markChannelRead(ms.previousChannelId);
+      leaveChannel(ms.previousChannelId);
       // The server only delivers live broadcasts for the focused channel, so
       // the window being left stops updating the moment focus moves here.
       // Drop its loaded flag so the next visit refetches the live tail

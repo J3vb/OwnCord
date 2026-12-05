@@ -7,6 +7,7 @@ import {
 } from "../../src/lib/voice/voiceDeafened";
 import { channelsStore, setChannels, updateChannel } from "../../src/stores/channels.store";
 import { loadPref } from "../../src/lib/prefs/preferences";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 // The voice store is imported inside the test body on purpose: its module-level
 // setup (initial state, session-reset entry, channel subscriptions) is only
@@ -26,8 +27,15 @@ describe("voice store first load", () => {
 
     // Channel 6 is an ordinary voice channel, channel 5 the AFK one.
     setChannels([
-      { id: 5, name: "parking", type: "voice", category: "Voice", position: 0, afk: true },
-      { id: 6, name: "lounge", type: "voice", category: "Voice", position: 1 },
+      {
+        ...readyChannel(5, "parking", 0, "voice"),
+        category: "Voice",
+        afk: true,
+      },
+      {
+        ...readyChannel(6, "lounge", 1, "voice"),
+        category: "Voice",
+      },
     ]);
     channelsStore.flush();
     voice.joinVoiceChannel(6);

@@ -91,7 +91,7 @@ export function seedMembers(names: readonly string[]): void {
 export function signInAs(role: string, permissions: number): void {
   authStore.setState(() => ({
     token: "t",
-    user: { id: 99, username: "me", avatar: null, role },
+    user: { role_ids: [], id: 99, username: "me", avatar: null, role },
     serverName: null,
     motd: null,
     isAuthenticated: true,

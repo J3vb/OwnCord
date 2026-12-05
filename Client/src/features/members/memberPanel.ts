@@ -24,10 +24,8 @@ import { shellText } from "../../i18n/shell";
 import type { BlockDeps } from "../blocks/blockActions";
 import {
   addMemberRole,
-  changeMemberRole,
   outranksPosition,
   removeMemberRole,
-  type RoleChangeDeps,
   type RoleMembershipDeps,
 } from "../moderation/roleAssignment";
 import { TIMEOUT_PRESETS } from "../moderation/timeoutPresets";
@@ -82,7 +80,7 @@ function isBanInForce(user: AdminUser): boolean {
 
 export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
   const { api, getToast, onMessageUser, onCallUser, onVoiceModerate, ui } = opts;
-  const roleDeps: RoleChangeDeps & RoleMembershipDeps = {
+  const roleDeps: RoleMembershipDeps = {
     api,
     notify: (msg, type) => getToast()?.show(msg, type),
   };
@@ -340,8 +338,6 @@ export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
           ),
       );
     },
-    onChangeRole: (userId, username, newRole) =>
-      changeMemberRole(roleDeps, userId, username, newRole),
     onAddRole: (userId, username, roleId) => addMemberRole(roleDeps, userId, username, roleId),
     onRemoveRole: (userId, username, roleId) =>
       removeMemberRole(roleDeps, userId, username, roleId),

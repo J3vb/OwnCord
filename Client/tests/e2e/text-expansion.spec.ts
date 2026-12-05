@@ -426,7 +426,7 @@ test.describe("connect and shell text", () => {
           {
             pattern: "/api/v1/server-info",
             status: 200,
-            body: { name: "Future Server", protocol_epoch: 2, browser_client_enabled: false },
+            body: { name: "Future Server", protocol_epoch: 3, browser_client_enabled: false },
           },
         ],
         simulateWsFlow: false,

@@ -8,7 +8,7 @@ vi.mock("../../src/features/messaging/content/attachments", async (importOrigina
 // The pending-message queue is not activated in a unit test; a sticker send needs its dedup id.
 vi.mock("../../src/features/messaging/pendingMessages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/features/messaging/pendingMessages")>()),
-  supportsMessageDeduplication: () => true,
+  pendingQueueActive: () => true,
 }));
 vi.mock("../../src/stores/readState", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/stores/readState")>()),
@@ -299,19 +299,12 @@ describe("stickers in a thread", () => {
     ).filter((m) => m.type === "chat_send");
 
   beforeEach(() => {
-    applyReadyCapabilities({ threads: true, stickers: true });
+    applyReadyCapabilities({ threads: true });
     setConnectionStatus("connected");
   });
   afterEach(() => {
     clearStickers();
     stickersStore.flush();
-  });
-
-  it("has a sticker button only on a server with stickers", async () => {
-    applyReadyCapabilities({ threads: true });
-    mountPanel();
-    await flush();
-    expect(container.querySelector(".sticker-btn")).toBeNull();
   });
 
   it("sends the picked sticker into the thread as sticker_id, optimistically", async () => {
@@ -341,7 +334,7 @@ describe("read marking for the focused thread", () => {
   }
 
   it("counts the thread as seen only while the panel has it focused", async () => {
-    applyReadyCapabilities({ threads: true, read_pointer: true });
+    applyReadyCapabilities({ threads: true });
     channelsStore.setState((prev) => ({ ...prev, activeChannelId: PARENT }));
     const list = mountThreadList();
     await flush();

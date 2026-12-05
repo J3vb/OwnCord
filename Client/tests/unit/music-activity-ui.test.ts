@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMountContainer } from "../helpers/mountContainer";
 import { loggerMock } from "../helpers/loggerMock";
+import { deviceNotesContext } from "../helpers/profilePopupFixtures";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -242,6 +243,7 @@ describe("profile card and DM profile sidebar", () => {
     const sidebar = createDmProfileSidebar({
       user: { ...base, listening: song() },
       onClose: vi.fn(),
+      notes: deviceNotesContext().notes,
     });
     sidebar.mount(container);
     const card = container.querySelector('[data-testid="dps-listening"]')!;

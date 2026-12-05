@@ -302,7 +302,7 @@ func readyNSFWAcknowledgements(ctx context.Context, database VisibilityReader, u
 
 // readReady reads everything the ready message carries (see docs/protocol.md); archived is
 // the one stored channel field not shipped.
-func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userID int64, role *db.Role, feat clientFeatures) (*readyFields, error) {
+func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userID int64, role *db.Role) (*readyFields, error) {
 	channels, err := database.ListChannels(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("buildReady ListChannels: %w", err)
@@ -347,7 +347,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 
 	ackMap := readyNSFWAcknowledgements(ctx, database, userID, visibleChannels)
 	privacy := h.privacySnapshot(ctx)
-	channelPayloads := readyChannelPayloads(feat.filterChannels(visibleChannels), grants, unreadMap, ackMap, sub.TimedOut, privacy)
+	channelPayloads := readyChannelPayloads(visibleChannels, grants, unreadMap, ackMap, sub.TimedOut, privacy)
 
 	// Hoisted above the voice-state filter so DM channel IDs can seed visibleSet:
 	// permissions.Checker skips DMs, so a DM call's rows would never reach ready.
@@ -398,7 +398,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 	}, nil
 }
 
-// roleIDsOrEmpty is ids as a non-nil slice so auth_ok.user.role_ids is always an array.
+// roleIDsOrEmpty is ids as a non-nil slice so every role_ids on the wire is an array.
 func roleIDsOrEmpty(ids []int64) []int64 {
 	if ids == nil {
 		return []int64{}

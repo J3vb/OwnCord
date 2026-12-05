@@ -215,7 +215,6 @@ export function createDmProfilePanel(st: PageState, pg: PageApi) {
 
         st.dmProfileSidebar = createDmProfileSidebar({
           user: profileUser,
-          host: st.apiConfig.host ?? "",
           notes: createNotesContext(st.api, st.apiConfig.host ?? ""),
           focus,
           onClose: () => {

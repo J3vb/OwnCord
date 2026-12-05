@@ -52,7 +52,7 @@ beforeEach(() => {
     channels: [makeDm({ channelId: DM, participants: [dmRecipient(10, "kai")] })],
   }));
   showOnScreen(null);
-  signInAs({ id: 1, username: "mira", avatar: null, role: "member" });
+  signInAs({ role_ids: [], id: 1, username: "mira", avatar: null, role: "member" });
   leaveVoice.mockClear();
   vi.mocked(showToast).mockClear();
 });

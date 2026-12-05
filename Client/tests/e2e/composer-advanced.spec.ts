@@ -288,10 +288,13 @@ test.describe("Composer — mention ranking", () => {
     });
 
     await textarea(page).fill("@er");
+    // Members first, then the roles that match ("member", "moderator").
     await expect(mentionPopup(page).locator(".ma-name")).toHaveText([
       "@zuser",
       "@otheruser",
       "@testuser",
+      "@member",
+      "@moderator",
     ]);
     await expect(page.locator("[data-testid='mention-option-zuser']")).toHaveClass(
       /ma-item--active/,

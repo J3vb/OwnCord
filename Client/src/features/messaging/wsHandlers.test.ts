@@ -116,7 +116,14 @@ describe("handleChatMessage replay gate", () => {
 });
 
 describe("handleChatMessage clears the sender's typing", () => {
-  const bob = { id: 2, username: "bob", avatar: null, role: "member", status: "online" as const };
+  const bob = {
+    role_ids: [],
+    id: 2,
+    username: "bob",
+    avatar: null,
+    role: "member",
+    status: "online" as const,
+  };
 
   it("clears the sender's typing state when their message lands", () => {
     setMembers([bob]);
@@ -130,6 +137,7 @@ describe("handleChatMessage clears the sender's typing", () => {
 
   it("clears only the sender, leaving other typers in the channel", () => {
     const carol = {
+      role_ids: [],
       id: 3,
       username: "carol",
       avatar: null,
@@ -223,7 +231,7 @@ describe("handleMessagingError", () => {
 
   it("labels a refused pre-restore retry and keeps its text", () => {
     const floor = Date.now() + 5 * 60 * 1000 + 1000;
-    activatePendingMessages({ host: "chat.example", userId: 1 }, me, true, floor);
+    activatePendingMessages({ host: "chat.example", userId: 1 }, me, floor);
     try {
       const beforeFloor = `${Date.now()}:${crypto.randomUUID()}`;
       const afterFloor = `${floor}:${crypto.randomUUID()}`;
@@ -601,7 +609,7 @@ describe("handleChatMessage counts the active channel while the window is unfocu
   beforeEach(() => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
     }));
   });
   afterEach(() => {
@@ -688,7 +696,7 @@ describe("handleChatMessage counts the active channel while its live tail is out
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
     }));
   });
   afterEach(() => {
@@ -728,7 +736,7 @@ describe("handleChatMessage counts a group row as unread", () => {
   afterEach(() => setDmChannels([]));
 
   it("raises the unread badge of a background group DM for each group kind", () => {
-    authStore.setState((prev) => ({ ...prev, user: { ...me, role: "member" } }));
+    authStore.setState((prev) => ({ ...prev, user: { role_ids: [], ...me, role: "member" } }));
     channelsStore.setState((prev) => ({ ...prev, activeChannelId: 99 }));
     seedDm(0, "", "");
     const kinds = ["group_add", "group_remove", "group_leave", "group_rename", "group_icon"];

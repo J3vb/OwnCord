@@ -21,6 +21,7 @@ import {
 } from "@stores/channels.store";
 import { dmStore, setDmChannels } from "@stores/dm.store";
 import { loadComposerDeck } from "../../src/features/messaging/composer/composerDeckLoad";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const PARTS = ".composer-tag, .composer-keys, .send-btn.btn-primary";
 const PHONE = "(pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px)";
@@ -38,6 +39,7 @@ const text = (id: number, name: string) => ({
   type: "text" as const,
   category: null,
   position: id,
+  ...CHANNEL_VERDICTS,
   unread_count: 0,
   mention_count: 0,
 });

@@ -135,7 +135,7 @@ describe("WS Dispatcher", () => {
     expect(listStickers()).toEqual([]);
   });
 
-  it("on ready loads the stickers only when the server advertises the capability", async () => {
+  it("on ready loads the stickers", async () => {
     const listBlocks = vi.fn().mockResolvedValue({ blocked_user_ids: [] });
     const listStickersApi = vi
       .fn()
@@ -143,9 +143,6 @@ describe("WS Dispatcher", () => {
     replaceDispatcher({ listBlocks, listStickers: listStickersApi });
 
     mock.dispatch("ready", readyEvent());
-    expect(listStickersApi).not.toHaveBeenCalled();
-
-    mock.dispatch("ready", readyEvent({ capabilities: { stickers: true } }));
     expect(listStickersApi).toHaveBeenCalledTimes(1);
     await Promise.resolve();
     await Promise.resolve();
@@ -157,7 +154,7 @@ describe("WS Dispatcher", () => {
     const listBlocks = vi.fn().mockResolvedValue({ blocked_user_ids: [] });
     const listStickersApi = vi.fn().mockResolvedValue([]);
     replaceDispatcher({ listBlocks, listStickers: listStickersApi });
-    mock.dispatch("ready", readyEvent({ capabilities: { stickers: true } }));
+    mock.dispatch("ready", readyEvent());
     listStickersApi.mockClear();
 
     mock.dispatch("auth_ok", authOkEvent({ replay_source: "buffer" }) as never);
@@ -177,7 +174,7 @@ describe("WS Dispatcher", () => {
       listBlocks,
       listStickers: listStickersApi as never,
     });
-    mock.dispatch("ready", readyEvent({ capabilities: { stickers: true } }));
+    mock.dispatch("ready", readyEvent());
     mock.dispatch("sticker_update", {
       stickers: [{ id: 9, name: "Fresh", emoji: null, url: "/api/v1/stickers/9/image" }],
     });

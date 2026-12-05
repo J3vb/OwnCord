@@ -32,6 +32,9 @@ vi.mock("../../../src/features/profiles/openUserProfilePopup", () =>
 );
 
 const ch = (id: number, extra: Partial<ReadyChannel> = {}): ReadyChannel => ({
+  can_send: true,
+  can_delete_others: false,
+  can_pin: false,
   id,
   name: `chan-${id}`,
   type: "text",

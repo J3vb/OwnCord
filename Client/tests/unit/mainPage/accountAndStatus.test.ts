@@ -8,7 +8,6 @@ import { accountText } from "../../../src/i18n/account";
 import { wireConnectionStatus } from "../../../src/app/dispatcher";
 import { createMockWsClient } from "../../helpers/mock-ws";
 import { voiceStore } from "../../../src/stores/voice.store";
-import { dmStore } from "../../../src/stores/dm.store";
 import type { ApiClient } from "../../../src/lib/api";
 import { renderYouTubeEmbed } from "../../../src/features/messaging/content/media";
 import { renderGenericLinkPreview } from "../../../src/features/messaging/content/embeds";
@@ -21,13 +20,11 @@ import {
   fakeWs,
   fakeApi,
   textChannel,
-  dmChannel,
   useMainPageHarness,
   useWiredMainPage,
   useMainPageScope,
   mountPage,
   seedChannels,
-  oneToOneDm,
 } from "../../helpers/mainPageHarness";
 
 vi.mock("../../../src/features/content-consent/external", (importOriginal) =>
@@ -48,13 +45,7 @@ vi.mock("../../../src/pages/main-page/SidebarArea", () => mocks.pageSidebarAreaM
 vi.mock("../../../src/features/navigation/destinations", () => mocks.navigationDestinationsMock());
 vi.mock("../../../src/pages/main-page/ChatArea", () => mocks.pageChatAreaMock());
 
-const {
-  capturedAutoIdleOptions,
-  autoIdleController,
-  mockCreateChatArea,
-  capturedChatAreaRef,
-  mockPruneAttachmentCacheScope,
-} = mocks;
+const { capturedAutoIdleOptions, autoIdleController, mockPruneAttachmentCacheScope } = mocks;
 
 type UiPatch = Partial<ReturnType<typeof uiStore.getState>>;
 
@@ -134,53 +125,6 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
       image.mockRestore();
       URL.createObjectURL = createObjectURL;
       URL.revokeObjectURL = revokeObjectURL;
-    }
-  });
-
-  it("scopes DM profile notes to the connected host, like channel mutes and the NSFW gate", async () => {
-    seedChannels([dmChannel(60, "dm-carol")], 60);
-    dmStore.setState(() => ({
-      channels: [{ ...oneToOneDm(60, 5, "carol"), name: "carol" }],
-    }));
-
-    const hostedApi = {
-      getConfig: () => ({ host: "chat.example.com" }),
-      getSession: () => ({ signal: new AbortController().signal }),
-      getReactionUsers: vi.fn(async () => ({ users: [] })),
-      getRecoveryKitStatus: vi.fn(async () => ({ enrolled: false, used_at: null })),
-      getSessions: vi.fn(async () => []),
-      getApiTokens: vi.fn(async () => []),
-    } as unknown as ApiClient;
-
-    m.page = mountPage(m.container, fakeWs(), hostedApi);
-
-    const chatAreaOpts = mockCreateChatArea.mock.calls[0]![0];
-    chatAreaOpts.onToggleDmProfile();
-    // The panel loads on demand; wait for its import to mount it.
-    await vi.waitFor(() => {
-      expect(
-        capturedChatAreaRef.current!.dmProfileSlot.querySelector('[data-testid="dps-note"]'),
-      ).not.toBeNull();
-    });
-
-    const noteEl = capturedChatAreaRef.current!.dmProfileSlot.querySelector(
-      '[data-testid="dps-note"]',
-    ) as HTMLTextAreaElement;
-    noteEl.value = "owes me money";
-    noteEl.dispatchEvent(new Event("input"));
-
-    try {
-      // Server A's note about user 5 must land under a key scoped to server A
-      // — the same host scoping already applied to channel mutes and
-      // per-user volume (setChannelMutesHost/setAudioVolumeHost, both called
-      // with apiConfig.host above).
-      expect(localStorage.getItem("owncord:dm-note:chat.example.com:5")).toBe("owes me money");
-      // And it must not have gone to the legacy unscoped key, which server
-      // B's unrelated user 5 would also read from.
-      expect(localStorage.getItem("owncord:dm-note:5")).toBeNull();
-    } finally {
-      localStorage.removeItem("owncord:dm-note:chat.example.com:5");
-      localStorage.removeItem("owncord:dm-note:5");
     }
   });
 

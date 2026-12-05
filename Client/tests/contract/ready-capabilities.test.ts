@@ -41,16 +41,12 @@ function readFlags(): string[] {
 
 describe("ready capabilities", () => {
   it("names the same flags on the client and the server", () => {
-    expect(serverNames().length).toBeGreaterThan(10);
+    expect(serverNames().length).toBeGreaterThan(5);
     expect(clientNames()).toEqual(serverNames());
   });
 
   it("reads only flags a server sends", () => {
     const sent = new Set(serverNames());
     expect(readFlags().filter((name) => !sent.has(name))).toEqual([]);
-  });
-
-  it("includes id_mentions, which the composer needs to send picked mentions as ids", () => {
-    expect(serverNames()).toContain("id_mentions");
   });
 });

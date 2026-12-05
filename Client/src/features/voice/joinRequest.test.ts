@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { joinVoiceChannel, resetVoiceStore } from "../../stores/voice.store";
 import {
   LEAVE_ECHO_WAIT_MS,
-  OLD_SERVER_JOIN_CODES,
   forgetRefusedStay,
   leaveEndsEarlierStay,
   noteJoinAnswered,
@@ -16,20 +15,6 @@ describe("joinRequest", () => {
   beforeEach(() => {
     resetJoinRequest();
     resetServerCapabilities();
-  });
-
-  it("lists exactly the codes an older server's join refusal carries", () => {
-    expect([...OLD_SERVER_JOIN_CODES].toSorted()).toEqual([
-      "ALREADY_JOINED",
-      "BAD_REQUEST",
-      "CHANNEL_FULL",
-      "FORBIDDEN",
-      "INTERNAL",
-      "NOT_FOUND",
-      "RATE_LIMITED",
-      "TIMED_OUT",
-      "VOICE_ERROR",
-    ]);
   });
 
   it("matches the pending join's id once", () => {
@@ -51,25 +36,13 @@ describe("joinRequest", () => {
     expect(takeJoinRefusal("FORBIDDEN", "join-1")).toBe(false);
   });
 
-  it("counts an id-less error only for a join code", () => {
+  it("never counts an id-less error: it answers some other command", () => {
     noteJoinSent("join-1");
     expect(takeJoinRefusal("INVALID_JSON", undefined)).toBe(false);
-    expect(takeJoinRefusal("UNKNOWN_TYPE", undefined)).toBe(false);
-    expect(takeJoinRefusal("CHANNEL_FULL", undefined)).toBe(true);
-  });
-
-  it("never counts an id-less error against a server that echoes join ids", () => {
-    applyReadyCapabilities({ voice_messages: true });
-    noteJoinSent("join-1");
+    expect(takeJoinRefusal("CHANNEL_FULL", undefined)).toBe(false);
     expect(takeJoinRefusal("FORBIDDEN", undefined)).toBe(false);
     expect(takeJoinRefusal("RATE_LIMITED", undefined)).toBe(false);
     expect(takeJoinRefusal("FORBIDDEN", "join-1")).toBe(true);
-  });
-
-  it("keeps the id-less fallback until a ready says otherwise", () => {
-    applyReadyCapabilities({ threads: true });
-    noteJoinSent("join-1");
-    expect(takeJoinRefusal("FORBIDDEN", undefined)).toBe(true);
   });
 });
 
@@ -134,13 +107,6 @@ describe("which stay in a channel a voice_leave ends", () => {
     forgetRefusedStay("a");
     forgetRefusedStay(undefined);
     join(1, "b");
-    expect(leaveEndsEarlierStay(1)).toBe(false);
-  });
-
-  it("forgets the latest join's stay on an older server's id-less refusal", () => {
-    join(1, "a");
-    join(1, "b");
-    expect(takeJoinRefusal("CHANNEL_FULL", undefined)).toBe(true);
     expect(leaveEndsEarlierStay(1)).toBe(false);
   });
 

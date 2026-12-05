@@ -23,7 +23,7 @@ useChannelMenuHost((c, a) => {
 beforeEach(() => {
   seedOwnerAndAdminRoles();
   signInAs(
-    { id: 1, username: "tester", avatar: null, role: "owner" },
+    { role_ids: [], id: 1, username: "tester", avatar: null, role: "owner" },
     { token: "t", serverName: "s", motd: "" },
   );
 });
@@ -118,7 +118,7 @@ describe("channel context menu - injected access", () => {
   function openWith(role: string, access: ChannelAccess | undefined): Set<string> {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "tester", avatar: null, role },
+      user: { role_ids: [], id: 1, username: "tester", avatar: null, role },
     }));
     const rows = [channel(1, 0), channel(2, 1)];
     channelsStore.setState(() => ({
@@ -213,7 +213,7 @@ describe("channel context menu - Developer mode Copy Channel ID", () => {
   it("a voice channel's menu holds only Open chat for a non-manager, plus Copy Channel ID in Developer mode", () => {
     authStore.setState((s) => ({
       ...s,
-      user: { id: 1, username: "t", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "t", avatar: null, role: "member" },
     }));
     const voice = { ...channel(7, 0), type: "voice" as const };
     open(voice);
@@ -229,7 +229,7 @@ describe("channel context menu - Developer mode Copy Channel ID", () => {
   it("opens the menu from Shift+F10 and the Menu key on a voice row (Open chat)", () => {
     authStore.setState((s) => ({
       ...s,
-      user: { id: 1, username: "t", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "t", avatar: null, role: "member" },
     }));
     setDeveloperMode(false);
     const el = document.createElement("div");

@@ -110,11 +110,12 @@ func (e *forumPostEnv) create(cmid, title, content string, tagIDs ...int64) Resu
 
 func newCMID() string { return fmt.Sprintf("%d:%s", time.Now().UnixMilli(), uuid.NewString()) }
 
-// connectWith registers a live client for a fresh user with the given features.
-func (e *forumPostEnv) connectWith(t *testing.T, name string, forums bool) (*Client, chan []byte) {
+// connectWith registers a live client for a fresh user whose auth frame declared features. Since
+// epoch 2 a declaration of "forums" changes nothing: every client is sent forums and their posts.
+func (e *forumPostEnv) connectWith(t *testing.T, name string, features ...string) (*Client, chan []byte) {
 	t.Helper()
 	c, send := e.connect(t, name)
-	c.features = clientFeatures{forums: forums}
+	c.features = parseClientFeatures(features)
 	return c, send
 }
 
@@ -222,17 +223,17 @@ func threadChangedFrames(frames [][]byte) []okFrame {
 }
 
 // A forum-focused socket hears the new post (thread_changed with the preview)
-// and then an edit of the opening message. A socket that did not declare the
-// feature cannot hold the forum, and a post's topic is refused it too.
-func TestForumPostFrames_ReachOnlyForumsClients(t *testing.T) {
+// and then an edit of the opening message. Since epoch 2 a socket that declared
+// no features holds the forum and the post's topic like one that did.
+func TestForumPostFrames_ReachEveryClient(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()
-	newC, newSend := e.connectWith(t, "newer", true)
-	oldC, oldSend := e.connectWith(t, "older", false)
+	newC, newSend := e.connectWith(t, "newer", "forums")
+	oldC, oldSend := e.connectWith(t, "older")
 	e.hub.applySetChannelID(newC, e.forum)
 	e.hub.applySetChannelID(oldC, e.forum)
-	if newC.getChannelID() != e.forum || oldC.getChannelID() != 0 {
-		t.Fatalf("forum focus: new=%d old=%d, want the forum and 0", newC.getChannelID(), oldC.getChannelID())
+	if newC.getChannelID() != e.forum || oldC.getChannelID() != e.forum {
+		t.Fatalf("forum focus: declared=%d undeclared=%d, want the forum on both", newC.getChannelID(), oldC.getChannelID())
 	}
 
 	res := e.create(newCMID(), "Dark mode", "please add it")
@@ -244,19 +245,18 @@ func TestForumPostFrames_ReachOnlyForumsClients(t *testing.T) {
 	post := ok.Payload.Thread.ID
 	e.hub.EmitEvents(ctx, res.Events)
 
-	// The post's own topic: refused to the old client, held by the new one.
+	// The post's own topic: held by both.
 	e.hub.applyThreadFocus(newC, post)
 	e.hub.applyThreadFocus(oldC, post)
-	if newC.getThreadID() != post || oldC.getThreadID() != 0 {
-		t.Fatalf("post focus: new=%d old=%d, want the post and 0", newC.getThreadID(), oldC.getThreadID())
+	if newC.getThreadID() != post || oldC.getThreadID() != post {
+		t.Fatalf("post focus: declared=%d undeclared=%d, want the post on both", newC.getThreadID(), oldC.getThreadID())
 	}
-	newSeen := drainFor(newSend, 400*time.Millisecond)
-	changed := threadChangedFrames(newSeen)
-	if len(changed) != 1 || changed[0].Payload.Thread.Post.FirstMessage.Preview != "please add it" {
-		t.Fatalf("forum viewer saw %d thread_changed: %q", len(changed), newSeen)
-	}
-	if got := drainFor(oldSend, 100*time.Millisecond); countType(got, MsgTypeThreadChanged)+countType(got, MsgTypeChatMessage) != 0 {
-		t.Fatalf("a client without the forums feature got post frames: %q", got)
+	for name, send := range map[string]chan []byte{"declared": newSend, "undeclared": oldSend} {
+		seen := drainFor(send, 400*time.Millisecond)
+		changed := threadChangedFrames(seen)
+		if len(changed) != 1 || changed[0].Payload.Thread.Post.FirstMessage.Preview != "please add it" {
+			t.Fatalf("%s forum viewer saw %d thread_changed: %q", name, len(changed), seen)
+		}
 	}
 
 	// Editing the opening message tells the forum's viewers.
@@ -267,7 +267,7 @@ func TestForumPostFrames_ReachOnlyForumsClients(t *testing.T) {
 	}
 	e.hub.EmitEvents(ctx, edit.Events)
 	frames := drainFor(newSend, 400*time.Millisecond)
-	changed = threadChangedFrames(frames)
+	changed := threadChangedFrames(frames)
 	if len(changed) != 1 || changed[0].Payload.Thread.Post.FirstMessage.Preview != "edited text" || countType(frames, MsgTypeChatEdited) != 1 {
 		t.Fatalf("after an edit of the opening message the forum viewer saw %q", frames)
 	}
@@ -289,13 +289,13 @@ func TestForumPostFrames_ReachOnlyForumsClients(t *testing.T) {
 }
 
 // The targeted frames that do not ride a topic follow the same rule: the unread
-// hint (channel_activity) and the mention badge (mention_count) of a post go to
-// clients that know forums.
-func TestForumPostHintsAndBadges_SkipClientsWithoutForums(t *testing.T) {
+// hint (channel_activity) and the mention badge (mention_count) of a post reach
+// every client, whatever it declared.
+func TestForumPostHintsAndBadges_ReachEveryClient(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()
-	_, newSend := e.connectWith(t, "newer", true)
-	_, oldSend := e.connectWith(t, "older", false)
+	_, newSend := e.connectWith(t, "newer", "forums")
+	_, oldSend := e.connectWith(t, "older")
 	res := e.create(newCMID(), "Hello", "hello post")
 	if res.Error != nil {
 		t.Fatal(res.Error)
@@ -308,20 +308,18 @@ func TestForumPostHintsAndBadges_SkipClientsWithoutForums(t *testing.T) {
 		}
 	}
 	e.hub.flushChannelActivity(ctx)
-	if got := activityFrames(newSend); len(got) != 1 || len(got[0]) != 1 || got[0][0].ChannelID != ok.Payload.Thread.ID {
-		t.Fatalf("a forums client's activity hint = %+v, want the post", got)
-	}
-	if got := activityFrames(oldSend); len(got) != 0 {
-		t.Fatalf("a client without forums was sent a hint for a post: %+v", got)
+	for name, send := range map[string]chan []byte{"declared": newSend, "undeclared": oldSend} {
+		if got := activityFrames(send); len(got) != 1 || len(got[0]) != 1 || got[0][0].ChannelID != ok.Payload.Thread.ID {
+			t.Fatalf("%s client's activity hint = %+v, want the post", name, got)
+		}
 	}
 
 	e.hub.NotifyMentionCount(e.connectedID(t, "newer"), ok.Payload.Thread.ID, 2)
 	e.hub.NotifyMentionCount(e.connectedID(t, "older"), ok.Payload.Thread.ID, 2)
-	if got := drainFor(newSend, 100*time.Millisecond); countType(got, MsgTypeMentionCount) != 1 {
-		t.Fatalf("forums client mention_count: %q", got)
-	}
-	if got := drainFor(oldSend, 100*time.Millisecond); countType(got, MsgTypeMentionCount) != 0 {
-		t.Fatalf("a client without forums got a post's mention_count: %q", got)
+	for name, send := range map[string]chan []byte{"declared": newSend, "undeclared": oldSend} {
+		if got := drainFor(send, 100*time.Millisecond); countType(got, MsgTypeMentionCount) != 1 {
+			t.Fatalf("%s client's mention_count for a post: %q", name, got)
+		}
 	}
 	// A text-channel thread's badge still reaches it.
 	e.hub.NotifyMentionCount(e.connectedID(t, "older"), e.thread, 1)
@@ -339,36 +337,16 @@ func (e *forumPostEnv) connectedID(t *testing.T, name string) int64 {
 	return u.ID
 }
 
-// Reconnect replay: a socket without the feature replays nothing that was
-// sequenced on a forum.
-func TestDropForumChannels(t *testing.T) {
-	e := newForumPostEnv(t)
-	ctx := context.Background()
-	oldC, _ := e.connectWith(t, "older", false)
-	newC, _ := e.connectWith(t, "newer", true)
-	for name, c := range map[string]*Client{"old": oldC, "new": newC} {
-		allowed := map[int64]bool{e.parent: true, e.forum: true}
-		readable := map[int64]bool{e.parent: true, e.forum: true}
-		if err := e.hub.dropForumChannels(ctx, e.hub.readers.Visibility, c, allowed, readable); err != nil {
-			t.Fatal(err)
-		}
-		wantForum := name == "new"
-		if allowed[e.forum] != wantForum || readable[e.forum] != wantForum || !allowed[e.parent] || !readable[e.parent] {
-			t.Errorf("%s: allowed=%v readable=%v", name, allowed, readable)
-		}
-	}
-}
-
-// Carry-over (c): the role worker reads the client's features when it sends,
-// not before its lookups. A reconnect without the feature that lands between
-// the verdicts and the send must not be sent the forum.
-func TestRoleRefresh_ReadsFeaturesAtSendTime(t *testing.T) {
+// The role worker sends to the client registered when it sends, not before its
+// lookups: a reconnect that declared no features and lands between the verdicts
+// and the send gets the whole sidebar, the forum included.
+func TestRoleRefresh_ReconnectBetweenVerdictsAndSendGetsTheForum(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()
 	u := e.poster
 	hadForums := make(chan []byte, 256)
 	first := NewTestClientWithUser(e.hub, u, 0, hadForums)
-	first.features = clientFeatures{forums: true}
+	DeclareFeaturesForTest(first, "forums")
 	e.hub.RegisterNowForTest(first)
 
 	reconnected := make(chan []byte, 256)
@@ -389,6 +367,7 @@ func TestRoleRefresh_ReadsFeaturesAtSendTime(t *testing.T) {
 	if countType(frames, MsgTypeChannelCreate) == 0 {
 		t.Fatalf("the reconnected client got no sidebar at all: %q", frames)
 	}
+	sawForum := false
 	for _, f := range frames {
 		var env struct {
 			Type    string `json:"type"`
@@ -397,20 +376,23 @@ func TestRoleRefresh_ReadsFeaturesAtSendTime(t *testing.T) {
 			} `json:"payload"`
 		}
 		if json.Unmarshal(f, &env) == nil && env.Type == MsgTypeChannelCreate && int64(env.Payload.ID) == e.forum {
-			t.Fatalf("a client that never declared forums was sent the forum: %s", f)
+			sawForum = true
 		}
+	}
+	if !sawForum {
+		t.Fatalf("a reconnected client that declared no features was not sent the forum: %q", frames)
 	}
 }
 
-// The real reconnect path: an older client resuming behind a thread_changed
-// that was sequenced on a forum is replayed the rest and is not forced onto a
-// full ready; a client that declared forums is replayed the forum's frame.
+// The real reconnect path: a client resuming behind a thread_changed that was
+// sequenced on a forum is replayed it and the rest, without a full ready,
+// whether or not its auth frame declared any features.
 //
 // The synthetic frame carries payload.channel_id, which the real thread_changed
 // does not: the replay content gate reads that key (payloadChannelID), so the
 // frame here stands for "a content frame on the forum" to exercise the gate this
 // test is about.
-func TestReconnect_ForumFrameIsNotReplayedToOldClient(t *testing.T) {
+func TestReconnect_ForumFrameIsReplayedToEveryClient(t *testing.T) {
 	t.Parallel()
 	setup := func(t *testing.T) (*Hub, string) {
 		t.Helper()
@@ -454,21 +436,18 @@ func TestReconnect_ForumFrameIsNotReplayedToOldClient(t *testing.T) {
 		return false
 	}
 
-	t.Run("old client", func(t *testing.T) {
+	t.Run("no features declared", func(t *testing.T) {
 		hub, token := setup(t)
 		frames := dialAndResume(t, hub, token, 99)
-		if has(frames, `"thread_changed"`) {
-			t.Fatalf("an old client was replayed a forum frame: %q", frames)
-		}
-		if !has(frames, "AFTER-THE-FORUM-FRAME") || has(frames, `"type":"ready"`) {
-			t.Fatalf("the resume should replay the rest without a full ready: %q", frames)
+		if !has(frames, `"thread_changed"`) || !has(frames, "AFTER-THE-FORUM-FRAME") || has(frames, `"type":"ready"`) {
+			t.Fatalf("the resume should replay the forum frame and the rest without a full ready: %q", frames)
 		}
 	})
-	t.Run("client with forums", func(t *testing.T) {
+	t.Run("forums declared", func(t *testing.T) {
 		hub, token := setup(t)
 		frames := dialAndResumeWith(t, hub, token, 99, []string{"forums"})
 		if !has(frames, `"thread_changed"`) || !has(frames, "AFTER-THE-FORUM-FRAME") {
-			t.Fatalf("a forums client should be replayed the forum frame: %q", frames)
+			t.Fatalf("a client declaring forums should be replayed the forum frame: %q", frames)
 		}
 	})
 }

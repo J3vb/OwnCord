@@ -98,9 +98,6 @@ func (h *Hub) BroadcastChannelCreate(ch *db.Channel) {
 		fireBroadcastChannelCreateRaceHook(uid)
 		var frame []byte
 		for _, live := range h.clientsOf(uid) {
-			if !live.sendsChannel(ch.Type) {
-				continue
-			}
 			if frame == nil {
 				frame = buildChannelCreateFor(ch, private, h.refreshChannelVisibilityAffordances(ctx, ch, uid))
 			}

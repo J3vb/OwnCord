@@ -4,7 +4,6 @@
 // disagree about any of them. The caps mirror Server/service/message_poll.go,
 // counted in code points after trimming, as the server counts runes after
 // sanitising.
-import { channelBitOrRole } from "@stores/permissions";
 import type { PollCreateAnswer, PollInfo } from "../../lib/types";
 
 export const POLL_QUESTION_MAX = 300;
@@ -132,7 +131,7 @@ export function canEndPoll(
   isDm: boolean,
 ): boolean {
   if (authorId === currentUserId) return true;
-  return !isDm && channelBitOrRole(channel?.canDeleteOthers);
+  return !isDm && channel?.canDeleteOthers === true;
 }
 
 const MINUTE = 60_000;

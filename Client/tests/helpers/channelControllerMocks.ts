@@ -301,7 +301,9 @@ export function navMessageNavigationMock() {
 export function authStoreMock() {
   return {
     authStore: {
-      getState: () => ({ user: { id: 1, username: "tester", avatar: null, role: mockRole.value } }),
+      getState: () => ({
+        user: { id: 1, username: "tester", avatar: null, role: mockRole.value, role_ids: [] },
+      }),
     },
     onAuthCleared: vi.fn(() => () => {}),
   };

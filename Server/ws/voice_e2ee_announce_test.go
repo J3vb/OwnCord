@@ -25,7 +25,7 @@ func announceFrames(ch chan []byte) int {
 // then applies the result, as a readPump would with a moderator acting in between.
 func decideAndApplyAnnounce(t *testing.T, h *Hub, c *Client, chID int64, between func()) {
 	t.Helper()
-	r := handleVoiceE2EEAnnounceV2(context.Background(), VoiceE2EEAnnounceCmd{userID: c.userID, PublicKey: validB64Key},
+	r := handleVoiceE2EEAnnounceV2(context.Background(), VoiceE2EEAnnounceCmd{userID: c.userID, PublicKey: validB64Key, Signature: validB64Sig},
 		ClientInfo{UserID: c.userID, VoiceChannelID: chID}, VoiceDeps{})
 	if r.Error != nil {
 		t.Fatalf("announce refused: %v", r.Error)

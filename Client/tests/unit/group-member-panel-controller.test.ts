@@ -79,7 +79,7 @@ describe("GroupMemberPanelController", () => {
     };
     notify = vi.fn<(message: string) => void>();
     signInAs(
-      { id: ME, username: "me", avatar: null, role: "member" },
+      { role_ids: [], id: ME, username: "me", avatar: null, role: "member" },
       { token: "t", serverName: null },
     );
     membersStore.setState(() => ({

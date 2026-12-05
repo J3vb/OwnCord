@@ -257,7 +257,7 @@ func (d *timeoutDialFixture) dial(t *testing.T, userID int64, lastSeq uint64) (<
 	}
 	conn.SetReadLimit(-1)
 	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
-	payload := map[string]any{"token": d.tokens[userID]}
+	payload := map[string]any{"token": d.tokens[userID], "epoch": ProtocolEpoch}
 	if lastSeq > 0 {
 		payload["last_seq"] = lastSeq
 	}

@@ -30,6 +30,7 @@ import {
   MOCK_VOICE_STATE,
   voiceWsHandlers,
   BASE_SESSION_ROUTES,
+  wireChannel,
 } from "./helpers";
 import { captureCalls, getCapturedCalls, waitForCapturedCall } from "./support/ipcCapture";
 
@@ -240,7 +241,7 @@ test.describe("@parity Voice moderation menu — the server says this user can m
     const voiceChat = MOCK_CHANNELS_WITH_CATEGORIES.find((ch) => ch.id === 10)!;
     await emitWsMessage(page, {
       type: "channel_create",
-      payload: { ...voiceChat, can_moderate_voice: false },
+      payload: wireChannel({ ...voiceChat, can_moderate_voice: false }),
     });
     await expect(async () => {
       const menu = await openMenu(page);
@@ -250,7 +251,7 @@ test.describe("@parity Voice moderation menu — the server says this user can m
 
     await emitWsMessage(page, {
       type: "channel_create",
-      payload: { ...voiceChat, can_moderate_voice: true },
+      payload: wireChannel({ ...voiceChat, can_moderate_voice: true }),
     });
     await expect(async () => {
       const menu = await openMenu(page);

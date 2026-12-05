@@ -8,12 +8,14 @@ import { resetChannelsStore, setChannels, setNsfwAcknowledged } from "@stores/ch
 import { setMembers } from "@stores/members.store";
 import { mapDetail, mapQueueRow, parseAttachments, type QueueItem } from "./api";
 import { buildReportDetail, dateText } from "./Evidence";
+import { CHANNEL_VERDICTS } from "../../../tests/helpers/channelVerdicts";
 
 const SPICY = 7;
 const PLAIN = 8;
 
 function channels(): void {
   const spicy: ReadyChannel = {
+    ...CHANNEL_VERDICTS,
     id: SPICY,
     name: "spicy",
     type: "text",
@@ -22,7 +24,17 @@ function channels(): void {
     nsfw: true,
     nsfw_acknowledged: true,
   };
-  setChannels([spicy, { id: PLAIN, name: "plain", type: "text", category: null, position: 1 }]);
+  setChannels([
+    spicy,
+    {
+      ...CHANNEL_VERDICTS,
+      id: PLAIN,
+      name: "plain",
+      type: "text",
+      category: null,
+      position: 1,
+    },
+  ]);
 }
 
 function wire(over: Partial<ModerationReportDetail> = {}): ModerationReportDetail {
@@ -89,8 +101,8 @@ beforeEach(() => {
   resetChannelsStore();
   channels();
   setMembers([
-    { id: 2, username: "alice", avatar: null, role: "member", status: "online" },
-    { id: 3, username: "carol", avatar: null, role: "member", status: "online" },
+    { role_ids: [], id: 2, username: "alice", avatar: null, role: "member", status: "online" },
+    { role_ids: [], id: 3, username: "carol", avatar: null, role: "member", status: "online" },
   ]);
 });
 

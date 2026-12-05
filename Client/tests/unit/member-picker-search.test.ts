@@ -18,7 +18,7 @@ function member(overrides: Partial<Member> & { id: number; username: string }): 
 function setup(members: Member[]): void {
   setPickerMembers(members);
   signInAs(
-    { id: 1, username: "Me", avatar: null, role: "member" },
+    { role_ids: [], id: 1, username: "Me", avatar: null, role: "member" },
     { token: "t", serverName: "S" },
   );
 }

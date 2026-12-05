@@ -1,21 +1,25 @@
 package api_test
 
-// client_update_epoch_test.go — the client-update endpoint never advertises a
-// release whose signed manifest declares a protocol epoch newer than this
-// server's (B2-2): a client that auto-updated onto it would be refused at the
-// next handshake. A manifest that does not verify is treated the same way —
-// fail closed, 204 — since its epoch cannot be trusted. A release with no
-// manifest at all predates the epoch and is advertised as before
-// (client_update_test.go covers that path throughout).
+// client_update_epoch_test.go — the client-update endpoint offers only a
+// release whose signed manifest declares an epoch the handshake accepts, in
+// [ws.MinClientEpoch, ws.ProtocolEpoch]. Newer would auto-update the client
+// into a refused handshake (B2-2); older, or a release with no manifest at all
+// (epoch 0, everything before v1.2.0-alpha.5), would install a client the
+// server refuses since epoch 2. A manifest that does not verify is withheld
+// too: its epoch cannot be trusted.
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/updater"
+	"github.com/J3vb/OwnCord/Server/ws"
+	"github.com/go-chi/chi/v5"
 )
 
 // fakeGitHubReleaseWithManifest is fakeGitHubRelease plus a server-update
@@ -57,15 +61,66 @@ func fakeGitHubReleaseWithManifest(t *testing.T, tag string, manifest, sig []byt
 
 func TestClientUpdate_UnverifiableManifestIsNotAdvertised(t *testing.T) {
 	t.Parallel()
-	// The manifest claims epoch 1 (compatible) but its signature is garbage:
-	// the claim is untrusted, so the release is withheld.
-	manifest := []byte(`{"version":"v2.0.0","asset":"chatserver.exe","sha256":"00","protocol_epoch":1}`)
+	// The manifest claims this server's epoch (compatible) but its signature
+	// is garbage: the claim is untrusted, so the release is withheld.
+	manifest := fmt.Appendf(nil, `{"version":"v2.0.0","asset":"chatserver.exe","sha256":"00","protocol_epoch":%d}`, ws.ProtocolEpoch)
 	srv := fakeGitHubReleaseWithManifest(t, "v2.0.0", manifest, []byte("not a signature"))
 	u := updater.NewUpdater("1.0.0", "", "test", "repo")
 	u.SetBaseURL(srv.URL)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/client-update/windows-x86_64-nsis/1.0.0", nil)
-	rr := serveRequest(buildClientUpdateRouter(u), req)
+	rr := serveRequest(buildVerifyingClientUpdateRouter(u), req)
 
 	requireStatus(t, rr, http.StatusNoContent)
+}
+
+func TestClientUpdate_ReleaseWithoutManifestIsNotAdvertised(t *testing.T) {
+	t.Parallel()
+	// No manifest reads as epoch 0, below the handshake floor: offering it
+	// would install a client this server refuses.
+	srv := fakeGitHubRelease(t, "v2.0.0")
+	u := updater.NewUpdater("1.0.0", "", "test", "repo")
+	u.SetBaseURL(srv.URL)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/client-update/windows-x86_64-nsis/1.0.0", nil)
+	rr := serveRequest(buildVerifyingClientUpdateRouter(u), req)
+
+	requireStatus(t, rr, http.StatusNoContent)
+}
+
+func TestClientUpdate_OffersOnlyEpochsTheHandshakeAccepts(t *testing.T) {
+	t.Parallel()
+	srv := fakeGitHubRelease(t, "v2.0.0")
+	cases := []struct {
+		epoch int
+		want  int
+	}{
+		{0, http.StatusNoContent},
+		{ws.MinClientEpoch - 1, http.StatusNoContent},
+		{ws.MinClientEpoch, http.StatusOK},
+		{ws.ProtocolEpoch, http.StatusOK},
+		{ws.ProtocolEpoch + 1, http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		u := updater.NewUpdater("1.0.0", "", "test", "repo")
+		u.SetBaseURL(srv.URL)
+		r := chi.NewRouter()
+		api.MountClientUpdateRouteWithSignedEpochForTest(r, u, tc.epoch)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/client-update/windows-x86_64-nsis/1.0.0", nil)
+		rr := serveRequest(r, req)
+		if rr.Code != tc.want {
+			t.Errorf("manifest epoch %d: status = %d, want %d", tc.epoch, rr.Code, tc.want)
+		}
+		if got := api.ClientEpochOfferedForTest(tc.epoch); got != (tc.want == http.StatusOK) {
+			t.Errorf("clientEpochOffered(%d) = %v, want %v", tc.epoch, got, tc.want == http.StatusOK)
+		}
+	}
+}
+
+func TestClientUpdate_HandshakeFloorIsTheCurrentEpoch(t *testing.T) {
+	t.Parallel()
+	// Epoch 2 accepts only itself: no epoch-1 client is offered or admitted.
+	if ws.MinClientEpoch != ws.ProtocolEpoch {
+		t.Fatalf("MinClientEpoch = %d, want ProtocolEpoch (%d)", ws.MinClientEpoch, ws.ProtocolEpoch)
+	}
 }

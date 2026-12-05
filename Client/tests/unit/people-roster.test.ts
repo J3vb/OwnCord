@@ -85,7 +85,7 @@ beforeEach(() => {
   useDeckDesktop();
   authStore.setState((prev) => ({
     ...prev,
-    user: { id: ME, username: "me", avatar: null, role: "member" },
+    user: { role_ids: [], id: ME, username: "me", avatar: null, role: "member" },
   }));
   uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected" as const }));
   setActiveTimeout(null);

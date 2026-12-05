@@ -24,6 +24,7 @@ import type { FeatureViewContext } from "../navigation/destinations";
 import { renderModerationCenter } from "./Queue";
 import { noteQueueChange } from "./store";
 import { pinZone } from "../../../tests/helpers/tz-pin";
+import { CHANNEL_VERDICTS } from "../../../tests/helpers/channelVerdicts";
 
 const ME = 7;
 const SUBJECT = 4;
@@ -239,6 +240,7 @@ beforeEach(() => {
   resetChannelsStore();
   setChannels([
     {
+      ...CHANNEL_VERDICTS,
       id: SPICY,
       name: "spicy",
       type: "text",
@@ -251,10 +253,12 @@ beforeEach(() => {
   authStore.setState((prev) => ({
     ...prev,
     token: "tok",
-    user: { id: ME, username: "bob", avatar: null, role: "moderator" },
+    user: { role_ids: [], id: ME, username: "bob", avatar: null, role: "moderator" },
     isAuthenticated: true,
   }));
-  setMembers([{ id: ME, username: "bob", avatar: null, role: "moderator", status: "online" }]);
+  setMembers([
+    { role_ids: [], id: ME, username: "bob", avatar: null, role: "moderator", status: "online" },
+  ]);
 });
 
 afterEach(() => {
@@ -1364,6 +1368,7 @@ describe("consent withdrawn from a shown report", () => {
     const before = q(root, "[data-testid=mod-report]");
     setChannels([
       {
+        ...CHANNEL_VERDICTS,
         id: SPICY,
         name: "spicier",
         type: "text",

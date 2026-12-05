@@ -219,7 +219,6 @@ export function createUserProfilePopup(
     const roleArea = createRoleArea({
       user,
       displayName,
-      control: options.roleControl,
       rolesControl: options.rolesControl,
       signal,
       getPopup: () => popup,
@@ -249,7 +248,7 @@ export function createUserProfilePopup(
       }
     });
 
-    const live = options.rolesControl ?? options.roleControl;
+    const live = options.rolesControl;
     if (live !== undefined) {
       disposable.addCleanup(live.subscribe(() => roleArea.render()));
     }
