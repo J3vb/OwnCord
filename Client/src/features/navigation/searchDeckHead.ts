@@ -17,6 +17,8 @@ export type SearchSort = "recent" | "relevance";
 
 /** Query words the chips add; the server parses them (they are not UI text). */
 const TOKENS = ["from:", "in:", "has:", "before:"] as const;
+/** How many results the server returns for one query when it sorts by best match. */
+const BEST_PAGE_SIZE = 50;
 const SORTS: readonly SearchSort[] = ["recent", "relevance"];
 /** The dropdown is at least this wide under a narrow box, window allowing. */
 const MIN_WIDTH = 640;
@@ -26,6 +28,8 @@ const BOXES = ".deck-search, [data-testid='search-input']";
 export interface SearchDeck {
   /** onSearch's fifth argument: the chosen sort. */
   sortArgs(): [SearchSort];
+  /** The note under the results when Best stops at one page (it has no next page); "" otherwise. */
+  pageNote(count: number, nextBefore: number | null): string;
   readonly regroup: typeof regroup;
   /** Paint the rows (in grouped order) under their channel groups. */
   paint(list: HTMLElement, results: readonly SearchResultItem[], rows: HTMLElement[]): void;
@@ -176,6 +180,10 @@ export function createSearchDeck(
   signal.addEventListener("abort", () => layout.disconnect(), { once: true });
   return {
     sortArgs: () => [sort.value()],
+    pageNote: (count, nextBefore) =>
+      sort.value() === "relevance" && nextBefore === null && count >= BEST_PAGE_SIZE
+        ? messagingText("search.topOnly", { count })
+        : "",
     regroup,
     paint: paintGroups,
     restoreFocus: () => {

@@ -9,9 +9,8 @@
  * (lib/net/requestClaims). Loaded on first use, never at startup.
  */
 
-import { createElement, setOwnedTimeout } from "@lib/dom";
+import { createElement } from "@lib/dom";
 import { Disposable } from "@lib/disposable";
-import { createModal } from "@lib/ui/modalFactory";
 import type { WsClient } from "@lib/ws";
 import type { ThreadAutoArchiveMinutes, ThreadInfo } from "@lib/types";
 import { getChannelMessages } from "@stores/messages.store";
@@ -22,20 +21,15 @@ import {
   THREAD_NAME_MAX,
   cleanThreadName,
   isConnected,
+  periodLabel,
   suggestThreadName,
 } from "./threadCommands";
+import { createRequestModal, showDialogError, waitForReply } from "@lib/ui/requestDialog";
 import { threadsText } from "../../i18n/threads";
 import { WsErrorCode } from "@lib/protocolTypes";
 
 /** How long to wait for the server's answer before saying so. */
 const CREATE_TIMEOUT_MS = 20_000;
-
-const PERIOD_KEYS = {
-  60: "period.60",
-  1440: "period.1440",
-  4320: "period.4320",
-  10080: "period.10080",
-} as const satisfies Record<ThreadAutoArchiveMinutes, string>;
 
 export interface CreateThreadDialogOptions {
   readonly ws: WsClient;
@@ -59,6 +53,10 @@ export function createErrorText(code: string): string {
       return threadsText("create.error.NOT_FOUND");
     case WsErrorCode.RATE_LIMITED:
       return threadsText("create.error.RATE_LIMITED");
+    case WsErrorCode.BAD_REQUEST:
+      return threadsText("create.error.BAD_REQUEST");
+    case WsErrorCode.TIMED_OUT:
+      return threadsText("create.error.TIMED_OUT");
     case "UNCONFIRMED":
       return threadsText("create.error.UNCONFIRMED");
     case "OFFLINE":
@@ -91,17 +89,17 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
   nameInput.value = suggestThreadName(starter?.content ?? "");
 
   const periodId = `create-thread-period-${messageId}`;
-  const periodLabel = createElement("label", { for: periodId }, threadsText("create.periodLabel"));
+  const periodLabelEl = createElement(
+    "label",
+    { for: periodId },
+    threadsText("create.periodLabel"),
+  );
   const periodSelect = createElement("select", {
     id: periodId,
     "data-testid": "create-thread-period",
   });
   for (const minutes of AUTO_ARCHIVE_CHOICES) {
-    const option = createElement(
-      "option",
-      { value: String(minutes) },
-      threadsText(PERIOD_KEYS[minutes]),
-    );
+    const option = createElement("option", { value: String(minutes) }, periodLabel(minutes));
     if (minutes === DEFAULT_AUTO_ARCHIVE) option.selected = true;
     periodSelect.appendChild(option);
   }
@@ -125,29 +123,26 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
     threadsText("create.submit"),
   );
   footer.append(cancel, submit);
-  form.append(nameLabel, nameInput, periodLabel, periodSelect, errorEl);
+  form.append(nameLabel, nameInput, periodLabelEl, periodSelect, errorEl);
   content.append(header, form, footer);
   // The submit button sits in the footer, outside the form element.
   form.id = `create-thread-form-${messageId}`;
   submit.setAttribute("form", form.id);
 
-  const modal = createModal({
+  let requestId: string | null = null;
+  let stopWaiting: (() => void) | null = null;
+  const modal = createRequestModal({
     content,
     ariaLabelledBy: titleId,
-    overlayAttrs: { "data-testid": "create-thread-dialog" },
+    testId: "create-thread-dialog",
     signal,
+    isBusy: () => requestId !== null,
     onClose: () => owner.destroy(),
     ...(options.fallbackFocus !== undefined && { fallbackFocus: options.fallbackFocus }),
   });
   cancel.addEventListener("click", () => modal.close(), { signal: owner.signal });
 
-  let requestId: string | null = null;
-  let stopWaiting: (() => void) | null = null;
-
-  function showError(text: string): void {
-    errorEl.textContent = text;
-    errorEl.hidden = false;
-  }
+  const showError = (text: string): void => showDialogError(errorEl, text);
 
   function settle(): void {
     stopWaiting?.();
@@ -155,6 +150,7 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
     if (requestId !== null) releaseRequest(requestId);
     requestId = null;
     submit.disabled = false;
+    cancel.disabled = false;
     submit.textContent = threadsText("create.submit");
   }
 
@@ -192,38 +188,33 @@ export function openCreateThreadDialog(options: CreateThreadDialogOptions): void
       requestId = id;
       claimRequest(id);
       submit.disabled = true;
+      cancel.disabled = true;
       submit.textContent = threadsText("create.sending");
 
-      const unsubs = [
-        ws.on("thread_create_ok", (payload, replyId) => {
-          if (replyId !== id) return;
-          settle();
-          modal.close();
-          options.onCreated(payload.thread);
-        }),
-        ws.on("error", (payload, replyId) => {
-          if (replyId !== id) return;
-          if (payload.code === WsErrorCode.THREAD_EXISTS && payload.thread_id !== undefined) {
+      stopWaiting = waitForReply({
+        ws,
+        signal: owner.signal,
+        id,
+        timeoutMs: CREATE_TIMEOUT_MS,
+        fail,
+        extra: [
+          ws.on("thread_create_ok", (payload, replyId) => {
+            if (replyId !== id) return;
             settle();
             modal.close();
-            options.onExists(payload.thread_id);
-            return;
+            options.onCreated(payload.thread);
+          }),
+        ],
+        onError: (payload) => {
+          if (payload.code !== WsErrorCode.THREAD_EXISTS || payload.thread_id === undefined) {
+            return false;
           }
-          fail(payload.code);
-        }),
-        ws.onSendFailure((failedId) => {
-          if (failedId === id) fail("OFFLINE");
-        }),
-      ];
-      const cancelTimer = setOwnedTimeout(
-        owner.signal,
-        () => fail("UNCONFIRMED"),
-        CREATE_TIMEOUT_MS,
-      );
-      stopWaiting = () => {
-        for (const unsub of unsubs) unsub();
-        cancelTimer();
-      };
+          settle();
+          modal.close();
+          options.onExists(payload.thread_id);
+          return true;
+        },
+      });
     },
     { signal: owner.signal },
   );

@@ -64,6 +64,8 @@ dbinventory.exe
 Server/chatserver.exe~
 Server/owncord-server.exe
 Server/server.exe
+# GOOS=windows go build in Server/ names the binary after the folder
+Server/*.exe
 Server/config.yaml
 Server/data/
 /Server/smoke

@@ -10,10 +10,32 @@ import (
 )
 
 // MountThreadRoutes registers the thread list under
-// /api/v1/channels/{id}/threads. It lives apart from MountChannelRoutes
+// /api/v1/channels/{id}/threads and one thread under /api/v1/threads/{id}. It lives apart from MountChannelRoutes
 // because that file is at its size ceiling.
 func MountThreadRoutes(r chi.Router, svc *service.Services) {
 	r.With(AuthMiddleware(svc.Sessions), compressJSON).Get("/api/v1/channels/{id}/threads", handleListThreads(svc))
+	r.With(AuthMiddleware(svc.Sessions)).Get("/api/v1/threads/{id}", handleGetThread(svc))
+}
+
+// handleGetThread returns one thread, with its parent id, to a caller who could see it in the parent's list.
+// A thread the caller may not see answers 404 exactly like a missing one.
+func handleGetThread(svc *service.Services) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := parseIDParam(w, r, "id")
+		if !ok {
+			return
+		}
+		user, ok := requireUser(w, r)
+		if !ok {
+			return
+		}
+		info, err := svc.Threads.GetVisible(r.Context(), user.ID, id)
+		if err != nil {
+			writeServiceError(r.Context(), w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, info)
+	}
 }
 
 // handleListThreads lists a channel's threads, newest activity first.

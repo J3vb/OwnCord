@@ -110,6 +110,7 @@ var batchAllowed = []batchAllowedRoute{
 	batchAllow(`^/api/v1/channels/[0-9]+/messages/around/[0-9]+$`, "/api/v1/channels/{id}/messages/around/{messageId}", "/api/v1/channels/3/messages/around/9"),
 	batchAllow(`^/api/v1/channels/[0-9]+/pins$`, "/api/v1/channels/{id}/pins", "/api/v1/channels/3/pins"),
 	batchAllow(`^/api/v1/channels/[0-9]+/threads$`, "/api/v1/channels/{id}/threads", "/api/v1/channels/3/threads"),
+	batchAllow(`^/api/v1/threads/[0-9]+$`, "/api/v1/threads/{id}", "/api/v1/threads/3"),
 	batchAllow(`^/api/v1/reports/mine$`, "/api/v1/reports/mine", "/api/v1/reports/mine"),
 	batchAllow(`^/api/v1/appeals/mine$`, "/api/v1/appeals/mine", "/api/v1/appeals/mine"),
 }

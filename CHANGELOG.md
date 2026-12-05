@@ -102,6 +102,12 @@ release changes the database, and anything an operator must do first.)
 
 ### Added
 
+**Messages & files**
+
+- Thread settings, from the thread header, change a thread's auto-archive time and a forum post's tags.
+- A thread's header has a Pins button that lists the messages pinned in that thread.
+- Polls can be created and voted on inside threads and forum posts.
+
 **Hosting**
 
 - A full archive (`.zip`) can be put back from the command line while the server is stopped: `chatserver restore --force <archive.zip>`. It checks the archive first, saves the current files as a `pre_restore_` archive, keeps account deletions and message clean-ups made since the archive was taken, and swaps the data folder in one go. `config.yaml` is replaced only with `--with-config`. Before, a full archive had to be unpacked by hand.
@@ -156,7 +162,8 @@ release changes the database, and anything an operator must do first.)
 - When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
-  **Accounts & admin**
+
+**Accounts & admin**
 
 - Signing in again after being signed out from another device, kicked, or having your session expire now says you were signed out, instead of showing "invalid token".
 - Deleting your own account ends on the sign-in page with "Account deleted".
@@ -165,6 +172,12 @@ release changes the database, and anything an operator must do first.)
 - Two-factor setup has a Cancel on both steps, and says when a setup timed out.
 - Blocking someone clears their waiting message request, so it can no longer be accepted.
 - When someone deletes their account, their messages and your direct message with them disappear for you at once, without a reload.
+
+**Messages & files**
+
+- Links to a message in a thread, search filters and the thread list jumped to the wrong place or did nothing — they now open the thread at the message.
+- A link to a message in a thread opens it when you open OwnCord from the link, and says the thread is gone when it was deleted.
+- The New Post and Create Thread dialogs closed on a refusal without saying why — they now wait for the answer and show the reason.
 
 **Android app**
 

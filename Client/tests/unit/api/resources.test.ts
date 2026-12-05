@@ -312,6 +312,18 @@ describe("API Client", () => {
       expect(url).toContain("limit=10");
     });
 
+    it("sends the reader's time zone so date filters mean their days", async () => {
+      mockFetch.mockResolvedValue(jsonResponse({ results: [] }));
+      const zone = vi
+        .spyOn(Intl, "DateTimeFormat")
+        .mockImplementation(
+          () => ({ resolvedOptions: () => ({ timeZone: "Australia/Brisbane" }) }) as never,
+        );
+      await api.search("during:2026-12-04");
+      zone.mockRestore();
+      expect(new URL(fetchCallUrl(), "http://x").searchParams.get("tz")).toBe("Australia/Brisbane");
+    });
+
     it("works with query only (no options)", async () => {
       mockFetch.mockResolvedValue(jsonResponse({ results: [] }));
       await api.search("test");

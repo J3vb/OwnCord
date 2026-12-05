@@ -9,7 +9,6 @@ import { isClaimedRequest } from "../../src/lib/net/requestClaims";
 import type { ApiClient } from "@lib/api";
 import { initToast, teardownToast } from "@lib/ui/toast";
 import type { ToastContainer } from "@lib/ui/toastContainer";
-import type { WsClient } from "@lib/ws";
 import { createMockWsClient } from "../helpers/mock-ws";
 import { FORUM, makePost, seedForum } from "../helpers/forum-fixtures";
 
@@ -33,7 +32,7 @@ const byId = <T extends HTMLElement>(testId: string): T =>
 
 function open(): void {
   openNewPostDialog({
-    ws: ws as unknown as WsClient,
+    ws: ws,
     api: { uploadFile, discardUpload, getConfig: () => ({ host: "h" }) } as unknown as ApiClient,
     channelId: FORUM,
     signal: ac.signal,
@@ -257,6 +256,39 @@ describe("New Post dialog", () => {
     expect(error()).toBe(postErrorText("OFFLINE"));
   });
 
+  it("counts the message in characters and refuses one past 4000 without sending", () => {
+    open();
+    fill("Dark mode", "x".repeat(4001));
+    byId<HTMLTextAreaElement>("forum-post-message").dispatchEvent(new Event("input"));
+    expect(byId("forum-post-message-count").textContent).toBe("4,001/4,000");
+    submit();
+    expect(sent()).toHaveLength(0);
+    expect(error()).toBe("The message is too long. Shorten it to 4,000 characters or fewer");
+    fill("Dark mode", "😀".repeat(4000));
+    submit();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("names a bad request and a timeout instead of the generic line", () => {
+    expect(postErrorText("BAD_REQUEST")).not.toBe(postErrorText("other"));
+    expect(postErrorText("TIMED_OUT")).not.toBe(postErrorText("other"));
+  });
+
+  it("holds Cancel and Escape while the request is out, so the post is never hidden", () => {
+    open();
+    fill("Dark mode", "Please.");
+    submit();
+    const cancel = byId<HTMLButtonElement>("forum-post-cancel");
+    expect(cancel.disabled).toBe(true);
+    cancel.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(byId("forum-post-dialog")).not.toBeNull();
+    ws.simulateMessage("error", { code: "FORBIDDEN", message: "x" }, sent()[0]!.id);
+    expect(cancel.disabled).toBe(false);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector('[data-testid="forum-post-dialog"]')).toBeNull();
+  });
+
   it("is not closed by a click outside, which would lose the draft", () => {
     open();
     byId<HTMLElement>("forum-post-dialog").click();
@@ -356,7 +388,7 @@ describe("New Post attachments", () => {
     const { authStore } = await import("@stores/auth.store");
     authStore.setState((s) => ({
       ...s,
-      uploadPolicy: { max_upload_bytes: 0 } as never,
+      uploadPolicy: { max_upload_bytes: 0 },
     }));
     open();
     expect(byId<HTMLButtonElement>("forum-post-attach").hidden).toBe(true);
@@ -404,24 +436,23 @@ describe("New Post attachments", () => {
     expect(discardUpload).toHaveBeenCalledWith("up-2");
   });
 
-  it("keeps the uploads when cancelled while the post is in flight, and drops them after a refusal", async () => {
+  it("holds the uploads while the post is in flight, and drops them on cancel after a refusal", async () => {
     vi.useFakeTimers();
     open();
     await attach("a.png", "up-1");
     fill("Dark mode", "");
     submit();
     expect(sent()[0]!.payload["attachments"]).toEqual(["up-1"]);
+    // Cancel is disabled while the request is out: the post may still be made.
+    expect(byId<HTMLButtonElement>("forum-post-cancel").disabled).toBe(true);
     byId("forum-post-cancel").click();
     expect(discardUpload).not.toHaveBeenCalled();
 
-    // A refused attempt is settled: the next cancel releases the upload.
-    open();
-    await attach("b.png", "up-2");
-    fill("Dark mode", "");
-    submit();
-    ws.simulateMessage("error", { code: "FORBIDDEN", message: "no" }, sent()[1]!.id);
+    // A refused attempt is settled: cancel is back and releases the upload.
+    ws.simulateMessage("error", { code: "FORBIDDEN", message: "no" }, sent()[0]!.id);
+    expect(byId<HTMLButtonElement>("forum-post-cancel").disabled).toBe(false);
     byId("forum-post-cancel").click();
-    expect(discardUpload).toHaveBeenCalledWith("up-2");
+    expect(discardUpload).toHaveBeenCalledWith("up-1");
   });
 
   it("tells the user when the server skipped some attachments", () => {

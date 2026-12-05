@@ -5,6 +5,7 @@ import type {
   MessagesAroundResponse,
   PurgeResponse,
   ReactionUsersResponse,
+  ThreadInfo,
   ThreadListResponse,
   ChannelMediaQuery,
   ChannelMediaPage,
@@ -147,6 +148,11 @@ export function createChannelsApi(t: ApiTransport) {
       );
     },
 
+    /** One thread by id, with its parent id; 404 when it is gone or the caller may not see it. */
+    getThread(threadId: number, signal?: AbortSignal): Promise<ThreadInfo> {
+      return t.request("ThreadInfo", "GET", `/threads/${threadId}`, undefined, signal);
+    },
+
     /** One page of a channel's media gallery (`channel_media` capability). */
     listChannelMedia(
       channelId: number,
@@ -248,6 +254,9 @@ export function createChannelsApi(t: ApiTransport) {
       signal?: AbortSignal,
     ): Promise<SearchResponse> {
       const params = new URLSearchParams({ q: query });
+      // before:/after:/during: mean the reader's days, not UTC's.
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz !== undefined && tz !== "") params.set("tz", tz);
       if (options?.channelId !== undefined) params.set("channel_id", String(options.channelId));
       if (options?.limit !== undefined) params.set("limit", String(options.limit));
       if (options?.sort !== undefined) params.set("sort", options.sort);

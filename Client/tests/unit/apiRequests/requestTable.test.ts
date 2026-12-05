@@ -15,6 +15,9 @@ vi.mock("@tauri-apps/plugin-http", () => mocks.pluginHttpMock());
 vi.mock("@tauri-apps/api/event", () => mocks.apiEventMock());
 vi.mock("../../../src/lib/net/httpProxy", () => mocks.netHttpProxyMock());
 
+/** Search sends the reader's zone so date filters mean their days. */
+const SEARCH_TZ = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+
 const { mockFetch } = mocks;
 
 describe("REST client requests", () => {
@@ -445,21 +448,21 @@ describe("REST client requests", () => {
       reply: "SearchResponse",
       call: (a) => a.search("a b&c"),
       method: "GET",
-      path: "/search?q=a+b%26c",
+      path: `/search?q=a+b%26c&tz=${SEARCH_TZ}`,
     },
     {
       name: "search (all filters)",
       reply: "SearchResponse",
       call: (a) => a.search("hi", { channelId: 5, limit: 10, sort: "relevance" }),
       method: "GET",
-      path: "/search?q=hi&channel_id=5&limit=10&sort=relevance",
+      path: `/search?q=hi&tz=${SEARCH_TZ}&channel_id=5&limit=10&sort=relevance`,
     },
     {
       name: "search (a cursor forces recent order)",
       reply: "SearchResponse",
       call: (a) => a.search("hi", { sort: "relevance", before: 99 }),
       method: "GET",
-      path: "/search?q=hi&sort=recent&before=99",
+      path: `/search?q=hi&tz=${SEARCH_TZ}&sort=recent&before=99`,
     },
     {
       name: "acknowledgeNsfw",
