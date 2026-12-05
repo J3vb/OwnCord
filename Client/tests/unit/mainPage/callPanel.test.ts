@@ -329,8 +329,8 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     voiceStore.setState((prev) => ({ ...prev, currentChannelId: 9, localMuted: false }));
     m.page = mountPage(m.container, ws);
     await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
-    // jsdom loads no CSS, so the closed Settings panel would read as an open dialog.
-    (document.querySelector(".settings-panel") as HTMLElement).style.display = "none";
+    // Settings is built on its first open, so no closed panel reads as a dialog.
+    expect(document.querySelector(".settings-panel")).toBeNull();
 
     // The poller sees the press and emits the shortcut; the in-app handler must not also toggle.
     const event = new KeyboardEvent("keydown", {
@@ -362,7 +362,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     // A logout or server switch remounts the page; the native poller is still live.
     supported.mockReturnValue(new Promise<boolean>(() => {}));
     m.page = mountPage(m.container, ws);
-    (document.querySelector(".settings-panel") as HTMLElement).style.display = "none";
+    expect(document.querySelector(".settings-panel")).toBeNull();
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "M", code: "KeyM", ctrlKey: true, shiftKey: true }),
     );
@@ -381,7 +381,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     m.page = mountPage(m.container, ws);
     await vi.waitFor(() => expect(supported).toHaveBeenCalled());
     await Promise.resolve();
-    (document.querySelector(".settings-panel") as HTMLElement).style.display = "none";
+    expect(document.querySelector(".settings-panel")).toBeNull();
 
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "M", code: "KeyM", ctrlKey: true, shiftKey: true }),
@@ -493,7 +493,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       // Only the newer query ran start(); the stale "yes" returned early.
       expect(start).toHaveBeenCalledTimes(1);
-      (document.querySelector(".settings-panel") as HTMLElement).style.display = "none";
+      expect(document.querySelector(".settings-panel")).toBeNull();
       document.dispatchEvent(
         new KeyboardEvent("keydown", { key: "M", code: "KeyM", ctrlKey: true, shiftKey: true }),
       );
@@ -511,7 +511,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
       voiceStore.setState((prev) => ({ ...prev, currentChannelId: 9, localMuted: false }));
       m.page = mountPage(m.container, ws);
       await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
-      (document.querySelector(".settings-panel") as HTMLElement).style.display = "none";
+      expect(document.querySelector(".settings-panel")).toBeNull();
       document.dispatchEvent(
         new KeyboardEvent("keydown", { key: "M", code: "KeyM", ctrlKey: true, shiftKey: true }),
       );
@@ -555,7 +555,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
       voiceStore.setState((prev) => ({ ...prev, currentChannelId: 9, localMuted: false }));
       m.page = mountPage(m.container, ws);
       await vi.waitFor(() => expect(supported).toHaveBeenCalledTimes(1));
-      (document.querySelector(".settings-panel") as HTMLElement).style.display = "none";
+      expect(document.querySelector(".settings-panel")).toBeNull();
       const mutes = (): number =>
         vi.mocked(ws.send).mock.calls.filter((c) => c[0].type === "voice_mute").length;
       const press = (): void => {

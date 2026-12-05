@@ -177,12 +177,12 @@ func entriesBuiltSeparately(
 		}
 		direct, broad := service.MentionReachSet(m.idSet, m.everyone, m.hereOnly, uid, status)
 		if direct || broad {
-			entries = append(entries, activityEntry(chID, m.msgID, m.authorID, direct, broad, withhold))
+			entries = append(entries, activityEntry(chID, m.msgID, &m.authorID, direct, broad, withhold))
 			break
 		}
 	}
 	if len(entries) == 0 || entries[0].MessageID < pc.latestID {
-		entries = append(entries, activityEntry(chID, pc.latestID, pc.latestAuthorID, false, false, withhold))
+		entries = append(entries, activityEntry(chID, pc.latestID, &pc.latestAuthorID, false, false, withhold))
 	}
 	for i := range entries {
 		entries[i].forum = forum
@@ -299,7 +299,8 @@ func TestActivityUserEntriesMatchesTheSeparateBuild(t *testing.T) {
 
 					// Appending into a slice that already holds another channel's entries
 					// keeps them and adds the same ones after.
-					earlier := activityEntry(chID+1, 5, other, false, false, false)
+					otherID := other
+					earlier := activityEntry(chID+1, 5, &otherID, false, false, false)
 					joined := h.activityUserEntries([]channelActivityEntry{earlier}, tc.uid, chID, tc.pc, tc.mentions, tc.blockers, withhold, forum)
 					if len(joined) != len(got)+1 || !reflect.DeepEqual(joined[0], earlier) || !reflect.DeepEqual(joined[1:], got) {
 						t.Errorf("appending after an earlier entry gave %s", describeEntries(joined))
