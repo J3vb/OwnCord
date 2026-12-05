@@ -178,9 +178,6 @@ export const shards = {
   "livekit-22": [
     "src/features/messaging/inlineEdit.ts",
     "src/features/voice/mobileRoutes.ts",
-    "src/features/voice/lockedPhone.ts",
-    "src/features/voice/lockedCallSource.ts",
-    "src/features/voice/lockedCallCover.ts",
     "src/features/voice/videoGrid/gridSizing.ts",
     "src/features/voice/videoOnScreen.ts",
     "src/features/voice/widget/deckPopover.ts",
@@ -209,6 +206,13 @@ export const shards = {
     "src/lib/voice/audioRoomCapabilities.ts",
     "src/lib/voice/livekitUrlResolver.ts",
     "src/lib/voice/livekitAddress.ts",
+  ],
+  // livekit-22 ran about an hour with 958 mutants; these three took it to 1,312
+  // on 2026-12-05 and past the 90-minute ceiling.
+  "livekit-24": [
+    "src/features/voice/lockedPhone.ts",
+    "src/features/voice/lockedCallSource.ts",
+    "src/features/voice/lockedCallCover.ts",
   ],
   "audio-media-1": ["src/lib/ui/qrCode.ts", "src/lib/ui/pageZoomRatio.ts"],
   "audio-media-2": [
