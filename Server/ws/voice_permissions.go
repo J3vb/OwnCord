@@ -78,16 +78,17 @@ func (h *Hub) ReconcileChannelVoicePermissions(channelID int64) {
 // switched since is skipped by the join token. The pass stops at the first deadline or transport
 // error (the sweep finishes it), so an unreachable SFU costs one timeout, not one per member. The
 // caller holds no ranked lock: each update takes the moderation lock and calls LiveKit.
-func (h *Hub) reapplyVoicePermissions(users []int64, onlyChannelID int64) {
+func (h *Hub) reapplyVoicePermissions(ctx context.Context, users []int64, onlyChannelID int64) {
 	if h.livekit == nil || len(users) == 0 {
 		return
 	}
-	parent := h.lifecycle.ctx
-	if parent == nil {
-		parent = context.Background()
-	}
-	ctx, cancel := context.WithTimeout(parent, sweepTimeout)
+	// The caller's deadline may be spent by now; only hub shutdown ends this pass early.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sweepTimeout)
 	defer cancel()
+	if h.lifecycle.ctx != nil {
+		stop := context.AfterFunc(h.lifecycle.ctx, cancel)
+		defer stop()
+	}
 	seen := make(map[int64]struct{}, len(users))
 	for _, uid := range users {
 		if _, dup := seen[uid]; dup || uid == 0 {

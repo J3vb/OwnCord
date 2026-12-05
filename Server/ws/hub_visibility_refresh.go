@@ -34,7 +34,7 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 	}
 	// The publish grants of members who stay in the call follow the walk, outside its fanout
 	// bracket and budget: LiveKit calls must not hold reconnects on a full ready.
-	h.reapplyVoicePermissions(h.refreshChannelVisibilityWalk(ch), ch.ID)
+	h.reapplyVoicePermissions(context.Background(), h.refreshChannelVisibilityWalk(ch), ch.ID)
 }
 
 // refreshChannelVisibilityWalk is RefreshChannelVisibility's walk; it returns the users in the

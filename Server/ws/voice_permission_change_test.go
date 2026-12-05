@@ -66,7 +66,7 @@ func TestReapplyVoicePermissions_IgnoresReplacedJoin(t *testing.T) {
 	alice.c.voice.setState(room, "stale-token")
 	before := len(h.sfu.updates)
 
-	h.hub.reapplyVoicePermissions([]int64{alice.userID}, room)
+	h.hub.reapplyVoicePermissions(t.Context(), []int64{alice.userID}, room)
 
 	if n := len(h.sfu.updates); n != before {
 		t.Fatalf("a stale join received %d permission updates", n-before)
@@ -78,7 +78,7 @@ func TestReapplyVoicePermissions_IgnoresReplacedJoin(t *testing.T) {
 func TestReapplyVoicePermissions_StopsAtFirstSFUFailure(t *testing.T) {
 	h := newVMHarness(t, 3)
 	room := h.chanOf("perm-change-sfu-down")
-	var ids []int64
+	ids := make([]int64, 0, len(h.members))
 	for _, m := range h.members {
 		h.connect(m)
 		h.join(m, room)
@@ -87,7 +87,7 @@ func TestReapplyVoicePermissions_StopsAtFirstSFUFailure(t *testing.T) {
 	h.sfu.setUpdatesFail(true)
 	before := len(h.sfu.updates)
 
-	h.hub.reapplyVoicePermissions(ids, room)
+	h.hub.reapplyVoicePermissions(t.Context(), ids, room)
 
 	if n := len(h.sfu.updates) - before; n > 1 {
 		t.Fatalf("pass kept calling the SFU after a failure: %d updates", n)
