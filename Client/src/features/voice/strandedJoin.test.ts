@@ -63,7 +63,8 @@ describe("a refused join with a call still held for this socket", () => {
     joinVoiceChannel(4);
     const socket = socketStub();
 
-    handleVoiceJoinRollback(socket, refusal("ALREADY_JOINED"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socket, refusal("ALREADY_JOINED"), "join-1");
 
     await vi.waitFor(() =>
       expect(socket.send).toHaveBeenCalledWith({ type: "voice_leave", payload: {} }),
@@ -77,11 +78,13 @@ describe("a refused join with a call still held for this socket", () => {
     joinVoiceChannel(4);
     const socket = socketStub();
 
-    handleVoiceJoinRollback(socket, refusal("FORBIDDEN"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socket, refusal("FORBIDDEN"), "join-1");
     await vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(1));
 
     joinVoiceChannel(4);
-    handleVoiceJoinRollback(socket, refusal("CHANNEL_FULL"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socket, refusal("CHANNEL_FULL"), "join-1");
     await vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(2));
     expect(socket.send).toHaveBeenLastCalledWith({ type: "voice_leave", payload: {} });
     expect(leaveVoice).not.toHaveBeenCalled();
@@ -92,7 +95,8 @@ describe("a refused join with a call still held for this socket", () => {
     joinVoiceChannel(4);
     const socket = socketStub();
 
-    handleVoiceJoinRollback(socket, refusal("FORBIDDEN"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socket, refusal("FORBIDDEN"), "join-1");
     joinVoiceChannel(5);
     noteJoinSent("join-next");
 

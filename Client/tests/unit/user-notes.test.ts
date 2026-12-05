@@ -51,22 +51,6 @@ describe("user notes", () => {
     expect(get).toHaveBeenCalledWith(5, expect.any(AbortSignal));
   });
 
-  it("falls back to localStorage without capability", async () => {
-    localStorage.setItem(SCOPED, "local text");
-    expect(await loadNote(null, HOST, 5, new AbortController().signal)).toBe("local text");
-
-    const ctx: NotesContext = {
-      api: null,
-      host: HOST,
-      sessionSignal: new AbortController().signal,
-    };
-    const binding = createNoteBinding(ctx, 5);
-    expect(binding.remote).toBe(false);
-    binding.change("typed");
-    expect(localStorage.getItem(SCOPED)).toBe("typed");
-    binding.destroy();
-  });
-
   it("uploads a local note when the server is empty and removes the key", async () => {
     localStorage.setItem(SCOPED, "old local");
     const { api, put } = fakeApi("");
@@ -216,7 +200,7 @@ describe("user notes sessions and storage keys", () => {
   });
 
   it("hands a card the context the page registered, until it is withdrawn", () => {
-    const ctx: NotesContext = { api: null, host: HOST, sessionSignal: session() };
+    const ctx: NotesContext = { api: fakeApi().api, host: HOST, sessionSignal: session() };
     expect(currentNotesContext()).toBeNull();
     setNotesContextSource(() => ctx);
     expect(currentNotesContext()).toBe(ctx);
@@ -232,13 +216,6 @@ describe("user notes sessions and storage keys", () => {
     expect(localStorage.getItem("owncord:dm-note:5")).toBe("legacy text");
     expect(localStorage.getItem("owncord:dm-note::5")).toBeNull();
     expect(loadLocalNote("", 6)).toBe("");
-
-    const ctx: NotesContext = { api: null, host: "", sessionSignal: session() };
-    const binding = createNoteBinding(ctx, 6);
-    binding.change("typed");
-    expect(localStorage.getItem("owncord:dm-note:6")).toBe("typed");
-    expect(localStorage.getItem("owncord:dm-note::6")).toBeNull();
-    binding.destroy();
   });
 
   it("drops the unscoped local note once the server holds the same text", async () => {
@@ -420,14 +397,6 @@ describe("user notes saving", () => {
     expect(put).toHaveBeenCalledTimes(2);
     expect(put).toHaveBeenLastCalledWith(5, "ab", expect.any(AbortSignal));
     binding.destroy();
-  });
-
-  it("keeps a device-only note as it was when the card is edited after it closed", () => {
-    const binding = createNoteBinding({ api: null, host: HOST, sessionSignal: session() }, 5);
-    binding.change("before");
-    binding.destroy();
-    binding.change("after");
-    expect(localStorage.getItem(SCOPED)).toBe("before");
   });
 
   it("ignores edits after the card closed, and closing twice flushes once", async () => {

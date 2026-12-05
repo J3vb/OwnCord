@@ -476,6 +476,7 @@ type PushSubscription struct {
 	CreatedAt  string `json:"createdAt"`
 	LastSeenAt string `json:"lastSeenAt"`
 	SessionID  *int64 `json:"sessionId"`
+	ApiTokenID *int64 `json:"apiTokenId"`
 }
 
 type RateLockout struct {

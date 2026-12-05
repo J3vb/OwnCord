@@ -16,6 +16,7 @@ import { authStore } from "../../stores/auth.store";
 import { showToast } from "../../lib/ui/toast";
 import { leaveVoice } from "./livekitSession";
 import type { DispatchWs, Payload } from "../connection/dispatchContext";
+import { readyChannel } from "../../../tests/helpers/channelVerdicts";
 
 vi.mock("./livekitSession", () => ({
   leaveVoice: vi.fn(),
@@ -81,11 +82,7 @@ describe("password dialog on a refused voice_join", () => {
     authStore.setState((prev) => ({ ...prev, user: { id: 1, username: "me" } as never }));
     setChannels([
       {
-        id: 4,
-        name: "vault",
-        type: "voice",
-        category: null,
-        position: 0,
+        ...readyChannel(4, "vault", 0, "voice"),
         password_protected: true,
       },
     ]);
@@ -289,14 +286,10 @@ describe("password dialog on a refused voice_join", () => {
     await openDialog();
     setChannels([
       {
-        id: 4,
-        name: "vault",
-        type: "voice",
-        category: null,
-        position: 0,
+        ...readyChannel(4, "vault", 0, "voice"),
         password_protected: true,
       },
-      { id: 5, name: "lounge", type: "voice", category: null, position: 1 },
+      readyChannel(5, "lounge", 1, "voice"),
     ]);
 
     joinVoiceChannel(5);

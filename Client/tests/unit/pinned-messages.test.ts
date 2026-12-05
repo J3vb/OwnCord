@@ -283,7 +283,9 @@ describe("PinnedMessages", () => {
   });
 
   it("renders mentions as plain text, not as controls the panel cannot open", () => {
-    setMembers([{ id: 11, username: "Bob", avatar: null, role: "member", status: "online" }]);
+    setMembers([
+      { role_ids: [], id: 11, username: "Bob", avatar: null, role: "member", status: "online" },
+    ]);
     const { panel } = makePanel({
       pinnedMessages: [{ ...samplePins[0]!, content: "hi @Bob" }],
     });

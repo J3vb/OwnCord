@@ -1,7 +1,7 @@
 package ws
 
 // e2eeAnnounce is what a client announced with voice_e2ee_announce: the ECDH P-256 public
-// key (base64), the identity-key signature over it ("" for legacy announces) and the
+// key (base64), the identity-key signature over it (always present since epoch 2) and the
 // sanitized video decode list (nil when absent). Stored, replayed and carried across resume
 // and the grace window as one value so no path can drop a field. Guarded by voiceSlot.voiceMu.
 type e2eeAnnounce struct {

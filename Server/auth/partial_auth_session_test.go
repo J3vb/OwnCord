@@ -92,3 +92,34 @@ func TestCompleteWithSession_PersisterWithoutClaimRestores(t *testing.T) {
 	store := auth.NewPartialAuthStore(time.Minute).WithPersister(claimlessPersister{persistedDB(t)})
 	issueAndFailCompletion(t, store, 2)
 }
+
+// With the database as persister a challenge is issued only while the account still holds the
+// password hash and second-factor secret the sign-in checked; the memory-only store issues as
+// Issue does.
+func TestIssueForCredentials(t *testing.T) {
+	ctx := context.Background()
+	database := persistedDB(t)
+	secret := "sealed"
+	mustDo(t, "UpdateUserTOTPSecret", database.UpdateUserTOTPSecret(ctx, 1, &secret))
+	store := auth.NewPartialAuthStore(time.Minute).WithPersister(database)
+
+	token, err := store.IssueForCredentials(ctx, 1, "phone", "198.51.100.3", "x", &secret)
+	mustDo(t, "IssueForCredentials", err)
+	if c, ok := store.Lookup(ctx, token); !ok || c.UserID != 1 || c.Device != "phone" || c.IP != "198.51.100.3" {
+		t.Fatalf("issued challenge = %+v, %v; want user 1 on phone from 198.51.100.3", c, ok)
+	}
+	if _, err := store.IssueForCredentials(ctx, 1, "phone", "198.51.100.3", "older-hash", &secret); !errors.Is(err, auth.ErrPartialAuthCredentialsChanged) {
+		t.Fatalf("IssueForCredentials on a replaced hash = %v, want ErrPartialAuthCredentialsChanged", err)
+	}
+	other := "other"
+	if _, err := store.IssueForCredentials(ctx, 1, "phone", "198.51.100.3", "x", &other); !errors.Is(err, auth.ErrPartialAuthCredentialsChanged) {
+		t.Fatalf("IssueForCredentials on a replaced secret = %v, want ErrPartialAuthCredentialsChanged", err)
+	}
+
+	memory := auth.NewPartialAuthStore(time.Minute)
+	memToken, err := memory.IssueForCredentials(ctx, 7, "phone", "198.51.100.3", "x", &secret)
+	mustDo(t, "IssueForCredentials (memory)", err)
+	if _, ok := memory.Lookup(ctx, memToken); !ok {
+		t.Fatal("the memory-only store did not keep the challenge")
+	}
+}

@@ -97,7 +97,7 @@ describe("listForwardTargets", () => {
     setRoles([{ id: 1, name: "member", color: null, permissions: 0x6, position: 1 }]);
     authStore.setState((s) => ({
       ...s,
-      user: { id: 1, username: "me", avatar: null, role: "member" } as never,
+      user: { id: 1, username: "me", avatar: null, role: "member", role_ids: [] } as never,
     }));
     expect(ids(1, true)).toEqual([50]);
     expect(ids(1, false)).toEqual([1, 2, 50]);

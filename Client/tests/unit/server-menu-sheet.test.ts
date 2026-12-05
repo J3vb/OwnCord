@@ -5,14 +5,12 @@ import { isHideMutedChannels, setHideMutedChannels } from "@lib/prefs/hideMutedC
 import { closeBottomSheet } from "@lib/ui/bottomSheet";
 import { Permission, type ReadyChannel } from "../../src/lib/types";
 import { signInAs } from "../helpers/storeSeeds";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 const CHANNELS: ReadyChannel[] = [
   {
-    id: 1,
-    name: "general",
-    type: "text",
+    ...readyChannel(1, "general"),
     category: "Text Channels",
-    position: 0,
     unread_count: 3,
     mention_count: 0,
   },
@@ -53,7 +51,7 @@ describe("server menu on a phone", () => {
       vi.fn((q: string) => ({ matches: phone && q.includes("pointer: coarse") })),
     );
     localStorage.clear();
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
     setChannels(CHANNELS);
     grant(Permission.SEND_MESSAGES);
     actions = {

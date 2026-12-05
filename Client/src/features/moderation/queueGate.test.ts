@@ -10,6 +10,7 @@ import { moderationText as t } from "../../i18n/moderation";
 import { nsfwContentBlocked } from "../content-consent/nsfw";
 import type { FeatureViewContext } from "../navigation/destinations";
 import { renderModerationCenter } from "./Queue";
+import { CHANNEL_VERDICTS } from "../../../tests/helpers/channelVerdicts";
 
 const SPICY = 9;
 
@@ -174,6 +175,7 @@ beforeEach(() => {
   resetChannelsStore();
   setChannels([
     {
+      ...CHANNEL_VERDICTS,
       id: SPICY,
       name: "spicy",
       type: "text",

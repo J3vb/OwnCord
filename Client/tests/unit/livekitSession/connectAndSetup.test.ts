@@ -451,7 +451,7 @@ describe("LiveKitSession", () => {
 
     // OC-0441: publishDefaults alone is not enough on a channel's FIRST join.
     // The server sends voice_token before voice_config (an ordering frozen by
-    // the epoch-1 golden transcripts), and createRoom runs synchronously from
+    // the golden wire transcripts), and createRoom runs synchronously from
     // the voice_token handler — so voiceConfigs is still empty when the Room
     // is built and the configured bitrate is silently lost until a rejoin.
     // The mic is published much later, after the LiveKit connect round-trip,

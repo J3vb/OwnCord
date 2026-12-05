@@ -18,10 +18,9 @@ import { membersStore } from "../../src/stores/members.store";
 import { channelsStore, setRoles } from "../../src/stores/channels.store";
 import type { ReadyChannel } from "../../src/lib/types";
 import { seedMembersAndChannels } from "../helpers/contentRenderHarness";
+import { readyChannel } from "../helpers/channelVerdicts";
 
-const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: null, position: 0 },
-];
+const CHANNELS: ReadyChannel[] = [readyChannel(1, "general")];
 
 function seed(): void {
   seedMembersAndChannels(

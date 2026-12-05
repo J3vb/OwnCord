@@ -261,6 +261,9 @@ func (d *DB) SignOutEverywhere(ctx context.Context, userID int64) (sessions, tok
 	if err := q.DeleteUserPartialAuthChallenges(ctx, userID); err != nil {
 		return 0, 0, fmt.Errorf("SignOutEverywhere partial auth: %w", err)
 	}
+	if _, err := q.DeleteUserUnboundPushSubscriptions(ctx, userID); err != nil {
+		return 0, 0, fmt.Errorf("SignOutEverywhere push subscriptions: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, fmt.Errorf("SignOutEverywhere commit: %w", err)
 	}

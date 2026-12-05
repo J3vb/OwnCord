@@ -28,13 +28,13 @@ import {
   setMarkUnreadSender,
 } from "../../src/features/messaging/message-list/markUnread";
 import { viewChannel } from "../../src/features/channels/viewChannel";
-import { readPointerEnabled } from "../../src/lib/net/serverCapabilities";
 import type { ReadyChannel, ReadyPayload } from "../../src/lib/types";
 import type { WsErrorCodeValue } from "../../src/lib/protocolTypes";
 import { expectConsole } from "../helpers/console";
 import { resetMessagesState } from "../helpers/storeResets";
 import { resetChannelsState } from "../helpers/storeSeeds";
 import { makeDmRow, pointerMessage, seedLoadedMessages } from "../helpers/readPointerFixtures";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 vi.mock("../../src/features/notifications/notifications", () =>
   dispatcherMocks.notificationsMock(),
@@ -55,6 +55,7 @@ vi.mock("../../src/features/connection/identity", () => dispatcherMocks.identity
 
 function ch(id: number, unread: number, mentions: number, pointer?: number): ReadyChannel {
   return {
+    ...CHANNEL_VERDICTS,
     id,
     name: `chan-${id}`,
     type: "text",
@@ -102,7 +103,7 @@ describe("read pointer through the dispatcher", () => {
   /** Authenticates, views channel 1 and returns the channel_focus frames both senders sent. */
   function focusFrames() {
     mock.simulateMessage("auth_ok", {
-      user: { id: 1, username: "alex", avatar: null, role: "admin" },
+      user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "admin" },
       server_name: "S",
       motd: "",
     });
@@ -111,7 +112,7 @@ describe("read pointer through the dispatcher", () => {
   }
   /** Marks message 10 unread on a read-pointer channel, leaving the request pending. */
   function markUnreadPending(): void {
-    mock.simulateMessage("ready", ready([ch(1, 0, 0, 10)], { read_pointer: true }));
+    mock.simulateMessage("ready", ready([ch(1, 0, 0, 10)]));
     setActiveChannel(1);
     seedLoadedMessages(1, [
       pointerMessage(8),
@@ -152,31 +153,10 @@ describe("read pointer through the dispatcher", () => {
     hasFocus.mockRestore();
   });
 
-  describe("ready capability", () => {
-    it("is false until a ready, and true after one that says so", () => {
-      expect(readPointerEnabled()).toBe(false);
-      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)], { read_pointer: true }));
-      expect(readPointerEnabled()).toBe(true);
-    });
-
-    it("is false when ready leaves the field out, even after a ready that had it", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0)], { read_pointer: true }));
-      mock.simulateMessage("ready", ready([ch(1, 0, 0)], {}));
-      expect(readPointerEnabled()).toBe(false);
-      mock.simulateMessage("ready", ready([ch(1, 0, 0)]));
-      expect(readPointerEnabled()).toBe(false);
-    });
-
-    it("is reset when the session's dispatcher is torn down", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0)], { read_pointer: true }));
-      cleanup();
-      expect(readPointerEnabled()).toBe(false);
-      cleanup = wireDispatcher(ws());
-    });
-
+  describe("ready", () => {
     it("stores the pointer each ready channel and DM carries", () => {
       mock.simulateMessage("ready", {
-        ...ready([ch(1, 3, 0, 5)], { read_pointer: true }),
+        ...ready([ch(1, 3, 0, 5)]),
         dm_channels: [
           {
             channel_id: 50,
@@ -195,21 +175,14 @@ describe("read pointer through the dispatcher", () => {
   });
 
   describe("the focus frame's read flag", () => {
-    it("is false at both senders with the capability", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0)], { read_pointer: true }));
+    it("is false at both senders", () => {
+      mock.simulateMessage("ready", ready([ch(1, 0, 0)]));
       channelsStore.setState((p) => ({ ...p, activeChannelId: 1 }));
       const focus = focusFrames();
       expect(focus.map((f) => f.payload)).toEqual([
         { channel_id: 1, read: false },
         { channel_id: 1, read: false },
       ]);
-    });
-
-    it("is absent without it", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0)]));
-      channelsStore.setState((p) => ({ ...p, activeChannelId: 1 }));
-      const focus = focusFrames();
-      expect(focus.map((f) => f.payload)).toEqual([{ channel_id: 1 }, { channel_id: 1 }]);
     });
   });
 
@@ -227,10 +200,7 @@ describe("read pointer through the dispatcher", () => {
     });
 
     it("replaces a channel's pointer and both counts outright", () => {
-      mock.simulateMessage(
-        "ready",
-        ready([ch(1, 0, 0, 5), ch(2, 9, 4, 5)], { read_pointer: true }),
-      );
+      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5), ch(2, 9, 4, 5)]));
       mock.simulateMessage("read_state", {
         channel_id: 2,
         last_read_message_id: 8,
@@ -242,7 +212,7 @@ describe("read pointer through the dispatcher", () => {
     });
 
     it("is ignored for a channel this client does not know", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)], { read_pointer: true }));
+      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)]));
       mock.simulateMessage("read_state", {
         channel_id: 99,
         last_read_message_id: 8,
@@ -254,7 +224,7 @@ describe("read pointer through the dispatcher", () => {
     });
 
     it("keeps the badge at 0 for the channel being read, but stores the pointer", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)], { read_pointer: true }));
+      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)]));
       setActiveChannel(1);
       mock.simulateMessage("read_state", {
         channel_id: 1,
@@ -266,7 +236,7 @@ describe("read pointer through the dispatcher", () => {
     });
 
     it("applies the counts to the active channel when the reader is away", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)], { read_pointer: true }));
+      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)]));
       setActiveChannel(1);
       hasFocus.mockReturnValue(false);
       mock.simulateMessage("read_state", {
@@ -279,7 +249,7 @@ describe("read pointer through the dispatcher", () => {
     });
 
     it("updates a DM in dmStore and in its channelsStore mirror", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)], { read_pointer: true }));
+      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)]));
       setDmChannels([makeDmRow()]);
       addDmToChannelsStore(makeDmRow());
       mock.simulateMessage("read_state", {
@@ -297,7 +267,7 @@ describe("read pointer through the dispatcher", () => {
     });
 
     it("updates a DM that was never opened (no mirror row)", () => {
-      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)], { read_pointer: true }));
+      mock.simulateMessage("ready", ready([ch(1, 0, 0, 5)]));
       setDmChannels([makeDmRow()]);
       mock.simulateMessage("read_state", {
         channel_id: 50,
@@ -354,7 +324,7 @@ describe("read pointer through the dispatcher", () => {
 
     it("does nothing against a new ready: its pointer wins and no restore or toast fires", () => {
       pending();
-      mock.simulateMessage("ready", ready([ch(1, 3, 0, 7)], { read_pointer: true }));
+      mock.simulateMessage("ready", ready([ch(1, 3, 0, 7)]));
       refuse("RATE_LIMITED", "slow", "req-1");
       expect(chan(1)?.lastReadMessageId).toBe(7);
       expect(

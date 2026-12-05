@@ -36,10 +36,9 @@ import { membersStore } from "../../src/stores/members.store";
 import { channelsStore, setChannels, setRoles } from "../../src/stores/channels.store";
 import type { ReadyChannel } from "../../src/lib/types";
 import { signInAs, resetChannelsState } from "../helpers/storeSeeds";
+import { readyChannel } from "../helpers/channelVerdicts";
 
-const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: null, position: 0 },
-];
+const CHANNELS: ReadyChannel[] = [readyChannel(1, "general")];
 
 const KNOWN_MEMBER_ID = 10;
 const SELF_ID = 12;
@@ -64,7 +63,7 @@ function seedStores(): void {
     typingUsers: new Map(),
   }));
   signInAs(
-    { id: SELF_ID, username: "me", avatar: null, role: "member" },
+    { role_ids: [], id: SELF_ID, username: "me", avatar: null, role: "member" },
     { token: "t", serverName: null },
   );
   resetChannelsState();

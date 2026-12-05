@@ -87,7 +87,7 @@ describe("server file requests across a server switch", () => {
     const avatar = fetchAvatarObjectUrl(FILE_URL, 128);
     await flush();
     expect(recorded).toHaveLength(1);
-    expect(recorded[0]!.url).toBe("http://127.0.0.1:1/t-a.test/api/v1/files/x/thumb?size=128");
+    expect(recorded[0]!.url).toBe("http://127.0.0.1:1/t-a.test/api/v1/files/x/thumb.webp?size=128");
     expect(recorded[0]!.headers["Authorization"]).toBe("Bearer TOKEN_A");
 
     clearAuth("server_switch");

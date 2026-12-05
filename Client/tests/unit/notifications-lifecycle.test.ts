@@ -95,7 +95,7 @@ beforeEach(async () => {
   const { authStore } = await import("../../src/stores/auth.store");
   authStore.setState(() => ({
     token: "t",
-    user: { id: 1, username: "Me", avatar: null, role: "member" },
+    user: { role_ids: [], id: 1, username: "Me", avatar: null, role: "member" },
     serverName: null,
     motd: null,
     isAuthenticated: true,

@@ -112,6 +112,16 @@ func (a *App) startTLS() error {
 	a.tlsCfg = tlsResult.TLSConfig
 	a.httpHandler = tlsResult.HTTPHandler
 	admin.SetServedCertificate(tlsCfg.Mode, tlsResult.Served.Current)
+	watchCtx, watchCancel := context.WithCancel(a.bgCtx)
+	watchDone := tlsResult.StartRenewalWatch(watchCtx, a.log)
+	a.onClose("acme-renewal-watch", func(ctx context.Context) error {
+		watchCancel()
+		select {
+		case <-watchDone:
+		case <-ctx.Done():
+		}
+		return nil
+	})
 
 	printBanner(a.cfg, a.deps.Version, a.tlsCfg != nil, tlsResult.Fingerprint)
 	warnBindAddress(a.log, a.cfg, updater.RunningInContainer())
@@ -201,7 +211,7 @@ func (a *App) startPlugins() error {
 }
 
 // pushDispatchEnabled is push.enabled alone: one switch turns on device
-// registration and sending. The deprecated push.dispatch_enabled is ignored.
+// registration and sending.
 func pushDispatchEnabled(cfg *config.Config) bool {
 	return cfg.Push.Enabled
 }

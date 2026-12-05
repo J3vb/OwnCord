@@ -147,3 +147,28 @@ pub async fn clear_call_ring(
         .map(|_| ())
         .map_err(|e| format!("call ring: {e}"))
 }
+
+/// Whether the phone is locked now, as `{ locked, seq }`, for a webview that
+/// may have missed a `lock` event. While it is locked the webview shows the
+/// call screen alone.
+#[tauri::command]
+pub async fn call_lock_state(app: AppHandle) -> Result<serde_json::Value, String> {
+    let service = app.state::<CallServiceHandle>();
+    service
+        .0
+        .run_mobile_plugin_async::<serde_json::Value>("lockState", ())
+        .await
+        .map_err(|e| format!("lock state: {e}"))
+}
+
+/// Ask Android for the unlock (the phone's PIN, pattern or fingerprint). The
+/// answer, `{ locked, seq }`, says unlocked only once the user finished it.
+#[tauri::command]
+pub async fn call_unlock(app: AppHandle) -> Result<serde_json::Value, String> {
+    let service = app.state::<CallServiceHandle>();
+    service
+        .0
+        .run_mobile_plugin_async::<serde_json::Value>("unlock", ())
+        .await
+        .map_err(|e| format!("unlock: {e}"))
+}

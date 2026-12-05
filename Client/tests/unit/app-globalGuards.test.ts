@@ -12,6 +12,7 @@ const showToast = vi.hoisted(() => vi.fn());
 const warn = vi.hoisted(() => vi.fn());
 const installFileDropGuard = vi.hoisted(() => vi.fn());
 const installTouchInput = vi.hoisted(() => vi.fn());
+const installLockedPhone = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/platform/desktop", () => ({
   desktop: { urlOpener: { open }, devTools: { open: devToolsOpen } },
@@ -23,6 +24,7 @@ vi.mock("@lib/logger", () => ({
 }));
 vi.mock("../../src/features/content-consent/MaskedLinkGuard", () => ({ guardMaskedLink }));
 vi.mock("@lib/ui/touchInput", () => ({ installTouchInput }));
+vi.mock("../../src/features/voice/lockedPhone", () => ({ installLockedPhone }));
 
 import { installGlobalGuards, lockPageZoom } from "../../src/app/globalGuards";
 import { connectText } from "../../src/i18n/connect";
@@ -197,6 +199,12 @@ describe("installGlobalGuards", () => {
       installGlobalGuards();
       await vi.waitFor(() => expect(installTouchInput).toHaveBeenCalledOnce());
       expect(installTouchInput.mock.calls[0]![1]).toEqual({ haptics: true });
+    });
+
+    it("follows the phone's lock, which only the Android app reports", () => {
+      installLockedPhone.mockClear();
+      installGlobalGuards();
+      expect(installLockedPhone).toHaveBeenCalledOnce();
     });
 
     it("never loads it on a fine-pointer device", async () => {

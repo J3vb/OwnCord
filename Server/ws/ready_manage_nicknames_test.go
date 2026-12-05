@@ -8,9 +8,8 @@ import (
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
-// TestReady_CapabilityManageNicknames: ready advertises manage_nicknames so a
-// new client does not offer Change Nickname against a server without the route.
-func TestReady_CapabilityManageNicknames(t *testing.T) {
+// manage_nicknames was retired in epoch 2: every server it admits has the route.
+func TestReady_ManageNicknamesCapabilityRetired(t *testing.T) {
 	f := newActivityFixture(t)
 	u := f.user(t, "nick-cap", permissions.MemberRoleID)
 	raw, err := f.hub.readyBytes(f.db, u.ID, nil)
@@ -25,8 +24,8 @@ func TestReady_CapabilityManageNicknames(t *testing.T) {
 	if err := json.Unmarshal(raw, &env); err != nil {
 		t.Fatalf("unmarshal ready: %v", err)
 	}
-	if got, ok := env.Payload.Capabilities["manage_nicknames"].(bool); !ok || !got {
-		t.Errorf("capabilities.manage_nicknames = %v, want true", env.Payload.Capabilities["manage_nicknames"])
+	if v, ok := env.Payload.Capabilities["manage_nicknames"]; ok {
+		t.Errorf("capabilities.manage_nicknames = %v: retired in epoch 2, where every server has it", v)
 	}
 }
 

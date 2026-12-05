@@ -12,6 +12,7 @@ import type { MyUploadsApi } from "./myUploadsTab";
 import { ApiClientError } from "@lib/api";
 import type { UserStorage, UserUploadItem, UserUploadsPage } from "@lib/types";
 import { resetChannelsStore, setChannels } from "@stores/channels.store";
+import { readyChannel } from "../../../tests/helpers/channelVerdicts";
 
 function upload(
   id: string,
@@ -79,10 +80,7 @@ describe("MyUploadsTab", () => {
     listUserUploads = vi.fn<MyUploadsApi["listUserUploads"]>();
     removeUserUpload = vi.fn<MyUploadsApi["removeUserUpload"]>(() => Promise.resolve());
     resetChannelsStore();
-    setChannels([
-      { id: 5, name: "photos", type: "text", category: null, position: 0 },
-      { id: 6, name: "Sam", type: "dm", category: null, position: 1 },
-    ]);
+    setChannels([readyChannel(5, "photos"), readyChannel(6, "Sam", 1, "dm")]);
   });
 
   afterEach(() => {

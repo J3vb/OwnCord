@@ -210,6 +210,7 @@ export const REST_SHAPES: Readonly<Record<keyof RestReplyShapes, number>> = {
   "MessagesAroundResponse": 103,
   "PurgeResponse": 104,
   "ReactionUsersResponse": 107,
+  "ThreadInfo": 99,
   "ThreadListResponse": 109,
   "ChannelMediaPage": 113,
   "ChannelMediaMonthsResponse": 116,

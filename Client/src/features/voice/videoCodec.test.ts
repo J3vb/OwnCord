@@ -729,7 +729,7 @@ describe("the publish codec", () => {
 function inChannel(peers: Record<number, readonly string[] | undefined>): void {
   authStore.setState((prev) => ({
     ...prev,
-    user: { id: 1, username: "me", avatar: null, role: "member" },
+    user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
   }));
   const users = new Map(
     [1, ...Object.keys(peers).map(Number)].map((userId) => [

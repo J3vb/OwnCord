@@ -39,7 +39,7 @@ const { mockShowToast } = dispatcherMocks;
 function dispatchBanned(): void {
   patchAuth({
     isAuthenticated: true,
-    user: { id: 1, username: "banned-user", avatar: null, role: "member" },
+    user: { role_ids: [], id: 1, username: "banned-user", avatar: null, role: "member" },
   });
 
   mock.dispatch("error", {
@@ -159,7 +159,7 @@ describe("WS Dispatcher", () => {
       setActivePresenceSender(null);
       presenceSender.destroy();
     });
-    patchAuth({ user: { id: 1, username: "alice", avatar: null, role: "member" } });
+    patchAuth({ user: { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" } });
     seedMembers([memberRow({ id: 1, username: "alice", customStatus: "old text" })]);
     saveCustomStatus("old text");
     saveCustomStatus(text);

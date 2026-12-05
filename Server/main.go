@@ -29,9 +29,10 @@ Usage:
   chatserver healthcheck     Probe the running server's /health and exit 0/1.
   chatserver token <cmd>     Mint, list or revoke API tokens (run
                              "chatserver token" for its own usage).
-  chatserver restore <file>  Put a database backup back on a server that will
-                             not boot (run "chatserver restore" for its own
-                             usage; --force to replace the live database).
+  chatserver restore <file>  Put a database backup (.db) or a full archive
+                             (.zip) back on a stopped server (run
+                             "chatserver restore" for its own usage; --force
+                             to replace the live files).
   chatserver config reset-overrides [--all] [key ...]
                              Drop settings saved from the admin panel so
                              config.yaml applies again (server stopped; run

@@ -8,7 +8,7 @@ import {
   generateECDHKeyPair,
   generateRoomKey,
   importPublicKey,
-  exportPublicKey,
+  computeRawKeyFingerprint,
 } from "@lib/net/e2eeCrypto";
 import {
   getOrCreateIdentityKeyPair,
@@ -263,16 +263,17 @@ describe("E2EEManager", () => {
 
   it("re-keys every peer when the interrupted distribution ends before the reconnect announce is sent", async () => {
     const { ws, mgr, releaseWrap, leftPromise, epochAtSwap } = await reelectWithStalledWrap();
-    // Hold the reconnect announce after the keypair swap.
-    let releaseExport!: (v: string) => void;
-    vi.mocked(exportPublicKey).mockClear();
-    vi.mocked(exportPublicKey).mockReturnValueOnce(
+    // Hold the reconnect announce after the keypair swap: the announce is
+    // signed before the swap, so the fingerprint is the first await after it.
+    let releaseFingerprint!: (v: string) => void;
+    vi.mocked(computeRawKeyFingerprint).mockClear();
+    vi.mocked(computeRawKeyFingerprint).mockReturnValueOnce(
       new Promise<string>((resolve) => {
-        releaseExport = resolve;
+        releaseFingerprint = resolve;
       }),
     );
     const reannounce = mgr.reannounceForReconnect();
-    await vi.waitFor(() => expect(exportPublicKey).toHaveBeenCalled());
+    await vi.waitFor(() => expect(computeRawKeyFingerprint).toHaveBeenCalled());
 
     vi.mocked(wrapRoomKey).mockClear();
     releaseWrap({ encryptedKey: "stale-enc", iv: "stale-iv" });
@@ -280,7 +281,7 @@ describe("E2EEManager", () => {
     expect(mgr.rotatingKey).toBe(false);
     expect(sendsOfType(ws, "voice_e2ee_offer")).toHaveLength(0);
 
-    releaseExport("cmVjb25uZWN0");
+    releaseFingerprint("FP-RECONNECT");
     await reannounce;
     await vi.waitFor(() => expect(sendsOfType(ws, "voice_e2ee_offer")).toHaveLength(2));
     // The announce carrying the new public key goes out before any offer.
@@ -358,7 +359,7 @@ describe("E2EEManager", () => {
     expect(setPeerVerification).not.toHaveBeenCalled();
   });
 
-  it("[identity-scope guard] does not mint an identity keypair when no user is authenticated yet — announce goes out unsigned instead of under a placeholder host:0 scope", async () => {
+  it("[identity-scope guard] does not mint an identity keypair when no user is authenticated yet — no announce goes out rather than one under a placeholder host:0 scope", async () => {
     // If this ever ran before auth state landed, falling back to `?? 0`
     // would mint (or migrate-and-DELETE the real legacy key into) a bogus
     // `host:0` keyring scope; the ready hook's later, authenticated call
@@ -370,13 +371,12 @@ describe("E2EEManager", () => {
 
     const ok = await mgr.setupKeyExchange(true, 1);
 
-    expect(ok).toBe(true);
+    // Same contract as "no server host": no key to sign with, so the key
+    // exchange fails instead of signing/scoping under a placeholder id. The
+    // server refuses an unsigned announce, so none is sent either.
+    expect(ok).toBe(false);
     expect(getOrCreateIdentityKeyPair).not.toHaveBeenCalled();
-    const announces = sendsOfType(ws, "voice_e2ee_announce");
-    expect(announces).toHaveLength(1);
-    // Same contract as "no server host": degrade to an unsigned announce
-    // rather than sign/scope under a placeholder id.
-    expect((announces[0] as any).payload.signature).toBeUndefined();
+    expect(sendsOfType(ws, "voice_e2ee_announce")).toHaveLength(0);
   });
 
   // ── Ledger findings OC-0098 / OC-0004 / OC-0006 / OC-0005 / OC-0007 ──

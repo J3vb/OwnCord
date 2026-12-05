@@ -11,7 +11,7 @@ import { buildAccountTab } from "../../src/features/settings/AccountTab";
 import { prepareBannerFile } from "../../src/features/settings/AccountBanner";
 import { validateAvatarFile } from "../../src/features/settings/AccountProfile";
 import { authStore, updateUser } from "@stores/auth.store";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { ApiClientError } from "@lib/api";
 import * as imageCrop from "@lib/ui/imageCrop";
 import type { SettingsOverlayOptions } from "../../src/features/settings/SettingsOverlay";
@@ -27,7 +27,14 @@ import { makeOverlayOptions } from "../helpers/settingsOverlayOptions";
 function setUser(patch: Record<string, unknown>): void {
   authStore.setState(() => ({
     token: "tok",
-    user: { id: 1, username: "alice", avatar: null, role: "member", ...patch } as never,
+    user: {
+      id: 1,
+      username: "alice",
+      avatar: null,
+      role: "member",
+      ...patch,
+      role_ids: [],
+    } as never,
     serverName: "s",
     motd: null,
     isAuthenticated: true,
@@ -348,16 +355,7 @@ describe("Banner controls", () => {
       ...over,
     });
 
-  it("banner controls hidden without capability", () => {
-    setUser({ banner: "/api/v1/files/b1", banner_color: "#112233" });
-    const container = build(withBanners());
-    expect(container.querySelector('[data-testid="banner-editor"]')).toBeNull();
-    expect(container.querySelector('[data-testid="banner-upload-btn"]')).toBeNull();
-    expect(container.querySelector('[data-testid="banner-color-input"]')).toBeNull();
-  });
-
   it("remove shown only with a banner", () => {
-    applyReadyCapabilities({ profile_banners: true });
     setUser({ banner: null });
     const container = build(withBanners());
     expect(q(container, "banner-upload-btn").hidden).toBe(false);
@@ -371,7 +369,6 @@ describe("Banner controls", () => {
   });
 
   it.each([404, 405])("%i on upload shows the storage-off error", async (status) => {
-    applyReadyCapabilities({ profile_banners: true });
     setUser({});
     cropSpy = vi.spyOn(imageCrop, "cropImage").mockResolvedValue({
       ok: true,
@@ -427,7 +424,6 @@ describe("Banner controls", () => {
   });
 
   it("saves an edited colour with Save profile and sends nothing when unchanged", async () => {
-    applyReadyCapabilities({ profile_banners: true });
     setUser({ banner_color: "#112233" });
     const onUpdateProfile = vi.fn().mockResolvedValue(undefined);
     const container = build(withBanners({ onUpdateProfile }));

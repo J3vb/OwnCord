@@ -156,7 +156,7 @@ After the WebSocket connection is established, the client sends the first messag
 | `active_channel_id`   | int64    | No       | The channel the client had open when it disconnected. Honoured only on a resume (`last_seq > 0`) and only after the server re-checks read permission; an unknown or unreadable id is ignored. Omit when unknown.                                                                                                          |
 | `wake`                | bool     | No       | `true` marks a dial the client made on its own after its process was suspended (a laptop waking from sleep). Servers that keep one connection per device session accept it like any other dial; the flag is ignored. Older servers refused it with `ANOTHER_DEVICE_ACTIVE` while a different session held the connection. |
 | `epoch`               | int      | No       | The wire epoch this client speaks (`PROTOCOL_EPOCH`, generated from `protocol/schema.json`). Absent means 0. See [Compatibility](#compatibility-protocol-epoch).                                                                                                                                                          |
-| `features`            | string[] | No       | Optional capabilities this client can render, declared once per connection (see [Client features](#client-features)). Absent means none. `"forums"` and `"mobile"` are defined; unknown names are ignored. The list is untrusted input and only ever narrows what the socket is sent.                                     |
+| `features`            | string[] | No       | Optional capabilities this client has, declared once per connection (see [Client features](#client-features)). Absent means none. Only `"mobile"` is defined; unknown names are ignored. The list is untrusted input and only ever narrows what the socket is sent.                                                       |
 | `identity_public_key` | string   | No       | This device's voice E2EE identity public key (base64, at most 128 characters, same rules as `identity_public_key` on `PATCH /users/me`). See [Identity key per device](#identity-key-per-device). An invalid or wrongly typed value is ignored and logged; it never fails the handshake.                                  |
 | `full_state`          | bool     | No       | `true` asks a resume (`last_seq > 0`) for the full `ready` instead of a replay. A client sets it after it could not read a sequenced frame, since that frame is already counted into `last_seq`. The dial still counts as a resume of the same session, so a live voice call is kept. Older servers ignore it and replay. |
 
@@ -385,27 +385,21 @@ close that follows is the same 1008.
 
 ### Client features
 
-`auth` carries an optional `features: string[]` (additive within epoch 1; absent
-is `[]`). It is how a client says it can render something an older client could
-not, so the server can withhold that thing instead of showing the older client a
-broken one. The server keeps the parsed set on the connection for its life; every
-connection sends a fresh `auth`, so a client that updates re-declares. It is the
-first such declaration. Names the server does not know are ignored, the list is
-capped (32 names of at most 32 bytes each), and it grants nothing: it only
-narrows what the socket is sent.
+`auth` carries an optional `features: string[]` (absent is `[]`). It is how a
+client says something about itself the server cannot otherwise tell. The server
+keeps the parsed set on the connection for its life; every connection sends a
+fresh `auth`, so a client that updates re-declares. Names the server does not
+know are ignored, the list is capped (32 names of at most 32 bytes each), and it
+grants nothing.
 
-| Feature     | Declared by                                  | Effect on a socket that does **not** declare it                                                                                                                                                                                                                                                                                                                              |
-| ----------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `forums`    | clients from WP 6.9d-b                       | No `type: "forum"` row in `ready.channels`, and no forum `channel_create` (channel creation, visibility refresh, timeout refresh and role refresh alike). Those frames are per recipient and unsequenced, so skipping one allocates no sequence number. It also gets no frame for a forum's posts (see [Forum posts](#forum-posts)).                                         |
-| `mobile`    | the Android app                              | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop. |
-| `call_sync` | clients that end a ring on their own decline | No `call_declined` whose `from_user` is this account. The other participants' copy is not affected.                                                                                                                                                                                                                                                                          |
+| Feature  | Declared by     | Effect                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mobile` | the Android app | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop. |
 
-`channel_update` for a forum is **not** filtered: it is one shared sequenced
-frame, and dropping it for some sockets would allocate a sequence number and
-withhold it. A client without forums drops an update for a channel id it does not
-hold. `channel_delete` is a bare id and is equally harmless. REST
-`GET /api/v1/channels` is not used by those clients and lists forums with their
-type.
+Epoch 1 also defined `forums` and `call_sync`, which withheld forum channels and
+the account's own `call_declined` from a client that could not handle them.
+Every epoch-2 client handles both, so the server sends them to every socket and
+no longer reads those names.
 
 ### Compatibility (protocol epoch)
 
@@ -418,8 +412,8 @@ refuses anything else with `protocol_epoch_unsupported`.
 - **Within an epoch, changes are additive.** New optional fields; new message
   types the other side may ignore. Unknown server→client types are ignored by
   the client; unknown client→server types get an `error` frame. The frozen
-  transcripts under `protocol/fixtures/epoch-1/` replay against the server
-  (`Server/ws/protocol_epoch1_contract_test.go`) for as long as epoch 1 is
+  transcripts under `protocol/fixtures/epoch-2/` replay against the server
+  (`Server/ws/protocol_fixtures_contract_test.go`) for as long as epoch 2 is
   accepted — a failing fixture means "bump the epoch", not "fix the fixture".
   The client half replays each server→client frame through the real dispatcher
   and asserts its store effect (`Client/tests/contract/protocol-fixtures.test.ts`,
@@ -428,12 +422,14 @@ refuses anything else with `protocol_epoch_unsupported`.
   CI (ARCH-027); see [N-1 compatibility](../protocol/README.md#n-1-compatibility).
 - **A breaking change is a new epoch.** Bump `protocol_epoch`, regenerate, and
   set `minClientEpoch` (`Server/ws/messages.go`) to the new value: the server
-  accepts exactly one epoch by policy. Epoch 1 additionally accepts an absent
-  `epoch` (0), because clients up to v1.2.0-alpha.4 predate the field.
+  accepts exactly one epoch by policy. An absent `epoch` reads as 0 and is
+  refused like any other older epoch.
 - **The server upgrades first.** A release's signed server-update manifest
-  carries its `protocol_epoch`, and `GET /api/v1/client-update` never
-  advertises a release whose epoch is newer than the server's own — a client
-  that auto-updated onto it would be refused at the next handshake. Releases
+  carries its `protocol_epoch`, and `GET /api/v1/client-update` advertises a
+  release only when its epoch lies in `[min_epoch, server_epoch]` — a client
+  that auto-updated onto a newer one would be refused at the next handshake,
+  and one onto an older one (or a manifest without `protocol_epoch`) would be
+  refused too. Releases
   that do not bump the epoch (fixes, additive features) reach clients whether
   or not the server has been updated.
 - **A refused client can still update in place.** On
@@ -580,10 +576,9 @@ Sent once after `auth_ok` (fresh connection or replay fallback).
 
 ### Payload Fields
 
-**capabilities:** `{ "message_deduplication": true, "message_retry_window_seconds": 86400, "message_retry_floor_ms": 0, "read_pointer": true, "user_notes": true, "profile_banners": true, "dm_privacy": true, "polls": true, "threads": true, "multi_role": true, "manage_nicknames": true, "media_suffix": true, "id_mentions": true, "game_activity": true, "link_previews": true, "listening_activity": true, "thread_follows": true, "voice_messages": true, "voice_speaking": true, "channel_media": true, "batch_reads": true }`. `batch_reads` means the server answers `POST /api/v1/batch`, which runs up to 20 allow-listed GETs in one call (see `docs/api.md`); a client that does not see it sends each read on its own. `media_suffix` means the server answers the media routes with a file extension on the last path part (`/api/v1/files/{id}.webp`, see `docs/api.md`) and ignores which listed extension is used; a client that does not see it requests the canonical paths. `voice_speaking` means the server understands `voice_speak` and relays it as `voice_speaking` (see below); a client that does not see it sends no `voice_speak`, and every speaking ring follows the media server's speaker detection. `channel_media` (WP 8.17) means the server answers `GET /api/v1/channels/{id}/media` and `GET /api/v1/channels/{id}/media/months` (see `docs/api.md`); a client that does not see it shows no media gallery. `voice_messages` (WP 8.9) means `POST /api/v1/uploads` accepts the `voice_duration_ms` and `voice_waveform` query parameters and an attachment of a voice message carries `duration_ms` and `waveform` (see `docs/api.md`, File Upload and Serving); a client that does not see it offers no voice message recorder. `link_previews` means the server builds link cards: it sends `link_previews` on history messages and `message_link_previews` frames (see below). It is `false` while `link_previews.enabled` is off or the unfurl workers are not running, and a client that does not see it keeps fetching previews itself. `listening_activity` (WP 8.10a) means the server understands `listening_update`, carries a member's song as `listening` on `presence` and `presence_batch` and as `ready.listening`, and has member activity switched on right now; it follows the same admin switch as `game_activity` and is `false` while it is off. A client that does not see it sends no `listening_update` and shows no song. `game_activity` means the server understands `activity_update`, carries a member's game as `activity` on `presence` and `presence_batch` and as `ready.activities`, and has game activity switched on right now (WP 8.3e-2: an admin can turn it off, and the flag is then `false`, like `threads` tracking whether threads are available); a client that does not see it sends no `activity_update` and shows no game. The runtime switch is [`game_activity_policy`](#game_activity_policy-server---client-broadcast). `multi_role` means a member can hold several roles: `role_ids` rides `members[]`, `auth_ok.user`, `member_join.user` and `member_update`, `roles[]` carry `hoist` and `mentionable`, and `PUT` / `DELETE {base}/{id}/roles/{roleId}` add and remove one role (see `docs/api.md`, Member actions). A client that does not see it treats `role` as the only role. `manage_nicknames` means the server accepts `PUT /api/v1/moderation/users/{id}/nickname` (body `{ "display_name": string | null }`, `null` or `""` clears) from a member holding `MANAGE_NICKNAMES` who outranks the target, and answers with the usual `user_update` frame to every client; a client that does not see it offers no Change Nickname action, even if the member holds the bit. `id_mentions` means the server resolves `<@id>` (a user by id) and `<@&id>` (a role by id) tokens in message content (see `chat_send`): the client then sends a mention the user picked from the @ list as its token, and offers roles in that list; a client that does not see it sends a picked mention as the plain `@name` text and offers no roles. `polls` means the server understands `poll_create`, `poll_vote` and `poll_end` and sends `poll_update`; a client that does not see it hides the Poll button. `threads` means the server supports the thread frames and `GET /api/v1/channels/{id}/threads` (see Threads); a client that does not see it shows no thread controls. `ready` never lists thread rows in `channels`. `thread_follows` means the server understands `thread_follow`, sends `thread_follow_update` and lists the viewer's followed threads in `ready.threads`; a client that does not see it shows no Follow control and no followed threads. It is only ever `true` together with `threads`. `dm_privacy` means the server stores the two direct message privacy settings (`GET` and `PUT /api/v1/users/me/privacy`, body `{ "allow_member_dms": bool, "message_requests": bool }`, both required); a client that does not see it shows no privacy controls. The server applies them to direct messages (see `dm_request`). `profile_banners` means the server supports profile banners (`POST` and `DELETE /api/v1/users/me/banner`, `banner_color` on `PATCH /api/v1/users/me`); a client that does not see it shows no banner controls. `user_notes` means the server stores private profile notes (`GET` and `PUT /api/v1/users/me/notes/{userId}`); a client that does not see it keeps notes in local storage. `read_pointer` means the server supports `channel_focus.read`, `mark_read.message_id`, `mark_unread` and the `read_state` frame (see Channel Focus and Read State). A client that does not see it keeps marking on focus and does not offer Mark Unread.
-These fields advertise retry-safe `chat_send` support. Older servers omit them;
-clients must not infer support from the protocol epoch or silently retry a
-durable pending message against a server that no longer advertises support.
+**capabilities:** `{ "message_retry_window_seconds": 86400, "message_retry_floor_ms": 0, "threads": true, "forums": true, "thread_follows": true, "game_activity": true, "listening_activity": true, "link_previews": true }`. From epoch 2 the server no longer sends the flags it used to advertise for the features every epoch-2 server has: `message_deduplication`, `read_pointer`, `user_notes`, `profile_banners`, `dm_privacy`, `polls`, `stickers`, `multi_role`, `manage_nicknames`, `media_suffix`, `id_mentions`, `voice_messages`, `voice_speaking`, `channel_media` and `batch_reads`. A client of this epoch assumes each of those features is present and does not read the flags. `threads` means the server supports the thread frames and `GET /api/v1/channels/{id}/threads` (see Threads); a client that does not see it shows no thread controls. `ready` never lists thread rows in `channels`. `thread_follows` means the server understands `thread_follow`, sends `thread_follow_update` and lists the viewer's followed threads in `ready.threads`; a client that does not see it shows no Follow control and no followed threads. It is only ever `true` together with `threads`. `link_previews` means the server builds link cards: it sends `link_previews` on history messages and `message_link_previews` frames (see below). It is `false` while `link_previews.enabled` is off or the unfurl workers are not running, and a client that does not see it keeps fetching previews itself. `listening_activity` (WP 8.10a) means the server understands `listening_update`, carries a member's song as `listening` on `presence` and `presence_batch` and as `ready.listening`, and has member activity switched on right now; it follows the same admin switch as `game_activity` and is `false` while it is off. A client that does not see it sends no `listening_update` and shows no song. `game_activity` means the server understands `activity_update`, carries a member's game as `activity` on `presence` and `presence_batch` and as `ready.activities`, and has game activity switched on right now (WP 8.3e-2: an admin can turn it off, and the flag is then `false`, like `threads` tracking whether threads are available); a client that does not see it sends no `activity_update` and shows no game. The runtime switch is [`game_activity_policy`](#game_activity_policy-server---client-broadcast).
+These fields describe the retry window and the restore floor of retry-safe
+`chat_send` (see `client_message_id`).
 
 **channels[]:** `id`, `name`, `type` (`text`/`voice`/`announcement`/`forum`), `category`, `category_id`, `category_position`, `topic`, `position`, `can_send`, `can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin`, `can_react`, `slow_mode`, `nsfw`, `afk`, `private`, `nsfw_acknowledged`, `voice_max_users`, `voice_max_video`, `unread_count` (text, announcement and voice), `last_message_id` (text, announcement and voice), `mention_count` (text, announcement and voice), `last_read_message_id` (text, announcement and voice)
 
@@ -609,8 +604,7 @@ on every other: `{ "tags": [{ "id", "name", "emoji"?, "position" }], "require_ta
 `channel_update` stays shared), and an older server omits it. A forum holds no messages,
 so it carries no `unread_count`, `last_message_id`, `mention_count` or
 `last_read_message_id`; its `can_send` means "may create a post". Its guidelines are its
-`topic`. A forum is sent only to sockets that declared the `forums`
-[client feature](#client-features). `chat_send` into a forum answers `BAD_REQUEST`, and
+`topic`. `chat_send` into a forum answers `BAD_REQUEST`, and
 `typing_start` into one is dropped silently. The forum's tags and settings are written
 with `PUT /admin/api/channels/{id}/forum` (and `/api/v1/moderation/channels/{id}/forum`):
 the body is the whole `forum` object, a tag without `id` is created, a listed `id` is
@@ -732,7 +726,7 @@ carries. It used to be absent here, so a DM mention badge silently reset to 0 on
 every reconnect; the ready payload now ships the stored value. A DM's
 `unread_count` is capped at 100 under the same rule as `channels[]` above.
 
-**members[]:** All registered users with `id`, `username`, `avatar`, `role` (lowercase name of the member's top role), `role_ids` (every role the member holds, top role first, always an array with at least one id; absent on an older server, where `role` is the only role), `status`, `display_name` (`null` when unset — render it instead of `username`), `about` (the About Me bio, `null` when unset; sent for every member, invisible ones included), `created_at` (the account creation instant, RFC 3339 UTC like `2026-10-15T13:04:05Z`; for an approval-mode account this is the application time), `custom_status` (`null` when unset), `mobile` (`true` when the member is on the Android app, under the rule of `presence.mobile`; optional, omitted when `false` and for a member who is offline to this viewer), `identity_public_key` (base64 long-term E2EE identity key, omitted when the user has not published one — see voice E2EE TOFU), `banner` (the profile banner image path `/api/v1/files/{id}`) and `banner_color` (`#rgb` or `#rrggbb`, lower-case); both are omitted when unset, so absent means no banner
+**members[]:** All registered users with `id`, `username`, `avatar`, `role` (lowercase name of the member's top role), `role_ids` (every role the member holds, top role first, always an array with at least one id), `status`, `display_name` (`null` when unset — render it instead of `username`), `about` (the About Me bio, `null` when unset; sent for every member, invisible ones included), `created_at` (the account creation instant, RFC 3339 UTC like `2026-10-15T13:04:05Z`; for an approval-mode account this is the application time), `custom_status` (`null` when unset), `mobile` (`true` when the member is on the Android app, under the rule of `presence.mobile`; optional, omitted when `false` and for a member who is offline to this viewer), `identity_public_key` (base64 long-term E2EE identity key, omitted when the user has not published one — see voice E2EE TOFU), `banner` (the profile banner image path `/api/v1/files/{id}`) and `banner_color` (`#rgb` or `#rrggbb`, lower-case); both are omitted when unset, so absent means no banner
 
 **activities[]:** The games connected members are playing, as `{user_id, name, started_at}` (`started_at` in unix milliseconds), sorted by `user_id`; always an array, `[]` when nobody is playing. It lists every connected member who reports a game and is not offline to this viewer, the viewer included: an invisible member appears only in their own `ready`. It is a separate array, not a field of `members[]`, and is the first key of the payload. It is `[]` while an admin has game activity switched off, and absent on a server without the `game_activity` capability; a client then treats every member as not playing. Later changes arrive as `presence`.
 
@@ -755,7 +749,7 @@ to reconstruct them:
 
 **threads[]:** The viewer's followed, open threads (WP 6.9c), newest activity first, at most 200; the key is present whenever the server advertises `thread_follows` and is `[]` when the viewer follows none. Each entry is `{ "thread": ThreadInfo, "last_message_id", "last_read_message_id", "unread_count", "mention_count" }`: the thread, the newest live message in it (`0` when empty), the viewer's read pointer for it (`0` for none), the number of messages after the pointer (counted up to 100, as in `channels[]`) and the viewer's `read_states.mention_count` for it. An archived thread is left out (it is still in the thread list), and so is a thread whose parent channel the viewer cannot read (a deny override, a lost role, an archived parent): the follow is kept and the thread returns when read access does. A thread of an NSFW-labelled parent the viewer has not acknowledged is left out too, and `thread_follow_update` frames for it are not sent, because a thread's name discloses its starter message. A follow row for a user who cannot read the parent (or has not acknowledged it) is kept and ignored; it surfaces again if they later regain `READ_MESSAGES` or acknowledge. An older client ignores the key. `ready` is authoritative for the set; `thread_follow_update` only keeps it current.
 
-**voice_states[]:** All users currently in any voice channel: `channel_id`, `user_id`, `username`, `muted`, `deafened`, `server_muted`, `server_deafened`, `speaking`, `camera`, `screenshare`
+**voice_states[]:** All users currently in any voice channel: `channel_id`, `user_id`, `username`, `muted`, `deafened`, `server_muted`, `server_deafened`, `camera`, `screenshare`
 
 **server_time_ms:** The server's clock (Unix milliseconds) when it built this `ready`. A client keeps the difference from its own clock for the session and stamps a new `client_message_id` with server time (see the retry contract under `chat_send`), so a device clock that runs fast or slow does not get every send refused. An older server omits it, and the client then uses its own clock.
 
@@ -804,9 +798,7 @@ slow mode and the rate limit all apply, and `reply_to` and `reply_ping` work.
 The stored `content` is the fallback `[Sticker: <name>]`, so search, push text
 and clients that do not know the field still read something. A sticker message
 cannot be edited or forwarded (`BAD_REQUEST`); it can be deleted, replied to
-and reacted to like any message. The server advertises the `stickers`
-capability in `ready`; an older server ignores `sticker_id` and would store an
-empty send as `BAD_REQUEST`, so a client sends it only when the capability is set.
+and reacted to like any message.
 
 `reply_ping` is optional and defaults to `false`: a send that omits it does
 not ping, so a client from before the field existed keeps its old behaviour.
@@ -1319,8 +1311,7 @@ correct before anything marks the poll ended. `results.version` counts vote chan
 and the end, so a client that holds a higher version must not replace it with a
 lower one, such as a replayed creation frame. The block is the same shape on every
 message of `GET /channels/{id}/messages`. Votes, the end and expiry change the
-block only through `poll_update`, and the server advertises the `polls` capability
-in `ready`.
+block only through `poll_update`.
 
 A sticker message (WP 8.8a, `chat_send` with `sticker_id`) is an ordinary message
 with one more payload field, `sticker`, omitted for every other message and for a
@@ -1997,7 +1988,7 @@ member's custom text, which is what `ready` shows.
 
 Tells the server which channel the user is currently viewing. Affects broadcast delivery and unread tracking: by default it advances the caller's read state to the channel's latest message and resets that channel's `mention_count` to 0.
 
-`read` is an optional boolean and is `true` when absent, so older clients behave as before. With `"read": false` the frame focuses and subscribes only: it writes no read state and sends no `read_state` frame, and a pending `channel_activity` hint for the channel is still delivered. A deferred focus (see the rate limits) keeps its `read` flag. `read: false` is meant for a client that places the NEW line by the read pointer and marks read itself (see `mark_read`); a server without the `read_pointer` capability ignores the field.
+`read` is an optional boolean and is `true` when absent, so older clients behave as before. With `"read": false` the frame focuses and subscribes only: it writes no read state and sends no `read_state` frame, and a pending `channel_activity` hint for the channel is still delivered. A deferred focus (see the rate limits) keeps its `read` flag. `read: false` is meant for a client that places the NEW line by the read pointer and marks read itself (see `mark_read`).
 
 ### mark_read (Client -> Server)
 
@@ -2281,7 +2272,7 @@ A client applies the last frame it received for a thread. Two devices racing a f
 
 ### Forum posts
 
-A forum holds no messages. A post is a thread whose parent is the forum, with no starter message; its first message is the opening message, which `channels.thread_post_message_id` points at. Sockets that did not declare the [`forums` feature](#client-features) are sent nothing about a forum's posts: no `thread_changed` for a post, and `channel_focus` / `thread_focus` on a post (or its forum) is refused before the subscription. A socket that loses the feature to a role refresh stops receiving them, because the feature set is read again at send time.
+A forum holds no messages. A post is a thread whose parent is the forum, with no starter message; its first message is the opening message, which `channels.thread_post_message_id` points at. Every socket is sent a forum's posts, under the same visibility rules as any thread.
 
 #### forum_post_create (Client -> Server)
 
@@ -2316,7 +2307,7 @@ An open thread is archived when `auto_archive_minutes` pass with no message. A p
 
 ### Thread list
 
-`GET /api/v1/channels/{id}/threads` (see the REST reference) lists a channel's threads, gated by the parent's `READ_MESSAGES`.
+`GET /api/v1/channels/{id}/threads` (see the REST reference) lists a channel's threads, gated by the parent's `READ_MESSAGES`. `GET /api/v1/threads/{id}` returns one thread (the same object, with `parent_id`) to a reader who could see it in that list, archived threads included; a missing thread and one whose parent the reader cannot view both answer 404, and an unacknowledged NSFW parent answers `NSFW_ACKNOWLEDGEMENT_REQUIRED` as the list does.
 
 ---
 
@@ -2372,8 +2363,8 @@ full `ready` on resume instead. It is sent in three cases:
   every channel they can see, so their `can_send` and `can_react` follow the
   timeout without a reconnect.
 
-Older servers sent `channel_create` as one shared broadcast without these fields.
-**Treat an absent `can_send`, `can_moderate_voice`, `can_move_voice`, `can_delete_others`, `can_pin` or `can_react` as "unchanged", never as `false`.**
+`category_id`, `can_send`, `can_delete_others` and `can_pin` are always present.
+**Treat an absent `can_moderate_voice`, `can_move_voice` or `can_react` as "unchanged", never as `false`.**
 
 ### channel_update (Server -> Client, broadcast)
 
@@ -2548,9 +2539,9 @@ Triggered when a user's roles change: an admin replaces, adds or removes a role,
 `role` is the name of the member's top role (highest `position`, lowest id on a
 tie) and `role_ids` every role they hold. `role_ids[0]` is the top role; order
 the rest by `roles[].position`, because a roster cached before a reorder may
-keep an older order for the tail. `role_ids` is absent when
-the server could not read the holder list for this frame and on an older
-server; keep the member's previous roles then.
+keep an older order for the tail. `role_ids` is always present: a member whose
+holder list the server could not read is left out of the frame rather than sent
+without roles.
 
 ### member_update_batch (Server -> Client, broadcast)
 
@@ -3089,17 +3080,13 @@ restricted by the user's permissions.
     "channel_id": 10,
     "quality": "medium",
     "bitrate": 64000,
-    "max_users": 50,
-    "threshold_mode": "top_speakers",
-    "mixing_threshold": 0,
-    "top_speakers": 5
+    "max_users": 50
   }
 }
 ```
 
 `quality` is the server's `voice.quality` setting; there is no per-channel
-override. `threshold_mode`, `mixing_threshold` and `top_speakers` are reserved:
-they are always sent, but no client reads them.
+override.
 
 Quality presets:
 
@@ -3148,7 +3135,6 @@ and `voice_leave` goes out, the owner included.
     "username": "alex",
     "muted": false,
     "deafened": false,
-    "speaking": false,
     "camera": false,
     "screenshare": false,
     "server_muted": false,
@@ -3162,8 +3148,8 @@ Moderation](#voice-moderation)). `muted` / `deafened` are always set alongside
 them, so a client that ignores the two new fields still renders the user as
 silenced; they exist so the UI can show that the user may not lift it.
 
-`speaking` is always `false`: the speaking indicator comes from LiveKit's active
-speakers, not from the server. The field is kept for compatibility.
+The speaking ring is not voice state: it comes from LiveKit's active speakers
+and `voice_speaking` (below).
 
 `voice_state` also arrives **unsequenced** in one case: when a client joins a
 voice channel, the states of participants already in the room are relayed to
@@ -3408,9 +3394,9 @@ new key; the pin is replaced and the change is surfaced to the user.
 Announce this participant's ephemeral ECDH public key to the channel.
 `signature` is the ECDSA P-256 signature by the sender's long-term identity
 key over `"owncord-voice-e2ee-announce-v1" ‖ userId ‖ ephemeral-pubkey-raw`
-(TOFU — see above). It is optional at the protocol level: legacy clients omit
-it, and receiving clients enforce the fail-closed posture (peer has a
-published identity key but the signature is missing/invalid → reject).
+(TOFU — see above). It is required: an announce without one answers
+`BAD_PAYLOAD` and is neither stored nor relayed. Receiving clients still verify
+it against the pin and reject an invalid one.
 
 ```json
 {
@@ -3437,9 +3423,9 @@ announce carries none. An invalid or wrongly typed value is ignored (the
 announce is still accepted and the `auth`-frame key is used) and logged. The
 connection's own key is never changed by an announce.
 
-The server validates `signature` like `public_key` (standard-alphabet base64,
-max 128 chars) and stores it alongside the key, but never verifies it — only
-clients hold the pinned identity keys.
+The server checks that `signature` is present and validates it like
+`public_key` (standard-alphabet base64, max 128 chars), and stores it alongside
+the key, but never verifies it — only clients hold the pinned identity keys.
 
 `video_decode` is optional: the video codecs this participant can decode, as
 lowercase MIME subtypes (`vp8`, `h264`, `vp9`, `h265`, `av1`), so a screen
@@ -3467,9 +3453,8 @@ treats it exactly like `key_slots`: stored and relayed only when it is JSON
 
 Relayed to the other participants with the sender's user ID attached. Also
 replayed to late joiners (and to a resumed socket) from the stored
-key+signature+list+identity key. `signature` and `video_decode` are omitted
-when the announcing client did not send them (or sent an invalid
-`video_decode`). `identity_public_key` is the announcing device's key: the
+key+signature+list+identity key. `signature` is always present; `video_decode`
+is omitted when the announcing client did not send it (or sent an invalid one). `identity_public_key` is the announcing device's key: the
 one in the announce itself when it sent a valid one, otherwise its connection's
 `auth`-frame key. It is stored with the announce, so a live relay and every
 replay carry the key of the device that made that announce. It is omitted when
@@ -3556,8 +3541,7 @@ detection for this member). A missing `speaking` reads as `null`.
 { "type": "voice_speak", "payload": { "speaking": true } }
 ```
 
-A client sends it only to a server that advertises the `voice_speaking`
-capability: on every change of its ring, and again once a second while the
+A client sends it on every change of its ring, and again once a second while the
 ring is lit. It never repeats `false`, and a call that has heard nothing yet
 is told only once the ring lights. The server stores nothing and never
 answers: a frame from a member who is in no voice channel, and one over the
@@ -3939,9 +3923,8 @@ Answered with `call_declined` (same payload shape as `call_incoming`) to the
 DM's other participants. It is addressed to all of them rather than to "the
 ringer" because the server does not know who that was — no call state, by
 design — and in a group more than one person may be ringing. The decliner's own
-connections that declared the `call_sync` [client feature](#client-features)
-receive it too (`from_user` is their own id), so another signed-in device of
-theirs that is still ringing stops.
+connections receive it too (`from_user` is their own id), so another signed-in
+device of theirs that is still ringing stops.
 
 A declining client stops its own ring; a ringing client stops on
 `call_declined`, on a `voice_leave` that empties the room, or after a 30 second timeout.

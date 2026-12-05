@@ -18,12 +18,29 @@ import {
 import { isCategoryCollapsed } from "../../src/stores/ui.store";
 import { setMarkReadSender } from "../../src/stores/readState";
 import type { ReadyChannel } from "../../src/lib/types";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "a1", type: "text", category: "Alpha", position: 0, unread_count: 2 },
-  { id: 2, name: "a2", type: "text", category: "Alpha", position: 1, unread_count: 0 },
-  { id: 3, name: "a3", type: "text", category: "Alpha", position: 2, mention_count: 1 },
-  { id: 4, name: "b1", type: "text", category: "Beta", position: 3, unread_count: 5 },
+  {
+    ...readyChannel(1, "a1"),
+    category: "Alpha",
+    unread_count: 2,
+  },
+  {
+    ...readyChannel(2, "a2", 1),
+    category: "Alpha",
+    unread_count: 0,
+  },
+  {
+    ...readyChannel(3, "a3", 2),
+    category: "Alpha",
+    mention_count: 1,
+  },
+  {
+    ...readyChannel(4, "b1", 3),
+    category: "Beta",
+    unread_count: 5,
+  },
 ];
 
 describe("category context menu", () => {
@@ -88,6 +105,7 @@ describe("category context menu", () => {
       type: "text" as const,
       category: "Big",
       position: i,
+      ...CHANNEL_VERDICTS,
       unread_count: 1,
     }));
     remount(many);
@@ -99,8 +117,16 @@ describe("category context menu", () => {
 
   it("clears a voice channel's mention badge, leaving its plain unread alone", () => {
     remount([
-      { id: 20, name: "talk", type: "voice", category: "Mix", position: 0, mention_count: 1 },
-      { id: 21, name: "chat", type: "voice", category: "Mix", position: 1, unread_count: 3 },
+      {
+        ...readyChannel(20, "talk", 0, "voice"),
+        category: "Mix",
+        mention_count: 1,
+      },
+      {
+        ...readyChannel(21, "chat", 1, "voice"),
+        category: "Mix",
+        unread_count: 3,
+      },
     ]);
     const mark = item(openMenu("Mix"), "ctx-category-mark-read");
     expect(mark.classList.contains("disabled")).toBe(false);
@@ -109,7 +135,12 @@ describe("category context menu", () => {
   });
 
   it("disables Mark Category as Read when nothing in it is unread", () => {
-    remount([{ id: 9, name: "z", type: "text", category: "Quiet", position: 0 }]);
+    remount([
+      {
+        ...readyChannel(9, "z"),
+        category: "Quiet",
+      },
+    ]);
     const mark = item(openMenu("Quiet"), "ctx-category-mark-read");
     expect(mark.classList.contains("disabled")).toBe(true);
     mark.click();
@@ -147,11 +178,30 @@ describe("text before voice inside a category (N23)", () => {
   beforeEach(() => {
     resetChannelsState();
     setChannels([
-      { id: 1, name: "lobby", type: "voice", category: "Mix", position: 0 },
-      { id: 2, name: "chat", type: "text", category: "Mix", position: 1 },
-      { id: 3, name: "news", type: "announcement", category: "Mix", position: 2 },
-      { id: 4, name: "lounge", type: "voice", category: "Mix", position: 3 },
-      { id: 5, name: "solo", type: "voice", category: "Only Voice", position: -1 },
+      {
+        ...readyChannel(1, "lobby", 0, "voice"),
+        category: "Mix",
+      },
+      {
+        ...readyChannel(2, "chat", 1),
+        category: "Mix",
+      },
+      {
+        ...readyChannel(3, "news", 2, "announcement"),
+        category: "Mix",
+      },
+      {
+        ...readyChannel(4, "lounge", 3, "voice"),
+        category: "Mix",
+      },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 5,
+        name: "solo",
+        type: "voice",
+        category: "Only Voice",
+        position: -1,
+      },
     ]);
   });
 
@@ -171,7 +221,7 @@ describe("text before voice inside a category (N23)", () => {
     document.body.appendChild(el);
     seedOwnerAndAdminRoles();
     signInAs(
-      { id: 1, username: "o", avatar: null, role: "owner" },
+      { role_ids: [], id: 1, username: "o", avatar: null, role: "owner" },
       { token: "t", serverName: "s", motd: "" },
     );
     const ac = new AbortController();

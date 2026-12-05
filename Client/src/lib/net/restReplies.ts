@@ -33,6 +33,7 @@ import type {
   SearchResponse,
   ServerInfoResponse,
   StickerResponse,
+  ThreadInfo,
   ThreadListResponse,
   UploadResponse,
   UserStorage,
@@ -108,6 +109,7 @@ export interface RestReplyShapes {
   MessagesAroundResponse: MessagesAroundResponse;
   PurgeResponse: PurgeResponse;
   ReactionUsersResponse: ReactionUsersResponse;
+  ThreadInfo: ThreadInfo;
   ThreadListResponse: ThreadListResponse;
   ChannelMediaPage: ChannelMediaPage;
   ChannelMediaMonthsResponse: ChannelMediaMonthsResponse;

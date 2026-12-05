@@ -10,4 +10,6 @@ const withHost = androidHost("callService", () => import("./callServiceHost"));
 export const callService: CallService = {
   update: (state) => withHost((host) => host.update(state)),
   onAction: (signal, handler) => withHost((host) => host.onAction(signal, handler)),
+  onLock: (signal, handler) => withHost((host) => host.onLock(signal, handler)),
+  unlock: () => withHost((host) => host.unlock()),
 };

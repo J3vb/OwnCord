@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useMountContainer } from "../helpers/mountContainer";
+import { deviceNotesContext } from "../helpers/profilePopupFixtures";
 
 import { avatarAttachmentsMock } from "../helpers/avatarAttachmentsMock";
 
@@ -29,11 +30,15 @@ const makeUser = (overrides: Partial<DmProfileData> = {}): DmProfileData => ({
   ...overrides,
 });
 
-function makeOptions(overrides: Partial<DmProfileSidebarOptions> = {}): DmProfileSidebarOptions {
+function makeOptions(
+  overrides: Partial<DmProfileSidebarOptions> & { host?: string } = {},
+): DmProfileSidebarOptions {
+  const { host, ...rest } = overrides;
   return {
     user: makeUser(),
     onClose: vi.fn(),
-    ...overrides,
+    notes: deviceNotesContext(host).notes,
+    ...rest,
   };
 }
 
@@ -81,10 +86,12 @@ describe("DmProfileSidebar banner", () => {
 describe("DmProfileSidebar", () => {
   let container: HTMLDivElement;
 
-  function readNote(user: DmProfileData, host: string): string {
+  /** The note a card shows once its load settled (the server holds none). */
+  async function readNote(user: DmProfileData, host: string): Promise<string> {
     const sidebar = createDmProfileSidebar(makeOptions({ user, host }));
     sidebar.mount(container);
     const note = container.querySelector('[data-testid="dps-note"]') as HTMLTextAreaElement;
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const { value } = note;
     sidebar.destroy?.();
     return value;
@@ -103,7 +110,7 @@ describe("DmProfileSidebar", () => {
   // -------------------------------------------------------------------------
   it("opens on mount and closes via onClose callback (toggle behavior)", () => {
     const onClose = vi.fn();
-    const sidebar = createDmProfileSidebar({ user: makeUser(), onClose });
+    const sidebar = createDmProfileSidebar(makeOptions({ onClose }));
 
     // Mount opens the sidebar
     sidebar.mount(container);
@@ -126,7 +133,7 @@ describe("DmProfileSidebar", () => {
 
   it("closes when Escape key is pressed", () => {
     const onClose = vi.fn();
-    const sidebar = createDmProfileSidebar({ user: makeUser(), onClose });
+    const sidebar = createDmProfileSidebar(makeOptions({ onClose }));
     sidebar.mount(container);
 
     expect(sidebar.isOpen()).toBe(true);
@@ -324,50 +331,18 @@ describe("DmProfileSidebar", () => {
     sidebar.destroy?.();
   });
 
-  it("persists note to localStorage", () => {
-    const user = makeUser({ id: 99 });
-    const sidebar = createDmProfileSidebar(makeOptions({ user }));
+  it("sends an edited note to the server when the field loses focus", async () => {
+    const { notes, put } = deviceNotesContext();
+    const sidebar = createDmProfileSidebar(makeOptions({ user: makeUser({ id: 99 }), notes }));
     sidebar.mount(container);
-
     const noteEl = container.querySelector('[data-testid="dps-note"]') as HTMLTextAreaElement;
     noteEl.value = "Test note content";
     noteEl.dispatchEvent(new Event("input"));
-
-    expect(localStorage.getItem("owncord:dm-note:99")).toBe("Test note content");
-
-    sidebar.destroy?.();
-
-    // Remount and verify note is loaded
-    const sidebar2 = createDmProfileSidebar(makeOptions({ user }));
-    sidebar2.mount(container);
-
-    const noteEl2 = container.querySelector('[data-testid="dps-note"]') as HTMLTextAreaElement;
-    expect(noteEl2.value).toBe("Test note content");
-
-    sidebar2.destroy?.();
-    localStorage.removeItem("owncord:dm-note:99");
-  });
-
-  it("scopes the note to the server host when one is supplied", () => {
-    // User ids are per-server, so an unscoped key means a note about user 5
-    // on server A is shown for, and overwritten by, the unrelated user 5 on
-    // server B in the multi-profile client.
-    const user = makeUser({ id: 5 });
-    const sidebarA = createDmProfileSidebar(makeOptions({ user, host: "a.example.com" }));
-    sidebarA.mount(container);
-    const noteElA = container.querySelector('[data-testid="dps-note"]') as HTMLTextAreaElement;
-    noteElA.value = "Note about server A's user 5";
-    noteElA.dispatchEvent(new Event("input"));
-    sidebarA.destroy?.();
-
-    expect(localStorage.getItem("owncord:dm-note:a.example.com:5")).toBe(
-      "Note about server A's user 5",
+    noteEl.dispatchEvent(new Event("blur"));
+    await vi.waitFor(() =>
+      expect(put).toHaveBeenCalledWith(99, "Test note content", expect.any(AbortSignal)),
     );
-
-    // The unrelated user 5 on a different server sees no note.
-    expect(readNote(user, "b.example.com")).toBe("");
-
-    localStorage.removeItem("owncord:dm-note:a.example.com:5");
+    sidebar.destroy?.();
   });
 
   // -------------------------------------------------------------------------
@@ -411,7 +386,7 @@ describe("DmProfileSidebar", () => {
     expect(() => sidebar.update({ ...user, status: "idle" })).not.toThrow();
   });
 
-  it("falls back to the legacy unscoped key to migrate a note saved before host-scoping", () => {
+  it("falls back to the legacy unscoped key to migrate a note saved before host-scoping", async () => {
     const user = makeUser({ id: 42 });
     localStorage.setItem("owncord:dm-note:42", "Pre-existing note");
 
@@ -419,7 +394,7 @@ describe("DmProfileSidebar", () => {
     sidebar.mount(container);
     const noteEl = container.querySelector('[data-testid="dps-note"]') as HTMLTextAreaElement;
 
-    expect(noteEl.value).toBe("Pre-existing note");
+    await vi.waitFor(() => expect(noteEl.value).toBe("Pre-existing note"));
 
     sidebar.destroy?.();
     // The migration wrote server A's scoped copy; clear both keys.
@@ -427,7 +402,7 @@ describe("DmProfileSidebar", () => {
     localStorage.removeItem("owncord:dm-note:a.example.com:42");
   });
 
-  it("consumes the legacy note on migration so a second host does not inherit it", () => {
+  it("consumes the legacy note on migration so a second host does not inherit it", async () => {
     // User ids are per-server, so the pre-scoping note about server A's user
     // 42 must reach server A exactly once and never show for the unrelated
     // user 42 on server B.
@@ -435,16 +410,16 @@ describe("DmProfileSidebar", () => {
     localStorage.setItem("owncord:dm-note:42", "Pre-existing note");
 
     try {
-      expect(readNote(user, "a.example.com")).toBe("Pre-existing note");
+      expect(await readNote(user, "a.example.com")).toBe("Pre-existing note");
 
       // Migrated under server A's key and consumed at the legacy one.
       expect(localStorage.getItem("owncord:dm-note:a.example.com:42")).toBe("Pre-existing note");
       expect(localStorage.getItem("owncord:dm-note:42")).toBeNull();
 
-      expect(readNote(user, "b.example.com")).toBe("");
+      expect(await readNote(user, "b.example.com")).toBe("");
 
       // Reopening server A still finds its migrated note.
-      expect(readNote(user, "a.example.com")).toBe("Pre-existing note");
+      expect(await readNote(user, "a.example.com")).toBe("Pre-existing note");
     } finally {
       localStorage.removeItem("owncord:dm-note:42");
       localStorage.removeItem("owncord:dm-note:a.example.com:42");
@@ -452,7 +427,7 @@ describe("DmProfileSidebar", () => {
     }
   });
 
-  it("still shows the legacy note and keeps its key bound to this host when the scoped copy cannot be written", () => {
+  it("still shows the legacy note and keeps its key bound to this host when the scoped copy cannot be written", async () => {
     // Storage at quota: the scoped setItem throws. The note was read fine,
     // so it must still show, and the legacy key must survive for a later
     // migration attempt instead of the panel going blank for as long as
@@ -472,7 +447,7 @@ describe("DmProfileSidebar", () => {
     });
 
     try {
-      expect(readNote(user, "a.example.com")).toBe("Pre-existing note");
+      expect(await readNote(user, "a.example.com")).toBe("Pre-existing note");
       expect(localStorage.getItem("owncord:dm-note:a.example.com:42")).toBeNull();
       expect(localStorage.getItem("owncord:dm-note:42")).toBe("Pre-existing note");
       expect(localStorage.getItem("owncord:legacy-claim:owncord:dm-note:42")).toBe(
@@ -481,13 +456,13 @@ describe("DmProfileSidebar", () => {
 
       // The failed copy is bound to server A: the unrelated user 42 on
       // server B sees no note and leaves the retained one alone.
-      expect(readNote(user, "b.example.com")).toBe("");
+      expect(await readNote(user, "b.example.com")).toBe("");
       expect(localStorage.getItem("owncord:dm-note:b.example.com:42")).toBeNull();
       expect(localStorage.getItem("owncord:dm-note:42")).toBe("Pre-existing note");
 
       // Quota relieved: server A's next open completes the migration.
       setItem.mockRestore();
-      expect(readNote(user, "a.example.com")).toBe("Pre-existing note");
+      expect(await readNote(user, "a.example.com")).toBe("Pre-existing note");
       expect(localStorage.getItem("owncord:dm-note:a.example.com:42")).toBe("Pre-existing note");
       expect(localStorage.getItem("owncord:dm-note:42")).toBeNull();
       expect(localStorage.getItem("owncord:legacy-claim:owncord:dm-note:42")).toBeNull();
@@ -568,7 +543,7 @@ describe("DmProfileSidebar", () => {
       sidebar.destroy?.();
     });
 
-    it("update() for a different person keeps the panel node and swaps their note, about and Block target", () => {
+    it("update() for a different person keeps the panel node and swaps their note, about and Block target", async () => {
       localStorage.setItem("owncord:dm-note:2", "bob's note");
       const onToggleBlock = vi.fn();
       const sidebar = createDmProfileSidebar(makeOptions({ onToggleBlock }));
@@ -580,8 +555,10 @@ describe("DmProfileSidebar", () => {
       expect(container.querySelector('[data-testid="dm-profile-sidebar"]')).toBe(panel);
       expect(container.querySelector('[data-testid="dps-username"]')?.textContent).toBe("Bob");
       expect(container.querySelector('[data-testid="dps-about"]')?.textContent).toBe("Bob about");
-      expect(container.querySelector<HTMLTextAreaElement>('[data-testid="dps-note"]')?.value).toBe(
-        "bob's note",
+      await vi.waitFor(() =>
+        expect(
+          container.querySelector<HTMLTextAreaElement>('[data-testid="dps-note"]')?.value,
+        ).toBe("bob's note"),
       );
       container.querySelector<HTMLElement>('[data-testid="dps-block-btn"]')?.click();
       expect(onToggleBlock).toHaveBeenCalledExactlyOnceWith(2, true);

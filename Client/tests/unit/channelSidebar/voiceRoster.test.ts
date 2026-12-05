@@ -959,7 +959,7 @@ describe("ChannelSidebar voice rows on models", () => {
 
   it("draggable follows connection status", () => {
     sidebar.destroy?.();
-    signInAs({ id: 99, username: "Me", avatar: null, role: "admin" });
+    signInAs({ role_ids: [], id: 99, username: "Me", avatar: null, role: "admin" });
     sidebar = createChannelSidebar({
       onVoiceJoin,
       onOpenCall,

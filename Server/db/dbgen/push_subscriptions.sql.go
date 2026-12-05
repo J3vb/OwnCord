@@ -69,6 +69,26 @@ func (q *Queries) DeleteUserPushSubscriptions(ctx context.Context, userID int64)
 	return result.RowsAffected()
 }
 
+const deleteUserUnboundPushSubscriptions = `-- name: DeleteUserUnboundPushSubscriptions :execrows
+DELETE FROM push_subscriptions
+ WHERE push_subscriptions.user_id = ?1 AND session_id IS NULL
+   AND (api_token_id IS NULL OR api_token_id NOT IN (
+        SELECT t.id FROM api_tokens AS t
+         WHERE t.revoked_at IS NULL
+           AND (t.expires_at IS NULL OR strftime('%s', t.expires_at) > strftime('%s', 'now'))))
+`
+
+// Run where every API token of the account is revoked (sign out everywhere,
+// a password change that revokes tokens, a recovery): a row with neither a
+// session nor a live token, from before migration 093 or 097, goes too.
+func (q *Queries) DeleteUserUnboundPushSubscriptions(ctx context.Context, userID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUserUnboundPushSubscriptions, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const listPushSubscriptionIDsNewestFirst = `-- name: ListPushSubscriptionIDsNewestFirst :many
 SELECT id FROM push_subscriptions WHERE user_id = ? ORDER BY last_seen_at DESC, id DESC
 `
@@ -157,9 +177,14 @@ func (q *Queries) ListPushSubscriptions(ctx context.Context, arg ListPushSubscri
 }
 
 const listPushSubscriptionsForDispatch = `-- name: ListPushSubscriptionsForDispatch :many
-SELECT user_id, id, endpoint, p256dh, auth
+SELECT push_subscriptions.user_id, push_subscriptions.id, endpoint, p256dh, auth
   FROM push_subscriptions
- WHERE user_id IN (/*SLICE:user_ids*/?) AND vapid_key_id = ?
+ WHERE push_subscriptions.user_id IN (/*SLICE:user_ids*/?)
+   AND vapid_key_id = ?
+   AND (api_token_id IS NULL OR api_token_id IN (
+        SELECT t.id FROM api_tokens AS t
+         WHERE t.revoked_at IS NULL
+           AND (t.expires_at IS NULL OR strftime('%s', t.expires_at) > strftime('%s', 'now'))))
 `
 
 type ListPushSubscriptionsForDispatchParams struct {
@@ -180,6 +205,8 @@ type ListPushSubscriptionsForDispatchRow struct {
 // never exposed to a listing endpoint. Scoped to the running VAPID key for
 // the same reason ListPushSubscriptions is: a row under a different key is
 // one the server can no longer sign for.
+// A row an API token made is skipped once that token has expired; the
+// sweep removes it.
 func (q *Queries) ListPushSubscriptionsForDispatch(ctx context.Context, arg ListPushSubscriptionsForDispatchParams) ([]ListPushSubscriptionsForDispatchRow, error) {
 	query := listPushSubscriptionsForDispatch
 	var queryParams []interface{}
@@ -224,6 +251,10 @@ const sweepPushSubscriptions = `-- name: SweepPushSubscriptions :execrows
 DELETE FROM push_subscriptions
  WHERE last_seen_at < ?1
     OR (CAST(?2 AS TEXT) <> '' AND vapid_key_id <> CAST(?2 AS TEXT))
+    OR (api_token_id IS NOT NULL AND api_token_id NOT IN (
+        SELECT t.id FROM api_tokens AS t
+         WHERE t.revoked_at IS NULL
+           AND (t.expires_at IS NULL OR strftime('%s', t.expires_at) > strftime('%s', 'now'))))
 `
 
 type SweepPushSubscriptionsParams struct {
@@ -234,7 +265,8 @@ type SweepPushSubscriptionsParams struct {
 // The staleness sweep (decision 5) and the rotation sweep (decision 2) in
 // one statement: a row older than cutoff goes, and so does a row whose key
 // id no longer matches the running key. key_id = ” means "no key installed
-// yet" -- time-only, since there is nothing to compare against.
+// yet" -- time-only, since there is nothing to compare against. A row an
+// API token made goes once that token has expired (migration 097).
 func (q *Queries) SweepPushSubscriptions(ctx context.Context, arg SweepPushSubscriptionsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, sweepPushSubscriptions, arg.Cutoff, arg.KeyID)
 	if err != nil {
@@ -245,10 +277,11 @@ func (q *Queries) SweepPushSubscriptions(ctx context.Context, arg SweepPushSubsc
 
 const upsertPushSubscription = `-- name: UpsertPushSubscription :one
 
-INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, device_name, vapid_key_id, session_id)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, device_name, vapid_key_id, session_id, api_token_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(user_id, endpoint) DO UPDATE SET
-    session_id   = excluded.session_id,
+    session_id   = COALESCE(excluded.session_id, push_subscriptions.session_id),
+    api_token_id = CASE WHEN excluded.session_id IS NOT NULL THEN NULL ELSE excluded.api_token_id END,
     p256dh       = excluded.p256dh,
     auth         = excluded.auth,
     device_name  = excluded.device_name,
@@ -265,6 +298,7 @@ type UpsertPushSubscriptionParams struct {
 	DeviceName string `json:"deviceName"`
 	VapidKeyID string `json:"vapidKeyId"`
 	SessionID  *int64 `json:"sessionId"`
+	ApiTokenID *int64 `json:"apiTokenId"`
 }
 
 // push_subscriptions is the Web Push subscription store (migration 045,
@@ -275,8 +309,11 @@ type UpsertPushSubscriptionParams struct {
 // which is how a client keeps a subscription alive without a dispatch
 // failure to prompt it (B5-11 dispatch is off by default -- see migration
 // 045).
-// session_id is the session that subscribed (NULL for an API token): the
-// row is deleted with it (migration 093), and a re-subscribe moves it.
+// session_id is the session that subscribed, api_token_id the API token
+// (exactly one is set): the row is deleted with either (migrations 093 and
+// 097). A re-subscribe from a session moves the row to it. A re-subscribe
+// from a token keeps an existing session link, so ending that session
+// still ends the row, and adds the token.
 func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, upsertPushSubscription,
 		arg.UserID,
@@ -286,6 +323,7 @@ func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubs
 		arg.DeviceName,
 		arg.VapidKeyID,
 		arg.SessionID,
+		arg.ApiTokenID,
 	)
 	var id int64
 	err := row.Scan(&id)

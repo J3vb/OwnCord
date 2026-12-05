@@ -159,13 +159,18 @@ func handleSubscribePush(push *service.PushService, limiter *auth.RateLimiter) h
 			}
 		}
 		id, err := push.Subscribe(r.Context(), user.ID, service.PushSubscribeInput{
-			Endpoint:   req.Endpoint,
-			P256dh:     req.Keys.P256dh,
-			Auth:       req.Keys.Auth,
-			DeviceName: req.DeviceName,
-			SessionID:  subscribingSession(r),
+			Endpoint:     req.Endpoint,
+			P256dh:       req.Keys.P256dh,
+			Auth:         req.Keys.Auth,
+			DeviceName:   req.DeviceName,
+			SessionID:    subscribingSession(r),
+			APITokenHash: subscribingAPIToken(r),
 		})
 		if err != nil {
+			if errors.Is(err, service.ErrUnauthorized) {
+				writeNotAuthenticated(w)
+				return
+			}
 			if errors.Is(err, service.ErrInvalidSubscription) {
 				writeErr(w, http.StatusBadRequest, httperr.CodeInvalidInput, err.Error())
 				return
@@ -194,6 +199,13 @@ func subscribingSession(r *http.Request) *int64 {
 	}
 	id := sess.ID
 	return &id
+}
+
+// subscribingAPIToken is the hash of the API token a subscription is tied to, so revoking the
+// token ends the pushes it registered; "" for a login session.
+func subscribingAPIToken(r *http.Request) string {
+	hash, _ := r.Context().Value(APITokenHashKey).(string)
+	return hash
 }
 
 func handleRevokePushSubscription(push *service.PushService) http.HandlerFunc {

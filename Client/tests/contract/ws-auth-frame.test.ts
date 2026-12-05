@@ -4,8 +4,9 @@
 // test freezes for the server. B2-2 added the `epoch` field (the wire epoch
 // this client speaks, PROTOCOL_EPOCH from protocolTypes.ts); the U4 follow-up
 // added the optional `wake` field (a dial after a process suspend), and WP 6.9d
-// added `features` (the optional client features this build speaks, so the
-// server hides forums from older clients). The key
+// added `features` (the optional client features this build speaks). Since
+// protocol epoch 2 a desktop declares none and the key is absent; only the
+// Android app sends `features: ["mobile"]`. The key
 // sets below include them deliberately. Any further field MUST fail here until
 // it is added on purpose. Extend this file, do not replace or delete it.
 //
@@ -53,7 +54,7 @@ function emitAuthOk(seq: number): void {
       type: "auth_ok",
       seq,
       payload: {
-        user: { id: 1, username: "a", avatar: null, role: "admin" },
+        user: { id: 1, username: "a", avatar: null, role: "admin", role_ids: [] },
         server_name: "S",
         motd: "",
       },
@@ -90,7 +91,7 @@ describe("contract: auth frame key set (epoch 1)", () => {
     vi.useRealTimers();
   });
 
-  it("fresh connect: envelope keys are exactly [type, payload, id], payload keys exactly [token, last_seq, epoch, features]", async () => {
+  it("fresh connect: envelope keys are exactly [type, payload, id], payload keys exactly [token, last_seq, epoch]", async () => {
     await connectAndOpen();
 
     const frame = getAuthFrame();
@@ -101,15 +102,14 @@ describe("contract: auth frame key set (epoch 1)", () => {
     // the two the auth message literal at ws.ts:446-453 has on its own.
     expect(Object.keys(frame).sort()).toEqual(["id", "payload", "type"]);
     expect(frame.type).toBe("auth");
-    expect(Object.keys(frame.payload).sort()).toEqual(["epoch", "features", "last_seq", "token"]);
+    expect(Object.keys(frame.payload).sort()).toEqual(["epoch", "last_seq", "token"]);
     expect(frame.payload.token).toBe("t");
     expect(frame.payload.last_seq).toBe(0);
     expect(frame.payload.epoch).toBe(PROTOCOL_EPOCH);
-    expect(PROTOCOL_EPOCH).toBe(1);
-    expect(frame.payload.features).toEqual(["forums", "call_sync"]);
+    expect(PROTOCOL_EPOCH).toBe(2);
   });
 
-  it("resume with a registered active-channel provider: payload keys exactly [token, last_seq, active_channel_id, epoch, features]", async () => {
+  it("resume with a registered active-channel provider: payload keys exactly [token, last_seq, active_channel_id, epoch]", async () => {
     await connectAndOpen();
 
     emitAuthOk(7);
@@ -125,7 +125,6 @@ describe("contract: auth frame key set (epoch 1)", () => {
     expect(Object.keys(frame.payload).sort()).toEqual([
       "active_channel_id",
       "epoch",
-      "features",
       "last_seq",
       "token",
     ]);
@@ -133,7 +132,7 @@ describe("contract: auth frame key set (epoch 1)", () => {
     expect(frame.payload.active_channel_id).toBe(42);
   });
 
-  it("resume without a provider registered: payload keys stay exactly [token, last_seq, epoch, features]", async () => {
+  it("resume without a provider registered: payload keys stay exactly [token, last_seq, epoch]", async () => {
     await connectAndOpen();
 
     emitAuthOk(3);
@@ -145,11 +144,11 @@ describe("contract: auth frame key set (epoch 1)", () => {
     emitTauriEvent("ws-state", "open");
 
     const frame = getAuthFrame();
-    expect(Object.keys(frame.payload).sort()).toEqual(["epoch", "features", "last_seq", "token"]);
+    expect(Object.keys(frame.payload).sort()).toEqual(["epoch", "last_seq", "token"]);
     expect(frame.payload.last_seq).toBe(3);
   });
 
-  it("wake reconnect: payload keys are exactly [token, last_seq, epoch, features, wake]", async () => {
+  it("wake reconnect: payload keys are exactly [token, last_seq, epoch, wake]", async () => {
     await connectAndOpen();
     emitAuthOk(3);
 
@@ -162,13 +161,7 @@ describe("contract: auth frame key set (epoch 1)", () => {
     emitTauriEvent("ws-state", "open");
 
     const frame = getAuthFrame();
-    expect(Object.keys(frame.payload).sort()).toEqual([
-      "epoch",
-      "features",
-      "last_seq",
-      "token",
-      "wake",
-    ]);
+    expect(Object.keys(frame.payload).sort()).toEqual(["epoch", "last_seq", "token", "wake"]);
     expect(frame.payload.wake).toBe(true);
   });
 });

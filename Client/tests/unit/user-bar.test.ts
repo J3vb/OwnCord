@@ -29,7 +29,10 @@ vi.mock("@stores/ui.store", () => ({
 function setAuthState(user: { username: string } | null, isAuthenticated: boolean): void {
   authStore.setState(() => ({
     token: isAuthenticated ? "tok" : null,
-    user: user !== null ? { id: 1, username: user.username, avatar: null, role: "member" } : null,
+    user:
+      user !== null
+        ? { id: 1, username: user.username, avatar: null, role: "member", role_ids: [] }
+        : null,
     serverName: "TestServer",
     motd: null,
     isAuthenticated,

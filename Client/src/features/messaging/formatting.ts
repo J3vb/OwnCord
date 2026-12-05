@@ -192,8 +192,8 @@ export function getUserRole(userId: number): string {
 
 /**
  * Name colour for a member: the highest-position held role that has a colour,
- * the same rule as the member list, so chat and list agree. Without
- * `roleIds` (an older server), or when none of them carries a colour, it is
+ * the same rule as the member list, so chat and list agree. With one role
+ * or none (a row built outside the roster), or when none carries a colour, it is
  * `roleColorVar` of the single role name, as before.
  */
 export function userRoleColorVar(userId: number): string {

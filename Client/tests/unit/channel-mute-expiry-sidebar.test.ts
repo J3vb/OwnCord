@@ -15,6 +15,7 @@ import { invalidateMuteCache, muteChannel, setChannelMutesHost } from "@lib/pref
 import { startMuteExpiryWatch } from "@lib/prefs/channelMuteExpiry";
 import { resetMembersState } from "../helpers/storeResets";
 import { signInAs, resetChannelsState } from "../helpers/storeSeeds";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("timed mute expiry redraws the sidebar", () => {
   let container: HTMLDivElement;
@@ -32,7 +33,7 @@ describe("timed mute expiry redraws the sidebar", () => {
     resetMembersState();
     uiStore.setState((prev) => ({ ...prev, collapsedCategories: new Set() }));
     voiceStore.setState((prev) => ({ ...prev, voiceStates: new Map() }));
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
     container = document.createElement("div");
     document.body.appendChild(container);
     sidebar = createChannelSidebar({ onVoiceJoin: vi.fn(), onOpenCall: vi.fn() });
@@ -48,7 +49,11 @@ describe("timed mute expiry redraws the sidebar", () => {
 
   it("the row loses its muted look when the timer ends the mute", () => {
     setChannels([
-      { id: 1, name: "general", type: "text", category: "Text", position: 0, unread_count: 0 },
+      {
+        ...readyChannel(1, "general"),
+        category: "Text",
+        unread_count: 0,
+      },
     ]);
     muteChannel(1, 900_000);
     sidebar.mount(container);

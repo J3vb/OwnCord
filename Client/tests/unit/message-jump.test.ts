@@ -48,17 +48,15 @@ import "../helpers/resizeObserverStub";
 import { useMountContainer } from "../helpers/mountContainer";
 import { signInAs, resetChannelsState } from "../helpers/storeSeeds";
 import { makeListOptions } from "../helpers/messageListHarness";
+import { readyChannel } from "../helpers/channelVerdicts";
 
-const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: null, position: 0 },
-  { id: 2, name: "off-topic", type: "text", category: null, position: 1 },
-];
+const CHANNELS: ReadyChannel[] = [readyChannel(1, "general"), readyChannel(2, "off-topic", 1)];
 
 function resetStores(): void {
   resetMessagesState();
   resetMembersState();
   signInAs(
-    { id: 1, username: "alice", avatar: null, role: "member" },
+    { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
     { token: "t", serverName: null },
   );
   resetChannelsState();

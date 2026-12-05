@@ -42,7 +42,7 @@ describe("presence_update custom_status_expires_in", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-17T10:00:00Z"));
     signInAs(
-      { id: 7, username: "alice", avatar: null, role: "member" },
+      { role_ids: [], id: 7, username: "alice", avatar: null, role: "member" },
       { token: "t", serverName: "S" },
     );
     seedOnlineMember(7, "alice");

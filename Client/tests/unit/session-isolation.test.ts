@@ -296,7 +296,7 @@ async function completeHandshake(
     JSON.stringify({
       type: "auth_ok",
       payload: {
-        user: { id: userId, username: "alex", avatar: null, role: "admin" },
+        user: { id: userId, username: "alex", avatar: null, role: "admin", role_ids: [] },
         server_name: serverName,
         motd: "",
       },
@@ -348,6 +348,7 @@ const memberOf = (id: number): object => ({
   username: `user${id}`,
   avatar: null,
   role: "member",
+  role_ids: [],
   status: "online",
 });
 

@@ -20,18 +20,18 @@ const ROUTE_HEALTH = {
   body: { status: "ok", uptime: 10, online_users: 0 },
 };
 
-/** A server that speaks a NEWER epoch than this client build (1). */
+/** A server that speaks a NEWER epoch than this client build (2). */
 const ROUTE_SERVER_INFO_NEWER = {
   pattern: "/api/v1/server-info",
   status: 200,
-  body: { name: "Future Server", protocol_epoch: 2, browser_client_enabled: false },
+  body: { name: "Future Server", protocol_epoch: 3, browser_client_enabled: false },
 };
 
 /** A compatible server: the notice must stay hidden. */
 const ROUTE_SERVER_INFO_COMPATIBLE = {
   pattern: "/api/v1/server-info",
   status: 200,
-  body: { name: "Test Server", protocol_epoch: 1, browser_client_enabled: false },
+  body: { name: "Test Server", protocol_epoch: 2, browser_client_enabled: false },
 };
 
 async function mockConnect(page: Page, serverInfoRoute: unknown): Promise<void> {
@@ -118,11 +118,11 @@ test.describe("Incompatible protocol epoch", () => {
       JSON.stringify({
         type: "auth_error",
         payload: {
-          message: "this client speaks protocol epoch 1 but the server needs 2; update the client",
+          message: "this client speaks protocol epoch 2 but the server needs 3; update the client",
           code: "protocol_epoch_unsupported",
-          client_epoch: 1,
-          server_epoch: 2,
-          min_epoch: 2,
+          client_epoch: 2,
+          server_epoch: 3,
+          min_epoch: 3,
         },
       }),
     );

@@ -29,11 +29,12 @@ import type { Message } from "../../src/stores/messages.store";
 import type { MessageListOptions } from "../../src/features/messaging/MessageList";
 import type { ReadyChannel } from "../../src/lib/types";
 import { seedMembersAndChannels } from "../helpers/contentRenderHarness";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: null, position: 0 },
-  { id: 2, name: "off-topic", type: "text", category: null, position: 1 },
-  { id: 3, name: "dm-3", type: "dm", category: null, position: 0 },
+  readyChannel(1, "general"),
+  readyChannel(2, "off-topic", 1),
+  readyChannel(3, "dm-3", 0, "dm"),
 ];
 
 function seedStores(): void {

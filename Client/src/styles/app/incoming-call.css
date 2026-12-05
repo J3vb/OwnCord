@@ -266,3 +266,49 @@
     justify-self: center;
   }
 }
+
+/* ── The call's screen on a locked phone ───────────────────────────────── */
+
+/* features/voice/lockedPhone.ts: while the Android app is over a locked
+   phone, the page shows its call screen alone, on every layout. Everything
+   else is hidden (and inert) until the phone is unlocked, also while the
+   screen is still loading. */
+html.phone-locked body {
+  background: var(--bg-primary);
+}
+html.phone-locked body > :not(.locked-call-cover) {
+  visibility: hidden !important;
+}
+/* Opaque, over the whole page and under the cover: nothing a rule shows
+   again inside a hidden element (a revealed spoiler) shows through it. */
+html.phone-locked body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--bg-primary);
+}
+/* What sits beside the body (the custom theme's keep prompt) goes too. */
+html.phone-locked > :not(head, body) {
+  display: none !important;
+}
+.locked-call-cover {
+  z-index: 10000;
+  overflow-y: auto;
+}
+.locked-call-cover__round--mute,
+.locked-call-cover__round--speaker {
+  background: var(--bg-active);
+  color: var(--text-normal);
+}
+.locked-call-cover__round[aria-pressed="true"] {
+  background: var(--text-normal);
+  color: var(--bg-primary);
+}
+.locked-call-cover__round--leave {
+  background: var(--danger-fill);
+}
+.locked-call-cover .incoming-call-screen__choices[hidden],
+.locked-call-cover .incoming-call-screen__choice[hidden] {
+  display: none;
+}

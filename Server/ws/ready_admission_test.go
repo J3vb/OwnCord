@@ -80,7 +80,7 @@ func dialFresh(ctx context.Context, url, token string, dialSlots chan struct{}) 
 		return "", nil, nil, err
 	}
 	conn.SetReadLimit(-1)
-	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token}})
+	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token, "epoch": ProtocolEpoch}})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		return "", nil, conn, err
 	}
@@ -223,7 +223,7 @@ func TestReadyAdmission_WaitingSocketCountsTowardConnectionCap(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	defer func() { _ = waiting.CloseNow() }()
-	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": tokens[0]}})
+	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": tokens[0], "epoch": ProtocolEpoch}})
 	if err := waiting.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("auth write: %v", err)
 	}

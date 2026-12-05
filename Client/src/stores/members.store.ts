@@ -61,7 +61,7 @@ export function setMembers(members: readonly ReadyMember[]): void {
       username: m.username,
       avatar: m.avatar,
       role: m.role,
-      ...(m.role_ids === undefined ? {} : { roleIds: m.role_ids }),
+      roleIds: m.role_ids,
       status: m.status,
       ...(m.mobile === true ? { mobile: true } : {}),
       displayName: m.display_name ?? null,
@@ -110,7 +110,7 @@ export function addMember(payload: MemberJoinPayload): void {
       username: payload.user.username,
       avatar: payload.user.avatar ?? null,
       role: payload.user.role,
-      ...(payload.user.role_ids === undefined ? {} : { roleIds: payload.user.role_ids }),
+      roleIds: payload.user.role_ids,
       status: payload.status ?? "offline",
       ...(prev.members.get(payload.user.id)?.mobile === true ? { mobile: true } : {}),
       displayName: payload.user.display_name ?? null,
@@ -141,8 +141,7 @@ export function removeMember(userId: number): void {
 
 /** Apply several role updates (member_update events) in order as one store
  *  change; members the roster does not know are skipped, and nothing changes
- *  when none is known. `roleIds` is every held role; omitted by an older
- *  server, which also drops any stale list. */
+ *  when none is known. `roleIds` is every held role. */
 export function updateMemberRoles(updates: readonly MemberRoleUpdate[]): void {
   membersStore.setState((prev) => {
     let next: Map<number, Member> | undefined;
@@ -150,12 +149,7 @@ export function updateMemberRoles(updates: readonly MemberRoleUpdate[]): void {
       const existing = (next ?? prev.members).get(userId);
       if (!existing) continue;
       next ??= new Map(prev.members);
-      // Rebuilt without the old list so an absent field cannot keep a stale one.
-      const { roleIds: _old, ...withoutIds } = existing;
-      next.set(
-        userId,
-        roleIds === undefined ? { ...withoutIds, role } : { ...withoutIds, role, roleIds },
-      );
+      next.set(userId, { ...existing, role, roleIds });
     }
     if (next === undefined) return prev;
     return { ...prev, members: next, roleRevision: (prev.roleRevision ?? 0) + 1 };
@@ -338,8 +332,11 @@ export function setTyping(channelId: number, userId: number): void {
   }
 
   membersStore.setState((prev) => {
-    const nextTyping = new Map(prev.typingUsers);
     const channelSet = prev.typingUsers.get(channelId);
+    // A heartbeat from someone already typing only restarts the timer below:
+    // a new map would wake every typing indicator for nothing.
+    if (channelSet?.has(userId) === true) return prev;
+    const nextTyping = new Map(prev.typingUsers);
     const nextSet = new Set(channelSet ?? []);
     nextSet.add(userId);
     nextTyping.set(channelId, nextSet);

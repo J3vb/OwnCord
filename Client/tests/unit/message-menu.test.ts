@@ -122,6 +122,7 @@ describe("message right-click menu", () => {
       "Reply",
       "Copy Text",
       "Pin Message",
+      "Mark Unread",
       "Copy Message Link",
       "Delete Message",
     ]);

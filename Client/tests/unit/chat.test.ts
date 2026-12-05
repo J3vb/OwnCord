@@ -183,8 +183,15 @@ describe("MessageList", () => {
     /** @tokens only highlight when they resolve, so seed the members first. */
     function seedMentionMembers(): void {
       setMembers([
-        { id: 11, username: "Bob", avatar: null, role: "member", status: "online" },
-        { id: 12, username: "Charlie", avatar: null, role: "member", status: "online" },
+        { role_ids: [], id: 11, username: "Bob", avatar: null, role: "member", status: "online" },
+        {
+          role_ids: [],
+          id: 12,
+          username: "Charlie",
+          avatar: null,
+          role: "member",
+          status: "online",
+        },
       ]);
     }
 
@@ -340,11 +347,11 @@ describe("TypingIndicator", () => {
   beforeEach(() => {
     resetStores();
     setMembers([
-      { id: 1, username: "Alice", avatar: null, role: "member", status: "online" },
-      { id: 2, username: "Bob", avatar: null, role: "member", status: "online" },
-      { id: 3, username: "Charlie", avatar: null, role: "member", status: "online" },
-      { id: 4, username: "Dana", avatar: null, role: "member", status: "online" },
-      { id: 10, username: "Me", avatar: null, role: "member", status: "online" },
+      { role_ids: [], id: 1, username: "Alice", avatar: null, role: "member", status: "online" },
+      { role_ids: [], id: 2, username: "Bob", avatar: null, role: "member", status: "online" },
+      { role_ids: [], id: 3, username: "Charlie", avatar: null, role: "member", status: "online" },
+      { role_ids: [], id: 4, username: "Dana", avatar: null, role: "member", status: "online" },
+      { role_ids: [], id: 10, username: "Me", avatar: null, role: "member", status: "online" },
     ]);
   });
 

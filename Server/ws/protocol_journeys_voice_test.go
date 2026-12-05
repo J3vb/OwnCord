@@ -47,7 +47,7 @@ func journeyVoiceJoinE2EELeave(t *testing.T, r *epochRig) {
 
 	// alice publishes her ECDH public key, signed by her identity key; the
 	// server checks only the size and base64-ness of both and relays them
-	// verbatim (voice_e2ee.go:126-140) — it never verifies the signature.
+	// verbatim (voice_e2ee.go) — it never verifies the signature.
 	a.send(map[string]any{
 		"type": "voice_e2ee_announce",
 		"payload": map[string]any{
@@ -57,16 +57,16 @@ func journeyVoiceJoinE2EELeave(t *testing.T, r *epochRig) {
 	})
 	b.expect("voice_e2ee_announce")
 
-	// bob answers with a legacy announce and no signature at all. signature is
-	// omitempty on both the command and the relay, so this is what freezes its
-	// ABSENT form — alice's above froze the present one, and a field recorded
-	// only one way would let the other be renamed or dropped unseen. The relay
-	// excludes its sender and alice is idle, so it is the only frame in flight
-	// on her socket.
+	// bob answers with his own signed announce: since epoch 2 the server
+	// refuses one without a signature, so there is no absent form left to
+	// freeze. bob has no identity key, so his relay is the one that omits
+	// identity_public_key. The relay excludes its sender and alice is idle, so
+	// it is the only frame in flight on her socket.
 	b.send(map[string]any{
 		"type": "voice_e2ee_announce",
 		"payload": map[string]any{
 			"public_key": "Ym9iLWVjZGgtcHVibGljLWtleS1maXh0dXJl",
+			"signature":  "Ym9iLXNpZ25hdHVyZS1vdmVyLWhpcy1lY2RoLWtleQ==",
 		},
 	})
 	a.expect("voice_e2ee_announce")
@@ -402,9 +402,11 @@ func journeyVoiceTokenRefresh(t *testing.T, r *epochRig) {
 // journeyCallRingDecline records a one-to-one DM call that is rung and
 // declined. alice joins the DM's voice channel first (a ring from someone who
 // is not in the call is refused), rings, and bob — who is not in the call —
-// receives call_incoming and declines; alice receives call_declined. The call
-// signals are direct per-user sends to the other participant only: the ringer
-// gets nothing back for the ring and the decliner nothing for the decline.
+// receives call_incoming and declines; alice receives call_declined. The ring
+// is a direct send to the other participant only, so the ringer gets nothing
+// back for it. The decline also reaches every socket of the decliner, so a
+// device of theirs that is still ringing stops; since epoch 2 that needs no
+// call_sync declaration, so bob's own socket records it too.
 // Ring and decline are separate rate-limit keys (one per three seconds each),
 // so one of each fits.
 //
@@ -443,6 +445,7 @@ func journeyCallRingDecline(t *testing.T, r *epochRig) {
 	b.expect("call_incoming")
 
 	b.send(map[string]any{"type": "call_decline", "payload": map[string]any{"channel_id": dmChannel.ID}})
+	b.expect("call_declined")
 	a.expect("call_declined")
 
 	a.send(map[string]any{"type": "voice_leave", "payload": map[string]any{}})

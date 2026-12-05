@@ -254,9 +254,6 @@ type channelActivityEntry struct {
 	AuthorID         *int64 `json:"author_id,omitempty"`
 	MentionsYou      bool   `json:"mentions_you"`
 	MentionsEveryone bool   `json:"mentions_everyone"`
-	// forum marks a forum-scoped entry: only a connection that declared forums is
-	// sent it.
-	forum bool
 }
 
 type channelActivityPayload struct {
@@ -293,7 +290,6 @@ type channelActivityReaders struct {
 	blockers map[int64]map[int64]bool
 	acked    map[int64]bool
 	nsfw     bool
-	forum    bool
 	readers  []int64
 	focused  map[*Client]bool
 }
@@ -329,7 +325,7 @@ func (h *Hub) channelActivityEntries(ctx context.Context, batch map[int64]*pendi
 			if dst == nil {
 				dst = make([]channelActivityEntry, 0, sizes[uid])
 			}
-			perUser[uid] = h.activityUserEntries(dst, uid, r.chID, r.pc, r.mentions, r.blockers, r.nsfw && !r.acked[uid], r.forum)
+			perUser[uid] = h.activityUserEntries(dst, uid, r.chID, r.pc, r.mentions, r.blockers, r.nsfw && !r.acked[uid])
 		}
 	}
 	return perUser, focus
@@ -377,7 +373,7 @@ func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendin
 	})
 	return channelActivityReaders{
 		chID: chID, pc: pc, mentions: mentions, blockers: blockers, acked: acked,
-		nsfw: ch.NSFW, forum: forumScoped, readers: readers, focused: focused,
+		nsfw: ch.NSFW, readers: readers, focused: focused,
 	}, true
 }
 
@@ -405,7 +401,7 @@ func (h *Hub) threadFollowersOf(ctx context.Context, threadID int64, audience []
 // mentioned them (mentions is newest first), then the latest overall when its id is higher.
 func (h *Hub) activityUserEntries(
 	dst []channelActivityEntry,
-	uid, chID int64, pc *pendingChannel, mentions []activityMention, blockers map[int64]map[int64]bool, withhold, forum bool,
+	uid, chID int64, pc *pendingChannel, mentions []activityMention, blockers map[int64]map[int64]bool, withhold bool,
 ) []channelActivityEntry {
 	mentionID, mentioned := int64(0), false
 	status, haveStatus := "", false
@@ -419,17 +415,13 @@ func (h *Hub) activityUserEntries(
 		}
 		direct, broad := service.MentionReachSet(m.idSet, m.everyone, m.hereOnly, uid, status)
 		if direct || broad {
-			e := activityEntry(chID, m.msgID, &m.authorID, direct, broad, withhold)
-			e.forum = forum
-			dst = append(dst, e)
+			dst = append(dst, activityEntry(chID, m.msgID, &m.authorID, direct, broad, withhold))
 			mentionID, mentioned = m.msgID, true
 			break
 		}
 	}
 	if !mentioned || mentionID < pc.latestID {
-		e := activityEntry(chID, pc.latestID, &pc.latestAuthorID, false, false, withhold)
-		e.forum = forum
-		dst = append(dst, e)
+		dst = append(dst, activityEntry(chID, pc.latestID, &pc.latestAuthorID, false, false, withhold))
 	}
 	return dst
 }

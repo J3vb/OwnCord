@@ -10,7 +10,6 @@ import { channelsStore } from "@stores/channels.store";
 import { voiceStore, type VoiceUser } from "@stores/voice.store";
 import { memberDisplayName, type Member } from "@stores/members.store";
 import { openMenuOnKeyboard, type OpenMenu } from "@lib/ui/contextMenu";
-import { multiRoleEnabled } from "@lib/net/serverCapabilities";
 import type { VoiceModMenuOptions } from "../channels/sidebar/volumeMenu";
 import { withMemberMenu } from "./memberMenuLoader";
 import { resolveMenuGates } from "./memberMenuGates";
@@ -141,7 +140,6 @@ export function createMemberItem(
         ...(opts.onCallUser === undefined ? {} : { onCall: opts.onCallUser }),
         ...(opts.onReportUser === undefined ? {} : { onReport: opts.onReportUser }),
         ...(opts.onBlockFromPopup === undefined ? {} : { onToggleBlock: opts.onBlockFromPopup }),
-        onChangeRole: opts.onChangeRole,
         ...(opts.onAddRole === undefined ? {} : { onAddRole: opts.onAddRole }),
         ...(opts.onRemoveRole === undefined ? {} : { onRemoveRole: opts.onRemoveRole }),
       },
@@ -215,7 +213,7 @@ export function createMemberItem(
   const openContextMenu = (clientX: number, clientY: number): void => {
     const member = liveMember();
     const isSelf = member.id === (authStore.getState().user?.id ?? 0);
-    const { gates, availableRoles, outranks, showAdminActions } = resolveMenuGates(
+    const { gates, outranks, showAdminActions } = resolveMenuGates(
       member,
       isSelf,
       opts.currentUserRole,
@@ -246,14 +244,9 @@ export function createMemberItem(
         y: clientY,
         userId: member.id,
         username: member.username,
-        currentRole: member.role,
-        availableRoles,
         showAdminActions,
         canKick: gates.canKick,
         canBan: gates.canBan,
-        // PATCH role_id replaces every role, so a multi-role server manages
-        // roles from the profile popup's chips instead.
-        canManageRoles: gates.canManageRoles && !multiRoleEnabled(),
         canTimeout: gates.canTimeout,
         canWarn: gates.canWarn,
         canManageNicknames: gates.canManageNicknames,
@@ -269,7 +262,6 @@ export function createMemberItem(
         onToggleBlock: () => opts.onToggleBlock(member.id, memberDisplayName(member), !isBlocked),
         onKick: () => opts.onKick(member.id, member.username),
         onBan: () => opts.onBan(member.id, member.username, memberDisplayName(member)),
-        onChangeRole: (newRole: string) => opts.onChangeRole(member.id, member.username, newRole),
         restoreFocusTo: () => hooks.focusMember(member.id),
         onClosed: () => {
           if (activeMenu !== created) return;

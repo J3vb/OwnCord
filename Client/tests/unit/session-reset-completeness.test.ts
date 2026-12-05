@@ -64,7 +64,6 @@ import {
   fetchServerFile,
   wireMediaPath,
 } from "../../src/features/messaging/content/attachmentServerFetch";
-import { applyReadyCapabilities } from "../../src/lib/net/serverCapabilities";
 import { renderGenericLinkPreview } from "../../src/features/messaging/content/embeds";
 import { renderInlineImage } from "../../src/features/messaging/content/media";
 import { getImageBox, setImageBox } from "../../src/features/messaging/content/imageSizes";
@@ -134,7 +133,12 @@ import { pushSessionInstance } from "../../src/features/push/pushSubscription";
 import { pushStore, setPushSetting } from "../../src/features/push/store";
 import type { DispatchApi } from "../../src/features/connection/dispatchContext";
 import type { GifFavoritesApi } from "../../src/lib/media/gifProvider";
-import type { ReadyMember } from "../../src/lib/types";
+import type { ReadyMember, ThreadInfo } from "../../src/lib/types";
+import {
+  lookupThreadById,
+  type ThreadLookup,
+} from "../../src/features/navigation/channelNavigation";
+import { makePost } from "../helpers/forum-fixtures";
 import { applyServerTime, serverNow } from "../../src/lib/net/serverClock";
 import { initToast, showToastWhenReady, teardownToast } from "../../src/lib/ui/toast";
 import type { ToastContainer } from "../../src/lib/ui/toastContainer";
@@ -162,6 +166,8 @@ const dm = makeDm({
   mentionCount: 1,
 }) as DmChannel;
 
+let answerLookup: (thread: ThreadInfo) => void = () => {};
+let lookupResult: Promise<ThreadLookup> = Promise.resolve({ kind: "unknown" });
 let roleRevBefore = 0;
 let snapshotRevBefore = 0;
 const COLLAPSED_KEY = "owncord:collapsed:a.example";
@@ -362,7 +368,6 @@ const PROBES: readonly Probe[] = [
     name: "attachmentServerFetch:suffix",
     mutate: async () => {
       setServerHost("chat.example");
-      applyReadyCapabilities({ media_suffix: true });
       fetchMock
         .mockReset()
         .mockResolvedValueOnce({ ok: false, status: 404, headers: new Headers() })
@@ -376,7 +381,6 @@ const PROBES: readonly Probe[] = [
       expect(wireMediaPath("/api/v1/files/1", "image")).toBe("/api/v1/files/1");
     },
     isInitial: () => {
-      applyReadyCapabilities({ media_suffix: true });
       return wireMediaPath("/api/v1/files/1", "image") === "/api/v1/files/1.webp";
     },
   },
@@ -689,6 +693,20 @@ const PROBES: readonly Probe[] = [
     name: "serverClock:offset",
     mutate: () => applyServerTime(Date.now() - 3_600_000),
     isInitial: () => Math.abs(serverNow() - Date.now()) < 1000,
+  },
+  {
+    name: "navigation:threadLookup",
+    // A lookup begun before the reset must not write into the next session's store.
+    mutate: () => {
+      const answer = new Promise<ThreadInfo>((resolve) => {
+        answerLookup = resolve;
+      });
+      lookupResult = lookupThreadById({ getThread: () => answer }, 41);
+    },
+    isInitial: async () => {
+      answerLookup(makePost(41));
+      return (await lookupResult).kind === "stale";
+    },
   },
   {
     name: "net:requestClaims",

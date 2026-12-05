@@ -218,15 +218,16 @@ describe("E2EEManager", () => {
     expect(setLocalSafetyNumber).toHaveBeenLastCalledWith(null);
   });
 
-  it("an unsigned announce publishes no own safety number", async () => {
-    const { mgr } = newManager();
+  it("a key that cannot be signed fails the exchange, announces nothing and publishes no safety number", async () => {
+    const { ws, mgr } = newManager();
     vi.mocked(signEphemeralKey).mockRejectedValueOnce(new Error("keyring down"));
 
-    await mgr.setupKeyExchange(true, 1);
+    // The server refuses an unsigned announce, so none is built or sent.
+    await expect(mgr.setupKeyExchange(true, 1)).resolves.toBe(false);
 
-    // Peers see us as unverified, so there is no number for them to compare.
-    expect(setLocalSafetyNumber).toHaveBeenLastCalledWith(null);
+    expect(sendsOfType(ws, "voice_e2ee_announce")).toHaveLength(0);
     expect(setLocalSafetyNumber).not.toHaveBeenCalledWith("AB12 CD34 EF56 7890");
+    expect(mockSetKey).not.toHaveBeenCalled();
   });
 
   // ── Guards the suite reached but never pinned (mutation audit T-2026-08-19-47) ──

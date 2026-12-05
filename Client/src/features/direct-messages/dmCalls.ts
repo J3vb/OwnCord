@@ -12,6 +12,7 @@ import { getActiveChannel } from "@stores/channels.store";
 import { dmStore } from "@stores/dm.store";
 import { voiceStore } from "@stores/voice.store";
 import { enableCamera } from "../voice/livekitSession";
+import { refreshLockedCall } from "../voice/lockedCallSource";
 import { createLogger } from "@lib/logger";
 import type { WsClient } from "@lib/ws";
 import type { PageState, PageApi } from "../../pages/main-page/pageState";
@@ -182,6 +183,7 @@ export function createDmCalls(st: PageState, _pg: PageApi, deps: DmCallsDeps) {
       ui.activeView === null &&
       !ui.settingsOpen;
     st.callBanner?.setRing(panelAnswers ? null : ring, panelAnswers);
+    refreshLockedCall();
   }
 
   /** Accept the ring from either surface. */

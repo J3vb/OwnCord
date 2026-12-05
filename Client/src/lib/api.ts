@@ -40,6 +40,7 @@ export {
   TLS_CERT_CODE,
   ApiClientError,
   isGatewayPageError,
+  isQuietSearchFailure,
   TransportError,
   httpError,
   serverErrorText,

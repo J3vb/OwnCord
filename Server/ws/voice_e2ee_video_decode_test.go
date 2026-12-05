@@ -16,7 +16,7 @@ import (
 // key and relays to channel peers.
 
 func e2eeAnnounceMsgDecode(publicKey string, videoDecode any) []byte {
-	payload := map[string]any{"public_key": publicKey}
+	payload := map[string]any{"public_key": publicKey, "signature": validB64SigStr()}
 	if videoDecode != nil {
 		payload["video_decode"] = videoDecode
 	}

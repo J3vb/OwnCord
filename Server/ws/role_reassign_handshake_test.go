@@ -69,7 +69,7 @@ func dialAndAuth(t *testing.T, ctx context.Context, srvURL, token string, lastSe
 	if dialErr != nil {
 		t.Fatalf("websocket.Dial: %v", dialErr)
 	}
-	payload := map[string]any{"token": token, "last_seq": lastSeq}
+	payload := map[string]any{"token": token, "last_seq": lastSeq, "epoch": ProtocolEpoch}
 	if activeChannelID != 0 {
 		payload["active_channel_id"] = activeChannelID
 	}

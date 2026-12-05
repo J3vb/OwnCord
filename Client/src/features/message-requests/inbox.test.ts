@@ -208,7 +208,7 @@ function fakeWs() {
 
 function authOk(replaySource: "none" | "buffer" | "db") {
   return {
-    user: { id: 1, username: "me", avatar: null, status: "online", role: "member" },
+    user: { id: 1, username: "me", avatar: null, status: "online", role: "member", role_ids: [] },
     server_name: "OwnCord",
     motd: "",
     replay_source: replaySource,

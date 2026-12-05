@@ -70,6 +70,10 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 }
 
+/** The last path part of a wire URL, without the media extension an automatic load adds. */
+const lastPart = (wireUrl: string): string =>
+  (wireUrl.split("/").pop() ?? "").replace(/\.\w+$/, "");
+
 /** With six downloads running, ends the first and says which URL took its slot. */
 async function nextStartedAfterFirstEnds(): Promise<string> {
   expect(recorded).toHaveLength(6);
@@ -120,7 +124,11 @@ describe("image loader and a web page in place of the picture", () => {
   it("the server's own 404 is still marked missing", async () => {
     const load = fetchImageAsObjectUrl(url(3));
     await flush();
-    recorded[0]!.settle(reply(404, "application/json"));
+    // `Vary: *` marks the 404 as the server's own, so no canonical retry follows.
+    recorded[0]!.settle({
+      ...(reply(404, "application/json") as object),
+      headers: { get: (name: string) => (name === "vary" ? "*" : "application/json") },
+    });
     expect(await load).toBeNull();
     expect(missingImages.has(url(3))).toBe(true);
     expect(isGatewayBlocked()).toBe(false);
@@ -192,7 +200,7 @@ describe("a load the viewer asked for does not wait", () => {
       const automatic = load(url("u1"));
       const clicked = load(url("u2"), { userInitiated: true });
       await flush();
-      expect(recorded.map((r) => r.url.split("/").pop())).toEqual(["u2"]);
+      expect(recorded.map((r) => lastPart(r.url))).toEqual(["u2"]);
       recorded[0]!.settle(reply(200, type));
       expect(await clicked).toBe("blob:test");
       void automatic;
@@ -208,7 +216,7 @@ describe("a load the viewer asked for does not wait", () => {
       expect(recorded).toHaveLength(0);
       const clicked = load(url("same"), { userInitiated: true });
       await flush();
-      expect(recorded.map((r) => r.url.split("/").pop())).toEqual(["same"]);
+      expect(recorded.map((r) => lastPart(r.url))).toEqual(["same"]);
       recorded[0]!.settle(reply(200, type));
       expect(await clicked).toBe("blob:test");
       expect(await automatic).toBe("blob:test");
@@ -226,7 +234,7 @@ describe("a load the viewer asked for does not wait", () => {
     await flush();
     loads.push(fetchImageAsObjectUrl(url(clicked), { userInitiated: true }));
     await flush();
-    expect(await nextStartedAfterFirstEnds()).toMatch(new RegExp(`/${clicked}$`));
+    expect(await nextStartedAfterFirstEnds()).toMatch(new RegExp(`/${clicked}\\.webp$`));
     for (const r of recorded) r.settle(reply(200, "image/png"));
     await flush();
     for (const r of recorded.slice(7)) r.settle(reply(200, "image/png"));
@@ -296,7 +304,7 @@ describe("media loader and a web page in place of the clip", () => {
     await flush();
     const clip = fetchMediaAsObjectUrl(url("k1"));
     await flush();
-    expect(await nextStartedAfterFirstEnds()).toMatch(/\/k1$/);
+    expect(await nextStartedAfterFirstEnds()).toMatch(/\/k1\.mp4$/);
     for (const r of recorded.slice(1)) r.settle(reply(200, "video/mp4"));
     await Promise.allSettled([...images, clip]);
   });

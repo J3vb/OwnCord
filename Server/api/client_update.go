@@ -5,6 +5,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -28,13 +29,32 @@ type tauriUpdateResponse struct {
 	Platforms map[string]tauriPlatformResponse `json:"platforms"`
 }
 
+// clientReleases is what the endpoint reads from the updater; *updater.Updater is the one production
+// implementation.
+type clientReleases interface {
+	CheckForUpdate(ctx context.Context) (updater.UpdateInfo, error)
+	ReleaseProtocolEpoch(ctx context.Context, info updater.UpdateInfo) (int, error)
+	FindClientAssets(target string) updater.ClientAssets
+	FetchTextAssetCached(ctx context.Context, url string) (string, error)
+}
+
 // MountClientUpdateRoute adds the unauthenticated client-update endpoint, outside auth because the client
 // checks before logging in.
 func MountClientUpdateRoute(r chi.Router, u *updater.Updater) {
+	mountClientUpdateRoute(r, u)
+}
+
+func mountClientUpdateRoute(r chi.Router, u clientReleases) {
 	r.Get("/api/v1/client-update/{target}/{current_version}", handleClientUpdate(u))
 }
 
-func handleClientUpdate(u *updater.Updater) http.HandlerFunc {
+// clientEpochOffered reports whether a release whose signed manifest declares epoch may be offered to a
+// client of this server: the handshake must accept it, so it lies in [ws.MinClientEpoch, ws.ProtocolEpoch].
+func clientEpochOffered(epoch int) bool {
+	return epoch >= ws.MinClientEpoch && epoch <= ws.ProtocolEpoch
+}
+
+func handleClientUpdate(u clientReleases) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		target := chi.URLParam(r, "target")
 		currentVersion := chi.URLParam(r, "current_version")
@@ -67,11 +87,12 @@ func handleClientUpdate(u *updater.Updater) http.HandlerFunc {
 			return
 		}
 
-		// Server first, clients second: never advertise a client on a newer wire epoch than this server, or
-		// it would auto-update into a refused handshake. A manifest that does not verify is withheld the same
-		// way.
+		// Server first, clients second: never advertise a client on a wire epoch this server refuses, or it
+		// would auto-update into a refused handshake. That covers a newer epoch and one below the handshake
+		// floor, including a manifest without protocol_epoch (read as 0). A manifest that does not verify is
+		// withheld the same way.
 		epoch, err := u.ReleaseProtocolEpoch(r.Context(), info)
-		if err != nil || epoch > ws.ProtocolEpoch {
+		if err != nil || !clientEpochOffered(epoch) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

@@ -38,6 +38,7 @@ import {
   useSidebarScope,
 } from "../../helpers/channelSidebarHarness";
 import { signInAs } from "../../helpers/storeSeeds";
+import { CHANNEL_VERDICTS, readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
@@ -50,6 +51,7 @@ vi.mock("../../../src/features/profiles/openUserProfilePopup", () =>
 );
 
 const text = (id: number, extra: Partial<ReadyChannel> = {}): ReadyChannel => ({
+  ...CHANNEL_VERDICTS,
   id,
   name: `text-${id}`,
   type: "text",
@@ -144,8 +146,14 @@ describe("ChannelSidebar", () => {
   // hardcoded voice section.
   it("groups a voice channel under an arbitrary shared category", () => {
     setChannels([
-      { id: 1, name: "chat", type: "text", category: "Gaming", position: 0 },
-      { id: 2, name: "lounge", type: "voice", category: "Gaming", position: 1 },
+      {
+        ...readyChannel(1, "chat"),
+        category: "Gaming",
+      },
+      {
+        ...readyChannel(2, "lounge", 1, "voice"),
+        category: "Gaming",
+      },
     ]);
     fx.sidebar.mount(fx.container);
 
@@ -161,10 +169,7 @@ describe("ChannelSidebar", () => {
   });
 
   it("puts only uncategorized voice channels in the fallback Voice group", () => {
-    setChannels([
-      { id: 1, name: "loose-text", type: "text", category: null, position: 0 },
-      { id: 2, name: "loose-voice", type: "voice", category: null, position: 1 },
-    ]);
+    setChannels([readyChannel(1, "loose-text"), readyChannel(2, "loose-voice", 1, "voice")]);
     fx.sidebar.mount(fx.container);
 
     const names = Array.from(fx.container.querySelectorAll(".category-name")).map(
@@ -438,7 +443,10 @@ describe("ChannelSidebar", () => {
   it("a collapsed category still shows the joined voice channel (V9)", () => {
     setChannels([
       ...testChannels,
-      { id: 5, name: "voice-two", type: "voice", category: "Voice Channels", position: 1 },
+      {
+        ...readyChannel(5, "voice-two", 1, "voice"),
+        category: "Voice Channels",
+      },
     ]);
     // Nobody is in either channel, so only being joined can keep a row.
     voiceStore.setState((prev) => ({ ...prev, currentChannelId: 3 }));
@@ -485,6 +493,7 @@ describe("ChannelSidebar", () => {
 
   describe("Hide Muted Channels", () => {
     const voice = (id: number): ReadyChannel => ({
+      ...CHANNEL_VERDICTS,
       id,
       name: `voice-${id}`,
       type: "voice",
@@ -731,8 +740,14 @@ describe("ChannelSidebar", () => {
     it("keeps a voice channel with a person and hides an empty one", () => {
       setChannels([
         text(1),
-        { id: 3, name: "lobby", type: "voice", category: "Voice Channels", position: 0 },
-        { id: 5, name: "empty", type: "voice", category: "Voice Channels", position: 1 },
+        {
+          ...readyChannel(3, "lobby", 0, "voice"),
+          category: "Voice Channels",
+        },
+        {
+          ...readyChannel(5, "empty", 1, "voice"),
+          category: "Voice Channels",
+        },
       ]);
       addVoiceUser(3, 30, "alice");
       collapse("Voice Channels");
@@ -976,7 +991,7 @@ describe("ChannelSidebar", () => {
   it("non-admin does not get draggable class on channel items", () => {
     const onReorderChannel = vi.fn();
     fx.sidebar.destroy?.();
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
     fx.sidebar = createSidebarWith({ onReorderChannel });
 
     setChannels(testChannels);
@@ -1078,7 +1093,7 @@ describe("ChannelSidebar text rows and groups on models", () => {
       async () => {},
     );
     setRoles([{ id: 3, name: "Moderator", color: null, permissions: 0 }]);
-    signInAs({ id: 3, username: "Mod", avatar: null, role: "moderator" });
+    signInAs({ role_ids: [], id: 3, username: "Mod", avatar: null, role: "moderator" });
     sidebar = createChannelSidebar({ onVoiceJoin: vi.fn(), onOpenCall: vi.fn(), onPurgeChannel });
     setChannels(testChannels);
     addVoiceUser(VOICE_CH, 10, "alice");
@@ -1121,7 +1136,7 @@ describe("ChannelSidebar text rows and groups on models", () => {
   }
 
   function useModerator(): void {
-    signInAs({ id: 3, username: "Mod", avatar: null, role: "moderator" });
+    signInAs({ role_ids: [], id: 3, username: "Mod", avatar: null, role: "moderator" });
   }
 
   it("a MANAGE_INVITES-only role edit grants and revokes Invite People on text and voice rows", () => {

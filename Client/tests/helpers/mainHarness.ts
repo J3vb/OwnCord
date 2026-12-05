@@ -43,7 +43,7 @@ export let deepLinkHandler: ((urls: readonly string[]) => void) | undefined;
 /** Sign in as the member "alex" on `host` and reach the main page. */
 export async function signInToMain(host: string, serverName: string): Promise<void> {
   await loginAndReachAuthOk(host, "alex", {
-    user: { id: 1, username: "alex", avatar: null, role: "member" },
+    user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
     server_name: serverName,
     motd: "",
   });

@@ -89,7 +89,7 @@ func (f *cseqSocketFixture) dial(t *testing.T, lastSeq uint64) *websocket.Conn {
 		t.Fatalf("websocket.Dial: %v", err)
 	}
 	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
-	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": f.token, "last_seq": lastSeq}})
+	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": f.token, "last_seq": lastSeq, "epoch": ProtocolEpoch}})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)
 	}

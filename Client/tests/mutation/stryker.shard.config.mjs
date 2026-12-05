@@ -178,6 +178,9 @@ export const shards = {
   "livekit-22": [
     "src/features/messaging/inlineEdit.ts",
     "src/features/voice/mobileRoutes.ts",
+    "src/features/voice/lockedPhone.ts",
+    "src/features/voice/lockedCallSource.ts",
+    "src/features/voice/lockedCallCover.ts",
     "src/features/voice/videoGrid/gridSizing.ts",
     "src/features/voice/videoOnScreen.ts",
     "src/features/voice/widget/deckPopover.ts",
@@ -470,14 +473,9 @@ export const shards = {
   ],
   "lib-rest-10": [
     "src/features/messaging/composerPlaceholder.ts",
-    "src/features/messaging/content/attachmentFetchTurn.ts",
     "src/features/threads/threadListPanel.ts",
     "src/lib/diagnostics/eventLog.ts",
-    "src/lib/net/gatewayBlock.ts",
-    "src/lib/net/sharedGets.ts",
-    "src/lib/net/requestBatcher.ts",
     "src/lib/prefs/keybindCatalog.ts",
-    "src/stores/messagePageFailures.ts",
     "src/lib/prefs/preferences.ts",
     "src/lib/text/ime.ts",
   ],
@@ -509,6 +507,7 @@ export const shards = {
     "src/lib/diagnostics/identifiers.ts",
     "src/features/presence/statusTimer.ts",
     "src/lib/ui/inlineError.ts",
+    "src/lib/ui/requestDialog.ts",
     "src/lib/ui/treeKeys.ts",
     "src/lib/ui/typeAhead.ts",
   ],
@@ -525,6 +524,7 @@ export const shards = {
   "lib-rest-15": [
     "src/features/direct-messages/callNotificationActions.ts",
     "src/features/direct-messages/pushRingActions.ts",
+    "src/features/direct-messages/lockedCallControls.ts",
     "src/features/server-rail/switchConfirmDialog.ts",
     "src/features/share/SharePicker.ts",
     "src/lib/prefs/keybinds.ts",
@@ -627,6 +627,8 @@ export const shards = {
   ],
   "lib-rest-26": [
     "src/features/messaging/historyRevalidate.ts",
+    "src/features/threads/ThreadEditDialog.ts",
+    "src/features/threads/threadPins.ts",
     "src/features/threads/ThreadList.ts",
     "src/features/updates/UpdateCheckRow.ts",
     "src/features/voice/popoutDocuments.ts",
@@ -677,7 +679,6 @@ export const shards = {
     "src/features/direct-messages/pendingRequests.ts",
     "src/features/messaging/sameValue.ts",
     "src/features/voice/wsErrors.ts",
-    "src/lib/presence/roleLookup.ts",
     "src/features/messaging/formatting.ts",
   ],
   "lib-rest-32": [
@@ -785,6 +786,7 @@ export const shards = {
     "src/features/connection/deckServerBrowser.ts",
     "src/features/navigation/searchDeckHead.ts",
     "src/features/navigation/searchGroups.ts",
+    "src/features/navigation/searchOverlayOptions.ts",
     "src/features/voice/screenSharePickerDeck.ts",
   ],
   "lib-rest-49": [
@@ -801,6 +803,15 @@ export const shards = {
     "src/features/voice/videoGrid/stagePlate.ts",
     "src/features/voice/videoGrid/deckTiles.ts",
     "src/features/voice/videoGrid/deckTileMenu.ts",
+  ],
+  // lib-rest-10 ran 35 minutes until these five joined it on 2026-12-02, then 72
+  // minutes on 12-03 and past the 90-minute ceiling from 12-05.
+  "lib-rest-51": ["src/lib/net/requestBatcher.ts"],
+  "lib-rest-52": [
+    "src/features/messaging/content/attachmentFetchTurn.ts",
+    "src/lib/net/gatewayBlock.ts",
+    "src/lib/net/sharedGets.ts",
+    "src/stores/messagePageFailures.ts",
   ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",

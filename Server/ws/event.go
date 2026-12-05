@@ -400,8 +400,8 @@ type CallSignalEvent struct {
 	eventType    string
 	targetUserID int64
 	payload      []byte
-	// ownDevices narrows delivery to the target's sockets that declared
-	// call_sync: the sender's own other devices.
+	// ownDevices marks the sender's own devices as the target: every socket of
+	// that account, the sending one included (its client has already acted).
 	ownDevices bool
 }
 

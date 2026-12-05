@@ -88,7 +88,7 @@ describe("voice handler capability gating", () => {
     const peerId = 55;
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
     }));
     const peerIdentity = await generateIdentityKeyPair();
     const peerIdentityB64 = await exportPublicKey(peerIdentity.publicKey);

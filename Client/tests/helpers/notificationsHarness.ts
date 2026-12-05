@@ -40,7 +40,7 @@ export function useNotificationsHarness(): void {
 
     // Set up auth store with a different user
     signInAs(
-      { id: 1, username: "Me", avatar: null, role: "member" },
+      { role_ids: [], id: 1, username: "Me", avatar: null, role: "member" },
       { token: "test", serverName: null },
     );
 

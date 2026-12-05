@@ -11,6 +11,19 @@ ON CONFLICT(token_hash) DO UPDATE SET
     failures   = excluded.failures,
     expires_at = excluded.expires_at;
 
+-- name: InsertPartialAuthChallengeForCredentials :execrows
+-- A new challenge from a password sign-in, written only while the account
+-- still holds the password hash and second-factor secret the sign-in checked.
+-- Zero rows otherwise.
+INSERT INTO partial_auth_challenges (token_hash, user_id, device, ip_address, failures, expires_at)
+SELECT CAST(sqlc.arg(token_hash) AS TEXT), users.id,
+       CAST(sqlc.arg(device) AS TEXT), CAST(sqlc.arg(ip_address) AS TEXT),
+       0, CAST(sqlc.arg(expires_at) AS TEXT)
+FROM users
+WHERE users.id = sqlc.arg(user_id)
+  AND users.password = CAST(sqlc.arg(password_hash) AS TEXT)
+  AND users.totp_secret IS sqlc.narg(totp_secret);
+
 -- name: GetPartialAuthChallenge :one
 SELECT user_id, device, ip_address, failures, expires_at
 FROM partial_auth_challenges

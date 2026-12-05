@@ -1201,6 +1201,20 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     expires_at   TEXT,
     revoked_at   TEXT
 );
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint     TEXT    NOT NULL,
+    p256dh       TEXT    NOT NULL,
+    auth         TEXT    NOT NULL,
+    device_name  TEXT    NOT NULL DEFAULT '',
+    vapid_key_id TEXT    NOT NULL,
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+    last_seen_at TEXT    NOT NULL DEFAULT (datetime('now')),
+    session_id   INTEGER REFERENCES sessions(id) ON DELETE CASCADE,
+    api_token_id INTEGER REFERENCES api_tokens(id) ON DELETE CASCADE,
+    UNIQUE (user_id, endpoint)
+);
 CREATE TABLE IF NOT EXISTS invites (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     code        TEXT    NOT NULL UNIQUE,

@@ -88,10 +88,10 @@ export const MOCK_ROLES = [
 export const MOCK_READY_PAYLOAD = {
   type: "ready",
   payload: {
-    channels: MOCK_CHANNELS,
+    channels: MOCK_CHANNELS.map(wireChannel),
     members: [
-      { id: 1, username: "testuser", avatar: "", status: "online", role: "admin" },
-      { id: 2, username: "otheruser", avatar: "", status: "online", role: "member" },
+      { id: 1, username: "testuser", avatar: "", status: "online", role: "admin", role_ids: [1] },
+      { id: 2, username: "otheruser", avatar: "", status: "online", role: "member", role_ids: [3] },
     ],
     voice_states: [],
     roles: MOCK_ROLES,
@@ -101,7 +101,14 @@ export const MOCK_READY_PAYLOAD = {
 export const MOCK_AUTH_OK = {
   type: "auth_ok",
   payload: {
-    user: { id: 1, username: "testuser", avatar: "", role: "admin", status: "online" },
+    user: {
+      id: 1,
+      username: "testuser",
+      avatar: "",
+      role: "admin",
+      status: "online",
+      role_ids: [1],
+    },
     server_name: "Test Server",
     motd: "Welcome to the test server",
   },
@@ -120,11 +127,11 @@ export const MOCK_CHANNELS_WITH_CATEGORIES = [
 ];
 
 export const MOCK_MEMBERS_MULTI_ROLE = [
-  { id: 1, username: "testuser", avatar: "", status: "online", role: "admin" },
-  { id: 2, username: "moderator1", avatar: "", status: "online", role: "moderator" },
-  { id: 3, username: "member1", avatar: "", status: "idle", role: "member" },
-  { id: 4, username: "member2", avatar: "", status: "dnd", role: "member" },
-  { id: 5, username: "offlineuser", avatar: "", status: "offline", role: "member" },
+  { id: 1, username: "testuser", avatar: "", status: "online", role: "admin", role_ids: [1] },
+  { id: 2, username: "moderator1", avatar: "", status: "online", role: "moderator", role_ids: [2] },
+  { id: 3, username: "member1", avatar: "", status: "idle", role: "member", role_ids: [3] },
+  { id: 4, username: "member2", avatar: "", status: "dnd", role: "member", role_ids: [3] },
+  { id: 5, username: "offlineuser", avatar: "", status: "offline", role: "member", role_ids: [3] },
 ];
 
 export const MOCK_MESSAGES_RICH = {
@@ -340,6 +347,20 @@ export const MOCK_INVITES = [
 // Ready payload builders
 // ---------------------------------------------------------------------------
 
+/**
+ * A ready channel as the epoch-2 server sends it: category_id, can_send,
+ * can_delete_others and can_pin are always present. The mock user is an admin,
+ * so its verdicts default to allowed; a channel's own keys win.
+ */
+export function wireChannel<T extends object>(ch: T): T & Record<string, unknown> {
+  return { category_id: 0, can_send: true, can_delete_others: true, can_pin: true, ...ch };
+}
+
+/** A member as the epoch-2 server sends it: role_ids is always present. */
+export function wireMember<T extends object>(m: T): T & Record<string, unknown> {
+  return { role_ids: [], ...m };
+}
+
 function buildReadyPayload(overrides?: {
   channels?: unknown[];
   members?: unknown[];
@@ -357,8 +378,10 @@ function buildReadyPayload(overrides?: {
       ...(overrides?.capabilities === undefined ? {} : { capabilities: overrides.capabilities }),
       ...(overrides?.categories === undefined ? {} : { categories: overrides.categories }),
       ...(overrides?.listening === undefined ? {} : { listening: overrides.listening }),
-      channels: overrides?.channels ?? MOCK_CHANNELS,
-      members: overrides?.members ?? MOCK_READY_PAYLOAD.payload.members,
+      channels: (overrides?.channels ?? MOCK_CHANNELS).map((ch) => wireChannel(ch as object)),
+      members: (overrides?.members ?? MOCK_READY_PAYLOAD.payload.members).map((m) =>
+        wireMember(m as object),
+      ),
       voice_states: overrides?.voice_states ?? [],
       roles: overrides?.roles ?? MOCK_ROLES,
       dm_channels: overrides?.dm_channels ?? [],
@@ -382,14 +405,22 @@ export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
       type: "chat_send",
       handler: `
         var p = parsed.payload;
+        var messageId = Date.now();
+        var sentAt = new Date().toISOString();
+        var ack = {
+          type: "chat_send_ok",
+          id: parsed.id,
+          payload: { message_id: messageId, timestamp: sentAt, client_message_id: p.client_message_id, deduplicated: false }
+        };
         var echo = {
           type: "chat_message",
           payload: {
-            id: Date.now(),
+            id: messageId,
+            client_message_id: p.client_message_id,
             channel_id: p.channel_id,
             user: { id: 1, username: "testuser", avatar: "" },
             content: p.content,
-            timestamp: new Date().toISOString(),
+            timestamp: sentAt,
             edited_at: null,
             attachments: p.attachments || [],
             reactions: [],
@@ -398,7 +429,9 @@ export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
             deleted: false
           }
         };
+        // A real server answers the sender first, then broadcasts the message.
         setTimeout(function() {
+          __tauriEmitEvent("ws-message", JSON.stringify(ack));
           __tauriEmitEvent("ws-message", JSON.stringify(echo));
         }, 50);
       `,
@@ -1052,6 +1085,8 @@ export function buildTauriMockScript(opts: {
         if (["set_call_service", "show_call_ring", "clear_call_ring",
              "plugin:owncord-call-service|register_listener",
              "plugin:owncord-call-service|remove_listener"].includes(cmd)) return null;
+        // The phone is unlocked in the mocked app, and an unlock goes through.
+        if (cmd === "call_lock_state" || cmd === "call_unlock") return { locked: false, seq: 1 };
         if (cmd === "is_metered") return { metered: false };
         // The Android app's push (UnifiedPush): no push app is installed in
         // the mocked app, so Settings offers to get one; calls stay in __invokeLog.

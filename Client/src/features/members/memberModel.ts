@@ -179,7 +179,7 @@ function roleFacts(roles: readonly ReadyRole[]): ReadonlyMap<number, RoleFacts> 
 }
 
 /** The member's held roles that the roster knows, or null when the member
- *  carries no `roleIds` (an older server) or none resolve: the single role
+ *  carries no `roleIds` (a row built outside the roster) or none resolve: the single role
  *  name then decides, exactly as before multi-role. */
 function heldFacts(member: Member, facts: ReadonlyMap<number, RoleFacts>): RoleFacts[] | null {
   const ids = member.roleIds;

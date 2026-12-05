@@ -447,7 +447,8 @@ start, for example after a failed migration or with a corrupt database, you
 have two offline options:
 
 - `chatserver restore` puts a database backup back.
-- Restoring the archive puts back the whole state from before the failure.
+- Restoring the archive puts back the whole state from before the failure. The
+  same command takes a `.zip` archive.
 
 **Option 1: a database backup, with `chatserver restore`.** This does what the
 admin panel does, without the panel.
@@ -498,6 +499,24 @@ too, use the archive instead.
 
 **Option 2: the whole state, from an archive.** Put back everything from
 before the failure, then run the same version that wrote it.
+
+A `.zip` archive (from **Download full archive** or Everything backups) goes
+back with the same command, while the server is stopped:
+
+```bash
+./chatserver restore --force /path/to/scheduled_20260101_030000.zip
+```
+
+It checks the whole archive and its database before it changes anything. It
+saves the current files as `pre_restore_<time>.zip` in the backup folder, keeps
+the deletion records and floors that are newer than the archive's, and swaps
+the data folder in one go. The backup folder stays. `config.yaml` is replaced
+only with `--with-config`. A swap cut off part way stops the server from
+starting until the same command runs again, which first puts the old files
+back. The steps, and the Docker form, are in
+[Restore from a full archive](backups.md#restore-from-a-full-archive).
+
+For a copy you took by hand, such as the pre-upgrade copy:
 
 1. Stop the server if it is still running (`sudo systemctl stop owncord`, or
    `docker compose down`).
@@ -1387,7 +1406,7 @@ What the endpoint does:
 | `chatserver token create --label <name>`              | Creates an API token. Options: `--user <username>`, `--expires <duration>`.                                    |
 | `chatserver token list`                               | Lists API tokens. Never prints the raw token.                                                                  |
 | `chatserver token revoke <id\|label>`                 | Revokes a token by ID or label.                                                                                |
-| `chatserver restore [--force] <file>`                 | Puts a database backup back while the server is stopped.                                                       |
+| `chatserver restore [--force] [--with-config] <file>` | Puts a database backup (`.db`) or a full archive (`.zip`) back while the server is stopped.                    |
 | `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
 | `chatserver owner-recovery [--user <name>]`           | Prints a one-time recovery credential for a locked-out owner. Run it while the server is stopped.              |
 

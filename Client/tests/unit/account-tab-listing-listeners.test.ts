@@ -71,7 +71,10 @@ describe("Account tab listings: a replaced row keeps no live listener", () => {
       }
       realAdd.call(this, type, listener, options);
     });
-    signInAs({ id: 1, username: "alice", avatar: null, role: "member" }, { serverName: "s" });
+    signInAs(
+      { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
+      { serverName: "s" },
+    );
     ac = new AbortController();
     sessionsChanged = new EventTarget();
     tokensChanged = new EventTarget();

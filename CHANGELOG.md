@@ -100,10 +100,30 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+**Messages & files**
+
+- Thread settings, from the thread header, change a thread's auto-archive time and a forum post's tags.
+- A thread's header has a Pins button that lists the messages pinned in that thread.
+- Polls can be created and voted on inside threads and forum posts.
+
+**Hosting**
+
+- A full archive (`.zip`) can be put back from the command line while the server is stopped: `chatserver restore --force <archive.zip>`. It checks the archive first, saves the current files as a `pre_restore_` archive, keeps account deletions and message clean-ups made since the archive was taken, and swaps the data folder in one go. `config.yaml` is replaced only with `--with-config`. Before, a full archive had to be unpacked by hand.
+
 ### Changed
+
+**Login & connection**
+
+- Server and apps now speak protocol version 2. A 2.12.x (or older) app connecting to an updated server is told to update instead of half-working, and its built-in updater offers the new version. Update the server and the apps together.
+- An app that cannot sign its call key now reports that the key exchange failed.
 
 **Accounts & admin**
 
+- A sign-in that overlaps a password change, a two-factor change or a recovery is asked to sign in again.
+- Push notifications registered with an API token end when that token is revoked or expires, and with signing out everywhere or a recovery.
+- The retired `push.dispatch_enabled` setting is gone. A value left in the config file or the stored settings is ignored with a warning; phone pushes are switched with `push.enabled`, as before.
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
 - Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
 
@@ -150,7 +170,8 @@ anything an operator must do first.)
 - When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
-  **Accounts & admin**
+
+**Accounts & admin**
 
 - Signing in again after being signed out from another device, kicked, or having your session expire now says you were signed out, instead of showing "invalid token".
 - Deleting your own account ends on the sign-in page with "Account deleted".
@@ -159,6 +180,12 @@ anything an operator must do first.)
 - Two-factor setup has a Cancel on both steps, and says when a setup timed out.
 - Blocking someone clears their waiting message request, so it can no longer be accepted.
 - When someone deletes their account, their messages and your direct message with them disappear for you at once, without a reload.
+
+**Messages & files**
+
+- Links to a message in a thread, search filters and the thread list jumped to the wrong place or did nothing — they now open the thread at the message.
+- A link to a message in a thread opens it when you open OwnCord from the link, and says the thread is gone when it was deleted.
+- The New Post and Create Thread dialogs closed on a refusal without saying why — they now wait for the answer and show the reason.
 
 **Android app**
 
@@ -178,7 +205,7 @@ anything an operator must do first.)
 - Files shared to the app from another app stayed in its storage after you attached them — each copy is now removed once it is read.
 - A share that would leave the phone low on storage could fail without a word — the Send to sheet now says how many files were left out.
 - Sharing or pasting a file into a channel you cannot post in did nothing — the message box now says why.
-- Photos from Take photo stayed in the app's storage after they were sent — the app clears ones older than a day when it starts.
+- The app now clears photos from Take photo that are older than a day each time you come back to it.
 - Restart now, after changing the screen layout, did not restart the app on a phone — it now reloads the app.
 - Attaching a very large picture (over 15 MB) could run the app short of memory while it drew the preview — it now shows as a file instead.
 - Leaving a call right after joining it could close the app — the call now ends cleanly.
@@ -186,6 +213,7 @@ anything an operator must do first.)
 - A call that started before you allowed the microphone could lose your voice once the app was in the background — the call picks the microphone up as soon as you allow it.
 - A call joined while the screen was off, or from a ring's Accept before the app had opened, could stay without your microphone once you left the app — it now gets the microphone once you open the app.
 - Accept on a ring that was still showing after the app reloaded did nothing and left the phone ringing — the ring now stops.
+- A call over the lock screen now shows only its call screen (Accept, Decline, Mute, Speaker, Leave) until the phone is unlocked; Open app asks for the unlock first.
 
 **Voice & video**
 
@@ -241,6 +269,7 @@ anything an operator must do first.)
 - New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
 - Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
 - Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
+- A Let's Encrypt renewal that keeps failing now logs a warning ("Let's Encrypt certificate renewal is failing", support event `acme_renewal_failing`) within about two hours of the first failed try, and every 6 hours while it lasts. Before, only the admin panel's attention list showed it.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
@@ -264,6 +293,9 @@ anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **On a phone in Command Deck, the bottom bar stayed hidden after you closed the keyboard with Back.** It comes back as the keyboard closes; your draft stays, and a tap on the message box opens the keyboard again.
+- **Screen readers said "is typing" again every few seconds while someone kept typing.** It is said once, and again only when who is typing changes.
+- **Screen readers now hear the Push to talk key** in Settings, the prompt to press one, and the key you picked. The prompt's colour is easier to read on dark themes.
 - **Safari and other WebKit browsers could not connect from the browser client when the server ran without TLS (`tls.mode: off`) on plain HTTP.** The page now allows a plain `ws://` connection to its own server; a page served over HTTPS still allows only `wss://`.
 - **A Linux service whose server failed at every start (an invalid config, a database from a newer version) restarted forever.** The shipped systemd unit now stops after 5 starts within a minute and shows the service as failed. Copy the new `deploy/owncord.service` to get this; after fixing the cause, run `systemctl reset-failed owncord` and start it.
 - **Signing out, removing a saved server or turning off Remember password while the OS keyring (or the phone's key store) refused the change could leave the older saved sign-in in place for a later start.** The app now says the sign-in is still stored, never uses that older copy, and finishes the removal once the keyring answers again.
@@ -274,6 +306,10 @@ anything an operator must do first.)
 - **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
 - **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
 - **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
+- **A connection the server ends (signed in on another device, a sign-out, a full message queue) now closes within seconds.** The app is told why before anything else still queued for it.
+- **Opening a DM and answering a message request now allow 20 calls a minute per account each**, as closing a DM does.
+- **The confirmed backup folder in the admin panel's settings is now shown only to the owner and administrators**, like the backup folder itself.
+- **With push notifications on, each push now gets its full time once it starts sending, and call rings have their own lane.** A ring reaches each of your devices at once.
 
 ### Known issues
 
@@ -281,7 +317,6 @@ anything an operator must do first.)
 - **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on updates; choose "More info", then "Run anyway".
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
-- **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
 
 ### Under the hood

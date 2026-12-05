@@ -19,7 +19,6 @@ import {
   resolveAuthor,
   userRoleColorVar,
 } from "../formatting";
-import { idMentionsEnabled } from "@lib/net/serverCapabilities";
 import { carryActionsBar } from "./messageActionBar";
 import { relabelDayDivider } from "./logLabelsLoad";
 import type { ListState, ListApi } from "./listState";
@@ -264,7 +263,7 @@ export function createListRows(st: ListState, api: ListApi) {
     const startText = restored.text;
     // Without the capability the box showed the raw text; save it as is.
     const expandPicks = (content: string): string =>
-      applyPickedMentions(content, idMentionsEnabled() ? [...shown.picks, ...restored.picks] : []);
+      applyPickedMentions(content, [...shown.picks, ...restored.picks]);
     withInlineEdit(
       (m) => {
         if (st.edit === null || st.edit.gen !== gen || st.disposable.signal.aborted) return;

@@ -75,6 +75,8 @@ type Client struct {
 	lastActivity      time.Time                     // last message received from this client; guarded by mu
 	lastTouch         time.Time                     // last touchSession write for this socket's session; guarded by mu
 	sendClosed        bool                          // true after all send channels have been closed
+	sendClosedSeen    atomic.Bool                   // mirrors sendClosed for writePump's per-frame check, read without mu
+	closeNote         atomic.Pointer[[]byte]        // reason frame the pump writes exactly once, first when it flushes after a close; set under mu
 	terminalKick      bool                          // set by markTerminalKick: the server ended this session for good; guarded by mu
 	send              chan []byte                   // normal-priority outbound messages (chat messages, reactions)
 	sendHigh          chan []byte                   // high-priority outbound messages (DMs, mentions)
@@ -366,6 +368,34 @@ func (c *Client) trySendMsg(msg []byte) bool {
 	}
 }
 
+// sendCloseNote queues frame, the reason for a close that follows (BANNED, SESSION_REPLACED), and
+// marks it to be written first when the queues are flushed after the close, ahead of frames queued
+// before it and even when the queue is full.
+func (c *Client) sendCloseNote(frame []byte) {
+	c.mu.Lock()
+	if !c.sendClosed {
+		c.closeNote.Store(&frame)
+	}
+	c.mu.Unlock()
+	c.sendMsg(frame)
+}
+
+// getCloseNote returns the frame sendCloseNote marked and the pump has not written yet, or nil.
+func (c *Client) getCloseNote() []byte {
+	if p := c.closeNote.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
+
+// noteWritten records that the pump wrote msg; when msg is the close note's queued copy the note is
+// done and the flush does not write it again.
+func (c *Client) noteWritten(msg []byte) {
+	if p := c.closeNote.Load(); p != nil && sameFrame(msg, *p) {
+		c.closeNote.CompareAndSwap(p, nil)
+	}
+}
+
 func (c *Client) closeSend() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -396,6 +426,7 @@ func (c *Client) isSendClosed() bool {
 func (c *Client) closeAllSendLocked() {
 	if !c.sendClosed {
 		c.sendClosed = true
+		c.sendClosedSeen.Store(true)
 		close(c.send)
 		if c.sendHigh != c.send {
 			close(c.sendHigh)

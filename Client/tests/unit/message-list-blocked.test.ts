@@ -23,12 +23,13 @@ import {
   setLiveTailInView,
   setMarkReadSender,
 } from "../../src/stores/readState";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { makeMessage, makeOpts, resetGateStores } from "../helpers/message-actions-fixtures";
 import { resetMessagesState, resetMembersState } from "../helpers/storeResets";
 import "../helpers/resizeObserverStub";
 import { resetChannelsState } from "../helpers/storeSeeds";
 import { setMessagesFlushed, stubElementHeights } from "../helpers/messageListHarness";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const CHANNEL_ID = 1;
 const ALICE = { id: 2, username: "alice", avatar: null };
@@ -172,6 +173,7 @@ describe("MessageList: blocked users' messages", () => {
     setMessages([msg(1), msg(2, BOB), msg(3, BOB), msg(4, BOB), msg(5)]);
     setChannels([
       {
+        ...CHANNEL_VERDICTS,
         id: CHANNEL_ID,
         name: "general",
         type: "text",
@@ -271,7 +273,6 @@ describe("MessageList: blocked users' messages", () => {
       hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
       marks = [];
       setMarkReadSender((c, m) => marks.push([c, m]));
-      applyReadyCapabilities({ read_pointer: true });
       setLiveTailInView(CHANNEL_ID, true);
       restoreHeights = stubElementHeights({
         scrollHeight: SCROLL_HEIGHT,
@@ -296,6 +297,7 @@ describe("MessageList: blocked users' messages", () => {
     function openChannel(pointer: number): void {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: CHANNEL_ID,
           name: "general",
           type: "text",

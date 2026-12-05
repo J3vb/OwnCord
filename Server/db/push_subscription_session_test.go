@@ -31,11 +31,11 @@ func TestPushSubscription_EndsWithItsSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	id, err := database.UpsertPushSubscription(ctx, 1, &sessionID, "https://push.example/a", "p", "a", "d", "k", 10)
+	id, err := database.UpsertPushSubscription(ctx, 1, &sessionID, "", "https://push.example/a", "p", "a", "d", "k", 10)
 	if err != nil {
 		t.Fatalf("UpsertPushSubscription: %v", err)
 	}
-	other, err := database.UpsertPushSubscription(ctx, 1, nil, "https://push.example/b", "p", "a", "d", "k", 10)
+	other, err := database.UpsertPushSubscription(ctx, 1, nil, "", "https://push.example/b", "p", "a", "d", "k", 10)
 	if err != nil {
 		t.Fatalf("UpsertPushSubscription without a session: %v", err)
 	}
@@ -65,11 +65,11 @@ func TestPushSubscription_ResubscribeMovesToTheNewSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSession new: %v", err)
 	}
-	first, err := database.UpsertPushSubscription(ctx, 1, &oldID, "https://push.example/a", "p", "a", "d", "k", 10)
+	first, err := database.UpsertPushSubscription(ctx, 1, &oldID, "", "https://push.example/a", "p", "a", "d", "k", 10)
 	if err != nil {
 		t.Fatalf("UpsertPushSubscription old: %v", err)
 	}
-	second, err := database.UpsertPushSubscription(ctx, 1, &newID, "https://push.example/a", "p", "a", "d", "k", 10)
+	second, err := database.UpsertPushSubscription(ctx, 1, &newID, "", "https://push.example/a", "p", "a", "d", "k", 10)
 	if err != nil || second != first {
 		t.Fatalf("re-subscribe: id=%d err=%v, want the same row %d", second, err, first)
 	}

@@ -41,7 +41,7 @@ func memberPayloadFor(user *db.User, roleName string, roleIDs []int64) memberJoi
 		IdentityPublicKey: user.IdentityPublicKey,
 		About:             user.About,
 		CreatedAt:         db.FormatMemberCreatedAt(user.CreatedAt),
-		RoleIDs:           roleIDs,
+		RoleIDs:           roleIDsOrEmpty(roleIDs),
 		Banner:            user.BannerPath(),
 		BannerColor:       user.BannerColor,
 	}

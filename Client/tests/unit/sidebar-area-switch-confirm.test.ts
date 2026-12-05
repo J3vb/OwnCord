@@ -54,7 +54,10 @@ describe("SidebarArea - quick switcher asks before switching", () => {
     localStorage.clear();
     torn = false;
     createQuickSwitchOverlay.mockReturnValue({ mount: vi.fn(), destroy: vi.fn() });
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" }, { serverName: "Alpha" });
+    signInAs(
+      { role_ids: [], id: 2, username: "Member", avatar: null, role: "member" },
+      { serverName: "Alpha" },
+    );
     area = createSidebarArea(opts());
     document.body.appendChild(area.sidebarWrapper);
   });
@@ -115,7 +118,10 @@ describe("SidebarArea - a tap on another server's push notification", () => {
     vi.clearAllMocks();
     localStorage.clear();
     resetPushOpenRouteForTest();
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" }, { serverName: "Alpha" });
+    signInAs(
+      { role_ids: [], id: 2, username: "Member", avatar: null, role: "member" },
+      { serverName: "Alpha" },
+    );
     area = createSidebarArea(opts());
     document.body.appendChild(area.sidebarWrapper);
   });

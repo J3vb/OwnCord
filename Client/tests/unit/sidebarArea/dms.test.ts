@@ -583,7 +583,6 @@ describe("SidebarArea", () => {
           username: "Alice",
           muted: false,
           deafened: false,
-          speaking: false,
           camera: false,
           screenshare: false,
         });

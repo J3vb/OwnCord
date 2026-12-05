@@ -47,7 +47,6 @@ export const requestsText = defineCatalog("requests", {
   "profile.label": "User profile",
   "profile.close": "Close profile sidebar",
   "profile.about": "ABOUT ME",
-  "profile.role.change": "Change role: {role}",
   "profile.role.menu": "Roles for {name}",
   "profile.role.list": "Roles",
   "profile.role.remove": "Remove role {role}",

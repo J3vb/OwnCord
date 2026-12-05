@@ -55,7 +55,6 @@ function voiceRow(userId: number): Payload<"voice_state"> {
     username: userId === 1 ? "mira" : "kai",
     muted: false,
     deafened: false,
-    speaking: false,
     camera: false,
     screenshare: false,
   };
@@ -82,7 +81,7 @@ beforeEach(() => {
   resetPendingRequests();
   resetMessagesStore();
   resetVoiceStore();
-  signInAs({ id: 1, username: "mira", avatar: null, role: "member" }, { token: "t" });
+  signInAs({ role_ids: [], id: 1, username: "mira", avatar: null, role: "member" }, { token: "t" });
   dmStore.setState(() => ({
     channels: [
       makeDm({

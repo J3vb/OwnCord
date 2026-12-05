@@ -205,16 +205,13 @@ function serializePendingWrites(operation: () => Promise<void>): Promise<void> {
 }
 
 let activeQueue: PendingMessageQueue | null = null;
-let deduplication = false;
 let retryFloor = 0;
 
 export function activatePendingMessages(
   owner: PendingMessageOwner,
   user: MessageUser,
-  supportsDeduplication: boolean,
   floor = 0,
 ): void {
-  deduplication = supportsDeduplication;
   retryFloor = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
   if (activeQueue?.owns(owner)) {
     activeQueue.setRetryFloor(retryFloor);
@@ -245,15 +242,15 @@ export function activatePendingMessages(
 export function deactivatePendingMessages(options: { discard?: boolean } = {}): void {
   const previous = activeQueue;
   activeQueue = null;
-  deduplication = false;
   retryFloor = 0;
   void previous
     ?.deactivate(options.discard === true)
     .catch(() => log.warn("Pending message cleanup failed"));
 }
 
-export function supportsMessageDeduplication(owner: PendingMessageOwner): boolean {
-  return deduplication && activeQueue?.owns(owner) === true;
+/** Whether this owner's session has an active pending-message queue. */
+export function pendingQueueActive(owner: PendingMessageOwner): boolean {
+  return activeQueue?.owns(owner) === true;
 }
 
 export function pendingMessageRetryFloor(owner: PendingMessageOwner): number {

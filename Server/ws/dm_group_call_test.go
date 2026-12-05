@@ -304,7 +304,8 @@ func TestCallDecline_ReachesTheDeclinersOtherDevices(t *testing.T) {
 	chID := seedDMChannel(t, database, alice.ID, bob.ID)
 
 	// Three devices of one account are three connections with their own
-	// sessions. Only the second declares call_sync; the third is an older client.
+	// sessions. The second still declares call_sync; since epoch 2 the third,
+	// which declares nothing, is told as well.
 	sendBobFirst := make(chan []byte, 64)
 	cBob := ws.NewTestClientWithTokenHash(hub, bob, "decline-dev-hash-1", chID, sendBobFirst)
 	hub.Register(cBob)
@@ -335,8 +336,8 @@ func TestCallDecline_ReachesTheDeclinersOtherDevices(t *testing.T) {
 	if dmWaitMsgType(sendAlice, "call_declined", 150*time.Millisecond) != nil {
 		t.Error("the ringer received call_declined twice")
 	}
-	if dmWaitMsgType(sendBobOld, "call_declined", 150*time.Millisecond) != nil {
-		t.Error("a device that did not declare call_sync received its own account's decline")
+	if dmWaitMsgType(sendBobOld, "call_declined", waitTimeout) == nil {
+		t.Error("a device that declared no features did not receive its own account's decline")
 	}
 }
 

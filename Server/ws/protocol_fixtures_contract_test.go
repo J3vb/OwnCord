@@ -1,16 +1,16 @@
 package ws_test
 
-// protocol_epoch1_contract_test.go — golden wire transcripts for protocol
-// epoch 1, the wire every client up to and including v1.2.0-alpha.4 speaks.
+// protocol_fixtures_contract_test.go — golden wire transcripts for the
+// current protocol epoch (fixtureEpoch), the wire a client of this epoch speaks.
 //
 // protocol_contract_test.go locks the message-type *vocabulary* (schema.json
 // against the generated Go constants). It says nothing about what a frame of a
 // given type actually contains, or about which frames a journey produces in
-// which order. B2-2 adds a protocol epoch to the auth handshake; once that
-// merges there is no way to go back and record what epoch 1 looked like, so
-// this file drives the required journeys through the package's in-process hub
-// harness and compares each journey's frame sequence against a JSON transcript
-// under protocol/fixtures/epoch-1/.
+// which order. This file drives the required journeys through the package's
+// in-process hub harness and compares each journey's frame sequence against a
+// JSON transcript under protocol/fixtures/epoch-<fixtureEpoch>/. Older epochs'
+// folders stay in the tree as the record of what those clients spoke, and are
+// not replayed: the handshake no longer admits them.
 //
 // What the fixtures lock, and what they deliberately do not:
 //
@@ -34,8 +34,8 @@ package ws_test
 //     vs absent — is compared verbatim. That is the drift these exist to catch.
 //   - Optional fields are recorded in BOTH forms. alice carries a display
 //     name, an avatar, an about text, a custom status and an E2EE identity
-//     public key, and her voice_e2ee_announce carries a signature; bob carries
-//     none of them and announces without one. A field frozen only as
+//     public key; bob carries none of them. (Both sign their
+//     voice_e2ee_announce: since epoch 2 the signature is required.) A field frozen only as
 //     null/absent would let a rename or a retype through unseen, and a field
 //     frozen only as present would leave the null form — the one a client must
 //     still handle — unfrozen. So fresh-connect records BOTH handshakes: on
@@ -68,7 +68,7 @@ package ws_test
 //     comment there says why moving it would be a flake, not a fix).
 // Regenerate with:
 //
-//	go test ./ws -run TestEpoch1Fixtures -update
+//	go test ./ws -run TestProtocolFixtures -update
 //
 // then read the diff. A fixture change is a protocol change; it needs the same
 // scrutiny as editing protocol/schema.json.
@@ -79,6 +79,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -96,7 +97,12 @@ import (
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
-var updateFixtures = flag.Bool("update", false, "rewrite protocol/fixtures/epoch-1 from the live server")
+var updateFixtures = flag.Bool("update", false, "rewrite protocol/fixtures/epoch-<fixtureEpoch> from the live server")
+
+// fixtureEpoch is the epoch the transcripts record. It moves only with a bump,
+// together with the directory: TestProtocolFixtures fails while it trails
+// ws.ProtocolEpoch.
+const fixtureEpoch = 2
 
 // frameDeadline bounds every individual read and write. A journey that hangs
 // must fail with a named frame, not stall CI until the package timeout.
@@ -248,23 +254,23 @@ func canonicalJSON(t *testing.T, v any) string {
 
 // ─── fixture I/O ─────────────────────────────────────────────────────────────
 
-// epoch1FixtureDir resolves protocol/fixtures/epoch-1 relative to THIS file
+// fixtureDir resolves protocol/fixtures/epoch-<fixtureEpoch> relative to THIS file
 // (ws/ -> Server/ -> repo root -> protocol/), never from the working directory
 // `go test` happened to be invoked from. Same rule as loadProtocolSchema.
-func epoch1FixtureDir(t *testing.T) string {
+func fixtureDir(t *testing.T) string {
 	t.Helper()
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("runtime.Caller failed to resolve test file path")
 	}
-	return filepath.Join(filepath.Dir(thisFile), "..", "..", "protocol", "fixtures", "epoch-1")
+	return filepath.Join(filepath.Dir(thisFile), "..", "..", "protocol", "fixtures", fmt.Sprintf("epoch-%d", fixtureEpoch))
 }
 
 // verify writes the transcript under -update, and otherwise compares it with
 // the committed fixture frame by frame.
 func (tr *wireTranscript) verify(t *testing.T) {
 	t.Helper()
-	dir := epoch1FixtureDir(t)
+	dir := fixtureDir(t)
 	path := filepath.Join(dir, tr.Journey+".json")
 	got := normaliseTranscript(tr)
 
@@ -282,7 +288,7 @@ func (tr *wireTranscript) verify(t *testing.T) {
 
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("journey %q: reading %s: %v\nregenerate with: go test ./ws -run TestEpoch1Fixtures -update",
+		t.Fatalf("journey %q: reading %s: %v\nregenerate with: go test ./ws -run TestProtocolFixtures -update",
 			tr.Journey, path, err)
 	}
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
@@ -325,7 +331,7 @@ func compareTranscripts(t *testing.T, want, got *wireTranscript) {
 			default:
 				wc, gc := canonicalJSON(t, w[i]), canonicalJSON(t, g[i])
 				if wc != gc {
-					t.Errorf("journey %q connection %q: frame %d differs\nfixture:\n%s\nserver:\n%s\nregenerate with: go test ./ws -run TestEpoch1Fixtures -update",
+					t.Errorf("journey %q connection %q: frame %d differs\nfixture:\n%s\nserver:\n%s\nregenerate with: go test ./ws -run TestProtocolFixtures -update",
 						got.Journey, name, i, wc, gc)
 				}
 			}
@@ -631,7 +637,7 @@ func (c *wsConn) barrier() {
 // auth-failure's barrier: there is no session left to ping, so the close
 // itself (serve.go:128 — 1008 policy violation, "authentication failed") is
 // the proof that auth_error is the last thing on that socket. Both halves are
-// part of the epoch-1 contract, so both are asserted here rather than only the
+// part of the wire contract, so both are asserted here rather than only the
 // code.
 func (c *wsConn) expectClosed() {
 	c.t.Helper()
@@ -674,7 +680,7 @@ func (c *wsConn) authenticate(token string) {
 	c.send(map[string]any{
 		"type":    "auth",
 		"id":      "req-auth-" + c.name,
-		"payload": map[string]any{"token": token, "last_seq": 0},
+		"payload": map[string]any{"token": token, "last_seq": 0, "epoch": ws.ProtocolEpoch},
 	})
 	c.drain("auth_ok", "ready", "member_join", "presence_batch")
 	c.record = was
@@ -710,10 +716,15 @@ var journeyHubOptions = map[string]func(*ws.HubOptions){
 	"server-admin-broadcasts": configureUploadFileTypes,
 }
 
-func TestEpoch1Fixtures(t *testing.T) {
+func TestProtocolFixtures(t *testing.T) {
+	if fixtureEpoch != ws.ProtocolEpoch {
+		t.Fatalf("fixtures record epoch %d, the server speaks %d: move protocol/fixtures to epoch-%d and regenerate",
+			fixtureEpoch, ws.ProtocolEpoch, ws.ProtocolEpoch)
+	}
 	journeys := []epochJourney{
 		{"fresh-connect", journeyFreshConnect},
 		{"auth-failure", journeyAuthFailure},
+		{"epoch-refused", journeyEpochRefused},
 		{"ping", journeyPing},
 		{"chat-send-fanout", journeyChatSendFanout},
 		{"chat-edit-delete", journeyChatEditDelete},

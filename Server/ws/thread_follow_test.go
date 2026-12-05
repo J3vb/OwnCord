@@ -564,14 +564,14 @@ func TestThreadFollowFlush_DeleteInsideTheWindowSendsNoTrueAfterFalse(t *testing
 	wantNoTrueAfterFalse(t, ups)
 }
 
-// A forum post's follow update goes only to followers whose socket declared
-// forums, as every other frame about a post does.
-func TestThreadFollowFlush_ForumPostSkipsClientsWithoutForums(t *testing.T) {
+// A forum post's follow update reaches every follower, whatever its socket
+// declared, as every other frame about a post does.
+func TestThreadFollowFlush_ForumPostReachesEveryFollower(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()
 	t.Cleanup(e.hub.stopThreadFeed)
-	_, newSend := e.connectWith(t, "newer", true)
-	_, oldSend := e.connectWith(t, "older", false)
+	_, newSend := e.connectWith(t, "newer", "forums")
+	_, oldSend := e.connectWith(t, "older")
 	res := e.create(newCMID(), "Hello", "hello post")
 	if res.Error != nil {
 		t.Fatal(res.Error)
@@ -599,10 +599,9 @@ func TestThreadFollowFlush_ForumPostSkipsClientsWithoutForums(t *testing.T) {
 		t.Fatal(upd.Error)
 	}
 	e.hub.EmitEvents(ctx, upd.Events)
-	if got := followUpdates(newSend); len(got) == 0 || !got[0].Following {
-		t.Fatalf("forums follower updates = %+v, want following:true", got)
-	}
-	if got := followUpdates(oldSend); len(got) != 0 {
-		t.Fatalf("a client without forums was sent a post's follow update: %+v", got)
+	for name, send := range map[string]chan []byte{"declared": newSend, "undeclared": oldSend} {
+		if got := followUpdates(send); len(got) == 0 || !got[0].Following {
+			t.Fatalf("%s follower updates = %+v, want following:true", name, got)
+		}
 	}
 }
