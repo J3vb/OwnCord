@@ -2,13 +2,15 @@ package ws
 
 import (
 	"context"
-	"errors"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	lkproto "github.com/livekit/protocol/livekit"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
@@ -37,26 +39,7 @@ func liftTimeout(t *testing.T, database *db.DB, userID, actorID int64) {
 
 // A timed-out member already in voice cannot turn a camera or a screen share on.
 func TestVoiceStreamEnable_TimedOutRefused(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		run  func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result
-		flag func(vs *db.VoiceState) bool
-	}{
-		{
-			name: "camera",
-			run: func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result {
-				return handleVoiceCameraV2(ctx, VoiceCameraCmd{userID: userID, Enabled: true}, info, d)
-			},
-			flag: func(vs *db.VoiceState) bool { return vs.Camera },
-		},
-		{
-			name: "screenshare",
-			run: func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result {
-				return handleVoiceScreenshareV2(ctx, VoiceScreenshareCmd{userID: userID, Enabled: true}, info, d)
-			},
-			flag: func(vs *db.VoiceState) bool { return vs.Screenshare },
-		},
-	} {
+	for _, tc := range streamEnableCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			database := newOC0023VideoLimitDB(t)
@@ -67,19 +50,7 @@ func TestVoiceStreamEnable_TimedOutRefused(t *testing.T) {
 
 			d := VoiceDeps{Voice: service.NewVoiceService(database), Reader: database, Permissions: permissions.NewChecker(database)}
 			info := ClientInfo{UserID: userID, VoiceChannelID: chID}
-			res := tc.run(ctx, userID, info, d)
-
-			var ce ClientError
-			if !errors.As(res.Error, &ce) || ce.Code != ErrCodeTimedOut {
-				t.Fatalf("error = %+v, want ClientError{Code: %q}", res.Error, ErrCodeTimedOut)
-			}
-			if len(res.Events) != 0 {
-				t.Errorf("events = %+v, want none", res.Events)
-			}
-			vs, err := database.GetVoiceState(ctx, userID)
-			if err != nil || vs == nil {
-				t.Fatalf("GetVoiceState: %v", err)
-			}
+			vs := requireRefusedQuietly(t, database, tc.run(ctx, userID, info, d), ErrCodeTimedOut, userID)
 			if tc.flag(vs) {
 				t.Errorf("%s flag set while timed out", tc.name)
 			}
@@ -214,17 +185,43 @@ func TestTimeoutNotice_TurnsVideoOffAndBack(t *testing.T) {
 // videoHarness joins one member with the camera on and returns the harness, member and SFU identity.
 func videoHarness(t *testing.T, name string) (*vmHarness, *vmMember, string) {
 	t.Helper()
-	h := newVMHarness(t, 1)
-	m := h.members[0]
-	h.connect(m)
+	h, m, identity, _ := videoHarnessOn(t, name, false)
+	return h, m, identity
+}
+
+// videoHarnessOn is videoHarness; with session the member connects under a seeded session,
+// whose token it returns for a later real handshake.
+func videoHarnessOn(t *testing.T, name string, session bool) (h *vmHarness, m *vmMember, identity, token string) {
+	t.Helper()
+	h = newVMHarness(t, 1)
+	m = h.members[0]
+	tokenHash := ""
+	if session {
+		token = seedSessionToken(t, h.db, m.userID)
+		tokenHash = auth.HashToken(token)
+	}
+	h.connectSession(m, tokenHash)
 	if !h.join(m, h.chanOf(name)) {
 		t.Fatal("join did not complete")
 	}
 	if err := h.hub.voice.SetCamera(context.Background(), m.userID, true); err != nil {
 		t.Fatalf("SetCamera: %v", err)
 	}
-	_, token := m.c.voice.state()
-	return h, m, participantIdentity(m.userID, token)
+	_, lkToken := m.c.voice.state()
+	return h, m, participantIdentity(m.userID, lkToken), token
+}
+
+// timeOutWithdrawn times m out, notifies the hub and checks the camera grant was withdrawn;
+// it returns the timeout's actor.
+func timeOutWithdrawn(t *testing.T, h *vmHarness, m *vmMember, identity string) (actorID int64) {
+	t.Helper()
+	actorID = timeOut(t, h.db, m.userID)
+	expires := time.Now().Add(time.Hour)
+	h.hub.NotifyModAction(m.userID, 1, "timeout", "cool off", &expires)
+	if lastGrantHasCamera(t, h, identity) {
+		t.Fatal("precondition: the timeout did not withdraw the camera grant")
+	}
+	return actorID
 }
 
 func lastGrantHasCamera(t *testing.T, h *vmHarness, identity string) bool {
@@ -239,12 +236,7 @@ func lastGrantHasCamera(t *testing.T, h *vmHarness, identity string) bool {
 // The expiry timer hands the camera grant back once the timeout ran out on its own.
 func TestTimeoutExpiry_RestoresVideoGrant(t *testing.T) {
 	h, m, identity := videoHarness(t, "timeout-expiry-video")
-	actorID := timeOut(t, h.db, m.userID)
-	expires := time.Now().Add(time.Hour)
-	h.hub.NotifyModAction(m.userID, 1, "timeout", "cool off", &expires)
-	if lastGrantHasCamera(t, h, identity) {
-		t.Fatal("precondition: the timeout did not withdraw the camera grant")
-	}
+	actorID := timeOutWithdrawn(t, h, m, identity)
 
 	liftTimeout(t, h.db, m.userID, actorID) // stands in for the clock passing expires_at
 	h.hub.onTimeoutExpiry(m.userID)
@@ -289,4 +281,34 @@ func TestTimeoutWhileParked_ResumeAppliesVideoGrants(t *testing.T) {
 			t.Error("camera grant not handed back after the resume")
 		}
 	})
+}
+
+// A resume that falls back to the full ready (here the visibility watermark moved during the
+// handshake) also inherits the parked call, so it re-applies the grants as the replay path does.
+func TestTimeoutEndsWhileParked_FullReadyResumeRestoresVideoGrant(t *testing.T) {
+	h, m, identity, token := videoHarnessOn(t, "timeout-parked-full-ready", true)
+	chID := h.chanIDs[0]
+	actorID := timeOutWithdrawn(t, h, m, identity)
+	h.disconnect(m, true)
+	liftTimeout(t, h.db, m.userID, actorID)
+	h.hub.NotifyModAction(m.userID, 0, "timeout", "", nil)
+
+	srv := httptest.NewServer(ServeWS(h.hub, []string{"*"}, 0))
+	t.Cleanup(srv.Close)
+	pushReplayWindow(h.hub, chID)
+	h.hub.SeedSeq(100)
+	handleReconnectPreRegisterRaceHook = func() { h.hub.bumpVisibilityWatermark() }
+	defer func() { handleReconnectPreRegisterRaceHook = nil }()
+
+	ctx := context.Background()
+	conn := dialAndAuth(t, ctx, srv.URL, token, 99, chID)
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	for _, want := range []string{MsgTypeAuthOK, MsgTypeReady} {
+		if typ, _ := readFrameType(t, ctx, conn); typ != want {
+			t.Fatalf("handshake frame = %q, want %q", typ, want)
+		}
+	}
+	if !lastGrantHasCamera(t, h, identity) {
+		t.Error("camera grant not handed back after the full-ready resume")
+	}
 }

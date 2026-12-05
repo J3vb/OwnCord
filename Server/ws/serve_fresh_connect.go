@@ -59,6 +59,7 @@ func (h *Hub) handleFreshConnect(ctx context.Context, conn *websocket.Conn, c *C
 		return fmt.Errorf("handleFreshConnect: session revoked or user banned for user %d during handshake", c.userID)
 	}
 	h.syncRegisteredVoice(c, inheritedVoiceChID)
+	h.applyInheritedVoiceMedia(ctx, c, inheritedVoiceChID)
 
 	// The re-read above and registerNow are not atomic: a role change committing between finds
 	// this socket absent from h.clients (revokeUnreadableChannels early-returns) yet builds

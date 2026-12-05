@@ -5,36 +5,61 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
-// TestVoiceStreamEnable_UncappedWritesOnlyTheDecidedChannel: the handler decided against channel A
-// (no video cap), but by the time it writes, the user's voice row names channel B. The enable must
-// refuse and leave B's row untouched, for camera and screenshare alike.
-func TestVoiceStreamEnable_UncappedWritesOnlyTheDecidedChannel(t *testing.T) {
-	type handler func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result
-	cases := []struct {
-		name string
-		run  handler
-		flag func(camera, screenshare bool) bool
-	}{
+// streamEnableCase is one stream an enable test turns on: run sends the enable, flag reads its
+// voice-state column.
+type streamEnableCase struct {
+	name string
+	run  func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result
+	flag func(vs *db.VoiceState) bool
+}
+
+func streamEnableCases() []streamEnableCase {
+	return []streamEnableCase{
 		{
 			name: "camera",
 			run: func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result {
 				return handleVoiceCameraV2(ctx, VoiceCameraCmd{userID: userID, Enabled: true}, info, d)
 			},
-			flag: func(camera, _ bool) bool { return camera },
+			flag: func(vs *db.VoiceState) bool { return vs.Camera },
 		},
 		{
 			name: "screenshare",
 			run: func(ctx context.Context, userID int64, info ClientInfo, d VoiceDeps) Result {
 				return handleVoiceScreenshareV2(ctx, VoiceScreenshareCmd{userID: userID, Enabled: true}, info, d)
 			},
-			flag: func(_, screenshare bool) bool { return screenshare },
+			flag: func(vs *db.VoiceState) bool { return vs.Screenshare },
 		},
 	}
-	for _, tc := range cases {
+}
+
+// requireRefusedQuietly fails unless res is a ClientError with code and raised no events, and
+// returns userID's voice row.
+func requireRefusedQuietly(t *testing.T, database *db.DB, res Result, code string, userID int64) *db.VoiceState {
+	t.Helper()
+	var ce ClientError
+	if !errors.As(res.Error, &ce) || ce.Code != code {
+		t.Fatalf("error = %+v, want ClientError{Code: %q}", res.Error, code)
+	}
+	if len(res.Events) != 0 {
+		t.Errorf("events = %+v, want none", res.Events)
+	}
+	vs, err := database.GetVoiceState(context.Background(), userID)
+	if err != nil || vs == nil {
+		t.Fatalf("GetVoiceState: %v", err)
+	}
+	return vs
+}
+
+// TestVoiceStreamEnable_UncappedWritesOnlyTheDecidedChannel: the handler decided against channel A
+// (no video cap), but by the time it writes, the user's voice row names channel B. The enable must
+// refuse and leave B's row untouched, for camera and screenshare alike.
+func TestVoiceStreamEnable_UncappedWritesOnlyTheDecidedChannel(t *testing.T) {
+	for _, tc := range streamEnableCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			database := newOC0023VideoLimitDB(t)
@@ -45,22 +70,11 @@ func TestVoiceStreamEnable_UncappedWritesOnlyTheDecidedChannel(t *testing.T) {
 
 			d := VoiceDeps{Voice: service.NewVoiceService(database), Reader: database, Permissions: permissions.NewChecker(database)}
 			res := tc.run(ctx, userID, ClientInfo{UserID: userID, VoiceChannelID: chA}, d)
-
-			var ce ClientError
-			if !errors.As(res.Error, &ce) || ce.Code != ErrCodeVoiceError {
-				t.Fatalf("error = %+v, want ClientError{Code: %q}", res.Error, ErrCodeVoiceError)
-			}
-			if len(res.Events) != 0 {
-				t.Errorf("events = %+v, want none", res.Events)
-			}
-			vs, err := database.GetVoiceState(ctx, userID)
-			if err != nil || vs == nil {
-				t.Fatalf("GetVoiceState: %v", err)
-			}
+			vs := requireRefusedQuietly(t, database, res, ErrCodeVoiceError, userID)
 			if vs.ChannelID != chB {
 				t.Fatalf("row channel = %d, want %d", vs.ChannelID, chB)
 			}
-			if tc.flag(vs.Camera, vs.Screenshare) {
+			if tc.flag(vs) {
 				t.Errorf("%s flag set on channel %d's row by an enable decided against channel %d", tc.name, chB, chA)
 			}
 		})

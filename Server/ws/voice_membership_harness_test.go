@@ -373,7 +373,15 @@ func (h *vmHarness) failf(format string, args ...any) {
 // marks the harness's view of which *Client is live.
 func (h *vmHarness) connect(m *vmMember) {
 	h.t.Helper()
+	h.connectSession(m, "")
+}
+
+// connectSession registers m under the session tokenHash, so a later real handshake with that
+// session's token resumes the same session.
+func (h *vmHarness) connectSession(m *vmMember, tokenHash string) {
+	h.t.Helper()
 	c := NewTestClient(h.hub, m.userID, make(chan []byte, 512))
+	c.tokenHash = tokenHash
 	user, err := h.db.GetUserByID(context.Background(), m.userID)
 	if err != nil || user == nil {
 		h.t.Fatalf("GetUserByID(%d): %v", m.userID, err)
