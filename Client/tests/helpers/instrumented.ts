@@ -7,6 +7,19 @@ export function isInstrumented(text: string): boolean {
   return MARKER.test(text);
 }
 
+// A minifier renames the marker functions above, but not the property they
+// keep their state in on `globalThis`.
+const BUNDLE_MARKER = /\b__stryker__\b/;
+
+/**
+ * A real build of the sandbox's rewritten sources carries every mutant's
+ * original and replacement side by side, so a constant the real build folds
+ * away is still in its output. Tests that judge build output skip it.
+ */
+export function isInstrumentedBuild(bundle: string): boolean {
+  return BUNDLE_MARKER.test(bundle);
+}
+
 const NO_CHECK_HEADER = "// @ts-nocheck\n";
 const LEADING_BLOCK_COMMENT = /^\s*\/\*.*?\*\//s;
 

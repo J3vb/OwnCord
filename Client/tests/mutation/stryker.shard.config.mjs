@@ -57,6 +57,7 @@ export const shards = {
     "src/features/voice/mediaEncryption.ts",
     "src/lib/hostPlatform.ts",
     "src/lib/voice/audioPipeline.ts",
+    "src/lib/voice/micCapture.ts",
     "src/lib/voice/senderLayers.ts",
   ],
   "livekit-8": [
@@ -253,6 +254,7 @@ export const shards = {
     "src/features/members/gameActivityLine.ts",
     "src/features/members/memberListOptions.ts",
     "src/lib/media/notificationSound.ts",
+    "src/lib/voice/micIdle.ts",
     "src/lib/voice/micProcessor.ts",
     "src/lib/voice/ptt.ts",
     "src/lib/voice/voiceSessionLoader.ts",

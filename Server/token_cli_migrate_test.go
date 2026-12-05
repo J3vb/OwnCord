@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/migrations"
 )
@@ -90,7 +91,7 @@ func TestTokenCLI_PendingMigrationsRefused(t *testing.T) {
 	migratedTo(t, dbPath, allButLastMigration(t))
 	before := recordedVersions(t, dbPath)
 
-	if code := runTokenCLI([]string{"list"}); code == 0 {
+	if code := runTokenCLI(config.DefaultPath, []string{"list"}); code == 0 {
 		t.Fatal("token list exited 0 against a database with pending migrations")
 	}
 	if after := recordedVersions(t, dbPath); !slices.Equal(before, after) {
@@ -102,7 +103,7 @@ func TestTokenCLI_MigratedDatabaseWorks(t *testing.T) {
 	dbPath := tokenCLIDBFixture(t)
 	migratedTo(t, dbPath, nil)
 
-	if code := runTokenCLI([]string{"list"}); code != 0 {
+	if code := runTokenCLI(config.DefaultPath, []string{"list"}); code != 0 {
 		t.Fatalf("token list exited %d on a fully migrated database", code)
 	}
 }
@@ -110,7 +111,7 @@ func TestTokenCLI_MigratedDatabaseWorks(t *testing.T) {
 func TestTokenCLI_BrandNewDatabaseIsMigrated(t *testing.T) {
 	dbPath := tokenCLIDBFixture(t)
 
-	if code := runTokenCLI([]string{"list"}); code != 0 {
+	if code := runTokenCLI(config.DefaultPath, []string{"list"}); code != 0 {
 		t.Fatalf("token list exited %d on a brand-new database", code)
 	}
 	if len(recordedVersions(t, dbPath)) == 0 {
