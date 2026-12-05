@@ -323,9 +323,6 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
       (s) => s.timeout,
       () => ms.refreshComposerState(),
     ),
-  );
-
-  st.composerGatingUnsubs.push(
     ...watchComposerContext(st.messageInput, ms.channelId, ms.channelType, () =>
       ms.refreshComposerState(),
     ),

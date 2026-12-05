@@ -52,6 +52,16 @@ beforeEach(() => {
   messagesStore.setState((prev) => ({ ...prev, detachedChannels: new Set() }));
 });
 
+/** Auth in with channel 42 open, then report whether the focus frame's refusal is claimed. */
+function refusalClaimed(extra: { replay_source?: "buffer" }): boolean {
+  channelsStore.setState((prev) => ({ ...prev, activeChannelId: 42 }));
+  const ws = socketStub();
+  ws.send.mockReturnValue("focus-frame");
+  handleAuthOk(ws, createReconnectClock(), { user, server_name: "s", motd: "", ...extra });
+  const refusal = { code: "FORBIDDEN", message: "access denied" } as Payload<"error">;
+  return claimFocusRefusal(refusal, "focus-frame");
+}
+
 describe("handleAuthOk", () => {
   it("sends a voice leave owed from a leave made while the socket was down, first", () => {
     resetVoiceStore();
@@ -92,31 +102,14 @@ describe("handleAuthOk", () => {
     });
   });
 
-  it("remembers the focus frame so a refusal of it can be claimed", () => {
-    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 42 }));
-    const ws = socketStub();
-    ws.send.mockReturnValue("focus-frame");
-
-    handleAuthOk(ws, createReconnectClock(), { user, server_name: "s", motd: "" });
-
-    const refusal = { code: "FORBIDDEN", message: "access denied" } as Payload<"error">;
-    expect(claimFocusRefusal(refusal, "focus-frame")).toBe(true);
-  });
-
-  it("leaves a refused focus on a resumed socket to the generic error path", () => {
-    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 42 }));
-    const ws = socketStub();
-    ws.send.mockReturnValue("focus-frame");
-
-    handleAuthOk(ws, createReconnectClock(), {
-      user,
-      server_name: "s",
-      motd: "",
-      replay_source: "buffer",
+  describe("a refused focus frame", () => {
+    it("is remembered so a refusal of it can be claimed", () => {
+      expect(refusalClaimed({})).toBe(true);
     });
 
-    const refusal = { code: "FORBIDDEN", message: "access denied" } as Payload<"error">;
-    expect(claimFocusRefusal(refusal, "focus-frame")).toBe(false);
+    it("on a resumed socket is left to the generic error path", () => {
+      expect(refusalClaimed({ replay_source: "buffer" })).toBe(false);
+    });
   });
 
   describe("voice restate on a resumed socket", () => {
