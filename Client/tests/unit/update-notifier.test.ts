@@ -246,6 +246,19 @@ describe("createUpdateNotifier download progress", () => {
     notifier.destroy?.();
   });
 
+  it("an AppImage in a folder it cannot write says to move it or download by hand", async () => {
+    const notifier = await mountWithAvailableUpdate();
+    onInstallState({ status: "failed", restartRequired: false, reason: "location-readonly" });
+
+    expect(bannerText()).toBe(
+      "OwnCord cannot replace its AppImage in this folder. Move it to a folder you own, such as ~/Applications, or download the new AppImage by hand.",
+    );
+    // A retry would fail the same way until the AppImage moves: Dismiss only.
+    expect(host.querySelector(".update-banner-install")).toBeNull();
+    expect(host.querySelector(".update-banner-later")).not.toBeNull();
+    notifier.destroy?.();
+  });
+
   it("an opened Android installer asks for the Install tap and keeps Retry", async () => {
     const notifier = await mountWithAvailableUpdate();
     onInstallState({ status: "failed", restartRequired: false, reason: "android-confirm" });

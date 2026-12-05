@@ -16,6 +16,7 @@ export const accountText = defineCatalog("account", {
   "profile.removeAvatar": "Remove avatar",
   "profile.uploading": "Uploading...",
   "profile.uploadFailed": "Failed to upload avatar.",
+  "profile.avatarStorageOff": "Avatar uploads are turned off on this server.",
   "profile.bannerColor": "Banner color",
   "profile.bannerColorClear": "Clear color",
   "profile.bannerUpload": "Upload banner",

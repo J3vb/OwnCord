@@ -19,6 +19,7 @@ vi.mock("../../platform/desktop", async (importOriginal) => {
 import {
   installInProgressText,
   installStateText,
+  canRetry,
   isActionableFailure,
   meteredUpdateNote,
   offerText,
@@ -51,6 +52,17 @@ describe("installText", () => {
     expect(installInProgressText({ status: "installing" })).toBe(
       "Update downloaded. Opening the Android installer…",
     );
+  });
+
+  it("offers Retry except after an install or for an AppImage that cannot be replaced", () => {
+    expect(canRetry({ status: "failed", restartRequired: false })).toBe(true);
+    expect(canRetry({ status: "failed", restartRequired: false, reason: "not-authorized" })).toBe(
+      true,
+    );
+    expect(canRetry({ status: "failed", restartRequired: true })).toBe(false);
+    expect(
+      canRetry({ status: "failed", restartRequired: false, reason: "location-readonly" }),
+    ).toBe(false);
   });
 
   it("treats only a retryable failure as one to act on", () => {

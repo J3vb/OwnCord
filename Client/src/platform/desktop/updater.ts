@@ -53,8 +53,9 @@ function notifyInstallListener(
 }
 
 /** The backend's stable error prefixes for an install that did not run
- *  (`src-tauri/src/text.rs`): the password prompt dismissed, no permission, or
- *  a server that now offers another version than the one shown. */
+ *  (`src-tauri/src/text.rs`): the password prompt dismissed, no permission, a
+ *  server that now offers another version than the one shown, or an AppImage
+ *  in a folder this user cannot write. */
 const FAILURE_REASONS = new Map<string, UpdateFailureReason>([
   // i18n-exempt: backend error code (text.rs), mapped to catalog text by the notifier
   ["update cancelled", "cancelled"],
@@ -64,6 +65,8 @@ const FAILURE_REASONS = new Map<string, UpdateFailureReason>([
   ["update install permission needed", "android-permission"],
   // i18n-exempt: backend error code (text.rs), mapped to catalog text by the notifier
   ["update version changed", "version-changed"],
+  // i18n-exempt: backend error code (text.rs), mapped to catalog text by the notifier
+  ["update location not writable", "location-readonly"],
 ]);
 
 /** Check if a newer client version is available on the connected server. */

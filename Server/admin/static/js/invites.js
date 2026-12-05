@@ -105,7 +105,8 @@ async function loadOlderInvites(){
   }catch(e){showToast(e.message,'error')}
 }
 
-async function createInvite(){
+async function createInvite(){return once('createInvite',runCreateInvite)}
+async function runCreateInvite(){
   const maxUsesEl=/** @type {HTMLInputElement|null} */(document.getElementById('inviteMaxUses'));
   const expiryEl=/** @type {HTMLInputElement|null} */(document.getElementById('inviteExpiry'));
   const maxUses=parseInt(maxUsesEl?.value,10)||0;
