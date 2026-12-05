@@ -146,7 +146,10 @@ export const settingsNotificationsEntries = {
 
   "keybinds.pushToTalk": "Push to talk",
   "keybinds.clickToSet": "Click to set keybind",
-  "keybinds.pttAria": "Push to talk keybind — click to capture",
+  "keybinds.pttName": "Push to talk: {key}",
+  "keybinds.pttSetTo": "Push to talk is now {key}.",
+  "keybinds.pttUnchanged": "Push to talk key not changed.",
+  "keybinds.pttCleared": "Push to talk key cleared.",
   "keybinds.notSet": "Not set",
   "keybinds.clear": "Clear",
   "keybinds.pressKey": "Press a supported key...",

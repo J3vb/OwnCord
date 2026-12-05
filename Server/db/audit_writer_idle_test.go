@@ -1,0 +1,114 @@
+package db_test
+
+import (
+	"context"
+	"math/rand/v2"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/J3vb/OwnCord/Server/db"
+)
+
+// TestAuditWriter_IdleTakesNoTimerWakeups pins the on-demand flush timer: an
+// empty writer takes no timer fires, one entry is written by the timer alone,
+// and that single fire is the last one.
+func TestAuditWriter_IdleTakesNoTimerWakeups(t *testing.T) {
+	t.Parallel()
+	const every = 5 * time.Millisecond
+	w := db.NewAuditWriter(&fakeAuditStore{}, 64, 50, every)
+	var fires atomic.Int32
+	db.SetAuditWriterTickedForTest(w, func() { fires.Add(1) })
+	w.Start(t.Context())
+	defer w.Stop(context.Background())
+
+	time.Sleep(10 * every)
+	if n := fires.Load(); n != 0 {
+		t.Fatalf("idle writer's timer fired %d times, want 0", n)
+	}
+
+	w.Enqueue(1, "idle_probe", "user", 2, "")
+	waitForPersisted(t, w, 1)
+	for deadline := time.Now().Add(5 * time.Second); fires.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(10 * every)
+	if n := fires.Load(); n != 1 {
+		t.Fatalf("timer fired %d times for one entry, want 1", n)
+	}
+}
+
+// TestAuditWriter_EntryQueuedAsLoopGoesIdleIsWritten queues an entry inside the
+// timed flush, after the batch is written and before the loop lets the timer
+// lapse: it must still be written on the next fire, with no Flush.
+func TestAuditWriter_EntryQueuedAsLoopGoesIdleIsWritten(t *testing.T) {
+	t.Parallel()
+	w := db.NewAuditWriter(&fakeAuditStore{}, 64, 50, 5*time.Millisecond)
+	var queued atomic.Bool
+	db.SetAuditWriterTickedForTest(w, func() {
+		if queued.CompareAndSwap(false, true) {
+			w.Enqueue(1, "second", "user", 2, "")
+		}
+	})
+	w.Start(t.Context())
+	defer w.Stop(context.Background())
+
+	w.Enqueue(1, "first", "user", 2, "")
+	waitForPersisted(t, w, 2)
+}
+
+// TestAuditWriter_ConcurrentEnqueuesAllWritten races producers against the
+// timer arming and lapsing: every entry must be written without a Flush.
+func TestAuditWriter_ConcurrentEnqueuesAllWritten(t *testing.T) {
+	t.Parallel()
+	const every = 2 * time.Millisecond
+	w := db.NewAuditWriter(&fakeAuditStore{}, 1024, 8, every)
+	w.Start(t.Context())
+	defer w.Stop(context.Background())
+
+	const producers, perProducer = 4, 50
+	var wg sync.WaitGroup
+	for range producers {
+		wg.Go(func() {
+			for i := range perProducer {
+				w.Enqueue(int64(i), "race_probe", "user", 2, "")
+				time.Sleep(rand.N(2 * every))
+			}
+		})
+	}
+	wg.Wait()
+	waitForPersisted(t, w, producers*perProducer)
+	if _, dropped, _, _ := w.Stats(); dropped != 0 {
+		t.Fatalf("dropped %d entries, want 0", dropped)
+	}
+}
+
+// ctxAuditStore refuses a write on a done context, as the real store does.
+type ctxAuditStore struct{ *fakeAuditStore }
+
+func (s ctxAuditStore) PersistAudits(ctx context.Context, entries []db.AuditEntry) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return s.fakeAuditStore.PersistAudits(ctx, entries)
+}
+
+// TestAuditWriter_OwnerCancelWritesEntriesBeforeTheTimer pins shutdown with the
+// timer armed and not yet fired and entries still queued: cancelling the owner
+// still writes every one of them, on a store that refuses a done context.
+func TestAuditWriter_OwnerCancelWritesEntriesBeforeTheTimer(t *testing.T) {
+	t.Parallel()
+	store := &fakeAuditStore{}
+	w := db.NewAuditWriter(ctxAuditStore{store}, 64, 50, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Start(ctx)
+	for i := range 5 {
+		w.Enqueue(int64(i), "shutdown_probe", "user", 2, "")
+	}
+	cancel()
+	w.Stop(context.Background())
+	if _, entries := store.snapshot(); len(entries) != 5 {
+		t.Fatalf("persisted %d of 5 entries at shutdown", len(entries))
+	}
+}

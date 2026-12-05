@@ -429,7 +429,11 @@ further up (`prependMessages`) keeps the window detached; only a fresh tail
 fetch reattaches. A window also detaches when a history fetch fails with
 delivered rows still on screen (they may end short of the live tail), and when
 a full-resync splice past the row cap trims its newest end to keep the reader's
-row (`features/messaging/historyWindows.ts`).
+row (`features/messaging/historyWindows.ts`). A reload (a reconnect's resync or
+a revisit) whose pages stop short of the rows a scrolled-up reader is on, with a
+gap between, keeps those rows as a detached window and leaves the newer pages to
+Jump to Present (`features/messaging/historyGap.ts`); a reader at the bottom
+follows the new tail instead.
 
 **Permalinks.** The hover action bar's _Copy Message Link_ yields
 `owncord://message/{channelId}/{messageId}`. Pasted back into chat, that link

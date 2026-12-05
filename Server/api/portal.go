@@ -5,11 +5,13 @@ import (
 	"io/fs"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"path"
 	"regexp"
 	"strings"
 
+	"github.com/J3vb/OwnCord/Server/clientip"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/webclient"
 	"github.com/go-chi/chi/v5"
@@ -34,15 +36,67 @@ const (
 
 // portalHost matches a Host header that is a plain host name, IPv4 address or
 // bracketed IPv6 address with an optional port. Anything else gets no explicit
-// wss: source in the policy.
+// ws: or wss: source in the policy.
 var portalHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?$`)
+
+// PortalTransport tells the portal how its page reached the browser, so the
+// policy can name the socket scheme the client will use (ws: on an http: page,
+// wss: on an https: one; Client/src/platform/browser/nativeProxies.ts).
+type PortalTransport struct {
+	// PlainHTTP is set when the server listens without TLS (tls.mode "off").
+	PlainHTTP bool
+	// TrustedProxies are the hops whose X-Forwarded-Proto or Forwarded proto
+	// is believed (server.trusted_proxies).
+	TrustedProxies []*net.IPNet
+}
+
+// pagePlainHTTP reports whether req's page is served over plain http: the
+// server has no TLS, and no trusted proxy says the browser used https. A
+// proxy outside TrustedProxies is not believed, so its page still gets ws:,
+// which a browser never uses from an https: page.
+func (t PortalTransport) pagePlainHTTP(req *http.Request) bool {
+	if !t.PlainHTTP || req.TLS != nil {
+		return false
+	}
+	peer, _, err := net.SplitHostPort(req.RemoteAddr)
+	if err != nil {
+		peer = req.RemoteAddr
+	}
+	return !clientip.InNets(peer, t.TrustedProxies) || !forwardedHTTPS(req.Header)
+}
+
+// forwardedHTTPS reports whether the nearest-to-browser entry of
+// X-Forwarded-Proto, or else of Forwarded (RFC 7239), says https.
+func forwardedHTTPS(h http.Header) bool {
+	if xfp := h.Values("X-Forwarded-Proto"); len(xfp) > 0 {
+		first, _, _ := strings.Cut(xfp[0], ",")
+		return strings.EqualFold(strings.TrimSpace(first), "https")
+	}
+	fwd := h.Values("Forwarded")
+	if len(fwd) == 0 {
+		return false
+	}
+	first, _, _ := strings.Cut(fwd[0], ",")
+	for pair := range strings.SplitSeq(first, ";") {
+		key, val, ok := strings.Cut(strings.TrimSpace(pair), "=")
+		if ok && strings.EqualFold(key, "proto") {
+			return strings.EqualFold(strings.Trim(val, `"`), "https")
+		}
+	}
+	return false
+}
 
 // portalCSP is the index document's Content-Security-Policy. It starts from
 // the desktop client's policy (Client/src-tauri/tauri.conf.json) without the
-// loopback and ipc: sources, and keeps connect-src to this origin.
-func portalCSP(host string) string {
+// loopback and ipc: sources, and keeps connect-src to this origin. WebKit does
+// not let 'self' cover a socket to the same host, so the host is named: wss:
+// always, and ws: too when the page itself is plain http.
+func portalCSP(host string, plainHTTP bool) string {
 	connect := "connect-src 'self'"
 	if portalHost.MatchString(host) {
+		if plainHTTP {
+			connect += " ws://" + host
+		}
 		connect += " wss://" + host
 	}
 	return strings.Join([]string{
@@ -101,7 +155,7 @@ func portalContentType(name string) string {
 // The gzip and brotli copies are made by a goroutine that stops when ctx ends;
 // the returned channel is closed when it has returned (at once for the
 // placeholder build).
-func MountPortal(ctx context.Context, r chi.Router, bundle fs.FS) (ready <-chan struct{}) {
+func MountPortal(ctx context.Context, r chi.Router, bundle fs.FS, transport PortalTransport) (ready <-chan struct{}) {
 	var index *portalFile
 	assets := map[string]*portalFile{}
 	if webclient.HasIndex(bundle) {
@@ -130,7 +184,7 @@ func MountPortal(ctx context.Context, r chi.Router, bundle fs.FS) (ready <-chan 
 		}
 		h := w.Header()
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		h.Set("Content-Security-Policy", portalCSP(req.Host))
+		h.Set("Content-Security-Policy", portalCSP(req.Host, transport.pagePlainHTTP(req)))
 		h.Set("Permissions-Policy", portalPermissions)
 		h.Set("Cache-Control", portalIndexCache)
 		writePortalFile(w, req, index)
@@ -188,7 +242,10 @@ func mountBrowserClient(ctx context.Context, r chi.Router, cfg *config.Config, b
 	if bundle == nil {
 		bundle, _ = webclient.Assets()
 	}
-	return MountPortal(ctx, r, bundle)
+	return MountPortal(ctx, r, bundle, PortalTransport{
+		PlainHTTP:      cfg.TLS.Mode == "off",
+		TrustedProxies: clientip.ParseCIDRList(cfg.Server.TrustedProxies),
+	})
 }
 
 // warnOnBrowserClient reports a browser-client portal that is switched on but

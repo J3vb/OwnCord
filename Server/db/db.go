@@ -32,6 +32,11 @@ type DB struct {
 
 	q *dbgen.Queries
 
+	// qc runs reads through the statement cache, for the hot lookups every request
+	// makes (sign-in, files, emoji): constant SQL, or a sqlc slice padded with padIDs,
+	// never SQL whose text varies otherwise.
+	qc *dbgen.Queries
+
 	readStmts readStmtCache
 
 	// auditWriter, when installed via SetAuditWriter (startup only), makes
@@ -255,6 +260,7 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 func newDB(writer, reader *sql.DB) *DB {
 	d := &DB{writer: writer, reader: reader}
 	d.q = dbgen.New(&dbtx{writer: writer, reader: reader, stmts: &d.readStmts})
+	d.qc = dbgen.New(&dbtx{writer: writer, reader: reader, stmts: &d.readStmts, cached: true})
 	return d
 }
 

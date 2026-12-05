@@ -22,11 +22,12 @@
 // - One request per loopback connection: the proxy reads and rewrites every
 //   request's Host header to the real host, and the webview is always told
 //   `Connection: close`, so no request reaches the server without the rewrite.
-// - Upstream reuse (http_pool.rs): a bodyless GET/HEAD/OPTIONS rides an idle
-//   upstream TLS connection when one exists whose handshake verified the
+// - Upstream reuse (http_pool.rs): a bodyless GET/HEAD/OPTIONS, or a small
+//   `POST /api/v1/batch` of reads with its body read whole first, rides an
+//   idle upstream TLS connection when one exists whose handshake verified the
 //   host's current pin; the pool drops a host's connections whenever its pin
 //   changes, is forgotten, or fails a check. Every other request (uploads,
-//   POST/PATCH/PUT/DELETE) opens its own TLS connection with
+//   other POST/PATCH/PUT/DELETE) opens its own TLS connection with
 //   `Connection: close` and runs the TOFU check, as before.
 // - Each upstream socket is dialed with TCP_NODELAY: Nagle's algorithm
 //   otherwise holds a small request for the server's delayed ACK, about 40 ms
@@ -42,7 +43,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 use tokio::time::Duration;
@@ -114,7 +115,7 @@ impl HttpProxyState {
 }
 
 use crate::proxy_common::{
-    connect_tls_over, copy_with_deadline, dial_tcp, random_tunnel_token, read_request_headers,
+    connect_tls_over, copy_with_deadline, dial_tcp, random_tunnel_token, read_request_head,
     resolve_remote_target, run_accept_loop, spawn_watched, strip_tunnel_token,
     validate_remote_host, AbortOnDrop, CountingStream, TunnelEndpoint, FORBIDDEN_RESPONSE,
 };
@@ -240,9 +241,10 @@ type TlsConn = tokio_rustls::client::TlsStream<TcpStream>;
 
 /// Handle one proxied connection:
 /// 1. Read the request headers from the loopback side
-/// 2. A bodyless GET/HEAD/OPTIONS goes through the upstream connection pool
-///    (`http_pool`): an idle connection whose handshake verified the current
-///    pin, or a fresh verified one, kept alive for the next such request
+/// 2. A bodyless GET/HEAD/OPTIONS, or a read batch with its body read whole,
+///    goes through the upstream connection pool (`http_pool`): an idle
+///    connection whose handshake verified the current pin, or a fresh verified
+///    one, kept alive for the next such request
 /// 3. Any other request TLS-connects and runs the TOFU check, forwards the
 ///    rewritten request with `Connection: close`, then shovels bytes
 ///    bidirectionally
@@ -253,7 +255,7 @@ async fn handle_connection<R: Runtime>(
     token: &str,
 ) -> Result<(), BoxError> {
     // ── 1. Read HTTP request headers (up to \r\n\r\n), 10s guard ─────────
-    let raw = read_request_headers(&mut local).await?;
+    let raw = read_request_head(&mut local).await?;
     let Some(buf) = strip_tunnel_token(&raw, token) else {
         let _ = local.write_all(FORBIDDEN_RESPONSE).await;
         return Ok(());
@@ -267,14 +269,16 @@ async fn handle_connection<R: Runtime>(
     let pool = app
         .try_state::<HttpProxyState>()
         .map(|state| Arc::clone(&state.pool));
-    if let Some(pool) = pool.filter(|_| http_pool::is_replayable(&buf)) {
-        let head = rewrite_request_headers(&buf, remote_host, "keep-alive");
+    if let Some((pool, length)) = pool.zip(pooled_body_length(&buf)) {
+        let body = read_request_body(&mut local, length).await?;
+        let mut request = rewrite_request_headers(&buf, remote_host, "keep-alive").into_bytes();
+        request.extend_from_slice(&body);
         let pin = tofu::load_stored_fingerprint(&app, &store_key)?;
         return http_pool::forward_replayable(
             &pool,
             remote_host,
             pin.as_deref(),
-            head.as_bytes(),
+            &request,
             &mut local,
             || async {
                 let fresh = connect_verified(&app, remote_host, &store_key).await?;
@@ -311,6 +315,30 @@ async fn handle_connection<R: Runtime>(
         }
     }
     Ok(())
+}
+
+/// The body length of a request that rides the upstream pool (0 for a
+/// bodyless GET, HEAD or OPTIONS), or `None` for one that takes the one-shot
+/// path.
+fn pooled_body_length(head: &[u8]) -> Option<usize> {
+    if http_pool::is_replayable(head) {
+        return Some(0);
+    }
+    http_pool::replayable_read_batch(head)
+}
+
+/// How long the loopback side has to send a pooled read batch's body.
+const REQUEST_BODY_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Read exactly `length` body bytes from the loopback side, under the same
+/// 10 s guard as the head. Nothing past them is read: the webview's
+/// connection carries one request.
+async fn read_request_body(local: &mut TcpStream, length: usize) -> Result<Vec<u8>, BoxError> {
+    let mut body = vec![0u8; length];
+    tokio::time::timeout(REQUEST_BODY_TIMEOUT, local.read_exact(&mut body))
+        .await
+        .map_err(|_| "request body read timed out")??;
+    Ok(body)
 }
 
 /// Whether a failed TLS handshake should be reported with the distinct
@@ -726,6 +754,97 @@ pub(crate) const DATA_PHASE_IDLE_TIMEOUT: Duration = Duration::from_secs(600);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn loopback_pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let client = TcpStream::connect(listener.local_addr().expect("addr"))
+            .await
+            .expect("connect");
+        let (accepted, _) = listener.accept().await.expect("accept");
+        (client, accepted)
+    }
+
+    #[test]
+    fn only_bodyless_reads_and_the_read_batch_take_the_pooled_path() {
+        let pooled: [(&[u8], usize); 5] = [
+            (b"GET /api/v1/auth/me HTTP/1.1\r\nHost: h\r\n\r\n", 0),
+            (b"HEAD /api/v1/files/1 HTTP/1.1\r\nHost: h\r\n\r\n", 0),
+            (
+                b"OPTIONS /api/v1/ HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\n\r\n",
+                0,
+            ),
+            (
+                b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+                44,
+            ),
+            (
+                b"POST /api/v1/batch HTTP/1.1\r\nhost: h\r\ncontent-length:7\r\n\r\n",
+                7,
+            ),
+        ];
+        for (head, length) in pooled {
+            assert_eq!(
+                pooled_body_length(head),
+                Some(length),
+                "{}",
+                String::from_utf8_lossy(head)
+            );
+        }
+        let one_shot: [&[u8]; 7] = [
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length: 70000\r\n\r\n",
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length : 44\r\n\r\n",
+            b"POST /api/v1/messages HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+            b"POST /api/v1/auth/login HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+            b"PATCH /api/v1/users/me HTTP/1.1\r\nHost: h\r\nContent-Length: 2\r\n\r\n",
+            b"GET /api/v1/auth/me HTTP/1.1\r\nHost: h\r\nContent-Length: 4\r\n\r\n",
+        ];
+        for head in one_shot {
+            assert_eq!(
+                pooled_body_length(head),
+                None,
+                "{}",
+                String::from_utf8_lossy(head)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_batch_body_is_read_exactly_even_when_it_arrives_in_parts() {
+        use tokio::io::AsyncReadExt;
+        let (mut client, mut accepted) = loopback_pair().await;
+        let writer = tokio::spawn(async move {
+            client.write_all(b"{\"requests\"").await.expect("part");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            client.write_all(b":[]}NEXT").await.expect("rest");
+            client
+        });
+        let body = read_request_body(&mut accepted, 15).await.expect("body");
+        assert_eq!(body, b"{\"requests\":[]}");
+        let mut after = [0u8; 4];
+        accepted.read_exact(&mut after).await.expect("bytes after");
+        assert_eq!(&after, b"NEXT", "nothing past Content-Length is read");
+        drop(writer.await.expect("writer"));
+    }
+
+    #[tokio::test]
+    async fn a_batch_body_cut_short_is_an_error_not_a_short_request() {
+        let (mut client, mut accepted) = loopback_pair().await;
+        client.write_all(b"{\"req").await.expect("part");
+        drop(client);
+        assert!(read_request_body(&mut accepted, 16).await.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_batch_body_that_stalls_times_out() {
+        let (mut client, mut accepted) = loopback_pair().await;
+        client.write_all(b"{\"req").await.expect("part");
+        let err = read_request_body(&mut accepted, 16)
+            .await
+            .expect_err("a stalled body is an error");
+        assert_eq!(err.to_string(), "request body read timed out");
+        drop(client);
+    }
 
     // Every upstream socket the tunnel opens must have Nagle's algorithm off:
     // a fresh connection otherwise holds the request until the server's

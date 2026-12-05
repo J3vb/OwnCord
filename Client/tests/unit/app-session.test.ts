@@ -508,6 +508,16 @@ describe("logout teardown", () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
+  /** Signs in, then signs out while the credential store refuses the removal once. */
+  async function signOutRefusingRemoval(): Promise<void> {
+    await signIn();
+    hoisted.deleteCredential.mockResolvedValueOnce(false);
+    api.endSession();
+    clearAuth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+  }
+
   it("tears the session down, drops the credential and returns to connect", async () => {
     await signIn();
     const disconnect = vi.spyOn(ws, "disconnect");
@@ -526,12 +536,7 @@ describe("logout teardown", () => {
   });
 
   it("retries a sign-out removal the store refused, whatever the saved server keeps", async () => {
-    await signIn();
-    hoisted.deleteCredential.mockResolvedValueOnce(false);
-    api.endSession();
-    clearAuth();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+    await signOutRefusingRemoval();
     expect(uiStore.getState().transientError).toBe(connectText("session.signInRemoveFailed"));
     expect(hoisted.warn).toHaveBeenCalled();
 
@@ -545,12 +550,7 @@ describe("logout teardown", () => {
   });
 
   it("drops a waiting sign-out removal once the host is signed in to and saved again", async () => {
-    await signIn();
-    hoisted.deleteCredential.mockResolvedValueOnce(false);
-    api.endSession();
-    clearAuth();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+    await signOutRefusingRemoval();
 
     startSession("a.example:8443", "tok-b", "casey", "pw", true, true);
     await vi.advanceTimersByTimeAsync(0);
