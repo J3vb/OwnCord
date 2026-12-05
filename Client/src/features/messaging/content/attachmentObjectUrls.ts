@@ -39,11 +39,13 @@ export function liveBlobUrls(): Set<string> {
  *  image still showing it recovers through `recoverEvictedImage`. One entry
  *  larger than the budget stays until the next arrives. With `keepMounted`, a
  *  URL a mounted `<img>` still shows is never evicted (the cap then bounds the
- *  unreferenced part), so a window wider than the cache is not re-fetched. */
+ *  unreferenced part), so a window wider than the cache is not re-fetched.
+ *  With `holdImages`, each entry keeps one off-document image of its URL until
+ *  it is dropped (see `holdImage`). */
 export class ObjectUrlCache {
   private readonly entries = new Map<
     string,
-    { objectUrl: string; bytes: number; blob: Blob | undefined }
+    { objectUrl: string; bytes: number; blob: Blob | undefined; held: HTMLImageElement | null }
   >();
   private bytes = 0;
 
@@ -51,6 +53,7 @@ export class ObjectUrlCache {
     private readonly maxBytes: number,
     private readonly maxEntries = Number.POSITIVE_INFINITY,
     private readonly keepMounted = false,
+    private readonly holdImages = false,
   ) {}
 
   get(key: string): string | undefined {
@@ -77,7 +80,8 @@ export class ObjectUrlCache {
 
   set(key: string, objectUrl: string, bytes: number, blob?: Blob): void {
     this.drop(key);
-    this.entries.set(key, { objectUrl, bytes, blob });
+    const held = this.holdImages ? holdImage(objectUrl) : null;
+    this.entries.set(key, { objectUrl, bytes, blob, held });
     this.bytes += bytes;
     if (!this.overCap()) return;
     const live = this.keepMounted ? liveBlobUrls() : null;
@@ -105,8 +109,33 @@ export class ObjectUrlCache {
     if (entry === undefined) return;
     this.entries.delete(key);
     this.bytes -= entry.bytes;
+    entry.held?.removeAttribute("src");
     revokeObjectUrl(entry.objectUrl);
   }
+
+  /**
+   * The off-document image held for a cached URL, if any. For tests.
+   * @public
+   */
+  heldImageOf(key: string): HTMLImageElement | null {
+    return this.entries.get(key)?.held ?? null;
+  }
+}
+
+/**
+ * An image that is never attached or painted, holding the browser's image
+ * resource for `objectUrl`. Every `<img>` later given the URL shares that one
+ * resource and its decoded pixels; without it, the resource goes with the last
+ * `<img>` showing it, and the next one (a channel revisit, a row scrolled back
+ * into view) decodes the picture again while the old decode stays behind in the
+ * renderer's decode cache.
+ */
+function holdImage(objectUrl: string): HTMLImageElement | null {
+  if (typeof Image === "undefined") return null;
+  const img = new Image();
+  img.decoding = "async";
+  img.src = objectUrl;
+  return img;
 }
 
 let attachmentCacheGeneration = 0;

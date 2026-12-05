@@ -244,6 +244,36 @@ describe("SidebarMemberSection", () => {
 
       section.destroy();
     });
+
+    it("reports its sized state to the host from the build on, and unsized on destroy", () => {
+      localStorage.setItem(LS_KEY_HEIGHT, "250");
+      const onSized = vi.fn();
+      // Reported while the section is built, before the host attaches it.
+      const section = createSidebarMemberSection({ ...defaultOpts(), onSized });
+      expect(onSized).toHaveBeenLastCalledWith(true);
+      container.appendChild(section.element);
+
+      // A drag keeps it sized.
+      const handle = section.element.querySelector(".sidebar-resize-handle") as HTMLElement;
+      handle.dispatchEvent(new MouseEvent("mousedown", { clientY: 300, bubbles: true }));
+      document.dispatchEvent(new MouseEvent("mousemove", { clientY: 250, bubbles: true }));
+      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      expect(onSized).toHaveBeenLastCalledWith(true);
+
+      // Collapse, then expand with nothing saved: back to a flex share.
+      localStorage.removeItem(LS_KEY_HEIGHT);
+      const header = section.element.querySelector(".sidebar-members-header") as HTMLElement;
+      header.click();
+      header.click();
+      expect(onSized).toHaveBeenLastCalledWith(false);
+      expect(section.element.classList.contains("sized")).toBe(false);
+
+      localStorage.setItem(LS_KEY_HEIGHT, "250");
+      header.click();
+      expect(onSized).toHaveBeenLastCalledWith(true);
+      section.destroy();
+      expect(onSized).toHaveBeenLastCalledWith(false);
+    });
   });
 
   // -------------------------------------------------------------------------

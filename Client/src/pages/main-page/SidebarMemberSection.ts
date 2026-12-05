@@ -39,6 +39,8 @@ export interface SidebarMemberSectionOptions extends Omit<MemberPanelOptions, "u
    *  `buildMemberPanel` factory so the callback wiring exists once; without it
    *  the section builds one from the callbacks above. */
   readonly buildPanel?: () => MemberPanel;
+  /** Told whenever the section gains or loses a definite height, and false on destroy. */
+  readonly onSized?: (sized: boolean) => void;
 }
 
 export interface SidebarMemberSectionResult {
@@ -88,13 +90,14 @@ export function createSidebarMemberSection(
 
   /**
    * Give the section a definite height (a saved or dragged one, or `auto` when
-   * collapsed), or clear it back to its flex share of the column. The `.sized`
-   * class mirrors this, so the stylesheet can size the section to the height
-   * instead of flexing it to fill the space the channel list leaves.
+   * collapsed), or clear it back to its flex share of the column. `.sized` and
+   * `onSized` mirror this, so the stylesheet sizes the section and the channel
+   * slot to it instead of flexing the section to fill what the list leaves.
    */
   function applyMemberHeight(height: string | null): void {
     memberListContainer.style.height = height ?? "";
     memberListContainer.classList.toggle("sized", height !== null);
+    opts.onSized?.(height !== null);
   }
 
   // Restore saved height
@@ -188,7 +191,7 @@ export function createSidebarMemberSection(
   const panel = (opts.buildPanel ?? (() => createMemberPanel({ ...opts, ui: memberPanelUi })))();
   memberContent.appendChild(panel.element);
   memberListContainer.appendChild(memberContent);
-  unsubs.push(panel.destroy);
+  unsubs.push(panel.destroy, () => opts.onSized?.(false));
 
   return {
     element: memberListContainer,
