@@ -305,6 +305,7 @@ export const shards = {
     "src/features/channels/wsGameActivity.ts",
     "src/lib/apiAccount.ts",
     "src/features/connection/connectionDiagnostics.ts",
+    "src/features/connection/diagnosticsClients.ts",
     "src/lib/net/identityPins.ts",
     "src/lib/net/sessionRegistry.ts",
     "src/lib/net/trustedDomains.ts",

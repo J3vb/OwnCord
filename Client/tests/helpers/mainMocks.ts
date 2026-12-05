@@ -131,10 +131,6 @@ export function prefsAppearanceMock() {
   return { applyStoredAppearance: vi.fn() };
 }
 
-export function netConnectionDiagnosticsMock() {
-  return { configureConnectionDiagnostics: vi.fn() };
-}
-
 export function pagesMainPagePrefetchMock() {
   return { prefetchMainPage: mockPrefetchMainPage };
 }
