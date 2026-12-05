@@ -72,6 +72,12 @@ backups. It survives restarts and upgrades. Backups from the admin panel land
 inside the same volume, so also keep a copy elsewhere. See
 [Backups and restore](backups.md).
 
+To put a full archive back, stop the stack and run
+`docker compose run --rm --no-deps owncord restore --force <archive.zip>`. It
+swaps what is inside the volume and keeps the backup folder. Leave out
+`--with-config`, because `config.yaml` is read-only in the container. The steps
+are in [Restore from a full archive](backups.md#restore-from-a-full-archive).
+
 ## Upgrading
 
 ```bash

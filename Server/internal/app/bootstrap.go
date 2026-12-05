@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/updater"
 )
@@ -75,6 +76,11 @@ func LoadConfig(log *slog.Logger, levelVar *slog.LevelVar, rc *RestartCoordinato
 func prepareDataDir(log *slog.Logger, cfg *config.Config) error {
 	if mkdirErr := os.MkdirAll(cfg.Server.DataDir, 0o700); mkdirErr != nil {
 		return fmt.Errorf("creating data dir %s: %w", cfg.Server.DataDir, mkdirErr)
+	}
+	// A full-archive restore stopped part way leaves old and restored files mixed; serving them could
+	// pair a database with keys or markers it was never written with.
+	if err := admin.ArchiveRestoreInterrupted(cfg.Server.DataDir); err != nil {
+		return err
 	}
 
 	critical := cfg.Server.MinFreeDiskBytes()

@@ -219,8 +219,8 @@ func isSafetyCopy(name string) bool {
 	return strings.HasPrefix(base, PreRestoreBackupPrefix) || strings.HasPrefix(base, PreMigrateBackupPrefix)
 }
 
-// PruneSafetyCopies keeps the newest keep top-level *.db files of each safety prefix in dir and removes the
-// rest. Newest is by mtime with name as tie-break (not name order alone: _10 sorts before _2, and a rollback
+// PruneSafetyCopies keeps the newest keep top-level files of each safety copy group (safetyCopyGroups) in dir
+// and removes the rest. Newest is by mtime with name as tie-break (not name order alone: _10 sorts before _2, and a rollback
 // re-upgrade breaks it). Paths in protect are never removed. keep < 1 is treated as 1; a missing dir is not
 // an error. Every failed removal is reported (joined) after trying all; the caller treats the error as
 // advisory.
@@ -236,8 +236,8 @@ func PruneSafetyCopies(dir string, keep int, protect ...string) (removed []strin
 		return nil, fmt.Errorf("prune safety copies: reading %s: %w", dir, rdErr)
 	}
 	isProtected := protectedMatcher(protect)
-	for _, prefix := range []string{PreRestoreBackupPrefix, PreMigrateBackupPrefix} {
-		names := safetyCopiesNewestFirst(entries, prefix)
+	for _, group := range safetyCopyGroups {
+		names := safetyCopiesNewestFirst(entries, group.prefix, group.ext)
 		if len(names) <= keep {
 			continue
 		}
@@ -287,14 +287,22 @@ func protectedMatcher(protect []string) func(path string) bool {
 	}
 }
 
-func safetyCopiesNewestFirst(entries []os.DirEntry, prefix string) []string {
+// safetyCopyGroups are the safety copies PruneSafetyCopies bounds, each group on its own count: database copies
+// of each prefix, and the full archives an offline archive restore takes before it swaps the data folder.
+var safetyCopyGroups = [...]struct{ prefix, ext string }{
+	{PreRestoreBackupPrefix, ".db"},
+	{PreMigrateBackupPrefix, ".db"},
+	{PreRestoreBackupPrefix, ".zip"},
+}
+
+func safetyCopiesNewestFirst(entries []os.DirEntry, prefix, ext string) []string {
 	type copyInfo struct {
 		name  string
 		mtime time.Time
 	}
 	var copies []copyInfo
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) || !strings.HasSuffix(e.Name(), ".db") {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) || !strings.HasSuffix(e.Name(), ext) {
 			continue
 		}
 		info, infoErr := e.Info()

@@ -17,6 +17,7 @@ import (
 
 // runRestoreCLI implements `server restore <file>`: put a backup back on a server that will not
 // boot, without the admin panel (the offline counterpart of POST /admin/api/backups/{name}/restore).
+// A full archive (.zip) goes to runArchiveRestoreCLI, which replaces the data folder.
 //
 // Without --force it changes nothing and explains. With --force it takes a pre-restore safety copy,
 // verifies the backup, then swaps it in with the panel's and boot's code (db.StageRestore,
@@ -24,18 +25,10 @@ import (
 // process lock throughout and refuses while another restore is staged or half done. The config
 // path is explicit so tests never start a real server.
 func runRestoreCLI(cfgPath string, args []string) int {
-	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
-	force := fs.Bool("force", false, "replace the live database with the backup (a pre-restore safety copy is still taken)")
-	if err := fs.Parse(args); err != nil {
-		return 2
+	source, force, withConfig, code := parseRestoreArgs(args)
+	if code != 0 {
+		return code
 	}
-	rest := fs.Args()
-	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "error: restore takes exactly one backup file")
-		restoreUsage()
-		return 2
-	}
-	source := rest[0]
 
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
@@ -46,13 +39,16 @@ func runRestoreCLI(cfgPath string, args []string) int {
 	if dbPath == "" {
 		dbPath = filepath.Join("data", "chatserver.db")
 	}
+	if isFullArchive(source) {
+		return runArchiveRestoreCLI(cfg, cfgPath, dbPath, source, force, withConfig)
+	}
 
 	if err := checkRestoreSource(source, dbPath); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
 
-	if !*force {
+	if !force {
 		fmt.Fprintf(os.Stderr, `refusing to overwrite %s with %s.
 
 "chatserver restore" replaces the live database and everything that happened
@@ -71,6 +67,16 @@ first), or copy the file in by hand if that is what you meant to do.
 	}
 	defer lock()
 
+	// A half-swapped full-archive restore must be undone or finished by its own command first.
+	dataDir := cfg.Server.DataDir
+	if dataDir == "" {
+		dataDir = "data"
+	}
+	if err := admin.ArchiveRestoreInterrupted(dataDir); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v — database untouched.\n", err)
+		return 1
+	}
+
 	// A staged or half-done restore would be applied at next boot over this one, so it must finish or
 	// be cancelled first. The lock follows the configured path; files are replaced beside the real
 	// database a symlinked path points at.
@@ -78,17 +84,7 @@ first), or copy the file in by hand if that is what you meant to do.
 	if real, err := filepath.EvalSymlinks(dbPath); err == nil {
 		dbPath = real
 	}
-	if err := errors.Join(db.RestorePending(configured), db.RestorePending(dbPath)); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v — database untouched.\n", err)
-		marker := configured + ".restore-pending.json"
-		if _, statErr := os.Stat(dbPath + ".restore-pending.json"); statErr == nil {
-			marker = dbPath + ".restore-pending.json"
-		}
-		if _, statErr := os.Stat(marker); statErr == nil {
-			fmt.Fprintf(os.Stderr, "Start the server to finish it, or delete %s to cancel it, then run this again.\n", marker)
-		} else {
-			fmt.Fprintln(os.Stderr, "A swap was interrupted. Start the server once so it puts the previous database back, then run this again.")
-		}
+	if refuseRestorePending(configured, dbPath) {
 		return 1
 	}
 
@@ -110,6 +106,47 @@ first), or copy the file in by hand if that is what you meant to do.
 	return replaceLiveDatabase(source, dbPath, backupDir, cfg.Server.MinFreeDiskBytes())
 }
 
+// parseRestoreArgs reads restore's flags and its one argument; a non-zero code is the exit status.
+func parseRestoreArgs(args []string) (source string, force, withConfig bool, code int) {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	forceFlag := fs.Bool("force", false, "replace the live database with the backup (a pre-restore safety copy is still taken)")
+	configFlag := fs.Bool("with-config", false, "with a full archive (.zip), also replace config.yaml with the archive's")
+	if err := fs.Parse(args); err != nil {
+		return "", false, false, 2
+	}
+	rest := fs.Args()
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "error: restore takes exactly one backup file")
+		restoreUsage()
+		return "", false, false, 2
+	}
+	if *configFlag && !isFullArchive(rest[0]) {
+		fmt.Fprintln(os.Stderr, "error: --with-config applies to a full archive (.zip) only")
+		return "", false, false, 2
+	}
+	return rest[0], *forceFlag, *configFlag, 0
+}
+
+// refuseRestorePending reports, and returns true for, a staged or half-done database restore that
+// would be applied at next boot over this one.
+func refuseRestorePending(configured, dbPath string) bool {
+	err := errors.Join(db.RestorePending(configured), db.RestorePending(dbPath))
+	if err == nil {
+		return false
+	}
+	fmt.Fprintf(os.Stderr, "error: %v — database untouched.\n", err)
+	marker := configured + ".restore-pending.json"
+	if _, statErr := os.Stat(dbPath + ".restore-pending.json"); statErr == nil {
+		marker = dbPath + ".restore-pending.json"
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		fmt.Fprintf(os.Stderr, "Start the server to finish it, or delete %s to cancel it, then run this again.\n", marker)
+	} else {
+		fmt.Fprintln(os.Stderr, "A swap was interrupted. Start the server once so it puts the previous database back, then run this again.")
+	}
+	return true
+}
+
 // replaceLiveDatabase takes the safety copy (or moves an unreadable live database aside), stages
 // source and applies it with the db code the panel and boot use. The caller holds the process lock
 // and has verified source and that no other restore is pending. The copy leaves reserve bytes
@@ -126,7 +163,7 @@ func replaceLiveDatabase(source, dbPath, backupDir string, reserve uint64) int {
 		return 1
 	}
 
-	if !preserveFloors(dbPath) {
+	if !preserveFloors(context.Background(), dbPath) {
 		dropSafetyCopy(safety)
 		return 1
 	}
@@ -195,7 +232,7 @@ func replaceLiveDatabase(source, dbPath, backupDir string, reserve uint64) int {
 
 // preserveFloors carries the message retry cutoff and event sequence floor past the replacement.
 // It reports false, having said why, when the restore must be refused; nothing has moved yet.
-func preserveFloors(dbPath string) bool {
+func preserveFloors(ctx context.Context, dbPath string) bool {
 	// Preserve the message-delivery cutoff, as the admin path does: a restored database may have lost
 	// receipts for accepted messages. Apply retakes the floors, but the unreadable-live case moves
 	// the live files aside first, so only this call can read them.
@@ -206,7 +243,7 @@ func preserveFloors(dbPath string) bool {
 
 	// Carry the event sequence floor too, so the next boot reserves above what the old database
 	// handed out. A floor that cannot be stored refuses; a missing or unreadable live database warns.
-	err := db.CarryWSSeqFloorForRestore(context.Background(), dbPath)
+	err := db.CarryWSSeqFloorForRestore(ctx, dbPath)
 	if errors.Is(err, db.ErrWSSeqFloorNotStored) {
 		fmt.Fprintf(os.Stderr, "error: could not preserve the event sequence floor — database untouched: %v\n", err)
 		return false
@@ -262,11 +299,8 @@ func dropSafetyCopy(safety string) {
 	}
 }
 
-// checkRestoreSource refuses a source unsafe to copy over dbPath, before the --force gate.
+// checkRestoreSource refuses a database backup unsafe to copy over dbPath, before the --force gate.
 func checkRestoreSource(source, dbPath string) error {
-	if strings.EqualFold(filepath.Ext(source), ".zip") {
-		return fmt.Errorf("%s: %s", source, admin.ArchiveRestoreHelp)
-	}
 	// SQLite verifies with the -wal applied but only the main file is copied, so a source with
 	// committed WAL frames would be checked as one database and restored as another.
 	if walInfo, err := os.Stat(source + "-wal"); err == nil && walInfo.Size() > 0 {
@@ -312,17 +346,27 @@ func safetyCopy(dbPath, backupDir string, reserve uint64) (string, error) {
 }
 
 func restoreUsage() {
-	fmt.Fprint(os.Stderr, `usage: chatserver restore [--force] <backup-file>
+	fmt.Fprint(os.Stderr, `usage: chatserver restore [--force] <backup.db>
+       chatserver restore [--force] [--with-config] <archive.zip>
 
-Put a database backup back on a server that will not boot, without the admin
-panel. The file must be a backup this server wrote (POST /admin/api/backup or
-the full archive's data/chatserver.db). Without --force the command makes no
-change; --force replaces the live database after taking a pre-restore safety
-copy, using the same staged swap as the admin panel (the previous database is
-kept if the restored one fails its check). Stop the server first — it holds
-the database's process lock. It refuses while another restore is staged or
-unfinished: start the server to finish it, or delete the marker file
+Put a backup back on a server that will not boot, without the admin panel.
+Stop the server first — it holds the database's process lock. Without --force
+the command checks what it can and makes no change.
+
+A database backup (.db) must be one this server wrote. --force replaces the
+live database after taking a pre-restore safety copy, using the same staged
+swap as the admin panel (the previous database is kept if the restored one
+fails its check). It refuses while another restore is staged or unfinished:
+start the server to finish it, or delete the marker file
 (<database>.restore-pending.json) to cancel it.
+
+A full archive (.zip, from Download full archive or Everything backups)
+replaces the data folder: uploads, key files and settings too. --force checks
+the archive and its database first, keeps a pre_restore_<time>.zip of the
+current files in the backup folder, keeps erasures and retention sweeps
+recorded since the archive was taken, then swaps the folder. The backup
+folder stays. config.yaml stays as it is unless --with-config is given
+(leave it off when config.yaml is mounted read-only, as in Docker).
 `)
 }
 

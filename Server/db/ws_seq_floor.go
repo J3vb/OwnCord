@@ -181,3 +181,22 @@ func readLiveWSSeqFloor(ctx context.Context, dbPath string) (uint64, error) {
 	}
 	return v, nil
 }
+
+// RaiseWSSeqFloorFromArchive raises the sidecar floor beside dbPath to the one a full archive recorded
+// beside its copy of the database (archivedDB), keeping the larger: a restore onto a server that lost
+// its own sidecar still reserves above what the archived server handed out. A missing or damaged
+// archived floor changes nothing; one that cannot be written wraps ErrWSSeqFloorNotStored.
+func RaiseWSSeqFloorFromArchive(dbPath, archivedDB string) error {
+	archived, ok, _ := readWSSeqFloorFile(archivedDB + wsSeqFloorSuffix)
+	path := wsSeqFloorPathFor(dbPath)
+	if !ok || path == "" {
+		return nil
+	}
+	if existing, _, _ := readWSSeqFloorFile(path); existing >= archived {
+		return nil
+	}
+	if err := writeWSSeqFloorFile(path, archived); err != nil {
+		return fmt.Errorf("%w: %w", ErrWSSeqFloorNotStored, err)
+	}
+	return nil
+}
