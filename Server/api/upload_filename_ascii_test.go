@@ -8,17 +8,18 @@ import (
 
 // TestSanitizeUploadFilename_ASCIIMatchesRuneRule pins the ASCII fast path to the general rule:
 // every ASCII character is kept or dropped exactly as unicode.IsControl / unicode.Cf decide,
-// and both path separators cut the name down to its last element.
+// and both path separators cut the name down to its last element. The character sits after two
+// letters so that Windows never reads "x:" as a drive prefix.
 func TestSanitizeUploadFilename_ASCIIMatchesRuneRule(t *testing.T) {
 	for i := range 0x80 {
 		c := rune(i)
-		in := "a" + string(c) + "b"
+		in := "ab" + string(c) + "cd"
 		want := in
 		if unicode.IsControl(c) || unicode.In(c, unicode.Cf) {
-			want = "ab"
+			want = "abcd"
 		}
 		if c == '\\' || c == '/' {
-			want = "b"
+			want = "cd"
 		}
 		if got := sanitizeUploadFilename(in); got != strings.TrimSpace(want) {
 			t.Errorf("char %#x: got %q, want %q", c, got, want)
