@@ -47,7 +47,8 @@ export interface NativeMicTestEnvelope {
 export const NATIVE_MIC_TEST_IN_CALL = "mic test unavailable during a call";
 
 /** One W3C-shaped stats entry (`RTCStats` field names) of a transport, cut to
- *  what `connectionStats.ts` reads. Times are seconds, as in the W3C reports. */
+ *  what `connectionStats.ts` and `connectionDiagnostics.ts` read. Times are
+ *  seconds, as in the W3C reports. */
 export type NativeVoiceStatsEntry =
   | {
       type: "candidate-pair";
@@ -65,6 +66,12 @@ export type NativeVoiceStatsEntry =
       bytesReceived: number;
       packetsLost: number;
       jitter: number;
+      /** Decoded audio; 0 on a video entry. */
+      totalAudioEnergy: number;
+      totalSamplesReceived: number;
+      concealedSamples: number;
+      /** 0 on an audio entry. */
+      framesDecoded: number;
     }
   | {
       type: "remote-inbound-rtp";

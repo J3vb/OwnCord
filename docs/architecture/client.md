@@ -267,7 +267,10 @@ source): 411 Vitest files and 132 Playwright specs.
 - **Installed-artifact smoke**, `client-artifact-smoke.yml`, on four targets.
   It installs the Windows x64/ARM64 NSIS and the Linux x64/ARM64 AppImage and
   deb bundles, each on its own architecture, and drives install, boot,
-  connect, media and recovery. It runs nightly on unsigned builds, and in
+  connect, media and recovery. For media, a second caller (the browser
+  client, in Edge or Chromium) joins the call and the app's own connection
+  test must see that caller's audio decode: audio energy and non-concealed
+  samples both advance, not just received bytes. It runs nightly on unsigned builds, and in
   `release.yml` before `publish` on the signed bundles. There it also updates
   from the previous release and rolls back.
 - **Stryker mutation testing**: a sharded nightly baseline

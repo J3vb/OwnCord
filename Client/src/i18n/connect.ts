@@ -246,6 +246,8 @@ export const connectText = defineCatalog("connect", {
   "error.pushDisabled": "Notifications are not enabled on this server.",
   "error.loginSessionRequired": "Sign in with your password to change this.",
   "session.passwordRemoveFailed": "Could not remove the saved password — it is still stored",
+  "session.signInRemoveFailed":
+    "Could not remove the saved sign-in — it is still stored. OwnCord tries again when you are back on this page.",
   "session.credentialsSaveFailed": "Could not save credentials — auto-login won't work",
   "session.savedLoginUnavailable":
     "Saved-password login is unavailable here — please type your password.",

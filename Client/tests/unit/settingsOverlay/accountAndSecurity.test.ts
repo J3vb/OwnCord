@@ -819,6 +819,31 @@ describe("SettingsOverlay unsaved profile edits", () => {
     overlay.destroy?.();
   });
 
+  it("a close that does not ask drops the edits, so a later tab request does not ask", () => {
+    /** Fire the open/close subscription, as a logout or a server switch does. */
+    const setOpen = (open: boolean): void => {
+      mocks.mockUiState.settingsOpen = open;
+      const sub = mocks.uiSubscriptions.all.find(
+        ({ sel }) =>
+          sel({ settingsOpen: "probe", settingsTabSeq: 0, settingsTab: null }) === "probe",
+      );
+      (sub!.listener as (value: boolean) => void)(open);
+    };
+    mocks.mockUiState.settingsOpen = true;
+    const overlay = createSettingsOverlay(defaultOptions);
+    overlay.mount(container);
+    typeAbout("Typed, then Settings closed");
+
+    setOpen(false);
+    mocks.mockUiState.settingsTab = "Notifications";
+    mocks.mockUiState.settingsTabSeq += 1;
+    setOpen(true);
+
+    expect(prompt()).toBeNull();
+    expect(activeTabLabel(container)).toBe("Notifications");
+    overlay.destroy?.();
+  });
+
   it("a saved edit no longer counts as unsaved", async () => {
     const onUpdateProfile = vi.fn().mockImplementation((patch: { about?: string }) => {
       mocks.mockAuthState.user = { ...mocks.mockAuthState.user, ...patch };
