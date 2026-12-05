@@ -1149,6 +1149,32 @@ describe("ThreadPanel detached window", () => {
     expect(q('[data-testid="thread-panel"]').classList.contains("pins-open")).toBe(false);
   });
 
+  it("two quick Pins clicks while the list is loading build one list", async () => {
+    const getPins = api.getPins as unknown as ReturnType<typeof vi.fn>;
+    getPins.mockResolvedValue({ messages: [], has_more: false });
+    mountPanel();
+    const button = q<HTMLButtonElement>('[data-testid="thread-pins"]');
+    button.click();
+    button.click();
+    await vi.waitFor(() => expect(getPins).toHaveBeenCalled());
+    await flush();
+    expect(container.querySelectorAll(".pinned-panel").length).toBeLessThanOrEqual(1);
+    expect(getPins).toHaveBeenCalledTimes(1);
+  });
+
+  it("a link into the open thread closes its pinned list so the message shows", async () => {
+    const getPins = api.getPins as unknown as ReturnType<typeof vi.fn>;
+    getPins.mockResolvedValue({ messages: [], has_more: false });
+    mountPanel();
+    q<HTMLButtonElement>('[data-testid="thread-pins"]').click();
+    await vi.waitFor(() => expect(container.querySelector(".pinned-panel")).not.toBeNull());
+    requestOpenThread(THREAD, PARENT, 100);
+    await vi.waitFor(() =>
+      expect(q('[data-testid="thread-panel"]').classList.contains("pins-open")).toBe(false),
+    );
+    expect(container.querySelector(".pinned-panel")).toBeNull();
+  });
+
   it("offers the Poll button when the server has polls, and none when it does not", () => {
     mountPanel();
     expect(container.querySelector('[data-testid="poll-btn"]')).toBeNull();

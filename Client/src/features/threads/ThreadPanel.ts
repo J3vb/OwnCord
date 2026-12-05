@@ -230,20 +230,26 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
   /** The pinned list loads on the first click, as the channel's does. */
   function createPinsLazy(slot: HTMLElement): ThreadPins {
     let loaded: ThreadPins | null = null;
+    // Shared so two clicks before the import lands build one list, not two.
+    let loading: Promise<ThreadPins> | null = null;
     return {
       isOpen: () => loaded?.isOpen() === true,
       toggle: async () => {
         try {
-          loaded ??= (await import("./threadPins")).createThreadPins({
-            api,
-            threadId,
-            slot,
-            signal,
-            showToast,
-            onJumpToMessage: (messageId) => void jumpTo(messageId),
-            onToggle: (open) => root?.classList.toggle("pins-open", open),
-          });
+          loading ??= import("./threadPins").then(({ createThreadPins }) =>
+            createThreadPins({
+              api,
+              threadId,
+              slot,
+              signal,
+              showToast,
+              onJumpToMessage: (messageId) => void jumpTo(messageId),
+              onToggle: (open) => root?.classList.toggle("pins-open", open),
+            }),
+          );
+          loaded = await loading;
         } catch (err) {
+          loading = null;
           log.error("Pinned messages failed to load", { error: String(err) });
           showToast(shellText("pins.loadFailed"), "error");
           return;
@@ -410,7 +416,9 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     disposable.addCleanup(
       onThreadJump((id, messageId) => {
         if (id !== threadId) return false;
-        void jumpTo(messageId);
+        // The pinned list hides the messages, so it closes before the jump.
+        if (pins?.isOpen() === true) void pins.toggle().then(() => jumpTo(messageId));
+        else void jumpTo(messageId);
         return true;
       }),
     );
