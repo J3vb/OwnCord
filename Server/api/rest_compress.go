@@ -14,6 +14,8 @@ import (
 // api/rest_compress_test.go fails when the two disagree, so a new route is
 // plain until someone reviews it. Mount compression only through
 // compressJSON, never restGzip or gzhttp directly, so that test sees it.
+// POST /api/v1/batch is not on the list: it compresses a reply only when
+// every entry's route is (batchCompressible), which batch tests pin.
 
 // restCompressMinSize skips replies too small to gain from gzip.
 const restCompressMinSize = 1024

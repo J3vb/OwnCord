@@ -110,13 +110,36 @@ var batchAllowed = []batchAllowedRoute{
 	batchAllow(`^/api/v1/appeals/mine$`, "/api/v1/appeals/mine", "/api/v1/appeals/mine"),
 }
 
-func batchPathAllowed(escapedPath string) bool {
+// batchRow returns the allow-list row escapedPath matches.
+func batchRow(escapedPath string) (batchAllowedRoute, bool) {
 	for _, a := range batchAllowed {
 		if a.pattern.MatchString(escapedPath) {
-			return true
+			return a, true
 		}
 	}
-	return false
+	return batchAllowedRoute{}, false
+}
+
+func batchPathAllowed(escapedPath string) bool {
+	_, ok := batchRow(escapedPath)
+	return ok
+}
+
+// batchCompressible reports whether every entry resolves to a route compressedRESTRoutes lists, so the
+// reply puts nothing next to each other that is not already compressed on its own. One entry outside the
+// list, refused ones included, keeps the whole reply plain.
+func batchCompressible(entries []batchRequestEntry) bool {
+	for _, e := range entries {
+		pathPart, _, _ := strings.Cut(e.Path, "?")
+		row, ok := batchRow(batchSubPathPrefix + pathPart)
+		if !ok {
+			return false
+		}
+		if _, listed := compressedRESTRoutes[http.MethodGet+" "+row.route]; !listed {
+			return false
+		}
+	}
+	return true
 }
 
 // batchSubKey marks a context as a batch sub-request's, so a nested batch is refused even if it were ever
@@ -397,12 +420,19 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 			out.Responses = append(out.Responses, entry)
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusOK)
-		enc := json.NewEncoder(w)
-		enc.SetEscapeHTML(false)
-		_ = enc.Encode(out)
+		reply := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusOK)
+			enc := json.NewEncoder(w)
+			enc.SetEscapeHTML(false)
+			_ = enc.Encode(out)
+		})
+		if batchCompressible(body.Requests) {
+			compressJSON(reply).ServeHTTP(w, r)
+			return
+		}
+		reply(w, r)
 	}
 }
 
