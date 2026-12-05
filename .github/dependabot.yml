@@ -218,6 +218,56 @@ updates:
       # check-tauri-versions.
       - dependency-name: "tauri-plugin-http"
 
+  # The parser fuzz crate (Client/src-tauri/crates/owncord-parse/fuzz). It is
+  # its own workspace with its own Cargo.lock, which osv-scanner reads in
+  # ci.yml, so the block above never moves it. It builds only on nightly and
+  # never ships; libfuzzer-sys is its one outside dependency.
+  - package-ecosystem: cargo
+    directory: /Client/src-tauri/crates/owncord-parse/fuzz
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(deps):"
+    labels:
+      - dependencies
+      - rust
+    open-pull-requests-limit: 5
+    groups:
+      fuzz-cargo-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # Android app Gradle dependencies (Client/src-tauri/gen/android): the
+  # Android Gradle and Kotlin plugins and the AndroidX, Material and
+  # UnifiedPush libraries in app/build.gradle.kts. Dependabot rewrites the
+  # version inside each `implementation("group:artifact:version")` line, the
+  # shape Client/scripts/third-party-notices.mjs reads, so the Android notices
+  # follow a bump with no edit; a new library still needs its notice row.
+  - package-ecosystem: gradle
+    directory: /Client/src-tauri/gen/android
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(deps):"
+    labels:
+      - dependencies
+      - client
+    open-pull-requests-limit: 5
+    groups:
+      android-gradle-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   # Tauri Rust toolchain pin (Client/src-tauri/rust-toolchain.toml). Separate
   # from the `cargo` block above: that one reviews crate versions, this one
   # reviews the rustc channel. The file is what rustup reads when cargo runs
