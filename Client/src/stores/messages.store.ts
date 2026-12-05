@@ -41,6 +41,7 @@ import {
   reduceSetChannelLoadError,
   reduceSetOlderLoadFailed,
   reduceSetMessages,
+  reduceHoldAcrossGap,
   reduceSetAroundMessages,
   reduceInvalidateLoadedMessageWindows,
   reduceInvalidateChannelMessageWindow,
@@ -170,22 +171,21 @@ export function setChannelLoadError(channelId: number): void {
  *  away stays on screen (scrolling up loads them again). A revisit's refetch
  *  (MessageController.loadMessages) pages backwards from the newest
  *  message until the fetched range reaches the oldest cached row, so the rows
- *  it keeps are revalidated by that range; when the cached window plus the
- *  unseen gap outruns the paging bound, the fetched range is kept and the
- *  stale cached rows below it are dropped, as before. The list patches only
- *  the rows that changed: the dropped head, the new tail and, for a revisit
- *  that opened with unread messages, the NEW divider.
+ *  it keeps are revalidated by that range. The list patches only the rows
+ *  that changed: the dropped head, the new tail and, for a revisit that
+ *  opened with unread messages, the NEW divider.
  *
- *  `splice` is a full-ready resync's refetch (P2-T4), or a tail refetch
- *  (MessageController.loadMessages) that an older page landed above while it
- *  was in flight; the controller passes it only when its fetched range reaches
- *  the cached head, so nothing is missing between that page and the window.
- *  When the page reaches back to the newest row loaded at setChannelLoading,
- *  the loaded rows older than the page stay above it, and the caller
- *  revalidates them (revalidateOlderRows). A gap, or a page that is the whole
- *  channel, replaces the window as usual. A splice past the row cap trims the oldest rows, unless
- *  that would drop `anchorId`, the row the reader is looking at: then it
- *  trims the newest end and detaches the window, as prependMessages does. */
+ *  `splice` is a full-ready resync's refetch (P2-T4), or a revisit's tail
+ *  refetch when an older page landed above it or the reader is on a cached
+ *  row older than it. When the page reaches back to the newest row loaded at
+ *  setChannelLoading, the loaded rows older than the page stay above it, and
+ *  the caller revalidates them (revalidateOlderRows). A page that is the
+ *  whole channel replaces the window. Past a gap the page replaces it too,
+ *  unless the reader is on a loaded row (`anchorId`): then those rows stay as
+ *  a detached window and Jump to Present reaches the page (historyGap.ts). A
+ *  splice past the row cap trims the oldest rows, unless that would drop
+ *  `anchorId`: then it trims the newest end and detaches the window, as
+ *  prependMessages does. */
 export function setMessages(
   channelId: number,
   messages: readonly MessageResponse[],
@@ -196,7 +196,8 @@ export function setMessages(
   adoptStarterThreads(messages);
   messagesStore.setState((prev) =>
     reduceSetOlderLoadFailed(
-      reduceSetMessages(prev, channelId, messages, hasMore, splice, anchorId),
+      reduceHoldAcrossGap(prev, channelId, messages, hasMore, splice, anchorId) ??
+        reduceSetMessages(prev, channelId, messages, hasMore, splice, anchorId),
       channelId,
       false,
     ),

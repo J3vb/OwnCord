@@ -238,6 +238,7 @@ release changes the database, and anything an operator must do first.)
 - **When loading newer messages failed, the app showed an error and tried again every few seconds.** It now shows a Retry button at the bottom of the list.
 - **Switching channel or typing while the app reconnected could sign you out and forget your saved login.** The app now waits until it is signed in again before it sends anything.
 - **A message posted just as you opened a channel could be missing from it until you came back.** The channel checks for new messages once more right after it opens.
+- **Scrolled far back in a long channel, the list could jump to another spot when it reloaded after a reconnect or when you came back to it with many new messages.** It now stays on the message you were reading; Jump to Present takes you to the newest ones.
 - **A forum reloading after a reconnect could show older reply counts and drop a brand-new post.** Changes that arrive while it reloads now stay.
 - **Closing New Post while it was still sending could post it without its files.** The files are kept until the post is confirmed or refused.
 - **Clicking a picture or clip while automatic loading was paused by a request filter left the viewer blank.** A click now loads it right away.
@@ -258,7 +259,6 @@ release changes the database, and anything an operator must do first.)
 
 - **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.
 - **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
-- **Scrolling far back in a long channel while it reloads can make the list jump** to another spot. Scroll back to where you were; nothing is lost.
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on updates; choose "More info", then "Run anyway".
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.

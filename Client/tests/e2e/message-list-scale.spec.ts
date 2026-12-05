@@ -3,9 +3,11 @@ import type { Page } from "@playwright/test";
 import {
   buildTauriMockScript,
   grantExternalConsent,
+  emitWsMessage,
   navigateToMainPage,
   waitForWsReady,
   MOCK_PINNED_MESSAGES,
+  MOCK_READY_PAYLOAD,
   ROUTE_HEALTH,
   ROUTE_LOGIN,
 } from "./helpers";
@@ -63,6 +65,7 @@ function pagedHistory(): void {
     slides: 0,
     overBudgetSlides: 0,
     maxExtraReads: 0,
+    reloads: 0,
   };
   (window as any).__scale = scale;
   // `offsetHeight` reads made while the list slides (chat-scroll-perf PR f).
@@ -128,11 +131,38 @@ function pagedHistory(): void {
     deleted: false,
   });
 
+  /** The server's reply for a history request: a newest-first `before` or
+   *  newest page, an oldest-first `after` page, or an around-window. */
+  const history = (url: string, params: URLSearchParams): unknown => {
+    // Read per request: a test grows it for messages posted while away.
+    const total: number = (window as any).__historyTotal;
+    const limit = Number(params.get("limit") ?? page);
+    const range = (lo: number, hi: number): unknown[] => {
+      const rows = [];
+      for (let id = lo; id <= hi; id++) rows.push(message(id));
+      return rows;
+    };
+    const around = /\/around\/(\d+)/.exec(url);
+    if (around !== null) {
+      const centre = Number(around[1]);
+      const lo = Math.max(1, centre - Math.floor(limit / 2));
+      const hi = Math.min(total, centre + (limit - Math.floor(limit / 2) - 1));
+      return { messages: range(lo, hi), has_more_before: lo > 1, has_more_after: hi < total };
+    }
+    if (params.has("after")) {
+      const hi = Math.min(total, Number(params.get("after")) + limit);
+      return { messages: range(Number(params.get("after")) + 1, hi), has_more: hi < total };
+    }
+    const newest = Math.min(Number(params.get("before") ?? total + 1) - 1, total);
+    const oldest = Math.max(1, newest - limit + 1);
+    return { messages: range(oldest, newest).toReversed(), has_more: oldest > 1 };
+  };
+
   internals.invoke = async (cmd: string, args: any) => {
     if (cmd === "plugin:http|fetch") {
       const url: string = args?.clientConfig?.url ?? args?.url ?? "";
       if (
-        /\/channels\/1\/messages(\?|$)/.test(url) &&
+        /\/channels\/1\/messages(\?|$|\/around\/)/.test(url) &&
         (args?.clientConfig?.method ?? "GET") === "GET"
       ) {
         const rid = nextRid++;
@@ -143,13 +173,16 @@ function pagedHistory(): void {
     if (cmd === "plugin:http|fetch_send" && pendingUrl[args?.rid] !== undefined) {
       const url = pendingUrl[args.rid]!;
       delete pendingUrl[args.rid];
-      const before = Number(new URL(url, "http://x").searchParams.get("before") ?? total + 1);
-      const newest = Math.min(before - 1, total);
-      const oldest = Math.max(1, newest - page + 1);
-      const messages = [];
-      for (let id = newest; id >= oldest; id--) messages.push(message(id));
-      if (before <= total) scale.pages++;
-      const body = new TextEncoder().encode(JSON.stringify({ messages, has_more: oldest > 1 }));
+      const params = new URL(url, "http://x").searchParams;
+      // A reload (the newest page, an `after` page or an around-window) can be
+      // held until the test releases it; older pages are never held.
+      if (!params.has("before")) {
+        await (window as any).__tailGate;
+        scale.reloads++;
+      }
+      const reply = history(url, params);
+      if (params.has("before") && Number(params.get("before")) <= total) scale.pages++;
+      const body = new TextEncoder().encode(JSON.stringify(reply));
       const responseRid = nextRid++;
       mine[responseRid] = body;
       return {
@@ -301,6 +334,7 @@ interface Scale {
   readonly slides: number;
   readonly overBudgetSlides: number;
   readonly maxExtraReads: number;
+  readonly reloads: number;
 }
 
 function scale(page: Page): Promise<Scale> {
@@ -451,4 +485,159 @@ test.describe("Message list scrolling up through 1,000 messages", () => {
     expect(pages, "history pages that landed").toBeGreaterThanOrEqual(LONG_TOTAL / 50 - 1);
     expect(over, `tasks over ${LONG_TASK_BAR_MS} ms while scrolling`).toEqual([]);
   });
+});
+
+// A channel reloading under a reader far back in its history: a reconnect's
+// full resync refetches the window, and the reader may keep scrolling up while
+// that refetch is in flight. Neither may move the row they are reading.
+interface ReaderPosition {
+  readonly id: number;
+  readonly offset: number;
+}
+
+/** The topmost message row in view and its top edge against the list's. */
+function readerPosition(page: Page): Promise<ReaderPosition | null> {
+  return page.evaluate(() => {
+    const root = document.querySelector(".messages-container");
+    if (root === null) return null;
+    const top = root.getBoundingClientRect().top;
+    for (const row of root.querySelectorAll<HTMLElement>("[data-testid^='message-']")) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom > top + 1) {
+        return { id: Number(row.dataset["testid"]!.slice(8)), offset: Math.round(rect.top - top) };
+      }
+    }
+    return null;
+  });
+}
+
+/** Wheel up until a row at or below `id` is the topmost in view. */
+async function scrollUpTo(page: Page, id: number): Promise<void> {
+  for (let tick = 0; tick < 800; tick++) {
+    const at = await readerPosition(page);
+    if (at !== null && at.id <= id) return;
+    await page.mouse.wheel(0, -700);
+    await page.waitForTimeout(25);
+  }
+  throw new Error(`never scrolled up to message ${id}`);
+}
+
+/** Wait until the reader's position holds still for a while. */
+async function settledPosition(page: Page): Promise<ReaderPosition> {
+  let last = await readerPosition(page);
+  let still = 0;
+  for (let tick = 0; tick < 100 && still < 8; tick++) {
+    await page.waitForTimeout(50);
+    const now = await readerPosition(page);
+    still =
+      now !== null && last !== null && now.id === last.id && now.offset === last.offset
+        ? still + 1
+        : 0;
+    last = now;
+  }
+  return last!;
+}
+
+function holdReloads(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __tailGate: Promise<void>; __releaseTail: () => void };
+    w.__tailGate = new Promise((resolve) => {
+      w.__releaseTail = resolve;
+    });
+  });
+}
+
+function releaseReloads(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    (window as unknown as { __releaseTail: () => void }).__releaseTail();
+  });
+}
+
+/** Messages posted while the socket was down, served once it is back. */
+function growHistory(page: Page, by: number): Promise<void> {
+  return page.evaluate((n) => {
+    (window as unknown as { __historyTotal: number }).__historyTotal += n;
+  }, by);
+}
+
+interface ReloadCase {
+  readonly name: string;
+  /** The row the reader scrolls up to before the reconnect. */
+  readonly from: number;
+  /** Where they scroll on to while the reload is held, if anywhere. */
+  readonly during: number | null;
+  /** Messages posted while the socket was down (or the channel was left). */
+  readonly posted: number;
+  /** Reloaded by leaving the channel and coming back, not by a reconnect. */
+  readonly revisit?: boolean;
+  /** The reload cannot reach the reader's rows: Jump to Present gets the rest. */
+  readonly gap?: boolean;
+}
+
+const RELOAD_CASES: readonly ReloadCase[] = [
+  { name: "inside the loaded window", from: 700, during: null, posted: 0 },
+  { name: "past the row cap", from: 300, during: null, posted: 0 },
+  { name: "with messages posted while away", from: 700, during: null, posted: 120 },
+  { name: "past the cap with messages posted while away", from: 300, during: null, posted: 120 },
+  { name: "scrolling up while it loads", from: 800, during: 600, posted: 0 },
+  { name: "scrolling past the cap while it loads", from: 800, during: 300, posted: 120 },
+  { name: "scrolling further back while it loads", from: 300, during: 150, posted: 120 },
+  {
+    name: "more posted while away than one reload reads",
+    from: 700,
+    during: null,
+    posted: 600,
+    gap: true,
+  },
+  { name: "after a revisit", from: 600, during: null, posted: 0, revisit: true },
+  {
+    name: "after a revisit with messages posted while away",
+    from: 600,
+    during: null,
+    posted: 300,
+    revisit: true,
+  },
+];
+
+test.describe("Message list reloading while the reader is far back", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedSession(page, LONG_TOTAL);
+    await page.goto("/");
+    await navigateToMainPage(page);
+    await waitForWsReady(page);
+    await expect(page.locator(`[data-testid='message-${LONG_TOTAL}']`)).toBeVisible();
+    const box = (await page.locator(".messages-container").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  });
+
+  for (const c of RELOAD_CASES) {
+    test(`a reload keeps the reader's row: ${c.name}`, async ({ page }) => {
+      await scrollUpTo(page, c.from);
+      await settledPosition(page);
+      const reloadsBefore = (await scale(page)).reloads;
+      await holdReloads(page);
+      await growHistory(page, c.posted);
+      if (c.revisit === true) {
+        await page.locator(".channel-item").filter({ hasText: "random" }).click();
+        await page.locator(".channel-item").filter({ hasText: "general" }).click();
+      } else {
+        await emitWsMessage(page, MOCK_READY_PAYLOAD);
+      }
+      if (c.during !== null) await scrollUpTo(page, c.during);
+      const before = await settledPosition(page);
+      await releaseReloads(page);
+      await expect.poll(async () => (await scale(page)).reloads).toBeGreaterThan(reloadsBefore);
+      await page.waitForTimeout(300);
+      const after = await settledPosition(page);
+      expect(after.id, "row at the top of the list").toBe(before.id);
+      expect(Math.abs(after.offset - before.offset), "its move in px").toBeLessThanOrEqual(2);
+      if (c.gap === true) {
+        await page.getByTestId("jump-to-present").click();
+        await expect(
+          page.locator(`[data-testid='message-${LONG_TOTAL + c.posted}']`),
+        ).toBeVisible();
+      }
+    });
+  }
 });
