@@ -301,3 +301,43 @@ func TestArchiveRestore_WithConfigKeepsTheConfigWhenTheArchiveHasNone(t *testing
 	}
 	noRestoreLeftovers(t, s.dataDir, s.root)
 }
+
+// A path that does not exist yet resolves through the same links as its existing parent, so it compares
+// equal to paths resolved under it (on Windows a temp folder's short name expands the same way).
+func TestAbsResolved_ResolvesTheExistingParentOfAMissingPath(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("links are not available here: %v", err)
+	}
+	realResolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := absResolved(filepath.Join(link, "deep", "backups"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(realResolved, "deep", "backups"); got != want {
+		t.Errorf("absResolved = %s, want %s", got, want)
+	}
+}
+
+// A data folder reached through a linked parent still refuses a nested backup folder and a database in a
+// sub-folder that do not exist yet.
+func TestRestoreLayout_RefusesNestedFoldersBehindALinkedParent(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "owner")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(filepath.Dir(s.dataDir), link); err != nil {
+		t.Skipf("links are not available here: %v", err)
+	}
+	viaLink := filepath.Join(link, filepath.Base(s.dataDir))
+	nested := *s.cfg
+	nested.Backup.Dir = filepath.Join(viaLink, "deep", "backups")
+	if _, err := newRestoreLayout(&nested, s.cfgPath, s.dbPath, false); err == nil {
+		t.Error("a backup folder nested below a data sub-folder was accepted")
+	}
+	if _, err := newRestoreLayout(s.cfg, s.cfgPath, filepath.Join(viaLink, "db", "chatserver.db"), false); err == nil {
+		t.Error("a database in a data sub-folder was accepted")
+	}
+}

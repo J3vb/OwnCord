@@ -52,10 +52,20 @@ func absResolved(p string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolving %s: %w", p, err)
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		return real, nil
+	// A path that does not exist yet resolves through its nearest existing parent, so it compares equal
+	// with resolved paths beside it (links, and Windows short names such as RUNNER~1).
+	missing := ""
+	for cur := abs; ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(real, missing), nil
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs, nil
+		}
+		missing = filepath.Join(filepath.Base(cur), missing)
+		cur = parent
 	}
-	return abs, nil
 }
 
 func within(p, root string) bool {
