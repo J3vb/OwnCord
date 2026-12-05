@@ -121,9 +121,17 @@ release changes the database, and anything an operator must do first.)
 - Holding the phone to your ear on the earpiece turns the screen off, so your cheek cannot press Leave or Mute.
 - A call that rings on a locked phone opens the app over the lock screen, where you can answer it without unlocking, and the answered call stays in view until it ends. The notification's own Accept button still asks you to unlock first.
 
+**Speed**
+
+- Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
+
 **Voice & video**
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
+
+**Moderation**
+
+- A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
 
 ### Fixed
 
@@ -192,6 +200,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Added
 
+- A locked-out owner with a shell on the server's host can run `chatserver owner-recovery` (with the server stopped) for a one-time recovery credential, instead of restoring a backup and running setup again. Issuing and using it show in the audit log as `owner_recovery_issued` and `owner_recovery_used`. See [Locked out of the owner account](docs/hosting/backups.md#locked-out-of-the-owner-account).
 - The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
 - The app sends reads it needs at the same moment (for example when Settings opens) as one request to the new `POST /api/v1/batch`, so your proxy log shows fewer lines. Each read still counts toward its own rate limit. An older server gets separate requests as before.
 
@@ -231,6 +240,11 @@ release changes the database, and anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **With a channel open on one device, your other devices got no unread dot for it.** Each device now gets it unless it has that channel open itself.
+- **When a caller reloaded the app or lost connection, the other person's phone kept ringing for about 30 seconds.** The ring now stops right away.
+- **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
+- **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
+- **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
 
 ### Known issues
 
@@ -241,6 +255,10 @@ release changes the database, and anything an operator must do first.)
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+
+### Under the hood
+
+- Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 
 ## v2.12.0
 

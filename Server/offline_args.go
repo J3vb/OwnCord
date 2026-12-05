@@ -15,7 +15,7 @@ import (
 // offlineCommands are the subcommands main runs in place of the server. Each reads the configuration
 // the server would (config.yaml, the panel's overrides, the OWNCORD_* environment) and none writes a
 // default config.yaml, so each works in a `docker run --rm` that mounts only the data volume.
-var offlineCommands = []string{"healthcheck", "token", "restore", "config"}
+var offlineCommands = []string{"healthcheck", "token", "restore", "config", "owner-recovery"}
 
 // offlineInvocation is one offline command line with --config taken out.
 type offlineInvocation struct {
@@ -93,6 +93,8 @@ func runOffline(inv offlineInvocation) int {
 		return runRestoreCLI(inv.cfgPath, inv.args)
 	case "config":
 		return runConfigCLI(inv.cfgPath, inv.args)
+	case "owner-recovery":
+		return runOwnerRecoveryCLI(inv.cfgPath, inv.args)
 	}
 	fmt.Fprintf(os.Stderr, "error: unknown command %q\n", inv.command)
 	return 2

@@ -211,3 +211,47 @@ func TestRedeemRecoveryAssist_OnlyConsumesTheCredentialItVerified(t *testing.T) 
 		t.Fatalf("redeem with the replacement = %v, want success", err)
 	}
 }
+
+func TestIssueRecoveryAssistAudited_CommitsTheCredentialLockoutAndAuditTogether(t *testing.T) {
+	t.Parallel()
+	database := openMigratedMemory(t)
+	ctx := context.Background()
+	uid := seedRecoveringUser(t, database, "selfissued")
+	mustDo(t, "UpsertLockout", database.UpsertLockout(ctx, "recover_user_lock:selfissued", time.Now().Add(15*time.Minute)))
+	grant := db.RecoveryAssistGrant{
+		UserID: uid, Verifier: "$argon2id$v", IssuedBy: uid, Verification: "host_shell",
+		ExpiresAt: time.Now().Add(time.Hour), ClearLockout: "recover_user_lock:selfissued",
+		AuditAction: "owner_recovery_issued", AuditDetail: "issued offline",
+	}
+
+	if _, err := database.ExecContext(ctx,
+		"CREATE TRIGGER fault_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(FAIL, 'injected fault'); END"); err != nil {
+		t.Fatalf("install fault: %v", err)
+	}
+	if err := database.IssueRecoveryAssistAudited(ctx, grant); err == nil {
+		t.Fatal("issuance succeeded through an injected audit failure")
+	}
+	if a, _ := database.GetRecoveryAssist(ctx, uid); a != nil {
+		t.Fatalf("credential after a failed issuance = %+v, want none", a)
+	}
+	if keys, _, _ := database.LoadActiveLockouts(ctx); len(keys) != 1 {
+		t.Fatalf("lockouts after a failed issuance = %v, want the one kept", keys)
+	}
+
+	if _, err := database.ExecContext(ctx, "DROP TRIGGER fault_audit"); err != nil {
+		t.Fatalf("remove fault: %v", err)
+	}
+	mustDo(t, "IssueRecoveryAssistAudited", database.IssueRecoveryAssistAudited(ctx, grant))
+	a, _ := database.GetRecoveryAssist(ctx, uid)
+	if a == nil || !a.Live(time.Now()) || a.IssuedBy != uid || a.Verification != "host_shell" {
+		t.Fatalf("credential = %+v, want a live one issued by the account itself", a)
+	}
+	if keys, _, _ := database.LoadActiveLockouts(ctx); len(keys) != 0 {
+		t.Fatalf("lockouts = %v, want the named one dropped", keys)
+	}
+	var audits int
+	_ = database.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log WHERE action = 'owner_recovery_issued' AND actor_id = ? AND target_id = ?`, uid, uid).Scan(&audits)
+	if audits != 1 {
+		t.Fatalf("audit rows = %d, want 1", audits)
+	}
+}

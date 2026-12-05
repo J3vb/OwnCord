@@ -1374,6 +1374,7 @@ What the endpoint does:
 | `chatserver token revoke <id\|label>`                 | Revokes a token by ID or label.                                                                                |
 | `chatserver restore [--force] <file>`                 | Puts a database backup back while the server is stopped.                                                       |
 | `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
+| `chatserver owner-recovery [--user <name>]`           | Prints a one-time recovery credential for a locked-out owner. Run it while the server is stopped.              |
 
 Every command above except `chatserver` itself takes `--config <path>` to read
 another `config.yaml` than the one in the working folder (a path that does not
@@ -1385,7 +1386,8 @@ throwaway Docker container ([Commands in a container](docker.md#commands-in-a-co
 The `token` commands do not migrate an existing database. If it has pending migrations they exit with an error: start the server once so it can back up and migrate, then run them again. A brand-new database is set up for you.
 
 See [Scheduling backups from outside the server](backups.md#backups-from-cron)
-and [Restoring without a running server](backups.md#when-the-server-will-not-start).
+and [Restoring without a running server](backups.md#when-the-server-will-not-start),
+and [Locked out of the owner account](backups.md#locked-out-of-the-owner-account).
 
 ## Background maintenance
 

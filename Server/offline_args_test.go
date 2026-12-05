@@ -72,7 +72,7 @@ func TestParseOffline_Misuse(t *testing.T) {
 }
 
 func TestParseOffline_KnowsEveryOfflineCommand(t *testing.T) {
-	for _, cmd := range []string{"healthcheck", "token", "restore", "config"} {
+	for _, cmd := range []string{"healthcheck", "token", "restore", "config", "owner-recovery"} {
 		if !strings.Contains(usageText, "chatserver "+cmd) {
 			t.Errorf("usage text does not mention %q", cmd)
 		}

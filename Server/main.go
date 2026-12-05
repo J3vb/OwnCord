@@ -36,8 +36,12 @@ Usage:
                              Drop settings saved from the admin panel so
                              config.yaml applies again (server stopped; run
                              "chatserver config" for its own usage).
+  chatserver owner-recovery [--user <name>]
+                             Give a locked-out owner a one-time recovery
+                             credential (server stopped; run
+                             "chatserver owner-recovery --help" for its usage).
 
-  The commands above (healthcheck, token, restore, config) take
+  The commands above (healthcheck, token, restore, config, owner-recovery) take
   --config <path> to read another config.yaml than the one in the working
   directory, and honour the OWNCORD_* environment like the server. Without a
   config.yaml they use the defaults and write none, so they also run in a
@@ -66,10 +70,10 @@ func main() {
 		return
 	}
 
-	// The offline commands (healthcheck, token, restore, config) run in place of the server, before
-	// logging setup so they stay quiet. healthcheck probes /health (the distroless image has no shell or
-	// curl); token is a direct-to-DB CLI; restore and config take the database's process lock, so a
-	// running server stops them.
+	// The offline commands (healthcheck, token, restore, config, owner-recovery) run in place of the
+	// server, before logging setup so they stay quiet. healthcheck probes /health (the distroless image has
+	// no shell or curl); token is a direct-to-DB CLI; restore, config and owner-recovery take the
+	// database's process lock, so a running server stops them.
 	inv, offline, err := parseOffline(os.Args[1:])
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "error: %v\n", err)

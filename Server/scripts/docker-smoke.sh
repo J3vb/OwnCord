@@ -19,9 +19,9 @@
 #      values, and the server comes back healthy (WP 4.7c);
 #   7b. offline commands — the other commands docs/hosting/docker.md gives
 #      ("Commands in a container"), each in a throwaway --read-only container
-#      on the same volume: token create/list/revoke, restore, --config read
-#      and refused when missing, OWNCORD_* winning over it, and the server
-#      boots on the restored database;
+#      on the same volume: token create/list/revoke, restore, owner-recovery,
+#      --config read and refused when missing, OWNCORD_* winning over it, and
+#      the server boots on the restored database;
 #   8. compose — the shipped Server/docker-compose.yml, run by
 #      compose-smoke.sh with this image: exactly three published ports, the
 #      one LiveKit secret in .env works (and a wrong one fails), and an old
@@ -501,7 +501,12 @@ docker cp "$wiz:/app/data/chatserver.db" - | tar -xO >"$work/restore-src.db"
 tar -cf - -C "$work" restore-src.db | docker cp - "$wiz:/app/data"
 cli_ok "cli restore" restore.out restore --force data/restore-src.db
 cli_ok "cli token revoke" revoke.out token revoke smoke-cli
-echo "cli: restore --force and token revoke ran in a --read-only container"
+# The credential goes to stdout, which stays in the file; only the account
+# the wizard created is checked for, by name, on stderr or stdout.
+cli_ok "cli owner-recovery" recovery.out owner-recovery
+grep -q 'smokeowner' "$work/recovery.out" "$work/recovery.out.err" ||
+  fail "$wiz" "cli owner-recovery: the output does not name the owner account smokeowner"
+echo "cli: restore --force, token revoke and owner-recovery ran in a --read-only container"
 
 docker start "$wiz" >/dev/null
 wait_healthy "cli restart" "$wiz"

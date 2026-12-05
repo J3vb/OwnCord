@@ -65,6 +65,10 @@ Locked yourself out with a panel setting? Stop the server and run:
 docker compose run --rm --no-deps owncord config reset-overrides
 ```
 
+Lost the owner password and the recovery kit? Stop the server and run
+`docker compose run --rm --no-deps owncord owner-recovery`. See
+[Locked out of the owner account](backups.md#locked-out-of-the-owner-account).
+
 ## Your data
 
 The volume `owncord-data` holds the database, certificates, uploads and
@@ -91,8 +95,8 @@ With one container, pass the same volume and image tag as your server:
 docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> token list
 ```
 
-`restore` and `config reset-overrides` change the database or the saved
-settings, so they refuse while the server runs. Stop it first:
+`restore`, `config reset-overrides` and `owner-recovery` change the database
+or the saved settings, so they refuse while the server runs. Stop it first:
 
 ```bash
 docker compose stop owncord

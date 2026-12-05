@@ -220,6 +220,60 @@ It takes a safety copy first and refuses a backup made by a newer version.
 `chatserver restore` only takes a database file. It refuses a `.zip`. If
 uploads, keys or `config.yaml` changed too, restore your **archive** as below.
 
+### Locked out of the owner account
+
+Lost the owner password and the recovery kit? You do not need a backup. On the
+server's host, stop the server and ask for a one-time recovery credential:
+
+```bash
+./chatserver owner-recovery                  # the owner account
+./chatserver owner-recovery --user <name>    # a named account with the Owner role
+```
+
+Run it from the server's folder, as the user the server runs as, with the same
+`OWNCORD_*` environment, so it finds the same database. It prints the database
+it wrote to. With the Linux service from [deployment](../deployment.md):
+
+```bash
+sudo systemctl stop owncord
+cd /var/lib/owncord && sudo -u owncord /opt/owncord/chatserver owner-recovery
+sudo systemctl start owncord
+```
+
+In Docker:
+
+```bash
+docker compose down
+docker compose run --rm --no-deps owncord owner-recovery
+docker compose up -d
+```
+
+With one container:
+
+```bash
+docker stop owncord
+docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> owner-recovery
+docker start owncord
+```
+
+Docker passes what the command prints to its log driver. If your host keeps
+container output (journald, syslog or a log collector), use the credential
+straight away: once used, it is spent.
+
+Then start the server. In the OwnCord app, on the sign-in screen, choose
+**Lost your password or 2FA device? Recover your account**, and enter your
+username, the credential and a new password.
+
+- The credential is printed once, works once and expires after an hour. Run
+  the command again for a new one; it replaces the old one. It stays valid for
+  that hour even if you remember your password, so use it or let it expire.
+- Only its hash is stored. The audit log records that it was issued.
+- It refuses while the server runs, and while a restore is waiting to finish.
+- Using it signs you in without two-factor sign-in, signs out every device and
+  revokes every API token. If you lost your authenticator app, turn two-factor
+  sign-in off and on again in **Settings**. If the server requires two-factor
+  sign-in for everyone, turn that off first, then back on.
+
 ### Restore from a full archive
 
 The panel and `chatserver restore` do not restore a `.zip`. Do it by hand:
