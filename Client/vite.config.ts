@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import { dirname, resolve } from "path";
 import { twemojiFileName, twemojiPacks } from "./scripts/twemoji-names.mjs";
+import { bundledReleaseNotes } from "./scripts/bundled-release-notes.mjs";
 import { buildNotices, cargoMetadata, type CargoMetadata } from "./scripts/third-party-notices.mjs";
 
 const CHANGELOG_ID = "virtual:owncord-changelog";
@@ -18,10 +19,11 @@ function findChangelog(start: string): string {
 const CHANGELOG_PATH = findChangelog(resolve(import.meta.dirname, ".."));
 
 /**
- * The repository's CHANGELOG.md as a module exporting its text, for the About
- * tab and the "What's new" dialog. A virtual module rather than a `?raw`
- * import: the file sits outside this package, where the dev server serves
- * `/@fs/` paths as plain files instead of transforming them.
+ * The repository's CHANGELOG.md (from 3.0.0 on, `bundledReleaseNotes`) as a
+ * module exporting its text, for the About tab and the "What's new" dialog. A
+ * virtual module rather than a `?raw` import: the file sits outside this
+ * package, where the dev server serves `/@fs/` paths as plain files instead
+ * of transforming them.
  */
 export function changelogModule(): Plugin {
   return {
@@ -32,7 +34,7 @@ export function changelogModule(): Plugin {
     load(id) {
       if (id !== "\0" + CHANGELOG_ID) return undefined;
       this.addWatchFile(CHANGELOG_PATH);
-      return `export default ${JSON.stringify(readFileSync(CHANGELOG_PATH, "utf8"))};`;
+      return `export default ${JSON.stringify(bundledReleaseNotes(readFileSync(CHANGELOG_PATH, "utf8")))};`;
     },
   };
 }

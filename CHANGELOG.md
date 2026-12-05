@@ -100,7 +100,53 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Known issues
+
+- **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
+- **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.
+- **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
+- **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
+- **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+- **Screen share sound from the Windows app is now and then sent in mono instead of stereo.** It still plays.
+- **On Android, after unlocking the phone, the message box does not get the keyboard back by itself.** Tap it once.
+
+## v3.0.0
+
+**OwnCord 3.0** is the first stable release. It brings the app and the server
+onto a new protocol version, adds owner recovery and full-archive restore from
+the command line, and carries the fixes of a security review, adversarial bug
+hunts, a Linux parity review, a user-journey audit and a performance pass.
+
+It is a **hobby project** with no support promise. What stable means is in the
+[README](README.md): only the newest release gets fixes, the previous release's
+app keeps working with a newer server (from 3.0.0 on), upgrades only go
+forward, and your data and settings carry over. This release changes the
+database (changes 096 and 097) and the protocol, so read **Upgrading** first.
+
+### Upgrading from 2.12 or older
+
+- **Update the server to 3.0.0 first.** Its apps then offer the 3.0.0 update by themselves. Until a server is updated, its 2.12 apps keep working with it and are not offered 3.0.0.
+- **2.12 apps and servers upgrade together.** A 2.12 (or older) app connecting to a 3.0.0 server is told to update instead of half-working. A 3.0.0 app shows "Needs server update" on a server still on 2.12, so someone who uses several servers, or installs 3.0.0 by hand, sees that until each owner updates. The promise that the previous release's app works with a newer server starts at 3.0.0.
+- **Upgrades from 2.5.0 or newer straight to 3.0.0 are tested.** The server takes a safety copy of the database before it applies changes 096 and 097. An older server refuses to start on the updated database, so going back means restoring that copy.
+- **`server.allowed_origins` entries must be full origins** (`https://host[:port]`) for the chat connection, as they already were for voice and setup. Patterns such as `https://*.example.com` and entries without a scheme no longer match there; the server logs a warning at startup for each.
+- **Push registrations made with an API token before this update** are not tied to that token, so revoking the token does not end them. They end with signing out everywhere, a password change, a recovery, or the regular clean-up of stale registrations.
+- **Linux service:** copy the new `deploy/owncord.service` to get the crash-loop limit (see Fixed, Hosting).
+- **Windows:** the installers are not code-signed, so Windows shows "Windows protected your PC" on install and on each update. Click **More info**, check it says "Unknown publisher", then **Run anyway**.
+
+### Highlights
+
+- **Stable**: the first release with the stable promises above, after a full round of reviews and fixes.
+- **One protocol version for app and server**, with clear "update" messages on both sides instead of half-working connections.
+- **Owner recovery and full-archive restore**: `chatserver owner-recovery` and `chatserver restore --force <archive.zip>`, run with the server stopped, also in a throwaway Docker container.
+- **Faster and lighter**: less memory after sign-in, a near-idle server that barely uses the CPU, and channel lists that stay fast as DMs and threads pile up.
+- **Android calls**: Android's own call style, calls over the lock screen, the screen off at your ear, and other apps' sound kept during a call.
+- **Hosting**: listen on one address (`server.bind_address`), a default connection cap, and built-in Let's Encrypt tested through renewals.
+
 ### Added
+
+**Login & connection**
+
+- The app sends reads it needs at the same moment (for example when Settings opens) as one request to the new `POST /api/v1/batch`, so your proxy log shows fewer lines. Each read still counts toward its own rate limit. An older server gets separate requests as before.
 
 **Messages & files**
 
@@ -111,6 +157,8 @@ anything an operator must do first.)
 **Hosting**
 
 - A full archive (`.zip`) can be put back from the command line while the server is stopped: `chatserver restore --force <archive.zip>`. It checks the archive first, saves the current files as a `pre_restore_` archive, keeps account deletions and message clean-ups made since the archive was taken, and swaps the data folder in one go. `config.yaml` is replaced only with `--with-config`. Before, a full archive had to be unpacked by hand.
+- A locked-out owner with a shell on the server's host can run `chatserver owner-recovery` (with the server stopped) for a one-time recovery credential, instead of restoring a backup and running setup again. Issuing and using it show in the audit log as `owner_recovery_issued` and `owner_recovery_used`. See [Locked out of the owner account](docs/hosting/backups.md#locked-out-of-the-owner-account).
+- The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
 
 ### Changed
 
@@ -118,6 +166,24 @@ anything an operator must do first.)
 
 - Server and apps now speak protocol version 2. A 2.12.x (or older) app connecting to an updated server is told to update instead of half-working, and its built-in updater offers the new version. Update the server and the apps together.
 - An app that cannot sign its call key now reports that the key exchange failed.
+- When a security filter in front of the server (CrowdSec, a captcha page) answers instead of OwnCord, the app shows one notice and waits, instead of many errors and retries. Pictures and messages you click still load right away.
+- When the server says to slow down, automatic loading waits as long as it asks (at most 5 minutes).
+- The app asks for the same list once when several parts of it need it at the same moment, so opening Settings sends fewer requests.
+
+**Messages & files**
+
+- Picture, video and sound links end in a file extension (`.webp`, `.mp4`, `.mp3`), so request filters such as CrowdSec no longer count them as crawling. Your proxy log shows these paths; the server still sends the real file type. An older server keeps the old paths.
+- Keep your proxy's asset cache (such as "Cache Assets" in Nginx Proxy Manager) off for the OwnCord host. OwnCord's files are private to the people who may see them.
+- The server checks the coded picture data of a HEIC photo more closely before it makes the preview. A file outside the plain still-photo shape is still uploaded and downloadable, but shows no preview; photos from phones and cameras are unaffected.
+
+**Voice & video**
+
+- On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
+- Staying muted or deafened with Enhanced Noise Suppression on no longer keeps the app busy: after a few seconds the microphone's noise suppression and voice detection pause until you unmute (about a fifth of a CPU core down to almost nothing).
+
+**Moderation**
+
+- A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
 
 **Accounts & admin**
 
@@ -126,6 +192,15 @@ anything an operator must do first.)
 - The retired `push.dispatch_enabled` setting is gone. A value left in the config file or the stored settings is ignored with a warning; phone pushes are switched with `push.enabled`, as before.
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
 - Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
+
+**Speed**
+
+- The app uses less memory after sign-in (emoji pictures load in smaller pieces), and the sign-in screen and Settings load less code up front.
+- Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
+
+**Desktop app**
+
+- The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
 
 **Android app**
 
@@ -142,25 +217,56 @@ anything an operator must do first.)
 - Holding the phone to your ear on the earpiece turns the screen off, so your cheek cannot press Leave or Mute.
 - A call that rings on a locked phone opens the app over the lock screen, where you can answer it without unlocking, and the answered call stays in view until it ends. The notification's own Accept button still asks you to unlock first.
 
-**Speed**
+**Hosting**
 
-- The app uses less memory after sign-in (emoji pictures load in smaller pieces), and the sign-in screen and Settings load less code up front.
-- Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
-
-**Voice & video**
-
-- On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
-- Staying muted or deafened with Enhanced Noise Suppression on no longer keeps the app busy: after a few seconds the microphone's noise suppression and voice detection pause until you unmute (about a fifth of a CPU core down to almost nothing).
-
-**Desktop app**
-
-- The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
-
-**Moderation**
-
-- A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
+- New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
+- Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
+- Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
+- A Let's Encrypt renewal that keeps failing now logs a warning ("Let's Encrypt certificate renewal is failing", support event `acme_renewal_failing`) within about two hours of the first failed try, and every 6 hours while it lasts. Before, only the admin panel's attention list showed it.
+- The `ready` frame and channel updates now carry two more per-channel fields, `can_attach` and `can_bypass_slow_mode`, next to `can_send`, so clients show Attach Files and the slow-mode exemption the way the server will enforce them.
+- The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
+- The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
+- Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
+- The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
+- The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
+- An idle server uses much less CPU: its background save timers now run only while there is something to save (about 93% less CPU when nobody is active, noticeable on a NAS or Raspberry Pi).
+- `chatserver` commands (`token`, `restore`, `config reset-overrides`, `healthcheck`) now take `--config <path>`, and without a `config.yaml` they run on the defaults and your `OWNCORD_*` variables instead of writing one, so they work in a throwaway Docker container with only the data volume (see Docker in detail, "Commands in a container"). Starting the server with `--config` is refused; the server still reads `config.yaml` from its working folder.
+- On a database over 256 MB the server could hold about 2 GB of memory in page caches; each reader connection now keeps 8 MB (the writer keeps 64 MB). Sign-in and file lookups that run on every request are also prepared once instead of each time.
 
 ### Fixed
+
+**Login & connection**
+
+- Coming back after losing access to the open channel showed an unexplained error — the app now says the channel was removed, on a resumed connection too.
+- The reconnect notice named the wrong state for a dropped connection — it now says what is happening.
+- Switching channel or typing while the app reconnected could sign you out and forget your saved login. The app now waits until it is signed in again before it sends anything.
+- Signing out, removing a saved server or turning off Remember password while the OS keyring (or the phone's key store) refused the change could leave the older saved sign-in in place for a later start. The app now says the sign-in is still stored, never uses that older copy, and finishes the removal once the keyring answers again.
+- A connection the server ends (signed in on another device, a sign-out, a full message queue) now closes within seconds. The app is told why before anything else still queued for it.
+
+**Messages & files**
+
+- The attach button stayed usable (or locked) when your role changed — it now follows Attach Files in that channel at once, and says why when it is withheld.
+- Moderators and members a channel exempts from slow mode still saw the slow-mode note or got held by a running cooldown — the exemption is now shown and applied as soon as it is granted.
+- A reply to a message in a channel you cannot post in did nothing — the message box now says why.
+- Deleting a failed message that carried only files left its uploads behind — they are now released.
+- Links to a message in a thread, search filters and the thread list jumped to the wrong place or did nothing — they now open the thread at the message.
+- A link to a message in a thread opens it when you open OwnCord from the link, and says the thread is gone when it was deleted.
+- The New Post and Create Thread dialogs closed on a refusal without saying why — they now wait for the answer and show the reason.
+- Pictures that loaded while a filter showed its captcha page stayed broken, even after a restart. That page is no longer saved as a picture, and the picture loads again once the filter lets the app through.
+- When loading newer messages failed, the app showed an error and tried again every few seconds. It now shows a Retry button at the bottom of the list.
+- A message posted just as you opened a channel could be missing from it until you came back. The channel checks for new messages once more right after it opens.
+- Scrolled far back in a long channel, the list could jump to another spot when it reloaded after a reconnect or when you came back to it with many new messages. It now stays on the message you were reading; Jump to Present takes you to the newest ones.
+- A forum reloading after a reconnect could show older reply counts and drop a brand-new post. Changes that arrive while it reloads now stay.
+- Closing New Post while it was still sending could post it without its files. The files are kept until the post is confirmed or refused.
+- Clicking a picture or clip while automatic loading was paused by a request filter left the viewer blank. A click now loads it right away.
+- With a channel open on one device, your other devices got no unread dot for it. Each device now gets it unless it has that channel open itself.
+- After a failed channel read on the server, some people missed a message until they reloaded. They now catch up on their own.
+
+**Direct messages**
+
+- Group chats refused by the server (full group, blocked member) showed a generic error — the refusal now names the reason.
+- Direct message list, folder, member picker and profile panel fixes: search finds people in the Direct Messages folder, previews and names stay current, and the picker no longer shows stale results.
+- Opening a DM and answering a message request now allow 20 calls a minute per account each, as closing a DM does.
 
 **Voice & video**
 
@@ -170,23 +276,11 @@ anything an operator must do first.)
 - When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
-
-**Messages & files**
-
-- The attach button stayed usable (or locked) when your role changed — it now follows Attach Files in that channel at once, and says why when it is withheld.
-- Moderators and members a channel exempts from slow mode still saw the slow-mode note or got held by a running cooldown — the exemption is now shown and applied as soon as it is granted.
-- A reply to a message in a channel you cannot post in did nothing — the message box now says why.
-- Deleting a failed message that carried only files left its uploads behind — they are now released.
-
-**Login & connection**
-
-- Coming back after losing access to the open channel showed an unexplained error — the app now says the channel was removed, on a resumed connection too.
-- The reconnect notice named the wrong state for a dropped connection — it now says what is happening.
-
-**Direct messages**
-
-- Group chats refused by the server (full group, blocked member) showed a generic error — the refusal now names the reason.
-- Direct message list, folder, member picker and profile panel fixes: search finds people in the Direct Messages folder, previews and names stay current, and the picker no longer shows stale results.
+- After a quick reconnect in a call, someone whose volume you had set above 100% could go silent, and leaving the call could leave a stray audio player in the app — both now clean up properly.
+- Switching voice channel while the first one was still connecting took about 15 seconds. The new channel now connects right away.
+- In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection. Everyone gets the new call key again after the reconnect.
+- When a caller reloaded the app or lost connection, the other person's phone kept ringing for about 30 seconds. The ring now stops right away.
+- A voice join that landed while its channel was being archived could leave you in the closed channel. The join is now undone.
 
 **Accounts & admin**
 
@@ -197,12 +291,44 @@ anything an operator must do first.)
 - Two-factor setup has a Cancel on both steps, and says when a setup timed out.
 - Blocking someone clears their waiting message request, so it can no longer be accepted.
 - When someone deletes their account, their messages and your direct message with them disappear for you at once, without a reload.
+- The confirmed backup folder in the admin panel's settings is now shown only to the owner and administrators, like the backup folder itself.
 
-**Messages & files**
+**Settings**
 
-- Links to a message in a thread, search filters and the thread list jumped to the wrong place or did nothing — they now open the thread at the message.
-- A link to a message in a thread opens it when you open OwnCord from the link, and says the thread is gone when it was deleted.
-- The New Post and Create Thread dialogs closed on a refusal without saying why — they now wait for the answer and show the reason.
+- Settings > Account kept every past listing of your sessions and API tokens in memory until you closed the tab — a refreshed list now lets the old one go.
+- After Settings was closed by a logout or a server switch with an edit half-typed, opening it again asked to discard that edit, which was already gone — it now opens straight away, and the closed page is no longer kept in memory.
+- The game you are playing disappeared from your status for a while when Settings > Activity was open. It now stays.
+
+**Accessibility**
+
+- Screen readers said "is typing" again every few seconds while someone kept typing. It is said once, and again only when who is typing changes.
+- Screen readers now hear the Push to talk key in Settings, the prompt to press one, and the key you picked. The prompt's colour is easier to read on dark themes.
+
+**Desktop app**
+
+- Desktop: a server answer that redirects a picture, video, sound or other request now shows as an error. The app's local connection to your server carries each request to one address only.
+- Links in the notes of an offered update opened at once, and very long notes kept Settings > About busy. Those links now show their address and ask first, as labelled links in messages do, and the notes are cut to a readable length.
+
+**Linux app**
+
+- With an HTTP proxy set (http_proxy), Linux could not sign in or join voice; connections to OwnCord's own local tunnel now skip the proxy.
+- With KeePassXC as your keyring and closed when OwnCord started, the app made a new voice identity key, so others saw a key-changed warning; it now treats the keyring as unavailable until KeePassXC is open again and keeps the old key.
+- After you cancelled the keyring unlock prompt (or with KWallet closed), every message you sent asked to unlock again; it now asks at most once.
+- The log now says whether saved logins are in the OS keyring or in the encrypted fallback file.
+- On X11 the taskbar flashed only for the first mention or call; it now flashes again each time, and the highlight clears when you open OwnCord.
+- On Wayland, Settings showed a Flash taskbar switch that did nothing there; it is hidden now.
+- On Wayland, the tray's Show/Hide hid a minimised window instead of bringing it back.
+- On X11 desktops with an older-style tray (i3bar, tint2), closing the window quit OwnCord and Start minimised was ignored; it now goes to the tray.
+- The .deb did not open an owncord:// link clicked before OwnCord was first started.
+- An AppImage kept in a folder you cannot write to (such as /opt) downloaded the whole update and then failed; it now says at once to move it to a folder you own.
+- After an in-app restart, the AppImage passed its own media settings on to programs it opened, such as the file manager.
+- The .deb now lists the sound library (libasound2) it needs, so a minimal install starts.
+- On Linux, the share card and your own share tile said "your screen" when you shared one window, and showed the preview's size instead of the share's.
+- On Linux at app zoom above 100%, other people's video in small tiles was blurrier than on Windows.
+- On Linux, a touchpad pinch magnified the whole app; it now does nothing (hold Ctrl and scroll to zoom a picture or video).
+- Games started from the Flatpak or Snap version of Steam did not show as "Playing".
+- The connection test in Settings > Logs said incoming media could not be checked on Linux; in a call it now checks that other people's audio and video really decode, as on Windows.
+- Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on. It is sent again after the reconnect and when you unmute.
 
 **Android app**
 
@@ -231,117 +357,33 @@ anything an operator must do first.)
 - A call joined while the screen was off, or from a ring's Accept before the app had opened, could stay without your microphone once you left the app — it now gets the microphone once you open the app.
 - Accept on a ring that was still showing after the app reloaded did nothing and left the phone ringing — the ring now stops.
 - A call over the lock screen now shows only its call screen (Accept, Decline, Mute, Speaker, Leave) until the phone is unlocked; Open app asks for the unlock first.
-
-**Voice & video**
-
-- After a quick reconnect in a call, someone whose volume you had set above 100% could go silent, and leaving the call could leave a stray audio player in the app — both now clean up properly.
-
-**Settings**
-
-- Settings > Account kept every past listing of your sessions and API tokens in memory until you closed the tab — a refreshed list now lets the old one go.
-- After Settings was closed by a logout or a server switch with an edit half-typed, opening it again asked to discard that edit, which was already gone — it now opens straight away, and the closed page is no longer kept in memory.
-
-**Linux app**
-
-- With an HTTP proxy set (http_proxy), Linux could not sign in or join voice; connections to OwnCord's own local tunnel now skip the proxy.
-- With KeePassXC as your keyring and closed when OwnCord started, the app made a new voice identity key, so others saw a key-changed warning; it now treats the keyring as unavailable until KeePassXC is open again and keeps the old key.
-- After you cancelled the keyring unlock prompt (or with KWallet closed), every message you sent asked to unlock again; it now asks at most once.
-- The log now says whether saved logins are in the OS keyring or in the encrypted fallback file.
-- On X11 the taskbar flashed only for the first mention or call; it now flashes again each time, and the highlight clears when you open OwnCord.
-- On Wayland, Settings showed a Flash taskbar switch that did nothing there; it is hidden now.
-- On Wayland, the tray's Show/Hide hid a minimised window instead of bringing it back.
-- On X11 desktops with an older-style tray (i3bar, tint2), closing the window quit OwnCord and Start minimised was ignored; it now goes to the tray.
-- The .deb did not open an owncord:// link clicked before OwnCord was first started.
-- An AppImage kept in a folder you cannot write to (such as /opt) downloaded the whole update and then failed; it now says at once to move it to a folder you own.
-- After an in-app restart, the AppImage passed its own media settings on to programs it opened, such as the file manager.
-- The .deb now lists the sound library (libasound2) it needs, so a minimal install starts.
-- On Linux, the share card and your own share tile said "your screen" when you shared one window, and showed the preview's size instead of the share's.
-- On Linux at app zoom above 100%, other people's video in small tiles was blurrier than on Windows.
-- On Linux, a touchpad pinch magnified the whole app; it now does nothing (hold Ctrl and scroll to zoom a picture or video).
-- Games started from the Flatpak or Snap version of Steam did not show as "Playing".
-- The connection test in Settings > Logs said incoming media could not be checked on Linux; in a call it now checks that other people's audio and video really decode, as on Windows.
-
-### Added
-
-- A locked-out owner with a shell on the server's host can run `chatserver owner-recovery` (with the server stopped) for a one-time recovery credential, instead of restoring a backup and running setup again. Issuing and using it show in the audit log as `owner_recovery_issued` and `owner_recovery_used`. See [Locked out of the owner account](docs/hosting/backups.md#locked-out-of-the-owner-account).
-- The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
-- The app sends reads it needs at the same moment (for example when Settings opens) as one request to the new `POST /api/v1/batch`, so your proxy log shows fewer lines. Each read still counts toward its own rate limit. An older server gets separate requests as before.
-
-### Changed
-
-**Messages & files**
-
-- Picture, video and sound links end in a file extension (`.webp`, `.mp4`, `.mp3`), so request filters such as CrowdSec no longer count them as crawling. Your proxy log shows these paths; the server still sends the real file type. An older server keeps the old paths.
-- Keep your proxy's asset cache (such as "Cache Assets" in Nginx Proxy Manager) off for the OwnCord host. OwnCord's files are private to the people who may see them.
-- The server checks the coded picture data of a HEIC photo more closely before it makes the preview. A file outside the plain still-photo shape is still uploaded and downloadable, but shows no preview; photos from phones and cameras are unaffected.
-
-**Login & connection**
-
-- When a security filter in front of the server (CrowdSec, a captcha page) answers instead of OwnCord, the app shows one notice and waits, instead of many errors and retries. Pictures and messages you click still load right away.
-- When the server says to slow down, automatic loading waits as long as it asks (at most 5 minutes).
-- The app asks for the same list once when several parts of it need it at the same moment, so opening Settings sends fewer requests.
+- On a phone in Command Deck, the bottom bar stayed hidden after you closed the keyboard with Back. It comes back as the keyboard closes; your draft stays, and a tap on the message box opens the keyboard again.
+- With push notifications on, each push now gets its full time once it starts sending, and call rings have their own lane. A ring reaches each of your devices at once.
 
 **Hosting**
 
-- New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
-- Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
-- Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
-- A Let's Encrypt renewal that keeps failing now logs a warning ("Let's Encrypt certificate renewal is failing", support event `acme_renewal_failing`) within about two hours of the first failed try, and every 6 hours while it lasts. Before, only the admin panel's attention list showed it.
-- The `ready` frame and channel updates now carry two more per-channel fields, `can_attach` and `can_bypass_slow_mode`, next to `can_send`, so clients show Attach Files and the slow-mode exemption the way the server will enforce them.
-- The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
-- The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
-- Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
-- The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
-- The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
-- An idle server uses much less CPU: its background save timers now run only while there is something to save (about 93% less CPU when nobody is active, noticeable on a NAS or Raspberry Pi).
-- `chatserver` commands (`token`, `restore`, `config reset-overrides`, `healthcheck`) now take `--config <path>`, and without a `config.yaml` they run on the defaults and your `OWNCORD_*` variables instead of writing one, so they work in a throwaway Docker container with only the data volume (see Docker in detail, "Commands in a container"). Starting the server with `--config` is refused; the server still reads `config.yaml` from its working folder.
-- On a database over 256 MB the server could hold about 2 GB of memory in page caches; each reader connection now keeps 8 MB (the writer keeps 64 MB). Sign-in and file lookups that run on every request are also prepared once instead of each time.
-
-### Fixed
-
-- **Pictures that loaded while a filter showed its captcha page stayed broken, even after a restart.** That page is no longer saved as a picture, and the picture loads again once the filter lets the app through.
-- **When loading newer messages failed, the app showed an error and tried again every few seconds.** It now shows a Retry button at the bottom of the list.
-- **Switching channel or typing while the app reconnected could sign you out and forget your saved login.** The app now waits until it is signed in again before it sends anything.
-- **A message posted just as you opened a channel could be missing from it until you came back.** The channel checks for new messages once more right after it opens.
-- **Scrolled far back in a long channel, the list could jump to another spot when it reloaded after a reconnect or when you came back to it with many new messages.** It now stays on the message you were reading; Jump to Present takes you to the newest ones.
-- **A forum reloading after a reconnect could show older reply counts and drop a brand-new post.** Changes that arrive while it reloads now stay.
-- **Closing New Post while it was still sending could post it without its files.** The files are kept until the post is confirmed or refused.
-- **Clicking a picture or clip while automatic loading was paused by a request filter left the viewer blank.** A click now loads it right away.
-- **Switching voice channel while the first one was still connecting took about 15 seconds.** The new channel now connects right away.
-- **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
-- **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
-- **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
-- **On a phone in Command Deck, the bottom bar stayed hidden after you closed the keyboard with Back.** It comes back as the keyboard closes; your draft stays, and a tap on the message box opens the keyboard again.
-- **Screen readers said "is typing" again every few seconds while someone kept typing.** It is said once, and again only when who is typing changes.
-- **Screen readers now hear the Push to talk key** in Settings, the prompt to press one, and the key you picked. The prompt's colour is easier to read on dark themes.
-- **Safari and other WebKit browsers could not connect from the browser client when the server ran without TLS (`tls.mode: off`) on plain HTTP.** The page now allows a plain `ws://` connection to its own server; a page served over HTTPS still allows only `wss://`.
-- **A Linux service whose server failed at every start (an invalid config, a database from a newer version) restarted forever.** The shipped systemd unit now stops after 5 starts within a minute and shows the service as failed. Copy the new `deploy/owncord.service` to get this; after fixing the cause, run `systemctl reset-failed owncord` and start it.
-- **Signing out, removing a saved server or turning off Remember password while the OS keyring (or the phone's key store) refused the change could leave the older saved sign-in in place for a later start.** The app now says the sign-in is still stored, never uses that older copy, and finishes the removal once the keyring answers again.
-- **Desktop: a server answer that redirects a picture, video, sound or other request now shows as an error.** The app's local connection to your server carries each request to one address only.
-- **Links in the notes of an offered update opened at once, and very long notes kept Settings > About busy.** Those links now show their address and ask first, as labelled links in messages do, and the notes are cut to a readable length.
-- **With a channel open on one device, your other devices got no unread dot for it.** Each device now gets it unless it has that channel open itself.
-- **When a caller reloaded the app or lost connection, the other person's phone kept ringing for about 30 seconds.** The ring now stops right away.
-- **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
-- **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
-- **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
-- **A connection the server ends (signed in on another device, a sign-out, a full message queue) now closes within seconds.** The app is told why before anything else still queued for it.
-- **Opening a DM and answering a message request now allow 20 calls a minute per account each**, as closing a DM does.
-- **The confirmed backup folder in the admin panel's settings is now shown only to the owner and administrators**, like the backup folder itself.
-- **With push notifications on, each push now gets its full time once it starts sending, and call rings have their own lane.** A ring reaches each of your devices at once.
+- Safari and other WebKit browsers could not connect from the browser client when the server ran without TLS (`tls.mode: off`) on plain HTTP. The page now allows a plain `ws://` connection to its own server; a page served over HTTPS still allows only `wss://`.
+- A Linux service whose server failed at every start (an invalid config, a database from a newer version) restarted forever. The shipped systemd unit now stops after 5 starts within a minute and shows the service as failed. Copy the new `deploy/owncord.service` to get this; after fixing the cause, run `systemctl reset-failed owncord` and start it.
+- `chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's. It now refuses that file.
 
 ### Known issues
 
+- **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
 - **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.
 - **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
-- **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on updates; choose "More info", then "Run anyway".
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+- **Screen share sound from the Windows app is now and then sent in mono instead of stereo.** It still plays.
+- **On Android, after unlocking the phone, the message box does not get the keyboard back by itself.** Tap it once.
 
 ### Under the hood
 
 - Faster server path: the once-a-second unread hints are built once per distinct list instead of once per member (about a quarter of the CPU and a third of the memory per round with 2,000 online).
 - Faster server paths: a batch of reads of one channel (history, pins, threads) is sent gzipped, and big photo thumbnails are made about a quarter faster.
 - Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
+- Database change 097: a push registration made with an API token now records that token, so revoking the token ends it.
+- Release checks: the browser client end-to-end tests are a required check, the packaged-app smoke test checks that real audio decodes on all four desktop targets, a red nightly test-depth run blocks a release, the supply-chain scan fails on an ignore that no longer matches an advisory, and release PRs run the protocol compatibility check against the previous release.
+- The release notes inside the app and the admin panel start at 3.0.0; About and the admin panel link the full history on GitHub.
 
 ## v2.12.0
 
