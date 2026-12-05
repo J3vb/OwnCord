@@ -45,6 +45,13 @@ class MainActivity : TauriActivity() {
     CaptureCleanup.startIn(this)
   }
 
+  // The window has the focus back (after the power menu, a dialog, or the
+  // keyguard): the page hears the phone's lock again.
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) DeviceLock.recheck?.invoke()
+  }
+
   // Tauri hands a new intent only to the plugins already loaded. A call
   // button pressed before they are (Accept on a ring, as the app comes back
   // from Recents) is kept for the call service plugin to take as it loads.

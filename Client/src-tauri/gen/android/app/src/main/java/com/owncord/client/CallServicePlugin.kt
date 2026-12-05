@@ -138,7 +138,8 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     // hears the lock as it changes, and again whenever the app may have come
     // over the lock screen or gone back behind it.
     RingOverLock.onChange = { reportLock() }
-    DeviceLock.watch(activity.applicationContext) { screenOff -> reportLock(screenOff) }
+    DeviceLock.recheck = { reportLock() }
+    DeviceLock.watch(activity.applicationContext) { event -> reportLock(event) }
     // Started by a press on a ring an earlier process put up: take that ring
     // back first, so its Accept counts.
     CallRingState.restore(activity.applicationContext)
@@ -239,14 +240,20 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   private fun lockPayload(report: LockReport.Report): JSObject {
     val payload = JSObject()
     payload.put("locked", report.locked)
+    payload.put("overLock", report.overLock)
     payload.put("seq", report.seq)
     return payload
   }
 
-  private fun readLock(): LockReport.Report = lock.read(DeviceLock.keyguardLocked(shownIn))
+  private fun readLock(): LockReport.Report =
+    lock.read(DeviceLock.keyguardLocked(shownIn), DeviceLock.interactive(shownIn), RingOverLock.isUp)
 
-  private fun reportLock(screenOff: Boolean = false) {
-    val report = if (screenOff) lock.screenOff() else readLock()
+  private fun reportLock(event: DeviceLock.Event? = null) {
+    val report = when (event) {
+      DeviceLock.Event.SCREEN_OFF -> lock.screenOff(RingOverLock.isUp)
+      DeviceLock.Event.USER_PRESENT -> lock.unlocked(DeviceLock.interactive(shownIn), RingOverLock.isUp)
+      else -> readLock()
+    }
     trigger(LOCK_EVENT, lockPayload(report))
   }
 
@@ -263,14 +270,15 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   fun unlock(invoke: Invoke) {
     val shown = shownIn
     shown.runOnUiThread {
-      if (DeviceLock.keyguardLocked(shown) == false) {
+      if (DeviceLock.keyguardLocked(shown) == false && DeviceLock.interactive(shown) != false) {
         val report = readLock()
         trigger(LOCK_EVENT, lockPayload(report))
         invoke.resolve(lockPayload(report))
         return@runOnUiThread
       }
       DeviceLock.dismiss(shown) { unlocked ->
-        val report = if (unlocked) lock.dismissed() else readLock()
+        val report =
+          if (unlocked) lock.unlocked(DeviceLock.interactive(shown), RingOverLock.isUp) else readLock()
         trigger(LOCK_EVENT, lockPayload(report))
         invoke.resolve(lockPayload(report))
       }

@@ -6,34 +6,38 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.PowerManager
 import androidx.core.content.ContextCompat
 
-// What the page is told of the phone's lock. While the phone is locked the
-// app can be on screen only over the lock screen (a ring, or the call
-// answered from it, RingOverLock), and the page then shows nothing but that
-// call's own screen: the rest of the app waits for an unlock the user asks
-// for (DeviceLock.dismiss). Each report is numbered, so the page drops one
-// that arrives after a newer one. Apart from Android so a JVM test runs it.
+// What the page is told of the phone's lock. While the phone is locked and
+// the app is on screen over the lock screen (a ring, or the call answered from
+// it, RingOverLock), the page shows nothing but that call's own screen: the
+// rest of the app waits for an unlock the user asks for (DeviceLock.dismiss).
+// Each report says both, and is numbered, so the page drops one that arrives
+// after a newer one. Apart from Android so a JVM test runs it.
 class LockReport {
-  class Report(val locked: Boolean, val seq: Long)
+  class Report(val locked: Boolean, val overLock: Boolean, val seq: Long)
 
   private var seq = 0L
 
-  // What the keyguard says now. Null, when Android could not say, counts as
-  // locked: the page then asks for an unlock before it shows the app.
+  // `keyguardLocked`: what the keyguard says now; null, when Android could
+  // not say, counts as locked. `interactive`: whether the screen is on; while
+  // it is off the phone counts as locked whatever the keyguard says, since it
+  // may lock a little later (the phone's lock delay). `overLock`: the app
+  // shows over the lock screen now.
   @Synchronized
-  fun read(keyguardLocked: Boolean?): Report = Report(keyguardLocked ?: true, ++seq)
+  fun read(keyguardLocked: Boolean?, interactive: Boolean?, overLock: Boolean): Report =
+    Report(keyguardLocked != false || interactive == false, overLock, ++seq)
 
-  // The screen went off: locked from now on, ahead of a keyguard that may
-  // lock a little later. A ring that brings the app over the lock screen then
-  // finds the page showing the call screen alone already. The screen coming
-  // back on reads the keyguard again.
+  // The screen went off: locked from now on, until it is on again.
   @Synchronized
-  fun screenOff(): Report = Report(true, ++seq)
+  fun screenOff(overLock: Boolean): Report = Report(true, overLock, ++seq)
 
-  // The user unlocked through the page's request (onDismissSucceeded).
+  // The user unlocked (ACTION_USER_PRESENT, or onDismissSucceeded after the
+  // page asked): unlocked, unless the screen is off again already.
   @Synchronized
-  fun dismissed(): Report = Report(false, ++seq)
+  fun unlocked(interactive: Boolean?, overLock: Boolean): Report =
+    Report(interactive == false, overLock, ++seq)
 }
 
 // The phone's lock, as Android tells it.
@@ -47,10 +51,26 @@ object DeviceLock {
       null
     }
 
+  // Whether the screen is on, or null when Android could not say.
+  fun interactive(context: Context): Boolean? =
+    try {
+      context.getSystemService(PowerManager::class.java)?.isInteractive
+    } catch (e: Exception) {
+      NativeLog.warn("screen state unread: ${e.javaClass.simpleName}")
+      null
+    }
+
+  enum class Event { SCREEN_OFF, SCREEN_ON, USER_PRESENT }
+
+  // Asked to read the lock again: the app's window took the focus back, as
+  // after the power menu (whose lockdown shows the keyguard with the screen
+  // on). The call service plugin sets it.
+  @Volatile var recheck: (() -> Unit)? = null
+
   // The screen going off and on, and the user unlocking, for as long as
-  // `context` lives: `onChange` hears whether it was the screen going off.
-  // The call service plugin watches once, as it loads, with the application.
-  fun watch(context: Context, onChange: (screenOff: Boolean) -> Unit) {
+  // `context` lives. The call service plugin watches once, as it loads, with
+  // the application.
+  fun watch(context: Context, onChange: (Event) -> Unit) {
     val filter = IntentFilter().apply {
       addAction(Intent.ACTION_SCREEN_OFF)
       addAction(Intent.ACTION_SCREEN_ON)
@@ -58,7 +78,11 @@ object DeviceLock {
     }
     val receiver = object : BroadcastReceiver() {
       override fun onReceive(context: Context, intent: Intent) {
-        onChange(intent.action == Intent.ACTION_SCREEN_OFF)
+        when (intent.action) {
+          Intent.ACTION_SCREEN_OFF -> onChange(Event.SCREEN_OFF)
+          Intent.ACTION_SCREEN_ON -> onChange(Event.SCREEN_ON)
+          Intent.ACTION_USER_PRESENT -> onChange(Event.USER_PRESENT)
+        }
       }
     }
     try {

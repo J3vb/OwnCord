@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.PowerManager
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
@@ -37,6 +38,7 @@ class CallServicePluginTest {
     CallRing.cancel(context)
     HostScreen.forgetShown()
     RingOverLock.onChange = null
+    DeviceLock.recheck = null
   }
 
   // The ring the page put up, as the notification shows it: its token rides
@@ -231,8 +233,18 @@ class CallServicePluginTest {
   private fun keyguard(): ShadowKeyguardManager =
     shadowOf(context.getSystemService(KeyguardManager::class.java))
 
+  private fun screenOn(on: Boolean) {
+    shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(on)
+  }
+
+  private fun broadcast(action: String) {
+    context.sendBroadcast(Intent(action))
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+
   // The page hears the phone's lock whenever the app comes back, as the
-  // screen goes off (locked ahead of the keyguard) and as the user unlocks.
+  // screen goes off (locked, and held while it stays off) and as the user
+  // unlocks.
   @Test
   fun thePageHearsThePhonesLock() {
     val (plugin, _) = loaded()
@@ -240,16 +252,32 @@ class CallServicePluginTest {
     keyguard().setKeyguardLocked(true)
 
     plugin.onResume()
-    context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    shadowOf(Looper.getMainLooper()).idle()
+    screenOn(false)
+    broadcast(Intent.ACTION_SCREEN_OFF)
+    // The phone's lock delay: no keyguard yet, the screen still off.
     keyguard().setKeyguardLocked(false)
-    context.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
-    shadowOf(Looper.getMainLooper()).idle()
+    plugin.onResume()
+    screenOn(true)
+    broadcast(Intent.ACTION_USER_PRESENT)
 
-    assertEquals(listOf(true, true, false), page.events.map { it.getBoolean("locked") })
+    assertEquals(listOf(true, true, true, false), page.events.map { it.getBoolean("locked") })
+    assertTrue(page.events.none { it.getBoolean("overLock") })
     val numbers = page.events.map { it.getLong("seq") }
     assertEquals(numbers.sorted(), numbers)
     assertEquals(numbers.size, numbers.toSet().size)
+  }
+
+  // A keyguard that comes up with the screen on (the power menu's lockdown)
+  // is read again as the app's window takes the focus back.
+  @Test
+  fun aRecheckReadsTheLockAgain() {
+    val (plugin, _) = loaded()
+    val page = RecordedListener(plugin, "lock")
+    keyguard().setKeyguardLocked(true)
+
+    DeviceLock.recheck?.invoke()
+
+    assertEquals(listOf(true), page.events.map { it.getBoolean("locked") })
   }
 
   // Leaving the call screen of a locked phone asks Android for the unlock,

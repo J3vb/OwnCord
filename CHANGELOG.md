@@ -163,7 +163,7 @@ release changes the database, and anything an operator must do first.)
 - Files shared to the app from another app stayed in its storage after you attached them — each copy is now removed once it is read.
 - A share that would leave the phone low on storage could fail without a word — the Send to sheet now says how many files were left out.
 - Sharing or pasting a file into a channel you cannot post in did nothing — the message box now says why.
-- Photos from Take photo stayed in the app's storage after they were sent — the app clears ones older than a quarter of an hour each time you come back to it.
+- Photos from Take photo stayed in the app's storage after they were sent — the app clears ones older than a day each time you come back to it.
 - Restart now, after changing the screen layout, did not restart the app on a phone — it now reloads the app.
 - Attaching a very large picture (over 15 MB) could run the app short of memory while it drew the preview — it now shows as a file instead.
 - Leaving a call right after joining it could close the app — the call now ends cleanly.

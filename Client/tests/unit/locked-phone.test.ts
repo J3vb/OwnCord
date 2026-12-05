@@ -1,13 +1,15 @@
 // The Android app over a locked phone: the page shows the call's own screen
 // and nothing else, on every layout, until the host says the phone is
 // unlocked. Back and Escape do not take it down; "Open app" asks the host for
-// the unlock and changes nothing by itself.
+// the unlock and changes nothing by itself. A locked phone with no ring, no
+// call and the app not over the lock screen leaves the page alone.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PhoneLock } from "../../src/platform/contracts/callService";
 import type { MobileAudioState } from "../../src/platform/contracts/mobileAudio";
 
 const host = vi.hoisted(() => ({
   android: true,
-  report: null as ((locked: boolean) => void) | null,
+  report: null as ((state: PhoneLock) => void) | null,
   unlock: vi.fn(),
   route: vi.fn(),
 }));
@@ -16,7 +18,7 @@ vi.mock("../../src/lib/hostOs", () => ({ isAndroidApp: () => host.android }));
 vi.mock("../../src/platform/desktop", () => ({
   desktop: {
     callService: {
-      onLock: (_signal: AbortSignal, handler: (locked: boolean) => void) => {
+      onLock: (_signal: AbortSignal, handler: (state: PhoneLock) => void) => {
         host.report = handler;
       },
       unlock: host.unlock,
@@ -39,15 +41,14 @@ vi.mock("../../src/lib/ui/backHistory", () => ({
   },
 }));
 
-import { installLockedPhone } from "../../src/features/voice/lockedPhone";
-import {
-  provideLockedCallControls,
-  refreshLockedCall,
-  type LockedCallControls,
-} from "../../src/features/voice/lockedCallSource";
+import { installLockedPhone, setPageCall } from "../../src/features/voice/lockedPhone";
+import * as source from "../../src/features/voice/lockedCallSource";
+import type { LockedCallControls } from "../../src/features/voice/lockedCallSource";
 import { voiceStore } from "../../src/stores/voice.store";
 import { mobileRouteStore } from "../../src/features/voice/mobileRoutes";
 import { Disposable } from "../../src/lib/disposable";
+
+let owner: Disposable;
 
 const ROUTES: MobileAudioState = {
   supported: true,
@@ -62,7 +63,6 @@ const ROUTES: MobileAudioState = {
 };
 
 let page: HTMLElement;
-let owner: Disposable;
 let ring: { title: string; subtitle: string } | null;
 const controls = {
   accept: vi.fn<() => void>(),
@@ -94,10 +94,16 @@ function pressBack(): void {
 
 function provide(): void {
   const given: LockedCallControls = { ring: () => ring, ...controls };
-  provideLockedCallControls(given, owner.signal);
+  source.provideLockedCallControls(given, owner.signal);
+}
+
+/** What the host reports: locked, and over the lock screen unless said. */
+function say(locked: boolean, overLock = true): void {
+  host.report!({ locked, overLock });
 }
 
 beforeEach(() => {
+  mobileRouteStore.setState(() => ROUTES);
   host.android = true;
   host.report = null;
   host.unlock.mockReset();
@@ -116,12 +122,11 @@ beforeEach(() => {
     voiceStatus: "idle",
     localMuted: false,
   }));
-  mobileRouteStore.setState(() => ROUTES);
 });
 
 afterEach(() => {
   // The phone unlocks: whatever the test left goes.
-  host.report?.(false);
+  host.report?.({ locked: false, overLock: false });
   owner.destroy();
   page.remove();
   document.body.replaceChildren();
@@ -136,7 +141,7 @@ describe("the app over a locked phone", () => {
     // Nothing of the page under it takes a tap or the focus.
     expect(page.hasAttribute("inert")).toBe(true);
 
-    host.report!(false);
+    say(false);
     expect(cover()).toBeNull();
     expect(page.hasAttribute("inert")).toBe(false);
     expect(document.documentElement.classList.contains("phone-locked")).toBe(false);
@@ -168,7 +173,7 @@ describe("the app over a locked phone", () => {
     await coverUp();
 
     ring = null;
-    refreshLockedCall();
+    source.refreshLockedCall();
     voiceStore.setState((s) => ({ ...s, currentChannelId: 100, voiceStatus: "connected" }));
     await vi.waitFor(() => expect(shown("mute")).toBe(true));
     expect(shown("accept")).toBe(false);
@@ -217,9 +222,9 @@ describe("the app over a locked phone", () => {
     expect(cover()).not.toBeNull();
     expect(pageShut()).toBe(true);
 
-    host.report!(true);
+    say(true);
     expect(pageShut()).toBe(true);
-    host.report!(false);
+    say(false);
     expect(cover()).toBeNull();
     expect(back.claims).toHaveLength(0);
   });
@@ -231,8 +236,70 @@ describe("the app over a locked phone", () => {
     document.body.appendChild(toast);
     await vi.waitFor(() => expect(toast.hasAttribute("inert")).toBe(true));
 
-    host.report!(false);
+    say(false);
     expect(toast.hasAttribute("inert")).toBe(false);
+  });
+
+  it("leaves the page alone on a locked phone with no ring, no call and nothing over the lock", async () => {
+    const field = page.querySelector("button")!;
+    field.focus();
+    installLockedPhone();
+    // The screen went off, or the phone locked behind the app: it is not on
+    // screen, so nothing is covered and the focus stays where it was.
+    say(true, false);
+    expect(pageShut()).toBe(false);
+    expect(document.activeElement).toBe(field);
+    say(false, false);
+    await Promise.resolve();
+    expect(cover()).toBeNull();
+  });
+
+  it("covers the page at once when it starts ringing on a locked phone", async () => {
+    installLockedPhone();
+    say(true, false);
+    expect(pageShut()).toBe(false);
+
+    // The page rings before the host brings the app over the lock screen.
+    setPageCall(true);
+    expect(pageShut()).toBe(true);
+    await coverUp();
+    setPageCall(false);
+    expect(pageShut()).toBe(false);
+  });
+
+  it("gives the focus back when the phone is unlocked", async () => {
+    const field = page.querySelector("button")!;
+    field.focus();
+    installLockedPhone();
+    await coverUp();
+    button("open").focus();
+    expect(document.activeElement).not.toBe(field);
+
+    say(false);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("offers Open app before the page can answer the ring", async () => {
+    installLockedPhone();
+    await coverUp();
+    expect(shown("open")).toBe(true);
+    expect(shown("accept")).toBe(false);
+    expect(cover()!.textContent).toContain("Use the call notification to answer");
+  });
+
+  it("keeps a prompt beside the body out of reach while covered", async () => {
+    const prompt = document.createElement("div");
+    document.documentElement.appendChild(prompt);
+    installLockedPhone();
+    expect(prompt.hasAttribute("inert")).toBe(true);
+    const late = document.createElement("div");
+    document.documentElement.appendChild(late);
+    await vi.waitFor(() => expect(late.hasAttribute("inert")).toBe(true));
+
+    say(false);
+    expect(prompt.hasAttribute("inert")).toBe(false);
+    prompt.remove();
+    late.remove();
   });
 
   it("does nothing outside the Android app", () => {

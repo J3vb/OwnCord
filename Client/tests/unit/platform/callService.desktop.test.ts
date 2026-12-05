@@ -10,6 +10,7 @@ import type {
   CallMic,
   CallService,
   CallServiceState,
+  PhoneLock,
 } from "../../../src/platform/contracts/callService";
 import { createDeferred } from "../../helpers/deferred";
 
@@ -255,7 +256,9 @@ describe("the phone's lock", () => {
   let owner: Disposable;
   /** The plugin's `lock` event, as each listener registered for it. */
   let registered: ((raw: unknown) => void)[];
-  const heard = vi.fn<(locked: boolean) => void>();
+  const heard = vi.fn<(state: PhoneLock) => void>();
+  /** Whether each report heard said locked. */
+  const lockedHeard = (): boolean[] => heard.mock.calls.map(([state]) => state.locked);
   /** What the host answers each lock command with. */
   let answers: Record<string, unknown>;
 
@@ -284,14 +287,21 @@ describe("the phone's lock", () => {
     expect(host.listen).toHaveBeenCalledWith("owncord-call-service", "lock", expect.any(Function));
     expect(host.invoke).toHaveBeenCalledWith("call_lock_state");
     registered[0]!({ locked: false, seq: 3 });
-    expect(heard.mock.calls).toEqual([[true], [false]]);
+    expect(lockedHeard()).toEqual([true, false]);
+  });
+
+  it("says whether the app is over the lock screen, over it when the host does not say", async () => {
+    answers = { call_lock_state: { locked: true, seq: 2 } };
+    await follow(owner.signal);
+    registered[0]!({ locked: true, overLock: false, seq: 3 });
+    expect(heard.mock.calls.map(([state]) => state.overLock)).toEqual([true, false]);
   });
 
   it("drops a report older than the one handed on", async () => {
     await follow(owner.signal);
     // Sent before the answer above was read, and arriving after it.
     registered[0]!({ locked: false, seq: 1 });
-    expect(heard.mock.calls).toEqual([[true]]);
+    expect(lockedHeard()).toEqual([true]);
   });
 
   it("drops what is not a lock report, with a warning", async () => {
@@ -308,12 +318,12 @@ describe("the phone's lock", () => {
     callService.unlock();
     await settle();
     expect(host.invoke).toHaveBeenLastCalledWith("call_unlock");
-    expect(heard.mock.calls).toEqual([[true], [true]]);
+    expect(lockedHeard()).toEqual([true, true]);
 
     answers = { call_unlock: { locked: false, seq: 6 } };
     callService.unlock();
     await settle();
-    expect(heard).toHaveBeenLastCalledWith(false);
+    expect(lockedHeard().at(-1)).toBe(false);
   });
 
   it("is still read, with a warning, on a host that will not listen", async () => {
@@ -321,7 +331,7 @@ describe("the phone's lock", () => {
     host.listen.mockRejectedValue(refusal);
     await follow(owner.signal);
     expect(host.warn).toHaveBeenCalledWith("Lock events unavailable", refusal);
-    expect(heard.mock.calls).toEqual([[true]]);
+    expect(lockedHeard()).toEqual([true]);
   });
 
   it("stops with its owner", async () => {
@@ -330,6 +340,6 @@ describe("the phone's lock", () => {
     await settle();
     expect(host.unregister).toHaveBeenCalledOnce();
     registered[0]!({ locked: false, seq: 9 });
-    expect(heard.mock.calls).toEqual([[true]]);
+    expect(lockedHeard()).toEqual([true]);
   });
 });

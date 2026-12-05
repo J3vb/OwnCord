@@ -100,6 +100,7 @@ export const voiceText = defineCatalog("voice", {
   "lockedCall.label": "Call on a locked phone",
   "lockedCall.title": "Your phone is locked",
   "lockedCall.hint": "Unlock your phone to use the rest of the app.",
+  "lockedCall.waiting": "Use the call notification to answer, or open the app.",
   "lockedCall.openApp": "Open app",
 
   "callBar.region": "Voice call",

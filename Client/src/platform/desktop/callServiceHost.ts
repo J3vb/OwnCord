@@ -4,7 +4,7 @@ import { addPluginListener, type PluginListener } from "@tauri-apps/api/core";
 import { createLogger } from "@lib/logger";
 import { callNotificationText } from "../../i18n/callNotification";
 import { invokeOrThrow, tryInvoke, type NativeResult } from "./nativeInvoke";
-import type { CallAction, CallMic, CallServiceState } from "../contracts/callService";
+import type { CallAction, CallMic, CallServiceState, PhoneLock } from "../contracts/callService";
 
 const log = createLogger("callService");
 /** Settles when the last state sent was answered; the next goes out then. */
@@ -105,15 +105,18 @@ export function onAction(signal: AbortSignal, handler: (action: CallAction) => v
 let lockGeneration = 0;
 /** The number of the newest lock report handed on. */
 let lastLockSeq = 0;
-let deliverLock: ((locked: boolean) => void) | null = null;
+let deliverLock: ((state: PhoneLock) => void) | null = null;
 
-/** The plugin's lock report and its number, or null for anything else. */
-function readLock(raw: unknown): { seq: number; locked: boolean } | null {
+/** The plugin's lock report and its number, or null for anything else. A
+ *  report that does not say whether the app is over the lock screen counts
+ *  as over it. */
+function readLock(raw: unknown): { seq: number; state: PhoneLock } | null {
   if (typeof raw !== "object" || raw === null) return null;
   const locked: unknown = "locked" in raw ? raw.locked : undefined;
+  const overLock: unknown = "overLock" in raw ? raw.overLock : undefined;
   const seq: unknown = "seq" in raw ? raw.seq : undefined;
   if (typeof locked !== "boolean" || typeof seq !== "number") return null;
-  return { seq, locked };
+  return { seq, state: { locked, overLock: overLock !== false } };
 }
 
 /** Hand a report on, unless its listener is gone or a newer one already went:
@@ -127,7 +130,7 @@ function takeLock(raw: unknown, mine: number): void {
   }
   if (report.seq <= lastLockSeq) return;
   lastLockSeq = report.seq;
-  deliverLock(report.locked);
+  deliverLock(report.state);
 }
 
 function askLock(ask: () => Promise<NativeResult<unknown>>, mine: number): void {
@@ -137,7 +140,7 @@ function askLock(ask: () => Promise<NativeResult<unknown>>, mine: number): void 
   });
 }
 
-export function onLock(signal: AbortSignal, handler: (locked: boolean) => void): void {
+export function onLock(signal: AbortSignal, handler: (state: PhoneLock) => void): void {
   const mine = ++lockGeneration;
   lastLockSeq = 0;
   deliverLock = null;

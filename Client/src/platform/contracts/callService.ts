@@ -41,6 +41,15 @@ export type CallAction =
       readonly instance?: string;
     };
 
+/** The phone's lock, as the host reports it. */
+export interface PhoneLock {
+  /** Locked, or the screen is off (it may lock any moment), or unknown. */
+  readonly locked: boolean;
+  /** The app shows over the lock screen now: a ring, or the call answered
+   *  from it. */
+  readonly overLock: boolean;
+}
+
 export interface CallService {
   /** Tell the host the call's state. Never rejects: a host that refuses only
    *  loses the background keep-alive, never the call. Calls reach the host in
@@ -54,7 +63,7 @@ export interface CallService {
    *  reports it after the listener is in, and on each change. One listener at
    *  a time: a newer one takes over. Inert where the host has no lock to
    *  report. */
-  onLock(signal: AbortSignal, handler: (locked: boolean) => void): void;
+  onLock(signal: AbortSignal, handler: (state: PhoneLock) => void): void;
   /** Ask the host to unlock the phone (its PIN, pattern or fingerprint). The
    *  outcome arrives through `onLock`: "unlocked" only once the user finished
    *  the unlock. Inert where the host has no lock. */

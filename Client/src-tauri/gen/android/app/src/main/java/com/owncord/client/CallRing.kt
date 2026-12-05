@@ -265,6 +265,10 @@ object RingOverLock {
   private val state = OverLock()
   private val main = Handler(Looper.getMainLooper())
 
+  // Whether the app shows over the lock screen now.
+  val isUp: Boolean
+    get() = state.up
+
   fun up(timeoutMs: Long) {
     val ring = state.ringUp()
     show()

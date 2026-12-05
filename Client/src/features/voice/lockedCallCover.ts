@@ -196,7 +196,9 @@ export function openLockedCallCover(): LockedCallCover {
       setText(subtitle, ring.subtitle);
     } else {
       setText(title, voiceText(calling ? "call.inProgress" : "lockedCall.title"));
-      setText(subtitle, voiceText("lockedCall.hint"));
+      // No page to answer from yet (a ring that started the app is still
+      // signing in): the call's notification answers it meanwhile.
+      setText(subtitle, voiceText(controls === null ? "lockedCall.waiting" : "lockedCall.hint"));
     }
     if (calling) drawCall(voice, mobileRouteStore.getState());
   }

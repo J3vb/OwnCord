@@ -279,6 +279,19 @@ html.phone-locked body {
 html.phone-locked body > :not(.locked-call-cover) {
   visibility: hidden !important;
 }
+/* Opaque, over the whole page and under the cover: nothing a rule shows
+   again inside a hidden element (a revealed spoiler) shows through it. */
+html.phone-locked body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--bg-primary);
+}
+/* What sits beside the body (the custom theme's keep prompt) goes too. */
+html.phone-locked > :not(head, body) {
+  display: none !important;
+}
 .locked-call-cover {
   z-index: 10000;
   overflow-y: auto;

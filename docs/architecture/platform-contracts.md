@@ -161,9 +161,10 @@ the call notifications and only reports their buttons: a press arrives as an
 `action` event through an owned plugin listener, to the newest listener only,
 and the webview acts on it through the same code as its own buttons. The two
 ring commands go out one at a time, so a ring never comes down before it went
-up. The same plugin reports whether the phone is locked, as numbered `lock`
-events and as the answer to `call_lock_state`, and `call_unlock` asks Android
-for the unlock; the contract's `onLock` and `unlock` carry them.
+up. The same plugin reports whether the phone is locked and whether the app
+shows over the lock screen, as numbered `lock` events and as the answer to
+`call_lock_state`, and `call_unlock` asks Android for the unlock; the
+contract's `onLock` and `unlock` carry them.
 The handler count also covers the existing 115 distinct registrations
 (`Client/src-tauri/src/lib.rs`); `open_devtools` sits behind
 `#[cfg(feature = "devtools")]`, and the forty-four `native_voice_*` commands
