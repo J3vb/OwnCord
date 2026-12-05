@@ -73,12 +73,16 @@ type PushSubscribeInput struct {
 	Auth       string
 	DeviceName string
 	// SessionID is the subscribing session; the subscription is deleted with
-	// it. Nil for an API-token principal, whose row keeps the sweep lifetime.
+	// it. Nil for an API-token principal.
 	SessionID *int64
+	// APITokenHash is the hash of the subscribing API token, "" for a session:
+	// the subscription is deleted when that token is revoked, and skipped and
+	// swept once it has expired.
+	APITokenHash string
 }
 
 type pushStore interface {
-	UpsertPushSubscription(ctx context.Context, userID int64, sessionID *int64, endpoint, p256dh, auth, deviceName, keyID string, keep int) (int64, error)
+	UpsertPushSubscription(ctx context.Context, userID int64, sessionID *int64, apiTokenHash, endpoint, p256dh, auth, deviceName, keyID string, keep int) (int64, error)
 	ListPushSubscriptions(ctx context.Context, userID int64, keyID string) ([]db.PushSubscription, error)
 	DeletePushSubscription(ctx context.Context, userID, id int64) (bool, error)
 	SweepPushSubscriptions(ctx context.Context, cutoff time.Time, keyID string) (int64, error)
@@ -220,7 +224,11 @@ func (s *PushService) Subscribe(ctx context.Context, userID int64, in PushSubscr
 	if err := s.checkEndpointPublic(ctx, in.Endpoint); err != nil {
 		return 0, err
 	}
-	id, err := s.st.UpsertPushSubscription(ctx, userID, in.SessionID, in.Endpoint, p256dh, auth, deviceName, s.currentKeyID(), maxPushSubscriptionsPerUser)
+	id, err := s.st.UpsertPushSubscription(ctx, userID, in.SessionID, in.APITokenHash, in.Endpoint, p256dh, auth, deviceName, s.currentKeyID(), maxPushSubscriptionsPerUser)
+	if errors.Is(err, db.ErrNotFound) {
+		// A subscription is written only under a live API token.
+		return 0, fmt.Errorf("%w: %w", ErrUnauthorized, err)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrInternal, err)
 	}

@@ -2,6 +2,8 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -26,13 +28,28 @@ type PushSubscription struct {
 // would let a concurrent refresh revive a row a trim had chosen to evict, and a
 // cancellation between upsert and trim would leave more than keep rows. keep is
 // the per-user device cap; the newest keep rows by last_seen_at (ties by id) survive.
-func (d *DB) UpsertPushSubscription(ctx context.Context, userID int64, sessionID *int64, endpoint, p256dh, auth, deviceName, keyID string, keep int) (int64, error) {
+// sessionID names the subscribing session; apiTokenHash, when not "", the API
+// token, whose live row of userID is looked up in the same transaction; ErrNotFound,
+// and nothing written, when there is none.
+func (d *DB) UpsertPushSubscription(ctx context.Context, userID int64, sessionID *int64, apiTokenHash, endpoint, p256dh, auth, deviceName, keyID string, keep int) (int64, error) {
 	tx, err := d.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("UpsertPushSubscription begin: %w", err)
 	}
 	defer tx.Rollback()
 	q := d.q.WithTx(tx)
+
+	var apiTokenID *int64
+	if apiTokenHash != "" {
+		tok, err := q.GetActiveAPIToken(ctx, apiTokenHash)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && tok.UserID != userID) {
+			return 0, fmt.Errorf("UpsertPushSubscription api token: %w", ErrNotFound)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("UpsertPushSubscription api token: %w", err)
+		}
+		apiTokenID = &tok.ID
+	}
 
 	id, err := q.UpsertPushSubscription(ctx, dbgen.UpsertPushSubscriptionParams{
 		UserID:     userID,
@@ -42,6 +59,7 @@ func (d *DB) UpsertPushSubscription(ctx context.Context, userID int64, sessionID
 		DeviceName: deviceName,
 		VapidKeyID: keyID,
 		SessionID:  sessionID,
+		ApiTokenID: apiTokenID,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("UpsertPushSubscription: %w", err)

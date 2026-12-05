@@ -31,6 +31,9 @@ const (
 	SessionKey
 	// RoleKey is the context key for the *db.Role of the authenticated user.
 	RoleKey
+	// APITokenHashKey is the context key for the hash of the API token an API-token principal
+	// authenticated with (a string); absent for a login session.
+	APITokenHashKey
 )
 
 // Minimum time between last_used writes per session; writing on every request serialized API traffic behind
@@ -173,6 +176,9 @@ func resolvePrincipal(ctx context.Context, sessions *service.SessionService, tou
 	ctx = context.WithValue(ctx, UserKey, user)
 	ctx = context.WithValue(ctx, SessionKey, sess) // nil for API-token principals; consumers guard nil
 	ctx = context.WithValue(ctx, RoleKey, role)
+	if sess == nil {
+		ctx = context.WithValue(ctx, APITokenHashKey, hash)
+	}
 	return ctx, nil
 }
 
