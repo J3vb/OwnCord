@@ -53,12 +53,18 @@ function appendTypingText(root: HTMLElement, users: readonly Member[]): void {
 export function createTypingIndicator(options: TypingIndicatorOptions): MountableComponent {
   const disposable = new Disposable();
   let root: HTMLDivElement | null = null;
+  /** Who the live region names now; the same people again leave it untouched. */
+  let rendered: string | null = null;
 
   function updateFromState(): void {
     if (root === null) return;
 
     const allTyping = getTypingUsers(options.channelId);
     const filtered = allTyping.filter((u) => u.id !== options.currentUserId);
+    // A polite region with new nodes is announced again, even with the same text.
+    const shown = JSON.stringify(filtered.map((u) => [u.id, memberDisplayName(u)]));
+    if (shown === rendered) return;
+    rendered = shown;
 
     clearChildren(root);
 
@@ -93,7 +99,7 @@ export function createTypingIndicator(options: TypingIndicatorOptions): Mountabl
 
     disposable.onStoreChange(
       membersStore,
-      (s) => s.typingUsers,
+      (s) => s.typingUsers.get(options.channelId),
       () => {
         updateFromState();
       },
