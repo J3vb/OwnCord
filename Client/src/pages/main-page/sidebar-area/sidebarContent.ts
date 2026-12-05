@@ -185,6 +185,7 @@ export function mountMembersAndMode(sc: SidebarScope): void {
         api: sc.api,
         getToast: sc.getToast,
         buildPanel: sc.buildMemberPanel,
+        onSized: (sized) => sc.contentSlot.classList.toggle("members-sized", sized),
       });
       sc.contentSlot.appendChild(sc.memberSection.element);
     } else if (!wanted && sc.memberSection !== null) {

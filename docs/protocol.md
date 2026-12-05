@@ -2159,8 +2159,9 @@ sends a hint only to those who follow the thread, and does not make them follow 
 
 - **Audience.** Connected users who may view the channel (the same
   `CanViewChannel` verdict as `ready`), for `text`, `announcement` and `voice` channels
-  only (the channels `ready` gives an `unread_count`). Not sent to the channel's
-  topic subscribers (they get `chat_message`), to the author of the window's
+  only (the channels `ready` gives an `unread_count`). Not sent to a connection
+  subscribed to the channel's topic (it gets `chat_message`); the same user's
+  other connections still get the hint. Not sent to the author of the window's
   latest message, or for DMs (their participants get the sequenced
   `chat_message` whatever they have focused). Edits, deletes, pins and
   reactions produce no frame.
@@ -3190,7 +3191,9 @@ always allowed.
 { "type": "voice_camera", "payload": { "enabled": true } }
 ```
 
-Rate limited: 2/sec. Requires `USE_VIDEO` permission.
+Rate limited: 2/sec. Requires `USE_VIDEO` permission. While the sender is
+timed out, an enable is refused with `TIMED_OUT`; turning the camera off is
+always allowed.
 
 ### voice_screenshare (Client -> Server)
 
@@ -3198,7 +3201,13 @@ Rate limited: 2/sec. Requires `USE_VIDEO` permission.
 { "type": "voice_screenshare", "payload": { "enabled": true } }
 ```
 
-Rate limited: 2/sec. Requires `SHARE_SCREEN` permission.
+Rate limited: 2/sec. Requires `SHARE_SCREEN` permission. While the sender is
+timed out, an enable is refused with `TIMED_OUT`; turning the share off is
+always allowed.
+
+A timeout applied to a member already in voice turns a camera or screen share
+off (a `voice_state` with `camera` / `screenshare` false) and withdraws both
+from the member's LiveKit grant; the grant comes back when the timeout ends.
 
 ### voice_token_refresh (Client -> Server)
 

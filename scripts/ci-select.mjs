@@ -237,6 +237,7 @@ const DEPS_FILES = new Set([
   "osv-scanner.toml", // the scan's ignore baseline
   "Client/src-tauri/deny.toml", // cargo-deny's policy
   "scripts/checks/osv-pr-diff.mjs", // the PR verdict of the osv-scanner step
+  "scripts/checks/osv-stale-ignores.mjs", // fails on an osv-scanner.toml ignore that matches nothing
 ]);
 
 /**

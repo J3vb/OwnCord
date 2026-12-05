@@ -20,11 +20,11 @@ import type { DmChannel, DmUser } from "@stores/dm.store";
 import { membersStore } from "@stores/members.store";
 import { voiceStore } from "@stores/voice.store";
 import { getChannelMute, isChannelMuted } from "@lib/prefs/channelMutes";
-import { markdownToPlainText } from "@lib/text/markdown";
 import { connectText } from "../../i18n/connect";
 import { rowActivity } from "../members/listeningLine";
 import { RestErrorCode } from "@lib/protocolTypes";
 import { blockedPreviewText } from "./blockedPreviewText";
+import { dmPreviewPlainText } from "./dmPreviewPlainText";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -169,7 +169,7 @@ export async function handleCreateGroupDm(
 export function dmPreviewText(dm: DmChannel): string {
   if (dm.lastMessageAt === "") return connectText("app.dmNoMessages");
   const text = blockedPreviewText(dm.channelId, dm.lastMessageId, dm.lastMessage, dm.participants);
-  return markdownToPlainText(text, connectText("notifications.spoiler"));
+  return dmPreviewPlainText(text, connectText("notifications.spoiler"));
 }
 
 /** Someone is in this DM's call. The one source both DM lists read for the glyph. */

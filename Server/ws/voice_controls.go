@@ -2,8 +2,10 @@ package ws
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
@@ -99,8 +101,8 @@ type voiceStreamToggle struct {
 	rateMsg    string
 	perm       int64  // permission required to ENABLE the stream
 	permLabel  string // its name, for the refusal
-	// tryReserve is the atomic under-cap check-and-set for this stream's column; update is the
-	// plain unconditional write. Both go to enableVideoSlot, which owns the shared-budget rule.
+	// tryReserve is the atomic under-cap check-and-set for this stream's column, used by
+	// enableVideoSlot, which owns the shared-budget rule; update is the plain write for disable.
 	// Handlers fill them with closures over the deps, not method values off d.Voice: a method
 	// value evaluates its receiver where written, so a bare VoiceDeps fixture would fault at
 	// handler entry instead of at the write the handler may never reach.
@@ -134,10 +136,13 @@ func voiceStreamToggleV2(ctx context.Context, d VoiceDeps, info ClientInfo, enab
 		if r := requirePerm(ctx, d.Reader, d.Permissions, d.PermSvc, userID, voiceChID, t.perm, t.permLabel); r != nil {
 			return *r
 		}
+		if r := refuseVideoPublish(ctx, d, userID, voiceChID, t.perm, t.permLabel); r != nil {
+			return *r
+		}
 		// Enforce the shared voice_max_video budget atomically: enableVideoSlot counts camera = 1 OR
 		// screenshare = 1 rows, so neither kind occupies a slot meant to be denied or hides from the other's
 		// count.
-		if r := enableVideoSlot(ctx, d, userID, voiceChID, t.tryReserve, t.update, t.logPrefix, t.kind); r != nil {
+		if r := enableVideoSlot(ctx, d, userID, voiceChID, t.tryReserve, t.logPrefix, t.kind); r != nil {
 			return *r
 		}
 	} else {
@@ -194,43 +199,63 @@ func handleVoiceScreenshareV2(ctx context.Context, cmd Command, info ClientInfo,
 }
 
 // enableVideoSlot enforces the shared voice_max_video budget before a camera or screenshare
-// enable. tryReserve is the atomic check-and-update for the field being enabled;
-// unconditionalSet applies the plain update when the channel has no cap.
+// enable. tryReserve is the atomic check-and-update for the field being enabled, scoped to the
+// user's row in voiceChID.
 func enableVideoSlot(
 	ctx context.Context,
 	d VoiceDeps,
 	userID, voiceChID int64,
 	tryReserve func(ctx context.Context, userID, channelID int64, maxVideo int) (bool, error),
-	unconditionalSet func(ctx context.Context, userID int64, enabled bool) error,
 	logPrefix, kind string,
 ) *Result {
 	ch, chErr := d.Reader.GetChannel(ctx, voiceChID)
 	if chErr != nil || ch == nil {
-		// Fail closed: an unreadable OR missing channel row is not "no cap configured"; the
-		// unconditional enable would bypass the limit. GetChannel returns (nil, nil) for a channel
+		// Fail closed: an unreadable OR missing channel row is not "no cap configured", which
+		// would skip the limit. GetChannel returns (nil, nil) for a channel
 		// deleted mid-call, which must refuse like the error case.
 		slog.Error("ws enableVideoSlot GetChannel", "handler", logPrefix, "err", chErr, "channel_id", voiceChID)
 		return &Result{Error: ClientError{Code: ErrCodeInternal, Message: "failed to check video limit"}}
 	}
-	if ch.VoiceMaxVideo > 0 {
-		ok, limitErr := tryReserve(ctx, userID, voiceChID, ch.VoiceMaxVideo)
-		if limitErr != nil {
-			slog.Error("ws enableVideoSlot EnableIfUnderLimit", "handler", logPrefix, "err", limitErr, "channel_id", voiceChID)
-			return &Result{Error: ClientError{Code: ErrCodeInternal, Message: "failed to check video limit"}}
-		}
-		if !ok {
-			return &Result{Error: ClientError{
-				Code:    ErrCodeVideoLimit,
-				Message: fmt.Sprintf("maximum %d video streams reached", ch.VoiceMaxVideo),
-			}}
-		}
+	// No cap still goes through the channel-scoped write, so an enable decided against this channel
+	// never lands on a row the user holds elsewhere by the time it runs.
+	limit := ch.VoiceMaxVideo
+	if limit <= 0 {
+		limit = math.MaxInt32
+	}
+	ok, limitErr := tryReserve(ctx, userID, voiceChID, limit)
+	if limitErr != nil {
+		slog.Error("ws enableVideoSlot EnableIfUnderLimit", "handler", logPrefix, "kind", kind, "err", limitErr, "channel_id", voiceChID)
+		return &Result{Error: ClientError{Code: ErrCodeInternal, Message: "failed to check video limit"}}
+	}
+	if ok {
 		return nil
 	}
-	if err := unconditionalSet(ctx, userID, true); err != nil {
-		slog.Error("ws enableVideoSlot unconditional enable", "handler", logPrefix, "kind", kind, "err", err, "user_id", userID)
-		return &Result{Error: ClientError{Code: ErrCodeInternal, Message: "failed to update " + kind + " state"}}
+	if ch.VoiceMaxVideo <= 0 {
+		return &Result{Error: ClientError{Code: ErrCodeVoiceError, Message: "not in that voice channel"}}
 	}
-	return nil
+	return &Result{Error: ClientError{
+		Code:    ErrCodeVideoLimit,
+		Message: fmt.Sprintf("maximum %d video streams reached", ch.VoiceMaxVideo),
+	}}
+}
+
+// refuseVideoPublish asks permissions.CanPublishVideo over the live subject, so a timed-out
+// member already in the room cannot turn a camera or screen share on. A lookup failure is
+// INTERNAL, not a denial.
+func refuseVideoPublish(ctx context.Context, d VoiceDeps, userID, voiceChID, perm int64, label string) *Result {
+	sub, err := subjectFor(ctx, d.Reader, d.Permissions, d.PermSvc, userID, voiceChID)
+	if err != nil {
+		slog.Error("ws refuseVideoPublish subject", "err", err, "user_id", userID, "channel_id", voiceChID)
+		return &Result{Error: ClientError{Code: ErrCodeInternal, Message: "permission check failed"}}
+	}
+	switch err := permissions.CanPublishVideo(sub, perm); {
+	case err == nil:
+		return nil
+	case errors.Is(err, permissions.ErrTimedOut):
+		return &Result{Error: ClientError{Code: ErrCodeTimedOut, Message: "you are timed out"}}
+	default:
+		return &Result{Error: ClientError{Code: ErrCodeForbidden, Message: "missing " + label + " permission"}}
+	}
 }
 
 // refuseIfServerSilenced refuses a self-unmute (deafen=false) or self-undeafen (deafen=true)

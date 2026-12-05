@@ -157,8 +157,8 @@ func TestHandleVoiceJoin_AbortedSwitchDoesNotResurrectVoiceTopicSubscription(t *
 }
 
 // voice_camera's VoiceMaxVideo gate must fail closed: a channel-lookup error
-// is not "no cap configured", and falling through to the unconditional enable
-// bypasses the per-channel video limit.
+// is not "no cap configured", and treating it as uncapped bypasses the
+// per-channel video limit.
 func TestHandleVoiceCameraV2_ChannelLookupErrorFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
