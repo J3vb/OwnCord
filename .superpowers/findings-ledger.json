@@ -921,15 +921,21 @@
       "repro": "Alice and Bob have a 1:1 DM; Bob posts message 42. Moderator Mallory (role holds READ_MESSAGES|MANAGE_MESSAGES, not a participant) sends chat_delete{message_id:42} at a moment when the reader pool returns an error for GetChannel (SQLITE_BUSY / \"database is locked\" under write contention, or a pool error). chErr != nil -> isDM=false -> HasChannelPermBatch(rolePerms, overrides, dmChannelID, READ|MANAGE) sees no override entry for a DM channel, so it answers from the base mask and returns true -> canManage=true, isMod=true -> db.DeleteMessage skips the ownership check and soft-deletes Bob's message in a DM Mallory is not in. Any ADMINISTRATOR passes unconditionally via checker.go:70-72. The correct answer, and the one every ws-layer sibling gives for the same failed lookup, is Forbidden.",
       "evidence": "ch, chErr := s.st.GetChannel(ctx, msg.ChannelID)\nisDM := chErr == nil && ch != nil && ch.Type == \"dm\"\n...\n} else {\n\tisMsgOwner := msg.UserID == userID\n\tcanManage := s.perms.HasChannelPerm(ctx, userID, msg.ChannelID, permissions.ReadMessages|permissions.ManageMessages)\n\tcanDelete := canManage || (isMsgOwner && ...)\n\tif !canDelete { return nil, fmt.Errorf(\"%w: cannot delete this message\", ErrForbidden) }\n\tisMod = canManage\n}",
       "suggestedFix": "Fail closed like SendMessage does: replace lines 345-346 with `ch, chErr := s.st.GetChannel(ctx, msg.ChannelID); if chErr != nil || ch == nil { return nil, fmt.Errorf(\"%w: cannot delete this message\", ErrForbidden) }; isDM := ch.Type == \"dm\"`.",
-      "status": "declined",
+      "status": "fixed",
       "found": "2026-08-12",
       "hunt": "general-2026-08-12",
       "lens": "hotspot-server-service",
       "finder": "opus",
       "round": 5,
       "confidence": "high",
-      "fix": null,
-      "rationale": "Already fixed by db0275a2 (#1369, 2026-08-14): DeleteMessage GetChannel error path fails closed with ErrForbidden before isDM is computed; locked by TestDeleteMessage_FailsClosedWhenChannelLookupErrors (message_crud_test.go:288), confirmed passing on current code. No failing test can be written."
+      "fix": {
+        "commit": "db0275a2",
+        "pr": 1369,
+        "test": "Server/service/message_crud_test.go (TestDeleteMessage_FailsClosedWhenChannelLookupErrors)",
+        "revertProof": "not re-run: the fix shipped in #1369 on 2026-08-14; the test passes on current dev"
+      },
+      "fixedDate": "2026-08-14",
+      "note": "Was declined as already fixed when the hunt ran (2026-08-12); status corrected 2026-12-05 to record the fix that closed it."
     },
     {
       "id": "OC-0040",
@@ -2257,16 +2263,21 @@
       "why": "CanPost (and the checkSendPermission it delegates to) checks only DM participation/blocks or HasChannelPerm(ReadMessages|SendMessages) for non-DM channels \u2014 neither ever consults ch.Archived, and permissions.Checker.HasChannelPermBatch (checker.go:93-98) has no notion of archived state either (only VisibleChannelIDs filters archived, and that's a separate, unrelated predicate used for channel *listing*). SendMessage itself was hardened against this at message_crud.go:54 ('Archived channels are read-only'), but CanPost is a distinct entrypoint used only by the WS plugin slash-command broadcast path (Server/ws/handlers_command.go:68-72, canPluginBroadcast -> MessageSvc.CanPost) and never goes through SendMessage at all: on success it builds a PluginBroadcastEvent (Server/ws/event.go:333-343) and fans it out directly as a channel-scoped WS event, with no DB write and no archived check anywhere in the path.",
       "repro": "Archive a text channel (channel_archive), leaving a plugin registered that owns a slash command. Have any user with ordinary SEND_MESSAGES on that (now-archived, UI-hidden) channel invoke `/command` there over the WS connection (the client still holds the channel id even though it's no longer listed \u2014 same premise as the already-confirmed SendMessage archived-gate hole). handleChatCommandV2 -> canPluginBroadcast -> CanPost -> checkSendPermission passes because ReadMessages|SendMessages is present and archived is never checked; the plugin's Broadcast text is wrapped in a plugin_broadcast event and delivered live to every subscriber of the channel (per the already-confirmed hub_broadcast.go:126 finding, archived channels are not excluded from that audience either), producing new, visible traffic in a channel every other surface treats as frozen/hidden \u2014 without ever touching the messages table or the SendMessage gate that was supposed to make archived channels read-only.",
       "suggestedFix": "In MessageService.CanPost (Server/service/message_perms.go:57), after the GetChannel lookup succeeds, mirror message_crud.go:54: `if ch.Type != \"dm\" && ch.Archived { return fmt.Errorf(\"%w: channel is archived\", ErrForbidden) }` before delegating to checkSendPermission.",
-      "status": "declined",
+      "status": "fixed",
       "found": "2026-08-12",
       "hunt": "general-2026-08-12",
       "lens": "hotspot-server-service",
       "finder": "sonnet",
       "round": 8,
       "confidence": "high",
-      "fix": null,
-      "declinedDate": "2026-08-14",
-      "rationale": "Already fixed on dev before this run: PR #1370 (OC-0022) routed every write sink through a shared requireChannelWritable gate, which CanPost reaches via checkSendPermission. A probe test per this finding's repro passes against current code, so there is no red state to pin."
+      "fix": {
+        "commit": "8579cb5d",
+        "pr": 1370,
+        "test": "Server/service/message_test.go (TestCanPost_ArchivedChannelRefused)",
+        "revertProof": "fail (dropping the archive check from permissions.CanSendMessage makes TestCanPost_ArchivedChannelRefused fail)"
+      },
+      "fixedDate": "2026-08-14",
+      "note": "Was declined as already fixed when the hunt ran (2026-08-12); status corrected 2026-12-05. CanPost reaches the archive refusal through permissions.CanSendMessage; the test was added on 2026-12-05."
     },
     {
       "id": "OC-0093",
@@ -10018,20 +10029,26 @@
     {
       "id": "OC-0430",
       "title": "Deleting an edited message decrements the wrong users' mention badges (and leaves the original ones phantom)",
-      "file": "Server/db/mention_queries.go",
-      "line": 292,
+      "file": "Server/db/mention_reversal.go",
+      "line": 31,
       "severity": "low",
       "why": "DecrementMentionCounts reverses read_states.mention_count against message_mentions, but EditMessage rewrites that table wholesale via ReplaceMessageMentions (Server/service/message_crud.go:473) without touching any counter. After an edit changes who a message @-mentions, the stored mention set no longer matches the set that was actually incremented, so the delete-time reversal targets users who were never counted while the users who were counted are never reversed.",
       "repro": "Channel #general (id 1). Carol's read_states row: last_message_id=50, mention_count=0. (1) Dave posts msg 90 \"@carol ping\" -> applyMentionCounts increments Carol (50 < 90) so mention_count=1; Carol does not read the channel. (2) Alice posts msg 100 \"@bob hi\" -> Bob's mention_count=1, message_mentions(100)={bob}. (3) Alice edits msg 100 to \"@carol hi\" -> ReplaceMessageMentions makes message_mentions(100)={carol}; no counter changes. (4) Alice deletes msg 100 -> DecrementMentionCounts(1,[100]) matches user_id IN {carol}, mention_count(1)>0, last_message_id(50) < 100, and Carol does not block Alice -> Carol's mention_count drops to 0. Carol's genuine, still-live mention badge for msg 90 is destroyed and nothing recomputes it (GetChannelUnreadCounts reads the stored counter, Server/db/message_queries.go:796). Symmetrically Bob keeps mention_count=1 for a message that is deleted and no longer mentions him \u2014 exactly the phantom badge DecrementMentionCounts exists to prevent.",
       "evidence": "Server/db/mention_queries.go:288-297 \u2014 `UPDATE read_states SET mention_count = mention_count - 1 WHERE channel_id = ? AND mention_count > 0 AND last_message_id < ? AND user_id IN (SELECT mentioned_user_id FROM message_mentions WHERE message_id = ?) AND NOT EXISTS (...user_blocks...)`. The only membership predicate is the CURRENT message_mentions rows. Server/service/message_crud.go:473 `s.st.ReplaceMessageMentions(ctx, msgID, mentions.UserIDs, mentions.Everyone)` and Server/db/mention_queries.go:98 `DELETE FROM message_mentions WHERE message_id = ?` replace that set on every edit, while the same function's comment states counts are \"deliberately NOT advanced here\". Server/service/message_crud.go:655 then calls `DecrementMentionCounts(ctx, msg.ChannelID, []int64{msgID})` on delete. The NOT EXISTS blocker clause (OC-0293) and the msg.Deleted double-delete guard (OC-0284, message_crud.go:604) show the intended invariant is \"decrement exactly the set that was incremented\"; the edit path breaks it and no test covers it (Server/db/mention_queries_test.go only locks the blocker case).",
-      "status": "declined",
+      "status": "fixed",
       "found": "2026-09-12",
       "hunt": "voice-path-2026-09-12",
       "lens": "flow-message",
       "finder": "opus",
-      "fix": null,
+      "fix": {
+        "commit": "7642f047",
+        "pr": 2748,
+        "test": "Server/db/mention_reversal_receipts_test.go (TestDecrementMentionCounts_EditAddedMentionKeepsOtherBadge, TestDecrementMentionCounts_EditRemovedMentionStillReversed)",
+        "revertProof": "not re-run: the fix shipped in #2748 on 2026-10-23, whose new tests failed without it"
+      },
       "suggestedFix": "Make the reversal basis the set that was actually counted, not the live mention set, in the shared DB layer rather than in each caller. Smallest correct shape: add `counted INTEGER NOT NULL DEFAULT 0` to message_mentions; have IncrementMentionCounts (which already receives the exact recipient ids it bumped) set counted = 1 on those rows; have ReplaceMessageMentions leave counted rows' flag intact (delete/insert only the uncounted membership, so an edit can still change highlighting); and add `AND counted = 1` to DecrementMentionCounts' `SELECT mentioned_user_id FROM message_mentions WHERE message_id = ?` subselect. One guard in DecrementMentionCounts plus the flag write keeps both delete and purge callers correct with no change to EditMessage.",
-      "rationale": "Root cause confirmed, but the proposed fix does not hold. Retaining counted rows in message_mentions (so the delete path can tell 'was counted' from 'is currently mentioned') regresses two live-set readers that were not considered: GetMentionsByMessageIDs (db/mention_queries.go:152), which drives per-message mention highlighting, and the retention decrement (db/retention.go:345), which counts message_mentions rows joined to undeleted messages. Both would then see a user an edit had already removed from the mention set. Separating 'counted' from 'currently mentioned' needs two flags or a second table plus updates to those readers -- a schema design decision, and migrations are immutable once merged (OC-0395), so it should not ride along in a 24-fix batch. Wants its own change."
+      "fixedDate": "2026-10-23",
+      "note": "Declined 2026-09-12 because it needed its own schema change. That change is migration 063_mention_receipts.sql (#2438, the ledger of which badges a message raised); #2748 then reads reversals from it. Status corrected 2026-12-05."
     },
     {
       "id": "OC-0431",
@@ -10832,20 +10849,25 @@
       "id": "OC-0468",
       "title": "Every typing heartbeat rebuilds the typing indicator's polite live region, so screen readers hear \"X is typing\" again every ~3 s, and any channel's typing re-renders every mounted indicator",
       "file": "Client/src/stores/members.store.ts",
-      "line": 189,
+      "line": 331,
       "severity": "low",
       "why": "Main-thread work on a hot path, plus a repeated-announcement defect in a live region the B9 UI contract names (b9-ui-contract.md, Announcements: \"Toasts, typing indicator\"). setTyping always builds a new typingUsers Map and a new per-channel Set, even when the user is already in the set and only their 5 s timer needs refreshing. TypingIndicator subscribes with the selector `s => s.typingUsers` (=== equality, lib/store.ts:37-50), so every typing_start frame from any channel fires updateFromState(). That function clearChildren()s the role=status aria-live=polite root and appends a fresh dots span plus a new text node with the same text. A polite live region that gets a new text node is announced again. A continuous typist (MessageInput throttles typing_start to one per 3 s) therefore makes the screen reader repeat \"Alice is typing\u2026\" about every 3 s for the whole time they type.",
       "repro": "Mount createTypingIndicator({channelId: 1, currentUserId: 99}) and attach a MutationObserver to its root. Call setTyping(1, 7), flush, then setTyping(1, 7) again and flush. The second call records a childList mutation that removes and re-adds identical content (\" Alice is typing\u2026\"), though nothing visible changed. In the app, have user B type steadily in the channel user A (NVDA/Orca) is viewing: the announcement repeats about every 3 s. Calling setTyping(2, 7) for a different channel also triggers a rebuild of channel 1's indicator.",
       "evidence": "Client/src/stores/members.store.ts:189-213: setTyping creates `new Map(prev.typingUsers)` and `new Set(channelSet)` with no early return when userId is already present. Client/src/components/TypingIndicator.ts:38-60: updateFromState calls clearChildren(root), then appendChild(dots) and appendChild(createTextNode(...)). Lines 67-81: root has role=status and aria-live=polite, and is subscribed via disposable.onStoreChange(membersStore, s => s.typingUsers, ...). Client/src/components/MessageInput.ts:153,432-436: TYPING_THROTTLE_MS = 3_000, so typing_start is re-sent every 3 s. Client/src/features/messaging/wsHandlers.ts:245-246: every typing frame calls setTyping. Ledger: OC-0178 (nicknames) is the only TypingIndicator entry, so this is untracked.",
       "suggestedFix": "(1) In setTyping, return `prev` unchanged when `prev.typingUsers.get(channelId)?.has(userId)`, and only refresh the timer. (2) In TypingIndicator, select `s.typingUsers.get(options.channelId)` rather than the whole map, and skip the DOM write when the computed text equals the rendered text. Update the existing text node in place instead of clearing and re-appending it.",
       "confidence": "high",
-      "status": "declined",
+      "status": "fixed",
       "found": "2026-09-25",
       "hunt": "b9-exit-audit-2026-09-25",
       "lens": "voice-media",
       "finder": "b9-exit-audit",
-      "note": "owner declined screen-reader-only work, 2026-09-25",
-      "rationale": "owner declined screen-reader-only work, 2026-09-25: the manual screen-reader pass was replaced with automated ARIA name/role and keyboard/focus checks (PRD.md)."
+      "note": "Declined 2026-09-25 as screen-reader-only work; fixed at the owner's request 2026-12-05.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/typing-indicator-component.test.ts (a repeated typing heartbeat)",
+        "revertProof": "fail (3 of 4 new cases fail without the fix: the map is replaced, and the live region is rewritten on a repeat and on another channel's typing)"
+      },
+      "fixedDate": "2026-12-05"
     },
     {
       "id": "OC-0469",
@@ -10875,21 +10897,26 @@
     {
       "id": "OC-0470",
       "title": "The Push-to-Talk key button's fixed aria-label hides the bound key and the 'Press a key' prompt, which is drawn in --accent",
-      "file": "Client/src/components/settings/KeybindsTab.ts",
-      "line": 19,
+      "file": "Client/src/features/settings/pttControls.ts",
+      "line": 45,
       "severity": "low",
       "why": "The button's aria-label ('Push to Talk keybind \u2014 click to capture') replaces its visible content, so assistive tech never hears the current binding ('Not set', a key name) or the capture prompt and result. This fails WCAG 2.5.3 Label in Name (the visible key name is not in the accessible name) and 4.1.2 (the value is not exposed). The prompt is also coloured var(--accent), which the contract bans as a text colour; #5865f2 reads at 2.47 to 3.58:1 on the dark surfaces.",
       "repro": "With a screen reader, open Settings > Keybinds and focus the PTT button. It announces 'Push to Talk keybind \u2014 click to capture, button', never 'F13' or 'Not set'. Activate it: 'Press a supported key...' is shown but not announced, and the new key is never spoken.",
       "evidence": "KeybindsTab.ts:19-28: `<button class=kbd aria-label=t(\"keybinds.pttAria\")>` with the key name as its text; i18n/settings.ts:91 is the static label. KeybindsTab.ts:48-51: on click, the text becomes t(\"keybinds.pressKey\") and `pttValue.style.color = \"var(--accent)\"`. :62-68: the text changes to vkName(vk) with no announcement. No test asserts the accessible name (tests/unit/keybinds-tab.test.ts, settings-overlay.spec.ts:253). This is unrelated to OC-0334 (the Escape capture).",
       "suggestedFix": "Drop the aria-label. Name the button with the visible key text plus a visually-hidden 'Push to Talk:' prefix, or use aria-labelledby=[row label, button]. Announce the capture prompt and result through a role=status element. Use var(--accent-text) for the capture colour.",
       "confidence": "high",
-      "status": "declined",
+      "status": "fixed",
       "found": "2026-09-25",
       "hunt": "b9-exit-audit-2026-09-25",
       "lens": "accessibility",
       "finder": "b9-exit-audit",
-      "note": "owner declined screen-reader-only work, 2026-09-25",
-      "rationale": "owner declined screen-reader-only work, 2026-09-25: the manual screen-reader pass was replaced with automated ARIA name/role and keyboard/focus checks (PRD.md)."
+      "note": "Declined 2026-09-25 as screen-reader-only work; fixed at the owner's request 2026-12-05.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/pttControlsA11y.test.ts, Client/tests/unit/accent-text-colour.test.ts",
+        "revertProof": "fail (all 9 new cases fail without the fix)"
+      },
+      "fixedDate": "2026-12-05"
     },
     {
       "id": "OC-0471",
