@@ -73,7 +73,7 @@ func syncTopRoleTx(ctx context.Context, q *dbgen.Queries, userID int64) error {
 
 // GetMemberRoles returns every role userID holds, or (nil, nil) when none (unknown user included).
 func (d *DB) GetMemberRoles(ctx context.Context, userID int64) (*MemberRoles, error) {
-	rows, err := d.q.ListUserRoles(ctx, userID)
+	rows, err := d.q.ListUserRoles(withCachedReads(ctx), userID)
 	if err != nil {
 		return nil, fmt.Errorf("GetMemberRoles: %w", err)
 	}
