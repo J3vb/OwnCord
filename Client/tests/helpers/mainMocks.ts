@@ -161,7 +161,7 @@ export function netCredentialsMock() {
     saveCredential: vi.fn().mockResolvedValue(true),
     loadCredential: vi.fn().mockResolvedValue(null),
     resumeSavedSession: vi.fn().mockResolvedValue(null),
-    deleteCredential: vi.fn().mockResolvedValue(undefined),
+    deleteCredential: vi.fn().mockResolvedValue(true),
     createUserUpdateCredentialSaver: vi.fn(() => vi.fn()),
   };
 }

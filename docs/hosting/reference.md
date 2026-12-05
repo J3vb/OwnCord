@@ -1378,6 +1378,13 @@ What the endpoint does:
 | `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
 | `chatserver owner-recovery [--user <name>]`           | Prints a one-time recovery credential for a locked-out owner. Run it while the server is stopped.              |
 
+Every command above except `chatserver` itself takes `--config <path>` to read
+another `config.yaml` than the one in the working folder (a path that does not
+exist is refused). They read the same layers as the server: `config.yaml`, the
+settings saved from the admin panel, then the `OWNCORD_*` environment. Without a
+`config.yaml` they use the defaults and do not create one, so they also run in a
+throwaway Docker container ([Commands in a container](docker.md#commands-in-a-container)).
+
 The `token` commands do not migrate an existing database. If it has pending migrations they exit with an error: start the server once so it can back up and migrate, then run them again. A brand-new database is set up for you.
 
 See [Scheduling backups from outside the server](backups.md#backups-from-cron)

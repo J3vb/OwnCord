@@ -2,7 +2,8 @@
  * About tab: the app version, the update check, this version's release notes,
  * the earlier versions and a link to the repository. The notes are the
  * CHANGELOG.md bundled into the build (features/whats-new), so nothing here
- * goes to the network except the update check itself.
+ * goes to the network except the update check itself. An offer's own notes
+ * come with that check, from the server, and are drawn by `renderUpdateNotes`.
  */
 
 import { createElement, appendChildren, clearChildren, setText } from "@lib/dom";
@@ -23,7 +24,13 @@ import { desktop } from "../../platform/desktop";
 import { platformText } from "./helpers";
 import { downloadAndInstallUpdate, subscribeToUpdateInstall } from "@lib/net/updater";
 import type { UpdateInstallState } from "@lib/net/updater";
-import { REPO_URL, findVersion, releaseUrl, renderChangelogBody } from "../whats-new/changelog";
+import {
+  REPO_URL,
+  findVersion,
+  releaseUrl,
+  renderChangelogBody,
+  renderUpdateNotes,
+} from "../whats-new/changelog";
 import type { ChangelogVersion } from "../whats-new/changelog";
 import { loadChangelog } from "../whats-new/changelogSource";
 import { readAppVersion } from "../whats-new/appVersion";
@@ -140,7 +147,7 @@ function buildUpdateCard(signal: AbortSignal, installed: Promise<string | null>)
     notes.appendChild(notesTitle);
     notes.appendChild(
       next.body.trim() !== ""
-        ? renderChangelogBody(next.body, 3)
+        ? renderUpdateNotes(next.body, 3)
         : externalLink(
             releaseUrl(next.version),
             t("about.updateNotesMissing"),

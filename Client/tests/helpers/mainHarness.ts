@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { mockInvoke, emitTauriEvent } from "../unit/helpers/ws-mocks";
-import { expectConsole } from "./console";
 import { clearAuth } from "@stores/auth.store";
 import { createApiClient } from "@lib/api";
 import { createConnectPage } from "@pages/ConnectPage";
@@ -51,7 +50,6 @@ export async function signedInWithDeepLinkHandler(
     server_name: serverName,
     motd: "",
   });
-  expectConsole("warn", /\[main\] Credential delete failed/);
   emitTauriEvent("ws-message", readyFrame());
   await vi.advanceTimersByTimeAsync(800);
   deepLinkHandler ??= deepLink.handler as (urls: readonly string[]) => void;

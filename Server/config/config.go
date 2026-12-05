@@ -83,15 +83,8 @@ func Load(cfgPath string) (*Config, error) {
 		return nil, err
 	}
 
-	// Warn, never fail (a newer server must tolerate an older config), about file keys the struct cannot
-	// absorb; otherwise a typo like `admin_alowed_cidrs` silently keeps the default.
-	var tree map[string]any
-	if err := goyaml.Unmarshal(raw, &tree); err != nil {
-		return nil, fmt.Errorf("loading config file %s: %w", cfgPath, err)
-	}
-	for _, key := range unknownKeys(tree) {
-		slog.Warn("config: unknown key ignored — value has NO effect (typo?)",
-			"key", key, "file", cfgPath)
+	if err := warnFileKeys(raw, cfgPath); err != nil {
+		return nil, err
 	}
 
 	// Warn on default dev or .env.example placeholder credentials (public and insecure) and clear them so
@@ -119,6 +112,20 @@ func Load(cfgPath string) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// warnFileKeys warns, never fails (a newer server must tolerate an older config), about file keys the
+// struct cannot absorb; otherwise a typo like `admin_alowed_cidrs` silently keeps the default.
+func warnFileKeys(raw []byte, cfgPath string) error {
+	var tree map[string]any
+	if err := goyaml.Unmarshal(raw, &tree); err != nil {
+		return fmt.Errorf("loading config file %s: %w", cfgPath, err)
+	}
+	for _, key := range unknownKeys(tree) {
+		slog.Warn("config: unknown key ignored — value has NO effect (typo?)",
+			"key", key, "file", cfgPath)
+	}
+	return nil
 }
 
 // loadBytes builds a Config from raw YAML: defaults, the file, the admin-panel overrides, then the

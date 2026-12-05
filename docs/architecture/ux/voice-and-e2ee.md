@@ -583,6 +583,11 @@ badge.
   restart or full-reconnect republish never puts the raw capture on the
   sender. `lib/voice/audioPipeline.ts` owns the processor, holds the settings and
   runs the detector; a processor that cannot attach fails the publish.
+  A mute or deafen stops the capture, so the processor renders silence; once
+  the microphone has stayed muted for 5 s (`MIC_IDLE_GRACE_MS`) with the gate
+  closed, its AudioContext is suspended, and an unmute resumes it before the
+  device is reopened. Push-to-talk never mutes the track, so it never
+  suspends the processor.
 - **Noise suppression:** RNNoise WASM worklet node (`lib/voice/noiseSuppression.ts`,
   assets `public/rnnoise.wasm` + `public/rnnoise-worklet.js`) inside the
   processor, toggled live in Settings → Voice & Audio without restarting the

@@ -101,10 +101,8 @@ describe("main.ts when the main page chunk fails to load", () => {
     vi.mocked(createConnectPage).mockClear();
     signOut!.click();
     expect(authStore.getState().isAuthenticated).toBe(false);
-    // Sign out is a real logout: it removes the saved credential (the unit
-    // credential store here has nothing to remove).
+    // Sign out is a real logout: it removes the saved credential.
     await vi.advanceTimersByTimeAsync(10);
-    expectConsole("warn", /Credential delete failed/);
     // The connect page is mounted again and the fallback is gone.
     for (let i = 0; i < 12; i++) await Promise.resolve();
     expect(createConnectPage).toHaveBeenCalled();
