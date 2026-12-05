@@ -198,7 +198,40 @@ func newRestoreLayout(cfg *config.Config, cfgPath, dbPath string, withConfig boo
 	if err := l.addConfigRoot(data, cfgPath); err != nil {
 		return nil, err
 	}
+	if lock, ok := baseLockFile(cfgPath); ok {
+		if err := l.keepLockFile(lock); err != nil {
+			return nil, err
+		}
+	}
 	return l, nil
+}
+
+// keepLockFile keeps the base path's lock file where it is: when the panel moved the database, the restore
+// also holds that file open through the swap (on Windows with no sharing, so it cannot be moved).
+func (l *restoreLayout) keepLockFile(path string) error {
+	lock, err := absResolved(path)
+	if err != nil {
+		return err
+	}
+	dir, name := filepath.Dir(lock), filepath.Base(lock)
+	for _, r := range l.roots {
+		if !r.whole {
+			continue
+		}
+		if r.dir != dir {
+			if within(dir, r.dir) && !r.kept(strings.SplitN(strings.TrimPrefix(dir, r.dir+string(filepath.Separator)), string(filepath.Separator), 2)[0]) {
+				if _, err := os.Stat(dir); err == nil {
+					return fmt.Errorf("the database's base path lock %s is in a sub-folder of %s; restore the archive by hand, or keep the base path directly in that folder", path, r.dir)
+				}
+			}
+			continue
+		}
+		if r.keep == nil {
+			r.keep = map[string]bool{}
+		}
+		r.keep[name] = true
+	}
+	return nil
 }
 
 // addConfigRoot adds config.yaml's folder. It is always known, so a later run without --with-config can

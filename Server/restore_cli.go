@@ -431,6 +431,16 @@ func lockBaseDatabase(cfgPath, dbPath string) (release func(), ok bool) {
 	return lockDatabase(os.Stderr, basePath)
 }
 
+// baseLockFile is the lock file of the database path config.yaml names, before panel overrides; ok is
+// false when config.yaml cannot be read (the lock step then refuses and says why).
+func baseLockFile(cfgPath string) (path string, ok bool) {
+	base, err := config.BaseConfig(cfgPath)
+	if err != nil {
+		return "", false
+	}
+	return db.LockFilePath(lockTarget(base.Database.Path)), true
+}
+
 // lockForArchiveRestore takes the database's process lock, and the base path's when the panel moved
 // it, and refuses while a database restore is staged; ok false means it refused and said why.
 func lockForArchiveRestore(cfgPath, configured, real string) (unlock func(), ok bool) {
