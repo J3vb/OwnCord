@@ -557,3 +557,31 @@ func TestArchiveRestore_ConfigOnlyWithTheFlag(t *testing.T) {
 		t.Errorf("--with-config with a database backup exited %d, want 2 (usage)", code)
 	}
 }
+
+// A server started before the panel moved database.path still holds its lock at config.yaml's own
+// path, so a full-archive restore refuses and changes nothing.
+func TestArchiveRestore_RefusesWhileBasePathLockHeldAndPathMoved(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "owner")
+	archive := s.takeArchive(t)
+	moved := filepath.Join(s.dataDir, "moved.db")
+	raw, err := os.ReadFile(s.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(moved, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveOverrides(config.OverridesPath(s.dataDir), map[string]any{"database.path": moved}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := db.AcquireProcessLock(s.dbPath)
+	if err != nil {
+		t.Fatalf("AcquireProcessLock: %v", err)
+	}
+	defer release()
+	before := tree(t, s.root)
+	if code := s.restore(t, "--force", archive); code == 0 {
+		t.Fatal("restore ran while the base path lock was held, want a refusal")
+	}
+	sameTree(t, "a refused restore", before, tree(t, s.root))
+}

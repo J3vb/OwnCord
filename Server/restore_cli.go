@@ -60,6 +60,11 @@ first), or copy the file in by hand if that is what you meant to do.
 	}
 
 	// The process lock: a running server holds it, so this refuses instead of swapping under it.
+	baseLock, ok := lockBaseDatabase(cfgPath, dbPath)
+	if !ok {
+		return 1
+	}
+	defer baseLock()
 	lock, err := db.AcquireProcessLock(dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -410,13 +415,38 @@ func onlyMissingFile(err error) bool {
 // The full-archive restore (restore_archive*.go) reaches the db package only through the functions
 // below, so the restore command stays one boundary.
 
-// lockForArchiveRestore takes the database's process lock and refuses while a database restore is
-// staged; ok false means it refused and said why.
-func lockForArchiveRestore(configured, real string) (unlock func(), ok bool) {
-	lock, err := db.AcquireProcessLock(configured)
+// lockBaseDatabase takes the process lock at config.yaml's own database.path when the panel has
+// moved database.path: a server started before the move holds its lock at the old path until it
+// restarts. Locked first, as lockServerPaths does; a no-op release when the two are one file.
+func lockBaseDatabase(cfgPath, dbPath string) (release func(), ok bool) {
+	base, err := config.BaseConfig(cfgPath)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: load config: %v\n", err)
+		return nil, false
+	}
+	basePath := lockTarget(base.Database.Path)
+	if basePath == lockTarget(dbPath) {
+		return func() {}, true
+	}
+	return lockDatabase(os.Stderr, basePath)
+}
+
+// lockForArchiveRestore takes the database's process lock, and the base path's when the panel moved
+// it, and refuses while a database restore is staged; ok false means it refused and said why.
+func lockForArchiveRestore(cfgPath, configured, real string) (unlock func(), ok bool) {
+	baseLock, ok := lockBaseDatabase(cfgPath, configured)
+	if !ok {
+		return nil, false
+	}
+	dbLock, err := db.AcquireProcessLock(configured)
+	if err != nil {
+		baseLock()
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return nil, false
+	}
+	lock := func() {
+		dbLock()
+		baseLock()
 	}
 	if err := errors.Join(db.RestorePending(configured), db.RestorePending(real)); err != nil {
 		lock()
