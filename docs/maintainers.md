@@ -117,10 +117,15 @@ release notes say so.
      runs without `--prerelease`, so existing servers' `/releases/latest`
      updater still sees it.
    - Before tagging, check that the latest nightly `upgrade-rehearsal.yml` run
-     is green. `release.yml`'s `nightly-drills` job refuses the release if the
-     latest scheduled run is not `success` or is more than 72 hours old. The
-     release's own rehearsal skips the failure and recovery drills, so the
-     nightly is the only place they run.
+     and the latest `nightly-test-depth.yml` run are green. `release.yml`'s
+     `nightly-drills` job refuses the release if either one's latest run is not
+     `success` or is more than 72 hours old. The release's own rehearsal skips
+     the failure and recovery drills, and the long-session soak, fuzzing and
+     full mutation baseline run only in Nightly Test Depth, so the nightlies
+     are the only place they run. For the rehearsal only scheduled runs count.
+     For Nightly Test Depth a run you start on `dev`
+     (`gh workflow run nightly-test-depth.yml --ref dev`) counts too, so a fix
+     can be proven the same day.
    - Before tagging, the [Linux release checklist](linux-release-checklist.md)
      must pass on all three sessions: X11, GNOME Wayland (48 or newer) and KDE
      Plasma Wayland. If any item fails on any session, do not tag. Keep the
@@ -128,8 +133,9 @@ release notes say so.
    - Emergency override: set the `RELEASE_ALLOW_RED_NIGHTLY` repository
      variable to `true` before tagging, and remove it afterwards. A dry run
      uses the `allow_red_nightly` input instead. The job then passes with a
-     warning. Only scheduled runs count, so after a fix for a red nightly
-     merges, wait for the next nightly rather than using the override.
+     warning. After a fix for a red rehearsal merges, wait for the next
+     nightly rather than using the override; after a fix for a red Nightly
+     Test Depth, start a run on `dev`.
 
 8. **Approve the two `environment: release` stops.** The
    `release-server-docker` and `publish` jobs each wait for the required
