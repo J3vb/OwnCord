@@ -51,7 +51,15 @@ export function failedText(state: FailedInstallState): string {
   if (state.reason === "android-confirm") return connectText("update.androidConfirm");
   if (state.reason === "android-permission") return connectText("update.androidPermission");
   if (state.reason === "version-changed") return connectText("update.versionChanged");
+  if (state.reason === "location-readonly") return connectText("update.locationReadonly");
   return connectText("update.failed");
+}
+
+/** Whether a failed install offers Retry: not once the update is installed
+ *  (only a restart helps), and not for an AppImage in a folder this user
+ *  cannot write, where every retry fails the same way until it moves. */
+export function canRetry(state: FailedInstallState): boolean {
+  return !state.restartRequired && state.reason !== "location-readonly";
 }
 
 /** A failure the user should act on (Retry, or allow the permission): not
