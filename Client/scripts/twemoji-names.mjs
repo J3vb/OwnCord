@@ -23,8 +23,12 @@ export function twemojiFileName(nameOrEmoji) {
     .join("-");
 }
 
-/** How many files the SVGs are packed into (vite.config.ts, `twemojiAssets`). */
-export const TWEMOJI_PACK_COUNT = 8;
+/**
+ * How many files the SVGs are packed into (vite.config.ts, `twemojiAssets`).
+ * A drawn emoji loads its whole pack, so smaller packs keep less in memory;
+ * each extra file costs installer bytes, since every file compresses alone.
+ */
+export const TWEMOJI_PACK_COUNT = 32;
 
 /**
  * The SVGs grouped into TWEMOJI_PACK_COUNT packs of neighbouring names, so
