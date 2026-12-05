@@ -100,7 +100,14 @@ async function expectDecodedAudio(app: ArtifactDriver) {
     }`);
   await app.click("button[aria-label='Settings']");
   await app.click("#settings-tab-logs");
+  // WebDriver clicks a disabled button without effect, so a retry waits for
+  // the previous run to finish first.
+  const startable = () =>
+    app.evaluate<boolean>(
+      `() => document.querySelector("[data-testid='diagnostics-start']")?.disabled === false`,
+    );
   await expect(async () => {
+    await expect.poll(startable, { timeout: 30_000 }).toBe(true);
     await app.click("[data-testid='diagnostics-start']");
     await expect.poll(media, { timeout: 30_000 }).not.toBeNull();
     expect(await media()).toEqual({
