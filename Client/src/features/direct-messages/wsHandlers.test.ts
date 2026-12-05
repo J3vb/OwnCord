@@ -12,9 +12,11 @@ import type { Channel } from "../../stores/channels.store";
 import { blocksStore, resetBlocksStore, setUserBlockedByThem } from "../../stores/blocks.store";
 import { resetVoiceStore, voiceStore } from "../../stores/voice.store";
 import type { Payload } from "../connection/dispatchContext";
+import { showToast } from "../../lib/ui/toast";
 import { expectConsole } from "../../../tests/helpers/console";
 import { captureLogs } from "../../../tests/helpers/log-capture";
 
+vi.mock("../../lib/ui/toast", () => ({ showToast: vi.fn() }));
 vi.spyOn(console, "info").mockImplementation(() => {});
 
 const recipient = { id: 7, username: "bob", avatar: "a.png", status: "online" };
@@ -438,6 +440,30 @@ describe("handleDmChannelClose", () => {
     handleDmChannelClose({ channel_id: 2 });
 
     expect(channelsStore.getState().activeChannelId).toBeNull();
+  });
+
+  it("says so when the open group is closed under the reader, and when the open 1:1 is", () => {
+    dmStore.setState(() => ({ channels: [dmOf(1, false), dmOf(2, true)] }));
+    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 2 }));
+    handleDmChannelClose({ channel_id: 2 });
+    expect(showToast).toHaveBeenLastCalledWith(
+      "You're no longer in this group conversation",
+      "info",
+    );
+
+    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 1 }));
+    handleDmChannelClose({ channel_id: 1 });
+    expect(showToast).toHaveBeenLastCalledWith("This conversation was closed", "info");
+  });
+
+  it("stays quiet when a conversation the reader is not in is closed", () => {
+    vi.mocked(showToast).mockClear();
+    dmStore.setState(() => ({ channels: [dmOf(1, false), dmOf(2, true)] }));
+    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 1 }));
+
+    handleDmChannelClose({ channel_id: 2 });
+
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it("leaves the active channel alone when another channel is closed", () => {

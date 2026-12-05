@@ -245,3 +245,33 @@ describe("DM row preview follows the block list", () => {
     expect(redraw).not.toHaveBeenCalled();
   });
 });
+
+describe("noteDmMessage and a refusal by the other person", () => {
+  const oneToOne = (): DmChannel => ({
+    ...groupDm(),
+    isGroup: false,
+    name: "",
+    recipient: { id: 7, username: "bob", avatar: "", status: "online" },
+    participants: [{ id: 7, username: "bob", avatar: "", status: "online" }],
+  });
+
+  beforeEach(() => {
+    blocksStore.setState((prev) => ({ ...prev, blockedByThem: new Set([7]) }));
+  });
+
+  it("lifts the locked composer when the person writes in the 1:1", () => {
+    dmStore.setState(() => ({ channels: [oneToOne()] }));
+    noteDmMessage(message(7, "hi again", 4), DM, false, false, false);
+    expect(blocksStore.getState().blockedByThem.has(7)).toBe(false);
+  });
+
+  it("keeps it for our own message and for a message in a group", () => {
+    dmStore.setState(() => ({ channels: [oneToOne()] }));
+    noteDmMessage(message(7, "echo", 5), DM, true, false, false);
+    expect(blocksStore.getState().blockedByThem.has(7)).toBe(true);
+
+    dmStore.setState(() => ({ channels: [groupDm()] }));
+    noteDmMessage(message(7, "in a group", 6), DM, false, false, false);
+    expect(blocksStore.getState().blockedByThem.has(7)).toBe(true);
+  });
+});

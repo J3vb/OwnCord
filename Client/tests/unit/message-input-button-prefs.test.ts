@@ -6,7 +6,6 @@ import { useMountContainer } from "../helpers/mountContainer";
 import { resetComposerServer, useFullComposerServer } from "../helpers/composerSheets";
 import { createMessageInput } from "../../src/features/messaging/MessageInput";
 import { savePref } from "@lib/prefs/preferences";
-import { applyReadyCapabilities } from "@lib/net/serverCapabilities";
 import {
   COMPOSER_BUTTONS,
   composerButtonPrefKey,

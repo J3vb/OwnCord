@@ -16,9 +16,9 @@ import { createElement } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { dialogOpen, isDisplayed } from "@lib/ui/dialogOpen";
 import type { VoiceUploadMeta } from "@lib/types";
-import { authStore } from "@stores/auth.store";
 import { attachmentTtlMs } from "../messaging/attachmentTtl";
 import { voiceMessagesText } from "../../i18n/voiceMessages";
+import { clipRefusal, uploadFailureText } from "./voiceUploadRules";
 import {
   createVoiceRecorder,
   type VoiceClip,
@@ -421,11 +421,6 @@ export function createVoiceComposer(options: VoiceComposerOptions): VoiceCompose
     }
   }
 
-  function exceedsUploadLimit(heldFile: File): boolean {
-    const max = authStore.getState().uploadPolicy?.max_upload_bytes;
-    return uploaded === null && max !== undefined && max > 0 && heldFile.size > max;
-  }
-
   /** The upload that `owner` started still has a composer and clip to serve. */
   function uploadStillWanted(owner: Disposable, held: VoiceClip): boolean {
     return uploadOwner === owner && alive && clip === held;
@@ -438,9 +433,10 @@ export function createVoiceComposer(options: VoiceComposerOptions): VoiceCompose
       return;
     }
     dropStaleUpload();
-    if (exceedsUploadLimit(heldFile)) {
+    const refused = uploaded === null ? clipRefusal(heldFile) : null;
+    if (refused !== null) {
       blocked = true;
-      failUpload(voiceMessagesText("error.tooLarge"));
+      failUpload(refused);
       return;
     }
     phase = "uploading";
@@ -461,9 +457,9 @@ export function createVoiceComposer(options: VoiceComposerOptions): VoiceCompose
         }
         uploaded = result;
         uploadedAt = Date.now();
-      } catch {
+      } catch (err) {
         if (!uploadStillWanted(owner, held) || owner.signal.aborted) return;
-        failUpload(voiceMessagesText("error.uploadFailed"));
+        failUpload(uploadFailureText(err));
         return;
       } finally {
         if (uploadOwner === owner) uploadOwner = null;

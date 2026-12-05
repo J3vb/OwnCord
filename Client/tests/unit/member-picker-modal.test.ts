@@ -593,7 +593,7 @@ describe("createMemberPickerModal", () => {
     setCurrentUser(1);
     setStoreMembers([makeMember({ id: 20, username: "Bob" })]);
 
-    const component = openPicker({ onSelectGroup: vi.fn() });
+    const component = openPicker({ onSelectGroup: vi.fn().mockResolvedValue(null) });
 
     const item = container.querySelector(".dm-member-picker-item") as HTMLElement;
     item.focus();

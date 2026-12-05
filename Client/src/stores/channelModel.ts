@@ -63,6 +63,13 @@ export interface Channel {
   readonly canDeleteOthers?: boolean | undefined;
   readonly canPin?: boolean | undefined;
   readonly canReact?: boolean | undefined;
+  /**
+   * Whether the user may attach files here, and whether slow mode is waived for them, as the
+   * server computed it per channel. Undefined when the server never said: callers treat attach
+   * as allowed and fall back to the role's MANAGE_MESSAGES for the slow-mode waiver.
+   */
+  readonly canAttach?: boolean | undefined;
+  readonly canBypassSlowMode?: boolean | undefined;
   /** Per-channel cooldown in seconds (0 = off). Drives the composer countdown. */
   readonly slowMode: number;
   /**
@@ -111,7 +118,14 @@ function readyPermissions(
   ch: ReadyChannel,
 ): Pick<
   Channel,
-  "canSend" | "canModerateVoice" | "canMoveVoice" | "canDeleteOthers" | "canPin" | "canReact"
+  | "canSend"
+  | "canModerateVoice"
+  | "canMoveVoice"
+  | "canDeleteOthers"
+  | "canPin"
+  | "canReact"
+  | "canAttach"
+  | "canBypassSlowMode"
 > {
   return {
     canSend: ch.can_send,
@@ -120,6 +134,8 @@ function readyPermissions(
     canDeleteOthers: ch.can_delete_others,
     canPin: ch.can_pin,
     canReact: ch.can_react,
+    canAttach: ch.can_attach,
+    canBypassSlowMode: ch.can_bypass_slow_mode,
   };
 }
 
@@ -199,7 +215,14 @@ function mergedPermissions(
   existing: Channel | undefined,
 ): Pick<
   Channel,
-  "canSend" | "canModerateVoice" | "canMoveVoice" | "canDeleteOthers" | "canPin" | "canReact"
+  | "canSend"
+  | "canModerateVoice"
+  | "canMoveVoice"
+  | "canDeleteOthers"
+  | "canPin"
+  | "canReact"
+  | "canAttach"
+  | "canBypassSlowMode"
 > {
   return {
     canSend: channel.can_send,
@@ -208,6 +231,18 @@ function mergedPermissions(
     canDeleteOthers: channel.can_delete_others,
     canPin: channel.can_pin,
     canReact: channel.can_react ?? existing?.canReact,
+    ...mergedComposerVerdicts(channel, existing),
+  };
+}
+
+/** The composer verdicts of a channel_create, each kept from the known channel when the frame omits it. */
+function mergedComposerVerdicts(
+  channel: ChannelCreatePayload,
+  existing: Channel | undefined,
+): Pick<Channel, "canAttach" | "canBypassSlowMode"> {
+  return {
+    canAttach: channel.can_attach ?? existing?.canAttach,
+    canBypassSlowMode: channel.can_bypass_slow_mode ?? existing?.canBypassSlowMode,
   };
 }
 

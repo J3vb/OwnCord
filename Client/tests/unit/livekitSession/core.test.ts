@@ -14,10 +14,7 @@ import {
   onLocalRingChange,
   setSpeakers,
 } from "@stores/voice.store";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../../src/lib/net/serverCapabilities";
+import { resetServerCapabilities } from "../../../src/lib/net/serverCapabilities";
 import {
   leaveVoice as boundLeaveVoice,
   setMuted as boundSetMuted,

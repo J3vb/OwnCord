@@ -123,6 +123,8 @@ func TestRefreshChannelVisibilityAffordances_Parity(t *testing.T) {
 				CanDeleteOthers:  delErr == nil && asMod,
 				CanPin:           permissions.CanPinMessage(sub) == nil,
 				CanReact:         permissions.CanAddReaction(sub) == nil,
+				CanAttach:        permissions.CanAttachFiles(sub) == nil,
+				CanBypassSlow:    permissions.CanBypassSlowMode(sub) == nil,
 			}
 			sawModAllowed, sawModDenied = sawModAllowed || want.CanModerateVoice, sawModDenied || !want.CanModerateVoice
 			sawPinAllowed, sawPinDenied = sawPinAllowed || want.CanPin, sawPinDenied || !want.CanPin

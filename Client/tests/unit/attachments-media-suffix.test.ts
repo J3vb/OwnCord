@@ -30,10 +30,7 @@ import type { Attachment } from "@lib/types";
 import { log } from "../../src/features/messaging/content/attachmentUrls";
 import { fetchServerFile } from "../../src/features/messaging/content/attachmentServerFetch";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../src/lib/net/serverCapabilities";
+import { resetServerCapabilities } from "../../src/lib/net/serverCapabilities";
 
 URL.createObjectURL = vi.fn(() => "blob:test-media");
 URL.revokeObjectURL = vi.fn();

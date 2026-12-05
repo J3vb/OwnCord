@@ -140,6 +140,27 @@ func CanSendMessage(s Subject) error {
 	return nil
 }
 
+// CanAttachFiles is ATTACH_FILES in a channel; a DM has no such gate beyond membership.
+// The send path (message_send_gates.go) enforces the same bit on any send that carries files.
+func CanAttachFiles(s Subject) error {
+	if s.Channel.Type == "dm" {
+		return dmMember(s)
+	}
+	if !s.Has(AttachFiles) {
+		return missing(AttachFiles)
+	}
+	return nil
+}
+
+// CanBypassSlowMode is MANAGE_MESSAGES in a channel, the exemption the send path applies when it
+// charges slow mode; a DM has no slow mode, so there is nothing to bypass.
+func CanBypassSlowMode(s Subject) error {
+	if s.Channel.Type == "dm" || !s.Has(ManageMessages) {
+		return missing(ManageMessages)
+	}
+	return nil
+}
+
 // CanType is CanSendMessage.
 func CanType(s Subject) error { return CanSendMessage(s) }
 

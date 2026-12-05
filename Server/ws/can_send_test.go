@@ -160,7 +160,7 @@ func TestBuildErrorMsgWithID(t *testing.T) {
 // and a timeout flips send and react but not pin or delete-others.
 func TestAffordancesFor(t *testing.T) {
 	const (
-		member = permissions.ReadMessages | permissions.SendMessages | permissions.AddReactions
+		member = permissions.ReadMessages | permissions.SendMessages | permissions.AddReactions | permissions.AttachFiles
 		mod    = member | permissions.ManageMessages | permissions.MuteMembers
 	)
 	textCh := permissions.ChannelRef{Type: "text"}
@@ -172,27 +172,33 @@ func TestAffordancesFor(t *testing.T) {
 	}{
 		{"zero subject is all false", permissions.Subject{}, channelAffordances{}},
 		{"member", permissions.Subject{RolePerms: member, Channel: textCh},
+			channelAffordances{CanSend: true, CanReact: true, CanAttach: true}},
+		{"member without ATTACH_FILES cannot attach", permissions.Subject{RolePerms: member &^ permissions.AttachFiles, Channel: textCh},
 			channelAffordances{CanSend: true, CanReact: true}},
+		{"channel allow of ATTACH_FILES lets a role without it attach", permissions.Subject{RolePerms: member &^ permissions.AttachFiles, Channel: textCh, Override: permissions.ChannelOverride{Allow: permissions.AttachFiles}},
+			channelAffordances{CanSend: true, CanReact: true, CanAttach: true}},
+		{"channel allow of MANAGE_MESSAGES waives slow mode", permissions.Subject{RolePerms: member, Channel: textCh, Override: permissions.ChannelOverride{Allow: permissions.ManageMessages}},
+			channelAffordances{CanSend: true, CanReact: true, CanAttach: true, CanDeleteOthers: true, CanPin: true, CanBypassSlow: true}},
 		{"moderator", permissions.Subject{RolePerms: mod, Channel: textCh},
-			channelAffordances{CanSend: true, CanModerateVoice: true, CanDeleteOthers: true, CanPin: true, CanReact: true}},
+			channelAffordances{CanSend: true, CanModerateVoice: true, CanDeleteOthers: true, CanPin: true, CanReact: true, CanAttach: true, CanBypassSlow: true}},
 		{"moderator with a user deny of MANAGE", permissions.Subject{RolePerms: mod, Channel: textCh, Override: permissions.ChannelOverride{UserDeny: permissions.ManageMessages}},
-			channelAffordances{CanSend: true, CanModerateVoice: true, CanReact: true}},
+			channelAffordances{CanSend: true, CanModerateVoice: true, CanReact: true, CanAttach: true}},
 		{"role deny of ADD_REACTIONS", permissions.Subject{RolePerms: member, Channel: textCh, Override: permissions.ChannelOverride{Deny: permissions.AddReactions}},
-			channelAffordances{CanSend: true}},
+			channelAffordances{CanSend: true, CanAttach: true}},
 		{"administrator without MOVE_MEMBERS does not move", permissions.Subject{RolePerms: permissions.Administrator, Channel: textCh},
-			channelAffordances{CanSend: true, CanModerateVoice: true, CanDeleteOthers: true, CanPin: true, CanReact: true}},
+			channelAffordances{CanSend: true, CanModerateVoice: true, CanDeleteOthers: true, CanPin: true, CanReact: true, CanAttach: true, CanBypassSlow: true}},
 		{"administrator with MOVE_MEMBERS", permissions.Subject{RolePerms: permissions.Administrator | permissions.MoveMembers, Channel: textCh},
-			channelAffordances{CanSend: true, CanModerateVoice: true, CanMoveVoice: true, CanDeleteOthers: true, CanPin: true, CanReact: true}},
+			channelAffordances{CanSend: true, CanModerateVoice: true, CanMoveVoice: true, CanDeleteOthers: true, CanPin: true, CanReact: true, CanAttach: true, CanBypassSlow: true}},
 		{"MOVE_MEMBERS without MUTE_MEMBERS moves but does not moderate", permissions.Subject{RolePerms: member | permissions.MoveMembers, Channel: textCh},
-			channelAffordances{CanSend: true, CanMoveVoice: true, CanReact: true}},
+			channelAffordances{CanSend: true, CanMoveVoice: true, CanReact: true, CanAttach: true}},
 		{"timed-out moderator keeps pin and delete-others", permissions.Subject{RolePerms: mod, Channel: textCh, TimedOut: true},
-			channelAffordances{CanModerateVoice: true, CanDeleteOthers: true, CanPin: true}},
+			channelAffordances{CanModerateVoice: true, CanDeleteOthers: true, CanPin: true, CanAttach: true, CanBypassSlow: true}},
 		{"DM participant: pin and react, never delete-others", permissions.Subject{Channel: dmCh, DMParticipant: true},
-			channelAffordances{CanSend: true, CanPin: true, CanReact: true}},
+			channelAffordances{CanSend: true, CanPin: true, CanReact: true, CanAttach: true}},
 		{"timed-out DM participant", permissions.Subject{Channel: dmCh, DMParticipant: true, TimedOut: true},
-			channelAffordances{}},
+			channelAffordances{CanAttach: true}},
 		{"blocked DM participant", permissions.Subject{Channel: dmCh, DMParticipant: true, DMBlocked: true},
-			channelAffordances{}},
+			channelAffordances{CanAttach: true}},
 		{"DM non-participant, even an administrator", permissions.Subject{RolePerms: permissions.Administrator, Channel: dmCh},
 			channelAffordances{}},
 	}

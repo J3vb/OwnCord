@@ -1,6 +1,7 @@
 /** The steps of sending a chat message and of retrying a failed one. */
 
 import type { MessageUser } from "@lib/types";
+import type { Attachment } from "@lib/wireCommon";
 import {
   getChannelMessages,
   addOptimisticMessage,
@@ -148,6 +149,17 @@ function persistPendingText(
   );
 }
 
+/** A staged file as the pending row shows it: a file chip by name, with no link until it posts. */
+function pendingAttachment(file: SentAttachment): Attachment {
+  return {
+    id: file.id,
+    filename: file.filename,
+    size: file.file?.size ?? 0,
+    mime: "application/octet-stream",
+    url: "",
+  };
+}
+
 /** Show the optimistic row for `cid` and remember what was sent for a retry. */
 function recordSent(st: ChannelState, ms: MountScope, plan: SendPlan, cid: string): void {
   addOptimisticMessage({
@@ -156,6 +168,7 @@ function recordSent(st: ChannelState, ms: MountScope, plan: SendPlan, cid: strin
     channelId: ms.channelId,
     user: plan.user,
     ...plan.rowFields,
+    ...(plan.files.length === 0 ? {} : { attachments: plan.files.map(pendingAttachment) }),
     replyTo: plan.replyTo,
     timestamp: plan.timestamp,
   });

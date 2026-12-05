@@ -12,10 +12,7 @@ import type { Member } from "@stores/members.store";
 import { authStore } from "@stores/auth.store";
 import { setRoles } from "@stores/channels.store";
 import { Permission, type UserStatus } from "../../src/lib/types";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../src/lib/net/serverCapabilities";
+import { resetServerCapabilities } from "../../src/lib/net/serverCapabilities";
 import "../../src/features/profiles/userProfilePopup";
 import "../../src/features/moderation/AdminActions";
 import { resetAuthState } from "../helpers/storeSeeds";

@@ -167,7 +167,8 @@ export function wirePlusMenu(st: InputState, api: InputApi, buttons: ComposerBut
   }
   const pickers = createAttachPickers({
     onFile: (file) => void api.handlePasteFile(file),
-    canAttach: () => st.disabledReason === null && !uploadsDisabledByServer(),
+    canAttach: () =>
+      st.disabledReason === null && st.attachGateReason === null && !uploadsDisabledByServer(),
     signal: st.signal,
     menuHost: () => st.root,
     actions: [
@@ -317,6 +318,7 @@ export function wireVoiceMic(
         gate: () =>
           st.disabledReason ??
           st.sendGateReason ??
+          st.attachGateReason ??
           (uploadsDisabledByServer() ? messagingText("attach.serverDisabled") : null),
         onError: api.showUploadError,
         onClearError: api.clearUploadError,

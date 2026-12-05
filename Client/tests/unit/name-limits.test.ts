@@ -342,7 +342,7 @@ describe("new group DM name field", () => {
   beforeEach(() => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "me", avatar: null, role: "member", role_ids: [] } as never,
+      user: { id: 1, username: "me", avatar: null, role: "member", role_ids: [] },
     }));
     const members = new Map(
       [1, 2, 3].map((id) => [
@@ -361,7 +361,7 @@ describe("new group DM name field", () => {
   });
 
   it("does not create a group with an over-limit name and keeps the picker open", () => {
-    const onSelectGroup = vi.fn();
+    const onSelectGroup = vi.fn().mockResolvedValue(null);
     const picker = createMemberPickerModal({
       onSelect: vi.fn(),
       onSelectGroup,

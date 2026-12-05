@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { fakeTimersTest } from "../../helpers/fakeTimersTest";
 import * as mocks from "../../helpers/channelControllerMocks";
+import { readyChannel } from "../../helpers/channelVerdicts";
 import { createChannelController } from "../../../src/pages/main-page/ChannelController";
 import {
   activatePendingMessages,
@@ -10,6 +11,12 @@ import {
 } from "../../../src/features/messaging/pendingMessages";
 import type { ChannelControllerOptions } from "../../../src/pages/main-page/ChannelController";
 import { setConnectionStatus } from "@stores/ui.store";
+import {
+  channelsStore,
+  setActiveChannel,
+  setChannels,
+  updateChannel,
+} from "@stores/channels.store";
 import { setActiveTimeout } from "../../../src/features/safety/store";
 import {
   capturedMessageListOpts,
@@ -51,6 +58,7 @@ const {
   mockStartEdit,
   mockInputFocus,
   mockSetDisabled,
+  mockSetIdleHint,
   mockSetMessagePinned,
   mockAddOptimistic,
   mockMarkSendFailed,
@@ -561,6 +569,19 @@ describe("createChannelController", () => {
       ctrl.destroyChannel();
     });
 
+    it("the composer's idle hint follows a rename of the open channel", () => {
+      setChannels([readyChannel(42, "general")]);
+      setActiveChannel(42);
+      const { ctrl } = mountController();
+      mockSetIdleHint.mockClear();
+
+      updateChannel({ id: 42, name: "announcements" });
+      channelsStore.flush();
+
+      expect(mockSetIdleHint).toHaveBeenLastCalledWith("Message #announcements");
+      ctrl.destroyChannel();
+    });
+
     it("composer disable reason distinguishes reconnecting from disconnected", () => {
       const opts = makeOpts();
       setConnectionStatus("reconnecting");
@@ -690,6 +711,53 @@ describe("createChannelController", () => {
 
       capturedMessageListOpts.onDeleteDraft("cid-2");
 
+      expect(mockRemoveOptimistic).toHaveBeenCalledWith("cid-2");
+      expect((opts.ws.send as ReturnType<typeof vi.fn>).mock.calls.length).toBe(sendCalls);
+    });
+
+    it("a file-only send shows its file names on the pending row", () => {
+      mountControllerWithSendIds();
+
+      capturedMessageInputOpts.onSend(
+        "",
+        null,
+        ["srv-1"],
+        [{ id: "srv-1", filename: "report.pdf" }],
+      );
+
+      expect(mockAddOptimistic).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: "",
+          attachments: [expect.objectContaining({ id: "srv-1", filename: "report.pdf" })],
+        }),
+      );
+    });
+
+    it("onDeleteDraft withdraws the staged files of a failed file-only send, once, without re-sending", async () => {
+      const discardUpload = vi.fn().mockRejectedValue(new Error("already released"));
+      const opts = makeOpts({
+        api: {
+          ...makeOpts().api,
+          discardUpload,
+        } as unknown as ChannelControllerOptions["api"],
+      });
+      installSendIds(opts);
+      createChannelController(opts).mountChannel(42, "general");
+      capturedMessageInputOpts.onSend(
+        "",
+        null,
+        ["srv-1"],
+        [{ id: "srv-1", filename: "report.pdf" }],
+      );
+      const sendCalls = (opts.ws.send as ReturnType<typeof vi.fn>).mock.calls.length;
+
+      capturedMessageListOpts.onDeleteDraft("cid-2");
+      // A second delete while the release is still settling must not release again.
+      capturedMessageListOpts.onDeleteDraft("cid-2");
+      await Promise.resolve();
+
+      expect(discardUpload).toHaveBeenCalledTimes(1);
+      expect(discardUpload).toHaveBeenCalledWith("srv-1");
       expect(mockRemoveOptimistic).toHaveBeenCalledWith("cid-2");
       expect((opts.ws.send as ReturnType<typeof vi.fn>).mock.calls.length).toBe(sendCalls);
     });

@@ -261,7 +261,7 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
       // the voice-join rollback, which deliberately runs before every
       // code-specific branch and never consumes the frame -> capacity
       // refusals -> the generic toast -> the video rollback.
-      if (handleConnectionError(ws, payload)) return;
+      if (handleConnectionError(ws, payload, id)) return;
       // The game activity loop's own refused activity_update (RATE_LIMITED,
       // TIMED_OUT, ...): it retries on its next poll, and nothing is toasted.
       if (handleActivityRefusal(payload.code, id)) return;

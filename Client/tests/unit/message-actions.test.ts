@@ -124,6 +124,15 @@ describe("messageActionGates", () => {
     setConnectionStatus("connected");
   });
 
+  it("Edit is not offered where the server refuses a post, and returns with can_send", () => {
+    setChannel({ canSend: false });
+    const locked = messageActionGates(own(), makeOpts());
+    expect(locked.edit.shown).toBe(false);
+    expect(locked.delete.shown).toBe(true);
+    setChannel({ canSend: true });
+    expect(messageActionGates(own(), makeOpts()).edit.shown).toBe(true);
+  });
+
   it("a forwarded message of mine cannot be edited, though I can delete it", () => {
     const forward = {
       source_channel_id: 5,

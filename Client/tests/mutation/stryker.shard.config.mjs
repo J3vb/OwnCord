@@ -218,13 +218,17 @@ export const shards = {
     "src/lib/voice/screenshareDelivery.ts",
   ],
   "audio-media-3": [
+    "src/features/messaging/composerWatch.ts",
     "src/features/voice-messages/voiceComposer.ts",
+    "src/features/voice-messages/voiceUploadRules.ts",
     "src/lib/ui/sidePanel.ts",
     "src/lib/voice/gateScale.ts",
   ],
   "audio-media-4": [
     "src/features/channels/channelMenuHeader.ts",
     "src/features/channels/channelMoves.ts",
+    "src/features/channels/focusRefusal.ts",
+    "src/features/direct-messages/dmSearch.ts",
     "src/features/members/scrollReport.ts",
     "src/features/voice-messages/wav.ts",
     "src/lib/ui/savedNotice.ts",

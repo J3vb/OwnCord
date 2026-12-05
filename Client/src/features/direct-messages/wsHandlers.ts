@@ -22,6 +22,8 @@ import type { DispatchApi, Payload, WsRoute } from "../connection/dispatchContex
 import { log, route } from "../connection/dispatchContext";
 import { ServerMessageType as S } from "@lib/protocolTypes";
 import { clearRequestPending } from "./pendingRequests";
+import { showToast } from "../../lib/ui/toast";
+import { connectText } from "../../i18n/connect";
 
 /** The DM slice of `ready`: restate dmStore and reconcile the channels-store mirror rows. */
 export function applyReadyDms(payload: Payload<"ready">): void {
@@ -141,6 +143,11 @@ export function handleDmChannelClose(payload: Payload<"dm_channel_close">): void
   // there is no "channel visited before this DM" to restore, so fall
   // back to another open DM, else the first text channel.
   closeDmLocally(payload.channel_id, () => {
+    // The open conversation went away under the reader: say so before the view moves on.
+    showToast(
+      connectText(closing?.isGroup === true ? "dm.removedFromGroup" : "dm.closedActive"),
+      "info",
+    );
     const next = mostRecentDm(dmStore.getState().channels);
     if (next !== undefined) {
       // Synthesize the channelsStore mirror row before activating: it is

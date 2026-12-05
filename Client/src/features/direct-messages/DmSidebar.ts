@@ -20,6 +20,7 @@ import { enableRovingNavigation, setRovingTabindex } from "@lib/ui/a11y";
 import type { ModalInstance } from "@lib/ui/modalFactory";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { requestsText } from "../../i18n/requests";
+import { dmMatchesQuery } from "./dmSearch";
 import { onPrefChange } from "@lib/prefs/preferences";
 import { convoSignature, renderDmItem } from "./dmRow";
 import { openLeaveConfirm, type DmMenuConvo } from "./dmContextMenu";
@@ -82,7 +83,7 @@ export function createDmSidebar(options: DmSidebarOptions): DmSidebar {
     rendered.forEach((convo, i) => {
       const el = rows[i] as HTMLElement | undefined;
       if (el === undefined) return;
-      const match = q === "" || convo.username.toLowerCase().includes(q);
+      const match = dmMatchesQuery(convo.searchText ?? convo.username.toLowerCase(), q);
       el.hidden = !match;
     });
     setRovingTabindex(list, VISIBLE_ROW);

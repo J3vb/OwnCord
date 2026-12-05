@@ -92,6 +92,9 @@ export interface ChannelCreatePayload {
   readonly can_delete_others: boolean;
   readonly can_pin: boolean;
   readonly can_react?: boolean;
+  /** Composer affordances — see ReadyChannel. Absent means unchanged. */
+  readonly can_attach?: boolean;
+  readonly can_bypass_slow_mode?: boolean;
 }
 
 export interface ChannelUpdatePayload {
