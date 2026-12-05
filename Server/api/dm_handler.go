@@ -53,7 +53,8 @@ var _ dmVoiceEvictor = (*ws.Hub)(nil)
 func MountDMRoutes(r chi.Router, svc *service.Services, broadcaster DMBroadcaster, limiter *auth.RateLimiter, store FileStore) {
 	r.Route("/api/v1/dms", func(r chi.Router) {
 		r.Use(AuthMiddleware(svc.Sessions))
-		r.Post("/", handleCreateDM(svc, broadcaster))
+		r.With(perUserActionLimit(limiter, "dm_open", "too many DMs opened, please slow down")).
+			Post("/", handleCreateDM(svc, broadcaster))
 		r.Post("/group", handleCreateGroupDM(svc, broadcaster, limiter))
 		r.With(compressJSON).Get("/", handleListDMs(svc))
 		r.Patch("/{channelId}", handleRenameGroupDM(svc, broadcaster, limiter))

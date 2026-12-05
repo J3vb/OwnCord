@@ -2191,6 +2191,9 @@ DM channels use participant-based authorization rather than role-based permissio
 
 Create or retrieve a 1-on-1 DM channel with another user. If a DM channel already exists, it is returned and re-opened. A timed-out caller may still reopen an existing channel, but creating a new one is refused with `403 TIMED_OUT`.
 
+Creating and re-opening share a budget of 20 calls per account per minute
+(`429 RATE_LIMITED`).
+
 **Auth:** Required
 
 #### Request
@@ -2747,7 +2750,8 @@ List the caller's pending inbox, newest first.
 
 ### POST /api/v1/dm-requests/{id}/block
 
-Decide a pending request. `block` additionally blocks the sender.
+Decide a pending request. `block` additionally blocks the sender. The four
+actions share a budget of 20 calls per account per minute (`429 RATE_LIMITED`).
 
 **Auth:** Required (recipient only)
 
@@ -2763,10 +2767,11 @@ Decide a pending request. `block` additionally blocks the sender.
 
 #### Errors
 
-| Status | Code        | Reason                                             |
-| ------ | ----------- | -------------------------------------------------- |
-| 404    | `NOT_FOUND` | Not this recipient's request, or it does not exist |
-| 409    | `CONFLICT`  | The request is no longer pending                   |
+| Status | Code           | Reason                                             |
+| ------ | -------------- | -------------------------------------------------- |
+| 404    | `NOT_FOUND`    | Not this recipient's request, or it does not exist |
+| 409    | `CONFLICT`     | The request is no longer pending                   |
+| 429    | `RATE_LIMITED` | The account's budget for these actions is spent    |
 
 ---
 

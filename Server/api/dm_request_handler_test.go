@@ -33,7 +33,7 @@ func buildDMRequestRouter(database *db.DB, broadcaster api.DMBroadcaster) (http.
 	r := chi.NewRouter()
 	svc := service.New(database, auth.NewRateLimiter())
 	api.MountDMRoutes(r, svc, broadcaster, nil, nil)
-	api.MountDMRequestRoutes(r, svc, broadcaster)
+	api.MountDMRequestRoutes(r, svc, broadcaster, nil)
 	api.MountChannelRoutes(r, svc, auth.NewRateLimiter(), nil, nil)
 	return r, svc
 }
@@ -359,7 +359,7 @@ func TestDMRequestHandler_Block_EvictsEvenWhenTransitionLosesRace(t *testing.T) 
 	store := &raceAfterBlockStore{DB: database, requestID: reqID}
 	svc := service.New(store, auth.NewRateLimiter())
 	r := chi.NewRouter()
-	api.MountDMRequestRoutes(r, svc, bc)
+	api.MountDMRequestRoutes(r, svc, bc, nil)
 
 	rr := dmPost(t, r, fmt.Sprintf("/api/v1/dm-requests/%d/block", reqID), recipientTok, map[string]any{})
 	requireStatus(t, rr, http.StatusConflict)

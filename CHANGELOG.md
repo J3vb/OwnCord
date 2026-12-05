@@ -286,6 +286,7 @@ release changes the database, and anything an operator must do first.)
 - **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
 - **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
 - **A connection the server ends (signed in on another device, a sign-out, a full message queue) now closes within seconds.** The app is told why before anything else still queued for it.
+- **Opening a DM and answering a message request now allow 20 calls a minute per account each**, as closing a DM does.
 
 ### Known issues
 
