@@ -54,6 +54,9 @@ type AuditWriter struct {
 	dropped   atomic.Uint64
 	flushes   atomic.Uint64
 	errors    atomic.Uint64
+
+	// ticked, when set, runs on run's goroutine after each timed flush; tests count wakeups with it.
+	ticked func()
 }
 
 // NewAuditWriter returns a writer wired to s, which must be non-nil; once queueSize is
@@ -287,8 +290,13 @@ func (w *AuditWriter) drainQueued(batch []AuditEntry) []AuditEntry {
 
 func (w *AuditWriter) run(ctx context.Context) {
 	defer close(w.done)
-	tick := time.NewTicker(w.flushEvery)
-	defer tick.Stop()
+	// The flush timer runs only while a batch waits: the first queued entry arms
+	// it, so an idle server takes no wakeups here and a batch still waits at most
+	// one interval.
+	timer := time.NewTimer(w.flushEvery)
+	timer.Stop()
+	defer timer.Stop()
+	var timerC <-chan time.Time
 
 	batch := make([]AuditEntry, 0, w.batchSize)
 	flush := func() {
@@ -337,12 +345,21 @@ func (w *AuditWriter) run(ctx context.Context) {
 			if len(batch) >= w.batchSize {
 				flush()
 			}
+			if timerC == nil {
+				timer.Reset(w.flushEvery)
+				timerC = timer.C
+			}
 		case reply := <-w.flushReq:
 			batch = w.drainQueued(batch)
 			flush()
 			close(reply)
-		case <-tick.C:
+		case <-timerC:
 			flush()
+			if w.ticked != nil {
+				w.ticked()
+			}
+			// Spent: the next queued entry arms it again.
+			timerC = nil
 		}
 	}
 }
