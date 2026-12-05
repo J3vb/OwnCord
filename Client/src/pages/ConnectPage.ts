@@ -5,19 +5,14 @@ import { Disposable } from "@lib/disposable";
 import { createElement, appendChildren, setText } from "@lib/dom";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { createLogger } from "@lib/logger";
-import {
-  openSettings,
-  closeSettings,
-  uiStore,
-  setTransientError,
-  setTransientNotice,
-} from "@stores/ui.store";
+import { openSettings, closeSettings, uiStore, setTransientError } from "@stores/ui.store";
 import type { Compatibility, HealthStatus } from "@lib/presence/profiles";
 import { PROTOCOL_EPOCH } from "@lib/protocolTypes";
 import type { RegistrationMode } from "@lib/types";
 import { createServerPanel } from "../features/connection/ServerPanel";
 import { createLoginForm } from "../features/connection/LoginForm";
 import { createIncompatibleNotice } from "../features/connection/IncompatibleNotice";
+import { watchConnectNotice } from "../features/connection/watchConnectNotice";
 import { loadCredential } from "../features/connection/credentials";
 import { desktop } from "../platform/desktop";
 import { createConnectBranding } from "../features/connection/connectBranding";
@@ -331,21 +326,7 @@ export function createConnectPage(
         }
       },
     );
-    // A notice left for this page (the account was just deleted) reads as news, not as a failure.
-    unsubTransientNotice = uiStore.subscribeSelector(
-      (s) => s.transientNotice ?? null,
-      (msg) => {
-        if (msg) {
-          loginForm.showNotice(msg);
-          setTransientNotice(null);
-        }
-      },
-    );
-    const pendingNotice = uiStore.getState().transientNotice;
-    if (pendingNotice) {
-      loginForm.showNotice(pendingNotice);
-      setTransientNotice(null);
-    }
+    unsubTransientNotice = watchConnectNotice((msg) => loginForm.showNotice(msg));
     // Show any pending auth error (e.g. "already connected from another client")
     const pendingError = uiStore.getState().transientError;
     if (pendingError) {
@@ -365,8 +346,7 @@ export function createConnectPage(
     unsubSettingsOpen = null;
     unsubTransientError?.();
     unsubTransientError = null;
-    unsubTransientNotice?.();
-    unsubTransientNotice = null;
+    unsubTransientNotice?.(); // mounted once; nothing re-reads it
     settingsOverlay?.destroy?.();
     settingsOverlay = null;
 

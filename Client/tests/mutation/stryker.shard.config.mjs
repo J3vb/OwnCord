@@ -391,6 +391,7 @@ export const shards = {
   ],
   "transport-auth-11": [
     "src/features/connection/connectBranding.ts",
+    "src/features/connection/watchConnectNotice.ts",
     "src/features/connection/ocLogo.ts",
     "src/features/messaging/readyResync.ts",
     "src/lib/api.ts",
