@@ -35,13 +35,14 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
-    CaptureCleanup.startIn(this)
   }
 
-  // Brought back while a ring is up, or after it ended while away.
+  // Brought back while a ring is up, or after it ended while away. Back from
+  // the camera, too: older captures go.
   override fun onResume() {
     super.onResume()
     RingOverLock.applyTo(this)
+    CaptureCleanup.startIn(this)
   }
 
   // Tauri hands a new intent only to the plugins already loaded. A call

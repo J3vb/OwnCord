@@ -101,6 +101,10 @@ class CallWants {
 // (Mute, Unmute, Leave) and the incoming call's (CallRing: Accept, Decline, a
 // tap on it). Each reaches the webview as an `action` event, and the webview
 // acts on it: this side only shows and takes down, and holds no call.
+//
+// And it tells the webview whether the phone is locked (`lock` events,
+// DeviceLock), and asks Android for the unlock when the webview wants out of
+// its call screen.
 @TauriPlugin
 class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   private var askedForCallPermissions = false
@@ -118,6 +122,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
   private var startedWithMic = false
   private var startedInFront = false
   private var screenKeptOn = false
+  private val lock = LockReport()
 
   // The activity on screen, whose window holds the screen flag and which
   // starts the service and asks for permissions. Android builds a new one
@@ -129,6 +134,11 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     loaded = true
     CallActionReceiver.sink = { intent -> pressed(intent, throughActivity = false) }
     HostScreen.follow { shown, _ -> onShown(shown) }
+    // The page shows the call screen alone while the phone is locked: it
+    // hears the lock as it changes, and again whenever the app may have come
+    // over the lock screen or gone back behind it.
+    RingOverLock.onChange = { reportLock() }
+    DeviceLock.watch(activity.applicationContext) { screenOff -> reportLock(screenOff) }
     // Started by a press on a ring an earlier process put up: take that ring
     // back first, so its Accept counts.
     CallRingState.restore(activity.applicationContext)
@@ -224,6 +234,47 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
     if (event.channelId != null) payload.put("channelId", event.channelId)
     intent.getStringExtra(CallActions.EXTRA_INSTANCE)?.let { payload.put("instance", it) }
     return payload
+  }
+
+  private fun lockPayload(report: LockReport.Report): JSObject {
+    val payload = JSObject()
+    payload.put("locked", report.locked)
+    payload.put("seq", report.seq)
+    return payload
+  }
+
+  private fun readLock(): LockReport.Report = lock.read(DeviceLock.keyguardLocked(shownIn))
+
+  private fun reportLock(screenOff: Boolean = false) {
+    val report = if (screenOff) lock.screenOff() else readLock()
+    trigger(LOCK_EVENT, lockPayload(report))
+  }
+
+  // The phone's lock now, for a page that may have missed an event.
+  @Command
+  fun lockState(invoke: Invoke) {
+    invoke.resolve(lockPayload(readLock()))
+  }
+
+  // The page's way out of the call screen while the phone is locked: Android
+  // asks for the unlock, and the page hears "unlocked" only once it is done.
+  // Answers with the lock as it then stands.
+  @Command
+  fun unlock(invoke: Invoke) {
+    val shown = shownIn
+    shown.runOnUiThread {
+      if (DeviceLock.keyguardLocked(shown) == false) {
+        val report = readLock()
+        trigger(LOCK_EVENT, lockPayload(report))
+        invoke.resolve(lockPayload(report))
+        return@runOnUiThread
+      }
+      DeviceLock.dismiss(shown) { unlocked ->
+        val report = if (unlocked) lock.dismissed() else readLock()
+        trigger(LOCK_EVENT, lockPayload(report))
+        invoke.resolve(lockPayload(report))
+      }
+    }
   }
 
   @Command
@@ -331,6 +382,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onResume() {
     super.onResume()
+    reportLock()
     if (!wants.active) return
     // Back in front, the service starts again when that gets it more than
     // it has: a mic or camera granted since (Android adds a type only on a
@@ -401,5 +453,6 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
 
   companion object {
     private const val ACTION_EVENT = "action"
+    private const val LOCK_EVENT = "lock"
   }
 }

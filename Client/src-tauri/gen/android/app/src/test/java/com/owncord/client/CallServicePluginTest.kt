@@ -2,8 +2,10 @@ package com.owncord.client
 
 import android.Manifest
 import android.app.Application
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Looper
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
@@ -17,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowKeyguardManager
 
 // The call service plugin between the call notifications and the page: which
 // presses reach the page, which take the ring down at once, and when the
@@ -33,6 +36,7 @@ class CallServicePluginTest {
     CallRingState.buttons.ringDown(CHANNEL)
     CallRing.cancel(context)
     HostScreen.forgetShown()
+    RingOverLock.onChange = null
   }
 
   // The ring the page put up, as the notification shows it: its token rides
@@ -222,6 +226,53 @@ class CallServicePluginTest {
 
     plugin.onResume()
     assertNull(shadowOf(app).nextStartedService)
+  }
+
+  private fun keyguard(): ShadowKeyguardManager =
+    shadowOf(context.getSystemService(KeyguardManager::class.java))
+
+  // The page hears the phone's lock whenever the app comes back, as the
+  // screen goes off (locked ahead of the keyguard) and as the user unlocks.
+  @Test
+  fun thePageHearsThePhonesLock() {
+    val (plugin, _) = loaded()
+    val page = RecordedListener(plugin, "lock")
+    keyguard().setKeyguardLocked(true)
+
+    plugin.onResume()
+    context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    shadowOf(Looper.getMainLooper()).idle()
+    keyguard().setKeyguardLocked(false)
+    context.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertEquals(listOf(true, true, false), page.events.map { it.getBoolean("locked") })
+    val numbers = page.events.map { it.getLong("seq") }
+    assertEquals(numbers.sorted(), numbers)
+    assertEquals(numbers.size, numbers.toSet().size)
+  }
+
+  // Leaving the call screen of a locked phone asks Android for the unlock,
+  // and the page hears "unlocked" only once the user finished it.
+  @Test
+  fun anUnlockOpensTheAppOnlyOnceItSucceeded() {
+    val (plugin, _) = loaded()
+    val page = RecordedListener(plugin, "lock")
+    keyguard().setKeyguardLocked(true)
+
+    val cancelled = RecordedInvoke()
+    plugin.unlock(cancelled.invoke)
+    assertTrue(page.events.isEmpty())
+    keyguard().setKeyguardLocked(true)
+    assertTrue(cancelled.awaitAnswer().second.getBoolean("locked"))
+
+    val asked = RecordedInvoke()
+    plugin.unlock(asked.invoke)
+    keyguard().setKeyguardLocked(false)
+    val answer = asked.awaitAnswer()
+    assertTrue(answer.first)
+    assertFalse(answer.second.getBoolean("locked"))
+    assertEquals(listOf(true, false), page.events.map { it.getBoolean("locked") })
   }
 
   // Android hands the start to the service, which reaches the foreground.

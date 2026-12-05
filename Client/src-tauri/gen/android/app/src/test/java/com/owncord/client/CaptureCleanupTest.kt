@@ -8,7 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CaptureCleanupTest {
-  private val day = 24L * 60L * 60L * 1000L
+  private val minute = 60L * 1000L
+  private val day = 24L * 60L * minute
   private val now = 10L * day
 
   private fun file(dir: File, name: String, ageMs: Long, bytes: Int = 4): File {
@@ -19,18 +20,20 @@ class CaptureCleanupTest {
   }
 
   @Test
-  fun removesOnlyDayOldCaptures() {
+  fun removesCapturesOlderThanAQuarterHour() {
     val dir = Files.createTempDirectory("captures").toFile()
     val old = file(dir, "JPEG_20261201_1.jpg", 2 * day)
-    val fresh = file(dir, "JPEG_20261204_2.jpg", 60_000L)
+    val earlier = file(dir, "JPEG_20261204_5.jpg", 16 * minute)
+    val fresh = file(dir, "JPEG_20261204_2.jpg", 14 * minute)
     val freshEmpty = file(dir, "JPEG_20261204_3.jpg", 1_000L, bytes = 0)
     val otherName = file(dir, "holiday.jpg", 3 * day)
     val otherType = file(dir, "JPEG_20261201_4.png", 3 * day)
     val folder = File(dir, "JPEG_folder.jpg").apply { mkdir(); setLastModified(now - 3 * day) }
 
-    assertEquals(1, CaptureCleanup.sweep(dir, now))
+    assertEquals(2, CaptureCleanup.sweep(dir, now))
 
     assertFalse(old.exists())
+    assertFalse(earlier.exists())
     assertTrue(fresh.exists())
     assertTrue(freshEmpty.exists())
     assertTrue(otherName.exists())

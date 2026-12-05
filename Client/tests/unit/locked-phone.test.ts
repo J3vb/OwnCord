@@ -1,0 +1,245 @@
+// The Android app over a locked phone: the page shows the call's own screen
+// and nothing else, on every layout, until the host says the phone is
+// unlocked. Back and Escape do not take it down; "Open app" asks the host for
+// the unlock and changes nothing by itself.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MobileAudioState } from "../../src/platform/contracts/mobileAudio";
+
+const host = vi.hoisted(() => ({
+  android: true,
+  report: null as ((locked: boolean) => void) | null,
+  unlock: vi.fn(),
+  route: vi.fn(),
+}));
+
+vi.mock("../../src/lib/hostOs", () => ({ isAndroidApp: () => host.android }));
+vi.mock("../../src/platform/desktop", () => ({
+  desktop: {
+    callService: {
+      onLock: (_signal: AbortSignal, handler: (locked: boolean) => void) => {
+        host.report = handler;
+      },
+      unlock: host.unlock,
+    },
+    mobileAudio: { setRoute: host.route },
+  },
+}));
+
+// The shared Back history, replaced by a stub that records the claims.
+const back = vi.hoisted(() => ({ claims: [] as Array<() => void> }));
+vi.mock("../../src/lib/ui/backHistory", () => ({
+  claimBack: (onBack: () => void) => {
+    back.claims.push(onBack);
+    return {
+      release: () => {
+        const at = back.claims.indexOf(onBack);
+        if (at !== -1) back.claims.splice(at, 1);
+      },
+    };
+  },
+}));
+
+import { installLockedPhone } from "../../src/features/voice/lockedPhone";
+import {
+  provideLockedCallControls,
+  refreshLockedCall,
+  type LockedCallControls,
+} from "../../src/features/voice/lockedCallSource";
+import { voiceStore } from "../../src/stores/voice.store";
+import { mobileRouteStore } from "../../src/features/voice/mobileRoutes";
+import { Disposable } from "../../src/lib/disposable";
+
+const ROUTES: MobileAudioState = {
+  supported: true,
+  routes: [
+    { kind: "earpiece", name: "" },
+    { kind: "speaker", name: "" },
+  ],
+  active: "earpiece",
+  manual: null,
+  interrupted: false,
+  lost: 0,
+};
+
+let page: HTMLElement;
+let owner: Disposable;
+let ring: { title: string; subtitle: string } | null;
+const controls = {
+  accept: vi.fn<() => void>(),
+  decline: vi.fn<() => void>(),
+  toggleMute: vi.fn<() => void>(),
+  leave: vi.fn<() => void>(),
+};
+
+const cover = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-testid='locked-call-cover']");
+const button = (id: string): HTMLButtonElement =>
+  document.querySelector<HTMLButtonElement>(`[data-testid='locked-call-${id}']`)!;
+const shown = (id: string): boolean => {
+  const btn = button(id);
+  return !btn.closest<HTMLElement>("[hidden]");
+};
+const coverUp = async (): Promise<HTMLElement> => {
+  await vi.waitFor(() => expect(cover()).not.toBeNull());
+  return cover()!;
+};
+const pageShut = (): boolean =>
+  page.hasAttribute("inert") && document.documentElement.classList.contains("phone-locked");
+
+/** The phone's Back, as the shared history runs it: the newest claim goes, then its onBack. */
+function pressBack(): void {
+  const top = back.claims.pop();
+  top?.();
+}
+
+function provide(): void {
+  const given: LockedCallControls = { ring: () => ring, ...controls };
+  provideLockedCallControls(given, owner.signal);
+}
+
+beforeEach(() => {
+  host.android = true;
+  host.report = null;
+  host.unlock.mockReset();
+  host.route.mockReset();
+  back.claims.length = 0;
+  for (const fn of Object.values(controls)) fn.mockReset();
+  ring = null;
+  owner = new Disposable();
+  page = document.createElement("div");
+  page.id = "app";
+  page.appendChild(document.createElement("button"));
+  document.body.appendChild(page);
+  voiceStore.setState((s) => ({
+    ...s,
+    currentChannelId: null,
+    voiceStatus: "idle",
+    localMuted: false,
+  }));
+  mobileRouteStore.setState(() => ROUTES);
+});
+
+afterEach(() => {
+  // The phone unlocks: whatever the test left goes.
+  host.report?.(false);
+  owner.destroy();
+  page.remove();
+  document.body.replaceChildren();
+});
+
+describe("the app over a locked phone", () => {
+  it("counts the phone as locked until the host says otherwise", async () => {
+    installLockedPhone();
+    expect(pageShut()).toBe(true);
+    await coverUp();
+    expect(button("open")).toBeTruthy();
+    // Nothing of the page under it takes a tap or the focus.
+    expect(page.hasAttribute("inert")).toBe(true);
+
+    host.report!(false);
+    expect(cover()).toBeNull();
+    expect(page.hasAttribute("inert")).toBe(false);
+    expect(document.documentElement.classList.contains("phone-locked")).toBe(false);
+  });
+
+  it("shows a ring with Decline and Accept, which answer through the page", async () => {
+    ring = { title: "Ada is calling", subtitle: "Incoming call" };
+    provide();
+    installLockedPhone();
+    await coverUp();
+    expect(document.querySelector("[data-testid='locked-call-title']")!.textContent).toBe(
+      "Ada is calling",
+    );
+    expect(shown("accept")).toBe(true);
+    expect(shown("decline")).toBe(true);
+    expect(shown("leave")).toBe(false);
+
+    button("accept").click();
+    expect(controls.accept).toHaveBeenCalledOnce();
+    button("decline").click();
+    expect(controls.decline).toHaveBeenCalledOnce();
+    expect(host.unlock).not.toHaveBeenCalled();
+  });
+
+  it("shows the call's Mute, speaker and Leave once the ring is answered", async () => {
+    ring = { title: "Ada is calling", subtitle: "Incoming call" };
+    provide();
+    installLockedPhone();
+    await coverUp();
+
+    ring = null;
+    refreshLockedCall();
+    voiceStore.setState((s) => ({ ...s, currentChannelId: 100, voiceStatus: "connected" }));
+    await vi.waitFor(() => expect(shown("mute")).toBe(true));
+    expect(shown("accept")).toBe(false);
+    expect(shown("speaker")).toBe(true);
+    expect(shown("leave")).toBe(true);
+
+    button("mute").click();
+    expect(controls.toggleMute).toHaveBeenCalledOnce();
+    voiceStore.setState((s) => ({ ...s, localMuted: true }));
+    await vi.waitFor(() => expect(button("mute").getAttribute("aria-label")).toBe("Unmute"));
+    button("speaker").click();
+    expect(host.route).toHaveBeenCalledWith("speaker");
+    button("leave").click();
+    expect(controls.leave).toHaveBeenCalledOnce();
+    // Still the call screen alone: none of these asks for the unlock.
+    expect(host.unlock).not.toHaveBeenCalled();
+    expect(pageShut()).toBe(true);
+  });
+
+  it("stays up through Back and Escape", async () => {
+    ring = { title: "Ada is calling", subtitle: "Incoming call" };
+    provide();
+    installLockedPhone();
+    const shownCover = await coverUp();
+
+    pressBack();
+    pressBack();
+    shownCover.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    expect(cover()).toBe(shownCover);
+    expect(back.claims).toHaveLength(1);
+    expect(pageShut()).toBe(true);
+    expect(host.unlock).not.toHaveBeenCalled();
+  });
+
+  it("opens the app only once the host says the unlock went through", async () => {
+    installLockedPhone();
+    await coverUp();
+
+    button("open").click();
+    expect(host.unlock).toHaveBeenCalledOnce();
+    // Asked, not done: the user may still cancel the unlock.
+    expect(cover()).not.toBeNull();
+    expect(pageShut()).toBe(true);
+
+    host.report!(true);
+    expect(pageShut()).toBe(true);
+    host.report!(false);
+    expect(cover()).toBeNull();
+    expect(back.claims).toHaveLength(0);
+  });
+
+  it("keeps what the page adds while locked out of reach, and gives it back on unlock", async () => {
+    installLockedPhone();
+    await coverUp();
+    const toast = document.createElement("div");
+    document.body.appendChild(toast);
+    await vi.waitFor(() => expect(toast.hasAttribute("inert")).toBe(true));
+
+    host.report!(false);
+    expect(toast.hasAttribute("inert")).toBe(false);
+  });
+
+  it("does nothing outside the Android app", () => {
+    host.android = false;
+    installLockedPhone();
+    expect(host.report).toBeNull();
+    expect(page.hasAttribute("inert")).toBe(false);
+    expect(document.documentElement.classList.contains("phone-locked")).toBe(false);
+  });
+});

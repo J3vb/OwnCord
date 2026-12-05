@@ -5,10 +5,13 @@ import android.os.Environment
 import java.io.File
 
 // wry saves each "Take photo" capture as Pictures/JPEG_*.jpg in the app's own
-// external files dir and never deletes it. Captures a day old are attached or
-// abandoned by now; a fresh one may still be waiting for the camera to finish.
+// external files dir and never deletes it. The page gets the picture as a
+// file it reads when it attaches it, with no word back once that is done, so
+// the sweep runs each time the app comes back to the front: a capture a
+// quarter of an hour old has been attached or dropped by then, and a fresh one
+// may still be on its way from the camera or to the page.
 object CaptureCleanup {
-  private const val STALE_AGE_MS = 24L * 60L * 60L * 1000L
+  private const val STALE_AGE_MS = 15L * 60L * 1000L
 
   fun startIn(context: Context) {
     val dir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: return

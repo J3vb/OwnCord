@@ -36,6 +36,7 @@ import {
 } from "../../features/voice/livekitSession";
 import { createSidebarVoiceCallbacks } from "./VoiceCallbacks";
 import { createIncomingCallBanner } from "../../features/direct-messages/IncomingCallBanner";
+import { followLockedCall } from "../../features/direct-messages/lockedCallControls";
 import { createRingController, createOutgoingCall } from "@lib/voice/callRing";
 import {
   startRingChime,
@@ -88,6 +89,7 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
   st.callBanner.mount(st.root!);
 
   st.children.push(st.callBanner);
+  st.unsubscribers.push(followLockedCall(st, pg, ms.voiceKeybindActions));
 
   st.outgoingCall = createOutgoingCall({
     onChange: (state) => {

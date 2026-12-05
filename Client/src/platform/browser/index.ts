@@ -81,11 +81,13 @@ const appAudio: AppAudio = {
   stop: async () => undefined,
 };
 
-// A browser tab has no service to keep a call alive in the background, and
-// no call notification with buttons.
+// A browser tab has no service to keep a call alive in the background, no
+// call notification with buttons, and no phone lock to follow.
 const callService: CallService = {
   update: () => undefined,
   onAction: () => undefined,
+  onLock: () => undefined,
+  unlock: () => undefined,
 };
 
 // A tab plays a call wherever the browser does, and hears of no phone call.

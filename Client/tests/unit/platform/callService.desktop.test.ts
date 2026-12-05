@@ -250,3 +250,86 @@ describe("the call notifications' buttons", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 });
+
+describe("the phone's lock", () => {
+  let owner: Disposable;
+  /** The plugin's `lock` event, as each listener registered for it. */
+  let registered: ((raw: unknown) => void)[];
+  const heard = vi.fn<(locked: boolean) => void>();
+  /** What the host answers each lock command with. */
+  let answers: Record<string, unknown>;
+
+  async function follow(signal: AbortSignal): Promise<CallService> {
+    const callService = await load();
+    callService.onLock(signal, heard);
+    await settle();
+    return callService;
+  }
+
+  beforeEach(() => {
+    owner = new Disposable();
+    registered = [];
+    answers = { call_lock_state: { locked: true, seq: 2 } };
+    host.unregister.mockResolvedValue(undefined);
+    host.listen.mockImplementation((_plugin, _event, onEvent: (raw: unknown) => void) => {
+      registered.push(onEvent);
+      return Promise.resolve({ unregister: host.unregister });
+    });
+    host.invoke.mockImplementation((command: string) => Promise.resolve(answers[command] ?? null));
+  });
+  afterEach(() => owner.destroy());
+
+  it("is read from the host once the listener is in, then followed", async () => {
+    await follow(owner.signal);
+    expect(host.listen).toHaveBeenCalledWith("owncord-call-service", "lock", expect.any(Function));
+    expect(host.invoke).toHaveBeenCalledWith("call_lock_state");
+    registered[0]!({ locked: false, seq: 3 });
+    expect(heard.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("drops a report older than the one handed on", async () => {
+    await follow(owner.signal);
+    // Sent before the answer above was read, and arriving after it.
+    registered[0]!({ locked: false, seq: 1 });
+    expect(heard.mock.calls).toEqual([[true]]);
+  });
+
+  it("drops what is not a lock report, with a warning", async () => {
+    answers = {};
+    await follow(owner.signal);
+    registered[0]!({ locked: "no", seq: 4 });
+    expect(heard).not.toHaveBeenCalled();
+    expect(host.warn).toHaveBeenCalledWith("Unknown lock report");
+  });
+
+  it("hears an unlock only as the host answers it", async () => {
+    const callService = await follow(owner.signal);
+    answers = { call_unlock: { locked: true, seq: 5 } };
+    callService.unlock();
+    await settle();
+    expect(host.invoke).toHaveBeenLastCalledWith("call_unlock");
+    expect(heard.mock.calls).toEqual([[true], [true]]);
+
+    answers = { call_unlock: { locked: false, seq: 6 } };
+    callService.unlock();
+    await settle();
+    expect(heard).toHaveBeenLastCalledWith(false);
+  });
+
+  it("is still read, with a warning, on a host that will not listen", async () => {
+    const refusal = new Error("plugin not found");
+    host.listen.mockRejectedValue(refusal);
+    await follow(owner.signal);
+    expect(host.warn).toHaveBeenCalledWith("Lock events unavailable", refusal);
+    expect(heard.mock.calls).toEqual([[true]]);
+  });
+
+  it("stops with its owner", async () => {
+    await follow(owner.signal);
+    owner.destroy();
+    await settle();
+    expect(host.unregister).toHaveBeenCalledOnce();
+    registered[0]!({ locked: false, seq: 9 });
+    expect(heard.mock.calls).toEqual([[true]]);
+  });
+});

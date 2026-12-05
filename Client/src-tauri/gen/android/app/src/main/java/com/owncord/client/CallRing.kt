@@ -309,7 +309,14 @@ object RingOverLock {
     }
   }
 
+  // Heard after each change, on the main thread: the call service plugin
+  // reads the phone's lock again for the page.
+  @Volatile var onChange: (() -> Unit)? = null
+
   private fun show() {
-    main.post { HostScreen.shownNow()?.let(::applyTo) }
+    main.post {
+      HostScreen.shownNow()?.let(::applyTo)
+      onChange?.invoke()
+    }
   }
 }

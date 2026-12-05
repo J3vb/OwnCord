@@ -56,7 +56,8 @@ What you get:
   who sent it.
 - **Calls:** a direct message call rings like a phone call, with Accept and
   Decline, on the lock screen too. It stops when you answer on another device
-  or the caller hangs up. A missed call leaves a notification.
+  or the caller hangs up. A missed call leaves a notification. While the phone
+  is locked, the app shows only the call; **Open app** asks you to unlock first.
 
 If the row says something else:
 
