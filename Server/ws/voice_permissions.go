@@ -183,8 +183,8 @@ func (h *Hub) voiceGrantsAndStay(ctx context.Context, userID, channelID int64, j
 	}
 	return voicePublishGrants{
 		microphone:  voiceMicrophoneAllowed(sub.Has(permissions.SpeakVoice), state),
-		camera:      sub.Has(permissions.UseVideo),
-		screenshare: sub.Has(permissions.ShareScreen),
+		camera:      permissions.CanPublishVideo(sub, permissions.UseVideo) == nil,
+		screenshare: permissions.CanPublishVideo(sub, permissions.ShareScreen) == nil,
 	}, true, mayStay, nil
 }
 

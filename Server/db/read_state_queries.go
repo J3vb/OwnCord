@@ -74,17 +74,21 @@ const channelUnreadCountsSQL = `SELECT c.id,
                    WHERE rs.channel_id = c.id AND rs.user_id = ?), 0) AS mentions,
         COALESCE((SELECT rs.last_message_id FROM read_states rs
                    WHERE rs.channel_id = c.id AND rs.user_id = ?), 0) AS last_read
- FROM channels c
- WHERE c.import_pending = 0
-   AND (c.type IN ('text', 'announcement', 'voice')
-        OR (c.type = 'dm' AND EXISTS (SELECT 1 FROM dm_participants dp
-                                       WHERE dp.channel_id = c.id AND dp.user_id = ?)))`
+ FROM (SELECT g.id FROM channels g
+        WHERE g.parent_channel_id IS NULL AND g.type != 'dm'
+          AND g.type IN ('text', 'announcement', 'voice') AND g.import_pending = 0
+       UNION ALL
+       SELECT d.id FROM dm_participants dp CROSS JOIN channels d ON d.id = dp.channel_id
+        WHERE dp.user_id = ? AND d.type = 'dm' AND d.import_pending = 0) c`
 
 // GetChannelUnreadCounts returns per-channel unread counts and last message
 // IDs for a user, with 0,0 for empty channels. Text, announcement and voice
 // channels are included, and DM channels only for this user's participation;
 // the ready payload's dm_channels[] takes its mention_count from
-// GetUserDMChannels instead. The DM predicate hits idx_dm_participants_user.
+// GetUserDMChannels instead. Neither branch grows with the server's DM or thread
+// count: the guild one reads idx_channels_guild (its first two terms repeat that
+// index's WHERE so the planner can use it), and CROSS JOIN pins the DM one to the
+// caller's idx_dm_participants_user rows even where table statistics are small.
 func (d *DB) GetChannelUnreadCounts(ctx context.Context, userID int64) (map[int64]ChannelUnread, error) {
 	rows, err := d.reader.QueryContext(ctx, channelUnreadCountsSQL,
 		userID, userID, userID, userID,

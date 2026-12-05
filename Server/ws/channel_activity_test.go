@@ -791,3 +791,24 @@ func TestChatSend_ReplyPingReachesMentionsAndActivity(t *testing.T) {
 		t.Errorf("parent author entry = %+v, want mentions_you", e)
 	}
 }
+
+// TestChannelActivity_SecondDeviceUnfocusedGetsHint: one user, two connections. Only the one
+// focused on the channel is spared the hint; the other device still learns of the message.
+func TestChannelActivity_SecondDeviceUnfocusedGetsHint(t *testing.T) {
+	f := newActivityFixture(t)
+	reader := f.user(t, "two-devices", permissions.MemberRoleID)
+	focusedSend := f.connect(reader, f.textID)
+	focusedConn := f.hub.clients[reader.ID][0]
+	otherSend := registerEmitTestClient(f.hub, reader.ID, 0)
+	f.hub.clients[reader.ID] = append([]*Client{focusedConn}, f.hub.clients[reader.ID]...)
+
+	_, msgID := f.send(t, f.author, f.textID, "hello both")
+	f.flush()
+
+	if e := wantOneEntry(t, "unfocused device", activityFrames(otherSend)); e.ChannelID != f.textID || e.MessageID != msgID {
+		t.Errorf("unfocused device entry = %+v, want channel %d message %d", e, f.textID, msgID)
+	}
+	if got := activityFrames(focusedSend); len(got) != 0 {
+		t.Errorf("focused device received %+v, want nothing", got)
+	}
+}
