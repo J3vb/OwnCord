@@ -105,6 +105,7 @@ release changes the database, and anything an operator must do first.)
 **Accounts & admin**
 
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
+- Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
 
 **Android app**
 
@@ -120,6 +121,10 @@ release changes the database, and anything an operator must do first.)
 - Another app's call (WhatsApp, Signal, Teams) puts the OwnCord call on hold while it lasts, as a phone call already did; a call that only rings does not.
 - Holding the phone to your ear on the earpiece turns the screen off, so your cheek cannot press Leave or Mute.
 - A call that rings on a locked phone opens the app over the lock screen, where you can answer it without unlocking, and the answered call stays in view until it ends. The notification's own Accept button still asks you to unlock first.
+
+**Speed**
+
+- Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
 
 **Voice & video**
 
@@ -197,9 +202,11 @@ release changes the database, and anything an operator must do first.)
 - On Linux at app zoom above 100%, other people's video in small tiles was blurrier than on Windows.
 - On Linux, a touchpad pinch magnified the whole app; it now does nothing (hold Ctrl and scroll to zoom a picture or video).
 - Games started from the Flatpak or Snap version of Steam did not show as "Playing".
+- The connection test in Settings > Logs said incoming media could not be checked on Linux; in a call it now checks that other people's audio and video really decode, as on Windows.
 
 ### Added
 
+- A locked-out owner with a shell on the server's host can run `chatserver owner-recovery` (with the server stopped) for a one-time recovery credential, instead of restoring a backup and running setup again. Issuing and using it show in the audit log as `owner_recovery_issued` and `owner_recovery_used`. See [Locked out of the owner account](docs/hosting/backups.md#locked-out-of-the-owner-account).
 - The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
 - The app sends reads it needs at the same moment (for example when Settings opens) as one request to the new `POST /api/v1/batch`, so your proxy log shows fewer lines. Each read still counts toward its own rate limit. An older server gets separate requests as before.
 
@@ -219,11 +226,14 @@ release changes the database, and anything an operator must do first.)
 
 **Hosting**
 
+- New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
+- Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
 - The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
 - The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
+- On a database over 256 MB the server could hold about 2 GB of memory in page caches; each reader connection now keeps 8 MB (the writer keeps 64 MB). Sign-in and file lookups that run on every request are also prepared once instead of each time.
 
 ### Fixed
 
@@ -238,6 +248,9 @@ release changes the database, and anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **Signing out, removing a saved server or turning off Remember password while the OS keyring (or the phone's key store) refused the change could leave the older saved sign-in in place for a later start.** The app now says the sign-in is still stored, never uses that older copy, and finishes the removal once the keyring answers again.
+- **Desktop: a server answer that redirects a picture, video, sound or other request now shows as an error.** The app's local connection to your server carries each request to one address only.
+- **Links in the notes of an offered update opened at once, and very long notes kept Settings > About busy.** Those links now show their address and ask first, as labelled links in messages do, and the notes are cut to a readable length.
 - **With a channel open on one device, your other devices got no unread dot for it.** Each device now gets it unless it has that channel open itself.
 - **When a caller reloaded the app or lost connection, the other person's phone kept ringing for about 30 seconds.** The ring now stops right away.
 - **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
@@ -256,6 +269,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Under the hood
 
+- Faster server paths: a batch of reads of one channel (history, pins, threads) is sent gzipped, and big photo thumbnails are made about a quarter faster.
 - Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 
 ## v2.12.0

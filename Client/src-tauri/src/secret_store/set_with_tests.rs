@@ -1,5 +1,30 @@
 use super::*;
 
+/// [`set_checked`] for a fallback file whose entries carry no mark.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn set_with(
+    account: &str,
+    secret: &str,
+    declined: impl Fn() -> bool,
+    keyring_set: impl Fn(&str, &str) -> Result<(), String>,
+    keyring_get: impl Fn(&str) -> Result<Option<String>, String>,
+    keyring_delete: impl Fn(&str) -> Result<(), String>,
+    fallback_set: impl Fn(&str, &str) -> Result<(), String>,
+    fallback_clear: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<Backend, String> {
+    set_checked(
+        account,
+        secret,
+        declined,
+        keyring_set,
+        keyring_get,
+        keyring_delete,
+        fallback_set,
+        fallback_clear,
+        |_| false,
+    )
+}
+
 // -- set_with: finding "a failed keyring write must not leave a stale entry" --
 
 #[test]

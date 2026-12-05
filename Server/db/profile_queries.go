@@ -157,7 +157,7 @@ func (d *DB) IsBannerFile(ctx context.Context, fileID string) (bool, error) {
 // uploaded avatar (an attachment with no channel, private to its uploader) be served
 // to every authenticated user while in use.
 func (d *DB) IsAvatarFileURL(ctx context.Context, url string) (bool, error) {
-	n, err := d.q.CountUsersWithAvatar(ctx, &url)
+	n, err := d.q.CountUsersWithAvatar(withCachedReads(ctx), &url)
 	if err != nil {
 		return false, fmt.Errorf("IsAvatarFileURL: %w", err)
 	}

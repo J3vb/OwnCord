@@ -30,6 +30,10 @@
 //   socket within tens of seconds rather than holding a request until the
 //   data-phase deadline. This is best-effort: a socket option the system
 //   refuses is logged and the verified connection is used anyway.
+// - An upstream redirect (any 3xx but 304) is answered with an empty 502 and
+//   its connection dropped, on this path and the one-shot one: a tunneled
+//   request names one route on one server, so the webview never gets a
+//   `Location` to follow, whether it asked through fetch or a media element.
 // - A pooled connection that fails with an I/O error before any response
 //   byte reaches the webview (closed, reset, or a dead path) is retried once
 //   on a fresh connection. That is safe only because pooled requests are
@@ -94,6 +98,27 @@ pub(crate) fn cert_error_response() -> Vec<u8> {
         body
     )
     .into_bytes()
+}
+
+/// What the webview gets in place of an upstream redirect ([`is_redirect`]).
+pub(crate) const REDIRECT_REFUSED: &[u8] =
+    b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+/// Whether the tunnel answers `status` with [`REDIRECT_REFUSED`]: every 3xx
+/// but 304 Not Modified, which sends the webview nowhere else.
+pub(crate) fn is_redirect(status: u16) -> bool {
+    (300..=399).contains(&status) && status != 304
+}
+
+/// The status code on a response's status line (without its line ending).
+pub(crate) fn status_code(line: &[u8]) -> Option<u16> {
+    std::str::from_utf8(line)
+        .ok()?
+        .split(' ')
+        .nth(1)?
+        .parse()
+        .ok()
+        .filter(|code| (100..=999).contains(code))
 }
 
 /// Cap on a response head, and on a chunked body's trailer section.
@@ -421,6 +446,15 @@ where
             _ => break (raw, response),
         }
     };
+    if is_redirect(response.status) {
+        // Its body is left unread, so the connection is not reused.
+        local
+            .write_all(REDIRECT_REFUSED)
+            .await
+            .map_err(ExchangeError::fatal)?;
+        local.flush().await.map_err(ExchangeError::fatal)?;
+        return Ok(false);
+    }
     local
         .write_all(&close_for_webview(&raw))
         .await
@@ -491,13 +525,9 @@ fn parse_head(raw: &[u8], is_head: bool) -> std::io::Result<ResponseHead> {
     let mut lines = head_lines(raw);
     let status_line = std::str::from_utf8(lines.next().unwrap_or_default())
         .map_err(|_| invalid("malformed status line"))?;
-    let mut parts = status_line.split(' ');
-    let version = parts.next().unwrap_or_default();
-    let status: u16 = parts
-        .next()
-        .and_then(|code| code.parse().ok())
-        .filter(|code| (100..=999).contains(code))
-        .ok_or_else(|| invalid("malformed status line"))?;
+    let version = status_line.split(' ').next().unwrap_or_default();
+    let status =
+        status_code(status_line.as_bytes()).ok_or_else(|| invalid("malformed status line"))?;
     let mut keep_alive = match version {
         "HTTP/1.1" => true,
         "HTTP/1.0" => false,
@@ -562,7 +592,7 @@ fn parse_head(raw: &[u8], is_head: bool) -> std::io::Result<ResponseHead> {
 /// The response head as the webview gets it: every `Connection` field
 /// replaced by one `Connection: close`, all other bytes unchanged. The
 /// loopback connection ends with this response, exactly as before pooling.
-fn close_for_webview(raw: &[u8]) -> Vec<u8> {
+pub(crate) fn close_for_webview(raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(raw.len() + 19);
     let mut rest = raw;
     let mut first = true;
@@ -1238,6 +1268,58 @@ mod tests {
         assert!(got.contains("\r\nConnection: close\r\n"));
         assert!(!got.to_ascii_lowercase().contains("keep-alive"));
         assert_eq!(connection_headers(&got), 1);
+        assert!(pooled);
+    }
+
+    #[tokio::test]
+    async fn an_upstream_redirect_is_answered_with_an_error_and_not_pooled() {
+        for status in [
+            "301 Moved Permanently",
+            "302 Found",
+            "303 See Other",
+            "307 Temporary Redirect",
+            "308 Permanent Redirect",
+        ] {
+            let reply: &'static [u8] = Box::leak(
+                format!(
+                    "HTTP/1.1 {status}\r\nLocation: http://127.0.0.1:1234/x\r\nContent-Length: 4\r\n\r\nbody"
+                )
+                .into_bytes()
+                .into_boxed_slice(),
+            );
+            let (got, pooled) = relay_once(reply, false, false).await;
+            assert!(got.starts_with("HTTP/1.1 502 "), "{status}: {got:?}");
+            assert!(
+                !got.to_ascii_lowercase().contains("location"),
+                "{status}: {got:?}"
+            );
+            assert!(!got.contains("body"), "{status}: {got:?}");
+            assert!(
+                !pooled,
+                "{status}: its body was not read, so the connection is not reused"
+            );
+        }
+        // Through the pool's own entry point as well.
+        let pool = ConnPool::new();
+        let (conn, _) = upstream(
+            vec![Some(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1234/\r\nContent-Length: 0\r\n\r\n")],
+            false,
+        );
+        let (got, _) = fetch(&pool, HOST, Some(FP), Some(conn)).await;
+        let got = got.expect("request");
+        assert!(got.starts_with("HTTP/1.1 502 "), "{got:?}");
+        assert!(!got.contains("127.0.0.1:1234"), "{got:?}");
+    }
+
+    #[tokio::test]
+    async fn a_not_modified_answer_is_relayed_and_pooled() {
+        let (got, pooled) = relay_once(
+            b"HTTP/1.1 304 Not Modified\r\nETag: \"a\"\r\n\r\n",
+            false,
+            false,
+        )
+        .await;
+        assert!(got.starts_with("HTTP/1.1 304 Not Modified\r\n"), "{got:?}");
         assert!(pooled);
     }
 

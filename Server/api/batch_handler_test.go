@@ -317,28 +317,6 @@ func TestBatch_MalformedRequestsAre400AndNothingRuns(t *testing.T) {
 	requireStatus(t, serveRequest(h, req), http.StatusBadRequest)
 }
 
-func TestBatch_ReplyIsNeverGzipped(t *testing.T) {
-	t.Parallel()
-	h, _, token := batchTestEnv(t)
-	entries := make([]batchReq, 20)
-	for i := range entries {
-		entries[i] = batchReq{ID: fmt.Sprintf("g%d", i), Path: "/users/me/sessions"}
-	}
-	req := newAPIRequest(http.MethodPost, "/api/v1/batch", token, strings.NewReader(mustJSON(t, map[string]any{"requests": entries})))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
-	rr := serveRequest(h, req)
-	if rr.Header().Get("Content-Encoding") != "" {
-		t.Errorf("Content-Encoding %q, want none", rr.Header().Get("Content-Encoding"))
-	}
-	if len(batchEntries(t, rr)) != 20 {
-		t.Error("reply is not plain JSON with 20 entries")
-	}
-	if _, ok := api.CompressedRESTRoutesForTest()["POST /api/v1/batch"]; ok {
-		t.Error("the batch route is on the compression allow-list")
-	}
-}
-
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)

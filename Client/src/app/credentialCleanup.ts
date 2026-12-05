@@ -1,44 +1,99 @@
 // Removal of a saved sign-in the user no longer wants (a deleted profile, an
-// auto-connect moved to another server). The native credential store refuses
-// to delete one server's credential while another server's session is live,
-// so a removal it refused is kept here and tried again once no session runs:
-// when the connect page has loaded the saved profiles again. That load also
-// quietly removes any stored sign-in no saved server keeps any more. Nothing
-// here runs at import time.
+// auto-connect moved to another server, a sign-out). The native credential
+// store refuses to delete one server's credential while another server's
+// session is live, and a locked OS keyring can refuse or fail any removal, so
+// a removal that did not finish is kept here and tried again once no session
+// runs: when the connect page has loaded the saved profiles again. That load
+// also quietly removes any stored sign-in no saved server keeps any more.
+// Nothing here runs at import time.
 
 import { deleteCredential, loadCredential } from "../features/connection/credentials";
 
-/** Hosts whose saved sign-in removal was refused or failed, this app run. */
-const refused = new Set<string>();
+/** Why a removal is waiting: the saved servers no longer keep the sign-in
+ *  (`profile`), or the user signed out of it (`signOut`). */
+type RemovalReason = "profile" | "signOut";
 
-/** Remove `host`'s saved sign-in. False when it is still stored; the removal
- *  is then retried by `retryRefusedRemovals`. Never rejects. */
-export async function removeSavedSignIn(host: string): Promise<boolean> {
+/** A host's waiting removal, if any (`reason`), and how many sign-ins to it
+ *  have been saved this run (`saves`), so a removal that finishes after a
+ *  newer save cannot put that host back on the list. */
+interface HostRemoval {
+  readonly reason: RemovalReason | null;
+  readonly saves: number;
+}
+
+/** Hosts whose saved sign-in removal was refused or failed, and hosts signed
+ *  in to and saved again, this app run. */
+const refused = new Map<string, HostRemoval>();
+
+function savesOf(host: string): number {
+  return refused.get(host)?.saves ?? 0;
+}
+
+function waiting(host: string): RemovalReason | null {
+  return refused.get(host)?.reason ?? null;
+}
+
+function setReason(host: string, reason: RemovalReason | null): void {
+  const saves = savesOf(host);
+  if (reason === null && saves === 0) refused.delete(host);
+  else refused.set(host, { reason, saves });
+}
+
+/** Delete `host`'s saved sign-in and record the outcome for `reason`, unless
+ *  a sign-in to the host was saved while the delete ran. */
+async function attemptRemoval(host: string, reason: RemovalReason): Promise<boolean> {
+  const saves = savesOf(host);
   let removed: boolean;
   try {
     removed = await deleteCredential(host);
   } catch {
     removed = false;
   }
-  if (removed) refused.delete(host);
-  else refused.add(host);
+  if (savesOf(host) !== saves) return removed;
+  if (removed) setReason(host, null);
+  // A sign-out's removal is retried whatever the profiles keep; a later
+  // profile removal does not weaken that.
+  else if (waiting(host) !== "signOut") setReason(host, reason);
   return removed;
 }
 
-/** Try every refused removal again, for the hosts `stillUnwanted` confirms
- *  (a host signed in to again since keeps its new credential). Resolves to
- *  the hosts whose sign-in is still stored. Never rejects. */
+/** Remove `host`'s saved sign-in. False when it is still stored; the removal
+ *  is then retried by `retryRefusedRemovals`. Never rejects. */
+export function removeSavedSignIn(host: string): Promise<boolean> {
+  return attemptRemoval(host, "profile");
+}
+
+/** Remove the saved sign-in of a session the user signed out of. False when
+ *  it is still stored; `retryRefusedRemovals` then tries again whatever the
+ *  saved server's remember choices are, until `keepSavedSignIn` says the host
+ *  was signed in to and saved again. Never rejects. */
+export function removeSignedOutSignIn(host: string): Promise<boolean> {
+  return attemptRemoval(host, "signOut");
+}
+
+/** A sign-in to `host` is being saved: a removal waiting for the host, or
+ *  still running, must not delete it or come back to the list. */
+export function keepSavedSignIn(host: string): void {
+  refused.set(host, { reason: null, saves: savesOf(host) + 1 });
+}
+
+/** Try every refused removal again: a sign-out's always, any other for the
+ *  hosts `stillUnwanted` confirms (a host signed in to again since keeps its
+ *  new credential). Resolves to the hosts whose sign-in is still stored.
+ *  Never rejects. */
 export async function retryRefusedRemovals(
   stillUnwanted: (host: string) => boolean,
 ): Promise<readonly string[]> {
-  const hosts = [...refused];
+  const hosts = [...refused.keys()].filter((host) => waiting(host) !== null);
   const outcomes = await Promise.all(
     hosts.map(async (host) => {
-      if (!stillUnwanted(host)) {
-        refused.delete(host);
+      const reason = waiting(host);
+      if (reason === null) return true;
+      if (reason !== "signOut" && !stillUnwanted(host)) {
+        setReason(host, null);
         return true;
       }
-      return removeSavedSignIn(host);
+      return attemptRemoval(host, reason);
     }),
   );
   return hosts.filter((_, i) => outcomes[i] !== true);
@@ -55,7 +110,7 @@ export async function removeUnwantedSignIns(
   candidates: readonly string[],
 ): Promise<void> {
   const hosts = [...new Set(candidates)].filter(
-    (host) => !refused.has(host) && stillUnwanted(host),
+    (host) => waiting(host) === null && stillUnwanted(host),
   );
   await Promise.all(
     hosts.map(async (host) => {

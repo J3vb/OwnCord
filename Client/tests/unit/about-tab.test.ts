@@ -91,6 +91,28 @@ describe("About tab", () => {
     expect(card.textContent).toContain("Downloading update…");
   });
 
+  it("asks before opening a link in the offer's notes, not in the bundled ones", async () => {
+    mockGetVersion.mockResolvedValue("2.1.0");
+    mockLoad.mockResolvedValue([
+      { version: "2.1.0", body: "- [Bundled](https://example.com/bundled)" },
+    ]);
+    const el = buildAboutTab(controller.signal);
+    setAvailableUpdate({
+      version: "2.2.0",
+      body: "- [Offered](https://example.com/offered)",
+      serverUrl: "https://s.example",
+    });
+    const offered = el.querySelector<HTMLAnchorElement>(".about-update-notes a")!;
+    expect(offered.textContent).toBe("Offered");
+    expect(offered.classList.contains("masked")).toBe(true);
+    await vi.waitFor(() =>
+      expect(el.querySelector("[data-testid=about-notes] a")?.textContent).toBe("Bundled"),
+    );
+    expect(el.querySelector("[data-testid=about-notes] a")!.classList.contains("masked")).toBe(
+      false,
+    );
+  });
+
   it("says why an install it started stopped, and offers it again", async () => {
     mockGetVersion.mockResolvedValue("2.1.0");
     const el = buildAboutTab(controller.signal);
