@@ -216,13 +216,13 @@ export class MediaControl {
     log.debug("Deafen state changed", { deafened });
   }
 
-  /** Enable or disable the microphone, carrying the channel's configured
-   *  audio bitrate on any publish. Disabling publishes nothing, and
-   *  a channel with no voice_config keeps LiveKit's own default, so both leave
-   *  the call shaped exactly as it was before. On the web path the room's
-   *  track creation attaches the mic processor before the publish
-   *  (RoomLifecycle.createRoom), so the sender never carries a raw track. */
+  /** Enable or disable the microphone, carrying the channel's configured audio bitrate on any
+   *  publish. Disabling publishes nothing, and a channel with no voice_config keeps LiveKit's own
+   *  default, so both leave the call shaped exactly as it was before. On the web path the room's
+   *  track creation attaches the mic processor before the publish (RoomLifecycle.createRoom), so
+   *  the sender never carries a raw track. */
   async enableMicrophone(room: VoiceRoom, enabled: boolean): Promise<void> {
+    if (enabled) this._audioPipeline.wakeMicProcessor();
     const publishOptions = enabled
       ? this.configuredAudioOptions(this._currentChannelId)
       : undefined;
