@@ -242,12 +242,6 @@
       "reason": "One listener per open thread panel, removed when the panel is destroyed"
     },
     {
-      "file": "features/navigation/channelNavigation.ts",
-      "binding": "reselectListeners",
-      "category": "dom-owned",
-      "reason": "Listeners removed by the disposer each subscriber holds"
-    },
-    {
       "file": "features/messaging/formatting.ts",
       "binding": "parsedTimestampCache",
       "category": "pure-cache",

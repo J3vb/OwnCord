@@ -456,7 +456,9 @@ describe("New Post sending", () => {
     await flush();
     expect(isClaimedRequest(first)).toBe(false);
     submit();
-    byId("forum-post-cancel").click();
+    expect(isClaimedRequest(sent()[1]!.id)).toBe(true);
+    // Cancel is held while a request is out; leaving the forum is the way out.
+    ac.abort();
     await flush();
     expect(isClaimedRequest(sent()[1]!.id)).toBe(false);
   });
@@ -466,7 +468,8 @@ describe("New Post sending", () => {
     open();
     fill("Title", "hello");
     submit();
-    byId("forum-post-cancel").click();
+    // Cancel is held while a request is out; leaving the forum closes the dialog.
+    ac.abort();
     ack({ client_message_id: cmid() }, sent()[0]!.id);
     vi.advanceTimersByTime(20_000);
     expect(onCreated).not.toHaveBeenCalled();
