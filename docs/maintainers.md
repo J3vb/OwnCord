@@ -6,13 +6,12 @@ For the people who cut releases. Everyone else wants
 The Linux checks every release must pass are in the
 [Linux release checklist](linux-release-checklist.md).
 
-## Maintenance mode (2.12.x)
+## Release lines (3.0.x)
 
-2.12.0 is the current release and 2.12.x is the maintained line. The project is
-in maintenance: reported bugs and security issues get fixed, and there is no
-planned feature work. `main` takes **only fixes**, shipped as patch releases cut
-from `main` (2.12.1, 2.12.2 and so on). Work already on `dev` reaches `main` in a
-feature release only when the owner says so.
+3.0.0 is the first stable release and 3.0.x is the supported line. Feature work
+lands on `dev` and ships in a minor release (3.1.0, 3.2.0 and so on) when the
+owner says so. Between those, `main` takes **only fixes**, shipped as patch
+releases cut from `main` (3.0.1, 3.0.2 and so on).
 
 What counts as a fix:
 
@@ -32,17 +31,21 @@ Every fix lands on `dev` first, as a normal PR. The same change then goes to
 [Patch release from `main`](#patch-release-from-main)). So a fix is made twice;
 the `main` copy is a cherry-pick of the `dev` commit, not a new version of it.
 
+From 3.0.0 on, a server accepts clients one release behind it (N-1). Releases
+before 3.0.0 carry no such promise: 2.12.x clients and servers upgrade to 3.0.0
+together.
+
 ## Release procedure
 
 This is the end-to-end procedure for cutting a feature release from `dev`.
-In [maintenance mode](#maintenance-mode-211x), a fix ships with
+For a fix between releases, use
 [Patch release from `main`](#patch-release-from-main) instead. Every step runs on
 `main` or against it. The order matters, because the release workflow
 (`release.yml`) stops on any missing input. In the examples below,
 `vX.Y.Z` stands for the version you are releasing. From 2.5.0 on, versions
 carry no `-beta.N` suffix: a release with new features bumps the minor number,
-a fixes-only release bumps the patch number. The project is still a beta; the
-release notes say so.
+a fixes-only release bumps the patch number. Everything before 3.0.0 was a
+beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
 
 1. **Reconcile `main` into `dev` first, if the last release was squashed.**
    A release PR that was squash-merged makes `dev` and `main` drift apart. You
@@ -86,7 +89,7 @@ release notes say so.
 
    The section template is under "Release section template" in
    `CHANGELOG.md`. The "How to write an entry" rules there still apply. One early
-   beta's release page had to be rewritten after publishing because its
+   release page had to be rewritten after publishing because its
    section was internal prose. This step stops that from happening again.
 
    **Record the release in [`docs/STATUS.md`](STATUS.md)** in the same PR.
@@ -147,8 +150,8 @@ release notes say so.
    [Verifying a download](hosting/reference.md#verifying-a-download) commands from a
    machine that is not the CI runner: checksums, minisign on the server
    files, and `gh attestation verify` for the files and the container image.
-   - The Windows client installers are **unsigned**. Code signing was declined
-     for the beta. So first launch shows the SmartScreen "Windows protected
+   - The Windows client installers are **unsigned**: there is no code-signing
+     certificate yet. So first launch shows the SmartScreen "Windows protected
      your PC" prompt, and the quick-start note covers it for users.
    - The server files and every provenance and SBOM attestation are still
      signed and must verify.

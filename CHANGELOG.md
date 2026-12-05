@@ -69,9 +69,9 @@ except **Known issues**. A fix-only release usually needs only the intro,
 **OwnCord X.Y** (what kind of release: features, fixes only) gives you … One
 short paragraph in plain words.
 
-It is still a **beta and a hobby project**: don't use it for anything
-sensitive. Update the server and the desktop app together. (Say here if this
-release changes the database, and anything an operator must do first.)
+It is a **hobby project** with no support promise. Update the server and the
+desktop app together. (Say here if this release changes the database, and
+anything an operator must do first.)
 
 ### Highlights
 
