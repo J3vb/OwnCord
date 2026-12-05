@@ -6,12 +6,14 @@
 // that the sender only ever received the processor's gated output.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loggerMock } from "../helpers/loggerMock";
-import { LocalAudioTrack, Track } from "livekit-client";
+import { LocalAudioTrack, Track, TrackEvent } from "livekit-client";
 import { createMicProcessor, type MicProcessor } from "../../src/lib/voice/micProcessor";
 import { AudioPipeline } from "../../src/lib/voice/audioPipeline";
+import { MIC_IDLE_GRACE_MS } from "../../src/lib/voice/micIdle";
 import { savePref } from "../../src/lib/prefs/preferences";
 import {
   FakeAudioContext,
+  FakeAudioWorkletNode,
   FakeMediaStream,
   fakeMediaStreamTrack,
   installFakeAudio,
@@ -151,5 +153,132 @@ describe("mic processor on livekit-client's LocalAudioTrack", () => {
     expect(track.mediaStreamTrack).toBe(ctx.outputTrack);
     pipeline.setPttGated(false);
     expect(gain.value).toBe(1);
+  });
+});
+
+const vadNode = (): FakeAudioWorkletNode =>
+  FakeAudioWorkletNode.instances.findLast((w) => w.name === "vad-processor")!;
+const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+
+describe("a muted microphone's processor", () => {
+  beforeEach(() => {
+    captures = 0;
+    installFakeAudio({ worklets: true });
+    stubCapture();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("suspends only after a mute outlasts the grace with the gate closed, and resumes before the unmute reopens the capture", async () => {
+    const track = micTrack();
+    const pipeline = new AudioPipeline();
+    const ring: Array<boolean | null> = [];
+    pipeline.onGateSpeaking = (speaking) => ring.push(speaking);
+    await pipeline.attach(track);
+    await settle();
+    const ctx = contextOf(track);
+    const vad = vadNode();
+
+    // A quick mute and unmute never suspends.
+    await track.mute();
+    await settle(MIC_IDLE_GRACE_MS - 1);
+    await track.unmute();
+    await settle(MIC_IDLE_GRACE_MS * 2);
+    expect(ctx.suspend).not.toHaveBeenCalled();
+
+    // Muted mid-word: the gate is still open when the grace runs out, so the
+    // graph renders the stopped capture's silence until it closes.
+    vad.emit({ type: "gate", gated: false });
+    await track.mute();
+    await settle(MIC_IDLE_GRACE_MS);
+    expect(ctx.suspend).not.toHaveBeenCalled();
+    vad.emit({ type: "gate", gated: true });
+    await settle(MIC_IDLE_GRACE_MS);
+    expect(ctx.state).toBe("suspended");
+
+    // An unmute that never lands (the device failed) suspends it again.
+    pipeline.wakeMicProcessor();
+    expect(ctx.state).toBe("running");
+    await settle(MIC_IDLE_GRACE_MS);
+    expect(ctx.state).toBe("suspended");
+    expect(ctx.suspend).toHaveBeenCalledTimes(2);
+
+    // A device picked while muted waits for the unmute and leaves the
+    // suspended graph alone.
+    await track.setDeviceId({ exact: "usb-mic" });
+    expect(ctx.state).toBe("suspended");
+
+    // MediaControl.enableMicrophone wakes it before the SDK reacquires the
+    // device, so the resume overlaps the capture opening.
+    const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+    getUserMedia.mockClear();
+    pipeline.wakeMicProcessor();
+    await track.unmute();
+    expect(ctx.state).toBe("running");
+    expect(ctx.resume.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      getUserMedia.mock.invocationCallOrder[0]!,
+    );
+    expect(JSON.stringify(getUserMedia.mock.calls[0])).toContain("usb-mic");
+    expect(ctx.latest("source").track).toBe(
+      (track as unknown as { _mediaStreamTrack: MediaStreamTrack })._mediaStreamTrack,
+    );
+    expect(track.mediaStreamTrack).toBe(ctx.outputTrack);
+    await settle(MIC_IDLE_GRACE_MS * 2);
+    expect(ctx.suspend).toHaveBeenCalledTimes(2);
+    // The ring went dark with the gate and nothing relit it across the resume.
+    expect(ring.at(-1)).toBe(false);
+    expect(ring.filter((speaking) => speaking === true)).toHaveLength(1);
+  });
+
+  it("resumes a suspended graph to stop it on a track swap or leave, and a superseded track never suspends the new one", async () => {
+    const first = micTrack();
+    const pipeline = new AudioPipeline();
+    await pipeline.attach(first);
+    await settle();
+    const oldCtx = contextOf(first);
+    const oldVad = vadNode();
+    await first.mute();
+    await settle(MIC_IDLE_GRACE_MS);
+    expect(oldCtx.state).toBe("suspended");
+
+    // A reconnect republishes on a new track while the old graph is suspended:
+    // it runs again before its detector is told to stop, so the stop lands
+    // and the context closes without waiting out the stop timeout.
+    const second = micTrack();
+    await pipeline.attach(second);
+    await settle();
+    expect(oldCtx.state).toBe("running");
+    const stopAt = oldVad.port.postMessage.mock.calls.findIndex(([m]) => m.type === "stop");
+    expect(oldCtx.resume.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      oldVad.port.postMessage.mock.invocationCallOrder[stopAt]!,
+    );
+    oldVad.emit({ type: "stopped" });
+    await settle();
+    expect(oldCtx.close).toHaveBeenCalled();
+
+    // The old track's mute reaches nothing now.
+    expect(first.listenerCount(TrackEvent.Muted)).toBe(0);
+    expect(first.listenerCount(TrackEvent.Unmuted)).toBe(0);
+    const ctx = contextOf(second);
+    first.emit(TrackEvent.Muted, first);
+    await settle(MIC_IDLE_GRACE_MS * 2);
+    expect(ctx.suspend).not.toHaveBeenCalled();
+
+    // Leaving the call while muted and suspended.
+    await second.mute();
+    await settle(MIC_IDLE_GRACE_MS);
+    expect(ctx.state).toBe("suspended");
+    pipeline.teardownAudioPipeline();
+    expect(ctx.state).toBe("running");
+    vadNode().emit({ type: "stopped" });
+    await settle();
+    expect(ctx.close).toHaveBeenCalled();
+    await settle(MIC_IDLE_GRACE_MS * 2);
+    expect(ctx.suspend).toHaveBeenCalledTimes(1);
   });
 });

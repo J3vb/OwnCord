@@ -121,6 +121,10 @@ export interface MicProcessor extends TrackProcessor<Track.Kind.Audio, AudioProc
   isGateClosed(source: GateSource): boolean;
   setLookahead(seconds: number): void;
   setSileroBufferMs(ms: number): void;
+  /** Suspend (true) or resume (false) the whole graph: RNNoise, the detector
+   *  and its speech worker. Only for a stopped capture, whose output is
+   *  silence. */
+  setIdle(idle: boolean): Promise<void>;
   /** Route through RNNoise or around it; a load failure leaves it off. */
   setEnhanced(on: boolean): Promise<void>;
   /** Run RNNoise for its speech probability (the sensitivity gate's speech
@@ -155,6 +159,7 @@ export function createMicProcessor(): MicProcessor {
   /** When a delayed push-to-talk close takes effect, on `ctx`'s clock. */
   let pttClosesAt = 0;
   let destroyed = false;
+  let idle = false;
 
   function applyGain(timeConstant: number): void {
     if (gain === null) return;
@@ -319,6 +324,12 @@ export function createMicProcessor(): MicProcessor {
       if (destroyed) return;
       destroyed = true;
       source?.disconnect();
+      // A suspended graph never calls process() again, so its worklets could
+      // not see their stop below: let it render to the end.
+      if (idle) {
+        idle = false;
+        await ctx.resume().catch((err: unknown) => log.debug("AudioContext resume failed", err));
+      }
       // A load still in flight lands a worklet on this context: wait for
       // it, so it is stopped below before the context closes, or it would
       // pin the closed context (and RNNoise's WASM) for the page's lifetime.
@@ -366,6 +377,14 @@ export function createMicProcessor(): MicProcessor {
     setSileroBufferMs(ms: number): void {
       sileroLookahead = clampSileroBufferMs(ms) / 1000;
       applyLookahead();
+    },
+
+    async setIdle(next: boolean): Promise<void> {
+      if (destroyed || next === idle) return;
+      idle = next;
+      await (next ? ctx.suspend() : ctx.resume()).catch((err: unknown) =>
+        log.debug("AudioContext idle change failed", err),
+      );
     },
 
     setSileroActive(active: boolean): void {

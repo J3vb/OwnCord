@@ -14,6 +14,13 @@ import {
 import { voiceText } from "../../i18n/voice";
 import { effectiveVoiceGate, effectiveVoiceSensitivity } from "@lib/ui/inputMode";
 import { vadThreshold } from "@lib/voice/gateScale";
+import {
+  enhancedNoiseSuppressionEnabled,
+  isMissingDeviceError,
+  micCaptureOptions,
+  micProcessingOptions,
+} from "@lib/voice/micCapture";
+import { watchMicIdle, type MicIdleWatch } from "@lib/voice/micIdle";
 
 const log = createLogger("audioPipeline");
 
@@ -31,59 +38,12 @@ export type { SpeechDetection, VadDetector } from "./vadDetector";
 
 export { vadLevelPosition, vadThreshold, vadThresholdDb } from "@lib/voice/gateScale";
 
-/**
- * The browser processing every microphone capture asks for: the three saved
- * toggles, and voice isolation explicitly off. The room passes this as its
- * audioCaptureDefaults, so a join, rejoin or unmute asks for exactly what a
- * settings toggle does; without the explicit `false` livekit-client's own
- * capture defaults add `voiceIsolation: true`, a platform voice effect
- * (Windows, macOS) that Settings never shows and that a toggle then drops.
- */
-export function micProcessingOptions(): {
-  echoCancellation: boolean;
-  noiseSuppression: boolean;
-  autoGainControl: boolean;
-  voiceIsolation: boolean;
-} {
-  return {
-    echoCancellation: loadPref("echoCancellation", true),
-    noiseSuppression: loadPref("noiseSuppression", true),
-    autoGainControl: loadPref("autoGainControl", true),
-    voiceIsolation: false,
-  };
-}
-
-/**
- * The microphone capture request: the processing and the chosen input
- * device. A restart takes the whole request, so one that names no device
- * reopens the system default; the settings meter uses the same request so it
- * measures what the call captures. The device is `exact`, as in
- * switchActiveDevice: Chromium resolves a merely preferred device id to the
- * default device. `onDefault` swaps a saved device for the system default,
- * for a retry while that device is unplugged (the pref keeps it).
- */
-export function micCaptureOptions(onDefault = false): ReturnType<typeof micProcessingOptions> & {
-  deviceId?: { exact: string } | string;
-} {
-  const deviceId = loadPref<string>("audioInputDevice", "");
-  return {
-    ...micProcessingOptions(),
-    ...(deviceId === "" ? {} : { deviceId: onDefault ? "default" : { exact: deviceId } }),
-  };
-}
-
-/** True when a capture request failed because its exact device is not
- *  there (unplugged), so a retry with `micCaptureOptions(true)` can help. */
-export function isMissingDeviceError(err: unknown, options: { deviceId?: unknown }): boolean {
-  const name = (err as { name?: unknown } | null)?.name;
-  return (
-    options.deviceId !== undefined && (name === "OverconstrainedError" || name === "NotFoundError")
-  );
-}
-
-export function enhancedNoiseSuppressionEnabled(): boolean {
-  return loadPref("noiseSuppression", true) && loadPref("enhancedNoiseSuppression", false);
-}
+export {
+  enhancedNoiseSuppressionEnabled,
+  isMissingDeviceError,
+  micCaptureOptions,
+  micProcessingOptions,
+} from "@lib/voice/micCapture";
 
 /** A capture level report: the detector's RMS and whether the gate is open. */
 /** A level report; null as the level means the capture stopped. */
@@ -120,6 +80,7 @@ export class AudioPipeline {
   private watchedTrack: LocalAudioTrack | null = null;
   /** Set while this pipeline's own corrective restart runs. */
   private correctingCapture = false;
+  private micIdle: MicIdleWatch | null = null;
 
   /** The local speaking verdict straight from the sensitivity gate: true while
    *  it is open, false while closed, null when no gate runs. Drives the local
@@ -261,6 +222,7 @@ export class AudioPipeline {
     processor.setSileroBufferMs(sileroBufferMs());
     this.watchedTrack = track;
     track.on(TrackEvent.Restarted, this.onMicRestarted);
+    this.micIdle = watchMicIdle(track, processor, () => this.vad === null || this.vadGated);
     log.info("Mic processor attached", { inputGain: this.currentInputGain });
     this.startVadPolling();
     await this.applyEnhancedPreference();
@@ -282,11 +244,19 @@ export class AudioPipeline {
     this.watchedTrack?.off(TrackEvent.Restarted, this.onMicRestarted);
     this.watchedTrack = null;
     const vadStopped = this.stopVadPolling();
+    this.micIdle?.stop();
+    this.micIdle = null;
     const processor = this.processor;
     if (processor !== null) {
       this.processor = null;
       void vadStopped.then(() => processor.destroy());
     }
+  }
+
+  /** Resume a suspended processor (lib/voice/micIdle.ts). An unmute calls
+   *  this before it reopens the capture, so the two overlap. */
+  wakeMicProcessor(): void {
+    this.micIdle?.wake();
   }
 
   /**
@@ -453,6 +423,8 @@ export class AudioPipeline {
   /** Stop the detector and open its gate. The processor stays. Resolves once
    *  the detector's worklet has stopped. */
   stopVadPolling(): Promise<void> {
+    // A suspended detector never sees its stop.
+    if (this.vad !== null) this.micIdle?.wake();
     const stopped = this.vad?.stop() ?? Promise.resolve();
     this.vad = null;
     this._vadUsingWorklet = false;
