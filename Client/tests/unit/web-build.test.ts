@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isInstrumentedBuild } from "../helpers/instrumented";
 
 // Loaded by a non-literal path: the Vite configs sit outside this tsconfig.
 const webConfigPath = "../../vite.config.web.ts";
@@ -95,7 +96,11 @@ describe("web build target", () => {
     }
     expect(bundled).not.toMatch(/["'`]\/(vad-worklet|rnnoise-worklet|app-audio-worklet)\.js/);
     expect(bundled).not.toMatch(/["'`]\/rnnoise\.wasm/);
-    expect(bundled).not.toMatch(/["'`]\/assets\/["'`]/);
+    // The bare "/assets/" fallback is folded away in a real web build; the
+    // nightly mutation sandbox's build keeps it beside its mutants. Outside
+    // that sandbox the build is never instrumented, so the check always runs.
+    if (process.env.OC_MUTATION_RUN === undefined) expect(isInstrumentedBuild(bundled)).toBe(false);
+    if (!isInstrumentedBuild(bundled)) expect(bundled).not.toMatch(/["'`]\/assets\/["'`]/);
   });
 });
 
