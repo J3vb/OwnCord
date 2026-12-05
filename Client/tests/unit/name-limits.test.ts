@@ -342,7 +342,7 @@ describe("new group DM name field", () => {
   beforeEach(() => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "me", avatar: null, role: "member" } as never,
+      user: { id: 1, username: "me", avatar: null, role: "member" },
     }));
     const members = new Map(
       [1, 2, 3].map((id) => [

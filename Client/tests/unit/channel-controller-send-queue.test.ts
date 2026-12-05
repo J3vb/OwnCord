@@ -196,7 +196,7 @@ function setup(overrides: { userId?: () => number } = {}) {
     attachments: string[];
   }[] =>
     opts.ws.send.mock.calls
-      .map((c) => c[0] as unknown as { type: string; payload: never })
+      .map((c) => c[0] as { type: string; payload: never })
       .filter((m) => m.type === "chat_send")
       .map((m) => m.payload);
   const fire = (event: string, payload: unknown, correlationId?: string): void => {
@@ -278,7 +278,7 @@ describe("send while uploading (controller)", () => {
     deactivatePendingMessages();
     resetMessagesStore();
     setConnectionStatus("connected");
-    setAuth("tok", { id: 1, username: "tester", avatar: null, role: "member" } as never, "s", "");
+    setAuth("tok", { id: 1, username: "tester", avatar: null, role: "member" }, "s", "");
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -453,13 +453,13 @@ describe("send while uploading (controller)", () => {
       reply_to: null,
       attachments: [],
       timestamp: "2026-10-16T09:00:00Z",
-    } as never);
+    });
     const a = held("a.pdf");
     onSend("reply", [a.item], 5);
     await flush();
     expect(rowByContent("reply")!.replyTo).toBe(5);
 
-    deleteMessage({ channel_id: 42, message_id: 5 } as never);
+    deleteMessage({ channel_id: 42, message_id: 5 });
     a.resolve("srv-a");
     await flush();
 
