@@ -1,10 +1,14 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { readingAnchor, registerReadingAnchor } from "./readingAnchor";
+import { heldReadingAnchor, readingAnchor, registerReadingAnchor } from "./readingAnchor";
 
 const unregisters: Array<() => void> = [];
 
+/** A lookup for a reader scrolled up from the bottom of their list. */
 function register(fn: (channelId: number) => number | null): () => void {
-  const off = registerReadingAnchor(fn);
+  const off = registerReadingAnchor((channelId) => {
+    const id = fn(channelId);
+    return id === null ? null : { id, atBottom: false };
+  });
   unregisters.push(off);
   return off;
 }
@@ -68,5 +72,22 @@ describe("readingAnchor", () => {
     register(() => 3);
     register(() => null);
     expect(readingAnchor(1)).toBe(3);
+  });
+});
+
+describe("heldReadingAnchor", () => {
+  it("is the reader's row while they are scrolled up from the bottom", () => {
+    register(() => 12);
+    expect(heldReadingAnchor(1)).toBe(12);
+  });
+
+  it("is null for a reader at the bottom, who follows the tail", () => {
+    unregisters.push(registerReadingAnchor(() => ({ id: 12, atBottom: true })));
+    expect(heldReadingAnchor(1)).toBeNull();
+    expect(readingAnchor(1)).toBe(12);
+  });
+
+  it("is null while no list is mounted", () => {
+    expect(heldReadingAnchor(1)).toBeNull();
   });
 });

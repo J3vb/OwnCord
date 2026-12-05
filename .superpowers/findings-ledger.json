@@ -1,5 +1,5 @@
 {
-  "nextId": 663,
+  "nextId": 664,
   "findings": [
     {
       "id": "OC-0001",
@@ -15314,6 +15314,29 @@
       "hunt": "nightly-test-depth-2026-12-05",
       "finder": "opus",
       "fixedDate": "2026-12-05"
+    },
+    {
+      "id": "OC-0663",
+      "title": "Scrolled far back, the message list jumped when a reload could not reach the rows the reader was on",
+      "file": "Client/src/features/messaging/historyGap.ts",
+      "line": 17,
+      "severity": "medium",
+      "why": "A reconnect resync or a channel revisit refetches up to five 100-row pages back from the newest message. When more arrived while away than that reaches (or, on a revisit, when the pages overlapped the cached rows but stopped short of the cached head), the window was replaced by the fetched range and the rows the reader was on were dropped, so the list showed another spot. It was listed under Known issues since v2.9.1.",
+      "repro": "Scroll a long channel back a few hundred messages, then reconnect after 600 or more messages were posted, or leave the channel and come back after 300 were posted.",
+      "evidence": "Client/tests/e2e/message-list-scale.spec.ts (reloading while the reader is far back) failed on those two cases: the top row moved from 691 to 1185 and from 597 to 851.",
+      "suggestedFix": "Splice the refetch onto the cached rows when the reader is above its range; when a gap remains, keep the reader's rows as a detached window so Jump to Present reaches the rest.",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-05",
+      "hunt": "stable-readiness-2026-12-05",
+      "lens": "client-state",
+      "finder": "opus",
+      "fixedDate": "2026-12-05",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/message-controller-revisit.test.ts and Client/tests/unit/dispatcher/readyResync.test.ts (a reader scrolled up keeps their rows when the refetch does not reach them; a reader at the bottom and a jump to present still get the tail), Client/tests/e2e/message-list-scale.spec.ts (a reload keeps the reader's row)",
+        "revertProof": "fail (the gap and revisit cases drop the reader's rows without the fix)"
+      }
     }
   ]
 }

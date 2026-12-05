@@ -483,6 +483,8 @@ export const shards = {
   ],
   "lib-rest-11": [
     "src/features/messaging/historyWindows.ts",
+    "src/features/messaging/historyWindowParts.ts",
+    "src/features/messaging/historyGap.ts",
     "src/features/messaging/threadFrames.ts",
     "src/features/whats-new/changelogSource.ts",
     "src/lib/icons.ts",
