@@ -82,13 +82,9 @@ func (h *Hub) reapplyVoicePermissions(ctx context.Context, users []int64, onlyCh
 	if h.livekit == nil || len(users) == 0 {
 		return
 	}
-	// The caller's deadline may be spent by now; only hub shutdown ends this pass early.
+	// The caller's deadline may be spent by now; the pass has its own bound.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sweepTimeout)
 	defer cancel()
-	if h.lifecycle.ctx != nil {
-		stop := context.AfterFunc(h.lifecycle.ctx, cancel)
-		defer stop()
-	}
 	seen := make(map[int64]struct{}, len(users))
 	for _, uid := range users {
 		if _, dup := seen[uid]; dup || uid == 0 {
