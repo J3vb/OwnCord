@@ -28,7 +28,7 @@ import {
   registerVoiceSessionLoader,
   type VoiceSessionControls,
 } from "../../src/lib/voice/voiceSessionLoader";
-import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 // Mock the lazily-imported voice SDK module so we can assert clearAuth() only
 // pulls it in (loading the ~1.3 MB LiveKit chunk) when a voice session exists.
@@ -550,12 +550,8 @@ describe("auth store", () => {
   describe("clearAuth channels cleanup", () => {
     const readyChannels: ReadyChannel[] = [
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "general",
-        type: "text",
+        ...readyChannel(1, "general"),
         category: "Text",
-        position: 0,
         unread_count: 3,
       },
     ];

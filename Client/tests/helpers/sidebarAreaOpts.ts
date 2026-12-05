@@ -5,7 +5,7 @@ import { dmStore } from "@stores/dm.store";
 import { uiStore } from "@stores/ui.store";
 import { resetMembersState } from "./storeResets";
 import { resetChannelsState, signInAs } from "./storeSeeds";
-import { CHANNEL_VERDICTS } from "./channelVerdicts";
+import { readyChannel } from "./channelVerdicts";
 
 /**
  * Fresh SidebarArea options. Kept apart from sidebarAreaHarness, which imports
@@ -85,39 +85,23 @@ export function resetSidebarStoresAsMember(): void {
 export function readStateChannels(): ReadyChannel[] {
   return [
     {
-      ...CHANNEL_VERDICTS,
-      id: 1,
-      name: "general",
-      type: "text",
+      ...readyChannel(1, "general"),
       category: "Text Channels",
-      position: 0,
       unread_count: 3,
       mention_count: 1,
     },
     {
-      ...CHANNEL_VERDICTS,
-      id: 2,
-      name: "random",
-      type: "text",
+      ...readyChannel(2, "random", 1),
       category: "Text Channels",
-      position: 1,
       unread_count: 0,
     },
     {
-      ...CHANNEL_VERDICTS,
-      id: 3,
-      name: "lobby",
-      type: "voice",
+      ...readyChannel(3, "lobby", 0, "voice"),
       category: "Voice Channels",
-      position: 0,
     },
     {
-      ...CHANNEL_VERDICTS,
-      id: 4,
-      name: "feedback",
-      type: "forum",
+      ...readyChannel(4, "feedback", 2, "forum"),
       category: "Text Channels",
-      position: 2,
     },
   ];
 }

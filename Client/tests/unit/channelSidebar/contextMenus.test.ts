@@ -26,7 +26,7 @@ import {
   useSidebarScope,
 } from "../../helpers/channelSidebarHarness";
 import { signInAs } from "../../helpers/storeSeeds";
-import { CHANNEL_VERDICTS, readyChannel } from "../../helpers/channelVerdicts";
+import { readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
@@ -554,12 +554,8 @@ describe("ChannelSidebar", () => {
     const channels: ReadyChannel[] = [
       ...testChannels.map((ch) => (ch.id === 3 ? { ...ch, can_moderate_voice: false } : ch)),
       {
-        ...CHANNEL_VERDICTS,
-        id: 5,
-        name: "voice-two",
-        type: "voice",
+        ...readyChannel(5, "voice-two", 1, "voice"),
         category: "Voice Channels",
-        position: 1,
         can_moderate_voice: true,
       },
     ];
@@ -605,12 +601,8 @@ describe("ChannelSidebar", () => {
         ch.type === "voice" ? { ...ch, can_moderate_voice: false, can_move_voice: true } : ch,
       ),
       {
-        ...CHANNEL_VERDICTS,
-        id: 5,
-        name: "voice-two",
-        type: "voice",
+        ...readyChannel(5, "voice-two", 1, "voice"),
         category: "Voice Channels",
-        position: 1,
         can_moderate_voice: false,
         can_move_voice: true,
       },
@@ -720,12 +712,8 @@ describe("ChannelSidebar", () => {
     const channels: ReadyChannel[] = [
       ...testChannels,
       {
-        ...CHANNEL_VERDICTS,
-        id: 5,
-        name: "voice-two",
-        type: "voice",
+        ...readyChannel(5, "voice-two", 1, "voice"),
         category: "Voice Channels",
-        position: 1,
       },
     ];
     uiStore.setState((prev) => ({ ...prev, connectionStatus: "reconnecting" }));
@@ -768,12 +756,8 @@ describe("ChannelSidebar", () => {
     const menu = await openVoiceMenuAs(Permission.MUTE_MEMBERS, {}, voiceModCallbacks(), [
       ...testChannels,
       {
-        ...CHANNEL_VERDICTS,
-        id: 5,
-        name: "voice-two",
-        type: "voice",
+        ...readyChannel(5, "voice-two", 1, "voice"),
         category: "Voice Channels",
-        position: 1,
       },
     ]);
     expect(menu!.querySelector('[data-action="server-mute"]')).not.toBeNull();
@@ -792,12 +776,8 @@ describe("ChannelSidebar", () => {
     const menu2 = await openVoiceMenuAs(MUTE_AND_MOVE, {}, cb, [
       ...testChannels,
       {
-        ...CHANNEL_VERDICTS,
-        id: 5,
-        name: "voice-two",
-        type: "voice",
+        ...readyChannel(5, "voice-two", 1, "voice"),
         category: "Voice Channels",
-        position: 1,
       },
     ]);
     const moveItems2 = menu2!.querySelectorAll("[data-move-channel]");
@@ -922,12 +902,8 @@ describe("ChannelSidebar channel context menu permissions", () => {
     });
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "general",
-        type: "text",
+        ...readyChannel(1, "general"),
         category: "Text Channels",
-        position: 0,
       },
     ]);
     sidebar.mount(container);

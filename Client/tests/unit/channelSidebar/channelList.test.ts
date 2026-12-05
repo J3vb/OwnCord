@@ -147,20 +147,12 @@ describe("ChannelSidebar", () => {
   it("groups a voice channel under an arbitrary shared category", () => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "chat",
-        type: "text",
+        ...readyChannel(1, "chat"),
         category: "Gaming",
-        position: 0,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 2,
-        name: "lounge",
-        type: "voice",
+        ...readyChannel(2, "lounge", 1, "voice"),
         category: "Gaming",
-        position: 1,
       },
     ]);
     fx.sidebar.mount(fx.container);
@@ -452,12 +444,8 @@ describe("ChannelSidebar", () => {
     setChannels([
       ...testChannels,
       {
-        ...CHANNEL_VERDICTS,
-        id: 5,
-        name: "voice-two",
-        type: "voice",
+        ...readyChannel(5, "voice-two", 1, "voice"),
         category: "Voice Channels",
-        position: 1,
       },
     ]);
     // Nobody is in either channel, so only being joined can keep a row.
@@ -753,20 +741,12 @@ describe("ChannelSidebar", () => {
       setChannels([
         text(1),
         {
-          ...CHANNEL_VERDICTS,
-          id: 3,
-          name: "lobby",
-          type: "voice",
+          ...readyChannel(3, "lobby", 0, "voice"),
           category: "Voice Channels",
-          position: 0,
         },
         {
-          ...CHANNEL_VERDICTS,
-          id: 5,
-          name: "empty",
-          type: "voice",
+          ...readyChannel(5, "empty", 1, "voice"),
           category: "Voice Channels",
-          position: 1,
         },
       ]);
       addVoiceUser(3, 30, "alice");

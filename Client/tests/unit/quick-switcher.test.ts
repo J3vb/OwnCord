@@ -7,7 +7,7 @@ import { addDmToChannelsStore } from "@stores/dm.store";
 import type { DmChannel } from "@stores/dm.store";
 import type { ReadyChannel } from "../../src/lib/types";
 import { resetChannelsState } from "../helpers/storeSeeds";
-import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 function resetStore(): void {
   resetChannelsState();
@@ -15,30 +15,18 @@ function resetStore(): void {
 
 const testChannels: ReadyChannel[] = [
   {
-    ...CHANNEL_VERDICTS,
-    id: 1,
-    name: "general",
-    type: "text",
+    ...readyChannel(1, "general"),
     category: "Text",
-    position: 0,
     unread_count: 0,
   },
   {
-    ...CHANNEL_VERDICTS,
-    id: 2,
-    name: "random",
-    type: "text",
+    ...readyChannel(2, "random", 1),
     category: "Text",
-    position: 1,
     unread_count: 0,
   },
   {
-    ...CHANNEL_VERDICTS,
-    id: 3,
-    name: "voice-lobby",
-    type: "voice",
+    ...readyChannel(3, "voice-lobby", 2, "voice"),
     category: "Voice",
-    position: 2,
   },
   {
     ...readyChannel(4, "announcements", 3),
@@ -328,12 +316,8 @@ describe("QuickSwitcher", () => {
     setChannels([
       ...testChannels,
       {
-        ...CHANNEL_VERDICTS,
-        id: 5,
-        name: "new-channel",
-        type: "text",
+        ...readyChannel(5, "new-channel", 4),
         category: "Text",
-        position: 4,
         unread_count: 0,
       },
     ]);

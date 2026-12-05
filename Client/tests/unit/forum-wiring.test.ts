@@ -106,12 +106,8 @@ describe("forum rows elsewhere", () => {
   beforeEach(() => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "general",
-        type: "text",
+        ...readyChannel(1, "general"),
         category: "Text",
-        position: 0,
       },
       {
         ...CHANNEL_VERDICTS,

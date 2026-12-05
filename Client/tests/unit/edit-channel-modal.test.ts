@@ -25,7 +25,7 @@ import {
   checkOverlayRemovedOnDestroy,
   type MakeDialog,
 } from "../helpers/modalHarness";
-import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("EditChannelModal", () => {
   let container: HTMLDivElement;
@@ -216,20 +216,12 @@ describe("EditChannelModal", () => {
   it("sends the legacy name on a server that sends no ids", async () => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "general",
-        type: "text",
+        ...readyChannel(1, "general"),
         category: "Chat",
-        position: 0,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 2,
-        name: "lounge",
-        type: "voice",
+        ...readyChannel(2, "lounge", 1, "voice"),
         category: "Gaming",
-        position: 1,
       },
     ]);
     const onSave = vi.fn(async () => {});
@@ -606,12 +598,8 @@ describe("EditChannelModal", () => {
     beforeEach(() => {
       setChannels([
         {
-          ...CHANNEL_VERDICTS,
-          id: 1,
-          name: "general",
-          type: "voice",
+          ...readyChannel(1, "general", 0, "voice"),
           category: "Chat",
-          position: 0,
         },
       ]);
     });
@@ -692,12 +680,8 @@ describe("EditChannelModal", () => {
     it("follows another admin removing the password while open", () => {
       setChannels([
         {
-          ...CHANNEL_VERDICTS,
-          id: 1,
-          name: "general",
-          type: "voice",
+          ...readyChannel(1, "general", 0, "voice"),
           category: "Chat",
-          position: 0,
           password_protected: true,
         },
       ]);
@@ -732,12 +716,8 @@ describe("EditChannelModal", () => {
     beforeEach(() => {
       setChannels([
         {
-          ...CHANNEL_VERDICTS,
-          id: 1,
-          name: "general",
-          type: "text",
+          ...readyChannel(1, "general"),
           category: "Chat",
-          position: 0,
           topic: "old",
         },
       ]);

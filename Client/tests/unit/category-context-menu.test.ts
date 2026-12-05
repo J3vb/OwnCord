@@ -18,43 +18,27 @@ import {
 import { isCategoryCollapsed } from "../../src/stores/ui.store";
 import { setMarkReadSender } from "../../src/stores/readState";
 import type { ReadyChannel } from "../../src/lib/types";
-import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 const CHANNELS: ReadyChannel[] = [
   {
-    ...CHANNEL_VERDICTS,
-    id: 1,
-    name: "a1",
-    type: "text",
+    ...readyChannel(1, "a1"),
     category: "Alpha",
-    position: 0,
     unread_count: 2,
   },
   {
-    ...CHANNEL_VERDICTS,
-    id: 2,
-    name: "a2",
-    type: "text",
+    ...readyChannel(2, "a2", 1),
     category: "Alpha",
-    position: 1,
     unread_count: 0,
   },
   {
-    ...CHANNEL_VERDICTS,
-    id: 3,
-    name: "a3",
-    type: "text",
+    ...readyChannel(3, "a3", 2),
     category: "Alpha",
-    position: 2,
     mention_count: 1,
   },
   {
-    ...CHANNEL_VERDICTS,
-    id: 4,
-    name: "b1",
-    type: "text",
+    ...readyChannel(4, "b1", 3),
     category: "Beta",
-    position: 3,
     unread_count: 5,
   },
 ];
@@ -134,21 +118,13 @@ describe("category context menu", () => {
   it("clears a voice channel's mention badge, leaving its plain unread alone", () => {
     remount([
       {
-        ...CHANNEL_VERDICTS,
-        id: 20,
-        name: "talk",
-        type: "voice",
+        ...readyChannel(20, "talk", 0, "voice"),
         category: "Mix",
-        position: 0,
         mention_count: 1,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 21,
-        name: "chat",
-        type: "voice",
+        ...readyChannel(21, "chat", 1, "voice"),
         category: "Mix",
-        position: 1,
         unread_count: 3,
       },
     ]);
@@ -161,12 +137,8 @@ describe("category context menu", () => {
   it("disables Mark Category as Read when nothing in it is unread", () => {
     remount([
       {
-        ...CHANNEL_VERDICTS,
-        id: 9,
-        name: "z",
-        type: "text",
+        ...readyChannel(9, "z"),
         category: "Quiet",
-        position: 0,
       },
     ]);
     const mark = item(openMenu("Quiet"), "ctx-category-mark-read");
@@ -207,36 +179,20 @@ describe("text before voice inside a category (N23)", () => {
     resetChannelsState();
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "lobby",
-        type: "voice",
+        ...readyChannel(1, "lobby", 0, "voice"),
         category: "Mix",
-        position: 0,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 2,
-        name: "chat",
-        type: "text",
+        ...readyChannel(2, "chat", 1),
         category: "Mix",
-        position: 1,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 3,
-        name: "news",
-        type: "announcement",
+        ...readyChannel(3, "news", 2, "announcement"),
         category: "Mix",
-        position: 2,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 4,
-        name: "lounge",
-        type: "voice",
+        ...readyChannel(4, "lounge", 3, "voice"),
         category: "Mix",
-        position: 3,
       },
       {
         ...CHANNEL_VERDICTS,

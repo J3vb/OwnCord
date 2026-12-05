@@ -20,7 +20,7 @@ import {
   checkOverlayRemovedOnDestroy,
   type MakeDialog,
 } from "../helpers/modalHarness";
-import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("CHANNEL_TYPES", () => {
   it("offers every channel type, regardless of category", () => {
@@ -234,12 +234,8 @@ describe("CreateChannelModal", () => {
   it("offers the free-text categories of a server that sends no ids, by name", () => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "general",
-        type: "text",
+        ...readyChannel(1, "general"),
         category: "Chat",
-        position: 0,
       },
     ]);
     const { modal } = makeModal("Chat");
@@ -518,28 +514,16 @@ describe("CreateChannelModal", () => {
   it("sends position one past the highest in the category so the channel lands last", async () => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "a",
-        type: "text",
+        ...readyChannel(1, "a", 3),
         category: "Chat",
-        position: 3,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 2,
-        name: "b",
-        type: "voice",
+        ...readyChannel(2, "b", 7, "voice"),
         category: "Chat",
-        position: 7,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 3,
-        name: "c",
-        type: "text",
+        ...readyChannel(3, "c", 40),
         category: "Other",
-        position: 40,
       },
     ]);
     const onCreate = vi.fn(
@@ -556,12 +540,8 @@ describe("CreateChannelModal", () => {
     setChannels([
       readyChannel(1, "v1", 3, "voice"),
       {
-        ...CHANNEL_VERDICTS,
-        id: 2,
-        name: "v2",
-        type: "voice",
+        ...readyChannel(2, "v2", 5, "voice"),
         category: "",
-        position: 5,
       },
       readyChannel(3, "t", 9),
     ]);
@@ -622,12 +602,8 @@ describe("CreateChannelModal", () => {
   it("sorts the first channel of a brand-new category below every other channel", async () => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "a",
-        type: "text",
+        ...readyChannel(1, "a", 3),
         category: "Chat",
-        position: 3,
       },
     ]);
     const onCreate = vi.fn(

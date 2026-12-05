@@ -15,7 +15,7 @@ import { invalidateMuteCache, muteChannel, setChannelMutesHost } from "@lib/pref
 import { startMuteExpiryWatch } from "@lib/prefs/channelMuteExpiry";
 import { resetMembersState } from "../helpers/storeResets";
 import { signInAs, resetChannelsState } from "../helpers/storeSeeds";
-import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("timed mute expiry redraws the sidebar", () => {
   let container: HTMLDivElement;
@@ -50,12 +50,8 @@ describe("timed mute expiry redraws the sidebar", () => {
   it("the row loses its muted look when the timer ends the mute", () => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "general",
-        type: "text",
+        ...readyChannel(1, "general"),
         category: "Text",
-        position: 0,
         unread_count: 0,
       },
     ]);

@@ -33,31 +33,19 @@ import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 const CHANNELS: ReadyChannel[] = [
   {
-    ...CHANNEL_VERDICTS,
-    id: 1,
-    name: "general",
-    type: "text",
+    ...readyChannel(1, "general"),
     category: "Text",
-    position: 0,
   },
   {
-    ...CHANNEL_VERDICTS,
-    id: 2,
-    name: "game-night",
-    type: "text",
+    ...readyChannel(2, "game-night", 1),
     category: "Text",
-    position: 1,
   },
   readyChannel(3, "Lounge", 2, "voice"),
   readyChannel(4, "has space", 3),
   readyChannel(5, "dm", 4, "dm"),
   {
-    ...CHANNEL_VERDICTS,
-    id: 6,
-    name: "angels",
-    type: "announcement",
+    ...readyChannel(6, "angels", 5, "announcement"),
     category: "News",
-    position: 5,
   },
 ];
 
@@ -97,20 +85,12 @@ describe("filterChannelSuggestions", () => {
   it("offers a shared name once, as the channel its link opens", () => {
     setChannels([
       {
-        ...CHANNEL_VERDICTS,
-        id: 1,
-        name: "general",
-        type: "text",
+        ...readyChannel(1, "general"),
         category: "Text",
-        position: 0,
       },
       {
-        ...CHANNEL_VERDICTS,
-        id: 2,
-        name: "General",
-        type: "voice",
+        ...readyChannel(2, "General", 1, "voice"),
         category: "Voice",
-        position: 1,
       },
     ]);
     expect(filterChannelSuggestions("gen").map((s) => s.id)).toEqual([1]);

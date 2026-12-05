@@ -28,16 +28,12 @@ import { uiStore, closeSettings } from "../../src/stores/ui.store";
 import { setMarkReadSender } from "../../src/stores/readState";
 import { isHideMutedChannels, setHideMutedChannels } from "@lib/prefs/hideMutedChannels";
 import { Permission, type ReadyChannel } from "../../src/lib/types";
-import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 const UNREAD: ReadyChannel[] = [
   {
-    ...CHANNEL_VERDICTS,
-    id: 1,
-    name: "general",
-    type: "text",
+    ...readyChannel(1, "general"),
     category: "Text Channels",
-    position: 0,
     unread_count: 3,
     mention_count: 0,
   },
