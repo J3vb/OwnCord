@@ -124,11 +124,13 @@ release changes the database, and anything an operator must do first.)
 
 **Speed**
 
+- The app uses less memory after sign-in (emoji pictures load in smaller pieces), and the sign-in screen and Settings load less code up front.
 - Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
 
 **Voice & video**
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
+- Staying muted or deafened with Enhanced Noise Suppression on no longer keeps the app busy: after a few seconds the microphone's noise suppression and voice detection pause until you unmute (about a fifth of a CPU core down to almost nothing).
 
 **Moderation**
 
@@ -144,6 +146,15 @@ release changes the database, and anything an operator must do first.)
 - When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
+  **Accounts & admin**
+
+- Signing in again after being signed out from another device, kicked, or having your session expire now says you were signed out, instead of showing "invalid token".
+- Deleting your own account ends on the sign-in page with "Account deleted".
+- Signing in with a recovery code tells you how many are left, and says so when it was the last one.
+- After a correct two-factor code the sign-in shows that it is connecting, instead of leaving the code card up.
+- Two-factor setup has a Cancel on both steps, and says when a setup timed out.
+- Blocking someone clears their waiting message request, so it can no longer be accepted.
+- When someone deletes their account, their messages and your direct message with them disappear for you at once, without a reload.
 
 **Android app**
 
@@ -225,11 +236,13 @@ release changes the database, and anything an operator must do first.)
 
 - New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
 - Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
+- Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
 - The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
 - The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
+- `chatserver` commands (`token`, `restore`, `config reset-overrides`, `healthcheck`) now take `--config <path>`, and without a `config.yaml` they run on the defaults and your `OWNCORD_*` variables instead of writing one, so they work in a throwaway Docker container with only the data volume (see Docker in detail, "Commands in a container"). Starting the server with `--config` is refused; the server still reads `config.yaml` from its working folder.
 - On a database over 256 MB the server could hold about 2 GB of memory in page caches; each reader connection now keeps 8 MB (the writer keeps 64 MB). Sign-in and file lookups that run on every request are also prepared once instead of each time.
 
 ### Fixed
@@ -248,6 +261,8 @@ release changes the database, and anything an operator must do first.)
 - **On a phone in Command Deck, the bottom bar stayed hidden after you closed the keyboard with Back.** It comes back as the keyboard closes; your draft stays, and a tap on the message box opens the keyboard again.
 - **Screen readers said "is typing" again every few seconds while someone kept typing.** It is said once, and again only when who is typing changes.
 - **Screen readers now hear the Push to talk key** in Settings, the prompt to press one, and the key you picked. The prompt's colour is easier to read on dark themes.
+- **Safari and other WebKit browsers could not connect from the browser client when the server ran without TLS (`tls.mode: off`) on plain HTTP.** The page now allows a plain `ws://` connection to its own server; a page served over HTTPS still allows only `wss://`.
+- **A Linux service whose server failed at every start (an invalid config, a database from a newer version) restarted forever.** The shipped systemd unit now stops after 5 starts within a minute and shows the service as failed. Copy the new `deploy/owncord.service` to get this; after fixing the cause, run `systemctl reset-failed owncord` and start it.
 - **Signing out, removing a saved server or turning off Remember password while the OS keyring (or the phone's key store) refused the change could leave the older saved sign-in in place for a later start.** The app now says the sign-in is still stored, never uses that older copy, and finishes the removal once the keyring answers again.
 - **Desktop: a server answer that redirects a picture, video, sound or other request now shows as an error.** The app's local connection to your server carries each request to one address only.
 - **Links in the notes of an offered update opened at once, and very long notes kept Settings > About busy.** Those links now show their address and ask first, as labelled links in messages do, and the notes are cut to a readable length.
@@ -268,6 +283,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Under the hood
 
+- Faster server path: the once-a-second unread hints are built once per distinct list instead of once per member (about a quarter of the CPU and a third of the memory per round with 2,000 online).
 - Faster server paths: a batch of reads of one channel (history, pins, threads) is sent gzipped, and big photo thumbnails are made about a quarter faster.
 - Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 

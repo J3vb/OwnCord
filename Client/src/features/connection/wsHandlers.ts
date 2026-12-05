@@ -1,7 +1,13 @@
 // Auth, server-restart and connection-level error handlers — extracted from
 // app/dispatcher.ts, which keeps every socket subscription and calls these
 // plain functions.
-import { authStore, setAuth, clearAuth, setUploadFileTypes } from "../../stores/auth.store";
+import {
+  authStore,
+  setAuth,
+  clearAuth,
+  isAccountDeleting,
+  setUploadFileTypes,
+} from "../../stores/auth.store";
 import {
   setTransientError,
   setUpdateRequiredHost,
@@ -84,12 +90,26 @@ export function handleAuthOk(
   }
 }
 
+const SIGNED_OUT_MESSAGES: ReadonlySet<string> = new Set([
+  "invalid token", // i18n-exempt: the server's wire string, matched and never shown
+  "session expired", // i18n-exempt: the server's wire string, matched and never shown
+  "user not found", // i18n-exempt: the server's wire string, matched and never shown
+]);
+
 export function handleAuthError(
   api: DispatchApi | undefined,
   payload: Payload<"auth_error">,
 ): void {
   log.error("Auth failed", { message: payload.message });
-  setTransientError(payload.message);
+  // The server's refusals for a token it no longer holds (revoked, expired,
+  // its account gone) are developer text; say the plain thing instead. Other
+  // messages (a malformed handshake, the epoch refusal) stay as sent. Deleting
+  // this very account answers its own sign-out with the "Account deleted" toast.
+  if (!isAccountDeleting()) {
+    setTransientError(
+      SIGNED_OUT_MESSAGES.has(payload.message) ? connectText("session.signedOut") : payload.message,
+    );
+  }
   const epochRefusal = payload.code === WsErrorCode.protocol_epoch_unsupported;
   // Hand the refused host to the connect page so it can name which side
   // updates, and offer the client update when this build is the older one.

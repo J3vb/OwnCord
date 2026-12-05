@@ -17,6 +17,11 @@
 #      the same volume: refused while the server runs (exit 1, file untouched),
 #      and with it stopped, drops the lockout-capable keys, keeps the tuning
 #      values, and the server comes back healthy (WP 4.7c);
+#   7b. offline commands — the other commands docs/hosting/docker.md gives
+#      ("Commands in a container"), each in a throwaway --read-only container
+#      on the same volume: token create/list/revoke, restore, owner-recovery,
+#      --config read and refused when missing, OWNCORD_* winning over it, and
+#      the server boots on the restored database;
 #   8. compose — the shipped Server/docker-compose.yml, run by
 #      compose-smoke.sh with this image: exactly three published ports, the
 #      one LiveKit secret in .env works (and a wrong one fails), and an old
@@ -433,6 +438,80 @@ echo "recovery restart: the admin settings API answers"
 show_logs "$wiz"
 drain "recovery final drain" "$wiz"
 
+# --- Phase 7b: the offline commands in a throwaway container ---------------
+# What docs/hosting/docker.md "Commands in a container" gives an owner: the
+# image, the data volume and nothing else. --read-only proves no command writes
+# a default config.yaml (or anything else) outside the volume. The server is
+# stopped, as restore needs. cli [-e NAME=VALUE ...] <args>.
+cli() {
+  local -a env=()
+  while [ "${1:-}" = "-e" ]; do
+    env+=(-e "$2")
+    shift 2
+  done
+  docker run --rm --read-only -v "$wiz_vol:/app/data" \
+    --cap-drop=ALL --security-opt=no-new-privileges:true \
+    ${env[@]+"${env[@]}"} "$image" "$@"
+}
+
+# cli_ok <phase> <outfile> <args...> — run, keep stdout and stderr apart, and
+# fail with stderr (never stdout: token create prints a secret there).
+cli_ok() {
+  local phase=$1 out=$2 code=0
+  shift 2
+  cli "$@" >"$work/$out" 2>"$work/$out.err" || code=$?
+  if [ "$code" != "0" ]; then
+    cat "$work/$out.err"
+    fail "$wiz" "$phase: exited $code, want 0"
+  fi
+}
+
+cli_ok "cli token create" token.out token create --label smoke-cli
+[ -s "$work/token.out" ] || fail "$wiz" "cli token create: printed no token"
+cli_ok "cli token list" tokens.out token list
+grep -q 'smoke-cli' "$work/tokens.out" ||
+  { cat "$work/tokens.out"; fail "$wiz" "cli token list: the token just created is not listed"; }
+echo "cli: token create and list ran in a --read-only container with only the data volume"
+
+code=0
+cli --config /app/data/missing.yaml token list >/dev/null 2>"$work/missing.err" || code=$?
+if [ "$code" != "1" ] || ! grep -q 'missing.yaml' "$work/missing.err"; then
+  cat "$work/missing.err"
+  fail "$wiz" "cli --config: a missing file gave exit $code, want 1 naming the file"
+fi
+
+# A config.yaml in the volume that points the database somewhere that cannot
+# open: the command fails only if it read the file, and succeeds again only if
+# OWNCORD_DATABASE_PATH wins over it.
+printf 'database:\n  path: /app/data/no-such-dir/x.db\n' >"$work/cli.yaml"
+tar -cf - -C "$work" cli.yaml | docker cp - "$wiz:/app/data"
+code=0
+cli --config /app/data/cli.yaml token list >/dev/null 2>"$work/cli-file.err" || code=$?
+[ "$code" = "1" ] ||
+  { cat "$work/cli-file.err"; fail "$wiz" "cli --config: exit $code with database.path from the file, want 1 (file not read?)"; }
+cli_ok "cli env over --config" tokens.env -e OWNCORD_DATABASE_PATH=/app/data/chatserver.db \
+  --config /app/data/cli.yaml token list
+grep -q 'smoke-cli' "$work/tokens.env" ||
+  fail "$wiz" "cli env over --config: OWNCORD_DATABASE_PATH did not win over the file"
+echo "cli: --config is read, a missing one is refused, OWNCORD_* wins over it"
+
+# restore puts a database file back; this volume's own database, copied, is a
+# backup the running version made, so the restore must take it.
+docker cp "$wiz:/app/data/chatserver.db" - | tar -xO >"$work/restore-src.db"
+tar -cf - -C "$work" restore-src.db | docker cp - "$wiz:/app/data"
+cli_ok "cli restore" restore.out restore --force data/restore-src.db
+cli_ok "cli token revoke" revoke.out token revoke smoke-cli
+# The credential goes to stdout, which stays in the file; only the account
+# the wizard created is checked for, by name, on stderr or stdout.
+cli_ok "cli owner-recovery" recovery.out owner-recovery
+grep -q 'smokeowner' "$work/recovery.out" "$work/recovery.out.err" ||
+  fail "$wiz" "cli owner-recovery: the output does not name the owner account smokeowner"
+echo "cli: restore --force, token revoke and owner-recovery ran in a --read-only container"
+
+docker start "$wiz" >/dev/null
+wait_healthy "cli restart" "$wiz"
+drain "cli final drain" "$wiz"
+
 # --- Phase 9: the image serves the browser client (--browser-client only) ---
 # The setting is off by default, so the env override switches it on, the way
 # an owner's compose file would. The wizard volume is reused: it already has
@@ -478,4 +557,4 @@ bash "$(dirname "${BASH_SOURCE[0]}")/compose-smoke.sh" "$image"
 
 suffix=""
 [ "$browser_client" = "true" ] && suffix=", browser client"
-echo "docker smoke passed: boot, migrate, healthy, minimal privilege, drain, replace, wizard persists across a recreate, reset-overrides recovers${suffix}, compose stack"
+echo "docker smoke passed: boot, migrate, healthy, minimal privilege, drain, replace, wizard persists across a recreate, reset-overrides recovers, offline commands run in a throwaway container${suffix}, compose stack"

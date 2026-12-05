@@ -25,6 +25,19 @@ The shipped unit is `deploy/owncord.service`. Why each part is there:
   panel.** With older OwnCord releases, the new process was killed by systemd's
   cleanup. The current unit file fixes that.
 
+- **`StartLimitIntervalSec=60` and `StartLimitBurst=5`.** A server that
+  fails at every start, such as one with an invalid `config.yaml` or a
+  database from a newer OwnCord version, stops after 5 starts within a minute.
+  systemd then shows the service as `failed` instead of restarting it forever.
+  A self-update, backup restore or **Restart server** click is a single
+  restart and stays well under the limit. Once you have fixed the cause (the
+  reason is in `journalctl -u owncord`), clear the count and start again:
+
+  ```sh
+  sudo systemctl reset-failed owncord
+  sudo systemctl start owncord
+  ```
+
 - **`TimeoutStopSec=60`.** On `SIGTERM` the server shuts down gracefully. It
   allows up to 30 seconds to finish open HTTP requests and up to 10 seconds
   for each other step. The whole shutdown is capped at 50 seconds. A normal
@@ -1377,6 +1390,13 @@ What the endpoint does:
 | `chatserver restore [--force] <file>`                 | Puts a database backup back while the server is stopped.                                                       |
 | `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
 | `chatserver owner-recovery [--user <name>]`           | Prints a one-time recovery credential for a locked-out owner. Run it while the server is stopped.              |
+
+Every command above except `chatserver` itself takes `--config <path>` to read
+another `config.yaml` than the one in the working folder (a path that does not
+exist is refused). They read the same layers as the server: `config.yaml`, the
+settings saved from the admin panel, then the `OWNCORD_*` environment. Without a
+`config.yaml` they use the defaults and do not create one, so they also run in a
+throwaway Docker container ([Commands in a container](docker.md#commands-in-a-container)).
 
 The `token` commands do not migrate an existing database. If it has pending migrations they exit with an error: start the server once so it can back up and migrate, then run them again. A brand-new database is set up for you.
 

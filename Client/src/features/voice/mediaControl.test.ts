@@ -171,6 +171,7 @@ function setup(
     setVoiceSensitivity: vi.fn(),
     applyInputMode: vi.fn(),
     setPttGated: vi.fn(),
+    wakeMicProcessor: vi.fn(),
     reapplyAudioProcessing: vi.fn(async (..._args: unknown[]) => undefined),
     reapplyEnhancedNoiseSuppression: vi.fn(async (..._args: unknown[]) => undefined),
   };
@@ -271,6 +272,7 @@ describe("setMuted / setDeafened", () => {
     await media.applyMicMuteState(true);
     // Mute leaves the processor on the track: no pipeline teardown.
     expect(audioPipeline.teardownAudioPipeline).not.toHaveBeenCalled();
+    expect(audioPipeline.wakeMicProcessor).not.toHaveBeenCalled();
     expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(false);
   });
 });
@@ -331,6 +333,10 @@ describe("applyMicMuteState(false)", () => {
     });
     // Unmute keeps the processor the SDK restart carries over: no rebuild.
     expect(audioPipeline.setupAudioPipeline).not.toHaveBeenCalled();
+    // A suspended processor resumes while the SDK reopens the capture.
+    expect(audioPipeline.wakeMicProcessor.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(room.localParticipant.setMicrophoneEnabled).mock.invocationCallOrder[0]!,
+    );
   });
 
   it("does not re-publish while the mic policy gate is closed", async () => {

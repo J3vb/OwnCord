@@ -139,6 +139,14 @@ server. It is shown once, so store it:
 ./chatserver token create --label backup
 ```
 
+In Docker (more in [Commands in a container](docker.md#commands-in-a-container)):
+
+```bash
+docker compose run --rm --no-deps owncord token create --label backup
+# one container:
+docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> token create --label backup
+```
+
 Then, nightly at 03:00 (Linux cron):
 
 ```bash
@@ -153,7 +161,8 @@ Invoke-RestMethod -Uri "https://localhost:8443/admin/api/backup" -Method POST -H
 ```
 
 List or remove tokens with `./chatserver token list` and
-`./chatserver token revoke <id or label>`.
+`./chatserver token revoke <id or label>` (in Docker, the same arguments after
+the image name, as above).
 
 ## Restore
 
@@ -195,6 +204,17 @@ docker compose run --rm --no-deps owncord restore --force data/backups/chatserve
 docker compose up -d
 ```
 
+With one container:
+
+```bash
+docker stop owncord
+docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> \
+  restore --force data/backups/chatserver_20260101_030000.db
+docker start owncord
+```
+
+The path is inside the container, where `data/` is the volume.
+
 It takes a safety copy first and refuses a backup made by a newer version.
 
 `chatserver restore` only takes a database file. It refuses a `.zip`. If
@@ -226,6 +246,14 @@ In Docker:
 docker compose down
 docker compose run --rm --no-deps owncord owner-recovery
 docker compose up -d
+```
+
+With one container:
+
+```bash
+docker stop owncord
+docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> owner-recovery
+docker start owncord
 ```
 
 Docker passes what the command prints to its log driver. If your host keeps

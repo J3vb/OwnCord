@@ -171,6 +171,8 @@ export const connectText = defineCatalog("connect", {
   "totp.verifying": "Verifying…",
   "totp.invalidCode": "Enter a 6-digit code or an 11-character recovery code.",
   "totp.failed": "Verification failed.",
+  "totp.recoveryLast": "That was your last recovery code. Make new ones in Settings > Account.",
+  "totp.recoveryLeft": "Recovery codes left: {count}. Make new ones in Settings > Account.",
 
   "cert.mismatch.title": "Certificate Warning",
   "cert.mismatch.heading": "Certificate Changed",
@@ -195,6 +197,7 @@ export const connectText = defineCatalog("connect", {
   "connected.ready": "Ready!",
 
   "session.expired": "Your session expired — sign in again.",
+  "session.signedOut": "You were signed out of this device. Sign in again.",
   "session.banned": "You have been banned.",
   "error.serverFallback": "Server error",
   "error.tlsFailed":
