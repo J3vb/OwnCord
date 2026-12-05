@@ -11,6 +11,7 @@ import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -30,8 +31,17 @@ class CallServicePluginTest {
   private val app: Application = Robolectric.buildActivity(AppCompatActivity::class.java).get().application
   private val context: Context = app
 
+  // The over-the-lock-screen state is process-wide: a ring or answer left
+  // by an earlier test must not show in this one's lock reports.
+  @Before
+  fun startWithNoCallState() {
+    RingOverLock.callEnded()
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+
   @After
   fun leaveNoCallState() {
+    RingOverLock.callEnded()
     CallService.resetForTest()
     CallActionReceiver.sink = null
     CallRingState.buttons.ringDown(CHANNEL)
