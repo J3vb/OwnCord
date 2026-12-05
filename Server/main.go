@@ -9,7 +9,6 @@ import (
 	"os"
 
 	"github.com/J3vb/OwnCord/Server/admin"
-	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/internal/app"
 	"github.com/J3vb/OwnCord/Server/logctx"
 )
@@ -37,6 +36,12 @@ Usage:
                              Drop settings saved from the admin panel so
                              config.yaml applies again (server stopped; run
                              "chatserver config" for its own usage).
+
+  The commands above (healthcheck, token, restore, config) take
+  --config <path> to read another config.yaml than the one in the working
+  directory, and honour the OWNCORD_* environment like the server. Without a
+  config.yaml they use the defaults and write none, so they also run in a
+  "docker run --rm" that mounts only the data volume.
 `
 
 // infoOutput returns the text args[0] asks for and true if it is an informational flag. Kept out
@@ -61,23 +66,17 @@ func main() {
 		return
 	}
 
-	// `server healthcheck` probes /health and exits 0/1; the distroless image has no shell or curl.
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(app.RunHealthcheckCLI())
+	// The offline commands (healthcheck, token, restore, config) run in place of the server, before
+	// logging setup so they stay quiet. healthcheck probes /health (the distroless image has no shell or
+	// curl); token is a direct-to-DB CLI; restore and config take the database's process lock, so a
+	// running server stops them.
+	inv, offline, err := parseOffline(os.Args[1:])
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(2)
 	}
-	// `server token ...` is a direct-to-DB CLI, handled before server/logging setup to stay quiet.
-	if len(os.Args) > 1 && os.Args[1] == "token" {
-		os.Exit(runTokenCLI(os.Args[2:]))
-	}
-	// `server restore <file>` is the offline counterpart of the admin restore endpoint; it takes the
-	// database's process lock so a running server stops it. Handled before logging setup.
-	if len(os.Args) > 1 && os.Args[1] == "restore" {
-		os.Exit(runRestoreCLI(config.DefaultPath, os.Args[2:]))
-	}
-	// `server config reset-overrides` drops panel-saved settings while the server is stopped. Handled
-	// before logging setup, and takes the same process lock.
-	if len(os.Args) > 1 && os.Args[1] == "config" {
-		os.Exit(runConfigCLI(config.DefaultPath, os.Args[2:]))
+	if offline {
+		os.Exit(runOffline(inv))
 	}
 
 	// Ring buffer for the admin log viewer, teed with stdout.
@@ -101,7 +100,7 @@ func main() {
 		os.Exit(code)
 	})
 
-	err := runServer(log, logBuf, levelVar, rc)
+	err = runServer(log, logBuf, levelVar, rc)
 	rc.Disarm()
 
 	if err != nil {
