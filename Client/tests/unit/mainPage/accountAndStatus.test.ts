@@ -57,6 +57,12 @@ const {
 
 type UiPatch = Partial<ReturnType<typeof uiStore.getState>>;
 
+/** Opens Settings and waits for its overlay, which loads on the first open. */
+async function openSettingsPanel(): Promise<void> {
+  uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
+  await vi.waitFor(() => expect(document.querySelector(".settings-overlay.open")).not.toBeNull());
+}
+
 /** Mounts the page as a signed-in user, applies `ui`, and returns the status banner. */
 function mountWithBanner(container: HTMLDivElement, ui: UiPatch) {
   const ws = fakeWs();
@@ -195,11 +201,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     } as unknown as ApiClient;
 
     m.page = mountPage(m.container, fakeWs(), hostedApi);
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    // The store notifies on the next tick, and opening rebuilds the live
-    // Account tab then — drive the form a user would see, not the
-    // placeholder built at mount.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await openSettingsPanel();
 
     const inputs = [...m.container.querySelectorAll<HTMLInputElement>("input[type='password']")];
     const byPlaceholder = (placeholder: string): HTMLInputElement => {
@@ -423,8 +425,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     } as unknown as ApiClient;
     authStore.setState((prev) => ({ ...prev, isAuthenticated: true, token: "tok" }));
     m.page = mountPage(m.container, fakeWs(), hostedApi);
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await openSettingsPanel();
 
     m.container.querySelector<HTMLButtonElement>('[data-testid="sessions-revoke-all"]')!.click();
     m.container
@@ -671,8 +672,7 @@ describe("MainPage — account deletion", () => {
     page = mountPage(container, fakeWs(), api);
     // The Account tab (and its delete control) is only built once Settings is
     // open (DP-52), so open it before driving the delete flow.
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    uiStore.flush();
+    await openSettingsPanel();
     (document.querySelector("[data-testid='delete-account-trigger']") as HTMLElement).click();
     (document.querySelector("[data-testid='delete-account-password']") as HTMLInputElement).value =
       "pw";

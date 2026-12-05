@@ -232,6 +232,7 @@ test("the web portal suite runs for the bundle, the portal and its harness only"
     "Client/tests/e2e/web/portal.spec.ts",
     "Client/tests/e2e/support/server.ts",
     "Client/tests/e2e/scripts/build-server.mjs",
+    "Client/tests/e2e/scripts/install-livekit.mjs",
     "Server/webclient/webclient.go",
     "Server/api/portal.go",
   ]) {

@@ -1,6 +1,7 @@
 /** User-initiated checks of the current client's path; never starts a call. */
 import type { ApiClient } from "@lib/api";
 import type { WsClient } from "@lib/ws";
+import { diagnosticsClients } from "./diagnosticsClients";
 import { loadPref } from "@lib/prefs/preferences";
 import { isMissingDeviceError } from "@lib/voice/audioPipeline";
 import { nativeAudioDevices, type AudioDevice } from "../voice/native/devices";
@@ -55,16 +56,16 @@ function nativeSignaling(room: VoiceRoom): NativeSignaling | null {
     : null;
 }
 
-let configured: DiagnosticServices | null = null;
-
 export function getConnectionDiagnosticsSessionSignal(): AbortSignal | undefined {
-  return configured?.api.getSession().signal;
+  return diagnosticsClients()?.api.getSession().signal;
 }
 
-export function configureConnectionDiagnostics(api: ApiClient, ws: WsClient): void {
-  configured = {
-    api,
-    ws,
+function configuredServices(): DiagnosticServices | null {
+  const clients = diagnosticsClients();
+  if (clients === null) return null;
+  return {
+    api: clients.api,
+    ws: clients.ws,
     getRoom: async () => (await import("../voice/livekitSession")).getRoomForStats(),
     getUserMedia: (constraints) => navigator.mediaDevices.getUserMedia(constraints),
     listNativeInputs: () => nativeAudioDevices("audioinput"),
@@ -404,7 +405,7 @@ export async function runConnectionDiagnostics(
   onResult: (result: DiagnosticResult) => void,
   signal: AbortSignal,
   includeMicrophone: boolean,
-  services: DiagnosticServices | null = configured,
+  services: DiagnosticServices | null = configuredServices(),
 ): Promise<void> {
   // i18n-exempt: internal configuration guard, never rendered
   if (!services) throw new Error("Diagnostics are not available yet.");

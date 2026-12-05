@@ -130,6 +130,7 @@ release changes the database, and anything an operator must do first.)
 
 **Speed**
 
+- The app uses less memory after sign-in (emoji pictures load in smaller pieces), and the sign-in screen and Settings load less code up front.
 - Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
 
 **Voice & video**
@@ -232,6 +233,7 @@ release changes the database, and anything an operator must do first.)
 
 - New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
 - Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
+- Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
@@ -274,6 +276,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Under the hood
 
+- Faster server path: the once-a-second unread hints are built once per distinct list instead of once per member (about a quarter of the CPU and a third of the memory per round with 2,000 online).
 - Faster server paths: a batch of reads of one channel (history, pins, threads) is sent gzipped, and big photo thumbnails are made about a quarter faster.
 - Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 

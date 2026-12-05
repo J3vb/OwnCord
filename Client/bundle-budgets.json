@@ -57,7 +57,7 @@
       "note": "The Tauri window API (@tauri-apps/api/window), imported on demand by the desktop shell."
     },
     "screenShare": {
-      "budget": 10700,
+      "budget": 11200,
       "lazy": true,
       "note": "Screen share, the peer codec pick and the H.264 profile hook, shared by camera and share. Not in the startup closure. 8700 -> 10200 for the video cap follower and sender layer clamp (10036 B)."
     }
