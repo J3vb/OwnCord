@@ -12,24 +12,9 @@ const store = vi.hoisted(() => ({
   localMusic: false,
 }));
 const gate = vi.hoisted(() => ({ gated: false }));
-vi.mock("livekit-client", () => ({
-  Track: {
-    Source: {
-      Microphone: "microphone",
-      ScreenShare: "screen_share",
-      Camera: "camera",
-      ScreenShareAudio: "screen_share_audio",
-    },
-    sourceToProto: (source: string) =>
-      source === "screen_share"
-        ? 3
-        : source === "camera"
-          ? 1
-          : source === "screen_share_audio"
-            ? 4
-            : 2,
-  },
-}));
+vi.mock("livekit-client", async () =>
+  (await import("../../../tests/helpers/livekitTrackMock")).livekitTrackMock(),
+);
 vi.mock("../../stores/voice.store", () => ({
   voiceStore: { getState: () => store },
   setLocalMuted: vi.fn((muted: boolean) => {

@@ -177,7 +177,8 @@ describe("pickScreenSource", () => {
   });
 });
 
-describe("armScreenRestart", () => {
+/** Lists the x11 sources and routes the dialog to host.pick for each test, then disarms. */
+function useX11Picker(): void {
   beforeEach(() => {
     host.sources = x11;
     setScreenSourcePicker((opts) => Promise.resolve(host.pick(opts)));
@@ -186,6 +187,10 @@ describe("armScreenRestart", () => {
     disarmScreenRestart();
     setScreenSourcePicker(null);
   });
+}
+
+describe("armScreenRestart", () => {
+  useX11Picker();
 
   it("reuses the last pick, with no dialog, while the host still lists its source", async () => {
     host.pick = () => ({ source: "window:81", quality: "high", fps: 30 });
@@ -274,14 +279,7 @@ describe("armScreenRestart", () => {
 });
 
 describe("pickChangeSource", () => {
-  beforeEach(() => {
-    host.sources = x11;
-    setScreenSourcePicker((opts) => Promise.resolve(host.pick(opts)));
-  });
-  afterEach(() => {
-    disarmScreenRestart();
-    setScreenSourcePicker(null);
-  });
+  useX11Picker();
 
   it("asks for the source only, and a later restart shares the new one", async () => {
     host.pick = () => ({ source: "window:81", quality: "high", fps: 30 });
@@ -362,14 +360,7 @@ describe("shareSettings with the backup copy on", () => {
 });
 
 describe("noteChangedQuality", () => {
-  beforeEach(() => {
-    host.sources = x11;
-    setScreenSourcePicker((opts) => Promise.resolve(host.pick(opts)));
-  });
-  afterEach(() => {
-    disarmScreenRestart();
-    setScreenSourcePicker(null);
-  });
+  useX11Picker();
 
   it("a restart after a reconnect re-shares at the changed quality, on the same source", async () => {
     host.pick = () => ({ source: "window:81", quality: "high", fps: 30, audio: true });
