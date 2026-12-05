@@ -85,6 +85,19 @@ export function registerVoiceLogoutTeardown(teardown: VoiceLogoutTeardown): void
   voiceLogoutTeardown = teardown;
 }
 
+let accountDeleting = false;
+
+/** True from the moment this user asks to delete their account until the
+ *  request settles. The server drops the socket mid-erasure, so the redial's
+ *  auth_error belongs to the deletion and must not read as a surprise sign-out. */
+export function isAccountDeleting(): boolean {
+  return accountDeleting;
+}
+
+export function setAccountDeleting(deleting: boolean): void {
+  accountDeleting = deleting;
+}
+
 /** Populate auth state after a successful auth_ok message. An omitted
  *  uploadPolicy keeps the value the last auth_ok set. */
 export function setAuth(

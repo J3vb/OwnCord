@@ -329,6 +329,9 @@ export function createLoginFormSubmit(st: LoginFormState, lf: LoginFormInternals
       // in updateTotpOverlay() and re-open this now-dead overlay, whose
       // partial token has already been consumed by main.ts.
       st.totpPending = false;
+      // The socket now dials, which can take a while: show it the way the
+      // password path does, so the spent card is not left up to be re-submitted.
+      if (st.formState === "totp") lf.transitionTo("connecting");
     } catch (err) {
       const message =
         err instanceof ApiClientError &&

@@ -16,6 +16,7 @@ let held: {
   readonly message: string;
   readonly type: ToastType;
   readonly wanted: () => boolean;
+  readonly durationMs: number | undefined;
 }[] = [];
 
 // A held notice is about the sign-in it was raised in: a new one starts clean.
@@ -35,7 +36,8 @@ export function initToast(container: ToastContainer): void {
   instance = container;
   const waiting = held;
   held = [];
-  for (const notice of waiting) if (notice.wanted()) container.show(notice.message, notice.type);
+  for (const notice of waiting)
+    if (notice.wanted()) container.show(notice.message, notice.type, notice.durationMs);
 }
 
 /**
@@ -65,11 +67,12 @@ export function showToastWhenReady(
   message: string,
   type: ToastType = "info",
   wanted: () => boolean = () => true,
+  durationMs?: number,
 ): void {
   if (!wanted()) return;
-  if (instance !== null) instance.show(message, type);
+  if (instance !== null) instance.show(message, type, durationMs);
   else if (!held.some((notice) => notice.message === message)) {
-    held.push({ message, type, wanted });
+    held.push({ message, type, wanted, durationMs });
   }
 }
 

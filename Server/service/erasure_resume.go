@@ -98,7 +98,8 @@ func (s *ErasureService) Erase(ctx context.Context, userID int64) error {
 			return fmt.Errorf("erasure: marker: %w", err)
 		}
 	}
-	if err := s.lockBehindBarrier(ctx, userID); err != nil {
+	locked, err := s.lockBehindBarrier(ctx, userID)
+	if err != nil {
 		if created {
 			if dErr := s.markers.DiscardPending(context.WithoutCancel(ctx), token); dErr != nil {
 				slog.Error("erasure: could not discard the pending marker", "user_id", userID, "err", dErr)
@@ -127,17 +128,21 @@ func (s *ErasureService) Erase(ctx context.Context, userID int64) error {
 		return err
 	}
 	s.confirmMarker(bg, userID, token)
+	if locked != nil {
+		job.RecentMessages = locked.RecentMessages
+	}
 	return s.finishErasure(ctx, userID, job)
 }
 
-func (s *ErasureService) lockBehindBarrier(ctx context.Context, userID int64) error {
+func (s *ErasureService) lockBehindBarrier(ctx context.Context, userID int64) (*db.ErasureJob, error) {
 	if err := s.barrier(ctx); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := s.st.EraseAccountLock(ctx, userID, true); err != nil {
-		return err
+	job, err := s.st.EraseAccountLock(ctx, userID, true)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return job, nil
 }
 
 func (s *ErasureService) driveToFinish(ctx context.Context, userID int64, token string, deadline time.Time) (*db.ErasureJob, error) {

@@ -6,21 +6,17 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-const hoisted = vi.hoisted(() => ({
-  deleteCredential: vi.fn(async () => true),
-  unregisterPush: vi.fn(),
-}));
-vi.mock("../../src/features/push/pushInstance", () => ({
-  unregisterPushForHost: hoisted.unregisterPush,
-}));
+vi.mock("../../src/features/push/pushInstance", () => ({ unregisterPushForHost: vi.fn() }));
 vi.mock("../../src/features/connection/credentials", () => ({
-  deleteCredential: hoisted.deleteCredential,
+  deleteCredential: vi.fn(async () => true),
 }));
 vi.mock("../../src/lib/logger", () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
 import { handleAuthError } from "../../src/features/connection/wsHandlers";
+import { unregisterPushForHost } from "../../src/features/push/pushInstance";
+import { deleteCredential } from "../../src/features/connection/credentials";
 
 describe("handleAuthError on desktop", () => {
   it("does not delete the stored credential", async () => {
@@ -33,19 +29,19 @@ describe("handleAuthError on desktop", () => {
       server_epoch: 9,
     });
     await Promise.resolve();
-    expect(hoisted.deleteCredential).not.toHaveBeenCalled();
+    expect(vi.mocked(deleteCredential)).not.toHaveBeenCalled();
   });
 
   it("drops the server's push registrations for a refused session, not for a protocol refusal", () => {
-    hoisted.unregisterPush.mockClear();
+    vi.mocked(unregisterPushForHost).mockClear();
     const api = { getConfig: () => ({ host: "chat.example", token: "T1" }) };
     handleAuthError(api as never, {
       message: "update",
       code: "protocol_epoch_unsupported",
       server_epoch: 9,
     });
-    expect(hoisted.unregisterPush).not.toHaveBeenCalled();
+    expect(vi.mocked(unregisterPushForHost)).not.toHaveBeenCalled();
     handleAuthError(api as never, { message: "invalid token" });
-    expect(hoisted.unregisterPush).toHaveBeenCalledWith("chat.example");
+    expect(vi.mocked(unregisterPushForHost)).toHaveBeenCalledWith("chat.example");
   });
 });

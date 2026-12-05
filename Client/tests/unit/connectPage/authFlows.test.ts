@@ -87,6 +87,21 @@ describe("ConnectPage", () => {
     page.destroy?.();
   });
 
+  it("a verified code swaps the spent card for the connecting state", async () => {
+    const onTotpSubmit = vi.fn().mockResolvedValue(undefined);
+    const { page, totpInput } = mountTotp(container, { onTotpSubmit });
+    totpInput.value = "123456";
+    clickVerify(container);
+
+    await vi.waitFor(() => {
+      expect(
+        container.querySelector(".totp-overlay")!.classList.contains("totp-overlay--hidden"),
+      ).toBe(true);
+    });
+    expect(container.querySelector(".status-bar.visible")).not.toBeNull();
+    page.destroy?.();
+  });
+
   it("TOTP Enter key submits the code", async () => {
     const onTotpSubmit = vi.fn().mockResolvedValue(undefined);
     const { page, totpInput } = mountTotp(container, { onTotpSubmit });
@@ -319,6 +334,21 @@ describe("ConnectPage", () => {
     expect(notice.getAttribute("role")).toBe("status");
     expect(container.querySelector(".error-banner")!.classList.contains("visible")).toBe(false);
 
+    page.destroy?.();
+  });
+
+  it("shows a notice left for the page as news, whether it was set before or after mount", async () => {
+    const { setTransientNotice, uiStore } = await import("../../../src/stores/ui.store");
+    setTransientNotice("Account deleted");
+    const page = mountPage(container);
+    const notice = container.querySelector(".info-notice")!;
+    expect(notice.classList.contains("visible")).toBe(true);
+    expect(notice.textContent).toBe("Account deleted");
+    expect(uiStore.getState().transientNotice).toBeNull();
+
+    setTransientNotice("Again");
+    await vi.waitFor(() => expect(notice.textContent).toBe("Again"));
+    expect(container.querySelector(".error-banner.visible")).toBeNull();
     page.destroy?.();
   });
 
