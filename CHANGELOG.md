@@ -221,6 +221,7 @@ release changes the database, and anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **Desktop: a server answer that redirects a picture, video, sound or other request now shows as an error.** The app's local connection to your server carries each request to one address only.
 - **Links in the notes of an offered update opened at once, and very long notes kept Settings > About busy.** Those links now show their address and ask first, as labelled links in messages do, and the notes are cut to a readable length.
 
 ### Known issues
