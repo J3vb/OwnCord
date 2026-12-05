@@ -296,24 +296,23 @@ func checkRestoreSource(source, dbPath string) error {
 }
 
 // isRestoreWorkingFile reports whether source resolves to one of dbPath's <db>.restore-* files. Both
-// sides resolve symlinks; dbPath through its directory, since the live file may be missing. A path that
-// cannot be made absolute counts as one, so the guard fails closed.
+// sides are made absolute and then resolve symlinks (on Windows also short 8.3 names), dbPath through
+// its directory, since the live file may be missing. A path that cannot be made absolute counts as one,
+// so the guard fails closed.
 func isRestoreWorkingFile(source, dbPath string) bool {
-	real, err := filepath.EvalSymlinks(source)
-	if err != nil {
-		real = source
-	}
-	absSrc, err := filepath.Abs(real)
+	absSrc, err := filepath.Abs(source)
 	if err != nil {
 		return true
 	}
-	dbDir := filepath.Dir(dbPath)
-	if realDir, err := filepath.EvalSymlinks(dbDir); err == nil {
-		dbDir = realDir
+	if real, err := filepath.EvalSymlinks(absSrc); err == nil {
+		absSrc = real
 	}
-	absDir, err := filepath.Abs(dbDir)
+	absDir, err := filepath.Abs(filepath.Dir(dbPath))
 	if err != nil {
 		return true
+	}
+	if realDir, err := filepath.EvalSymlinks(absDir); err == nil {
+		absDir = realDir
 	}
 	return strings.HasPrefix(absSrc, filepath.Join(absDir, filepath.Base(dbPath))+".restore-")
 }
