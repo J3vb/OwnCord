@@ -67,8 +67,9 @@ Checked against workflow runs on 2026-12-05.
   on `dev` was green on 2026-12-05
   ([47479991082](https://github.com/J3vb/OwnCord/actions/runs/47479991082)).
   The scheduled weekly run on `main` on 2026-11-23 was red on published advisories in two Rust crates (`cookie`, `url`) that `dev` already carries fixed versions of; `main` picks them up with the next release.
-- **Web portal end-to-end lane**: advisory. A failure there does not block a
-  merge or a release.
+- **Web portal end-to-end lane**: blocking since 2026-12-05. It is a required
+  check on `dev` and part of the release gate, and it joins a voice channel
+  against a real LiveKit server.
 
 ## Roadmap
 

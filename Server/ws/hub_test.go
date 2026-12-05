@@ -433,6 +433,21 @@ func TestHub_SendToUser_MissingClient(t *testing.T) {
 	}
 }
 
+func TestHub_CloseDMForUser_SendsDMChannelClose(t *testing.T) {
+	hub, database := newTestHub(t)
+	go hub.Run()
+	defer hub.Stop()
+
+	userID := seedTestUser(t, database, "judy")
+	send := make(chan []byte, 4)
+	c := ws.NewTestClient(hub, userID, send)
+	hub.Register(c)
+	waitRegistered(t, hub, c)
+
+	hub.CloseDMForUser(userID, 42)
+	assertReceived(t, send, []byte(`{"type":"dm_channel_close","payload":{"channel_id":42}}`), "survivor")
+}
+
 // ─── Message dispatch ─────────────────────────────────────────────────────────
 
 func TestHub_HandleMessage_UnknownType_SendsError(t *testing.T) {

@@ -18,6 +18,9 @@ export interface ApiClientConfig {
 /** How long a detached logout may wait for the server before it is abandoned. */
 export const LOGOUT_TIMEOUT_MS = 10_000;
 
+/** How long a detached account deletion may wait: the server's erasure runs up to 12 s inline. */
+export const DELETE_ACCOUNT_TIMEOUT_MS = 60_000;
+
 /**
  * Per-request options for the internal `doFetch`. `onUploadProgress` tags a
  * multipart upload with a fresh id so the native transport's `upload-progress`

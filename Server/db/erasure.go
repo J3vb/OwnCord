@@ -26,6 +26,12 @@ type ErasureJob struct {
 	// ReplayPurged records that the subject's frames were taken out of the replay
 	// pipeline after the member_ban broadcast; false keeps the job listed for Resume.
 	ReplayPurged bool
+	// ClosedDMs and RecentMessages are what the stages that wrote this job saw, for telling
+	// connected clients once the erasure commits. They are not stored: a job resumed after a
+	// restart carries none, and clients then catch up on their next connect.
+	ClosedDMs []ClosedDM
+	// RecentMessages lists the subject's newest messages per channel at the lock stage.
+	RecentMessages map[int64][]int64
 }
 
 const (

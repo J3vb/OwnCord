@@ -28,6 +28,26 @@ func (q *Queries) AcceptUndecidedMessageRequest(ctx context.Context, arg AcceptU
 	return result.RowsAffected()
 }
 
+const blockPendingMessageRequestFromSender = `-- name: BlockPendingMessageRequestFromSender :execrows
+UPDATE message_requests
+SET state = 'blocked', decided_at = datetime('now')
+WHERE recipient_id = ? AND sender_id = ? AND state = 'pending'
+`
+
+type BlockPendingMessageRequestFromSenderParams struct {
+	RecipientID int64 `json:"recipientId"`
+	SenderID    int64 `json:"senderId"`
+}
+
+// Decides a still-pending request from a sender the recipient has just blocked.
+func (q *Queries) BlockPendingMessageRequestFromSender(ctx context.Context, arg BlockPendingMessageRequestFromSenderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, blockPendingMessageRequestFromSender, arg.RecipientID, arg.SenderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteDecidedMessageRequestByPair = `-- name: DeleteDecidedMessageRequestByPair :exec
 DELETE FROM message_requests WHERE sender_id = ? AND recipient_id = ? AND state <> 'pending'
 `

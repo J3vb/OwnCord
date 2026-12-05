@@ -18,6 +18,8 @@ export interface UiState {
    */
   readonly connectionDialFailed: boolean;
   readonly transientError: string | null;
+  /** A plain notice for the connect page to show once (an account was deleted); never an error. */
+  readonly transientNotice?: string | null;
   /**
    * The server displaced this device's socket because the same account
    * connected from another device (SESSION_REPLACED). The client stays signed
@@ -137,6 +139,11 @@ export function setTransientError(msg: string | null): void {
     ...prev,
     transientError: msg,
   }));
+}
+
+/** Set a one-shot notice for the connect page. */
+export function setTransientNotice(msg: string | null): void {
+  uiStore.setState((prev) => ({ ...prev, transientNotice: msg }));
 }
 
 /** Set the server whose protocol epoch refused this client, with both epochs. */

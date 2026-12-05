@@ -54,8 +54,13 @@ function buildTotpEnrollForm(
   const errorEl = outcomeEl("error", "totp-error");
   errorEl.style.marginBottom = "8px";
   const submitBtn = createElement("button", { class: "ac-btn" }, t("totp.submit"));
+  const cancelBtn = createElement(
+    "button",
+    { class: "ac-btn secondary", type: "button", "data-testid": "totp-cancel-btn" },
+    t("totp.cancel"),
+  );
 
-  appendChildren(formArea, pwInput, errorEl, submitBtn);
+  appendChildren(formArea, pwInput, errorEl, submitBtn, cancelBtn);
 
   const enrollArea = createElement("div", { style: "display:none" });
 
@@ -71,6 +76,26 @@ function buildTotpEnrollForm(
     { signal },
   );
 
+  // Each request carries the attempt number it started under; starting over
+  // bumps it, so a reply that lands after Cancel is ignored.
+  let attempt = 0;
+
+  // Back to the start: the same view a reopened Settings shows.
+  const startOver = (): void => {
+    attempt++;
+    submitBtn.disabled = false;
+    setText(submitBtn, t("totp.submit"));
+    const restoreFocus = focusIsOurs(wrapper);
+    while (enrollArea.firstChild) enrollArea.removeChild(enrollArea.firstChild);
+    enrollArea.style.display = "none";
+    formArea.style.display = "none";
+    pwInput.value = "";
+    setText(errorEl, "");
+    enableBtn.style.display = "";
+    if (restoreFocus) enableBtn.focus();
+  };
+  cancelBtn.addEventListener("click", startOver, { signal });
+
   submitBtn.addEventListener(
     "click",
     () => {
@@ -83,18 +108,21 @@ function buildTotpEnrollForm(
       submitBtn.disabled = true;
       setText(submitBtn, t("totp.requesting"));
 
+      const mine = ++attempt;
       void options
         .onEnableTotp(pw)
         .then((result) => {
+          if (mine !== attempt || signal.aborted) return;
           const restoreFocus = focusIsOurs(formArea);
           formArea.style.display = "none";
-          buildTotpConfirmArea(enrollArea, options, pw, result, signal, onEnrolled);
+          buildTotpConfirmArea(enrollArea, options, pw, result, signal, onEnrolled, startOver);
           enrollArea.style.display = "block";
           submitBtn.disabled = false;
           setText(submitBtn, t("totp.submit"));
           if (restoreFocus) enrollArea.querySelector<HTMLElement>("button, input")?.focus();
         })
         .catch((err: unknown) => {
+          if (mine !== attempt) return;
           setText(errorEl, errorText(err, t("totp.enableFailed")));
           submitBtn.disabled = false;
           setText(submitBtn, t("totp.submit"));
@@ -207,6 +235,7 @@ function buildTotpConfirmArea(
   result: { qr_uri: string; backup_codes: string[] },
   signal: AbortSignal,
   onEnrolled: () => void,
+  onStartOver: () => void,
 ): void {
   // Clear previous content immutably (remove children)
   while (container.firstChild) {
@@ -270,7 +299,15 @@ function buildTotpConfirmArea(
           onEnrolled();
         })
         .catch((err: unknown) => {
-          setText(confirmError, errorText(err, t("totp.enableFailed")));
+          // The server keeps a pending setup for a short while; past that no code can work.
+          const lapsed =
+            err instanceof ApiClientError &&
+            err.code === RestErrorCode.BAD_REQUEST &&
+            /no pending/i.test(err.message);
+          setText(
+            confirmError,
+            lapsed ? t("totp.setupExpired") : errorText(err, t("totp.enableFailed")),
+          );
           confirmBtn.disabled = false;
           setText(confirmBtn, t("totp.verify"));
           if (focusIsOurs(confirmBtn)) confirmBtn.focus();
@@ -279,7 +316,14 @@ function buildTotpConfirmArea(
     { signal },
   );
 
-  elements.push(codeInput, confirmError, confirmBtn);
+  const startOverBtn = createElement(
+    "button",
+    { class: "ac-btn secondary", type: "button", "data-testid": "totp-start-over-btn" },
+    t("totp.cancel"),
+  );
+  startOverBtn.addEventListener("click", onStartOver, { signal });
+
+  elements.push(codeInput, confirmError, confirmBtn, startOverBtn);
   appendChildren(container, ...elements);
 }
 

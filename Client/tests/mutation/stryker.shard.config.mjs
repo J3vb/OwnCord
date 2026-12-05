@@ -310,6 +310,7 @@ export const shards = {
     "src/features/channels/wsGameActivity.ts",
     "src/lib/apiAccount.ts",
     "src/features/connection/connectionDiagnostics.ts",
+    "src/features/connection/diagnosticsClients.ts",
     "src/lib/net/identityPins.ts",
     "src/lib/net/sessionRegistry.ts",
     "src/lib/net/trustedDomains.ts",
@@ -396,6 +397,7 @@ export const shards = {
   ],
   "transport-auth-11": [
     "src/features/connection/connectBranding.ts",
+    "src/features/connection/watchConnectNotice.ts",
     "src/features/connection/ocLogo.ts",
     "src/features/messaging/readyResync.ts",
     "src/lib/api.ts",
@@ -910,6 +912,7 @@ export const shards = {
     "src/features/moderation/Queue.ts",
     "src/features/people-home/PeopleHome.ts",
     "src/features/settings/settingsRequests.ts",
+    "src/features/settings/lazySettings.ts",
     "src/features/settings/status.ts",
     "src/features/settings/thirdPartyNotices.ts",
   ],

@@ -225,11 +225,6 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
       });
       afterEach(() => composer.remove());
       const escape = (target: EventTarget = document): KeyboardEvent => {
-        // The Settings panel is mounted inside its closed overlay, which only the
-        // stylesheet hides; jsdom has none, so hide it or it counts as a dialog.
-        for (const settings of document.querySelectorAll<HTMLElement>(".settings-panel")) {
-          if (settings.parentElement !== null) settings.parentElement.style.display = "none";
-        }
         const ev = new KeyboardEvent("keydown", {
           key: "Escape",
           bubbles: true,
@@ -470,11 +465,8 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     m.page = mountPage(m.container, ws);
 
     incomingCall(ws);
-    // The closed Settings panel is hidden by stylesheet only, which jsdom does
-    // not load; hide it the way the real page's CSS does.
-    const settingsOverlay = document.querySelector<HTMLElement>('[data-testid="settings-overlay"]');
-    expect(settingsOverlay).not.toBeNull();
-    settingsOverlay!.style.display = "none";
+    // Settings is built on its first open, so no closed overlay reads as a dialog.
+    expect(document.querySelector('[data-testid="settings-overlay"]')).toBeNull();
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, cancelable: true }),
     );

@@ -124,6 +124,7 @@ release changes the database, and anything an operator must do first.)
 
 **Speed**
 
+- The app uses less memory after sign-in (emoji pictures load in smaller pieces), and the sign-in screen and Settings load less code up front.
 - Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
 
 **Voice & video**
@@ -145,6 +146,15 @@ release changes the database, and anything an operator must do first.)
 - When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
+  **Accounts & admin**
+
+- Signing in again after being signed out from another device, kicked, or having your session expire now says you were signed out, instead of showing "invalid token".
+- Deleting your own account ends on the sign-in page with "Account deleted".
+- Signing in with a recovery code tells you how many are left, and says so when it was the last one.
+- After a correct two-factor code the sign-in shows that it is connecting, instead of leaving the code card up.
+- Two-factor setup has a Cancel on both steps, and says when a setup timed out.
+- Blocking someone clears their waiting message request, so it can no longer be accepted.
+- When someone deletes their account, their messages and your direct message with them disappear for you at once, without a reload.
 
 **Android app**
 
@@ -227,6 +237,7 @@ release changes the database, and anything an operator must do first.)
 
 - New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
 - Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
+- Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
@@ -269,6 +280,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Under the hood
 
+- Faster server path: the once-a-second unread hints are built once per distinct list instead of once per member (about a quarter of the CPU and a third of the memory per round with 2,000 online).
 - Faster server paths: a batch of reads of one channel (history, pins, threads) is sent gzipped, and big photo thumbnails are made about a quarter faster.
 - Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 

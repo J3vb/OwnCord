@@ -109,7 +109,15 @@ func deleteAccountDMChannels(ctx context.Context, tx *sql.Tx, userID int64) ([]i
 	return dmChannelIDs, nil
 }
 
-func deleteAccountCloseDMChannels(ctx context.Context, tx *sql.Tx, userID int64, dmChannelIDs []int64) error {
+// ClosedDM is a 1:1 DM an erasure closed for its surviving side: the channel and the users whose
+// sidebar row was removed, so they can be told once the erasure commits.
+type ClosedDM struct {
+	ChannelID int64
+	UserIDs   []int64
+}
+
+func deleteAccountCloseDMChannels(ctx context.Context, tx *sql.Tx, userID int64, dmChannelIDs []int64) ([]ClosedDM, error) {
+	var closed []ClosedDM
 	for _, chID := range dmChannelIDs {
 		var isGroup bool
 		if err := tx.QueryRowContext(ctx,
@@ -118,18 +126,19 @@ func deleteAccountCloseDMChannels(ctx context.Context, tx *sql.Tx, userID int64,
 			if errors.Is(err, sql.ErrNoRows) {
 				continue // channel already gone
 			}
-			return fmt.Errorf("DeleteAccount dm channel is_group: %w", err)
+			return nil, fmt.Errorf("DeleteAccount dm channel is_group: %w", err)
 		}
 
 		if !isGroup {
 			// The purge removed only this user's participant row, so a 1:1 DM with a live
 			// other side survives with the survivor's dm_open_state row, rendering as a
 			// blank-recipient sidebar entry they could still open. Close it for them.
-			if _, err := tx.ExecContext(ctx,
-				`DELETE FROM dm_open_state WHERE channel_id = ? AND user_id != ?`,
-				chID, userID,
-			); err != nil {
-				return fmt.Errorf("DeleteAccount close dm for survivor: %w", err)
+			survivors, err := closeDMForSurvivors(ctx, tx, chID, userID)
+			if err != nil {
+				return nil, err
+			}
+			if len(survivors) > 0 {
+				closed = append(closed, ClosedDM{ChannelID: chID, UserIDs: survivors})
 			}
 		}
 
@@ -148,17 +157,40 @@ func deleteAccountCloseDMChannels(ctx context.Context, tx *sql.Tx, userID int64,
 			     )`,
 			chID, chID,
 		); err != nil {
-			return fmt.Errorf("DeleteAccount unlink dm attachments: %w", err)
+			return nil, fmt.Errorf("DeleteAccount unlink dm attachments: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM channels WHERE id = ? AND type = 'dm'
 			   AND NOT EXISTS (SELECT 1 FROM dm_participants WHERE channel_id = channels.id)`,
 			chID,
 		); err != nil {
-			return fmt.Errorf("DeleteAccount empty dm channel: %w", err)
+			return nil, fmt.Errorf("DeleteAccount empty dm channel: %w", err)
 		}
 	}
-	return nil
+	return closed, nil
+}
+
+// closeDMForSurvivors removes the other side's sidebar row for a 1:1 DM and returns who had one.
+func closeDMForSurvivors(ctx context.Context, tx *sql.Tx, chID, userID int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx,
+		`DELETE FROM dm_open_state WHERE channel_id = ? AND user_id != ? RETURNING user_id`,
+		chID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("DeleteAccount close dm for survivor: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("DeleteAccount scan survivor: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("DeleteAccount survivor rows: %w", err)
+	}
+	return ids, nil
 }
 
 // holdsAnyRole reports whether the user holds one of roleIDs, the mirror role

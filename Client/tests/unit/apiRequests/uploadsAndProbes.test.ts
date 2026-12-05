@@ -394,6 +394,17 @@ describe("REST client requests", () => {
       },
     );
 
+    it("deleteAccount outlives the session its own erasure ends", async () => {
+      let release: (r: Response) => void = () => {};
+      mockFetch.mockReturnValue(new Promise<Response>((resolve) => (release = resolve)));
+      const pending = api.deleteAccount("pw");
+      await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
+      api.endSession();
+      expect((callInit().signal as AbortSignal).aborted).toBe(false);
+      release({ ok: true, status: 204, headers: new Headers(), text: async () => "" } as Response);
+      await expect(pending).resolves.toBeUndefined();
+    });
+
     it.each(["getHealth", "getServerInfo"] as const)(
       "%s on an explicit host is cancelled by the caller's signal",
       async (name) => {
