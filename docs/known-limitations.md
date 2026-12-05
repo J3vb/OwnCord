@@ -22,9 +22,10 @@ the [trust model](trust-model.md).
 
 ## Server defaults
 
-- **The server listens on every network, on port 8443.** There is no "this
-  machine only" option. Use a firewall if that matters.
-- **There is no connection limit by default,** and uploads can be up to 100 MB.
+- **The server listens on every network, on port 8443, by default.** Set
+  `server.bind_address` to `127.0.0.1` to keep it to this machine, for example
+  behind a reverse proxy: [Server configuration](server-configuration.md).
+- **Up to 4,000 connections at once, and uploads up to 100 MB, by default.**
   You can change both: [Limits you can set](hosting/monitoring.md#limits-you-can-set).
 - **The web application firewall is off by default.** See
   [Server configuration](server-configuration.md).
