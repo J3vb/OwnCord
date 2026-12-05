@@ -39,9 +39,9 @@ describe("accent as a text colour in TypeScript", () => {
 
   it("is not confused with the accent as a fill or edge, or with --accent-text", () => {
     expect(accentTextSites('el.style.borderColor = "var(--accent)";')).toEqual([]);
-    expect(accentTextSites('style: "border-color: var(--accent); background: var(--accent)"')).toEqual(
-      [],
-    );
+    expect(
+      accentTextSites('style: "border-color: var(--accent); background: var(--accent)"'),
+    ).toEqual([]);
     expect(accentTextSites('el.style.color = "var(--accent-text)";')).toEqual([]);
     expect(accentTextSites('style: "color: var(--accent-hover)"')).toEqual([]);
   });
