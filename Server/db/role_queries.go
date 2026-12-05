@@ -73,18 +73,21 @@ func syncTopRoleTx(ctx context.Context, q *dbgen.Queries, userID int64) error {
 
 // GetMemberRoles returns every role userID holds, or (nil, nil) when none (unknown user included).
 func (d *DB) GetMemberRoles(ctx context.Context, userID int64) (*MemberRoles, error) {
-	rows, err := d.q.ListUserRoles(withCachedReads(ctx), userID)
+	rows, err := d.qc.ListUserRoles(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("GetMemberRoles: %w", err)
 	}
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	m := &MemberRoles{Top: *roleFromGen(rows[0]), IDs: make([]int64, 0, len(rows))}
-	for _, r := range rows {
+	// IDs and Masks share one backing array, capped so neither can grow into the other.
+	n := len(rows)
+	both := make([]int64, 2*n)
+	m := &MemberRoles{Top: *roleFromGen(rows[0]), IDs: both[:n:n], Masks: both[n:]}
+	for i, r := range rows {
 		m.Perms |= r.Permissions
-		m.IDs = append(m.IDs, r.ID)
-		m.Masks = append(m.Masks, r.Permissions)
+		m.IDs[i] = r.ID
+		m.Masks[i] = r.Permissions
 	}
 	return m, nil
 }

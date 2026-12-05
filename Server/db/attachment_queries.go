@@ -104,7 +104,7 @@ func (d *DB) GetAttachmentByID(ctx context.Context, id string) (*Attachment, err
 
 // GetAttachmentWithChannel returns the attachment plus channel context for access control, or nil.
 func (d *DB) GetAttachmentWithChannel(ctx context.Context, id string) (*AttachmentAccess, error) {
-	r, err := d.q.GetAttachmentWithChannel(withCachedReads(ctx), id)
+	r, err := d.qc.GetAttachmentWithChannel(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
