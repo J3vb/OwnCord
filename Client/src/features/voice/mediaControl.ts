@@ -17,7 +17,7 @@ import type { AudioPipeline } from "../../lib/voice/audioPipeline";
 import type { AudioElements } from "../../features/voice/audioElements";
 import { type DeviceManager, isMicPolicyGated } from "../../features/voice/deviceManager";
 import { publishAllowed, announceFallbackMute } from "./publishGrant";
-import { dropDenied, refuseUnmute, syncSpeak } from "./grantSync";
+import { dropDenied, holdForGrant, refuseUnmute, syncSpeak } from "./grantSync";
 import { voiceText } from "../../i18n/voice";
 import { CodecSwitchController } from "./codecSwitch";
 import { VideoCapFollower } from "./videoCapFollow";
@@ -188,22 +188,10 @@ export class MediaControl {
       log.debug("Ignoring unmute: AFK channel is listen-only");
       return;
     }
-    if (!muted && moderatorRelease && this.awaitGrantToRelease()) return;
+    if (!muted && moderatorRelease && holdForGrant(this._room, this.host)) return;
     if (!muted && !moderatorRelease && refuseUnmute(this._room, this.host)) return;
     setLocalMuted(muted);
     this.applyMicMuteState(muted).catch((e) => log.warn("applyMicMuteState failed", e));
-  }
-
-  /** A moderator's release reaches us over OwnCord's socket, LiveKit's updated grant over its
-   *  own, so the grant may still deny the mic. Only a member's own unmute is refused for that;
-   *  here the mute stays and the room is remembered, and the grant's arrival (syncSpeak) opens
-   *  the mic. True when waiting. */
-  private awaitGrantToRelease(): boolean {
-    const room = this._room;
-    if (room === null || this.microphonePublishingAllowed(room)) return false;
-    if (voiceStore.getState().localDeafened) return false;
-    this.pendingMicrophoneRoom = room;
-    return true;
   }
 
   /** The SFU's microphone grant changed mid-call (see grantSync.ts). */

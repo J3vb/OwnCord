@@ -25,6 +25,17 @@ export function refuseUnmute(room: VoiceRoom | null, host: SpeakGrantHost): bool
   return true;
 }
 
+/** A moderator's release reaches us over OwnCord's socket, LiveKit's updated grant over its own,
+ *  so the grant may still deny the mic. Only a member's own unmute is refused for that; here the
+ *  mute stays and the room is remembered, and the grant's arrival (syncSpeak) opens the mic.
+ *  True when waiting. */
+export function holdForGrant(room: VoiceRoom | null, host: SpeakGrantHost): boolean {
+  if (room === null || publishAllowed(room, Track.Source.Microphone)) return false;
+  if (voiceStore.getState().localDeafened) return false;
+  host.setPendingMicrophoneRoom(room);
+  return true;
+}
+
 /** The SFU's microphone grant changed mid-call. A grant lost while the mic was open mutes the
  *  user locally (not announced, since a server mute or deafen drops the grant too) and remembers that the mic should reopen; a grant
  *  returning for that room unmutes again, unless a moderator's mute or a deafen arrived

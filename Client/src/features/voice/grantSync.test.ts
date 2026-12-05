@@ -27,7 +27,13 @@ vi.mock("../../stores/voice.store", () => ({
 vi.mock("./deviceManager", () => ({ isMicPolicyGated: () => gate.gated || store.localMuted }));
 
 import { setGrantMuted, setLocalMuted } from "../../stores/voice.store";
-import { dropDenied, refuseUnmute, syncSpeak, type SpeakGrantHost } from "./grantSync";
+import {
+  dropDenied,
+  holdForGrant,
+  refuseUnmute,
+  syncSpeak,
+  type SpeakGrantHost,
+} from "./grantSync";
 
 // livekit-client proto sources: camera 1, microphone 2, screen share 3, screen share audio 4.
 const DENIED = [1, 3];
@@ -80,6 +86,27 @@ beforeEach(() => {
   });
   gate.gated = false;
   vi.mocked(setLocalMuted).mockClear();
+});
+
+describe("holdForGrant", () => {
+  it("remembers the room while the grant withholds the microphone", () => {
+    const r = room(DENIED);
+    const { host, getPending } = setup(r);
+    expect(holdForGrant(r, host)).toBe(true);
+    expect(getPending()).toBe(r);
+  });
+
+  it("does not wait once the grant allows the microphone, or while deafened", () => {
+    const granted = room(GRANTED);
+    const made = setup(granted);
+    expect(holdForGrant(granted, made.host)).toBe(false);
+    expect(holdForGrant(null, made.host)).toBe(false);
+    store.localDeafened = true;
+    const denied = room(DENIED);
+    const other = setup(denied);
+    expect(holdForGrant(denied, other.host)).toBe(false);
+    expect(other.getPending()).toBeNull();
+  });
 });
 
 describe("syncSpeak", () => {
