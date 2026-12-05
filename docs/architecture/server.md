@@ -48,7 +48,7 @@ flowchart TB
     subgraph data ["Data"]
         DB[("db<br/>query methods (sqlc-backed),<br/>migration runner, models")]
         DBGEN["db/dbgen<br/>sqlc-generated queries"]
-        MIG["migrations<br/>001–059 embedded SQL"]
+        MIG["migrations<br/>001–095 embedded SQL"]
     end
 
     subgraph support ["Support"]
@@ -90,18 +90,19 @@ package's query methods call the sqlc-generated `db/dbgen` code, so sqlc is the
 type-checked query layer.
 
 The two dashed edges mark where code above the service layer still holds the
-raw `*db.DB` (this paragraph checked against `origin/dev` at `cab72959`,
-2026-10-27):
+raw `*db.DB` (this paragraph checked against `origin/dev` at `ad3cdc18`,
+2026-12-04):
 
-- In `api`, no non-test file but `router.go` names `*db.DB` in a signature, and
-  there it is router wiring (`NewRouter` and the health and metrics routes).
-- Seventeen `admin` files import `db`. Most only name its types. The ones that
+- In `api`, only `router.go`, `router_health.go` and `route_groups.go` name
+  `*db.DB` in a signature, and all three are router wiring (`NewRouter`, the
+  health and metrics routes, and the route groups' shared dependencies).
+- Eighteen `admin` files import `db`. Most only name its types. The ones that
   need the handle itself are the backup, archive, update, log-level,
   log-stream and config-override files, which
   [server-boundaries.md](server-boundaries.md) classes as `boundary`.
 
-That table classes all 83 files above the domain layer as `adapter` (55) or
-`boundary` (28), and none as `move`. No service-layer move is listed as open
+That table classes all 94 files above the domain layer as `adapter` (62) or
+`boundary` (32), and none as `move`. No service-layer move is listed as open
 work there. The per-file table is in
 [server-boundaries.md](server-boundaries.md). See also
 [data-model.md](data-model.md).

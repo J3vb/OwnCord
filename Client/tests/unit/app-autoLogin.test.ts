@@ -20,6 +20,10 @@ const hoisted = vi.hoisted(() => ({
   checkHealth: vi.fn(),
   runHealthChecks: vi.fn(),
   warn: vi.fn(),
+  unregisterPush: vi.fn(),
+}));
+vi.mock("../../src/features/push/pushInstance", () => ({
+  unregisterPushForHost: hoisted.unregisterPush,
 }));
 vi.mock("../../src/features/connection/credentials", () => ({
   resumeSavedSession: hoisted.resumeSavedSession,
@@ -95,6 +99,7 @@ let startup: () => void;
 let cancel: () => void;
 let forgetHost: (host: string) => void;
 let certAccepted: (host: string) => void;
+let switchTo: (host: string) => void;
 
 /** Build the auto-login under test over the current fixtures. */
 function makeAutoLogin(onProfilesLoaded?: () => void): ReturnType<typeof createAutoLogin> {
@@ -151,7 +156,7 @@ beforeEach(() => {
     hideServerWait: vi.fn(),
   };
   ensureProfileExists = vi.fn(async () => {});
-  [startup, cancel, forgetHost, certAccepted] = makeAutoLogin();
+  [startup, cancel, forgetHost, certAccepted, switchTo] = makeAutoLogin();
 });
 
 afterEach(() => {
@@ -906,5 +911,112 @@ describe("cancel", () => {
     await flush();
     expect(hoisted.resumeSavedSession).toHaveBeenCalledTimes(1);
     expect(hoisted.startSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("a tap on a saved server's push notification", () => {
+  const asBob = { outcome: "resumed", username: "bob", token: "btok" } as const;
+
+  it("ends the startup resume and signs in to the tapped server once profiles load", async () => {
+    startup();
+    switchTo("beta.example");
+    hoisted.resumeSavedSession.mockResolvedValue(asBob);
+    loadGate.resolve();
+    await flush();
+    expect(page.selectServer).toHaveBeenLastCalledWith("beta.example", "bob", false, true);
+    expect(hoisted.startSession).toHaveBeenCalledTimes(1);
+    expect(hoisted.startSession.mock.calls[0]?.[0]).toBe("beta.example");
+  });
+
+  it("drops a resume already under way for another server", async () => {
+    const credential = gate<unknown>();
+    hoisted.resumeSavedSession.mockReturnValueOnce(credential.promise);
+    startup();
+    loadGate.resolve();
+    await flush();
+    hoisted.resumeSavedSession.mockResolvedValue(asBob);
+    switchTo("beta.example");
+    credential.resolve({ outcome: "resumed", username: "ann", token: "tok" });
+    await flush();
+    expect(hoisted.startSession).toHaveBeenCalledTimes(1);
+    expect(hoisted.startSession.mock.calls[0]?.[0]).toBe("beta.example");
+  });
+
+  it("drops a resume whose profile is still saving when the tap arrives", async () => {
+    const saving = gate<void>();
+    ensureProfileExists.mockReturnValueOnce(saving.promise);
+    startup();
+    loadGate.resolve();
+    await flush();
+    expect(ensureProfileExists).toHaveBeenCalledWith("alpha.example", "ann", true, true);
+    hoisted.resumeSavedSession.mockResolvedValue(asBob);
+    switchTo("beta.example");
+    await flush();
+    saving.resolve();
+    await flush();
+    expect(hoisted.startSession.mock.calls.map((c) => c[0])).toEqual(["beta.example"]);
+  });
+
+  it("drops the failure of a profile save the tap superseded", async () => {
+    const saving = gate<void>();
+    ensureProfileExists.mockReturnValueOnce(saving.promise);
+    startup();
+    loadGate.resolve();
+    await flush();
+    hoisted.resumeSavedSession.mockResolvedValue(asBob);
+    switchTo("beta.example");
+    await flush();
+    saving.reject(new Error("disk full"));
+    await flush();
+    expect(page.showError).not.toHaveBeenCalled();
+    expect(hoisted.startSession.mock.calls.map((c) => c[0])).toEqual(["beta.example"]);
+  });
+
+  it("returns the form to idle when the tapped server has nothing to resume", async () => {
+    const credential = gate<unknown>();
+    hoisted.resumeSavedSession.mockReturnValueOnce(credential.promise);
+    startup();
+    loadGate.resolve();
+    await flush();
+    hoisted.resumeSavedSession.mockResolvedValue(null);
+    switchTo("beta.example");
+    credential.resolve({ outcome: "resumed", username: "ann", token: "tok" });
+    await flush();
+    expect(page.resetToIdle).toHaveBeenCalled();
+    expect(hoisted.startSession).not.toHaveBeenCalled();
+  });
+
+  it("lets the later of two taps win, and undoes an earlier Cancel", async () => {
+    startup();
+    cancel();
+    loadGate.resolve();
+    await flush();
+    hoisted.resumeSavedSession.mockResolvedValue(asBob);
+    switchTo("alpha.example");
+    switchTo("beta.example");
+    await flush();
+    expect(hoisted.startSession).toHaveBeenCalledTimes(1);
+    expect(hoisted.startSession.mock.calls[0]?.[0]).toBe("beta.example");
+  });
+
+  it("does nothing once the page left", async () => {
+    startup();
+    loadGate.resolve();
+    await flush();
+    hoisted.startSession.mockClear();
+    owner.dispose();
+    switchTo("beta.example");
+    await flush();
+    expect(hoisted.startSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("a saved sign-in the server refuses", () => {
+  it("drops that server's push registrations", async () => {
+    hoisted.resumeSavedSession.mockResolvedValue({ outcome: "sign_in_needed" });
+    startup();
+    loadGate.resolve();
+    await flush();
+    expect(hoisted.unregisterPush).toHaveBeenCalledWith("alpha.example");
   });
 });

@@ -7,8 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The module is loaded inside the tests so its load-time constants are
  *  exercised by them. */
-function lib(): Promise<typeof import("../../src/lib/ui/contextMenu")> {
-  return import("../../src/lib/ui/contextMenu");
+type MenuLib = typeof import("../../src/lib/ui/contextMenu") &
+  Pick<typeof import("../../src/lib/ui/contextMenuKeyboard"), "enableMenuKeyboard">;
+async function lib(): Promise<MenuLib> {
+  const [menu, keyboard] = await Promise.all([
+    import("../../src/lib/ui/contextMenu"),
+    import("../../src/lib/ui/contextMenuKeyboard"),
+  ]);
+  return { ...menu, enableMenuKeyboard: keyboard.enableMenuKeyboard };
 }
 
 function press(el: Element, key: string, init: KeyboardEventInit = {}): KeyboardEvent {

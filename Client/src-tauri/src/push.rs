@@ -78,6 +78,11 @@ struct InstanceArgs {
 }
 
 #[derive(Serialize)]
+struct HostArgs {
+    host: String,
+}
+
+#[derive(Serialize)]
 struct ChooseArgs {
     distributor: String,
 }
@@ -144,6 +149,15 @@ pub async fn push_set_live(app: AppHandle, instance: Option<String>) -> Result<(
 #[tauri::command]
 pub async fn push_unregister(app: AppHandle, instance: String) -> Result<(), String> {
     run::<serde_json::Value>(&app, "unregister", InstanceArgs { instance })
+        .await
+        .map(|_| ())
+}
+
+/// Unregister every account's registration on the server at `host`: its saved
+/// profile was removed, or its saved sign-in refused.
+#[tauri::command]
+pub async fn push_unregister_host(app: AppHandle, host: String) -> Result<(), String> {
+    run::<serde_json::Value>(&app, "unregisterHost", HostArgs { host })
         .await
         .map(|_| ())
 }

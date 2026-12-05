@@ -163,7 +163,10 @@ mod tests {
         assert!(
             bridge.contains("register_android_plugin(\"com.owncord.client\", \"SecretsPlugin\")")
         );
-        assert!(plugin.contains("class SecretsPlugin("));
+        assert!(
+            plugin.contains("class SecretsPlugin(")
+                || plugin.contains("class SecretsPlugin internal constructor(")
+        );
         for command in ["secretSet", "secretGet", "secretDelete"] {
             assert!(
                 bridge.contains(&format!("\"{command}\"")),

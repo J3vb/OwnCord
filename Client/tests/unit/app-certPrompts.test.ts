@@ -75,7 +75,7 @@ vi.mock("../../src/features/connection/CertMismatchModal", () => {
   };
 });
 
-import { CERT_NOT_ACCEPTED } from "@lib/ws";
+import { CERT_NOT_ACCEPTED } from "@lib/wsConfig";
 import { connectText } from "../../src/i18n/connect";
 import type { PageId } from "../../src/app/context";
 

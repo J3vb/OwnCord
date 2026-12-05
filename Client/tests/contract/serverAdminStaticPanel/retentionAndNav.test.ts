@@ -518,4 +518,74 @@ describe("Server/admin/static — panel behaviour", () => {
     expect(host.textContent).toContain("This build has no release notes");
     expect(host.querySelector(".whats-new-history")!.textContent).toContain("v1.1.0");
   });
+  it("shows the licence, the source of this version and the notices on demand (What's new)", async () => {
+    const notices = {
+      format: 1,
+      groups: [
+        {
+          id: "go",
+          title: "Go modules",
+          packages: [
+            {
+              name: "github.com/go-chi/chi/v5",
+              version: "v5.5.0",
+              license: "MIT",
+              url: "https://pkg.go.dev/github.com/go-chi/chi/v5@v5.5.0",
+              texts: [0],
+            },
+            {
+              name: "example.com/bare",
+              version: "v0.1.0",
+              license: "",
+              url: "javascript:alert(1)",
+              note: "No licence file.",
+              texts: [],
+            },
+          ],
+        },
+      ],
+      texts: ["MIT License <b>Copyright</b>"],
+    };
+    let status = 200;
+    const calls: FetchCall[] = [];
+    const { dom, bridge } = await boot(calls, (p) =>
+      p === "/admin/third-party-notices.json"
+        ? { status, json: notices }
+        : p === "/admin/changelog.md"
+          ? { text: "## v1.2.0\n\n- Change" }
+          : defaultRespond(p, "GET"),
+    );
+    bridge.state.me = { version: "v1.2.0" };
+    const content = dom.window.document.getElementById("content")!;
+    content.innerHTML = await bridge.renderWhatsNew();
+
+    // Nothing but the notes loads until the notices are asked for.
+    expect(calls.map((c) => c.url)).toEqual(["/admin/changelog.md"]);
+    const links = [...content.querySelectorAll<HTMLAnchorElement>(".licence-card a")].map(
+      (a) => a.href,
+    );
+    expect(links).toEqual([
+      "https://github.com/J3vb/OwnCord/blob/dev/LICENSE",
+      "https://github.com/J3vb/OwnCord/tree/v1.2.0",
+    ]);
+
+    const load = bridge.actions.loadThirdPartyNotices as () => Promise<void>;
+    await load();
+    expect(calls.map((c) => c.url)).toContain("/admin/third-party-notices.json");
+    const list = content.querySelector("#thirdPartyNotices")!;
+    expect(list.textContent).toContain("Go modules (2)");
+    expect(list.textContent).toContain("github.com/go-chi/chi/v5");
+    // Licence text is text, and only https links become links.
+    expect(list.querySelector("pre.notice-text")!.textContent).toBe("MIT License <b>Copyright</b>");
+    expect(list.querySelector("pre.notice-text b")).toBeNull();
+    expect([...list.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "https://pkg.go.dev/github.com/go-chi/chi/v5@v5.5.0",
+    ]);
+    expect(list.textContent).toContain("No licence file.");
+
+    // A build without the file says so instead of failing.
+    status = 404;
+    await load();
+    expect(list.textContent).toContain("This build carries no notice list");
+  });
 });

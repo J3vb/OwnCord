@@ -67,7 +67,7 @@ func postStalled(t *testing.T, url, token, contentType string, body []byte, send
 // idle rule, but several times the global ReadTimeout in total.
 func postSlow(t *testing.T, url, token, contentType string, body []byte) *http.Response {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, url, &slowReader{r: bytes.NewReader(body), chunk: 4 << 10, pause: 40 * time.Millisecond})
+	req, err := http.NewRequest(http.MethodPost, url, &slowReader{r: bytes.NewReader(body), chunk: 4 << 10, pause: slowUploadPause})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,21 +180,24 @@ func profileImageRoutes(t *testing.T) []profileImageRoute {
 	}
 }
 
-// slowUploadIdle is the idle rule for the slow-upload test. Once the last byte
-// arrives the handler has only this long to decode, store and answer: a loaded
-// Windows runner with the race detector once took past 2 s there, and an
-// expired deadline both cancels the request and cuts the answer. slowUploadPad
-// makes the body take about 1.6 times the rule at postSlow's pace (4 KiB every
-// 40 ms), so it still only arrives if each chunk re-arms the deadline.
+// slowUploadIdle is the idle rule for the slow-upload test. The body takes
+// about 1.6 times the rule to arrive at slowUploadPause per 4 KiB chunk, so it
+// only arrives if each chunk re-arms the deadline. Once the last byte is in, the
+// handler has one rule's length to store and answer. It needs well under 0.1 s,
+// but a loaded CI runner paused past a 5 s rule twice: the answer missed the
+// write deadline and the client saw EOF (a cut body answers 408 instead). The
+// routes run side by side, so the test still takes about one body's time.
 const (
-	slowUploadIdle = 5 * time.Second
-	slowUploadPad  = 800 << 10
+	slowUploadIdle  = 15 * time.Second
+	slowUploadPad   = 800 << 10
+	slowUploadPause = 120 * time.Millisecond
 )
 
 func TestProfileImageUploads_SlowProgressingBodySurvivesRequestTimeout(t *testing.T) {
 	api.SetTransferProgressTimeoutForTest(t, slowUploadIdle)
 	for _, route := range profileImageRoutes(t) {
 		t.Run(route.name, func(t *testing.T) {
+			t.Parallel()
 			srv := startTransferServer(t, route.handler)
 			body, contentType := paddedImageForm(t, makePNGBytes(t, 64, 64), slowUploadPad)
 			resp := postSlow(t, srv.URL+route.path, route.token, contentType, body)

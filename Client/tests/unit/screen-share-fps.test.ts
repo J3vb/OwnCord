@@ -26,15 +26,17 @@ import {
   getCameraQuality,
   getScreenShareQuality,
   isScreenShareSimulcast,
+  SCREENSHARE_PRESETS,
+  type StreamQuality,
+} from "../../src/features/voice/screenShare";
+import {
   cameraSimulcastLayers,
   videoLayerOptions,
   screenShareDegradation,
   screenVideoPublishOptions,
-  SCREENSHARE_PRESETS,
   SCREENSHARE_SIMULCAST_LAYERS,
   SCREENSHARE_PUBLISH_BITRATES,
-  type StreamQuality,
-} from "../../src/features/voice/screenShare";
+} from "../../src/lib/voice/videoPresets";
 import { captureOptions } from "../../src/features/voice/native/screenTrack";
 import { createLocalScreenTracks } from "livekit-client";
 

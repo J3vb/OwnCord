@@ -134,12 +134,14 @@ From `Client/`:
 | Command                                    | What it does                                               |
 | ------------------------------------------ | ---------------------------------------------------------- |
 | `npm run tauri dev`                        | Run the desktop app with live reload                       |
-| `npm run tauri build`                      | Build the installer                                        |
+| `npm run build`                            | Check the types and build the app's web files              |
 | `npm test`                                 | Run the unit, integration and contract tests (about 3 min) |
 | `npx vitest run tests/unit/<file>.test.ts` | Run one test file (a few seconds)                          |
 | `npm run test:e2e`                         | Run the browser tests                                      |
 | `npm run typecheck`                        | Check the types                                            |
 | `npm run lint`                             | Run the linters                                            |
+
+Do not run `npm run tauri build` on your machine. CI builds the installers.
 
 `npm test` prints many `Not implemented: HTMLMediaElement's play()` lines from
 jsdom. They are expected and do not mean a test failed.

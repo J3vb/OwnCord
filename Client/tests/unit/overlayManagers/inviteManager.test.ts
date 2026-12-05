@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as mocks from "../../helpers/overlayManagersMocks";
 import { createInviteManager } from "../../../src/features/invites/InviteManager";
-import { mapInviteResponse, createInviteManagerController } from "@pages/main-page/OverlayManagers";
+import { createInviteManagerController } from "@pages/main-page/OverlayManagers";
+import { mapInviteResponse } from "../../../src/features/invites/inviteManagerController";
 import {
   type CopyLinkOpts,
   type FeaturedCodeOpts,
@@ -123,6 +124,22 @@ describe("createInviteManagerController", () => {
 
     // Controller should log the error with context
     expect(mockLogError).toHaveBeenCalled();
+  });
+
+  it("onRevokeInvite logs a failed revoke by the invite id, not its code", async () => {
+    const api = makeMockApi({
+      revokeInvite: vi.fn().mockRejectedValue(new ApiClientError(500, "INTERNAL", "boom")),
+    });
+    await openInvites(api);
+    const opts = firstCallOpts<RevokeInviteOpts>(createInviteManager);
+
+    await expect(opts.onRevokeInvite(7, "a1b2c3d4e5f60718")).rejects.toThrow("boom");
+
+    expect(mockLogError).toHaveBeenCalledWith(
+      "Invite revoke failed",
+      expect.objectContaining({ id: 7 }),
+    );
+    expect(JSON.stringify(mockLogError.mock.calls)).not.toContain("a1b2c3d4e5f60718");
   });
 
   it("onRevokeInvite falls back to revoke by code when the server has no by-id route", async () => {

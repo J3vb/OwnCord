@@ -15,7 +15,7 @@ import {
   attachDragHandlers,
   ensureGlobalDragListeners,
 } from "../../src/features/channels/sidebar/dragReorder";
-import type { ChannelReorderData } from "../../src/features/channels/ChannelSidebar";
+import type { ChannelReorderData } from "../../src/features/channels/channelSidebarTypes";
 import { authStore } from "@stores/auth.store";
 import { channelsStore, setRoles } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";

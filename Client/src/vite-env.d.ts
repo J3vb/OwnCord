@@ -18,3 +18,9 @@ declare module "virtual:owncord-changelog" {
   const text: string;
   export default text;
 }
+
+declare module "virtual:owncord-notices" {
+  /** The third-party notices as JSON text (vite.config.ts, `thirdPartyNotices`). */
+  const json: string;
+  export default json;
+}

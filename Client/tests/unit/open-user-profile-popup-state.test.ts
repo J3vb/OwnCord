@@ -27,11 +27,11 @@ import { setNotesContextSource } from "../../src/features/profiles/userNotes";
 import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { setRoles } from "@stores/channels.store";
 import { channelsStore } from "@stores/channels.store";
+import type { UserProfilePopupComponent } from "../../src/features/profiles/userProfilePopup";
 import type {
   ProfileRoleControl,
   ProfileRolesControl,
-  UserProfilePopupComponent,
-} from "../../src/features/profiles/userProfilePopup";
+} from "../../src/features/profiles/userProfileTypes";
 import { Permission } from "@lib/types";
 import { resetBlocksStore, setUserBlockedByMe, setUserBlockedByThem } from "@stores/blocks.store";
 import { authStore } from "@stores/auth.store";

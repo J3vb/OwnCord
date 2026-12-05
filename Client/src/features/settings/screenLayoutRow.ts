@@ -11,6 +11,7 @@ import {
   saveScreenLayout,
   type ScreenLayout,
 } from "@lib/prefs/screenLayout";
+import { showToast } from "@lib/ui/toast";
 import { isInVoiceSession } from "@lib/voice/voiceDeafened";
 import { settingsText as t } from "../../i18n/settings";
 import { desktop } from "../../platform/desktop";
@@ -47,6 +48,7 @@ function createRestartControl(
       await desktop.appProcess.relaunch();
     } catch (err) {
       log.error("restart failed", err);
+      showToast(t("appearance.screenLayout.restartFailed"), "error");
       btn.disabled = false;
       setIdle();
     }

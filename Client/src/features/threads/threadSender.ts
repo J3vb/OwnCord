@@ -137,7 +137,10 @@ function draftsFor(threadId: number): Map<string, SendDraft> {
   return drafts;
 }
 
-/** True while a draft is held for the thread. */
+/**
+ * True while a draft is held for the thread.
+ * @public
+ */
 export const holdsThreadDrafts = (threadId: number): boolean =>
   (draftsByThread.get(threadId)?.size ?? 0) > 0;
 

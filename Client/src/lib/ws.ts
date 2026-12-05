@@ -18,7 +18,7 @@ import { bumpGeneration, currentGeneration } from "./net/ws/generation";
 import { stopHeartbeat, stopLiveness } from "./net/ws/wsLiveness";
 import { handleMessage } from "./net/ws/wsInbound";
 import { cancelGapResume, cancelReconnect, stopWakeListeners } from "./net/ws/wsTimers";
-import { pingTransport, sendMessage } from "./net/ws/wsSend";
+import { pingTransport, sendWhenConnected } from "./net/ws/wsSend";
 import {
   createWsState,
   disconnectProxy,
@@ -38,8 +38,6 @@ import {
 export { setActiveChannelProvider, setIdentityKeyProvider } from "./net/ws/authFrame";
 export {
   toConnectionStatus,
-  parseStoredFingerprint,
-  CERT_NOT_ACCEPTED,
   isCertDeclined,
   PREAUTH_CONNECT_TIMEOUT_MS,
   PREAUTH_BUSY_CAP_MS,
@@ -117,6 +115,7 @@ export function createWsClient({
     s.busyHold = false;
     cancelReconnect(s);
     cancelGapResume(s);
+    stopHeartbeat(s);
     stopLiveness(s);
 
     setState(s, "connecting");
@@ -204,7 +203,7 @@ export function createWsClient({
     },
 
     send(msg: ClientMessage): string {
-      return sendMessage(s, msg);
+      return sendWhenConnected(s, msg);
     },
 
     on<T extends ServerMessage["type"]>(type: T, listener: WsListener<T>): () => void {
@@ -224,10 +223,10 @@ export function createWsClient({
     },
 
     /**
-     * Register a listener for local transport send failures (proxy not open,
-     * outbound channel full/closed). Called with the envelope id returned by
-     * send() and an error code ("OFFLINE" | "NETWORK"). Heartbeat pings and
-     * other id-less raw sends never fire it.
+     * Register a listener for local send failures (proxy not open, session
+     * not yet authenticated, outbound channel full/closed). Called with the
+     * envelope id returned by send() and an error code ("OFFLINE" |
+     * "NETWORK"). Heartbeat pings and other id-less raw sends never fire it.
      */
     onSendFailure(listener: (id: string, code: string) => void): () => void {
       s.sendFailureListeners.add(listener);

@@ -70,6 +70,12 @@ Security is reviewed in regular passes. Each review is a dated audit, listed in
 - **Chat.** Channels, direct messages, forums with threads, polls, stickers,
   custom emoji and voice messages. Search covers threads and forum posts too.
   History is saved, with retention per channel.
+- **Messages.** Forward, pin, and mark unread. `||spoiler||` text, GIF
+  favourites, and slash commands such as `/shrug`, `/tableflip`, `/unflip`,
+  `/spoiler` and `/me`. Mute a channel for a set time.
+- **People.** Profile banners, private notes on members, custom statuses that
+  clear themselves, and the game or music you are playing. Command Deck's
+  **Buddies** list shows who is online, in a game or in voice.
 - **Voice and video.** Runs on [LiveKit](https://livekit.io), which the server
   can download and run for you. Calls are end-to-end encrypted. Screen
   sharing, music sharing from one app, a call layout you can pin and resize,
@@ -84,7 +90,8 @@ Security is reviewed in regular passes. Each review is a dated audit, listed in
   avatars and a choice of app sounds.
 - **On your phone.** The Android app gets messages and calls while it is
   closed, through UnifiedPush (no Google services), and you can share photos
-  and files to OwnCord from other apps.
+  and files to OwnCord from other apps. **Data saver** loads images only when
+  you tap them.
 - **Who can join.** Closed, invite, approval or open registration, with
   invite codes and role permissions.
 - **Moderation and admin.** Reports, appeals, warnings and timeouts, and a web
@@ -93,7 +100,8 @@ Security is reviewed in regular passes. Each review is a dated audit, listed in
 - **Accounts.** Two-factor sign-in, a recovery kit, several devices, and
   saved credentials in the system keyring.
 - **Updates.** The desktop and Android apps update themselves and check each
-  update's signature first.
+  update's signature first. **What's new** shows the release notes after an
+  update.
 
 Optional extras (GIF picker, experimental WASM plugins) are in
 [docs/server-configuration.md](docs/server-configuration.md).
@@ -158,4 +166,6 @@ Cutting a release is in [docs/maintainers.md](docs/maintainers.md).
 
 ## License
 
-AGPL-3.0
+AGPL-3.0. The apps (Settings > About) and the admin panel (What's new) link
+the source of the running version and list the third-party software they ship
+with and its licences.

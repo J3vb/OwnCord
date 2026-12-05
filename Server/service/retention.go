@@ -83,8 +83,8 @@ func (s *RetentionService) SetMarkers(m *db.MarkerStore) { s.markers = m }
 // events rows, producer tombstone), not only persisted rows. Call before serving.
 func (s *RetentionService) SetHub(h RetentionHub) { s.hub = h }
 
-// SetClock replaces the clock (tests).
-func (s *RetentionService) SetClock(now func() time.Time) { s.now = now }
+// setClock replaces the clock (tests).
+func (s *RetentionService) setClock(now func() time.Time) { s.now = now }
 
 // RetentionPolicy is what the admin panel reads: the server window and every channel override.
 type RetentionPolicy = db.RetentionPolicySnapshot

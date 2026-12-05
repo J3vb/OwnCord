@@ -58,6 +58,7 @@ const clientTrusted: Record<string, string> = {
   "credentials.parseCredential": "this client's browser credential store",
   "settings.load": "this client's browser settings",
   "emojiImage.fetchJson": "the Twemoji packs bundled with this client's own build",
+  "thirdPartyNotices.parseNotices": "the notice list bundled with this client's own build",
 };
 
 const parseTests = "src-tauri/crates/owncord-parse/tests";
@@ -127,6 +128,7 @@ const commandPassThrough: Record<string, string> = {
   push_choose: "push app package name used as a lookup key",
   push_register: "instance and VAPID key handed to the push app, notification text shown as-is",
   push_unregister: "instance used as a lookup key",
+  push_unregister_host: "host used as a lookup key",
   push_set_live: "instance used as a lookup key",
   start_app_audio: "window label and surface name used as lookup keys",
   start_music_audio: "app id parsed as pid:<n> and used as a lookup key",

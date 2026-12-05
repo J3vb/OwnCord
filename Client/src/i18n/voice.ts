@@ -20,6 +20,8 @@ export const voiceText = defineCatalog("voice", {
   "encryption.securedLabel": "End-to-end encrypted",
   "identity.keyChanged":
     "{name} is using a key you haven't seen before. The call continues. If you didn't expect this, compare safety numbers with them.",
+  "identity.keyStoreReset":
+    "Your phone reset its key store, so this server has a new voice security key for you. People you call will see that your key changed.",
 
   "widget.channelFallback": "Voice Channel",
   "widget.mutedByModerator": "You were muted by a moderator",

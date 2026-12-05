@@ -30,6 +30,12 @@ const hoisted = vi.hoisted(() => ({
   logError: vi.fn(),
   profilesLoaded: undefined as (() => void) | undefined,
   liveHost: undefined as string | undefined,
+  unregisterPush: vi.fn(),
+  switchTo: vi.fn(),
+  abandonInFlight: vi.fn(),
+}));
+vi.mock("../../src/features/push/pushInstance", () => ({
+  unregisterPushForHost: hoisted.unregisterPush,
 }));
 
 vi.mock("@lib/logger", () => loggerMock({ error: hoisted.logError }));
@@ -59,7 +65,13 @@ vi.mock("../../src/features/updates/UpdateNotifier", () => ({
 vi.mock("../../src/app/autoLogin", () => ({
   createAutoLogin: (...args: unknown[]) => {
     hoisted.profilesLoaded = args[6] as (() => void) | undefined;
-    return [hoisted.startAutoLogin, vi.fn(), vi.fn(), hoisted.resumeAfterCertAccept];
+    return [
+      hoisted.startAutoLogin,
+      vi.fn(),
+      vi.fn(),
+      hoisted.resumeAfterCertAccept,
+      hoisted.switchTo,
+    ];
   },
 }));
 vi.mock("../../src/app/connectProfiles", () => ({
@@ -77,7 +89,7 @@ vi.mock("../../src/app/serverHealth", () => ({
   serverInfoProbing: vi.fn(),
 }));
 vi.mock("../../src/app/session", () => ({
-  abandonInFlight: vi.fn(),
+  abandonInFlight: hoisted.abandonInFlight,
   sessionTarget: () => (hoisted.liveHost === undefined ? null : { host: hoisted.liveHost }),
   signInPending: () => hoisted.inFlight,
   startSession: hoisted.startSession,
@@ -92,6 +104,7 @@ import {
 } from "../../src/features/connection/credentials";
 import { connectText } from "../../src/i18n/connect";
 import { renderConnect } from "../../src/app/connectRoute";
+import { resetPushOpenRouteForTest, routePushOpen } from "../../src/features/push/pushOpenRoute";
 
 const PAGE_METHODS = [
   "showTotp",
@@ -224,10 +237,11 @@ describe("renderConnect", () => {
       uiStore.setState((prev) => ({ ...prev, transientError: null }));
     });
 
-    it("removes the saved sign-in of the last profile on that host", async () => {
+    it("removes the saved sign-in and push registrations of the last profile on that host", async () => {
       deleteWithStore(true);
       await flushStore();
       expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+      expect(hoisted.unregisterPush).toHaveBeenCalledWith("gone.example");
       expect(uiStore.getState().transientError).toBeNull();
     });
 
@@ -241,6 +255,22 @@ describe("renderConnect", () => {
       await profilesLoaded();
       await flushStore();
       expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+    });
+  });
+
+  describe("a tap on a saved server's push notification", () => {
+    afterEach(() => resetPushOpenRouteForTest());
+
+    it("ends what is in flight and switches to that server, also for a tap held from before", () => {
+      routePushOpen("held.example", "Held");
+      mount();
+      expect(hoisted.switchTo).toHaveBeenCalledWith("held.example");
+      expect(hoisted.startAutoLogin.mock.invocationCallOrder[0]).toBeLessThan(
+        hoisted.switchTo.mock.invocationCallOrder[0] ?? 0,
+      );
+      routePushOpen("beta.example", "Beta");
+      expect(hoisted.abandonInFlight).toHaveBeenCalledTimes(2);
+      expect(hoisted.switchTo).toHaveBeenLastCalledWith("beta.example");
     });
   });
 

@@ -197,7 +197,7 @@ export interface SidebarScope {
   // The question loads on demand; this owner closes it with the page.
   switchConfirmOwner: Disposable;
   confirmingSwitch: boolean;
-  requestServerSwitch: (host: string, name: string) => void;
+  requestServerSwitch: (host: string, name: string, alwaysAsk?: boolean) => void;
   closeQuickSwitch: () => void;
   // ---------------------------------------------------------------------------
   // User bar (always visible, with disconnect wired)

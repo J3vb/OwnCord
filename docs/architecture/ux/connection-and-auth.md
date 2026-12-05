@@ -358,7 +358,7 @@ not a mismatch. This is correct today; the spec locks it.
 
 > **✓ Resolved 2026-07-20 — server session revoked on logout.** User-initiated
 > logout now calls `api.logout()` (`POST /auth/logout`) via the `logout()` helper
-> (`src/lib/net/logout.ts`), wired into the settings Log Out button
+> (`src/features/connection/logout.ts`), wired into the settings Log Out button
 > (`MainPage.ts` → `logout(api)`). The revocation is strictly best-effort:
 > fire-and-forget with its rejection swallowed and the request aborted after 10 s, so a slow/offline/rejecting
 > server never blocks or delays the local teardown — `clearAuth()` always runs

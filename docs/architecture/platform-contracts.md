@@ -103,8 +103,8 @@ platform invoke bindings, including all conditional platform/feature handlers:
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
 | Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
-| Distinct `invoke` command names called from `Client/src/`  | 134   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 134   |
+| Distinct `invoke` command names called from `Client/src/`  | 136   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 136   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -137,8 +137,10 @@ alarm that wakes a sleeping phone. That alarm is not exact: Android may hold it
 back, longest while the phone is in Doze. The webview reads the idle time at each
 `look`, and once when it starts to listen, so nothing that happened before is
 lost. The delay goes out one command at a time, like the call audio commands.
-It also includes the five Android-only push registrations (`push.rs`:
-`push_status`, `push_choose`, `push_register`, `push_unregister` and
+It also includes the six Android-only push registrations (`push.rs`:
+`push_status`, `push_choose`, `push_register`, `push_unregister`,
+`push_unregister_host`, which drops every account's registration on a server
+whose saved profile was removed or whose saved sign-in was refused, and
 `push_set_live`, which names the account the page is signed in to, so that
 while the app is on screen only that server's pushes are left to the page and
 every other server's still show). The
@@ -146,7 +148,9 @@ every other server's still show). The
 the user's UnifiedPush app (ntfy or another distributor; no Google service) and
 answers `push_register` once that app has sent the endpoint and keys. It
 delivers `resume`, `endpoint` and `unregistered` events through owned plugin
-listeners, to the newest follower only. A push that arrives while the app is
+listeners, to the newest follower only, and an `open` event when the user taps
+a push notification of a server it still registers for (held until the page
+listens), which switches the page to that server. A push that arrives while the app is
 closed is shown by `OwnCordPushService.kt` with no webview. The
 `PushRegistration` platform contract reports `supported: false` outside
 Android.
@@ -290,6 +294,7 @@ push_register
 push_set_live
 push_status
 push_unregister
+push_unregister_host
 read_staged_file
 restart_startup_link
 resume_saved_session
@@ -322,6 +327,7 @@ take_shared
 voice_shortcuts_set_keys
 voice_shortcuts_start
 voice_shortcuts_supported
+window_attention_supported
 ws_connect
 ws_disconnect
 ws_send
@@ -437,14 +443,13 @@ There is no `window.__TAURI__` access, and the only environment branching is
 the SDK `isTauri` guard in `features/messaging/pendingMessages.ts` (imported, not global), which is
 good news: every native dependency is a static or dynamic **import**, so a
 static check can find all of them. The only `typeof window` guards in
-`Client/src/lib/` are in `channel-mutes.ts` and `logger.ts`, and are unrelated
+`Client/src/lib/` are in `lib/prefs/channelMutes.ts`, `lib/voice/audioVolumePrefs.ts` and `logger.ts`, and are unrelated
 to desktop/browser branching.
 
 ## Proposed contracts
 
-Nineteen capability clusters (the seventeenth, external content, added by
-B7-16; the eighteenth, global shortcuts, added with U6; the nineteenth,
-system idle, added with P3-09). Each becomes one file
+The `Platform` interface (`Client/src/platform/contracts/index.ts`) now holds
+38 capability clusters; the map below lists 22 of them. Each becomes one file
 under `contracts/` (a few split across two or three), with matching implementations under `desktop/` and
 `browser/`. Since B7-5 the "Files today" column names the app-side callers; the
 native surface itself lives only in `platform/desktop/`.
@@ -528,7 +533,7 @@ readonly member per interface), and `Client/src/platform/desktop/index.ts` was
 a typed `Partial<Platform>` that B7-4/B7-5 filled in one capability at a time —
 a full `Platform` since B7-5.
 
-**B7-4 moved eight of them** (`Client/src/lib/`, `Client/src/components/`):
+**B7-4 moved eight of them** (`Client/src/lib/`, `Client/src/features/`):
 HTTP, WebSocket, credentials, identity, pending messages, settings,
 logs/files, and file save/pick. Each has an implementation file under
 `platform/desktop/`, is registered on `desktop`, and every call site that used
@@ -698,7 +703,7 @@ convention already used in the
 
 ## Source of truth
 
-- `Client/src/lib/`, `Client/src/components/` — the 21 files listed above
+- `Client/src/lib/`, `Client/src/features/` — the 21 files listed above
 - `Client/src-tauri/src/lib.rs` — the `generate_handler!` registration list
 - [`docs/audits/2026-08-23-repository-layout.md`](../audits/2026-08-23-repository-layout.md) — `RL-02`, and the target tree
 - [`docs/plans/beta-requirements-traceability-2026-08-23.md`](../plans/beta-requirements-traceability-2026-08-23.md) — `BPR-025`

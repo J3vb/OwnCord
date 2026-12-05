@@ -1,9 +1,12 @@
 package db
 
 import (
+	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -124,5 +127,35 @@ func TestAlphaSnapshotMigratesOnHead(t *testing.T) {
 		if got := count(tc.q); got != 0 {
 			t.Errorf("%s: %d, want 0", tc.what, got)
 		}
+	}
+}
+
+// The channels table still carries the legacy mixing_threshold column (the
+// migration history is immutable) though nothing reads it. A database that
+// has it must still list channels, and the channel JSON must not mention it.
+func TestAlphaSnapshotListsChannelsWithLegacyColumn(t *testing.T) {
+	t.Parallel()
+	database := openSnapshotCopy(t)
+	if err := Migrate(database); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	count := rowCounter(t, database)
+	if got := count(`SELECT COUNT(*) FROM pragma_table_info('channels') WHERE name = 'mixing_threshold'`); got != 1 {
+		t.Fatalf("snapshot channels table lacks the legacy column (count %d); the test no longer proves anything", got)
+	}
+
+	chans, err := database.ListChannels(context.Background())
+	if err != nil {
+		t.Fatalf("ListChannels: %v", err)
+	}
+	if len(chans) == 0 {
+		t.Fatal("ListChannels returned no channels from the snapshot")
+	}
+	raw, err := json.Marshal(chans)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if strings.Contains(string(raw), "mixing_threshold") {
+		t.Error("channel JSON carries mixing_threshold")
 	}
 }

@@ -26,14 +26,6 @@ import {
 } from "./channelRow.view";
 
 // The participant row moved to its own module; importers of this one keep working.
-export {
-  VOICE_USER_PATCH_FIELDS,
-  drawVoiceUserRow,
-  patchVoiceUserRow,
-  type VoiceAudioModel,
-  type VoiceUserRowModel,
-  type VoiceVerifyModel,
-} from "./voiceUserRow.view";
 
 /** A voice channel's own row (the wrapper's `.channel-item` and the timeout
  *  notice), without its participant list. */

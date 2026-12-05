@@ -23,9 +23,9 @@ vi.stubGlobal("indexedDB", mocks.failingIndexedDb());
 import {
   clearAttachmentCaches,
   fetchImageAsObjectUrl,
-  isTrustedServerUrl,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 
 // jsdom implements no object URLs; server images are handed out as blob: URLs.
 URL.createObjectURL = vi.fn(() => "blob:test-image");
@@ -58,6 +58,7 @@ describe("attachment fetch authentication", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-123", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 
@@ -69,6 +70,7 @@ describe("attachment fetch authentication", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-456", {
       headers: {},
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 
@@ -84,6 +86,7 @@ describe("attachment fetch authentication", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/admin/api/stats", {
       headers: {},
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 
@@ -95,6 +98,7 @@ describe("attachment fetch authentication", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/emoji/1/image", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 
@@ -109,6 +113,7 @@ describe("attachment fetch authentication", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/stickers/7/image", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 
@@ -141,6 +146,7 @@ describe("attachment fetch authentication", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-789", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 

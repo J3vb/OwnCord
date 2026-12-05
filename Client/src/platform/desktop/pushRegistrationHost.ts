@@ -98,6 +98,11 @@ export async function unregister(instance: string): Promise<void> {
   if (!result.ok) log.warn("Push unregister failed", result.error.message);
 }
 
+export async function unregisterHost(host: string): Promise<void> {
+  const result = await tryInvoke<void>("push_unregister_host", { host });
+  if (!result.ok) log.warn("Push unregister for a server failed", result.error.message);
+}
+
 export async function setLive(instance: string | null): Promise<void> {
   const result = await tryInvoke<void>("push_set_live", { instance });
   if (!result.ok) log.warn("Push live server not set", result.error.message);
@@ -136,4 +141,22 @@ export function follow(signal: AbortSignal, onEvent: (event: PushHostEvent) => v
     }
     signal.addEventListener("abort", () => listeners.forEach(stop), { once: true });
   });
+}
+
+/** Taps on a push notification until `signal` aborts. Its own listener, apart
+ *  from the one follower of `follow`: the tap is for the app, not a session. */
+export function onOpen(signal: AbortSignal, onTap: (instance: string) => void): void {
+  if (signal.aborted) return;
+  void addPluginListener<unknown>(PLUGIN, "open", (payload) => {
+    if (signal.aborted) return;
+    if (isRecord(payload) && typeof payload.instance === "string" && payload.instance !== "") {
+      onTap(payload.instance);
+    }
+  }).then(
+    (listener) => {
+      if (signal.aborted) stop(listener);
+      else signal.addEventListener("abort", () => stop(listener), { once: true });
+    },
+    (err: unknown) => log.warn("Push open event unavailable", err),
+  );
 }

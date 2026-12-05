@@ -34,8 +34,6 @@ import { POST_TITLE_MAX, cleanPostTitle } from "./forumModel";
 import { buildTagSection, fieldGroup } from "./postTagPicker";
 import { postErrorText, type Attachment, type ErrorField } from "./newPostParts";
 
-export { postErrorText } from "./newPostParts";
-
 const log = createLogger("forum-new-post");
 
 /** How long to wait for the server's answer before saying so. */
@@ -329,8 +327,9 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
       stopWaiting?.();
       stopWaiting = null;
       offOk?.();
-      // Uploads that never became a post are released.
-      if (!posted && !unconfirmed) for (const a of attachments) discard(a);
+      // Uploads that never became a post are released. A request still in
+      // flight may yet link them; the server sweeps them if it does not.
+      if (!posted && !unconfirmed && requestId === null) for (const a of attachments) discard(a);
       owner.destroy();
       options.onClosed?.();
     },

@@ -2,6 +2,7 @@ package com.owncord.client
 
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.ViewGroup
@@ -20,6 +21,8 @@ class MainActivity : TauriActivity() {
     // First, so a crash anywhere after it leaves a line in the native log.
     NativeLog.installCrashHandler(this)
     restored = savedInstanceState != null
+    // Before super.onCreate, so wry's Back handling is added after it.
+    RootBack.install(onBackPressedDispatcher, Build.VERSION.SDK_INT) { moveTaskToBack(true) }
     // Started by a ring's full-screen intent on a locked phone: over the lock
     // screen, with the screen on, while the ring is up.
     RingOverLock.applyTo(this)
@@ -32,6 +35,7 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
+    CaptureCleanup.startIn(this)
   }
 
   // Brought back while a ring is up, or after it ended while away.

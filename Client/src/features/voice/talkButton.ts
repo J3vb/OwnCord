@@ -249,7 +249,10 @@ export function createTalkButton(variant: TalkVariant, signal: AbortSignal): HTM
   return btn;
 }
 
-/** Test-only: forget the module state between tests. */
+/**
+ * Test-only: forget the module state between tests.
+ * @public
+ */
 export function resetTalkButtonForTest(): void {
   started = false;
   held = false;

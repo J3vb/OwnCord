@@ -58,10 +58,13 @@ export async function recoverRefusedTail(
 ): Promise<void> {
   // An empty window has no cursor, and the server refuses after=0.
   if (after <= 0) return;
+  const detachedBefore = isWindowDetached(channelId);
   try {
     await withLoadJournal(channelId, async () => {
       const tail = await api.getMessages(channelId, { after, limit: RECOVERY_PAGE_SIZE }, signal);
       if (signal?.aborted === true) throw new DOMException("aborted", "AbortError");
+      // A jump that landed meanwhile owns the window now.
+      if (!detachedBefore && isWindowDetached(channelId)) return;
       if (tail.has_more) {
         invalidateChannelMessageWindow(channelId);
         await reload?.();
@@ -76,6 +79,32 @@ export async function recoverRefusedTail(
     }
   }
   invalidateChannelMessageWindow(channelId);
+}
+
+/** `recoverRefusedTail` for a window with no delivered row: there is no `after`
+ *  cursor, so the newest page is read and merged instead. */
+export async function recoverEmptyTail(
+  api: Pick<ApiClient, "getMessages">,
+  channelId: number,
+  signal: AbortSignal,
+  reload: () => Promise<void>,
+): Promise<void> {
+  const detachedBefore = isWindowDetached(channelId);
+  try {
+    await withLoadJournal(channelId, async () => {
+      const page = await api.getMessages(channelId, { limit: RECOVERY_PAGE_SIZE }, signal);
+      if (signal.aborted || (!detachedBefore && isWindowDetached(channelId))) return;
+      if (page.has_more) {
+        invalidateChannelMessageWindow(channelId);
+        await reload();
+      } else {
+        mergeTailMessages(channelId, page.messages);
+      }
+    });
+  } catch (err) {
+    if (!signal.aborted)
+      log.warn("Failed to read the newest page", { channelId, error: String(err) });
+  }
 }
 
 /** After an install: when it cleared the detached flag, fetch what a live

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { encodeQr, qrCodeSvg } from "../../src/lib/ui/qrCode";
-import { totpSecretOf } from "../../src/features/settings/AccountSecurity";
+import { totpSecretOf } from "../../src/features/settings/AccountTotp";
 
 /** Modules as hex, four per digit, row-major (the last digit padded with light modules). */
 function toHex(modules: readonly boolean[]): string {

@@ -26,7 +26,7 @@ import {
   type VoiceRowInputs,
   type VoiceUserContext,
 } from "../../src/features/channels/voiceRowModel";
-import { drawVoiceUserRow } from "../../src/features/channels/voiceRow.view";
+import { drawVoiceUserRow } from "../../src/features/channels/voiceUserRow.view";
 import { createAvatarElement } from "../../src/features/profiles/avatar";
 import { voiceStore, resetVoiceStore, leaveVoiceChannel } from "../../src/stores/voice.store";
 import { withListeningTo } from "../../src/stores/voicePeers";

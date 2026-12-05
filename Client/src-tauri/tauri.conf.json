@@ -45,8 +45,10 @@
           "libgstreamer1.0-0",
           "libgstreamer-plugins-base1.0-0",
           "gstreamer1.0-plugins-base",
-          "gstreamer1.0-plugins-good"
+          "gstreamer1.0-plugins-good",
+          "libasound2t64 | libasound2"
         ],
+        "desktopTemplate": "packaging/linux/owncord.desktop",
         "files": {
           "/usr/lib/owncord-client/owncord-deb-update": "packaging/linux/owncord-deb-update",
           "/usr/share/polkit-1/actions/com.owncord.client.update.policy": "packaging/linux/com.owncord.client.update.policy"

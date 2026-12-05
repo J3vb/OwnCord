@@ -6,7 +6,7 @@ import {
   useWarningModal,
   type WarningOpts,
 } from "../helpers/warningModalHarness";
-import { parseStoredFingerprint } from "../../src/lib/ws";
+import { parseStoredFingerprint } from "../../src/lib/wsConfig";
 
 // ---------------------------------------------------------------------------
 // parseStoredFingerprint

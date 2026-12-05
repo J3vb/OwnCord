@@ -106,7 +106,6 @@ the [trust model](trust-model.md).
 
 ### On Linux
 
-- Viewers hear a shared screen's sound in mono for now.
 - On Wayland, sharing one window shares every app's sound. On X11 it shares
   only that app's sound, except for apps in a Flatpak or Snap.
 - On Wayland, screen shares go up to 60 fps, and the desktop's own dialog
@@ -117,6 +116,16 @@ the [trust model](trust-model.md).
   others in a call is the check.
 - On Wayland, the window opens where the desktop puts it. Its size is
   remembered, its position is not.
+- There is no **Graphics card for video** choice. That setting is Windows-only.
+  On a laptop with two graphics cards, the desktop picks the card.
+- Enhanced noise suppression uses RNNoise, not the Windows app's speech model.
+  So there is no **Let more soft speech through** switch and no **Voice
+  buffer** slider.
+- On Wayland, OwnCord cannot flash its taskbar button for a mention or a
+  call, so Settings has no Flash taskbar switch there.
+- On Wayland, the tray's Show/Hide goes by whether you were just in the
+  window. Pick it within about 2 seconds of opening the tray menu to hide the
+  window; a slower pick brings the window back instead.
 
 ## FAQ
 

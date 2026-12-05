@@ -33,7 +33,8 @@ function oversizedFiles(raw: unknown): NativeFile[] {
   });
 }
 
-/** How many files the host left out past its limit; 0 when it says nothing. */
+/** A count the host reports (files left out past its limit, or for lack of
+ *  space); 0 when it says nothing. */
 function droppedCount(raw: unknown): number {
   return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : 0;
 }
@@ -44,9 +45,16 @@ export function parseShare(raw: unknown): ReceivedShare | null {
   const r = raw as Record<string, unknown>;
   const text = typeof r["text"] === "string" ? r["text"] : "";
   const files = [...toNativeFiles(r["files"]), ...oversizedFiles(r["oversized"])];
-  if (files.length === 0 && text === "") return null;
+  const noSpace = droppedCount(r["noSpace"]);
+  // A share whose only file did not fit still opens the sheet, so it says why.
+  if (files.length === 0 && text === "" && noSpace === 0) return null;
   const dropped = droppedCount(r["dropped"]);
-  return dropped > 0 ? { files, text, dropped } : { files, text };
+  return {
+    files,
+    text,
+    ...(dropped > 0 ? { dropped } : {}),
+    ...(noSpace > 0 ? { noSpace } : {}),
+  };
 }
 
 const PLUGIN = "owncord-share-in";
