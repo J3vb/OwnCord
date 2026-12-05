@@ -903,6 +903,7 @@ export const shards = {
     "src/features/moderation/Queue.ts",
     "src/features/people-home/PeopleHome.ts",
     "src/features/settings/settingsRequests.ts",
+    "src/features/settings/lazySettings.ts",
     "src/features/settings/status.ts",
     "src/features/settings/thirdPartyNotices.ts",
   ],
