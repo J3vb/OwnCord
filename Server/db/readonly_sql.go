@@ -33,8 +33,16 @@ func (t *dbtx) QueryContext(ctx context.Context, query string, args ...any) (*sq
 	return pool.QueryContext(ctx, query, args...)
 }
 
+// QueryRowContext uses the statement cache under withCachedReads like QueryContext. A
+// full cache or a failed prepare runs the plain query, whose Row reports any error.
 func (t *dbtx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return t.pool(query).QueryRowContext(ctx, query, args...)
+	pool := t.pool(query)
+	if t.stmts != nil && cachedReads(ctx) && isReadOnlySQL(query) {
+		if s, err := t.stmts.stmt(ctx, pool, query); err == nil && s != nil {
+			return s.QueryRowContext(ctx, args...)
+		}
+	}
+	return pool.QueryRowContext(ctx, query, args...)
 }
 
 func (t *dbtx) pool(query string) *sql.DB {
