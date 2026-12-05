@@ -16,14 +16,21 @@ import (
 )
 
 // The read-path benchmarks below run on one synthetic database shaped like a
-// large server: 400k messages, 500 users, 40 text channels, 150k reactions,
-// 30k attachments and 20k mentions. Building it takes about a minute, so it is
-// built once per run and copied into each benchmark's temp dir. The nightly
-// job compares the numbers with benchstat against the stored baseline in
-// Server/testdata/bench/.
+// large server: 400k messages, 2,000 users with three sessions each and a
+// third of them holding a second role, 40 text channels, 20k one-to-one DMs,
+// 3k threads, 150k reactions, 30k attachments and 20k mentions. The DM and
+// thread rows share the channels table with the guild's channels, so a guild
+// read that stops using its index shows here. Building it takes about a
+// minute, so it is built once per run and copied into each benchmark's temp
+// dir. The nightly job compares the numbers with benchstat against the stored
+// baseline in Server/testdata/bench/.
 const (
-	perfUsers       = 500
+	perfUsers       = 2000
 	perfChannels    = 40
+	perfDMs         = 20_000
+	perfThreads     = 3000
+	perfSessions    = 3
+	perfExtraRoles  = 6
 	perfMessages    = 400_000
 	perfReactions   = 150_000
 	perfAttachments = 30_000
@@ -32,6 +39,12 @@ const (
 	// perfUnreadGap leaves the bench user this many messages behind in every
 	// channel, past the 100-row cap the unread query stops at.
 	perfUnreadGap = 150
+	// perfViewerDMs is how many of the DMs the bench user is in; each holds
+	// perfDMMessages messages it has not read.
+	perfViewerDMs  = 20
+	perfDMMessages = 3
+	// perfAuthUser owns the session BenchmarkAuthResolve looks up.
+	perfAuthUser = 777
 )
 
 var perfLexicon = strings.Fields(`the a we you it that this just really pretty
@@ -225,6 +238,10 @@ func seedPerfDB(tx *sql.Tx) error {
 		return err
 	}
 
+	if err := seedPerfDirectory(tx, start); err != nil {
+		return err
+	}
+
 	perChannel := perfMessages / perfChannels
 	reads := &perfBatch{tx: tx, prefix: `INSERT INTO read_states (user_id, channel_id, last_message_id, mention_count) VALUES `}
 	for ch := 1; ch <= perfChannels; ch++ {
@@ -236,17 +253,125 @@ func seedPerfDB(tx *sql.Tx) error {
 	return reads.flush()
 }
 
-// BenchmarkSearchCommonWord is a global relevance search for a word that
-// appears in about one message in five.
+// perfDMPair is the k-th DM's two members: every user pairs with the next
+// perfDMs/perfUsers users, so no pair repeats and each user is in 20 DMs.
+func perfDMPair(k int) (a, b int) {
+	a = 1 + k%perfUsers
+	b = 1 + (a+k/perfUsers)%perfUsers
+	return a, b
+}
+
+// perfSessionToken is the stored token hash of a user's n-th session.
+func perfSessionToken(user, n int) string {
+	return fmt.Sprintf("%060d%04d", user, n)
+}
+
+// seedPerfDirectory adds the rows a sign-in reads besides messages: sessions,
+// extra roles, DMs with their open state, and threads.
+func seedPerfDirectory(tx *sql.Tx, start time.Time) error {
+	ts := start.Format(time.DateTime)
+	expires := start.AddDate(10, 0, 0).Format(time.DateTime)
+	sessions := &perfBatch{tx: tx, prefix: `INSERT INTO sessions (user_id, token, device, ip_address, created_at, last_used, expires_at) VALUES `}
+	for user := 1; user <= perfUsers; user++ {
+		for n := range perfSessions {
+			if err := sessions.add("(?,?,?,?,?,?,?)", user, perfSessionToken(user, n), "desktop", "10.0.0.1", ts, ts, expires); err != nil {
+				return err
+			}
+		}
+	}
+	if err := sessions.flush(); err != nil {
+		return err
+	}
+
+	var roleIDs []int64
+	for r := range perfExtraRoles {
+		res, err := tx.Exec(`INSERT INTO roles (name, permissions, position) VALUES (?, 0, ?)`, fmt.Sprintf("perf-role-%d", r), 10+r)
+		if err != nil {
+			return fmt.Errorf("roles: %w", err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return fmt.Errorf("roles id: %w", err)
+		}
+		roleIDs = append(roleIDs, id)
+	}
+	held := &perfBatch{tx: tx, prefix: `INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES `}
+	for user := 3; user <= perfUsers; user += 3 {
+		if err := held.add("(?,?)", user, roleIDs[user%len(roleIDs)]); err != nil {
+			return err
+		}
+	}
+	if err := held.flush(); err != nil {
+		return err
+	}
+
+	dms := &perfBatch{tx: tx, prefix: `INSERT INTO channels (id, name, type) VALUES `}
+	members := &perfBatch{tx: tx, prefix: `INSERT INTO dm_participants (channel_id, user_id) VALUES `}
+	open := &perfBatch{tx: tx, prefix: `INSERT INTO dm_open_state (user_id, channel_id, opened_at) VALUES `}
+	dmMsgs := &perfBatch{tx: tx, prefix: `INSERT INTO messages (id, channel_id, user_id, content, timestamp) VALUES `}
+	for k := range perfDMs {
+		if err := dms.add("(?,'','dm')", perfChannels+1+k); err != nil {
+			return err
+		}
+	}
+	if err := dms.flush(); err != nil {
+		return err
+	}
+	viewerDMs, msgID := 0, perfMessages
+	for k := range perfDMs {
+		ch := perfChannels + 1 + k
+		a, b := perfDMPair(k)
+		if err := members.add("(?,?),(?,?)", ch, a, ch, b); err != nil {
+			return err
+		}
+		if err := open.add("(?,?,?),(?,?,?)", a, ch, ts, b, ch, ts); err != nil {
+			return err
+		}
+		if a != 1 && b != 1 {
+			continue
+		}
+		viewerDMs++
+		for range perfDMMessages {
+			msgID++
+			if err := dmMsgs.add("(?,?,?,?,?)", msgID, ch, a+b-1, "dm hello", ts); err != nil {
+				return err
+			}
+		}
+	}
+	if viewerDMs != perfViewerDMs {
+		return fmt.Errorf("bench user is in %d DMs, want %d", viewerDMs, perfViewerDMs)
+	}
+	for _, pb := range []*perfBatch{members, open, dmMsgs} {
+		if err := pb.flush(); err != nil {
+			return err
+		}
+	}
+
+	threads := &perfBatch{tx: tx, prefix: `INSERT INTO channels (name, type, parent_channel_id, thread_starter_message_id, thread_owner_id, thread_auto_archive_minutes, thread_last_activity_at) VALUES `}
+	for starter := 1; starter <= perfThreads; starter++ {
+		parent := 1 + (starter-1)%perfChannels
+		if err := threads.add("(?,'thread',?,?,?,1440,?)", fmt.Sprintf("thread-%d", starter), parent, starter, 1+starter%perfUsers, ts); err != nil {
+			return err
+		}
+	}
+	return threads.flush()
+}
+
+// BenchmarkSearchCommonWord is a server-wide relevance search over the 40
+// guild channels for a word that appears in about one message in five.
 func BenchmarkSearchCommonWord(b *testing.B) {
 	database := perfDB(b)
 	ctx := context.Background()
+	guild := make([]int64, 0, perfChannels)
+	for id := int64(1); id <= perfChannels; id++ {
+		guild = append(guild, id)
+	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		res, err := database.SearchMessages(ctx, "release", nil, db.SearchPage{Limit: 25})
+		res, err := database.SearchMessagesInChannels(ctx, "release", guild, db.SearchPage{Limit: 25})
 		if err != nil || len(res) == 0 {
-			b.Fatalf("SearchMessages = %d results, err %v", len(res), err)
+			b.Fatalf("SearchMessagesInChannels = %d results, err %v", len(res), err)
 		}
 	}
 }
@@ -267,7 +392,7 @@ func BenchmarkHistoryPage(b *testing.B) {
 }
 
 // BenchmarkUnreadCounts is the per-channel unread summary a client receives
-// on connect, for a user behind in all 40 channels.
+// on connect, for a user behind in all 40 channels and in its 20 DMs.
 func BenchmarkUnreadCounts(b *testing.B) {
 	database := perfDB(b)
 	ctx := context.Background()
@@ -275,8 +400,47 @@ func BenchmarkUnreadCounts(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		res, err := database.GetChannelUnreadCounts(ctx, 1)
-		if err != nil || len(res) != perfChannels {
+		if err != nil || len(res) != perfChannels+perfViewerDMs {
 			b.Fatalf("GetChannelUnreadCounts = %d channels, err %v", len(res), err)
+		}
+	}
+}
+
+// BenchmarkListChannels is the guild channel list every ready, visibility
+// recompute and permission check reads, beside 20k DM and 3k thread rows.
+func BenchmarkListChannels(b *testing.B) {
+	database := perfDB(b)
+	ctx := context.Background()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		res, err := database.ListChannels(ctx)
+		if err != nil || len(res) != perfChannels {
+			b.Fatalf("ListChannels = %d channels, err %v", len(res), err)
+		}
+	}
+}
+
+// BenchmarkAuthResolve is the lookup chain behind every authenticated REST
+// request: the session by token hash, its user, and the user's roles.
+func BenchmarkAuthResolve(b *testing.B) {
+	database := perfDB(b)
+	ctx := context.Background()
+	token := perfSessionToken(perfAuthUser, 1)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		sess, err := database.GetSessionByTokenHash(ctx, token)
+		if err != nil || sess == nil {
+			b.Fatalf("GetSessionByTokenHash = %v, err %v", sess, err)
+		}
+		user, err := database.GetUserByID(ctx, sess.UserID)
+		if err != nil || user == nil {
+			b.Fatalf("GetUserByID = %v, err %v", user, err)
+		}
+		held, err := database.GetMemberRoles(ctx, user.ID)
+		if err != nil || held == nil {
+			b.Fatalf("GetMemberRoles = %v, err %v", held, err)
 		}
 	}
 }
