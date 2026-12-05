@@ -398,11 +398,6 @@ function buildReadyPayload(overrides?: {
  * Chat echo handlers for E2E testing.
  * Returns wsHandler entries that simulate server-side chat_send, chat_edit,
  * and chat_delete echo responses.
- *
- * The chat_message echo carries the send's client_message_id, as the server's
- * broadcast does (Server/ws/messages_chat.go). Every send carries one since
- * protocol epoch 2, and the client reconciles its pending row by that id
- * alone; an echo without it leaves the pending row beside the echoed one.
  */
 export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
   return [
@@ -410,15 +405,22 @@ export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
       type: "chat_send",
       handler: `
         var p = parsed.payload;
+        var messageId = Date.now();
+        var sentAt = new Date().toISOString();
+        var ack = {
+          type: "chat_send_ok",
+          id: parsed.id,
+          payload: { message_id: messageId, timestamp: sentAt, client_message_id: p.client_message_id, deduplicated: false }
+        };
         var echo = {
           type: "chat_message",
           payload: {
+            id: messageId,
             client_message_id: p.client_message_id,
-            id: Date.now(),
             channel_id: p.channel_id,
             user: { id: 1, username: "testuser", avatar: "" },
             content: p.content,
-            timestamp: new Date().toISOString(),
+            timestamp: sentAt,
             edited_at: null,
             attachments: p.attachments || [],
             reactions: [],
@@ -427,7 +429,9 @@ export function chatEchoHandlers(): Array<{ type: string; handler: string }> {
             deleted: false
           }
         };
+        // A real server answers the sender first, then broadcasts the message.
         setTimeout(function() {
+          __tauriEmitEvent("ws-message", JSON.stringify(ack));
           __tauriEmitEvent("ws-message", JSON.stringify(echo));
         }, 50);
       `,

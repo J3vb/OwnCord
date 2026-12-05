@@ -1168,8 +1168,7 @@ describe("ThreadPanel detached window", () => {
     expect(container.querySelector(".pinned-panel")).toBeNull();
   });
 
-  it("offers the Poll button in a thread", () => {
-    applyReadyCapabilities({ threads: true });
+  it("offers the Poll button", () => {
     mountPanel();
     expect(container.querySelector('[data-testid="poll-btn"]')).not.toBeNull();
   });
