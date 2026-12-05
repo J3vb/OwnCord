@@ -22,7 +22,9 @@
 //   (`gh workflow run nightly-test-depth.yml --ref dev`): it runs dev's copy of
 //   the file over the same pinned `dev` revision, so it proves a fix the same
 //   day instead of waiting for the next schedule. A dispatch from any other
-//   branch runs that branch's copy of the file and does not count.
+//   branch runs that branch's copy of the file and does not count. Two
+//   dispatches on dev cancel each other (the workflow's concurrency group);
+//   a cancelled newest run counts as red, so start another one.
 // - The upgrade rehearsal counts scheduled runs only: a manual run can pass
 //   `release: true` and skip the drills this gate exists for.
 //
@@ -54,6 +56,7 @@ export const NIGHTLIES = [
       { event: "workflow_dispatch", branch: "dev" },
     ],
     why: "its long-session soak, fuzzing and full mutation baseline run only there",
+    alsoCounts: "nor a run started on dev",
   },
 ];
 
@@ -69,8 +72,11 @@ export function newestFirst(lists) {
   return [...byId.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
-function problemWith(latest, workflow, now) {
-  if (!latest) return `no completed scheduled ${workflow} run found`;
+function problemWith(latest, workflow, now, alsoCounts) {
+  if (!latest) {
+    const extra = alsoCounts ? ` (${alsoCounts})` : "";
+    return `no completed scheduled ${workflow} run found${extra}`;
+  }
   if (latest.conclusion !== "success") {
     return `the latest nightly ${workflow} run concluded ${latest.conclusion}: ${latest.html_url}`;
   }
@@ -86,10 +92,16 @@ function problemWith(latest, workflow, now) {
 // go ahead.
 export function evaluate(
   runs,
-  { now = new Date(), allowRed = false, workflow = WORKFLOW, why = NIGHTLIES[0].why } = {},
+  {
+    now = new Date(),
+    allowRed = false,
+    workflow = WORKFLOW,
+    why = NIGHTLIES[0].why,
+    alsoCounts = undefined,
+  } = {},
 ) {
   const latest = runs.find((r) => r.status === "completed");
-  const problem = problemWith(latest, workflow, now);
+  const problem = problemWith(latest, workflow, now, alsoCounts);
   if (!problem) {
     return {
       ok: true,
@@ -127,6 +139,7 @@ export function evaluateAll(runsByWorkflow, opts = {}) {
       ...opts,
       workflow: nightly.workflow,
       why: nightly.why,
+      alsoCounts: nightly.alsoCounts,
     });
     ok &&= result.ok;
     lines.push(...result.lines);

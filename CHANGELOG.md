@@ -170,6 +170,7 @@ release changes the database, and anything an operator must do first.)
 **Settings**
 
 - Settings > Account kept every past listing of your sessions and API tokens in memory until you closed the tab — a refreshed list now lets the old one go.
+- After Settings was closed by a logout or a server switch with an edit half-typed, opening it again asked to discard that edit, which was already gone — it now opens straight away, and the closed page is no longer kept in memory.
 
 **Linux app**
 

@@ -125,7 +125,8 @@ release notes say so.
      are the only place they run. For the rehearsal only scheduled runs count.
      For Nightly Test Depth a run you start on `dev`
      (`gh workflow run nightly-test-depth.yml --ref dev`) counts too, so a fix
-     can be proven the same day.
+     can be proven the same day. A run cancelled by a newer one counts as red until
+     that newer run finishes.
    - Before tagging, the [Linux release checklist](linux-release-checklist.md)
      must pass on all three sessions: X11, GNOME Wayland (48 or newer) and KDE
      Plasma Wayland. If any item fails on any session, do not tag. Keep the

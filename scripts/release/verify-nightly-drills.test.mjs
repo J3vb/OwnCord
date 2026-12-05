@@ -124,7 +124,10 @@ test("a red rehearsal still refuses when Nightly Test Depth is green", () => {
 test("a Nightly Test Depth with no runs at all refuses", () => {
   const { ok, lines } = evaluateAll({ [WORKFLOW]: [greenRehearsal] }, { now: depthNow });
   assert.ok(!ok);
-  assert.match(lines[1], /no completed scheduled nightly-test-depth\.yml run/);
+  assert.match(
+    lines[1],
+    /no completed scheduled nightly-test-depth\.yml run found \(nor a run started on dev\)/,
+  );
 });
 
 test("a green manual run on dev after the red scheduled one releases", () => {
