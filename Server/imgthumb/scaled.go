@@ -10,7 +10,6 @@ import (
 	"math"
 
 	_ "golang.org/x/image/bmp" // registers the BMP decoder
-	xdraw "golang.org/x/image/draw"
 )
 
 // Scaled is an image re-encoded to fit a box.
@@ -60,7 +59,7 @@ func Fit(data []byte, box int) (Scaled, bool) {
 	w, h := src.Bounds().Dx(), src.Bounds().Dy()
 	scale := math.Min(1, math.Min(float64(box)/float64(w), float64(box)/float64(h)))
 	dst := image.NewRGBA(image.Rect(0, 0, max(1, int(math.Round(float64(w)*scale))), max(1, int(math.Round(float64(h)*scale)))))
-	xdraw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil)
+	scaleTo(dst, src)
 	opaque := dst.Opaque()
 	out := Orient(dst, orientation)
 
