@@ -154,6 +154,14 @@ release changes the database, and anything an operator must do first.)
 - A call joined while the screen was off, or from a ring's Accept before the app had opened, could stay without your microphone once you left the app — it now gets the microphone once you open the app.
 - Accept on a ring that was still showing after the app reloaded did nothing and left the phone ringing — the ring now stops.
 
+**Voice & video**
+
+- After a quick reconnect in a call, someone whose volume you had set above 100% could go silent, and leaving the call could leave a stray audio player in the app — both now clean up properly.
+
+**Settings**
+
+- Settings > Account kept every past listing of your sessions and API tokens in memory until you closed the tab — a refreshed list now lets the old one go.
+
 **Linux app**
 
 - With an HTTP proxy set (http_proxy), Linux could not sign in or join voice; connections to OwnCord's own local tunnel now skip the proxy.

@@ -260,6 +260,19 @@ describe("AudioElements", () => {
 
       expect(track.detach).toHaveBeenCalled();
     });
+
+    it("a superseded mic track's late unsubscribe leaves the newer one to cleanup", () => {
+      const old = createMockTrack("audio", "track-1");
+      const fresh = createMockTrack("audio", "track-1");
+      const pub = { source: "microphone" };
+      subscribeTrack(elements, old.track, pub);
+      const { participant: p } = subscribeTrack(elements, fresh.track, pub);
+      expect(old.audioEl.isConnected).toBe(false);
+      elements.handleTrackUnsubscribedAudio(old.track as any, pub as any, p as any);
+      expect(fresh.audioEl.isConnected).toBe(true);
+      elements.cleanupAllAudioElements();
+      expect(fresh.audioEl.isConnected).toBe(false);
+    });
   });
 
   describe("setUserVolume", () => {

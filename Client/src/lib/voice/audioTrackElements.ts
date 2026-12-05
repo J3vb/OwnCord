@@ -77,3 +77,10 @@ export function detachScreenshareAudio(
     if (audioEls.size === 0) elementsByUser.delete(userId);
   }
 }
+
+/** Fully release an element: pause, clear its stream, take it out of the page. */
+export function releaseAudioElement(el: HTMLAudioElement): void {
+  el.pause();
+  el.srcObject = null;
+  el.remove();
+}
