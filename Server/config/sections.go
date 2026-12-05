@@ -136,7 +136,14 @@ type VoiceConfig struct {
 
 // ServerConfig holds HTTP server settings.
 type ServerConfig struct {
-	Port              int      `yaml:"port"`
+	Port int `yaml:"port"`
+	// BindAddress: The IP address the HTTPS and WebSocket listener binds, and in ACME mode the port-80
+	// challenge listener too. Empty (default), "0.0.0.0" and "::" listen on every interface, IPv4 and IPv6;
+	// "127.0.0.1" or "::1" keep the server reachable from this machine only, for a reverse proxy on the
+	// same host. Write a bare IP: no hostname, brackets, port or zone. Read once at start-up and never
+	// editable from the admin panel, where a wrong value would lock the panel out. LiveKit's media ports
+	// are not covered.
+	BindAddress       string   `yaml:"bind_address"`
 	Name              string   `yaml:"name"`
 	DataDir           string   `yaml:"data_dir"`
 	AllowedOrigins    []string `yaml:"allowed_origins"`
@@ -161,8 +168,9 @@ type ServerConfig struct {
 	// values fall back to it.
 	WAFCRSMode string `yaml:"waf_crs_mode"`
 	// MaxWSConnections caps concurrent WebSocket clients, including sockets still authenticating; excess
-	// upgrades get 503. 0 (default) is unlimited, but every connection costs goroutines and send queues, so
-	// set a ceiling that fits host memory.
+	// upgrades get 503. Default 4000, twice the 2,000-online sizing in docs/capacity.md, so a
+	// flood of sockets cannot grow without bound. 0 is unlimited; every connection
+	// costs goroutines and send queues, so size the ceiling to the host.
 	MaxWSConnections int `yaml:"max_ws_connections"`
 	// MetricsAllowedCIDRs gates the metrics endpoints and the otel build's Prometheus exporter separately
 	// from the admin surface, so a scraper can be allowlisted without widening /admin. Empty falls back to

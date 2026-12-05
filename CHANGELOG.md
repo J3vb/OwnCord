@@ -127,6 +127,10 @@ release changes the database, and anything an operator must do first.)
 - Holding the phone to your ear on the earpiece turns the screen off, so your cheek cannot press Leave or Mute.
 - A call that rings on a locked phone opens the app over the lock screen, where you can answer it without unlocking, and the answered call stays in view until it ends. The notification's own Accept button still asks you to unlock first.
 
+**Speed**
+
+- Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
+
 **Voice & video**
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
@@ -202,6 +206,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Added
 
+- A locked-out owner with a shell on the server's host can run `chatserver owner-recovery` (with the server stopped) for a one-time recovery credential, instead of restoring a backup and running setup again. Issuing and using it show in the audit log as `owner_recovery_issued` and `owner_recovery_used`. See [Locked out of the owner account](docs/hosting/backups.md#locked-out-of-the-owner-account).
 - The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
 - The app sends reads it needs at the same moment (for example when Settings opens) as one request to the new `POST /api/v1/batch`, so your proxy log shows fewer lines. Each read still counts toward its own rate limit. An older server gets separate requests as before.
 
@@ -221,6 +226,8 @@ release changes the database, and anything an operator must do first.)
 
 **Hosting**
 
+- New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
+- Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.

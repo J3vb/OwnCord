@@ -101,6 +101,8 @@ var panelExcludedKeys = []string{
 	// data_dir: an override would move the server away from its own keys and
 	// from the file that holds the override. Shown read-only in the panel.
 	"server.data_dir",
+	// Read once at start-up; a wrong address would take the panel offline.
+	"server.bind_address",
 	// Already editable live on the Settings page through their own rows,
 	// which replace config.yaml; a second panel value would be a third source.
 	"upload.blocked_extensions", "upload.allowed_extensions", "server.name",
@@ -137,9 +139,9 @@ func TestEditableKeys_ProtectedKeysStayOut(t *testing.T) {
 			t.Errorf("IsEditable(%q) = true for a key that is not a config leaf", key)
 		}
 	}
-	// The two lists together hold 81 distinct keys (push.dispatch_enabled was retired in 3.0.0).
-	if n := len(panelEditableKeys) + len(panelExcludedKeys); n != 81 {
-		t.Errorf("editable %d + excluded %d = %d keys, want 81",
+	// The two lists together hold 82 distinct keys (push.dispatch_enabled was retired in 3.0.0).
+	if n := len(panelEditableKeys) + len(panelExcludedKeys); n != 82 {
+		t.Errorf("editable %d + excluded %d = %d keys, want 82",
 			len(panelEditableKeys), len(panelExcludedKeys), n)
 	}
 }

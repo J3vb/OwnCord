@@ -736,7 +736,7 @@ voice sessions at once, on 2 vCPU and 4 GB RAM**. See
 These are the limits you set. Each item shows the default, what users see when
 you hit it, and the metric in `GET /api/v1/metrics` that warns you:
 
-- **`server.max_ws_connections`** (default `0` = no limit). New WebSocket
+- **`server.max_ws_connections`** (default `4000`; `0` = no limit). New WebSocket
   connections are refused with `503` until others close. Metric:
   `ws_conn_rejects` above zero means you hit it.
 - **`database.max_readers`** (default `0` = automatic, which is
@@ -786,8 +786,8 @@ How to set it:
 The server also warns at start-up when the limit is below
 `2 × max_ws_connections + 256`. That is two descriptors per connection, for
 headroom, plus a fixed allowance for the database, LiveKit, TLS and the rest.
-With `server.max_ws_connections` unset (no limit), the server plans for 2,000
-online: 4,256. So a server started under `ulimit -n 1024` either raises the
+With the default of 4,000 that is 8,256; set to `0` (no limit), the server
+plans for 2,000 online: 4,256. So a server started under `ulimit -n 1024` either raises the
 limit or warns you, naming this setting. It never fails silently at 1,000
 connections.
 
@@ -1374,11 +1374,13 @@ What the endpoint does:
 | `chatserver token revoke <id\|label>`                 | Revokes a token by ID or label.                                                                                |
 | `chatserver restore [--force] <file>`                 | Puts a database backup back while the server is stopped.                                                       |
 | `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
+| `chatserver owner-recovery [--user <name>]`           | Prints a one-time recovery credential for a locked-out owner. Run it while the server is stopped.              |
 
 The `token` commands do not migrate an existing database. If it has pending migrations they exit with an error: start the server once so it can back up and migrate, then run them again. A brand-new database is set up for you.
 
 See [Scheduling backups from outside the server](backups.md#backups-from-cron)
-and [Restoring without a running server](backups.md#when-the-server-will-not-start).
+and [Restoring without a running server](backups.md#when-the-server-will-not-start),
+and [Locked out of the owner account](backups.md#locked-out-of-the-owner-account).
 
 ## Background maintenance
 

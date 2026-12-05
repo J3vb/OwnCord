@@ -415,6 +415,31 @@ describe("SidebarArea", () => {
       cleanup(result);
     });
 
+    it("marks the channel slot while the left member section has a definite height", () => {
+      localStorage.setItem("owncord:settings:memberListLayout", '"left"');
+      localStorage.setItem("owncord:member-list-height", "250");
+      const result = mountArea(container);
+      const slot = container.querySelector(".sidebar-content");
+      // Set while the section is built, before it is attached to the slot.
+      expect(slot?.classList.contains("members-sized")).toBe(true);
+
+      // Expanding with no saved height returns the section to its flex share.
+      localStorage.removeItem("owncord:member-list-height");
+      const header = container.querySelector<HTMLElement>(".sidebar-members-header");
+      header?.click(); // collapse: a definite `auto` height
+      expect(slot?.classList.contains("members-sized")).toBe(true);
+      header?.click(); // expand with nothing saved
+      expect(slot?.classList.contains("members-sized")).toBe(false);
+
+      // Destroying the section (layout switched to right) clears the mark with it.
+      localStorage.setItem("owncord:settings:memberListLayout", '"right"');
+      result.syncMemberSection();
+      expect(container.querySelector("[data-testid='sidebar-members']")).toBeNull();
+      expect(slot?.classList.contains("members-sized")).toBe(false);
+
+      cleanup(result);
+    });
+
     it("syncMemberSection builds nothing in DMs mode, in either layout", () => {
       enterDmsMode();
       const result = mountArea(container);
@@ -655,10 +680,7 @@ describe("SidebarArea", () => {
       // And with the section pinned, the channel slot takes the rest back so
       // no gap opens below the member section.
       expect(
-        cascadedDeclaration(
-          ".sidebar-content:has(.sidebar-members-section.sized) .sidebar-content-inner",
-          "flex",
-        )?.value,
+        cascadedDeclaration(".sidebar-content.members-sized .sidebar-content-inner", "flex")?.value,
       ).toMatchObject({
         value: {
           grow: 1,

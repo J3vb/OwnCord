@@ -30,6 +30,10 @@ import {
   takeRingChannel,
 } from "../../src/features/direct-messages/pendingRequests";
 import { callHeldForRejoin, holdCallForRejoin } from "../../src/features/voice/rejoinHold";
+import {
+  dmPreviewPlainText,
+  rememberedDmPreviews,
+} from "../../src/features/direct-messages/dmPreviewPlainText";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -302,6 +306,14 @@ const PROBES: readonly Probe[] = [
     name: "dm:store",
     mutate: () => setDmChannels([dm]),
     isInitial: () => dmStore.getState().channels.length === 0,
+  },
+  {
+    name: "dm:preview-text",
+    mutate: () => {
+      dmPreviewPlainText("hi", "[spoiler]");
+      expect(rememberedDmPreviews()).toBe(1);
+    },
+    isInitial: () => rememberedDmPreviews() === 0,
   },
   {
     name: "dm:pending-requests",
