@@ -507,6 +507,7 @@ export const shards = {
     "src/lib/diagnostics/identifiers.ts",
     "src/features/presence/statusTimer.ts",
     "src/lib/ui/inlineError.ts",
+    "src/lib/ui/requestDialog.ts",
     "src/lib/ui/treeKeys.ts",
     "src/lib/ui/typeAhead.ts",
   ],
@@ -785,6 +786,7 @@ export const shards = {
     "src/features/connection/deckServerBrowser.ts",
     "src/features/navigation/searchDeckHead.ts",
     "src/features/navigation/searchGroups.ts",
+    "src/features/navigation/searchOverlayOptions.ts",
     "src/features/voice/screenSharePickerDeck.ts",
   ],
   "lib-rest-49": [

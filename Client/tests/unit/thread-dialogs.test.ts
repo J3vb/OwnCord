@@ -9,7 +9,6 @@ import { resetMessagesStore } from "@stores/messages.store";
 import { resetThreadsStore, threadsStore } from "@stores/threads.store";
 import { setConnectionStatus } from "@stores/ui.store";
 import type { ApiClient } from "@lib/api";
-import type { WsClient } from "@lib/ws";
 import type { ThreadInfo } from "@lib/types";
 import { createMockWsClient } from "../helpers/mock-ws";
 import { makeThread } from "../helpers/thread-fixtures";
@@ -37,7 +36,7 @@ describe("CreateThreadDialog", () => {
     const onCreated = vi.fn();
     const onExists = vi.fn();
     openCreateThreadDialog({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       channelId: 1,
       messageId: 5,
       signal: ac.signal,

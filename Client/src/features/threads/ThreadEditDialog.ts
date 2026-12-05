@@ -6,9 +6,8 @@
  * first use, never at startup.
  */
 
-import { createElement, setOwnedTimeout } from "@lib/dom";
+import { createElement } from "@lib/dom";
 import { Disposable } from "@lib/disposable";
-import { createModal } from "@lib/ui/modalFactory";
 import type { WsClient } from "@lib/ws";
 import { WsErrorCode } from "@lib/protocolTypes";
 import { claimRequest, releaseRequest } from "@lib/net/requestClaims";
@@ -20,6 +19,7 @@ import {
   periodLabel,
   threadEditChanges,
 } from "./threadCommands";
+import { createRequestModal, showDialogError, waitForReply } from "@lib/ui/requestDialog";
 import { threadsText } from "../../i18n/threads";
 
 /** How long to wait for the server's answer before saying so. */
@@ -128,25 +128,18 @@ export function openThreadEditDialog(options: ThreadEditDialogOptions): void {
   let requestId: string | null = null;
   let stopWaiting: (() => void) | null = null;
 
-  const modal = createModal({
+  const modal = createRequestModal({
     content,
     ariaLabelledBy: titleId,
-    overlayAttrs: { "data-testid": "thread-edit-dialog" },
+    testId: "thread-edit-dialog",
     signal,
-    // While a request is out the dialog stays: closing now would hide the answer.
-    closeOnBackdrop: false,
-    onEscape: () => {
-      if (requestId === null) modal.close();
-    },
+    isBusy: () => requestId !== null,
     onClose: () => owner.destroy(),
     ...(options.fallbackFocus !== undefined && { fallbackFocus: options.fallbackFocus }),
   });
   cancel.addEventListener("click", () => modal.close(), { signal: owner.signal });
 
-  function showError(text: string): void {
-    errorEl.textContent = text;
-    errorEl.hidden = false;
-  }
+  const showError = (text: string): void => showDialogError(errorEl, text);
 
   function settle(): void {
     stopWaiting?.();
@@ -191,25 +184,21 @@ export function openThreadEditDialog(options: ThreadEditDialogOptions): void {
       save.disabled = true;
       cancel.disabled = true;
       save.textContent = threadsText("edit.sending");
-      const unsubs = [
-        ws.on("thread_update_ok", (_payload, replyId) => {
-          if (replyId !== id) return;
-          settle();
-          modal.close();
-          showToast(threadsText("edit.saved"), "success");
-        }),
-        ws.on("error", (payload, replyId) => {
-          if (replyId === id) fail(payload.code);
-        }),
-        ws.onSendFailure((failedId) => {
-          if (failedId === id) fail("OFFLINE");
-        }),
-      ];
-      const cancelTimer = setOwnedTimeout(owner.signal, () => fail("UNCONFIRMED"), SAVE_TIMEOUT_MS);
-      stopWaiting = () => {
-        for (const unsub of unsubs) unsub();
-        cancelTimer();
-      };
+      stopWaiting = waitForReply({
+        ws,
+        signal: owner.signal,
+        id,
+        timeoutMs: SAVE_TIMEOUT_MS,
+        fail,
+        extra: [
+          ws.on("thread_update_ok", (_payload, replyId) => {
+            if (replyId !== id) return;
+            settle();
+            modal.close();
+            showToast(threadsText("edit.saved"), "success");
+          }),
+        ],
+      });
     },
     { signal: owner.signal },
   );

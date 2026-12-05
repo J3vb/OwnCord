@@ -43,7 +43,6 @@ import {
   threadsStore,
   upsertThread,
 } from "@stores/threads.store";
-import type { WsClient } from "@lib/ws";
 import type { ApiClient } from "@lib/api";
 import { createMockWsClient } from "../helpers/mock-ws";
 import {
@@ -66,7 +65,7 @@ const THREAD = 91;
 let ws: ReturnType<typeof createMockWsClient>;
 let container: HTMLDivElement;
 const toast = vi.fn();
-let disposers: (() => void)[] = [];
+const disposers: (() => void)[] = [];
 const loadMessages = vi.fn(async () => {});
 const msgCtrl = {
   loadMessages,
@@ -101,7 +100,7 @@ function seedMessages(channel: number, messages: Message[]): void {
 
 function mountPanel() {
   const panel = createThreadPanel({
-    ws: ws as unknown as WsClient,
+    ws: ws,
     api,
     msgCtrl,
     threadId: THREAD,
@@ -220,7 +219,7 @@ describe("ThreadPanel", () => {
     usePhone();
     const onClose = vi.fn();
     const panel = createThreadPanel({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
       msgCtrl,
       threadId: THREAD,
@@ -488,9 +487,9 @@ describe("ThreadPanelHost", () => {
     app.appendChild(slot);
     document.body.appendChild(app);
     const host = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });
@@ -509,13 +508,13 @@ describe("ThreadPanelHost", () => {
       expect(slot.querySelector('[data-testid="thread-panel"]')).not.toBeNull(),
     );
     expect(focusFrames()).toHaveLength(1);
-    resumeThreadFocus(ws as unknown as WsClient, undefined);
+    resumeThreadFocus(ws, undefined);
     expect(focusFrames().map((m) => m.payload)).toEqual([
       { thread_id: THREAD },
       { thread_id: THREAD },
     ]);
     host.destroy();
-    resumeThreadFocus(ws as unknown as WsClient, undefined);
+    resumeThreadFocus(ws, undefined);
     expect(
       focusFrames().filter((m) => (m.payload as { thread_id: number | null }).thread_id === THREAD),
     ).toHaveLength(2);
@@ -667,9 +666,9 @@ describe("ThreadPanelHost review fixes", () => {
     const slot = document.createElement("div");
     document.body.appendChild(slot);
     const h = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });
@@ -816,7 +815,7 @@ describe("a forum post in the panel", () => {
 
   function mountPost() {
     const panel = createThreadPanel({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
       msgCtrl,
       threadId: POST,
@@ -850,7 +849,7 @@ describe("a forum post in the panel", () => {
   it("still states a missing starter for an ordinary thread", () => {
     upsertThread(makeThread({ id: 96, parent_id: PARENT, starter_message_id: null }));
     const panel = createThreadPanel({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
       msgCtrl,
       threadId: 96,
@@ -874,9 +873,9 @@ describe("a forum post in the panel", () => {
     list.appendChild(row);
     document.body.append(list, slot);
     const host = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });
@@ -901,9 +900,9 @@ describe("a forum post in the panel", () => {
     const elsewhere = document.createElement("button");
     document.body.appendChild(elsewhere);
     const host = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });

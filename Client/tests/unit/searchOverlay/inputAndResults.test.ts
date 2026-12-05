@@ -154,7 +154,7 @@ describe("createSearchOverlay", () => {
       .mockResolvedValue({ results: [makeResult({ timestamp: at.toISOString() })] });
     const { overlay } = await searchFor(container, { onSearch }, "hello");
 
-    const time = container.querySelector(".search-result-time")!.textContent!;
+    const time = container.querySelector(".search-result-time")!.textContent;
     expect(time).toContain("18:34");
     expect(time).not.toMatch(/AM|PM/i);
 

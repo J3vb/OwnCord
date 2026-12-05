@@ -15,7 +15,7 @@
  * (`api.uploadFile`, `api.discardUpload`); the ids ride the frame.
  */
 
-import { createElement, setOwnedTimeout, setText } from "@lib/dom";
+import { createElement, setText } from "@lib/dom";
 import { Disposable } from "@lib/disposable";
 import { createIcon } from "@lib/icons";
 import { createModal } from "@lib/ui/modalFactory";
@@ -33,6 +33,7 @@ import { forumsText } from "../../i18n/forums";
 import { MAX_MESSAGE_LEN } from "../messaging/messageLimits";
 import { POST_TITLE_MAX, cleanPostTitle } from "./forumModel";
 import { buildTagSection, fieldGroup } from "./postTagPicker";
+import { waitForReply } from "@lib/ui/requestDialog";
 import { buildMessageField, postErrorText, type Attachment, type ErrorField } from "./newPostParts";
 
 const log = createLogger("forum-new-post");
@@ -437,19 +438,13 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
 
   /** Listen for this request's failure or silence until it settles. */
   function waitForAck(id: string): void {
-    const unsubs = [
-      ws.on("error", (payload, replyId) => {
-        if (replyId === id) fail(payload.code);
-      }),
-      ws.onSendFailure((failedId) => {
-        if (failedId === id) fail("OFFLINE");
-      }),
-    ];
-    const cancelTimer = setOwnedTimeout(owner.signal, () => fail("UNCONFIRMED"), POST_TIMEOUT_MS);
-    stopWaiting = () => {
-      for (const unsub of unsubs) unsub();
-      cancelTimer();
-    };
+    stopWaiting = waitForReply({
+      ws,
+      signal: owner.signal,
+      id,
+      timeoutMs: POST_TIMEOUT_MS,
+      fail,
+    });
   }
 
   form.addEventListener(
