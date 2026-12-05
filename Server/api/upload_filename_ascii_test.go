@@ -27,10 +27,12 @@ func TestSanitizeUploadFilename_ASCIIMatchesRuneRule(t *testing.T) {
 
 func TestSanitizeUploadFilename_MixedASCIIAndUnicode(t *testing.T) {
 	cases := map[string]string{
-		"report‮txt.exe":      "reporttxt.exe",
-		"café\tmenu.pdf":      "cafémenu.pdf",
+		"report\u202Etxt.exe": "reporttxt.exe",
+		"caf\u00e9\tmenu.pdf": "cafémenu.pdf",
 		"  \x00name\x7f.png ": "name.png",
 		"emoji😀.gif":          "emoji😀.gif",
+		"/":                   "unnamed",
+		"a\xffb":              "a\uFFFDb",
 	}
 	for in, want := range cases {
 		if got := sanitizeUploadFilename(in); got != want {
