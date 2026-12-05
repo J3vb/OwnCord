@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadInfo } from "@lib/types";
 import * as dialog from "../../src/features/forums/NewPostDialog";
+import { postErrorText } from "../../src/features/forums/newPostParts";
 import { expectConsole } from "../helpers/console";
 import { createMockWsClient } from "../helpers/mock-ws";
 import { initToast, teardownToast } from "@lib/ui/toast";
@@ -442,7 +443,7 @@ describe("New Post sending", () => {
     ws.simulateSendFailure("other", "x");
     expect(byId<HTMLButtonElement>("forum-post-submit").disabled).toBe(true);
     ws.simulateSendFailure(sent()[1]!.id, "x");
-    expect(error()).toBe(dialog.postErrorText("OFFLINE"));
+    expect(error()).toBe(postErrorText("OFFLINE"));
   });
 
   it("releases the request claim when the reply settles and when the dialog closes mid-flight", async () => {
