@@ -288,6 +288,7 @@ release changes the database, and anything an operator must do first.)
 - **A connection the server ends (signed in on another device, a sign-out, a full message queue) now closes within seconds.** The app is told why before anything else still queued for it.
 - **Opening a DM and answering a message request now allow 20 calls a minute per account each**, as closing a DM does.
 - **The confirmed backup folder in the admin panel's settings is now shown only to the owner and administrators**, like the backup folder itself.
+- **With push notifications on, each push now gets its full time once it starts sending, and call rings have their own lane.** A ring reaches each of your devices at once.
 
 ### Known issues
 
