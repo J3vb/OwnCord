@@ -8,7 +8,7 @@ import {
   generateECDHKeyPair,
   generateRoomKey,
   importPublicKey,
-  exportPublicKey,
+  computeRawKeyFingerprint,
 } from "@lib/net/e2eeCrypto";
 import {
   getOrCreateIdentityKeyPair,
@@ -263,16 +263,17 @@ describe("E2EEManager", () => {
 
   it("re-keys every peer when the interrupted distribution ends before the reconnect announce is sent", async () => {
     const { ws, mgr, releaseWrap, leftPromise, epochAtSwap } = await reelectWithStalledWrap();
-    // Hold the reconnect announce after the keypair swap.
-    let releaseExport!: (v: string) => void;
-    vi.mocked(exportPublicKey).mockClear();
-    vi.mocked(exportPublicKey).mockReturnValueOnce(
+    // Hold the reconnect announce after the keypair swap: the announce is
+    // signed before the swap, so the fingerprint is the first await after it.
+    let releaseFingerprint!: (v: string) => void;
+    vi.mocked(computeRawKeyFingerprint).mockClear();
+    vi.mocked(computeRawKeyFingerprint).mockReturnValueOnce(
       new Promise<string>((resolve) => {
-        releaseExport = resolve;
+        releaseFingerprint = resolve;
       }),
     );
     const reannounce = mgr.reannounceForReconnect();
-    await vi.waitFor(() => expect(exportPublicKey).toHaveBeenCalled());
+    await vi.waitFor(() => expect(computeRawKeyFingerprint).toHaveBeenCalled());
 
     vi.mocked(wrapRoomKey).mockClear();
     releaseWrap({ encryptedKey: "stale-enc", iv: "stale-iv" });
@@ -280,7 +281,7 @@ describe("E2EEManager", () => {
     expect(mgr.rotatingKey).toBe(false);
     expect(sendsOfType(ws, "voice_e2ee_offer")).toHaveLength(0);
 
-    releaseExport("cmVjb25uZWN0");
+    releaseFingerprint("FP-RECONNECT");
     await reannounce;
     await vi.waitFor(() => expect(sendsOfType(ws, "voice_e2ee_offer")).toHaveLength(2));
     // The announce carrying the new public key goes out before any offer.
