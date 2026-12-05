@@ -1168,19 +1168,14 @@ describe("ThreadPanel detached window", () => {
     expect(container.querySelector(".pinned-panel")).toBeNull();
   });
 
-  it("offers the Poll button when the server has polls, and none when it does not", () => {
-    mountPanel();
-    expect(container.querySelector('[data-testid="poll-btn"]')).toBeNull();
-    disposers.pop()?.();
-    container.replaceChildren();
-    applyReadyCapabilities({ threads: true, polls: true });
+  it("offers the Poll button", () => {
     mountPanel();
     expect(container.querySelector('[data-testid="poll-btn"]')).not.toBeNull();
   });
 
   it("a poll in the thread can be voted on", async () => {
     setConnectionStatus("connected");
-    applyReadyCapabilities({ threads: true, polls: true });
+    applyReadyCapabilities({ threads: true });
     const answers = [
       { answer_id: 1, text: "Pizza", emoji: null },
       { answer_id: 2, text: "Sushi", emoji: null },
