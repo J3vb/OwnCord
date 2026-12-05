@@ -79,8 +79,9 @@ How it behaves:
   lifetime before it expires (at most 30 days before). The next connection
   gets the new certificate. No restart, and open connections stay up.
 - **If renewal fails,** the current certificate stays in use and the server
-  tries again every 30 to 60 minutes. A failed background renewal is not
-  logged, but the admin panel's attention list warns well before the
+  tries again every 30 to 60 minutes. Within about two hours the log warns
+  ("Let's Encrypt certificate renewal is failing", repeated every 6 hours while
+  it lasts), and the admin panel's attention list warns well before the
   certificate expires. Keep port 80 open: renewal uses it too.
 - **If the certificate expired anyway,** fixing the cause is not enough on its
   own: the next try can take up to an hour. Restart the server to try at once.
