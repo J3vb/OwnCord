@@ -46,6 +46,9 @@
 //! to save at all, so credentials and the voice-E2EE identity key silently
 //! never survived a restart. Secrets at rest are never plaintext, and the OS
 //! credential store always wins again the moment it starts round-tripping.
+//! The one exception is a removal or a newer value parked while the OS store
+//! refused to give up an older copy (`parked`): that entry is read first until
+//! the store answers and its copy is removed.
 //!
 //! # Android
 //!
@@ -63,6 +66,7 @@ use tauri::AppHandle;
 use crate::constants::CREDENTIAL_FALLBACK_STORE;
 
 mod keyring_state;
+mod parked;
 pub use keyring_state::PENDING_MESSAGES_PREFIX;
 
 /// Credential-store service name. Shared by every account this module stores.
@@ -108,7 +112,7 @@ const FALLBACK_BACKEND: Backend = Backend::EncryptedFile;
 pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, String> {
     #[cfg(target_os = "android")]
     migrate_fallback_once(app);
-    let stored = set_with(
+    let stored = set_checked(
         account,
         secret,
         keyring_state::declined,
@@ -117,12 +121,40 @@ pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, Stri
         |acct| os_delete(app, acct),
         |acct, sec| set_fallback(app, acct, sec),
         |acct| clear_fallback(app, acct),
+        |acct| parked::fallback_marked(app, acct),
     );
     #[cfg(target_os = "linux")]
     if stored == Ok(Backend::Keyring) {
         keyring_state::note_keyring_seen(app_data_dir(app).as_deref());
     }
+    parked::settle_once(app);
     stored
+}
+
+/// [`set_checked`] for a fallback file whose entries carry no mark.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+fn set_with(
+    account: &str,
+    secret: &str,
+    declined: impl Fn() -> bool,
+    keyring_set: impl Fn(&str, &str) -> Result<(), String>,
+    keyring_get: impl Fn(&str) -> Result<Option<String>, String>,
+    keyring_delete: impl Fn(&str) -> Result<(), String>,
+    fallback_set: impl Fn(&str, &str) -> Result<(), String>,
+    fallback_clear: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<Backend, String> {
+    set_checked(
+        account,
+        secret,
+        declined,
+        keyring_set,
+        keyring_get,
+        keyring_delete,
+        fallback_set,
+        fallback_clear,
+        |_| false,
+    )
 }
 
 /// Core decision logic for [`set`], with the keyring and fallback operations
@@ -134,16 +166,19 @@ pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<Backend, Stri
 /// file alone, without a keyring call that would raise the unlock prompt
 /// again on every send. No stale keyring copy is purged either, for the same
 /// reason; [`get_with`] reads these accounts' fallback copy first.
+/// `fallback_marked` says whether the fallback entry carries a mark
+/// (`parked`); it is asked only when that entry could not be removed.
 #[allow(clippy::too_many_arguments)]
-fn set_with(
+fn set_checked(
     account: &str,
     secret: &str,
     declined: impl Fn() -> bool,
     keyring_set: impl Fn(&str, &str) -> Result<(), String>,
     keyring_get: impl Fn(&str) -> Result<Option<String>, String>,
     keyring_delete: impl Fn(&str) -> Result<(), String>,
-    fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
+    fallback_set: impl Fn(&str, &str) -> Result<(), String>,
     fallback_clear: impl FnOnce(&str) -> Result<(), String>,
+    fallback_marked: impl FnOnce(&str) -> bool,
 ) -> Result<Backend, String> {
     if keyring_state::skips_keyring(account, declined()) {
         fallback_set(account, secret)?;
@@ -168,7 +203,8 @@ fn set_with(
                 // fixed must not keep a stale ciphertext shadowing the real
                 // store on the next read.
                 if let Err(e) = fallback_clear(account) {
-                    keep_fallback_current(account, secret, &e, fallback_set)?;
+                    let marked = parked::marks(account) && fallback_marked(account);
+                    keep_fallback_current(account, secret, &e, marked, &fallback_set)?;
                 }
                 return Ok(Backend::Keyring);
             }
@@ -222,6 +258,17 @@ fn set_with(
                 "{SERVICE}: could not remove a stale keyring entry for '{account}' after a \
                  failed write: {de}"
             );
+            // The keyring copy would win the next read once the store answers:
+            // mark the fallback copy as the newer one, which reads take first
+            // until that copy is gone (parked::settle).
+            if let Some(marked) = parked::newer(account, secret) {
+                fallback_set(account, &marked).map_err(|e| {
+                    format!(
+                        "'{account}' is in the fallback file, but an older keyring copy could \
+                         not be removed ({de}) nor the fallback copy marked as newer ({e})"
+                    )
+                })?;
+            }
         }
     }
 
@@ -234,16 +281,19 @@ fn set_with(
 
 /// The keyring copy round-tripped but the old fallback copy could not be
 /// removed. For most accounts the keyring copy wins every read, so that is
-/// only logged. A pending-message queue's fallback copy is read first, so an
-/// older queue left there would win the next load: it is overwritten with the
-/// value just written, and if that fails too, the write is reported failed.
+/// only logged. A pending-message queue's fallback copy is read first, and so
+/// is any other account's `marked` copy (a removal or a newer value parked
+/// while the keyring refused, see `parked`), so an older one left there would
+/// win the next load: it is overwritten with the value just written, unmarked,
+/// and if that fails too, the write is reported failed.
 fn keep_fallback_current(
     account: &str,
     secret: &str,
     clear_error: &str,
+    marked: bool,
     fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
 ) -> Result<(), String> {
-    if !account.starts_with(PENDING_MESSAGES_PREFIX) {
+    if !account.starts_with(PENDING_MESSAGES_PREFIX) && !marked {
         log::warn!(
             "{SERVICE}: could not remove the fallback copy of '{account}' after a keyring \
              write: {clear_error}"
@@ -265,11 +315,50 @@ fn keep_fallback_current(
 pub fn get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
     #[cfg(target_os = "android")]
     migrate_fallback_once(app);
-    get_with(
+    let read = get_routed(
         account,
         |acct| os_get(app, acct),
         |acct| get_fallback(app, acct),
-    )
+        |mark| {
+            parked::settle(
+                account,
+                mark,
+                keyring_state::declined(),
+                |acct| os_delete(app, acct),
+                |acct| clear_fallback(app, acct),
+                |acct, value| set_fallback(app, acct, value),
+            )
+        },
+    );
+    parked::settle_once(app);
+    read
+}
+
+/// [`get_with`], unless `account`'s fallback entry is marked (`parked`): a
+/// removal then reads as nothing stored and a newer value as itself, without
+/// reading the OS store's older copy, which `settle` is handed to remove. An
+/// unreadable fallback entry may be such a mark, so it is an error, never a
+/// reason to read the OS store's copy.
+fn get_routed(
+    account: &str,
+    keyring_get: impl Fn(&str) -> Result<Option<String>, ReadFailure>,
+    get_fallback: impl Fn(&str) -> Result<Option<String>, String>,
+    settle: impl FnOnce(&parked::Parked),
+) -> Result<Option<String>, String> {
+    if parked::marks(account) {
+        if let Some(raw) = get_fallback(account)? {
+            if let Some(mark) = parked::parse(account, &raw) {
+                settle(&mark);
+                return Ok(match mark {
+                    parked::Parked::Removed => None,
+                    parked::Parked::Newer(value) => Some(value),
+                });
+            }
+        }
+    }
+    get_with(account, keyring_get, |acct| {
+        get_fallback(acct).map(|raw| raw.and_then(|raw| parked::value(acct, raw)))
+    })
 }
 
 /// Starts a read error from the Android Keystore store when the key that
@@ -365,18 +454,23 @@ fn get_with(
 
 /// Remove `account` from every store. Absent entries are not an error.
 ///
-/// Both stores are cleared even if one errors: a delete that left the fallback
-/// copy behind would resurrect a "deleted" secret on the next read.
+/// A delete that left the fallback copy behind would resurrect a "deleted"
+/// secret on the next read, and so would a keyring copy the OS store refused
+/// to remove: the fallback file then records the removal (`parked`), which
+/// reads take first until the store answers and its copy is removed. That
+/// delete is still reported as an error, since the keyring copy remains.
 pub fn delete(app: &AppHandle, account: &str) -> Result<(), String> {
     #[cfg(target_os = "android")]
     migrate_fallback_once(app);
-    delete_routed(
+    let deleted = delete_routed(
         account,
         keyring_state::declined(),
         |acct| os_delete(app, acct),
         |acct| clear_fallback(app, acct),
         |acct, empty| set_fallback(app, acct, empty),
-    )
+    );
+    parked::settle_once(app);
+    deleted
 }
 
 /// [`delete_with`], unless the OS store refused access earlier in this run
@@ -394,7 +488,7 @@ fn delete_routed(
     if keyring_state::skips_keyring(account, declined) {
         return fallback_set(account, keyring_state::EMPTY_PENDING_QUEUE);
     }
-    delete_with(account, keyring_delete, fallback_clear)
+    delete_with(account, keyring_delete, fallback_clear, fallback_set)
 }
 
 /// Core decision logic for [`delete`], with the keyring and fallback removals
@@ -403,14 +497,35 @@ fn delete_with(
     account: &str,
     keyring_delete: impl Fn(&str) -> Result<(), String>,
     fallback_clear: impl FnOnce(&str) -> Result<(), String>,
+    fallback_set: impl FnOnce(&str, &str) -> Result<(), String>,
 ) -> Result<(), String> {
-    let keyring_result = keyring_delete(account);
-    // `Result::and`'s argument is evaluated eagerly, so `fallback_clear` runs
-    // regardless of whether the keyring delete succeeded — both stores are
-    // still cleared even if one errors. Whichever side failed is what gets
-    // reported: a delete must not read as Ok(()) while either store still
-    // holds the "deleted" secret.
-    keyring_result.and(fallback_clear(account))
+    let Err(e) = keyring_delete(account) else {
+        return fallback_clear(account);
+    };
+    // The keyring keeps its copy and would hand it back once it answers
+    // again, so the fallback file, read first, records the removal instead.
+    match fallback_set(account, parked::removal(account)) {
+        Ok(()) => {
+            log::warn!(
+                "{SERVICE}: the OS credential store kept '{account}' ({e}); its removal is \
+                 recorded in the fallback file and finished once the store answers"
+            );
+            // Reported unfinished all the same, so the caller can say so and
+            // try again: the keyring still holds the secret.
+            Err(format!(
+                "{e}; the removal is recorded and finished once the OS credential store answers"
+            ))
+        }
+        // Not recorded: still clear the fallback copy, and report the
+        // removal as unfinished, since the keyring copy remains.
+        Err(fe) => {
+            let cleared = fallback_clear(account);
+            Err(match cleared {
+                Ok(()) => format!("{e}; the removal could not be recorded: {fe}"),
+                Err(ce) => format!("{e}; the removal could not be recorded: {fe}; {ce}"),
+            })
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -610,6 +725,7 @@ fn keyring_get(account: &str, seen: impl FnOnce() -> bool) -> Result<Option<Stri
             Ok(Some(secret))
         }
         Err(keyring_core::Error::NoEntry) => {
+            keyring_state::note_reached();
             report(StoreState::InUse, "");
             Ok(None)
         }
@@ -722,8 +838,14 @@ fn secret_service_absent() -> bool {
 #[cfg(not(target_os = "android"))]
 fn keyring_delete(account: &str) -> Result<(), String> {
     match entry(account).and_then(|entry| entry.delete_credential()) {
-        Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("delete failed: {e}")),
+        Ok(()) | Err(keyring_core::Error::NoEntry) => {
+            keyring_state::note_reached();
+            Ok(())
+        }
+        Err(e) => {
+            note_refusal(&e);
+            Err(format!("delete failed: {e}"))
+        }
     }
 }
 
@@ -936,6 +1058,8 @@ fn migrate_fallback(app: &AppHandle) {
 /// only be opened with the key, so the key stays while such a copy exists.
 #[cfg(any(target_os = "android", test))]
 mod fallback_move;
+#[cfg(test)]
+mod removal_tests;
 #[cfg(test)]
 mod set_with_tests;
 #[cfg(target_os = "android")]
@@ -1301,32 +1425,52 @@ mod tests {
         // The bug: a delete that removed the keyring entry but failed to
         // flush the fallback file's removal must not report Ok(()) — the
         // sealed secret is still on disk and comes back on the next launch.
-        let result = delete_with("acct", |_| Ok(()), |_| Err("disk full".to_string()));
+        let result = delete_with(
+            "acct",
+            |_| Ok(()),
+            |_| Err("disk full".to_string()),
+            |_, _| panic!("the keyring copy is gone; nothing to record"),
+        );
         assert_eq!(result, Err("disk full".to_string()));
     }
 
     #[test]
-    fn delete_with_clears_the_fallback_even_when_the_keyring_delete_fails() {
-        use std::cell::Cell;
-        let fallback_cleared = Cell::new(false);
+    fn delete_with_replaces_the_fallback_copy_when_the_keyring_delete_fails() {
+        use std::cell::RefCell;
+        let fallback = RefCell::new(Some("secret".to_string()));
         let result = delete_with(
             "acct",
             |_| Err("keyring delete failed".to_string()),
-            |_| {
-                fallback_cleared.set(true);
+            |_| panic!("the removal is recorded in place of the fallback copy"),
+            |_, value| {
+                *fallback.borrow_mut() = Some(value.to_string());
                 Ok(())
             },
         );
-        assert_eq!(result, Err("keyring delete failed".to_string()));
         assert!(
-            fallback_cleared.get(),
-            "delete must still clear the fallback even when the keyring delete errors"
+            result.is_err(),
+            "the keyring copy remains, so the removal is not reported done"
+        );
+        let left = fallback.into_inner().expect("an entry");
+        assert_ne!(
+            left, "secret",
+            "the deleted secret must not survive in the fallback"
+        );
+        assert_eq!(
+            parked::value("acct", left),
+            None,
+            "and reads as nothing stored"
         );
     }
 
     #[test]
     fn delete_with_succeeds_when_both_stores_clear() {
-        let result = delete_with("acct", |_| Ok(()), |_| Ok(()));
+        let result = delete_with(
+            "acct",
+            |_| Ok(()),
+            |_| Ok(()),
+            |_, _| panic!("a real delete"),
+        );
         assert_eq!(result, Ok(()));
     }
 

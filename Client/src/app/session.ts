@@ -34,6 +34,7 @@ import { createLogger } from "@lib/logger";
 import * as credentials from "../features/connection/credentials";
 import { connectText } from "../i18n/connect";
 import { persistSessionCredential } from "./sessionCredential";
+import { removeSignedOutSignIn } from "./credentialCleanup";
 import type { PageId } from "./context";
 
 const log = createLogger("main");
@@ -426,6 +427,20 @@ function endAuthedSession(message: string, reason: LogoutReason = "user"): void 
   setTransientError(message);
 }
 
+/**
+ * Remove the saved sign-in of the session the user just signed out of. A
+ * removal the store refused or failed waits on the connect page's retry list
+ * (credentialCleanup), and the user is told it is still stored, unless a new
+ * sign-in has started since.
+ */
+async function removeSignOutCredential(host: string): Promise<void> {
+  // A sign-in started since owns the screen: the message is not about it.
+  const attempt = attemptSeq;
+  if (await removeSignedOutSignIn(host)) return;
+  log.warn("Credential delete failed — the saved sign-in is still stored", { host });
+  if (attempt === attemptSeq) setTransientError(connectText("session.signInRemoveFailed"));
+}
+
 /** Handle logout / disconnect. App-lifetime: never unsubscribed. */
 export function installLogoutTeardown(): void {
   // Handle logout / disconnect. App-lifetime: never unsubscribed.
@@ -485,7 +500,7 @@ export function installLogoutTeardown(): void {
             reason !== "unreadable_reply"
           ) {
             if (__OWNCORD_WEB__) void credentials.deleteCredential(host, sessionToken || undefined);
-            else void credentials.deleteCredential(host);
+            else void removeSignOutCredential(host);
           }
           // Whenever this session must not turn around and auto-login with the
           // credential (removed, or just refused), say so.
