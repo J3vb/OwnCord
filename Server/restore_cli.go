@@ -383,3 +383,90 @@ func onlyMissingFile(err error) bool {
 	}
 	return errors.Is(err, os.ErrNotExist)
 }
+
+// The full-archive restore (restore_archive*.go) reaches the db package only through the functions
+// below, so the restore command stays one boundary.
+
+// lockForArchiveRestore takes the database's process lock and refuses while a database restore is
+// staged; ok false means it refused and said why.
+func lockForArchiveRestore(configured, real string) (unlock func(), ok bool) {
+	lock, err := db.AcquireProcessLock(configured)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return nil, false
+	}
+	if err := errors.Join(db.RestorePending(configured), db.RestorePending(real)); err != nil {
+		lock()
+		fmt.Fprintf(os.Stderr, "error: %v — nothing changed. Start the server to finish the database restore it has staged, or delete %s.restore-pending.json to cancel it, then run this again.\n", err, real)
+		return nil, false
+	}
+	return lock, true
+}
+
+// verifyStagedDatabase checks the unpacked database as the .db restore checks a backup: whole and
+// readable, and not written by a newer server.
+func verifyStagedDatabase(ctx context.Context, staged string) error {
+	if err := db.CheckBackupIntegrity(ctx, staged); err != nil {
+		return fmt.Errorf("the archive's database is not readable: %w", err)
+	}
+	ahead, err := db.CheckBackupSchemaAhead(ctx, staged)
+	if err != nil {
+		return fmt.Errorf("could not read the schema version of the archive's database: %w", err)
+	}
+	if len(ahead) > 0 {
+		return fmt.Errorf("the archive was written by a newer server version (unknown migrations: %s); upgrade this server before restoring it", strings.Join(ahead, ", "))
+	}
+	return nil
+}
+
+// markerMerge is what mergeRestoreMarkers took from its inputs (db.MarkerMergeOutcome).
+type markerMerge struct{ wrote, skippedLive, skippedArchived bool }
+
+// mergeRestoreMarkers writes the union of the live and archived erasure marker files to out;
+// keyMismatch reports a file bound to another key that holds markers.
+func mergeRestoreMarkers(ctx context.Context, live, archived, out string, key []byte) (merge markerMerge, keyMismatch bool, err error) {
+	o, err := db.MergeMarkerFilesForRestore(ctx, live, archived, out, key)
+	merge = markerMerge{wrote: o.Wrote, skippedLive: o.SkippedLive, skippedArchived: o.SkippedArchived}
+	if err != nil {
+		return merge, errors.Is(err, db.ErrMarkerKeyMismatch) || errors.Is(err, db.ErrMarkerKeyUnverified), fmt.Errorf("merging the erasure markers: %w", err)
+	}
+	return merge, false, nil
+}
+
+func raiseRestoredSeqFloor(dbPath, archivedDB string) error {
+	if err := db.RaiseWSSeqFloorFromArchive(dbPath, archivedDB); err != nil {
+		return fmt.Errorf("raising the event sequence floor: %w", err)
+	}
+	return nil
+}
+
+// writeArchiveRestoreSafety writes the pre-restore archive of the live files: from a snapshot of the live
+// database when it is readable, otherwise (raw) with its files as they lie.
+func writeArchiveRestoreSafety(ctx context.Context, cfg *config.Config, cfgPath, dbPath string) (path string, raw bool, err error) {
+	var live *db.DB
+	if db.CheckBackupIntegrity(ctx, dbPath) == nil {
+		opened, err := db.OpenShared(dbPath)
+		if err != nil {
+			return "", false, fmt.Errorf("opening the live database: %w", err)
+		}
+		defer opened.Close() //nolint:errcheck
+		opened.SetBackupDiskReserve(cfg.Server.MinFreeDiskBytes())
+		live = opened
+	} else {
+		fmt.Fprintln(os.Stderr, "warning: the live database is missing or unreadable; the pre-restore archive keeps its files as they are")
+	}
+	path, err = admin.WritePreRestoreArchive(ctx, cfg, cfgPath, live)
+	if err != nil {
+		return "", false, fmt.Errorf("writing the pre-restore archive: %w", err)
+	}
+	return path, live == nil, nil
+}
+
+// recordArchiveRestored records the applied restore for the next start's admin attention panel.
+func recordArchiveRestored(dbPath, source string) error {
+	res := db.RestoreResult{Status: db.RestoreStatusApplied, Backup: filepath.Base(source), AppliedAt: time.Now().UTC()}
+	if err := db.RecordRestoreResult(dbPath, res); err != nil {
+		return fmt.Errorf("recording the restore result: %w", err)
+	}
+	return nil
+}

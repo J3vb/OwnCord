@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -173,4 +174,51 @@ func TestRestoreLayout_KeepsAndRefuses(t *testing.T) {
 	if _, err := newRestoreLayout(s.cfg, s.cfgPath, filepath.Join(s.dataDir, "db", "chatserver.db"), false); err == nil {
 		t.Error("a database in a data sub-folder was accepted")
 	}
+}
+
+// config.yaml is never missing during a --with-config swap: a process stopped just before the archive's
+// copy goes in leaves the current one in place, so the next run still finds the data folder it names
+// and undoes the swap.
+func TestArchiveRestore_ConfigStaysInPlaceThroughAnInterruptedSwap(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "old-owner")
+	archive := s.takeArchive(t)
+	s.addUser(t, "new-user")
+	cfgBefore, err := os.ReadFile(s.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.cfgPath, append(cfgBefore, []byte("# current\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	current, _ := os.ReadFile(s.cfgPath)
+
+	prev := archiveSwapStepHook
+	archiveSwapStepHook = func(step string) error {
+		if step == "in config/"+filepath.Base(s.cfgPath) {
+			panic(errSwapStopped)
+		}
+		return nil
+	}
+	func() {
+		defer func() { _ = recover() }()
+		s.restore(t, "--force", "--with-config", archive)
+	}()
+	archiveSwapStepHook = prev
+
+	if got, err := os.ReadFile(s.cfgPath); err != nil || !bytes.Equal(got, current) {
+		t.Fatalf("config.yaml part way through the swap = %q, %v; want the current one in place", got, err)
+	}
+	if code := s.restore(t, "--force", "--with-config", archive); code == 0 {
+		t.Fatal("the run that undid a config swap went on")
+	}
+	if !userExists(t, s.dbPath, "new-user") {
+		t.Fatal("the interrupted swap was not undone")
+	}
+	if code := s.restore(t, "--force", "--with-config", archive); code != 0 {
+		t.Fatalf("the next run exited %d", code)
+	}
+	if got, _ := os.ReadFile(s.cfgPath); !bytes.Equal(got, cfgBefore) || userExists(t, s.dbPath, "new-user") {
+		t.Error("after the next run the config and data are not the archive's")
+	}
+	noRestoreLeftovers(t, s.dataDir, s.root)
 }

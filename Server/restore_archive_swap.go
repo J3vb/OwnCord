@@ -132,6 +132,14 @@ func (l *restoreLayout) moveAll(j *restoreJournal) error {
 			if err := archiveSwapStepHook("out " + jr.Root + "/" + name); err != nil {
 				return err
 			}
+			if r.key == "config" {
+				// Copied, not moved: config.yaml names the data folder, so it is never missing, and the
+				// archive's copy replaces it in one rename.
+				if err := copyAside(filepath.Join(r.dir, name), filepath.Join(r.aside(), name)); err != nil {
+					return err
+				}
+				continue
+			}
 			if err := os.Rename(filepath.Join(r.dir, name), filepath.Join(r.aside(), name)); err != nil {
 				return fmt.Errorf("moving %s aside (a separately mounted folder cannot be moved; restore by hand then): %w", filepath.Join(r.dir, name), err)
 			}
@@ -180,6 +188,9 @@ func (l *restoreLayout) rollback(j *restoreJournal) error {
 	for i, jr := range j.Roots {
 		r := roots[i]
 		for _, name := range jr.In {
+			if r.key == "config" {
+				continue // its aside copy replaces it below in one rename
+			}
 			live, staged := filepath.Join(r.dir, name), filepath.Join(r.staging(), name)
 			if exists(live) && !exists(staged) {
 				if err := os.MkdirAll(r.staging(), 0o700); err != nil {
@@ -195,7 +206,7 @@ func (l *restoreLayout) rollback(j *restoreJournal) error {
 			if !exists(aside) {
 				continue
 			}
-			if exists(live) {
+			if exists(live) && r.key != "config" {
 				return fmt.Errorf("%s is both in place and in %s; compare them and keep one by hand, then delete %s", live, r.aside(), filepath.Join(l.dataDir, admin.RestoreJournalName))
 			}
 			if err := os.Rename(aside, live); err != nil {
@@ -208,6 +219,34 @@ func (l *restoreLayout) rollback(j *restoreJournal) error {
 	}
 	clearWorkFolders(roots)
 	l.clearLeftovers()
+	return nil
+}
+
+// copyAside copies src to dst through a temporary file, synced, so dst exists only once it is whole.
+func copyAside(src, dst string) error {
+	data, err := os.ReadFile(src) //nolint:gosec // G304: config.yaml, from the restore's layout
+	if err != nil {
+		return fmt.Errorf("copying %s aside: %w", src, err)
+	}
+	tmp := dst + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the restore's own aside folder
+	if err != nil {
+		return fmt.Errorf("copying %s aside: %w", src, err)
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, dst)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("copying %s aside: %w", src, err)
+	}
 	return nil
 }
 

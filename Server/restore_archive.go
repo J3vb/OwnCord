@@ -9,12 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
-	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/diskutil"
 )
 
@@ -70,16 +68,11 @@ retention sweeps recorded since then stay in force.
 		return 1
 	}
 
-	lock, err := db.AcquireProcessLock(dbPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	unlock, ok := lockForArchiveRestore(dbPath, layout.dbPath)
+	if !ok {
 		return 1
 	}
-	defer lock()
-	if err := errors.Join(db.RestorePending(dbPath), db.RestorePending(layout.dbPath)); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v — nothing changed. Start the server to finish the database restore it has staged, or delete %s.restore-pending.json to cancel it, then run this again.\n", err, layout.dbPath)
-		return 1
-	}
+	defer unlock()
 	configBack, err := layout.recoverInterrupted()
 	if err == nil && !configBack {
 		err = layout.checkNoStrayAside()
@@ -114,7 +107,7 @@ func (l *restoreLayout) restore(ctx context.Context, zr *zip.Reader, plan *archi
 	}
 	safety, raw := "", false
 	if pre.hasLiveFiles() {
-		if safety, raw, err = l.safetyArchive(ctx); err != nil {
+		if safety, raw, err = writeArchiveRestoreSafety(ctx, l.cfg, l.cfgPath, l.dbPath); err != nil {
 			return fail("could not take the pre-restore archive of the current files: %v", err)
 		}
 	}
@@ -129,7 +122,7 @@ func (l *restoreLayout) restore(ctx context.Context, zr *zip.Reader, plan *archi
 		return 1
 	}
 	staged := filepath.Join(l.dbRoot().staging(), filepath.Base(l.dbPath))
-	if err := db.RaiseWSSeqFloorFromArchive(l.dbPath, staged); err != nil {
+	if err := raiseRestoredSeqFloor(l.dbPath, staged); err != nil {
 		dropSafety()
 		return fail("could not carry the archive's event sequence floor: %v", err)
 	}
@@ -217,22 +210,6 @@ func (l *restoreLayout) checkRestoredSettings(plan *archivePlan) error {
 	return nil
 }
 
-// verifyStagedDatabase checks the unpacked database as the .db restore checks a backup: whole and
-// readable, and not written by a newer server.
-func verifyStagedDatabase(ctx context.Context, staged string) error {
-	if err := db.CheckBackupIntegrity(ctx, staged); err != nil {
-		return fmt.Errorf("the archive's database is not readable: %w", err)
-	}
-	ahead, err := db.CheckBackupSchemaAhead(ctx, staged)
-	if err != nil {
-		return fmt.Errorf("could not read the schema version of the archive's database: %w", err)
-	}
-	if len(ahead) > 0 {
-		return fmt.Errorf("the archive was written by a newer server version (unknown migrations: %s); upgrade this server before restoring it", strings.Join(ahead, ", "))
-	}
-	return nil
-}
-
 // carryKeys copies into the staged data folder each key file the archive lacks and the live folder has.
 func (l *restoreLayout) carryKeys() error {
 	stagedData := l.root("data").staging()
@@ -274,20 +251,20 @@ func (l *restoreLayout) mergeMarkers(ctx context.Context) error {
 	}
 	merged := filepath.Join(filepath.Dir(archived), ".markers-merged.sqlite")
 	live := filepath.Join(l.dataDir, filepath.FromSlash(restoreMarkersRel))
-	outcome, err := db.MergeMarkerFilesForRestore(ctx, live, archived, merged, key)
-	if errors.Is(err, db.ErrMarkerKeyMismatch) || errors.Is(err, db.ErrMarkerKeyUnverified) {
+	outcome, keyMismatch, err := mergeRestoreMarkers(ctx, live, archived, merged, key)
+	if keyMismatch {
 		return fmt.Errorf("%w. The erasure key the restored server would run with (the archive's erasure.key, or OWNCORD_ERASURE_KEY) is not the one these erasure markers were written under, so they could not be kept and erased accounts could come back. Restore with the erasure key those markers were written under (docs/security.md, \"Erasure marker key\")", err)
 	}
 	if err != nil {
 		return fmt.Errorf("carrying the erasure markers: %w", err)
 	}
-	if outcome.SkippedLive {
+	if outcome.skippedLive {
 		fmt.Fprintln(os.Stderr, "note: the current erasure marker file was written under another erasure key and holds no markers, so it was not kept")
 	}
-	if outcome.SkippedArchived {
+	if outcome.skippedArchived {
 		fmt.Fprintln(os.Stderr, "note: the archive's erasure marker file was written under another erasure key and holds no markers, so it was not kept")
 	}
-	if !outcome.Wrote && !outcome.SkippedArchived {
+	if !outcome.wrote && !outcome.skippedArchived {
 		return nil
 	}
 	for _, suffix := range []string{"", "-wal", "-shm"} {
@@ -295,35 +272,13 @@ func (l *restoreLayout) mergeMarkers(ctx context.Context) error {
 			return fmt.Errorf("replacing the archive's marker file: %w", err)
 		}
 	}
-	if !outcome.Wrote {
+	if !outcome.wrote {
 		return nil
 	}
 	if err := os.Rename(merged, archived); err != nil {
 		return fmt.Errorf("replacing the archive's marker file: %w", err)
 	}
 	return nil
-}
-
-// safetyArchive writes the pre-restore archive of the live files: from a snapshot of the live database
-// when it is readable, otherwise (raw) with its files as they lie.
-func (l *restoreLayout) safetyArchive(ctx context.Context) (path string, raw bool, err error) {
-	var live *db.DB
-	if db.CheckBackupIntegrity(ctx, l.dbPath) == nil {
-		opened, err := db.OpenShared(l.dbPath)
-		if err != nil {
-			return "", false, fmt.Errorf("opening the live database: %w", err)
-		}
-		defer opened.Close() //nolint:errcheck
-		opened.SetBackupDiskReserve(l.cfg.Server.MinFreeDiskBytes())
-		live = opened
-	} else {
-		fmt.Fprintln(os.Stderr, "warning: the live database is missing or unreadable; the pre-restore archive keeps its files as they are")
-	}
-	path, err = admin.WritePreRestoreArchive(ctx, l.cfg, l.cfgPath, live)
-	if err != nil {
-		return "", false, fmt.Errorf("writing the pre-restore archive: %w", err)
-	}
-	return path, live == nil, nil
 }
 
 // finish commits the swap by removing the journal, records the outcome for the next start's admin
@@ -334,8 +289,7 @@ func (l *restoreLayout) finish(source, safety string, raw bool) int {
 		fmt.Fprintf(os.Stderr, "error: the files were swapped, but %v; the server will not start until \"chatserver restore --force %s\" runs again\n", err, source)
 		return 1
 	}
-	res := db.RestoreResult{Status: db.RestoreStatusApplied, Backup: filepath.Base(source), AppliedAt: time.Now().UTC()}
-	if err := db.RecordRestoreResult(l.dbPath, res); err != nil {
+	if err := recordArchiveRestored(l.dbPath, source); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: could not record the result for the admin panel: %v\n", err)
 	}
 	l.clearLeftovers()
