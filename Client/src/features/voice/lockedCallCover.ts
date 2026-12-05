@@ -21,6 +21,7 @@ import type { MobileAudioState } from "../../platform/contracts/mobileAudio";
 import { desktop } from "../../platform/desktop";
 import { mobileRouteStore, pickRoute } from "./mobileRoutes";
 import { COVER_CLASS } from "./lockedPhone";
+import { callHeldForRejoin, onCallRejoinHoldChange } from "./rejoinHold";
 import {
   lockedCallControls,
   onLockedCallChange,
@@ -187,7 +188,8 @@ export function openLockedCallCover(): LockedCallCover {
     const controls = lockedCallControls();
     const ring = controls?.ring() ?? null;
     const voice = voiceStore.getState();
-    const calling = controls !== null && inCall(voice);
+    // A call held for a restart rejoin still has its Mute and Leave.
+    const calling = controls !== null && (inCall(voice) || callHeldForRejoin());
     ringRow.hidden = ring === null;
     callRow.hidden = !calling;
     if (ring !== null) {
@@ -205,7 +207,11 @@ export function openLockedCallCover(): LockedCallCover {
 
   draw();
   onLockedCallChange(signal, draw);
-  const unsubs = [voiceStore.subscribe(draw), mobileRouteStore.subscribe(draw)];
+  const unsubs = [
+    voiceStore.subscribe(draw),
+    mobileRouteStore.subscribe(draw),
+    onCallRejoinHoldChange(draw),
+  ];
   owner.addCleanup(() => {
     for (const unsub of unsubs) unsub();
   });

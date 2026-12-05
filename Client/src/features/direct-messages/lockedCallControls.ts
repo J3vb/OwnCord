@@ -11,7 +11,7 @@ import { Disposable } from "../../lib/disposable";
 import { voiceStore, type VoiceState } from "../../stores/voice.store";
 import { onLockedCallChange, provideLockedCallControls } from "../voice/lockedCallSource";
 import { setPageCall } from "../voice/lockedPhone";
-import { abandonCallRejoin } from "../voice/rejoinHold";
+import { abandonCallRejoin, callHeldForRejoin, onCallRejoinHoldChange } from "../voice/rejoinHold";
 import { incomingCallView } from "./IncomingCallBanner";
 import type { CallControls } from "./callNotificationActions";
 import type { PageApi, PageState } from "../../pages/main-page/pageState";
@@ -29,7 +29,8 @@ export function followLockedCall(
 ): () => void {
   const owner = new Disposable();
   const ringing = (): boolean => (st.ringCtrl?.current() ?? null) !== null;
-  const update = (): void => setPageCall(ringing() || inCall(voiceStore.getState()));
+  const update = (): void =>
+    setPageCall(ringing() || inCall(voiceStore.getState()) || callHeldForRejoin());
   provideLockedCallControls(
     {
       ring: () => {
@@ -49,6 +50,7 @@ export function followLockedCall(
   );
   onLockedCallChange(owner.signal, update);
   owner.addCleanup(voiceStore.subscribeSelector((voice) => inCall(voice), update));
+  owner.addCleanup(onCallRejoinHoldChange(update));
   owner.addCleanup(() => setPageCall(false));
   update();
   return () => owner.destroy();

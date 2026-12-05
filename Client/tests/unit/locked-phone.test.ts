@@ -47,6 +47,7 @@ import type { LockedCallControls } from "../../src/features/voice/lockedCallSour
 import { voiceStore } from "../../src/stores/voice.store";
 import { mobileRouteStore } from "../../src/features/voice/mobileRoutes";
 import { Disposable } from "../../src/lib/disposable";
+import { holdCallForRejoin, releaseCallRejoinHold } from "../../src/features/voice/rejoinHold";
 
 let owner: Disposable;
 
@@ -125,6 +126,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  releaseCallRejoinHold();
   // The phone unlocks: whatever the test left goes.
   host.report?.({ locked: false, overLock: false });
   owner.destroy();
@@ -191,6 +193,25 @@ describe("the app over a locked phone", () => {
     // Still the call screen alone: none of these asks for the unlock.
     expect(host.unlock).not.toHaveBeenCalled();
     expect(pageShut()).toBe(true);
+  });
+
+  it("keeps Mute and Leave for a call held for a restart rejoin", async () => {
+    provide();
+    installLockedPhone();
+    await coverUp();
+    expect(shown("leave")).toBe(false);
+
+    // The restart cleared the voice store; the call waits for its rejoin.
+    holdCallForRejoin(Date.now() + 60_000);
+    await vi.waitFor(() => expect(shown("leave")).toBe(true));
+    expect(shown("mute")).toBe(true);
+    button("mute").click();
+    expect(controls.toggleMute).toHaveBeenCalledOnce();
+    button("leave").click();
+    expect(controls.leave).toHaveBeenCalledOnce();
+
+    releaseCallRejoinHold();
+    await vi.waitFor(() => expect(shown("leave")).toBe(false));
   });
 
   it("stays up through Back and Escape", async () => {
