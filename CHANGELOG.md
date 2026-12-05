@@ -124,6 +124,7 @@ release changes the database, and anything an operator must do first.)
 
 **Speed**
 
+- The app uses less memory after sign-in (emoji pictures load in smaller pieces), and the sign-in screen and Settings load less code up front.
 - Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
 
 **Voice & video**

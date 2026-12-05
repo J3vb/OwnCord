@@ -205,7 +205,7 @@ test.describe("shared navigation", () => {
     // → the next session starts on a channel, with no view left over.
     await signIn(page);
     await expectNoView(page);
-    await expect(page.locator("[data-testid='settings-overlay']")).not.toHaveClass(/open/);
+    await expect(page.locator("[data-testid='settings-overlay'].open")).toHaveCount(0);
   });
 });
 
