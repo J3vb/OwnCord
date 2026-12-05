@@ -28,8 +28,25 @@ func handleGetSettings(settings *service.SettingsService) http.HandlerFunc {
 			writeErr(w, http.StatusInternalServerError, httperr.CodeInternalError, "failed to get settings")
 			return
 		}
-		writeJSON(w, http.StatusOK, all)
+		writeJSON(w, http.StatusOK, settingsForCaller(r, all))
 	}
+}
+
+// seesHostFacts reports whether the caller may read the host's paths and endpoints: an ADMINISTRATOR or the
+// owner, as the support bundle leaves them out for everyone else.
+func seesHostFacts(r *http.Request) bool {
+	role := actorRoleFromContext(r)
+	return role != nil && (permissions.HasServerPerm(role.Permissions, permissions.Administrator) || isOwnerFromContext(r))
+}
+
+// settingsForCaller drops the rows that hold a host path (the backup folder acknowledgement) from a settings
+// reply unless the caller sees host facts, the same rule GET /config applies to backup_dir. all is a fresh map
+// from the store and is changed in place.
+func settingsForCaller(r *http.Request, all map[string]string) map[string]string {
+	if !seesHostFacts(r) {
+		delete(all, service.BackupDiskAckKey)
+	}
+	return all
 }
 
 // configFactsResponse is GET /config: the running configuration for the Settings card, taken from what the
@@ -87,8 +104,7 @@ func handleGetConfigFacts(cfg *config.Config) http.HandlerFunc {
 			GIFConfigured:    cfg.GIF.APIKey != "",
 			GitHubConfigured: cfg.GitHub.Token != "",
 		}
-		if role := actorRoleFromContext(r); role != nil &&
-			(permissions.HasServerPerm(role.Permissions, permissions.Administrator) || isOwnerFromContext(r)) {
+		if seesHostFacts(r) {
 			resp.TLSDomain = &cfg.TLS.Domain
 			resp.BackupDir = &cfg.Backup.Dir
 			resp.VoiceURL = &cfg.Voice.LiveKitURL
@@ -226,6 +242,6 @@ func handlePatchSettings(settings *service.SettingsService, retention *service.R
 				b.BroadcastUploadPolicy()
 			}
 		}
-		writeJSON(w, http.StatusOK, all)
+		writeJSON(w, http.StatusOK, settingsForCaller(r, all))
 	}
 }

@@ -5987,7 +5987,9 @@ copy. A server that existed before this key reads `unset` until the owner
 chooses, and `unset` backs up like `database`; a PATCH cannot write `unset`.
 `backup_disk_ack` is the backup folder the owner confirmed is on another disk
 (blank clears it); it counts only while `backup.dir` is still that folder. Both
-are owner-only, like the two above.
+are owner-only, like the two above. Being a host path, `backup_disk_ack` appears
+in the GET and PATCH replies only for the owner or an `ADMINISTRATOR`, as
+`backup_dir` does in `GET /admin/api/config`.
 
 `upload_blocked_extensions` and `upload_allowed_extensions` are the upload
 file-type policy (see [`POST /api/v1/uploads`](#post-apiv1uploads)): extensions
