@@ -14,19 +14,19 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 )
 
-// startACMEServer starts the ACME HTTP-01 challenge server when Let's Encrypt
-// is configured, else returns nil.
-func startACMEServer(log *slog.Logger, httpHandler http.Handler) *http.Server {
+// startACMEServer starts the ACME HTTP-01 challenge server on addr (port 80 of
+// the bind address) when Let's Encrypt is configured, else returns nil.
+func startACMEServer(log *slog.Logger, httpHandler http.Handler, addr string) *http.Server {
 	var acmeSrv *http.Server
 	if httpHandler != nil {
 		acmeSrv = &http.Server{
-			Addr:         ":80",
+			Addr:         addr,
 			Handler:      httpHandler,
 			ReadTimeout:  10 * time.Second,
 			WriteTimeout: 10 * time.Second,
 		}
 		go func() {
-			log.Info("ACME HTTP challenge server starting on :80")
+			log.Info("ACME HTTP challenge server starting", "addr", addr)
 			if err := serveWithBindRetry(log, "acme-http", acmeSrv.ListenAndServe); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Error("ACME HTTP server error — HTTP-01 challenges and certificate renewal will fail until the next restart", "error", err)
 			}

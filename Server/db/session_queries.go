@@ -57,7 +57,7 @@ func insertSession(ctx context.Context, q *dbgen.Queries, userID int64, tokenHas
 
 // GetSessionByTokenHash retrieves a session by its hashed token, or nil if not found.
 func (d *DB) GetSessionByTokenHash(ctx context.Context, tokenHash string) (*Session, error) {
-	s, err := d.q.GetSessionByTokenHash(ctx, tokenHash)
+	s, err := d.q.GetSessionByTokenHash(withCachedReads(ctx), tokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

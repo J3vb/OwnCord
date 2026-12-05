@@ -201,7 +201,6 @@ describe("main.ts external invite link asks before leaving the signed-in server 
     clickDialog("cancel");
     expect(authStore.getState().isAuthenticated).toBe(true);
     expect(connect).not.toHaveBeenCalled();
-    expectConsole("warn", /\[main\] Credential delete failed/);
   });
 
   it("closes a dialog left open when the session ends, so its confirm cannot fire", async () => {
@@ -393,7 +392,6 @@ describe("main.ts connect page after a protocol-epoch refusal", () => {
       server_name: "Server A",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
     emitTauriEvent("ws-message", readyFrame());
     await vi.advanceTimersByTimeAsync(800);
 
@@ -470,7 +468,6 @@ describe("main.ts connect page after a protocol-epoch refusal", () => {
       server_name: "Server D",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
     emitTauriEvent("ws-message", readyFrame());
     await vi.advanceTimersByTimeAsync(800);
 
@@ -494,7 +491,6 @@ describe("main.ts connect page after a protocol-epoch refusal", () => {
       server_name: "Server D",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
     emitTauriEvent("ws-message", readyFrame());
     await vi.advanceTimersByTimeAsync(800);
     clearAuth("user");
@@ -551,7 +547,6 @@ describe("main.ts session ownership", () => {
       server_name: "Snapshot Co",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
     emitTauriEvent("ws-message", readyFrame());
     await vi.advanceTimersByTimeAsync(800);
     clearAuth();
@@ -605,7 +600,6 @@ describe("main.ts session ownership", () => {
       server_name: "Local",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
     emitTauriEvent("ws-message", readyFrame());
     await vi.advanceTimersByTimeAsync(800);
     clearAuth();
@@ -680,7 +674,6 @@ describe("main.ts session ownership", () => {
     const secret = "K7QF-3M2X-9PLA-ZB5A-QW2E-TT7Y-AAAA-BBBB";
     mockRecoverAccount.mockResolvedValueOnce({ token: "recovered-token", requires_2fa: false });
     await capturedConnectCallbacks.onRecover!("recover.example", "alice", secret, "N3w-Str0ng!");
-    expectConsole("warn", /\[main\] Credential delete failed/);
     expect(mockRecoverAccount).toHaveBeenCalledWith("alice", secret, "N3w-Str0ng!");
     // The same wirePostAuth tail a login reaches: the session is live.
     expect(api.getConfig().host).toBe("recover.example");
@@ -698,7 +691,6 @@ describe("main.ts session ownership", () => {
       "invalid two-factor code",
     );
     await capturedConnectCallbacks.onTotpSubmit!("abcde-fghjm");
-    expectConsole("warn", /\[main\] Credential delete failed/);
     expect(mockVerifyTotp).toHaveBeenNthCalledWith(1, "ABCDE-FGHJK", "partial-1");
     expect(mockVerifyTotp).toHaveBeenNthCalledWith(2, "abcde-fghjm", "partial-1");
     clearAuth();
@@ -717,7 +709,6 @@ describe("main.ts session ownership", () => {
     const old = capturedConnectCallbacks.onLogin!("same.example", "alice", "first-password");
     const rejected = expect(old).rejects.toMatchObject({ name: "AbortError" });
     await capturedConnectCallbacks.onLogin!("same.example", "bob", "second-password");
-    expectConsole("warn", /\[main\] Credential delete failed/);
     const api = startupApiClient();
     const current = api.getSession();
     resolveOld({ token: "old-account-token", requires_2fa: false });

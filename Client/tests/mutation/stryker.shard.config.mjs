@@ -819,6 +819,7 @@ export const shards = {
     "src/features/messaging/content/serverLinkCard.ts",
     "src/lib/voice/appAudioShare.ts",
     "src/features/direct-messages/blockedPreviewText.ts",
+    "src/features/direct-messages/dmPreviewPlainText.ts",
     "src/stores/dm.store.ts",
     "src/stores/dmModel.ts",
     "src/stores/messages.store.ts",

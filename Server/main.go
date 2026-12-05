@@ -37,6 +37,10 @@ Usage:
                              Drop settings saved from the admin panel so
                              config.yaml applies again (server stopped; run
                              "chatserver config" for its own usage).
+  chatserver owner-recovery [--user <name>]
+                             Give a locked-out owner a one-time recovery
+                             credential (server stopped; run
+                             "chatserver owner-recovery --help" for its usage).
 `
 
 // infoOutput returns the text args[0] asks for and true if it is an informational flag. Kept out
@@ -78,6 +82,11 @@ func main() {
 	// before logging setup, and takes the same process lock.
 	if len(os.Args) > 1 && os.Args[1] == "config" {
 		os.Exit(runConfigCLI(config.DefaultPath, os.Args[2:]))
+	}
+	// `server owner-recovery` issues a locked-out owner a one-time recovery credential while the server is
+	// stopped. Handled before logging setup, and takes the same process lock.
+	if len(os.Args) > 1 && os.Args[1] == "owner-recovery" {
+		os.Exit(runOwnerRecoveryCLI(config.DefaultPath, os.Args[2:]))
 	}
 
 	// Ring buffer for the admin log viewer, teed with stdout.

@@ -72,6 +72,19 @@ keyring. A pending-message queue's fallback copy is read before the
 keyring's, because a successful keyring write removes the fallback copy, so
 one that exists is the newest.
 
+When the OS store refuses to remove its copy of a sign-in or identity key (on
+a delete, or after a write it refused), that older copy would come back on a
+later run. The fallback file then records the account's current state instead:
+a removal, or the newer value marked as newer. A read takes such an entry
+before the keyring and never returns the keyring's older copy while it exists;
+a fallback entry that cannot be read is then an error. The first call the
+keyring answers in a run removes its older copy of every marked account, read
+again or not; a removal then leaves nothing behind, and a newer value stays as
+an ordinary fallback copy. A write the keyring keeps replaces the entry. A
+delete whose removal was only recorded still reports an error, since the
+keyring copy remains: the app says the sign-in is still stored and tries the
+removal again from the connect page.
+
 A fallback entry that cannot be decrypted or decoded is an error, never
 "nothing stored", so an identity key is never replaced because its copy could
 not be read. That happens when `credential_fallback.key` was lost or the

@@ -15,15 +15,22 @@ import (
 // mediaSuffixExts is every extension a media URL may carry; anything else is left alone and 404s as before.
 const mediaSuffixExts = "jpg|jpeg|png|gif|webp|avif|bmp|mp4|mp3|wav"
 
-// mediaSuffixPath matches the five media path shapes with an extension. Group 1 is the canonical path. An id
-// or hash is one segment without a dot, so a dotted segment is never cut.
-var mediaSuffixPath = regexp.MustCompile(`^(/api/v1/(?:` +
+// mediaPathShapes is the five media read routes: files (avatars and banners included), thumbnails, emoji and
+// sticker images and link preview images. An id or hash is one segment without a dot.
+const mediaPathShapes = `/api/v1/(?:` +
 	`files/[^/.]+/thumb` +
 	`|files/[^/.]+` +
 	`|emoji/[^/.]+/image` +
 	`|stickers/[^/.]+/image` +
 	`|link-previews/images/[^/.]+` +
-	`))\.(?:` + mediaSuffixExts + `)$`)
+	`)`
+
+// mediaSuffixPath matches the media path shapes with an extension. Group 1 is the canonical path; a dotted
+// segment is never cut.
+var mediaSuffixPath = regexp.MustCompile(`^(` + mediaPathShapes + `)\.(?:` + mediaSuffixExts + `)$`)
+
+// mediaReadPath matches a canonical media path.
+var mediaReadPath = regexp.MustCompile(`^` + mediaPathShapes + `$`)
 
 // canonicalMediaPath returns the canonical path for a request URL carrying a media extension, and true. Any
 // other URL, an encoded one included (RawPath is set), comes back as its escaped path and false, so only
