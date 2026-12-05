@@ -85,3 +85,107 @@ func TestInsertPartialAuthForCredentials(t *testing.T) {
 		}
 	}
 }
+
+// A write that fails answers an error that is not a credentials mismatch, and stores nothing.
+func TestCreateSessionForCredentials_WriteErrors(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openMigratedMemory(t)
+	uid, err := database.CreateUser(ctx, "cred-session-err", "hash-1", 4)
+	mustDo(t, "CreateUser", err)
+
+	if _, err := database.CreateSessionForCredentials(ctx, uid, "tok-dup", "d", "ip", "hash-1", nil); err != nil {
+		t.Fatalf("first session: %v", err)
+	}
+	if _, err := database.CreateSessionForCredentials(ctx, uid, "tok-dup", "d", "ip", "hash-1", nil); err == nil || errors.Is(err, db.ErrCredentialsChanged) {
+		t.Fatalf("reused token = %v, want a write error", err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := database.CreateSessionForCredentials(cancelled, uid, "tok-late", "d", "ip", "hash-1", nil); err == nil {
+		t.Fatal("cancelled context: want an error")
+	}
+
+	sessions, err := database.ListUserSessions(ctx, uid)
+	mustDo(t, "ListUserSessions", err)
+	if len(sessions) != 1 {
+		t.Fatalf("sessions stored = %d, want 1", len(sessions))
+	}
+}
+
+// A challenge write that fails answers an error, never a quiet "not inserted".
+func TestInsertPartialAuthForCredentials_WriteErrors(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openMigratedMemory(t)
+	uid, err := database.CreateUser(ctx, "cred-challenge-err", "hash-1", 4)
+	mustDo(t, "CreateUser", err)
+	expires := time.Now().Add(time.Minute)
+
+	inserted, err := database.InsertPartialAuthForCredentials(ctx, "c-dup", uid, "d", "ip", expires, "hash-1", nil)
+	mustDo(t, "InsertPartialAuthForCredentials", err)
+	if !inserted {
+		t.Fatal("first challenge not inserted")
+	}
+	if inserted, err := database.InsertPartialAuthForCredentials(ctx, "c-dup", uid, "d", "ip", expires, "hash-1", nil); err == nil || inserted {
+		t.Fatalf("reused token: inserted %v, err %v; want an error", inserted, err)
+	}
+}
+
+// An account's first session is stored already seen.
+func TestCreateFirstSession_StoredSeen(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openMigratedMemory(t)
+	uid, err := database.CreateUser(ctx, "first-session", "hash-1", 4)
+	mustDo(t, "CreateUser", err)
+
+	id, err := database.CreateFirstSession(ctx, uid, "first-tok", "desktop", "203.0.113.4")
+	mustDo(t, "CreateFirstSession", err)
+	sessions, err := database.ListUserSessions(ctx, uid)
+	mustDo(t, "ListUserSessions", err)
+	if len(sessions) != 1 || sessions[0].ID != id {
+		t.Fatalf("sessions = %+v, want the one with id %d", sessions, id)
+	}
+	if sessions[0].Unseen {
+		t.Error("first session stored unseen, want seen")
+	}
+}
+
+// Removing an account's pending second-factor challenges leaves other accounts' alone.
+func TestDeleteUserPartialAuthChallenges(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openMigratedMemory(t)
+	uid, err := database.CreateUser(ctx, "challenges-owner", "hash-1", 4)
+	mustDo(t, "CreateUser", err)
+	other, err := database.CreateUser(ctx, "challenges-other", "hash-2", 4)
+	mustDo(t, "CreateUser", err)
+	expires := time.Now().Add(time.Minute)
+	mustDo(t, "UpsertPartialAuth", database.UpsertPartialAuth(ctx, "own-1", uid, "d", "ip", 0, expires))
+	mustDo(t, "UpsertPartialAuth", database.UpsertPartialAuth(ctx, "own-2", uid, "d", "ip", 0, expires))
+	mustDo(t, "UpsertPartialAuth", database.UpsertPartialAuth(ctx, "theirs", other, "d", "ip", 0, expires))
+
+	mustDo(t, "DeleteUserPartialAuthChallenges", database.DeleteUserPartialAuthChallenges(ctx, uid))
+	for token, want := range map[string]bool{"own-1": false, "own-2": false, "theirs": true} {
+		_, _, _, _, _, found, err := database.GetPartialAuth(ctx, token)
+		mustDo(t, "GetPartialAuth", err)
+		if found != want {
+			t.Errorf("%s: found = %v, want %v", token, found, want)
+		}
+	}
+}
+
+// Revoking an account's tokens under a cancelled context answers an error and revokes nothing.
+func TestRevokeUserAPITokens_CancelledContext(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openMigratedMemory(t)
+	uid, err := database.CreateUser(ctx, "revoke-cancelled", "hash-1", 4)
+	mustDo(t, "CreateUser", err)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if n, err := database.RevokeUserAPITokens(cancelled, uid); err == nil || n != 0 {
+		t.Fatalf("cancelled context: revoked %d, err %v; want an error", n, err)
+	}
+}
