@@ -6,6 +6,7 @@ import * as appLogger from "@lib/logger";
 import { expectConsole } from "../../helpers/console";
 import { nativeLevelListener } from "../../helpers/voiceAudioTabMocks";
 import { VOLUME_SLIDERS } from "../../helpers/voiceAudioTabHarness";
+import { pollingGlobalShortcuts } from "../../helpers/pollingGlobalShortcuts";
 
 vi.mock("../../../src/platform/desktop/pushToTalk", () => mocks.desktopPushToTalkMock());
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
@@ -99,17 +100,7 @@ describe("VoiceAudioTab on the Linux native audio engine", () => {
           updateKey: async () => {},
         },
         // The PTT control asks which global-keys backend the host reports.
-        globalShortcuts: {
-          status: async () => ({
-            backend: "polling",
-            portalVersion: 0,
-            triggers: { ptt: null, mute: null, deafen: null },
-            canConfigure: false,
-            triggersUnnamed: false,
-            sessionRefused: false,
-          }),
-          onStatusChange: () => () => {},
-        },
+        globalShortcuts: pollingGlobalShortcuts(),
       },
     }));
     renderers.length = 0;

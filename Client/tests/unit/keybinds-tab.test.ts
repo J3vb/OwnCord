@@ -363,7 +363,7 @@ describe("KeybindsTab", () => {
 
     expect(pttBtn.textContent).toBe("Press a supported key...");
     expect(pttBtn.style.borderColor).toBe("var(--accent)");
-    expect(pttBtn.style.color).toBe("var(--accent)");
+    expect(pttBtn.style.color).toBe("var(--accent-text)");
   });
 
   it("sets PTT key when captureKeyPress resolves with a VK code", async () => {
@@ -672,9 +672,7 @@ describe("KeybindsTab", () => {
   it("disables PTT and discloses the gap where key polling is unsupported (voice #12)", async () => {
     mockPttSupported.mockResolvedValue(false);
     const el = buildTab();
-    const pttBtn = el.querySelector(
-      '[aria-label="Push to talk keybind — click to capture"]',
-    ) as HTMLButtonElement;
+    const pttBtn = el.querySelector('[data-testid="ptt-key"]') as HTMLButtonElement;
     await vi.waitFor(() => {
       expect(pttBtn.disabled).toBe(true);
     });
@@ -909,9 +907,7 @@ describe("KeybindsTab", () => {
       mockPttSupported.mockResolvedValue(false);
       const el = buildTab();
       await vi.waitFor(() => expect(testId(el, "keybinds-portal").style.display).toBe(""));
-      const ptt = el.querySelector(
-        '[aria-label="Push to talk keybind — click to capture"]',
-      ) as HTMLButtonElement;
+      const ptt = el.querySelector('[data-testid="ptt-key"]') as HTMLButtonElement;
       expect(ptt.disabled).toBe(false);
 
       for (const handler of statusHandlers)
@@ -946,7 +942,7 @@ describe("KeybindsTab", () => {
         return btn;
       };
       const pttButton = (el: HTMLElement): HTMLButtonElement =>
-        el.querySelector('[aria-label="Push to talk keybind — click to capture"]')!;
+        el.querySelector('[data-testid="ptt-key"]')!;
 
       it("accepts only function keys and binds through the portal", async () => {
         mockStatus.mockResolvedValue(portal(unbound));
@@ -1322,7 +1318,7 @@ describe("KeybindsTab rebindable rows (3E-3c-3)", () => {
 
   describe("push to talk against in-app keys", () => {
     const pttButton = (el: HTMLElement): HTMLButtonElement =>
-      el.querySelector('[aria-label="Push to talk keybind — click to capture"]')!;
+      el.querySelector('[data-testid="ptt-key"]')!;
 
     it("the portal capture rejects an F-key a bare in-app binding uses", async () => {
       mockStatus.mockResolvedValue(portalStatus);
