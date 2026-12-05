@@ -10,6 +10,7 @@ import {
   UPDATE_NOTES_MAX_CHARS,
 } from "../../src/features/whats-new/changelog";
 import { isNewVersion, markVersionSeen } from "../../src/features/whats-new/seenVersion";
+import { bundledReleaseNotes } from "../../scripts/bundled-release-notes.mjs";
 
 const SAMPLE = [
   "# Changelog",
@@ -419,5 +420,37 @@ describe("renderChangelogBody inline text", () => {
     expect(p.textContent).toBe("a x b");
     const q = renderChangelogBody("`a` and `b`").querySelector("p")!;
     expect([...q.querySelectorAll("code")].map((s) => s.textContent)).toEqual(["a", "b"]);
+  });
+});
+
+describe("bundledReleaseNotes", () => {
+  it("cuts the changelog before the first release older than 3.0.0", () => {
+    const md = [
+      "## Unreleased",
+      "- u",
+      "## v3.1.0",
+      "- b",
+      "## v3.0.0",
+      "- a",
+      "## v2.12.0",
+      "- old",
+      "## v2.0.0-beta.1",
+      "- older",
+    ].join("\n");
+    const versions = parseChangelog(bundledReleaseNotes(md)).map((v) => v.version);
+    expect(versions).toEqual(["3.1.0", "3.0.0"]);
+  });
+
+  it("keeps a changelog with no older release whole", () => {
+    expect(bundledReleaseNotes("## v3.0.0\n- a\n")).toBe("## v3.0.0\n- a\n");
+  });
+
+  it("ships this build's notes and no beta release from the repository's CHANGELOG.md", () => {
+    const pkg = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, "../../package.json"), "utf8"),
+    ) as { version: string };
+    const versions = parseChangelog(bundledReleaseNotes(readFileSync(findChangelog(), "utf8")));
+    expect(findVersion(versions, pkg.version)?.version).toBe(pkg.version);
+    for (const v of versions) expect(Number(v.version.split(".")[0])).toBeGreaterThanOrEqual(3);
   });
 });
