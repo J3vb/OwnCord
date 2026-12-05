@@ -3,14 +3,14 @@
  * overlay itself is built by features/settings; the page supplies what only
  * it owns.
  */
-import { createAccountSettingsOverlay } from "../../features/settings/mountSettings";
+import { createLazyAccountSettings } from "../../features/settings/lazySettings";
 import { uiStore } from "@stores/ui.store";
 import { createQuickSwitcherManager } from "./OverlayManagers";
 import { createSidebarVoiceCallbacks } from "./VoiceCallbacks";
 import type { PageState, PageApi, MountScope } from "./pageState";
 
 export function mountSettings(st: PageState, pg: PageApi, ms: MountScope): void {
-  ms.settingsOverlay = createAccountSettingsOverlay({
+  ms.settingsOverlay = createLazyAccountSettings({
     api: st.api,
     cacheScope: st.cacheScope,
     fallbackFocus: ms.focusReachable,

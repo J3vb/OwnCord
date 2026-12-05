@@ -639,6 +639,12 @@
     },
     {
       "file": "features/messaging/content/emojiImage.ts",
+      "binding": "loads",
+      "category": "pure-cache",
+      "reason": "Bundled Twemoji pack fetches still in flight, removed when each settles; the same for every server and holds no server data"
+    },
+    {
+      "file": "features/messaging/content/emojiImage.ts",
       "binding": "svgUrls",
       "category": "pure-cache",
       "reason": "Blob URLs of bundled Twemoji images, one per emoji for the page's life; holds no server data"
