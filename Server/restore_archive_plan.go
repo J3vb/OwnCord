@@ -176,15 +176,28 @@ func (l *restoreLayout) target(name, dbEntry string) (dst, root string) {
 	case strings.HasPrefix(rel, dbEntry+"-"):
 		return "", ""
 	case strings.HasPrefix(rel, dbEntry+"."):
-		return filepath.Join(dbRoot.staging(), dbBase+strings.TrimPrefix(rel, dbEntry)), dbRoot.key
+		return filepath.Join(dbRoot.staging(), filepath.Base(dbBase+strings.TrimPrefix(rel, dbEntry))), dbRoot.key
 	}
 	if up := l.root("uploads"); up != nil {
 		if rest, ok := strings.CutPrefix(rel, "uploads"); ok && (rest == "" || rest[0] == '/') {
-			return filepath.Join(up.staging(), filepath.FromSlash(strings.TrimPrefix(rest, "/"))), up.key
+			return filepath.Join(up.staging(), entryPath(strings.TrimPrefix(rest, "/"))), up.key
 		}
 	}
 	data := l.root("data")
-	return filepath.Join(data.staging(), filepath.FromSlash(rel)), data.key
+	return filepath.Join(data.staging(), entryPath(rel)), data.key
+}
+
+// entryPath turns a checked slash-separated entry name into a relative path, element by element, so no
+// element can carry a separator (checkArchive has already refused "..", "." and absolute names).
+func entryPath(rel string) string {
+	if rel == "" {
+		return ""
+	}
+	parts := strings.Split(rel, "/")
+	for i, el := range parts {
+		parts[i] = filepath.Base(el)
+	}
+	return filepath.Join(parts...)
 }
 
 // unpack writes every entry the restore uses into its root's staging folder, each file synced, owner-only,
