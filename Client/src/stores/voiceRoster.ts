@@ -44,14 +44,19 @@ export function rosterFromReady(
 }
 
 /** Whether the local mute is a moderator's (see VoiceState.moderatorMuted),
- *  read from the member's own row: a mute laid over an open mic is the
+ *  read from the member's own row: a mute laid over an open mic (or one
+ *  only the SFU's grant imposed, which a server mute also causes) is the
  *  moderator's, one laid over the member's own mute is not. A mute that only
  *  came with the member's own deafen ends with that deafen, so the mute laid
  *  over it is the moderator's too. */
 function moderatorMutedMark(prev: VoiceState, serverMuted: boolean): boolean {
   if (!serverMuted) return false;
   if (prev.localServerMuted === true) return prev.moderatorMuted === true;
-  return !prev.localMuted || (prev.localDeafened && prev.mutedBeforeDeafen !== true);
+  return (
+    !prev.localMuted ||
+    prev.grantMuted === true ||
+    (prev.localDeafened && prev.mutedBeforeDeafen !== true)
+  );
 }
 
 /** Replace the roster with a ready payload's. `selfState` is this device's

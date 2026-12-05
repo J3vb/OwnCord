@@ -86,6 +86,11 @@ export interface VoiceState {
    *  the moderator's mute holds; a leave drops that mute, as for the deafen
    *  above. Optional for the fixture reason above. */
   readonly moderatorMuted?: boolean;
+  /** The local mute was laid on by the SFU's grant dropping the microphone, not chosen by the
+   *  member or a moderator. A grant that drops for a server mute or deafen looks the same, so a
+   *  moderator's mute arriving over this one still counts as the moderator's. Cleared by any
+   *  other change of the local mute. Optional for the fixture reason above. */
+  readonly grantMuted?: boolean;
   /** The member was already muted when they deafened, so undeafening restores
    *  that mute instead of lifting it. Written by the widget's deafen toggle and
    *  cleared by the widget's undeafen. Like localDeafened it outlives a leave, so a
@@ -215,6 +220,7 @@ export function createVoiceState(): VoiceState {
     localServerDeafened: false,
     moderatorDeafened: false,
     moderatorMuted: false,
+    grantMuted: false,
     mutedBeforeDeafen: false,
     pttGated: false,
     phoneCallHold: false,

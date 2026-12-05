@@ -27,6 +27,7 @@ import {
   setPeerWatching,
   setPeerVideoDecode,
 } from "../../stores/voice.store";
+import { syncSpeak, type SpeakGrantHost } from "./grantSync";
 import { authStore } from "../../stores/auth.store";
 import { channelsStore } from "../../stores/channels.store";
 import { noteWatchSent, resetWatchRequest } from "../../lib/voice/watchRequest";
@@ -190,7 +191,7 @@ describe("snapshotReadyVoice", () => {
 
     apply(socketStub(), readyWith([voiceState({ server_muted: false })]));
 
-    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false));
+    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false, true));
   });
 
   it("keeps the member's own mute when a moderator mute is lifted while disconnected", async () => {
@@ -213,6 +214,18 @@ describe("snapshotReadyVoice", () => {
   });
 });
 
+const deniedRoom = {
+  localParticipant: { permissions: { canPublish: false, canPublishSources: [] } },
+} as unknown as Parameters<typeof syncSpeak>[0];
+const grantHost = (send: ReturnType<typeof vi.fn>): SpeakGrantHost => ({
+  getWs: () =>
+    ({ getState: () => "connected", send }) as unknown as ReturnType<SpeakGrantHost["getWs"]>,
+  getCurrentChannelId: () => 4,
+  getPendingMicrophoneRoom: () => null,
+  setPendingMicrophoneRoom: () => undefined,
+  getOnError: () => null,
+});
+
 describe("handleVoiceState moderator enforcement", () => {
   // These run on the device that holds the call; an idle device is covered below.
   beforeEach(() => {
@@ -232,7 +245,37 @@ describe("handleVoiceState moderator enforcement", () => {
     voiceStore.setState((prev) => ({ ...prev, localMuted: true }));
 
     handleVoiceState(socketStub(), voiceState({ server_muted: false }));
-    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false));
+    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false, true));
+  });
+
+  describe("a grant drop and a moderator mute in either order", () => {
+    it("restores the open mic when the grant dropped before the moderator's mute frame", async () => {
+      joinVoiceChannel(4);
+      const sent = vi.fn();
+      syncSpeak(deniedRoom, grantHost(sent));
+      expect(voiceStore.getState().localMuted).toBe(true);
+      expect(sent).not.toHaveBeenCalled();
+
+      handleVoiceState(socketStub(), voiceState({ muted: false, server_muted: true }));
+      expect(voiceStore.getState().moderatorMuted).toBe(true);
+
+      handleVoiceState(socketStub(), voiceState({ muted: false, server_muted: false }));
+      await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false, true));
+    });
+
+    it("restores the open mic when the moderator's mute frame came before the grant drop", async () => {
+      joinVoiceChannel(4);
+      const sent = vi.fn();
+      handleVoiceState(socketStub(), voiceState({ muted: false, server_muted: true }));
+      expect(voiceStore.getState().moderatorMuted).toBe(true);
+      voiceStore.setState((prev) => ({ ...prev, localMuted: true }));
+      syncSpeak(deniedRoom, grantHost(sent));
+      expect(sent).not.toHaveBeenCalled();
+      expect(voiceStore.getState().moderatorMuted).toBe(true);
+
+      handleVoiceState(socketStub(), voiceState({ muted: false, server_muted: false }));
+      await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false, true));
+    });
   });
 
   it("keeps a member muted who had muted themselves before the moderator did", async () => {

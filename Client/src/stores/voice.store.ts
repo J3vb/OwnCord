@@ -227,7 +227,14 @@ export function setMutedBeforeDeafen(muted: boolean): void {
 
 /** Toggle local mute state. */
 export function setLocalMuted(muted: boolean): void {
-  voiceStore.setState((prev) => withLocalRing({ ...prev, localMuted: muted }, ownUserId()));
+  voiceStore.setState((prev) =>
+    withLocalRing({ ...prev, localMuted: muted, grantMuted: false }, ownUserId()),
+  );
+}
+
+/** Mark the local mute as the SFU grant's (see VoiceState.grantMuted); call after setLocalMuted(true). */
+export function setGrantMuted(grantMuted: boolean): void {
+  voiceStore.setState((prev) => ({ ...prev, grantMuted }));
 }
 
 /** Toggle local deafen state. */

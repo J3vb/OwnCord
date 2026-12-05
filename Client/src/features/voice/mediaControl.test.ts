@@ -791,6 +791,33 @@ describe("mute and deafen policy", () => {
     expect(setLocalMuted).toHaveBeenCalledWith(true);
   });
 
+  it("waits for the grant when a moderator's release arrives before it", () => {
+    store.localMuted = true;
+    const room = fakeRoom({ canPublish: false, canPublishSources: [] });
+    const { media, getPending, onError } = setup(room);
+    media.setMuted(false, true);
+    expect(setLocalMuted).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(getPending()).toBe(room);
+  });
+
+  it("still refuses the member's own unmute while the grant withholds the microphone", () => {
+    store.localMuted = true;
+    const room = fakeRoom({ canPublish: false, canPublishSources: [] });
+    const { media, getPending, onError } = setup(room);
+    media.setMuted(false);
+    expect(setLocalMuted).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+    expect(getPending()).toBeNull();
+  });
+
+  it("unmutes a moderator's release at once when the grant already allows the microphone", () => {
+    store.localMuted = true;
+    const { media } = setup(fakeRoom());
+    media.setMuted(false, true);
+    expect(setLocalMuted).toHaveBeenLastCalledWith(false);
+  });
+
   it("keeps the AFK channel muted: unmute is refused, muting is not", () => {
     store.inAfkChannel = true;
     const { media } = setup();

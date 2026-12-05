@@ -35,12 +35,13 @@ vi.mock("../../stores/voice.store", () => ({
   setLocalMuted: vi.fn((muted: boolean) => {
     store.localMuted = muted;
   }),
+  setGrantMuted: vi.fn(),
   setShareDenied: vi.fn(),
   setCameraDenied: vi.fn(),
 }));
 vi.mock("./deviceManager", () => ({ isMicPolicyGated: () => gate.gated || store.localMuted }));
 
-import { setLocalMuted } from "../../stores/voice.store";
+import { setGrantMuted, setLocalMuted } from "../../stores/voice.store";
 import { dropDenied, refuseUnmute, syncSpeak, type SpeakGrantHost } from "./grantSync";
 
 // livekit-client proto sources: camera 1, microphone 2, screen share 3, screen share audio 4.
@@ -97,12 +98,13 @@ beforeEach(() => {
 });
 
 describe("syncSpeak", () => {
-  it("mutes an open mic when Speak is lost, tells the server, and waits for the grant", () => {
+  it("mutes an open mic when the grant drops it, announces nothing, and waits for the grant", () => {
     const r = room(DENIED);
     const { host, send, getPending } = setup(r);
     syncSpeak(r, host);
     expect(setLocalMuted).toHaveBeenLastCalledWith(true);
-    expect(send).toHaveBeenCalledWith({ type: "voice_mute", payload: { muted: true } });
+    expect(setGrantMuted).toHaveBeenLastCalledWith(true);
+    expect(send).not.toHaveBeenCalled();
     expect(getPending()).toBe(r);
   });
 

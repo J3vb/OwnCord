@@ -1,7 +1,7 @@
 // Reactions to the SFU's publish grant changing mid-call, split from mediaControl.ts: the mic
 // follows a Speak grant lost and regained, and media the grant no longer carries is dropped.
 import { Track } from "livekit-client";
-import { setLocalMuted, voiceStore } from "../../stores/voice.store";
+import { setGrantMuted, setLocalMuted, voiceStore } from "../../stores/voice.store";
 import { voiceText } from "../../i18n/voice";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 import { isMicPolicyGated } from "./deviceManager";
@@ -26,7 +26,7 @@ export function refuseUnmute(room: VoiceRoom | null, host: SpeakGrantHost): bool
 }
 
 /** The SFU's microphone grant changed mid-call. A grant lost while the mic was open mutes the
- *  user (locally and in every roster) and remembers that the mic should reopen; a grant
+ *  user locally (not announced, since a server mute or deafen drops the grant too) and remembers that the mic should reopen; a grant
  *  returning for that room unmutes again, unless a moderator's mute or a deafen arrived
  *  meanwhile. The caller has checked `room` is the session's own. A reconnect while Speak is
  *  denied clears the waiting room, so a later re-grant leaves the mic muted (it fails safe). */
@@ -35,8 +35,11 @@ export function syncSpeak(room: VoiceRoom, host: SpeakGrantHost): void {
   if (!publishAllowed(room, Track.Source.Microphone)) {
     if (isMicPolicyGated() || voice.listenOnly) return;
     host.setPendingMicrophoneRoom(room);
+    // The grant drops the mic for a server mute or deafen as well, and this socket may hear
+    // of that first: the mute is held locally and not announced, so a moderator's mute that
+    // follows is still recorded as the moderator's and its release can reopen the mic.
     setLocalMuted(true);
-    announceMute(host.getWs(), host.getCurrentChannelId(), true);
+    setGrantMuted(true);
     return;
   }
   if (host.getPendingMicrophoneRoom() !== room || !voice.localMuted) return;
