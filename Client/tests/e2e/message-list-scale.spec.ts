@@ -450,14 +450,18 @@ test.describe("Message list scrolling up through 600 messages", () => {
 const LONG_TOTAL = 1000;
 const LONG_TASK_BAR_MS = 50;
 
+async function openLongChannel(page: Page): Promise<void> {
+  await seedSession(page, LONG_TOTAL);
+  await page.goto("/");
+  await navigateToMainPage(page);
+  await waitForWsReady(page);
+  await expect(page.locator(`[data-testid='message-${LONG_TOTAL}']`)).toBeVisible();
+}
+
 test.describe("Message list scrolling up through 1,000 messages", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(120_000);
-    await seedSession(page, LONG_TOTAL);
-    await page.goto("/");
-    await navigateToMainPage(page);
-    await waitForWsReady(page);
-    await expect(page.locator(`[data-testid='message-${LONG_TOTAL}']`)).toBeVisible();
+    await openLongChannel(page);
   });
 
   test("reaching the oldest row runs no task over 50 ms", async ({ page }) => {
@@ -602,11 +606,7 @@ const RELOAD_CASES: readonly ReloadCase[] = [
 test.describe("Message list reloading while the reader is far back", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(120_000);
-    await seedSession(page, LONG_TOTAL);
-    await page.goto("/");
-    await navigateToMainPage(page);
-    await waitForWsReady(page);
-    await expect(page.locator(`[data-testid='message-${LONG_TOTAL}']`)).toBeVisible();
+    await openLongChannel(page);
     const box = (await page.locator(".messages-container").boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   });
