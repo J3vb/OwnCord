@@ -341,7 +341,12 @@ func (s *accountRecovery) completeRecovery(ctx context.Context, in RecoverInput,
 		slog.Error("recovery: re-reading the user after redeem failed", "err", err, "user_id", user.ID)
 		return nil, ErrRecoveredSignInRequired
 	}
-	token, err := issueSession(tailCtx, s.st, user.ID, in.Device, in.IP)
+	// Stored only while the account still holds the password just set and the second-factor
+	// state just read.
+	token, err := newSessionToken(func(tokenHash string) error {
+		_, err := s.st.CreateSessionForCredentials(tailCtx, user.ID, tokenHash, in.Device, in.IP, newHash, fresh.TOTPSecret)
+		return err
+	})
 	if err != nil {
 		slog.Error("recovery: session issue failed after redeem", "err", err, "user_id", user.ID)
 		if errors.Is(err, db.ErrAccountErasing) {

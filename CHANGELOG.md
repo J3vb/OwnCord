@@ -121,6 +121,8 @@ release changes the database, and anything an operator must do first.)
 
 **Accounts & admin**
 
+- A sign-in that overlaps a password change, a two-factor change or a recovery is asked to sign in again.
+- Push notifications registered with an API token end when that token is revoked or expires, and with signing out everywhere or a recovery.
 - The retired `push.dispatch_enabled` setting is gone. A value left in the config file or the stored settings is ignored with a warning; phone pushes are switched with `push.enabled`, as before.
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
 - Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.

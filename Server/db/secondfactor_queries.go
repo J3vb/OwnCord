@@ -43,6 +43,26 @@ func (d *DB) UpsertPartialAuth(ctx context.Context, tokenHash string, userID int
 	return nil
 }
 
+// InsertPartialAuthForCredentials writes a new challenge (no failures yet) only while the account
+// still holds passwordHash and totpSecret, the values the sign-in checked
+// (auth.PartialAuthCredentialIssuer). inserted is false, and nothing is written, when they no
+// longer match.
+func (d *DB) InsertPartialAuthForCredentials(ctx context.Context, tokenHash string, userID int64, device, ip string, expiresAt time.Time, passwordHash string, totpSecret *string) (bool, error) {
+	n, err := d.q.InsertPartialAuthChallengeForCredentials(ctx, dbgen.InsertPartialAuthChallengeForCredentialsParams{
+		TokenHash:    tokenHash,
+		Device:       device,
+		IpAddress:    ip,
+		ExpiresAt:    secondFactorTime(expiresAt),
+		UserID:       userID,
+		PasswordHash: passwordHash,
+		TotpSecret:   totpSecret,
+	})
+	if err != nil {
+		return false, fmt.Errorf("InsertPartialAuthForCredentials: %w", err)
+	}
+	return n == 1, nil
+}
+
 // GetPartialAuth reads a challenge; found is false for an unknown digest.
 func (d *DB) GetPartialAuth(ctx context.Context, tokenHash string) (userID int64, device, ip string, failures int, expiresAt time.Time, found bool, err error) {
 	row, err := d.q.GetPartialAuthChallenge(ctx, tokenHash)

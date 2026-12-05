@@ -113,3 +113,34 @@ func TestSubscribe_RefusesAPortDispatchDoesNotSendTo(t *testing.T) {
 		t.Fatalf("a refused endpoint was stored: %+v", rows)
 	}
 }
+
+// A subscription is written only under a live API token: a revoked token's hash is refused as
+// unauthorized, with nothing stored.
+func TestSubscribe_RevokedAPITokenIsUnauthorized(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := newTestDB(t)
+	seedUser(t, database, &db.User{ID: 1})
+	svc := NewPushService(database)
+	svc.SetVAPIDKey(genTestVAPIDKey(t))
+	svc.SetEndpointResolver(resolvesTo("8.8.8.8"))
+	tokenID, err := database.CreateAPIToken(ctx, 1, "push-token-hash", "bot", nil)
+	mustDo(t, "CreateAPIToken", err)
+	_, err = database.RevokeAPIToken(ctx, tokenID)
+	mustDo(t, "RevokeAPIToken", err)
+
+	_, err = svc.Subscribe(ctx, 1, PushSubscribeInput{
+		Endpoint:     "https://push.example/token",
+		P256dh:       base64.RawURLEncoding.EncodeToString(validP256dhBytes(t)),
+		Auth:         base64.RawURLEncoding.EncodeToString(make([]byte, 16)),
+		APITokenHash: "push-token-hash",
+	})
+	if !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("Subscribe with a revoked token = %v, want ErrUnauthorized", err)
+	}
+	rows, err := svc.List(ctx, 1)
+	mustDo(t, "List", err)
+	if len(rows) != 0 {
+		t.Fatalf("subscriptions after the refusal = %d, want 0", len(rows))
+	}
+}

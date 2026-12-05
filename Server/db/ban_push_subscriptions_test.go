@@ -24,7 +24,7 @@ func TestBanUserWithAction_RemovesPushSubscriptions(t *testing.T) {
 			seedPushUser(t, database, 2)
 			seedPushUser(t, database, 3)
 			for _, uid := range []int64{2, 3} {
-				if _, err := database.UpsertPushSubscription(ctx, uid, nil, "https://push.example/"+name, "p", "a", "phone", "k", 10); err != nil {
+				if _, err := database.UpsertPushSubscription(ctx, uid, nil, "", "https://push.example/"+name, "p", "a", "phone", "k", 10); err != nil {
 					t.Fatalf("UpsertPushSubscription(%d): %v", uid, err)
 				}
 			}

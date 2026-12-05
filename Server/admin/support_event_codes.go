@@ -231,6 +231,7 @@ var supportEventCodes = map[string]string{ //nolint:gosec // G101: false positiv
 	"livekit: trying again after giving up":                                                                        "livekit_slow_retry",
 	"log stream: failed to clear write deadline; stream may be cut by WriteTimeout":                                "log_stream_clear_write_deadline_failed",
 	"login: GetUserByUsername failed":                                                                              "login_getuserbyusername_failed",
+	"login: re-reading the account after a hash upgrade failed":                                                    "login_reread_after_hash_upgrade_failed",
 	"maintenance loop did not exit before shutdown timeout":                                                        "maintenance_loop_shutdown_timeout",
 	"maintenance loop: circuit breaker open, skipping tick":                                                        "maintenance_circuit_open",
 	"message delivery attachments lookup":                                                                          "message_delivery_attachments_lookup",
