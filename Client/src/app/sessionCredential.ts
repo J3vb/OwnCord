@@ -7,6 +7,7 @@ import { createLogger } from "@lib/logger";
 import type { SessionScope } from "@lib/net/sessionScope";
 import { setTransientError } from "@stores/ui.store";
 import { connectText } from "../i18n/connect";
+import { keepSavedSignIn } from "./credentialCleanup";
 
 const log = createLogger("main");
 
@@ -55,6 +56,9 @@ export function persistSessionCredential(
     // The user's own login decides where a portal token lives; a resume says
     // nothing, so the token stays in the area it was read from.
     const savedPassword = rememberPassword ? password : undefined;
+    // A sign-out removal still waiting for this host must not delete the
+    // sign-in saved now.
+    keepSavedSignIn(host);
     (__OWNCORD_WEB__
       ? saveCredential(
           host,

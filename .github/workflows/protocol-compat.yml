@@ -10,7 +10,9 @@ name: Protocol N-1 Compatibility
 #
 # Not a required check on dev: it is a separate workflow so it can path-filter
 # on the files that change the wire. The weekly run catches a previous release
-# that moved (a new tag) with no fixture change in flight.
+# that moved (a new tag) with no fixture change in flight. ci.yml runs the same
+# script unfiltered on PRs into main and pushes to main ("Protocol N-1
+# Compatibility (release)"), which is the copy the release gate reads.
 
 on:
   pull_request:

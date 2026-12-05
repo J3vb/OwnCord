@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"fmt"
-	"strings"
 )
 
 const referencedSnippetRunes = 100
@@ -43,21 +42,11 @@ func (d *DB) GetReferencedMessages(ctx context.Context, channelID int64, ids []i
 	if len(ids) == 0 {
 		return out, nil
 	}
-	args := []any{channelID}
-	var sb strings.Builder
-	for i, id := range ids {
-		if i > 0 {
-			sb.WriteByte(',')
-		}
-		sb.WriteByte('?')
-		args = append(args, id)
-	}
-	query := fmt.Sprintf( //nolint:gosec // G201: placeholder interpolation, not user input
+	rows, err := d.queryCached(ctx,
 		`SELECT m.id, m.deleted, m.content, u.id, u.username, u.avatar,
 		        EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id), m.kind
 		 FROM messages m LEFT JOIN users u ON m.user_id = u.id
-		 WHERE m.channel_id = ? AND m.id IN (%s)`, sb.String())
-	rows, err := d.reader.QueryContext(ctx, query, args...)
+		 WHERE m.channel_id = ? AND m.id IN (SELECT value FROM json_each(?))`, channelID, idsJSON(ids))
 	if err != nil {
 		return nil, fmt.Errorf("GetReferencedMessages: %w", err)
 	}

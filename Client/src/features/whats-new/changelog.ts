@@ -4,6 +4,11 @@
  * changelog is written in (### headings, bold sub-headings, paragraphs, "- "
  * lists with continuation lines, **bold**, `code` and [text](https://…) links)
  * and builds every node with createElement/textContent, never innerHTML.
+ *
+ * An update offer's notes come from the server, not from this build, so
+ * `renderUpdateNotes` shows at most `UPDATE_NOTES_MAX_CHARS` of them and marks
+ * their links `masked`: the app's link handler shows the address and asks
+ * before opening one, as it does for a labelled link in a message.
  */
 
 import { createElement } from "../../lib/dom";
@@ -55,9 +60,28 @@ export function releaseUrl(version: string): string {
   return `${REPO_URL}/releases/tag/v${encodeURIComponent(version.replace(/^v/, ""))}`;
 }
 
-const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g;
+/**
+ * Bold, code and `[text](url)` spans. A link's text holds no bracket and its
+ * address no `[`, so every attempt stops at the next `[` and one line costs
+ * time in step with its length, however many unmatched brackets it holds.
+ */
+const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|\[([^[\]]+)\]\(([^)\s[]+)\)/g;
 
-function appendInline(parent: HTMLElement, text: string): void {
+/** The most of an update offer's notes that `renderUpdateNotes` shows. */
+export const UPDATE_NOTES_MAX_CHARS = 20_000;
+
+/** How the links of one rendering are drawn: plain, or marked to ask first. */
+interface InlineOptions {
+  readonly maskLinks: boolean;
+}
+
+function linkAttrs(href: string, options: InlineOptions): Record<string, string> {
+  const attrs: Record<string, string> = { href, target: "_blank", rel: "noopener noreferrer" };
+  if (options.maskLinks) attrs.class = "masked";
+  return attrs;
+}
+
+function appendInline(parent: HTMLElement, text: string, options: InlineOptions): void {
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
     const index = match.index;
@@ -65,7 +89,7 @@ function appendInline(parent: HTMLElement, text: string): void {
     const [, bold, code, linkText, href] = match;
     if (bold !== undefined) {
       const strong = createElement("strong");
-      appendInline(strong, bold);
+      appendInline(strong, bold, options);
       parent.append(strong);
     } else if (code !== undefined) {
       parent.append(createElement("code", {}, code));
@@ -73,9 +97,7 @@ function appendInline(parent: HTMLElement, text: string): void {
       // Only absolute web links become links; a repo-relative path would
       // resolve against the app's own origin, so it stays text.
       if (href.startsWith("https://")) {
-        parent.append(
-          createElement("a", { href, target: "_blank", rel: "noopener noreferrer" }, linkText),
-        );
+        parent.append(createElement("a", linkAttrs(href, options), linkText));
       } else {
         parent.append(linkText);
       }
@@ -89,6 +111,19 @@ function appendInline(parent: HTMLElement, text: string): void {
  *  h`level` and its sub-headings one level lower, so they nest under the
  *  heading of the place they are shown in. */
 export function renderChangelogBody(body: string, level: 3 | 4 = 4): HTMLDivElement {
+  return renderBody(body, level, { maskLinks: false });
+}
+
+/** An update offer's notes as DOM: the first `UPDATE_NOTES_MAX_CHARS`
+ *  characters, rendered as `renderChangelogBody` does, with every link marked
+ *  `masked` so it asks before it opens. */
+export function renderUpdateNotes(body: string, level: 3 | 4 = 4): HTMLDivElement {
+  const shown =
+    body.length > UPDATE_NOTES_MAX_CHARS ? `${body.slice(0, UPDATE_NOTES_MAX_CHARS)}…` : body;
+  return renderBody(shown, level, { maskLinks: true });
+}
+
+function renderBody(body: string, level: 3 | 4, options: InlineOptions): HTMLDivElement {
   const headingTag = level === 3 ? "h3" : "h4";
   const subheadingTag = level === 3 ? "h4" : "h5";
   const root = createElement("div", { class: "changelog-body" });
@@ -97,7 +132,7 @@ export function renderChangelogBody(body: string, level: 3 | 4 = 4): HTMLDivElem
   let item: { el: HTMLLIElement; text: string } | null = null;
 
   const flushItem = (): void => {
-    if (item !== null) appendInline(item.el, item.text);
+    if (item !== null) appendInline(item.el, item.text, options);
     item = null;
   };
   const flushList = (): void => {
@@ -115,7 +150,7 @@ export function renderChangelogBody(body: string, level: 3 | 4 = 4): HTMLDivElem
       return;
     }
     const p = createElement("p");
-    appendInline(p, text);
+    appendInline(p, text, options);
     root.append(p);
   };
 
