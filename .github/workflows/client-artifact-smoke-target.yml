@@ -198,8 +198,18 @@ jobs:
           pactl set-default-source smoke_mic
 
       - run: npm ci
-      - run: npm run test:e2e:build-server
+      # The journey's second caller is the browser client the test server
+      # serves, so the server is built with the web bundle embedded.
+      - run: node tests/e2e/scripts/build-server.mjs --web
       - run: node tests/e2e/scripts/install-livekit.mjs
+
+      # That caller runs in Playwright's Chromium on Linux; Windows drives the
+      # Edge every runner image already has. The script, not the cached
+      # .github/actions/playwright-install: this file restores no cache.
+      - name: Install Playwright browser
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        run: bash ../scripts/ci/playwright-install.sh
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -240,14 +250,14 @@ jobs:
           fi
           ls -l ../artifacts/previous
 
-      - name: Install, boot, connect, media and recovery (Windows)
+      - name: Install, boot, connect, decoded media and recovery (Windows)
         if: runner.os == 'Windows'
         env:
           OWNCORD_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/current
           OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server.exe
         run: npx playwright test --config tests/e2e/config/playwright.config.artifact.ts --project artifact-journey
 
-      - name: Install, boot, connect, media and recovery (Linux)
+      - name: Install, boot, connect, decoded media and recovery (Linux)
         if: runner.os == 'Linux'
         env:
           OWNCORD_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/current

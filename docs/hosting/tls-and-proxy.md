@@ -89,8 +89,10 @@ Set `tls.mode: "off"` and let the proxy do HTTPS. Then three things:
    Only the proxy may reach it.
    - Docker: publish it as `127.0.0.1:8443:8443`. The shipped compose file
      publishes it to everyone, so change it.
-   - Without Docker: allow 8443 only from the proxy in your firewall, and do not
-     forward it on your router.
+   - Without Docker, proxy on the same machine: set
+     `server.bind_address: "127.0.0.1"`, so only this machine can connect.
+   - Without Docker, proxy elsewhere: allow 8443 only from the proxy in your
+     firewall, and do not forward it on your router.
    - Check from another machine: `curl --max-time 5 http://<host>:8443/api/v1/health`
      must fail.
 2. **Tell OwnCord where the proxy is.** Set `server.trusted_proxies` to the

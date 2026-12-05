@@ -22,9 +22,10 @@ the [trust model](trust-model.md).
 
 ## Server defaults
 
-- **The server listens on every network, on port 8443.** There is no "this
-  machine only" option. Use a firewall if that matters.
-- **There is no connection limit by default,** and uploads can be up to 100 MB.
+- **The server listens on every network, on port 8443, by default.** Set
+  `server.bind_address` to `127.0.0.1` to keep it to this machine, for example
+  behind a reverse proxy: [Server configuration](server-configuration.md).
+- **Up to 4,000 connections at once, and uploads up to 100 MB, by default.**
   You can change both: [Limits you can set](hosting/monitoring.md#limits-you-can-set).
 - **The web application firewall is off by default.** See
   [Server configuration](server-configuration.md).
@@ -34,10 +35,11 @@ the [trust model](trust-model.md).
 
 ## Running a server
 
-- **A locked-out owner cannot reset their own password.** Only a recovery kit
-  gets you back in. Save yours at setup, or make one later in the app. Without
-  one, the only way back is to restore your backup and run setup again:
-  [Backups and restore](hosting/backups.md).
+- **A locked-out owner needs a shell on the server's host.** Without your
+  recovery kit, stop the server and run `chatserver owner-recovery` for a
+  one-time credential:
+  [Locked out of the owner account](hosting/backups.md#locked-out-of-the-owner-account).
+  Without access to the host, nobody can reset the owner's password.
 - **Restoring from the admin panel needs a running server.** If the server will
   not start, see
   [When the server will not start](hosting/backups.md#when-the-server-will-not-start).
@@ -132,8 +134,8 @@ the [trust model](trust-model.md).
 ## FAQ
 
 **I lost the owner password and have no recovery kit.**
-Restore your backup and run setup again. See
-[Running a server](#running-a-server).
+Stop the server and run `chatserver owner-recovery` on its host. See
+[Locked out of the owner account](hosting/backups.md#locked-out-of-the-owner-account).
 
 **My app says the certificate changed.**
 The certificate was replaced or renewed. Share the new fingerprint with your

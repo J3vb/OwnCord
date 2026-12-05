@@ -5,7 +5,6 @@ import { loadPref } from "@lib/prefs/preferences";
 import { isMissingDeviceError } from "@lib/voice/audioPipeline";
 import { nativeAudioDevices, type AudioDevice } from "../voice/native/devices";
 import { probeNativeMicrophone, type NativeMicProbe } from "../voice/native/micProbe";
-import { isLinuxDesktop } from "@lib/hostOs";
 import { settingsText as t } from "../../i18n/settings";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 
@@ -131,6 +130,7 @@ async function readDecoding(room: VoiceRoom): Promise<Map<string, DecodingSnapsh
   const manager = room.engine.pcManager;
   // LiveKit receives media on the publisher in single-peer-connection mode.
   // Dual-connection sessions keep their incoming tracks on the subscriber.
+  // The Linux native room's stand-ins serve the host's decoded counters.
   const receiver = manager?.subscriber ?? manager?.publisher;
   const report = await receiver?.getStats();
   if (!report) return null;
@@ -381,11 +381,7 @@ async function checkVoice(run: DiagnosticRun): Promise<void> {
   const room = await bounded(Promise.resolve(services.getRoom()), lifetime, 5000);
   if (!room) {
     emit("signaling", "not-tested", t("diagnostics.detail.joinVoice"));
-    emit(
-      "media",
-      "not-tested",
-      t(isLinuxDesktop() ? "diagnostics.detail.mediaNative" : "diagnostics.detail.joinCall"),
-    );
+    emit("media", "not-tested", t("diagnostics.detail.joinCall"));
     return;
   }
   const native = nativeSignaling(room);
@@ -395,10 +391,6 @@ async function checkVoice(run: DiagnosticRun): Promise<void> {
     return;
   }
   emit("signaling", "passed", t("diagnostics.detail.signalingOpen"));
-  if (native) {
-    emit("media", "not-tested", t("diagnostics.detail.mediaNative"));
-    return;
-  }
   if (room.remoteParticipants.size === 0) {
     emit("media", "not-tested", t("diagnostics.detail.noParticipant"));
     return;

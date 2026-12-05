@@ -51,6 +51,7 @@ var serviceStoreBaselines = map[reflect.Type]int{
 	reflect.TypeFor[ModerationService]():     20,
 	reflect.TypeFor[moderationHistory]():     4,
 	reflect.TypeFor[NSFWService]():           8,
+	reflect.TypeFor[OwnerRecoveryService]():  4,
 	reflect.TypeFor[PermissionService]():     4,
 	reflect.TypeFor[PushDispatcher]():        14,
 	reflect.TypeFor[PushService]():           4,

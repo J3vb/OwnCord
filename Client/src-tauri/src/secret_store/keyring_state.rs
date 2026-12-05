@@ -1,6 +1,6 @@
 //! What this install and this run have learned about the OS credential store.
 //!
-//! Three facts, each small enough to need no lock:
+//! Four facts, each small enough to need no lock:
 //!
 //! - **Declined** (this run): the store refused access, which on Linux means
 //!   an unlock prompt was dismissed or the wallet is closed. Every keyring
@@ -15,6 +15,8 @@
 //!   absence is a read failure instead, so nothing (an identity key above all)
 //!   is created anew while the real copy sits in a closed store. A plain
 //!   marker file in the app data dir records it; it holds no secret.
+//! - **Reached** (this run): the store answered a call, which lets the
+//!   marked fallback entries (`parked`) be settled once in the run.
 //! - **Reported** (this run): which store answered last, logged once per
 //!   change under `credential store:`, so a log names the store in use.
 
@@ -28,6 +30,22 @@ pub(super) const EMPTY_PENDING_QUEUE: &str = "[]";
 
 static DECLINED: AtomicBool = AtomicBool::new(false);
 
+/// The OS store answered a call in this run (it returned, kept or removed a
+/// secret, or said it holds none).
+static REACHED: AtomicBool = AtomicBool::new(false);
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
+/// The store answered a call; see [`answered`].
+pub(super) fn note_reached() {
+    REACHED.store(true, Ordering::Relaxed);
+}
+
+/// Whether the OS store answered a call in this run. The Android Keystore
+/// raises no prompt and is always taken as answering.
+pub(super) fn answered() -> bool {
+    cfg!(target_os = "android") || REACHED.load(Ordering::Relaxed)
+}
+
 #[cfg_attr(target_os = "android", allow(dead_code))]
 /// The store refused access (a dismissed unlock prompt, a closed wallet).
 pub(super) fn note_declined() {
@@ -38,6 +56,7 @@ pub(super) fn note_declined() {
 /// The store returned or kept a secret, so it is open again.
 pub(super) fn note_answered() {
     DECLINED.store(false, Ordering::Relaxed);
+    note_reached();
 }
 
 pub(super) fn declined() -> bool {

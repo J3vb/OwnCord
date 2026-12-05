@@ -30,7 +30,7 @@ func runRestoreCLI(cfgPath string, args []string) int {
 		return code
 	}
 
-	cfg, err := config.Load(cfgPath)
+	cfg, err := config.LoadOffline(cfgPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: load config: %v\n", err)
 		return 1
