@@ -192,7 +192,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Added
 
-- A locked-out owner with a shell on the server's host can run `chatserver owner-recovery` (with the server stopped) for a one-time recovery credential, instead of restoring a backup and running setup again. See [Locked out of the owner account](docs/hosting/backups.md#locked-out-of-the-owner-account).
+- A locked-out owner with a shell on the server's host can run `chatserver owner-recovery` (with the server stopped) for a one-time recovery credential, instead of restoring a backup and running setup again. Issuing and using it show in the audit log as `owner_recovery_issued` and `owner_recovery_used`. See [Locked out of the owner account](docs/hosting/backups.md#locked-out-of-the-owner-account).
 - The hosting guide explains how to let the OwnCord app through CrowdSec and similar request filters, and how to lift a block.
 - The app sends reads it needs at the same moment (for example when Settings opens) as one request to the new `POST /api/v1/batch`, so your proxy log shows fewer lines. Each read still counts toward its own rate limit. An older server gets separate requests as before.
 
