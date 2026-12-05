@@ -340,3 +340,42 @@ fn a_marked_fallback_copy_that_cannot_be_removed_after_a_keyring_write_is_overwr
         }
     }
 }
+
+#[test]
+fn a_mark_whose_removal_fails_to_reach_disk_is_still_replaced() {
+    // The fallback file's removal drops the entry from memory, then its
+    // write to disk fails: the mark is still on disk for the next run.
+    let disk = RefCell::new(HashMap::from([(
+        SIGN_IN.to_string(),
+        parked::removal(SIGN_IN).to_string(),
+    )]));
+    let cache = RefCell::new(disk.borrow().clone());
+    let result = set_checked(
+        SIGN_IN,
+        "newest",
+        || false,
+        |_, _| Ok(()),
+        |_| Ok(Some("newest".to_string())),
+        |_| panic!("round-tripped"),
+        |a, s| {
+            cache.borrow_mut().insert(a.to_string(), s.to_string());
+            disk.borrow_mut().insert(a.to_string(), s.to_string());
+            Ok(())
+        },
+        |a| {
+            cache.borrow_mut().remove(a);
+            Err("disk full".to_string())
+        },
+        |a| {
+            cache
+                .borrow()
+                .get(a)
+                .is_some_and(|raw| parked::parse(a, raw).is_some())
+        },
+    );
+    let on_disk = disk.borrow().get(SIGN_IN).cloned();
+    assert!(
+        result.is_err() || on_disk.as_deref() == Some("newest"),
+        "a mark left on disk would undo this write on the next run: {result:?}, {on_disk:?}"
+    );
+}

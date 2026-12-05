@@ -167,7 +167,7 @@ fn set_with(
 /// again on every send. No stale keyring copy is purged either, for the same
 /// reason; [`get_with`] reads these accounts' fallback copy first.
 /// `fallback_marked` says whether the fallback entry carries a mark
-/// (`parked`); it is asked only when that entry could not be removed.
+/// (`parked`); it is asked before a written secret's fallback entry is removed.
 #[allow(clippy::too_many_arguments)]
 fn set_checked(
     account: &str,
@@ -202,8 +202,9 @@ fn set_checked(
                 // A machine that was previously degraded and has since been
                 // fixed must not keep a stale ciphertext shadowing the real
                 // store on the next read.
+                // Read first: a removal that fails to reach disk leaves the mark there.
+                let marked = parked::marks(account) && fallback_marked(account);
                 if let Err(e) = fallback_clear(account) {
-                    let marked = parked::marks(account) && fallback_marked(account);
                     keep_fallback_current(account, secret, &e, marked, &fallback_set)?;
                 }
                 return Ok(Backend::Keyring);
@@ -982,8 +983,13 @@ fn clear_fallback(app: &AppHandle, account: &str) -> Result<(), String> {
         .map_err(|e| format!("failed to open credential fallback store: {e}"))?;
     // `delete` reports whether a key was present; only flush when one was, so
     // the common healthy path does not rewrite the file on every save.
+    let old = store.get(account);
     if store.delete(account) {
         if let Err(e) = store.save() {
+            // It is still on disk, so keep it in memory too.
+            if let Some(v) = old {
+                store.set(account, v);
+            }
             return Err(format!(
                 "failed to flush credential fallback removal for '{account}': {e}"
             ));
