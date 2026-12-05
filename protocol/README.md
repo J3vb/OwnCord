@@ -142,10 +142,13 @@ When this tree's epoch is newer than the tag's, the bump is the planned break:
 the server refuses the tag's clients at the handshake, so neither half applies.
 The script then looks under this tree's fixtures for a journey whose auth frame
 carries the old epoch and whose answer is `auth_error`
-`protocol_epoch_unsupported` with `min_epoch` above it. If one is recorded it
-prints an `EPOCH BOUNDARY` report and passes; if none is, it fails, because
-nothing would prove the old clients land on the update screen instead of a
-reconnect loop. An epoch that goes backwards always fails.
+`protocol_epoch_unsupported` with `min_epoch` above it. If none is recorded it
+fails. If one is, it replays that refusal frame through the tag's own client
+(`Client/tests/compat/epoch-refusal.compat.ts`, copied into the old tree): the
+old client must stop without reconnecting, mark the host as needing a client
+update while keeping its sign-in, and offer the update on the connect page. Then
+it prints an `EPOCH BOUNDARY` report and passes. An epoch that goes backwards
+always fails.
 
 Run it locally from the repository root. It needs the release tags and an
 `npm ci` of the old client, and removes its temporary worktree afterwards:

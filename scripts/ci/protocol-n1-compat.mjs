@@ -18,8 +18,10 @@
 // tag's, the server refuses that release's clients at the handshake and sends
 // them to the update screen, so neither half applies. The check then proves the
 // refusal instead: today's fixtures must record the old epoch's auth frame
-// answered by auth_error protocol_epoch_unsupported with a min_epoch above it.
-// It prints an epoch-boundary report and passes. N-1 resumes against the first
+// answered by auth_error protocol_epoch_unsupported with a min_epoch above it,
+// and the tag's own client, shown that frame, must stop without reconnecting and
+// land on the update screen (Client/tests/compat/epoch-refusal.compat.ts). It
+// prints an epoch-boundary report and passes. N-1 resumes against the first
 // release tagged on the new epoch.
 //
 // Usage: node scripts/ci/protocol-n1-compat.mjs [--tag vX.Y.Z] [--keep]
@@ -46,6 +48,8 @@ const EPOCH_REFUSED_CODE = "protocol_epoch_unsupported";
 const STRICT_TEST = "tests/contract/protocol-fixtures.test.ts";
 const COMPAT_SRC = path.join(REPO, "Client", "tests", "compat", "n1-new-frames.compat.ts");
 const COMPAT_DEST = "tests/contract/n1-new-frames.test.ts";
+const REFUSAL_SRC = path.join(REPO, "Client", "tests", "compat", "epoch-refusal.compat.ts");
+const REFUSAL_DEST = "tests/unit/n1-epoch-refusal.test.ts";
 // Anything that is not a plain release tag is not "the previous release".
 const PRERELEASE_NOISE = /nightly|[-.]rc\.?\d*$|alpha|dev|snapshot/i;
 
@@ -217,7 +221,7 @@ function isEpochRefusal(frame, oldEpoch, nowEpoch) {
 /**
  * The fixture under nowDir that shows a client on oldEpoch being refused: its
  * auth frame carries that epoch and the server answers with the epoch refusal.
- * Returns the file name, or null when no fixture records it.
+ * Returns the file name and the refusal frame, or null when no fixture records it.
  */
 export function findEpochRefusal(nowDir, oldEpoch, nowEpoch) {
   for (const f of jsonFiles(nowDir)) {
@@ -232,10 +236,10 @@ export function findEpochRefusal(nowDir, oldEpoch, nowEpoch) {
       const sent = frames.some(
         (w) => w?.dir === "c2s" && w.frame?.type === "auth" && w.frame.payload?.epoch === oldEpoch,
       );
-      const refused = frames.some(
+      const refused = frames.find(
         (w) => w?.dir === "s2c" && isEpochRefusal(w.frame, oldEpoch, nowEpoch),
       );
-      if (sent && refused) return f;
+      if (sent && refused) return { file: f, frame: refused.frame };
     }
   }
   return null;
@@ -243,8 +247,9 @@ export function findEpochRefusal(nowDir, oldEpoch, nowEpoch) {
 
 /**
  * Decide what an epoch difference means. Returns null when both trees speak the
- * same epoch (run the N-1 halves); returns the boundary report when today's
- * epoch is newer and the refusal is recorded; throws otherwise.
+ * same epoch (run the N-1 halves); returns the boundary report and the recorded
+ * refusal when today's epoch is newer and the refusal is recorded; throws
+ * otherwise.
  */
 export function epochBoundary({ tag, oldEpoch, nowEpoch, nowDir }) {
   if (nowEpoch === oldEpoch) return null;
@@ -264,14 +269,16 @@ export function epochBoundary({ tag, oldEpoch, nowEpoch, nowDir }) {
       1,
     );
   }
-  return [
+  const report = [
     `EPOCH BOUNDARY: ${tag} speaks protocol epoch ${oldEpoch}; this tree speaks epoch ${nowEpoch}.`,
     `  - ${tag} clients are refused at the handshake with auth_error ${EPOCH_REFUSED_CODE}`,
-    `    (recorded in ${path.join(fixturesRel(nowEpoch), refusal)}), which sends them to the update screen.`,
+    `    (recorded in ${path.join(fixturesRel(nowEpoch), refusal.file)}); ${tag}'s own client was`,
+    `    replayed against that frame and lands on the update screen without reconnecting.`,
     `  - Clients and servers on epoch ${oldEpoch} and epoch ${nowEpoch} upgrade together; the strict and`,
     `    tolerant replays do not apply across an epoch bump and were not run.`,
     `  - The N-1 client promise resumes against the first release tagged on epoch ${nowEpoch}.`,
   ].join("\n");
+  return { report, refusal };
 }
 
 function countPassed(reportFile) {
@@ -315,14 +322,53 @@ function main() {
   }
 }
 
+function npmCi(tag, client) {
+  const ci = run("npm", ["ci", "--engine-strict=false", "--no-audit", "--no-fund"], {
+    cwd: client,
+  });
+  if (ci !== 0) throw new CompatError(`npm ci failed in the ${tag} client (exit ${ci})`, 2);
+}
+
+function missingApi(out) {
+  return /Failed to resolve import|Cannot find module|does not provide an export|is not a function/.test(
+    out,
+  );
+}
+
+// Across an epoch bump: the tag's own client, shown today's recorded refusal,
+// must stop and land on the update screen (Client/tests/compat/epoch-refusal.compat.ts).
+function replayRefusal(tag, tree, frame) {
+  const client = path.join(tree, "Client");
+  npmCi(tag, client);
+  cpSync(REFUSAL_SRC, path.join(client, REFUSAL_DEST));
+  const res = runCaptured("npx", ["vitest", "run", REFUSAL_DEST], {
+    cwd: client,
+    env: { ...process.env, N1_EPOCH_REFUSAL_FRAME: JSON.stringify(frame) },
+  });
+  if (res.status === 0) return;
+  if (missingApi(res.out)) {
+    throw new CompatError(
+      `The epoch refusal replay could not run against ${tag}: an API it uses is missing from that tree (see the error above). ` +
+        `Fix Client/tests/compat/epoch-refusal.compat.ts to use only what ${tag} has; this is not a protocol break.`,
+      2,
+    );
+  }
+  throw new CompatError(
+    `${tag}'s client does not land on the update screen when this server refuses its epoch (output above). ` +
+      `Its users would be stuck; the refusal frame must stay one that release understands.`,
+    1,
+  );
+}
+
 function compat(tag, tree, work) {
   const oldEpoch = readEpoch(tree);
   const nowEpoch = readEpoch(REPO);
   const nowDir = path.join(REPO, fixturesRel(nowEpoch));
   const boundary = epochBoundary({ tag, oldEpoch, nowEpoch, nowDir });
   if (boundary !== null) {
+    replayRefusal(tag, tree, boundary.refusal.frame);
     console.log(
-      `\n${boundary}\n\nN-1 compat OK: epoch boundary ${oldEpoch} -> ${nowEpoch} against ${tag}`,
+      `\n${boundary.report}\n\nN-1 compat OK: epoch boundary ${oldEpoch} -> ${nowEpoch} against ${tag}`,
     );
     return 0;
   }
@@ -365,10 +411,7 @@ function compat(tag, tree, work) {
   console.log(`strict: ${shared.length} fixture files overwritten with the current wire`);
 
   const client = path.join(tree, "Client");
-  const ci = run("npm", ["ci", "--engine-strict=false", "--no-audit", "--no-fund"], {
-    cwd: client,
-  });
-  if (ci !== 0) throw new CompatError(`npm ci failed in the ${tag} client (exit ${ci})`, 2);
+  npmCi(tag, client);
 
   const strictReport = path.join(work, "strict.json");
   const strict = runCaptured(
@@ -407,11 +450,7 @@ function compat(tag, tree, work) {
       env: { ...process.env, N1_NEW_FIXTURE_DIR: newDir },
     });
     if (tol.status !== 0) {
-      if (
-        /Failed to resolve import|Cannot find module|does not provide an export|is not a function/.test(
-          tol.out,
-        )
-      ) {
+      if (missingApi(tol.out)) {
         throw new CompatError(
           `The tolerant replay could not run against ${tag}: an API it uses is missing from that tree (see the error above). ` +
             `Fix Client/tests/compat/n1-new-frames.compat.ts to use only what ${tag} has; this is not a protocol break.`,

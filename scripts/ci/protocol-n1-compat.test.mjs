@@ -198,7 +198,14 @@ test("the same epoch on both sides runs the N-1 halves", (t) => {
 
 test("an epoch bump with the recorded refusal passes with a boundary report", (t) => {
   const { dir } = tree(t, { fixtures: { "epoch-refused.json": refusalTranscript() } });
-  const report = epochBoundary({ tag: "v2.12.0", oldEpoch: 1, nowEpoch: 2, nowDir: dir });
+  const { report, refusal } = epochBoundary({
+    tag: "v2.12.0",
+    oldEpoch: 1,
+    nowEpoch: 2,
+    nowDir: dir,
+  });
+  assert.equal(refusal.file, "epoch-refused.json");
+  assert.deepEqual(refusal.frame, refusalTranscript().connections.old[1].frame);
   assert.match(
     report,
     /^EPOCH BOUNDARY: v2\.12\.0 speaks protocol epoch 1; this tree speaks epoch 2\./,
@@ -251,5 +258,5 @@ test("an unreadable fixture is skipped, not fatal", (t) => {
   const { dir } = tree(t, {
     fixtures: { "broken.json": "{not json", "epoch-refused.json": refusalTranscript() },
   });
-  assert.equal(findEpochRefusal(dir, 1, 2), "epoch-refused.json");
+  assert.equal(findEpochRefusal(dir, 1, 2)?.file, "epoch-refused.json");
 });
