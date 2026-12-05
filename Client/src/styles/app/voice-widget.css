@@ -53,7 +53,7 @@
   gap: 3px;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--green) 14%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
   color: var(--text-positive);
   font-size: var(--font-size-xxs);
   font-weight: 700;

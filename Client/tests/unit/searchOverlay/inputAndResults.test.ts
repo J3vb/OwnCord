@@ -239,6 +239,33 @@ describe("createSearchOverlay", () => {
     overlay.destroy?.();
   });
 
+  it("returns focus to the control it opened from when destroyed", () => {
+    const opener = document.createElement("button");
+    container.appendChild(opener);
+    opener.focus();
+    const overlay = mountOverlay(container, makeOptions());
+    searchInput(container).focus();
+    expect(document.activeElement).not.toBe(opener);
+
+    overlay.destroy?.();
+
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("leaves focus alone on destroy when it moved out of the overlay", () => {
+    const opener = document.createElement("button");
+    const elsewhere = document.createElement("button");
+    container.append(opener, elsewhere);
+    opener.focus();
+    const overlay = mountOverlay(container, makeOptions());
+    searchInput(container).focus();
+    elsewhere.focus();
+
+    overlay.destroy?.();
+
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it("closes on Escape after clicking a result moves focus off the input", async () => {
     const result = makeResult({ message_id: 7 });
     const onSearch = vi.fn().mockResolvedValue({ results: [result] });

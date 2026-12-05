@@ -87,6 +87,9 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
   let searchAbort: AbortController | null = null;
   let lastSearchTime = 0;
   let deck: SearchDeck | null = null;
+  // Where focus was when the overlay opened, for layouts with no deck head to
+  // hand it back to.
+  let opener: HTMLElement | null = null;
 
   /** The channel filter for the current scope: undefined = whole server. */
   function scopeChannelId(): number | undefined {
@@ -350,6 +353,8 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
   }
 
   function mount(container: Element): void {
+    const active = document.activeElement;
+    opener = active instanceof HTMLElement && active !== document.body ? active : null;
     root = createElement("div", {
       class: "search-overlay open",
       "data-testid": "search-overlay",
@@ -480,7 +485,14 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     disposable.destroy();
     root?.remove();
     root = null;
-    deck?.restoreFocus();
+    if (deck !== null) {
+      deck.restoreFocus();
+    } else if (opener?.isConnected === true && document.activeElement === document.body) {
+      // Focus fell out with the removed overlay; if it moved elsewhere (a hit
+      // jumped into the message list), leave it there.
+      opener.focus();
+    }
+    opener = null;
   }
 
   return { mount, destroy };
