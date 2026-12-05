@@ -285,6 +285,7 @@ release changes the database, and anything an operator must do first.)
 - **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
 - **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
 - **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
+- **A connection the server ends (signed in on another device, a sign-out, a full message queue) now closes within seconds.** The app is told why before anything else still queued for it.
 
 ### Known issues
 
