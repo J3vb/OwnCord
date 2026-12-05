@@ -155,3 +155,19 @@ func TestMentionWorker_StopAppliesJobsInsideTheWindow(t *testing.T) {
 		t.Fatalf("stopAndDrain applied %d of 5 jobs", n)
 	}
 }
+
+// TestMentionWorker_SelectiveFlushLeavesQueuedJobTicking pins the one arm that
+// is not a receive: a selective flush on an idle worker drains a just-queued
+// job it does not match, and the ticker alone must still apply it.
+func TestMentionWorker_SelectiveFlushLeavesQueuedJobTicking(t *testing.T) {
+	t.Parallel()
+	for range 20 {
+		log := newMentionApplyLog()
+		w := newMentionWorker(&batchSpyStore{})
+		w.run(t.Context())
+		w.enqueue(log.job(1))
+		w.flushMessages(context.Background(), []int64{99})
+		log.waitApplied(t, 1, 2*time.Second)
+		w.stopAndDrain(context.Background())
+	}
+}

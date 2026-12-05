@@ -299,12 +299,12 @@ func (w *AuditWriter) run(ctx context.Context) {
 	var timerC <-chan time.Time
 
 	batch := make([]AuditEntry, 0, w.batchSize)
-	flush := func() {
+	flushWith := func(fctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
 		w.flushes.Add(1)
-		persisted, err := w.store.PersistAudits(ctx, batch)
+		persisted, err := w.store.PersistAudits(fctx, batch)
 		if persisted > 0 {
 			w.persisted.Add(uint64(persisted))
 		}
@@ -315,30 +315,43 @@ func (w *AuditWriter) run(ctx context.Context) {
 		}
 		batch = batch[:0]
 	}
+	flush := func() { flushWith(ctx) }
 
 	for {
 		select {
 		case <-w.stop:
 			// Drain what is left, bounded by w.stopCtxDone: once it fires, flush once
 			// and exit. Any in-flight flush finishes before w.done closes, so Stop's
-			// caller never closes the store under it.
+			// caller never closes the store under it. The writes outlive an owner
+			// that is already gone, each bounded so shutdown stays short.
+			drainFlush := func() {
+				fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), strandedWriteTimeout)
+				flushWith(fctx)
+				cancel()
+			}
 			for {
 				select {
 				case a := <-w.queue:
 					batch = append(batch, a)
 					if len(batch) >= w.batchSize {
-						flush()
+						drainFlush()
 					}
 				case <-w.stopCtxDone:
-					flush()
+					drainFlush()
 					return
 				default:
-					flush()
+					drainFlush()
 					return
 				}
 			}
 		case <-ctx.Done():
-			flush()
+			// The owner went away with entries still queued: write them on a
+			// context that outlives the cancellation, bounded so shutdown stays
+			// short.
+			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), strandedWriteTimeout)
+			batch = w.drainQueued(batch)
+			flushWith(fctx)
+			cancel()
 			return
 		case a := <-w.queue:
 			batch = append(batch, a)

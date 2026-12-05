@@ -30,6 +30,9 @@ func TestAuditWriter_IdleTakesNoTimerWakeups(t *testing.T) {
 
 	w.Enqueue(1, "idle_probe", "user", 2, "")
 	waitForPersisted(t, w, 1)
+	for deadline := time.Now().Add(5 * time.Second); fires.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	time.Sleep(10 * every)
 	if n := fires.Load(); n != 1 {
 		t.Fatalf("timer fired %d times for one entry, want 1", n)
@@ -81,12 +84,23 @@ func TestAuditWriter_ConcurrentEnqueuesAllWritten(t *testing.T) {
 	}
 }
 
+// ctxAuditStore refuses a write on a done context, as the real store does.
+type ctxAuditStore struct{ *fakeAuditStore }
+
+func (s ctxAuditStore) PersistAudits(ctx context.Context, entries []db.AuditEntry) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return s.fakeAuditStore.PersistAudits(ctx, entries)
+}
+
 // TestAuditWriter_OwnerCancelWritesEntriesBeforeTheTimer pins shutdown with the
-// timer armed and not yet fired: cancelling the owner still writes them.
+// timer armed and not yet fired and entries still queued: cancelling the owner
+// still writes every one of them, on a store that refuses a done context.
 func TestAuditWriter_OwnerCancelWritesEntriesBeforeTheTimer(t *testing.T) {
 	t.Parallel()
 	store := &fakeAuditStore{}
-	w := db.NewAuditWriter(store, 64, 50, time.Hour)
+	w := db.NewAuditWriter(ctxAuditStore{store}, 64, 50, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())
 	w.Start(ctx)
 	for i := range 5 {

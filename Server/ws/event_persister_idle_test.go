@@ -54,6 +54,9 @@ func TestEventPersister_IdleTakesNoTimerWakeups(t *testing.T) {
 
 	p.Enqueue(1, "broadcast", 0, []byte(`{}`))
 	waitPersisterPersisted(t, store, 1)
+	for deadline := time.Now().Add(5 * time.Second); fires.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	time.Sleep(10 * every)
 	if n := fires.Load(); n != 1 {
 		t.Fatalf("timer fired %d times for one event, want 1", n)

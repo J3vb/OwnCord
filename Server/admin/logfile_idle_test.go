@@ -71,6 +71,9 @@ func TestLogFile_IdleTakesNoFlushWakeups(t *testing.T) {
 
 	lf.Enqueue(entryAt(time.Now(), "INFO", "one line"))
 	waitSavedLines(t, dir, 1)
+	for deadline := time.Now().Add(5 * time.Second); fires.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	time.Sleep(10 * gap)
 	if n := fires.Load(); n != 1 {
 		t.Fatalf("flush timer fired %d times for one line, want 1", n)
