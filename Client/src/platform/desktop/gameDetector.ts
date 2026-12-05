@@ -6,6 +6,7 @@ import type {
   DetectedGame,
   DetectPrefs,
   GameDetector,
+  GameScan,
   RunningProgram,
 } from "../contracts/gameDetector";
 
@@ -48,14 +49,16 @@ export const gameDetector: GameDetector = {
   get available(): boolean {
     return !isAndroidHost();
   },
-  async detect(prefs?: DetectPrefs): Promise<DetectedGame | null> {
+  async detect(prefs?: DetectPrefs): Promise<GameScan> {
     try {
       const raw =
         prefs === undefined
           ? await invoke<unknown>("detect_game")
           : await invoke<unknown>("detect_game", { prefs });
       return parseDetected(raw);
-    } catch {
+    } catch (reason) {
+      // The host refuses a scan while another one runs.
+      if (reason === "busy") return "busy";
       // A failed scan is "no game": the webview keeps working without it.
       return null;
     }

@@ -296,6 +296,18 @@ describe("Settings > Activity", () => {
     );
   });
 
+  it("keeps the shown game while the host refuses a refresh as busy", async () => {
+    invoke.mockResolvedValueOnce({ name: "Factorio", source: "steam", startedAtMs: 1 });
+    invoke.mockRejectedValue("busy");
+    const host = mountRows();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(invoke.mock.calls.length).toBeGreaterThan(1);
+    expect(host.querySelector('[data-testid="game-activity-detected"]')?.textContent).toBe(
+      "Detected now: Factorio",
+    );
+  });
+
   it("turning it off saves the pref, scans no more, and hides the detected line", async () => {
     invoke.mockResolvedValue({ name: "Factorio", source: "steam", startedAtMs: 1 });
     const host = mountRows();

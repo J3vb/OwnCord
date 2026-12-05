@@ -387,6 +387,19 @@ fn failed_republish_keeps_the_withdrawal_pending() {
     assert!(w.take());
 }
 
+/// An enable after a full reconnect whose SDK republish failed takes the
+/// first-publish path; one made while the room is still reconnecting does not,
+/// so it cannot publish a second microphone beside the SDK's own republish.
+/// (`Room` cannot be built here: `NativeSession::mic_is_orphaned` feeds this
+/// from the live room.)
+#[test]
+fn orphaned_mic_takes_a_fresh_publish() {
+    assert!(mic_orphaned(true, false));
+    assert!(!mic_orphaned(false, false));
+    assert!(!mic_orphaned(true, true));
+    assert!(!mic_orphaned(false, true));
+}
+
 #[test]
 fn withdrawn_flag_is_consumed_once() {
     let w = MicWithdrawn::default();

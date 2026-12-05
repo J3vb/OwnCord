@@ -292,6 +292,38 @@ describe("NativeRoom room surface", () => {
     expect(host.calls.at(-1)).toEqual(["setMicrophone", [1, true, 96_000]]);
   });
 
+  it("enables a live microphone again once a full reconnect completes, and a muted one not", async () => {
+    const room = createNativeRoom(audio);
+    await room.connect("u", "t");
+    await room.localParticipant.setMicrophoneEnabled(true, undefined, {
+      audioPreset: { maxBitrate: 96_000 },
+    });
+    emit({ session: 1, event: { type: "reconnecting" } });
+    expect(micCalls()).toHaveLength(1);
+    emit({ session: 1, event: { type: "reconnected" } });
+    await vi.waitFor(() => expect(micCalls()).toHaveLength(2));
+    expect(micCalls()[1]).toEqual(["setMicrophone", [1, true, 96_000]]);
+
+    await room.localParticipant.setMicrophoneEnabled(false);
+    emit({ session: 1, event: { type: "reconnected" } });
+    await Promise.resolve();
+    expect(micCalls().at(-1)).toEqual(["setMicrophone", [1, false, 96_000]]);
+    expect(micCalls()).toHaveLength(3);
+  });
+
+  it("a mute during the reconnect re-enable's gate sends wins over the re-enable", async () => {
+    const room = createNativeRoom(audio);
+    await room.connect("u", "t");
+    await room.localParticipant.setMicrophoneEnabled(true);
+    emit({ session: 1, event: { type: "reconnected" } });
+    await room.localParticipant.setMicrophoneEnabled(false);
+    await vi.waitFor(() => expect(micCalls().at(-1)).toEqual(["setMicrophone", [1, false]]));
+    // Let the re-enable's remaining awaits run out.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(micCalls().at(-1)).toEqual(["setMicrophone", [1, false]]);
+    expect(Reflect.get(room, "capturing")).toBe(false);
+  });
+
   describe("push-to-talk gate", () => {
     // DP-30 / D5: while push-to-talk is armed the capture stays open and the
     // session's gate sends silence, so a press never reopens the device.

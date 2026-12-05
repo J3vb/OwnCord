@@ -16,6 +16,11 @@ export interface DetectedGame {
   readonly startedAtMs: number;
 }
 
+/** One scan's answer: the game, null when none is running, or "busy" when the
+ *  host refused because another scan is still running. A busy answer says
+ *  nothing about the game, so the caller keeps what it showed. */
+export type GameScan = DetectedGame | null | "busy";
+
 /** A program the user added as a game: its executable and the name to show. */
 export interface ManualGame {
   readonly path: string;
@@ -40,10 +45,10 @@ export interface GameDetector {
   /** False where nothing can be scanned (the web build): the setting is hidden
    *  and no poll runs. Others' games are still shown there. */
   readonly available: boolean;
-  /** The game being played, or null. A manual entry wins over an automatic
-   *  match and a hidden game is skipped. Never rejects: a host failure reads
-   *  as "no game". */
-  detect(prefs?: DetectPrefs): Promise<DetectedGame | null>;
+  /** The game being played, null, or "busy". A manual entry wins over an
+   *  automatic match and a hidden game is skipped. Never rejects: a host
+   *  failure reads as "no game". */
+  detect(prefs?: DetectPrefs): Promise<GameScan>;
   /** The user's own running programs, for the picker. The list stays on this
    *  device; it is only shown locally. Never rejects: a failure reads as []. */
   listRunningPrograms(): Promise<readonly RunningProgram[]>;

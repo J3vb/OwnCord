@@ -216,6 +216,10 @@ release changes the database, and anything an operator must do first.)
 - **A forum reloading after a reconnect could show older reply counts and drop a brand-new post.** Changes that arrive while it reloads now stay.
 - **Closing New Post while it was still sending could post it without its files.** The files are kept until the post is confirmed or refused.
 - **Clicking a picture or clip while automatic loading was paused by a request filter left the viewer blank.** A click now loads it right away.
+- **Switching voice channel while the first one was still connecting took about 15 seconds.** The new channel now connects right away.
+- **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
+- **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
+- **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
 
 ### Known issues
 

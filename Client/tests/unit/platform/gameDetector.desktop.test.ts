@@ -49,6 +49,13 @@ describe("gameDetector (desktop)", () => {
     await expect(gameDetector.detect()).resolves.toBeNull();
   });
 
+  it("answers busy, not null, when the host refuses because a scan is running", async () => {
+    invoke.mockRejectedValue("busy");
+    await expect(gameDetector.detect()).resolves.toBe("busy");
+    invoke.mockRejectedValue("other");
+    await expect(gameDetector.detect()).resolves.toBeNull();
+  });
+
   it("answers null for a payload that is not a well-formed game", async () => {
     for (const payload of [
       undefined,
