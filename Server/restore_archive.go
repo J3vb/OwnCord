@@ -68,7 +68,7 @@ retention sweeps recorded since then stay in force.
 		return 1
 	}
 
-	unlock, ok := lockForArchiveRestore(dbPath, layout.dbPath)
+	unlock, ok := lockForArchiveRestore(cfgPath, dbPath, layout.dbPath)
 	if !ok {
 		return 1
 	}

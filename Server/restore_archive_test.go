@@ -557,3 +557,87 @@ func TestArchiveRestore_ConfigOnlyWithTheFlag(t *testing.T) {
 		t.Errorf("--with-config with a database backup exited %d, want 2 (usage)", code)
 	}
 }
+
+// A server started before the panel moved database.path still holds its lock at config.yaml's own
+// path, so a full-archive restore refuses and changes nothing.
+func TestArchiveRestore_RefusesWhileBasePathLockHeldAndPathMoved(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "owner")
+	archive := s.takeArchive(t)
+	moved := filepath.Join(s.dataDir, "moved.db")
+	raw, err := os.ReadFile(s.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(moved, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveOverrides(config.OverridesPath(s.dataDir), map[string]any{"database.path": moved}); err != nil {
+		t.Fatal(err)
+	}
+	// The lock file exists before the fingerprint, which is taken while nobody holds it: on Windows a
+	// held lock file cannot be read.
+	release, err := db.AcquireProcessLock(s.dbPath)
+	if err != nil {
+		t.Fatalf("AcquireProcessLock: %v", err)
+	}
+	release()
+	before := tree(t, s.root)
+	if release, err = db.AcquireProcessLock(s.dbPath); err != nil {
+		t.Fatalf("AcquireProcessLock: %v", err)
+	}
+	code := s.restore(t, "--force", archive)
+	release()
+	if code == 0 {
+		t.Fatal("restore ran while the base path lock was held, want a refusal")
+	}
+	sameTree(t, "a refused restore", before, tree(t, s.root))
+}
+
+// With the server stopped and the database moved off its base path, the swap leaves the base path's lock
+// file in place, since the restore holds it open (on Windows a rename of it fails), and the restore runs.
+func TestArchiveRestore_KeepsBasePathLockWhenPathMoved(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "owner")
+	base := s.dbPath
+	moved := filepath.Join(s.dataDir, "moved.db")
+	raw, err := os.ReadFile(s.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(moved, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveOverrides(config.OverridesPath(s.dataDir), map[string]any{"database.path": moved}); err != nil {
+		t.Fatal(err)
+	}
+	s.dbPath, s.cfg.Database.Path = moved, moved
+	if !newRestoreLayoutFor(t, s).root("data").kept(filepath.Base(db.LockFilePath(base))) {
+		t.Fatal("the swap would move the base path's lock file, which the restore holds open")
+	}
+	archive := s.takeArchive(t)
+	if code := s.restore(t, "--force", archive); code != 0 {
+		t.Fatalf("restore exit %d, want 0", code)
+	}
+}
+
+// A base path whose lock sits in a sub-folder the swap would move is refused before anything changes.
+func TestArchiveRestore_RefusesBasePathInMovedSubFolder(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "owner")
+	sub := filepath.Join(s.dataDir, "old")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(s.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = []byte(strings.Replace(string(body), filepath.ToSlash(s.dbPath), filepath.ToSlash(filepath.Join(sub, "chatserver.db")), 1))
+	if err := os.WriteFile(s.cfgPath, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveOverrides(config.OverridesPath(s.dataDir), map[string]any{"database.path": s.dbPath}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRestoreLayout(s.cfg, s.cfgPath, s.dbPath, false); err == nil || !strings.Contains(err.Error(), "base path") {
+		t.Fatalf("newRestoreLayout = %v, want a sub-folder refusal", err)
+	}
+}

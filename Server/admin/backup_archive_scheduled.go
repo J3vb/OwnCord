@@ -336,7 +336,15 @@ func WritePreRestoreArchive(ctx context.Context, cfg *config.Config, configPath 
 	defer func() { _ = os.RemoveAll(work) }()
 
 	opts := SetupOptions{RunningCfg: cfg, ConfigPath: configPath}
-	built, err := buildArchiveWith(ctx, live, opts, paths, work, archiveBuildOptions{durable: true, raw: live == nil})
+	bo := archiveBuildOptions{durable: true, raw: live == nil}
+	if base, err := config.BaseConfig(configPath); err == nil {
+		basePath := base.Database.Path
+		if basePath == "" {
+			basePath = defaultDatabaseFile()
+		}
+		bo.heldLock = db.LockFilePath(basePath)
+	}
+	built, err := buildArchiveWith(ctx, live, opts, paths, work, bo)
 	if err != nil {
 		return "", fmt.Errorf("building the pre-restore archive: %w", err)
 	}

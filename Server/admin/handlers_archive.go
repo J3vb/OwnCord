@@ -139,6 +139,9 @@ type archiveBuildOptions struct {
 	// raw archives the database files as they lie (main file, -wal, -shm) instead of a snapshot; the offline
 	// restore uses it for a live database it cannot read, which a snapshot would fail on.
 	raw bool
+	// heldLock is another process-lock file left out: the offline restore holds the base path's open when
+	// the panel moved the database.
+	heldLock string
 }
 
 // archiveOutWrapper, when set, wraps the zip's output; tests use it to fail a write part way, as a disk that
@@ -149,7 +152,7 @@ func buildArchiveWith(ctx context.Context, database *db.DB, opts SetupOptions, p
 	cfg := opts.RunningCfg
 	snapshot := filepath.Join(work, "snapshot.db")
 	plan := func() (*archiveTree, error) {
-		return planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot, bo.raw)
+		return planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot, bo)
 	}
 	t, err := plan()
 	if err != nil {
@@ -273,7 +276,7 @@ func checkArchiveSpace(dir string, need, floor uint64) error {
 // the backup and work dirs, the database's WAL sidecars and process lock file, and in-progress *.tmp files;
 // the live database is replaced by the snapshot. Also left out: an offline restore's working folders and journal.
 // raw keeps the database files as they lie (archiveBuildOptions.raw).
-func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPaths, work, snapshot string, raw bool) (*archiveTree, error) {
+func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPaths, work, snapshot string, bo archiveBuildOptions) (*archiveTree, error) {
 	absData, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolving data dir: %w", err)
@@ -282,12 +285,17 @@ func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPath
 	if err != nil {
 		return nil, fmt.Errorf("resolving data dir: %w", err)
 	}
-	t := &archiveTree{ctx: ctx, snapshot: snapshot, raw: raw}
+	t := &archiveTree{ctx: ctx, snapshot: snapshot, raw: bo.raw}
 	if t.db, err = resolvePath(paths.dbFile); err != nil {
 		return nil, fmt.Errorf("resolving database path: %w", err)
 	}
 	if t.dbLock, err = resolvePath(db.LockFilePath(paths.dbFile)); err != nil {
 		return nil, fmt.Errorf("resolving database lock path: %w", err)
+	}
+	if bo.heldLock != "" {
+		if t.heldLock, err = resolvePath(bo.heldLock); err != nil {
+			return nil, fmt.Errorf("resolving the held lock path: %w", err)
+		}
 	}
 	if t.uploads, err = resolvePath(uploadsDir); err != nil {
 		return nil, fmt.Errorf("resolving uploads dir: %w", err)
@@ -327,6 +335,7 @@ type archiveTree struct {
 	ctx           context.Context
 	db            string
 	dbLock        string
+	heldLock      string
 	uploads       string
 	snapshot      string
 	skip          []string
@@ -411,7 +420,7 @@ func (t *archiveTree) walk(root, prefix string) error {
 // open (on Windows with no sharing, so it cannot be read); *.tmp files are in-progress writes; the
 // restore's working folders and journal belong to no state worth restoring.
 func (t *archiveTree) leftOut(root, path string, d os.DirEntry) (bool, error) {
-	if !d.IsDir() && ((!t.raw && strings.HasPrefix(path, t.db+"-")) || path == t.dbLock || strings.HasSuffix(path, ".tmp")) {
+	if !d.IsDir() && ((!t.raw && strings.HasPrefix(path, t.db+"-")) || path == t.dbLock || (t.heldLock != "" && path == t.heldLock) || strings.HasSuffix(path, ".tmp")) {
 		return true, nil
 	}
 	if path != root && IsRestoreWorkName(d.Name()) {

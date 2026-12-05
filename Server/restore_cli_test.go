@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
@@ -796,5 +797,44 @@ func TestRestoreCLI_RefusesSourceAmongRestoreFilesDBDirSymlinked(t *testing.T) {
 	}
 	if !fileExists(source) {
 		t.Fatal("the source was deleted")
+	}
+}
+
+// A server started before the panel moved database.path still holds its lock at config.yaml's own
+// path; restore refuses then, and goes ahead once that lock is free.
+func TestRestoreCLI_RefusesWhileBasePathLockHeldAndPathMoved(t *testing.T) {
+	cfgPath, basePath, backupDir := restoreCLIFixture(t)
+	dir := filepath.Dir(cfgPath)
+	dataDir := filepath.Join(dir, "data")
+	body := "server:\n  data_dir: " + filepath.ToSlash(dataDir) + "\ndatabase:\n  path: " + filepath.ToSlash(basePath) +
+		"\nbackup:\n  dir: " + filepath.ToSlash(backupDir) + "\n"
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	moved := makeBackup(t, filepath.Join(dir, "moved"), "chatserver.db", "")
+	if err := config.SaveOverrides(config.OverridesPath(dataDir), map[string]any{"database.path": moved}); err != nil {
+		t.Fatal(err)
+	}
+	backup := makeBackup(t, t.TempDir(), "backup.db", "restored-user")
+
+	release, err := db.AcquireProcessLock(basePath)
+	if err != nil {
+		t.Fatalf("AcquireProcessLock: %v", err)
+	}
+	if code := runRestoreCLI(cfgPath, []string{"--force", backup}); code == 0 {
+		release()
+		t.Fatal("restore ran while the base path lock was held, want a refusal")
+	}
+	if userExists(t, moved, "restored-user") {
+		release()
+		t.Fatal("the moved database was replaced while the base path lock was held")
+	}
+	release()
+
+	if code := runRestoreCLI(cfgPath, []string{"--force", backup}); code != 0 {
+		t.Fatalf("restore with no lock held exited %d, want 0", code)
+	}
+	if !userExists(t, moved, "restored-user") {
+		t.Fatal("the restore did not land on the moved database path")
 	}
 }
