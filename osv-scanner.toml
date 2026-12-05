@@ -9,21 +9,14 @@
 #
 # Each entry is a finding that is present at HEAD and reviewed as accepted, so
 # the scan fails on anything NEW. `IgnoredVulns` matches the advisory ID, not the
-# package/version, and osv-scanner does NOT report an entry that no longer
-# matches anything: a stale ignore here stays silent. Remove an entry when its
-# dependency moves to the fixed version named in the reason, and re-check the
-# list whenever a lockfile moves (cargo-deny, below, does fail on its own stale
-# Rust ignores).
-
-# --- npm: dev-only. picomatch 2.3.2 and 4.0.7 reach us only through build and
-# test tools (vite, vitest, knip, tinyglobby, micromatch via patch-package, and
-# the root tooling), ship in no artifact, and no patched version exists yet.
-# The advisory needs an attacker-supplied glob pattern; every pattern here comes
-# from our own build, test and lint config. Drop it once a fixed picomatch is
-# published and the lockfiles move to it.
-[[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-reason = "picomatch dev-only via vite/vitest/knip/tinyglobby/micromatch; no fixed version yet; patterns are our own config"
+# package/version, and osv-scanner itself does NOT report an entry that no
+# longer matches anything. scripts/checks/osv-stale-ignores.mjs does: the same
+# job rescans with no ignores and fails on any entry here that no advisory
+# carries any more (a dependency moved to the fixed version, or the advisory was
+# withdrawn), the way cargo-deny fails on its own unused Rust ignores. Remove
+# the entry it names. Locally:
+#
+#   node scripts/checks/osv-stale-ignores.mjs
 
 # --- Rust: the accepted advisories cargo-deny carries in
 # Client/src-tauri/deny.toml (the authoritative list with the reachability

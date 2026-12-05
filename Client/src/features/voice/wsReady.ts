@@ -86,7 +86,7 @@ export function enforceModeratorAudioState(
     void livekitSession().then(({ setDeafened, setMuted }) => {
       if (applyDeafen) setDeafened(true);
       if (applyMute) setMuted(true);
-      if (releaseMute) setMuted(false);
+      if (releaseMute) setMuted(false, true);
       if (releaseDeafen) setDeafened(false);
     });
   }

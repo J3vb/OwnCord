@@ -250,7 +250,7 @@ describe("WS Dispatcher", () => {
 
       expect(voiceStore.getState().localServerMuted).toBe(false);
       expect(voiceStore.getState().localServerDeafened).toBe(false);
-      expect(vi.mocked(mockSetMuted)).toHaveBeenCalledWith(false);
+      expect(vi.mocked(mockSetMuted)).toHaveBeenCalledWith(false, true);
       expect(vi.mocked(mockSetDeafened)).toHaveBeenCalledWith(false);
     });
 

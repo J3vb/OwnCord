@@ -656,6 +656,18 @@ describe("DmCallPanel — controls while the call connects", () => {
     expect(opts.onCameraToggle).toHaveBeenCalledTimes(1);
   });
 
+  it("disables camera with the reason when the grant leaves video out", () => {
+    setVoice(DM, [vu(SELF)]);
+    patchVoice({ voiceStatus: "connected", cameraDenied: true });
+    const { root } = mount();
+    expect(q(root, "dcp-camera")!.disabled).toBe(true);
+    expect(q(root, "dcp-camera")!.title).toBe("You don't have permission to use video here");
+    expect(q(root, "dcp-share")!.disabled).toBe(false);
+
+    patchVoice({ cameraDenied: false });
+    expect(q(root, "dcp-camera")!.disabled).toBe(false);
+  });
+
   it("disables share with the reason when the grant leaves screen share out", () => {
     setVoice(DM, [vu(SELF)]);
     patchVoice({ voiceStatus: "connected", shareDenied: true });

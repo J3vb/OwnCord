@@ -105,7 +105,7 @@ func TestVoiceMembershipWritesOnlyInRegistry(t *testing.T) {
 		{
 			name: "a slot mutator call outside the registry is flagged",
 			path: "ws/livekit_webhook.go",
-			src:  "package ws\nfunc f(c *Client) { c.clearExact(1, \"t\"); c.setE2EE(e2eeAnnounce{}) }\n",
+			src:  "package ws\nfunc f(c *Client) { c.clearExact(1, \"t\"); c.setE2EEIfChannel(1, e2eeAnnounce{}) }\n",
 			want: 2,
 		},
 		{
@@ -129,13 +129,13 @@ func TestVoiceMembershipWritesOnlyInRegistry(t *testing.T) {
 		{
 			name: "an allow-listed site at its exact count is clean",
 			path: "ws/voice_e2ee_announce.go",
-			src:  "package ws\nfunc f(c *Client) { c.voice.setE2EE(e2eeAnnounce{}) }\n",
+			src:  "package ws\nfunc f(c *Client) { c.voice.setE2EEIfChannel(1, e2eeAnnounce{}) }\n",
 			want: 0,
 		},
 		{
 			name: "one call more than the allow-list row is flagged",
 			path: "ws/voice_e2ee_announce.go",
-			src:  "package ws\nfunc f(c *Client) { c.voice.setE2EE(e2eeAnnounce{}); c.voice.setE2EE(e2eeAnnounce{}) }\n",
+			src:  "package ws\nfunc f(c *Client) { c.voice.setE2EEIfChannel(1, e2eeAnnounce{}); c.voice.setE2EEIfChannel(1, e2eeAnnounce{}) }\n",
 			want: 1,
 		},
 		{

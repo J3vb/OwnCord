@@ -57,6 +57,8 @@ export const voiceText = defineCatalog("voice", {
   "widget.control.shareStop": "Stop sharing",
   "widget.control.shareOptions": "Screen share: quality, source, stop",
   "widget.control.shareDenied": "You don't have permission to share your screen here",
+  "widget.control.cameraDenied": "You don't have permission to use video here",
+  "widget.control.speakDenied": "You don't have permission to speak here",
   "widget.control.shareVideoLimit": "This channel has reached its video limit",
   "widget.control.disconnect": "Disconnect",
   "widget.control.noiseSuppression": "Enhanced Noise Suppression",

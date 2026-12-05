@@ -360,6 +360,32 @@ func TestCallRing_RateLimited(t *testing.T) {
 	}
 }
 
+func TestCallDecline_TwoDifferentCallsWithinOneWindowBothReachTheirCallers(t *testing.T) {
+	hub, database := newHandlerHub(t)
+	alice := seedOwnerUser(t, database, "declinetwo-alice")
+	carol := seedMemberUser(t, database, "declinetwo-carol")
+	bob := seedMemberUser(t, database, "declinetwo-bob")
+	chAlice := seedDMChannel(t, database, alice.ID, bob.ID)
+	chCarol := seedDMChannel(t, database, carol.ID, bob.ID)
+
+	_, sendAlice := connectClient(t, hub, alice, chAlice, 64)
+	_, sendCarol := connectClient(t, hub, carol, chCarol, 64)
+	cBob, sendBob := connectClient(t, hub, bob, chAlice, 64)
+
+	hub.HandleMessageForTest(cBob, callMsg("call_decline", chAlice))
+	hub.HandleMessageForTest(cBob, callMsg("call_decline", chCarol))
+
+	if dmWaitMsgType(sendAlice, "call_declined", waitTimeout) == nil {
+		t.Error("the first caller did not receive call_declined")
+	}
+	if dmWaitMsgType(sendCarol, "call_declined", waitTimeout) == nil {
+		t.Error("the second caller did not receive call_declined")
+	}
+	if code := dmFindErrorCode(dmCollectAll(sendBob, absenceWindow)); code != "" {
+		t.Errorf("the decliner got error %q for the second decline", code)
+	}
+}
+
 func TestCallDecline_RateLimited(t *testing.T) {
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "declinelimit-alice")

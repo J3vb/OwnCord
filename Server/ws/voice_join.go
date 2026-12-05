@@ -70,6 +70,10 @@ func (h *Hub) handleVoiceJoinFrame(fctx, ctx context.Context, c *Client, payload
 		h.releaseUnconfirmedMove(ctx, txn, c, held)
 		return
 	}
+	if !h.voiceJoinChannelStillOpen(ctx, txn, c, channelID, state, reqID) {
+		h.releaseUnconfirmedMove(ctx, txn, c, held)
+		return
+	}
 	persistDone := time.Now()
 
 	granted, tokenRolledBack := h.voiceJoinGrantToken(ctx, txn, c, channelID, ch.AFK, state, reqID)

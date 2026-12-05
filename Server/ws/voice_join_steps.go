@@ -50,6 +50,29 @@ func (h *Hub) voiceJoinPersistWithModFlags(fctx, ctx context.Context, txn *voice
 	return h.voiceJoinRestoreModFlags(ctx, c, channelID, state, flags.muted, flags.deafened, flags.mutedBy), true
 }
 
+// voiceJoinChannelStillOpen re-reads the channel once the join's row has committed, under the
+// member lock. An archive commits before its voice cleanup snapshots the room, so either that
+// snapshot holds this row or this read sees the archive. A channel archived or deleted since the
+// precheck rolls the join back (its moderator flags back on the client) and refuses it.
+func (h *Hub) voiceJoinChannelStillOpen(ctx context.Context, txn *voiceTxn, c *Client, channelID int64, state *db.VoiceState, reqID string) bool {
+	ch, err := h.readers.Dispatch.GetChannel(ctx, channelID)
+	if err == nil && ch != nil && !ch.Archived {
+		return true
+	}
+	h.rollbackVoiceJoinKeepingModFlags(ctx, txn, c, channelID, state.JoinedAt,
+		modFlagStash{muted: state.ServerMuted, deafened: state.ServerDeafened, mutedBy: state.ServerMutedBy}, false)
+	switch {
+	case err != nil:
+		slog.Error("ws handleVoiceJoin: channel re-read failed, join rolled back", "err", err, "user_id", c.userID, "channel_id", channelID)
+		c.sendMsg(buildErrorMsgWithID(ErrCodeInternal, "voice join failed — please try again", reqID))
+	case ch == nil:
+		c.sendMsg(buildErrorMsgWithID(ErrCodeNotFound, "channel not found", reqID))
+	default:
+		c.sendMsg(buildErrorMsgWithID(ErrCodeBadRequest, "channel is archived", reqID))
+	}
+	return false
+}
+
 // voiceJoinRestoreModFlags re-applies a moderator mute/deafen that predates a channel
 // switch and returns the state to broadcast. No SFU mute: MuteParticipant resolves the
 // participant in the destination room and no token is minted yet, so it could only fail

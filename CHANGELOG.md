@@ -125,7 +125,20 @@ release changes the database, and anything an operator must do first.)
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
 
+**Moderation**
+
+- A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
+
 ### Fixed
+
+**Voice & video**
+
+- Taking Speak, Video or Share Screen away from someone already in a call now applies to them straight away.
+- A call that ends because its channel was deleted or archived now says so.
+- Without video permission the camera button is switched off and says why, instead of lighting the webcam and failing.
+- When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
+- A screen share picker you had already cancelled no longer opens afterwards.
+- Declining two different calls within a few seconds now reaches both callers.
 
 **Android app**
 
@@ -224,6 +237,11 @@ release changes the database, and anything an operator must do first.)
 - **Signing out, removing a saved server or turning off Remember password while the OS keyring (or the phone's key store) refused the change could leave the older saved sign-in in place for a later start.** The app now says the sign-in is still stored, never uses that older copy, and finishes the removal once the keyring answers again.
 - **Desktop: a server answer that redirects a picture, video, sound or other request now shows as an error.** The app's local connection to your server carries each request to one address only.
 - **Links in the notes of an offered update opened at once, and very long notes kept Settings > About busy.** Those links now show their address and ask first, as labelled links in messages do, and the notes are cut to a readable length.
+- **With a channel open on one device, your other devices got no unread dot for it.** Each device now gets it unless it has that channel open itself.
+- **When a caller reloaded the app or lost connection, the other person's phone kept ringing for about 30 seconds.** The ring now stops right away.
+- **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
+- **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
+- **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
 
 ### Known issues
 
@@ -234,6 +252,10 @@ release changes the database, and anything an operator must do first.)
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+
+### Under the hood
+
+- Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 
 ## v2.12.0
 

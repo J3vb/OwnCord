@@ -62,6 +62,7 @@ export interface ScreenSharePickerOptions {
   /** True on the web path: the OS picker that opens next owns the source
    *  and the audio choice. */
   readonly osPicker?: boolean;
+  readonly cancelled?: () => boolean; // true once this share attempt ended: do not open
   /** True for Change source on a live share: its quality and audio stay as
    *  they are, so only the source is picked. */
   readonly sourceOnly?: boolean;
@@ -84,14 +85,12 @@ interface QualityOption {
 export function showScreenSharePicker(
   opts: ScreenSharePickerOptions,
 ): Promise<ScreenSharePick | null> {
-  if (
-    opts.osPicker !== true ||
-    opts.sourceOnly === true ||
-    !/\bWindows\b/.test(navigator.userAgent)
-  ) {
-    return openPicker(opts, false);
-  }
-  return desktop.appAudio.available().then((appAudio) => openPicker(opts, appAudio));
+  const webWindows =
+    opts.osPicker === true && !opts.sourceOnly && /\bWindows\b/.test(navigator.userAgent);
+  if (!webWindows) return openPicker(opts, false);
+  return desktop.appAudio
+    .available()
+    .then((a) => (opts.cancelled?.() ? null : openPicker(opts, a)));
 }
 
 /** `appAudio`: offer the "Share the app's sound" switch (Windows web path). */

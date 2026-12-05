@@ -12,6 +12,7 @@ vi.mock("@lib/logger", () => ({
 vi.mock("@lib/diagnostics/eventSink", () => ({ recordEvent: vi.fn() }));
 
 import { disableScreenshare } from "./screenTrackStop";
+import { screenPickGuard } from "./native/screenPickerSlot";
 import type { ScreenTrackState, VideoTrackDeps } from "./videoTrackState";
 
 function pub(source: string, trackName: string | undefined, id: string) {
@@ -55,5 +56,16 @@ describe("disableScreenshare with music running", () => {
     await run();
     expect(local.setScreenShareEnabled).not.toHaveBeenCalled();
     expect(local.unpublishTrack.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["v", "a"]);
+  });
+});
+
+describe("disableScreenshare while a share picker is still loading", () => {
+  it("cancels that picker, so it never opens for the ended attempt", async () => {
+    const { run } = setup([]);
+    const cancelled = screenPickGuard();
+    expect(cancelled()).toBe(false);
+    await run();
+    expect(cancelled()).toBe(true);
+    expect(screenPickGuard()()).toBe(false);
   });
 });

@@ -177,3 +177,120 @@ func chanHasFrame(ch chan []byte, typ string) bool {
 		}
 	}
 }
+
+// audienceChannelFailingReader fails the channel-level reads behind a recipients frame's audience.
+type audienceChannelFailingReader struct {
+	VisibilityReader
+	failGetChannel, failParticipants, failIsGroup bool
+}
+
+func (r audienceChannelFailingReader) GetChannel(ctx context.Context, id int64) (*db.Channel, error) {
+	if r.failGetChannel {
+		return nil, errors.New("channel read down")
+	}
+	return r.VisibilityReader.GetChannel(ctx, id)
+}
+
+func (r audienceChannelFailingReader) GetDMParticipantIDs(ctx context.Context, id int64) ([]int64, error) {
+	if r.failParticipants {
+		return nil, errors.New("participants read down")
+	}
+	return r.VisibilityReader.GetDMParticipantIDs(ctx, id)
+}
+
+func (r audienceChannelFailingReader) IsGroupDM(ctx context.Context, id int64) (bool, error) {
+	if r.failIsGroup {
+		return false, errors.New("group read down")
+	}
+	return r.VisibilityReader.IsGroupDM(ctx, id)
+}
+
+// settleLossMarks runs a dispatch so pending loss routes are marked on the sockets.
+func settleLossMarks(h *Hub) {
+	drainQueueThroughDispatch(h)
+	h.BroadcastToAll([]byte(`{"type":"server_filler"}`))
+	drainQueueThroughDispatch(h)
+}
+
+// A channel-level read failure denies the whole audience, so everyone connected is marked for
+// resync rather than left with a contiguous cseq past a frame they never got.
+func TestChannelReadAudience_ChannelReadFailureMarksEveryoneForResync(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		dm     bool
+		reader audienceChannelFailingReader
+	}{
+		{name: "channel row", reader: audienceChannelFailingReader{failGetChannel: true}},
+		{name: "dm participants", dm: true, reader: audienceChannelFailingReader{failParticipants: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			database := newTeardownTestDB(t)
+			a := mustCreateUser(t, database, "loss-a", 4)
+			b := mustCreateUser(t, database, "loss-b", 4)
+			chID := mustCreateChannel(t, database, "loss-text", "text")
+			if tc.dm {
+				dm, _, err := database.GetOrCreateDMChannel(ctx, a, b)
+				if err != nil {
+					t.Fatalf("GetOrCreateDMChannel: %v", err)
+				}
+				chID = dm.ID
+			}
+			h := newTestHub(t, database, nil, nil)
+			tc.reader.VisibilityReader = h.readers.Visibility
+			h.readers.Visibility = tc.reader
+			registerEmitTestClient(h, a, 0)
+			registerEmitTestClient(h, b, 0)
+
+			if got := h.channelReadAudience(ctx, chID); len(got) != 0 {
+				t.Fatalf("audience = %v, want the deny", got)
+			}
+			settleLossMarks(h)
+
+			for _, uid := range []int64{a, b} {
+				if !lossMarked(h, uid) {
+					t.Errorf("user %d was not marked for resync", uid)
+				}
+			}
+		})
+	}
+}
+
+// filterDMAudience narrows to the subject on a read failure; everyone it drops is marked.
+func TestFilterDMAudience_ReadFailureMarksDroppedForResync(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reader audienceChannelFailingReader
+	}{
+		{name: "channel row", reader: audienceChannelFailingReader{failGetChannel: true}},
+		{name: "group check", reader: audienceChannelFailingReader{failIsGroup: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			database := newTeardownTestDB(t)
+			a := mustCreateUser(t, database, "dmloss-a", 4)
+			b := mustCreateUser(t, database, "dmloss-b", 4)
+			dm, _, err := database.GetOrCreateDMChannel(ctx, a, b)
+			if err != nil {
+				t.Fatalf("GetOrCreateDMChannel: %v", err)
+			}
+			h := newTestHub(t, database, nil, nil)
+			tc.reader.VisibilityReader = h.readers.Visibility
+			h.readers.Visibility = tc.reader
+			registerEmitTestClient(h, a, 0)
+			registerEmitTestClient(h, b, 0)
+
+			if got := h.filterDMAudience(ctx, dm.ID, a, []int64{a, b}); len(got) != 1 || got[0] != a {
+				t.Fatalf("audience = %v, want only the subject %d", got, a)
+			}
+			settleLossMarks(h)
+
+			if !lossMarked(h, b) {
+				t.Error("the dropped user was not marked for resync")
+			}
+			if lossMarked(h, a) {
+				t.Error("the subject, who stays in the audience, was marked")
+			}
+		})
+	}
+}

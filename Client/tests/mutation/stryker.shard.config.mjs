@@ -861,6 +861,7 @@ export const shards = {
     "src/features/messaging/reactionState.ts",
     "src/features/messaging/sendQueueLoader.ts",
     "src/features/voice/e2eePinOutcome.ts",
+    "src/features/voice/grantSync.ts",
     "src/features/voice/publishGrant.ts",
     "src/stores/channelModel.ts",
     "src/stores/voice.store.ts",

@@ -37,7 +37,7 @@ var voiceRowWriters = map[string]bool{
 // flagged.
 var voiceSlotMutators = map[string]bool{
 	"setState": true, "clearState": true, "clearIfChannel": true, "clearExact": true,
-	"markCompletedIfMatch": true, "setE2EE": true,
+	"markCompletedIfMatch": true, "setE2EEIfChannel": true,
 	"clearSnap": true, "clearSnapIfChannel": true, "drainAll": true, "adopt": true,
 	"heldTxn": true, // the lock-free handle for the hub goroutine's Register event
 }
@@ -55,7 +55,7 @@ var voiceTxnShared = map[string]bool{"clearIfChannel": true, "clearExact": true}
 // is a stale row and fails too (TestVoiceMutatorAllowIsLive) -- delete it.
 var VoiceMutatorAllow = map[string]map[string]int{
 	"ws/hub_registry.go":        {"heldTxn": 1},
-	"ws/voice_e2ee_announce.go": {"setE2EE": 1},
+	"ws/voice_e2ee_announce.go": {"setE2EEIfChannel": 1},
 }
 
 // isOwnTxnReceiver reports whether recv is a voiceTxn expression: an

@@ -27,10 +27,17 @@ func (a e2eeAnnounce) clone() e2eeAnnounce {
 	return a
 }
 
-// setE2EEAnnounce stores the announce, replacing any earlier one (an announce without a video decode list
-// clears it).
-func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
-	c.voice.setE2EE(a.clone())
+// setE2EEAnnounceIfChannel stores the announce while the connection is still in voice channel
+// chID, replacing any earlier one (an announce without a video decode list clears it).
+func (c *Client) setE2EEAnnounceIfChannel(chID int64, a e2eeAnnounce) bool {
+	return c.voice.setE2EEIfChannel(chID, a.clone())
+}
+
+// voiceE2EEAnnounceSet is a validated announce and its relay, both bound to the channel the
+// handler decided against; the applier stores and relays it only while the slot is still there.
+type voiceE2EEAnnounceSet struct {
+	announce e2eeAnnounce
+	relay    VoiceE2EEAnnounceEvent
 }
 
 func (c *Client) getE2EEAnnounce() e2eeAnnounce {

@@ -12,6 +12,7 @@ import { channelsStore } from "@stores/channels.store";
 import { dmStore } from "@stores/dm.store";
 import { authStore } from "@stores/auth.store";
 import { attemptAutoReconnect } from "./livekitReconnect";
+import { cancelPendingScreenPicks } from "./native/screenPickerSlot";
 import { type RoomEventHandlers, createRoomEventHandlers } from "./roomEventHandlers";
 import {
   type CameraTrackState,
@@ -143,6 +144,7 @@ export abstract class SessionReconnect extends SessionTokens {
         // torn down for auto-reconnect.
         bumpGeneration(this._cameraState);
         bumpGeneration(this._screenState);
+        cancelPendingScreenPicks();
         this._media.stopCodecSwitch();
         // Stop leaked camera/screen tracks before room is nulled.
         stopManualCameraTrack(this._cameraState, this._room);

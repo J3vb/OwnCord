@@ -79,12 +79,14 @@ export async function pickWebShareQuality(
   showPicker: ScreenSourcePicker,
   quality: StreamQuality,
   fps: number,
+  cancelled?: () => boolean,
 ): Promise<{ quality: StreamQuality; fps: number; appAudio: boolean } | null> {
   try {
     const pick = await showPicker({
       sources: [],
       portal: false,
       osPicker: true,
+      ...(cancelled === undefined ? {} : { cancelled }),
       defaultQuality: quality,
       defaultFps: fps,
     });
