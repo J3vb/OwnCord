@@ -189,6 +189,7 @@ release changes the database, and anything an operator must do first.)
 - On Linux at app zoom above 100%, other people's video in small tiles was blurrier than on Windows.
 - On Linux, a touchpad pinch magnified the whole app; it now does nothing (hold Ctrl and scroll to zoom a picture or video).
 - Games started from the Flatpak or Snap version of Steam did not show as "Playing".
+- The connection test in Settings > Logs said incoming media could not be checked on Linux; in a call it now checks that other people's audio and video really decode, as on Windows.
 
 ### Added
 

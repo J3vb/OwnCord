@@ -4,7 +4,7 @@
  * LiveKit. Same spec on Windows x64/ARM64 and Linux x64/ARM64; only the
  * driver underneath differs (support/artifact-app.ts).
  */
-import { test, expect, type TestInfo } from "@playwright/test";
+import { chromium, test, expect, type Browser, type TestInfo } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,6 +22,8 @@ import {
 } from "../support/artifact-app";
 import { startTestServer, TEST_PASSWORD } from "../support/server";
 import { nonLoopbackIPv4 } from "../support/process";
+import { joinVoice } from "../support/media";
+import { seedScreenLayout } from "../support/screenLayoutSeed";
 
 const exec = promisify(execFile);
 const ARTIFACTS = process.env.OWNCORD_ARTIFACT_DIR ?? "";
@@ -43,6 +45,79 @@ async function pluginsWithoutCameraSources(dir: string): Promise<string> {
   );
   await Promise.all(kept.map((name) => symlink(join(host, name), join(dir, name))));
   return dir;
+}
+
+/**
+ * A second person in the call: the browser client the test server serves,
+ * signed in as bob, joined to `voice-one` with Chromium's fake microphone (a
+ * beep). Windows drives the installed Edge, so no browser is downloaded
+ * there; Linux uses Playwright's Chromium. Close the returned browser.
+ */
+async function joinFromBrowser(origin: string): Promise<Browser> {
+  const browser = await chromium.launch({
+    channel: process.platform === "win32" ? "msedge" : undefined,
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+  try {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      permissions: ["microphone"],
+    });
+    await seedScreenLayout(context, "classic");
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator("#username").fill("bob");
+    await page.locator("#password").fill(TEST_PASSWORD);
+    await page.locator("button[type='submit']").click();
+    await expect(page.getByTestId("app-layout")).toBeVisible({ timeout: 30_000 });
+    await joinVoice(page);
+    return browser;
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
+}
+
+/**
+ * The app's own connection test (Settings > Diagnostics & logs), run in the
+ * current call. Its media stage passes only when an incoming track's decoded
+ * audio energy and non-concealed sample count both advance over three
+ * seconds: received bytes or a connected badge alone do not pass it. Windows
+ * reads the WebView2 receiver; Linux reads the native backend's decoder.
+ * A run can start before bob's track is subscribed, so a miss runs it again.
+ */
+async function expectDecodedAudio(app: ArtifactDriver) {
+  const media = () =>
+    app.evaluate<{ status: string | null; text: string } | null>(`() => {
+      const status = document.querySelector("[data-testid='diagnostics-status']");
+      const row = document.querySelector("[data-testid='diagnostic-media']");
+      if (!row || !(status?.textContent ?? "").startsWith("Test complete")) return null;
+      return { status: row.getAttribute("data-status"), text: row.textContent ?? "" };
+    }`);
+  await app.click("button[aria-label='Settings']");
+  await app.click("#settings-tab-logs");
+  await expect(async () => {
+    await app.click("[data-testid='diagnostics-start']");
+    await expect.poll(media, { timeout: 30_000 }).not.toBeNull();
+    expect(await media()).toEqual({
+      status: "passed",
+      text: expect.stringContaining("Incoming audio"),
+    });
+  }).toPass({ timeout: 120_000, intervals: [2_000] });
+  // Settings reopens on the tab it closed on; the recovery step expects Account.
+  await app.click("#settings-tab-account");
+  await app.press("Escape");
+  await expect
+    .poll(() =>
+      app.evaluate<boolean>(
+        `() => !document.querySelector("[data-testid='settings-overlay']")?.classList.contains("open")`,
+      ),
+    )
+    .toBe(true);
 }
 
 /** Diagnostics first, then teardown; never mask the test's own failure. */
@@ -72,11 +147,12 @@ test.beforeAll(() => {
 });
 
 // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring form
-test("installed artifact boots, connects, joins voice and recovers an account", async ({}, info) => {
-  test.setTimeout(300_000);
-  const server = await startTestServer({ tls: true, livekit: true });
+test("installed artifact boots, connects, decodes a caller's audio and recovers an account", async ({}, info) => {
+  test.setTimeout(420_000);
+  const server = await startTestServer({ tls: true, livekit: true, browserClient: true });
   const host = server.origin.replace("https://", "");
   const { installation, binary } = await installArtifact(ARTIFACTS);
+  let caller: Browser | undefined;
   try {
     const emptyPlugins = info.outputPath("gst-empty-plugins");
     await mkdir(emptyPlugins, { recursive: true });
@@ -107,9 +183,12 @@ test("installed artifact boots, connects, joins voice and recovers an account", 
       await artifactLogin(app, host, "alice", TEST_PASSWORD);
       await waitFor(app, ".channel-item");
 
-      // Media: a real LiveKit join with working controls (the native lane's bar).
+      // Media: a real LiveKit join, a second person's audio decoded by the
+      // installed app (not just received), and working controls.
       await app.click(".channel-item.voice", "voice-one");
       await waitFor(app, ".voice-widget.visible", "Voice Connected", 60_000);
+      caller = await joinFromBrowser(server.origin);
+      await expectDecodedAudio(app);
       const pressed = () =>
         app.evaluate<string | null>(
           `() => document.querySelector(".user-bar button[aria-label='Mute']")?.getAttribute("aria-pressed") ?? null`,
@@ -158,6 +237,7 @@ test("installed artifact boots, connects, joins voice and recovers an account", 
     const kit = await server.api("/api/v1/users/me/recovery-kit", undefined, session.token);
     expect(kit.used_at).toBeTruthy();
   } finally {
+    await caller?.close();
     await server.close();
     if (process.platform !== "win32") await rm(installation, { recursive: true, force: true });
   }
