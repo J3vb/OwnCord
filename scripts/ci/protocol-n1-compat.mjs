@@ -2,8 +2,9 @@
 // N-1 client compatibility check (ARCH-027).
 //
 // Runs the PREVIOUS release's client dispatcher against TODAY's server wire
-// transcripts (protocol/fixtures/epoch-1/, which the server's own contract test
-// forces to match what it sends). Two halves:
+// transcripts (protocol/fixtures/epoch-<N>/, N being protocol/schema.json's
+// protocol_epoch, which the server's own contract test forces to match what it
+// sends). Two halves:
 //
 //   strict    every fixture that also exists in the old release is overwritten
 //             with the current one, then the old release's own contract test
@@ -13,8 +14,17 @@
 //             the old dispatcher (Client/tests/compat/n1-new-frames.compat.ts,
 //             copied in); the only assertion is that nothing throws.
 //
+// An epoch bump is the one planned break. When today's epoch is newer than the
+// tag's, the server refuses that release's clients at the handshake and sends
+// them to the update screen, so neither half applies. The check then proves the
+// refusal instead: today's fixtures must record the old epoch's auth frame
+// answered by auth_error protocol_epoch_unsupported with a min_epoch above it.
+// It prints an epoch-boundary report and passes. N-1 resumes against the first
+// release tagged on the new epoch.
+//
 // Usage: node scripts/ci/protocol-n1-compat.mjs [--tag vX.Y.Z] [--keep]
-// Exit:  0 pass, 1 the change breaks the old client, 2 the check could not run.
+// Exit:  0 pass (or a proven epoch boundary), 1 the change breaks the old
+//        client, 2 the check could not run.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -31,14 +41,15 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const FIXTURES_REL = path.join("protocol", "fixtures", "epoch-1");
+const SCHEMA_REL = path.join("protocol", "schema.json");
+const EPOCH_REFUSED_CODE = "protocol_epoch_unsupported";
 const STRICT_TEST = "tests/contract/protocol-fixtures.test.ts";
 const COMPAT_SRC = path.join(REPO, "Client", "tests", "compat", "n1-new-frames.compat.ts");
 const COMPAT_DEST = "tests/contract/n1-new-frames.test.ts";
 // Anything that is not a plain release tag is not "the previous release".
 const PRERELEASE_NOISE = /nightly|[-.]rc\.?\d*$|alpha|dev|snapshot/i;
 
-class CompatError extends Error {
+export class CompatError extends Error {
   constructor(message, code) {
     super(message);
     this.code = code;
@@ -171,6 +182,98 @@ function jsonFiles(dir) {
     : [];
 }
 
+export function fixturesRel(epoch) {
+  return path.join("protocol", "fixtures", `epoch-${epoch}`);
+}
+
+/** The wire epoch a tree speaks: protocol/schema.json's protocol_epoch. */
+export function readEpoch(root) {
+  const file = path.join(root, SCHEMA_REL);
+  if (!existsSync(file)) throw new CompatError(`${file} is missing`, 2);
+  let epoch;
+  try {
+    epoch = JSON.parse(readFileSync(file, "utf8")).protocol_epoch;
+  } catch (err) {
+    throw new CompatError(`${file} is not valid JSON: ${err.message}`, 2);
+  }
+  if (!Number.isInteger(epoch) || epoch < 1) {
+    throw new CompatError(`${file} has no positive integer protocol_epoch`, 2);
+  }
+  return epoch;
+}
+
+function isEpochRefusal(frame, oldEpoch, nowEpoch) {
+  const p = frame?.payload;
+  return (
+    frame?.type === "auth_error" &&
+    p?.code === EPOCH_REFUSED_CODE &&
+    p.client_epoch === oldEpoch &&
+    p.server_epoch === nowEpoch &&
+    Number.isInteger(p.min_epoch) &&
+    p.min_epoch > oldEpoch
+  );
+}
+
+/**
+ * The fixture under nowDir that shows a client on oldEpoch being refused: its
+ * auth frame carries that epoch and the server answers with the epoch refusal.
+ * Returns the file name, or null when no fixture records it.
+ */
+export function findEpochRefusal(nowDir, oldEpoch, nowEpoch) {
+  for (const f of jsonFiles(nowDir)) {
+    let transcript;
+    try {
+      transcript = JSON.parse(readFileSync(path.join(nowDir, f), "utf8"));
+    } catch {
+      continue;
+    }
+    for (const frames of Object.values(transcript?.connections ?? {})) {
+      if (!Array.isArray(frames)) continue;
+      const sent = frames.some(
+        (w) => w?.dir === "c2s" && w.frame?.type === "auth" && w.frame.payload?.epoch === oldEpoch,
+      );
+      const refused = frames.some(
+        (w) => w?.dir === "s2c" && isEpochRefusal(w.frame, oldEpoch, nowEpoch),
+      );
+      if (sent && refused) return f;
+    }
+  }
+  return null;
+}
+
+/**
+ * Decide what an epoch difference means. Returns null when both trees speak the
+ * same epoch (run the N-1 halves); returns the boundary report when today's
+ * epoch is newer and the refusal is recorded; throws otherwise.
+ */
+export function epochBoundary({ tag, oldEpoch, nowEpoch, nowDir }) {
+  if (nowEpoch === oldEpoch) return null;
+  if (nowEpoch < oldEpoch) {
+    throw new CompatError(
+      `protocol_epoch went backwards: ${tag} speaks epoch ${oldEpoch}, this tree speaks ${nowEpoch}.`,
+      1,
+    );
+  }
+  const refusal = findEpochRefusal(nowDir, oldEpoch, nowEpoch);
+  if (refusal === null) {
+    throw new CompatError(
+      `protocol_epoch moved from ${oldEpoch} (${tag}) to ${nowEpoch}, but no fixture under ` +
+        `${path.relative(REPO, nowDir) || nowDir} records an epoch-${oldEpoch} auth frame answered by ` +
+        `auth_error ${EPOCH_REFUSED_CODE} (client_epoch ${oldEpoch}, server_epoch ${nowEpoch}, min_epoch above ${oldEpoch}). ` +
+        `Without it nothing proves ${tag}'s clients are sent to the update screen instead of a reconnect loop.`,
+      1,
+    );
+  }
+  return [
+    `EPOCH BOUNDARY: ${tag} speaks protocol epoch ${oldEpoch}; this tree speaks epoch ${nowEpoch}.`,
+    `  - ${tag} clients are refused at the handshake with auth_error ${EPOCH_REFUSED_CODE}`,
+    `    (recorded in ${path.join(fixturesRel(nowEpoch), refusal)}), which sends them to the update screen.`,
+    `  - Clients and servers on epoch ${oldEpoch} and epoch ${nowEpoch} upgrade together; the strict and`,
+    `    tolerant replays do not apply across an epoch bump and were not run.`,
+    `  - The N-1 client promise resumes against the first release tagged on epoch ${nowEpoch}.`,
+  ].join("\n");
+}
+
 function countPassed(reportFile) {
   const report = JSON.parse(readFileSync(reportFile, "utf8"));
   return { passed: report.numPassedTests ?? 0, failed: report.numFailedTests ?? 0 };
@@ -213,8 +316,17 @@ function main() {
 }
 
 function compat(tag, tree, work) {
-  const nowDir = path.join(REPO, FIXTURES_REL);
-  const oldDir = path.join(tree, FIXTURES_REL);
+  const oldEpoch = readEpoch(tree);
+  const nowEpoch = readEpoch(REPO);
+  const nowDir = path.join(REPO, fixturesRel(nowEpoch));
+  const boundary = epochBoundary({ tag, oldEpoch, nowEpoch, nowDir });
+  if (boundary !== null) {
+    console.log(
+      `\n${boundary}\n\nN-1 compat OK: epoch boundary ${oldEpoch} -> ${nowEpoch} against ${tag}`,
+    );
+    return 0;
+  }
+  const oldDir = path.join(tree, fixturesRel(oldEpoch));
   const nowFiles = jsonFiles(nowDir);
   const oldFiles = new Set(jsonFiles(oldDir));
   const shared = nowFiles.filter((f) => oldFiles.has(f));

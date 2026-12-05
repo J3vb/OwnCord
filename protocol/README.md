@@ -117,10 +117,17 @@ Clients lag the server: a user can be one release behind. The
 `Protocol N-1 Compatibility` workflow (`.github/workflows/protocol-compat.yml`)
 checks that the **previous release's client** still works against the wire the
 server sends today. It runs on pull requests that touch `protocol/fixtures/**`
-or the check itself, weekly, and on demand.
+or the check itself, weekly, and on demand. The same script also runs in
+`ci.yml` as `Protocol N-1 Compatibility (release)` on every pull request into
+`main` and every push to `main`; that check is pinned in
+`docs/plans/b0-dev-branch-protection.sh`, so the release gate
+(`scripts/release/verify-gate-evidence.mjs`) refuses to tag a commit it failed
+on. The N-1 client promise holds from 3.0.0 onward.
 
-It checks out the newest release tag, then does two things with that tree's own
-client code:
+It checks out the newest release tag and compares the two trees'
+`protocol_epoch`. With the same epoch on both sides it reads
+`protocol/fixtures/epoch-<N>/` and does two things with the tag's own client
+code:
 
 - **Strict.** Every fixture the tag also has is overwritten with the current
   one, and the tag's own contract test
@@ -130,6 +137,15 @@ client code:
   dispatcher (`Client/tests/compat/n1-new-frames.compat.ts`). The only
   assertion is that no handler throws; an old client may log about a frame it
   does not know.
+
+When this tree's epoch is newer than the tag's, the bump is the planned break:
+the server refuses the tag's clients at the handshake, so neither half applies.
+The script then looks under this tree's fixtures for a journey whose auth frame
+carries the old epoch and whose answer is `auth_error`
+`protocol_epoch_unsupported` with `min_epoch` above it. If one is recorded it
+prints an `EPOCH BOUNDARY` report and passes; if none is, it fails, because
+nothing would prove the old clients land on the update screen instead of a
+reconnect loop. An epoch that goes backwards always fails.
 
 Run it locally from the repository root. It needs the release tags and an
 `npm ci` of the old client, and removes its temporary worktree afterwards:

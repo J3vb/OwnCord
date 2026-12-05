@@ -1803,6 +1803,36 @@ jobs:
             Client/test-results/
           retention-days: 7
 
+  # N-1 client compatibility on the release path. protocol-compat.yml runs the
+  # same script on dev PRs that touch the wire fixtures; this job runs it on
+  # every PR into main and every push to main, so a release cannot reach a tag
+  # while the previous release's client breaks against its wire. It is pinned
+  # in docs/plans/b0-dev-branch-protection.sh: on a dev PR it reports
+  # `skipped` (which branch protection counts as passing, like Workflow
+  # Security Lint), and the push-to-main run is the evidence
+  # scripts/release/verify-gate-evidence.mjs reads at tag time. Across an
+  # epoch bump the script passes with an epoch-boundary report once the
+  # refusal of the old epoch is recorded (protocol/README.md, N-1
+  # compatibility).
+  protocol-n1:
+    name: Protocol N-1 Compatibility (release)
+    if: github.ref_name == 'main' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The previous release is a tag the script checks out as a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: Run the previous release's client against this wire
+        run: node scripts/ci/protocol-n1-compat.mjs
+
   # Image build is verification only, so it is skipped on dev to keep day-to-day
   # work on the fast check suite. Runs for main pushes and PRs targeting main.
   #
@@ -2411,6 +2441,7 @@ jobs:
       - client-e2e-parity
       - client-e2e-deck
       - server-docker-build
+      - protocol-n1
       - tauri-build
       - client-fullstack
       - client-web
