@@ -191,14 +191,13 @@ export function createSidebarMemberSection(
   const panel = (opts.buildPanel ?? (() => createMemberPanel({ ...opts, ui: memberPanelUi })))();
   memberContent.appendChild(panel.element);
   memberListContainer.appendChild(memberContent);
-  unsubs.push(panel.destroy, () => opts.onSized?.(false));
+  unsubs.push(panel.destroy);
 
   return {
     element: memberListContainer,
     destroy: () => {
-      for (const unsub of unsubs) {
-        unsub();
-      }
+      opts.onSized?.(false); // first, so a teardown that throws cannot leave the slot marked
+      for (const unsub of unsubs) unsub();
     },
   };
 }

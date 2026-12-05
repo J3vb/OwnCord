@@ -274,6 +274,26 @@ describe("SidebarMemberSection", () => {
       section.destroy();
       expect(onSized).toHaveBeenLastCalledWith(false);
     });
+
+    it("reports unsized on destroy even when the panel's teardown throws", () => {
+      localStorage.setItem(LS_KEY_HEIGHT, "250");
+      const onSized = vi.fn();
+      const element = document.createElement("div");
+      const panel = {
+        element,
+        destroy: () => {
+          throw new Error("teardown failed");
+        },
+      } as unknown as ReturnType<NonNullable<SidebarMemberSectionOptions["buildPanel"]>>;
+      const section = createSidebarMemberSection({
+        ...defaultOpts(),
+        buildPanel: () => panel,
+        onSized,
+      });
+      expect(onSized).toHaveBeenLastCalledWith(true);
+      expect(() => section.destroy()).toThrow("teardown failed");
+      expect(onSized).toHaveBeenLastCalledWith(false);
+    });
   });
 
   // -------------------------------------------------------------------------

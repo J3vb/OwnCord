@@ -64,6 +64,35 @@ describe("ObjectUrlCache held images", () => {
     expect(cache.heldImageOf("a")?.getAttribute("src")).toBe("blob:a2");
   });
 
+  it("keeps the entry and its held image when the same URL is set again", () => {
+    const cache = new ObjectUrlCache(1000, Number.POSITIVE_INFINITY, true, true);
+    cache.set("a", "blob:a", 10);
+    const held = cache.heldImageOf("a");
+    cache.set("a", "blob:a", 10);
+    expect(revoke).not.toHaveBeenCalled();
+    expect(cache.heldImageOf("a")).toBe(held);
+    expect(held?.getAttribute("src")).toBe("blob:a");
+    expect(cache.get("a")).toBe("blob:a");
+  });
+
+  it("tolerates a stand-in Image without removeAttribute", () => {
+    vi.stubGlobal(
+      "Image",
+      class {
+        decoding = "";
+        src = "";
+      },
+    );
+    try {
+      const cache = new ObjectUrlCache(1000, Number.POSITIVE_INFINITY, true, true);
+      cache.set("a", "blob:a", 10);
+      expect(() => cache.clear()).not.toThrow();
+      expect(revoke).toHaveBeenCalledWith("blob:a");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("holds nothing for a cache built without it (media clips)", () => {
     const cache = new ObjectUrlCache(1000);
     cache.set("clip", "blob:clip", 10);

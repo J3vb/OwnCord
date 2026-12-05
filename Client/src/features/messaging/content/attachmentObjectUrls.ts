@@ -79,6 +79,11 @@ export class ObjectUrlCache {
   }
 
   set(key: string, objectUrl: string, bytes: number, blob?: Blob): void {
+    // The same URL again: dropping the entry would revoke the URL being stored.
+    if (this.entries.get(key)?.objectUrl === objectUrl) {
+      this.get(key);
+      return;
+    }
     this.drop(key);
     const held = this.holdImages ? holdImage(objectUrl) : null;
     this.entries.set(key, { objectUrl, bytes, blob, held });
@@ -109,7 +114,7 @@ export class ObjectUrlCache {
     if (entry === undefined) return;
     this.entries.delete(key);
     this.bytes -= entry.bytes;
-    entry.held?.removeAttribute("src");
+    releaseHeldImage(entry.held);
     revokeObjectUrl(entry.objectUrl);
   }
 
@@ -136,6 +141,12 @@ function holdImage(objectUrl: string): HTMLImageElement | null {
   img.decoding = "async";
   img.src = objectUrl;
   return img;
+}
+
+/** Let go of a held image's resource; a stand-in without `removeAttribute` is skipped. */
+function releaseHeldImage(img: HTMLImageElement | null): void {
+  if (img === null || typeof img.removeAttribute !== "function") return;
+  img.removeAttribute("src");
 }
 
 let attachmentCacheGeneration = 0;
