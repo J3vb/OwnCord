@@ -24,7 +24,8 @@ OwnCord uses a single SQLite database file (`data/chatserver.db`) with the pure-
 | `synchronous`  | `NORMAL`    | Fewer fsyncs; see durability note below    |
 | `temp_store`   | `MEMORY`    | Temporary tables stored in RAM             |
 | `mmap_size`    | `268435456` | 256 MB memory-mapped I/O                   |
-| `cache_size`   | `-64000`    | 64 MB page cache                           |
+| `cache_size`   | `-64000`    | 64 MB page cache on the writer connection  |
+| `cache_size`   | `-8000`     | 8 MB page cache on each reader connection  |
 
 **Durability with `synchronous=NORMAL`.** In WAL mode this setting never
 corrupts the database, and an application crash or kill loses nothing that was

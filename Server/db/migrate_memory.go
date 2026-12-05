@@ -110,8 +110,8 @@ func restoreFreshMemory(database *DB) bool {
 	return true
 }
 
-// memoryPragmas is filePragmas' set, Exec'd because there is one connection;
-// journal_mode is a no-op for :memory: but kept for symmetry.
+// memoryPragmas is filePragmas' set plus the writer's cache size, Exec'd because there
+// is one connection; journal_mode is a no-op for :memory: but kept for symmetry.
 var memoryPragmas = []struct{ name, stmt string }{
 	{"enabling WAL mode", "PRAGMA journal_mode=WAL;"},
 	{"setting busy_timeout", "PRAGMA busy_timeout=5000;"},

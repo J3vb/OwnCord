@@ -380,6 +380,34 @@ func TestConfigOverridesSensitive_PortGuard(t *testing.T) {
 	}
 }
 
+// The port probe asks the address the server binds, so a port another program
+// holds on a different address is free for a server bound to one address.
+func TestConfigOverridesSensitive_PortGuardProbesTheBindAddress(t *testing.T) {
+	other, err := net.Listen("tcp", "127.0.0.2:0")
+	if err != nil {
+		t.Skip("127.0.0.2 is not a loopback address on this host")
+	}
+	defer other.Close() //nolint:errcheck
+	t.Setenv("OWNCORD_SERVER_BIND_ADDRESS", "127.0.0.1")
+	f := newSensitiveFixture(t, `["192.0.2.0/24"]`, "")
+	token := createAdminUser(t, f.database)
+	portKey := []string{"server.port"}
+
+	elsewhere := other.Addr().(*net.TCPAddr).Port
+	if w := patchConfig(t, f.handler, token, map[string]any{"server.port": elsewhere}, portKey, ""); w.Code != http.StatusOK {
+		t.Errorf("PATCH a port held only on 127.0.0.2 with bind_address 127.0.0.1 = %d %s, want 200", w.Code, w.Body.String())
+	}
+
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer busy.Close() //nolint:errcheck
+	if w := patchConfig(t, f.handler, token, map[string]any{"server.port": busy.Addr().(*net.TCPAddr).Port}, portKey, ""); w.Code != http.StatusBadRequest {
+		t.Errorf("PATCH a port held on the bind address = %d %s, want 400", w.Code, w.Body.String())
+	}
+}
+
 func TestConfigOverridesSensitive_TLSGuard(t *testing.T) {
 	f := newSensitiveFixture(t, `["192.0.2.0/24"]`, "")
 	token := createAdminUser(t, f.database)

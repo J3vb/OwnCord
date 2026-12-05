@@ -111,6 +111,14 @@ recovery of that account for 15 minutes, from every address. This lock also
 covers a recovery code you issued, so issue a new one if it ran out while
 recovery was locked.
 
+### If you, the owner, are locked out
+
+Without your recovery kit, stop the server and run `chatserver owner-recovery`
+on its host. It prints a one-time credential that expires after an hour, and
+records in the audit log that it was issued. Anyone who can run commands on
+the server's host can do this, so keep that access as safe as the owner
+account: [Locked out of the owner account](hosting/backups.md#locked-out-of-the-owner-account).
+
 ### Helping a member who is locked out
 
 Only you (or a member with the **Issue Recovery** permission) can issue a

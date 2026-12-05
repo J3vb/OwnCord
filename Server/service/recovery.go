@@ -302,8 +302,12 @@ func (s *accountRecovery) completeRecovery(ctx context.Context, in RecoverInput,
 	via := "kit"
 	if kind == auth.RecoverySecretAssist {
 		via = "owner_credential"
-		revoked, err = s.st.RedeemRecoveryAssist(ctx, user.ID, target.assist.Verifier, newHash, "recovery_assist_used",
-			"account recovered with an owner-issued credential")
+		action, detail := "recovery_assist_used", "account recovered with an owner-issued credential"
+		if target.assist.Verification == OwnerRecoveryVerification {
+			via = "host_credential"
+			action, detail = "owner_recovery_used", "account recovered with a credential issued from the server command line"
+		}
+		revoked, err = s.st.RedeemRecoveryAssist(ctx, user.ID, target.assist.Verifier, newHash, action, detail)
 	} else {
 		revoked, err = s.st.RedeemRecoveryKit(ctx, user.ID, target.kit.Verifier, newHash, "recovery_kit_used",
 			"account recovered with the recovery kit")
