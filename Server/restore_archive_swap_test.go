@@ -222,3 +222,39 @@ func TestArchiveRestore_ConfigStaysInPlaceThroughAnInterruptedSwap(t *testing.T)
 	}
 	noRestoreLeftovers(t, s.dataDir, s.root)
 }
+
+// A config.yaml the swap could not replace (a file mounted on its own, as Docker does) is left untouched
+// by the undo too: it already holds the pre-restore bytes, so renaming over it, which would fail the same
+// way, is skipped and the undo completes.
+func TestArchiveRestore_UndoLeavesAnUnreplacedConfigAlone(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "old-owner")
+	archive := s.takeArchive(t)
+	s.addUser(t, "new-user")
+	before, err := os.Stat(s.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := archiveSwapStepHook
+	archiveSwapStepHook = func(step string) error {
+		if step == "in config/"+filepath.Base(s.cfgPath) {
+			return errors.New("device or resource busy")
+		}
+		return nil
+	}
+	t.Cleanup(func() { archiveSwapStepHook = prev })
+
+	if code := s.restore(t, "--force", "--with-config", archive); code == 0 {
+		t.Fatal("a swap whose config.yaml could not be replaced exited 0")
+	}
+	after, err := os.Stat(s.cfgPath)
+	if err != nil || !os.SameFile(before, after) {
+		t.Errorf("the undo replaced config.yaml (%v); a mounted one cannot be, so it must be left alone", err)
+	}
+	if err := admin.ArchiveRestoreInterrupted(s.dataDir); err != nil {
+		t.Errorf("the undo did not complete: %v", err)
+	}
+	if !userExists(t, s.dbPath, "new-user") {
+		t.Error("the data folder was not put back")
+	}
+	noRestoreLeftovers(t, s.dataDir, s.root)
+}

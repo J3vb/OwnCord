@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,6 +153,9 @@ func (l *restoreLayout) moveAll(j *restoreJournal) error {
 				return err
 			}
 			if err := os.Rename(filepath.Join(r.staging(), name), filepath.Join(r.dir, name)); err != nil {
+				if r.key == "config" {
+					return fmt.Errorf("replacing %s with the archive's (a config.yaml mounted on its own, as in Docker, cannot be replaced: leave out --with-config): %w", filepath.Join(r.dir, name), err)
+				}
 				return fmt.Errorf("moving the restored %s into place: %w", name, err)
 			}
 		}
@@ -206,6 +210,14 @@ func (l *restoreLayout) rollback(j *restoreJournal) error {
 			if !exists(aside) {
 				continue
 			}
+			if r.key == "config" && sameBytes(live, aside) {
+				// Never replaced (a config.yaml mounted on its own cannot be): renaming over it would fail
+				// the same way, and it already holds what the copy does.
+				if err := os.Remove(aside); err != nil {
+					return fmt.Errorf("removing the copy of %s: %w", live, err)
+				}
+				continue
+			}
 			if exists(live) && r.key != "config" {
 				return fmt.Errorf("%s is both in place and in %s; compare them and keep one by hand, then delete %s", live, r.aside(), filepath.Join(l.dataDir, admin.RestoreJournalName))
 			}
@@ -220,6 +232,13 @@ func (l *restoreLayout) rollback(j *restoreJournal) error {
 	clearWorkFolders(roots)
 	l.clearLeftovers()
 	return nil
+}
+
+// sameBytes reports whether a and b both exist with the same contents.
+func sameBytes(a, b string) bool {
+	da, errA := os.ReadFile(a) //nolint:gosec // G304: config.yaml, from the restore's layout
+	db, errB := os.ReadFile(b) //nolint:gosec // G304: its copy in the restore's aside folder
+	return errA == nil && errB == nil && bytes.Equal(da, db)
 }
 
 // copyAside copies src to dst through a temporary file, synced, so dst exists only once it is whole.
