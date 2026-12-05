@@ -42,8 +42,7 @@ promise about the ABI to come; its prebuilt `.wasm` is not tracked
 (`.gitignore:59`) and is not byte-reproducible (TinyGo embeds host paths —
 `hello/README.md:70-74`).
 
-**Release-notes wording for beta.** Use this text, unchanged, in the beta
-release notes and anywhere plugins are mentioned to operators:
+**Release-notes wording.** Use this text, unchanged, in the release notes and anywhere plugins are mentioned to operators:
 
 > Plugins are experimental. The WASM runtime is compiled out of release
 > binaries and disabled by default in source builds. The plugin API carries no
@@ -115,5 +114,5 @@ The trust statements these back are in [../trust-model.md](../trust-model.md).
 `.github/workflows/release.yml` and `Server/Dockerfile` (build flags),
 `Server/plugin/examples/hello/README.md` (ABI and toolchain). A change to any of
 those that alters a row above updates this document in the same PR. The
-release-notes paragraph is quoted verbatim by the beta release; change it here
+release-notes paragraph is quoted verbatim by the release notes; change it here
 first.
