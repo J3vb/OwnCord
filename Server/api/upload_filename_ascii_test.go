@@ -10,7 +10,8 @@ import (
 // every ASCII character is kept or dropped exactly as unicode.IsControl / unicode.Cf decide,
 // and both path separators cut the name down to its last element.
 func TestSanitizeUploadFilename_ASCIIMatchesRuneRule(t *testing.T) {
-	for c := rune(0); c < 0x80; c++ {
+	for i := range 0x80 {
+		c := rune(i)
 		in := "a" + string(c) + "b"
 		want := in
 		if unicode.IsControl(c) || unicode.In(c, unicode.Cf) {
@@ -26,17 +27,17 @@ func TestSanitizeUploadFilename_ASCIIMatchesRuneRule(t *testing.T) {
 }
 
 func TestSanitizeUploadFilename_MixedASCIIAndUnicode(t *testing.T) {
-	cases := map[string]string{
-		"report\u202Etxt.exe": "reporttxt.exe",
-		"caf\u00e9\tmenu.pdf": "cafémenu.pdf",
-		"  \x00name\x7f.png ": "name.png",
-		"emoji😀.gif":          "emoji😀.gif",
-		"/":                   "unnamed",
-		"a\xffb":              "a\uFFFDb",
+	cases := []struct{ in, want string }{
+		{"report\u202Etxt.exe", "reporttxt.exe"},
+		{"caf\u00e9\tmenu.pdf", "caf\u00e9menu.pdf"},
+		{"  \x00name\x7f.png ", "name.png"},
+		{"emoji\U0001F600.gif", "emoji\U0001F600.gif"},
+		{"/", "unnamed"},
+		{"a\xffb", "a\uFFFDb"},
 	}
-	for in, want := range cases {
-		if got := sanitizeUploadFilename(in); got != want {
-			t.Errorf("%q: got %q, want %q", in, got, want)
+	for _, tc := range cases {
+		if got := sanitizeUploadFilename(tc.in); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }
