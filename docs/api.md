@@ -22,7 +22,7 @@ In mount order (`Server/api/router.go`):
 2. **RequestID** (chi) -- assigns the request ID used in logs.
 3. **setRequestIDHeader** -- echoes the request ID into the `X-Request-Id` response header.
 4. **Recoverer** -- catches panics, logs them through `slog` with a stack capture, returns 500. On Windows a nil-dereference or invalid-address fault exits the process for a supervisor restart instead (SRE-08, [server-boundaries.md](architecture/server-boundaries.md)).
-5. **Request Logger** -- structured logging of method, path, status, duration.
+5. **Request Logger** -- structured logging of method, path, status, duration. A health check, and a successful (below 400) `GET` or `HEAD` of an admin panel route or of one of the five media paths (files and thumbnails, avatars included; emoji, sticker and link preview images), is logged at `debug`; any other request at `info`, a 4xx at `warn` and a 5xx at `error`.
 6. **Telemetry HTTP middleware** -- OpenTelemetry tracing; a no-op unless the server was built with `-tags otel` and telemetry is enabled.
 7. **SecurityHeadersWithTLS** -- (adds `Strict-Transport-Security` when TLS is on) sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 0`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy: default-src 'self'`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cache-Control: no-store`.
 8. **MaxBodySize** -- 1 MiB default for all routes except `/api/v1/uploads` (100 MiB, or `upload.max_size_mb` plus 1 MiB when larger), `/api/v1/admin/plugins/install` (16 MiB envelope), `/api/v1/users/me/avatar` and `/api/v1/dms/{id}/icon` (3 MiB envelope), `/api/v1/users/me/banner` (5 MiB envelope), and `/admin/api/discord-imports/upload` (`upload.import_max_mb`, 500 MiB by default).
@@ -423,7 +423,7 @@ Runs up to 20 GET requests in one HTTP call. Advertised by the `batch_reads` rea
 }
 ```
 
-The reply is `200`, in request order, `Cache-Control: no-store` and never gzip-compressed (it can carry session and token lists). `status` is the entry's status and `body` its JSON exactly as the route wrote it, or `null` for an empty body. `retry_after` (seconds) appears only when the route set `Retry-After`. An entry whose route did not answer JSON is `502 BAD_GATEWAY`, except a route this server does not mount (404 or 405), which keeps its own status with the standard error body. The WAF does not scan the batch body (it holds paths only); each entry path is inspected when its request re-enters the router. An entry over 1 MiB, or one that would take the whole reply past 4 MiB, is `413 PAYLOAD_TOO_LARGE` ("fetch this one on its own"); request it directly. If the request's own deadline ends or the client disconnects, the remaining entries are `503 SERVICE_UNAVAILABLE`.
+The reply is `200`, in request order, `Cache-Control: no-store`. It is gzip-compressed, under the same rules as a single reply (the request accepts gzip, at least 1 KiB, `Vary: Accept-Encoding`), only when every entry reads the same channel (`/channels/{id}/messages`, `/channels/{id}/messages/around/{messageId}`, `/channels/{id}/pins`, `/channels/{id}/threads`, all with one `{id}`), or every entry is `/emoji` or `/stickers`. Any other batch, including one with a DM or request list, saved GIFs, a second channel or a refused path, is sent plain. `status` is the entry's status and `body` its JSON exactly as the route wrote it, or `null` for an empty body. `retry_after` (seconds) appears only when the route set `Retry-After`. An entry whose route did not answer JSON is `502 BAD_GATEWAY`, except a route this server does not mount (404 or 405), which keeps its own status with the standard error body. The WAF does not scan the batch body (it holds paths only); each entry path is inspected when its request re-enters the router. An entry over 1 MiB, or one that would take the whole reply past 4 MiB, is `413 PAYLOAD_TOO_LARGE` ("fetch this one on its own"); request it directly. If the request's own deadline ends or the client disconnects, the remaining entries are `503 SERVICE_UNAVAILABLE`.
 
 ---
 
@@ -520,7 +520,8 @@ characters), so one compare per attempt runs against the right verifier and
 the paths never interfere. Using either means "I lost my devices": on success
 the password is replaced by `new_password`, every existing session and API
 token is revoked, the kit is spent (or the credential consumed) and a
-`recovery_kit_used` / `recovery_assist_used` audit row is written — all in
+`recovery_kit_used` / `recovery_assist_used` audit row (`owner_recovery_used`
+for a credential from `chatserver owner-recovery`) is written — all in
 one transaction — and a fresh session is issued **without** the second
 factor, so an account with 2FA enrolled signs in from this response and can
 disable or re-enrol 2FA in Settings. A spent kit is worthless; the holder
@@ -5105,8 +5106,8 @@ Nothing here is exported off the host.
   `moderate_role`, and `job:<name>` for each maintenance step.
 - `owner_recovery_kit` is a `warning` when the owner account has no unspent
   recovery kit (none issued, or the only one was used): a lost owner password
-  then means restoring a backup and running setup again. The owner makes one in
-  Settings > Account > Recovery kit.
+  then needs a shell on the server's host to run `chatserver owner-recovery`.
+  The owner makes one in Settings > Account > Recovery kit.
 - `moderators` is a `warning` when fewer than two active people can work
   reports: approved, not banned, non-system accounts that are the owner or hold
   a role with Administrator or Moderate Members. `value` is the count.

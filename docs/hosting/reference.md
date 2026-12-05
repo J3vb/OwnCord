@@ -25,6 +25,19 @@ The shipped unit is `deploy/owncord.service`. Why each part is there:
   panel.** With older OwnCord releases, the new process was killed by systemd's
   cleanup. The current unit file fixes that.
 
+- **`StartLimitIntervalSec=60` and `StartLimitBurst=5`.** A server that
+  fails at every start, such as one with an invalid `config.yaml` or a
+  database from a newer OwnCord version, stops after 5 starts within a minute.
+  systemd then shows the service as `failed` instead of restarting it forever.
+  A self-update, backup restore or **Restart server** click is a single
+  restart and stays well under the limit. Once you have fixed the cause (the
+  reason is in `journalctl -u owncord`), clear the count and start again:
+
+  ```sh
+  sudo systemctl reset-failed owncord
+  sudo systemctl start owncord
+  ```
+
 - **`TimeoutStopSec=60`.** On `SIGTERM` the server shuts down gracefully. It
   allows up to 30 seconds to finish open HTTP requests and up to 10 seconds
   for each other step. The whole shutdown is capped at 50 seconds. A normal
@@ -736,7 +749,7 @@ voice sessions at once, on 2 vCPU and 4 GB RAM**. See
 These are the limits you set. Each item shows the default, what users see when
 you hit it, and the metric in `GET /api/v1/metrics` that warns you:
 
-- **`server.max_ws_connections`** (default `0` = no limit). New WebSocket
+- **`server.max_ws_connections`** (default `4000`; `0` = no limit). New WebSocket
   connections are refused with `503` until others close. Metric:
   `ws_conn_rejects` above zero means you hit it.
 - **`database.max_readers`** (default `0` = automatic, which is
@@ -786,8 +799,8 @@ How to set it:
 The server also warns at start-up when the limit is below
 `2 × max_ws_connections + 256`. That is two descriptors per connection, for
 headroom, plus a fixed allowance for the database, LiveKit, TLS and the rest.
-With `server.max_ws_connections` unset (no limit), the server plans for 2,000
-online: 4,256. So a server started under `ulimit -n 1024` either raises the
+With the default of 4,000 that is 8,256; set to `0` (no limit), the server
+plans for 2,000 online: 4,256. So a server started under `ulimit -n 1024` either raises the
 limit or warns you, naming this setting. It never fails silently at 1,000
 connections.
 
@@ -820,6 +833,8 @@ that; `logging.history_days: 0` turns it off.
 - When OwnCord runs LiveKit itself, LiveKit's lines appear in the same log, as
   `livekit companion output` entries. They have `component=livekit`, and
   LiveKit's own text in the `line` attribute.
+- Successful file and picture downloads and the built-in voice server's
+  routine room listings are logged at debug, not info; failures still show.
 - An external LiveKit, including the Docker `livekit` container, logs only to
   its own output. Read it with `docker compose logs livekit`, or wherever its
   supervisor puts it. It is not in the admin live log or the support bundle.
@@ -1374,11 +1389,20 @@ What the endpoint does:
 | `chatserver token revoke <id\|label>`                 | Revokes a token by ID or label.                                                                                |
 | `chatserver restore [--force] <file>`                 | Puts a database backup back while the server is stopped.                                                       |
 | `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
+| `chatserver owner-recovery [--user <name>]`           | Prints a one-time recovery credential for a locked-out owner. Run it while the server is stopped.              |
+
+Every command above except `chatserver` itself takes `--config <path>` to read
+another `config.yaml` than the one in the working folder (a path that does not
+exist is refused). They read the same layers as the server: `config.yaml`, the
+settings saved from the admin panel, then the `OWNCORD_*` environment. Without a
+`config.yaml` they use the defaults and do not create one, so they also run in a
+throwaway Docker container ([Commands in a container](docker.md#commands-in-a-container)).
 
 The `token` commands do not migrate an existing database. If it has pending migrations they exit with an error: start the server once so it can back up and migrate, then run them again. A brand-new database is set up for you.
 
 See [Scheduling backups from outside the server](backups.md#backups-from-cron)
-and [Restoring without a running server](backups.md#when-the-server-will-not-start).
+and [Restoring without a running server](backups.md#when-the-server-will-not-start),
+and [Locked out of the owner account](backups.md#locked-out-of-the-owner-account).
 
 ## Background maintenance
 

@@ -227,7 +227,7 @@
   padding: 8px 12px 4px;
   font-size: var(--font-size-xs);
   font-weight: 700;
-  color: var(--text-faint);
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }

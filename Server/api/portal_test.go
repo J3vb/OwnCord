@@ -2,6 +2,9 @@ package api_test
 
 import (
 	"context"
+	"crypto/tls"
+	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,13 +30,17 @@ func portalBundle() fstest.MapFS {
 // portalRouter mounts the portal behind the global security headers, the way
 // NewRouter does, so a test sees which headers the portal replaces.
 func portalRouter(bundle fstest.MapFS) http.Handler {
+	return portalRouterWith(bundle, api.PortalTransport{})
+}
+
+func portalRouterWith(bundle fstest.MapFS, transport api.PortalTransport) http.Handler {
 	r := chi.NewRouter()
 	r.Use(api.SecurityHeadersWithTLS(""))
 	var ready <-chan struct{}
 	if bundle == nil {
-		ready = api.MountPortal(context.Background(), r, nil)
+		ready = api.MountPortal(context.Background(), r, nil, transport)
 	} else {
-		ready = api.MountPortal(context.Background(), r, bundle)
+		ready = api.MountPortal(context.Background(), r, bundle, transport)
 	}
 	<-ready
 	r.Get("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -91,6 +98,60 @@ func TestPortal_IndexCSPIgnoresOddHost(t *testing.T) {
 	rec := getPortal(t, portalRouter(portalBundle()), "[::1]:8443", "/")
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "connect-src 'self' wss://[::1]:8443;") {
 		t.Errorf("IPv6 host dropped from the policy: %q", csp)
+	}
+}
+
+// The page's socket scheme follows the page's own (nativeProxies.ts): a plain
+// http page names ws: beside wss:, and an https page never names ws:. Only a
+// trusted proxy's word turns a plain-HTTP server's page into an https one.
+func TestPortal_IndexCSPSocketScheme(t *testing.T) {
+	t.Parallel()
+	_, proxyNet, err := net.ParseCIDR("10.0.0.0/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := api.PortalTransport{PlainHTTP: true, TrustedProxies: []*net.IPNet{proxyNet}}
+	const (
+		host    = "192.168.1.5:8080"
+		withWS  = "connect-src 'self' ws://192.168.1.5:8080 wss://192.168.1.5:8080; "
+		wssOnly = "connect-src 'self' wss://192.168.1.5:8080; "
+	)
+	for _, tc := range []struct {
+		name      string
+		transport api.PortalTransport
+		remote    string
+		header    http.Header
+		tls       bool
+		want      string
+	}{
+		{"plain http, direct", plain, "192.168.1.20:5000", nil, false, withWS},
+		{"tls server", api.PortalTransport{}, "192.168.1.20:5000", nil, false, wssOnly},
+		{"tls on the connection", plain, "192.168.1.20:5000", nil, true, wssOnly},
+		{"trusted proxy says https", plain, "10.0.0.2:5000", http.Header{"X-Forwarded-Proto": {"https"}}, false, wssOnly},
+		{"trusted proxy, nearest hop first", plain, "10.0.0.2:5000", http.Header{"X-Forwarded-Proto": {"HTTPS, http"}}, false, wssOnly},
+		{"trusted proxy, Forwarded", plain, "10.0.0.2:5000", http.Header{"Forwarded": {`for=1.2.3.4;proto="https";host=x, proto=http`}}, false, wssOnly},
+		{"trusted proxy says http", plain, "10.0.0.2:5000", http.Header{"X-Forwarded-Proto": {"http"}}, false, withWS},
+		{"trusted proxy, no header", plain, "10.0.0.2:5000", nil, false, withWS},
+		{"untrusted peer claims https", plain, "203.0.113.9:5000", http.Header{"X-Forwarded-Proto": {"https"}, "Forwarded": {"proto=https"}}, false, withWS},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Host = host
+			req.RemoteAddr = tc.remote
+			maps.Copy(req.Header, tc.header)
+			if tc.tls {
+				req.TLS = &tls.ConnectionState{}
+			}
+			rec := serveRequest(portalRouterWith(portalBundle(), tc.transport), req)
+			if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, tc.want) {
+				t.Errorf("CSP = %q, want it to contain %q", csp, tc.want)
+			}
+		})
+	}
+	rec := getPortal(t, portalRouterWith(portalBundle(), plain), "evil.example ws://x", "/")
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "connect-src 'self'; ") {
+		t.Errorf("odd host on plain http: CSP = %q, want connect-src 'self' alone", csp)
 	}
 }
 

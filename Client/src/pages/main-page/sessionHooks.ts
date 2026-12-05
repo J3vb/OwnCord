@@ -55,7 +55,7 @@ export const sessionHooks: readonly SessionHook[] = [
     install: () =>
       setScreenSourcePicker((request) =>
         import("../../features/voice/ScreenSharePicker").then((m) =>
-          m.showScreenSharePicker(request),
+          request.cancelled?.() === true ? null : m.showScreenSharePicker(request),
         ),
       ),
     uninstall: () => setScreenSourcePicker(null),

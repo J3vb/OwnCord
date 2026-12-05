@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -165,6 +166,17 @@ func (h *Hub) BroadcastEmojiUpdate(list []*db.Emoji) {
 func (h *Hub) BroadcastChatBulkDeleted(channelID int64, messageIDs []int64) {
 	h.BroadcastToChannel(channelID, buildChatBulkDeleted(channelID, messageIDs))
 	h.noteIfThread(channelID)
+}
+
+// CloseDMForUser tells userID's sockets that channelID left their DM list. dm_channel_close is
+// unsequenced, so the visibility watermark moves first: a socket warm-reconnecting between the two
+// must already see it, since seq replay can never redeliver the frame.
+func (h *Hub) CloseDMForUser(userID, channelID int64) {
+	h.MarkVisibilityChanged()
+	msg := fmt.Appendf(nil, `{"type":%q,"payload":{"channel_id":%d}}`, MsgTypeDMChannelClose, channelID)
+	if !h.SendToUser(userID, msg) {
+		slog.Debug("hub: CloseDMForUser: user not connected", "user_id", userID, "channel_id", channelID)
+	}
 }
 
 // BroadcastMemberBan sends member_ban to all clients and disconnects the banned user.

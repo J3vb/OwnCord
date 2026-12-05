@@ -62,6 +62,7 @@ vi.mock("../../src/features/updates/UpdateNotifier", () => ({
     return entry;
   },
 }));
+vi.mock("@lib/ui/toast", () => ({ showToastWhenReady: vi.fn() }));
 vi.mock("../../src/app/autoLogin", () => ({
   createAutoLogin: (...args: unknown[]) => {
     hoisted.profilesLoaded = args[6] as (() => void) | undefined;
@@ -105,6 +106,7 @@ import {
 import { connectText } from "../../src/i18n/connect";
 import { renderConnect } from "../../src/app/connectRoute";
 import { resetPushOpenRouteForTest, routePushOpen } from "../../src/features/push/pushOpenRoute";
+import { showToastWhenReady } from "@lib/ui/toast";
 
 const PAGE_METHODS = [
   "showTotp",
@@ -357,6 +359,30 @@ describe("renderConnect", () => {
       expect(api.verifyTotp).toHaveBeenCalledTimes(1);
       expect(hoisted.logError).toHaveBeenCalledWith("TOTP submit without pending partial token");
       expect(hoisted.startSession).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [4, connectText("totp.recoveryLeft", { count: "4" })],
+      [0, connectText("totp.recoveryLast")],
+    ])("a recovery code with %i left says so once the app is up", async (left, text) => {
+      mount();
+      await challenge();
+      api.verifyTotp.mockResolvedValue({ token: "session-token", recovery_codes_remaining: left });
+      await cb("onTotpSubmit")("ABCDE-FGHIJ");
+      expect(showToastWhenReady).toHaveBeenCalledWith(
+        text,
+        "warning",
+        expect.any(Function),
+        12_000,
+      );
+    });
+
+    it("an authenticator code says nothing about recovery codes", async () => {
+      mount();
+      await challenge();
+      api.verifyTotp.mockResolvedValue({ token: "session-token" });
+      await cb("onTotpSubmit")("123456");
+      expect(showToastWhenReady).not.toHaveBeenCalled();
     });
 
     it("a submit with no pending challenge logs an error and does not verify", async () => {

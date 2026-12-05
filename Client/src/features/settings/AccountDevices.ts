@@ -1,6 +1,7 @@
 /** Account tab device rows: one signed-in session and the API tokens block. */
 
 import { createElement, appendChildren } from "@lib/dom";
+import { Disposable } from "@lib/disposable";
 import { errorText, ApiClientError } from "@lib/api";
 import type { OwnApiToken, SessionInfo } from "@lib/api";
 import { showToast } from "@lib/ui/toast";
@@ -185,14 +186,21 @@ export function buildApiTokensBlock(
     tokensChanged?.dispatchEvent(new Event("change"));
     announcing = false;
   };
+  // Each listing's rows get their own signal, so a replaced row is not kept alive
+  // by the block's signal until the tab closes.
+  let rows = new Disposable();
+  signal.addEventListener("abort", () => rows.destroy(), { once: true });
   let loadGen = 0;
   const load = (): void => {
     const gen = ++loadGen;
     void listTokens()
       .then((tokens) => {
         if (signal.aborted || gen !== loadGen) return;
+        rows.destroy();
+        rows = new Disposable();
+        const rowSignal = rows.signal;
         list.replaceChildren(
-          ...tokens.map((tok) => buildApiTokenRow(tok, revoke, signal, sync, announce)),
+          ...tokens.map((tok) => buildApiTokenRow(tok, revoke, rowSignal, sync, announce)),
         );
         sync();
       })

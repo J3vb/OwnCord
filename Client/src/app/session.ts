@@ -25,7 +25,7 @@ import type { DispatcherModule } from "./sessionDispatcher";
 import { startReadyDeadline } from "./readyDeadline";
 import { setIdentityKeyProvider } from "@lib/ws";
 import { setLastChannelHost } from "@lib/prefs/lastChannel";
-import { authStore, clearAuth, type LogoutReason } from "@stores/auth.store";
+import { authStore, clearAuth, setAccountDeleting, type LogoutReason } from "@stores/auth.store";
 import { setTransientError } from "@stores/ui.store";
 import { leaveVoiceChannel } from "@stores/voice.store";
 import { createConnectedOverlay } from "../features/connection/ConnectedOverlay";
@@ -34,6 +34,7 @@ import { createLogger } from "@lib/logger";
 import * as credentials from "../features/connection/credentials";
 import { connectText } from "../i18n/connect";
 import { persistSessionCredential } from "./sessionCredential";
+import { settleSignedOutCredential } from "./signOutCredential";
 import type { PageId } from "./context";
 
 const log = createLogger("main");
@@ -152,6 +153,8 @@ export function startSession(
   autoConnect = false,
 ): void {
   log.info("Post-auth wiring", { host, username });
+  // A deletion's own sign-out is over once someone signs in again; a later refusal is a real one.
+  setAccountDeleting(false);
   // Start downloading/parsing the MainPage chunk now so it overlaps the
   // socket handshake; the import at "connected" and the mount hit the cache.
   prefetchMainPage();
@@ -463,33 +466,19 @@ export function installLogoutTeardown(): void {
         connectedOverlay?.destroy();
         connectedOverlay = null;
         ws.disconnect();
-        // The token this session ran on, for the web's delete: another tab may
-        // have saved a different one since, and that one must survive.
         const sessionToken = lastConnectToken;
         lastConnectToken = "";
         lastConnectHost = "";
         // Clear stored credential on logout. (A server restart never gets
         // here: it keeps the session and reconnects.)
         const host = api.getConfig().host;
-        const reason = authStore.getState().logoutReason;
         if (host) {
-          // A protocol-epoch refusal keeps the credential: the token is
-          // still valid, and the update the connect page offers relaunches
-          // straight into auto-login with it (sessionStorage — and so the
-          // skip flag below — does not survive that relaunch).
-          // A quick switch keeps it as well: switching back resumes with it, and
-          // the departed session is left for that return.
-          if (
-            reason !== "protocol_epoch" &&
-            reason !== "server_switch" &&
-            reason !== "unreadable_reply"
-          ) {
-            if (__OWNCORD_WEB__) void credentials.deleteCredential(host, sessionToken || undefined);
-            else void credentials.deleteCredential(host);
-          }
-          // Whenever this session must not turn around and auto-login with the
-          // credential (removed, or just refused), say so.
-          if (reason !== "unreadable_reply") sessionStorage.setItem("owncord:skip-auto-login", "1");
+          settleSignedOutCredential(
+            host,
+            sessionToken,
+            authStore.getState().logoutReason,
+            () => attemptSeq,
+          );
         }
         navigate("connect");
       }

@@ -22,8 +22,8 @@ export abstract class SessionMedia extends SessionShare {
 
   // --- Media and device control (delegated to MediaControl) ---
 
-  setMuted(muted: boolean): void {
-    this._media.setMuted(muted);
+  setMuted(muted: boolean, moderatorRelease = false): void {
+    this._media.setMuted(muted, moderatorRelease);
   }
 
   setDeafened(deafened: boolean): void {

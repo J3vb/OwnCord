@@ -30,6 +30,7 @@ import {
   attachMicAudioElement,
   attachScreenshareAudio,
   detachScreenshareAudio,
+  releaseAudioElement,
 } from "@lib/voice/audioTrackElements";
 import { MusicAudioState } from "@lib/voice/audioMusicState";
 import { isMusicPublication } from "@lib/voice/musicTrack";
@@ -324,10 +325,17 @@ export class AudioElements extends MusicAudioState {
       applySavedOutput(audioEl, "screenshare");
       log.debug("Screenshare audio track subscribed and attached", { userId, trackSid: track.sid });
     } else {
-      // Microphone audio: LiveKit's setVolume (element volume, 0-1)
-      // Detach any previous <audio> elements to prevent duplicate playback
-      // on fast reconnects (new subscription fires before old unsubscription)
+      // Microphone audio. A newer subscription to the same track (on a fast reconnect,
+      // before the old one's unsubscribe) supersedes it: the older element goes now, as
+      // its own unsubscribe may come later or, from a room already let go, never.
+      const superseded = track.sid === undefined ? undefined : this.micTracks.get(track.sid);
+      if (superseded !== undefined && superseded.track !== track) {
+        for (const el of superseded.track.detach()) el.remove();
+      }
       const audioEl = attachMicAudioElement(track);
+      const previousEl =
+        track.sid === undefined ? undefined : this.remoteMicAudioElements.get(track.sid);
+      if (previousEl !== undefined && previousEl !== audioEl) releaseAudioElement(previousEl);
       // Track mic audio elements for cleanup on abnormal disconnect
       if (track.sid !== undefined) {
         this.remoteMicAudioElements.set(track.sid, audioEl);
@@ -355,8 +363,13 @@ export class AudioElements extends MusicAudioState {
         trackSid: track.sid,
       });
     } else {
-      for (const el of track.detach()) el.remove();
-      if (track.sid !== undefined) {
+      const detached = track.detach();
+      for (const el of detached) el.remove();
+      // Only this track's own entries, known by its element: a late unsubscribe
+      // of a superseded track must leave the newer subscription tracked.
+      const tracked =
+        track.sid === undefined ? undefined : this.remoteMicAudioElements.get(track.sid);
+      if (track.sid !== undefined && (tracked === undefined || detached.includes(tracked))) {
         this.remoteMicAudioElements.delete(track.sid);
         this.micTracks.delete(track.sid);
         this.dropMicGraph(track.sid);
@@ -466,21 +479,12 @@ export class AudioElements extends MusicAudioState {
   /** Remove all remote audio elements from the DOM and clear tracking maps.
    *  Preserves screenshare mute state so reconnecting tracks inherit user intent. */
   cleanupAllAudioElements(): void {
-    // Fully release audio elements — pause, clear srcObject, then remove.
-    for (const el of this.remoteMicAudioElements.values()) {
-      el.pause();
-      el.srcObject = null;
-      el.remove();
-    }
+    for (const el of this.remoteMicAudioElements.values()) releaseAudioElement(el);
     this.remoteMicAudioElements.clear();
     this.micTracks.clear();
     for (const sid of this.micGraphs.keys()) this.dropMicGraph(sid);
     for (const audioEls of this.screenshareAudioElements.values()) {
-      for (const el of audioEls) {
-        el.pause();
-        el.srcObject = null;
-        el.remove();
-      }
+      for (const el of audioEls) releaseAudioElement(el);
     }
     this.screenshareAudioElements.clear();
     this.releaseMusicElements();

@@ -46,7 +46,15 @@ func sanitizeUploadFilename(name string) string {
 		name = name[i+1:]
 	}
 	var sb strings.Builder
+	sb.Grow(len(name))
 	for _, r := range name {
+		if r < utf8.RuneSelf {
+			// ASCII has no format (Cf) characters; its control characters are below space and DEL.
+			if r >= 0x20 && r != 0x7f && r != '/' {
+				sb.WriteByte(byte(r))
+			}
+			continue
+		}
 		// unicode.Cf covers the bidi overrides, which let an attachment show a harmless extension while being
 		// a script (auth.ValidateUsername applies the same rule). A forward slash is dropped too:
 		// filepath.Base("/") returns "/", which would slip past the reserved-name check.

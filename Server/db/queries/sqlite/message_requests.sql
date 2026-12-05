@@ -53,6 +53,12 @@ UPDATE message_requests
 SET state = ?, decided_at = datetime('now')
 WHERE id = ? AND recipient_id = ? AND state = 'pending';
 
+-- name: BlockPendingMessageRequestFromSender :execrows
+-- Decides a still-pending request from a sender the recipient has just blocked.
+UPDATE message_requests
+SET state = 'blocked', decided_at = datetime('now')
+WHERE recipient_id = ? AND sender_id = ? AND state = 'pending';
+
 -- name: UntrustSender :exec
 DELETE FROM trusted_senders WHERE recipient_id = ? AND sender_id = ?;
 

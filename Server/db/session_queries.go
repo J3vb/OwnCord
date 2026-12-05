@@ -57,15 +57,26 @@ func insertSession(ctx context.Context, q *dbgen.Queries, userID int64, tokenHas
 
 // GetSessionByTokenHash retrieves a session by its hashed token, or nil if not found.
 func (d *DB) GetSessionByTokenHash(ctx context.Context, tokenHash string) (*Session, error) {
-	s, err := d.q.GetSessionByTokenHash(ctx, tokenHash)
+	s, err := d.qc.GetSessionByTokenHash(ctx, tokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("GetSessionByTokenHash: %w", err)
 	}
-	sess := sessionFromColumns(s.ID, s.UserID, s.Token, s.Device, s.IpAddress, s.CreatedAt, s.LastUsed, s.ExpiresAt, s.Unseen)
-	return &sess, nil
+	// The query reads a NULL device or IP as "", so the row scans without a pointer
+	// per column; this lookup runs on every authenticated request.
+	return &Session{
+		ID:        s.ID,
+		UserID:    s.UserID,
+		TokenHash: s.Token,
+		Device:    s.Device,
+		IP:        s.IpAddress,
+		CreatedAt: s.CreatedAt,
+		LastUsed:  s.LastUsed,
+		ExpiresAt: s.ExpiresAt,
+		Unseen:    s.Unseen != 0,
+	}, nil
 }
 
 // SessionWithBanStatus combines session data with user ban fields in one query.

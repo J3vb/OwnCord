@@ -109,7 +109,8 @@ function mutateRow(model: MemberRowModel, field: string): MemberRowModel {
 }
 
 describe("member row view", () => {
-  it("every row model field changes the row's DOM", async () => {
+  // A 40-run property over every field: give it the same room as the buddies rows.
+  it("every row model field changes the row's DOM", { timeout: 10_000 }, async () => {
     await assertEveryFieldDraws(rowModel, draw, mutateRow, {
       patch: { fields: ["status", "mobile", "away"], apply: patchMemberItem },
       bindingOnly: { kind: "discriminant: a different kind is a different model type" },

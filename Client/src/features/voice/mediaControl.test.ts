@@ -38,30 +38,16 @@ const codecSwitch = vi.hoisted(() => ({
 }));
 const gate = vi.hoisted(() => ({ gated: false }));
 
-vi.mock("livekit-client", () => ({
-  Track: {
-    Source: {
-      Microphone: "microphone",
-      ScreenShare: "screen_share",
-      Camera: "camera",
-      ScreenShareAudio: "screen_share_audio",
-    },
-    sourceToProto: (source: string) =>
-      source === "screen_share"
-        ? 3
-        : source === "camera"
-          ? 1
-          : source === "screen_share_audio"
-            ? 4
-            : 2,
-  },
-}));
+vi.mock("livekit-client", async () =>
+  (await import("../../../tests/helpers/livekitTrackMock")).livekitTrackMock(),
+);
 vi.mock("../../stores/voice.store", () => ({
   voiceStore: { getState: () => store },
   setLocalMuted: vi.fn(),
   setLocalDeafened: vi.fn(),
   setListenOnly: vi.fn(),
   setShareDenied: vi.fn(),
+  setCameraDenied: vi.fn(),
   bumpLocalCameraRev: vi.fn(),
 }));
 vi.mock("../../lib/prefs/preferences", () => ({
@@ -126,6 +112,7 @@ import {
   setLocalMuted,
   setListenOnly,
   setShareDenied,
+  setCameraDenied,
   bumpLocalCameraRev,
 } from "../../stores/voice.store";
 import { savePref } from "../../lib/prefs/preferences";
@@ -139,7 +126,7 @@ import {
 } from "./screenShare";
 import { CameraDeviceUnusable, CameraSwitchUnavailable } from "./cameraSwitch";
 import { voiceText } from "../../i18n/voice";
-import { MediaControl, syncShareGrant, type MediaControlHost } from "./mediaControl";
+import { MediaControl, syncPublishGrants, type MediaControlHost } from "./mediaControl";
 
 // Taken at load: the tag the module's logger was created with.
 const mediaLoggerTags = [...loggerTags];
@@ -184,6 +171,7 @@ function setup(
     setVoiceSensitivity: vi.fn(),
     applyInputMode: vi.fn(),
     setPttGated: vi.fn(),
+    wakeMicProcessor: vi.fn(),
     reapplyAudioProcessing: vi.fn(async (..._args: unknown[]) => undefined),
     reapplyEnhancedNoiseSuppression: vi.fn(async (..._args: unknown[]) => undefined),
   };
@@ -284,6 +272,7 @@ describe("setMuted / setDeafened", () => {
     await media.applyMicMuteState(true);
     // Mute leaves the processor on the track: no pipeline teardown.
     expect(audioPipeline.teardownAudioPipeline).not.toHaveBeenCalled();
+    expect(audioPipeline.wakeMicProcessor).not.toHaveBeenCalled();
     expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(false);
   });
 });
@@ -311,16 +300,25 @@ describe("microphonePublishingAllowed", () => {
   });
 });
 
-describe("syncShareGrant", () => {
+describe("syncPublishGrants", () => {
   it("marks share denied only when the grant leaves screen share out", () => {
-    syncShareGrant(fakeRoom());
+    syncPublishGrants(fakeRoom());
     expect(setShareDenied).toHaveBeenLastCalledWith(false);
-    syncShareGrant(fakeRoom({ canPublish: true, canPublishSources: [2, 1] }));
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [2, 1] }));
     expect(setShareDenied).toHaveBeenLastCalledWith(true);
-    syncShareGrant(fakeRoom({ canPublish: true, canPublishSources: [2, 3, 4] }));
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [2, 3, 4] }));
     expect(setShareDenied).toHaveBeenLastCalledWith(false);
-    syncShareGrant(fakeRoom({ canPublish: false, canPublishSources: [] }));
+    syncPublishGrants(fakeRoom({ canPublish: false, canPublishSources: [] }));
     expect(setShareDenied).toHaveBeenLastCalledWith(true);
+  });
+
+  it("marks camera denied only when the grant leaves the camera out", () => {
+    syncPublishGrants(fakeRoom());
+    expect(setCameraDenied).toHaveBeenLastCalledWith(false);
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [2, 3] }));
+    expect(setCameraDenied).toHaveBeenLastCalledWith(true);
+    syncPublishGrants(fakeRoom({ canPublish: true, canPublishSources: [1, 3] }));
+    expect(setCameraDenied).toHaveBeenLastCalledWith(false);
   });
 });
 
@@ -335,6 +333,10 @@ describe("applyMicMuteState(false)", () => {
     });
     // Unmute keeps the processor the SDK restart carries over: no rebuild.
     expect(audioPipeline.setupAudioPipeline).not.toHaveBeenCalled();
+    // A suspended processor resumes while the SDK reopens the capture.
+    expect(audioPipeline.wakeMicProcessor.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(room.localParticipant.setMicrophoneEnabled).mock.invocationCallOrder[0]!,
+    );
   });
 
   it("does not re-publish while the mic policy gate is closed", async () => {
@@ -778,6 +780,33 @@ describe("mute and deafen policy", () => {
     expect(log.debug).toHaveBeenCalledWith("Ignoring unmute: server-muted by a moderator");
     media.setMuted(true);
     expect(setLocalMuted).toHaveBeenCalledWith(true);
+  });
+
+  it("waits for the grant when a moderator's release arrives before it", () => {
+    store.localMuted = true;
+    const room = fakeRoom({ canPublish: false, canPublishSources: [] });
+    const { media, getPending, onError } = setup(room);
+    media.setMuted(false, true);
+    expect(setLocalMuted).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(getPending()).toBe(room);
+  });
+
+  it("still refuses the member's own unmute while the grant withholds the microphone", () => {
+    store.localMuted = true;
+    const room = fakeRoom({ canPublish: false, canPublishSources: [] });
+    const { media, getPending, onError } = setup(room);
+    media.setMuted(false);
+    expect(setLocalMuted).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+    expect(getPending()).toBeNull();
+  });
+
+  it("unmutes a moderator's release at once when the grant already allows the microphone", () => {
+    store.localMuted = true;
+    const { media } = setup(fakeRoom());
+    media.setMuted(false, true);
+    expect(setLocalMuted).toHaveBeenLastCalledWith(false);
   });
 
   it("keeps the AFK channel muted: unmute is refused, muting is not", () => {

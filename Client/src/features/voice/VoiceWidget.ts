@@ -21,7 +21,7 @@ import { writeLiveStats } from "@lib/voice/liveStats";
 import { loadPref, onPrefChange, savePref } from "@lib/prefs/preferences";
 import { voiceText as t } from "../../i18n/voice";
 import { callStatusText, isConnecting, isPhoneCallHold } from "./voiceStatusText";
-import { shareBlockReason } from "./shareGate";
+import { cameraBlockReason, shareBlockReason } from "./shareGate";
 import { canPublishScreen } from "@lib/hostOs";
 import { createMusicButton, syncMusicButton, watchMusicSupport } from "./musicControl";
 import { createSecuredBadge, type SecuredBadge } from "./securedBadge";
@@ -172,7 +172,18 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
       btn.disabled = true;
       btn.title = t("status.joining");
     }
+    freezeCamera();
     freezeShare();
+  }
+
+  /** The camera button's own rule over the frozen state: a grant without video disables it with
+   *  its reason. */
+  function freezeCamera(): void {
+    if (cameraBtn === null || cameraBtn.disabled) return;
+    const block = cameraBlockReason(voiceStore.getState());
+    if (block === null) return;
+    cameraBtn.disabled = true;
+    cameraBtn.title = block;
   }
 
   /** The share button's own rules over the frozen state. While it opens the

@@ -31,8 +31,8 @@
 // the participant model in `nativeRoomModel.ts`; NativeRoom extends the former.
 import { DisconnectReason, RoomEvent } from "livekit-client";
 import { createLogger } from "../../../lib/logger";
-import { NoiseFloorTracker } from "../../../lib/voice/noiseFloor";
 import { NativePttGate } from "./nativePttGate";
+import { NativeVoiceGate } from "./nativeVoiceGate";
 import { desktop } from "../../../platform/desktop";
 import type {
   NativeVoiceAudioOptions,
@@ -90,14 +90,16 @@ export class NativeRoom extends NativeRoomRemote {
     ): Promise<void> => {
       // i18n-exempt: internal native-room state guard, consumed by joinOrchestration's catalog toast
       if (this.sessionId === null) throw new Error("native room is not connected");
+      const call = ++this.micCall;
       if (enabled) {
         await desktop.nativeVoice.setPttGated(this.sessionId, this.ptt.gated);
         // A new session starts with no sensitivity gate and at 100 %.
-        if (this.voiceThreshold > 0) {
-          await desktop.nativeVoice.setVoiceGate(this.sessionId, this.voiceThreshold, false, true);
-        }
+        const gate = this.voiceGate.threshold;
+        if (gate > 0) await desktop.nativeVoice.setVoiceGate(this.sessionId, gate, false, true);
         if (this.inputGainPercent !== 100)
           await desktop.nativeVoice.setInputGain(this.sessionId, this.inputGainPercent);
+        // A later call (a mute, or another enable) decides the microphone.
+        if (call !== this.micCall) return;
       }
       // A device-switch re-enable passes no options: keep the last bitrate
       // so a first publish after a failed one is not left at the default.
@@ -157,15 +159,10 @@ export class NativeRoom extends NativeRoomRemote {
   private micBitrate: number | undefined;
   /** Push-to-talk's gate on the session's capture, with a release's delay. */
   private readonly ptt = new NativePttGate((gated) => this.sendPttGate(gated));
-  /** The input-sensitivity gate's threshold (0: none) and who hears its
-   *  verdicts. */
-  private voiceThreshold = 0;
-  private onVoiceGate: (speaking: boolean | null) => void = () => {};
-
-  /** Automatic sensitivity's noise-floor estimate over the capture's level
-   *  reports, as the web detector runs it; null on a fixed threshold. */
-  private autoFloor: NoiseFloorTracker | null = null;
-  private onAutoThreshold: (threshold: number) => void = () => {};
+  /** The input-sensitivity gate, automatic or fixed. */
+  private readonly voiceGate = new NativeVoiceGate((threshold, retune) =>
+    this.sendVoiceGate(threshold, retune),
+  );
 
   /** The input volume (0-200 %); a new session starts at 100. */
   private inputGainPercent = 100;
@@ -176,6 +173,8 @@ export class NativeRoom extends NativeRoomRemote {
   /** Whether the session's capture runs, so a report still in flight after a
    *  mute or leave cannot repaint the meter. */
   private capturing = false;
+  /** Counts mic calls: an enable still sending its gates yields to a later one. */
+  private micCall = 0;
   /** Whether this room is counted in `nativeCounters.openRooms`. */
   private counted = false;
   /** Hold the published camera or share `track` under `maxBitrate` bits per
@@ -246,9 +245,7 @@ export class NativeRoom extends NativeRoomRemote {
    *  processor to run the detector (AudioPipeline.startVadPolling): the
    *  session's capture gates on `gate`, a threshold on the web path's scale,
    *  and its verdicts go to `onSpeaking` — open at the start, as the web
-   *  detector starts, and null when 0 runs no gate. "auto" runs the web
-   *  path's noise-floor estimate over the capture's level reports, starting
-   *  at `auto.seed` and telling `auto.onThreshold` each step. The
+   *  detector starts, and null when 0 runs no gate (NativeVoiceGate). The
    *  capture's gate also asks RNNoise's verdict at either threshold, as the
    *  web detector's speech gate does. */
   setVoiceGate(
@@ -256,27 +253,21 @@ export class NativeRoom extends NativeRoomRemote {
     onSpeaking: (speaking: boolean | null) => void,
     auto?: { seed?: number; onThreshold?: (threshold: number) => void },
   ): void {
-    this.autoFloor = gate === "auto" ? new NoiseFloorTracker(auto?.seed) : null;
-    this.onAutoThreshold = auto?.onThreshold ?? (() => {});
-    const threshold = this.autoFloor?.threshold ?? (gate === "auto" ? 0 : gate);
-    this.voiceThreshold = threshold;
-    this.onVoiceGate = onSpeaking;
-    onSpeaking(threshold > 0 ? true : null);
-    if (this.sessionId === null) return;
-    desktop.nativeVoice
-      .setVoiceGate(this.sessionId, threshold, false, true)
-      .catch((err) => log.warn("Voice sensitivity could not reach the native gate", err));
+    this.voiceGate.set(gate, onSpeaking, auto);
   }
 
-  /** Automatic sensitivity moved: the gate takes the new level without
-   *  restarting, as the web detector's worklet does. */
-  private retuneVoiceGate(threshold: number): void {
-    this.voiceThreshold = threshold;
-    this.onAutoThreshold(threshold);
+  private sendVoiceGate(threshold: number, retune: boolean): void {
     if (this.sessionId === null) return;
     desktop.nativeVoice
-      .setVoiceGate(this.sessionId, threshold, true, true)
-      .catch((err) => log.warn("Automatic sensitivity could not reach the native gate", err));
+      .setVoiceGate(this.sessionId, threshold, retune, true)
+      .catch((err) =>
+        log.warn(
+          retune
+            ? "Automatic sensitivity could not reach the native gate"
+            : "Voice sensitivity could not reach the native gate",
+          err,
+        ),
+      );
   }
 
   /** The input volume (0-200 %, the `inputVolume` pref) for the session's
@@ -285,7 +276,7 @@ export class NativeRoom extends NativeRoomRemote {
    *  detector's resetFloor does. */
   setInputGain(percent: number): void {
     this.inputGainPercent = Math.max(0, Math.min(200, percent));
-    this.autoFloor?.reset(performance.now());
+    this.voiceGate.resetFloor();
     if (this.sessionId === null) return;
     desktop.nativeVoice
       .setInputGain(this.sessionId, this.inputGainPercent)
@@ -316,6 +307,16 @@ export class NativeRoom extends NativeRoomRemote {
     if (!this.capturing) return;
     this.capturing = false;
     this.onInputLevel?.(null, false);
+  }
+
+  /** A full reconnect's failed republish leaves the microphone unpublished
+   *  with no event: an enable while capturing publishes it again (or unmutes
+   *  the intact one), so the user is heard again without toggling. */
+  private reenableMicrophone(): void {
+    if (!this.capturing) return;
+    this.localParticipant
+      .setMicrophoneEnabled(true)
+      .catch((err) => log.warn("Microphone could not be enabled again after reconnect", err));
   }
 
   /** Native playout needs no autoplay gesture. */
@@ -431,7 +432,7 @@ export class NativeRoom extends NativeRoomRemote {
         this.emit(RoomEvent.ParticipantPermissionsChanged, undefined, this.localParticipant);
         break;
       case "voiceGate":
-        if (this.voiceThreshold > 0) this.onVoiceGate(event.open);
+        this.voiceGate.verdict(event.open);
         break;
       case "inputLevel":
         this.onCaptureLevel(event.rms, event.open);
@@ -459,6 +460,7 @@ export class NativeRoom extends NativeRoomRemote {
       case "reconnected":
         this.state = "connected";
         this.emit(RoomEvent.Reconnected);
+        this.reenableMicrophone();
         break;
       case "disconnected":
         this.onDisconnected(event.reason);
@@ -471,8 +473,7 @@ export class NativeRoom extends NativeRoomRemote {
   private onCaptureLevel(rms: number, open: boolean): void {
     if (!this.capturing) return;
     this.onInputLevel?.(rms, open);
-    const next = this.autoFloor?.push(rms, performance.now()) ?? null;
-    if (next !== null) this.retuneVoiceGate(next);
+    this.voiceGate.level(rms);
   }
 
   private onDisconnected(reason: string): void {

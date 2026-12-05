@@ -120,7 +120,7 @@ func withReadAt(r io.ReadSeeker) readerAt {
 }
 
 // convertedSize is the upright size and the color model of the HEIC or TIFF
-// in r, read by its own decoder: image.DecodeConfig would choose it by the
+// in r (a HEIC's color model from its sequence parameter sets), read by its own decoder: image.DecodeConfig would choose it by the
 // major brand alone and buffer a TIFF whole. A HEIC is validated first, so
 // nothing but a plain still reaches the HEIC decoder.
 func convertedSize(r io.ReadSeeker, mimeType string) (cfg image.Config, err error) {
@@ -139,6 +139,12 @@ func convertedSize(r io.ReadSeeker, mimeType string) (cfg image.Config, err erro
 		}
 		if cfg, err = heic.DecodeConfig(src); err != nil {
 			return image.Config{}, fmt.Errorf("reading image size: %w", err)
+		}
+		// The color model follows the samples the sequence parameter sets
+		// declare (a grid's from its tiles): 16-bit planes above 8 bits.
+		cfg.ColorModel = color.NRGBAModel
+		if info.sampleDepth > 8 {
+			cfg.ColorModel = color.NRGBA64Model
 		}
 		if info.quarterTurn {
 			cfg.Width, cfg.Height = cfg.Height, cfg.Width

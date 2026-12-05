@@ -171,6 +171,8 @@ export const connectText = defineCatalog("connect", {
   "totp.verifying": "Verifying…",
   "totp.invalidCode": "Enter a 6-digit code or an 11-character recovery code.",
   "totp.failed": "Verification failed.",
+  "totp.recoveryLast": "That was your last recovery code. Make new ones in Settings > Account.",
+  "totp.recoveryLeft": "Recovery codes left: {count}. Make new ones in Settings > Account.",
 
   "cert.mismatch.title": "Certificate Warning",
   "cert.mismatch.heading": "Certificate Changed",
@@ -195,6 +197,7 @@ export const connectText = defineCatalog("connect", {
   "connected.ready": "Ready!",
 
   "session.expired": "Your session expired — sign in again.",
+  "session.signedOut": "You were signed out of this device. Sign in again.",
   "session.banned": "You have been banned.",
   "error.serverFallback": "Server error",
   "error.tlsFailed":
@@ -246,6 +249,8 @@ export const connectText = defineCatalog("connect", {
   "error.pushDisabled": "Notifications are not enabled on this server.",
   "error.loginSessionRequired": "Sign in with your password to change this.",
   "session.passwordRemoveFailed": "Could not remove the saved password — it is still stored",
+  "session.signInRemoveFailed":
+    "Could not remove the saved sign-in — it is still stored. OwnCord tries again when you are back on this page.",
   "session.credentialsSaveFailed": "Could not save credentials — auto-login won't work",
   "session.savedLoginUnavailable":
     "Saved-password login is unavailable here — please type your password.",

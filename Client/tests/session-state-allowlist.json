@@ -512,6 +512,18 @@
       "reason": "WeakMap keyed by a <video> element; the entry goes with the element"
     },
     {
+      "file": "lib/voice/shareTrackInfo.ts",
+      "binding": "infos",
+      "category": "dom-owned",
+      "reason": "WeakMap keyed by a native share's preview MediaStreamTrack; the entry goes with the track when the share's renderer is disposed"
+    },
+    {
+      "file": "lib/ui/pageZoomRatio.ts",
+      "binding": "listeners",
+      "category": "dom-owned",
+      "reason": "The mounted video grids' zoom watches, each removed when its grid's pixel-ratio watch is disposed (a re-watch or the grid's teardown)"
+    },
+    {
       "file": "features/voice/shareSenderStats.ts",
       "binding": "lastCounters",
       "category": "pure-cache",
@@ -624,6 +636,12 @@
       "binding": "packs",
       "category": "pure-cache",
       "reason": "The bundled Twemoji packs, loaded once per page and the same for every server; holds no server data"
+    },
+    {
+      "file": "features/messaging/content/emojiImage.ts",
+      "binding": "loads",
+      "category": "pure-cache",
+      "reason": "Bundled Twemoji pack fetches still in flight, removed when each settles; the same for every server and holds no server data"
     },
     {
       "file": "features/messaging/content/emojiImage.ts",

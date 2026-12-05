@@ -307,6 +307,8 @@ func (h *Hub) webhookLeftDeleteRow(ctx context.Context, txn *voiceTxn, userID, c
 	}
 	if parked || deleted {
 		h.updateKeyHolder(channelID)
+		// The grace expiry that would have ended a caller's ring no longer runs.
+		h.ringLeft(ctx, channelID, userID)
 	}
 	if dbErr == nil && deleted {
 		h.broadcastVoiceEvent(ctx, channelID, userID, buildVoiceLeave(channelID, userID))
@@ -316,7 +318,7 @@ func (h *Hub) webhookLeftDeleteRow(ctx context.Context, txn *voiceTxn, userID, c
 }
 
 // webhookLeftFinishLeave is the tear-down stage once the client's voice fields matched and were
-// cleared: clear the DB row, move the E2EE key holder on, broadcast the leave.
+// cleared: clear the DB row, move the E2EE key holder on, broadcast the leave, end a caller's ring.
 func (h *Hub) webhookLeftFinishLeave(ctx context.Context, txn *voiceTxn, userID, channelID int64, joinToken string) {
 	if h.voice != nil {
 		if err := leaveVoiceChannelWithRetry(ctx, txn, channelID, joinToken); err != nil {
@@ -334,6 +336,7 @@ func (h *Hub) webhookLeftFinishLeave(ctx context.Context, txn *voiceTxn, userID,
 	// READ_MESSAGES never learns their call was torn down (mirrors finishVoiceLeave and
 	// CleanupVoiceForChannel).
 	h.broadcastVoiceEventWithLeaver(ctx, channelID, buildVoiceLeave(channelID, userID), userID)
+	h.ringLeft(ctx, channelID, userID)
 	slog.Info("livekit webhook: cleaned up stale voice state",
 		"user_id", userID,
 		"channel_id", channelID)

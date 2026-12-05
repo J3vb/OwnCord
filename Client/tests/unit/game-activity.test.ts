@@ -23,7 +23,7 @@ import {
   withRename,
 } from "@lib/prefs/gameActivityPrefs";
 import type { ConnectionState } from "@lib/ws";
-import type { DetectedGame } from "../../src/platform/contracts/gameDetector";
+import type { DetectedGame, GameScan } from "../../src/platform/contracts/gameDetector";
 
 /**
  * The loop sends `activity_update` only on change, clears when the game goes,
@@ -61,14 +61,14 @@ async function startWith(start: (fake: ReturnType<typeof fakeWs>) => unknown) {
 }
 
 /** Makes every scan wait until the test releases it, in call order. */
-function holdScans(detect: Mock<() => Promise<DetectedGame | null>>) {
-  const releases: Array<(g: DetectedGame | null) => void> = [];
+function holdScans(detect: Mock<() => Promise<GameScan>>) {
+  const releases: Array<(g: GameScan) => void> = [];
   detect.mockImplementation(() => new Promise((resolve) => releases.push(resolve)));
   return releases;
 }
 
 /** Makes each scan find a differently named game. */
-function newGameEachScan(detect: Mock<() => Promise<DetectedGame | null>>): void {
+function newGameEachScan(detect: Mock<() => Promise<GameScan>>): void {
   let n = 0;
   detect.mockImplementation(async () => ({ ...factorio, name: `Game ${++n}` }));
 }
@@ -78,7 +78,7 @@ const sentNames = (fake: ReturnType<typeof fakeWs>): Array<string | null> =>
 
 describe("game activity loop", () => {
   let loop: GameActivityLoop | null = null;
-  let current: DetectedGame | null;
+  let current: GameScan;
   let supported: boolean;
   let enabled: boolean;
   const detect = vi.fn(async () => current);
@@ -149,6 +149,30 @@ describe("game activity loop", () => {
     // Cleared once: further quiet polls send nothing more.
     await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS * 2);
     expect(fake.sent).toHaveLength(3);
+  });
+
+  it("keeps the shown game when the host refuses a scan as busy", async () => {
+    const fake = await begin(factorio);
+    current = "busy";
+    await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS * 2);
+    expect(detect.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(fake.sent.filter((s) => s.activity === null)).toHaveLength(0);
+    expect(sentNames(fake)).toEqual(["Factorio"]);
+    // The next real answer is still acted on.
+    current = null;
+    await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS);
+    expect(sentNames(fake)).toEqual(["Factorio", null]);
+  });
+
+  it("still clears a game hidden while the host refuses scans as busy", async () => {
+    const fake = await begin(factorio);
+    current = "busy";
+    saveGamePrefs(withHidden(loadGamePrefs(), "Factorio", true));
+    await flush();
+    expect(sentNames(fake)).toEqual(["Factorio", null]);
+    // Further busy polls send nothing more.
+    await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS * 2);
+    expect(sentNames(fake)).toEqual(["Factorio", null]);
   });
 
   it("cuts a very long name at the server's limit by whole characters", async () => {

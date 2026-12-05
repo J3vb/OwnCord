@@ -45,7 +45,7 @@ pub fn split_host_port(remote_host: &str) -> Result<(&str, &str), String> {
 }
 
 /// The value of a request header, matched case-insensitively, from the raw
-/// request head (`read_request_headers` output, ending in `\r\n\r\n`).
+/// request head (`read_request_head` output, ending in `\r\n\r\n`).
 ///
 /// The request line (first line) is skipped: a request target may contain a
 /// colon, so only lines after it are split on the first colon. Surrounding
@@ -140,7 +140,7 @@ pub fn rewrite_request_headers(raw: &[u8], remote_host: &str, connection: &str) 
             None
         }
     });
-    // `read_request_headers` only returns once it has seen the terminator, so
+    // `read_request_head` only returns once it has seen the terminator, so
     // it survives the line split; the `insert_at` below depends on it.
     debug_assert!(modified.ends_with("\r\n\r\n"));
     // If the client never sent a Connection header, inject one.

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/netip"
@@ -249,6 +250,12 @@ func ValidateHEICForTest(r io.ReaderAt, size int64) (quarterTurn bool, err error
 	return info.quarterTurn, err
 }
 
+// ConvertedSizeForTest exposes convertedSize: the upright size and the color
+// model a HEIC or TIFF conversion is sized by.
+func ConvertedSizeForTest(r io.ReadSeeker, mimeType string) (image.Config, error) {
+	return convertedSize(r, mimeType)
+}
+
 // HEICItemForTest is an item the HEIC layout check found the decoder reads:
 // its extents in the file ({offset, length} each, none for data in idat) and,
 // for a coded item, its decoder configuration record.
@@ -404,3 +411,21 @@ func BatchAllowedForTest() (routes, samples []string) {
 
 // BatchPathAllowedForTest exposes batchPathAllowed.
 func BatchPathAllowedForTest(escapedPath string) bool { return batchPathAllowed(escapedPath) }
+
+// BatchGzipRoutesForTest lists the routes on batchGzipRoutes.
+func BatchGzipRoutesForTest() []string {
+	out := make([]string, 0, len(batchGzipRoutes))
+	for route := range batchGzipRoutes {
+		out = append(out, route)
+	}
+	return out
+}
+
+// BatchCompressibleForTest reports whether a batch of these paths would be gzipped.
+func BatchCompressibleForTest(paths ...string) bool {
+	entries := make([]batchRequestEntry, len(paths))
+	for i, p := range paths {
+		entries[i] = batchRequestEntry{ID: strconv.Itoa(i), Path: p}
+	}
+	return batchCompressible(entries)
+}

@@ -45,7 +45,7 @@ func TestAttentionPeople_WarnsAndExplains(t *testing.T) {
 	if got := signal(t, rep, "moderators").Value; got != "1 person" {
 		t.Fatalf("moderators value = %q, want %q", got, "1 person")
 	}
-	if a := warning(rep, "owner_recovery_kit").Action; !strings.Contains(a, "running setup again") {
+	if a := warning(rep, "owner_recovery_kit").Action; !strings.Contains(a, "chatserver owner-recovery") {
 		t.Fatalf("kit action = %q, want the consequence named", a)
 	}
 }

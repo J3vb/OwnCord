@@ -22,17 +22,20 @@
 // - One request per loopback connection: the proxy reads and rewrites every
 //   request's Host header to the real host, and the webview is always told
 //   `Connection: close`, so no request reaches the server without the rewrite.
-// - Upstream reuse (http_pool.rs): a bodyless GET/HEAD/OPTIONS rides an idle
-//   upstream TLS connection when one exists whose handshake verified the
+// - Upstream reuse (http_pool.rs): a bodyless GET/HEAD/OPTIONS, or a small
+//   `POST /api/v1/batch` of reads with its body read whole first, rides an
+//   idle upstream TLS connection when one exists whose handshake verified the
 //   host's current pin; the pool drops a host's connections whenever its pin
 //   changes, is forgotten, or fails a check. Every other request (uploads,
-//   POST/PATCH/PUT/DELETE) opens its own TLS connection with
+//   other POST/PATCH/PUT/DELETE) opens its own TLS connection with
 //   `Connection: close` and runs the TOFU check, as before.
 // - Each upstream socket is dialed with TCP_NODELAY: Nagle's algorithm
 //   otherwise holds a small request for the server's delayed ACK, about 40 ms
 //   at a low RTT (docs/plans/http-tofu-proxy.md "TCP_NODELAY").
 // - Per-host tunnels: the Connect page polls health for every profile, so
 //   multiple proxies can run concurrently (bounded by profile count).
+// - An upstream redirect is never relayed (http_pool's REDIRECT_REFUSED): the
+//   one-shot path reads the reply through `NoRedirect`.
 // - The accept loop exits after 5 consecutive errors to prevent CPU spin.
 
 use log::{debug, info, warn};
@@ -40,7 +43,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 use tokio::time::Duration;
@@ -112,7 +115,7 @@ impl HttpProxyState {
 }
 
 use crate::proxy_common::{
-    connect_tls_over, copy_with_deadline, dial_tcp, random_tunnel_token, read_request_headers,
+    connect_tls_over, copy_with_deadline, dial_tcp, random_tunnel_token, read_request_head,
     resolve_remote_target, run_accept_loop, spawn_watched, strip_tunnel_token,
     validate_remote_host, AbortOnDrop, CountingStream, TunnelEndpoint, FORBIDDEN_RESPONSE,
 };
@@ -238,9 +241,10 @@ type TlsConn = tokio_rustls::client::TlsStream<TcpStream>;
 
 /// Handle one proxied connection:
 /// 1. Read the request headers from the loopback side
-/// 2. A bodyless GET/HEAD/OPTIONS goes through the upstream connection pool
-///    (`http_pool`): an idle connection whose handshake verified the current
-///    pin, or a fresh verified one, kept alive for the next such request
+/// 2. A bodyless GET/HEAD/OPTIONS, or a read batch with its body read whole,
+///    goes through the upstream connection pool (`http_pool`): an idle
+///    connection whose handshake verified the current pin, or a fresh verified
+///    one, kept alive for the next such request
 /// 3. Any other request TLS-connects and runs the TOFU check, forwards the
 ///    rewritten request with `Connection: close`, then shovels bytes
 ///    bidirectionally
@@ -251,7 +255,7 @@ async fn handle_connection<R: Runtime>(
     token: &str,
 ) -> Result<(), BoxError> {
     // ── 1. Read HTTP request headers (up to \r\n\r\n), 10s guard ─────────
-    let raw = read_request_headers(&mut local).await?;
+    let raw = read_request_head(&mut local).await?;
     let Some(buf) = strip_tunnel_token(&raw, token) else {
         let _ = local.write_all(FORBIDDEN_RESPONSE).await;
         return Ok(());
@@ -265,14 +269,16 @@ async fn handle_connection<R: Runtime>(
     let pool = app
         .try_state::<HttpProxyState>()
         .map(|state| Arc::clone(&state.pool));
-    if let Some(pool) = pool.filter(|_| http_pool::is_replayable(&buf)) {
-        let head = rewrite_request_headers(&buf, remote_host, "keep-alive");
+    if let Some((pool, length)) = pool.zip(pooled_body_length(&buf)) {
+        let body = read_request_body(&mut local, length).await?;
+        let mut request = rewrite_request_headers(&buf, remote_host, "keep-alive").into_bytes();
+        request.extend_from_slice(&body);
         let pin = tofu::load_stored_fingerprint(&app, &store_key)?;
         return http_pool::forward_replayable(
             &pool,
             remote_host,
             pin.as_deref(),
-            head.as_bytes(),
+            &request,
             &mut local,
             || async {
                 let fresh = connect_verified(&app, remote_host, &store_key).await?;
@@ -309,6 +315,30 @@ async fn handle_connection<R: Runtime>(
         }
     }
     Ok(())
+}
+
+/// The body length of a request that rides the upstream pool (0 for a
+/// bodyless GET, HEAD or OPTIONS), or `None` for one that takes the one-shot
+/// path.
+fn pooled_body_length(head: &[u8]) -> Option<usize> {
+    if http_pool::is_replayable(head) {
+        return Some(0);
+    }
+    http_pool::replayable_read_batch(head)
+}
+
+/// How long the loopback side has to send a pooled read batch's body.
+const REQUEST_BODY_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Read exactly `length` body bytes from the loopback side, under the same
+/// 10 s guard as the head. Nothing past them is read: the webview's
+/// connection carries one request.
+async fn read_request_body(local: &mut TcpStream, length: usize) -> Result<Vec<u8>, BoxError> {
+    let mut body = vec![0u8; length];
+    tokio::time::timeout(REQUEST_BODY_TIMEOUT, local.read_exact(&mut body))
+        .await
+        .map_err(|_| "request body read timed out")??;
+    Ok(body)
 }
 
 /// Whether a failed TLS handshake should be reported with the distinct
@@ -477,12 +507,19 @@ const UPLOAD_PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 /// loopback side to `upload-progress` while an upload is in flight. An upload
 /// is any request carrying both `X-Upload-Id` and `Content-Length`; every
 /// other request is copied exactly as before.
-async fn run_data_phase<R: Runtime>(
+async fn run_data_phase<R, L, U>(
     app: &AppHandle<R>,
     request_head: &[u8],
-    local: &mut TcpStream,
-    tls: &mut tokio_rustls::client::TlsStream<TcpStream>,
-) -> std::io::Result<(u64, u64)> {
+    local: &mut L,
+    tls: &mut U,
+) -> std::io::Result<(u64, u64)>
+where
+    R: Runtime,
+    L: AsyncRead + AsyncWrite + Unpin,
+    U: AsyncRead + AsyncWrite + Unpin,
+{
+    let mut tls = NoRedirect::new(tls);
+    let tls = &mut tls;
     let Some(target) = upload_progress_target(request_head) else {
         return copy_with_deadline(local, tls, DATA_PHASE_IDLE_TIMEOUT).await;
     };
@@ -506,6 +543,199 @@ async fn run_data_phase<R: Runtime>(
     copy_with_deadline(&mut counted, tls, DATA_PHASE_IDLE_TIMEOUT).await
 }
 
+/// Most of a one-shot reply [`NoRedirect`] holds back to find its status line.
+const MAX_HELD_HEAD: usize = 64 * 1024;
+
+/// The upstream side of a one-shot exchange, as the webview reads it: an
+/// upstream redirect becomes [`http_pool::REDIRECT_REFUSED`] and the end of
+/// the reply, as on the pooled path. The reply is held back until its final
+/// head is complete, then relayed with that head's `Connection` fields
+/// replaced by one `Connection: close` (as the pooled path does), so the
+/// webview sends no second request on the loopback connection even when the
+/// server keeps it alive, and every request gets this check. A head too long
+/// to hold is refused the same way; one cut short by the server is relayed as
+/// far as it came. Writes pass through untouched.
+///
+/// Interim 1xx heads are held with the final head rather than passed at once.
+/// A request that waited for `100 Continue` before sending its body would wait
+/// for the server's own timeout here; the webview sends no `Expect:
+/// 100-continue`, and the server answers before reading a body it refuses.
+struct NoRedirect<U> {
+    inner: U,
+    state: ReplyState,
+}
+
+enum ReplyState {
+    /// Reading the head; `start` is where the head not yet passed begins.
+    Holding {
+        held: Vec<u8>,
+        start: usize,
+    },
+    /// Handing over the held bytes, then passing.
+    Releasing {
+        held: Vec<u8>,
+        sent: usize,
+    },
+    Passing,
+    /// Handing over the refusal, then the end of the reply.
+    Refusing {
+        sent: usize,
+    },
+}
+
+/// What the held bytes show so far.
+enum HeldHead {
+    NeedMore,
+    /// An interim head ends at this offset; the next head starts there.
+    Interim(usize),
+    Refuse,
+    /// The final head spans these offsets; it is relayed with its
+    /// connection closed.
+    Final(usize, usize),
+    /// A protocol switch, relayed as it came.
+    Release,
+}
+
+fn read_held(held: &[u8], start: usize) -> HeldHead {
+    let rest = &held[start..];
+    let Some(line_end) = rest.iter().position(|&b| b == b'\n') else {
+        return HeldHead::NeedMore;
+    };
+    let line = &rest[..line_end];
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    match http_pool::status_code(line) {
+        None => HeldHead::Refuse,
+        Some(status) if http_pool::is_redirect(status) => HeldHead::Refuse,
+        Some(status) if (100..=199).contains(&status) && status != 101 => match head_end(rest) {
+            Some(end) => HeldHead::Interim(start + end),
+            None => HeldHead::NeedMore,
+        },
+        Some(101) => HeldHead::Release,
+        Some(_) => match head_end(rest) {
+            Some(end) => HeldHead::Final(start, start + end),
+            None => HeldHead::NeedMore,
+        },
+    }
+}
+
+/// Where the head at the start of `bytes` ends: just past its blank line.
+fn head_end(bytes: &[u8]) -> Option<usize> {
+    let mut line_start = 0;
+    while let Some(len) = bytes[line_start..].iter().position(|&b| b == b'\n') {
+        let line = &bytes[line_start..line_start + len];
+        line_start += len + 1;
+        if line.is_empty() || line == b"\r" {
+            return Some(line_start);
+        }
+    }
+    None
+}
+
+/// Copy as much of `from` as fits into `out`; returns how much.
+fn hand_over(from: &[u8], out: &mut tokio::io::ReadBuf<'_>) -> usize {
+    let n = from.len().min(out.remaining());
+    out.put_slice(&from[..n]);
+    n
+}
+
+impl<U> NoRedirect<U> {
+    fn new(inner: U) -> Self {
+        Self {
+            inner,
+            state: ReplyState::Holding {
+                held: Vec::new(),
+                start: 0,
+            },
+        }
+    }
+}
+
+impl<U: AsyncRead + Unpin> AsyncRead for NoRedirect<U> {
+    fn poll_read(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        out: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        use std::task::Poll;
+        let this = self.get_mut();
+        loop {
+            match &mut this.state {
+                ReplyState::Passing => {
+                    return std::pin::Pin::new(&mut this.inner).poll_read(cx, out)
+                }
+                ReplyState::Releasing { held, sent } => {
+                    *sent += hand_over(&held[*sent..], out);
+                    if *sent == held.len() {
+                        this.state = ReplyState::Passing;
+                    }
+                    return Poll::Ready(Ok(()));
+                }
+                ReplyState::Refusing { sent } => {
+                    *sent += hand_over(&http_pool::REDIRECT_REFUSED[*sent..], out);
+                    return Poll::Ready(Ok(()));
+                }
+                ReplyState::Holding { held, start } => match read_held(held, *start) {
+                    HeldHead::Interim(next) => *start = next,
+                    HeldHead::Refuse => this.state = ReplyState::Refusing { sent: 0 },
+                    HeldHead::Final(head_start, head_end) => {
+                        let mut closed = held[..head_start].to_vec();
+                        closed.extend(http_pool::close_for_webview(&held[head_start..head_end]));
+                        closed.extend_from_slice(&held[head_end..]);
+                        this.state = ReplyState::Releasing {
+                            held: closed,
+                            sent: 0,
+                        };
+                    }
+                    HeldHead::Release => {
+                        let held = std::mem::take(held);
+                        this.state = ReplyState::Releasing { held, sent: 0 };
+                    }
+                    HeldHead::NeedMore if held.len() >= MAX_HELD_HEAD => {
+                        this.state = ReplyState::Refusing { sent: 0 };
+                    }
+                    HeldHead::NeedMore => {
+                        let mut chunk = [0u8; 8 * 1024];
+                        let mut buf = tokio::io::ReadBuf::new(&mut chunk);
+                        match std::pin::Pin::new(&mut this.inner).poll_read(cx, &mut buf) {
+                            Poll::Pending => return Poll::Pending,
+                            Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+                            Poll::Ready(Ok(())) if buf.filled().is_empty() => {
+                                let held = std::mem::take(held);
+                                this.state = ReplyState::Releasing { held, sent: 0 };
+                            }
+                            Poll::Ready(Ok(())) => held.extend_from_slice(buf.filled()),
+                        }
+                    }
+                },
+            }
+        }
+    }
+}
+
+impl<U: AsyncWrite + Unpin> AsyncWrite for NoRedirect<U> {
+    fn poll_write(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.get_mut().inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.get_mut().inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
+    }
+}
+
 /// Idle bound for the data-copy phase of a tunneled connection (step 3
 /// above): the connection is reclaimed after this long with no byte moving
 /// either way. The header read, TCP connect, and TLS handshake phases use a
@@ -524,6 +754,97 @@ pub(crate) const DATA_PHASE_IDLE_TIMEOUT: Duration = Duration::from_secs(600);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn loopback_pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let client = TcpStream::connect(listener.local_addr().expect("addr"))
+            .await
+            .expect("connect");
+        let (accepted, _) = listener.accept().await.expect("accept");
+        (client, accepted)
+    }
+
+    #[test]
+    fn only_bodyless_reads_and_the_read_batch_take_the_pooled_path() {
+        let pooled: [(&[u8], usize); 5] = [
+            (b"GET /api/v1/auth/me HTTP/1.1\r\nHost: h\r\n\r\n", 0),
+            (b"HEAD /api/v1/files/1 HTTP/1.1\r\nHost: h\r\n\r\n", 0),
+            (
+                b"OPTIONS /api/v1/ HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\n\r\n",
+                0,
+            ),
+            (
+                b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+                44,
+            ),
+            (
+                b"POST /api/v1/batch HTTP/1.1\r\nhost: h\r\ncontent-length:7\r\n\r\n",
+                7,
+            ),
+        ];
+        for (head, length) in pooled {
+            assert_eq!(
+                pooled_body_length(head),
+                Some(length),
+                "{}",
+                String::from_utf8_lossy(head)
+            );
+        }
+        let one_shot: [&[u8]; 7] = [
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length: 70000\r\n\r\n",
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length : 44\r\n\r\n",
+            b"POST /api/v1/messages HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+            b"POST /api/v1/auth/login HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+            b"PATCH /api/v1/users/me HTTP/1.1\r\nHost: h\r\nContent-Length: 2\r\n\r\n",
+            b"GET /api/v1/auth/me HTTP/1.1\r\nHost: h\r\nContent-Length: 4\r\n\r\n",
+        ];
+        for head in one_shot {
+            assert_eq!(
+                pooled_body_length(head),
+                None,
+                "{}",
+                String::from_utf8_lossy(head)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_batch_body_is_read_exactly_even_when_it_arrives_in_parts() {
+        use tokio::io::AsyncReadExt;
+        let (mut client, mut accepted) = loopback_pair().await;
+        let writer = tokio::spawn(async move {
+            client.write_all(b"{\"requests\"").await.expect("part");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            client.write_all(b":[]}NEXT").await.expect("rest");
+            client
+        });
+        let body = read_request_body(&mut accepted, 15).await.expect("body");
+        assert_eq!(body, b"{\"requests\":[]}");
+        let mut after = [0u8; 4];
+        accepted.read_exact(&mut after).await.expect("bytes after");
+        assert_eq!(&after, b"NEXT", "nothing past Content-Length is read");
+        drop(writer.await.expect("writer"));
+    }
+
+    #[tokio::test]
+    async fn a_batch_body_cut_short_is_an_error_not_a_short_request() {
+        let (mut client, mut accepted) = loopback_pair().await;
+        client.write_all(b"{\"req").await.expect("part");
+        drop(client);
+        assert!(read_request_body(&mut accepted, 16).await.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_batch_body_that_stalls_times_out() {
+        let (mut client, mut accepted) = loopback_pair().await;
+        client.write_all(b"{\"req").await.expect("part");
+        let err = read_request_body(&mut accepted, 16)
+            .await
+            .expect_err("a stalled body is an error");
+        assert_eq!(err.to_string(), "request body read timed out");
+        drop(client);
+    }
 
     // Every upstream socket the tunnel opens must have Nagle's algorithm off:
     // a fresh connection otherwise holds the request until the server's
@@ -577,6 +898,111 @@ mod tests {
             std::io::ErrorKind::TimedOut,
             "TLS handshake timed out",
         )));
+    }
+
+    /// Run the one-shot data phase over in-memory streams: `reply` is what the
+    /// server answers. Yields what the webview received.
+    async fn one_shot(request: &[u8], reply: &'static [u8]) -> String {
+        use tokio::io::{duplex, AsyncReadExt};
+        let app = tauri::test::mock_builder()
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("mock app");
+        let (mut local, mut webview) = duplex(64 * 1024);
+        let (mut upstream, mut server) = duplex(64 * 1024);
+        tokio::spawn(async move {
+            let _ = server.write_all(reply).await;
+            let mut rest = Vec::new();
+            let _ = server.read_to_end(&mut rest).await;
+        });
+        webview.shutdown().await.expect("end the request");
+        let phase = tokio::time::timeout(
+            Duration::from_secs(5),
+            run_data_phase(app.handle(), request, &mut local, &mut upstream),
+        )
+        .await
+        .expect("data phase ends");
+        assert!(phase.is_ok(), "data phase failed: {phase:?}");
+        drop(local);
+        let mut got = String::new();
+        webview.read_to_string(&mut got).await.expect("read");
+        got
+    }
+
+    const POST: &[u8] = b"POST /api/v1/x HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\n\r\n";
+
+    #[tokio::test]
+    async fn the_one_shot_path_answers_an_upstream_redirect_with_an_error() {
+        for status in [
+            "301 Moved Permanently",
+            "302 Found",
+            "303 See Other",
+            "307 Temporary Redirect",
+            "308 Permanent Redirect",
+        ] {
+            let reply: &'static [u8] = Box::leak(
+                format!(
+                    "HTTP/1.1 {status}\r\nLocation: http://127.0.0.1:1234/x\r\nContent-Length: 0\r\n\r\n"
+                )
+                .into_bytes()
+                .into_boxed_slice(),
+            );
+            let got = one_shot(POST, reply).await;
+            assert!(got.starts_with("HTTP/1.1 502 "), "{status}: {got:?}");
+            assert!(
+                !got.to_ascii_lowercase().contains("location"),
+                "{status}: {got:?}"
+            );
+        }
+        // After an interim answer too.
+        let got = one_shot(
+            POST,
+            b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1234/\r\n\r\n",
+        )
+        .await;
+        assert!(!got.contains("127.0.0.1:1234"), "{got:?}");
+        assert!(got.contains("HTTP/1.1 502 "), "{got:?}");
+    }
+
+    #[tokio::test]
+    async fn the_one_shot_path_relays_other_answers_with_the_connection_closed() {
+        for (reply, expected) in [
+            (
+                &b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"[..],
+                &b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"[..],
+            ),
+            (
+                b"HTTP/1.1 304 Not Modified\r\nETag: \"a\"\r\n\r\n",
+                b"HTTP/1.1 304 Not Modified\r\nETag: \"a\"\r\nConnection: close\r\n\r\n",
+            ),
+            (
+                b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n",
+                b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            ),
+            (
+                b"HTTP/1.1 404 Not Found\r\nConnection: keep-alive\r\nContent-Length: 0\r\n\r\n",
+                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            ),
+        ] {
+            let got = one_shot(POST, reply).await;
+            assert_eq!(got.as_bytes(), expected, "{got:?}");
+        }
+        let upload = b"POST /api/v1/files HTTP/1.1\r\nHost: h\r\nX-Upload-Id: u1\r\nContent-Length: 0\r\n\r\n";
+        let reply: &'static [u8] =
+            b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1234/\r\n\r\n";
+        assert!(one_shot(upload, reply).await.starts_with("HTTP/1.1 502 "));
+    }
+
+    #[tokio::test]
+    async fn the_one_shot_path_closes_a_connection_the_server_keeps_alive() {
+        // The server ignores the request's `Connection: close` and keeps the
+        // connection open; the webview must still send nothing more on it.
+        let got = one_shot(
+            POST,
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nokHTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1234/\r\n\r\n",
+        )
+        .await;
+        let head = got.split("\r\n\r\n").next().unwrap_or_default();
+        assert!(head.contains("\r\nConnection: close"), "{got:?}");
     }
 
     // Regression: the accept-error exit path in run_accept_loop must be able to

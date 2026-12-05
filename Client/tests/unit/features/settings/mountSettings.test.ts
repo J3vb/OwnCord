@@ -6,11 +6,11 @@ import type { createSettingsOverlay } from "../../../../src/features/settings/Se
 
 type OverlayDeps = Parameters<typeof createSettingsOverlay>[0];
 
-const captured = vi.hoisted(() => ({ deps: null as unknown }));
+const captured = vi.hoisted(() => ({ deps: null as OverlayDeps | null }));
 const order = vi.hoisted(() => [] as string[]);
 
 vi.mock("../../../../src/features/settings/SettingsOverlay", () => ({
-  createSettingsOverlay: (deps: unknown) => {
+  createSettingsOverlay: (deps: OverlayDeps) => {
     captured.deps = deps;
     return {};
   },
@@ -32,8 +32,9 @@ vi.mock("../../../../src/features/messaging/content/attachments", () => ({
 import { createDeferred } from "../../../helpers/deferred";
 import { ApiClientError, type ApiClient } from "@lib/api";
 import type { UserWithRole } from "@lib/types";
-import { authStore, onAuthCleared } from "@stores/auth.store";
+import { authStore, clearAuth, isAccountDeleting, onAuthCleared } from "@stores/auth.store";
 import { showToast } from "@lib/ui/toast";
+import { setTransientNotice, uiStore } from "@stores/ui.store";
 import { pruneAttachmentCacheScope } from "../../../../src/features/messaging/content/attachments";
 import { accountText } from "../../../../src/i18n/account";
 import { createAccountSettingsOverlay } from "../../../../src/features/settings/mountSettings";
@@ -70,6 +71,7 @@ function mount(api: Partial<Record<keyof ApiClient, unknown>>, cacheScope: strin
 const totpEnabled = () => authStore.getState().user?.totp_enabled;
 
 beforeEach(() => {
+  setTransientNotice(null);
   vi.clearAllMocks();
   order.length = 0;
   captured.deps = null;
@@ -81,8 +83,8 @@ describe("refreshing the 2FA status in Settings", () => {
     const me = createDeferred<{ totp_enabled: boolean }>();
     const deps = mount({ getMe: () => me.promise, confirmTotp: async () => ({}) });
 
-    const refresh = deps.onRefreshTotpStatus!();
-    await deps.onConfirmTotp!("pw", "123456");
+    const refresh = deps.onRefreshTotpStatus();
+    await deps.onConfirmTotp("pw", "123456");
     expect(totpEnabled()).toBe(true);
 
     me.resolve({ totp_enabled: false });
@@ -95,8 +97,8 @@ describe("refreshing the 2FA status in Settings", () => {
     const me = createDeferred<{ totp_enabled: boolean }>();
     const deps = mount({ getMe: () => me.promise, disableTotp: async () => ({}) });
 
-    const refresh = deps.onRefreshTotpStatus!();
-    await deps.onDisableTotp!("pw");
+    const refresh = deps.onRefreshTotpStatus();
+    await deps.onDisableTotp("pw");
     expect(totpEnabled()).toBe(false);
 
     me.resolve({ totp_enabled: true });
@@ -106,7 +108,7 @@ describe("refreshing the 2FA status in Settings", () => {
 
   it("applies an answer when nothing changed 2FA meanwhile", async () => {
     const deps = mount({ getMe: async () => ({ totp_enabled: true }) });
-    await deps.onRefreshTotpStatus!();
+    await deps.onRefreshTotpStatus();
     expect(totpEnabled()).toBe(true);
   });
 });
@@ -128,31 +130,67 @@ describe("deleting the account in Settings", () => {
         expect(authStore.getState().token).toBeNull();
       });
 
-      await deps.onDeleteAccount!("pw");
+      await deps.onDeleteAccount("pw");
 
-      expect(order).toEqual([
-        "deleteAccount",
-        "clearAuth",
-        "prune:scope-chat.example",
-        `toast:${accountText("toast.accountDeleted")}`,
-      ]);
+      expect(order).toEqual(["deleteAccount", "clearAuth", "prune:scope-chat.example"]);
+      // The main page's toasts go with the session, so the connect page carries the news.
+      expect(uiStore.getState().transientNotice).toBe(accountText("toast.accountDeleted"));
     } finally {
       stopListening();
     }
   });
 
+  it("still confirms when the socket's redial already signed this device out", async () => {
+    const answer = createDeferred<void>();
+    const deps = mount({ deleteAccount: () => answer.promise }, "scope-chat.example");
+
+    const deleting = deps.onDeleteAccount("pw");
+    // The server dropped the socket mid-erasure and the redial's auth_error ended the session.
+    expect(isAccountDeleting()).toBe(true);
+    clearAuth("user");
+    answer.resolve();
+    await deleting;
+
+    expect(isAccountDeleting()).toBe(false);
+    expect(order).toEqual(["prune:scope-chat.example"]);
+    expect(uiStore.getState().transientNotice).toBe(accountText("toast.accountDeleted"));
+  });
+
+  it("leaves a newer sign-in alone when the erasure answers after it", async () => {
+    const answer = createDeferred<void>();
+    const deps = mount({ deleteAccount: () => answer.promise }, "scope-chat.example");
+
+    const deleting = deps.onDeleteAccount("pw");
+    clearAuth("user");
+    authStore.setState((s) => ({
+      ...s,
+      token: "tok-2",
+      isAuthenticated: true,
+      user: { ...ME, id: 8, username: "bob" },
+    }));
+    answer.resolve();
+    await deleting;
+
+    expect(authStore.getState().token).toBe("tok-2");
+    expect(authStore.getState().isAuthenticated).toBe(true);
+    expect(uiStore.getState().transientNotice).toBeNull();
+    expect(pruneAttachmentCacheScope).not.toHaveBeenCalled();
+    expect(isAccountDeleting()).toBe(false);
+  });
+
   it("stays signed in and prunes nothing when the server refuses", async () => {
     const deps = mount({ deleteAccount: async () => Promise.reject(new Error("wrong password")) });
-    await expect(deps.onDeleteAccount!("pw")).rejects.toThrow("wrong password");
+    await expect(deps.onDeleteAccount("pw")).rejects.toThrow("wrong password");
     expect(authStore.getState().token).toBe("tok-1");
     expect(pruneAttachmentCacheScope).not.toHaveBeenCalled();
+    expect(isAccountDeleting()).toBe(false);
   });
 });
 
 describe("revoking every session in Settings", () => {
   it("signs out when the current session was revoked too", async () => {
     const deps = mount({ revokeAllSessions: async () => ({ current_session_revoked: true }) });
-    await expect(deps.onRevokeAllSessions!()).resolves.toEqual({
+    await expect(deps.onRevokeAllSessions()).resolves.toEqual({
       current_session_revoked: true,
     });
     expect(authStore.getState().token).toBeNull();
@@ -161,7 +199,7 @@ describe("revoking every session in Settings", () => {
 
   it("stays signed in when the current session survived", async () => {
     const deps = mount({ revokeAllSessions: async () => ({ current_session_revoked: false }) });
-    await deps.onRevokeAllSessions!();
+    await deps.onRevokeAllSessions();
     expect(authStore.getState().token).toBe("tok-1");
     expect(authStore.getState().isAuthenticated).toBe(true);
   });
@@ -183,7 +221,7 @@ describe("editing the profile and banner in Settings", () => {
     async (status) => {
       const refusal = new ApiClientError(status, "UNKNOWN", "Method Not Allowed");
       const deps = mount({ uploadAvatar: async () => Promise.reject(refusal) });
-      await expect(deps.onUploadAvatar!(new File(["x"], "a.png"))).rejects.toBe(refusal);
+      await expect(deps.onUploadAvatar(new File(["x"], "a.png"))).rejects.toBe(refusal);
       expect(showToast).toHaveBeenCalledWith(accountText("profile.avatarStorageOff"), "error");
     },
   );
@@ -196,7 +234,7 @@ describe("editing the profile and banner in Settings", () => {
     }));
     const deps = mount({ updateProfile });
 
-    await deps.onUpdateProfile!({ display_name: "Annie" });
+    await deps.onUpdateProfile({ display_name: "Annie" });
 
     expect(updateProfile).toHaveBeenCalledWith({ display_name: "Annie", username: "ann" });
     expect(authStore.getState().user).toMatchObject({

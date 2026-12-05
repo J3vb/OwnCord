@@ -5,6 +5,7 @@
 
 import type { LocalTrack } from "livekit-client";
 import { setLocalScreenshare } from "./shareHostLinks";
+import { cancelPendingScreenPicks } from "./native/screenPickerSlot";
 import { createLogger } from "@lib/logger";
 import { recordEvent } from "@lib/diagnostics/eventSink";
 import {
@@ -106,6 +107,7 @@ export async function disableScreenshare(
   // Bump first: a concurrent enableScreenshare still awaiting the OS picker
   // captured the pre-bump value and will detect it changed.
   bumpGeneration(state);
+  cancelPendingScreenPicks();
   const generation = state.generation ?? 0;
   const room = deps.getRoom();
   const ws = deps.getWs();

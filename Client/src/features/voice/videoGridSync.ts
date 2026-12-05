@@ -8,7 +8,7 @@ import { uiStore } from "@stores/ui.store";
 import { listenersOfMusic } from "@stores/voicePeers";
 import { isSelfMuted, streamViewers, type VoiceState, type VoiceUser } from "@stores/voice.store";
 import { isConnecting, isPhoneCallHold } from "./voiceStatusText";
-import { shareBlockReason } from "./shareGate";
+import { cameraBlockReason, shareBlockReason } from "./shareGate";
 import type { PageState, MountScope } from "../../pages/main-page/pageState";
 
 type Grid = NonNullable<PageState["videoGrid"]>;
@@ -59,6 +59,7 @@ export function syncGridCallState(
 ): void {
   const socket = uiStore.getState().connectionStatus;
   const shareBlock = shareBlockReason(state);
+  const cameraBlock = cameraBlockReason(state);
   const callState: CallState = {
     muted: isSelfMuted(state),
     deafened: state.localDeafened,
@@ -71,6 +72,7 @@ export function syncGridCallState(
     serverDeafened: state.localServerDeafened === true,
     ...(socket === "connected" ? {} : { offline: socket }),
     ...(shareBlock === null ? {} : { shareBlock }),
+    ...(cameraBlock === null ? {} : { cameraBlock }),
     ...(isPhoneCallHold(state) ? { phoneHold: true } : {}),
     ...(state.currentChannelId !== null && state.inAfkChannel === true ? { afkLocked: true } : {}),
   };

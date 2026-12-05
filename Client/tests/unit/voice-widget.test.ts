@@ -535,6 +535,26 @@ describe("VoiceWidget", () => {
     widget.destroy?.();
   });
 
+  it("disables camera with a reason when the grant leaves video out, and frees it after", () => {
+    seedVoiceLobby(1, 2);
+    setVoiceChannel(1, [voiceUser(1, {}), voiceUser(2, {})]);
+    const widget = mountVoiceWidget();
+    const cameraBtn = container.querySelector('[aria-label="Camera"]') as HTMLButtonElement;
+    expect(cameraBtn.disabled).toBe(false);
+
+    voiceStore.setState((prev) => ({ ...prev, cameraDenied: true }));
+    voiceStore.flush();
+    expect(cameraBtn.disabled).toBe(true);
+    expect(cameraBtn.title).toBe("You don't have permission to use video here");
+
+    voiceStore.setState((prev) => ({ ...prev, cameraDenied: false }));
+    voiceStore.flush();
+    expect(cameraBtn.disabled).toBe(false);
+    expect(cameraBtn.title).toBe("Turn on camera (the call can see you)");
+
+    widget.destroy?.();
+  });
+
   it("falls back to 'Voice Channel' when channel is not in store", () => {
     // Don't add channel to channelsStore
     setVoiceChannel(999, []);

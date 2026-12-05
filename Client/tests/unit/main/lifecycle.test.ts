@@ -32,9 +32,6 @@ import { resetChannelsState } from "../../helpers/storeSeeds";
 vi.mock("@tauri-apps/api/core", () => mocks.apiCoreMock());
 vi.mock("@tauri-apps/api/event", () => mocks.apiEventMock());
 vi.mock("@lib/prefs/appearance", () => mocks.prefsAppearanceMock());
-vi.mock("../../../src/features/connection/connectionDiagnostics", () =>
-  mocks.netConnectionDiagnosticsMock(),
-);
 vi.mock("@pages/mainPagePrefetch", () => mocks.pagesMainPagePrefetchMock());
 vi.mock("../../../src/features/messaging/pendingMessages", () => mocks.pendingMessagesMock());
 vi.mock("../../../src/platform/desktop/pushToTalk", () => mocks.desktopPushToTalkMock());
@@ -217,10 +214,6 @@ describe("main.ts clears the per-server notification scope on logout (F13)", () 
     clearAuth();
     await Promise.resolve();
     await Promise.resolve();
-
-    // This standalone login stores a credential the mocked store cannot keep,
-    // so the teardown's delete warns.
-    expectConsole("warn", /Credential delete failed/);
     expect(getChannelMutesHost()).toBeNull();
   });
 });
@@ -272,7 +265,6 @@ describe("main.ts MainPage prefetch", () => {
     // Drain the pre-auth deadline this attempt leaves behind.
     await vi.advanceTimersByTimeAsync(PREAUTH_CONNECT_TIMEOUT_MS + 100);
     expectConsole("warn", /Pre-auth connection timed out/);
-    expectConsole("warn", /\[main\] Credential delete failed/);
     clearAuth();
   });
 });
@@ -288,7 +280,6 @@ describe("main.ts pre-auth connection deadline", () => {
     // the deadline must give up rather than leave the spinner running forever.
     await vi.advanceTimersByTimeAsync(PREAUTH_CONNECT_TIMEOUT_MS + 100);
     expectConsole("warn", /Pre-auth connection timed out/);
-    expectConsole("warn", /\[main\] Credential delete failed/);
     expect(uiStore.getState().transientError).toContain("offline");
     // Ended like a cancelled auto-login: the dead attempt's scope is no longer live.
     expect(attempt.isCurrent()).toBe(false);
@@ -328,7 +319,6 @@ describe("main.ts pre-auth connection deadline", () => {
     await vi.advanceTimersByTimeAsync(PREAUTH_CONNECT_TIMEOUT_MS + 100);
     expectConsole("error", /\[ws\] ws_connect failed/);
     expectConsole("warn", /Pre-auth connection timed out/);
-    expectConsole("warn", /\[main\] Credential delete failed/);
     expect(uiStore.getState().transientError).toContain("certificate couldn't be verified");
     expect(uiStore.getState().transientError ?? "").not.toContain("offline");
 
@@ -347,7 +337,6 @@ describe("main.ts pre-auth connection deadline", () => {
       message: "Stored: sha256:ORIGINAL",
     });
     expectConsole("error", /\[ws\] Certificate fingerprint mismatch/);
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     // The user reads the fingerprint in the mismatch modal for a while, then
     // accepts: the re-dial must still have its host and token to resume with.
@@ -398,7 +387,6 @@ describe("main.ts pre-auth connection deadline", () => {
       status: "first_use",
     });
     expectConsole("warn", /\[ws\] TOFU: first-use certificate/);
-    expectConsole("warn", /\[main\] Credential delete failed/);
     mockInvoke.mockClear();
 
     // The server answered; the user is reading the fingerprint past the deadline.
@@ -433,7 +421,6 @@ describe("main.ts native certificate-dialog decline", () => {
     mockLogin.mockResolvedValue({ token: "test-token", requires_2fa: false });
     await capturedConnectCallbacks.onLogin!("declined-first.example:8443", "alex", "hunter2");
     await vi.advanceTimersByTimeAsync(10);
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     emitTauriEvent("cert-tofu", {
       host: "declined-first.example:8443",
@@ -471,7 +458,6 @@ describe("main.ts native certificate-dialog decline", () => {
     mockLogin.mockResolvedValue({ token: "test-token", requires_2fa: false });
     await capturedConnectCallbacks.onLogin!("declined-mismatch.example:8443", "alex", "hunter2");
     await vi.advanceTimersByTimeAsync(10);
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     emitTauriEvent("cert-tofu", {
       host: "declined-mismatch.example:8443",
@@ -501,7 +487,6 @@ describe("main.ts native certificate-dialog decline", () => {
     mockLogin.mockResolvedValue({ token: "test-token", requires_2fa: false });
     await capturedConnectCallbacks.onLogin!("modal-load.example:8443", "alex", "hunter2");
     await vi.advanceTimersByTimeAsync(10);
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     vi.mocked(createCertMismatchModal).mockImplementationOnce(() => {
       throw new Error("chunk load failed");
@@ -528,7 +513,6 @@ describe("main.ts native certificate-dialog decline", () => {
     mockLogin.mockResolvedValue({ token: "test-token", requires_2fa: false });
     await capturedConnectCallbacks.onLogin!("pending-native.example:8443", "alex", "hunter2");
     await vi.advanceTimersByTimeAsync(10);
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     const firstUse = {
       host: "pending-native.example:8443",
@@ -586,7 +570,6 @@ describe("main.ts connected overlay", () => {
       server_name: "My Guild",
       motd: "Welcome to My Guild!",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     const overlay = document.querySelector('[data-testid="connected-overlay"]');
     expect(overlay).not.toBeNull();

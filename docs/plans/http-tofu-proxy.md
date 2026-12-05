@@ -12,8 +12,8 @@ Chose **variant 1 (byte tunnel)** with a targeted header rewrite: the first
 request's `Host` is rewritten to the real host and `Connection: close` is
 injected so exactly one request rides each tunnel connection (no keep-alive
 reuse that would bypass the rewrite). Since 2026-09-30 a bodyless GET, HEAD or
-OPTIONS may reuse an idle _upstream_ TLS connection; the loopback side still
-carries one request per connection. See
+OPTIONS, and since 2026-12 the read batch, may reuse an idle _upstream_ TLS
+connection; the loopback side still carries one request per connection. See
 [Upstream connection reuse](#upstream-connection-reuse-2026-09-30).
 
 - `src-tauri/src/http_proxy.rs` — per-host loopback TCP→TLS tunnels
@@ -198,6 +198,22 @@ where the first one succeeded, so they are not retried and not pooled. On a
 cold open that pools 12 of the 14 calls listed above; `POST /auth/login` and
 `PATCH /users/me` stay one-shot.
 
+The one exception with a body is the read batch: `POST /api/v1/batch
+HTTP/1.1` with exactly one plain-digit `Content-Length` of at most 64 KiB, no
+`Transfer-Encoding`, `Upgrade` or `Expect`, and only plain token header names,
+each directly followed by its colon (`replayable_read_batch`). The
+proxy reads its whole body from the loopback socket first (10 s guard), then
+sends head and body as one pooled request. It is safe to pool and to retry
+once like a GET because the server's batch handler runs only allow-listed GET
+routes, each built as a GET sub-request (`Server/api/batch_handler.go`), and
+every one of those GETs would ride the pool and be retried once on its own.
+Because the body is buffered and framed by its single `Content-Length`,
+nothing past it is forwarded, and a retry resends exactly the same bytes. A
+chunked, larger or otherwise different batch keeps the one-shot path. Without
+this, the cold open's first batch, which carries the first channel's
+messages, paid a fresh TCP and TLS handshake even when a verified connection
+sat idle.
+
 **Invariants.**
 
 - **Keyed by exact host and port.** The pool key is the tunnel's
@@ -226,8 +242,9 @@ cold open that pools 12 of the 14 calls listed above; `POST /auth/login` and
   pooling it. An idle connection the server closed, or wrote to while idle, is
   dropped at checkout. Bytes are relayed unchanged apart from the response's
   `Connection` field, which the webview gets as one `Connection: close`.
-- **Bounded.** At most 4 idle connections per host, each closed 30 s after
-  it went idle (the server's own idle timeout is 120 s). Idle age is also
+- **Bounded.** At most 6 idle connections per host (as many as the client's
+  six concurrent avatar fetches, the webview's per-origin limit), each closed
+  30 s after it went idle (the server's own idle timeout is 120 s). Idle age is also
   measured on the wall clock, so a connection that sat idle across a system
   suspend (which the monotonic clock does not count) is not handed out.
   Response heads are capped at 64 KiB and the data phase keeps its 600 s

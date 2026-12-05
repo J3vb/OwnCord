@@ -64,7 +64,7 @@ vi.mock("../../lib/prefs/preferences", () => ({
 }));
 vi.mock("../../features/voice/deviceManager", () => ({ isMicPolicyGated: () => env.gated }));
 vi.mock("./livekitDiagnostics", () => ({ attachDiagnosticListeners: vi.fn() }));
-vi.mock("./mediaControl", () => ({ syncShareGrant: vi.fn() }));
+vi.mock("./mediaControl", () => ({ syncPublishGrants: vi.fn() }));
 vi.mock("../../lib/hostOs", () => ({ isLinuxDesktop: () => env.linux }));
 const createNativeRoom = vi.hoisted(() => vi.fn());
 vi.mock("./native/nativeRoom", () => ({ createNativeRoom }));
@@ -90,7 +90,7 @@ globalThis.Worker = vi.fn(function (this: { url: URL; terminate: () => void }, u
 
 import { setLocalCamera, setLocalScreenshare, setVoiceStatus } from "../../stores/voice.store";
 import { bumpGeneration, stopManualCameraTrack, stopManualScreenTracks } from "./screenShare";
-import { syncShareGrant } from "./mediaControl";
+import { syncPublishGrants } from "./mediaControl";
 import { RoomLifecycle, type RoomLifecycleHost } from "./roomLifecycle";
 
 function setup(initial: SessionState = { type: "idle" }) {
@@ -151,6 +151,7 @@ function setup(initial: SessionState = { type: "idle" }) {
     microphonePublishingAllowed: vi.fn(() => true),
     applyMicMuteState: vi.fn(async () => {}),
     dropDeniedVideo: vi.fn(),
+    syncSpeakGrant: vi.fn(),
   };
   const lifecycle = new RoomLifecycle(host as unknown as RoomLifecycleHost);
   const connect = (room: Room): void => {
@@ -193,7 +194,7 @@ beforeEach(() => {
   vi.mocked(bumpGeneration).mockClear();
   vi.mocked(stopManualCameraTrack).mockClear();
   vi.mocked(stopManualScreenTracks).mockClear();
-  vi.mocked(syncShareGrant).mockClear();
+  vi.mocked(syncPublishGrants).mockClear();
   vi.mocked(setLocalCamera).mockClear();
   vi.mocked(setLocalScreenshare).mockClear();
   vi.mocked(setVoiceStatus).mockClear();
@@ -312,8 +313,9 @@ describe("a change of the local participant's permissions", () => {
 
     fire(local);
 
-    expect(syncShareGrant).toHaveBeenCalledExactlyOnceWith(room);
+    expect(syncPublishGrants).toHaveBeenCalledExactlyOnceWith(room);
     expect(host.dropDeniedVideo).toHaveBeenCalledExactlyOnceWith(room);
+    expect(host.syncSpeakGrant).toHaveBeenCalledExactlyOnceWith(room);
   });
 
   it("ignores another participant's change", async () => {
@@ -322,8 +324,9 @@ describe("a change of the local participant's permissions", () => {
 
     fire({});
 
-    expect(syncShareGrant).not.toHaveBeenCalled();
+    expect(syncPublishGrants).not.toHaveBeenCalled();
     expect(host.dropDeniedVideo).not.toHaveBeenCalled();
+    expect(host.syncSpeakGrant).not.toHaveBeenCalled();
     expect(host.applyMicMuteState).not.toHaveBeenCalled();
     expect(host.setPendingMicrophoneRoom).not.toHaveBeenCalled();
   });
@@ -335,7 +338,7 @@ describe("a change of the local participant's permissions", () => {
 
     fire(local);
 
-    expect(syncShareGrant).not.toHaveBeenCalled();
+    expect(syncPublishGrants).not.toHaveBeenCalled();
     expect(host.dropDeniedVideo).not.toHaveBeenCalled();
     expect(host.applyMicMuteState).not.toHaveBeenCalled();
   });

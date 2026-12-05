@@ -16,8 +16,10 @@ Set `tls.mode` in `config.yaml`:
 | `off`         | Only behind a reverse proxy that does HTTPS for you.        |
 
 **For a public domain, a reverse proxy is the recommended setup.** Caddy, nginx
-or Traefik renew certificates reliably. The built-in `acme` mode works, but its
-renewals have not been tested as thoroughly.
+or Traefik renew certificates and support Let's Encrypt's renewal hints (ARI),
+which OwnCord does not. The built-in `acme` mode is tested through issuance,
+renewal and restarts against a test certificate authority, not against Let's
+Encrypt itself.
 
 What each mode means for the people who connect: [trust-model.md](../trust-model.md).
 
@@ -69,6 +71,27 @@ You need a domain that points at the server, and port `80` open to the
 internet. An IP address does not work. On Linux under systemd, also allow port
 80 (see [Linux service](../deployment.md#running-as-a-linux-service-systemd)).
 
+How it behaves:
+
+- **First connection:** the certificate is requested then and saved in
+  `tls.acme_cache_dir`. A restart reuses it and asks for nothing.
+- **Renewal:** automatic, in the background, a third of the certificate's
+  lifetime before it expires (at most 30 days before). The next connection
+  gets the new certificate. No restart, and open connections stay up.
+- **If renewal fails,** the current certificate stays in use and the server
+  tries again every 30 to 60 minutes. A failed background renewal is not
+  logged, but the admin panel's attention list warns well before the
+  certificate expires. Keep port 80 open: renewal uses it too.
+- **If the certificate expired anyway,** fixing the cause is not enough on its
+  own: the next try can take up to an hour. Restart the server to try at once.
+- **If the first request fails,** the log says so (at most every 10 minutes).
+  The next connection a minute later tries again.
+- **Port 80 busy at start-up:** the server retries for about 10 seconds, then
+  logs an error. Renewal over port 80 then fails until the next restart.
+- **On a port other than 443,** each request first tries a check on port 443,
+  which fails unless port 443 reaches this server, and then passes over port 80.
+  That is expected.
+
 ## Your own files (manual)
 
 ```yaml
@@ -89,8 +112,10 @@ Set `tls.mode: "off"` and let the proxy do HTTPS. Then three things:
    Only the proxy may reach it.
    - Docker: publish it as `127.0.0.1:8443:8443`. The shipped compose file
      publishes it to everyone, so change it.
-   - Without Docker: allow 8443 only from the proxy in your firewall, and do not
-     forward it on your router.
+   - Without Docker, proxy on the same machine: set
+     `server.bind_address: "127.0.0.1"`, so only this machine can connect.
+   - Without Docker, proxy elsewhere: allow 8443 only from the proxy in your
+     firewall, and do not forward it on your router.
    - Check from another machine: `curl --max-time 5 http://<host>:8443/api/v1/health`
      must fail.
 2. **Tell OwnCord where the proxy is.** Set `server.trusted_proxies` to the
@@ -208,6 +233,5 @@ host, or at least never answer it with a captcha.
 
 - No HTTPS with a public certificate on a bare IP address.
 - No guided way to trust a certificate on a LAN or offline device.
-- Renewal across restarts is not fully tested for `acme`.
 
 Details: [what this build does not do](../port-forwarding.md#what-this-build-does-not-do).

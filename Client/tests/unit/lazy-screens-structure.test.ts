@@ -21,6 +21,7 @@ const LAZY = [
   "VoiceWidget",
   "volumeMenu",
   "VideoGrid",
+  "mountSettings",
 ] as const;
 
 // Modules in the main-page chunk that used to import them.
@@ -47,7 +48,7 @@ const EAGER_SITES = [
   "pages/MainPage.ts",
   "pages/main-page/pageMountCalls.ts",
   "pages/main-page/pageMountSettings.ts",
-  "features/settings/mountSettings.ts",
+  "features/settings/lazySettings.ts",
   "pages/main-page/pageMountShell.ts",
   "features/deck/mountDeckFrame.ts",
   "features/deck/deckStatusBar.ts",

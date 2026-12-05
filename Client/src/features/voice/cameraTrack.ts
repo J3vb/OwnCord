@@ -32,11 +32,42 @@ import {
   type CameraTrackState,
   type VideoTrackDeps,
 } from "./videoTrackState";
+import { cameraPublishAllowed } from "./publishGrant";
 import { clampPublishedVideo, presetRate } from "./videoCapFollow";
 import { liveVideoBudget } from "./videoBudgetNow";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 
 const log = createLogger("screenShare");
+
+/** The grant leaves out the camera (no Use Video, or the AFK channel): say so before the device
+ *  opens, instead of lighting the webcam and failing at the publish. */
+function cameraRefusedByGrant(room: VoiceRoom, deps: VideoTrackDeps): boolean {
+  if (cameraPublishAllowed(room)) return false;
+  deps.onError(voiceText("widget.control.cameraDenied"));
+  return true;
+}
+
+/** The live room and socket a camera enable needs, or null after telling the user why not: no
+ *  session yet, or a grant without the camera. */
+function cameraSessionOrNotify(deps: VideoTrackDeps): { room: VoiceRoom; ws: WsClient } | null {
+  const room = deps.getRoom();
+  const ws = deps.getWs();
+  if (room === null || ws === null) {
+    log.warn("Cannot enable camera: no active voice session");
+    deps.onError(voiceText("share.joinVoiceFirst"));
+    return null;
+  }
+  return cameraRefusedByGrant(room, deps) ? null : { room, ws };
+}
+
+/** The SFU refused the publish for lack of a grant (livekit-client's PublishTrackError, 403). */
+function isPublishDenied(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    err.name === "PublishTrackError" &&
+    (err as Error & { status?: number }).status === 403
+  );
+}
 
 export function stopManualCameraTrack(state: CameraTrackState, room: VoiceRoom | null): void {
   state.onCameraEnded = undefined;
@@ -152,19 +183,17 @@ function failCameraEnable(
     deps.onError(voiceText("share.cameraDenied"));
   } else if (err instanceof DOMException && err.name === "NotFoundError") {
     deps.onError(voiceText("share.noCamera"));
+  } else if (isPublishDenied(err)) {
+    deps.onError(voiceText("widget.control.cameraDenied"));
   } else {
     deps.onError(voiceText("share.cameraFailed"));
   }
 }
 
 export async function enableCamera(state: CameraTrackState, deps: VideoTrackDeps): Promise<void> {
-  const room = deps.getRoom();
-  const ws = deps.getWs();
-  if (room === null || ws === null) {
-    log.warn("Cannot enable camera: no active voice session");
-    deps.onError(voiceText("share.joinVoiceFirst"));
-    return;
-  }
+  const session = cameraSessionOrNotify(deps);
+  if (session === null) return;
+  const { room, ws } = session;
   const generation = state.generation ?? 0;
   const stale = (): boolean => (state.generation ?? 0) !== generation;
   setLocalCamera(true);

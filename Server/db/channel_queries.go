@@ -119,7 +119,7 @@ func (d *DB) ListDMChannelNamesAmong(ctx context.Context, ids []int64) (map[int6
 
 // GetChannel returns the channel with the given id, or nil if not found.
 func (d *DB) GetChannel(ctx context.Context, id int64) (*Channel, error) {
-	r, err := d.q.GetChannel(ctx, id)
+	r, err := d.qc.GetChannel(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -275,7 +275,7 @@ func (d *DB) GetUserChannelPermissions(ctx context.Context, channelID, userID in
 
 // GetAllChannelPermissionsForUser returns every per-user override of the user keyed by channel ID.
 func (d *DB) GetAllChannelPermissionsForUser(ctx context.Context, userID int64) (map[int64]ChannelOverride, error) {
-	rows, err := d.q.GetUserChannelPermissions(ctx, userID)
+	rows, err := d.qc.GetUserChannelPermissions(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("GetAllChannelPermissionsForUser: %w", err)
 	}

@@ -150,3 +150,10 @@ const (
 func ReferencedStoredFilesSQLForTest(n int) string { return referencedStoredFilesSQL(n) }
 
 const AttachmentStoredNameInUseSQLForTest = attachmentStoredNameInUseSQL
+
+// SetAuditWriterTickedForTest installs fn to run on the writer goroutine after
+// each timed flush, before Start. Exported for db_test's idle-timer tests;
+// production code never calls this.
+func SetAuditWriterTickedForTest(w *AuditWriter, fn func()) {
+	w.ticked = fn
+}

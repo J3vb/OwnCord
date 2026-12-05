@@ -67,6 +67,8 @@ export const accountText = defineCatalog("account", {
   "totp.submit": "Submit",
   "totp.requesting": "Requesting...",
   "totp.enableFailed": "Failed to enable 2FA.",
+  "totp.cancel": "Cancel",
+  "totp.setupExpired": "This setup timed out. Cancel and start again.",
   "totp.scanQr": "Scan this QR code with your authenticator app:",
   "totp.qrLabel": "Two-factor setup QR code",
   "totp.orEnterKey": "Or enter this key by hand:",

@@ -528,6 +528,20 @@ type recordingErasureHub struct {
 	calls []string
 	// messagePurges are the job ids PurgeErasedMessagesFromReplay was called for.
 	messagePurges []int64
+	// bulkDeleted and dmCloses are the post-commit notices, kept apart from calls.
+	bulkDeleted map[int64][]int64
+	dmCloses    []string
+}
+
+func (h *recordingErasureHub) BroadcastChatBulkDeleted(channelID int64, ids []int64) {
+	if h.bulkDeleted == nil {
+		h.bulkDeleted = map[int64][]int64{}
+	}
+	h.bulkDeleted[channelID] = append(h.bulkDeleted[channelID], ids...)
+}
+
+func (h *recordingErasureHub) CloseDMForUser(userID, channelID int64) {
+	h.dmCloses = append(h.dmCloses, fmt.Sprintf("%d:%d", userID, channelID))
 }
 
 func (h *recordingErasureHub) PurgeErasedMessagesFromReplay(_ context.Context, jobID int64) error {

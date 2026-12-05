@@ -58,6 +58,8 @@ mod launch_env;
 #[cfg(target_os = "linux")]
 mod linux_media;
 #[cfg(target_os = "linux")]
+mod linux_pinch;
+#[cfg(target_os = "linux")]
 mod linux_spellcheck;
 mod livekit_proxy;
 mod loopback_no_proxy;
@@ -756,6 +758,11 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // WebKitGTK ships spell checking off — enable it in the system language.
     #[cfg(target_os = "linux")]
     linux_spellcheck::enable_spell_checking(app.handle());
+    // A touchpad pinch must not magnify the whole interface (see linux_pinch).
+    #[cfg(target_os = "linux")]
+    if let Some(main) = app.get_webview_window("main") {
+        linux_pinch::stop_page_magnification(&main);
+    }
     Ok(())
 }
 

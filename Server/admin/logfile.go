@@ -110,9 +110,11 @@ type LogFileOptions struct {
 	Dir      string
 	MaxAge   time.Duration
 	MaxBytes int64
-	// now and fileCap replace the clock and the per-file size cap in tests.
-	now     func() time.Time
-	fileCap int64
+	// now, fileCap and flushGap replace the clock, the per-file size cap and the
+	// buffer flush delay in tests.
+	now      func() time.Time
+	fileCap  int64
+	flushGap time.Duration
 }
 
 // LogFile is the history writer. Enqueue never blocks: a full queue drops the
@@ -131,6 +133,9 @@ type LogFile struct {
 	cur       logFileKey
 	size      int64
 	failedDay string
+
+	// ticked, when set, runs on the writer goroutine after each timed flush; tests count wakeups with it.
+	ticked func()
 }
 
 // StartLogFile starts the writer goroutine on ctx; it runs until ctx ends or Stop, writing what is still
@@ -145,6 +150,9 @@ func StartLogFile(ctx context.Context, opts LogFileOptions) *LogFile {
 func newLogFile(opts LogFileOptions, cancel context.CancelFunc) *LogFile {
 	if opts.now == nil {
 		opts.now = time.Now
+	}
+	if opts.flushGap <= 0 {
+		opts.flushGap = logFileFlushGap
 	}
 	fileCap := min(int64(logFileMaxCap), opts.MaxBytes/4)
 	fileCap = max(fileCap, logFileMinCap)
@@ -182,19 +190,31 @@ func (lf *LogFile) run(ctx context.Context) {
 	defer close(lf.done)
 	defer lf.closeFile()
 	lf.sweep()
-	flush := time.NewTicker(logFileFlushGap)
+	// The flush timer runs only while written lines wait in the buffer: the first
+	// one arms it, so an idle server takes no wakeups here.
+	flush := time.NewTimer(lf.opts.flushGap)
+	flush.Stop()
 	defer flush.Stop()
+	var flushC <-chan time.Time
 	sweep := time.NewTicker(logFileSweepGap)
 	defer sweep.Stop()
 	for {
 		select {
 		case entry := <-lf.queue:
 			lf.write(entry)
-		case <-flush.C:
+			if flushC == nil {
+				flush.Reset(lf.opts.flushGap)
+				flushC = flush.C
+			}
+		case <-flushC:
 			lf.flush()
 			if n := lf.dropped.Swap(0); n > 0 {
 				slog.Warn("log history: lines dropped because the disk writer fell behind", "count", n)
 			}
+			if lf.ticked != nil {
+				lf.ticked()
+			}
+			flushC = nil
 		case <-sweep.C:
 			lf.sweep()
 		case <-ctx.Done():

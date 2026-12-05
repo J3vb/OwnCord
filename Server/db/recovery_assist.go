@@ -123,3 +123,53 @@ func (d *DB) RedeemRecoveryAssist(ctx context.Context, userID int64, verifier, n
 	}
 	return sessionsRevoked, nil
 }
+
+// RecoveryAssistGrant is one audited issuance of a recovery credential: the verifier to store, who issued it
+// and how they were verified, when it expires, the audit row, and optionally one persisted rate-limit lockout
+// to drop with it.
+type RecoveryAssistGrant struct {
+	UserID       int64
+	Verifier     string `json:"-"`
+	IssuedBy     int64
+	Verification string
+	ExpiresAt    time.Time
+	ClearLockout string
+	AuditAction  string
+	AuditDetail  string
+}
+
+// IssueRecoveryAssistAudited stores the credential, drops g.ClearLockout when set, and writes the audit row in
+// one transaction, or none of it, so a credential never exists without its audit row.
+func (d *DB) IssueRecoveryAssistAudited(ctx context.Context, g RecoveryAssistGrant) error {
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("IssueRecoveryAssistAudited begin: %w", err)
+	}
+	defer tx.Rollback()
+	q := d.q.WithTx(tx)
+
+	if err := q.UpsertRecoveryAssist(ctx, dbgen.UpsertRecoveryAssistParams{
+		UserID:       g.UserID,
+		Verifier:     g.Verifier,
+		IssuedBy:     g.IssuedBy,
+		Verification: g.Verification,
+		CreatedAt:    time.Now().UTC().Format(dbtime.ISOLayout),
+		ExpiresAt:    g.ExpiresAt.UTC().Format(dbtime.ISOLayout),
+	}); err != nil {
+		return fmt.Errorf("IssueRecoveryAssistAudited store: %w", err)
+	}
+	if g.ClearLockout != "" {
+		if err := q.DeleteLockout(ctx, g.ClearLockout); err != nil {
+			return fmt.Errorf("IssueRecoveryAssistAudited lockout: %w", err)
+		}
+	}
+	if err := q.LogAudit(ctx, dbgen.LogAuditParams{
+		ActorID: g.IssuedBy, Action: g.AuditAction, TargetType: "user", TargetID: g.UserID, Detail: g.AuditDetail,
+	}); err != nil {
+		return fmt.Errorf("IssueRecoveryAssistAudited audit: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("IssueRecoveryAssistAudited commit: %w", err)
+	}
+	return nil
+}

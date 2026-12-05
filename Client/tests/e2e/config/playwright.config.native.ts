@@ -16,7 +16,8 @@ export default defineConfig({
   // required run; `OWNCORD_FLAKES=1` runs them again. Policy and guard:
   // docs/testing-behavior.md, scripts/check-quarantine.mjs.
   grepInvert: quarantineGrepInvert(),
-  // Absorbs a slow cold start: the launch's own budget can spend up to 90 s.
+  // Absorbs a slow cold start: the launch's own budget can spend up to 150 s
+  // on the first launch of a run and 90 s after.
   timeout: 180_000,
   expect: {
     timeout: 15_000,

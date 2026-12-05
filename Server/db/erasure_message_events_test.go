@@ -163,3 +163,37 @@ func TestDeleteOrphanMessageEvents_SweepsOnlyFramesOfGoneMessages(t *testing.T) 
 		t.Errorf("missing ids = %v, want %v", missing, own)
 	}
 }
+
+// The lock stage names the subject's newest messages per channel and the finish stage names the
+// 1:1 DMs it closed with who they were closed for, so the service can tell connected clients.
+func TestErasure_ReportsWhatConnectedClientsNeedToDrop(t *testing.T) {
+	database := openMigratedMemory(t)
+	sub := seedEraseSubject(t, database)
+	ctx := context.Background()
+	own := userMessageIDs(t, database, sub.id)
+
+	locked, err := database.EraseAccountLock(ctx, sub.id, true)
+	mustDo(t, "EraseAccountLock", err)
+	var got []int64
+	for _, ids := range locked.RecentMessages {
+		got = append(got, ids...)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, own) {
+		t.Errorf("lock stage recent messages = %v, want %v", got, own)
+	}
+	if len(locked.RecentMessages[sub.channel]) == 0 {
+		t.Errorf("recent messages not grouped by channel: %v", locked.RecentMessages)
+	}
+
+	done, err := database.EraseAccountDrain(ctx, sub.id, time.Time{})
+	mustDo(t, "EraseAccountDrain", err)
+	if !done {
+		t.Fatal("drain did not finish")
+	}
+	job, err := database.EraseAccountFinish(ctx, sub.id, "")
+	mustDo(t, "EraseAccountFinish", err)
+	if len(job.ClosedDMs) != 1 || !slices.Equal(job.ClosedDMs[0].UserIDs, []int64{sub.other}) {
+		t.Errorf("closed DMs = %+v, want one 1:1 closed for user %d", job.ClosedDMs, sub.other)
+	}
+}

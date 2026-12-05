@@ -13,6 +13,7 @@ import { createMainPage } from "@pages/MainPage";
 import {
   latestConnectPage,
   loginAndReachAuthOk,
+  signInToMain,
   readyFrame,
   useMainHarness,
 } from "../../helpers/mainHarness";
@@ -20,9 +21,6 @@ import {
 vi.mock("@tauri-apps/api/core", () => mocks.apiCoreMock());
 vi.mock("@tauri-apps/api/event", () => mocks.apiEventMock());
 vi.mock("@lib/prefs/appearance", () => mocks.prefsAppearanceMock());
-vi.mock("../../../src/features/connection/connectionDiagnostics", () =>
-  mocks.netConnectionDiagnosticsMock(),
-);
 vi.mock("@pages/mainPagePrefetch", () => mocks.pagesMainPagePrefetchMock());
 vi.mock("../../../src/features/messaging/pendingMessages", () => mocks.pendingMessagesMock());
 vi.mock("../../../src/platform/desktop/pushToTalk", () => mocks.desktopPushToTalkMock());
@@ -48,7 +46,7 @@ useMainHarness();
 describe("main.ts remember-password opt-out delete", () => {
   afterEach(() => {
     vi.mocked(loadCredential).mockReset().mockResolvedValue(null);
-    vi.mocked(deleteCredential).mockReset().mockResolvedValue(false);
+    vi.mocked(deleteCredential).mockReset().mockResolvedValue(true);
   });
 
   it("deletes the stored credential unconditionally, regardless of what the stored username was", async () => {
@@ -222,13 +220,7 @@ describe("main.ts startup resume of the stored token", () => {
 
   /** Re-enter the connect page the way a fresh launch does: no skip flag. */
   async function relaunch(): Promise<void> {
-    await loginAndReachAuthOk("elsewhere.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
-      server_name: "Elsewhere",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("elsewhere.example:8443", "Elsewhere");
     vi.mocked(createMainPage).mockClear();
     // A fresh launch has no logout behind it, so the skip flag a session end
     // would leave in sessionStorage must not exist when the page mounts.
@@ -298,7 +290,7 @@ describe("main.ts startup resume of the stored token", () => {
 
 describe("main.ts profile deletion clears the saved credential (F11)", () => {
   afterEach(() => {
-    vi.mocked(deleteCredential).mockReset().mockResolvedValue(false);
+    vi.mocked(deleteCredential).mockReset().mockResolvedValue(true);
     mockProfileManager.removeProfile.mockReset().mockReturnValue(true);
     mockProfileManager.getAll.mockReset().mockReturnValue([]);
   });
@@ -326,7 +318,6 @@ describe("main.ts connected overlay teardown on mid-handshake session end", () =
       server_name: "Mid Handshake Co",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     // auth_ok landed: the overlay is mounted over #app while the router is
     // still "connect" — it only moves to "main" from the overlay's own
@@ -358,7 +349,6 @@ describe("main.ts connected overlay teardown on mid-handshake session end", () =
       server_name: "Wide Window Co",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
 
     // `ready` arrives and arms the overlay's onReady hand-off (which would
     // otherwise call router.navigate("main") on its own on the next task).
@@ -396,7 +386,6 @@ describe("main.ts connect-page skip-auto-login flag", () => {
       server_name: "Server A",
       motd: "",
     });
-    expectConsole("warn", /\[main\] Credential delete failed/);
     emitTauriEvent("ws-message", readyFrame());
     // ConnectedOverlay.markReady() hands off on the next task, which starts
     // router.navigate("main") — main.ts's only route away from "connect",
@@ -448,19 +437,12 @@ describe("main.ts quick-switch resume", () => {
     mockProfileManager.getAll.mockReturnValue([]);
     vi.mocked(resumeSavedSession).mockResolvedValue(null);
     mockProfileManager.loadProfiles.mockResolvedValue(undefined);
-    vi.mocked(deleteCredential).mockResolvedValue(false);
+    vi.mocked(deleteCredential).mockResolvedValue(true);
   });
 
   /** Sign in on server A, then leave it the way the quick-switch overlay does. */
   async function quickSwitchAway(profiles: Array<typeof profile>): Promise<void> {
-    await loginAndReachAuthOk("server-a.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
-      server_name: "Server A",
-      motd: "",
-    });
-    expectConsole("warn", /\[main\] Credential delete failed/);
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("server-a.example:8443", "Server A");
     mockProfileManager.getAll.mockReturnValue(profiles);
     vi.mocked(resumeSavedSession).mockResolvedValue({
       outcome: "resumed",
@@ -504,7 +486,6 @@ describe("main.ts quick-switch resume", () => {
     await flush();
     mockLogin.mockResolvedValue({ token: "manual-token", requires_2fa: false });
     await capturedConnectCallbacks.onLogin!(target, "alex", "hunter2");
-    expectConsole("warn", /\[main\] Credential delete failed/);
     vi.mocked(resumeSavedSession).mockClear();
     release();
     await flush();

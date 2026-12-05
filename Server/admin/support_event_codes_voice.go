@@ -15,6 +15,7 @@ func init() {
 		"handleVoiceJoin: could not verify voice state cleared":                                           "handlevoicejoin_could_not_verify_voice_state",
 		"handleVoiceJoin: nil user on client":                                                             "handlevoicejoin_nil_user_on_client",
 		"handleVoiceJoin: stale voice state persists after leave, aborting switch":                        "handlevoicejoin_stale_voice_state_persists_after_leave",
+		"voice permission reconciliation deferred to the sweep":                                           "voice_permission_reconciliation_deferred",
 		"voice reconcile: ListRooms failed, checking rooms with rows only":                                "voice_reconcile_listrooms_failed",
 		"voice removed watch: ListParticipants failed, retrying next tick":                                "voice_removed_watch_listparticipants_failed",
 		"voice resume check: ListParticipants failed, retrying next tick":                                 "voice_resume_check_listparticipants_failed",
@@ -51,5 +52,8 @@ func init() {
 		"evictUserVoiceIfDisallowed: evicted participant who may no longer stay in channel":               "evictuservoiceifdisallowed_evicted_participant",
 		"evictUserVoiceIfDisallowed: evicted parked participant who may no longer stay in channel":        "evictuservoiceifdisallowed_evicted_parked_participant",
 		"ws fresh connect: voice permission lookup failed, keeping state":                                 "ws_fresh_connect_voice_permission_lookup_failed",
+		"ws: DM voice audience read failed, narrowing to the subject":                                     "ws_dm_voice_audience_read_failed",
+		"ws handleVoiceJoin: channel re-read failed, join rolled back":                                    "ws_handlevoicejoin_channel_re_read_failed",
+		"ws refuseVideoPublish subject":                                                                   "ws_refusevideopublish_subject",
 	})
 }

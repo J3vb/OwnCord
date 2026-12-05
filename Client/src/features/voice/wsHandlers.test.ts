@@ -190,7 +190,7 @@ describe("snapshotReadyVoice", () => {
 
     apply(socketStub(), readyWith([voiceState({ server_muted: false })]));
 
-    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false));
+    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false, true));
   });
 
   it("keeps the member's own mute when a moderator mute is lifted while disconnected", async () => {
@@ -232,7 +232,7 @@ describe("handleVoiceState moderator enforcement", () => {
     voiceStore.setState((prev) => ({ ...prev, localMuted: true }));
 
     handleVoiceState(socketStub(), voiceState({ server_muted: false }));
-    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false));
+    await vi.waitFor(() => expect(setMuted).toHaveBeenCalledWith(false, true));
   });
 
   it("keeps a member muted who had muted themselves before the moderator did", async () => {
