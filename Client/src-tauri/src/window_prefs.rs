@@ -195,9 +195,10 @@ pub fn launched_minimized() -> bool {
 
 /// Whether a tray icon the user can see exists. Windows and macOS always show
 /// the one `tray::create_tray` builds (a failure to build it aborts startup).
-/// On Linux the icon needs a StatusNotifier host on the session bus, which
-/// plain GNOME does not run: without one the icon is invisible, so hiding the
-/// window would strand the app.
+/// On Linux the icon needs a StatusNotifier host on the session bus or, on
+/// X11, an XEmbed system tray (i3bar, tint2, lxpanel), where the indicator
+/// library falls back to a plain tray icon. Plain GNOME runs neither: there
+/// the icon is invisible, so hiding the window would strand the app.
 ///
 /// On Linux the probe is a blocking bus call (up to 500 ms per name on a slow
 /// bus) and the close handler that asks runs on the UI thread, so a "yes" is
@@ -265,6 +266,22 @@ pub fn warm_tray_probe(minimize_to_tray: bool) {
 
 #[cfg(target_os = "linux")]
 fn linux_tray_host_present() -> bool {
+    tray_host_found(
+        status_notifier_host_present(),
+        crate::shortcuts::wayland_now(),
+        xembed_tray_present,
+    )
+}
+
+/// A tray shows the icon when a StatusNotifier host runs, or, on X11 only,
+/// when an XEmbed system tray does (asked only when the first is missing).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn tray_host_found(sni: bool, wayland: bool, xembed: impl FnOnce() -> bool) -> bool {
+    sni || (!wayland && xembed())
+}
+
+#[cfg(target_os = "linux")]
+fn status_notifier_host_present() -> bool {
     use dbus::blocking::Connection;
     use std::time::Duration;
 
@@ -286,6 +303,38 @@ fn linux_tray_host_present() -> bool {
             .map(|(owned,): (bool,)| owned)
             .unwrap_or(false)
     })
+}
+
+/// Whether an XEmbed system tray runs on the default X screen: the
+/// freedesktop System Tray spec has it own the `_NET_SYSTEM_TRAY_S<screen>`
+/// selection. False when Xlib or the display cannot be reached.
+#[cfg(target_os = "linux")]
+fn xembed_tray_present() -> bool {
+    use std::ptr;
+    use x11_dl::xlib::{True, Xlib};
+
+    let Ok(xlib) = Xlib::open() else {
+        return false;
+    };
+    // SAFETY: a null name opens $DISPLAY; a null result is handled.
+    let display = unsafe { (xlib.XOpenDisplay)(ptr::null()) };
+    if display.is_null() {
+        return false;
+    }
+    // SAFETY: display is a live connection until the XCloseDisplay below.
+    let screen = unsafe { (xlib.XDefaultScreen)(display) };
+    let owned = std::ffi::CString::new(format!("_NET_SYSTEM_TRAY_S{screen}")).is_ok_and(|name| {
+        // SAFETY: display is live and name a NUL-terminated string that
+        // outlives the call. With only_if_exists the atom is None (0) when
+        // no client ever named it, so nothing owns it either.
+        unsafe {
+            let atom = (xlib.XInternAtom)(display, name.as_ptr(), True);
+            atom != 0 && (xlib.XGetSelectionOwner)(display, atom) != 0
+        }
+    });
+    // SAFETY: display came from XOpenDisplay and is closed once.
+    unsafe { (xlib.XCloseDisplay)(display) };
+    owned
 }
 
 /// The live values the close handler and startup read. Managed by the app.
@@ -457,6 +506,17 @@ pub fn set_window_pref(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_xembed_tray_counts_on_x11_only_and_is_asked_only_without_a_status_notifier_host() {
+        assert!(tray_host_found(false, false, || true));
+        assert!(!tray_host_found(false, true, || true));
+        assert!(!tray_host_found(false, false, || false));
+        assert!(tray_host_found(true, true, || false));
+        assert!(tray_host_found(true, false, || {
+            panic!("the X server is not asked when a StatusNotifier host runs")
+        }));
+    }
 
     #[test]
     fn a_tray_seen_recently_is_believed_and_an_old_or_missing_one_is_asked_again() {

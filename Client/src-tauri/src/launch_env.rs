@@ -2,7 +2,7 @@
 //! (Linux): `main` calls [`crate::prepare_linux_launch`] first, while the
 //! process still has one thread. Tauri's path resolver does not exist yet, so
 //! the directories are worked out here the way it works them out.
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -41,17 +41,23 @@ static OWN_REGISTRY: OnceLock<PathBuf> = OnceLock::new();
 /// rescanned every plugin after each OwnCord run. OwnCord still rescans its
 /// own bundled plugins each launch; the host's cache now stays valid. A
 /// registry the user chose is left alone; child processes never see this one
-/// (`external_open.rs`).
+/// (`external_open.rs`). An in-app restart inherits this process's
+/// environment, so the new run finds its own registry already set and must
+/// still treat it as its own.
 pub(crate) fn use_private_gstreamer_registry() {
     let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
     let in_appimage = set("APPIMAGE") && set("APPDIR");
-    let user_chose = set("GST_REGISTRY_1_0") || set("GST_REGISTRY");
     let cache = xdg_dir(
         std::env::var_os("XDG_CACHE_HOME"),
         std::env::var_os("HOME"),
         ".cache",
     );
-    let Some(registry) = private_registry(in_appimage, user_chose, cache.as_deref()) else {
+    let Some(registry) = private_registry(
+        in_appimage,
+        std::env::var_os("GST_REGISTRY_1_0").as_deref(),
+        set("GST_REGISTRY"),
+        cache.as_deref(),
+    ) else {
         return;
     };
     // Made here so the first write never fails on a missing folder.
@@ -70,17 +76,26 @@ pub(crate) fn own_gstreamer_registry() -> Option<&'static Path> {
     OWN_REGISTRY.get().map(PathBuf::as_path)
 }
 
-/// The registry file to use, or `None` to keep GStreamer's default.
-fn private_registry(in_appimage: bool, user_chose: bool, cache: Option<&Path>) -> Option<PathBuf> {
-    if !in_appimage || user_chose {
+/// The registry file to use, or `None` to keep the one the environment names
+/// or GStreamer's default. `registry_1_0` is the inherited `GST_REGISTRY_1_0`:
+/// a value other than our own path is the user's choice, and so is any
+/// `GST_REGISTRY` (`legacy_set`).
+fn private_registry(
+    in_appimage: bool,
+    registry_1_0: Option<&OsStr>,
+    legacy_set: bool,
+    cache: Option<&Path>,
+) -> Option<PathBuf> {
+    if !in_appimage || legacy_set {
         return None;
     }
-    Some(
-        cache?
-            .join(IDENTIFIER)
-            .join("gstreamer-1.0")
-            .join(format!("registry.{}.bin", std::env::consts::ARCH)),
-    )
+    let own = cache?
+        .join(IDENTIFIER)
+        .join("gstreamer-1.0")
+        .join(format!("registry.{}.bin", std::env::consts::ARCH));
+    let user_chose =
+        registry_1_0.is_some_and(|value| !value.is_empty() && value != own.as_os_str());
+    (!user_chose).then_some(own)
 }
 
 #[cfg(test)]
@@ -109,11 +124,35 @@ mod tests {
     #[test]
     fn only_an_appimage_without_a_chosen_registry_gets_its_own() {
         let cache = Path::new("/home/u/.cache");
-        let own = private_registry(true, false, Some(cache)).unwrap();
+        let own = private_registry(true, None, false, Some(cache)).unwrap();
         assert!(own.starts_with("/home/u/.cache/com.owncord.client/gstreamer-1.0"));
-        assert_eq!(private_registry(false, false, Some(cache)), None);
-        assert_eq!(private_registry(true, true, Some(cache)), None);
-        assert_eq!(private_registry(true, false, None), None);
+        assert_eq!(private_registry(false, None, false, Some(cache)), None);
+        let chosen = Some(OsStr::new("/home/u/my.bin"));
+        assert_eq!(private_registry(true, chosen, false, Some(cache)), None);
+        assert_eq!(private_registry(true, None, true, Some(cache)), None);
+        assert_eq!(private_registry(true, None, false, None), None);
+        // An empty value is no choice, as before.
+        assert_eq!(
+            private_registry(true, Some(OsStr::new("")), false, Some(cache)),
+            Some(own)
+        );
+    }
+
+    /// An in-app restart inherits the registry this process set: the new run
+    /// keeps it as its own, so the programs it opens still do not see it.
+    #[test]
+    fn a_restart_recognises_the_registry_it_inherited_as_its_own() {
+        let cache = Path::new("/home/u/.cache");
+        let own = private_registry(true, None, false, Some(cache)).unwrap();
+        assert_eq!(
+            private_registry(true, Some(own.as_os_str()), false, Some(cache)),
+            Some(own.clone())
+        );
+        // Our path under GST_REGISTRY as well is still the user's doing.
+        assert_eq!(
+            private_registry(true, Some(own.as_os_str()), true, Some(cache)),
+            None
+        );
     }
 
     /// The directories are worked out before Tauri starts; they must be the

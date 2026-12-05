@@ -133,6 +133,25 @@ pub fn clear_call_notification<R: Runtime>(
     clear_call_toast(&app, channel_id)
 }
 
+/// Whether asking for the user's attention (the taskbar flash, a ringing
+/// call's urgent request) reaches the desktop. GTK's Wayland backend drops the
+/// urgency hint, so on a Wayland session it does nothing; everywhere else the
+/// window manager or taskbar shows it.
+pub(crate) fn attention_reaches_desktop(wayland: bool) -> bool {
+    !wayland
+}
+
+/// Tells the webview whether the window's attention request does anything
+/// here, so Settings can leave out a switch that would have no effect.
+#[tauri::command]
+pub fn window_attention_supported() -> bool {
+    #[cfg(target_os = "linux")]
+    let wayland = crate::shortcuts::wayland_now();
+    #[cfg(not(target_os = "linux"))]
+    let wayland = false;
+    attention_reaches_desktop(wayland)
+}
+
 /// The group every ringing call toast is filed under, beside its tag.
 #[cfg_attr(not(windows), allow(dead_code))]
 const CALL_TOAST_GROUP: &str = "call";
@@ -424,6 +443,12 @@ pub(crate) fn focus_main_window_with<R: Runtime>(app: &AppHandle<R>, token: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attention_reaches_the_desktop_except_on_wayland() {
+        assert!(attention_reaches_desktop(false));
+        assert!(!attention_reaches_desktop(true));
+    }
 
     // The notify-rust activation decision and its waiter cap exist only off
     // Windows; Windows activates through the OS protocol handler instead.

@@ -140,6 +140,12 @@ export function afterCoreSteps(api: ApiClient): readonly StartupStep[] {
         }),
     },
     { name: "windowState", run: () => void initWindowState() },
+    {
+      // What the native notifier can do on this desktop: Settings leaves out
+      // Flash taskbar where the window's attention request has no effect.
+      name: "notifierCapabilities",
+      run: () => void desktop.notifier.loadCapabilities?.(),
+    },
     { name: "deepLinks", run: () => installDeepLinks(api) },
     {
       // A clicked message notification opens the message it was for, through
