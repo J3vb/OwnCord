@@ -15,18 +15,8 @@ vi.mock("../../src/platform/desktop/pushToTalk", () => ({
     supported: async () => true,
   },
 }));
-vi.mock("../../src/platform/desktop/globalShortcuts", () => ({
-  globalShortcuts: {
-    status: async () => ({
-      backend: "polling",
-      portalVersion: 0,
-      triggers: { ptt: null, mute: null, deafen: null },
-      canConfigure: false,
-      triggersUnnamed: false,
-      sessionRefused: false,
-    }),
-    onStatusChange: () => () => {},
-  },
+vi.mock("../../src/platform/desktop/globalShortcuts", async () => ({
+  globalShortcuts: (await import("../helpers/pollingGlobalShortcuts")).pollingGlobalShortcuts(),
 }));
 
 import { buildPttControls } from "../../src/features/settings/pttControls";
