@@ -606,3 +606,17 @@ func TestCanPassChannelPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestCanPublishVideo(t *testing.T) {
+	for _, source := range []int64{UseVideo, ShareScreen} {
+		publish := func(s Subject) error { return CanPublishVideo(s, source) }
+		runPredicate(t, "CanPublishVideo/"+Name(source), publish, []predicateCase{
+			{"member with the bit publishes", Subject{RolePerms: memberBits | source, Channel: voice(false)}, nil},
+			{"no bit refused", Subject{RolePerms: memberBits &^ source, Channel: voice(false)}, ErrPermissionDenied},
+			{"role deny refused", Subject{RolePerms: memberBits | source, Override: deny(source), Channel: voice(false)}, ErrPermissionDenied},
+			{"timed out refused", Subject{RolePerms: memberBits | source, Channel: voice(false), TimedOut: true}, ErrTimedOut},
+			{"timed out without the bit is still a timeout", Subject{RolePerms: memberBits &^ source, Channel: voice(false), TimedOut: true}, ErrTimedOut},
+			{"admin publishes", Subject{RolePerms: Administrator, Override: deny(source), Channel: voice(false)}, nil},
+		})
+	}
+}

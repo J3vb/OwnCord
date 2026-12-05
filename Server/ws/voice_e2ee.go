@@ -82,7 +82,7 @@ func (h *Hub) computeIsKeyHolder(channelID, userID int64) bool {
 	return true
 }
 
-// handleVoiceE2EEAnnounceV2 validates the public key and returns SetE2EEAnnounce plus a relay event.
+// handleVoiceE2EEAnnounceV2 validates the public key and returns SetE2EEAnnounce with its relay event.
 func handleVoiceE2EEAnnounceV2(_ context.Context, cmd Command, info ClientInfo, deps any) Result {
 	d := deps.(VoiceDeps)
 	announceCmd := cmd.(VoiceE2EEAnnounceCmd)
@@ -137,14 +137,14 @@ func handleVoiceE2EEAnnounceV2(_ context.Context, cmd Command, info ClientInfo, 
 		boundOffers: announceCmd.BoundOffers,
 	}
 	msg := buildVoiceE2EEAnnounce(userID, announce)
-	return Result{
-		SetE2EEAnnounce: &announce,
-		Events: []Event{VoiceE2EEAnnounceEvent{
+	return Result{SetE2EEAnnounce: &voiceE2EEAnnounceSet{
+		announce: announce,
+		relay: VoiceE2EEAnnounceEvent{
 			voiceChannelID: voiceChID,
 			excludeUserID:  userID,
 			payload:        msg,
-		}},
-	}
+		},
+	}}
 }
 
 // announceIdentityKey returns the device identity key an announce carried, or "" if none or
