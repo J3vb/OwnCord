@@ -125,6 +125,10 @@ release changes the database, and anything an operator must do first.)
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
 
+**Moderation**
+
+- A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
+
 ### Fixed
 
 **Voice & video**
@@ -232,6 +236,11 @@ release changes the database, and anything an operator must do first.)
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
 - **Safari and other WebKit browsers could not connect from the browser client when the server ran without TLS (`tls.mode: off`) on plain HTTP.** The page now allows a plain `ws://` connection to its own server; a page served over HTTPS still allows only `wss://`.
 - **A Linux service whose server failed at every start (an invalid config, a database from a newer version) restarted forever.** The shipped systemd unit now stops after 5 starts within a minute and shows the service as failed. Copy the new `deploy/owncord.service` to get this; after fixing the cause, run `systemctl reset-failed owncord` and start it.
+- **With a channel open on one device, your other devices got no unread dot for it.** Each device now gets it unless it has that channel open itself.
+- **When a caller reloaded the app or lost connection, the other person's phone kept ringing for about 30 seconds.** The ring now stops right away.
+- **A voice join that landed while its channel was being archived could leave you in the closed channel.** The join is now undone.
+- **After a failed channel read on the server, some people missed a message until they reloaded.** They now catch up on their own.
+- **`chatserver restore` could remove the backup it was restoring from when its path was written differently from the database's.** It now refuses that file.
 
 ### Known issues
 
@@ -242,6 +251,10 @@ release changes the database, and anything an operator must do first.)
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+
+### Under the hood
+
+- Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 
 ## v2.12.0
 

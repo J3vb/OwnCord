@@ -8,7 +8,8 @@ import (
 )
 
 // clearRevokedVoiceMedia turns off voice_states.camera / screenshare for c's session in
-// channelID once the user no longer holds USE_VIDEO / SHARE_SCREEN there, and broadcasts
+// channelID once the user may no longer publish them there (permissions.CanPublishVideo: the
+// USE_VIDEO / SHARE_SCREEN bit, and no timeout), and broadcasts
 // the corrected voice_state once. Only the enable direction is gated on the permission, so
 // a flag set before a revocation would stay at 1 until the user leaves (camera keeps a
 // voice_max_video slot, rosters show a stream the SFU no longer carries); the SFU grant is
@@ -48,23 +49,23 @@ func (h *Hub) clearRevokedVoiceMedia(ctx context.Context, c *Client, channelID i
 	if err != nil || fresh == nil || fresh.ChannelID != channelID || fresh.JoinedAt != joinToken {
 		return
 	}
-	slog.Info("voice media flags cleared after a permission change",
+	slog.Info("voice media flags cleared after a permission or timeout change",
 		"user_id", c.userID, "channel_id", channelID,
 		"camera", fresh.Camera, "screenshare", fresh.Screenshare)
 	h.broadcastVoiceEvent(ctx, channelID, c.userID, buildVoiceState(*fresh))
 }
 
-// clearMediaFlags writes camera / screenshare to 0 where set and sub no longer holds its permission; reports
+// clearMediaFlags writes camera / screenshare to 0 where set and sub may no longer publish it; reports
 // whether anything changed.
 func (h *Hub) clearMediaFlags(ctx context.Context, userID int64, camera, screenshare bool, sub permissions.Subject) (changed bool) {
-	if camera && !sub.Has(permissions.UseVideo) {
+	if camera && permissions.CanPublishVideo(sub, permissions.UseVideo) != nil {
 		if err := h.voice.SetCamera(ctx, userID, false); err != nil {
 			slog.Warn("voice permission reconciliation deferred", "step", "clear camera flag", "user_id", userID, "err", err)
 		} else {
 			changed = true
 		}
 	}
-	if screenshare && !sub.Has(permissions.ShareScreen) {
+	if screenshare && permissions.CanPublishVideo(sub, permissions.ShareScreen) != nil {
 		if err := h.voice.SetScreenshare(ctx, userID, false); err != nil {
 			slog.Warn("voice permission reconciliation deferred", "step", "clear screenshare flag", "user_id", userID, "err", err)
 		} else {

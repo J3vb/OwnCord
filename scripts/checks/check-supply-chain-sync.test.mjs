@@ -28,15 +28,19 @@ function jobBlock(src, job) {
 }
 
 // What decides the scan's verdict: tool pins, the lockfile list, the Rust
-// toolchain action, and the scanner invocations (osv-scanner, and cargo-deny's
-// policy and advisory checks).
+// toolchain action, and the scanner invocations (osv-scanner, its stale-ignore
+// check, and cargo-deny's policy and advisory checks).
 function scanFingerprint(block) {
   const lines = block.split("\n").map((l) => l.trim());
   return {
     pins: lines.filter((l) => /^(OSV|CARGO_DENY)_\w+:/.test(l)),
     lockfiles: lines.filter((l) => /^-L\s/.test(l)),
     toolchain: lines.filter((l) => /dtolnay\/rust-toolchain@/.test(l)),
-    commands: lines.filter((l) => /^(run: )?(osv-scanner scan|cargo deny )/.test(l)),
+    commands: lines.filter((l) =>
+      /^(run: )?(osv-scanner scan|cargo deny |node scripts\/checks\/osv-stale-ignores\.mjs)/.test(
+        l,
+      ),
+    ),
   };
 }
 
@@ -48,7 +52,7 @@ test("the weekly scan matches ci.yml's supply-chain job", () => {
   assert.equal(ci.pins.length, 4, "ci.yml pins osv-scanner and cargo-deny by version and digest");
   assert.ok(ci.lockfiles.length >= 5, "ci.yml names every lockfile");
   assert.equal(ci.toolchain.length, 1);
-  assert.equal(ci.commands.length, 3);
+  assert.equal(ci.commands.length, 4);
   assert.deepEqual(weekly, ci);
 });
 

@@ -672,11 +672,14 @@ func SetLivePresenceForTest(c *Client, status string, customStatus *string, expi
 // callers do, then call the txn-taking function. A test that already holds a
 // handle passes it to the real function instead.
 
-func (h *Hub) registerNowTest(c *Client, readableChannelIDs map[int64]bool) {
+// registerNowTest returns the channel a grace inherit took over, for a caller mirroring the resume's
+// applyInheritedVoiceMedia.
+func (h *Hub) registerNowTest(c *Client, readableChannelIDs map[int64]bool) int64 {
 	txn := h.begin(c.userID)
 	inheritedVoiceChID := h.registerNow(c, readableChannelIDs, txn)
 	txn.end()
 	h.syncRegisteredVoice(c, inheritedVoiceChID)
+	return inheritedVoiceChID
 }
 
 func (h *Hub) handleVoiceLeaveTest(ctx context.Context, c *Client, reason string) {
@@ -897,4 +900,12 @@ func (r *HandlerRegistry) RegisteredV2Types() []string {
 		types = append(types, t)
 	}
 	return types
+}
+
+// setE2EEAnnounce stores an announce on c's slot whatever its channel, for fixtures that seed
+// a peer's key directly.
+func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
+	c.voice.voiceMu.Lock()
+	defer c.voice.voiceMu.Unlock()
+	c.voice.e2ee = a.clone()
 }

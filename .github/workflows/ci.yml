@@ -1085,6 +1085,9 @@ jobs:
       - name: Self-test the PR advisory diff
         run: node --test scripts/checks/osv-pr-diff.test.mjs
 
+      - name: Self-test the stale osv-scanner ignore check
+        run: node --test scripts/checks/osv-stale-ignores.test.mjs
+
       - name: Self-test the CI cost report
         run: node --test scripts/ci/ci-cost-report.test.mjs
 
@@ -1360,6 +1363,16 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           node scripts/checks/osv-pr-diff.mjs "$BASE_SHA"
+
+      # osv-scanner says nothing about an ignore that matches nothing, so an
+      # entry in osv-scanner.toml would outlive the bump or withdrawal that
+      # ended it. This rescans with no ignores and fails on any entry no
+      # advisory carries; the counterpart of cargo-deny's
+      # unused-ignored-advisory. Only a warning on a dev push, like cargo-deny's
+      # advisories step below; the daily dev scan runs it fatally.
+      - name: Fail on stale osv-scanner ignores
+        continue-on-error: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
+        run: node scripts/checks/osv-stale-ignores.mjs
 
       # cargo-deny reads the resolved graph through `cargo metadata`, so cargo
       # has to be on PATH. Pinned the same way rust-tests pins it.
