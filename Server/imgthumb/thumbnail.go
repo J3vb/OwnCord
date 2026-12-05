@@ -13,7 +13,6 @@ import (
 	"io"
 	"math"
 
-	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
@@ -128,7 +127,7 @@ func Make(r io.ReadSeeker, format string, orientation, box int) (thumb []byte, o
 	w, h := src.Bounds().Dx(), src.Bounds().Dy()
 	scale := math.Min(float64(box)/float64(w), float64(box)/float64(h))
 	dst := image.NewRGBA(image.Rect(0, 0, max(1, int(math.Round(float64(w)*scale))), max(1, int(math.Round(float64(h)*scale)))))
-	xdraw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil)
+	scaleTo(dst, src)
 	out := Orient(dst, orientation)
 
 	var buf bytes.Buffer
