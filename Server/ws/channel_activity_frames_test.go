@@ -19,7 +19,7 @@ import (
 // activityFramesPerReader is the send step encoding every connection's list on its
 // own, the reference the shared frames must match byte for byte. A connection that
 // is sent nothing is absent.
-func activityFramesPerReader(h *Hub, perUser map[int64][]channelActivityEntry, reads map[readKey]readMark) map[*Client][]byte {
+func activityFramesPerReader(h *Hub, perUser map[int64][]channelActivityEntry, focus activityFocus, reads map[readKey]readMark) map[*Client][]byte {
 	out := make(map[*Client][]byte)
 	for uid, list := range perUser {
 		entries := slices.DeleteFunc(slices.Clone(list), func(e channelActivityEntry) bool {
@@ -29,12 +29,11 @@ func activityFramesPerReader(h *Hub, perUser map[int64][]channelActivityEntry, r
 			continue
 		}
 		for _, c := range h.clientsOf(uid) {
-			shown := entries
-			if lacksForums(c) {
-				shown = slices.DeleteFunc(slices.Clone(entries), func(e channelActivityEntry) bool { return e.forum })
-				if len(shown) == 0 {
-					continue
-				}
+			shown := slices.DeleteFunc(slices.Clone(entries), func(e channelActivityEntry) bool {
+				return focus[e.ChannelID][c] || (e.forum && lacksForums(c))
+			})
+			if len(shown) == 0 {
+				continue
 			}
 			out[c] = buildJSON(wsMsg{Type: MsgTypeChannelActivity, Payload: channelActivityPayload{Channels: shown}})
 		}
@@ -115,6 +114,7 @@ func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
 			h := &Hub{clients: map[int64][]*Client{}}
 			perUser := make(map[int64][]channelActivityEntry)
 			reads := make(map[readKey]readMark)
+			focus := make(activityFocus)
 			authors := []*int64{nil, &zero, &five, ptr(6)}
 			var conns []*Client
 			for uid := int64(1); uid <= 400; uid++ {
@@ -157,11 +157,19 @@ func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
 					c.features.forums = withForums
 					h.clients[uid] = append(h.clients[uid], c)
 					conns = append(conns, c)
+					// Some connections focus a channel: it leaves their frame only.
+					if rng.IntN(5) == 0 {
+						ch := 1 + rng.Int64N(6)
+						if focus[ch] == nil {
+							focus[ch] = make(map[*Client]bool)
+						}
+						focus[ch][c] = true
+					}
 				}
 			}
 
-			want := activityFramesPerReader(h, clonePerUser(perUser), maps.Clone(reads))
-			h.sendChannelActivity(perUser, reads)
+			want := activityFramesPerReader(h, clonePerUser(perUser), focus, maps.Clone(reads))
+			h.sendChannelActivity(perUser, focus, reads)
 			sent := make(map[*Client][][]byte, len(conns))
 			for _, c := range conns {
 				for len(c.sendLow) > 0 {
@@ -241,8 +249,8 @@ func TestChannelActivity_FlushMatchesPerReaderEncoding(t *testing.T) {
 	}
 
 	batch := f.hub.activity.take(time.Now())
-	refPerUser := f.hub.channelActivityEntries(ctx, batch)
-	want := activityFramesPerReader(f.hub, refPerUser, f.hub.activity.readMarks())
+	refPerUser, refFocus := f.hub.channelActivityEntries(ctx, batch)
+	want := activityFramesPerReader(f.hub, refPerUser, refFocus, f.hub.activity.readMarks())
 	f.hub.activity.mu.Lock()
 	f.hub.activity.pending = batch
 	f.hub.activity.mu.Unlock()

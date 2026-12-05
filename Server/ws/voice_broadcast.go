@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 )
@@ -66,7 +67,7 @@ func (h *Hub) voiceEventAudience(ctx context.Context, channelID, subjectID int64
 // filterDMAudience narrows audience, for a one-to-one DM, to subjectID (always kept) plus
 // every other member who trusts subjectID; non-DM channels and group DMs are returned as-is.
 // A lookup error fails CLOSED to subjectID alone: the full audience would leak a stranger's
-// voice presence to the room.
+// voice presence to the room. Everyone it drops then is marked for resync.
 func (h *Hub) filterDMAudience(ctx context.Context, channelID, subjectID int64, audience []int64) []int64 {
 	// Bare test hubs with no DB have no readers (same guard as channelReadAudienceImpl).
 	if h.db == nil {
@@ -74,14 +75,14 @@ func (h *Hub) filterDMAudience(ctx context.Context, channelID, subjectID int64, 
 	}
 	ch, err := h.readers.Visibility.GetChannel(ctx, channelID)
 	if err != nil {
-		return []int64{subjectID}
+		return h.denyDMAudience(channelID, subjectID, audience, err)
 	}
 	if ch == nil || ch.Type != "dm" {
 		return audience
 	}
 	isGroup, gErr := h.readers.Visibility.IsGroupDM(ctx, channelID)
 	if gErr != nil {
-		return []int64{subjectID}
+		return h.denyDMAudience(channelID, subjectID, audience, gErr)
 	}
 	if isGroup {
 		return audience
@@ -146,4 +147,14 @@ func (h *Hub) VoiceSessionCount() int {
 		}
 	}
 	return count
+}
+
+// denyDMAudience is filterDMAudience's fail-closed answer: subjectID alone, with the rest of
+// audience marked lost so their sockets resync instead of skipping the frame unseen.
+func (h *Hub) denyDMAudience(channelID, subjectID int64, audience []int64, err error) []int64 {
+	dropped := slices.DeleteFunc(slices.Clone(audience), func(uid int64) bool { return uid == subjectID })
+	h.noteRecipientsLoss(dropped)
+	slog.Warn("ws: DM voice audience read failed, narrowing to the subject",
+		"channel_id", channelID, "dropped", len(dropped), "err", err)
+	return []int64{subjectID}
 }

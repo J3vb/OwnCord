@@ -46,8 +46,9 @@ type Result struct {
 	SetActivity  *activityChange
 	SetListening *listeningChange
 	// SetE2EEAnnounce replaces the client's stored voice E2EE announce so late-
-	// joiner replay, resume and grace-window paths relay it.
-	SetE2EEAnnounce *e2eeAnnounce
+	// joiner replay, resume and grace-window paths relay it, and relays it, only
+	// while the slot is still in the relay's channel.
+	SetE2EEAnnounce *voiceE2EEAnnounceSet
 	// SetVoiceWatching stores the watched-screen-share set on the voice slot and
 	// relays it (voice_watch) from the applier only if the slot is still in that
 	// channel.

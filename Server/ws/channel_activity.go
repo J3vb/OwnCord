@@ -275,8 +275,14 @@ func (h *Hub) flushChannelActivity(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, activityFlushTimeout)
 	defer cancel()
 
-	h.sendChannelActivity(h.channelActivityEntries(ctx, batch), a.readMarks())
+	perUser, focus := h.channelActivityEntries(ctx, batch)
+	h.sendChannelActivity(perUser, focus, a.readMarks())
 }
+
+// activityFocus holds, per channel, the connections focused on it: they get its
+// chat_message, so the sender leaves that channel out of their frame while the
+// same user's other connections still get the hint.
+type activityFocus map[int64]map[*Client]bool
 
 // channelActivityReaders is one busy channel resolved: who gets an entry for it,
 // and the state that decides each entry.
@@ -289,13 +295,16 @@ type channelActivityReaders struct {
 	nsfw     bool
 	forum    bool
 	readers  []int64
+	focused  map[*Client]bool
 }
 
 // channelActivityEntries builds each reader's entries in channel id order, every
-// list sized up front from the channels that reach that reader.
-func (h *Hub) channelActivityEntries(ctx context.Context, batch map[int64]*pendingChannel) map[int64][]channelActivityEntry {
+// list sized up front from the channels that reach that reader, and the
+// connections focused on each channel.
+func (h *Hub) channelActivityEntries(ctx context.Context, batch map[int64]*pendingChannel) (map[int64][]channelActivityEntry, activityFocus) {
 	resolved := make([]channelActivityReaders, 0, len(batch))
 	sizes := make(map[int64]int)
+	focus := make(activityFocus, len(batch))
 	for _, chID := range slices.Sorted(maps.Keys(batch)) {
 		r, ok := h.resolveChannelActivity(ctx, chID, batch[chID])
 		if !ok {
@@ -309,6 +318,9 @@ func (h *Hub) channelActivityEntries(ctx context.Context, batch map[int64]*pendi
 			sizes[uid] += perReader
 		}
 		resolved = append(resolved, r)
+		if len(r.focused) > 0 {
+			focus[r.chID] = r.focused
+		}
 	}
 	perUser := make(map[int64][]channelActivityEntry, len(sizes))
 	for _, r := range resolved {
@@ -320,7 +332,7 @@ func (h *Hub) channelActivityEntries(ctx context.Context, batch map[int64]*pendi
 			perUser[uid] = h.activityUserEntries(dst, uid, r.chID, r.pc, r.mentions, r.blockers, r.nsfw && !r.acked[uid], r.forum)
 		}
 	}
-	return perUser
+	return perUser, focus
 }
 
 // activityReadFailed logs a degraded flush read; the support bundle codes these
@@ -350,9 +362,9 @@ func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendin
 	}
 	mentions, blockers := activityMentions(ctx, vis, pc.mentions)
 
-	focused := make(map[int64]bool)
+	focused := make(map[*Client]bool)
 	for _, c := range h.pubsub.subscribers(ChannelTopic(chID), 0) {
-		focused[c.userID] = true
+		focused[c] = true
 	}
 
 	forumScoped := isForumScoped(ctx, vis, ch) // once per channel, not per recipient
@@ -361,11 +373,11 @@ func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendin
 		audience = h.threadFollowersOf(ctx, chID, audience)
 	}
 	readers := slices.DeleteFunc(slices.Clone(audience), func(uid int64) bool {
-		return focused[uid] || uid == pc.latestAuthorID
+		return uid == pc.latestAuthorID
 	})
 	return channelActivityReaders{
 		chID: chID, pc: pc, mentions: mentions, blockers: blockers, acked: acked,
-		nsfw: ch.NSFW, forum: forumScoped, readers: readers,
+		nsfw: ch.NSFW, forum: forumScoped, readers: readers, focused: focused,
 	}, true
 }
 
