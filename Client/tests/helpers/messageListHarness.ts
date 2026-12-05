@@ -10,6 +10,7 @@ import { setChannels, setActiveChannel } from "@stores/channels.store";
 import { signInAs } from "./storeSeeds";
 import { seedLoadedMessages } from "./readPointerFixtures";
 import type { ReadyChannel } from "@lib/types";
+import { CHANNEL_VERDICTS } from "./channelVerdicts";
 
 export function resetStores(): void {
   resetMessagesState();
@@ -44,6 +45,7 @@ export function setDetached(channelId: number, detached: boolean): void {
  */
 export function openChannel(channelId: number, unread: number, pointer?: number): void {
   const channel: ReadyChannel = {
+    ...CHANNEL_VERDICTS,
     id: channelId,
     name: "general",
     type: "text",
@@ -221,7 +223,7 @@ export function joinMember(id: number, username: string): void {
 /** Signs in as user 99, who is not an author in the fixtures. */
 export function signInAsViewer(): void {
   signInAs(
-    { id: 99, username: "me", avatar: null, role: "member" },
+    { role_ids: [], id: 99, username: "me", avatar: null, role: "member" },
     { token: "t", serverName: null },
   );
 }

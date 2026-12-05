@@ -102,7 +102,7 @@ describe("SidebarArea", () => {
     authStore.setState((prev) => ({
       ...prev,
       ...session,
-      user: { id: 9, username: "U", avatar: null, role: roleName },
+      user: { role_ids: [], id: 9, username: "U", avatar: null, role: roleName },
     }));
   }
 
@@ -115,7 +115,6 @@ describe("SidebarArea", () => {
     function getMemberListCallbacks(): {
       onKick: (userId: number, username: string) => Promise<void>;
       onBan: (userId: number, username: string, displayName: string) => void;
-      onChangeRole: (userId: number, username: string, newRole: string) => Promise<void>;
     } {
       return lastCallArg(createMemberList as MockedFn);
     }
@@ -202,82 +201,17 @@ describe("SidebarArea", () => {
       document.querySelector('[data-testid="ban-dialog"]')?.remove();
     });
 
-    it("onChangeRole calls API with correct role ID", async () => {
-      const { opts, toast } = optsWithToast();
-
-      // Set up roles in channelsStore
-      channelsStore.setState((prev) => ({
-        ...prev,
-        roles: [
-          { id: 1, name: "owner", color: null, permissions: 0 },
-          { id: 2, name: "admin", color: null, permissions: 0 },
-          { id: 4, name: "member", color: null, permissions: 0 },
-        ],
-      }));
-
-      const result = mountArea(container, opts);
-
-      const callbacks = getMemberListCallbacks();
-      await callbacks.onChangeRole(4, "Charlie", "admin");
-
-      expect(opts.api.adminChangeRole).toHaveBeenCalledWith(4, 2);
-      expect(toast.show).toHaveBeenCalledWith("Changed Charlie's role to admin", "success");
-
-      cleanup(result);
-    });
-
-    it.each(
-      byName([
-        {
-          name: "onChangeRole shows error toast on failure",
-          reason: new Error("Role denied"),
-          message: "Role denied",
-        },
-        {
-          name: "onChangeRole shows generic error for non-Error exceptions",
-          reason: "string",
-          message: "Failed to change role",
-        },
-      ]),
-    )("%s", async (_name, { reason, message }) => {
-      const { opts, toast } = optsWithToast();
-      (opts.api.adminChangeRole as MockedFn).mockRejectedValue(reason);
-
-      channelsStore.setState((prev) => ({
-        ...prev,
-        roles: [{ id: 2, name: "admin", color: null, permissions: 0 }],
-      }));
-
-      const result = mountArea(container, opts);
-
-      await getMemberListCallbacks().onChangeRole(4, "Charlie", "admin");
-
-      expect(toast.show).toHaveBeenCalledWith(message, "error");
-
-      cleanup(result);
-    });
-
-    it("onChangeRole reports an unresolvable role instead of failing silently", async () => {
-      const { opts, toast } = optsWithToast();
-
-      const result = mountArea(container, opts);
-
-      const callbacks = getMemberListCallbacks();
-      await callbacks.onChangeRole(4, "Charlie", "nonexistent");
-
-      expect(opts.api.adminChangeRole).not.toHaveBeenCalled();
-      expect(toast.show).toHaveBeenCalledWith(
-        'Unknown role "nonexistent" — try reconnecting',
-        "error",
-      );
-
-      cleanup(result);
-    });
-
     it("passes currentUserRole from auth store", () => {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 1, username: "testuser", role: "owner", avatar: null, totp_enabled: false },
+        user: {
+          role_ids: [],
+          id: 1,
+          username: "testuser",
+          role: "owner",
+          avatar: null,
+          totp_enabled: false,
+        },
       }));
 
       const result = mountArea(container);
@@ -423,7 +357,7 @@ describe("SidebarArea", () => {
       authStore.setState((prev) => ({
         ...prev,
         token: "tok",
-        user: { id: 9, username: "U", avatar: null, role: "Moderator" },
+        user: { role_ids: [], id: 9, username: "U", avatar: null, role: "Moderator" },
         isAuthenticated: true,
       }));
       setRoles([]);
@@ -508,7 +442,7 @@ describe("SidebarArea", () => {
       authStore.setState((prev) => ({
         ...prev,
         token: "tok",
-        user: { id: 9, username: "U", avatar: null, role: "Member" },
+        user: { role_ids: [], id: 9, username: "U", avatar: null, role: "Member" },
         isAuthenticated: true,
       }));
       setRoles([]);

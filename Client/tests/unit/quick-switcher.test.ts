@@ -7,16 +7,43 @@ import { addDmToChannelsStore } from "@stores/dm.store";
 import type { DmChannel } from "@stores/dm.store";
 import type { ReadyChannel } from "../../src/lib/types";
 import { resetChannelsState } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 function resetStore(): void {
   resetChannelsState();
 }
 
 const testChannels: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: "Text", position: 0, unread_count: 0 },
-  { id: 2, name: "random", type: "text", category: "Text", position: 1, unread_count: 0 },
-  { id: 3, name: "voice-lobby", type: "voice", category: "Voice", position: 2 },
-  { id: 4, name: "announcements", type: "text", category: null, position: 3, unread_count: 0 },
+  {
+    ...CHANNEL_VERDICTS,
+    id: 1,
+    name: "general",
+    type: "text",
+    category: "Text",
+    position: 0,
+    unread_count: 0,
+  },
+  {
+    ...CHANNEL_VERDICTS,
+    id: 2,
+    name: "random",
+    type: "text",
+    category: "Text",
+    position: 1,
+    unread_count: 0,
+  },
+  {
+    ...CHANNEL_VERDICTS,
+    id: 3,
+    name: "voice-lobby",
+    type: "voice",
+    category: "Voice",
+    position: 2,
+  },
+  {
+    ...readyChannel(4, "announcements", 3),
+    unread_count: 0,
+  },
 ];
 
 describe("QuickSwitcher", () => {
@@ -300,7 +327,15 @@ describe("QuickSwitcher", () => {
     // Add a new channel to the store
     setChannels([
       ...testChannels,
-      { id: 5, name: "new-channel", type: "text", category: "Text", position: 4, unread_count: 0 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 5,
+        name: "new-channel",
+        type: "text",
+        category: "Text",
+        position: 4,
+        unread_count: 0,
+      },
     ]);
     channelsStore.flush();
 

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
+import { PROTOCOL_EPOCH } from "../../../src/lib/protocolTypes";
 const exec = promisify(execFile);
 const version = "1.2.0-alpha.5";
 const releasePath = `/J3vb/OwnCord/releases/download/v${version}/`;
@@ -167,7 +168,12 @@ func init() {
     await writeFile(join(dir, "checksums.sha256"), `${hash}  ${assetName}\n`);
     await writeFile(
       join(dir, "server-update-manifest.json"),
-      JSON.stringify({ version: `v${version}`, asset: assetName, sha256: hash, protocol_epoch: 1 }),
+      JSON.stringify({
+        version: `v${version}`,
+        asset: assetName,
+        sha256: hash,
+        protocol_epoch: PROTOCOL_EPOCH,
+      }),
     );
     // Linux uses the signed manifest; Windows additionally verifies the executable signature.
     await exec(

@@ -404,7 +404,8 @@ func TestReadState_OrderedWithMentionWorker(t *testing.T) {
 	}
 }
 
-func TestReady_CapabilityReadPointer(t *testing.T) {
+// read_pointer was retired in epoch 2: every server keeps a read pointer.
+func TestReady_ReadPointerCapabilityRetired(t *testing.T) {
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	raw, err := f.hub.readyBytes(f.db, b.ID, nil)
@@ -419,8 +420,8 @@ func TestReady_CapabilityReadPointer(t *testing.T) {
 	if err := json.Unmarshal(raw, &env); err != nil {
 		t.Fatalf("unmarshal ready: %v", err)
 	}
-	if got, ok := env.Payload.Capabilities["read_pointer"].(bool); !ok || !got {
-		t.Errorf("capabilities.read_pointer = %v, want true", env.Payload.Capabilities["read_pointer"])
+	if v, ok := env.Payload.Capabilities["read_pointer"]; ok {
+		t.Errorf("capabilities.read_pointer = %v: retired in epoch 2, where every server has it", v)
 	}
 }
 
@@ -467,7 +468,8 @@ func TestMarkUnread_DMParticipantOnly(t *testing.T) {
 	}
 }
 
-func TestReady_CapabilityDMPrivacyAndNoSettingsInPayload(t *testing.T) {
+// dm_privacy and polls were retired in epoch 2; the members' settings still never reach a viewer.
+func TestReady_DMPrivacyCapabilityRetiredAndNoSettingsInPayload(t *testing.T) {
 	f := newActivityFixture(t)
 	a := f.user(t, "priv-a", permissions.MemberRoleID)
 	b := f.user(t, "priv-b", permissions.MemberRoleID)
@@ -486,11 +488,11 @@ func TestReady_CapabilityDMPrivacyAndNoSettingsInPayload(t *testing.T) {
 	if err := json.Unmarshal(raw, &env); err != nil {
 		t.Fatalf("unmarshal ready: %v", err)
 	}
-	if got, ok := env.Payload.Capabilities["dm_privacy"].(bool); !ok || !got {
-		t.Errorf("capabilities.dm_privacy = %v, want true", env.Payload.Capabilities["dm_privacy"])
+	if v, ok := env.Payload.Capabilities["dm_privacy"]; ok {
+		t.Errorf("capabilities.dm_privacy = %v: retired in epoch 2, where every server has it", v)
 	}
-	if got, ok := env.Payload.Capabilities["polls"].(bool); !ok || !got {
-		t.Errorf("capabilities.polls = %v, want true", env.Payload.Capabilities["polls"])
+	if v, ok := env.Payload.Capabilities["polls"]; ok {
+		t.Errorf("capabilities.polls = %v: retired in epoch 2, where every server has it", v)
 	}
 	for _, key := range []string{"allow_member_dms", "message_requests"} {
 		if strings.Contains(string(raw), key) {

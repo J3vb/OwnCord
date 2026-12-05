@@ -60,7 +60,14 @@ useMountContainer(
 beforeEach(() => {
   authStore.setState(() => ({
     token: "t",
-    user: { id: 1, username: "me", role: "member", avatar: null, totp_enabled: false },
+    user: {
+      role_ids: [],
+      id: 1,
+      username: "me",
+      role: "member",
+      avatar: null,
+      totp_enabled: false,
+    },
     serverName: "OwnCord Home",
     motd: null,
     isAuthenticated: true,

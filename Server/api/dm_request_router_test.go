@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -249,7 +250,7 @@ func TestNewRouter_MessageRequest_CreationAndSendDoNotLeakToReplay(t *testing.T)
 	t.Cleanup(func() { _ = bobResume.Close(websocket.StatusNormalClosure, "") })
 	authMsg, _ := json.Marshal(map[string]any{
 		"type":    "auth",
-		"payload": map[string]any{"token": bobToken, "last_seq": bobLastSeq},
+		"payload": map[string]any{"token": bobToken, "last_seq": bobLastSeq, "epoch": ws.ProtocolEpoch},
 	})
 	if err := bobResume.Write(bobResumeCtx, websocket.MessageText, authMsg); err != nil {
 		t.Fatalf("write resume auth: %v", err)

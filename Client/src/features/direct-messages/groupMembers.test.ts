@@ -48,7 +48,7 @@ beforeEach(() => {
   dmStore.setState(() => ({ channels: [] }));
   authStore.setState(() => ({
     token: "t",
-    user: { id: ME, username: "me", avatar: null, role: "member" },
+    user: { role_ids: [], id: ME, username: "me", avatar: null, role: "member" },
     serverName: null,
     motd: null,
     isAuthenticated: true,
@@ -191,6 +191,7 @@ describe("buildGroupPanelView fallbacks", () => {
     authStore.setState(() => ({
       token: "t",
       user: {
+        role_ids: [],
         id: ME,
         username: "me",
         display_name: "Em Eye",
@@ -210,7 +211,7 @@ describe("buildGroupPanelView fallbacks", () => {
     expect(buildGroupPanelView(5)!.members[0]!.status).toBe("online");
     authStore.setState(() => ({
       token: "t",
-      user: { id: ME, username: "me", avatar: null, role: "member", status: "idle" },
+      user: { role_ids: [], id: ME, username: "me", avatar: null, role: "member", status: "idle" },
       serverName: null,
       motd: null,
       isAuthenticated: true,

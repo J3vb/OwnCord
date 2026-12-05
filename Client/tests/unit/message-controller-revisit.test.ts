@@ -33,6 +33,7 @@ import { applyReadyMessageResync } from "../../src/features/messaging/readyResyn
 import type { DispatchApi, ReconnectClock } from "../../src/features/connection/dispatchContext";
 import { registerReadingAnchor } from "../../src/features/messaging/readingAnchor";
 import type { MessageResponse } from "../../src/lib/types";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 import "../helpers/resizeObserverStub";
 
 const CH = 1;
@@ -92,7 +93,15 @@ function cacheWindow(from: number, to: number): void {
 /** The reader comes back to the channel with `unread` messages waiting. */
 function openWithUnread(unread: number): void {
   setChannels([
-    { id: CH, name: "general", type: "text", category: null, position: 0, unread_count: unread },
+    {
+      ...CHANNEL_VERDICTS,
+      id: CH,
+      name: "general",
+      type: "text",
+      category: null,
+      position: 0,
+      unread_count: unread,
+    },
   ]);
   setActiveChannel(CH);
 }

@@ -102,7 +102,7 @@ func TestReconnect_ReplaysOwnVoiceLeaveAfterTeardownWithNoOldClient(t *testing.T
 
 	raw, _ := json.Marshal(map[string]any{
 		"type":    "auth",
-		"payload": map[string]any{"token": token, "last_seq": uint64(100)},
+		"payload": map[string]any{"token": token, "last_seq": uint64(100), "epoch": ProtocolEpoch},
 	})
 	if err := conn.Write(dialCtx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)

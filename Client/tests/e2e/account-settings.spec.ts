@@ -77,7 +77,7 @@ async function openConnectPage(page: Page): Promise<void> {
         {
           pattern: "/api/v1/server-info",
           status: 200,
-          body: { name: "Test", protocol_epoch: 1 },
+          body: { name: "Test", protocol_epoch: 2 },
         },
       ],
       simulateWsFlow: false,

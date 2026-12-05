@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { mockFetch, proxyMock } = vi.hoisted(() => ({ mockFetch: vi.fn(), proxyMock: vi.fn() }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mockFetch }));
 vi.mock("../../src/lib/net/httpProxy", () => ({ ensureHttpProxy: proxyMock }));
+// This file is about the client's own sharing of identical reads, so no read rides a batch.
+vi.mock("../../src/lib/net/requestBatcher", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/net/requestBatcher")>()),
+  createRequestBatcher: () => ({ transportFor: () => undefined, clear: () => undefined }),
+}));
 import { createApiClient } from "../../src/lib/api";
 import { expectConsole } from "../helpers/console";
 import { validReply } from "../helpers/restReplyFixtures";

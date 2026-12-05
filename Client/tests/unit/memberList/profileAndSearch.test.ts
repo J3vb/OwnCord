@@ -35,7 +35,6 @@ describe("MemberList profile fields", () => {
     currentUserRole: "member",
     onKick: vi.fn(),
     onBan: vi.fn(),
-    onChangeRole: vi.fn(),
     onToggleBlock: vi.fn(),
   };
 
@@ -220,7 +219,7 @@ describe("MemberList profile fields", () => {
     ]);
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 2, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 2, username: "me", avatar: null, role: "member" },
     }));
     const onReportUser = vi.fn();
     list = createMemberList({ ...opts, onReportUser });
@@ -255,7 +254,7 @@ describe("MemberList profile fields", () => {
     ]);
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 2, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 2, username: "me", avatar: null, role: "member" },
     }));
     const onCallUser = vi.fn();
     list = createMemberList({ ...opts, onCallUser });
@@ -325,7 +324,7 @@ describe("MemberList profile fields", () => {
       expect(document.activeElement?.getAttribute("data-testid")).toBe("user-profile-popup"),
     );
 
-    updateMemberRoles([{ userId: 3, role: "admin" }]);
+    updateMemberRoles([{ userId: 3, role: "admin", roleIds: [] }]);
     membersStore.flush();
     const after = container.querySelector<HTMLElement>('[data-testid="member-3"]')!;
     expect(after).not.toBe(before);

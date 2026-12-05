@@ -28,6 +28,7 @@ import {
   registerVoiceSessionLoader,
   type VoiceSessionControls,
 } from "../../src/lib/voice/voiceSessionLoader";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 // Mock the lazily-imported voice SDK module so we can assert clearAuth() only
 // pulls it in (loading the ~1.3 MB LiveKit chunk) when a voice session exists.
@@ -36,6 +37,7 @@ vi.mock("../../src/features/voice/livekitSession", () => voiceSession.defaults()
 const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const TEST_USER: UserWithRole = {
+  role_ids: [],
   id: 42,
   username: "testuser",
   avatar: "avatar.png",
@@ -173,11 +175,7 @@ describe("auth store", () => {
       setAuth(TEST_TOKEN, TEST_USER, TEST_SERVER_NAME, TEST_MOTD);
       setChannels([
         {
-          id: 12,
-          name: "spicy",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(12, "spicy"),
           nsfw: true,
           nsfw_acknowledged: true,
         },
@@ -189,7 +187,10 @@ describe("auth store", () => {
       expect(channelsStore.getState().channels.get(12)).toBeUndefined();
       // The next account's ready restates the label without its own row.
       setChannels([
-        { id: 12, name: "spicy", type: "text", category: null, position: 0, nsfw: true },
+        {
+          ...readyChannel(12, "spicy"),
+          nsfw: true,
+        },
       ]);
       expect(nsfwConsentRequired(channelsStore.getState().channels.get(12))).toBe(true);
     });
@@ -548,7 +549,15 @@ describe("auth store", () => {
   // the next login — a stale phantom channel signed into an unrelated server.
   describe("clearAuth channels cleanup", () => {
     const readyChannels: ReadyChannel[] = [
-      { id: 1, name: "general", type: "text", category: "Text", position: 0, unread_count: 3 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "general",
+        type: "text",
+        category: "Text",
+        position: 0,
+        unread_count: 3,
+      },
     ];
 
     it("clears channels, activeChannelId, and roles on logout", () => {

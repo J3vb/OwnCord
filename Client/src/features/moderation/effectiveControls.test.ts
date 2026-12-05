@@ -132,10 +132,12 @@ beforeEach(() => {
   authStore.setState((prev) => ({
     ...prev,
     token: "tok",
-    user: { id: ME, username: "bob", avatar: null, role: "moderator" },
+    user: { role_ids: [], id: ME, username: "bob", avatar: null, role: "moderator" },
     isAuthenticated: true,
   }));
-  setMembers([{ id: ME, username: "bob", avatar: null, role: "moderator", status: "online" }]);
+  setMembers([
+    { role_ids: [], id: ME, username: "bob", avatar: null, role: "moderator", status: "online" },
+  ]);
 });
 
 afterEach(() => {
@@ -361,7 +363,10 @@ describe("a demoted moderator", () => {
       { id: 4, name: "Member", color: null, permissions: Permission.SEND_MESSAGES },
     ]);
     const root = await opened(held("r1"));
-    authStore.setState((prev) => ({ ...prev, user: { ...prev.user!, role: "member" } }));
+    authStore.setState((prev) => ({
+      ...prev,
+      user: { ...prev.user!, role: "member", role_ids: [] },
+    }));
     await flush();
     expect(buttons(root)).toEqual(["Issue warning", "Time out"]);
   });

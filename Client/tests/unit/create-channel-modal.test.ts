@@ -20,6 +20,7 @@ import {
   checkOverlayRemovedOnDestroy,
   type MakeDialog,
 } from "../helpers/modalHarness";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 describe("CHANNEL_TYPES", () => {
   it("offers every channel type, regardless of category", () => {
@@ -173,6 +174,9 @@ describe("CreateChannelModal", () => {
       category_id: 2,
       category_position: 0,
       position: 0,
+      can_send: true,
+      can_delete_others: false,
+      can_pin: false,
     },
     {
       id: 2,
@@ -182,8 +186,21 @@ describe("CreateChannelModal", () => {
       category_id: 5,
       category_position: 1,
       position: 1,
+      can_send: true,
+      can_delete_others: false,
+      can_pin: false,
     },
-    { id: 3, name: "loose", type: "text", category: null, position: 2 },
+    {
+      id: 3,
+      name: "loose",
+      type: "text",
+      category: null,
+      category_id: 0,
+      position: 2,
+      can_send: true,
+      can_delete_others: false,
+      can_pin: false,
+    },
   ] as const;
   const select = () =>
     container.querySelector("[data-testid='channel-category-select']") as HTMLSelectElement;
@@ -215,7 +232,16 @@ describe("CreateChannelModal", () => {
   });
 
   it("offers the free-text categories of a server that sends no ids, by name", () => {
-    setChannels([{ id: 1, name: "general", type: "text", category: "Chat", position: 0 }]);
+    setChannels([
+      {
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "general",
+        type: "text",
+        category: "Chat",
+        position: 0,
+      },
+    ]);
     const { modal } = makeModal("Chat");
     expect(select().value).toBe("name:Chat");
     modal.destroy?.();
@@ -491,9 +517,30 @@ describe("CreateChannelModal", () => {
 
   it("sends position one past the highest in the category so the channel lands last", async () => {
     setChannels([
-      { id: 1, name: "a", type: "text", category: "Chat", position: 3 },
-      { id: 2, name: "b", type: "voice", category: "Chat", position: 7 },
-      { id: 3, name: "c", type: "text", category: "Other", position: 40 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "a",
+        type: "text",
+        category: "Chat",
+        position: 3,
+      },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 2,
+        name: "b",
+        type: "voice",
+        category: "Chat",
+        position: 7,
+      },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 3,
+        name: "c",
+        type: "text",
+        category: "Other",
+        position: 40,
+      },
     ]);
     const onCreate = vi.fn(
       async (_data: { position: number; category?: string; category_id?: number }) => {},
@@ -507,9 +554,16 @@ describe("CreateChannelModal", () => {
 
   it("counts uncategorized voice channels when creating from the synthetic Voice group", async () => {
     setChannels([
-      { id: 1, name: "v1", type: "voice", category: null, position: 3 },
-      { id: 2, name: "v2", type: "voice", category: "", position: 5 },
-      { id: 3, name: "t", type: "text", category: null, position: 9 },
+      readyChannel(1, "v1", 3, "voice"),
+      {
+        ...CHANNEL_VERDICTS,
+        id: 2,
+        name: "v2",
+        type: "voice",
+        category: "",
+        position: 5,
+      },
+      readyChannel(3, "t", 9),
     ]);
     const onCreate = vi.fn(
       async (_data: { position: number; category?: string; category_id?: number }) => {},
@@ -523,9 +577,39 @@ describe("CreateChannelModal", () => {
 
   it("sends position one past the highest in a category chosen by id", async () => {
     setChannels([
-      { id: 1, name: "a", type: "text", category: "Chat", category_id: 2, position: 3 },
-      { id: 2, name: "b", type: "voice", category: "Chat", category_id: 2, position: 7 },
-      { id: 3, name: "c", type: "text", category: "Other", category_id: 3, position: 40 },
+      {
+        can_send: true,
+        can_delete_others: false,
+        can_pin: false,
+        id: 1,
+        name: "a",
+        type: "text",
+        category: "Chat",
+        category_id: 2,
+        position: 3,
+      },
+      {
+        can_send: true,
+        can_delete_others: false,
+        can_pin: false,
+        id: 2,
+        name: "b",
+        type: "voice",
+        category: "Chat",
+        category_id: 2,
+        position: 7,
+      },
+      {
+        can_send: true,
+        can_delete_others: false,
+        can_pin: false,
+        id: 3,
+        name: "c",
+        type: "text",
+        category: "Other",
+        category_id: 3,
+        position: 40,
+      },
     ]);
     const onCreate = vi.fn(async (_data: { position: number; category_id?: number }) => {});
     const { modal } = makeModal({ id: 2, name: "Chat" }, { onCreate });
@@ -536,7 +620,16 @@ describe("CreateChannelModal", () => {
   });
 
   it("sorts the first channel of a brand-new category below every other channel", async () => {
-    setChannels([{ id: 1, name: "a", type: "text", category: "Chat", position: 3 }]);
+    setChannels([
+      {
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "a",
+        type: "text",
+        category: "Chat",
+        position: 3,
+      },
+    ]);
     const onCreate = vi.fn(
       async (_data: { position: number; category?: string; category_id?: number }) => {},
     );

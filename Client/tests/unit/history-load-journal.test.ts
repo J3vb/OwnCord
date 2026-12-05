@@ -26,6 +26,7 @@ import { channelsStore, setChannels } from "../../src/stores/channels.store";
 import type { ApiClient } from "../../src/lib/api";
 import type { MessageResponse } from "../../src/lib/types";
 import { buildResponse as response, buildBroadcast as broadcast } from "../helpers/messageFactory";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 type Page = { messages: MessageResponse[]; has_more: boolean };
 
@@ -176,7 +177,7 @@ describe("re-attach onto an empty page", () => {
 
 describe("same-channel jump journal", () => {
   it("applies a delete that arrived while the around window was in flight", async () => {
-    setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(1, "general")]);
     expect(channelsStore.getState().channels.size).toBeGreaterThan(0);
     setMessages(1, [response(90)], false);
     const win = deferred<{

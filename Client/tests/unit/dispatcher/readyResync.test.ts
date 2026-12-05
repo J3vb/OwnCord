@@ -24,7 +24,7 @@ import {
   loadReactionUsers,
   setReactionUsersFetcher,
 } from "../../../src/features/messaging/reactionUsers";
-import { setMarkReadSender } from "../../../src/stores/readState";
+import { noteMessageSeen, setMarkReadSender } from "../../../src/stores/readState";
 import type { MessageResponse } from "../../../src/lib/types";
 import { ensureIdentityKeyPublished as _ensureIdentityKeyPublished } from "../../../src/features/connection/identity";
 import {
@@ -220,6 +220,8 @@ describe("WS Dispatcher", () => {
       const sender = vi.fn();
       setMarkReadSender(sender);
       setActiveChannel(1);
+      // What the reader had on screen: the read pointer follows it, not the badge.
+      noteMessageSeen(1, 9);
 
       mock.dispatch(
         "ready",
@@ -240,7 +242,7 @@ describe("WS Dispatcher", () => {
       const ch = channelsStore.getState().channels.get(1);
       expect(ch?.unreadCount).toBe(0);
       expect(ch?.mentionCount).toBe(0);
-      expect(sender).toHaveBeenCalledWith(1);
+      expect(sender).toHaveBeenCalledWith(1, 9);
     });
 
     it("keeps the restated badge and sends no mark_read for an unfocused resync", () => {
@@ -258,6 +260,7 @@ describe("WS Dispatcher", () => {
       const sender = vi.fn();
       setMarkReadSender(sender);
       setActiveChannel(50);
+      noteMessageSeen(50, 9);
 
       mock.dispatch(
         "ready",
@@ -279,7 +282,7 @@ describe("WS Dispatcher", () => {
       const dm = dmStore.getState().channels.find((c) => c.channelId === 50);
       expect(dm?.unreadCount).toBe(0);
       expect(dm?.mentionCount).toBe(0);
-      expect(sender).toHaveBeenCalledWith(50);
+      expect(sender).toHaveBeenCalledWith(50, 9);
     });
 
     it("does not send mark_read when no channel was active before the ready", () => {
@@ -991,7 +994,7 @@ describe("WS Dispatcher", () => {
     rewire({ updateProfile, getConfig });
 
     // We are user 7, "alex"; the server holds no identity key for us yet.
-    patchAuth({ user: { id: 7, username: "alex", avatar: null, role: "member" } });
+    patchAuth({ user: { role_ids: [], id: 7, username: "alex", avatar: null, role: "member" } });
 
     mock.dispatch(
       "ready",
@@ -1025,7 +1028,7 @@ describe("WS Dispatcher", () => {
     }));
     rewire({ updateProfile, getConfig });
 
-    patchAuth({ user: { id: 7, username: "alex", avatar: null, role: "member" } });
+    patchAuth({ user: { role_ids: [], id: 7, username: "alex", avatar: null, role: "member" } });
 
     mock.dispatch(
       "ready",

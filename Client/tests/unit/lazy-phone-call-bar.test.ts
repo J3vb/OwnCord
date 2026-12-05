@@ -12,6 +12,7 @@ import {
   setVoiceStatus,
   voiceStore,
 } from "../../src/stores/voice.store";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 // Its module-level listeners must exist before the first test, as in the app,
 // not be added by the dynamic import mid-test.
@@ -47,7 +48,16 @@ describe("lazy phone call bar", () => {
     usePhone(true);
     resetVoiceStore();
     resetChannelsStore();
-    setChannels([{ id: VOICE, name: "Voice Chat", type: "voice", category: null, position: 0 }]);
+    setChannels([
+      {
+        ...CHANNEL_VERDICTS,
+        id: VOICE,
+        name: "Voice Chat",
+        type: "voice",
+        category: null,
+        position: 0,
+      },
+    ]);
     channelsStore.flush();
     host = document.createElement("div");
     document.body.appendChild(host);

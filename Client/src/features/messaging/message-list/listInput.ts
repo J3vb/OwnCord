@@ -4,7 +4,6 @@
  * the window listeners that track Shift and focus. All are owned by the list's
  * `disposable.signal`, so destroy releases them.
  */
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
 import { openUserProfilePopup } from "../../profiles/openUserProfilePopup";
 import { withMessageMenu } from "./messageMenuLoader";
 import { moreButtonOf } from "./listShared";
@@ -217,7 +216,7 @@ export function wireListInput(st: ListState, api: ListApi, dom: ListDom): void {
   content.addEventListener(
     "click",
     (e) => {
-      if (!e.altKey || !readPointerEnabled()) return;
+      if (!e.altKey) return;
       const { target } = e;
       withMessageMenu((m) =>
         m.markUnreadAt({ opts: st.options, target, markUnread: api.markUnreadFrom }),

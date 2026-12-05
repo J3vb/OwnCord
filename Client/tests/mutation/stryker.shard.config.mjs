@@ -671,7 +671,6 @@ export const shards = {
     "src/features/direct-messages/pendingRequests.ts",
     "src/features/messaging/sameValue.ts",
     "src/features/voice/wsErrors.ts",
-    "src/lib/presence/roleLookup.ts",
     "src/features/messaging/formatting.ts",
   ],
   "lib-rest-32": [

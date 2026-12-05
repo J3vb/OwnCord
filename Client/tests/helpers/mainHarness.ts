@@ -47,7 +47,7 @@ export async function signedInWithDeepLinkHandler(
   serverName: string,
 ): Promise<(urls: readonly string[]) => void> {
   await loginAndReachAuthOk(host, "alex", {
-    user: { id: 1, username: "alex", avatar: null, role: "member" },
+    user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
     server_name: serverName,
     motd: "",
   });

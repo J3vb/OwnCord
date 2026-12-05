@@ -319,6 +319,9 @@ describe("createChannelController", () => {
     it("keeps the header name live when the channel is renamed mid-session (mirrors the topic subscription)", () => {
       setChannels([
         {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
           id: 42,
           name: "general",
           type: "text",
@@ -344,6 +347,9 @@ describe("createChannelController", () => {
     it("shows the header lock for a password channel and follows a password change", () => {
       setChannels([
         {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
           id: 42,
           name: "secret",
           type: "voice",

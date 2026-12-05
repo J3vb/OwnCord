@@ -199,7 +199,7 @@ func (a *App) startPlugins() error {
 }
 
 // pushDispatchEnabled is push.enabled alone: one switch turns on device
-// registration and sending. The deprecated push.dispatch_enabled is ignored.
+// registration and sending.
 func pushDispatchEnabled(cfg *config.Config) bool {
 	return cfg.Push.Enabled
 }

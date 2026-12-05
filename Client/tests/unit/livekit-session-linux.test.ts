@@ -270,6 +270,7 @@ import { LiveKitSession } from "../../src/features/voice/livekitSession";
 import { vadThreshold } from "../../src/lib/voice/gateScale";
 import { setVoiceStatus, setListenOnly } from "@stores/voice.store";
 import { channelsStore } from "@stores/channels.store";
+import { authStore } from "@stores/auth.store";
 import { nativeCounters } from "../../src/features/voice/native/counters";
 import { initToast, teardownToast } from "@lib/ui/toast";
 import type { ToastContainer } from "@lib/ui/toastContainer";
@@ -295,6 +296,13 @@ describe("LiveKitSession on the Linux native backend", () => {
   let session: LiveKitSession;
   beforeEach(() => {
     vi.clearAllMocks();
+    // Voice needs a signed-in user: the identity key that signs the announce is
+    // scoped by host and user, and an unsigned announce is never sent.
+    authStore.setState((prev) => ({
+      ...prev,
+      user: { id: 1, username: "me", avatar: null, role: "member", role_ids: [] },
+      isAuthenticated: true,
+    }));
     host.commands.length = 0;
     host.handlers.clear();
     host.nextSession = 1;

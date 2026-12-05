@@ -77,7 +77,7 @@ describe("notifyIncomingMessage — popup body is plain text (U1a)", () => {
     resetNotificationCoalescing();
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
     signInAs(
-      { id: 1, username: "Me", avatar: null, role: "member" },
+      { role_ids: [], id: 1, username: "Me", avatar: null, role: "member" },
       { token: "t", serverName: null },
     );
     seedGeneralChannel(null);

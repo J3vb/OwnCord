@@ -1,17 +1,15 @@
 /**
- * The live role sources the user profile popup reads while it is open: the
- * single-role picker and the multi-role chips. Both re-read the stores every
- * time, so a role change on either side (the member's, the viewer's own, or
- * the role list) re-filters or removes the picker while the card is open.
+ * The live role source the user profile popup reads while it is open: the
+ * role chips. It re-reads the stores every time, so a role change on either
+ * side (the member's, the viewer's own, or the role list) re-renders the chips
+ * while the card is open.
  */
 import { authStore } from "../../stores/auth.store";
 import { channelsStore } from "../../stores/channels.store";
 import { membersStore, type Member } from "../../stores/members.store";
-import { multiRoleEnabled } from "../../lib/net/serverCapabilities";
-import { memberRolesState, roleChangeChoices } from "../moderation/roleAssignment";
-import type { ProfileRoleControl, ProfileRolesControl } from "./userProfileTypes";
+import { memberRolesState } from "../moderation/roleAssignment";
+import type { ProfileRolesControl } from "./userProfileTypes";
 
-type ChangeRole = (userId: number, username: string, newRole: string) => Promise<void>;
 type RoleIdChange = (userId: number, username: string, roleId: number) => Promise<void>;
 
 /** The viewer's own role set and the role list, which decide what they may assign. */
@@ -39,42 +37,15 @@ function currentUsername(userId: number, live: Member): string {
   return membersStore.getState().members.get(userId)?.username ?? live.username;
 }
 
-export function buildRoleControl(
-  userId: number,
-  live: Member,
-  onChangeRole: ChangeRole | undefined,
-): ProfileRoleControl {
-  return {
-    read: () => {
-      const member = membersStore.getState().members.get(userId);
-      const role = member?.role ?? live.role;
-      // A member who left or was banned while the card is open has no role to change.
-      return {
-        role,
-        choices:
-          onChangeRole === undefined || member === undefined
-            ? null
-            : roleChangeChoices(userId, role, member.roleIds),
-      };
-    },
-    subscribe: (listener) => subscribeRoleSources((st) => st.members.get(userId)?.role, listener),
-    change: async (role) => {
-      await onChangeRole?.(userId, currentUsername(userId, live), role);
-    },
-  };
-}
-
-/** The chips replace the single-role picker only on a server that holds
- *  several roles per member; any other server keeps the picker. */
+/** The chips for a member's roles; absent when the caller wires no add and
+ *  remove handlers, which leaves the read-only badge. */
 export function buildRolesControl(
   userId: number,
   live: Member,
   onAddRole: RoleIdChange | undefined,
   onRemoveRole: RoleIdChange | undefined,
 ): ProfileRolesControl | undefined {
-  if (!multiRoleEnabled() || onAddRole === undefined || onRemoveRole === undefined) {
-    return undefined;
-  }
+  if (onAddRole === undefined || onRemoveRole === undefined) return undefined;
   return {
     read: () => {
       const member = membersStore.getState().members.get(userId);

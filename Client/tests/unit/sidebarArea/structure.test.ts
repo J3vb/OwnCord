@@ -208,7 +208,7 @@ describe("SidebarArea", () => {
       setRoles([{ id: 9, name: "R", color: null, permissions }]);
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 9, username: "U", avatar: null, role: "R" },
+        user: { role_ids: [], id: 9, username: "U", avatar: null, role: "R" },
       }));
     }
 

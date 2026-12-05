@@ -2,7 +2,7 @@ name: Protocol N-1 Compatibility
 
 # ARCH-027: run the previous release's client dispatcher against the current
 # server wire transcripts. The fixtures under protocol/fixtures/ are forced to
-# match what the server sends today (Server/ws/protocol_epoch1_contract_test.go),
+# match what the server sends today (Server/ws/protocol_fixtures_contract_test.go),
 # so a change that an older client cannot process fails here, in the PR that
 # makes it. Local run and failure guidance: protocol/README.md, "N-1
 # compatibility". The script does the work; this job only gives it a checkout

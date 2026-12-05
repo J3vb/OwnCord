@@ -194,7 +194,7 @@ export function dmRow(overrides: Partial<DmChannel> = {}): DmChannel {
 /** An `auth_ok` payload for admin "alex" on "TestServer". */
 export function authOkEvent(overrides: Fields = {}): Fields {
   return {
-    user: { id: 1, username: "alex", avatar: null, role: "admin" },
+    user: { id: 1, username: "alex", avatar: null, role: "admin", role_ids: [] },
     server_name: "TestServer",
     motd: "",
     ...overrides,
@@ -205,7 +205,7 @@ export function authOkEvent(overrides: Fields = {}): Fields {
 export function setMeUser(): void {
   authStore.setState((prev) => ({
     ...prev,
-    user: { id: 5, username: "me", avatar: null, role: "member" },
+    user: { role_ids: [], id: 5, username: "me", avatar: null, role: "member" },
   }));
 }
 

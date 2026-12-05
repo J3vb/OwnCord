@@ -37,7 +37,7 @@ function authOk(): string {
   return JSON.stringify({
     type: "auth_ok",
     payload: {
-      user: { id: 1, username: "a", avatar: null, role: "member" },
+      user: { id: 1, username: "a", avatar: null, role: "member", role_ids: [] },
       server_name: "S",
       motd: "",
       replay_source: "none",

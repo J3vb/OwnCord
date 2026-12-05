@@ -95,50 +95,14 @@ export interface ReadyListening extends ListeningActivity {
 
 export interface ReadyPayload {
   readonly capabilities?: {
-    readonly message_deduplication?: boolean;
     readonly message_retry_window_seconds?: number;
     readonly message_retry_floor_ms?: number;
-    /**
-     * The server keeps a read pointer: `channel_focus` may skip marking read,
-     * `mark_read` may carry a `message_id`, and `mark_unread` and `read_state`
-     * exist. Absent means an older server.
-     */
-    readonly read_pointer?: boolean;
-    /**
-     * The server keeps private per-member profile notes, read and
-     * written over `/users/me/notes/{userId}`. Absent means an older server.
-     */
-    readonly user_notes?: boolean;
-    /**
-     * The server keeps a profile banner, an image and/or a colour:
-     * `POST` and `DELETE` `/users/me/banner`, `banner_color` on `PATCH
-     * /users/me`. Advertised even when attachment storage is off, in which case
-     * the upload route is not mounted. Absent means an older server.
-     */
-    readonly profile_banners?: boolean;
-    /**
-     * The server understands `poll_create`, `poll_vote` and `poll_end` and sends
-     * `poll_update`. Absent means an older server: no Poll button.
-     */
-    readonly polls?: boolean;
     /**
      * The server builds link previews: `link_previews` on history messages and
      * `message_link_previews` frames. False or absent means the client fetches
      * previews itself.
      */
     readonly link_previews?: boolean;
-    /**
-     * The server has custom stickers: `sticker_id` on `chat_send`,
-     * `sticker` on `chat_message`, `sticker_update` and `/api/v1/stickers`.
-     * Absent means an older server: no sticker button.
-     */
-    readonly stickers?: boolean;
-    /**
-     * The server stores the caller's two direct message privacy settings,
-     * read and written over `/users/me/privacy`. Absent means an older
-     * server.
-     */
-    readonly dm_privacy?: boolean;
     /**
      * The server supports threads: the `thread_*` frames and `GET
      * /channels/{id}/threads`. Absent means an older server, which shows no
@@ -151,54 +115,11 @@ export interface ReadyPayload {
      */
     readonly forums?: boolean;
     /**
-     * A member can hold several roles: `role_ids` rides `members[]`,
-     * `auth_ok.user`, `member_join.user` and `member_update`, roles carry
-     * `hoist`, and `PUT`/`DELETE {base}/{id}/roles/{roleId}` add and remove
-     * one. Absent means an older server, where `role` is the only role.
-     */
-    readonly multi_role?: boolean;
-    /**
-     * A moderator holding MANAGE_NICKNAMES can set another member's nickname
-     * over `PUT /moderation/users/{id}/nickname`. Absent means an
-     * older server, where the bit may exist but the route does not.
-     */
-    readonly manage_nicknames?: boolean;
-    /**
-     * Media routes also answer with a file extension on the last path part
-     * (`/api/v1/files/{id}.webp`); the server ignores which listed extension
-     * is used. Absent means an older server, which needs the canonical paths.
-     */
-    readonly media_suffix?: boolean;
-    /**
-     * `POST /api/v1/batch` runs up to 20 allow-listed GET routes in one call.
-     * Absent means an older server, where every read goes out on its own.
-     */
-    readonly batch_reads?: boolean;
-    /**
-     * Content may carry `<@id>` and `<@&id>` mention tokens: the
-     * composer sends the ones the user picked, the server resolves them and
-     * lists honoured roles in `mention_roles`. Absent means an older server,
-     * where a mention is the plain `@name` text.
-     */
-    readonly id_mentions?: boolean;
-    /**
      * The server understands `thread_follow`, sends `thread_follow_update` and
      * lists the viewer's followed threads in `ready.threads`. Absent
      * means an older server: no Follow control, no followed threads.
      */
     readonly thread_follows?: boolean;
-    /**
-     * The server accepts `voice_duration_ms` and `voice_waveform` on an upload
-     * and returns `duration_ms` and `waveform` on the attachment.
-     * Absent means an older server: no mic button in the composer.
-     */
-    readonly voice_messages?: boolean;
-    /**
-     * The server understands `voice_speak` and relays it as `voice_speaking`.
-     * Absent means an older server: nothing is sent, and every ring follows
-     * the media server's speaker detection.
-     */
-    readonly voice_speaking?: boolean;
     /**
      * The server understands `activity_update` and carries a member's game as
      * `activity` on `presence` and `presence_batch` and as `ready.activities`.
@@ -211,11 +132,6 @@ export interface ReadyPayload {
      * Absent means an older server: nothing is sent, no song shown.
      */
     readonly listening_activity?: boolean;
-    /**
-     * The server answers `GET /channels/{id}/media` and `/media/months`.
-     * Absent means an older server: no media gallery.
-     */
-    readonly channel_media?: boolean;
   };
   /**
    * The songs connected members are listening to, sorted by user id.

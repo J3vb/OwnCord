@@ -5,6 +5,7 @@ import { membersStore, setMembers, setTyping } from "@stores/members.store";
 import type { ReadyMember } from "@lib/types";
 
 const MEMBER_BOB: ReadyMember = {
+  role_ids: [],
   id: 2,
   username: "bob",
   avatar: null,
@@ -14,6 +15,7 @@ const MEMBER_BOB: ReadyMember = {
 };
 
 const MEMBER_CAROL: ReadyMember = {
+  role_ids: [],
   id: 3,
   username: "carol",
   avatar: null,

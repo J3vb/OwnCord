@@ -3,11 +3,7 @@ import { useMountContainer } from "../helpers/mountContainer";
 import { messageActionGates } from "../../src/features/messaging/message-list/messageActions";
 import { createMessageInput } from "../../src/features/messaging/MessageInput";
 import type { PollView } from "../../src/lib/types";
-import {
-  applyReadyCapabilities,
-  pollsEnabled,
-  resetServerCapabilities,
-} from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import {
   ME,
   OTHER,
@@ -92,29 +88,13 @@ describe("the composer's Poll button", () => {
   const button = (): HTMLButtonElement | null =>
     container.querySelector<HTMLButtonElement>('[data-testid="poll-btn"]');
 
-  it("is hidden on a server that does not advertise polls", () => {
-    applyReadyCapabilities({ read_pointer: true });
-    expect(pollsEnabled()).toBe(false);
-    const comp = mount(vi.fn());
-    expect(button()).toBeNull();
-    comp.destroy?.();
-  });
-
-  it("is hidden before any ready has arrived", () => {
-    const comp = mount(vi.fn());
-    expect(button()).toBeNull();
-    comp.destroy?.();
-  });
-
   it("is hidden when the host gives no dialog to open", () => {
-    applyReadyCapabilities({ polls: true });
     const comp = mount();
     expect(button()).toBeNull();
     comp.destroy?.();
   });
 
-  it("is shown beside GIF with the capability and opens the dialog", () => {
-    applyReadyCapabilities({ polls: true });
+  it("is shown beside GIF and opens the dialog", () => {
     const open = vi.fn();
     const comp = mount(open);
     const btn = button()!;
@@ -126,7 +106,6 @@ describe("the composer's Poll button", () => {
   });
 
   it("is disabled with the rest of the composer when it is gated", () => {
-    applyReadyCapabilities({ polls: true });
     const comp = mount(vi.fn());
     comp.setDisabled?.("You can't send here");
     expect(button()!.disabled).toBe(true);

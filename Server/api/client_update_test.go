@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/updater"
+	"github.com/J3vb/OwnCord/Server/ws"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -95,7 +96,17 @@ func platformEntry(t *testing.T, rr *httptest.ResponseRecorder, target string) m
 	return entry
 }
 
+// buildClientUpdateRouter mounts the endpoint as if the release's signed manifest declared this server's
+// own epoch, which every current release does. The fake releases carry no manifest, and since epoch 2 a
+// release without one is never offered; the epoch window itself is pinned in client_update_epoch_test.go.
 func buildClientUpdateRouter(u *updater.Updater) http.Handler {
+	r := chi.NewRouter()
+	api.MountClientUpdateRouteWithSignedEpochForTest(r, u, ws.ProtocolEpoch)
+	return r
+}
+
+// buildVerifyingClientUpdateRouter mounts the production endpoint, which verifies the release manifest.
+func buildVerifyingClientUpdateRouter(u *updater.Updater) http.Handler {
 	r := chi.NewRouter()
 	api.MountClientUpdateRoute(r, u)
 	return r

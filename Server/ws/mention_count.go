@@ -87,10 +87,9 @@ type mentionAudience struct {
 	h         *Hub
 	channelID int64
 	// loaded is set once the channel read ran; see is nil when it failed, which sends nothing (fail closed).
-	loaded      bool
-	see         func(ctx context.Context, userID int64) bool
-	forumScoped bool
-	visible     map[int64]bool
+	loaded  bool
+	see     func(ctx context.Context, userID int64) bool
+	visible map[int64]bool
 }
 
 func (a *mentionAudience) loadChannel(ctx context.Context) bool {
@@ -99,7 +98,6 @@ func (a *mentionAudience) loadChannel(ctx context.Context) bool {
 		ch, err := a.h.readers.Visibility.GetChannel(ctx, a.channelID)
 		if err == nil && ch != nil {
 			a.see = func(ctx context.Context, userID int64) bool { return a.h.canSeeLoadedChannel(ctx, userID, ch) }
-			a.forumScoped = isForumScoped(ctx, a.h.readers.Visibility, ch)
 		}
 	}
 	return a.see != nil
@@ -115,9 +113,6 @@ func (a *mentionAudience) send(userID, count int64) {
 	}
 	frame := buildMentionCount(a.channelID, count)
 	for _, c := range conns {
-		if a.forumScoped && !c.features.forums {
-			continue
-		}
 		c.sendLowMsg(frame)
 	}
 }

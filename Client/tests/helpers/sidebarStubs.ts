@@ -13,7 +13,7 @@ export function resetSidebarStoresAsMember(): void {
   resetMembersState();
   uiStore.setState((prev) => ({ ...prev, collapsedCategories: new Set() }));
   voiceStore.setState((prev) => ({ ...prev, voiceStates: new Map() }));
-  signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+  signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
 }
 
 export function createPlainChannelSidebar(): ReturnType<typeof createChannelSidebar> {

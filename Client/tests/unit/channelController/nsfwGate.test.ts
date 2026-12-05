@@ -65,6 +65,9 @@ describe("createChannelController", () => {
     function seedChannel(nsfw: boolean, acknowledged?: boolean): void {
       setChannels([
         {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
           id: CH,
           name: "spicy",
           type: "text",

@@ -1,10 +1,9 @@
 /**
- * Plain GETs fired in the same tick go out as one `POST /batch` when the server
- * advertises `batch_reads`. Each caller still gets exactly what it would have
+ * Plain GETs fired in the same tick go out as one `POST /batch`. Each caller still gets exactly what it would have
  * got alone: an entry's answer is handed back as a `Response` carrying the
  * entry's status, JSON body and `Retry-After`, so the REST client's reply
  * checks, 401 handling and 429 hold run unchanged per caller. Anything the
- * batch cannot answer (an older server, an entry too large, the batch limit)
+ * batch cannot answer (an entry too large, the batch limit)
  * is fetched directly for the same caller.
  *
  * One batcher per API client; `clear()` is its session reset.
@@ -16,7 +15,6 @@ import { createLogger } from "../logger";
 import { readReply } from "../apiReply";
 import type { OnUnauthorized } from "../apiShared";
 import { isWebPageContentType } from "./gatewayBlock";
-import { batchReadsEnabled } from "./serverCapabilities";
 
 const log = createLogger("requestBatcher");
 
@@ -439,7 +437,7 @@ export function createRequestBatcher(deps: {
 
   return {
     transportFor(path) {
-      if (disabled || !batchReadsEnabled() || !isBatchablePath(path)) return undefined;
+      if (disabled || !isBatchablePath(path)) return undefined;
       let mine: Entry | null = null;
       return {
         send: (origin, prefix, requestPath, init) =>

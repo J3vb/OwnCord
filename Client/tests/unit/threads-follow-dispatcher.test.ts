@@ -14,6 +14,7 @@ import { resetChannelActivity } from "../../src/features/channels/wsHandlers";
 import { resetServerCapabilities } from "../../src/lib/net/serverCapabilities";
 import type { WsClient } from "../../src/lib/ws";
 import type { ReadyChannel, ReadyPayload, ReadyThread } from "../../src/lib/types";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const notifyMention = vi.hoisted(() => vi.fn());
 const notifyChannelActivity = vi.hoisted(() => vi.fn());
@@ -30,7 +31,14 @@ const THREAD = 91;
 const STRANGER = 777;
 
 function parent(): ReadyChannel {
-  return { id: PARENT, name: "general", type: "text", category: null, position: 1 };
+  return {
+    ...CHANNEL_VERDICTS,
+    id: PARENT,
+    name: "general",
+    type: "text",
+    category: null,
+    position: 1,
+  };
 }
 
 function readyThread(over: Partial<ReadyThread> = {}): ReadyThread {

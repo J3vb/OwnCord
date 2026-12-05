@@ -84,7 +84,7 @@ const endSession = vi.fn(() => {
 });
 const getConfig = vi.fn(() => ({ host: "current.example" }));
 
-const USER = { id: 1, username: "alex", avatar: null, role: "member" } as const;
+const USER = { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" } as const;
 
 const lastTakePendingInvite = (): (() => PendingInvite) =>
   hoisted.renderConnect.mock.lastCall![4] as () => PendingInvite;

@@ -138,7 +138,14 @@ describe("ChannelSidebar voice identity badge", () => {
   it("shows the local user's own session fingerprint on their voice row", () => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 7, username: "Me", avatar: null, role: "member", status: "online" } as never,
+      user: {
+        id: 7,
+        username: "Me",
+        avatar: null,
+        role: "member",
+        status: "online",
+        role_ids: [],
+      } as never,
       isAuthenticated: true,
     }));
     addVoiceUser(VOICE_CH, 7, "Me");

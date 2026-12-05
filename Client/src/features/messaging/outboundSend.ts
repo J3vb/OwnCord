@@ -15,7 +15,7 @@ import {
   pendingMessageExpired,
   pendingMessageRetryFloor,
   recoveredPendingText,
-  supportsMessageDeduplication,
+  pendingQueueActive,
   savePendingText,
 } from "./pendingMessages";
 import { WsErrorCode } from "@lib/protocolTypes";
@@ -93,7 +93,7 @@ export function prepareSend(
   const timestamp = new Date().toISOString();
   const clientMessageId =
     input.existingClientMessageId ??
-    (supportsMessageDeduplication(ms.owner)
+    (pendingQueueActive(ms.owner)
       ? newClientMessageId(pendingMessageRetryFloor(ms.owner))
       : undefined);
   const persistId =
@@ -284,7 +284,7 @@ export function retryRefusal(ms: MountScope, clientMessageId: string | undefined
   if (pendingMessageExpired(clientMessageId, serverNow(), pendingMessageRetryFloor(ms.owner))) {
     return messagingText("toast.retryExpired");
   }
-  if (!supportsMessageDeduplication(ms.owner)) return messagingText("toast.retryUnsupported");
+  if (!pendingQueueActive(ms.owner)) return messagingText("toast.retryUnsupported");
   return null;
 }
 

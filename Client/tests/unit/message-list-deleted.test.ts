@@ -20,6 +20,7 @@ import {
 } from "../helpers/messageListHarness";
 import "../helpers/resizeObserverStub";
 import { hoverRows } from "../helpers/hoverRows";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const CHANNEL_ID = 1;
 const ME = { id: 1, username: "Alice", avatar: null };
@@ -321,6 +322,7 @@ describe("MessageList — deleted messages leave the list", () => {
     function openWithUnread(unread: number): void {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: CHANNEL_ID,
           name: "general",
           type: "text",

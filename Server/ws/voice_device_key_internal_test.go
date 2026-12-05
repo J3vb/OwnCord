@@ -28,7 +28,7 @@ const (
 // announce makes d announce pub through a real voice_e2ee_announce frame.
 func (f *mdFix) announce(d *mdDev, pub string) {
 	f.t.Helper()
-	f.hub.handleMessage(d.c, voiceFrame(f.t, "voice_e2ee_announce", "ann-"+pub, map[string]any{"public_key": pub}))
+	f.hub.handleMessage(d.c, voiceFrame(f.t, "voice_e2ee_announce", "ann-"+pub, map[string]any{"public_key": pub, "signature": validB64Sig}))
 }
 
 // announceFrom matches a voice_e2ee_announce relayed for uid carrying pub.
@@ -205,6 +205,7 @@ func dialWithAuth(t *testing.T, hub *Hub, payload map[string]any) string {
 		t.Fatalf("Dial: %v", err)
 	}
 	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	payload["epoch"] = ProtocolEpoch
 	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": payload})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)
@@ -280,7 +281,7 @@ func TestDeviceKey_AuthFrameStoresKeyOnConnectionAndSession(t *testing.T) {
 func (f *mdFix) announceWithKey(d *mdDev, pub string, key any) {
 	f.t.Helper()
 	f.hub.handleMessage(d.c, voiceFrame(f.t, "voice_e2ee_announce", "annk-"+pub,
-		map[string]any{"public_key": pub, "identity_public_key": key}))
+		map[string]any{"public_key": pub, "signature": validB64Sig, "identity_public_key": key}))
 }
 
 func TestDeviceKey_AnnounceKeyWinsOverAuthKey(t *testing.T) {

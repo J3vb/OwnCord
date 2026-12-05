@@ -1,6 +1,5 @@
 import type { ApiClient } from "@lib/api";
 import { createElement } from "@lib/dom";
-import { dmPrivacyEnabled } from "@lib/net/serverCapabilities";
 import { reportEntryText } from "../../i18n/reportEntry";
 import { buildSafetyTab } from "../safety/Notices";
 
@@ -26,28 +25,26 @@ export function buildSafetyPane(
     if (below === null) pane.prepend(section);
     else below.after(section);
   };
-  // The capability is read once, when the pane opens.
-  if (dmPrivacyEnabled()) {
-    import("../safety/DmPrivacy").then(
-      ({ buildDmPrivacySection }) => {
-        if (signal.aborted) return;
-        dmSection = buildDmPrivacySection(signal, api);
-        if (blockedSection === null) pane.prepend(dmSection);
-        else blockedSection.before(dmSection);
-      },
-      () => {
-        if (!signal.aborted) {
-          pane.prepend(
-            createElement(
-              "div",
-              { class: "form-error", role: "alert" },
-              reportEntryText("dmPrivacyLoadFailed"),
-            ),
-          );
-        }
-      },
-    );
-  }
+  import("../safety/DmPrivacy").then(
+    ({ buildDmPrivacySection }) => {
+      if (signal.aborted) return;
+      dmSection = buildDmPrivacySection(signal, api);
+      if (blockedSection === null) pane.prepend(dmSection);
+      else blockedSection.before(dmSection);
+    },
+    () => {
+      if (!signal.aborted) {
+        pane.prepend(
+          createElement(
+            "div",
+            { class: "form-error", role: "alert" },
+            reportEntryText("dmPrivacyLoadFailed"),
+          ),
+        );
+      }
+    },
+  );
+
   import("../safety/BlockedUsers")
     .then(({ loadBlockedUsersSection }) => loadBlockedUsersSection(signal, api))
     .then(

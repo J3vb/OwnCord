@@ -290,7 +290,12 @@ describe("render recovery sign out", () => {
 describe("render recovery sign out after a sign-in", () => {
   it("leaves the navigation to the logout subscriber: nothing renders or navigates here", async () => {
     await router.renderActive();
-    setAuth("tok", { id: 1, username: "alex", avatar: null, role: "member" }, "Srv", "");
+    setAuth(
+      "tok",
+      { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
+      "Srv",
+      "",
+    );
     hoisted.renderConnect.mockClear();
 
     router.renderRecovery.signOut();

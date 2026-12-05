@@ -12,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/J3vb/OwnCord/Server/safefetch"
 	"github.com/J3vb/OwnCord/Server/service"
+	"github.com/J3vb/OwnCord/Server/updater"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -411,3 +414,23 @@ func BatchAllowedForTest() (routes, samples []string) {
 
 // BatchPathAllowedForTest exposes batchPathAllowed.
 func BatchPathAllowedForTest(escapedPath string) bool { return batchPathAllowed(escapedPath) }
+
+// signedEpochReleases is the real updater with its signed-manifest epoch replaced: the api tests cannot
+// sign a manifest with the release key, and the verification itself is covered in package updater.
+type signedEpochReleases struct {
+	*updater.Updater
+	epoch int
+}
+
+func (s signedEpochReleases) ReleaseProtocolEpoch(context.Context, updater.UpdateInfo) (int, error) {
+	return s.epoch, nil
+}
+
+// MountClientUpdateRouteWithSignedEpochForTest mounts the client-update endpoint as if every release's
+// manifest verified and declared epoch.
+func MountClientUpdateRouteWithSignedEpochForTest(r chi.Router, u *updater.Updater, epoch int) {
+	mountClientUpdateRoute(r, signedEpochReleases{Updater: u, epoch: epoch})
+}
+
+// ClientEpochOfferedForTest exposes clientEpochOffered.
+func ClientEpochOfferedForTest(epoch int) bool { return clientEpochOffered(epoch) }

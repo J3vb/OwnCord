@@ -20,7 +20,7 @@ vi.mock("../../src/features/messaging/StickerPicker", () => ({
 }));
 
 import { createMessageInput, type MessageInputOptions } from "../helpers/messageInputApi";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { stubGifApi as gifApi } from "../helpers/messageInputHarness";
 
 describe("expression popup", () => {
@@ -62,7 +62,6 @@ describe("expression popup", () => {
   );
 
   beforeEach(() => {
-    applyReadyCapabilities({ stickers: true });
     stickerOpts = null;
     onSendSticker.mockClear();
     onSend.mockClear();
@@ -78,13 +77,7 @@ describe("expression popup", () => {
     expect(order[1]!).toBeLessThan(order[2]!);
   });
 
-  it("hides the sticker button without the capability or the handler", () => {
-    resetServerCapabilities();
-    mount();
-    expect(container.querySelector(".sticker-btn")).toBeNull();
-    comp.destroy?.();
-    container.replaceChildren();
-    applyReadyCapabilities({ stickers: true });
+  it("hides the sticker button without the handler", () => {
     mount({ onSendSticker: undefined });
     expect(container.querySelector(".sticker-btn")).toBeNull();
   });
@@ -196,14 +189,6 @@ describe("expression popup", () => {
     comp.togglePicker("gif");
     await settle();
     expect(popup()).toBeNull();
-  });
-
-  it("offers no sticker tab on a server without stickers", async () => {
-    resetServerCapabilities();
-    mount();
-    btn("emoji").click();
-    await settle();
-    expect(tab("sticker")).toBeNull();
   });
 
   it("togglePicker opens the sticker tab like its button", async () => {

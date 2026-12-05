@@ -61,7 +61,7 @@ func TestServeWS_OversizedFirstFrameRejectedBeforeAuth(t *testing.T) {
 	pad := strings.Repeat("x", 64<<10)
 
 	conn := dialNoAuth(t, url)
-	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token, "pad": pad}})
+	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token, "pad": pad, "epoch": ProtocolEpoch}})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)
 	}

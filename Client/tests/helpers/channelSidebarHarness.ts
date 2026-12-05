@@ -13,6 +13,7 @@ import {
   seedOwnerAndAdminRoles,
 } from "./storeSeeds";
 import { resetUiState } from "./dmHarness";
+import { CHANNEL_VERDICTS } from "./channelVerdicts";
 
 export { addVoiceUser } from "./voiceUsers";
 
@@ -49,6 +50,7 @@ export function setPeerVerif(
 
 export const testChannels: ReadyChannel[] = [
   {
+    ...CHANNEL_VERDICTS,
     id: 1,
     name: "general",
     type: "text",
@@ -58,6 +60,7 @@ export const testChannels: ReadyChannel[] = [
     last_message_id: 100,
   },
   {
+    ...CHANNEL_VERDICTS,
     id: 2,
     name: "random",
     type: "text",
@@ -67,6 +70,7 @@ export const testChannels: ReadyChannel[] = [
     last_message_id: 50,
   },
   {
+    ...CHANNEL_VERDICTS,
     id: 3,
     name: "voice-lobby",
     type: "voice",
@@ -74,6 +78,7 @@ export const testChannels: ReadyChannel[] = [
     position: 0,
   },
   {
+    ...CHANNEL_VERDICTS,
     id: 4,
     name: "announcements",
     type: "announcement",
@@ -96,7 +101,7 @@ export function voiceModCallbacks() {
 
 /** Set auth user so admin-gated features (context menus, drag, create channel) activate. */
 export function setAdminUser(): void {
-  signInAs({ id: 1, username: "Admin", avatar: null, role: "admin" });
+  signInAs({ role_ids: [], id: 1, username: "Admin", avatar: null, role: "admin" });
 }
 
 export interface SidebarFixture {

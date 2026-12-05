@@ -252,9 +252,6 @@ type channelActivityEntry struct {
 	AuthorID         *int64 `json:"author_id,omitempty"`
 	MentionsYou      bool   `json:"mentions_you"`
 	MentionsEveryone bool   `json:"mentions_everyone"`
-	// forum marks a forum-scoped entry: only a connection that declared forums is
-	// sent it.
-	forum bool
 }
 
 type channelActivityPayload struct {
@@ -292,7 +289,7 @@ func (h *Hub) flushChannelActivity(ctx context.Context) {
 			// A connection focused on the channel gets its chat_message; the user's other
 			// connections still need the hint.
 			shown := slices.DeleteFunc(slices.Clone(entries), func(e channelActivityEntry) bool {
-				return focused[e.ChannelID][c] || (e.forum && lacksForums(c))
+				return focused[e.ChannelID][c]
 			})
 			if len(shown) == 0 {
 				continue
@@ -347,7 +344,7 @@ func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendin
 		if uid == pc.latestAuthorID {
 			continue
 		}
-		perUser[uid] = h.activityUserEntries(perUser[uid], uid, chID, pc, mentions, blockers, ch.NSFW && !acked[uid], forumScoped)
+		perUser[uid] = h.activityUserEntries(perUser[uid], uid, chID, pc, mentions, blockers, ch.NSFW && !acked[uid])
 	}
 	return focused
 }
@@ -376,7 +373,7 @@ func (h *Hub) threadFollowersOf(ctx context.Context, threadID int64, audience []
 // mentioned them (mentions is newest first), then the latest overall when its id is higher.
 func (h *Hub) activityUserEntries(
 	dst []channelActivityEntry,
-	uid, chID int64, pc *pendingChannel, mentions []activityMention, blockers map[int64]map[int64]bool, withhold, forum bool,
+	uid, chID int64, pc *pendingChannel, mentions []activityMention, blockers map[int64]map[int64]bool, withhold bool,
 ) []channelActivityEntry {
 	mentionID, mentioned := int64(0), false
 	status, haveStatus := "", false
@@ -389,17 +386,13 @@ func (h *Hub) activityUserEntries(
 		}
 		direct, broad := service.MentionReachSet(m.idSet, m.everyone, m.hereOnly, uid, status)
 		if direct || broad {
-			e := activityEntry(chID, m.msgID, m.authorID, direct, broad, withhold)
-			e.forum = forum
-			dst = append(dst, e)
+			dst = append(dst, activityEntry(chID, m.msgID, m.authorID, direct, broad, withhold))
 			mentionID, mentioned = m.msgID, true
 			break
 		}
 	}
 	if !mentioned || mentionID < pc.latestID {
-		e := activityEntry(chID, pc.latestID, pc.latestAuthorID, false, false, withhold)
-		e.forum = forum
-		dst = append(dst, e)
+		dst = append(dst, activityEntry(chID, pc.latestID, pc.latestAuthorID, false, false, withhold))
 	}
 	return dst
 }

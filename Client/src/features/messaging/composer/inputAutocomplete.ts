@@ -7,7 +7,6 @@ import { createEmojiAutocomplete, MIN_EMOJI_QUERY } from "./EmojiAutocomplete";
 import { createChannelAutocomplete } from "./ChannelAutocomplete";
 import { emojiCatalog, loadEmojiCatalog } from "../emojiCatalog";
 import { createSlashAutocomplete } from "./SlashAutocomplete";
-import { idMentionsEnabled } from "@lib/net/serverCapabilities";
 import type { InputState, InputApi } from "./inputState";
 
 /** "@" plus a query in the mention grammar, at a boundary the server's mention rule allows. */
@@ -51,7 +50,6 @@ export function createInputAutocomplete(st: InputState, api: InputApi) {
 
   /** Remember that the text `@token` stands for the id token `idToken`. */
   function rememberPick(token: string, idToken: string): void {
-    if (!idMentionsEnabled()) return;
     const picked = { text: `@${token}`, token: idToken };
     if (!st.pickedMentions.some((p) => p.text === picked.text && p.token === picked.token)) {
       st.pickedMentions.push(picked);

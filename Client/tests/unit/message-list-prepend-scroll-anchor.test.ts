@@ -21,6 +21,7 @@ import {
   setHasMore,
   setMessages,
 } from "../helpers/messageListHarness";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 import "../helpers/resizeObserverStub";
 
 const CHANNEL_ID = 1;
@@ -107,6 +108,7 @@ describe("MessageList — history prepend keeps the reading position", () => {
     setHasMore(CHANNEL_ID, true);
     setChannels([
       {
+        ...CHANNEL_VERDICTS,
         id: CHANNEL_ID,
         name: "general",
         type: "text",

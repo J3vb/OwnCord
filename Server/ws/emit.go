@@ -170,9 +170,7 @@ func (h *Hub) emitCallSignal(ctx context.Context, _ int64, ev Event) bool {
 	_ = h.awaitDispatch(ctx)
 	if own, isCall := ev.(CallSignalEvent); isCall && own.ownDevices {
 		for _, c := range h.clientsOf(own.targetUserID) {
-			if c.features.callSync {
-				c.trySendMsg(own.payload)
-			}
+			c.trySendMsg(own.payload)
 		}
 		return true
 	}

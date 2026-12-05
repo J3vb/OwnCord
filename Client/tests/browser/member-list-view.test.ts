@@ -22,6 +22,7 @@ function roster(): ReadyMember[] {
     username: `user${String(i + 1).padStart(4, "0")}`,
     avatar: null,
     role: "member",
+    role_ids: [],
     status: i % 3 === 0 ? "offline" : "online",
   }));
 }
@@ -49,7 +50,6 @@ function mountColumn(source: TagSource): HTMLElement {
     currentUserRole: "member",
     onKick: noop,
     onBan: () => {},
-    onChangeRole: noop,
     onToggleBlock: noop,
     view: source.view,
   });

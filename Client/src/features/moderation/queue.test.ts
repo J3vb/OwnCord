@@ -17,6 +17,7 @@ import { renderModerationCenter } from "./Queue";
 import { noteQueueChange } from "./store";
 import { buildModerationCenter } from "./view";
 import { pinZone } from "../../../tests/helpers/tz-pin";
+import { CHANNEL_VERDICTS } from "../../../tests/helpers/channelVerdicts";
 
 const SPICY = 7;
 
@@ -148,6 +149,7 @@ beforeEach(() => {
   view = new AbortController();
   resetChannelsStore();
   const spicy: ReadyChannel = {
+    ...CHANNEL_VERDICTS,
     id: SPICY,
     name: "spicy",
     type: "text",

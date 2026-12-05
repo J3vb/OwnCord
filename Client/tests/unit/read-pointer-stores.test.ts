@@ -20,8 +20,10 @@ import { applyReadyDms } from "../../src/features/direct-messages/wsHandlers";
 import type { DmChannelPayload, ReadyChannel } from "@lib/types";
 import { resetChannelsState } from "../helpers/storeSeeds";
 import { makeDmRow } from "../helpers/readPointerFixtures";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const ch = (id: number, pointer?: number): ReadyChannel => ({
+  ...CHANNEL_VERDICTS,
   id,
   name: `c${id}`,
   type: "text",

@@ -5,7 +5,7 @@ import { PREAUTH_CONNECT_TIMEOUT_MS } from "@lib/ws";
 import { expectConsole } from "../../helpers/console";
 import { clearAuth } from "@stores/auth.store";
 import { deactivatePendingMessages } from "../../../src/features/messaging/pendingMessages";
-import { setMarkReadSender } from "../../../src/stores/readState";
+import { noteMessageSeen, setMarkReadSender } from "../../../src/stores/readState";
 import type { ReadyChannel } from "@lib/types";
 import { setChannels, setActiveChannel } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
@@ -28,6 +28,7 @@ import {
   useMainHarness,
 } from "../../helpers/mainHarness";
 import { resetChannelsState } from "../../helpers/storeSeeds";
+import { readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("@tauri-apps/api/core", () => mocks.apiCoreMock());
 vi.mock("@tauri-apps/api/event", () => mocks.apiEventMock());
@@ -82,11 +83,7 @@ describe("main.ts startup", () => {
 
 describe("main.ts beforeunload", () => {
   const readChannel: ReadyChannel = {
-    id: 5,
-    name: "general",
-    type: "text",
-    category: null,
-    position: 0,
+    ...readyChannel(5, "general"),
     unread_count: 0,
     mention_count: 0,
   };
@@ -108,10 +105,11 @@ describe("main.ts beforeunload", () => {
     setMarkReadSender(sendMarkRead);
     setChannels([readChannel]);
     setActiveChannel(5);
+    noteMessageSeen(5, 9);
 
     window.dispatchEvent(new Event("beforeunload"));
 
-    expect(sendMarkRead).toHaveBeenCalledExactlyOnceWith(5);
+    expect(sendMarkRead).toHaveBeenCalledExactlyOnceWith(5, 9);
   });
 
   it("sends no mark_read when no channel is active", () => {
@@ -206,7 +204,7 @@ describe("main.ts notification-click opens the message (U1d)", () => {
 describe("main.ts clears the per-server notification scope on logout (F13)", () => {
   it("drops the host so Settings stops showing a dead server's override", async () => {
     await loginAndReachAuthOk("scope.example:8443", "alice", {
-      user: { id: 9, username: "alice", avatar: null, role: "member" },
+      user: { id: 9, username: "alice", avatar: null, role: "member", role_ids: [] },
       server_name: "Scope Co",
       motd: "",
     });
@@ -370,7 +368,7 @@ describe("main.ts pre-auth connection deadline", () => {
       JSON.stringify({
         type: "auth_ok",
         payload: {
-          user: { id: 1, username: "alex", avatar: null, role: "member" },
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
           server_name: "Rotated",
           motd: "",
         },
@@ -582,7 +580,7 @@ describe("main.ts native certificate-dialog decline", () => {
 describe("main.ts connected overlay", () => {
   it("shows the auth_ok payload's server_name and motd, not the pre-handshake authStore snapshot", async () => {
     await loginAndReachAuthOk("192.168.1.10:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
       server_name: "My Guild",
       motd: "Welcome to My Guild!",
     });

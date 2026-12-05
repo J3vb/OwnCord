@@ -110,7 +110,7 @@ import type { PageId } from "../../src/app/context";
 import { connectText } from "../../src/i18n/connect";
 import { readyFrame } from "../helpers/wsSuiteHarness";
 
-const USER = { id: 7, username: "casey", avatar: null, role: "member" };
+const USER = { role_ids: [], id: 7, username: "casey", avatar: null, role: "member" };
 const api = createApiClient({ host: "" });
 const ws = createWsClient();
 let page: PageId = "connect";

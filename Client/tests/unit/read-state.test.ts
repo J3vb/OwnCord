@@ -14,6 +14,7 @@ import {
   hasUnread,
   showsUnreadBadge,
   noteLiveMessageSeen,
+  noteMessageSeen,
   setMarkReadSender,
   unreadChannelIds,
 } from "../../src/stores/readState";
@@ -28,9 +29,11 @@ import { closeSettings, openSettings, setActiveView } from "@stores/ui.store";
 import type { ReadyChannel } from "@lib/types";
 import type { DmChannel } from "@stores/dm.store";
 import { resetChannelsState } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 function channel(id: number, unread: number, mentions = 0): ReadyChannel {
   return {
+    ...CHANNEL_VERDICTS,
     id,
     name: `chan-${id}`,
     type: "text",
@@ -350,14 +353,17 @@ describe("mark_read wiring", () => {
 /** Fake timers plus a fresh AbortController per test, torn down after it. */
 function useLiveSeenController(bind: (controller: AbortController) => void): void {
   let controller: AbortController;
+  let hasFocus: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     vi.useFakeTimers();
+    hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
     controller = new AbortController();
     bind(controller);
   });
 
   afterEach(() => {
+    hasFocus.mockRestore();
     controller.abort();
     vi.clearAllTimers();
     vi.useRealTimers();
@@ -372,6 +378,8 @@ describe("noteLiveMessageSeen", () => {
 
   it("sends one trailing mark_read, not one per arrival", () => {
     setChannels([channel(1, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
 
     noteLiveMessageSeen(1, controller.signal);
     vi.advanceTimersByTime(300);
@@ -387,9 +395,23 @@ describe("noteLiveMessageSeen", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("keeps the badge of a message counted unseen while the send was pending", () => {
+    setChannels([channel(1, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
+
+    noteLiveMessageSeen(1, controller.signal);
+    noteChannelMessage(1, 6, false, true);
+    vi.advanceTimersByTime(1000);
+
+    expect(sent).toEqual([1]);
+    expect(hasUnread(1)).toBe(true);
+  });
+
   it("sends nothing when Settings opened after the timer was armed", () => {
     setChannels([channel(1, 0)]);
     setActiveChannel(1);
+    noteMessageSeen(1, 5);
 
     noteLiveMessageSeen(1, controller.signal);
     openSettings();
@@ -404,12 +426,17 @@ describe("noteLiveMessageSeen", () => {
 
   it("keeps sends for one channel at least a second apart and channels independent", () => {
     setChannels([channel(1, 0), channel(2, 0)]);
+    setActiveChannel(2);
+    noteMessageSeen(2, 5);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
 
     noteLiveMessageSeen(1, controller.signal);
     noteLiveMessageSeen(2, controller.signal);
     vi.advanceTimersByTime(1000);
     expect([...sent].sort()).toEqual([1, 2]);
 
+    noteMessageSeen(1, 6);
     noteLiveMessageSeen(1, controller.signal);
     vi.advanceTimersByTime(999);
     expect(sent).toHaveLength(2);
@@ -419,6 +446,8 @@ describe("noteLiveMessageSeen", () => {
 
   it("clears its timer when the owning signal aborts", () => {
     setChannels([channel(1, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
 
     noteLiveMessageSeen(1, controller.signal);
     expect(vi.getTimerCount()).toBe(1);
@@ -438,6 +467,8 @@ describe("noteLiveMessageSeen", () => {
 
   it("arms nothing for a signal that has already aborted", () => {
     setChannels([channel(1, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
     controller.abort();
 
     noteLiveMessageSeen(1, controller.signal);
@@ -445,19 +476,10 @@ describe("noteLiveMessageSeen", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("skips the send when an unseen message was counted meanwhile", () => {
-    setChannels([channel(1, 0)]);
-
-    noteLiveMessageSeen(1, controller.signal);
-    noteChannelMessage(1, 1, false);
-    vi.advanceTimersByTime(1000);
-
-    expect(sent).toEqual([]);
-    expect(hasUnread(1)).toBe(true);
-  });
-
   it("drops a pending send when a new connection registers its sender", () => {
     setChannels([channel(1, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
 
     noteLiveMessageSeen(1, controller.signal);
     const next: number[] = [];
@@ -484,6 +506,10 @@ describe("markActiveChannelReadOnUnload", () => {
   it("marks the active channel read", () => {
     setChannels([channel(1, 0), channel(2, 0)]);
     setActiveChannel(2);
+    noteMessageSeen(2, 5);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
+    setActiveChannel(2);
 
     markActiveChannelReadOnUnload();
 
@@ -492,6 +518,7 @@ describe("markActiveChannelReadOnUnload", () => {
 
   it("sends nothing with no active channel", () => {
     setChannels([channel(1, 0)]);
+    noteMessageSeen(1, 5);
 
     markActiveChannelReadOnUnload();
 
@@ -501,6 +528,7 @@ describe("markActiveChannelReadOnUnload", () => {
   it("sends nothing while the reader is away from the channel", () => {
     setChannels([channel(1, 0)]);
     setActiveChannel(1);
+    noteMessageSeen(1, 5);
     hasFocus.mockReturnValue(false);
 
     markActiveChannelReadOnUnload();
@@ -511,6 +539,7 @@ describe("markActiveChannelReadOnUnload", () => {
   it("sends nothing while the Settings overlay covers the chat", () => {
     setChannels([channel(1, 0)]);
     setActiveChannel(1);
+    noteMessageSeen(1, 5);
     openSettings();
 
     try {
@@ -525,6 +554,7 @@ describe("markActiveChannelReadOnUnload", () => {
   it("sends nothing while a modal dialog covers the chat", () => {
     setChannels([channel(1, 0)]);
     setActiveChannel(1);
+    noteMessageSeen(1, 5);
     const modal = document.createElement("div");
     modal.className = "modal-overlay";
     document.body.appendChild(modal);
@@ -541,6 +571,7 @@ describe("markActiveChannelReadOnUnload", () => {
   it("sends nothing while a content view replaces the chat", () => {
     setChannels([channel(1, 0)]);
     setActiveChannel(1);
+    noteMessageSeen(1, 5);
     setActiveView("moderation");
 
     try {
@@ -567,6 +598,8 @@ describe("markActiveChannelReadOnUnload", () => {
     const controller = new AbortController();
     try {
       setChannels([channel(1, 0)]);
+      setActiveChannel(1);
+      noteMessageSeen(1, 5);
       setActiveChannel(1);
       noteLiveMessageSeen(1, controller.signal);
 
@@ -646,9 +679,12 @@ describe("a new connection and live-seen sends", () => {
 
   it("lets the same channel arm a fresh send on the new connection", () => {
     setChannels([channel(1, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
     noteLiveMessageSeen(1, controller.signal);
     const next: number[] = [];
     setMarkReadSender((id) => next.push(id));
+    noteMessageSeen(1, 5);
     noteLiveMessageSeen(1, controller.signal);
     vi.advanceTimersByTime(1000);
     expect(sent).toEqual([]);
@@ -657,19 +693,27 @@ describe("a new connection and live-seen sends", () => {
 });
 
 describe("an aborted signal after a new connection", () => {
-  beforeEach(() => vi.useFakeTimers());
+  let hasFocus: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  });
   afterEach(() => {
+    hasFocus.mockRestore();
     vi.clearAllTimers();
     vi.useRealTimers();
   });
 
   it("leaves the send the new connection armed for the same channel in place", () => {
     setChannels([channel(1, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
     const first = new AbortController();
     const second = new AbortController();
     noteLiveMessageSeen(1, first.signal);
     const next: number[] = [];
     setMarkReadSender((id) => next.push(id));
+    noteMessageSeen(1, 5);
     noteLiveMessageSeen(1, second.signal);
     first.abort();
     // Still one pending send for the channel: a further arrival rides it.

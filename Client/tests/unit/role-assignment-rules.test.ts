@@ -1,16 +1,14 @@
 /**
  * Who may hand out which role (WP 3C-5c, 6.3d): the rule set behind the member
- * context menu and the profile popup's role picker and chips. Each case reads
+ * profile popup's role chips. Each case reads
  * the stores the way a live caller does and checks what the viewer is offered.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   addMemberRole,
-  assignableRoleNames,
   memberRolesState,
   outranksPosition,
   removeMemberRole,
-  roleChangeChoices,
 } from "../../src/features/moderation/roleAssignment";
 import { authStore } from "@stores/auth.store";
 import { setRoles } from "@stores/channels.store";
@@ -37,29 +35,6 @@ function setViewer(id: number, role: string, roleIds?: number[]): void {
   }));
 }
 
-describe("assignableRoleNames", () => {
-  beforeEach(() => setRoles(ROLES));
-
-  it("falls back to the built-in names when the server sent no roles", () => {
-    setRoles([]);
-    expect(assignableRoleNames(80)).toEqual(["Admin", "Moderator", "Member"]);
-  });
-
-  it("lists the server's roles below the actor and never the owner", () => {
-    expect(assignableRoleNames(80)).toEqual(["moderator", "member", "helper"]);
-    expect(assignableRoleNames(50)).toEqual(["member", "helper"]);
-  });
-
-  it("offers every non-owner role when the actor's rank is unknown", () => {
-    expect(assignableRoleNames(undefined)).toEqual(["admin", "moderator", "member", "helper"]);
-  });
-
-  it("keeps a role whose position the server did not send", () => {
-    setRoles([{ id: 9, name: "legacy", color: null, permissions: 0 }, ...ROLES]);
-    expect(assignableRoleNames(10)).toEqual(["legacy"]);
-  });
-});
-
 describe("outranksPosition", () => {
   it("is true only when strictly higher, or when either side is unknown", () => {
     expect(outranksPosition(80, 50)).toBe(true);
@@ -67,41 +42,6 @@ describe("outranksPosition", () => {
     expect(outranksPosition(10, 50)).toBe(false);
     expect(outranksPosition(undefined, 50)).toBe(true);
     expect(outranksPosition(80, undefined)).toBe(true);
-  });
-});
-
-describe("roleChangeChoices", () => {
-  beforeEach(() => {
-    setRoles(ROLES);
-    setViewer(1, "admin");
-  });
-
-  it("offers the roles below the viewer for a lower-ranked member", () => {
-    expect(roleChangeChoices(7, "member")).toEqual(["moderator", "member", "helper"]);
-  });
-
-  it("offers nothing without a signed-in user", () => {
-    authStore.setState((p) => ({ ...p, user: null }));
-    expect(roleChangeChoices(7, "member")).toBeNull();
-  });
-
-  it("offers nothing for the viewer's own account", () => {
-    expect(roleChangeChoices(1, "member")).toBeNull();
-  });
-
-  it("offers nothing without MANAGE_ROLES", () => {
-    setViewer(1, "moderator");
-    expect(roleChangeChoices(7, "member")).toBeNull();
-  });
-
-  it("offers nothing for a member of equal or higher rank", () => {
-    expect(roleChangeChoices(8, "admin")).toBeNull();
-    expect(roleChangeChoices(8, "Owner")).toBeNull();
-  });
-
-  it("offers nothing when no role sits below the viewer", () => {
-    setRoles([ROLES[1]!]);
-    expect(roleChangeChoices(7, "ghost")).toBeNull();
   });
 });
 

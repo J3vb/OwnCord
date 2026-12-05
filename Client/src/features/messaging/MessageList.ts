@@ -12,7 +12,6 @@ import { clearContentParseCache } from "./content/contentParser";
 import { getPointerOnOpen, getUnreadOnOpen } from "@stores/channels.store";
 import { UNREAD_COUNT_CAP } from "./formatting";
 import { setLiveTailInView } from "@stores/readState";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
 import { blockedUsers } from "./message-list/listShared";
 import type { ListState, ListApi } from "./message-list/listState";
 import { createListWindow } from "./message-list/listWindow";
@@ -92,7 +91,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     markedUnread: false,
     bottomMarked: false,
     newDividerAnchorId: null,
-    linePointer: readPointerEnabled() ? getPointerOnOpen(options.channelId) : undefined,
+    linePointer: getPointerOnOpen(options.channelId),
     newDividerDeferred: false,
     loadedEmptyShown: false,
     followOwnSendUntil: 0,

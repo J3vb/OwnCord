@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/J3vb/OwnCord/Server/ws"
 	"io"
 	"mime/multipart"
 	"net"
@@ -192,7 +193,7 @@ func TestNoAutomaticTelemetry_Capture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("websocket.Dial: %v", err)
 	}
-	authFrame, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": login.Token}})
+	authFrame, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": login.Token, "epoch": ws.ProtocolEpoch}})
 	mustDo(t, "write auth", conn.Write(dialCtx, websocket.MessageText, authFrame))
 	for i := range 2 { // auth_ok, ready
 		if _, _, err := conn.Read(dialCtx); err != nil {

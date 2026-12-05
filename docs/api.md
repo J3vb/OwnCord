@@ -2042,8 +2042,7 @@ the staleness window, and the rotation procedure below.
 
 **Default-off contract:** with `push.enabled` false, every endpoint below
 answers `503 PUSH_DISABLED` after authenticating the caller. A disabled
-server writes nothing and sends nothing. The older `push.dispatch_enabled`
-key is deprecated and ignored.
+server writes nothing and sends nothing.
 
 **Call rings.** With `push.enabled` true, a DM `call_ring` also sends
 `{"t":"ring","c":<channel id>}` to every subscription of the users it rings,

@@ -259,7 +259,7 @@ describe("WS Dispatcher", () => {
   describe("mention counts", () => {
     function seedChannel(): void {
       seedChannels([channelRow({ id: 5, name: "off-topic" })], { activeChannelId: 1 });
-      patchAuth({ user: { id: 1, username: "alex", avatar: null, role: "member" } });
+      patchAuth({ user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" } });
     }
 
     function incoming(extra: Record<string, unknown>): void {
@@ -316,13 +316,17 @@ describe("WS Dispatcher", () => {
       seedChannel();
       mock.dispatch(
         "auth_ok",
-        authOkEvent({ user: { id: 1, username: "alex", avatar: null, role: "member" } }),
+        authOkEvent({
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
+        }),
       );
       const handshakeAt = Date.now();
       // Second auth_ok in this dispatcher's lifetime = a reconnect.
       mock.dispatch(
         "auth_ok",
-        authOkEvent({ user: { id: 1, username: "alex", avatar: null, role: "member" } }),
+        authOkEvent({
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
+        }),
       );
 
       incoming({
@@ -389,12 +393,16 @@ describe("WS Dispatcher", () => {
       seedChannel();
       mock.dispatch(
         "auth_ok",
-        authOkEvent({ user: { id: 1, username: "alex", avatar: null, role: "member" } }),
+        authOkEvent({
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
+        }),
       );
       const handshakeAt = Date.now();
       mock.dispatch(
         "auth_ok",
-        authOkEvent({ user: { id: 1, username: "alex", avatar: null, role: "member" } }),
+        authOkEvent({
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
+        }),
       );
 
       incoming({

@@ -130,53 +130,6 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     }
   });
 
-  it("scopes DM profile notes to the connected host, like channel mutes and the NSFW gate", async () => {
-    seedChannels([dmChannel(60, "dm-carol")], 60);
-    dmStore.setState(() => ({
-      channels: [{ ...oneToOneDm(60, 5, "carol"), name: "carol" }],
-    }));
-
-    const hostedApi = {
-      getConfig: () => ({ host: "chat.example.com" }),
-      getSession: () => ({ signal: new AbortController().signal }),
-      getReactionUsers: vi.fn(async () => ({ users: [] })),
-      getRecoveryKitStatus: vi.fn(async () => ({ enrolled: false, used_at: null })),
-      getSessions: vi.fn(async () => []),
-      getApiTokens: vi.fn(async () => []),
-    } as unknown as ApiClient;
-
-    m.page = mountPage(m.container, fakeWs(), hostedApi);
-
-    const chatAreaOpts = mockCreateChatArea.mock.calls[0]![0];
-    chatAreaOpts.onToggleDmProfile();
-    // The panel loads on demand; wait for its import to mount it.
-    await vi.waitFor(() => {
-      expect(
-        capturedChatAreaRef.current!.dmProfileSlot.querySelector('[data-testid="dps-note"]'),
-      ).not.toBeNull();
-    });
-
-    const noteEl = capturedChatAreaRef.current!.dmProfileSlot.querySelector(
-      '[data-testid="dps-note"]',
-    ) as HTMLTextAreaElement;
-    noteEl.value = "owes me money";
-    noteEl.dispatchEvent(new Event("input"));
-
-    try {
-      // Server A's note about user 5 must land under a key scoped to server A
-      // — the same host scoping already applied to channel mutes and
-      // per-user volume (setChannelMutesHost/setAudioVolumeHost, both called
-      // with apiConfig.host above).
-      expect(localStorage.getItem("owncord:dm-note:chat.example.com:5")).toBe("owes me money");
-      // And it must not have gone to the legacy unscoped key, which server
-      // B's unrelated user 5 would also read from.
-      expect(localStorage.getItem("owncord:dm-note:5")).toBeNull();
-    } finally {
-      localStorage.removeItem("owncord:dm-note:chat.example.com:5");
-      localStorage.removeItem("owncord:dm-note:5");
-    }
-  });
-
   it("surfaces the server's partial-success warning on a password change instead of an unqualified success", async () => {
     // PUT /users/me/password answers 200 + warning (not 204) when the
     // password changed but the other sessions could not be revoked. The

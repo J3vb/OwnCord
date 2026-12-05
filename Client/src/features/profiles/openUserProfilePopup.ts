@@ -12,7 +12,6 @@
 import { authStore } from "../../stores/auth.store";
 import { membersStore, memberDisplayName, type Member } from "../../stores/members.store";
 import type {
-  ProfileRoleControl,
   ProfileRolesControl,
   UserProfileData,
   UserProfilePopupComponent,
@@ -25,7 +24,7 @@ import { requestsText } from "../../i18n/requests";
 import { formatDate } from "../../i18n/format";
 import { blocksStore } from "../../stores/blocks.store";
 import { uiStore } from "../../stores/ui.store";
-import { buildRoleControl, buildRolesControl } from "./profileRoleControls";
+import { buildRolesControl } from "./profileRoleControls";
 import { createNoteBinding, currentNotesContext, type NoteBinding } from "./userNotes";
 
 /** What the popup's action buttons do. Each is omitted when the caller has no
@@ -37,11 +36,8 @@ export interface UserProfilePopupCallbacks {
   readonly onReport?: (userId: number, name: string) => void;
   /** Block (`block` true) or Unblock, with the display name for the confirm. */
   readonly onToggleBlock?: (userId: number, name: string, block: boolean) => void;
-  /** Change the member's role (MANAGE_ROLES). Omitted: no role picker. It
-   *  reports its own failures; the card follows the roster, not this call. */
-  readonly onChangeRole?: (userId: number, username: string, newRole: string) => Promise<void>;
-  /** Add / remove one role. Both set on a server that advertises
-   *  `multi_role`: the role area becomes chips. They report their own failures. */
+  /** Add / remove one role. Both set: the role area becomes chips. Omitted:
+   *  a read-only badge. They report their own failures. */
   readonly onAddRole?: (userId: number, username: string, roleId: number) => Promise<void>;
   readonly onRemoveRole?: (userId: number, username: string, roleId: number) => Promise<void>;
 }
@@ -106,7 +102,6 @@ interface PopupInputs {
   readonly joinDate: string | null;
   readonly anchorX: number;
   readonly anchorY: number;
-  readonly roleControl: ProfileRoleControl;
   readonly rolesControl: ProfileRolesControl | undefined;
   readonly note: NoteBinding | undefined;
   /** The caller's buttons; empty for the signed-in user's own card. */
@@ -146,9 +141,7 @@ function buildPopupOptions(i: PopupInputs): UserProfilePopupOptions {
     user: profileUserOf(live, i.joinDate),
     anchorX: i.anchorX,
     anchorY: i.anchorY,
-    ...(i.rolesControl === undefined
-      ? { roleControl: i.roleControl }
-      : { rolesControl: i.rolesControl }),
+    ...(i.rolesControl === undefined ? {} : { rolesControl: i.rolesControl }),
     ...(note === undefined ? {} : { note, onNoteFlush: () => note.destroy() }),
     ...(onMessage === undefined ? {} : { onMessage: (id: number) => onMessage(id) }),
     ...(onCall === undefined ? {} : { onCall: (id: number) => onCall(id) }),
@@ -192,7 +185,6 @@ export function openUserProfilePopup(options: OpenUserProfilePopupOptions): () =
   const blocked = blocksStore.getState().blockedByMe.has(userId);
   const unavailableReason = callUnavailableReason(userId);
   const fallbackFocus = options.fallbackFocus;
-  const roleControl = buildRoleControl(userId, live, callbacks?.onChangeRole);
   const rolesControl = buildRolesControl(
     userId,
     live,
@@ -214,7 +206,6 @@ export function openUserProfilePopup(options: OpenUserProfilePopupOptions): () =
           joinDate,
           anchorX,
           anchorY,
-          roleControl,
           rolesControl,
           note,
           actions,

@@ -10,7 +10,6 @@ const moderationNoops = () => ({
   onToggleBlock: vi.fn(async () => {}),
   onKick: vi.fn(async () => {}),
   onBan: vi.fn(async () => {}),
-  onChangeRole: vi.fn(async () => {}),
 });
 
 describe("AdminActions", () => {
@@ -26,15 +25,12 @@ describe("AdminActions", () => {
         y: 0,
         userId: 1,
         username: "TestUser",
-        currentRole: "member",
-        availableRoles: ["admin", "moderator", "member"],
         showAdminActions: overrides?.showAdminActions ?? true,
         isBlocked: overrides?.isBlocked ?? false,
         onToggleBlock: overrides?.onToggleBlock ?? vi.fn(async () => {}),
         onKick: overrides?.onKick ?? vi.fn(async () => {}),
         onBan: overrides?.onBan ?? vi.fn(async () => {}),
-        onChangeRole: overrides?.onChangeRole ?? vi.fn(async () => {}),
-        // Per-action gates (canKick/canBan/canManageRoles) come through as-is.
+        // Per-action gates (canKick/canBan) come through as-is.
         ...overrides,
       };
       const result = createMemberContextMenu(options);
@@ -45,87 +41,6 @@ describe("AdminActions", () => {
     it("creates element with context-menu class", () => {
       const { result } = makeMenu();
       expect(result.element.classList.contains("context-menu")).toBe(true);
-      result.destroy();
-    });
-
-    it("renders Change Role item", () => {
-      const { result } = makeMenu();
-      const items = result.element.querySelectorAll(".context-menu__item");
-      const texts = Array.from(items).map((i) => i.textContent);
-      expect(texts.some((t) => t?.includes("Change Role"))).toBe(true);
-      result.destroy();
-    });
-
-    it("renders role submenu with available roles", () => {
-      const { result } = makeMenu();
-      const submenu = result.element.querySelector(".context-menu__submenu");
-      expect(submenu).not.toBeNull();
-
-      const roleItems = submenu!.querySelectorAll(".context-menu__item");
-      const roleTexts = Array.from(roleItems).map((r) => r.textContent);
-      expect(roleTexts).toContain("admin");
-      expect(roleTexts).toContain("moderator");
-      expect(roleTexts).toContain("member");
-      result.destroy();
-    });
-
-    it("a role change in flight ignores further clicks (double-fire guard)", async () => {
-      let resolveChange: (() => void) | null = null;
-      const onChangeRole = vi.fn(
-        () =>
-          new Promise<void>((res) => {
-            resolveChange = res;
-          }),
-      );
-      const onClosed = vi.fn();
-      const { result } = makeMenu({ onChangeRole, onClosed });
-      const submenu = result.element.querySelector(".context-menu__submenu")!;
-      const adminOption = Array.from(submenu.querySelectorAll(".context-menu__item")).find(
-        (i) => i.textContent === "admin",
-      ) as HTMLElement;
-      const modOption = Array.from(submenu.querySelectorAll(".context-menu__item")).find(
-        (i) => i.textContent === "moderator",
-      ) as HTMLElement;
-
-      adminOption.click();
-      // `currentRole` only updates when member_update echoes, so both a
-      // double-click and a different option must be inert while in flight.
-      adminOption.click();
-      modOption.click();
-
-      expect(onChangeRole).toHaveBeenCalledTimes(1);
-      expect(adminOption.classList.contains("context-menu__item--pending")).toBe(true);
-
-      resolveChange!();
-      await vi.waitFor(() => {
-        expect(adminOption.classList.contains("context-menu__item--pending")).toBe(false);
-      });
-
-      // Settled: the menu closes rather than offering a stale choice.
-      await vi.waitFor(() => expect(onClosed).toHaveBeenCalledOnce());
-      result.destroy();
-    });
-
-    it("clicking the current role is a no-op", () => {
-      const onChangeRole = vi.fn(async () => {});
-      const { result } = makeMenu({ onChangeRole });
-      const submenu = result.element.querySelector(".context-menu__submenu")!;
-      const memberOption = Array.from(submenu.querySelectorAll(".context-menu__item")).find(
-        (i) => i.textContent === "member",
-      ) as HTMLElement;
-
-      memberOption.click();
-
-      expect(onChangeRole).not.toHaveBeenCalled();
-      result.destroy();
-    });
-
-    it("marks current role as active in submenu", () => {
-      const { result } = makeMenu();
-      const submenu = result.element.querySelector(".context-menu__submenu");
-      const activeRole = submenu!.querySelector(".context-menu__item--active");
-      expect(activeRole).not.toBeNull();
-      expect(activeRole!.textContent).toBe("member");
       result.destroy();
     });
 
@@ -268,16 +183,6 @@ describe("AdminActions", () => {
       }
     });
 
-    it("closes once a role change has settled, so the ticked role is never stale", async () => {
-      const onClosed = vi.fn();
-      const { result } = makeMenu({ onClosed });
-      const adminOption = Array.from(
-        result.element.querySelectorAll<HTMLElement>(".context-menu__submenu .context-menu__item"),
-      ).find((i) => i.textContent === "admin")!;
-      adminOption.click();
-      await vi.waitFor(() => expect(onClosed).toHaveBeenCalledOnce());
-    });
-
     it("admin menu also includes the Block item", () => {
       const { result } = makeMenu();
       const blockItem = result.element.querySelector('[data-testid="block-toggle"]');
@@ -286,7 +191,7 @@ describe("AdminActions", () => {
     });
 
     // Per-action gates: the caller maps the server's KICK_MEMBERS /
-    // BAN_MEMBERS / MANAGE_ROLES bits onto these, so a moderator holding only
+    // BAN_MEMBERS bits onto these, so a moderator holding only
     // some of them must not see the rest.
     describe("per-action permission gates", () => {
       /** Top-level item labels (role submenu entries share the item class). */
@@ -295,16 +200,6 @@ describe("AdminActions", () => {
           .filter((c) => c.classList.contains("context-menu__item"))
           .map((c) => menuRowLabel(c));
       }
-
-      it("omits Change Role when canManageRoles is false", () => {
-        const { result } = makeMenu({ canManageRoles: false });
-        const labels = topLevelLabels(result.element);
-        expect(labels).not.toContain("Change Role");
-        expect(result.element.querySelector(".context-menu__submenu")).toBeNull();
-        expect(labels).toContain("Force Logout");
-        expect(labels).toContain("Ban");
-        result.destroy();
-      });
 
       it("omits Force Logout when canKick is false", () => {
         const { result } = makeMenu({ canKick: false });
@@ -325,7 +220,7 @@ describe("AdminActions", () => {
       });
 
       it("falls back to Block-only when no action bit is held", () => {
-        const { result } = makeMenu({ canKick: false, canBan: false, canManageRoles: false });
+        const { result } = makeMenu({ canKick: false, canBan: false });
         expect(topLevelLabels(result.element)).toEqual(["Block"]);
         result.destroy();
       });
@@ -346,8 +241,6 @@ describe("AdminActions", () => {
         y: 0,
         userId: 77,
         username: "u",
-        currentRole: "member",
-        availableRoles: ["member"],
         showAdminActions,
         isBlocked: false,
         ...moderationNoops(),
@@ -395,8 +288,6 @@ describe("MemberContextMenu - full menu (3C-3)", () => {
       y: 0,
       userId: 5,
       username: "Dave",
-      currentRole: "member",
-      availableRoles: ["admin", "member"],
       showAdminActions: false,
       isBlocked: false,
       ...moderationNoops(),
@@ -541,7 +432,6 @@ describe("MemberContextMenu - full menu (3C-3)", () => {
       showAdminActions: true,
       canKick: false,
       canBan: false,
-      canManageRoles: false,
       canTimeout: true,
       ...over,
     });
@@ -655,7 +545,6 @@ describe("MemberContextMenu - full menu (3C-3)", () => {
       showAdminActions: true,
       canKick: false,
       canBan: false,
-      canManageRoles: false,
       canTimeout: false,
       canWarn: true,
       onWarn: vi.fn(),
@@ -718,7 +607,6 @@ describe("MemberContextMenu - full menu (3C-3)", () => {
       showAdminActions: true,
       canKick: true,
       canBan: true,
-      canManageRoles: true,
       canTimeout: true,
       timeoutState: "none",
       ...fullActionHandlers(),
@@ -731,7 +619,6 @@ describe("MemberContextMenu - full menu (3C-3)", () => {
       "Server Mute",
       "Server Deafen",
       "Disconnect",
-      "Change Role",
       "Timeout",
       "Force Logout",
       "Ban",

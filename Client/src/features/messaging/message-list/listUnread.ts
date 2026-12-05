@@ -11,7 +11,6 @@ import { messagingText } from "../../../i18n/messaging";
 import {
   markChannelRead,
   markChannelReadSeen,
-  hasUnread,
   isHeldUnread,
   isChannelAway,
   isChannelCovered,
@@ -20,7 +19,6 @@ import {
   noteVisibleMessageSeen,
   wouldRaiseSeen,
 } from "@stores/readState";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
 import { markMessageUnread } from "./markUnread";
 import { rememberReadingPosition } from "./readingPositions";
 import { UNREAD_BAR_CLEARANCE, type ScrollMetrics, readMetrics } from "./listShared";
@@ -134,11 +132,8 @@ export function createListUnread(st: ListState, api: ListApi) {
     // Just marked unread: Escape is the reader asking for it read, so mark at
     // latest (which also ends the hold). Otherwise what was seen. The gate
     // keeps a held or repeated Escape off the 5/s mark_read budget.
-    if (readPointerEnabled() && isHeldUnread(st.options.channelId)) {
-      markChannelRead(st.options.channelId);
-    } else if (hasUnread(st.options.channelId) || readPointerEnabled()) {
-      markChannelReadSeen(st.options.channelId);
-    }
+    if (isHeldUnread(st.options.channelId)) markChannelRead(st.options.channelId);
+    else markChannelReadSeen(st.options.channelId);
     if (isWindowDetached(st.options.channelId)) {
       st.options.onJumpToPresent?.();
       return;
@@ -177,19 +172,16 @@ export function createListUnread(st: ListState, api: ListApi) {
     // the bar until the refetched tail places the divider.
     if (st.newDividerDeferred) return;
     dismissUnreadBar();
-    // With a read pointer the mark is what was seen, and what gates it is the
-    // pointer (nothing is sent unless the newest seen id is above it); without
-    // one, the local unread count gates it, as before.
-    if (readPointerEnabled()) {
-      const newest = newestLoadedId();
-      if (wouldRaiseSeen(st.options.channelId, newest) && !isChannelCovered()) {
-        noteMessageSeen(st.options.channelId, newest);
-      }
-      // Every append auto-scrolls and lands here: send on reaching the bottom
-      // only. Arrivals watched at the bottom go by the throttled live path.
-      if (st.bottomMarked) return;
-      st.bottomMarked = true;
-    } else if (!hasUnread(st.options.channelId)) return;
+    // The mark is what was seen, and what gates it is the pointer (nothing is
+    // sent unless the newest seen id is above it).
+    const newest = newestLoadedId();
+    if (wouldRaiseSeen(st.options.channelId, newest) && !isChannelCovered()) {
+      noteMessageSeen(st.options.channelId, newest);
+    }
+    // Every append auto-scrolls and lands here: send on reaching the bottom
+    // only. Arrivals watched at the bottom go by the throttled live path.
+    if (st.bottomMarked) return;
+    st.bottomMarked = true;
     markChannelReadSeen(st.options.channelId);
   }
 
@@ -201,7 +193,7 @@ export function createListUnread(st: ListState, api: ListApi) {
    * tree, not the DOM, so a scroll event costs one lookup.
    */
   function noteVisibleRowsSeen(m?: ScrollMetrics): void {
-    if (st.root === null || !readPointerEnabled()) return;
+    if (st.root === null) return;
     if (st.newDividerDeferred || st.virtualItems.length === 0) return;
     // The last pixel in view: a row starting exactly at the bottom edge is not.
     const { scrollTop, clientHeight } = m ?? readMetrics(st.root);
@@ -234,8 +226,7 @@ export function createListUnread(st: ListState, api: ListApi) {
 
   /**
    * Mark Unread from `messageId` (the message menu, Alt+click): the server's
-   * pointer and the NEW line both move to just before it. A no-op unless the
-   * server keeps a read pointer.
+   * pointer and the NEW line both move to just before it.
    */
   function markUnreadFrom(messageId: number): void {
     const before = {

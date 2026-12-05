@@ -108,7 +108,6 @@ describe("ChannelSidebar join sheet", () => {
         username: "alice",
         muted: true,
         deafened: false,
-        speaking: false,
         camera: true,
         screenshare: true,
       });

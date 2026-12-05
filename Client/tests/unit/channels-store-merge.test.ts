@@ -9,6 +9,7 @@ import {
 import type { ReadyChannel, ChannelCreatePayload } from "../../src/lib/types";
 import { makeChannel } from "../helpers/channelFactory";
 import { resetChannelsState } from "../helpers/storeSeeds";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 const seed = (...channels: Channel[]): void => {
   channelsStore.setState((prev) => ({
@@ -20,11 +21,7 @@ const seed = (...channels: Channel[]): void => {
 const row = (id: number): Channel => channelsStore.getState().channels.get(id)!;
 
 const created = (overrides: Partial<ChannelCreatePayload> = {}): ChannelCreatePayload => ({
-  id: 7,
-  name: "lounge",
-  type: "text",
-  category: null,
-  position: 3,
+  ...readyChannel(7, "lounge", 3),
   ...overrides,
 });
 
@@ -32,7 +29,7 @@ beforeEach(resetChannelsState);
 
 describe("readyChannelMap", () => {
   it("maps every optional field with its older-server default", () => {
-    const ready: ReadyChannel = { id: 1, name: "a", type: "text", category: null, position: 2 };
+    const ready: ReadyChannel = readyChannel(1, "a", 2);
 
     const map = readyChannelMap([ready]);
 
@@ -52,8 +49,8 @@ describe("readyChannelMap", () => {
       canSend: true,
       canModerateVoice: undefined,
       canMoveVoice: undefined,
-      canDeleteOthers: undefined,
-      canPin: undefined,
+      canDeleteOthers: false,
+      canPin: false,
       canReact: undefined,
       slowMode: 0,
       nsfw: false,
@@ -147,8 +144,8 @@ describe("addChannel merge", () => {
       canSend: true,
       canModerateVoice: undefined,
       canMoveVoice: undefined,
-      canDeleteOthers: undefined,
-      canPin: undefined,
+      canDeleteOthers: false,
+      canPin: false,
       canReact: undefined,
       slowMode: 0,
       nsfw: false,
@@ -191,18 +188,14 @@ describe("addChannel merge", () => {
     addChannel(created({ nsfw: true, position: 1 }));
 
     expect(row(7)).toMatchObject({
-      categoryId: 5,
       categoryPosition: 6,
       position: 1,
       unreadCount: 4,
       mentionCount: 2,
       lastMessageId: 90,
       lastReadMessageId: 88,
-      canSend: false,
       canModerateVoice: true,
       canMoveVoice: true,
-      canDeleteOthers: true,
-      canPin: true,
       canReact: false,
       isPrivate: true,
       nsfwAcknowledged: true,
@@ -210,6 +203,13 @@ describe("addChannel merge", () => {
       afk: true,
     });
     expect(row(7).forum).toBe(forumBefore);
+    // category_id, can_send, can_delete_others and can_pin ride every frame, so they follow it.
+    expect(row(7)).toMatchObject({
+      categoryId: 0,
+      canSend: true,
+      canDeleteOthers: false,
+      canPin: false,
+    });
   });
 
   it("lets the frame override what it carries and drops the acknowledgement with the label", () => {

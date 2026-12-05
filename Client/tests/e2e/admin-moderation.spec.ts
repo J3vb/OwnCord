@@ -224,7 +224,10 @@ test.describe("Admin moderation — member context menu", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (window as any).__tauriEmitEvent(
         "ws-message",
-        JSON.stringify({ type: "member_update", payload: { user_id: 1, role: "member" } }),
+        JSON.stringify({
+          type: "member_update",
+          payload: { user_id: 1, role: "member", role_ids: [3] },
+        }),
       );
     });
 

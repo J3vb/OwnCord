@@ -34,7 +34,7 @@ export function resetVoiceHandlerTest(): void {
   resetVoiceStore();
   authStore.setState((prev) => ({
     ...prev,
-    user: { id: 9, username: "me", avatar: null, role: "member" },
+    user: { role_ids: [], id: 9, username: "me", avatar: null, role: "member" },
   }));
   vi.clearAllMocks();
 }

@@ -72,7 +72,7 @@ const appealRow = {
 export const REST_REPLY_FIXTURES: { readonly [K in keyof RestReplyShapes]: RestReplyShapes[K] } = {
   NoBody: undefined,
   HealthResponse: { status: "ok", uptime: 5, online_users: 1 },
-  ServerInfoResponse: { name: "Home", protocol_epoch: 1, browser_client_enabled: false },
+  ServerInfoResponse: { name: "Home", protocol_epoch: 2, browser_client_enabled: false },
   AuthResponse: { token: "tok", requires_2fa: false },
   RegisterResponse: { token: "tok", user },
   MemberResponse: member,

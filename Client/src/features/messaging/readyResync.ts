@@ -29,7 +29,6 @@ export function activateReadyPendingMessages(
     activatePendingMessages(
       { host: api.getConfig().host, userId: pendingUser.id },
       pendingUser,
-      payload.capabilities?.message_deduplication === true,
       payload.capabilities?.message_retry_floor_ms,
     );
   }

@@ -292,7 +292,6 @@ type VoiceState struct {
 	Username       string `json:"username"`
 	Muted          bool   `json:"muted"`
 	Deafened       bool   `json:"deafened"`
-	Speaking       bool   `json:"speaking"`
 	Camera         bool   `json:"camera"`
 	Screenshare    bool   `json:"screenshare"`
 	ServerMuted    bool   `json:"server_muted"`

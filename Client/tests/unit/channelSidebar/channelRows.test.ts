@@ -10,6 +10,7 @@ import {
 import { voiceStore } from "../../../src/stores/voice.store";
 import { addVoiceUser, testChannels, useSidebarScope } from "../../helpers/channelSidebarHarness";
 import { signInAs } from "../../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../../helpers/channelVerdicts";
 
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
@@ -45,8 +46,23 @@ describe("ChannelSidebar channel feature flags", () => {
   describe("NSFW indicator", () => {
     it("marks a flagged text channel", () => {
       setChannels([
-        { id: 1, name: "spicy", type: "text", category: "Text Channels", position: 0, nsfw: true },
-        { id: 2, name: "general", type: "text", category: "Text Channels", position: 1 },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "spicy",
+          type: "text",
+          category: "Text Channels",
+          position: 0,
+          nsfw: true,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 2,
+          name: "general",
+          type: "text",
+          category: "Text Channels",
+          position: 1,
+        },
       ]);
       sidebar.mount(container);
 
@@ -56,7 +72,15 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("marks a flagged voice channel too", () => {
       setChannels([
-        { id: 5, name: "lounge", type: "voice", category: "Voice", position: 0, nsfw: true },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 5,
+          name: "lounge",
+          type: "voice",
+          category: "Voice",
+          position: 0,
+          nsfw: true,
+        },
       ]);
       sidebar.mount(container);
 
@@ -67,7 +91,15 @@ describe("ChannelSidebar channel feature flags", () => {
     // glyph or the name, which already encode unread/mention/active.
     it("leaves the channel name intact", () => {
       setChannels([
-        { id: 1, name: "spicy", type: "text", category: "Text Channels", position: 0, nsfw: true },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "spicy",
+          type: "text",
+          category: "Text Channels",
+          position: 0,
+          nsfw: true,
+        },
       ]);
       sidebar.mount(container);
 
@@ -83,9 +115,33 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("shows on text, announcement and voice rows, with a title and aria-label", () => {
       setChannels([
-        { id: 1, name: "staff", type: "text", category: "Text", position: 0, private: true },
-        { id: 2, name: "news", type: "announcement", category: "Text", position: 1, private: true },
-        { id: 3, name: "war-room", type: "voice", category: "Voice", position: 0, private: true },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "staff",
+          type: "text",
+          category: "Text",
+          position: 0,
+          private: true,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 2,
+          name: "news",
+          type: "announcement",
+          category: "Text",
+          position: 1,
+          private: true,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 3,
+          name: "war-room",
+          type: "voice",
+          category: "Voice",
+          position: 0,
+          private: true,
+        },
       ]);
       sidebar.mount(container);
 
@@ -100,7 +156,15 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("is not inside the aria-hidden glyph, so it stays announced", () => {
       setChannels([
-        { id: 1, name: "staff", type: "text", category: "Text", position: 0, private: true },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "staff",
+          type: "text",
+          category: "Text",
+          position: 0,
+          private: true,
+        },
       ]);
       sidebar.mount(container);
 
@@ -109,9 +173,31 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("is absent on a non-private row and on a row from an older server", () => {
       setChannels([
-        { id: 1, name: "a", type: "text", category: "Text", position: 0, private: false },
-        { id: 2, name: "b", type: "text", category: "Text", position: 1 },
-        { id: 3, name: "c", type: "voice", category: "Voice", position: 0 },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "a",
+          type: "text",
+          category: "Text",
+          position: 0,
+          private: false,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 2,
+          name: "b",
+          type: "text",
+          category: "Text",
+          position: 1,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 3,
+          name: "c",
+          type: "voice",
+          category: "Voice",
+          position: 0,
+        },
       ]);
       sidebar.mount(container);
 
@@ -123,6 +209,7 @@ describe("ChannelSidebar channel feature flags", () => {
     it("coexists with the nsfw marker and the voice capacity badge", () => {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: 1,
           name: "staff",
           type: "text",
@@ -132,6 +219,7 @@ describe("ChannelSidebar channel feature flags", () => {
           nsfw: true,
         },
         {
+          ...CHANNEL_VERDICTS,
           id: 5,
           name: "war-room",
           type: "voice",
@@ -153,12 +241,21 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("redraws the row live when a channel_create flips the flag, both ways", () => {
       setChannels([
-        { id: 1, name: "staff", type: "text", category: "Text", position: 0, private: false },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "staff",
+          type: "text",
+          category: "Text",
+          position: 0,
+          private: false,
+        },
       ]);
       sidebar.mount(container);
       expect(lock(1)).toBeNull();
 
       addChannel({
+        ...CHANNEL_VERDICTS,
         id: 1,
         name: "staff",
         type: "text",
@@ -171,11 +268,19 @@ describe("ChannelSidebar channel feature flags", () => {
       expect(lock(1)).not.toBeNull();
 
       // An older-server frame without the key keeps the lock.
-      addChannel({ id: 1, name: "staff", type: "text", category: "Text", position: 0 });
+      addChannel({
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "staff",
+        type: "text",
+        category: "Text",
+        position: 0,
+      });
       channelsStore.flush();
       expect(lock(1)).not.toBeNull();
 
       addChannel({
+        ...CHANNEL_VERDICTS,
         id: 1,
         name: "staff",
         type: "text",
@@ -190,7 +295,15 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("redraws the row live when a channel_update flips the flag", () => {
       setChannels([
-        { id: 1, name: "staff", type: "text", category: "Text", position: 0, private: false },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "staff",
+          type: "text",
+          category: "Text",
+          position: 0,
+          private: false,
+        },
       ]);
       sidebar.mount(container);
 
@@ -216,8 +329,23 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("shows a moon and an AFK label on the AFK channel only", () => {
       setChannels([
-        { id: 5, name: "parking", type: "voice", category: "Voice", position: 0, afk: true },
-        { id: 6, name: "lounge", type: "voice", category: "Voice", position: 1 },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 5,
+          name: "parking",
+          type: "voice",
+          category: "Voice",
+          position: 0,
+          afk: true,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 6,
+          name: "lounge",
+          type: "voice",
+          category: "Voice",
+          position: 1,
+        },
       ]);
       sidebar.mount(container);
 
@@ -228,7 +356,16 @@ describe("ChannelSidebar channel feature flags", () => {
     });
 
     it("appears and disappears in place when the flag changes", () => {
-      setChannels([{ id: 5, name: "parking", type: "voice", category: "Voice", position: 0 }]);
+      setChannels([
+        {
+          ...CHANNEL_VERDICTS,
+          id: 5,
+          name: "parking",
+          type: "voice",
+          category: "Voice",
+          position: 0,
+        },
+      ]);
       sidebar.mount(container);
       expect(container.querySelector(afkTestId)).toBeNull();
       const wrapper = container.querySelector("[data-testid='channel-5']")!.parentElement;
@@ -248,6 +385,7 @@ describe("ChannelSidebar channel feature flags", () => {
     it("shows connected/limit when the channel has a user limit", () => {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: 5,
           name: "lounge",
           type: "voice",
@@ -268,6 +406,7 @@ describe("ChannelSidebar channel feature flags", () => {
     it("shows 0/limit for an empty limited channel", () => {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: 5,
           name: "lounge",
           type: "voice",
@@ -286,7 +425,16 @@ describe("ChannelSidebar channel feature flags", () => {
     // "3/0" would read as a bug, and the participant rows underneath already
     // show the count.
     it("shows nothing when the channel is unlimited", () => {
-      setChannels([{ id: 5, name: "lounge", type: "voice", category: "Voice", position: 0 }]);
+      setChannels([
+        {
+          ...CHANNEL_VERDICTS,
+          id: 5,
+          name: "lounge",
+          type: "voice",
+          category: "Voice",
+          position: 0,
+        },
+      ]);
       addVoiceUser(5, 10, "Alice");
       sidebar.mount(container);
 
@@ -295,7 +443,14 @@ describe("ChannelSidebar channel feature flags", () => {
 
     it("is not rendered for a text channel", () => {
       setChannels([
-        { id: 1, name: "general", type: "text", category: "Text Channels", position: 0 },
+        {
+          ...CHANNEL_VERDICTS,
+          id: 1,
+          name: "general",
+          type: "text",
+          category: "Text Channels",
+          position: 0,
+        },
       ]);
       sidebar.mount(container);
 
@@ -308,6 +463,7 @@ describe("ChannelSidebar channel feature flags", () => {
     it("still joins on click when the channel looks full", () => {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: 5,
           name: "lounge",
           type: "voice",
@@ -470,7 +626,7 @@ describe("ChannelSidebar popovers survive unrelated re-renders", () => {
   });
 
   it("keeps the voice-user volume menu open when an unrelated peer's voice state changes", async () => {
-    signInAs({ id: 99, username: "Me", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 99, username: "Me", avatar: null, role: "member" });
     setChannels(testChannels);
     addVoiceUser(3, 80, "OtherUser");
     sidebar.mount(container);

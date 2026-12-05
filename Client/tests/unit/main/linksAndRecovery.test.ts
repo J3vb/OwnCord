@@ -184,7 +184,7 @@ describe("main.ts external invite link asks before leaving the signed-in server 
       JSON.stringify({
         type: "auth_ok",
         payload: {
-          user: { id: 1, username: "alex", avatar: null, role: "member" },
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
           server_name: "Server B",
           motd: "",
         },
@@ -389,7 +389,7 @@ describe("main.ts render failure recovery (4.12)", () => {
 describe("main.ts connect page after a protocol-epoch refusal", () => {
   it("mounts the update notifier on the connect page so a refused client can update in place", async () => {
     await loginAndReachAuthOk("server-a.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
       server_name: "Server A",
       motd: "",
     });
@@ -466,7 +466,7 @@ describe("main.ts connect page after a protocol-epoch refusal", () => {
 
   it("keeps the stored credential on a protocol-epoch refusal, unlike an ordinary auth_error", async () => {
     await loginAndReachAuthOk("server-d.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
       server_name: "Server D",
       motd: "",
     });
@@ -490,7 +490,7 @@ describe("main.ts connect page after a protocol-epoch refusal", () => {
 
     // Contrast: the same logout for an ordinary reason removes it.
     await loginAndReachAuthOk("server-d.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
       server_name: "Server D",
       motd: "",
     });
@@ -541,13 +541,13 @@ describe("main.ts session ownership", () => {
     // the connect page, which re-runs the health probe on mount.
     mockServerInfo.value = {
       name: "Test Server",
-      protocol_epoch: 1,
+      protocol_epoch: 2,
       browser_client_enabled: false,
       registration_mode: "approval",
       retention: { messages_days: 30 },
     };
     await loginAndReachAuthOk("snapshot.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
       server_name: "Snapshot Co",
       motd: "",
     });
@@ -589,7 +589,7 @@ describe("main.ts session ownership", () => {
     // An unrecognised mode string is unavailable, not "open".
     mockServerInfo.value = {
       name: "Test Server",
-      protocol_epoch: 1,
+      protocol_epoch: 2,
       browser_client_enabled: false,
       registration_mode: "banana",
     };
@@ -601,7 +601,7 @@ describe("main.ts session ownership", () => {
     // Round-trip through the main page so a fresh connect page (and its
     // health interval) is mounted, as the snapshot test above does.
     await loginAndReachAuthOk("localhost:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
       server_name: "Local",
       motd: "",
     });
@@ -645,7 +645,7 @@ describe("main.ts session ownership", () => {
     connectPage.updateCompatibility.mockClear();
     mockServerInfo.value = {
       name: "Typed",
-      protocol_epoch: 1,
+      protocol_epoch: 2,
       browser_client_enabled: false,
       registration_mode: "open",
     };
@@ -656,7 +656,7 @@ describe("main.ts session ownership", () => {
     expect(connectPage.updateCompatibility).toHaveBeenCalledWith(
       "typed.example:8443",
       expect.any(String),
-      1,
+      2,
     );
   });
 

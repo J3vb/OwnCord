@@ -32,7 +32,7 @@ describe("game activity policy", () => {
   it("is not trusted before a ready has arrived: every capability reads false until then", () => {
     applyGameActivityPolicy(true);
     expect(serverSupportsGameActivity()).toBe(false);
-    applyReadyCapabilities({ read_pointer: true });
+    applyReadyCapabilities({ forums: true });
     expect(serverSupportsGameActivity()).toBe(true);
   });
 

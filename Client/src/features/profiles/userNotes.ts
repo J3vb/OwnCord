@@ -2,12 +2,10 @@
  * Private profile notes: one note per member you keep about them,
  * shown in the profile popup and the DM side panel.
  *
- * With the server's `user_notes` capability the note lives on the server
- * (`GET`/`PUT /users/me/notes/{userId}`) and follows the account between
- * devices. Without it the note stays in `localStorage` on this device, exactly
- * as the DM panel always kept it.
+ * The note lives on the server (`GET`/`PUT /users/me/notes/{userId}`) and
+ * follows the account between devices.
  *
- * A note typed before the capability existed is moved up once: when the server
+ * A note kept on this device by an older client is moved up once: when the server
  * has no text and this device does, the local note is uploaded and its key
  * removed. When both exist and differ the server wins and the local note is
  * moved to a "kept" key, so nothing is lost and a note later cleared on the
@@ -20,7 +18,6 @@ import { setOwnedTimeout } from "@lib/dom";
 import { migrateLegacyValue } from "@lib/net/legacyKeyMigration";
 import { readStored, removeStored, writeStored } from "@lib/prefs/preferences";
 import { createLogger } from "@lib/logger";
-import { userNotesEnabled } from "@lib/net/serverCapabilities";
 
 const log = createLogger("user-notes");
 
@@ -37,22 +34,21 @@ const KEPT_NOTE_PREFIX = "owncord:dm-note-kept:";
 export type NotesApi = Pick<ApiClient, "getUserNote" | "putUserNote">;
 
 /**
- * Where notes go for one session. `api` is null when the server lacks the
- * capability (notes stay local). `sessionSignal` aborts when the session that
+ * Where notes go for one session. `sessionSignal` aborts when the session that
  * opened the card ends: the shared API client is re-pointed at the next
  * server then, so a late flush must check it before sending and never reach
  * the new session.
  */
 export interface NotesContext {
-  readonly api: NotesApi | null;
+  readonly api: NotesApi;
   readonly host: string;
   readonly sessionSignal: AbortSignal;
 }
 
-/** Capture the session now: its capability, host and ownership signal. */
+/** Capture the session now: its client, host and ownership signal. */
 export function createNotesContext(api: ApiClient, host: string): NotesContext {
   return {
-    api: userNotesEnabled() ? api : null,
+    api,
     host,
     sessionSignal: api.getSession().signal,
   };
@@ -75,7 +71,7 @@ export function currentNotesContext(): NotesContext | null {
 }
 
 // ---------------------------------------------------------------------------
-// localStorage (no capability)
+// localStorage (notes an older client kept on this device)
 // ---------------------------------------------------------------------------
 
 /** The legacy unscoped key, from before per-server notes (or when the caller
@@ -104,12 +100,6 @@ export function loadLocalNote(host: string, userId: number): string {
   return migrateLegacyValue(legacyNoteKey(userId), scopedNoteKey(userId, host)) ?? "";
 }
 
-/** Keep `text` on this device. */
-export function saveLocalNote(host: string, userId: number, text: string): void {
-  // Storage unavailable or full: the note is simply not kept.
-  writeStored(host !== "" ? scopedNoteKey(userId, host) : legacyNoteKey(userId), text);
-}
-
 /** Move a local note the server overrides out of the upload path, keeping its text. */
 function keepLocalNote(host: string, userId: number, text: string): void {
   if (!writeStored(`${KEPT_NOTE_PREFIX}${host}:${userId}`, text)) return;
@@ -132,20 +122,17 @@ function isSessionGone(err: unknown): boolean {
 }
 
 /**
- * The note to show. With `api` (the capability) it is the server's; if the
- * server has none and this device does, the local note is uploaded and its key
- * removed on success. A differing local note is moved to the kept key. With a null
- * `api` it is the local note. A failed GET shows the local note (or "").
+ * The note to show: the server's. If the server has none and this device does,
+ * the local note is uploaded and its key removed on success. A differing local
+ * note is moved to the kept key. A failed GET shows the local note (or "").
  */
 export async function loadNote(
-  api: NotesApi | null,
+  api: NotesApi,
   host: string,
   userId: number,
   signal: AbortSignal,
   canUpload: () => boolean = () => true,
 ): Promise<string> {
-  if (api === null) return loadLocalNote(host, userId);
-
   let server: UserNote;
   try {
     server = await api.getUserNote(userId, signal);
@@ -185,7 +172,7 @@ export async function loadNote(
 // ---------------------------------------------------------------------------
 
 export interface NoteSaverOptions {
-  readonly api: NotesApi | null;
+  readonly api: NotesApi;
   readonly host: string;
   readonly userId: number;
   /** Ends with the session that opened the card; a flush after it is dropped. */
@@ -197,7 +184,7 @@ export interface NoteSaverOptions {
 }
 
 export interface NoteSaver {
-  /** The text changed: saved at once locally, after the debounce on the server. */
+  /** The text changed: sent to the server after the debounce. */
   change(text: string): void;
   /** Send any unsent text now (blur, close). Retries a failed save. */
   flush(): Promise<void>;
@@ -210,7 +197,7 @@ export interface NoteSaver {
  * touching whichever session is live now.
  */
 export function createNoteSaver(options: NoteSaverOptions): NoteSaver {
-  const { api, host, userId, sessionSignal, ownerSignal, onFailedChange } = options;
+  const { api, userId, sessionSignal, ownerSignal, onFailedChange } = options;
   let pending: string | null = null;
   let failed = false;
   let cancelTimer: (() => void) | null = null;
@@ -224,7 +211,7 @@ export function createNoteSaver(options: NoteSaverOptions): NoteSaver {
 
   async function send(): Promise<void> {
     const text = pending;
-    if (text === null || api === null) return;
+    if (text === null) return;
     if (sessionSignal.aborted) {
       pending = null;
       return;
@@ -251,10 +238,6 @@ export function createNoteSaver(options: NoteSaverOptions): NoteSaver {
   }
 
   function change(text: string): void {
-    if (api === null) {
-      saveLocalNote(host, userId, text);
-      return;
-    }
     pending = text;
     cancelTimer?.();
     cancelTimer = setOwnedTimeout(
@@ -276,10 +259,6 @@ export function createNoteSaver(options: NoteSaverOptions): NoteSaver {
 
 /** One card's view of one note: what the popup and the DM panel talk to. */
 export interface NoteBinding {
-  /** True when the note is on the server (it loads asynchronously). */
-  readonly remote: boolean;
-  /** The note on this device, read now. The first paint when not `remote`. */
-  readLocal(): string;
   load(signal: AbortSignal): Promise<string>;
   change(text: string): void;
   flush(): void;
@@ -309,8 +288,6 @@ export function createNoteBinding(context: NotesContext, userId: number): NoteBi
   let touched = false;
 
   return {
-    remote: context.api !== null,
-    readLocal: () => loadLocalNote(context.host, userId),
     load: (signal) => loadNote(context.api, context.host, userId, signal, () => !touched),
     change: (text) => {
       if (destroyed) return;

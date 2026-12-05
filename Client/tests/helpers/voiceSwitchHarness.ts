@@ -13,6 +13,7 @@ import type {
 } from "../../src/features/connection/dispatchContext";
 import { resetVoiceStore, voiceStore } from "@stores/voice.store";
 import { channelsStore, resetChannelsStore } from "@stores/channels.store";
+import { authStore } from "@stores/auth.store";
 import { resetJoinRequest } from "../../src/features/voice/joinRequest";
 
 export const OLD = 1;
@@ -27,7 +28,6 @@ export function selfRow(channelId: number): Payload<"voice_state"> {
     username: "me",
     muted: false,
     deafened: false,
-    speaking: false,
     camera: false,
     screenshare: false,
   };
@@ -62,6 +62,13 @@ export function wireVoice(): void {
   mocks.mockRoom.state = "connected";
   mocks.mockRoom.connect.mockResolvedValue(undefined);
   voice.setServerHost("localhost:7880");
+  // Signed in as SELF: the identity key that signs the announce is scoped by
+  // host and user, and an unsigned announce is never sent.
+  authStore.setState((prev) => ({
+    ...prev,
+    user: { id: SELF, username: "self", role: "member", role_ids: [] } as never,
+    isAuthenticated: true,
+  }));
   voice.setWsClient({ send, getState: () => "connected", ping: async () => {} } as never);
   voice.setOnError(onError);
 }
@@ -71,6 +78,7 @@ export function unwireVoice(): void {
   resetJoinRequest();
   resetVoiceStore();
   resetChannelsStore();
+  authStore.setState((prev) => ({ ...prev, user: null, isAuthenticated: false }));
   vi.useRealTimers();
 }
 

@@ -52,6 +52,7 @@ test.describe("Member List", () => {
           username: "newjoiner",
           avatar: "",
           role: "member",
+          role_ids: [3],
         },
       },
     });

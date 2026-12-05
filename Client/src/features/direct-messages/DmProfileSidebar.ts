@@ -5,8 +5,7 @@
  *
  * Content: 80px avatar, name, @username (when a nickname stands in for it),
  * custom status, status dot + label, about section, "Member Since" date, an
- * editable private Note field (kept on the server with the `user_notes`
- * capability, else in localStorage), Report and Block.
+ * editable private Note field (kept on the server), Report and Block.
  *
  * A11y: role="complementary", aria-label="User profile", Esc to close,
  * focus first focusable on open.
@@ -62,7 +61,7 @@ export function createDmProfileSidebar(
 ): DmProfileSidebarComponent {
   const disposable = new Disposable();
   const { signal } = disposable;
-  const { onClose, host = "" } = options;
+  const { onClose } = options;
   let user = options.user;
 
   let panel: HTMLDivElement | null = null;
@@ -308,9 +307,7 @@ export function createDmProfileSidebar(
 
     appendNoteSection(content, {
       userId: user.id,
-      host,
       notes: options.notes,
-      signal,
       contentSignal,
     });
 

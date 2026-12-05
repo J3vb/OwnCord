@@ -607,7 +607,6 @@ describe("LiveKitSession", () => {
       wsState = "connected";
       ws = { send: vi.fn(), getState: () => wsState, ping: async () => {} };
       session.setWsClient(ws as never);
-      applyReadyCapabilities({ voice_speaking: true });
       enterConnected(session);
     });
     afterEach(() => {
@@ -628,15 +627,6 @@ describe("LiveKitSession", () => {
       vi.advanceTimersByTime(2000);
 
       expect(reports()).toEqual([true, true, true]);
-    });
-
-    it("sends nothing to a server that does not relay it", () => {
-      applyReadyCapabilities({});
-
-      setRing(true);
-      vi.advanceTimersByTime(2000);
-
-      expect(reports()).toEqual([]);
     });
 
     it("sends nothing while the socket is down, and the stop it missed on the resume", () => {

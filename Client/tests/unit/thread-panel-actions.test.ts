@@ -24,7 +24,7 @@ vi.mock("../../src/features/messaging/MessageList", () => ({
 }));
 vi.mock("../../src/features/messaging/pendingMessages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/features/messaging/pendingMessages")>()),
-  supportsMessageDeduplication: () => true,
+  pendingQueueActive: () => true,
 }));
 
 import { createThreadPanel } from "../../src/features/threads/ThreadPanel";

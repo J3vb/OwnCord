@@ -5,7 +5,6 @@
  */
 
 import type { ContextMenuItem, ContextMenuSeparator } from "@lib/ui/contextMenu";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
 import type { Message } from "@stores/messages.store";
 import { isServerRowKind } from "@lib/text/messageKind";
 
@@ -314,7 +313,7 @@ function placeItems(ctx: MenuContext, req: MessageMenuRequest): MenuEntry[] {
     });
   }
   const markUnread = req.markUnread;
-  if (markUnread !== undefined && readPointerEnabled()) {
+  if (markUnread !== undefined) {
     items.push({
       label: messageMenuText("markUnread"),
       testId: "msg-menu-mark-unread",

@@ -61,14 +61,11 @@ const member = (): ReturnType<typeof createMemberContextMenu> =>
     y: 40,
     userId: 2,
     username: "Bob",
-    currentRole: "member",
-    availableRoles: ["member"],
     showAdminActions: false,
     isBlocked: false,
     onToggleBlock: vi.fn(async () => {}),
     onKick: vi.fn(async () => {}),
     onBan: vi.fn(),
-    onChangeRole: vi.fn(async () => {}),
   });
 
 describe("one open menu", () => {

@@ -107,9 +107,6 @@ var panelExcludedKeys = []string{
 	// A voice grant rule the person running the server sets in config.yaml
 	// or the environment, read once at start-up.
 	"voice.restrict_data_publishing",
-	// Retired: push.enabled alone turns on sending. A stored override is
-	// kept in the file for a downgrade but never applied.
-	"push.dispatch_enabled",
 }
 
 func TestEditableKeys_ExactInventory(t *testing.T) {
@@ -140,9 +137,9 @@ func TestEditableKeys_ProtectedKeysStayOut(t *testing.T) {
 			t.Errorf("IsEditable(%q) = true for a key that is not a config leaf", key)
 		}
 	}
-	// The two lists together hold 82 distinct keys.
-	if n := len(panelEditableKeys) + len(panelExcludedKeys); n != 82 {
-		t.Errorf("editable %d + excluded %d = %d keys, want 82",
+	// The two lists together hold 81 distinct keys (push.dispatch_enabled was retired in 3.0.0).
+	if n := len(panelEditableKeys) + len(panelExcludedKeys); n != 81 {
+		t.Errorf("editable %d + excluded %d = %d keys, want 81",
 			len(panelEditableKeys), len(panelExcludedKeys), n)
 	}
 }

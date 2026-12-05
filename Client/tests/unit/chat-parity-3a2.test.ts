@@ -29,14 +29,36 @@ import { setChannels } from "../../src/stores/channels.store";
 import type { ReadyChannel } from "../../src/lib/types";
 import { resetMembersState } from "../helpers/storeResets";
 import { resetChannelsState } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: "Text", position: 0 },
-  { id: 2, name: "game-night", type: "text", category: "Text", position: 1 },
-  { id: 3, name: "Lounge", type: "voice", category: null, position: 2 },
-  { id: 4, name: "has space", type: "text", category: null, position: 3 },
-  { id: 5, name: "dm", type: "dm", category: null, position: 4 },
-  { id: 6, name: "angels", type: "announcement", category: "News", position: 5 },
+  {
+    ...CHANNEL_VERDICTS,
+    id: 1,
+    name: "general",
+    type: "text",
+    category: "Text",
+    position: 0,
+  },
+  {
+    ...CHANNEL_VERDICTS,
+    id: 2,
+    name: "game-night",
+    type: "text",
+    category: "Text",
+    position: 1,
+  },
+  readyChannel(3, "Lounge", 2, "voice"),
+  readyChannel(4, "has space", 3),
+  readyChannel(5, "dm", 4, "dm"),
+  {
+    ...CHANNEL_VERDICTS,
+    id: 6,
+    name: "angels",
+    type: "announcement",
+    category: "News",
+    position: 5,
+  },
 ];
 
 beforeAll(async () => {
@@ -74,17 +96,28 @@ describe("filterChannelSuggestions", () => {
 
   it("offers a shared name once, as the channel its link opens", () => {
     setChannels([
-      { id: 1, name: "general", type: "text", category: "Text", position: 0 },
-      { id: 2, name: "General", type: "voice", category: "Voice", position: 1 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "general",
+        type: "text",
+        category: "Text",
+        position: 0,
+      },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 2,
+        name: "General",
+        type: "voice",
+        category: "Voice",
+        position: 1,
+      },
     ]);
     expect(filterChannelSuggestions("gen").map((s) => s.id)).toEqual([1]);
   });
 
   it("orders channels that share a position by id, as the sidebar does", () => {
-    setChannels([
-      { id: 9, name: "chat-a", type: "text", category: null, position: 0 },
-      { id: 7, name: "chat-b", type: "text", category: null, position: 0 },
-    ]);
+    setChannels([readyChannel(9, "chat-a"), readyChannel(7, "chat-b")]);
     expect(filterChannelSuggestions("chat").map((s) => s.name)).toEqual(["chat-b", "chat-a"]);
   });
 
@@ -102,6 +135,7 @@ describe("filterChannelSuggestions", () => {
         type: "text" as const,
         category: null,
         position: i,
+        ...CHANNEL_VERDICTS,
       })),
     );
     expect(filterChannelSuggestions("c")).toHaveLength(MAX_CHANNEL_SUGGESTIONS);

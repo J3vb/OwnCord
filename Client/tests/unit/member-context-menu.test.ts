@@ -45,7 +45,7 @@ function seedRoles(modPerms: number): void {
 function signInAs(id: number, role: string): void {
   authStore.setState(() => ({
     token: "tok",
-    user: { id, username: `u${id}`, avatar: null, role },
+    user: { role_ids: [], id, username: `u${id}`, avatar: null, role },
     serverName: "Test",
     motd: null,
     isAuthenticated: true,
@@ -91,7 +91,6 @@ describe("member context menu: Change Nickname", () => {
       currentUserRole: "Moderator",
       onKick: vi.fn().mockResolvedValue(undefined),
       onBan: vi.fn(),
-      onChangeRole: vi.fn().mockResolvedValue(undefined),
       onToggleBlock: vi.fn().mockResolvedValue(undefined),
       onChangeNickname,
     };
@@ -109,7 +108,6 @@ describe("member context menu: Change Nickname", () => {
   it("Change Nickname with bit, rank and capability", async () => {
     seedRoles(NICK);
     signInAs(10, "Moderator");
-    applyReadyCapabilities({ manage_nicknames: true });
     await openMenu(12);
     expect(item()?.textContent).toBe("Change Nickname");
     item()!.click();
@@ -121,23 +119,13 @@ describe("member context menu: Change Nickname", () => {
   it("Administrator needs no explicit bit", async () => {
     seedRoles(0);
     signInAs(1, "Admin");
-    applyReadyCapabilities({ manage_nicknames: true });
     await openMenu(12);
     expect(item()).not.toBeNull();
-  });
-
-  it("hidden without capability (old server with the bit)", async () => {
-    seedRoles(NICK);
-    signInAs(10, "Moderator");
-    applyReadyCapabilities({});
-    await openMenu(12);
-    expect(item()).toBeNull();
   });
 
   it("hidden without the bit", async () => {
     seedRoles(Permission.MODERATE_MEMBERS);
     signInAs(10, "Moderator");
-    applyReadyCapabilities({ manage_nicknames: true });
     await openMenu(12);
     expect(item()).toBeNull();
   });
@@ -145,7 +133,6 @@ describe("member context menu: Change Nickname", () => {
   it("hidden at equal rank", async () => {
     seedRoles(NICK);
     signInAs(10, "Moderator");
-    applyReadyCapabilities({ manage_nicknames: true });
     await openMenu(11);
     expect(item()).toBeNull();
   });
@@ -153,7 +140,6 @@ describe("member context menu: Change Nickname", () => {
   it("never for self", async () => {
     seedRoles(NICK);
     signInAs(12, "Admin");
-    applyReadyCapabilities({ manage_nicknames: true });
     await openMenu(12);
     expect(item()).toBeNull();
   });

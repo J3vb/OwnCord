@@ -5,9 +5,11 @@ import { isHideMutedChannels, setHideMutedChannels } from "@lib/prefs/hideMutedC
 import { closeBottomSheet } from "@lib/ui/bottomSheet";
 import { Permission, type ReadyChannel } from "../../src/lib/types";
 import { signInAs } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const CHANNELS: ReadyChannel[] = [
   {
+    ...CHANNEL_VERDICTS,
     id: 1,
     name: "general",
     type: "text",
@@ -53,7 +55,7 @@ describe("server menu on a phone", () => {
       vi.fn((q: string) => ({ matches: phone && q.includes("pointer: coarse") })),
     );
     localStorage.clear();
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
     setChannels(CHANNELS);
     grant(Permission.SEND_MESSAGES);
     actions = {

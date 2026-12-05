@@ -5,7 +5,6 @@
 
 import { createStore } from "@lib/store";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
-import { registerRoleIdLookup } from "@lib/presence/roleLookup";
 import type {
   ReadyChannel,
   ReadyRole,
@@ -58,14 +57,6 @@ const INITIAL_STATE: ChannelsState = {
 };
 
 export const channelsStore = createStore<ChannelsState>(INITIAL_STATE);
-
-// A server that sends no `role_ids` names the user's one role only; mention
-// matching finds its id through the roster (registered here because
-// features/messaging/mentions sits below the stores).
-registerRoleIdLookup((name) => {
-  const lower = name.toLowerCase();
-  return channelsStore.getState().roles.find((r) => r.name.toLowerCase() === lower)?.id;
-});
 
 /**
  * How many unread messages each channel had at the moment it was last opened.
@@ -145,13 +136,6 @@ export function resetChannelsStore(): void {
   channelsStore.setState(() => INITIAL_STATE);
 }
 void registerSessionReset("channels:store", resetChannelsStore); // app-lifetime
-
-/** Look up a role ID by name (case-insensitive). Returns undefined if not found. */
-export function getRoleIdByName(name: string): number | undefined {
-  const roles = channelsStore.getState().roles;
-  const match = roles.find((r) => r.name.toLowerCase() === name.toLowerCase());
-  return match?.id;
-}
 
 /** Add a single channel from a channel_create event. Idempotent: a re-send
  *  keeps the per-user fields the frame does not carry (see channelFromCreate). */

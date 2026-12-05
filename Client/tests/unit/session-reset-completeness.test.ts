@@ -60,7 +60,6 @@ import {
   fetchServerFile,
   wireMediaPath,
 } from "../../src/features/messaging/content/attachmentServerFetch";
-import { applyReadyCapabilities } from "../../src/lib/net/serverCapabilities";
 import { renderGenericLinkPreview } from "../../src/features/messaging/content/embeds";
 import { renderInlineImage } from "../../src/features/messaging/content/media";
 import { getImageBox, setImageBox } from "../../src/features/messaging/content/imageSizes";
@@ -350,7 +349,6 @@ const PROBES: readonly Probe[] = [
     name: "attachmentServerFetch:suffix",
     mutate: async () => {
       setServerHost("chat.example");
-      applyReadyCapabilities({ media_suffix: true });
       fetchMock
         .mockReset()
         .mockResolvedValueOnce({ ok: false, status: 404, headers: new Headers() })
@@ -364,7 +362,6 @@ const PROBES: readonly Probe[] = [
       expect(wireMediaPath("/api/v1/files/1", "image")).toBe("/api/v1/files/1");
     },
     isInitial: () => {
-      applyReadyCapabilities({ media_suffix: true });
       return wireMediaPath("/api/v1/files/1", "image") === "/api/v1/files/1.webp";
     },
   },

@@ -42,7 +42,7 @@ function ch(
 function signIn(role: string): void {
   authStore.setState(() => ({
     token: "t",
-    user: { id: 1, username: "tester", avatar: null, role },
+    user: { role_ids: [], id: 1, username: "tester", avatar: null, role },
     serverName: "s",
     motd: "",
     isAuthenticated: true,

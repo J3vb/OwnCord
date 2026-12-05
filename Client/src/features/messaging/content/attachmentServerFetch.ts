@@ -7,7 +7,6 @@
 import { isWebPageContentType } from "@lib/net/gatewayBlock";
 import { ensureHttpProxy } from "@lib/net/httpProxy";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
-import { mediaSuffixEnabled } from "@lib/net/serverCapabilities";
 import { authStore, getToken } from "@stores/auth.store";
 import { desktop } from "../../../platform/desktop";
 import { isConvertedImageMime, log, serverHost } from "./attachmentUrls";
@@ -206,12 +205,11 @@ void registerSessionReset(
 
 /**
  * The path to put on the wire: with the label extension for an automatic
- * media load against a server that advertises `media_suffix`, else the
- * canonical path. Request filters skip paths ending in a media extension; the
+ * media load, else the canonical path. Request filters skip paths ending in a media extension; the
  * server ignores which one it is and still sends the file's real type.
  */
 export function wireMediaPath(pathname: string, kind: MediaKind | undefined): string {
-  if (kind === undefined || suffixingStopped || !mediaSuffixEnabled()) return pathname;
+  if (kind === undefined || suffixingStopped) return pathname;
   if (!SUFFIXABLE_MEDIA_PATHS.some((shape) => shape.test(pathname))) return pathname;
   return `${pathname}.${MEDIA_KIND_EXTENSION[kind]}`;
 }

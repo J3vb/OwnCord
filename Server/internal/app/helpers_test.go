@@ -109,7 +109,7 @@ func resumeWithLastSeq(ctx context.Context, t testing.TB, hub *ws.Hub, token str
 
 	raw, _ := json.Marshal(map[string]any{
 		"type":    "auth",
-		"payload": map[string]any{"token": token, "last_seq": lastSeq},
+		"payload": map[string]any{"token": token, "last_seq": lastSeq, "epoch": ws.ProtocolEpoch},
 	})
 	mustDo(t, "write auth", conn.Write(dialCtx, websocket.MessageText, raw))
 	if _, _, err := conn.Read(dialCtx); err != nil {

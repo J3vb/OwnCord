@@ -29,7 +29,7 @@ import type { Message } from "../../stores/messages.store";
 
 vi.mock("@stores/readState", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@stores/readState")>();
-  return { ...actual, markChannelRead: vi.fn() };
+  return { ...actual, markChannelReadSeen: vi.fn() };
 });
 vi.mock("../../lib/ui/toast", () => ({ showToast: vi.fn() }));
 vi.mock("../notifications/notifications", () => ({
@@ -42,14 +42,22 @@ vi.mock("../../lib/prefs/lastChannel", () => ({
   rememberLastChannel: vi.fn(),
   setLastChannelHost: vi.fn(),
 }));
-import { markChannelRead } from "@stores/readState";
+import { markChannelReadSeen } from "@stores/readState";
 import { showToast } from "../../lib/ui/toast";
 import { notifyChannelActivity, notifyMention } from "../notifications/notifications";
+import { CHANNEL_VERDICTS } from "../../../tests/helpers/channelVerdicts";
 
 vi.spyOn(console, "info").mockImplementation(() => {});
 
 function channel(id: number, type: ReadyChannel["type"], position: number): ReadyChannel {
-  return { id, name: `c${id}`, type, category: null, position };
+  return {
+    ...CHANNEL_VERDICTS,
+    id,
+    name: `c${id}`,
+    type,
+    category: null,
+    position,
+  };
 }
 
 function ready(channels: ReadyChannel[], dmIds: number[] = []): Payload<"ready"> {
@@ -184,18 +192,18 @@ describe("applyReadyActiveChannel", () => {
 describe("markReadyActiveChannelRead", () => {
   it("marks the channel the user was reading", () => {
     markReadyActiveChannelRead(5);
-    expect(markChannelRead).toHaveBeenCalledWith(5);
+    expect(markChannelReadSeen).toHaveBeenCalledWith(5);
   });
 
   it("marks nothing for a forum, which holds no messages", () => {
     setChannels([channel(5, "forum", 0)]);
     markReadyActiveChannelRead(5);
-    expect(markChannelRead).not.toHaveBeenCalled();
+    expect(markChannelReadSeen).not.toHaveBeenCalled();
   });
 
   it("marks nothing when there is no channel to mark", () => {
     markReadyActiveChannelRead(null);
-    expect(markChannelRead).not.toHaveBeenCalled();
+    expect(markChannelReadSeen).not.toHaveBeenCalled();
   });
 
   it("keeps the restated unread count and sends no mark_read on an unfocused ready", () => {
@@ -206,7 +214,7 @@ describe("markReadyActiveChannelRead", () => {
     const seen = applyReadyActiveChannel(ready([channel(5, "text", 0)]));
     markReadyActiveChannelRead(seen);
 
-    expect(markChannelRead).not.toHaveBeenCalled();
+    expect(markChannelReadSeen).not.toHaveBeenCalled();
     expect(channelsStore.getState().channels.get(5)?.unreadCount).toBe(5);
   });
 
@@ -215,7 +223,7 @@ describe("markReadyActiveChannelRead", () => {
 
     markReadyActiveChannelRead(5);
 
-    expect(markChannelRead).not.toHaveBeenCalled();
+    expect(markChannelReadSeen).not.toHaveBeenCalled();
   });
 
   it("does not mark an active channel read while its list is scrolled up", () => {
@@ -224,7 +232,7 @@ describe("markReadyActiveChannelRead", () => {
     markReadyActiveChannelRead(5);
     setLiveTailInView(5, true);
 
-    expect(markChannelRead).not.toHaveBeenCalled();
+    expect(markChannelReadSeen).not.toHaveBeenCalled();
   });
 });
 
@@ -392,13 +400,13 @@ describe("handleMemberUpdate", () => {
   it("syncs the signed-in user's own role into authStore", () => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 9, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 9, username: "me", avatar: null, role: "member" },
     }));
 
-    handleMemberUpdate({ user_id: 9, role: "admin" });
+    handleMemberUpdate({ role_ids: [], user_id: 9, role: "admin" });
     expect(authStore.getState().user?.role).toBe("admin");
 
-    handleMemberUpdate({ user_id: 10, role: "member" });
+    handleMemberUpdate({ role_ids: [], user_id: 10, role: "member" });
     expect(authStore.getState().user?.role).toBe("admin");
   });
 });

@@ -27,6 +27,7 @@ import {
   resetServerCapabilities,
 } from "@lib/net/serverCapabilities";
 import type { WsClient } from "@lib/ws";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 const glyph = (el: Element | null): string => el?.querySelector("svg")?.innerHTML ?? "";
 const FORUM_GLYPH = createIcon("messages-square", 14).innerHTML;
@@ -47,7 +48,14 @@ describe("forum settings in the channel store", () => {
     expect(channelsStore.getState().channels.get(FORUM)?.forum?.tags).toEqual(TAGS);
     expect(channelsStore.getState().channels.get(FORUM)?.type).toBe("forum");
 
-    addChannel({ id: FORUM, name: "feedback", type: "forum", category: null, position: 0 });
+    addChannel({
+      ...CHANNEL_VERDICTS,
+      id: FORUM,
+      name: "feedback",
+      type: "forum",
+      category: null,
+      position: 0,
+    });
     expect(channelsStore.getState().channels.get(FORUM)?.forum?.tags).toEqual(TAGS);
 
     updateChannel({
@@ -65,7 +73,7 @@ describe("forum settings in the channel store", () => {
   });
 
   it("is absent on a text channel", () => {
-    setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(1, "general")]);
     expect(channelsStore.getState().channels.get(1)?.forum).toBeUndefined();
   });
 
@@ -97,8 +105,22 @@ describe("forum_post_create_ok through the dispatcher", () => {
 describe("forum rows elsewhere", () => {
   beforeEach(() => {
     setChannels([
-      { id: 1, name: "general", type: "text", category: "Text", position: 0 },
-      { id: FORUM, name: "feedback", type: "forum", category: "Text", position: 1 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "general",
+        type: "text",
+        category: "Text",
+        position: 0,
+      },
+      {
+        ...CHANNEL_VERDICTS,
+        id: FORUM,
+        name: "feedback",
+        type: "forum",
+        category: "Text",
+        position: 1,
+      },
     ]);
   });
 

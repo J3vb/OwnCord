@@ -26,6 +26,7 @@ import {
   useSidebarScope,
 } from "../../helpers/channelSidebarHarness";
 import { signInAs } from "../../helpers/storeSeeds";
+import { CHANNEL_VERDICTS, readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
@@ -136,7 +137,7 @@ describe("ChannelSidebar", () => {
     const onEditChannel = vi.fn();
     fx.sidebar.destroy?.();
     // Set a regular member (not admin/owner)
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
     fx.sidebar = createChannelSidebar({
       onVoiceJoin: fx.onVoiceJoin,
       onOpenCall: fx.onOpenCall,
@@ -192,7 +193,7 @@ describe("ChannelSidebar", () => {
       setRoles([
         { id: 3, name: "Moderator", color: null, permissions: Permission.MANAGE_MESSAGES },
       ]);
-      signInAs({ id: 3, username: "Mod", avatar: null, role: "moderator" });
+      signInAs({ role_ids: [], id: 3, username: "Mod", avatar: null, role: "moderator" });
     });
 
     // A moderator is not owner/admin, so the menu exists only because of purge.
@@ -217,7 +218,7 @@ describe("ChannelSidebar", () => {
   it("offers Purge Messages once a live role update grants MANAGE_MESSAGES", () => {
     mountPurgeSidebar(() => {
       setRoles([{ id: 3, name: "Moderator", color: null, permissions: 0 }]);
-      signInAs({ id: 3, username: "Mod", avatar: null, role: "moderator" });
+      signInAs({ role_ids: [], id: 3, username: "Mod", avatar: null, role: "moderator" });
     });
     openChannelCtxMenu();
     expect(document.querySelector('[data-testid="ctx-purge-messages"]')).toBeNull();
@@ -298,8 +299,18 @@ describe("ChannelSidebar", () => {
     const onCreateChannel = vi.fn();
     rebuildAsAdmin({ onCreateChannel });
     setChannels([
-      { id: 1, name: "general", type: "text", category: "Chat", category_id: 4, position: 0 },
-      { id: 2, name: "lounge", type: "voice", category: null, position: 1 },
+      {
+        can_send: true,
+        can_delete_others: false,
+        can_pin: false,
+        id: 1,
+        name: "general",
+        type: "text",
+        category: "Chat",
+        category_id: 4,
+        position: 0,
+      },
+      readyChannel(2, "lounge", 1, "voice"),
     ]);
     fx.sidebar.mount(fx.container);
 
@@ -330,7 +341,7 @@ describe("ChannelSidebar", () => {
 
   it("does not show create channel button for non-admin users", () => {
     remountWithCreate(() => {
-      signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+      signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
     });
 
     const addBtn = fx.container.querySelector(".category-add-btn");
@@ -345,7 +356,7 @@ describe("ChannelSidebar", () => {
       setRoles([
         { id: 3, name: "Moderator", color: null, permissions: Permission.MANAGE_CHANNELS },
       ]);
-      signInAs({ id: 3, username: "Mod", avatar: null, role: "moderator" });
+      signInAs({ role_ids: [], id: 3, username: "Mod", avatar: null, role: "moderator" });
     });
 
     expect(fx.container.querySelector(".category-add-btn")).not.toBeNull();
@@ -356,7 +367,7 @@ describe("ChannelSidebar", () => {
       // A role the server DID send, holding no channel bit: the name fallback
       // must not apply, even for a role called "admin".
       setRoles([{ id: 2, name: "Admin", color: null, permissions: Permission.SEND_MESSAGES }]);
-      signInAs({ id: 2, username: "Admin", avatar: null, role: "admin" });
+      signInAs({ role_ids: [], id: 2, username: "Admin", avatar: null, role: "admin" });
     });
 
     expect(fx.container.querySelector(".category-add-btn")).toBeNull();
@@ -370,7 +381,7 @@ describe("ChannelSidebar", () => {
 
   it("repaints channel-management affordances when the signed-in user's own role changes", () => {
     remountWithCreate(() => {
-      signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+      signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
     });
 
     // Starts as a plain member: no "+" button.
@@ -391,7 +402,7 @@ describe("ChannelSidebar", () => {
   it("repaints channel-management affordances when the role list's permission mask changes", () => {
     remountWithCreate(() => {
       setRoles([{ id: 3, name: "Moderator", color: null, permissions: Permission.SEND_MESSAGES }]);
-      signInAs({ id: 3, username: "Mod", avatar: null, role: "moderator" });
+      signInAs({ role_ids: [], id: 3, username: "Mod", avatar: null, role: "moderator" });
     });
 
     // Moderator role holds no MANAGE_CHANNELS bit yet.
@@ -410,7 +421,7 @@ describe("ChannelSidebar", () => {
 
   it("right-click on other user's voice row opens volume context menu", async () => {
     // Set current user to something different from the voice user
-    signInAs({ id: 99, username: "Me", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 99, username: "Me", avatar: null, role: "member" });
 
     setChannels(testChannels);
     addVoiceUser(3, 80, "OtherUser");
@@ -453,7 +464,7 @@ describe("ChannelSidebar", () => {
   ): Promise<HTMLElement | null> {
     fx.sidebar.destroy?.();
     setRoles([{ id: 3, name: "Moderator", color: null, permissions }]);
-    signInAs({ id: 99, username: "Mod", avatar: null, role: "moderator" });
+    signInAs({ role_ids: [], id: 99, username: "Mod", avatar: null, role: "moderator" });
     fx.sidebar = createChannelSidebar({
       onVoiceJoin: fx.onVoiceJoin,
       onOpenCall: fx.onOpenCall,
@@ -477,7 +488,6 @@ describe("ChannelSidebar", () => {
       username: "Target",
       muted: false,
       deafened: false,
-      speaking: false,
       camera: false,
       screenshare: false,
       ...voiceUser,
@@ -544,6 +554,7 @@ describe("ChannelSidebar", () => {
     const channels: ReadyChannel[] = [
       ...testChannels.map((ch) => (ch.id === 3 ? { ...ch, can_moderate_voice: false } : ch)),
       {
+        ...CHANNEL_VERDICTS,
         id: 5,
         name: "voice-two",
         type: "voice",
@@ -594,6 +605,7 @@ describe("ChannelSidebar", () => {
         ch.type === "voice" ? { ...ch, can_moderate_voice: false, can_move_voice: true } : ch,
       ),
       {
+        ...CHANNEL_VERDICTS,
         id: 5,
         name: "voice-two",
         type: "voice",
@@ -707,7 +719,14 @@ describe("ChannelSidebar", () => {
     const cb = voiceModCallbacks();
     const channels: ReadyChannel[] = [
       ...testChannels,
-      { id: 5, name: "voice-two", type: "voice", category: "Voice Channels", position: 1 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 5,
+        name: "voice-two",
+        type: "voice",
+        category: "Voice Channels",
+        position: 1,
+      },
     ];
     uiStore.setState((prev) => ({ ...prev, connectionStatus: "reconnecting" }));
     const menu = await openVoiceMenuAs(MUTE_AND_MOVE, {}, cb, channels);
@@ -748,7 +767,14 @@ describe("ChannelSidebar", () => {
   it("gives a MUTE_MEMBERS-only role no Move to: only MOVE_MEMBERS opens a move", async () => {
     const menu = await openVoiceMenuAs(Permission.MUTE_MEMBERS, {}, voiceModCallbacks(), [
       ...testChannels,
-      { id: 5, name: "voice-two", type: "voice", category: "Voice Channels", position: 1 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 5,
+        name: "voice-two",
+        type: "voice",
+        category: "Voice Channels",
+        position: 1,
+      },
     ]);
     expect(menu!.querySelector('[data-action="server-mute"]')).not.toBeNull();
     expect(menu!.querySelector('[data-action="move-to"]')).toBeNull();
@@ -765,7 +791,14 @@ describe("ChannelSidebar", () => {
 
     const menu2 = await openVoiceMenuAs(MUTE_AND_MOVE, {}, cb, [
       ...testChannels,
-      { id: 5, name: "voice-two", type: "voice", category: "Voice Channels", position: 1 },
+      {
+        ...CHANNEL_VERDICTS,
+        id: 5,
+        name: "voice-two",
+        type: "voice",
+        category: "Voice Channels",
+        position: 1,
+      },
     ]);
     const moveItems2 = menu2!.querySelectorAll("[data-move-channel]");
     expect(moveItems2.length).toBe(1);
@@ -789,7 +822,6 @@ describe("ChannelSidebar", () => {
       username: "Selfmuted",
       muted: true,
       deafened: false,
-      speaking: false,
       camera: false,
       screenshare: false,
       server_muted: true,
@@ -847,7 +879,6 @@ describe("ChannelSidebar", () => {
       username: "DeafAndModMuted",
       muted: true,
       deafened: true,
-      speaking: false,
       camera: false,
       screenshare: false,
       server_muted: true,
@@ -882,14 +913,23 @@ describe("ChannelSidebar channel context menu permissions", () => {
 
   function mountAs(roleName: string, permissions: number): HTMLElement | null {
     setRoles([{ id: 9, name: roleName, color: null, permissions }]);
-    signInAs({ id: 9, username: "U", avatar: null, role: roleName });
+    signInAs({ role_ids: [], id: 9, username: "U", avatar: null, role: roleName });
     sidebar = createChannelSidebar({
       onVoiceJoin: vi.fn(),
       onOpenCall: vi.fn(),
       onEditChannel: vi.fn(),
       onDeleteChannel: vi.fn(),
     });
-    setChannels([{ id: 1, name: "general", type: "text", category: "Text Channels", position: 0 }]);
+    setChannels([
+      {
+        ...CHANNEL_VERDICTS,
+        id: 1,
+        name: "general",
+        type: "text",
+        category: "Text Channels",
+        position: 0,
+      },
+    ]);
     sidebar.mount(container);
 
     rightClick(container.querySelector('[data-channel-id="1"]') as HTMLElement, 5, 5);

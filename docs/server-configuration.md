@@ -133,9 +133,10 @@ answers `503 PUSH_DISABLED` after authenticating the caller, and nothing is
 written. Turning it off again later keeps existing subscription rows —
 nothing is sent to them — but the staleness sweep keeps running.
 
-One switch, `push.enabled`, turns on both device registration and sending
-(the older second switch, `push.dispatch_enabled`, is deprecated and ignored;
-a config file or settings override that still names it loads fine).
+One switch, `push.enabled`, turns on both device registration and sending.
+The older second switch, `push.dispatch_enabled`, was removed in 3.0.0: a
+config file or settings override that still names it loads fine, and the
+server logs it as an unknown key with no effect.
 **Turning push on makes the server open outbound HTTPS connections to the
 push service named in each stored subscription's endpoint** — see
 [diagnostics.md](architecture/diagnostics.md)'s egress table. With push
@@ -175,7 +176,6 @@ ntfy.sh, or one published on a public address.
 | ---------------------------- | ------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `push.enabled`               | bool   | `false` | Owner opt-in for Web Push: devices may register and the server sends to them. Opens outbound connections to the push service named in each subscription's endpoint. Routes are always mounted.             |
 | `push.subscription_ttl_days` | int    | `90`    | A subscription whose `last_seen_at` is older than this many days is removed by the maintenance sweep. Clients keep a row alive by re-POSTing the same endpoint. Clamped to 1–3650; `0` falls back to `90`. |
-| `push.dispatch_enabled`      | bool   | `false` | Deprecated and ignored: `push.enabled` alone turns on sending. A config file or settings override that still sets it loads without error; the server logs one Info line at start-up.                       |
 | `push.contact`               | string | `""`    | Operator contact for VAPID JWTs (RFC 8292), sent as `mailto:<contact>` in the token's `sub` claim. Empty omits the claim; some push services require one and will refuse a request without it.             |
 
 **VAPID key and rotation.** The server generates (or loads) a P-256 VAPID key
@@ -471,9 +471,6 @@ These keys stay off the overrides file:
 - `voice.livekit_metrics_url`: set it in `config.yaml` or the environment.
 - `voice.restrict_data_publishing`: a voice grant rule read once at start-up,
   set in `config.yaml` or the environment.
-- `push.dispatch_enabled`: retired, because `push.enabled` alone turns on
-  sending. A value already stored in `config-overrides.json` is kept in the
-  file for a downgrade but never applied.
 
 `server.name` is likewise not offered a second time: the **Settings** page owns
 it and this page links there.
@@ -580,7 +577,7 @@ anyway, so the panel would add risk and save no work. To move it:
 
 <!-- gendocs:config:start -->
 
-Generated from the `yaml` tags of `config.Config` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts, and the tool exits non-zero when a key is documented nowhere above. 85 keys.
+Generated from the `yaml` tags of `config.Config` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts, and the tool exits non-zero when a key is documented nowhere above. 84 keys.
 
 | Key                                         | Documented in                           |
 | ------------------------------------------- | --------------------------------------- |
@@ -617,7 +614,6 @@ Generated from the `yaml` tags of `config.Config` by `cd Server && go run -tags 
 | `plugins.http_allowlist`                    | Plugins (`plugins`)                     |
 | `plugins.max_memory_mb`                     | Plugins (`plugins`)                     |
 | `push.contact`                              | Web Push (`push`)                       |
-| `push.dispatch_enabled`                     | Web Push (`push`)                       |
 | `push.enabled`                              | Web Push (`push`)                       |
 | `push.subscription_ttl_days`                | Web Push (`push`)                       |
 | `security.auth_rate_limit_multiplier`       | Security (`security`)                   |
@@ -719,7 +715,6 @@ that are meant as text, such as `tls.domain` or a version number.
 | `OWNCORD_UPLOAD_USER_QUOTA_MB`              | `upload.user_quota_mb`              |
 | `OWNCORD_PUSH_ENABLED`                      | `push.enabled`                      |
 | `OWNCORD_PUSH_SUBSCRIPTION_TTL_DAYS`        | `push.subscription_ttl_days`        |
-| `OWNCORD_PUSH_DISPATCH_ENABLED`             | `push.dispatch_enabled`             |
 | `OWNCORD_PUSH_CONTACT`                      | `push.contact`                      |
 | `OWNCORD_VOICE_LIVEKIT_API_KEY`             | `voice.livekit_api_key`             |
 | `OWNCORD_VOICE_LIVEKIT_API_SECRET`          | `voice.livekit_api_secret`          |

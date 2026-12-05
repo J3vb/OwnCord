@@ -63,6 +63,9 @@ describe("createChannelController", () => {
     function seedChannel(slowMode: number): void {
       setChannels([
         {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
           id: 42,
           name: "general",
           type: "text",
@@ -155,6 +158,9 @@ describe("createChannelController", () => {
       // so a misattributed ack is unmistakable.
       setChannels([
         {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
           id: 42,
           name: "general",
           type: "text",
@@ -164,6 +170,9 @@ describe("createChannelController", () => {
           slow_mode: 5,
         },
         {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
           id: 43,
           name: "other",
           type: "text",
@@ -222,8 +231,24 @@ describe("createChannelController", () => {
 
     function seed(slowMode: number): void {
       setChannels([
-        { ...base, id: 42, name: "general", slow_mode: slowMode },
-        { ...base, id: 43, name: "other", slow_mode: 0 },
+        {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
+          ...base,
+          id: 42,
+          name: "general",
+          slow_mode: slowMode,
+        },
+        {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
+          ...base,
+          id: 43,
+          name: "other",
+          slow_mode: 0,
+        },
       ]);
       setActiveChannel(42);
     }
@@ -289,7 +314,15 @@ describe("createChannelController", () => {
       const ctrl = mountSeed(0);
       expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(null);
 
-      addChannel({ ...base, id: 42, name: "general", slow_mode: 10 });
+      addChannel({
+        category_id: 0,
+        can_delete_others: false,
+        can_pin: false,
+        ...base,
+        id: 42,
+        name: "general",
+        slow_mode: 10,
+      });
       channelsStore.flush();
       expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(
         "Slow mode is on: one message every 10s",
@@ -306,8 +339,24 @@ describe("createChannelController", () => {
     function seedTwoChannels(): void {
       const base = { type: "text", category: null, position: 0, can_send: true } as const;
       setChannels([
-        { ...base, id: 42, name: "general", slow_mode: 30 },
-        { ...base, id: 43, name: "other", slow_mode: 0 },
+        {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
+          ...base,
+          id: 42,
+          name: "general",
+          slow_mode: 30,
+        },
+        {
+          category_id: 0,
+          can_delete_others: false,
+          can_pin: false,
+          ...base,
+          id: 43,
+          name: "other",
+          slow_mode: 0,
+        },
       ]);
       setActiveChannel(42);
     }

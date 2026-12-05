@@ -84,6 +84,7 @@ const member = (id: number, over: Partial<ReadyMember> = {}): ReadyMember => ({
   username: `user${String(id)}`,
   avatar: null,
   role: "member",
+  role_ids: [],
   status: "online",
   ...over,
 });

@@ -16,7 +16,6 @@ export interface MemberListOptions {
   readonly onKick: (userId: number, username: string) => Promise<void>;
   /** Open the Ban dialog for a member; `displayName` names them in its title. */
   readonly onBan: (userId: number, username: string, displayName: string) => void;
-  readonly onChangeRole: (userId: number, username: string, newRole: string) => Promise<void>;
   /** Open the Change Nickname dialog (MANAGE_NICKNAMES); `current` is the
    *  member's nickname now, null when they have none. Absent hides the item. */
   readonly onChangeNickname?: (userId: number, username: string, current: string | null) => void;

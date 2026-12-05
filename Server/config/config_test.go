@@ -603,61 +603,50 @@ func loadYAMLCapturingLog(t *testing.T, body string) (*config.Config, string) {
 	return cfg, buf.String()
 }
 
-// TestLoadPushDeprecatedDispatchKey proves an existing config file or environment that still names
-// push.dispatch_enabled loads without error and without an unknown-key warning, the value changes
-// nothing, and one Info line says the key is deprecated.
-func TestLoadPushDeprecatedDispatchKey(t *testing.T) {
+// TestLoadPushRetiredDispatchKey proves a config file that still names the retired
+// push.dispatch_enabled loads without error, changes nothing, and is reported like any other unknown
+// key, so the operator sees it has no effect.
+func TestLoadPushRetiredDispatchKey(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		yaml string
-		env  bool
 	}{
 		{name: "file false", yaml: "push:\n  enabled: true\n  dispatch_enabled: false\n"},
 		{name: "file true", yaml: "push:\n  enabled: true\n  dispatch_enabled: true\n"},
-		{name: "environment", yaml: "push:\n  enabled: true\n", env: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.env {
-				t.Setenv("OWNCORD_PUSH_DISPATCH_ENABLED", "false")
-			}
 			cfg, out := loadYAMLCapturingLog(t, tc.yaml)
 			if !cfg.Push.Enabled {
 				t.Error("push.enabled = false, want true")
 			}
-			if got := strings.Count(out, "push.dispatch_enabled is deprecated"); got != 1 {
-				t.Errorf("deprecation Info lines = %d, want 1; log:\n%s", got, out)
-			}
-			if strings.Contains(out, "unknown key") {
-				t.Errorf("deprecated key reported as unknown; log:\n%s", out)
+			if !strings.Contains(out, "unknown key") || !strings.Contains(out, "push.dispatch_enabled") {
+				t.Errorf("retired key not reported as unknown; log:\n%s", out)
 			}
 		})
 	}
 }
 
-// TestLoadPushDeprecatedDispatchOverride proves a stored settings override for push.dispatch_enabled
-// loads without error, is ignored, and stays in the file so a downgrade still reads it, even after an
-// unrelated save.
-func TestLoadPushDeprecatedDispatchOverride(t *testing.T) {
+// TestLoadPushRetiredDispatchOverride proves a stored settings override for the retired
+// push.dispatch_enabled loads without error and is skipped like any other key the panel cannot edit.
+func TestLoadPushRetiredDispatchOverride(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.yaml")
 	mustDo(t, "write config", os.WriteFile(cfgPath, []byte("server:\n  data_dir: "+filepath.ToSlash(dir)+"\npush:\n  enabled: true\n"), 0o600))
 	ovPath := config.OverridesPath(dir)
 	mustDo(t, "write overrides", os.WriteFile(ovPath, []byte(`{"push.dispatch_enabled": true}`), 0o600))
 
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
 	cfg, err := config.Load(cfgPath)
 	mustDo(t, "Load() returned error", err)
 	if !cfg.Push.Enabled {
 		t.Error("push.enabled = false, want true")
 	}
-	if cfg.Push.DispatchEnabled {
-		t.Error("the stored push.dispatch_enabled override was applied; it must be ignored")
-	}
-
-	mustDo(t, "SaveOverrides", config.SaveOverrides(ovPath, map[string]any{"push.contact": "ops@example.invalid"}))
-	stored, err := config.ReadOverrides(ovPath)
-	mustDo(t, "ReadOverrides", err)
-	if v, ok := stored["push.dispatch_enabled"]; !ok || v != true {
-		t.Errorf("stored override push.dispatch_enabled = %v (present %v), want kept as true", v, ok)
+	out := buf.String()
+	if !strings.Contains(out, "ignoring non-editable key") || !strings.Contains(out, "push.dispatch_enabled") {
+		t.Errorf("retired override not reported as skipped; log:\n%s", out)
 	}
 }
 
