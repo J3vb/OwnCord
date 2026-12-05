@@ -158,6 +158,7 @@ export const voiceText = defineCatalog("voice", {
   "tile.menuVoice": "{name}'s voice",
   "tile.muteStream": "Mute stream",
   "tile.unmuteStream": "Unmute stream",
+  "tile.sharing": "You're sharing",
   "tile.sharingScreen": "You're sharing your screen",
   "tile.sharingWindow": "You're sharing a window",
   "tile.sharingTab": "You're sharing a browser tab",

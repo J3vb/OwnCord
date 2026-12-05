@@ -196,6 +196,7 @@ export const shards = {
     "src/features/voice/reconnectDeps.ts",
     "src/features/voice/voiceWidget/qualitySegment.ts",
     "src/features/voice/voiceWidget/shareSource.ts",
+    "src/lib/voice/shareTrackInfo.ts",
     "src/features/voice/widget/streamCardHost.ts",
     "src/features/voice/shareHostLinks.ts",
     "src/features/voice/videoGrid/tileArrange.ts",
@@ -204,7 +205,7 @@ export const shards = {
     "src/lib/voice/livekitUrlResolver.ts",
     "src/lib/voice/livekitAddress.ts",
   ],
-  "audio-media-1": ["src/lib/ui/qrCode.ts"],
+  "audio-media-1": ["src/lib/ui/qrCode.ts", "src/lib/ui/pageZoomRatio.ts"],
   "audio-media-2": [
     "src/features/members/listeningLine.ts",
     "src/features/voice-messages/waveform.ts",

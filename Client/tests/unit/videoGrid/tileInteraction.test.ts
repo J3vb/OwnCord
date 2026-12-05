@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/videoGridMocks";
+import { describeShareTrack } from "../../../src/lib/voice/shareTrackInfo";
 import {
   type VideoGridComponent,
   type TileConfig,
@@ -363,14 +364,18 @@ describe("VideoGrid", () => {
       expect(show.textContent).toBe("Show preview");
     });
 
-    it("names the shared window on your own share's card", () => {
-      const track = {
-        id: "w",
-        label: "Like Going Back In Time · YouTube",
-        getSettings: () => ({ displaySurface: "window", height: 1044 }),
+    /** A capture track as the grid reads one: its label and settings. */
+    const shareTrack = (label: string, settings: MediaTrackSettings): MediaStreamTrack =>
+      ({
+        id: label,
+        label,
+        getSettings: () => settings,
         addEventListener: () => {},
         removeEventListener: () => {},
-      };
+      }) as unknown as MediaStreamTrack;
+
+    /** Your own share of `track`; returns its tile's cover. */
+    const addOwnShare = (track: MediaStreamTrack, hasAudio: boolean): HTMLElement => {
       const stream = {
         getTracks: () => [track],
         getVideoTracks: () => [track],
@@ -380,9 +385,16 @@ describe("VideoGrid", () => {
         isSelf: true,
         audioUserId: 1,
         isScreenshare: true,
-        hasAudio: true,
+        hasAudio,
       });
-      const cover = cell(1 + 1_000_000).querySelector<HTMLElement>(".video-self-cover")!;
+      return cell(1 + 1_000_000).querySelector<HTMLElement>(".video-self-cover")!;
+    };
+
+    it("names the shared window on your own share's card", () => {
+      const cover = addOwnShare(
+        shareTrack("Like Going Back In Time · YouTube", { displaySurface: "window", height: 1044 }),
+        true,
+      );
       expect(cover.querySelector(".video-self-title")!.textContent).toBe("You're sharing a window");
       const sub = cover.querySelector<HTMLElement>(".video-self-sub")!;
       expect(sub.hidden).toBe(false);
@@ -390,6 +402,18 @@ describe("VideoGrid", () => {
       expect([...cover.querySelectorAll(".vw-chip")].map((c) => c.textContent)).toEqual([
         "1044p",
         "Audio on",
+      ]);
+    });
+
+    it("reads a native share's window and capture height from the host on your own share's card", () => {
+      const track = shareTrack("canvas", { height: 720 });
+      describeShareTrack(track, { surface: "window", title: "Firefox", height: 1080, fps: 30 });
+      const cover = addOwnShare(track, false);
+      expect(cover.querySelector(".video-self-title")!.textContent).toBe("You're sharing a window");
+      expect(cover.querySelector(".video-self-sub")!.textContent).toBe("Firefox");
+      expect([...cover.querySelectorAll(".vw-chip")].map((c) => c.textContent)).toEqual([
+        "1080p",
+        "Audio off",
       ]);
     });
 

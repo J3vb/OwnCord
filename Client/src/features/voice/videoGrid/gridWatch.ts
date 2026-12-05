@@ -4,6 +4,7 @@
  */
 import { createElement, appendChildren } from "@lib/dom";
 import { showToast } from "@lib/ui/toast";
+import { zoomOutsidePixelRatio } from "@lib/ui/pageZoomRatio";
 import { syncVideoSurface } from "@lib/voice/videoSurface";
 import { voiceText } from "../../../i18n/voice";
 import type { VideoView } from "../remoteTracks";
@@ -26,9 +27,12 @@ function drawsPicture(entry: CellEntry): boolean {
 }
 
 /** Device pixels per CSS pixel in the window `d` is shown in: a popped-out
- *  call can sit on a monitor with another scale than the app window's. */
+ *  call can sit on a monitor with another scale than the app window's. In
+ *  the app window, with the app zoom where the engine leaves it out of
+ *  `devicePixelRatio` (WebKit); a pop-out is not zoomed. */
 function pixelRatioOf(d: Document): number {
-  return (d.defaultView ?? window).devicePixelRatio;
+  const view = d.defaultView ?? window;
+  return view.devicePixelRatio * (view === window ? zoomOutsidePixelRatio() : 1);
 }
 
 export function createGridWatch(st: GridState, api: GridApi) {
