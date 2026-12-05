@@ -220,12 +220,15 @@ release changes the database, and anything an operator must do first.)
 
 **Hosting**
 
+- New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
+- Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
 - The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
 - The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
 - `chatserver` commands (`token`, `restore`, `config reset-overrides`, `healthcheck`) now take `--config <path>`, and without a `config.yaml` they run on the defaults and your `OWNCORD_*` variables instead of writing one, so they work in a throwaway Docker container with only the data volume (see Docker in detail, "Commands in a container"). Starting the server with `--config` is refused; the server still reads `config.yaml` from its working folder.
+- On a database over 256 MB the server could hold about 2 GB of memory in page caches; each reader connection now keeps 8 MB (the writer keeps 64 MB). Sign-in and file lookups that run on every request are also prepared once instead of each time.
 
 ### Fixed
 

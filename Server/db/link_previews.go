@@ -88,7 +88,7 @@ func (d *DB) ListLinkPreviewsForMessages(ctx context.Context, messageIDs []int64
 	if len(messageIDs) == 0 {
 		return []LinkPreviewCard{}, nil
 	}
-	rows, err := d.q.ListLinkPreviewsForMessages(ctx, messageIDs)
+	rows, err := d.q.ListLinkPreviewsForMessages(withCachedReads(ctx), padIDs(messageIDs))
 	if err != nil {
 		return nil, fmt.Errorf("ListLinkPreviewsForMessages: %w", err)
 	}

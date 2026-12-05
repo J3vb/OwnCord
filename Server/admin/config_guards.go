@@ -69,7 +69,7 @@ func guardPerimeter(w http.ResponseWriter, g guardContext) bool {
 	return true
 }
 
-// guardPort refuses a listen-port change that cannot bind. In a container the
+// guardPort refuses a listen-port change that cannot bind on server.bind_address. In a container the
 // published port mapping fixes the port, so any change is refused.
 func guardPort(w http.ResponseWriter, g guardContext) bool {
 	if !g.has("server.port") || g.next.Server.Port == g.opts.RunningCfg.Server.Port {
@@ -87,7 +87,7 @@ func guardPort(w http.ResponseWriter, g guardContext) bool {
 			"server.port cannot be changed from the panel in a container; the published port mapping fixes it")
 		return false
 	}
-	ln, err := net.Listen("tcp", ":"+strconv.Itoa(g.next.Server.Port))
+	ln, err := net.Listen("tcp", g.next.Server.ListenAddr(g.next.Server.Port))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, httperr.CodeBadRequest,
 			"server.port "+strconv.Itoa(g.next.Server.Port)+" is not available on this host")
@@ -159,7 +159,7 @@ func guardAcmeTLS(w http.ResponseWriter, g guardContext) bool {
 	if g.opts.RunningCfg.TLS.Mode == "acme" {
 		return true
 	}
-	ln, err := net.Listen("tcp", ":80") //nolint:gosec // G102: probes whether the ACME challenge port is free; the listener is closed immediately
+	ln, err := net.Listen("tcp", g.next.Server.ListenAddr(80)) //nolint:gosec // G102: probes whether the ACME challenge port is free on the bind address; the listener is closed immediately
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, httperr.CodeBadRequest, "tls.mode acme needs port 80 free for the ACME challenge")
 		return false
