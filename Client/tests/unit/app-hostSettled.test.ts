@@ -97,7 +97,7 @@ vi.mock("@lib/api", async (importOriginal) => {
             infoCalls.push({
               host,
               settle: () =>
-                resolve({ name: "S", protocol_epoch: 1, browser_client_enabled: false }),
+                resolve({ name: "S", protocol_epoch: 2, browser_client_enabled: false }),
             });
           }),
       ),

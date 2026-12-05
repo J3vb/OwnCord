@@ -780,6 +780,7 @@ for (const profile of PROFILES) {
         "Take photo",
         "Gallery",
         "Files",
+        "Poll",
       ]);
       await noHorizontalScroll(page);
 
@@ -791,15 +792,15 @@ for (const profile of PROFILES) {
       await expect(sheet).toHaveCount(0);
     });
 
-    test("the composer row is +, the text, GIF, emoji and send, with room to type", async ({
+    test("the composer row is +, the text, GIF, emoji and the mic or send, with room to type", async ({
       page,
     }) => {
       await signIn(page);
       const row = page.locator(".message-input-box");
-      for (const hidden of [".sticker-btn", ".poll-btn"]) {
+      for (const hidden of [".sticker-btn", ".poll-btn", ".send-btn"]) {
         await expect(row.locator(hidden)).toBeHidden();
       }
-      for (const shown of [".attach-btn", ".gif-btn", ".emoji-btn", ".send-btn"]) {
+      for (const shown of [".attach-btn", ".gif-btn", ".emoji-btn", ".mic-btn"]) {
         await expect(row.locator(shown)).toBeVisible();
       }
       const text = await row.locator(".msg-textarea").boundingBox();
@@ -808,6 +809,10 @@ for (const profile of PROFILES) {
       // turns), so the text keeps at least two fifths of the screen.
       expect(text?.width ?? 0).toBeGreaterThan((viewport?.width ?? 0) * 0.4);
       await noHorizontalScroll(page);
+      // Text in the box swaps the mic for send.
+      await row.locator(".msg-textarea").fill("hi");
+      await expect(row.locator(".send-btn")).toBeVisible();
+      await expect(row.locator(".mic-btn")).toBeHidden();
     });
 
     test("a tap on a member opens the profile sheet", async ({ page }) => {

@@ -16,6 +16,7 @@ import type { ReadyMember } from "@lib/types";
  */
 
 const alice: ReadyMember = {
+  role_ids: [],
   id: 1,
   username: "alice",
   avatar: null,
@@ -26,6 +27,7 @@ const alice: ReadyMember = {
 };
 
 const bob: ReadyMember = {
+  role_ids: [],
   id: 2,
   username: "bob",
   avatar: null,

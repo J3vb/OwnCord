@@ -7,6 +7,7 @@ import {
   settleThreadNavigation,
 } from "../../src/features/threads/threadNavigation";
 import { channelsStore, resetChannelsStore, setChannels } from "../../src/stores/channels.store";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("threadNavigation", () => {
   let mounted: number | null;
@@ -14,10 +15,7 @@ describe("threadNavigation", () => {
 
   beforeEach(() => {
     resetChannelsStore();
-    setChannels([
-      { id: 1, name: "a", type: "text", category: null, position: 0 },
-      { id: 2, name: "b", type: "text", category: null, position: 1 },
-    ]);
+    setChannels([readyChannel(1, "a"), readyChannel(2, "b", 1)]);
     mounted = null;
     open.mockClear();
     setThreadNavigationConsumer({

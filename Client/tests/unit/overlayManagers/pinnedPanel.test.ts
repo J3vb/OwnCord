@@ -831,6 +831,7 @@ describe("mapToPinnedMessage", () => {
   it("prefers the live membersStore avatar over the payload's", () => {
     setMembers([
       {
+        role_ids: [],
         id: 101,
         username: "alice",
         avatar: "/api/v1/files/new",
@@ -903,6 +904,7 @@ describe("mapToPinnedMessage", () => {
   it("renders the live membersStore nickname, not the raw payload username", () => {
     setMembers([
       {
+        role_ids: [],
         id: 101,
         username: "bob",
         avatar: null,

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import * as dispatcherMocks from "../../helpers/dispatcherMocks";
 import { expectConsole } from "../../helpers/console";
 import { authStore } from "../../../src/stores/auth.store";
-import { channelsStore, setRoles, getRoleIdByName } from "../../../src/stores/channels.store";
+import { channelsStore, setRoles } from "../../../src/stores/channels.store";
 import { messagesStore } from "../../../src/stores/messages.store";
 import { membersStore } from "../../../src/stores/members.store";
 import {
@@ -85,7 +85,7 @@ describe("WS Dispatcher", () => {
 
     expect(mock.ws.send).toHaveBeenCalledWith({
       type: "channel_focus",
-      payload: { channel_id: 42 },
+      payload: { channel_id: 42, read: false },
     });
   });
 
@@ -212,7 +212,7 @@ describe("WS Dispatcher", () => {
 
   it("wires member_join to members store, using the payload's status", () => {
     mock.dispatch("member_join", {
-      user: { id: 99, username: "newuser", avatar: null, role: "member" },
+      user: { id: 99, username: "newuser", avatar: null, role: "member", role_ids: [] },
       status: "online",
     });
     expect(membersStore.getState().members.get(99)).toMatchObject({ status: "online" });
@@ -223,7 +223,7 @@ describe("WS Dispatcher", () => {
     // viewer-safe collapse) — the client must render exactly that, not
     // assume a join always means online.
     mock.dispatch("member_join", {
-      user: { id: 100, username: "ghost", avatar: null, role: "member" },
+      user: { id: 100, username: "ghost", avatar: null, role: "member", role_ids: [] },
       status: "offline",
     });
     expect(membersStore.getState().members.get(100)).toMatchObject({ status: "offline" });
@@ -233,7 +233,7 @@ describe("WS Dispatcher", () => {
     // An older server that has not shipped the status field yet must fail
     // safe — omission must never be read as "online".
     mock.dispatch("member_join", {
-      user: { id: 101, username: "legacy-server-user", avatar: null, role: "member" },
+      user: { id: 101, username: "legacy-server-user", avatar: null, role: "member", role_ids: [] },
     });
     expect(membersStore.getState().members.get(101)).toMatchObject({ status: "offline" });
   });
@@ -379,7 +379,7 @@ describe("WS Dispatcher", () => {
   });
 
   it("syncs authStore.user.role when the member_update is about the signed-in user", () => {
-    patchAuth({ user: { id: 42, username: "alice", avatar: null, role: "member" } });
+    patchAuth({ user: { role_ids: [], id: 42, username: "alice", avatar: null, role: "member" } });
     seedMembers([memberRow({ id: 42, username: "alice" })]);
 
     mock.dispatch("member_update", { user_id: 42, role: "admin" });
@@ -397,7 +397,7 @@ describe("WS Dispatcher", () => {
   });
 
   it("applies a member_update_batch in one store change and syncs the signed-in user", () => {
-    patchAuth({ user: { id: 42, username: "alice", avatar: null, role: "member" } });
+    patchAuth({ user: { role_ids: [], id: 42, username: "alice", avatar: null, role: "member" } });
     seedMembers([memberRow({ id: 42, username: "alice" }), memberRow({ id: 43, username: "bob" })]);
     const revision = membersStore.getState().roleRevision ?? 0;
 
@@ -450,11 +450,13 @@ describe("WS Dispatcher", () => {
   });
 
   it("makes a role created by roles_update immediately assignable", () => {
-    // The Change Role menu resolves a role by name, so a role created in the
-    // admin panel has to be resolvable from the broadcast alone — without this
+    // The role chips list the store's roles, so a role created in the admin
+    // panel has to be in the store from the broadcast alone — without this
     // assigning a freshly created role needed a reconnect.
+    const roleId = (name: string): number | undefined =>
+      channelsStore.getState().roles.find((r) => r.name === name)?.id;
     setRoles([{ id: 4, name: "Member", color: null, permissions: 0x3, position: 40 }]);
-    expect(getRoleIdByName("contractor")).toBeUndefined();
+    expect(roleId("Contractor")).toBeUndefined();
 
     mock.dispatch("roles_update", {
       roles: [
@@ -463,7 +465,7 @@ describe("WS Dispatcher", () => {
       ],
     });
 
-    expect(getRoleIdByName("contractor")).toBe(9);
+    expect(roleId("Contractor")).toBe(9);
   });
 
   it("treats a roles_update with no roles field as an empty list", () => {

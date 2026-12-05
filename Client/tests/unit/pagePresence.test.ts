@@ -21,7 +21,7 @@ type ServerStatus = "online" | "idle" | "dnd" | "invisible" | undefined;
 function setServerStatus(status: ServerStatus): void {
   authStore.setState(() => ({
     token: "tok",
-    user: { id: 1, username: "alice", avatar: null, role: "member", status },
+    user: { role_ids: [], id: 1, username: "alice", avatar: null, role: "member", status },
     serverName: "s",
     motd: null,
     isAuthenticated: true,

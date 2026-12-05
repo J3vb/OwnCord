@@ -55,8 +55,8 @@ export interface Member {
   readonly username: string;
   readonly avatar: string | null;
   readonly role: string;
-  /** Every role the member holds, top first. Undefined = an older
-   *  server that sends none, where `role` is the only role. */
+  /** Every role the member holds, top first. Undefined only on rows built
+   *  outside the server roster (a group DM's participants), which carry no roles. */
   readonly roleIds?: readonly number[];
   readonly status: UserStatus;
   /** On the Android app. False or undefined = not; the store sets it on every
@@ -112,7 +112,7 @@ export interface MembersState {
 export interface MemberRoleUpdate {
   readonly userId: number;
   readonly role: string;
-  readonly roleIds?: readonly number[] | undefined;
+  readonly roleIds: readonly number[];
 }
 
 /** The profile fields a user_update event replaces. `identityPublicKey` and

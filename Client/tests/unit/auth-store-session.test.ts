@@ -8,8 +8,9 @@ import {
 } from "@stores/auth.store";
 import { channelsStore, setChannels } from "@stores/channels.store";
 import type { UserWithRole } from "@lib/types";
+import { readyChannel } from "../helpers/channelVerdicts";
 
-const USER: UserWithRole = { id: 1, username: "alice", avatar: null, role: "member" };
+const USER: UserWithRole = { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" };
 
 afterEach(() => {
   clearAuth();
@@ -41,7 +42,7 @@ describe("onAuthCleared", () => {
   });
 
   it("runs before the domain stores are emptied", () => {
-    setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(1, "general")]);
     let channelsSeen = -1;
     const off = onAuthCleared(() => {
       channelsSeen = channelsStore.getState().channels.size;

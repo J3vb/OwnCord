@@ -127,12 +127,19 @@ beforeEach(() => {
   authStore.setState((prev) => ({
     ...prev,
     token: "tok",
-    user: { id: ME, username: "bob", avatar: null, role: "moderator" },
+    user: { role_ids: [], id: ME, username: "bob", avatar: null, role: "moderator" },
     isAuthenticated: true,
   }));
   setMembers([
-    { id: ME, username: "bob", avatar: null, role: "moderator", status: "online" },
-    { id: OTHER, username: "dave", avatar: null, role: "moderator", status: "online" },
+    { role_ids: [], id: ME, username: "bob", avatar: null, role: "moderator", status: "online" },
+    {
+      role_ids: [],
+      id: OTHER,
+      username: "dave",
+      avatar: null,
+      role: "moderator",
+      status: "online",
+    },
   ]);
 });
 

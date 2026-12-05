@@ -51,8 +51,8 @@ func TestReady_MembersCarryRoleIDs(t *testing.T) {
 		} `json:"payload"`
 	}
 	mustUnmarshal(t, raw, &env)
-	if env.Payload.Capabilities["multi_role"] != true {
-		t.Errorf("capabilities = %v, want multi_role true", env.Payload.Capabilities)
+	if v, ok := env.Payload.Capabilities["multi_role"]; ok {
+		t.Errorf("capabilities.multi_role = %v: retired in epoch 2, where every server has it", v)
 	}
 	if len(env.Payload.Roles) == 0 {
 		t.Fatal("ready carries no roles")

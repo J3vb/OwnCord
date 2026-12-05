@@ -10,7 +10,6 @@ import { getCurrentUser } from "@stores/auth.store";
 import { currentUserHasPermission } from "@stores/permissions";
 import { Permission } from "@lib/types";
 import { EVERYONE_TOKEN, HERE_TOKEN, isEveryoneToken } from "../mentions";
-import { idMentionsEnabled } from "@lib/net/serverCapabilities";
 import { channelsStore } from "@stores/channels.store";
 import { createAvatarElement, pickAvatarColor } from "../../profiles/avatar";
 import { createInlineAutocomplete, type InlineAutocompleteComponent } from "./inlineAutocomplete";
@@ -97,13 +96,8 @@ export function filterMentionSuggestions(query: string, channelId?: number): Men
   const prefix: MentionSuggestion[] = [];
   const substring: MentionSuggestion[] = [];
   const ranks = recentChatterRanks(channelId);
-  const idMentions = idMentionsEnabled();
 
   for (const member of membersStore.getState().members.values()) {
-    // A picked member is sent as `<@id>` where the server resolves ids, so any
-    // username works there. Elsewhere only the plain `@name` grammar exists, and
-    // a username it cannot express (a space, an "@") would insert a dead token.
-    if (!idMentions && !/^[\p{L}\p{N}_.-]{1,64}$/u.test(member.username)) continue;
     // Match on the display name too, so typing "@Ali" finds "Alice". The
     // token inserted is still the username -- it is the unique handle the
     // mention grammar resolves against.
@@ -176,13 +170,10 @@ export function filterMentionSuggestions(query: string, channelId?: number): Men
 
 /**
  * Roles the signed-in user may ping, matching lower-cased `q`: prefix matches
- * before substring matches, each alphabetical. Offered only on a server that
- * resolves `<@&id>` (a role typed as plain `@Name` there is dead text), and
- * only a `mentionable` role, or any role for a holder of MENTION_EVERYONE. The
+ * before substring matches, each alphabetical. Only a `mentionable` role, or any role for a holder of MENTION_EVERYONE. The
  * server still decides.
  */
 function roleSuggestions(q: string): MentionSuggestion[] {
-  if (!idMentionsEnabled()) return [];
   const pingAny = currentUserHasPermission(Permission.MENTION_EVERYONE);
   const prefix: MentionSuggestion[] = [];
   const substring: MentionSuggestion[] = [];

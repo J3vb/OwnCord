@@ -32,7 +32,7 @@ describe("WS Dispatcher", () => {
     setTransientError(null);
     patchAuth({
       isAuthenticated: true,
-      user: { id: 1, username: "stay-user", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "stay-user", avatar: null, role: "member" },
     });
 
     for (const reason of ["update", "backup_restore", "setup", "shutdown", null]) {
@@ -66,7 +66,7 @@ describe("WS Dispatcher", () => {
     vi.mocked(mockLeaveVoice).mockClear();
     patchAuth({
       isAuthenticated: true,
-      user: { id: 1, username: "call-user", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "call-user", avatar: null, role: "member" },
     });
     patchVoice({ currentChannelId: 42, voiceStatus: "connected" });
 
@@ -142,7 +142,7 @@ describe("WS Dispatcher", () => {
     beforeEach(() => {
       patchAuth({
         isAuthenticated: true,
-        user: { id: 5, username: "me", avatar: null, role: "member" },
+        user: { role_ids: [], id: 5, username: "me", avatar: null, role: "member" },
       });
       patchVoice({ currentChannelId: 42, voiceStatus: "connected" });
       vi.mocked(mock.ws.send).mockClear();

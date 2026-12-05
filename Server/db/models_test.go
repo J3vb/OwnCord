@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
@@ -158,8 +159,12 @@ func TestVoiceState_BoolDefaults(t *testing.T) {
 	var decoded db.VoiceState
 	mustDo(t, "Unmarshal", json.Unmarshal(data, &decoded))
 
-	if decoded.Muted || decoded.Deafened || decoded.Speaking || decoded.Camera || decoded.Screenshare {
+	if decoded.Muted || decoded.Deafened || decoded.Camera || decoded.Screenshare {
 		t.Error("zero-value VoiceState bools should all be false")
+	}
+	// The speaking ring is not voice state since protocol epoch 2.
+	if strings.Contains(string(data), `"speaking"`) {
+		t.Errorf("VoiceState JSON carries speaking: %s", data)
 	}
 }
 

@@ -7,7 +7,7 @@ import {
   type ProfileRolesControl,
   type UserProfileData,
 } from "../../src/features/profiles/userProfileTypes";
-import { createNoteBinding } from "../../src/features/profiles/userNotes";
+import { createNoteBinding, type NotesApi } from "../../src/features/profiles/userNotes";
 import { useMountContainer } from "../helpers/mountContainer";
 import { pickAvatarColor } from "../../src/features/profiles/avatar";
 
@@ -598,7 +598,14 @@ describe("UserProfilePopup profile fields", () => {
   describe("private note", () => {
     const localNote = () =>
       createNoteBinding(
-        { api: null, host: "a.example.com", sessionSignal: new AbortController().signal },
+        {
+          api: {
+            getUserNote: vi.fn(async () => ({ note: "" })),
+            putUserNote: vi.fn(async () => ({ note: "" })),
+          } as unknown as NotesApi,
+          host: "a.example.com",
+          sessionSignal: new AbortController().signal,
+        },
         42,
       );
 

@@ -21,7 +21,7 @@ const START = new Date(2026, 9, 17, 10, 0, 0).getTime();
 function setUser(status?: "online" | "idle" | "dnd" | "invisible"): void {
   authStore.setState(() => ({
     token: "tok",
-    user: { id: 7, username: "alice", avatar: null, role: "member", status },
+    user: { role_ids: [], id: 7, username: "alice", avatar: null, role: "member", status },
     serverName: "S",
     motd: null,
     isAuthenticated: true,
@@ -186,7 +186,9 @@ describe("status timer watcher", () => {
     it("a ready snapshot (roster replaced) is not another device speaking", () => {
       pickTimed("dnd", HOUR);
       const w = startStatusTimerWatcher({ onRevert });
-      setMembers([{ id: 7, username: "alice", avatar: null, role: "member", status: "online" }]);
+      setMembers([
+        { role_ids: [], id: 7, username: "alice", avatar: null, role: "member", status: "online" },
+      ]);
       membersStore.flush();
       expect(loadStatusTimer()).not.toBeNull();
       expect(loadUserStatus()).toBe("dnd");
@@ -309,7 +311,7 @@ describe("status timer watcher", () => {
       const w = startStatusTimerWatcher({ onRevert });
       updatePresence(7, "idle");
       addMember({
-        user: { id: 9, username: "bob", avatar: null, role: "member" },
+        user: { id: 9, username: "bob", avatar: null, role: "member", role_ids: [] },
         status: "online",
       } as never);
       membersStore.flush();

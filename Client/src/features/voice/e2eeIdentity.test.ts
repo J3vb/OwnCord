@@ -103,26 +103,16 @@ describe("E2EEIdentity", () => {
     expect(signEphemeralKey).toHaveBeenCalledWith("priv", 7, new Uint8Array([1, 2, 3]));
   });
 
-  it("announces unsigned without a host", async () => {
+  it("does not announce without a host", async () => {
     const { identity } = setup(null);
-    await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toEqual({
-      public_key: EPHEMERAL,
-      video_decode: ["vp8", "h264"],
-      key_slots: true,
-      bound_offers: true,
-    });
+    await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toBeNull();
     expect(getOrCreateIdentityKeyPair).not.toHaveBeenCalled();
   });
 
-  it("announces unsigned rather than scoping under a placeholder user id", async () => {
+  it("does not announce rather than scoping under a placeholder user id", async () => {
     auth.user = null;
     const { identity } = setup();
-    await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toEqual({
-      public_key: EPHEMERAL,
-      video_decode: ["vp8", "h264"],
-      key_slots: true,
-      bound_offers: true,
-    });
+    await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toBeNull();
     expect(getOrCreateIdentityKeyPair).not.toHaveBeenCalled();
   });
 
@@ -157,12 +147,7 @@ describe("E2EEIdentity", () => {
     const pending = identity.buildAnnouncePayload(EPHEMERAL);
     identity.clearIdentityKeyPair();
     load.release(PAIR);
-    await expect(pending).resolves.toEqual({
-      public_key: EPHEMERAL,
-      video_decode: ["vp8", "h264"],
-      key_slots: true,
-      bound_offers: true,
-    });
+    await expect(pending).resolves.toBeNull();
     // The stale pair was not cached: the next announce loads again.
     await identity.buildAnnouncePayload(EPHEMERAL);
     expect(getOrCreateIdentityKeyPair).toHaveBeenCalledTimes(2);
@@ -178,12 +163,7 @@ describe("E2EEIdentity", () => {
       if (change === "host") setHost("other.example");
       else auth.user = { id: 8 };
       load.release(PAIR);
-      await expect(pending).resolves.toEqual({
-        public_key: EPHEMERAL,
-        video_decode: ["vp8", "h264"],
-        key_slots: true,
-        bound_offers: true,
-      });
+      await expect(pending).resolves.toBeNull();
       expect(signEphemeralKey).not.toHaveBeenCalled();
     },
   );
@@ -195,7 +175,7 @@ describe("E2EEIdentity", () => {
     auth.user = null;
     const { identity } = setup();
     const atAuth = await identity.buildAnnouncePayload(EPHEMERAL);
-    expect(atAuth).not.toHaveProperty("identity_public_key");
+    expect(atAuth).toBeNull();
     auth.user = { id: 7 };
     await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toEqual({
       public_key: EPHEMERAL,
@@ -207,65 +187,52 @@ describe("E2EEIdentity", () => {
     });
   });
 
-  it("sends no key when the announce goes out unsigned", async () => {
+  it("does not announce when the identity key cannot be exported", async () => {
     vi.mocked(exportPublicKey).mockRejectedValueOnce(new Error("export"));
     const { identity } = setup();
-    const payload = await identity.buildAnnouncePayload(EPHEMERAL);
-    expect(payload).not.toHaveProperty("identity_public_key");
-    expect(payload).not.toHaveProperty("signature");
+    await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toBeNull();
   });
 
-  it("degrades to an unsigned announce when signing fails", async () => {
+  it("does not announce when signing fails", async () => {
     vi.mocked(signEphemeralKey).mockRejectedValueOnce(new Error("keyring"));
     const { identity } = setup();
-    await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toEqual({
-      public_key: EPHEMERAL,
-      video_decode: ["vp8", "h264"],
-      key_slots: true,
-      bound_offers: true,
-    });
+    await expect(identity.buildAnnouncePayload(EPHEMERAL)).resolves.toBeNull();
   });
 });
 
-describe("E2EEIdentity unsigned announces", () => {
-  it("carries exactly the public key and decode list when there is no host", async () => {
-    const payload = await setup(null).identity.buildAnnouncePayload(EPHEMERAL);
-    expect(payload).toStrictEqual({
-      public_key: EPHEMERAL,
-      video_decode: ["vp8", "h264"],
-      key_slots: true,
-      bound_offers: true,
-    });
-  });
-
-  it("carries no signature field when signing fails", async () => {
-    vi.mocked(signEphemeralKey).mockRejectedValueOnce(new Error("keyring"));
+// Since protocol epoch 2 the server refuses an unsigned announce, so the
+// client never builds one.
+describe("E2EEIdentity never builds an unsigned announce", () => {
+  it("a built announce always carries the signature and the key that verifies it", async () => {
     const payload = await setup().identity.buildAnnouncePayload(EPHEMERAL);
     expect(payload).toStrictEqual({
       public_key: EPHEMERAL,
+      signature: "sig",
+      identity_public_key: "device-pub",
       video_decode: ["vp8", "h264"],
       key_slots: true,
       bound_offers: true,
     });
   });
 
-  it("drops a signature that has no key to verify it when the export fails", async () => {
-    vi.mocked(exportPublicKey).mockRejectedValueOnce(new Error("export"));
-    const payload = await setup().identity.buildAnnouncePayload(EPHEMERAL);
-    expect(payload).toStrictEqual({
-      public_key: EPHEMERAL,
-      video_decode: ["vp8", "h264"],
-      key_slots: true,
-      bound_offers: true,
-    });
+  it("still waits for the decode list before giving up", async () => {
+    const gate = deferred<string[]>();
+    decode.list.mockReturnValue(gate.promise);
+    const pending = setup(null).identity.buildAnnouncePayload(EPHEMERAL);
+    const settled = vi.fn();
+    void pending.then(settled);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(settled).not.toHaveBeenCalled();
+    gate.resolve(["vp8"]);
+    await expect(pending).resolves.toBeNull();
   });
 
-  it("logs why the announce went out unsigned", async () => {
+  it("logs why it did not announce", async () => {
     const failure = new Error("keyring");
     vi.mocked(signEphemeralKey).mockRejectedValueOnce(failure);
     await setup().identity.buildAnnouncePayload(EPHEMERAL);
     expect(log.error).toHaveBeenCalledWith(
-      "E2EE: failed to sign announce — sending unsigned",
+      "E2EE: failed to sign announce — not announcing",
       failure,
     );
   });
@@ -274,7 +241,7 @@ describe("E2EEIdentity unsigned announces", () => {
     auth.user = null;
     await setup().identity.buildAnnouncePayload(EPHEMERAL);
     expect(log.warn).toHaveBeenCalledWith(
-      "E2EE: no authenticated user id yet — announcing unsigned instead of scoping under a placeholder id",
+      "E2EE: no authenticated user id yet — not announcing rather than scoping under a placeholder id",
     );
   });
 });

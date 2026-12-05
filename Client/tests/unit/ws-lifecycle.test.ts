@@ -453,7 +453,7 @@ describe("wsGeneration stale listener guard", () => {
         payload: JSON.stringify({
           type: "auth_ok",
           payload: {
-            user: { id: 1, username: "a", avatar: null, role: "admin" },
+            user: { id: 1, username: "a", avatar: null, role: "admin", role_ids: [] },
             server_name: "S",
             motd: "",
           },

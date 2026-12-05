@@ -9,7 +9,7 @@
 
 // The wire epoch this client speaks; sent in the auth frame and checked by
 // the server. See docs/protocol.md, Compatibility.
-export const PROTOCOL_EPOCH = 1;
+export const PROTOCOL_EPOCH = 2;
 
 // ---------------------------------------------------------------------------
 // Server → Client message types

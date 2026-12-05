@@ -8,26 +8,23 @@ export interface MemberContextMenuOptions {
   y: number;
   userId: number;
   username: string;
-  currentRole: string;
-  availableRoles: readonly string[];
   /** When false, only the non-admin actions (block/unblock) are rendered. */
   showAdminActions: boolean;
   /**
    * Per-action gates, each defaulting to `showAdminActions`. They mirror the
-   * server's KICK_MEMBERS / BAN_MEMBERS / MANAGE_ROLES bits so a moderator
+   * server's KICK_MEMBERS / BAN_MEMBERS bits so a moderator
    * sees only the actions its role actually holds. canKick gates "Force
    * Logout" — the KICK_MEMBERS bit buys session revocation, not removal.
    */
   canKick?: boolean;
   canBan?: boolean;
-  canManageRoles?: boolean;
   /** MODERATE_MEMBERS plus outrank; defaults to `showAdminActions`. The items
    *  also need their callbacks, so a caller that wires none shows none. */
   canTimeout?: boolean;
   /** MODERATE_MEMBERS plus outrank; defaults to `showAdminActions`. The item
    *  also needs `onWarn`. */
   canWarn?: boolean;
-  /** MANAGE_NICKNAMES plus outrank plus the server capability; defaults to
+  /** MANAGE_NICKNAMES plus outrank; defaults to
    *  `showAdminActions`. The item also needs `onChangeNickname`. */
   canManageNicknames?: boolean;
   /** The menu's target is the signed-in user: no Block and no moderation. */
@@ -68,5 +65,4 @@ export interface MemberContextMenuOptions {
   /** Opens the Ban dialog (reason, length, message history). The menu closes
    *  first, so the dialog returns focus to the member row. */
   onBan(): void;
-  onChangeRole(newRole: string): Promise<void>;
 }

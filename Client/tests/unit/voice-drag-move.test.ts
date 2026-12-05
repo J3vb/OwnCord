@@ -118,7 +118,7 @@ describe("drag a voice user onto another channel", () => {
     resetChannelsState();
     voiceStore.setState((prev) => ({ ...prev, currentChannelId: null, voiceUsers: new Map() }));
     uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected" as const }));
-    signInAs({ id: SELF_ID, username: "Me", avatar: null, role: "admin" });
+    signInAs({ role_ids: [], id: SELF_ID, username: "Me", avatar: null, role: "admin" });
     mockOpenUserProfilePopup.mockClear();
     onMove = vi.fn<(userId: number, toChannelId: number) => void>();
     onReorderChannel = vi.fn<(reorders: readonly ChannelReorderData[]) => void>();

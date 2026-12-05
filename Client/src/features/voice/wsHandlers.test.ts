@@ -381,7 +381,8 @@ describe("handleVoiceJoinRollback", () => {
     joinVoiceChannel(4);
     expect(voiceStore.getState().voiceStatus).toBe("joining");
 
-    handleVoiceJoinRollback(socketStub(), refusal("CHANNEL_FULL"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socketStub(), refusal("CHANNEL_FULL"), "join-1");
 
     expect(voiceStore.getState().currentChannelId).toBeNull();
   });
@@ -391,7 +392,8 @@ describe("handleVoiceJoinRollback", () => {
     // token issued; without arming the backoff every click re-sent voice_join.
     noteJoinSucceeded();
     joinVoiceChannel(4);
-    handleVoiceJoinRollback(socketStub(), refusal("FORBIDDEN"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socketStub(), refusal("FORBIDDEN"), "join-1");
     expect(joinRetryInMs()).toBeGreaterThan(0);
     noteJoinSucceeded();
   });
@@ -431,15 +433,6 @@ describe("handleVoiceJoinRollback", () => {
 
     expect(voiceStore.getState().currentChannelId).toBe(5);
     expect(voiceStore.getState().voiceStatus).toBe("joining");
-  });
-
-  it("rolls back an id-less join refusal from an older server", () => {
-    joinVoiceChannel(4);
-    noteJoinSent("join-1");
-
-    handleVoiceJoinRollback(socketStub(), refusal("CHANNEL_FULL"), undefined);
-
-    expect(voiceStore.getState().currentChannelId).toBeNull();
   });
 
   it("ignores an id-less non-join error while joining", () => {
@@ -1233,7 +1226,8 @@ describe("handleVoiceJoinRollback session teardown", () => {
   it("abandons a pending rejoin but keeps the server membership when no session is live", async () => {
     joinVoiceChannel(4);
 
-    handleVoiceJoinRollback(socketStub(), refusal("FORBIDDEN"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socketStub(), refusal("FORBIDDEN"), "join-1");
 
     await vi.waitFor(() => expect(failPendingRejoin).toHaveBeenCalledTimes(1));
     expect(leaveVoice).not.toHaveBeenCalled();
@@ -1243,7 +1237,8 @@ describe("handleVoiceJoinRollback session teardown", () => {
     vi.mocked(isVoiceSessionActive).mockReturnValue(true);
     joinVoiceChannel(4);
 
-    handleVoiceJoinRollback(socketStub(), refusal("FORBIDDEN"), undefined);
+    noteJoinSent("join-1");
+    handleVoiceJoinRollback(socketStub(), refusal("FORBIDDEN"), "join-1");
 
     await vi.waitFor(() => expect(leaveVoice).toHaveBeenCalledWith(true));
   });

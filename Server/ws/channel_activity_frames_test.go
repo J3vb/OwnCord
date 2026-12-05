@@ -30,7 +30,7 @@ func activityFramesPerReader(h *Hub, perUser map[int64][]channelActivityEntry, f
 		}
 		for _, c := range h.clientsOf(uid) {
 			shown := slices.DeleteFunc(slices.Clone(entries), func(e channelActivityEntry) bool {
-				return focus[e.ChannelID][c] || (e.forum && lacksForums(c))
+				return focus[e.ChannelID][c]
 			})
 			if len(shown) == 0 {
 				continue
@@ -83,9 +83,7 @@ func checkSharedFrames(t *testing.T, conns []*Client, sent map[*Client][][]byte,
 }
 
 // Lists that differ in any encoded field, including an author withheld against an
-// author id of 0, get their own frame; equal lists share one. A user's connection
-// without forums gets the list with forum entries removed, or nothing when no
-// entry is left.
+// author id of 0, get their own frame; equal lists share one.
 func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
 	zero, five := int64(0), int64(5)
 	ptr := func(v int64) *int64 { return &v }
@@ -101,8 +99,8 @@ func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
 		{{ChannelID: 1, MessageID: 10, AuthorID: &five}},
 		{{ChannelID: 1, MessageID: 10, AuthorID: &zero}, {ChannelID: 2, MessageID: 10}},
 		{{ChannelID: 1, MessageID: 10, AuthorID: &zero}, {ChannelID: 2, MessageID: 10, AuthorID: &zero}},
-		{{ChannelID: 1, MessageID: 10}, {ChannelID: 5, MessageID: 10, forum: true}},
-		{{ChannelID: 5, MessageID: 10, forum: true}},
+		{{ChannelID: 1, MessageID: 10}, {ChannelID: 5, MessageID: 10}},
+		{{ChannelID: 5, MessageID: 10}},
 		{{ChannelID: -1, MessageID: 1 << 62, AuthorID: ptr(-1)}},
 		// Without the author's presence in the key these two would run together.
 		{{ChannelID: 1, MessageID: 10}, {ChannelID: 2, MessageID: 10, AuthorID: &zero, MentionsEveryone: true}},
@@ -128,7 +126,7 @@ func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
 						}
 						e := channelActivityEntry{
 							ChannelID: ch, MessageID: 10 + rng.Int64N(3), AuthorID: authors[rng.IntN(len(authors))],
-							MentionsYou: rng.IntN(6) == 0, MentionsEveryone: rng.IntN(6) == 0, forum: ch >= 5,
+							MentionsYou: rng.IntN(6) == 0, MentionsEveryone: rng.IntN(6) == 0,
 						}
 						if e.MentionsYou || e.MentionsEveryone {
 							latest := e
@@ -146,15 +144,13 @@ func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
 				if uid%17 == 0 {
 					continue // offline: no connection to send to
 				}
-				// Every fixed user has a connection with forums and one without.
-				forums := []bool{true, false}
+				// Every fixed user has two connections.
+				n := 2
 				if int(uid) > len(fixed) {
-					forums = forums[:1+rng.IntN(2)]
-					rng.Shuffle(len(forums), func(i, j int) { forums[i], forums[j] = forums[j], forums[i] })
+					n = 1 + rng.IntN(2)
 				}
-				for _, withForums := range forums {
+				for range n {
 					c := &Client{userID: uid, sendLow: make(chan []byte, 4)}
-					c.features.forums = withForums
 					h.clients[uid] = append(h.clients[uid], c)
 					conns = append(conns, c)
 					// Some connections focus a channel: it leaves their frame only.
@@ -274,7 +270,7 @@ func TestChannelActivity_FlushMatchesPerReaderEncoding(t *testing.T) {
 }
 
 func TestChannelActivityEntry_FieldsMatchFrameKey(t *testing.T) {
-	want := []string{"ChannelID", "MessageID", "AuthorID", "MentionsYou", "MentionsEveryone", "forum"}
+	want := []string{"ChannelID", "MessageID", "AuthorID", "MentionsYou", "MentionsEveryone"}
 	typ := reflect.TypeFor[channelActivityEntry]()
 	got := make([]string, 0, typ.NumField())
 	for f := range typ.Fields() {

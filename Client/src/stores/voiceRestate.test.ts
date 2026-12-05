@@ -47,7 +47,7 @@ beforeEach(() => {
   resetVoiceStore();
   authStore.setState((prev) => ({
     ...prev,
-    user: { id: ME, username: "me", avatar: null, role: "member" },
+    user: { role_ids: [], id: ME, username: "me", avatar: null, role: "member" },
   }));
   joinVoiceChannel(CHANNEL);
 });
@@ -235,7 +235,6 @@ function ownRow(flags: { server_muted?: boolean; server_deafened?: boolean }): v
     username: "me",
     muted: flags.server_muted === true,
     deafened: flags.server_deafened === true,
-    speaking: false,
     camera: false,
     screenshare: false,
     ...flags,

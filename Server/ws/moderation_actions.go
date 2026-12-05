@@ -205,9 +205,6 @@ func (h *Hub) RefreshUserChannels(userID int64) {
 		}
 		var frame []byte
 		for _, live := range conns {
-			if !live.sendsChannel(ch.Type) {
-				continue
-			}
 			if frame == nil {
 				frame = buildChannelCreateFor(ch, privacy.PrivateOf(ch), affordancesFor(sub))
 			}

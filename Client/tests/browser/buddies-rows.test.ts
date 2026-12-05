@@ -67,7 +67,6 @@ function mountColumn(): Host {
     currentUserRole: "member",
     onKick: done,
     onBan: () => undefined,
-    onChangeRole: done,
     onToggleBlock: done,
   });
   list.mount(panel);

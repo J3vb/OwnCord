@@ -28,7 +28,7 @@ func dialAuthFullState(t *testing.T, ctx context.Context, srvURL, token string, 
 		t.Fatalf("websocket.Dial: %v", dialErr)
 	}
 	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
-	payload := map[string]any{"token": token, "last_seq": lastSeq}
+	payload := map[string]any{"token": token, "last_seq": lastSeq, "epoch": ProtocolEpoch}
 	if fullState {
 		payload["full_state"] = true
 	}

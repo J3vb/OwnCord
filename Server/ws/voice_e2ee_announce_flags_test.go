@@ -13,7 +13,7 @@ import (
 var announceFlags = []string{"key_slots", "bound_offers"}
 
 func e2eeAnnounceMsgFlag(publicKey, flag string, value any) []byte {
-	payload := map[string]any{"public_key": publicKey}
+	payload := map[string]any{"public_key": publicKey, "signature": validB64SigStr()}
 	if value != nil {
 		payload[flag] = value
 	}

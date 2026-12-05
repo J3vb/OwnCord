@@ -122,7 +122,7 @@ describe("MainPage — content view wiring", () => {
       }));
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 1, username: "alice", avatar: null, role: "Moderator" },
+        user: { role_ids: [], id: 1, username: "alice", avatar: null, role: "Moderator" },
       }));
     },
     mount: (c) => mountPage(c),

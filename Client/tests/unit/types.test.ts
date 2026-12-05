@@ -9,12 +9,13 @@ import type {
 } from "../../src/lib/types";
 import { Permission as P } from "../../src/lib/types";
 import { parseRegistrationMode, retentionNotice } from "../../src/lib/types";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 // Sample docs/protocol.md JSON payloads for parsing validation
 const sampleAuthOk = {
   type: "auth_ok" as const,
   payload: {
-    user: { id: 1, username: "alex", avatar: "uuid.png", role: "admin" },
+    user: { id: 1, username: "alex", avatar: "uuid.png", role: "admin", role_ids: [1] },
     server_name: "My Server",
     motd: "Welcome!",
   },
@@ -30,6 +31,7 @@ const sampleReady = {
         type: "text" as const,
         category: "Main",
         position: 0,
+        ...CHANNEL_VERDICTS,
         unread_count: 3,
         last_message_id: 1040,
       },
@@ -39,11 +41,26 @@ const sampleReady = {
         type: "voice" as const,
         category: "Main",
         position: 1,
+        ...CHANNEL_VERDICTS,
       },
     ],
     members: [
-      { id: 1, username: "alex", avatar: "uuid.png", role: "admin", status: "online" as const },
-      { id: 2, username: "jordan", avatar: null, role: "member", status: "idle" as const },
+      {
+        id: 1,
+        username: "alex",
+        avatar: "uuid.png",
+        role: "admin",
+        role_ids: [1],
+        status: "online" as const,
+      },
+      {
+        id: 2,
+        username: "jordan",
+        avatar: null,
+        role: "member",
+        role_ids: [3],
+        status: "idle" as const,
+      },
     ],
     voice_states: [{ channel_id: 10, user_id: 2, muted: false, deafened: false }],
     roles: [
@@ -81,9 +98,6 @@ const sampleVoiceConfig = {
     channel_id: 10,
     quality: "medium" as const,
     bitrate: 64000,
-    threshold_mode: "forwarding" as const,
-    mixing_threshold: 10,
-    top_speakers: 3,
     max_users: 50,
   },
 };
@@ -93,7 +107,6 @@ const sampleVoiceConfig = {
 const sampleVoiceSpeakers: VoiceSpeakersPayload = {
   channel_id: 10,
   speakers: [1, 5, 12],
-  threshold_mode: "forwarding" as const,
 };
 
 describe("ServerMessage discriminated union", () => {
@@ -131,28 +144,30 @@ describe("ServerMessage discriminated union", () => {
   });
 });
 
-describe("AUDIT Critical: threshold_mode", () => {
-  it("VoiceConfigPayload uses threshold_mode NOT mode", () => {
+// Protocol epoch 2 retired the reserved mixing fields; voice_config carries
+// only what a client applies.
+describe("voice_config carries no mixing fields", () => {
+  it("VoiceConfigPayload has no threshold_mode, mixing_threshold, top_speakers or mode", () => {
     const config: VoiceConfigPayload = sampleVoiceConfig.payload;
-    expect(config.threshold_mode).toBe("forwarding");
-    // TypeScript compile-time check: "mode" does not exist on VoiceConfigPayload
-    // @ts-expect-error — mode is not a valid field
+    expect(config.bitrate).toBe(64000);
+    // @ts-expect-error — retired in epoch 2
+    expect(config.threshold_mode).toBeUndefined();
+    // @ts-expect-error — retired in epoch 2
+    expect(config.mixing_threshold).toBeUndefined();
+    // @ts-expect-error — retired in epoch 2
+    expect(config.top_speakers).toBeUndefined();
+    // @ts-expect-error — mode was never a field
     expect(config.mode).toBeUndefined();
   });
 
-  it("VoiceSpeakersPayload uses threshold_mode NOT mode", () => {
+  it("VoiceSpeakersPayload carries only the channel and its speakers", () => {
     const speakers: VoiceSpeakersPayload = sampleVoiceSpeakers;
-    expect(speakers.threshold_mode).toBe("forwarding");
-    // @ts-expect-error — mode is not a valid field
-    expect(speakers.mode).toBeUndefined();
+    expect(Object.keys(speakers).sort()).toEqual(["channel_id", "speakers"]);
   });
 
-  it("voice_config ServerMessage carries threshold_mode", () => {
+  it("voice_config ServerMessage reaches the union with its quality", () => {
     const msg: ServerMessage = sampleVoiceConfig;
-    if (msg.type === "voice_config") {
-      expect(msg.payload.threshold_mode).toBeDefined();
-      expect(["forwarding", "selective"]).toContain(msg.payload.threshold_mode);
-    }
+    expect(msg.type === "voice_config" && msg.payload.quality).toBe("medium");
   });
 });
 
@@ -279,7 +294,7 @@ describe("parseRegistrationMode", () => {
 
 describe("retentionNotice", () => {
   const info = (retention: unknown) =>
-    ({ name: "s", protocol_epoch: 1, browser_client_enabled: false, retention }) as never;
+    ({ name: "s", protocol_epoch: 2, browser_client_enabled: false, retention }) as never;
 
   it("states a day window and that attachments go with their messages", () => {
     expect(retentionNotice(info({ messages_days: 30 }))).toBe(

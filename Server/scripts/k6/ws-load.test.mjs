@@ -11,6 +11,9 @@ const source = readFileSync(new URL("./ws-load.js", import.meta.url), "utf8")
   .replace("export default function ()", "function websocketScenario()")
   .replace(/^export /gm, "");
 const script = new vm.Script(source);
+const schemaEpoch = JSON.parse(
+  readFileSync(new URL("../../../protocol/schema.json", import.meta.url), "utf8"),
+).protocol_epoch;
 const epoch = 1800000000000;
 const channels = (n) => Array.from({ length: n }, (_, i) => i + 10).join(",");
 
@@ -724,6 +727,11 @@ test("scale gives every VU its own X-Forwarded-For address and starts from a min
   assert.equal(minted.frames[0].type, "auth");
   assert.equal(minted.frames[0].payload.token, "tok7");
   assert.equal(minted.frames[0].payload.last_seq, undefined);
+  assert.equal(
+    minted.frames[0].payload.epoch,
+    schemaEpoch,
+    "the auth frame speaks the schema's epoch",
+  );
   assert.equal(
     minted.connects[0].params.headers["X-Forwarded-For"],
     minted.evaluate(`scaleAddress(${vu})`),

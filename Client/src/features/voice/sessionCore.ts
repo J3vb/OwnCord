@@ -112,7 +112,7 @@ export abstract class SessionCore {
    *
    *  createRoom folds this into publishDefaults, but it runs
    *  synchronously from the voice_token handler and the server sends
-   *  voice_config only afterwards — an ordering frozen by the epoch-1 golden
+   *  voice_config only afterwards — an ordering frozen by the golden
    *  transcripts, so it cannot be swapped on the wire. On a channel's first
    *  join the Room is therefore built before any config arrived. Every
    *  microphone publish happens later, past the LiveKit connect round-trip, so

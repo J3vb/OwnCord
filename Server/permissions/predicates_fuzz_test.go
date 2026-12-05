@@ -16,7 +16,7 @@ import (
 // override masks, arbitrary channel types and every combination of the
 // archive and DM flags.
 //
-// The committed corpus is seeded from protocol/fixtures/epoch-1: the four
+// The committed corpus is seeded from the protocol/fixtures transcripts: the four
 // role permission values the ready payload carries (Owner 2147483647,
 // Admin 1073741823, Moderator 7340031, Member 7779) against the channel
 // types those journeys use.
@@ -102,7 +102,7 @@ func sameVerdict(a, b error) bool {
 // documents: CanAdmitSession is CanViewChannel, and CanType is
 // CanSendMessage.
 func FuzzPredicateParity(f *testing.F) {
-	// The four role permission values epoch-1's ready payload carries.
+	// The four role permission values the recorded ready payload carries.
 	const (
 		owner  = int64(2147483647)
 		admin  = int64(1073741823)

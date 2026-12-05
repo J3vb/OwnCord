@@ -32,7 +32,10 @@ export function signInAs(
 
 /** Sign in the admin with id 1, named `username`. */
 export function signInAsAdmin(username = "testuser", options: SignInOptions = {}): void {
-  signInAs({ id: 1, username, role: "admin", avatar: null, totp_enabled: false }, options);
+  signInAs(
+    { role_ids: [], id: 1, username, role: "admin", avatar: null, totp_enabled: false },
+    options,
+  );
 }
 
 /** Make `id`/`username` the only member, online, and flush the members store. */

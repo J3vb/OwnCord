@@ -428,6 +428,15 @@ describe("waiting for the key holder's offer", () => {
   });
 });
 
+/** The pre-reconnect keypair stayed, nothing was announced, and the retained
+ *  room key was re-applied once. */
+function expectKeptKeypair(mgr: E2EEManager, ws: { send: ReturnType<typeof vi.fn> }): void {
+  expect(internals(mgr)._ecdhKeyPair).toBe(mockKeyPair);
+  expect(ws.send).not.toHaveBeenCalled();
+  expect(mockSetKey).toHaveBeenCalledTimes(1);
+  expect(mockSetKey).toHaveBeenCalledWith("mock-room-key-base64");
+}
+
 describe("reannounceForReconnect", () => {
   it("names the abandoned attempt when a teardown lands during keypair generation", async () => {
     const { mgr, ws } = await holder();
@@ -472,10 +481,7 @@ describe("reannounceForReconnect", () => {
     expect(log.warn).toHaveBeenCalledWith(
       "E2EE: reconnect re-announce skipped — WS not connected, keeping current keypair",
     );
-    expect(internals(mgr)._ecdhKeyPair).toBe(mockKeyPair);
-    expect(ws.send).not.toHaveBeenCalled();
-    expect(mockSetKey).toHaveBeenCalledTimes(1);
-    expect(mockSetKey).toHaveBeenCalledWith("mock-room-key-base64");
+    expectKeptKeypair(mgr, ws);
   });
 
   it("does not re-apply a room key that a newer session replaced while the socket was down", async () => {
@@ -525,13 +531,13 @@ describe("reannounceForReconnect", () => {
     mockSetKey.mockClear();
     const first = deferred();
     mockSetKey.mockReturnValueOnce(first.promise);
-    vi.mocked(generateECDHKeyPair)
-      .mockResolvedValueOnce(newPair("one"))
-      .mockResolvedValueOnce(newPair("two"));
+    const two = newPair("two");
+    vi.mocked(generateECDHKeyPair).mockResolvedValueOnce(newPair("one")).mockResolvedValueOnce(two);
 
     const attemptOne = mgr.reannounceForReconnect();
     await vi.waitFor(() => expect(mockSetKey).toHaveBeenCalledTimes(1));
     const attemptTwo = mgr.reannounceForReconnect();
+    await vi.waitFor(() => expect(internals(mgr)._ecdhKeyPair).toBe(two));
     first.resolve();
     await Promise.all([attemptOne, attemptTwo]);
 
@@ -539,6 +545,21 @@ describe("reannounceForReconnect", () => {
     // the second attempt's write is reported as installed.
     expect(mockSetKey).toHaveBeenCalledTimes(2);
     expect(installed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the current keypair and re-applies the room key when the re-announce cannot be signed", async () => {
+    const { mgr, ws } = await holder();
+    ws.send.mockClear();
+    mockSetKey.mockClear();
+    vi.mocked(generateECDHKeyPair).mockResolvedValueOnce(newPair("unsigned"));
+    vi.mocked(signEphemeralKey).mockRejectedValueOnce(new Error("keyring locked"));
+
+    await mgr.reannounceForReconnect();
+
+    expect(log.error).toHaveBeenCalledWith(
+      "E2EE: could not sign the reconnect re-announce — keeping the current keypair",
+    );
+    expectKeptKeypair(mgr, ws);
   });
 
   it("discards the announce when a teardown lands while it is being signed", async () => {

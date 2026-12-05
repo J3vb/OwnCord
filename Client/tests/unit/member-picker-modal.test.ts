@@ -36,7 +36,7 @@ function setStoreMembers(members: Member[]): void {
 
 function setCurrentUser(userId: number): void {
   signInAs(
-    { id: userId, username: "Me", avatar: null, role: "member" },
+    { role_ids: [], id: userId, username: "Me", avatar: null, role: "member" },
     { token: "test-token", serverName: "TestServer" },
   );
 }

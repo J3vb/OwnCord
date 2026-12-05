@@ -106,14 +106,11 @@ export function withVoiceState(
   const nextChannels = new Map(prev.voiceUsers);
   const existingChannel = prev.voiceUsers.get(payload.channel_id);
   const nextUsers = new Map(existingChannel ?? []);
-  // Preserve the LiveKit-authoritative speaking flag on an existing user:
-  // setSpeakers is the only writer (LiveKit's ActiveSpeakersChanged). The
-  // server's voice_state always ships speaking:false, so writing
-  // payload.speaking verbatim here cleared the speaking ring on any
-  // unrelated toggle that arrived between ActiveSpeakersChanged ticks. A
-  // brand-new user has no prior value, so the payload seeds it.
+  // The speaking flag is LiveKit's, not voice state: setSpeakers is the only
+  // writer (ActiveSpeakersChanged), so an existing user keeps theirs across
+  // any unrelated toggle, and a brand-new user starts silent.
   const existingUser = existingChannel?.get(payload.user_id);
-  const speaking = existingUser !== undefined ? existingUser.speaking : payload.speaking;
+  const speaking = existingUser?.speaking ?? false;
 
   nextUsers.set(payload.user_id, {
     userId: payload.user_id,

@@ -52,7 +52,6 @@ function voiceState(channelId: number, userId: number): VoiceStatePayload {
     username: `user-${userId}`,
     muted: false,
     deafened: false,
-    speaking: false,
     camera: false,
     screenshare: false,
   };

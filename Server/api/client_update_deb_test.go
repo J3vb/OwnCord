@@ -138,8 +138,12 @@ func TestClientUpdate_DebOptInUnverifiableManifestNoContent(t *testing.T) {
 	manifest := []byte(`{"version":"v1.0.0","asset":"chatserver.exe","sha256":"00","protocol_epoch":99}`)
 	names := append([]string{"OwnCord_1.0.0_amd64.deb", "OwnCord_1.0.0_amd64.deb.sig"}, preLP14aAssets...)
 	srv := fakeReleaseWithAssets(t, "v1.0.0", names, manifest, []byte("not a signature"))
+	u := updater.NewUpdater("1.0.0", "", "test", "repo")
+	u.SetBaseURL(srv.URL)
+	router := buildVerifyingClientUpdateRouter(u)
 	for _, ver := range []string{"1.0.0", "0.9.0"} {
-		rr := getClientUpdate(t, srv.URL, "/api/v1/client-update/linux-x86_64-deb/"+ver+"?deb_install=pkexec")
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/client-update/linux-x86_64-deb/"+ver+"?deb_install=pkexec", nil))
 		if rr.Code != http.StatusNoContent {
 			t.Errorf("version %s: status = %d, want 204; body: %s", ver, rr.Code, rr.Body.String())
 		}

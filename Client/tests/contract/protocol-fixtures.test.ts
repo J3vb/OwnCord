@@ -1,6 +1,6 @@
-// CONTRACT TEST (ARCH-02). The epoch-1 wire fixtures under
-// protocol/fixtures/epoch-1/ are the frozen transcripts of what the server
-// sends (see Server/ws/protocol_epoch1_contract_test.go). Until now the CLIENT
+// CONTRACT TEST (ARCH-02). The wire fixtures under
+// protocol/fixtures/epoch-<N>/ are the frozen transcripts of what the server
+// sends (see Server/ws/protocol_fixtures_contract_test.go). Until now the CLIENT
 // never checked them: dispatcher handlers cast each frame to its payload type
 // and read fields by name, so a server-side rename or retype would break the
 // client silently while the server's own contract test stayed green.
@@ -118,7 +118,7 @@ function resetStores(): void {
   uiStore.setState((prev) => ({ ...prev, transientError: null }));
 }
 
-describe("contract: epoch-1 fixtures through the client dispatcher", () => {
+describe("contract: wire fixtures through the client dispatcher", () => {
   let cleanup: (() => void) | null = null;
   let ws: ReturnType<typeof createMockWsClient>;
 
@@ -184,6 +184,14 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     expect(authStore.getState().logoutReason).toBe("user");
   });
 
+  it("epoch-refused: an older client's refusal says to update and keeps the credential", async () => {
+    await dispatch("epoch-refused", "auth_error");
+    expectConsole("error", "Auth failed");
+    expect(uiStore.getState().transientError).toContain("update the client");
+    expect(authStore.getState().isAuthenticated).toBe(false);
+    expect(authStore.getState().logoutReason).toBe("protocol_epoch");
+  });
+
   it("fresh-connect: auth_ok authenticates from the fixture's user", async () => {
     await dispatch("fresh-connect", "auth_ok");
     expect(authStore.getState().isAuthenticated).toBe(true);
@@ -216,6 +224,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     const USER_ID = 8001;
     setMembers([
       {
+        role_ids: [],
         id: USER_ID,
         username: "alice",
         avatar: null,
@@ -267,7 +276,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
         {
           id: MESSAGE_ID,
           channel_id: 1,
-          user: { id: 1, username: "alice", avatar: null, role: "member" },
+          user: { id: 1, username: "alice", avatar: null, role: "member", role_ids: [] },
           content: "original text",
           reply_to: null,
           attachments: [],
@@ -294,7 +303,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
         {
           id: MESSAGE_ID,
           channel_id: 1,
-          user: { id: 1, username: "alice", avatar: null, role: "member" },
+          user: { id: 1, username: "alice", avatar: null, role: "member", role_ids: [] },
           content: "react to me",
           reply_to: null,
           attachments: [],
@@ -324,7 +333,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
 
   it("channel-activity: b's hint marks the unfocused channel unread, not mentioned", async () => {
     const MESSAGE_ID = 5003;
-    setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(1, "general")]);
     await dispatch("channel-activity", "channel_activity", { message_id: MESSAGE_ID });
     expect(channelsStore.getState().channels.get(1)).toMatchObject({
       unreadCount: 1,
@@ -362,6 +371,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     const USER_ID = 8002;
     setMembers([
       {
+        role_ids: [],
         id: USER_ID,
         username: "bob",
         avatar: null,
@@ -618,7 +628,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     ({
       id,
       channel_id: channelId,
-      user: { id: 1, username: "alice", avatar: null, role: "member" },
+      user: { id: 1, username: "alice", avatar: null, role: "member", role_ids: [] },
       content,
       reply_to: null,
       attachments: [],
@@ -718,7 +728,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     if (authStore.getState().user?.id !== POLL_VIEWER) {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: POLL_VIEWER, username: "bob", avatar: null, role: "member" },
+        user: { role_ids: [], id: POLL_VIEWER, username: "bob", avatar: null, role: "member" },
       }));
     }
     ws.simulateMessage(
@@ -1014,6 +1024,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     const USER_ID = 8101;
     setMembers([
       {
+        role_ids: [],
         id: USER_ID,
         username: "alice",
         avatar: null,
@@ -1100,6 +1111,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
   function seedMember(id: number, username: string, role: string): void {
     setMembers([
       {
+        role_ids: [],
         id,
         username,
         avatar: null,
@@ -1164,6 +1176,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     const BOB_ID = 8302;
     setMembers([
       {
+        role_ids: [],
         id: ALICE_ID,
         username: "alice",
         avatar: null,
@@ -1209,6 +1222,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
     const ALICE_ID = 8402;
     setMembers([
       {
+        role_ids: [],
         id: CAROL_ID,
         username: "carol",
         avatar: null,
@@ -1219,6 +1233,7 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
         identity_public_key: null,
       },
       {
+        role_ids: [],
         id: ALICE_ID,
         username: "alice",
         avatar: null,
@@ -1295,9 +1310,10 @@ describe("contract: epoch-1 fixtures through the client dispatcher", () => {
           replayConnection(journey, conn),
           `${journey}/${conn}`,
         ).resolves.toBeUndefined();
-        // auth-failure is the one journey whose handler deliberately logs an
-        // error; claim it so the console guard does not fail the run.
-        if (journey === "auth-failure") expectConsole("error", "Auth failed");
+        // auth-failure and epoch-refused are the journeys whose handler
+        // deliberately logs an error; claim it so the console guard does not fail the run.
+        if (journey === "auth-failure" || journey === "epoch-refused")
+          expectConsole("error", "Auth failed");
         // voice-mod-denied's error frame is logged by the same handler.
         if (journey === "voice-mod-denied" && conn === "b") expectConsole("error", "Server error");
         // server_restart is logged as a warning by its handler.

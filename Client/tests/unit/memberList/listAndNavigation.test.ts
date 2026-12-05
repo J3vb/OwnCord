@@ -7,10 +7,6 @@ import { authStore } from "@stores/auth.store";
 import { channelsStore, setRoles } from "@stores/channels.store";
 import { Permission, type UserStatus } from "../../../src/lib/types";
 import { pickAvatarColor } from "../../../src/features/profiles/avatar";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../../src/lib/net/serverCapabilities";
 import "../../../src/features/profiles/userProfilePopup";
 import "../../../src/features/moderation/AdminActions";
 import { lastResizeCallback } from "../../helpers/memberListMocks";
@@ -239,31 +235,6 @@ describe("MemberList", () => {
     expect(bobDot.style.background).toBe("var(--red)");
   });
 
-  it("offers the server's own roles in the Change Role submenu", async () => {
-    // A hardcoded list left custom roles unassignable — and unresolvable to a
-    // role id, so choosing one silently did nothing.
-    setRoles([
-      { id: 1, name: "Owner", color: null, permissions: Permission.ADMINISTRATOR },
-      { id: 2, name: "Staff", color: null, permissions: 0 },
-      { id: 3, name: "VIP", color: null, permissions: 0 },
-    ]);
-    signInAs({ id: 99, username: "Boss", avatar: null, role: "owner" }, { serverName: "Test" });
-    setTestMembers(testMembers);
-    memberList.mount(container);
-
-    await rightClickMember(container, 3);
-
-    const submenu = document.body.querySelector(".context-menu__submenu");
-    expect(submenu).not.toBeNull();
-    const roleLabels = Array.from(submenu!.querySelectorAll(".context-menu__item")).map(
-      (i) => i.textContent,
-    );
-    // "owner" is not a context-menu action.
-    expect(roleLabels).toEqual(["Staff", "VIP"]);
-
-    document.body.querySelector(".context-menu")?.remove();
-  });
-
   it("re-renders groups when a roles_update replaces the role list", () => {
     // Role management makes the list mutable mid-session. Before this the list
     // only re-rendered on a member change, so a rename/recolor/delete sat
@@ -476,29 +447,16 @@ describe("MemberList", () => {
       expect(labels).toContain("Block");
     });
 
-    it("shows Change Role only when MANAGE_ROLES is held", async () => {
+    it("never offers a single Change Role: the profile chips manage roles", async () => {
       const labels = await openMenuAs("staff", Permission.MANAGE_ROLES | Permission.KICK_MEMBERS);
-      expect(labels).toContain("Change Role");
+      expect(labels).not.toContain("Change Role");
       expect(labels).toContain("Force Logout");
       expect(labels).not.toContain("Ban");
     });
 
-    it("hides the single Change Role on a multi_role server (the profile chips manage roles)", async () => {
-      applyReadyCapabilities({ multi_role: true });
-      try {
-        const labels = await openMenuAs("staff", Permission.MANAGE_ROLES | Permission.KICK_MEMBERS);
-        expect(labels).not.toContain("Change Role");
-        expect(labels).toContain("Force Logout");
-      } finally {
-        resetServerCapabilities();
-      }
-    });
-
     it("shows every moderation item for the ADMINISTRATOR bit", async () => {
       const labels = await openMenuAs("admin", Permission.ADMINISTRATOR);
-      expect(labels).toEqual(
-        expect.arrayContaining(["Change Role", "Force Logout", "Ban", "Block"]),
-      );
+      expect(labels).toEqual(expect.arrayContaining(["Force Logout", "Ban", "Block"]));
     });
 
     it("shows only Block for a role whose mask holds no moderation bits", async () => {
@@ -530,7 +488,7 @@ describe("MemberList", () => {
     ): Promise<HTMLElement | null> {
       seedRanks(actorPerms);
       signInAs(
-        { id: 99, username: "Actor", avatar: null, role: actorRole },
+        { role_ids: [], id: 99, username: "Actor", avatar: null, role: actorRole },
         { serverName: "Test" },
       );
       setTestMembers(testMembers);
@@ -543,15 +501,7 @@ describe("MemberList", () => {
       document.body.querySelector(".context-menu")?.remove();
     });
 
-    it("offers only roles below the actor's own rank", async () => {
-      const menu = await openMenuOn("Admin", 4);
-      const roleLabels = Array.from(
-        menu!.querySelectorAll(".context-menu__submenu .context-menu__item"),
-      ).map((i) => i.textContent);
-      expect(roleLabels).toEqual(["Moderator", "Member"]);
-    });
-
-    it("withholds Change Role, Force Logout and Ban for a member the actor does not outrank", async () => {
+    it("withholds Force Logout and Ban for a member the actor does not outrank", async () => {
       for (const targetId of [1, 2]) {
         const menu = await openMenuOn("Admin", targetId);
         expect(menu).not.toBeNull();
@@ -565,14 +515,17 @@ describe("MemberList", () => {
     it("keeps every action for a member ranked below the actor", async () => {
       const menu = await openMenuOn("Admin", 3);
       expect(topMenuLabels(menu!)).toEqual(
-        expect.arrayContaining(["Change Role", "Force Logout", "Ban", "Block"]),
+        expect.arrayContaining(["Force Logout", "Ban", "Block"]),
       );
     });
   });
 
   it("right-clicking yourself opens Profile and Mention only", async () => {
     // Set authStore so current user is id=1 (Alice)
-    signInAs({ id: 1, username: "Alice", avatar: null, role: "owner" }, { serverName: "Test" });
+    signInAs(
+      { role_ids: [], id: 1, username: "Alice", avatar: null, role: "owner" },
+      { serverName: "Test" },
+    );
 
     setTestMembers(testMembers);
     const opts = defaultOpts("owner");
@@ -600,7 +553,10 @@ describe("MemberList", () => {
   // stale prop instead.
   it("re-reads the current user's role live from authStore instead of the mount-time opts.currentUserRole snapshot", async () => {
     setRoles([{ id: 8, name: "admin", color: null, permissions: Permission.ADMINISTRATOR }]);
-    signInAs({ id: 999, username: "Self", avatar: null, role: "member" }, { serverName: "Test" });
+    signInAs(
+      { role_ids: [], id: 999, username: "Self", avatar: null, role: "member" },
+      { serverName: "Test" },
+    );
     setTestMembers(testMembers);
     const opts: MemberListOptions = { ...defaultOpts(), currentUserRole: "member" };
     memberList.destroy?.();
@@ -609,7 +565,10 @@ describe("MemberList", () => {
 
     // Mid-session promotion after mount -- opts.currentUserRole was only
     // ever read once, but authStore now says admin.
-    authStore.setState((prev) => ({ ...prev, user: { ...prev.user!, role: "admin" } }));
+    authStore.setState((prev) => ({
+      ...prev,
+      user: { ...prev.user!, role: "admin", role_ids: [] },
+    }));
 
     await rightClickMember(container, 3);
     const menu = document.body.querySelector(".context-menu");
@@ -617,7 +576,7 @@ describe("MemberList", () => {
     const labels = Array.from(menu!.children)
       .filter((el) => el.classList.contains("context-menu__item"))
       .map((el) => menuRowLabel(el));
-    expect(labels).toEqual(expect.arrayContaining(["Change Role", "Force Logout", "Ban"]));
+    expect(labels).toEqual(expect.arrayContaining(["Force Logout", "Ban"]));
 
     document.body.querySelector(".context-menu")?.remove();
   });
@@ -667,7 +626,7 @@ describe("MemberList", () => {
     probe.style.background = pickAvatarColor("Pal");
     expect(bg()).toBe(probe.style.background);
 
-    updateMemberRoles([{ userId: 1, role: "moderator" }]);
+    updateMemberRoles([{ userId: 1, role: "moderator", roleIds: [] }]);
     membersStore.flush();
     expect(bg()).toBe(probe.style.background);
   });
@@ -784,7 +743,7 @@ describe("MemberList", () => {
 
     const eveRowBefore = container.querySelector('[data-testid="member-5"]');
 
-    updateMemberRoles([{ userId: 5, role: "admin" }]);
+    updateMemberRoles([{ userId: 5, role: "admin", roleIds: [] }]);
     membersStore.flush();
 
     // Structural change → rebuild: new row element, Eve now in the ADMIN group.
@@ -814,7 +773,7 @@ describe("MemberList", () => {
 
     // Structural change (role change) -> renderList rebuild, discarding the
     // old row in favor of a freshly rendered one.
-    updateMemberRoles([{ userId: 5, role: "admin" }]);
+    updateMemberRoles([{ userId: 5, role: "admin", roleIds: [] }]);
     membersStore.flush();
     expect(container.contains(eveRowBefore)).toBe(false);
 

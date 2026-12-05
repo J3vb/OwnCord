@@ -58,7 +58,6 @@ describe("media URL extension on the wire", () => {
     clearAttachmentCaches();
     setServerHost("chat.example.com");
     arrangeServerImage("session-token");
-    applyReadyCapabilities({ media_suffix: true });
   });
 
   afterEach(() => {
@@ -93,15 +92,6 @@ describe("media URL extension on the wire", () => {
 
   it("changes nothing without a kind", async () => {
     await fetchServerFile(`${BASE}/api/v1/files/abc`);
-    expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc`);
-  });
-
-  it("changes nothing against a server without media_suffix, or before ready", async () => {
-    applyReadyCapabilities({});
-    await fetchServerFile(`${BASE}/api/v1/files/abc`, {}, "image");
-    expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc`);
-    resetServerCapabilities();
-    await fetchServerFile(`${BASE}/api/v1/files/abc`, {}, "image");
     expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc`);
   });
 

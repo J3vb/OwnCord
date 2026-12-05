@@ -10,9 +10,8 @@ type voiceStatePayload struct {
 	Username  string `json:"username"`
 	Muted     bool   `json:"muted"`
 	Deafened  bool   `json:"deafened"`
-	// Speaking is always false on the wire: the column is reset on insert and never updated;
-	// LiveKit's ActiveSpeakersChanged is the authority. Kept for protocol compatibility.
-	Speaking    bool `json:"speaking"`
+	// The speaking ring is not voice state: LiveKit's ActiveSpeakersChanged and the voice_speaking
+	// relay carry it.
 	Camera      bool `json:"camera"`
 	Screenshare bool `json:"screenshare"`
 	// ServerMuted/ServerDeafened are moderator-imposed. Muted/Deafened are always set too, so a client
@@ -43,11 +42,6 @@ type voiceConfigPayload struct {
 	Quality   string `json:"quality"`
 	Bitrate   int    `json:"bitrate"`
 	MaxUsers  int    `json:"max_users"`
-	// ThresholdMode, MixingThreshold and TopSpeakers are reserved: shipped on every frame but
-	// never read (ActiveSpeakersChanged is authoritative). Kept for protocol compatibility.
-	ThresholdMode   string `json:"threshold_mode"`
-	MixingThreshold int    `json:"mixing_threshold"`
-	TopSpeakers     int    `json:"top_speakers"`
 }
 
 type voiceTokenPayload struct {
@@ -59,11 +53,11 @@ type voiceTokenPayload struct {
 }
 
 // voiceE2EEAnnounceBroadcast is the server-to-client relay with user_id added. Signature is the sender's
-// identity-key signature over the ephemeral key, relayed verbatim, omitted for legacy announces.
+// identity-key signature over the ephemeral key, relayed verbatim; every accepted announce has one.
 type voiceE2EEAnnounceBroadcast struct {
 	UserID      int64    `json:"user_id"`
 	PublicKey   string   `json:"public_key"`
-	Signature   string   `json:"signature,omitempty"`
+	Signature   string   `json:"signature"`
 	VideoDecode []string `json:"video_decode,omitempty"`
 	// IdentityPublicKey is the announcing connection's device identity key, omitted when none was sent. Peers
 	// verify Signature against it, else the member's published key.
@@ -92,7 +86,6 @@ func buildVoiceState(state db.VoiceState) []byte {
 			Username:    state.Username,
 			Muted:       state.Muted,
 			Deafened:    state.Deafened,
-			Speaking:    state.Speaking,
 			Camera:      state.Camera,
 			Screenshare: state.Screenshare,
 
@@ -122,13 +115,10 @@ func buildVoiceConfig(channelID int64, quality string, bitrate int, maxUsers int
 	return buildJSON(wsMsg{
 		Type: MsgTypeVoiceConfig,
 		Payload: voiceConfigPayload{
-			ChannelID:       channelID,
-			Quality:         quality,
-			Bitrate:         bitrate,
-			MaxUsers:        maxUsers,
-			ThresholdMode:   "top_speakers",
-			MixingThreshold: 0,
-			TopSpeakers:     5,
+			ChannelID: channelID,
+			Quality:   quality,
+			Bitrate:   bitrate,
+			MaxUsers:  maxUsers,
 		},
 	})
 }

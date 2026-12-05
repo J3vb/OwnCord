@@ -20,7 +20,7 @@ import {
 import { setNotesContextSource } from "../../src/features/profiles/userNotes";
 import { membersStore } from "@stores/members.store";
 
-import { signInUserOne, useOfflineNotesContext } from "../helpers/profilePopupFixtures";
+import { signInUserOne, useNotesContext } from "../helpers/profilePopupFixtures";
 
 const popups = (): HTMLElement[] =>
   Array.from(document.querySelectorAll<HTMLElement>('[data-testid="user-profile-popup"]'));
@@ -39,7 +39,7 @@ describe("profile card opened while another is loading", () => {
         [8, { id: 8, username: "cat", avatar: null, role: "member", status: "online" } as never],
       ]),
     }));
-    useOfflineNotesContext();
+    useNotesContext();
   });
 
   afterEach(() => {

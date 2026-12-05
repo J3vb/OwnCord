@@ -85,7 +85,7 @@ describe("permissionsForRoleIn over the ready role list", () => {
     setRoles([]);
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 1, username: "A", avatar: null, role: "moderator" },
+      user: { role_ids: [], id: 1, username: "A", avatar: null, role: "moderator" },
       serverName: "T",
       motd: null,
       isAuthenticated: true,
@@ -112,7 +112,7 @@ describe("permissionsForRoleIn over the ready role list", () => {
     // runtime, same as untrusted JSON would): must still deny, not throw.
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 1, username: "A", avatar: null, role: null as unknown as string },
+      user: { role_ids: [], id: 1, username: "A", avatar: null, role: null as unknown as string },
       serverName: "T",
       motd: null,
       isAuthenticated: true,
@@ -164,7 +164,7 @@ describe("canManageChannels / canViewAuditLog / canManageInvites / canModerateMe
   function signInAs(role: string): void {
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 1, username: "A", avatar: null, role },
+      user: { role_ids: [], id: 1, username: "A", avatar: null, role },
       serverName: "T",
       motd: null,
       isAuthenticated: true,
@@ -303,7 +303,7 @@ describe("pure role variants", () => {
     for (const role of ["owner", "Moderator", "muted", "admin", "member"]) {
       authStore.setState(() => ({
         token: "tok",
-        user: { id: 1, username: "A", avatar: null, role },
+        user: { role_ids: [], id: 1, username: "A", avatar: null, role },
         serverName: "T",
         motd: null,
         isAuthenticated: true,

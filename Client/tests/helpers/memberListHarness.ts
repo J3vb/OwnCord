@@ -64,7 +64,6 @@ export function defaultOpts(currentUserRole = "admin"): MemberListOptions {
     currentUserRole,
     onKick: vi.fn().mockResolvedValue(undefined),
     onBan: vi.fn().mockResolvedValue(undefined),
-    onChangeRole: vi.fn().mockResolvedValue(undefined),
     onToggleBlock: vi.fn().mockResolvedValue(undefined),
   };
 }

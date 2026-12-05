@@ -104,11 +104,6 @@ func (h *Hub) refreshChannelVisibilityWalk(ch *db.Channel) []int64 {
 		}
 
 		if visible {
-			// A socket without the forums feature is sent no forum row (client_features.go); the
-			// frame is unsequenced per recipient, so nothing is allocated for the skip.
-			if !live.sendsChannel(ch.Type) {
-				continue
-			}
 			// Idempotent add that also refreshes metadata, per client so it carries this
 			// recipient's own affordance verdicts, which a permission change just made diverge.
 			live.sendMsg(buildChannelCreateFor(ch, private, h.refreshChannelVisibilityAffordances(ctx, ch, c.user.ID)))

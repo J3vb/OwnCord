@@ -216,7 +216,8 @@ export type ClientMessage =
   | (WsEnvelope<Record<string, never>> & { readonly type: "voice_token_refresh" })
   | (WsEnvelope<{
       public_key: string;
-      signature?: string;
+      /** Required since epoch 2: the server refuses an unsigned announce. */
+      signature: string;
       /** This device's identity public key (the one that signed `signature`). */
       identity_public_key?: string;
       video_decode?: readonly string[];

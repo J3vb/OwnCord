@@ -1,5 +1,5 @@
 // CONTRACT TEST. Every server to client frame recorded in
-// protocol/fixtures/epoch-1/ must pass the client's payload check, so a server
+// protocol/fixtures/epoch-<N>/ must pass the client's payload check, so a server
 // the client already talks to is not told its frames are malformed. The same
 // frames then serve as the base for mutations: a missing required field or a
 // wrongly typed one must fail, and a newer server's extras must not.
@@ -46,7 +46,7 @@ function requiredFields(type: string): { name: string; ref: number }[] {
   return shape[1].map((name, i) => ({ name, ref: shape[2][i] as number }));
 }
 
-describe("contract: epoch-1 fixtures through the payload check", () => {
+describe("contract: wire fixtures through the payload check", () => {
   it("records server frames to check", () => {
     expect(FRAMES.length).toBeGreaterThan(50);
   });

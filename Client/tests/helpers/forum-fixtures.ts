@@ -2,6 +2,7 @@
 import type { ForumSettings, ReadyChannel, ThreadInfo } from "../../src/lib/types";
 import { setChannels } from "../../src/stores/channels.store";
 import { makeThread } from "./thread-fixtures";
+import { CHANNEL_VERDICTS } from "./channelVerdicts";
 
 export const FORUM = 9;
 
@@ -50,7 +51,7 @@ export function seedForum(
       category: null,
       topic: "Be kind.\nSearch before you post.",
       position: 0,
-      can_send: true,
+      ...CHANNEL_VERDICTS,
       forum: { tags: TAGS, require_tag: false, default_auto_archive_minutes: 4320, ...forum },
       ...over,
     },

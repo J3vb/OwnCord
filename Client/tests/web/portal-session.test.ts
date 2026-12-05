@@ -168,7 +168,7 @@ describe("portal session credential save", () => {
     setTransientError(null);
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 7, username: "casey", avatar: null, role: "member" } as never,
+      user: { id: 7, username: "casey", avatar: null, role: "member", role_ids: [] } as never,
       token: "tok-1",
     }));
     expect(hoisted.userUpdate).not.toBeNull();

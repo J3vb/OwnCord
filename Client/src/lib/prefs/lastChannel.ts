@@ -12,7 +12,6 @@
  */
 
 import { loadPref, savePref } from "./preferences";
-import { readPointerEnabled } from "../net/serverCapabilities";
 
 /** localStorage key (under the shared settings prefix). */
 const LAST_CHANNEL_KEY = "lastChannel";
@@ -34,9 +33,9 @@ export function rememberLastChannel(channelId: number): void {
   savePref(keyFor(currentHost), channelId);
 }
 
-/** The `channel_focus` payload: with a read pointer, focus without marking read. */
-export function focusPayload(channelId: number): { channel_id: number; read?: false } {
-  return readPointerEnabled() ? { channel_id: channelId, read: false } : { channel_id: channelId };
+/** The `channel_focus` payload: focus without marking read. */
+export function focusPayload(channelId: number): { channel_id: number; read: false } {
+  return { channel_id: channelId, read: false };
 }
 
 /** The stored last channel for the current server, or null when none/unset.

@@ -60,7 +60,7 @@ describe("main.ts remember-password opt-out delete", () => {
     vi.mocked(deleteCredential).mockResolvedValue(true);
 
     await loginAndReachAuthOk("case-fold.example:8443", "alice", {
-      user: { id: 9, username: "alice", avatar: null, role: "member" },
+      user: { id: 9, username: "alice", avatar: null, role: "member", role_ids: [] },
       server_name: "Case Fold Co",
       motd: "",
     });
@@ -73,7 +73,7 @@ describe("main.ts remember-password opt-out delete", () => {
 describe("main.ts stay-signed-in storage split", () => {
   const host = "split.example:8443";
   const authOk = {
-    user: { id: 9, username: "alice", avatar: null, role: "member" },
+    user: { id: 9, username: "alice", avatar: null, role: "member", role_ids: [] },
     server_name: "Split Co",
     motd: "",
   };
@@ -183,7 +183,7 @@ describe("main.ts drops an orphaned stay-signed-in token", () => {
     page.getAutoConnect.mockReturnValue(true);
     try {
       await loginAndReachAuthOk("b.example:8443", "alice", {
-        user: { id: 9, username: "alice", avatar: null, role: "member" },
+        user: { id: 9, username: "alice", avatar: null, role: "member", role_ids: [] },
         server_name: "B",
         motd: "",
       });
@@ -314,7 +314,7 @@ describe("main.ts profile deletion clears the saved credential (F11)", () => {
 describe("main.ts connected overlay teardown on mid-handshake session end", () => {
   it('destroys the connected overlay when auth clears before the router leaves "connect"', async () => {
     await loginAndReachAuthOk("mid-handshake.example:8443", "casey", {
-      user: { id: 7, username: "casey", avatar: null, role: "member" },
+      user: { id: 7, username: "casey", avatar: null, role: "member", role_ids: [] },
       server_name: "Mid Handshake Co",
       motd: "",
     });
@@ -345,7 +345,7 @@ describe("main.ts connected overlay teardown on mid-handshake session end", () =
     const mainPageCallsBefore = vi.mocked(createMainPage).mock.calls.length;
 
     await loginAndReachAuthOk("wide-window.example:8443", "riley", {
-      user: { id: 8, username: "riley", avatar: null, role: "member" },
+      user: { id: 8, username: "riley", avatar: null, role: "member", role_ids: [] },
       server_name: "Wide Window Co",
       motd: "",
     });
@@ -382,7 +382,7 @@ describe("main.ts connect-page skip-auto-login flag", () => {
     // Reach "main" for host A via an ordinary login — the quick-switch
     // overlay (SidebarArea.ts) can only fire from a live session.
     await loginAndReachAuthOk("server-a.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
       server_name: "Server A",
       motd: "",
     });

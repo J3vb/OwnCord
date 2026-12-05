@@ -42,7 +42,7 @@ async function openBrowser(page: Page): Promise<void> {
         {
           pattern: at(ONLINE, "/api/v1/server-info"),
           status: 200,
-          body: { name: "Game Night", protocol_epoch: 1, browser_client_enabled: false },
+          body: { name: "Game Night", protocol_epoch: 2, browser_client_enabled: false },
         },
       ],
       simulateWsFlow: true,

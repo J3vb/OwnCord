@@ -51,6 +51,9 @@ vi.mock("../../../src/features/profiles/openUserProfilePopup", () =>
 
 const VOICE = 7;
 const channel = (id: number, extra: Partial<ReadyChannel> = {}): ReadyChannel => ({
+  can_send: true,
+  can_delete_others: false,
+  can_pin: false,
   id,
   name: `chan-${id}`,
   type: "text",
@@ -62,6 +65,9 @@ const channel = (id: number, extra: Partial<ReadyChannel> = {}): ReadyChannel =>
   ...extra,
 });
 const voiceChannel = (extra: Partial<ReadyChannel> = {}): ReadyChannel => ({
+  can_send: true,
+  can_delete_others: false,
+  can_pin: false,
   id: VOICE,
   name: "lounge",
   type: "voice",
@@ -98,6 +104,7 @@ function mount(tree: boolean, seed: ReadyChannel[] = SEED): void {
 }
 
 const member = (id: number, username: string): ReadyMember => ({
+  role_ids: [],
   id,
   username,
   avatar: null,
@@ -246,7 +253,7 @@ describe.each([
   });
 
   it("[2][3] the voice-user state classes draw: shield, listen pill, server mute, local mute", () => {
-    signInAs({ id: 1, username: "me", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 1, username: "me", avatar: null, role: "member" });
     mocks.mockGetUserLocalMute.mockReturnValue(true);
     voiceStore.setState((p) => withMusicSharer({ ...p, currentChannelId: VOICE }, 2, true));
     mount(tree);
@@ -257,7 +264,6 @@ describe.each([
       username: "sam",
       muted: true,
       deafened: false,
-      speaking: false,
       camera: false,
       screenshare: false,
       server_muted: true,
@@ -474,7 +480,7 @@ describe("channel list in deck only", () => {
   });
 
   it("[2] your own voice row's name carries vu-self, with no '(you)' text", () => {
-    signInAs({ id: 1, username: "kade", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: 1, username: "kade", avatar: null, role: "member" });
     mount(true);
     addVoiceUser(VOICE, 1, "kade");
     addVoiceUser(VOICE, 2, "rin");
@@ -569,7 +575,7 @@ describe("channel list in deck only", () => {
     });
 
     it("is absent without MANAGE_CHANNELS", () => {
-      signInAs({ id: 2, username: "member", avatar: null, role: "member" });
+      signInAs({ role_ids: [], id: 2, username: "member", avatar: null, role: "member" });
       mount(true);
       rightClick(header("Info"));
       expect(document.querySelector('[data-testid="category-context-menu"]')).not.toBeNull();
@@ -587,7 +593,7 @@ describe("channel list in deck only", () => {
 
   describe("[8] the voice user menu's Listen entry", () => {
     function seedSharer(): void {
-      signInAs({ id: 1, username: "kade", avatar: null, role: "member" });
+      signInAs({ role_ids: [], id: 1, username: "kade", avatar: null, role: "member" });
       membersStore.setState((p) => ({
         ...p,
         members: new Map([

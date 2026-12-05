@@ -32,8 +32,6 @@ type roleFrame struct {
 	channelID int64
 	remove    bool
 	msg       []byte
-	// chType is checked against client features at send time (sendRoleRefreshFrames).
-	chType string
 }
 
 type roleChannels struct {
@@ -291,7 +289,7 @@ func (h *Hub) roleRefreshVerdicts(ctx context.Context, uid int64, rc *roleChanne
 			continue
 		}
 		allowed[e.ch.ID] = true
-		frames = append(frames, roleFrame{channelID: e.ch.ID, chType: e.ch.Type, msg: buildChannelCreateFor(e.ch, e.private, affordancesFor(sub))})
+		frames = append(frames, roleFrame{channelID: e.ch.ID, msg: buildChannelCreateFor(e.ch, e.private, affordancesFor(sub))})
 	}
 	// A channel created after the snapshot and held by this user is resolved now.
 	for _, topic := range h.topicsOfUser(uid) {
@@ -330,7 +328,7 @@ func (h *Hub) roleRefreshVerdicts(ctx context.Context, uid int64, rc *roleChanne
 			continue
 		}
 		allowed[chID] = true
-		frames = append(frames, roleFrame{channelID: chID, chType: ch.Type, msg: buildChannelCreateFor(ch, h.channelIsPrivate(ctx, chID, ch.Type), affordancesFor(sub))})
+		frames = append(frames, roleFrame{channelID: chID, msg: buildChannelCreateFor(ch, h.channelIsPrivate(ctx, chID, ch.Type), affordancesFor(sub))})
 	}
 	return frames, allowed, true
 }
@@ -393,11 +391,6 @@ func (h *Hub) sendRoleRefreshFramesTo(ctx context.Context, snap *Client, frames 
 			return
 		}
 		for _, f := range frames[start:min(start+roleRefreshChunk, len(frames))] {
-			// No forum row for a socket without the forums feature. Read the client at send time: a
-			// reconnect during the round's lookups replaced it with one that made its own declaration.
-			if !f.remove && !live.features.allowsType(f.chType) {
-				continue
-			}
 			live.sendMsg(f.msg)
 		}
 	}

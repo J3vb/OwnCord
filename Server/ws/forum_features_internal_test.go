@@ -1,10 +1,11 @@
 package ws
 
-// forum_features_internal_test.go — WP 6.9d-a1: a client declares `features`
-// in its auth frame, and a socket that did not declare "forums" is sent no
-// forum row (ready and both per-recipient channel_create paths), while the
-// shared channel_update stays shared so no sequence number is allocated and
-// withheld.
+// forum_features_internal_test.go — a client declares `features` in its auth
+// frame. Up to epoch 1 a socket that did not declare "forums" was sent no forum
+// row; since epoch 2 every client renders forums, so a socket that declares
+// nothing gets every forum row (ready and each per-recipient channel_create
+// path) exactly like one that still lists "forums", and the shared
+// channel_update stays one shared sequenced frame.
 
 import (
 	"context"
@@ -27,7 +28,7 @@ func TestParseClientFeatures(t *testing.T) {
 	for range maxAuthFeatures {
 		many = append(many, "noise")
 	}
-	many = append(many, featureForums)
+	many = append(many, featureMobile)
 
 	cases := []struct {
 		name string
@@ -36,16 +37,16 @@ func TestParseClientFeatures(t *testing.T) {
 	}{
 		{"absent", nil, false},
 		{"empty", []string{}, false},
-		{"forums", []string{"forums"}, true},
-		{"forums among unknown", []string{"threads", "forums", "z"}, true},
-		{"unknown only", []string{"threads"}, false},
-		{"case matters", []string{"Forums"}, false},
+		{"mobile", []string{"mobile"}, true},
+		{"mobile among unknown", []string{"threads", "mobile", "z"}, true},
+		{"retired names only", []string{"forums", "call_sync"}, false},
+		{"case matters", []string{"Mobile"}, false},
 		{"oversized name is ignored", []string{long}, false},
 		{"past the list cap is ignored", many, false},
 	}
 	for _, c := range cases {
-		if got := parseClientFeatures(c.in).forums; got != c.want {
-			t.Errorf("%s: forums = %v, want %v", c.name, got, c.want)
+		if got := parseClientFeatures(c.in).mobile; got != c.want {
+			t.Errorf("%s: mobile = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -119,7 +120,7 @@ func (f *forumWSFixture) dial(t *testing.T, token string, features []string) (*w
 		t.Fatalf("Dial: %v", err)
 	}
 	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
-	payload := map[string]any{"token": token, "last_seq": 0}
+	payload := map[string]any{"token": token, "last_seq": 0, "epoch": ProtocolEpoch}
 	if features != nil {
 		payload["features"] = features
 	}
@@ -200,21 +201,21 @@ func hasForumFrame(frames []forumFrame, typ string, channelID int64) bool {
 	return slices.ContainsFunc(frames, func(f forumFrame) bool { return f.Type == typ && f.ChannelID == channelID })
 }
 
-func TestForumsHiddenFromClientsWithoutTheFeature(t *testing.T) {
+func TestForumsReachClientsThatDeclareNoFeatures(t *testing.T) {
 	f := newForumWSFixture(t)
 	oldConn, oldReady := f.dial(t, f.oldTok, nil)
 	newConn, newReady := f.dial(t, f.newTok, []string{"forums", "unknown-feature"})
 
-	// ready: the old socket gets the text channel and no forum row.
+	// ready: both sockets get the text channel and the forum row.
 	if _, ok := oldReady[f.textID]; !ok {
-		t.Error("old client: the text channel is missing from ready")
+		t.Error("undeclared client: the text channel is missing from ready")
 	}
-	if _, ok := oldReady[f.forumID]; ok {
-		t.Error("old client: ready carries the forum row")
+	if _, ok := oldReady[f.forumID]; !ok {
+		t.Error("undeclared client: ready lacks the forum row")
 	}
 	forum, ok := newReady[f.forumID]
 	if !ok {
-		t.Fatal("new client: ready lacks the forum")
+		t.Fatal("declared client: ready lacks the forum")
 	}
 	if forum["type"] != "forum" || forum["can_send"] != true {
 		t.Errorf("forum row = type %v can_send %v, want forum and true", forum["type"], forum["can_send"])
@@ -251,12 +252,12 @@ func TestForumsHiddenFromClientsWithoutTheFeature(t *testing.T) {
 		}
 		f.hub.BroadcastChannelCreate(ch)
 	}
-	if got := collectForumFrames(t, oldConn, sentinel, MsgTypeChannelCreate); hasForumFrame(got, MsgTypeChannelCreate, forum2) {
-		t.Errorf("old client was sent the new forum's channel_create: %+v", got)
+	if got := collectForumFrames(t, oldConn, sentinel, MsgTypeChannelCreate); !hasForumFrame(got, MsgTypeChannelCreate, forum2) {
+		t.Errorf("undeclared client missed the new forum's channel_create: %+v", got)
 	}
 	got := collectForumFrames(t, newConn, sentinel, MsgTypeChannelCreate)
 	if !hasForumFrame(got, MsgTypeChannelCreate, forum2) {
-		t.Errorf("new client missed the forum's channel_create: %+v", got)
+		t.Errorf("declared client missed the forum's channel_create: %+v", got)
 	}
 	for _, fr := range got {
 		if fr.ChannelID == forum2 && (fr.Forum == nil || fr.Forum["tags"] == nil) {
@@ -264,7 +265,7 @@ func TestForumsHiddenFromClientsWithoutTheFeature(t *testing.T) {
 		}
 	}
 
-	// RefreshChannelVisibility (the override-change path): the same filter.
+	// RefreshChannelVisibility (the override-change path): the same, unfiltered.
 	forumCh, err := f.database.GetChannel(ctx, f.forumID)
 	if err != nil || forumCh == nil {
 		t.Fatal(err)
@@ -272,11 +273,11 @@ func TestForumsHiddenFromClientsWithoutTheFeature(t *testing.T) {
 	f.hub.RefreshChannelVisibility(forumCh)
 	textCh, _ := f.database.GetChannel(ctx, f.textID)
 	f.hub.RefreshChannelVisibility(textCh)
-	if got := collectForumFrames(t, oldConn, f.textID, MsgTypeChannelCreate); hasForumFrame(got, MsgTypeChannelCreate, f.forumID) || hasForumFrame(got, MsgTypeChannelDelete, f.forumID) {
-		t.Errorf("old client was sent a frame for the forum on a visibility refresh: %+v", got)
-	}
-	if got := collectForumFrames(t, newConn, f.textID, MsgTypeChannelCreate); !hasForumFrame(got, MsgTypeChannelCreate, f.forumID) {
-		t.Errorf("new client missed the forum on a visibility refresh: %+v", got)
+	for name, conn := range map[string]*websocket.Conn{"undeclared": oldConn, "declared": newConn} {
+		got := collectForumFrames(t, conn, f.textID, MsgTypeChannelCreate)
+		if !hasForumFrame(got, MsgTypeChannelCreate, f.forumID) || hasForumFrame(got, MsgTypeChannelDelete, f.forumID) {
+			t.Errorf("%s client on a visibility refresh saw %+v, want the forum's channel_create", name, got)
+		}
 	}
 }
 
@@ -346,10 +347,10 @@ func nextForumFrame(t *testing.T, conn *websocket.Conn, typ string) []forumFrame
 }
 
 // The two other per-recipient channel_create senders — a timeout refresh
-// (RefreshUserChannels) and a role refresh (EnqueueRoleRefresh) — apply the
-// same filter. A sentinel text channel at the last position marks the end of
-// each pass.
-func TestForumsHiddenOnTimeoutAndRoleRefresh(t *testing.T) {
+// (RefreshUserChannels) and a role refresh (EnqueueRoleRefresh) — send the
+// forum to every client too. A sentinel text channel at the last position
+// marks the end of each pass.
+func TestForumsSentOnTimeoutAndRoleRefresh(t *testing.T) {
 	f := newForumWSFixture(t)
 	oldConn, _ := f.dial(t, f.oldTok, nil)
 	newConn, _ := f.dial(t, f.newTok, []string{"forums"})
@@ -358,20 +359,19 @@ func TestForumsHiddenOnTimeoutAndRoleRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	conns := map[string]*websocket.Conn{"undeclared": oldConn, "declared": newConn}
 	f.hub.RefreshUserChannels(f.oldUID)
 	f.hub.RefreshUserChannels(f.new)
-	if got := collectForumFrames(t, oldConn, sentinel, MsgTypeChannelCreate); hasForumFrame(got, MsgTypeChannelCreate, f.forumID) || !hasForumFrame(got, MsgTypeChannelCreate, f.textID) {
-		t.Errorf("timeout refresh, old client saw %+v, want the text channel and no forum", got)
-	}
-	if got := collectForumFrames(t, newConn, sentinel, MsgTypeChannelCreate); !hasForumFrame(got, MsgTypeChannelCreate, f.forumID) {
-		t.Errorf("timeout refresh, new client saw %+v, want the forum too", got)
+	for name, conn := range conns {
+		if got := collectForumFrames(t, conn, sentinel, MsgTypeChannelCreate); !hasForumFrame(got, MsgTypeChannelCreate, f.forumID) || !hasForumFrame(got, MsgTypeChannelCreate, f.textID) {
+			t.Errorf("timeout refresh, %s client saw %+v, want the text channel and the forum", name, got)
+		}
 	}
 
 	f.hub.EnqueueRoleRefresh(RoleRefresh{Visibility: []int64{f.oldUID, f.new}})
-	if got := collectForumFrames(t, oldConn, sentinel, MsgTypeChannelCreate); hasForumFrame(got, MsgTypeChannelCreate, f.forumID) || !hasForumFrame(got, MsgTypeChannelCreate, f.textID) {
-		t.Errorf("role refresh, old client saw %+v, want the text channel and no forum", got)
-	}
-	if got := collectForumFrames(t, newConn, sentinel, MsgTypeChannelCreate); !hasForumFrame(got, MsgTypeChannelCreate, f.forumID) {
-		t.Errorf("role refresh, new client saw %+v, want the forum too", got)
+	for name, conn := range conns {
+		if got := collectForumFrames(t, conn, sentinel, MsgTypeChannelCreate); !hasForumFrame(got, MsgTypeChannelCreate, f.forumID) || !hasForumFrame(got, MsgTypeChannelCreate, f.textID) {
+			t.Errorf("role refresh, %s client saw %+v, want the text channel and the forum", name, got)
+		}
 	}
 }

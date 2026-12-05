@@ -91,24 +91,6 @@ describe("chat bar button settings", () => {
     }
   });
 
-  it("switching the mic back on keeps it hidden where the server has no voice messages", () => {
-    applyReadyCapabilities({ stickers: true, polls: true });
-    mountComposer();
-    savePref(composerButtonPrefKey("voice"), false);
-    savePref(composerButtonPrefKey("voice"), true);
-    expect(btn("voice")?.hidden).toBe(true);
-  });
-
-  it("switching sticker or poll back on adds nothing where the server has neither", () => {
-    applyReadyCapabilities({});
-    mountComposer();
-    savePref(composerButtonPrefKey("sticker"), false);
-    savePref(composerButtonPrefKey("sticker"), true);
-    savePref(composerButtonPrefKey("poll"), true);
-    expect(btn("sticker")).toBeNull();
-    expect(btn("poll")).toBeNull();
-  });
-
   it("the shortcut still opens a hidden button's picker", () => {
     savePref(composerButtonPrefKey("emoji"), false);
     const comp = mountComposer();

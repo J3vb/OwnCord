@@ -35,8 +35,10 @@ import { setHideMutedChannels } from "../../src/lib/prefs/hideMutedChannels";
 import type { ReadyChannel, ReadyThread } from "../../src/lib/types";
 import { makeThread } from "../helpers/thread-fixtures";
 import { signInAs } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const text = (id: number, over: Partial<ReadyChannel> = {}): ReadyChannel => ({
+  ...CHANNEL_VERDICTS,
   id,
   name: `chan-${id}`,
   type: "text",
@@ -89,7 +91,7 @@ describe("followed threads in the sidebar", () => {
     resetChannelsStore();
     resetThreadsStore();
     signInAs(
-      { id: 1, username: "me", avatar: null, role: "member" },
+      { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
       { token: "t", serverName: "S" },
     );
     uiStore.setState((prev) => ({

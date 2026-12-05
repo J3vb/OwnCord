@@ -18,13 +18,30 @@ import {
   type Channel,
 } from "@stores/channels.store";
 import type { ReadyChannel } from "@lib/types";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 function text(id: number, position: number, extra: Partial<ReadyChannel> = {}): ReadyChannel {
-  return { id, name: `c${id}`, type: "text", category: null, position, ...extra };
+  return {
+    ...CHANNEL_VERDICTS,
+    id,
+    name: `c${id}`,
+    type: "text",
+    category: null,
+    position,
+    ...extra,
+  };
 }
 
 function voice(id: number, position: number, extra: Partial<ReadyChannel> = {}): ReadyChannel {
-  return { id, name: `v${id}`, type: "voice", category: null, position, ...extra };
+  return {
+    ...CHANNEL_VERDICTS,
+    id,
+    name: `v${id}`,
+    type: "voice",
+    category: null,
+    position,
+    ...extra,
+  };
 }
 
 function channel(id: number): Channel {
@@ -61,19 +78,28 @@ describe("nsfw acknowledgement", () => {
 
   it("keeps a known acknowledgement when a re-sent channel_create keeps the label", () => {
     setChannels([text(1, 0, { nsfw: true, nsfw_acknowledged: true })]);
-    addChannel({ id: 1, name: "c1", type: "text", category: null, position: 0, nsfw: true });
+    addChannel({
+      ...readyChannel(1, "c1"),
+      nsfw: true,
+    });
     expect(channel(1).nsfwAcknowledged).toBe(true);
   });
 
   it("does not invent an acknowledgement for a labelled channel that had none", () => {
     setChannels([text(1, 0, { nsfw: true })]);
-    addChannel({ id: 1, name: "c1", type: "text", category: null, position: 0, nsfw: true });
+    addChannel({
+      ...readyChannel(1, "c1"),
+      nsfw: true,
+    });
     expect(channel(1).nsfwAcknowledged).toBe(false);
   });
 
   it("drops the acknowledgement when channel_create clears the label", () => {
     setChannels([text(1, 0, { nsfw: true, nsfw_acknowledged: true })]);
-    addChannel({ id: 1, name: "c1", type: "text", category: null, position: 0, nsfw: false });
+    addChannel({
+      ...readyChannel(1, "c1"),
+      nsfw: false,
+    });
     expect(channel(1).nsfwAcknowledged).toBe(false);
   });
 
@@ -84,13 +110,13 @@ describe("nsfw acknowledgement", () => {
 
   it("drops a known acknowledgement when channel_create omits the label", () => {
     setChannels([text(1, 0, { nsfw: true, nsfw_acknowledged: true })]);
-    addChannel({ id: 1, name: "c1", type: "text", category: null, position: 0 });
+    addChannel(readyChannel(1, "c1"));
     expect(channel(1).nsfw).toBe(false);
     expect(channel(1).nsfwAcknowledged).toBe(false);
   });
 
   it("starts a brand-new unlabelled channel unacknowledged", () => {
-    addChannel({ id: 9, name: "new", type: "text", category: null, position: 0 });
+    addChannel(readyChannel(9, "new"));
     expect(channel(9).nsfwAcknowledged).toBe(false);
   });
 

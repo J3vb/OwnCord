@@ -146,7 +146,14 @@ beforeEach(async () => {
   document.documentElement.classList.add("layout-deck");
   authStore.setState((prev) => ({
     ...prev,
-    user: { id: ME, username: "me", role: "member", avatar: null, totp_enabled: false },
+    user: {
+      role_ids: [],
+      id: ME,
+      username: "me",
+      role: "member",
+      avatar: null,
+      totp_enabled: false,
+    },
   }));
   authStore.flush();
   voiceStore.setState((prev) => ({

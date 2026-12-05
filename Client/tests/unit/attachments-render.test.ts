@@ -559,27 +559,27 @@ describe("renderAttachment — server thumbnails", () => {
     authStore.setState((prev) => ({ ...prev, uploadPolicy: { thumbnails: true } }));
     const el = renderAttachment(att);
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp"]);
   });
 
   it("requests /thumb for a WebP row, which the server scales too", async () => {
     authStore.setState((prev) => ({ ...prev, uploadPolicy: { thumbnails: true } }));
     const el = renderAttachment({ ...att, filename: "photo.webp", mime: "image/webp" });
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp"]);
   });
 
   it("requests the original for a GIF row, which the server passes through", async () => {
     authStore.setState((prev) => ({ ...prev, uploadPolicy: { thumbnails: true } }));
     const el = renderAttachment({ ...att, filename: "anim.gif", mime: "image/gif" });
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc.webp"]);
   });
 
   it("requests the original from a server without thumbnails", async () => {
     const el = renderAttachment(att);
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc.webp"]);
   });
 
   it("an image row is a keyboard control that opens the lightbox", async () => {
@@ -619,7 +619,7 @@ describe("renderAttachment — server thumbnails", () => {
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
     (el.querySelector("img") as HTMLImageElement).click();
     await vi.waitFor(() =>
-      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb", "/api/v1/files/abc"]),
+      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp", "/api/v1/files/abc.webp"]),
     );
     expect(document.querySelector(".image-lightbox img")).not.toBeNull();
   });
@@ -657,7 +657,7 @@ describe("renderAttachment — server thumbnails", () => {
       const el = renderAttachment(converted);
       await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
       expect(el.classList.contains("msg-file")).toBe(false);
-      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb"]);
+      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp"]);
     });
 
     it("opens the lightbox on the preview, not the original", async () => {
@@ -667,7 +667,7 @@ describe("renderAttachment — server thumbnails", () => {
       (el.querySelector("img") as HTMLImageElement).click();
       await vi.waitFor(() => expect(document.querySelector(".image-lightbox img")).not.toBeNull());
       // The preview is a cache hit for the lightbox's full-size load.
-      expect(new Set(fetchedPaths())).toEqual(new Set(["/api/v1/files/abc/thumb"]));
+      expect(new Set(fetchedPaths())).toEqual(new Set(["/api/v1/files/abc/thumb.webp"]));
     });
 
     it("becomes a download card when the server has no preview for it", async () => {

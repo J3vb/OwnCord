@@ -69,7 +69,7 @@ export function usePresenceFixture(customStatus: string | undefined): void {
   beforeEach(() => {
     localStorage.clear();
     signInAs(
-      { id: 1, username: "alice", avatar: null, role: "member" },
+      { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
       { serverName: "TestServer" },
     );
     membersStore.setState(() => ({

@@ -59,12 +59,21 @@ import {
 } from "../../src/features/channels/voiceRowModel";
 import type { ReadyChannel } from "../../src/lib/types";
 import { signInAs, resetChannelsState } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const CH = 10;
 const SELF = 1;
 
 function voiceChannel(over: Partial<ReadyChannel> = {}): ReadyChannel {
-  return { id: CH, name: "lobby", type: "voice", category: "Voice", position: 0, ...over };
+  return {
+    ...CHANNEL_VERDICTS,
+    id: CH,
+    name: "lobby",
+    type: "voice",
+    category: "Voice",
+    position: 0,
+    ...over,
+  };
 }
 
 function setVoice(
@@ -156,7 +165,7 @@ describe("voice row view matches today's renderVoiceChannelItem", () => {
     volumes.clear();
     resetSafetyStore();
     resetChannelsState();
-    signInAs({ id: SELF, username: "user1", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: SELF, username: "user1", avatar: null, role: "member" });
     uiStore.setState((prev) => ({
       ...prev,
       connectionStatus: "connected",

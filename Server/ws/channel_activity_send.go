@@ -41,11 +41,10 @@ func (h *Hub) sendChannelActivity(perUser map[int64][]channelActivityEntry, focu
 }
 
 // activityShown is the part of a reader's entries one connection gets: none for a
-// channel it is focused on, and no forum entry for a client without forums. It
-// copies only when something is left out.
+// channel it is focused on. It copies only when something is left out.
 func activityShown(entries []channelActivityEntry, c *Client, focus activityFocus) []channelActivityEntry {
 	hidden := func(e channelActivityEntry) bool {
-		return focus[e.ChannelID][c] || (e.forum && lacksForums(c))
+		return focus[e.ChannelID][c]
 	}
 	if !slices.ContainsFunc(entries, hidden) {
 		return entries
@@ -54,7 +53,7 @@ func activityShown(entries []channelActivityEntry, c *Client, focus activityFocu
 }
 
 // activityFrameKey appends a key that two entry lists share exactly when their
-// encodings are equal: it covers every encoded field, and forum is applied before.
+// encodings are equal: it covers every encoded field.
 func activityFrameKey(dst []byte, entries []channelActivityEntry) []byte {
 	for _, e := range entries {
 		dst = binary.AppendVarint(dst, e.ChannelID)

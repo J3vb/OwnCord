@@ -33,7 +33,7 @@ vi.mock("../../src/features/notifications/notifications", () => ({
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock("@lib/ui/toast", () => ({ showToast }));
 
-const USER = { id: 10, username: "me", avatar: null, role: "member" };
+const USER = { role_ids: [], id: 10, username: "me", avatar: null, role: "member" };
 const AUTH_OK = { user: USER, server_name: "S", motd: "" };
 
 function row(id: number, channel: number): MessageResponse {
