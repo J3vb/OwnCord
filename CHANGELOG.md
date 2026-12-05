@@ -121,6 +121,10 @@ release changes the database, and anything an operator must do first.)
 - Holding the phone to your ear on the earpiece turns the screen off, so your cheek cannot press Leave or Mute.
 - A call that rings on a locked phone opens the app over the lock screen, where you can answer it without unlocking, and the answered call stays in view until it ends. The notification's own Accept button still asks you to unlock first.
 
+**Speed**
+
+- Switching channels in Command Deck is faster, and the app no longer piles up memory for pictures you've already seen when you go back to a channel.
+
 **Voice & video**
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
