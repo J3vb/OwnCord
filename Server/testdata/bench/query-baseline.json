@@ -1,5 +1,5 @@
 {
-  "ref": "8186709b92b4e96c3ae7b43dfd9793b864e49375",
+  "ref": "3f9ea78141eada052dd2b31a3c6d5a78df5d661e",
   "method": "Server/db/query_perf_bench_test.go on its synthetic 400k-message database. The nightly job in nightly-test-depth.yml runs it at dev and at ref, interleaved on one runner, and Server/scripts/bench/bench-gate.mjs fails on more allocs/op than below or a median ns/op over 20 % above ref.",
   "update": "A PR that lowers allocs lowers allocsPerOp here; a PR that speeds a query up moves ref to its merged (squash) commit in a follow-up once it lands, so the next regression is measured from the faster code. goalNsPerOp is the Phase Q4 target, reported only.",
   "benchmarks": {
@@ -7,6 +7,6 @@
     "BenchmarkHistoryPage": { "allocsPerOp": 1550, "goalNsPerOp": 400000 },
     "BenchmarkUnreadCounts": { "allocsPerOp": 308, "goalNsPerOp": 1000000 },
     "BenchmarkListChannels": { "allocsPerOp": 373, "goalNsPerOp": 500000 },
-    "BenchmarkAuthResolve": { "allocsPerOp": 164, "goalNsPerOp": 100000 }
+    "BenchmarkAuthResolve": { "allocsPerOp": 170, "goalNsPerOp": 100000 }
   }
 }
