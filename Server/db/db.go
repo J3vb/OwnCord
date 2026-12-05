@@ -32,8 +32,9 @@ type DB struct {
 
 	q *dbgen.Queries
 
-	// qc runs reads through the statement cache, for the hot constant-SQL lookups
-	// every request makes (sign-in, files, emoji); never for SQL whose text varies.
+	// qc runs reads through the statement cache, for the hot lookups every request
+	// makes (sign-in, files, emoji): constant SQL, or a sqlc slice padded with padIDs,
+	// never SQL whose text varies otherwise.
 	qc *dbgen.Queries
 
 	readStmts readStmtCache
