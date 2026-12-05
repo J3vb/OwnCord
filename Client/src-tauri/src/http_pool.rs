@@ -3,10 +3,10 @@
 // Before this, every tunneled request paid a fresh TCP + TLS handshake (two
 // RTTs, docs/plans/http-tofu-proxy.md "Measured per-request TLS cost"). Now a
 // bodyless GET/HEAD/OPTIONS, or a read batch, may ride an idle upstream
-// connection an earlier request left behind. The loopback side is unchanged: the webview still sends
-// one request per loopback connection and is told `Connection: close`, so
-// every request still arrives on its own loopback connection and gets the Host
-// rewrite. Invariants a pooled connection keeps:
+// connection an earlier request left behind. The loopback side is unchanged:
+// the webview still sends one request per loopback connection and is told
+// `Connection: close`, so every request still arrives on its own loopback
+// connection and gets the Host rewrite. Invariants a pooled connection keeps:
 //
 // - Keyed by the exact `remote_host` string (host and port), so a connection is
 //   never reused for another host or port.
@@ -268,15 +268,20 @@ pub(crate) const MAX_READ_BATCH_BODY: usize = 64 * 1024;
 /// The body length of a request that may ride the pool as a read batch, or
 /// `None` for any other request. Only `POST /api/v1/batch HTTP/1.1` with one
 /// plain-digit Content-Length of at most [`MAX_READ_BATCH_BODY`] qualifies:
-/// no chunked body, no upgrade, no expectation.
+/// no chunked body, no upgrade, no expectation. Every header line must be a
+/// plain token name, a colon and a value, so the fields read here are the
+/// fields the server reads.
 ///
 /// It is replayable like a GET because the server's batch handler runs only
 /// allow-listed GET routes (`batchAllowed` in Server/api/batch_handler.go,
 /// each sub-request built with method GET), and each of those GETs would ride
 /// the pool and be retried once on its own.
 pub(crate) fn replayable_read_batch(head: &[u8]) -> Option<usize> {
-    let request_line = head.split(|&b| b == b'\r').next().unwrap_or_default();
-    let mut parts = request_line.split(|&b| b == b' ');
+    let mut lines = head
+        .strip_suffix(b"\r\n\r\n")?
+        .split(|&b| b == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
+    let mut parts = lines.next()?.split(|&b| b == b' ');
     if parts.next() != Some(b"POST".as_slice())
         || parts.next() != Some(READ_BATCH_TARGET)
         || parts.next() != Some(b"HTTP/1.1".as_slice())
@@ -284,28 +289,38 @@ pub(crate) fn replayable_read_batch(head: &[u8]) -> Option<usize> {
     {
         return None;
     }
-    if header_value(head, "transfer-encoding").is_some()
-        || header_value(head, "upgrade").is_some()
-        || header_value(head, "expect").is_some()
-        || header_count(head, "content-length") != 1
-    {
+    let mut length = None;
+    for line in lines {
+        let (name, value) = token_field(line)?;
+        if [b"transfer-encoding".as_slice(), b"upgrade", b"expect"]
+            .iter()
+            .any(|refused| name.eq_ignore_ascii_case(refused))
+        {
+            return None;
+        }
+        if name.eq_ignore_ascii_case(b"content-length") {
+            if length.is_some() {
+                return None;
+            }
+            length = Some(value.trim_ascii());
+        }
+    }
+    let length = length?;
+    if length.is_empty() || length.len() > 6 || !length.iter().all(u8::is_ascii_digit) {
         return None;
     }
-    let length = header_value(head, "content-length")?;
-    if length.is_empty() || length.len() > 6 || !length.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let length: usize = length.parse().ok()?;
+    let length: usize = std::str::from_utf8(length).ok()?.parse().ok()?;
     (length <= MAX_READ_BATCH_BODY).then_some(length)
 }
 
-/// How many header fields named `name` (case-insensitive) the head has.
-fn header_count(head: &[u8], name: &str) -> usize {
-    head.split(|&b| b == b'\n')
-        .skip(1)
-        .filter_map(|line| line.iter().position(|&b| b == b':').map(|at| &line[..at]))
-        .filter(|field| field.trim_ascii().eq_ignore_ascii_case(name.as_bytes()))
-        .count()
+/// A header line split into its name and value, or `None` unless the name is
+/// a non-empty RFC 9110 token directly followed by a colon. A line that starts
+/// with whitespace (a folded continuation) has no token name, so it is `None`.
+fn token_field(line: &[u8]) -> Option<(&[u8], &[u8])> {
+    let colon = line.iter().position(|&b| b == b':')?;
+    let (name, value) = (&line[..colon], &line[colon + 1..]);
+    let is_tchar = |b: &u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(b);
+    (!name.is_empty() && name.iter().all(is_tchar)).then_some((name, value))
 }
 
 fn is_head_request(head: &[u8]) -> bool {
@@ -644,9 +659,9 @@ pub(crate) enum Fresh<S> {
 /// Relay one replayable request, its whole body included: on an idle pooled
 /// connection if one verified against the current `pin` exists, otherwise, or
 /// once if that connection fails before any response byte reaches the
-/// webview, on a fresh one from `dial`. Only a failed dial or a TOFU rejection is returned as an error; a
-/// failed exchange (the webview aborting a fetch, the server closing) is
-/// logged at debug, as on the one-shot path.
+/// webview, on a fresh one from `dial`. Only a failed dial or a TOFU rejection
+/// is returned as an error; a failed exchange (the webview aborting a fetch,
+/// the server closing) is logged at debug, as on the one-shot path.
 pub(crate) async fn forward_replayable<S, L, D, F>(
     pool: &Arc<ConnPool<S>>,
     host: &str,
@@ -1137,6 +1152,15 @@ mod tests {
             head("Content-Length: 49\r\nTransfer-Encoding: chunked\r\n"),
             head("Content-Length: 49\r\nExpect: 100-continue\r\n"),
             head("Content-Length: 49\r\nUpgrade: websocket\r\n"),
+            head("Content-Length\u{a0}: 60\r\nContent-Length: 0\r\n"),
+            head("\u{85}Content-Length: 60\r\nContent-Length: 0\r\n"),
+            head(" Content-Length: 49\r\n"),
+            head("Content-Length : 49\r\n"),
+            head("Content-Length: 49\r\nX-Note: a\r\n folded\r\n"),
+            head("Content-Length: 49\r\nX-Note: a\r\n\tfolded\r\n"),
+            head("Content-Length: 49\r\n: no name\r\n"),
+            head("Content-Length: 49\r\nno colon\r\n"),
+            head("Transfer-Encoding : chunked\r\nContent-Length: 49\r\n"),
             "POST /api/v1/batch?x=1 HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),
             "POST /api/v1/batch/ HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),
             "POST /api/v1/messages HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),

@@ -267,15 +267,8 @@ async fn handle_connection<R: Runtime>(
     let pool = app
         .try_state::<HttpProxyState>()
         .map(|state| Arc::clone(&state.pool));
-    let pooled_body = match &pool {
-        Some(_) if http_pool::is_replayable(&buf) => Some(Vec::new()),
-        Some(_) => match http_pool::replayable_read_batch(&buf) {
-            Some(length) => Some(read_request_body(&mut local, length).await?),
-            None => None,
-        },
-        None => None,
-    };
-    if let (Some(pool), Some(body)) = (pool, pooled_body) {
+    if let Some((pool, length)) = pool.zip(pooled_body_length(&buf)) {
+        let body = read_request_body(&mut local, length).await?;
         let mut request = rewrite_request_headers(&buf, remote_host, "keep-alive").into_bytes();
         request.extend_from_slice(&body);
         let pin = tofu::load_stored_fingerprint(&app, &store_key)?;
@@ -320,6 +313,16 @@ async fn handle_connection<R: Runtime>(
         }
     }
     Ok(())
+}
+
+/// The body length of a request that rides the upstream pool (0 for a
+/// bodyless GET, HEAD or OPTIONS), or `None` for one that takes the one-shot
+/// path.
+fn pooled_body_length(head: &[u8]) -> Option<usize> {
+    if http_pool::is_replayable(head) {
+        return Some(0);
+    }
+    http_pool::replayable_read_batch(head)
 }
 
 /// How long the loopback side has to send a pooled read batch's body.
@@ -557,6 +560,51 @@ mod tests {
             .expect("connect");
         let (accepted, _) = listener.accept().await.expect("accept");
         (client, accepted)
+    }
+
+    #[test]
+    fn only_bodyless_reads_and_the_read_batch_take_the_pooled_path() {
+        let pooled: [(&[u8], usize); 5] = [
+            (b"GET /api/v1/auth/me HTTP/1.1\r\nHost: h\r\n\r\n", 0),
+            (b"HEAD /api/v1/files/1 HTTP/1.1\r\nHost: h\r\n\r\n", 0),
+            (
+                b"OPTIONS /api/v1/ HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\n\r\n",
+                0,
+            ),
+            (
+                b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+                44,
+            ),
+            (
+                b"POST /api/v1/batch HTTP/1.1\r\nhost: h\r\ncontent-length:7\r\n\r\n",
+                7,
+            ),
+        ];
+        for (head, length) in pooled {
+            assert_eq!(
+                pooled_body_length(head),
+                Some(length),
+                "{}",
+                String::from_utf8_lossy(head)
+            );
+        }
+        let one_shot: [&[u8]; 7] = [
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length: 70000\r\n\r\n",
+            b"POST /api/v1/batch HTTP/1.1\r\nHost: h\r\nContent-Length : 44\r\n\r\n",
+            b"POST /api/v1/messages HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+            b"POST /api/v1/auth/login HTTP/1.1\r\nHost: h\r\nContent-Length: 44\r\n\r\n",
+            b"PATCH /api/v1/users/me HTTP/1.1\r\nHost: h\r\nContent-Length: 2\r\n\r\n",
+            b"GET /api/v1/auth/me HTTP/1.1\r\nHost: h\r\nContent-Length: 4\r\n\r\n",
+        ];
+        for head in one_shot {
+            assert_eq!(
+                pooled_body_length(head),
+                None,
+                "{}",
+                String::from_utf8_lossy(head)
+            );
+        }
     }
 
     #[tokio::test]

@@ -125,6 +125,10 @@ release changes the database, and anything an operator must do first.)
 
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
 
+**Desktop app**
+
+- The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
+
 ### Fixed
 
 **Voice & video**

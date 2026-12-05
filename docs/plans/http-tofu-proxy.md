@@ -199,8 +199,9 @@ cold open that pools 12 of the 14 calls listed above; `POST /auth/login` and
 `PATCH /users/me` stay one-shot.
 
 The one exception with a body is the read batch: `POST /api/v1/batch
-HTTP/1.1` with exactly one plain-digit `Content-Length` of at most 64 KiB and
-no `Transfer-Encoding`, `Upgrade` or `Expect` (`replayable_read_batch`). The
+HTTP/1.1` with exactly one plain-digit `Content-Length` of at most 64 KiB, no
+`Transfer-Encoding`, `Upgrade` or `Expect`, and only plain token header names,
+each directly followed by its colon (`replayable_read_batch`). The
 proxy reads its whole body from the loopback socket first (10 s guard), then
 sends head and body as one pooled request. It is safe to pool and to retry
 once like a GET because the server's batch handler runs only allow-listed GET
