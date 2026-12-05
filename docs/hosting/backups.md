@@ -242,6 +242,9 @@ Good to know:
   `cd /var/lib/owncord && sudo -u owncord /opt/owncord/chatserver restore --force <archive.zip>`.
 - A link in the data folder to another disk (for the database, uploads or
   backups) stays; what it points at is restored.
+- If the database, uploads or backup folder was moved in the admin panel after
+  the archive was taken, the command refuses. Set it back to where the archive
+  had it first.
 
 In Docker, an archive in the backup folder is already in the container:
 

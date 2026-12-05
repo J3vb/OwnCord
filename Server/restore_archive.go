@@ -174,25 +174,29 @@ func (l *restoreLayout) prepare(ctx context.Context, zr *zip.Reader, plan *archi
 	if err := l.mergeMarkers(ctx); err != nil {
 		return err
 	}
-	if l.withConfig && plan.config != nil {
-		return l.checkStagedConfig()
-	}
-	if plan.config != nil {
+	switch {
+	case l.withConfig && plan.config == nil:
+		fmt.Fprintf(os.Stderr, "note: the archive holds no config.yaml, so %s is left as it is\n", l.cfgPath)
+	case !l.withConfig && plan.config != nil:
 		if differs, err := configDiffers(plan.config, l.cfgPath); err == nil && differs {
 			fmt.Fprintf(os.Stderr, "note: the archive's config.yaml differs from %s and was not applied; add --with-config to apply it\n", l.cfgPath)
 		}
 	}
-	return nil
+	return l.checkRestoredSettings(plan)
 }
 
-// checkStagedConfig loads the archive's config.yaml and refuses it unless it puts the data folder, the
-// database, uploads and backups where the current one does: a restored server must start on it, and
-// the swap and its undo must agree on every folder.
-func (l *restoreLayout) checkStagedConfig() error {
-	staged := filepath.Join(l.root("config").staging(), filepath.Base(l.cfgPath))
-	cfg, err := config.Load(staged)
+// checkRestoredSettings works out the settings the restored server will start with (the config.yaml it
+// will have, with the archive's config-overrides.json, which the restore installs) and refuses unless
+// they put the data folder, the database, uploads and backups where this run puts the files: otherwise
+// the restored server would look elsewhere, and the swap and its undo would disagree on the folders.
+func (l *restoreLayout) checkRestoredSettings(plan *archivePlan) error {
+	cfgFile := l.cfgPath
+	if l.withConfig && plan.config != nil {
+		cfgFile = filepath.Join(l.root("config").staging(), filepath.Base(l.cfgPath))
+	}
+	cfg, err := config.Preview(cfgFile, config.OverridesPath(l.root("data").staging()), nil)
 	if err != nil {
-		return fmt.Errorf("the archive's config.yaml does not load (%w); restore without --with-config", err)
+		return fmt.Errorf("the restored settings do not load (%w); restore without --with-config, or check the archive's config.yaml and %s", err, config.OverridesFileName)
 	}
 	dbPath := cfg.Database.Path
 	if dbPath == "" {
@@ -200,10 +204,15 @@ func (l *restoreLayout) checkStagedConfig() error {
 	}
 	dataDir, realDB, uploadsDir, backupDir, err := restorePaths(cfg, dbPath)
 	if err != nil {
-		return fmt.Errorf("the archive's config.yaml: %w", err)
+		return fmt.Errorf("the restored settings: %w", err)
 	}
-	if dataDir != l.dataDir || realDB != l.dbPath || uploadsDir != l.uploadsDir || backupDir != l.backupDir {
-		return errors.New("the archive's config.yaml puts the data folder, the database, uploads or backups somewhere else than the current one does; restore without --with-config, then change config.yaml by hand")
+	for _, p := range []struct{ what, restored, now string }{
+		{"the data folder", dataDir, l.dataDir}, {"the database", realDB, l.dbPath},
+		{"the uploads folder", uploadsDir, l.uploadsDir}, {"the backup folder", backupDir, l.backupDir},
+	} {
+		if p.restored != p.now {
+			return fmt.Errorf("with the archive's settings (config.yaml and %s) %s would be %s, but it is %s now; set it in the admin panel to where the archive had it, or restore without --with-config, then run this again", config.OverridesFileName, p.what, p.restored, p.now)
+		}
 	}
 	return nil
 }

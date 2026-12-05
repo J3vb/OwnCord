@@ -262,3 +262,42 @@ func TestArchiveRestore_KeepsAnUnjournaledAsideFolder(t *testing.T) {
 		t.Error("the unjournaled aside folder was deleted")
 	}
 }
+
+// A folder moved from the admin panel after the archive was taken (its setting lives in
+// config-overrides.json, which the restore replaces) would leave the restored server looking elsewhere
+// than where its files went: the restore refuses.
+func TestArchiveRestore_RefusesWhenThePanelMovedAFolderSince(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "owner")
+	archive := s.takeArchive(t)
+	moved := filepath.Join(t.TempDir(), "chatserver.db")
+	if err := os.Rename(s.dbPath, moved); err != nil {
+		t.Fatal(err)
+	}
+	s.write(t, config.OverridesFileName, `{"database.path": "`+filepath.ToSlash(moved)+`"}`)
+	before := tree(t, s.root)
+	movedBefore := tree(t, filepath.Dir(moved))
+	if code := s.restore(t, "--force", archive); code == 0 {
+		t.Fatal("exited 0; the restored server would open an empty database where the archive's settings point")
+	}
+	sameTree(t, "a refused restore", before, tree(t, s.root))
+	movedAfter := tree(t, filepath.Dir(moved))
+	delete(movedAfter, "chatserver.db.lock") // the process lock's file, which the server keeps there too
+	sameTree(t, "the moved database's folder", movedBefore, movedAfter)
+}
+
+// --with-config with an archive that holds no config.yaml leaves the current one where it is.
+func TestArchiveRestore_WithConfigKeepsTheConfigWhenTheArchiveHasNone(t *testing.T) {
+	s := newArchiveServer(t, testKey(1), "owner")
+	cfgBefore, err := os.ReadFile(s.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := writeZip(t, zipEntry{name: "data/chatserver.db", body: validDatabaseBytes(t, false)})
+	if code := s.restore(t, "--force", "--with-config", archive); code != 0 {
+		t.Fatalf("restore exited %d", code)
+	}
+	if got, err := os.ReadFile(s.cfgPath); err != nil || !bytes.Equal(got, cfgBefore) {
+		t.Errorf("config.yaml = %q, %v; want the current one kept", got, err)
+	}
+	noRestoreLeftovers(t, s.dataDir, s.root)
+}

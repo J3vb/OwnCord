@@ -55,6 +55,9 @@ func (l *restoreLayout) planSwap(archive string) (*restoreJournal, error) {
 			}
 		} else {
 			for _, name := range r.names {
+				if !exists(filepath.Join(r.staging(), name)) {
+					continue
+				}
 				for _, n := range []string{name, name + "-wal", name + "-shm", name + "-journal"} {
 					if r.key == "config" && n != name {
 						continue
@@ -63,9 +66,7 @@ func (l *restoreLayout) planSwap(archive string) (*restoreJournal, error) {
 						out = append(out, n)
 					}
 				}
-				if exists(filepath.Join(r.staging(), name)) {
-					in = append(in, name)
-				}
+				in = append(in, name)
 			}
 		}
 		if len(out) > 0 || len(in) > 0 {

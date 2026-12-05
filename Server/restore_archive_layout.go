@@ -263,7 +263,7 @@ func (l *restoreLayout) checkNoStrayAside() error {
 	for _, r := range l.roots {
 		entries, err := os.ReadDir(r.aside())
 		if err == nil && len(entries) > 0 {
-			return fmt.Errorf("%s holds files from an earlier restore and no journal names them; move each back where it belongs or delete the folder, then run this again", r.aside())
+			return fmt.Errorf("%s holds files from an earlier restore and no journal names them. If that restore finished (it printed \"restored ... from ...\"), they are the files from before it and the folder can be deleted; if you were putting files back by hand, finish that first. Then run this again", r.aside())
 		}
 	}
 	return nil
