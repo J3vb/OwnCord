@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/gen2brain/h265/heic"
+	"github.com/gen2brain/h265/hevc"
 )
 
 // hitem is an entry of a HEIC's item list.
@@ -512,6 +513,9 @@ func FuzzValidateHEIC(f *testing.F) {
 	for _, build := range alphaRefusals(t) {
 		f.Add(build())
 	}
+	f.Add(unitsStill(t, 64, 64, hpps{dependent: true}, hslice{typ: hevc.NALIdrNLP, sliceType: sliceI},
+		hslice{typ: hevc.NALIdrNLP, notFirst: true, addr: 8, addrBits: 4, depFlag: true, dependent: true}))
+	f.Add(unitsStill(t, 64, 64, hpps{}, hslice{typ: hevc.NALTrailR, sliceType: sliceP, refs: 2}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)

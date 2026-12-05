@@ -192,6 +192,7 @@ release changes the database, and anything an operator must do first.)
 
 - Picture, video and sound links end in a file extension (`.webp`, `.mp4`, `.mp3`), so request filters such as CrowdSec no longer count them as crawling. Your proxy log shows these paths; the server still sends the real file type. An older server keeps the old paths.
 - Keep your proxy's asset cache (such as "Cache Assets" in Nginx Proxy Manager) off for the OwnCord host. OwnCord's files are private to the people who may see them.
+- The server checks the coded picture data of a HEIC photo more closely before it makes the preview. A file outside the plain still-photo shape is still uploaded and downloadable, but shows no preview; photos from phones and cameras are unaffected.
 
 **Login & connection**
 
