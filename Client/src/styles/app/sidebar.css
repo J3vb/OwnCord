@@ -109,8 +109,10 @@
 }
 /* Once the member section is pinned to a definite height (restored, dragged or
    collapsed), it no longer fills the rest, so the channel slot takes that
-   space back instead of leaving a gap at the bottom (P1-01). */
-.sidebar-content:has(.sidebar-members-section.sized) .sidebar-content-inner {
+   space back instead of leaving a gap at the bottom (P1-01). The section sets
+   the class on its slot (SidebarMemberSection.ts): a :has() here restyled the
+   whole sidebar on every change inside it. */
+.sidebar-content.members-sized .sidebar-content-inner {
   flex: 1 1 0;
 }
 /* The unified header above already shows the server name and Invite. */

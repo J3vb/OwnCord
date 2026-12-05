@@ -12,9 +12,15 @@ import { clearTextPreviewCache } from "../textPreview";
 import { ObjectUrlCache, bumpGeneration } from "./attachmentObjectUrls";
 import type { FetchPriority } from "./attachmentFetchTurn";
 
-/** What server images may pin in memory as blob: URLs, for instant re-render. */
+/** What server images may pin in memory as blob: URLs, for instant re-render.
+ *  Each entry also holds its decoded image, so a re-render reuses the decode. */
 export const IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024;
-export const imageCache = new ObjectUrlCache(IMAGE_CACHE_MAX_BYTES, Number.POSITIVE_INFINITY, true);
+export const imageCache = new ObjectUrlCache(
+  IMAGE_CACHE_MAX_BYTES,
+  Number.POSITIVE_INFINITY,
+  true,
+  true,
+);
 /** Server images the server definitely refused (missing, gone, forbidden).
  *  Asking again on every mount only repeated the answer — each one was
  *  fetched twice in the audit's channel-switch run. Retry and a cache

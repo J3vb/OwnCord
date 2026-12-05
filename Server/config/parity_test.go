@@ -168,12 +168,15 @@ func TestParityEveryLeafRoundTrips(t *testing.T) {
 			tree[section] = m
 		}
 		p := perturb(v)
+		if key == "server.bind_address" {
+			p = "127.0.0.1" // the load refuses anything but an IP literal
+		}
 		m[leaf] = p
 		want[key] = p
 	})
 	// A walk that silently loses a key would make the rest of this test vacuous.
-	if len(want) != 85 {
-		t.Fatalf("walked %d config leaves, want the full 85-key surface", len(want))
+	if len(want) != 86 {
+		t.Fatalf("walked %d config leaves, want the full 86-key surface", len(want))
 	}
 
 	body, err := goyaml.Marshal(tree)

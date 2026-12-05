@@ -59,6 +59,7 @@ func (h *Hub) handleFreshConnect(ctx context.Context, conn *websocket.Conn, c *C
 		return fmt.Errorf("handleFreshConnect: session revoked or user banned for user %d during handshake", c.userID)
 	}
 	h.syncRegisteredVoice(c, inheritedVoiceChID)
+	h.applyInheritedVoiceMedia(ctx, c, inheritedVoiceChID)
 
 	// The re-read above and registerNow are not atomic: a role change committing between finds
 	// this socket absent from h.clients (revokeUnreadableChannels early-returns) yet builds
@@ -203,6 +204,7 @@ func (h *Hub) freshConnectCleanStaleVoice(ctx context.Context, txn *voiceTxn, c 
 	}
 	h.updateKeyHolder(vs.ChannelID)
 	h.broadcastVoiceEvent(ctx, vs.ChannelID, c.userID, buildVoiceLeave(vs.ChannelID, c.userID))
+	h.ringLeft(ctx, vs.ChannelID, c.userID)
 	// Pass the stale join token so removal hits only that participant: a quick rejoin's new session is not
 	// removed.
 	h.removeLiveKitParticipantAsync(ctx, vs.ChannelID, c.userID, vs.JoinedAt, "ws fresh connect:")

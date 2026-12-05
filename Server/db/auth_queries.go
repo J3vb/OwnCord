@@ -203,7 +203,7 @@ func (d *DB) GetUserByUsername(ctx context.Context, username string) (*User, err
 
 // GetUserByID returns the user with the given ID, or nil if not found.
 func (d *DB) GetUserByID(ctx context.Context, id int64) (*User, error) {
-	u, err := d.q.GetUserByID(ctx, id)
+	u, err := d.q.GetUserByID(withCachedReads(ctx), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
