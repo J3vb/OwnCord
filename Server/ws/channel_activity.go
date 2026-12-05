@@ -246,6 +246,8 @@ func (h *Hub) runChannelActivity(ctx context.Context) {
 	}
 }
 
+// channelActivityEntry: every encoded field must also be in activityFrameKey, or
+// readers whose lists differ only in that field share one frame.
 type channelActivityEntry struct {
 	ChannelID        int64  `json:"channel_id"`
 	MessageID        int64  `json:"message_id"`

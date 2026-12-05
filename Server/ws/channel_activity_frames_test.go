@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -261,5 +262,17 @@ func TestChannelActivity_FlushMatchesPerReaderEncoding(t *testing.T) {
 	checkSharedFrames(t, conns, sent, want)
 	if distinct := len(slices.Compact(slices.Sorted(maps.Values(stringsOf(want))))); distinct < 6 || len(want) == readers {
 		t.Fatalf("%d distinct frames for %d of %d readers: the states no longer differ enough", distinct, len(want), readers)
+	}
+}
+
+func TestChannelActivityEntry_FieldsMatchFrameKey(t *testing.T) {
+	want := []string{"ChannelID", "MessageID", "AuthorID", "MentionsYou", "MentionsEveryone", "forum"}
+	typ := reflect.TypeFor[channelActivityEntry]()
+	got := make([]string, 0, typ.NumField())
+	for i := range typ.NumField() {
+		got = append(got, typ.Field(i).Name)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("channelActivityEntry fields = %v, want %v: add the new field to activityFrameKey and to this list", got, want)
 	}
 }

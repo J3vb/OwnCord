@@ -241,6 +241,10 @@ release changes the database, and anything an operator must do first.)
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
 
+### Under the hood
+
+- Faster server path: the once-a-second unread hints are built once per distinct list instead of once per member (about a quarter of the CPU and a third of the memory per round with 2,000 online).
+
 ## v2.12.0
 
 **OwnCord 2.12** (the thirteenth public beta) finishes the Command Deck look on the desktop: Settings, People, search, menus, the emoji picker, the sign-in page, forums and the screen share picker all have their Command Deck version now, chat gets a new denser Log look, and calls get a new call view with a Stage layout. It also carries a round of fixes for sign-in, voice access and encrypted calls.
