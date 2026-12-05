@@ -34,7 +34,7 @@ import { createLogger } from "@lib/logger";
 import * as credentials from "../features/connection/credentials";
 import { connectText } from "../i18n/connect";
 import { persistSessionCredential } from "./sessionCredential";
-import { removeSignedOutSignIn } from "./credentialCleanup";
+import { settleSignedOutCredential } from "./signOutCredential";
 import type { PageId } from "./context";
 
 const log = createLogger("main");
@@ -427,20 +427,6 @@ function endAuthedSession(message: string, reason: LogoutReason = "user"): void 
   setTransientError(message);
 }
 
-/**
- * Remove the saved sign-in of the session the user just signed out of. A
- * removal the store refused or failed waits on the connect page's retry list
- * (credentialCleanup), and the user is told it is still stored, unless a new
- * sign-in has started since.
- */
-async function removeSignOutCredential(host: string): Promise<void> {
-  // A sign-in started since owns the screen: the message is not about it.
-  const attempt = attemptSeq;
-  if (await removeSignedOutSignIn(host)) return;
-  log.warn("Credential delete failed — the saved sign-in is still stored", { host });
-  if (attempt === attemptSeq) setTransientError(connectText("session.signInRemoveFailed"));
-}
-
 /** Handle logout / disconnect. App-lifetime: never unsubscribed. */
 export function installLogoutTeardown(): void {
   // Handle logout / disconnect. App-lifetime: never unsubscribed.
@@ -478,33 +464,19 @@ export function installLogoutTeardown(): void {
         connectedOverlay?.destroy();
         connectedOverlay = null;
         ws.disconnect();
-        // The token this session ran on, for the web's delete: another tab may
-        // have saved a different one since, and that one must survive.
         const sessionToken = lastConnectToken;
         lastConnectToken = "";
         lastConnectHost = "";
         // Clear stored credential on logout. (A server restart never gets
         // here: it keeps the session and reconnects.)
         const host = api.getConfig().host;
-        const reason = authStore.getState().logoutReason;
         if (host) {
-          // A protocol-epoch refusal keeps the credential: the token is
-          // still valid, and the update the connect page offers relaunches
-          // straight into auto-login with it (sessionStorage — and so the
-          // skip flag below — does not survive that relaunch).
-          // A quick switch keeps it as well: switching back resumes with it, and
-          // the departed session is left for that return.
-          if (
-            reason !== "protocol_epoch" &&
-            reason !== "server_switch" &&
-            reason !== "unreadable_reply"
-          ) {
-            if (__OWNCORD_WEB__) void credentials.deleteCredential(host, sessionToken || undefined);
-            else void removeSignOutCredential(host);
-          }
-          // Whenever this session must not turn around and auto-login with the
-          // credential (removed, or just refused), say so.
-          if (reason !== "unreadable_reply") sessionStorage.setItem("owncord:skip-auto-login", "1");
+          settleSignedOutCredential(
+            host,
+            sessionToken,
+            authStore.getState().logoutReason,
+            () => attemptSeq,
+          );
         }
         navigate("connect");
       }
