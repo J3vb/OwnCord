@@ -269,8 +269,8 @@ func TestChannelActivityEntry_FieldsMatchFrameKey(t *testing.T) {
 	want := []string{"ChannelID", "MessageID", "AuthorID", "MentionsYou", "MentionsEveryone", "forum"}
 	typ := reflect.TypeFor[channelActivityEntry]()
 	got := make([]string, 0, typ.NumField())
-	for i := range typ.NumField() {
-		got = append(got, typ.Field(i).Name)
+	for f := range typ.Fields() {
+		got = append(got, f.Name)
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("channelActivityEntry fields = %v, want %v: add the new field to activityFrameKey and to this list", got, want)
