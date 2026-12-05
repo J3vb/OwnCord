@@ -156,41 +156,80 @@ async function fakeLiveKitMetrics(): Promise<Server> {
 
 const VIEWPORT = { width: 1333, height: 934 } as const;
 
-/** Stores the layout and theme a new desktop install gets, explicitly, so the
+type Look = { layout: "deck" | "classic"; theme: string };
+
+/** Command Deck in Gunmetal is what a new desktop install shows; Classic in
+ *  Neon Glow is the look most existing installs kept. Stored explicitly, so the
  *  pictures do not depend on the new-install settle. The theme is stored raw. */
-async function seedLook(context: BrowserContext): Promise<void> {
-  await seedScreenLayout(context, "deck");
-  await context.addInitScript(() => {
+const DECK: Look = { layout: "deck", theme: "gunmetal" };
+const CLASSIC: Look = { layout: "classic", theme: "neon-glow" };
+
+async function seedLook(context: BrowserContext, look: Look): Promise<void> {
+  await seedScreenLayout(context, look.layout);
+  await context.addInitScript((theme) => {
     try {
-      localStorage.setItem("owncord:theme:active", "gunmetal");
+      localStorage.setItem("owncord:theme:active", theme);
     } catch {
       // Storage is unavailable on this document: the picture keeps its default look.
     }
-  });
+  }, look.theme);
 }
 
 const HIDE_TOASTS = '[data-testid="toast"] { display: none !important; }';
 
-// The Command Deck Info block (call state and latency) needs a joined call and a
-// real LiveKit, so it is not in the client picture.
-async function signInClient(page: Page, server: TestServer): Promise<void> {
-  await seedLook(page.context());
-  await page.goto("/");
-  // A saved profile with a name gives the server tab a real name instead of
-  // 127.0.0.1.
+/** Saves a server through "+ Add Server", so its row has a real name instead
+ *  of the host. */
+async function addServer(page: Page, name: string, host: string): Promise<void> {
   await page.getByText("+ Add Server").click();
-  await page.getByPlaceholder("My Server").fill(SERVER_NAME);
-  await page.getByPlaceholder("example.com:8443", { exact: true }).fill(`127.0.0.1:${server.port}`);
+  await page.getByPlaceholder("My Server").fill(name);
+  await page.getByPlaceholder("example.com:8443", { exact: true }).fill(host);
   await page.locator(".modal-footer .btn-primary").click();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+}
+
+async function signIn(page: Page, host: string): Promise<void> {
   await page.getByText(SERVER_NAME, { exact: true }).click();
-  await expect(page.locator("#host")).toHaveValue(`127.0.0.1:${server.port}`);
+  await expect(page.locator("#host")).toHaveValue(host);
   await page.locator("#username").fill(OWNER);
   await page.locator("#password").fill(TEST_PASSWORD);
   await page.locator("#auto-connect").uncheck();
   await page.locator("button[type='submit']").click();
   await expect(page.getByTestId("app-layout")).toBeVisible();
-  await page.locator(".server-tree [role=treeitem]").filter({ hasText: "general" }).first().click();
+  await page
+    .locator(".server-tree [role=treeitem], .channel-item")
+    .filter({ hasText: "general" })
+    .first()
+    .click();
   await expect(page.getByText("Drop your game ideas there")).toBeVisible();
+}
+
+// The Command Deck Info block (call state and latency) needs a joined call and a
+// real LiveKit, so it is not in the client picture.
+async function shootClient(page: Page, server: TestServer, look: Look, file: string) {
+  await seedLook(page.context(), look);
+  await page.goto("/");
+  await addServer(page, SERVER_NAME, `127.0.0.1:${server.port}`);
+  await signIn(page, `127.0.0.1:${server.port}`);
+  await settle(page);
+  await page.screenshot({ path: `${IMAGES}/${file}`, style: HIDE_TOASTS });
+}
+
+/** Logs out to the Command Deck connect page, whose server browser then shows
+ *  the server just used as reachable with its last sign-in, and shoots it. */
+async function shootSignIn(page: Page, server: TestServer): Promise<void> {
+  await page.locator("button[aria-label='Settings']").click();
+  await expect(page.getByTestId("settings-overlay")).toHaveClass(/open/);
+  await page.locator(".settings-nav-item.danger").click();
+  await page.getByTestId("logout-confirm").click();
+  await expect(page.locator("#host")).toBeVisible({ timeout: 30_000 });
+  // The test transport sends every host to the demo server, so this row is
+  // reachable too.
+  await addServer(page, "Book Club", "chat.example.net");
+  await page.getByText(SERVER_NAME, { exact: true }).click();
+  await expect(page.locator("#host")).toHaveValue(`127.0.0.1:${server.port}`);
+  await expect(page.getByText(/2 of 2 servers reachable/)).toBeVisible({ timeout: 30_000 });
+  await settle(page);
+  await page.screenshot({ path: `${IMAGES}/loginpage.png`, style: HIDE_TOASTS });
 }
 
 async function settle(page: Page): Promise<void> {
@@ -219,28 +258,28 @@ test("README screenshots", async ({ page, browser, baseURL }) => {
 
     const transport = await installRealTransport(page, server);
     try {
-      await signInClient(page, server);
-      await settle(page);
-      await page.screenshot({ path: `${IMAGES}/Client.png`, style: HIDE_TOASTS });
+      await shootClient(page, server, DECK, "Client.png");
+      await shootSignIn(page, server);
     } finally {
       await transport.close();
     }
 
-    const loginContext = await browser.newContext({
+    const classicContext = await browser.newContext({
       baseURL,
       colorScheme: "dark",
       viewport: VIEWPORT,
+      reducedMotion: "reduce",
     });
     try {
-      await seedLook(loginContext);
-      const loginPage = await loginContext.newPage();
-      await loginPage.goto("/");
-      await loginPage.locator("#host").fill("chat.example.net");
-      await loginPage.locator("#username").fill(OWNER);
-      await settle(loginPage);
-      await loginPage.screenshot({ path: `${IMAGES}/loginpage.png` });
+      const classicPage = await classicContext.newPage();
+      const classicTransport = await installRealTransport(classicPage, server);
+      try {
+        await shootClient(classicPage, server, CLASSIC, "Client-classic.png");
+      } finally {
+        await classicTransport.close();
+      }
     } finally {
-      await loginContext.close();
+      await classicContext.close();
     }
 
     const adminContext = await browser.newContext({

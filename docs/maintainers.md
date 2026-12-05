@@ -224,9 +224,10 @@ Before a release that changes what the app looks like, retake the README
 images on the frozen `dev` head with `npm run screenshots:readme` (from
 `Client/`) and land them in a PR to `dev` before the release PR. The run starts
 a real server in a temporary folder, seeds a demo community through the normal
-HTTP and WebSocket routes, and writes `Client.png`, `loginpage.png` and
-`Admin_Panel.png` at 1333x934: the client in Command Deck and the login page in
-the Gunmetal theme, which is what a new desktop install shows.
+HTTP and WebSocket routes, and writes four images at 1333x934: `Client.png`
+(Command Deck in the Gunmetal theme, what a new desktop install shows),
+`Client-classic.png` (the Classic layout in Neon Glow), `loginpage.png` (the
+Command Deck sign-in page with its server list) and `Admin_Panel.png`.
 
 ### Update signing keys
 
