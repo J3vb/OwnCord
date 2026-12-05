@@ -64,7 +64,7 @@ type StickerRef struct {
 
 // GetSticker returns the sticker with the given id, or (nil, nil).
 func (d *DB) GetSticker(ctx context.Context, id int64) (*Sticker, error) {
-	r, err := d.q.GetStickerByID(withCachedReads(ctx), id)
+	r, err := d.qc.GetStickerByID(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

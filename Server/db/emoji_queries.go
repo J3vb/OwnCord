@@ -13,7 +13,7 @@ import (
 // DELETE races and stale client ids are ordinary, and the caller turns the nil into a
 // 404.
 func (d *DB) GetEmoji(ctx context.Context, id int64) (*Emoji, error) {
-	row, err := d.q.GetEmojiByID(withCachedReads(ctx), id)
+	row, err := d.qc.GetEmojiByID(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
