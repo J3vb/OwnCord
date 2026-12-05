@@ -57,6 +57,7 @@ import {
   setServerHost,
   setWsClient,
 } from "../../src/features/voice/livekitSession";
+import { authStore } from "@stores/auth.store";
 
 /** Rooms built and not yet disconnected. */
 function liveRooms(): number {
@@ -68,6 +69,13 @@ describe("one live media session across a profile switch", () => {
     rooms.constructed.length = 0;
     rooms.events.length = 0;
     mocks.mockVoiceState.currentChannelId = 1;
+    // Voice needs a signed-in user: the identity key that signs the announce is
+    // scoped by host and user, and an unsigned announce is never sent.
+    authStore.setState((prev) => ({
+      ...prev,
+      user: { id: 1, username: "me", avatar: null, role: "member", role_ids: [] },
+      isAuthenticated: true,
+    }));
   });
 
   it("disconnects the first profile's room before the next profile's room exists", async () => {

@@ -6,7 +6,6 @@ import { useMountContainer } from "../helpers/mountContainer";
 import { resetComposerServer, useFullComposerServer } from "../helpers/composerSheets";
 import { createMessageInput } from "../../src/features/messaging/MessageInput";
 import { savePref } from "@lib/prefs/preferences";
-import { applyReadyCapabilities } from "@lib/net/serverCapabilities";
 import {
   COMPOSER_BUTTONS,
   composerButtonPrefKey,
@@ -89,24 +88,6 @@ describe("chat bar button settings", () => {
       savePref(composerButtonPrefKey(b), true);
       expect(offered(b), b).toBe(true);
     }
-  });
-
-  it("switching the mic back on keeps it hidden where the server has no voice messages", () => {
-    applyReadyCapabilities({ stickers: true, polls: true });
-    mountComposer();
-    savePref(composerButtonPrefKey("voice"), false);
-    savePref(composerButtonPrefKey("voice"), true);
-    expect(btn("voice")?.hidden).toBe(true);
-  });
-
-  it("switching sticker or poll back on adds nothing where the server has neither", () => {
-    applyReadyCapabilities({});
-    mountComposer();
-    savePref(composerButtonPrefKey("sticker"), false);
-    savePref(composerButtonPrefKey("sticker"), true);
-    savePref(composerButtonPrefKey("poll"), true);
-    expect(btn("sticker")).toBeNull();
-    expect(btn("poll")).toBeNull();
   });
 
   it("the shortcut still opens a hidden button's picker", () => {

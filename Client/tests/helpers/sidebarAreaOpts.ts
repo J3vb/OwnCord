@@ -5,6 +5,7 @@ import { dmStore } from "@stores/dm.store";
 import { uiStore } from "@stores/ui.store";
 import { resetMembersState } from "./storeResets";
 import { resetChannelsState, signInAs } from "./storeSeeds";
+import { readyChannel } from "./channelVerdicts";
 
 /**
  * Fresh SidebarArea options. Kept apart from sidebarAreaHarness, which imports
@@ -77,30 +78,30 @@ export function resetSidebarStoresAsMember(): void {
     collapsedCategories: new Set(),
     sidebarMode: "channels" as const,
   }));
-  signInAs({ id: 2, username: "Member", avatar: null, role: "member" });
+  signInAs({ role_ids: [], id: 2, username: "Member", avatar: null, role: "member" });
 }
 
 /** A text channel with unread and mentions, a quiet one, a voice channel and a forum. */
 export function readStateChannels(): ReadyChannel[] {
   return [
     {
-      id: 1,
-      name: "general",
-      type: "text",
+      ...readyChannel(1, "general"),
       category: "Text Channels",
-      position: 0,
       unread_count: 3,
       mention_count: 1,
     },
     {
-      id: 2,
-      name: "random",
-      type: "text",
+      ...readyChannel(2, "random", 1),
       category: "Text Channels",
-      position: 1,
       unread_count: 0,
     },
-    { id: 3, name: "lobby", type: "voice", category: "Voice Channels", position: 0 },
-    { id: 4, name: "feedback", type: "forum", category: "Text Channels", position: 2 },
+    {
+      ...readyChannel(3, "lobby", 0, "voice"),
+      category: "Voice Channels",
+    },
+    {
+      ...readyChannel(4, "feedback", 2, "forum"),
+      category: "Text Channels",
+    },
   ];
 }

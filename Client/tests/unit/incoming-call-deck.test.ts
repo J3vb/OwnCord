@@ -70,7 +70,9 @@ describe("the incoming call card", () => {
         }),
       ],
     }));
-    setMembers([{ id: 2, username: "otto", avatar: null, role: "member", status: "idle" }]);
+    setMembers([
+      { role_ids: [], id: 2, username: "otto", avatar: null, role: "member", status: "idle" },
+    ]);
   });
 
   afterEach(() => {

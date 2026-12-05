@@ -12,10 +12,7 @@ import { filterMentionSuggestions } from "../../src/features/messaging/composer/
 import { createMessageInput } from "../../src/features/messaging/MessageInput";
 import type { MessageInputOptions } from "../../src/features/messaging/MessageInput";
 import { resetMessagesStore } from "../../src/stores/messages.store";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../src/lib/net/serverCapabilities";
+import { resetServerCapabilities } from "../../src/lib/net/serverCapabilities";
 import { Permission } from "../../src/lib/types";
 import {
   composerTextarea,
@@ -42,18 +39,12 @@ afterEach(() => {
 
 describe("filterMentionSuggestions with spaced names", () => {
   it("lists a username with a space when the server resolves id mentions", () => {
-    applyReadyCapabilities({ id_mentions: true });
     expect(filterMentionSuggestions("john").map((s) => s.token)).toEqual(["jdoe", "John Smith"]);
   });
 
   it("matches a query that holds a space against the display name and username", () => {
-    applyReadyCapabilities({ id_mentions: true });
     expect(filterMentionSuggestions("john d").map((s) => s.token)).toEqual(["jdoe"]);
     expect(filterMentionSuggestions("john s").map((s) => s.token)).toEqual(["John Smith"]);
-  });
-
-  it("still leaves the spaced username out on a server without id mentions", () => {
-    expect(filterMentionSuggestions("john").map((s) => s.token)).toEqual(["jdoe"]);
   });
 });
 
@@ -72,7 +63,6 @@ describe("composer with spaced names", () => {
     );
 
   it("keeps the popup open past a space while the name still matches, then picks it", () => {
-    applyReadyCapabilities({ id_mentions: true });
     type("hi @John S");
     expect(popupTokens()).toEqual(["John Smith"]);
     expect(press("Enter")).toBe(true);
@@ -82,7 +72,6 @@ describe("composer with spaced names", () => {
   });
 
   it("finds a member by a display name with a space and sends their id", () => {
-    applyReadyCapabilities({ id_mentions: true });
     type("@John D");
     expect(popupTokens()).toEqual(["jdoe"]);
     press("Enter");
@@ -92,7 +81,6 @@ describe("composer with spaced names", () => {
   });
 
   it("closes the popup once the text after the space matches nobody", () => {
-    applyReadyCapabilities({ id_mentions: true });
     type("@bob how are you");
     expect(container.querySelector("[data-testid='mention-autocomplete']")).toBeNull();
     press("Enter");
@@ -100,18 +88,10 @@ describe("composer with spaced names", () => {
   });
 
   it("sends a member-menu mention of a spaced username as the id token", () => {
-    applyReadyCapabilities({ id_mentions: true });
     type("hey");
     expect(input.insertMention("John Smith", 1)).toBe(true);
     expect(ta().value).toBe("hey @John Smith ");
     press("Enter");
     expect(onSend).toHaveBeenCalledWith("hey <@1>", null, [], [], false);
-  });
-
-  it("sends a member-menu mention as plain text without id mentions", () => {
-    type("hey");
-    input.insertMention("bob", 3);
-    press("Enter");
-    expect(onSend).toHaveBeenCalledWith("hey @bob", null, [], [], false);
   });
 });

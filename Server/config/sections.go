@@ -52,9 +52,6 @@ type PushConfig struct {
 	// SubscriptionTTLDays: A subscription whose last_seen_at is older than this is removed by the maintenance
 	// sweep; clients keep a row alive by re-POSTing. Default 90, bounded to [1, 3650] in boundedKeys.
 	SubscriptionTTLDays int `yaml:"subscription_ttl_days"`
-	// DispatchEnabled: Deprecated and ignored; Enabled alone turns sending on. The field stays so a
-	// config file or environment that still names the key loads without an unknown-key warning.
-	DispatchEnabled bool `yaml:"dispatch_enabled"`
 	// Contact: The operator contact a VAPID JWT's "sub" claim names (RFC 8292), sent as "mailto:"+Contact;
 	// empty omits the claim, which some push services refuse.
 	Contact string `yaml:"contact"`

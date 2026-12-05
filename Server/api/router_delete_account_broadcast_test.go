@@ -23,6 +23,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,7 +55,7 @@ func dialAndAuthWS(t *testing.T, srv *httptest.Server, token string) *websocket.
 
 	authMsg := map[string]any{
 		"type":    "auth",
-		"payload": map[string]any{"token": token},
+		"payload": map[string]any{"token": token, "epoch": ws.ProtocolEpoch},
 	}
 	raw, _ := json.Marshal(authMsg)
 	if err := conn.Write(dialCtx, websocket.MessageText, raw); err != nil {

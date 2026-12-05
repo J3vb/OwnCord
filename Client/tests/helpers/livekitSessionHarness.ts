@@ -1,5 +1,6 @@
 import { vi, beforeEach, afterEach } from "vitest";
 import { LiveKitSession } from "../../src/features/voice/livekitSession";
+import { authStore } from "@stores/auth.store";
 import { channelsStore, resetChannelsStore } from "@stores/channels.store";
 import { mockLoadPref, mockVoiceState, mockRoom } from "./livekitSessionMocks";
 import { createDeferred } from "./deferred";
@@ -39,6 +40,13 @@ export function useLiveKitSessionHarness(binding: LiveKitSessionHarnessBinding):
       ...prev,
       channels: new Map([1, 5, 7, 9, 11].map((id) => [id, { id, type: "voice" } as any])),
     }));
+    // Voice needs a signed-in user: the identity key that signs the announce is
+    // scoped by host and user, and an unsigned announce is never sent.
+    authStore.setState((prev) => ({
+      ...prev,
+      user: { id: 1, username: "me", role: "member", role_ids: [] } as never,
+      isAuthenticated: true,
+    }));
     const session = new LiveKitSession();
     session.setWsClient({
       send: vi.fn(),
@@ -58,6 +66,7 @@ export function useLiveKitSessionHarness(binding: LiveKitSessionHarnessBinding):
   afterEach(() => {
     binding.currentSession().cleanupAll();
     resetChannelsStore();
+    authStore.setState((prev) => ({ ...prev, user: null, isAuthenticated: false }));
     vi.useRealTimers();
   });
 }

@@ -8,7 +8,6 @@ import { claimBackOnPhone } from "@lib/ui/bottomSheet";
 import { wrapWithMarker } from "../markdownMarkers";
 import { MAX_MESSAGE_LEN } from "../messageLimits";
 import { composeOutgoing } from "./outgoingText";
-import { idMentionsEnabled, voiceMessagesEnabled } from "@lib/net/serverCapabilities";
 import { composerButtonShown } from "../composerButtons";
 import { composerPlaceholder } from "../composerPlaceholder";
 import { messagingText } from "../../../i18n/messaging";
@@ -110,10 +109,7 @@ export function createInputComposer(st: InputState, api: InputApi) {
    *  autoResize(), so the counter and the draft hook are driven from there. */
   function updateCounter(): void {
     if (st.charCounter === null || st.textarea === null) return;
-    const outgoing = composeOutgoing(
-      st.textarea.value,
-      idMentionsEnabled() ? st.pickedMentions : [],
-    );
+    const outgoing = composeOutgoing(st.textarea.value, st.pickedMentions);
     // A bare /me or /spoiler sends nothing; the counter shows what is typed.
     const sent = "empty" in outgoing ? st.textarea.value.trim() : outgoing.content;
     const left = MAX_MESSAGE_LEN - [...sent].length;
@@ -143,10 +139,9 @@ export function createInputComposer(st: InputState, api: InputApi) {
     );
   }
 
-  /** The mic needs what "+" needs (an upload, and permission to attach) and a server that keeps
-   *  the clip's metadata. */
+  /** The mic needs what "+" needs: an upload, and permission to attach. */
   function applyMicState(btn: HTMLElement, disabled: boolean, uploadsOff: boolean): void {
-    btn.hidden = uploadsOff || !voiceMessagesEnabled() || !composerButtonShown("voice");
+    btn.hidden = uploadsOff || !composerButtonShown("voice");
     if (disabled || st.attachGateReason !== null) btn.setAttribute("disabled", "true");
     else btn.removeAttribute("disabled");
     btn.title = st.attachGateReason ?? voiceMessagesText("mic.label");

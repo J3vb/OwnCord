@@ -19,6 +19,7 @@ import {
   type CallChat,
   type CallChatState,
 } from "../../src/features/voice/callChat";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const TEXT = 1;
 const VOICE_A = 10;
@@ -26,7 +27,14 @@ const VOICE_B = 11;
 const DM = 20;
 
 function channel(id: number, type: "text" | "voice" | "dm") {
-  return { id, name: `c${id}`, type, category: null, position: id };
+  return {
+    id,
+    name: `c${id}`,
+    type,
+    category: null,
+    position: id,
+    ...CHANNEL_VERDICTS,
+  };
 }
 
 function fakeCtrl() {

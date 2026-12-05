@@ -79,6 +79,7 @@ beforeEach(() => {
   seedForum();
   setMembers([
     {
+      role_ids: [],
       id: 10,
       username: "alice",
       avatar: null,

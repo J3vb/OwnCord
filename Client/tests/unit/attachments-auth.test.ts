@@ -55,7 +55,7 @@ describe("attachment fetch authentication", () => {
 
     expect(result).not.toBeNull();
     expect(ensureHttpProxyMock).toHaveBeenCalledWith("chat.example.com");
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-123", {
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-123.webp", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
       proxy: mocks.LOOPBACK_DIRECT,
@@ -67,7 +67,7 @@ describe("attachment fetch authentication", () => {
 
     await fetchImageAsObjectUrl("https://chat.example.com/api/v1/files/abc-456");
 
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-456", {
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-456.webp", {
       headers: {},
       maxRedirections: 0,
       proxy: mocks.LOOPBACK_DIRECT,
@@ -95,7 +95,7 @@ describe("attachment fetch authentication", () => {
 
     await fetchImageAsObjectUrl("https://chat.example.com/api/v1/emoji/1/image");
 
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/emoji/1/image", {
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/emoji/1/image.webp", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
       proxy: mocks.LOOPBACK_DIRECT,
@@ -110,7 +110,7 @@ describe("attachment fetch authentication", () => {
     const result = await fetchImageAsObjectUrl("https://chat.example.com/api/v1/stickers/7/image");
 
     expect(result).not.toBeNull();
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/stickers/7/image", {
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/stickers/7/image.webp", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
       proxy: mocks.LOOPBACK_DIRECT,
@@ -143,7 +143,7 @@ describe("attachment fetch authentication", () => {
 
     expect(result).not.toBeNull();
     expect(ensureHttpProxyMock).toHaveBeenCalledWith("chat.example.com");
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-789", {
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-789.webp", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
       proxy: mocks.LOOPBACK_DIRECT,

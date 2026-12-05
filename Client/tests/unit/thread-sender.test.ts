@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/features/messaging/pendingMessages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/features/messaging/pendingMessages")>()),
-  supportsMessageDeduplication: () => true,
+  pendingQueueActive: () => true,
 }));
 
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";

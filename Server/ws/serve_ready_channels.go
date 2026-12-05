@@ -6,26 +6,6 @@ import (
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
-// filterChannels is chs without the rows these features do not allow; returns chs itself when nothing is
-// dropped, so the common path allocates nothing.
-func (f clientFeatures) filterChannels(chs []db.Channel) []db.Channel {
-	if f.forums {
-		return chs
-	}
-	for i := range chs {
-		if !f.allowsType(chs[i].Type) {
-			out := make([]db.Channel, 0, len(chs)-1)
-			for j := range chs {
-				if f.allowsType(chs[j].Type) {
-					out = append(out, chs[j])
-				}
-			}
-			return out
-		}
-	}
-	return chs
-}
-
 // readyChannelPayloads builds the ready's channel objects, one per visible channel with
 // per-user unread fields folded in. ackMap carries the caller's acknowledgement per
 // NSFW-labelled channel (readyNSFWAcknowledgements); a missing entry reads as false.

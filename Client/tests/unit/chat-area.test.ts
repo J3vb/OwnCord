@@ -99,6 +99,7 @@ import {
   createPinnedPanelController,
   createSearchOverlayController,
 } from "../../src/pages/main-page/OverlayManagers";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -395,19 +396,18 @@ describe("createChatArea", () => {
     resetChannelsStore();
     setChannels([
       {
-        id: 7,
-        name: "spicy",
-        type: "text",
-        category: null,
-        position: 0,
+        ...readyChannel(7, "spicy"),
         nsfw: true,
         nsfw_acknowledged: true,
       },
-      { id: 8, name: "plain", type: "text", category: null, position: 1 },
+      readyChannel(8, "plain", 1),
     ]);
     const result = createChatArea(makeOptions());
 
-    addChannel({ id: 9, name: "new", type: "text", category: null, position: 2, nsfw: true });
+    addChannel({
+      ...readyChannel(9, "new", 2),
+      nsfw: true,
+    });
     channelsStore.flush();
     expect(mockPinnedCloseFor).not.toHaveBeenCalled();
     expect(mockSearchCleanup).not.toHaveBeenCalled();
@@ -451,7 +451,7 @@ describe("createChatArea", () => {
   it("a target with no message — a call notification — opens its channel, with no message jump", () => {
     setMessageJumpHandler(() => {})();
     resetChannelsStore();
-    setChannels([{ id: 8, name: "plain", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(8, "plain")]);
     const result = createChatArea(makeOptions());
     vi.mocked(mockJumpTo).mockClear();
 

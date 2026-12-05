@@ -22,13 +22,13 @@ import {
 } from "../../stores/voice.store";
 import { createLogger } from "../../lib/logger";
 import { markJoinMilestone } from "../../lib/voice/voiceJoinTrace";
-import { rawFromBase64, type E2EEIdentity } from "./e2eeIdentity";
+import { rawFromBase64, type SignedAnnounce } from "./e2eeIdentity";
 import type { E2EEHost } from "./e2eeHost";
 
 // Same logger tag as before the extraction, so the E2EE log lines are unchanged.
 const log = createLogger("livekitE2EE");
 
-type AnnouncePayload = Awaited<ReturnType<E2EEIdentity["buildAnnouncePayload"]>>;
+type AnnouncePayload = SignedAnnounce;
 
 /** What this client announces for its fresh ephemeral key. */
 interface LocalAnnounce {
@@ -111,6 +111,10 @@ export class E2EESetup {
       log.warn("E2EE: setup superseded before key-holder setup — aborting", { channelId });
       return false;
     }
+    if (local === null) {
+      log.error("E2EE: could not sign the announce — the key exchange fails", { channelId });
+      return false;
+    }
 
     // Use server-authoritative is_key_holder from voice_token payload — OR'd
     // with whatever the role already is. The server value was
@@ -187,15 +191,15 @@ export class E2EESetup {
   /** Our ephemeral key's fingerprint and the signed announce for it. The
    *  announce is built up front — this loads the identity key from the keyring
    *  once, so the added identity round-trip does NOT stack on the
-   *  non-key-holder's 10s key-exchange stall (F3). */
-  private async buildLocalAnnounce(ecdhKeyPair: CryptoKeyPair): Promise<LocalAnnounce> {
+   *  non-key-holder's 10s key-exchange stall (F3). Null when the key could
+   *  not be signed: the server refuses an unsigned announce. */
+  private async buildLocalAnnounce(ecdhKeyPair: CryptoKeyPair): Promise<LocalAnnounce | null> {
     const { identity } = this.host;
     const myPubKeyBase64 = await exportPublicKey(ecdhKeyPair.publicKey);
     const fingerprint = await computeRawKeyFingerprint(rawFromBase64(myPubKeyBase64));
     const payload = await identity.buildAnnouncePayload(myPubKeyBase64);
-    // Only a signed announce gives peers a safety number to compare ours with.
-    const safetyNumber = payload.signature === undefined ? null : await identity.safetyNumber();
-    return { payload, fingerprint, safetyNumber };
+    if (payload === null) return null;
+    return { payload, fingerprint, safetyNumber: await identity.safetyNumber() };
   }
 
   /** Generate the room key BEFORE draining queued announces, so the
@@ -362,6 +366,21 @@ export class E2EESetup {
       await worker.applyCurrentRoomKey(() => !this.isSuperseded(myGeneration));
       return;
     }
+    // Sign the announce before adopting the pair: a pair nobody can be told
+    // about must never replace the one peers hold.
+    const reconnectPubKey = await exportPublicKey(pair.publicKey);
+    const reconnectAnnounce = await identity.buildAnnouncePayload(reconnectPubKey);
+    // buildAnnouncePayload can await a keyring round trip, another window for
+    // clearState() (or a fresh setupKeyExchange) to have superseded this attempt.
+    if (this.isSuperseded(myGeneration)) {
+      log.warn("E2EE: reconnect re-announce superseded before send — discarding stray announce");
+      return;
+    }
+    if (reconnectAnnounce === null) {
+      log.error("E2EE: could not sign the reconnect re-announce — keeping the current keypair");
+      await worker.applyCurrentRoomKey(() => !this.isSuperseded(myGeneration));
+      return;
+    }
     // A holder's key distribution in flight now aborts on the swap below and
     // leaves its unserved peers on the old key: rotate again once announced.
     const interruptsRotation = host.isKeyHolder() && host.epoch.rotatingKey;
@@ -375,19 +394,9 @@ export class E2EESetup {
     // subsequent rotation, stranding us on the pre-reconnect key.
     await worker.applyCurrentRoomKey(() => identity.ecdhKeyPair === pair);
     if (identity.ecdhKeyPair !== pair) return;
-    const reconnectPubKey = await exportPublicKey(pair.publicKey);
     const reconnectFingerprint = await computeRawKeyFingerprint(rawFromBase64(reconnectPubKey));
-    if (identity.ecdhKeyPair === pair) {
-      setLocalSessionFingerprint(reconnectFingerprint);
-    }
-    const reconnectAnnounce = await identity.buildAnnouncePayload(reconnectPubKey);
-    // Re-check ownership right before the send too: buildAnnouncePayload can
-    // itself await a keyring round trip, another window for clearState() (or
-    // a fresh setupKeyExchange) to have superseded this attempt.
-    if (identity.ecdhKeyPair !== pair) {
-      log.warn("E2EE: reconnect re-announce superseded before send — discarding stray announce");
-      return;
-    }
+    if (identity.ecdhKeyPair !== pair) return;
+    setLocalSessionFingerprint(reconnectFingerprint);
     this.sendAnnounce(reconnectAnnounce);
     // Re-key every peer under the announced keypair: after the running
     // rotation if one is still in flight, otherwise now.

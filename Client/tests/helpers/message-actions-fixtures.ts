@@ -42,8 +42,15 @@ export function makeOpts(overrides: Partial<MessageListOptions> = {}): MessageLi
   return makeListOptions({ currentUserId: ME, ...overrides });
 }
 
+/** What the server computes for a plain text channel: a MANAGE_MESSAGES role may delete and pin. */
+function roleVerdicts(): Pick<Channel, "canDeleteOthers" | "canPin"> {
+  const moderator = authStore.getState().user?.role === "moderator";
+  return { canDeleteOthers: moderator, canPin: moderator };
+}
+
+/** One channel with the server's verdicts for the signed-in role; `overrides` win. */
 export function setChannel(overrides: Partial<Channel> = {}): void {
-  const channel = makeChannel(overrides);
+  const channel = makeChannel({ ...roleVerdicts(), ...overrides });
   channelsStore.setState((prev) => ({
     ...prev,
     channels: new Map([[channel.id, channel]]),
@@ -58,10 +65,15 @@ export function signInAs(role: "member" | "moderator"): void {
   ]);
   authStore.setState(() => ({
     token: "tok",
-    user: { id: ME, username: "me", avatar: null, role },
+    user: { role_ids: [role === "moderator" ? 2 : 3], id: ME, username: "me", avatar: null, role },
     serverName: null,
     motd: null,
     isAuthenticated: true,
+  }));
+  // A role change reaches the open channels as a fresh channel_create with the new verdicts.
+  channelsStore.setState((prev) => ({
+    ...prev,
+    channels: new Map([...prev.channels].map(([id, ch]) => [id, { ...ch, ...roleVerdicts() }])),
   }));
 }
 

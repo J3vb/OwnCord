@@ -125,11 +125,25 @@ export function resetHarness(): void {
   h.reports = [];
   authStore.setState((s) => ({
     ...s,
-    user: { id: ME, username: "mod", avatar: null, role: "moderator" },
+    user: { role_ids: [], id: ME, username: "mod", avatar: null, role: "moderator" },
   }));
   setMembers([
-    { id: OTHER, username: "otto", avatar: null, role: "moderator", status: "online" },
-    { id: APPELLANT, username: "appy", avatar: null, role: "member", status: "online" },
+    {
+      role_ids: [],
+      id: OTHER,
+      username: "otto",
+      avatar: null,
+      role: "moderator",
+      status: "online",
+    },
+    {
+      role_ids: [],
+      id: APPELLANT,
+      username: "appy",
+      avatar: null,
+      role: "member",
+      status: "online",
+    },
   ]);
 }
 

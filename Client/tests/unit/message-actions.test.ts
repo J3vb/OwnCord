@@ -47,8 +47,8 @@ describe("messageActionGates", () => {
   const delOthers: [string, boolean | undefined, "member" | "moderator", boolean][] = [
     ["true wins over a member role", true, "member", true],
     ["false wins over a moderator role", false, "moderator", false],
-    ["undefined falls back to a moderator role", undefined, "moderator", true],
-    ["undefined falls back to a member role", undefined, "member", false],
+    ["undefined is no grant, even to a moderator role", undefined, "moderator", false],
+    ["undefined is no grant to a member role", undefined, "member", false],
   ];
   it.each(delOthers)("canDeleteOthers %s", (_name, bit, role, expected) => {
     signInAs(role);
@@ -59,8 +59,8 @@ describe("messageActionGates", () => {
   const pins: [string, boolean | undefined, "member" | "moderator", boolean][] = [
     ["true wins over a member role", true, "member", true],
     ["false wins over a moderator role", false, "moderator", false],
-    ["undefined falls back to a moderator role", undefined, "moderator", true],
-    ["undefined falls back to a member role", undefined, "member", false],
+    ["undefined is no grant, even to a moderator role", undefined, "moderator", false],
+    ["undefined is no grant to a member role", undefined, "member", false],
   ];
   it.each(pins)("canPin %s", (_name, bit, role, expected) => {
     signInAs(role);

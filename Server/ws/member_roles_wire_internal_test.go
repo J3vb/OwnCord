@@ -28,16 +28,35 @@ func TestBuildMemberUpdate_CarriesRoleIDs(t *testing.T) {
 	if !reflect.DeepEqual(env.Payload["role_ids"], []any{float64(3), float64(4)}) || env.Payload["role"] != "moderator" {
 		t.Errorf("payload = %v, want role moderator and role_ids [3 4]", env.Payload)
 	}
-	// An unread holder list is omitted, never sent as an empty set that would
-	// strip the member's roles client-side.
-	var bare struct {
-		Payload map[string]any `json:"payload"`
-	}
-	if err := json.Unmarshal(buildMemberUpdate(7, "moderator", nil), &bare); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if _, ok := bare.Payload["role_ids"]; ok {
-		t.Errorf("payload = %v, want no role_ids key when the holder list was not read", bare.Payload)
+	// Since epoch 2 role_ids is required, so even a nil set goes out as an array. sendMemberUpdates
+	// skips a member whose holder list it could not read, so [] never strips a member's roles.
+	for name, raw := range map[string][]byte{
+		"member_update":       buildMemberUpdate(7, "moderator", nil),
+		"member_update_batch": memberUpdatesMsg([]memberUpdatePayload{{UserID: 7, Role: "moderator", RoleIDs: roleIDsOrEmpty(nil)}, {UserID: 8, Role: "member", RoleIDs: []int64{4}}}),
+	} {
+		var bare struct {
+			Payload struct {
+				RoleIDs json.RawMessage `json:"role_ids"`
+				Members []struct {
+					RoleIDs json.RawMessage `json:"role_ids"`
+				} `json:"members"`
+			} `json:"payload"`
+		}
+		if err := json.Unmarshal(raw, &bare); err != nil {
+			t.Fatalf("%s: unmarshal: %v", name, err)
+		}
+		got := []json.RawMessage{bare.Payload.RoleIDs}
+		if name == "member_update_batch" {
+			got = got[:0]
+			for _, m := range bare.Payload.Members {
+				got = append(got, m.RoleIDs)
+			}
+		}
+		for _, ids := range got {
+			if len(ids) == 0 || ids[0] != '[' {
+				t.Errorf("%s: role_ids = %q, want a JSON array", name, ids)
+			}
+		}
 	}
 }
 
@@ -53,6 +72,13 @@ func TestBuildMemberJoin_CarriesRoleIDs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(env.Payload.User["role_ids"], []any{float64(3), float64(4)}) {
 		t.Errorf("member_join user = %v, want role_ids [3 4]", env.Payload.User)
+	}
+	// An unban whose role read failed still sends an array, so the client's required field holds.
+	if err := json.Unmarshal(buildMemberJoin(&db.User{ID: 2, Username: "bob"}, "", nil), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !reflect.DeepEqual(env.Payload.User["role_ids"], []any{}) {
+		t.Errorf("member_join user = %v, want role_ids []", env.Payload.User)
 	}
 }
 

@@ -190,7 +190,7 @@ describe("thread and category menu icons", () => {
 
   it("gives every category row an icon, Delete kept red, for a manager", () => {
     seedOwnerAndAdminRoles();
-    signInAs({ id: 1, username: "o", avatar: null, role: "owner" });
+    signInAs({ role_ids: [], id: 1, username: "o", avatar: null, role: "owner" });
     expect(iconsOf(openCategoryMenu("IconsA"))).toEqual({
       "ctx-category-mark-read": "check-check",
       "ctx-category-toggle": "chevron-up",

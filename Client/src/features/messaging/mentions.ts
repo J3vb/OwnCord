@@ -10,7 +10,6 @@
 
 import { authStore } from "@stores/auth.store";
 import { membersStore } from "@stores/members.store";
-import { roleIdByName } from "@lib/presence/roleLookup";
 
 /**
  * An @token that stands alone as a word. Group 1 is the preceding character,
@@ -137,15 +136,9 @@ export function mentionedRoleIds(info?: MentionInfo): readonly number[] {
   return info?.mentionRoles ?? [];
 }
 
-/**
- * Ids of every role the signed-in user holds: the server's `role_ids` as sent,
- * else (an older server) the id of the single role name, else none.
- */
+/** Ids of every role the signed-in user holds: the server's `role_ids` as sent. */
 export function currentUserHeldRoleIds(): readonly number[] {
-  const me = authStore.getState().user;
-  if (me?.role_ids !== undefined) return me.role_ids;
-  const id = me?.role == null ? undefined : roleIdByName(me.role);
-  return id === undefined ? [] : [id];
+  return authStore.getState().user?.role_ids ?? [];
 }
 
 /** Whether the server lists a role the signed-in user holds. */

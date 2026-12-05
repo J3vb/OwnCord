@@ -21,6 +21,7 @@ import {
   voiceStore,
 } from "../../src/stores/voice.store";
 import { membersStore, resetMembersStore } from "../../src/stores/members.store";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const VOICE = 10;
 const DM = 20;
@@ -72,7 +73,16 @@ describe("PhoneCallBar", () => {
     resetChannelsStore();
     resetMembersStore();
     setDmChannels([]);
-    setChannels([{ id: VOICE, name: "Voice Chat", type: "voice", category: null, position: 0 }]);
+    setChannels([
+      {
+        ...CHANNEL_VERDICTS,
+        id: VOICE,
+        name: "Voice Chat",
+        type: "voice",
+        category: null,
+        position: 0,
+      },
+    ]);
     flush();
     host = document.createElement("div");
     document.body.appendChild(host);

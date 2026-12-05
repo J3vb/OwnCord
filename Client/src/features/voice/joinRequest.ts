@@ -1,14 +1,10 @@
-import { WsErrorCode } from "@lib/protocolTypes";
-import { joinRefusalsCarryIds } from "@lib/net/serverCapabilities";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { setSwitchingTo, voiceStore } from "@stores/voice.store";
 import { clearOwedLeave } from "./leaveOwed";
 // Which error frame answers the voice_join in flight. Servers echo the join's
 // envelope id on every refusal, so an error for any other command (a refused
-// chat_edit, a rate-limited typing frame) must not cancel the join. Older
-// servers send join refusals with no id; for those only a code the join
-// handler can emit counts. A server known to echo the id never gets that
-// fallback: there an id-less error always answers something else.
+// chat_edit, a rate-limited typing frame) must not cancel the join. An
+// id-less error always answers something else.
 //
 // A join also waits a bounded time for its answer (a voice_token or a
 // refusal). A frame lost with its socket has neither, and without the bound
@@ -18,21 +14,6 @@ import { clearOwedLeave } from "./leaveOwed";
 // because a voice_leave names only the channel: when the user goes back to a
 // channel faster than the server answers, the leave of the earlier stay there
 // arrives while the store already names the newer one.
-
-/** Codes an older server's voice_join refusal can carry without an id. */
-export const OLD_SERVER_JOIN_CODES: ReadonlySet<string> = Object.freeze(
-  new Set([
-    WsErrorCode.CHANNEL_FULL,
-    WsErrorCode.VOICE_ERROR,
-    WsErrorCode.FORBIDDEN,
-    WsErrorCode.NOT_FOUND,
-    WsErrorCode.BAD_REQUEST,
-    WsErrorCode.RATE_LIMITED,
-    WsErrorCode.ALREADY_JOINED,
-    WsErrorCode.INTERNAL,
-    WsErrorCode.TIMED_OUT,
-  ]),
-);
 
 let pendingId: string | null = null;
 // Whether the join in flight carried a password the user just typed.
@@ -199,20 +180,14 @@ export function noteJoinSent(
 /**
  * True when this error refuses the pending join. An id must match the latest
  * join (an earlier, superseded join's refusal does not count) and is consumed
- * on a match; an id-less error counts only for a join code.
+ * on a match; an id-less error never counts.
  */
 export function takeJoinRefusal(
   code: string,
   id: string | undefined,
   channelId: number | null = null,
 ): boolean {
-  if (id === undefined) {
-    if (joinRefusalsCarryIds() || !OLD_SERVER_JOIN_CODES.has(code)) return false;
-    // A refused join asked for a stay that never began.
-    sentJoins = sentJoins.filter((join) => join.seq !== joinCount);
-    settleAnswerWait();
-    return true;
-  }
+  if (id === undefined) return false;
   forgetRefusedStay(id);
   if (pendingId === null || id !== pendingId) return false;
   refusal = { id, channelId, passwordRetry: pendingPasswordRetry };

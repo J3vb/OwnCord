@@ -34,7 +34,7 @@ import { expectConsole } from "../../../tests/helpers/console";
 const resendWatching = vi.hoisted(() => vi.fn());
 vi.mock("../voice/livekitSession", () => ({ leaveVoice: vi.fn(), resendWatching }));
 
-const user = { id: 9, username: "me", avatar: null, role: "member" };
+const user = { role_ids: [], id: 9, username: "me", avatar: null, role: "member" };
 
 function socketStub() {
   return { send: vi.fn(), disconnect: vi.fn() };
@@ -98,7 +98,7 @@ describe("handleAuthOk", () => {
 
     expect(ws.send).toHaveBeenCalledWith({
       type: "channel_focus",
-      payload: { channel_id: 42 },
+      payload: { channel_id: 42, read: false },
     });
   });
 

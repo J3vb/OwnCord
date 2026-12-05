@@ -358,7 +358,7 @@ export function buildProfileFields(
   options: SettingsOverlayOptions,
   onSaved: (displayName: string) => void,
   signal: AbortSignal,
-  bannerEditor: BannerEditor | null = null,
+  bannerEditor: BannerEditor,
 ): ProfileFields {
   const wrapper = createElement("div", {});
   const separator = createElement("div", { class: "settings-separator" });
@@ -430,8 +430,8 @@ export function buildProfileFields(
       saveBtn.disabled = true;
       setText(saveBtn, t("profile.saving"));
       // Sent only when the colour was edited, so an unrelated save never
-      // writes it (and an older server never sees the key).
-      const bannerColor = bannerEditor?.pending();
+      // writes it.
+      const bannerColor = bannerEditor.pending();
       void options
         .onUpdateProfile({
           display_name: displayName,
@@ -439,7 +439,7 @@ export function buildProfileFields(
           ...(bannerColor === undefined ? {} : { banner_color: bannerColor }),
         })
         .then(() => {
-          bannerEditor?.commit();
+          bannerEditor.commit();
           // Show what the server stored: it may have cleaned the text, and the
           // unsaved-changes check compares the fields with the stored profile.
           // A field the user kept typing in while the save ran keeps its text.
@@ -490,7 +490,7 @@ export function buildProfileFields(
     return (
       collapseSpaces(nameInput.value) !== (stored?.display_name ?? "") ||
       aboutInput.value.trim() !== (stored?.about ?? "").trim() ||
-      bannerEditor?.pending() !== undefined
+      bannerEditor.pending() !== undefined
     );
   };
   return { el: wrapper, isDirty };

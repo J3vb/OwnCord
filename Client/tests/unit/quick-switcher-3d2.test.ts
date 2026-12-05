@@ -13,6 +13,7 @@ import type { DmChannel } from "@stores/dm.store";
 import { uiStore, setSidebarMode, setActiveDmUser } from "@stores/ui.store";
 import type { ReadyChannel } from "../../src/lib/types";
 import { resetChannelsState } from "../helpers/storeSeeds";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 function dm(channelId: number, username: string, over: Partial<DmChannel> = {}): DmChannel {
   const user = { id: channelId + 100, username, avatar: "", status: "online" };
@@ -55,9 +56,9 @@ describe("QuickSwitcher content", () => {
 
   it("ranks prefix matches before substring matches", () => {
     setChannels([
-      { id: 1, name: "off-general", type: "text", category: null, position: 0 },
-      { id: 2, name: "general", type: "text", category: null, position: 1 },
-      { id: 3, name: "gen-chat", type: "text", category: null, position: 2 },
+      readyChannel(1, "off-general"),
+      readyChannel(2, "general", 1),
+      readyChannel(3, "gen-chat", 2),
     ]);
     open();
     type(container, "gen");
@@ -65,7 +66,7 @@ describe("QuickSwitcher content", () => {
   });
 
   it("shows a No results line when nothing matches, and hides it otherwise", () => {
-    setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(1, "general")]);
     open();
     expect(container.querySelector('[data-testid="quick-switcher-empty"]')?.textContent).toBe("");
     type(container, "zzz");
@@ -84,10 +85,7 @@ describe("QuickSwitcher content", () => {
   });
 
   it("draws a megaphone for announcement channels and # for text", () => {
-    setChannels([
-      { id: 1, name: "news", type: "announcement", category: null, position: 0 },
-      { id: 2, name: "chat", type: "text", category: null, position: 1 },
-    ]);
+    setChannels([readyChannel(1, "news", 0, "announcement"), readyChannel(2, "chat", 1)]);
     open();
     const icons = Array.from(container.querySelectorAll(".quick-switcher__icon svg")).map((el) =>
       el.getAttribute("data-icon"),
@@ -97,14 +95,16 @@ describe("QuickSwitcher content", () => {
 
   it("shows an unread dot and a mention count", () => {
     setChannels([
-      { id: 1, name: "quiet", type: "text", category: null, position: 0, unread_count: 0 },
-      { id: 2, name: "busy", type: "text", category: null, position: 1, unread_count: 4 },
       {
-        id: 3,
-        name: "pinged",
-        type: "text",
-        category: null,
-        position: 2,
+        ...readyChannel(1, "quiet"),
+        unread_count: 0,
+      },
+      {
+        ...readyChannel(2, "busy", 1),
+        unread_count: 4,
+      },
+      {
+        ...readyChannel(3, "pinged", 2),
         unread_count: 5,
         mention_count: 2,
       },
@@ -117,7 +117,7 @@ describe("QuickSwitcher content", () => {
   });
 
   it("lists DM conversations from dmStore with their markers", () => {
-    setChannels([{ id: 1, name: "general", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(1, "general")]);
     dmStore.setState(() => ({
       channels: [dm(50, "bob", { mentionCount: 3, unreadCount: 3 })],
     }));
@@ -130,8 +130,11 @@ describe("QuickSwitcher content", () => {
 describe("QuickSwitcher manager pick", () => {
   let root: HTMLDivElement;
   const channels: ReadyChannel[] = [
-    { id: 1, name: "general", type: "text", category: null, position: 0 },
-    { id: 2, name: "random", type: "text", category: null, position: 1, unread_count: 2 },
+    readyChannel(1, "general"),
+    {
+      ...readyChannel(2, "random", 1),
+      unread_count: 2,
+    },
   ];
 
   async function openAndPick(id: number, onBeforeDm?: () => void): Promise<() => void> {

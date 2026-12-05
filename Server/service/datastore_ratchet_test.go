@@ -73,9 +73,10 @@ const (
 	// db/attachment_model.go (models.go hit its line limit), so its tags
 	// leave the count: 128 to 121. AuditEntry gains target_name and moves
 	// into db/audit_model.go, so its ten tags leave the count: 121 to 111.
-	// Channel drops the never-written mixing_threshold: 111 to 110. Any
+	// Channel drops the never-written mixing_threshold: 111 to 110. VoiceState
+	// drops the never-written speaking (protocol epoch 2): 110 to 109. Any
 	// further tag fails.
-	modelsJSONTagBaseline = 110
+	modelsJSONTagBaseline = 109
 
 	// storeFullSurfaceBaseline is the compiler's own method count for Store,
 	// promoted methods from the cross-package embeds included. It closes the

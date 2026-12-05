@@ -15,17 +15,8 @@ import { emojiStore, setCustomEmoji } from "../../stores/emoji.store";
 import { setStickers, stickersStore } from "../../stores/stickers.store";
 import { uiStore } from "../../stores/ui.store";
 import { loadLastChannel } from "../../lib/prefs/lastChannel";
-import {
-  forgetPendingMarkUnread,
-  isChannelAway,
-  markChannelRead,
-  markChannelReadSeen,
-} from "@stores/readState";
-import {
-  applyReadyCapabilities,
-  readPointerEnabled,
-  stickersEnabled,
-} from "../../lib/net/serverCapabilities";
+import { forgetPendingMarkUnread, isChannelAway, markChannelReadSeen } from "@stores/readState";
+import { applyReadyCapabilities } from "../../lib/net/serverCapabilities";
 import { applyServerTime } from "../../lib/net/serverClock";
 import { showToast } from "../../lib/ui/toast";
 import { connectText } from "../../i18n/connect";
@@ -121,11 +112,10 @@ export function markReadyActiveChannelRead(currentActive: number | null): void {
     return;
   }
   if (currentActive !== null && !isChannelAway(currentActive)) {
-    // With a read pointer the ready-time mark is only what the reader saw, not
-    // "everything": a resync that restated messages missed while the list was
-    // not on screen must not mark them read. Without one, as it always was.
-    if (readPointerEnabled()) markChannelReadSeen(currentActive);
-    else markChannelRead(currentActive);
+    // The ready-time mark is only what the reader saw, not "everything": a
+    // resync that restated messages missed while the list was not on screen
+    // must not mark them read.
+    markChannelReadSeen(currentActive);
   }
 }
 
@@ -166,8 +156,7 @@ export function applyReadyEmoji(api: DispatchApi | undefined): void {
 
 /**
  * The custom-sticker slice of `ready`. Like emoji, the set is not in
- * the ready payload: load it once here, only on a server that advertises the
- * `stickers` capability (applyReadyCapabilities has already run), and let
+ * the ready payload: load it once here, and let
  * `sticker_update` keep it fresh. A failure is non-fatal: the picker shows its
  * empty state until the next broadcast.
  *
@@ -175,7 +164,7 @@ export function applyReadyEmoji(api: DispatchApi | undefined): void {
  * while this GET is in flight bumps it, and the stale reply is then dropped.
  */
 export function applyReadyStickers(api: DispatchApi | undefined): void {
-  if (!stickersEnabled() || api?.listStickers === undefined) return;
+  if (api?.listStickers === undefined) return;
   const revAtFetch = stickersStore.getState().rev;
   api
     .listStickers()

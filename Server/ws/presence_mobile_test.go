@@ -26,14 +26,8 @@ func TestParseClientFeatures_Mobile(t *testing.T) {
 			t.Errorf("%s: mobile = %v, want %v", c.name, got, c.want)
 		}
 	}
-	if f := parseClientFeatures([]string{"mobile"}); f.forums {
-		t.Error("mobile turned on forums")
-	}
-	if f := parseClientFeatures([]string{"call_sync"}); !f.callSync || f.mobile || f.forums {
-		t.Errorf("call_sync parsed as %+v", f)
-	}
-	if parseClientFeatures([]string{"forums", "mobile"}).callSync {
-		t.Error("call_sync turned on without being declared")
+	if f := parseClientFeatures([]string{"forums", "call_sync"}); f.mobile {
+		t.Errorf("retired features parsed as %+v, want no mobile", f)
 	}
 }
 

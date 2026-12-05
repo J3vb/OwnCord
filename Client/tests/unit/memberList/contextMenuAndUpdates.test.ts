@@ -44,7 +44,7 @@ describe("MemberList full context menu (3C-3)", () => {
   function signInAs(role: string): void {
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 99, username: "Actor", avatar: null, role },
+      user: { role_ids: [], id: 99, username: "Actor", avatar: null, role },
       serverName: "Test",
       motd: null,
       isAuthenticated: true,
@@ -370,7 +370,7 @@ describe("MemberList rows update in place (3C-4a)", () => {
   it("an open member menu survives another member's presence change or join, and Escape refocuses its row", async () => {
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 99, username: "Actor", avatar: null, role: "admin" },
+      user: { role_ids: [], id: 99, username: "Actor", avatar: null, role: "admin" },
       serverName: "Test",
       motd: null,
       isAuthenticated: true,
@@ -420,7 +420,7 @@ describe("MemberList rows update in place (3C-4a)", () => {
     ]);
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 99, username: "Actor", avatar: null, role: "Admin" },
+      user: { role_ids: [], id: 99, username: "Actor", avatar: null, role: "Admin" },
       serverName: "Test",
       motd: null,
       isAuthenticated: true,
@@ -440,7 +440,7 @@ describe("MemberList rows update in place (3C-4a)", () => {
     document.body.querySelectorAll(".context-menu").forEach((m) => m.remove());
 
     const before = row(7);
-    updateMemberRoles([{ userId: 7, role: "Admin" }]);
+    updateMemberRoles([{ userId: 7, role: "Admin", roleIds: [] }]);
     membersStore.flush();
     // Same colour as Mod, so the row is reused; the actor no longer outranks it.
     expect(row(7)).toBe(before);

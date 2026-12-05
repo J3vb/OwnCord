@@ -21,7 +21,6 @@ import {
   cancelPttClose,
 } from "@stores/voice.store";
 import { createLogger } from "@lib/logger";
-import { voiceSpeakingEnabled } from "@lib/net/serverCapabilities";
 import { AudioPipeline } from "@lib/voice/audioPipeline";
 import { AudioElements } from "./audioElements";
 import { E2EEManager } from "./livekitE2EE";
@@ -193,10 +192,9 @@ export class LiveKitSession extends SessionReconnect {
 
   // --- Public API ---
 
-  /** Report the own ring (voice_speak) while the server relays it and the
-   *  socket is up. The server drops a report from outside a voice channel. */
+  /** Report the own ring (voice_speak) while the socket is up. The server drops a report from outside a voice channel. */
   protected sendRing(speaking: boolean | null): boolean {
-    if (!voiceSpeakingEnabled() || this.ws?.getState() !== "connected") return false;
+    if (this.ws?.getState() !== "connected") return false;
     this.ws.send({ type: "voice_speak", payload: { speaking } });
     return true;
   }

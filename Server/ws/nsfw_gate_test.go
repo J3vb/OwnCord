@@ -7,7 +7,7 @@ package ws
 // and api/upload_handler_test.go's job), search, live socket delivery,
 // reconnect-replay filtering, attachment access, and the plugin-sink gate.
 //
-// The fixture harness (protocol_epoch1_contract_test.go) records frames that
+// The fixture harness (protocol_fixtures_contract_test.go) records frames that
 // DO arrive; it has no "assert nothing arrived" primitive, so the spec's
 // optional nsfw-gate fixture journey was not added there — this file is the
 // "if the harness cannot" fallback the spec names.
@@ -641,7 +641,7 @@ func dialAndResumeWith(t *testing.T, hub *Hub, token string, lastSeq uint64, fea
 	}
 	defer func() { _ = conn.Close(websocket.StatusNormalClosure, "") }()
 
-	authPayload := map[string]any{"token": token, "last_seq": lastSeq}
+	authPayload := map[string]any{"token": token, "last_seq": lastSeq, "epoch": ProtocolEpoch}
 	if features != nil {
 		authPayload["features"] = features
 	}

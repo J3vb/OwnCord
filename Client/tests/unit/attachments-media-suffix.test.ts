@@ -30,10 +30,7 @@ import type { Attachment } from "@lib/types";
 import { log } from "../../src/features/messaging/content/attachmentUrls";
 import { fetchServerFile } from "../../src/features/messaging/content/attachmentServerFetch";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
-import {
-  applyReadyCapabilities,
-  resetServerCapabilities,
-} from "../../src/lib/net/serverCapabilities";
+import { resetServerCapabilities } from "../../src/lib/net/serverCapabilities";
 
 URL.createObjectURL = vi.fn(() => "blob:test-media");
 URL.revokeObjectURL = vi.fn();
@@ -58,7 +55,6 @@ describe("media URL extension on the wire", () => {
     clearAttachmentCaches();
     setServerHost("chat.example.com");
     arrangeServerImage("session-token");
-    applyReadyCapabilities({ media_suffix: true });
   });
 
   afterEach(() => {
@@ -93,15 +89,6 @@ describe("media URL extension on the wire", () => {
 
   it("changes nothing without a kind", async () => {
     await fetchServerFile(`${BASE}/api/v1/files/abc`);
-    expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc`);
-  });
-
-  it("changes nothing against a server without media_suffix, or before ready", async () => {
-    applyReadyCapabilities({});
-    await fetchServerFile(`${BASE}/api/v1/files/abc`, {}, "image");
-    expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc`);
-    resetServerCapabilities();
-    await fetchServerFile(`${BASE}/api/v1/files/abc`, {}, "image");
     expect(lastWireUrl()).toBe(`${WIRE}/api/v1/files/abc`);
   });
 

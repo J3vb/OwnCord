@@ -138,7 +138,7 @@ describe("createUserUpdateCredentialSaver", () => {
   beforeEach(() => {
     authStore.setState(() => ({
       token: "sess-token",
-      user: { id: 1, username: "alice", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
       serverName: null,
       motd: null,
       isAuthenticated: true,

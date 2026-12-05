@@ -63,7 +63,15 @@ beforeEach(() => {
   resetChannelsStore();
   seedForum();
   setMembers([
-    { id: 10, username: "sam", avatar: null, role: "member", status: "online", display_name: "" },
+    {
+      role_ids: [],
+      id: 10,
+      username: "sam",
+      avatar: null,
+      role: "member",
+      status: "online",
+      display_name: "",
+    },
   ]);
   useDeckDesktop();
 });

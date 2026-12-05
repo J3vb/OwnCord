@@ -5,10 +5,9 @@
  *
  * A thread has no permission state of its own, so "moderator" is read from its
  * parent channel's server verdict (`canDeleteOthers`, which is MANAGE_MESSAGES
- * there), falling back to the role on a server that never said.
+ * there).
  */
 
-import { channelBitOrRole } from "@stores/permissions";
 import { channelsStore } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
 import type { WsClient } from "@lib/ws";
@@ -35,7 +34,7 @@ export const THREAD_NAME_MAX = 100;
 
 /** Whether the viewer moderates the thread's parent channel. */
 export function isThreadModerator(thread: Pick<ThreadInfo, "parent_id">): boolean {
-  return channelBitOrRole(channelsStore.getState().channels.get(thread.parent_id)?.canDeleteOthers);
+  return channelsStore.getState().channels.get(thread.parent_id)?.canDeleteOthers === true;
 }
 
 /** Rename and archive: the thread's owner or a moderator (a locked thread is the moderator's). */

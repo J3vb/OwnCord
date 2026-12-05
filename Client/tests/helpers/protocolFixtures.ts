@@ -1,8 +1,9 @@
-// Reads the epoch-1 wire fixtures under protocol/fixtures/epoch-1/ and turns
+// Reads the wire fixtures of the current epoch, protocol/fixtures/epoch-<N>/, and turns
 // their typed placeholders ("<id:number>") into concrete values of the same
 // type. Shared by the contract tests that replay or check the recorded frames.
 // The fixtures are Server-owned, so only tests/contract may import this.
 
+import { PROTOCOL_EPOCH } from "@lib/protocolTypes";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect } from "vitest";
@@ -19,7 +20,8 @@ export interface WireTranscript {
   readonly connections: Record<string, readonly WireFrame[]>;
 }
 
-const FIXTURE_DIR = path.join(repoRoot, "protocol/fixtures/epoch-1");
+// The client speaks PROTOCOL_EPOCH, so it is checked against that epoch's transcripts.
+const FIXTURE_DIR = path.join(repoRoot, `protocol/fixtures/epoch-${PROTOCOL_EPOCH}`);
 export const FIXTURES = new Map<string, WireTranscript>(
   readdirSync(FIXTURE_DIR)
     .filter((f) => f.endsWith(".json"))

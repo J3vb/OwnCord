@@ -48,7 +48,7 @@ describe("mark_read with a thread id", () => {
   });
 
   it("the panel's read marking sends the newest seen message once", () => {
-    applyReadyCapabilities({ read_pointer: true, threads: true });
+    applyReadyCapabilities({ threads: true });
     noteMessageSeen(91, 120);
     markChannelReadSeen(91);
     markChannelReadSeen(91);
@@ -57,7 +57,7 @@ describe("mark_read with a thread id", () => {
   });
 
   it("seeds the pointer from ready.threads and follows a read_state that moved it back", () => {
-    applyReadyCapabilities({ read_pointer: true, threads: true });
+    applyReadyCapabilities({ threads: true });
     adoptReadyThreads([
       {
         thread: makeThread({ id: 91, parent_id: 1 }),

@@ -151,7 +151,7 @@ describe("rendering from the server's cards", () => {
       string,
       { headers: Record<string, string> },
     ];
-    expect(requested).toBe(`http://127.0.0.1:49812${THUMB_PATH}`);
+    expect(requested).toBe(`http://127.0.0.1:49812${THUMB_PATH}.webp`);
     expect(init.headers["Authorization"]).toBe("Bearer session-token");
     expect([...durable.keys()]).toEqual([`chat.example#1|https://chat.example${THUMB_PATH}`]);
 

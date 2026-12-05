@@ -56,7 +56,7 @@ export const mockApiState = { host: "" };
 // server-info payload returned by the mocked client, so a test can drive the
 // registration-mode snapshot `runHealthChecks` stores per host (B7-15a).
 export const mockServerInfo: { value: unknown } = {
-  value: { name: "Test Server", protocol_epoch: 1, browser_client_enabled: false },
+  value: { name: "Test Server", protocol_epoch: 2, browser_client_enabled: false },
 };
 
 export const mockHealthFails = { value: false };

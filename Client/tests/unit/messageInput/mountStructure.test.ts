@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as mocks from "../../helpers/messageInputMocks";
 import { mountMessageInput, useMessageInputContainer } from "../../helpers/messageInputHarness";
-import { resetServerCapabilities, applyReadyCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { resetComposerServer } from "../../helpers/composerSheets";
 
 vi.mock("../../../src/features/messaging/EmojiPicker", () => mocks.emojiPickerMock());
@@ -45,7 +45,6 @@ describe("composer mount structure", () => {
   });
 
   it("with upload, sticker and poll on offer: every button in its slot", () => {
-    applyReadyCapabilities({ stickers: true, polls: true });
     const { comp } = mountMessageInput(container, {
       onUploadFile: upload,
       onSendSticker: vi.fn(),
@@ -62,17 +61,6 @@ describe("composer mount structure", () => {
       "counter",
       "send",
     ]);
-    comp.destroy?.();
-  });
-
-  it("sticker and poll buttons need both the host callback and the server capability", () => {
-    const { comp } = mountMessageInput(container, {
-      onUploadFile: upload,
-      onSendSticker: vi.fn(),
-      onCreatePoll: vi.fn(),
-    });
-    expect(barOrder(container)).not.toContain("sticker");
-    expect(barOrder(container)).not.toContain("poll");
     comp.destroy?.();
   });
 

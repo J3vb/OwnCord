@@ -7,6 +7,7 @@ import { Permission } from "@lib/types";
 import { addChannel, channelsStore, setChannels, setRoles } from "@stores/channels.store";
 import { bypassesSlowMode } from "../../src/stores/permissions";
 import { signInAs, resetChannelsState } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const ME = 1;
 
@@ -15,12 +16,19 @@ function setRole(manage: boolean): void {
     { id: 1, name: "member", color: null, permissions: manage ? Permission.MANAGE_MESSAGES : 0 },
   ]);
   signInAs(
-    { id: ME, username: "me", avatar: null, role: "member" },
+    { id: ME, username: "me", avatar: null, role: "member", role_ids: [] },
     { token: "t", serverName: null },
   );
 }
 
-const base = { id: 1, name: "help", type: "text", category: "Text", position: 0 } as const;
+const base = {
+  ...CHANNEL_VERDICTS,
+  id: 1,
+  name: "help",
+  type: "text",
+  category: "Text",
+  position: 0,
+} as const;
 
 describe("composer affordances", () => {
   beforeEach(() => {

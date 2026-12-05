@@ -278,7 +278,12 @@ describe("send while uploading (controller)", () => {
     deactivatePendingMessages();
     resetMessagesStore();
     setConnectionStatus("connected");
-    setAuth("tok", { id: 1, username: "tester", avatar: null, role: "member" }, "s", "");
+    setAuth(
+      "tok",
+      { id: 1, username: "tester", avatar: null, role: "member", role_ids: [] },
+      "s",
+      "",
+    );
   });
   afterEach(() => {
     vi.useRealTimers();

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/coder/websocket"
+
+	"github.com/J3vb/OwnCord/Server/ws"
 )
 
 // journeyFreshConnect records the whole handshake — auth, auth_ok, ready, and
@@ -31,7 +33,7 @@ func journeyFreshConnect(t *testing.T, r *epochRig) {
 	a.send(map[string]any{
 		"type":    "auth",
 		"id":      "req-auth-alice",
-		"payload": map[string]any{"token": aliceTok, "last_seq": 0},
+		"payload": map[string]any{"token": aliceTok, "last_seq": 0, "epoch": ws.ProtocolEpoch},
 	})
 	a.expect("auth_ok")
 	a.expect("ready")
@@ -45,7 +47,7 @@ func journeyFreshConnect(t *testing.T, r *epochRig) {
 	b.send(map[string]any{
 		"type":    "auth",
 		"id":      "req-auth-bob",
-		"payload": map[string]any{"token": bobTok, "last_seq": 0},
+		"payload": map[string]any{"token": bobTok, "last_seq": 0, "epoch": ws.ProtocolEpoch},
 	})
 	b.expect("auth_ok")
 	b.expect("ready")
@@ -78,7 +80,28 @@ func journeyAuthFailure(t *testing.T, r *epochRig) {
 	a.send(map[string]any{
 		"type":    "auth",
 		"id":      "req-auth-rejected",
-		"payload": map[string]any{"token": "not-a-real-session-token", "last_seq": 0},
+		"payload": map[string]any{"token": "not-a-real-session-token", "last_seq": 0, "epoch": ws.ProtocolEpoch},
+	})
+	a.expect("auth_error")
+	a.expectClosed()
+}
+
+// journeyEpochRefused records what a client of the previous epoch (a 2.12.x
+// release speaks epoch 1) gets from this server: one auth_error naming both
+// epochs and the floor, then the close, even with a valid session token. That
+// release turns the frame into its "update required" screen, so the N-1 check
+// (scripts/ci/protocol-n1-compat.mjs) replays this exact frame through the
+// previous release's client at an epoch boundary. Like auth-failure, the
+// close is the barrier.
+func journeyEpochRefused(t *testing.T, r *epochRig) {
+	_, _, aliceTok, _ := r.seedBaseline(t)
+
+	a := r.dial(t, "a")
+	a.record = true
+	a.send(map[string]any{
+		"type":    "auth",
+		"id":      "req-auth-old-epoch",
+		"payload": map[string]any{"token": aliceTok, "last_seq": 0, "epoch": ws.ProtocolEpoch - 1},
 	})
 	a.expect("auth_error")
 	a.expectClosed()
@@ -436,6 +459,7 @@ func journeyResumeReplay(t *testing.T, r *epochRig) {
 			"token":             aliceTok,
 			"last_seq":          lastSeq,
 			"active_channel_id": textChannelID,
+			"epoch":             ws.ProtocolEpoch,
 		},
 	})
 	authOK := a2.expect("auth_ok")

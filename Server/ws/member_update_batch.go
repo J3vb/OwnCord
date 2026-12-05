@@ -24,7 +24,7 @@ func (h *Hub) sendMemberUpdates(ctx context.Context, ids []int64) {
 		if !ok {
 			continue
 		}
-		chunk = append(chunk, memberUpdatePayload{UserID: uid, Role: name, RoleIDs: roleIDs})
+		chunk = append(chunk, memberUpdatePayload{UserID: uid, Role: name, RoleIDs: roleIDsOrEmpty(roleIDs)})
 		if len(chunk) < memberUpdateBatch {
 			continue
 		}

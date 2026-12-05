@@ -13,7 +13,14 @@ import { resetAuthState } from "../helpers/storeSeeds";
 function signIn(): void {
   authStore.setState(() => ({
     token: "tok",
-    user: { id: 1, username: "alice", avatar: null, role: "member", custom_status: null },
+    user: {
+      role_ids: [],
+      id: 1,
+      username: "alice",
+      avatar: null,
+      role: "member",
+      custom_status: null,
+    },
     serverName: "TestServer",
     motd: null,
     isAuthenticated: true,

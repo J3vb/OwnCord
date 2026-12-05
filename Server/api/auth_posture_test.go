@@ -47,7 +47,7 @@ var publicSurface = map[string]string{
 
 	"GET /api/v1/client-update/{target}/{current_version}": "the desktop updater's manifest; unauthenticated, per-IP rate-limited, signature checked client-side",
 
-	"GET /api/v1/ws": "in-band handshake authentication: the first frame carries the token and an anonymous socket is closed — TestEpoch1Fixtures/auth-failure pins the close",
+	"GET /api/v1/ws": "in-band handshake authentication: the first frame carries the token and an anonymous socket is closed — TestProtocolFixtures/auth-failure pins the close",
 
 	"* /admin/*":                             "the admin panel's static files and login page, behind AdminIPRestrict (admin_allowed_cidrs, private networks by default; open in this test config); every /admin/api route beneath is RequireAdminAuth-gated and walked here",
 	"GET /admin/":                            "the admin panel's index, same perimeter as /admin/*",

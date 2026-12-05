@@ -221,7 +221,10 @@ async function demoteSelf(page: Page, role: string): Promise<void> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__tauriEmitEvent(
       "ws-message",
-      JSON.stringify({ type: "member_update", payload: { user_id: 1, role: nextRole } }),
+      JSON.stringify({
+        type: "member_update",
+        payload: { user_id: 1, role: nextRole, role_ids: [] },
+      }),
     );
   }, role);
 }
@@ -279,8 +282,11 @@ test.describe("Composer gating — permission", () => {
         name: "general",
         type: "text",
         category: null,
+        category_id: 0,
         position: 0,
         can_send: true,
+        can_delete_others: true,
+        can_pin: true,
       },
     });
 

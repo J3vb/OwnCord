@@ -3,7 +3,7 @@
  * show a message as text rather than as rendered pills: OS notifications,
  * reply previews, the DM list and search snippets.
  *
- * A leaf on purpose, like presence/roleLookup: the markdown flattener sits
+ * A leaf on purpose: the markdown flattener sits
  * below the stores, so the members and channels stores register how an id is
  * named when they load.
  */

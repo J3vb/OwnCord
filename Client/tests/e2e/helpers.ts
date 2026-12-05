@@ -88,10 +88,10 @@ export const MOCK_ROLES = [
 export const MOCK_READY_PAYLOAD = {
   type: "ready",
   payload: {
-    channels: MOCK_CHANNELS,
+    channels: MOCK_CHANNELS.map(wireChannel),
     members: [
-      { id: 1, username: "testuser", avatar: "", status: "online", role: "admin" },
-      { id: 2, username: "otheruser", avatar: "", status: "online", role: "member" },
+      { id: 1, username: "testuser", avatar: "", status: "online", role: "admin", role_ids: [1] },
+      { id: 2, username: "otheruser", avatar: "", status: "online", role: "member", role_ids: [3] },
     ],
     voice_states: [],
     roles: MOCK_ROLES,
@@ -101,7 +101,14 @@ export const MOCK_READY_PAYLOAD = {
 export const MOCK_AUTH_OK = {
   type: "auth_ok",
   payload: {
-    user: { id: 1, username: "testuser", avatar: "", role: "admin", status: "online" },
+    user: {
+      id: 1,
+      username: "testuser",
+      avatar: "",
+      role: "admin",
+      status: "online",
+      role_ids: [1],
+    },
     server_name: "Test Server",
     motd: "Welcome to the test server",
   },
@@ -120,11 +127,11 @@ export const MOCK_CHANNELS_WITH_CATEGORIES = [
 ];
 
 export const MOCK_MEMBERS_MULTI_ROLE = [
-  { id: 1, username: "testuser", avatar: "", status: "online", role: "admin" },
-  { id: 2, username: "moderator1", avatar: "", status: "online", role: "moderator" },
-  { id: 3, username: "member1", avatar: "", status: "idle", role: "member" },
-  { id: 4, username: "member2", avatar: "", status: "dnd", role: "member" },
-  { id: 5, username: "offlineuser", avatar: "", status: "offline", role: "member" },
+  { id: 1, username: "testuser", avatar: "", status: "online", role: "admin", role_ids: [1] },
+  { id: 2, username: "moderator1", avatar: "", status: "online", role: "moderator", role_ids: [2] },
+  { id: 3, username: "member1", avatar: "", status: "idle", role: "member", role_ids: [3] },
+  { id: 4, username: "member2", avatar: "", status: "dnd", role: "member", role_ids: [3] },
+  { id: 5, username: "offlineuser", avatar: "", status: "offline", role: "member", role_ids: [3] },
 ];
 
 export const MOCK_MESSAGES_RICH = {
@@ -340,6 +347,20 @@ export const MOCK_INVITES = [
 // Ready payload builders
 // ---------------------------------------------------------------------------
 
+/**
+ * A ready channel as the epoch-2 server sends it: category_id, can_send,
+ * can_delete_others and can_pin are always present. The mock user is an admin,
+ * so its verdicts default to allowed; a channel's own keys win.
+ */
+export function wireChannel<T extends object>(ch: T): T & Record<string, unknown> {
+  return { category_id: 0, can_send: true, can_delete_others: true, can_pin: true, ...ch };
+}
+
+/** A member as the epoch-2 server sends it: role_ids is always present. */
+export function wireMember<T extends object>(m: T): T & Record<string, unknown> {
+  return { role_ids: [], ...m };
+}
+
 function buildReadyPayload(overrides?: {
   channels?: unknown[];
   members?: unknown[];
@@ -357,8 +378,10 @@ function buildReadyPayload(overrides?: {
       ...(overrides?.capabilities === undefined ? {} : { capabilities: overrides.capabilities }),
       ...(overrides?.categories === undefined ? {} : { categories: overrides.categories }),
       ...(overrides?.listening === undefined ? {} : { listening: overrides.listening }),
-      channels: overrides?.channels ?? MOCK_CHANNELS,
-      members: overrides?.members ?? MOCK_READY_PAYLOAD.payload.members,
+      channels: (overrides?.channels ?? MOCK_CHANNELS).map((ch) => wireChannel(ch as object)),
+      members: (overrides?.members ?? MOCK_READY_PAYLOAD.payload.members).map((m) =>
+        wireMember(m as object),
+      ),
       voice_states: overrides?.voice_states ?? [],
       roles: overrides?.roles ?? MOCK_ROLES,
       dm_channels: overrides?.dm_channels ?? [],

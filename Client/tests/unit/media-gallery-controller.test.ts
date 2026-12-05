@@ -24,6 +24,7 @@ import {
   setActiveChannel,
   setChannels,
 } from "@stores/channels.store";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 type DeleteListener = (channelId: number, ids: readonly number[]) => void;
 
@@ -68,14 +69,10 @@ describe("createMediaGalleryController", () => {
     root = document.createElement("div");
     resetChannelsStore();
     setChannels([
-      { id: 5, name: "photos", type: "text", category: null, position: 0 },
-      { id: 6, name: "other", type: "text", category: null, position: 1 },
+      readyChannel(5, "photos"),
+      readyChannel(6, "other", 1),
       {
-        id: 7,
-        name: "spicy",
-        type: "text",
-        category: null,
-        position: 2,
+        ...readyChannel(7, "spicy", 2),
         nsfw: true,
         nsfw_acknowledged: false,
       },

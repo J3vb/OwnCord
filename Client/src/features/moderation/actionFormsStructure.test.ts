@@ -141,7 +141,7 @@ const grant = (bits: number): void => {
 beforeEach(() => {
   authStore.setState((prev) => ({
     ...prev,
-    user: { id: ME, username: "bob", avatar: null, role: "moderator" },
+    user: { role_ids: [], id: ME, username: "bob", avatar: null, role: "moderator" },
     isAuthenticated: true,
   }));
   grant(0);

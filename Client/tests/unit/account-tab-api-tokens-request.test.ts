@@ -35,7 +35,10 @@ beforeEach(() => {
       return Promise.resolve(json(validReply("SessionsListResponse")));
     return Promise.resolve(json({}));
   });
-  signInAs({ id: 1, username: "alice", avatar: null, role: "member" }, { serverName: "s" });
+  signInAs(
+    { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
+    { serverName: "s" },
+  );
 });
 
 afterEach(() => {

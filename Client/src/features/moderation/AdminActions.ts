@@ -39,7 +39,6 @@ export function createMemberContextMenu(options: MemberContextMenuOptions): Open
 
 /** What the signed-in user's role lets them do to this member. */
 interface AdminGates {
-  readonly roles: boolean;
   readonly kick: boolean;
   readonly ban: boolean;
   readonly timeout: boolean;
@@ -52,7 +51,6 @@ function resolveGates(options: MemberContextMenuOptions, isSelf: boolean): Admin
   const gate = (own: boolean | undefined): boolean =>
     adminGate && (own ?? options.showAdminActions);
   return {
-    roles: gate(options.canManageRoles),
     kick: gate(options.canKick),
     ban: gate(options.canBan),
     timeout: gate(options.canTimeout),
@@ -146,50 +144,6 @@ function appendTopRows(
   }
 }
 
-/** The Change Role flyout, one option per available role. */
-function buildRoleFlyout(
-  options: MemberContextMenuOptions,
-  closeMenu: () => void,
-  signal: AbortSignal,
-): HTMLElement {
-  return buildFlyout(
-    shellText("member.changeRole"),
-    (roleSub) => {
-      // One guard across every option: a double-click (or a second option
-      // clicked while the first PATCH is in flight) must not fire twice. The
-      // menu closes when the change settles, as its ticked role is the old one.
-      let roleChangeRunning = false;
-      for (const role of options.availableRoles) {
-        const cls =
-          role.toLowerCase() === options.currentRole.toLowerCase()
-            ? "context-menu__item context-menu__item--active"
-            : "context-menu__item";
-        const roleOption = createMenuItem(
-          role,
-          cls,
-          () => {
-            if (roleChangeRunning || role.toLowerCase() === options.currentRole.toLowerCase()) {
-              return;
-            }
-            roleChangeRunning = true;
-            roleOption.classList.add("context-menu__item--pending");
-            const done = (): void => {
-              roleChangeRunning = false;
-              roleOption.classList.remove("context-menu__item--pending");
-              closeMenu();
-            };
-            options.onChangeRole(role).then(done, done);
-          },
-          signal,
-        );
-        roleSub.appendChild(roleOption);
-      }
-    },
-    signal,
-    "shield",
-  );
-}
-
 /** Timeout presets, or Remove Timeout when the server says one is active. An
  *  unknown state (an older server) offers both. */
 function appendTimeoutRows(
@@ -252,7 +206,7 @@ function appendTimeoutRows(
   }
 }
 
-/** Role, nickname, warn and timeout rows. */
+/** Nickname, warn and timeout rows. */
 function appendManageRows(
   manage: Node,
   options: MemberContextMenuOptions,
@@ -260,8 +214,6 @@ function appendManageRows(
   closeMenu: () => void,
   signal: AbortSignal,
 ): void {
-  if (gates.roles) manage.appendChild(buildRoleFlyout(options, closeMenu, signal));
-
   if (gates.nicknames && options.onChangeNickname !== undefined) {
     const onChangeNickname = options.onChangeNickname;
     appendRow(

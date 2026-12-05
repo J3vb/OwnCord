@@ -92,8 +92,8 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func (h *Hub) buildReady(ctx context.Context, database ReadySnapshotReader, userID int64, role *db.Role, feat clientFeatures) (*readyPayload, error) {
-	f, err := h.readReady(ctx, database, userID, role, feat)
+func (h *Hub) buildReady(ctx context.Context, database ReadySnapshotReader, userID int64, role *db.Role) (*readyPayload, error) {
+	f, err := h.readReady(ctx, database, userID, role)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func (h *Hub) writeReadyMembers(w *bufio.Writer, roster *memberRoster, viewerID 
 // member_timeouts list the ready carries (commitReadyTimeouts).
 func (h *Hub) buildFreshReady(ctx context.Context, database ReadySnapshotReader, c *Client, role *db.Role) (*readyPayload, error) {
 	gen := h.timeoutViewGenNow()
-	ready, err := h.buildReady(ctx, database, c.userID, role, c.features)
+	ready, err := h.buildReady(ctx, database, c.userID, role)
 	if ready != nil {
 		h.commitReadyTimeouts(c, gen, ready.timeoutsFull)
 	}

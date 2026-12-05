@@ -139,7 +139,7 @@ func TestServeWS_HandshakeWrite_TimesOutOnStalledPeer(t *testing.T) {
 
 	authMsg := map[string]any{
 		"type":    "auth",
-		"payload": map[string]string{"token": token},
+		"payload": map[string]any{"token": token, "epoch": ws.ProtocolEpoch},
 	}
 	raw, _ := json.Marshal(authMsg)
 	authCtx, authCancel := context.WithTimeout(context.Background(), 5*time.Second)

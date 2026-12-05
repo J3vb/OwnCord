@@ -18,10 +18,8 @@ export interface Channel {
   readonly name: string;
   readonly type: ChannelType;
   readonly category: string | null;
-  /**
-   * The id of the category the channel sits under, 0 when none.
-   * Absent or 0 on an older server, which groups by `category` (the name).
-   */
+  /** The id of the category the channel sits under, 0 when none. Undefined
+   *  only on rows built outside ready and channel_create (DMs, previews). */
   readonly categoryId?: number | undefined;
   /** The category's place in the category order (0 when none or unknown). */
   readonly categoryPosition?: number | undefined;
@@ -58,9 +56,9 @@ export interface Channel {
   readonly canMoveVoice?: boolean | undefined;
   /**
    * Whether the current user may delete others' messages / pin / react here,
-   * as the server computed it. Undefined when the server never said (older
-   * server): callers fall back to the role's MANAGE_MESSAGES for the first two
-   * and to true for react — never to false.
+   * as the server computed it. ready and channel_create always carry the first
+   * two; undefined (a DM or preview row) reads as false. canReact is undefined
+   * when the server never said, which reads as true — never as false.
    */
   readonly canDeleteOthers?: boolean | undefined;
   readonly canPin?: boolean | undefined;
@@ -115,11 +113,12 @@ export interface Channel {
   readonly forum?: ForumSettings | undefined;
 }
 
-/** The ready payload's per-viewer verdicts; absent ones stay unknown. */
+/** The ready payload's per-viewer verdicts; absent optional ones stay unknown. */
 function readyPermissions(
   ch: ReadyChannel,
 ): Pick<
   Channel,
+  | "canSend"
   | "canModerateVoice"
   | "canMoveVoice"
   | "canDeleteOthers"
@@ -127,11 +126,9 @@ function readyPermissions(
   | "canReact"
   | "canAttach"
   | "canBypassSlowMode"
-> & { readonly canSend: boolean } {
+> {
   return {
-    // The current server always sends can_send; older servers omit it, in
-    // which case we default permissive (no gating) rather than guessing.
-    canSend: ch.can_send ?? true,
+    canSend: ch.can_send,
     canModerateVoice: ch.can_moderate_voice,
     canMoveVoice: ch.can_move_voice,
     canDeleteOthers: ch.can_delete_others,
@@ -177,7 +174,7 @@ function readyChannel(ch: ReadyChannel): Channel {
     name: ch.name,
     type: ch.type,
     category: ch.category,
-    categoryId: ch.category_id ?? 0,
+    categoryId: ch.category_id,
     categoryPosition: ch.category_position ?? 0,
     topic: ch.topic ?? "",
     position: ch.position,
@@ -209,12 +206,10 @@ function carriedReadState(
   };
 }
 
-/** Every channel_create carries this viewer's own can_send, so a live
- *  role/override edit updates the composer without waiting for a reconnect.
- *  Older servers omit it — keep the existing verdict there, and default
- *  permissive for a genuinely new channel. The server enforces regardless.
- *  The other verdicts follow the same absent-means-unchanged rule; a new
- *  channel stays unknown. */
+/** Every channel_create carries this viewer's own can_send, can_delete_others
+ *  and can_pin, so a live role/override edit updates the composer and message
+ *  actions without waiting for a reconnect. The optional verdicts keep the
+ *  existing value when absent; a new channel leaves them unknown. */
 function mergedPermissions(
   channel: ChannelCreatePayload,
   existing: Channel | undefined,
@@ -230,11 +225,11 @@ function mergedPermissions(
   | "canBypassSlowMode"
 > {
   return {
-    canSend: channel.can_send ?? existing?.canSend ?? true,
+    canSend: channel.can_send,
     canModerateVoice: channel.can_moderate_voice ?? existing?.canModerateVoice,
     canMoveVoice: channel.can_move_voice ?? existing?.canMoveVoice,
-    canDeleteOthers: channel.can_delete_others ?? existing?.canDeleteOthers,
-    canPin: channel.can_pin ?? existing?.canPin,
+    canDeleteOthers: channel.can_delete_others,
+    canPin: channel.can_pin,
     canReact: channel.can_react ?? existing?.canReact,
     ...mergedComposerVerdicts(channel, existing),
   };
@@ -295,7 +290,7 @@ export function channelFromCreate(
     name: channel.name,
     type: channel.type,
     category: channel.category,
-    categoryId: channel.category_id ?? existing?.categoryId ?? 0,
+    categoryId: channel.category_id,
     categoryPosition: channel.category_position ?? existing?.categoryPosition ?? 0,
     topic: channel.topic ?? "",
     position: channel.position,

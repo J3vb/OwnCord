@@ -1,25 +1,35 @@
-import { updateVoiceState, type VoiceUser } from "../../src/stores/voice.store";
+import { updateVoiceState, voiceStore, type VoiceUser } from "../../src/stores/voice.store";
 import type { VoiceStatePayload } from "../../src/lib/types";
 
-/** Add a connected voice user to a channel (via the same store path the WS uses). */
+/** Add a connected voice user to a channel (via the same store path the WS uses).
+ *  `speaking` is LiveKit's, never voice state, so it is set on the store after. */
 export function addVoiceUser(
   channelId: number,
   userId: number,
   username: string,
-  flags: Partial<
-    Pick<VoiceStatePayload, "muted" | "deafened" | "speaking" | "camera" | "screenshare">
-  > = {},
+  flags: Partial<Pick<VoiceStatePayload, "muted" | "deafened" | "camera" | "screenshare">> & {
+    readonly speaking?: boolean;
+  } = {},
 ): void {
+  const { speaking, ...state } = flags;
   updateVoiceState({
     channel_id: channelId,
     user_id: userId,
     username,
     muted: false,
     deafened: false,
-    speaking: false,
     camera: false,
     screenshare: false,
-    ...flags,
+    ...state,
+  });
+  if (speaking !== true) return;
+  voiceStore.setState((prev) => {
+    const channel = prev.voiceUsers.get(channelId);
+    const user = channel?.get(userId);
+    if (channel === undefined || user === undefined) return prev;
+    const voiceUsers = new Map(prev.voiceUsers);
+    voiceUsers.set(channelId, new Map(channel).set(userId, { ...user, speaking: true }));
+    return { ...prev, voiceUsers };
   });
 }
 

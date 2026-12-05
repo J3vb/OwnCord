@@ -5,7 +5,6 @@
  */
 
 import { copyWithToast, isDeveloperMode } from "../../developer-mode/developerTools";
-import { channelBitOrRole } from "@stores/permissions";
 import { threadsEnabled } from "@lib/net/serverCapabilities";
 import { authorityChannelId, threadOfMessage } from "@stores/threads.store";
 import { isPinRowKind, isServerRowKind, isWelcomeRowKind } from "@lib/text/messageKind";
@@ -124,11 +123,11 @@ function moderationRights(
     // The server gates SetMessagePinned on MANAGE_MESSAGES for a channel, but any
     // DM participant may pin, so offering it to a plain member is a broken
     // affordance. In a channel it follows the server's per-channel verdict (an
-    // override can grant or deny it), falling back to the role on an older server.
-    canPin: isDm || channelBitOrRole(channel?.canPin),
+    // override can grant or deny it).
+    canPin: isDm || channel?.canPin === true,
     // Own message (always), or someone else's where the channel allows it. A DM
     // never lets anyone delete the other participant's messages.
-    canDelete: deletable && (own || (!isDm && channelBitOrRole(channel?.canDeleteOthers))),
+    canDelete: deletable && (own || (!isDm && channel?.canDeleteOthers === true)),
   };
 }
 

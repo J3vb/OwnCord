@@ -75,7 +75,7 @@ func TestBroadcastServerRestart_SameReasonWithinWindowIsSentOnce(t *testing.T) {
 		t.Fatalf("websocket.Dial: %v", err)
 	}
 	defer func() { _ = conn.Close(websocket.StatusNormalClosure, "") }()
-	raw := envelope("auth", map[string]string{"token": token})
+	raw := envelope("auth", map[string]any{"token": token, "epoch": ws.ProtocolEpoch})
 	_ = conn.Write(ctx, websocket.MessageText, raw)
 	for range 2 {
 		if _, _, err := conn.Read(ctx); err != nil {

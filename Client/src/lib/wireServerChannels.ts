@@ -53,7 +53,7 @@ export interface ChannelCreatePayload {
   readonly type: ChannelType;
   readonly category: string | null;
   /** See ReadyChannel.category_id. */
-  readonly category_id?: number;
+  readonly category_id: number;
   /** See ReadyChannel.category_position. */
   readonly category_position?: number;
   readonly topic?: string;
@@ -77,11 +77,9 @@ export interface ChannelCreatePayload {
    *
    * Every channel_create is addressed to one client — at channel creation
    * and when a role or override edit changes who may post
-   * (RefreshChannelVisibility) — and carries this viewer's verdict. Older
-   * servers sent a shared broadcast without it. Treat absent as "unchanged",
-   * never as false.
+   * (RefreshChannelVisibility) — and carries this viewer's verdict.
    */
-  readonly can_send?: boolean;
+  readonly can_send: boolean;
   /**
    * This viewer's voice-moderation affordance — see
    * ReadyChannel.can_moderate_voice. Same targeted-only, absent-means-
@@ -90,9 +88,9 @@ export interface ChannelCreatePayload {
   readonly can_moderate_voice?: boolean;
   /** This viewer's move affordance — see ReadyChannel.can_move_voice. Absent means unchanged. */
   readonly can_move_voice?: boolean;
-  /** This viewer's message affordances — see ReadyChannel. Absent means unchanged. */
-  readonly can_delete_others?: boolean;
-  readonly can_pin?: boolean;
+  /** This viewer's message affordances — see ReadyChannel. can_react absent means unchanged. */
+  readonly can_delete_others: boolean;
+  readonly can_pin: boolean;
   readonly can_react?: boolean;
   /** Composer affordances — see ReadyChannel. Absent means unchanged. */
   readonly can_attach?: boolean;
@@ -146,7 +144,6 @@ export interface VoiceStatePayload {
   readonly username: string;
   readonly muted: boolean;
   readonly deafened: boolean;
-  readonly speaking: boolean;
   readonly camera: boolean;
   readonly screenshare: boolean;
   /** Moderator-imposed; the user cannot lift these themselves. Optional so an
@@ -175,24 +172,18 @@ export interface VoiceLeavePayload {
   readonly user_id: number;
 }
 
-/** CRITICAL: uses threshold_mode, NOT mode. */
 export interface VoiceConfigPayload {
   readonly channel_id: number;
   readonly quality: VoiceQuality;
   readonly bitrate: number;
-  readonly threshold_mode: string;
-  readonly mixing_threshold: number;
-  readonly top_speakers: number;
   readonly max_users: number;
 }
 
 /** Argument shape for `voice.store.setSpeakers` — fed by LiveKit's
- *  ActiveSpeakersChanged, not by a wire message.
- *  CRITICAL: uses threshold_mode, NOT mode. */
+ *  ActiveSpeakersChanged, not by a wire message. */
 export interface VoiceSpeakersPayload {
   readonly channel_id: number;
   readonly speakers: readonly number[];
-  readonly threshold_mode?: string;
 }
 
 export interface VoiceTokenPayload {

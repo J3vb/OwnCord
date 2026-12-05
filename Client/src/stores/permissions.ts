@@ -31,25 +31,23 @@ export function permissionsForRoleIn(
  * Permission mask of a member holding several roles: the OR of every
  * held role's mask, so a bit any held role grants counts. `roleIds` comes from
  * the server's `role_ids`; an id the cached roster does not know is skipped.
- * With no `roleIds` (an older server), or none that resolve, the single role
- * name answers exactly as `permissionsForRoleIn` does. Null = unknown.
+ * When none resolve (or the row carries no roles), the single role name
+ * answers exactly as `permissionsForRoleIn` does. Null = unknown.
  */
 export function permissionsForMemberIn(
   roles: ChannelsState["roles"],
   roleIds: readonly number[] | undefined,
   roleName: string,
 ): number | null {
-  if (roleIds !== undefined) {
-    let mask = 0;
-    let found = false;
-    for (const id of roleIds) {
-      const role = roles.find((r) => r.id === id);
-      if (role === undefined) continue;
-      mask |= role.permissions;
-      found = true;
-    }
-    if (found) return mask;
+  let mask = 0;
+  let found = false;
+  for (const id of roleIds ?? []) {
+    const role = roles.find((r) => r.id === id);
+    if (role === undefined) continue;
+    mask |= role.permissions;
+    found = true;
   }
+  if (found) return mask;
   return permissionsForRoleIn(roles, roleName);
 }
 
@@ -63,14 +61,12 @@ export function topPositionFor(
   roleIds: readonly number[] | undefined,
   roleName: string,
 ): number | undefined {
-  if (roleIds !== undefined) {
-    let top = Number.NEGATIVE_INFINITY;
-    for (const id of roleIds) {
-      const position = roles.find((r) => r.id === id)?.position;
-      if (position !== undefined) top = Math.max(top, position);
-    }
-    if (top !== Number.NEGATIVE_INFINITY) return top;
+  let top = Number.NEGATIVE_INFINITY;
+  for (const id of roleIds ?? []) {
+    const position = roles.find((r) => r.id === id)?.position;
+    if (position !== undefined) top = Math.max(top, position);
   }
+  if (top !== Number.NEGATIVE_INFINITY) return top;
   const name = roleName.toLowerCase();
   return roles.find((r) => r.name.toLowerCase() === name)?.position;
 }
@@ -121,22 +117,13 @@ export function canManageMessages(): boolean {
 }
 
 /**
- * A per-channel message affordance (can_delete_others / can_pin) as the server
- * computed it, or — when it never said (an older server) — the role's
- * MANAGE_MESSAGES, which is the behaviour before the server sent it. Absent is
- * never read as false.
- */
-export function channelBitOrRole(bit: boolean | undefined): boolean {
-  return bit ?? canManageMessages();
-}
-
-/**
  * Whether slow mode does not apply to the signed-in user in `channelId`: the server's per-channel
- * verdict (role and override layers), or the role's MANAGE_MESSAGES when an older server never
- * said. Drives the composer countdown, which must follow what the send path enforces.
+ * verdict (role and override layers), or the role's MANAGE_MESSAGES when the server never said
+ * (a server from before can_bypass_slow_mode). Drives the composer countdown, which must follow
+ * what the send path enforces.
  */
 export function bypassesSlowMode(channelId: number): boolean {
-  return channelBitOrRole(channelsStore.getState().channels.get(channelId)?.canBypassSlowMode);
+  return channelsStore.getState().channels.get(channelId)?.canBypassSlowMode ?? canManageMessages();
 }
 
 /**

@@ -70,7 +70,7 @@ describe("listForwardTargets with files", () => {
     resetBlocksStore();
     authStore.setState((s) => ({
       ...s,
-      user: { id: 1, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
     }));
   });
   afterEach(() => {

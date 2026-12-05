@@ -2053,8 +2053,7 @@ the staleness window, and the rotation procedure below.
 
 **Default-off contract:** with `push.enabled` false, every endpoint below
 answers `503 PUSH_DISABLED` after authenticating the caller. A disabled
-server writes nothing and sends nothing. The older `push.dispatch_enabled`
-key is deprecated and ignored.
+server writes nothing and sends nothing.
 
 **Call rings.** With `push.enabled` true, a DM `call_ring` also sends
 `{"t":"ring","c":<channel id>}` to every subscription of the users it rings,
@@ -2200,6 +2199,9 @@ DM channels use participant-based authorization rather than role-based permissio
 ### POST /api/v1/dms
 
 Create or retrieve a 1-on-1 DM channel with another user. If a DM channel already exists, it is returned and re-opened. A timed-out caller may still reopen an existing channel, but creating a new one is refused with `403 TIMED_OUT`.
+
+Creating and re-opening share a budget of 20 calls per account per minute
+(`429 RATE_LIMITED`).
 
 **Auth:** Required
 
@@ -2757,7 +2759,8 @@ List the caller's pending inbox, newest first.
 
 ### POST /api/v1/dm-requests/{id}/block
 
-Decide a pending request. `block` additionally blocks the sender.
+Decide a pending request. `block` additionally blocks the sender. The four
+actions share a budget of 20 calls per account per minute (`429 RATE_LIMITED`).
 
 **Auth:** Required (recipient only)
 
@@ -2773,10 +2776,11 @@ Decide a pending request. `block` additionally blocks the sender.
 
 #### Errors
 
-| Status | Code        | Reason                                             |
-| ------ | ----------- | -------------------------------------------------- |
-| 404    | `NOT_FOUND` | Not this recipient's request, or it does not exist |
-| 409    | `CONFLICT`  | The request is no longer pending                   |
+| Status | Code           | Reason                                             |
+| ------ | -------------- | -------------------------------------------------- |
+| 404    | `NOT_FOUND`    | Not this recipient's request, or it does not exist |
+| 409    | `CONFLICT`     | The request is no longer pending                   |
+| 429    | `RATE_LIMITED` | The account's budget for these actions is spent    |
 
 ---
 
@@ -5992,7 +5996,9 @@ copy. A server that existed before this key reads `unset` until the owner
 chooses, and `unset` backs up like `database`; a PATCH cannot write `unset`.
 `backup_disk_ack` is the backup folder the owner confirmed is on another disk
 (blank clears it); it counts only while `backup.dir` is still that folder. Both
-are owner-only, like the two above.
+are owner-only, like the two above. Being a host path, `backup_disk_ack` appears
+in the GET and PATCH replies only for the owner or an `ADMINISTRATOR`, as
+`backup_dir` does in `GET /admin/api/config`.
 
 `upload_blocked_extensions` and `upload_allowed_extensions` are the upload
 file-type policy (see [`POST /api/v1/uploads`](#post-apiv1uploads)): extensions

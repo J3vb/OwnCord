@@ -12,7 +12,6 @@ import { Disposable } from "@lib/disposable";
 import { createLogger } from "@lib/logger";
 import { channelsStore } from "@stores/channels.store";
 import { messagesStore, setMessagePinned } from "@stores/messages.store";
-import { channelBitOrRole } from "@stores/permissions";
 import { getThread } from "@stores/threads.store";
 import type { PinnedMessagesPanel } from "../messaging/PinnedMessages";
 import { mapToPinnedMessage } from "../messaging/pinnedPanel";
@@ -60,7 +59,7 @@ export function createThreadPins(options: ThreadPinsOptions): ThreadPins {
 
   const mayUnpin = (): boolean => {
     const parent = getThread(threadId)?.parent_id;
-    return channelBitOrRole(channelsStore.getState().channels.get(parent ?? 0)?.canPin);
+    return channelsStore.getState().channels.get(parent ?? 0)?.canPin === true;
   };
 
   function unpin(messageId: number): void {

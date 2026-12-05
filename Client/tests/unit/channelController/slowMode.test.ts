@@ -19,6 +19,7 @@ import {
   mountControllerWithSendIds,
   useChannelControllerHarness,
 } from "../../helpers/channelControllerHarness";
+import { CHANNEL_VERDICTS, readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 vi.mock("@lib/dom", () => mocks.domMock());
@@ -69,11 +70,7 @@ describe("createChannelController", () => {
     function seedChannel(slowMode: number): void {
       setChannels([
         {
-          id: 42,
-          name: "general",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "general"),
           can_send: true,
           slow_mode: slowMode,
         },
@@ -159,6 +156,7 @@ describe("createChannelController", () => {
     it("does not gate a member the channel exempts through an override", () => {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
           id: 42,
           name: "help",
           type: "text",
@@ -186,6 +184,7 @@ describe("createChannelController", () => {
         expect(mockSetSendGate).toHaveBeenLastCalledWith("Slow mode — 30s");
 
         addChannel({
+          ...CHANNEL_VERDICTS,
           id: 42,
           name: "general",
           type: "text",
@@ -206,6 +205,7 @@ describe("createChannelController", () => {
       fakeTimersTest(() => {
         setChannels([
           {
+            ...CHANNEL_VERDICTS,
             id: 42,
             name: "quiet",
             type: "text",
@@ -235,20 +235,12 @@ describe("createChannelController", () => {
       // so a misattributed ack is unmistakable.
       setChannels([
         {
-          id: 42,
-          name: "general",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "general"),
           can_send: true,
           slow_mode: 5,
         },
         {
-          id: 43,
-          name: "other",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(43, "other"),
           can_send: true,
           slow_mode: 7,
         },
@@ -292,7 +284,13 @@ describe("createChannelController", () => {
   });
 
   describe("slow-mode note up front (3A-4)", () => {
-    const base = { type: "text", category: null, position: 0, can_send: true } as const;
+    const base = {
+      ...CHANNEL_VERDICTS,
+      type: "text",
+      category: null,
+      position: 0,
+      can_send: true,
+    } as const;
 
     beforeEach(() => {
       mockRole.value = "member";
@@ -302,8 +300,20 @@ describe("createChannelController", () => {
 
     function seed(slowMode: number): void {
       setChannels([
-        { ...base, id: 42, name: "general", slow_mode: slowMode },
-        { ...base, id: 43, name: "other", slow_mode: 0 },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 42,
+          name: "general",
+          slow_mode: slowMode,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 43,
+          name: "other",
+          slow_mode: 0,
+        },
       ]);
       setActiveChannel(42);
     }
@@ -410,7 +420,13 @@ describe("createChannelController", () => {
       const ctrl = mountSeed(0);
       expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(null);
 
-      addChannel({ ...base, id: 42, name: "general", slow_mode: 10 });
+      addChannel({
+        ...CHANNEL_VERDICTS,
+        ...base,
+        id: 42,
+        name: "general",
+        slow_mode: 10,
+      });
       channelsStore.flush();
       expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(
         "Slow mode is on: one message every 10s",
@@ -427,8 +443,20 @@ describe("createChannelController", () => {
     function seedTwoChannels(): void {
       const base = { type: "text", category: null, position: 0, can_send: true } as const;
       setChannels([
-        { ...base, id: 42, name: "general", slow_mode: 30 },
-        { ...base, id: 43, name: "other", slow_mode: 0 },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 42,
+          name: "general",
+          slow_mode: 30,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 43,
+          name: "other",
+          slow_mode: 0,
+        },
       ]);
       setActiveChannel(42);
     }

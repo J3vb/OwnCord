@@ -61,10 +61,11 @@ func (h *Hub) registerNow(c *Client, readableChannelIDs map[int64]bool, txn *voi
 		// topic.
 		slog.Warn("hub: kicking stale connection for re-registering user",
 			"user_id", c.userID, "last_seq", c.lastSeq)
-		// Name the reason first: writePumpDrainAndClose delivers queued frames before the close, so
-		// the displaced device learns it was replaced and does not reconnect to kick back.
+		// Name the reason first: writePumpDrainAndClose writes the close note before anything else
+		// still queued, so the displaced device learns it was replaced and does not reconnect to kick
+		// back.
 		old.displaced.Store(true)
-		old.sendMsg(buildErrorMsg(ErrCodeSessionReplaced, "signed in on another device"))
+		old.sendCloseNote(buildErrorMsg(ErrCodeSessionReplaced, "signed in on another device"))
 		old.closeSend()
 
 		h.pubsub.UnsubscribeAll(old)
@@ -83,7 +84,7 @@ func (h *Hub) registerNow(c *Client, readableChannelIDs map[int64]bool, txn *voi
 		slog.Warn("hub: evicting oldest connection over the per-user cap",
 			"user_id", c.userID, "cap", maxConnectionsPerUser)
 		evicted.markTerminalKick()
-		evicted.sendMsg(buildErrorMsg(ErrCodeSessionReplaced, "signed in on another device"))
+		evicted.sendCloseNote(buildErrorMsg(ErrCodeSessionReplaced, "signed in on another device"))
 		evicted.closeSend()
 		h.pubsub.UnsubscribeAll(evicted)
 		h.removeClientLocked(evicted)
@@ -297,7 +298,7 @@ func (h *Hub) DisconnectUser(userID int64) {
 		slog.Info("hub: disconnecting user", "user_id", userID, "connections", len(conns))
 	}
 	for _, c := range conns {
-		c.sendMsg(buildErrorMsg(ErrCodeBanned, "you are banned"))
+		c.sendCloseNote(buildErrorMsg(ErrCodeBanned, "you are banned"))
 		h.kickClientTerminal(c)
 	}
 	// A call a dropped device parked in the grace window has no connection to kick and survives

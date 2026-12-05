@@ -23,12 +23,14 @@ import { handleNsfwAck } from "../channels/wsHandlers";
 import { expectConsole } from "../../../tests/helpers/console";
 import { NSFW_ACKNOWLEDGEMENT_REQUIRED, nsfwConsentRequired, nsfwContentBlocked } from "./nsfw";
 import { validReply } from "../../../tests/helpers/restReplyFixtures";
+import { CHANNEL_VERDICTS } from "../../../tests/helpers/channelVerdicts";
 
 const SPICY = 7;
 const PLAIN = 8;
 
 function ready(ack?: boolean): void {
   const spicy: ReadyChannel = {
+    ...CHANNEL_VERDICTS,
     id: SPICY,
     name: "spicy",
     type: "text",
@@ -37,7 +39,17 @@ function ready(ack?: boolean): void {
     nsfw: true,
     ...(ack === undefined ? {} : { nsfw_acknowledged: ack }),
   };
-  setChannels([spicy, { id: PLAIN, name: "plain", type: "text", category: null, position: 1 }]);
+  setChannels([
+    spicy,
+    {
+      ...CHANNEL_VERDICTS,
+      id: PLAIN,
+      name: "plain",
+      type: "text",
+      category: null,
+      position: 1,
+    },
+  ]);
 }
 
 function json(data: unknown, status = 200): Response {
@@ -99,7 +111,15 @@ describe("consent state in the channel store", () => {
   it("keeps the acknowledgement across unrelated updates and a re-sent channel_create", () => {
     ready(true);
     updateChannel({ id: SPICY, topic: "new topic", nsfw: true });
-    addChannel({ id: SPICY, name: "spicy", type: "text", category: null, position: 0, nsfw: true });
+    addChannel({
+      ...CHANNEL_VERDICTS,
+      id: SPICY,
+      name: "spicy",
+      type: "text",
+      category: null,
+      position: 0,
+      nsfw: true,
+    });
     expect(nsfwContentBlocked(SPICY)).toBe(false);
   });
 

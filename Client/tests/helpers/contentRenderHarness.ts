@@ -3,10 +3,9 @@ import { membersStore, type Member } from "../../src/stores/members.store";
 import { setChannels } from "../../src/stores/channels.store";
 import type { ReadyChannel } from "../../src/lib/types";
 import { signInAs, resetChannelsState } from "./storeSeeds";
+import { readyChannel } from "./channelVerdicts";
 
-const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: null, position: 0 },
-];
+const CHANNELS: ReadyChannel[] = [readyChannel(1, "general")];
 
 /** The given members, the signed-in user (id 12) and exactly `channels`. */
 export function seedMembersAndChannels(
@@ -15,7 +14,7 @@ export function seedMembersAndChannels(
 ): void {
   membersStore.setState(() => ({ members: new Map(members), typingUsers: new Map() }));
   signInAs(
-    { id: 12, username: "me", avatar: null, role: "member" },
+    { role_ids: [], id: 12, username: "me", avatar: null, role: "member" },
     { token: "t", serverName: null },
   );
   resetChannelsState();

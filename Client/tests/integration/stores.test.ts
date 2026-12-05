@@ -260,7 +260,7 @@ describe("Store integration via dispatcher", () => {
       // Set up auth so updateReaction knows the current user
       setAuth(
         "test-token",
-        { id: 99, username: "me", avatar: null, role: "member" },
+        { role_ids: [], id: 99, username: "me", avatar: null, role: "member" },
         "Test Server",
         "Welcome",
       );
@@ -525,7 +525,14 @@ describe("Store integration via dispatcher", () => {
   describe("member lifecycle events", () => {
     it("adds member on member_join event", () => {
       ws.simulate("member_join", {
-        user: { id: 50, username: "new-user", avatar: null, role: "member", status: "online" },
+        user: {
+          id: 50,
+          username: "new-user",
+          avatar: null,
+          role: "member",
+          status: "online",
+          role_ids: [],
+        },
       });
 
       const members = membersStore.getState().members;
@@ -535,7 +542,14 @@ describe("Store integration via dispatcher", () => {
 
     it("updates member role on member_update event", () => {
       ws.simulate("member_join", {
-        user: { id: 52, username: "role-user", avatar: null, role: "member", status: "online" },
+        user: {
+          id: 52,
+          username: "role-user",
+          avatar: null,
+          role: "member",
+          status: "online",
+          role_ids: [],
+        },
       });
 
       ws.simulate("member_update", { user_id: 52, role: "admin" });
@@ -587,7 +601,14 @@ describe("Store integration via dispatcher", () => {
   describe("presence events", () => {
     it("updates member status on presence event", () => {
       ws.simulate("member_join", {
-        user: { id: 70, username: "presence-user", avatar: null, role: "member", status: "online" },
+        user: {
+          id: 70,
+          username: "presence-user",
+          avatar: null,
+          role: "member",
+          status: "online",
+          role_ids: [],
+        },
       });
 
       ws.simulate("presence", { user_id: 70, status: "idle" });

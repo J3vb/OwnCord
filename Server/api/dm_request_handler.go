@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -16,15 +17,18 @@ import (
 // recipient-only transitions. All routes require authentication.
 // broadcaster is used to send real-time dm_channel_open (on accept) and
 // dm_request (every transition) events to the recipient's other devices —
-// the same DMBroadcaster seam MountDMRoutes uses.
-func MountDMRequestRoutes(r chi.Router, svc *service.Services, broadcaster DMBroadcaster) {
+// the same DMBroadcaster seam MountDMRoutes uses. The four transitions share one
+// per-account budget on limiter (nil allows every call), spent before the
+// request is looked up.
+func MountDMRequestRoutes(r chi.Router, svc *service.Services, broadcaster DMBroadcaster, limiter *auth.RateLimiter) {
 	r.Route("/api/v1/dm-requests", func(r chi.Router) {
 		r.Use(AuthMiddleware(svc.Sessions))
 		r.With(compressJSON).Get("/", handleListDMRequests(svc))
-		r.Post("/{id}/accept", handleDMRequestTransition(svc, broadcaster, dmRequestActionAccept))
-		r.Post("/{id}/ignore", handleDMRequestTransition(svc, broadcaster, dmRequestActionIgnore))
-		r.Post("/{id}/delete", handleDMRequestTransition(svc, broadcaster, dmRequestActionDelete))
-		r.Post("/{id}/block", handleDMRequestTransition(svc, broadcaster, dmRequestActionBlock))
+		answerLimit := perUserActionLimit(limiter, "dm_request", "too many message requests answered, please slow down")
+		r.With(answerLimit).Post("/{id}/accept", handleDMRequestTransition(svc, broadcaster, dmRequestActionAccept))
+		r.With(answerLimit).Post("/{id}/ignore", handleDMRequestTransition(svc, broadcaster, dmRequestActionIgnore))
+		r.With(answerLimit).Post("/{id}/delete", handleDMRequestTransition(svc, broadcaster, dmRequestActionDelete))
+		r.With(answerLimit).Post("/{id}/block", handleDMRequestTransition(svc, broadcaster, dmRequestActionBlock))
 	})
 }
 

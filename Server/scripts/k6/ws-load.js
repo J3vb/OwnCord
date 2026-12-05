@@ -159,6 +159,9 @@ import { Counter, Gauge, Rate, Trend } from "k6/metrics";
 
 // Configuration
 const PROFILE = __ENV.K6_PROFILE || "capacity";
+// The wire epoch every auth frame declares (protocol/schema.json protocol_epoch); the server refuses
+// any other. ws-load.test.mjs keeps it equal to the schema.
+const PROTOCOL_EPOCH = 2;
 if (!["capacity", "operational", "restart", "ceiling-search", "scale"].includes(PROFILE)) {
   throw new Error(
     `K6_PROFILE must be "capacity", "operational", "restart", "ceiling-search" or "scale" (got: ${PROFILE})`,
@@ -1716,11 +1719,12 @@ export default function () {
           token: token,
           last_seq: vuLastSeq,
           active_channel_id: VU_CHANNEL_ID,
+          epoch: PROTOCOL_EPOCH,
         }),
       );
       resumeStartedAt = Date.now();
     } else {
-      socket.send(envelope("auth", { token: token }));
+      socket.send(envelope("auth", { token: token, epoch: PROTOCOL_EPOCH }));
     }
 
     socket.on("message", function (msg) {

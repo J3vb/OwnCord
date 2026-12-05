@@ -4,7 +4,6 @@
  */
 import { createElement } from "@lib/dom";
 import { createIcon } from "@lib/icons";
-import { idMentionsEnabled } from "@lib/net/serverCapabilities";
 import { composeOutgoing } from "./outgoingText";
 import { MAX_MESSAGE_LEN } from "../messageLimits";
 import { authStore } from "@stores/auth.store";
@@ -186,10 +185,7 @@ export function createInputSend(st: InputState, api: InputApi) {
     // Built-in slash commands rewrite the text here, so the attachment and
     // send-while-uploading paths below carry the rewritten message too. A bare
     // /spoiler or /me has nothing to send and leaves the draft as typed.
-    const outgoing = composeOutgoing(
-      st.textarea.value,
-      idMentionsEnabled() ? st.pickedMentions : [],
-    );
+    const outgoing = composeOutgoing(st.textarea.value, st.pickedMentions);
     if ("empty" in outgoing) {
       showUploadError(messagingText("slash.needsText", { name: outgoing.name }));
       return;

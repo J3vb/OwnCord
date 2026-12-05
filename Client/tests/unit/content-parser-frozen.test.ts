@@ -72,6 +72,7 @@ import {
   type CodeToken,
 } from "../../src/features/messaging/content/syntaxHighlight";
 import { copyThenRelabel } from "@lib/ui/clipboard";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 // ---- Frozen copy -------------------------------------------------------------
 
@@ -1234,11 +1235,7 @@ function seed(): void {
       [11, { id: 11, username: "Bob", avatar: null, role: "admin", status: "online" }],
       [12, { id: 12, username: "me", avatar: null, role: "member", status: "online" }],
     ],
-    [
-      { id: 1, name: "general", type: "text", category: null, position: 0 },
-      { id: 2, name: "off-topic", type: "text", category: null, position: 1 },
-      { id: 3, name: "dm-3", type: "dm", category: null, position: 0 },
-    ],
+    [readyChannel(1, "general"), readyChannel(2, "off-topic", 1), readyChannel(3, "dm-3", 0, "dm")],
   );
   setRoles([
     { id: 5, name: "mods", color: "#ff0000", permissions: 0, position: 1 },

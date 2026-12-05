@@ -26,8 +26,7 @@ import {
 import { bypassesSlowMode } from "@stores/permissions";
 import { channelsStore, setNsfwAcknowledged } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
-import { markChannelRead, markChannelReadSeen } from "@stores/readState";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
+import { markChannelReadSeen } from "@stores/readState";
 import {
   recoveredPendingText,
   acknowledgePendingMessage,
@@ -87,10 +86,9 @@ export function mountSendPipeline(st: ChannelState, cc: ChannelApi, ms: MountSco
     // the gap (dispatcher.ts's evenIfActive path) — nothing else clears
     // it, since noteChannelMessage's usual "active channel" skip is exactly
     // what a detached window opts out of. Jumping to present is reading
-    // it, so mark it read the same way leaving a channel does. With a read
-    // pointer that is what was seen, not everything.
-    if (readPointerEnabled()) markChannelReadSeen(ms.channelId);
-    else markChannelRead(ms.channelId);
+    // it, so mark it read the same way leaving a channel does: what was
+    // seen, not everything.
+    markChannelReadSeen(ms.channelId);
     void st.msgCtrl.loadMessages(ms.channelId, ms.signal);
   };
 

@@ -10,7 +10,7 @@ vi.mock("../../src/features/messaging/EmojiPicker", () => mocks.emojiPickerMock(
 vi.mock("../../src/features/messaging/GifPicker", () => mocks.gifPickerMock());
 
 import { createMessageInput, type MessageInputOptions } from "../helpers/messageInputApi";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import type { VoiceUploadMeta } from "@lib/types";
 import { ATTACHMENT_TTL_MS } from "../../src/features/messaging/attachmentTtl";
 import { authStore } from "@stores/auth.store";
@@ -84,7 +84,6 @@ beforeEach(() => {
   Object.defineProperty(navigator, "mediaDevices", { value: mediaDevices, configurable: true });
   vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
   vi.stubGlobal("AudioContext", FakeAudioContext);
-  applyReadyCapabilities({ voice_messages: true });
   authStore.setState((s) => ({ ...s, uploadPolicy: { max_upload_bytes: 10 * 1024 * 1024 } }));
 });
 
@@ -98,13 +97,6 @@ describe("mic button gates", () => {
     comp.setAttachGate(null);
     expect(mic.disabled).toBe(false);
     expect(mic.title).not.toBe("You can't attach files in this channel");
-  });
-
-  it("is hidden when the server does not advertise voice_messages", () => {
-    resetServerCapabilities();
-    applyReadyCapabilities({});
-    mountComposer();
-    expect(q<HTMLButtonElement>('[data-testid="voice-mic-btn"]')?.hidden).toBe(true);
   });
 
   it("is hidden when uploads are disabled on the server", () => {

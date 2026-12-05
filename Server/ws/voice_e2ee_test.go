@@ -12,7 +12,7 @@ import (
 
 // e2eeAnnounceMsg builds a voice_e2ee_announce WebSocket message.
 func e2eeAnnounceMsg(publicKey string) []byte {
-	raw := envelope("voice_e2ee_announce", map[string]any{"public_key": publicKey})
+	raw := envelope("voice_e2ee_announce", map[string]any{"public_key": publicKey, "signature": validB64SigStr()})
 	return raw
 }
 
@@ -472,23 +472,31 @@ func TestE2EE_AnnounceSignature_ReplayedToLateJoiner(t *testing.T) {
 	}
 }
 
-func TestE2EE_AnnounceNoSignature_ReplayOmitsField(t *testing.T) {
+func TestE2EE_AnnounceNoSignature_RefusedAndNeverReplayed(t *testing.T) {
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-nosig")
 
 	user1 := seedVoiceOwner(t, database, "nosig-user1")
 	c1, send1 := connectClient(t, hub, user1, 0, 32)
 	hub.HandleMessageForTest(c1, voiceJoinMsg(chanID))
-	hub.HandleMessageForTest(c1, e2eeAnnounceMsg(validB64Key()))
 	drainChanTimeout(send1, 30*time.Millisecond)
+	hub.HandleMessageForTest(c1, envelope("voice_e2ee_announce", map[string]any{"public_key": validB64Key()}))
+
+	m := waitMsgOfType(send1, "error", waitTimeout)
+	if m == nil {
+		t.Fatal("an announce without a signature must be refused")
+	}
+	if code, _ := extractPayloadField(t, m, "code").(string); code != "BAD_PAYLOAD" {
+		t.Errorf("error code = %q, want BAD_PAYLOAD", code)
+	}
+	if got := ws.GetClientE2EEPubKeyForTest(c1); got != "" {
+		t.Errorf("refused announce stored key %q", got)
+	}
 
 	user2 := seedVoiceOwner(t, database, "nosig-user2")
 	c2, send2 := connectClient(t, hub, user2, 0, 32)
 	hub.HandleMessageForTest(c2, voiceJoinMsg(chanID))
-
-	if m := waitMsgOfType(send2, "voice_e2ee_announce", waitTimeout); m != nil {
-		if v := extractPayloadField(t, m, "signature"); v != nil {
-			t.Errorf("legacy replay must omit signature, got %v", v)
-		}
+	if m := waitMsgOfType(send2, "voice_e2ee_announce", 200*time.Millisecond); m != nil {
+		t.Errorf("a refused announce was replayed to a late joiner: %s", m)
 	}
 }

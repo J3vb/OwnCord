@@ -159,9 +159,13 @@ Two rules are easy to get wrong, so they are written down here on purpose:
 - The release is a **full release, not a pre-release** (step 7).
 
 A major version bump does not change protocol compatibility. Compatibility is
-keyed on `protocol_epoch` in `protocol/schema.json` (still **1**), never on the
-version string. So a `2.x` client speaks the same epoch as the
-`1.2.0-alpha.*` releases, and the epoch-1 fixtures keep replaying.
+keyed on `protocol_epoch` in `protocol/schema.json`, never on the version
+string. 3.0.0 also moves the epoch to **2**, as a change of its own: 2.12.x
+clients and servers upgrade together to 3.0.0, and the N-1 client promise
+starts at 3.0.0. A server offers a client update only within the epochs it
+accepts, so keep a release of the server's epoch as GitHub's "latest" until
+servers have moved: a `releases/latest` on a newer epoch leaves clients
+below the server's floor with no update offered.
 
 Background: the merge-commit and full-release rules are owner decisions D-13
 and D-14, and the unsigned installers are decision D-08.

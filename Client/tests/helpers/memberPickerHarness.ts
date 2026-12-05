@@ -41,7 +41,7 @@ export function useMemberPickerHarness(bind: (container: HTMLDivElement) => void
   beforeEach(() => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "me", avatar: null, role: "member" } as never,
+      user: { id: 1, username: "me", avatar: null, role: "member", role_ids: [] } as never,
     }));
   });
 
