@@ -103,8 +103,8 @@ platform invoke bindings, including all conditional platform/feature handlers:
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
 | Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
-| Distinct `invoke` command names called from `Client/src/`  | 136   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 136   |
+| Distinct `invoke` command names called from `Client/src/`  | 138   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 138   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -161,7 +161,10 @@ the call notifications and only reports their buttons: a press arrives as an
 `action` event through an owned plugin listener, to the newest listener only,
 and the webview acts on it through the same code as its own buttons. The two
 ring commands go out one at a time, so a ring never comes down before it went
-up.
+up. The same plugin reports whether the phone is locked and whether the app
+shows over the lock screen, as numbered `lock` events and as the answer to
+`call_lock_state`, and `call_unlock` asks Android for the unlock; the
+contract's `onLock` and `unlock` carry them.
 The handler count also covers the existing 115 distinct registrations
 (`Client/src-tauri/src/lib.rs`); `open_devtools` sits behind
 `#[cfg(feature = "devtools")]`, and the forty-four `native_voice_*` commands
@@ -169,9 +172,9 @@ and the two Linux file commands (`clipboard_files`, `read_staged_file`, for
 files dragged in or copied from the file manager) behind
 `#[cfg(target_os = "linux")]` (`read_staged_file` also on Android, where it
 reads the files another app shared), so a default build (no `devtools`)
-registers 103 on Linux and 58 elsewhere, plus twenty-one Android-only ones:
-the three call service commands in `call_service.rs` (`set_call_service`,
-`show_call_ring`, `clear_call_ring`), `save_file`, `share_file`, `share_text`,
+registers 103 on Linux and 58 elsewhere, plus twenty-three Android-only ones:
+the five call service commands in `call_service.rs` (`set_call_service`,
+`show_call_ring`, `clear_call_ring`, `call_lock_state`, `call_unlock`), `save_file`, `share_file`, `share_text`,
 `read_staged_file`, `take_shared` (`share_in.rs`, the share another app sent
 to OwnCord), the five notification commands in `android_notifications.rs`,
 the three call audio commands in `mobile_audio.rs`, `system_idle_follow`
@@ -202,6 +205,8 @@ android_notification_permission
 android_notify
 app_audio_available
 autostart_fix_entry
+call_lock_state
+call_unlock
 check_client_update
 clear_call_notification
 clear_call_ring

@@ -684,6 +684,24 @@
       "binding": "retryTimer",
       "category": "app-lifetime",
       "reason": "The music support probe asks this machine, not a server: its watchers are the mounted call controls (each removes itself when its component is destroyed) and the retry timer stops with the last one."
+    },
+    {
+      "file": "features/voice/lockedPhone.ts",
+      "binding": "madeInert",
+      "category": "app-lifetime",
+      "reason": "The page elements made inert while the phone is locked, which the unlock gives back; it follows the phone's lock for the life of the page, not a server session, and a session reset must not reopen the page under a locked phone"
+    },
+    {
+      "file": "features/voice/lockedCallSource.ts",
+      "binding": "watchers",
+      "category": "dom-owned",
+      "reason": "Redraws of the locked phone's call screen, each added as the screen opens and removed by its own close; the screen follows the phone's lock, not a server session"
+    },
+    {
+      "file": "features/voice/lockedPhone.ts",
+      "binding": "hidBeside",
+      "category": "app-lifetime",
+      "reason": "The elements beside the body hidden while the phone is locked, with their own inline display, which the unlock gives back; it follows the phone's lock for the life of the page, not a server session"
     }
   ]
 }

@@ -184,7 +184,7 @@ release changes the database, and anything an operator must do first.)
 - Files shared to the app from another app stayed in its storage after you attached them — each copy is now removed once it is read.
 - A share that would leave the phone low on storage could fail without a word — the Send to sheet now says how many files were left out.
 - Sharing or pasting a file into a channel you cannot post in did nothing — the message box now says why.
-- Photos from Take photo stayed in the app's storage after they were sent — the app clears ones older than a day when it starts.
+- The app now clears photos from Take photo that are older than a day each time you come back to it.
 - Restart now, after changing the screen layout, did not restart the app on a phone — it now reloads the app.
 - Attaching a very large picture (over 15 MB) could run the app short of memory while it drew the preview — it now shows as a file instead.
 - Leaving a call right after joining it could close the app — the call now ends cleanly.
@@ -192,6 +192,7 @@ release changes the database, and anything an operator must do first.)
 - A call that started before you allowed the microphone could lose your voice once the app was in the background — the call picks the microphone up as soon as you allow it.
 - A call joined while the screen was off, or from a ring's Accept before the app had opened, could stay without your microphone once you left the app — it now gets the microphone once you open the app.
 - Accept on a ring that was still showing after the app reloaded did nothing and left the phone ringing — the ring now stops.
+- A call over the lock screen now shows only its call screen (Accept, Decline, Mute, Speaker, Leave) until the phone is unlocked; Open app asks for the unlock first.
 
 **Voice & video**
 

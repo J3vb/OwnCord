@@ -265,6 +265,10 @@ object RingOverLock {
   private val state = OverLock()
   private val main = Handler(Looper.getMainLooper())
 
+  // Whether the app shows over the lock screen now.
+  val isUp: Boolean
+    get() = state.up
+
   fun up(timeoutMs: Long) {
     val ring = state.ringUp()
     show()
@@ -309,7 +313,14 @@ object RingOverLock {
     }
   }
 
+  // Heard after each change, on the main thread: the call service plugin
+  // reads the phone's lock again for the page.
+  @Volatile var onChange: (() -> Unit)? = null
+
   private fun show() {
-    main.post { HostScreen.shownNow()?.let(::applyTo) }
+    main.post {
+      HostScreen.shownNow()?.let(::applyTo)
+      onChange?.invoke()
+    }
   }
 }

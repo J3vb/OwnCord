@@ -23,6 +23,8 @@ class CaptureCleanupTest {
     val dir = Files.createTempDirectory("captures").toFile()
     val old = file(dir, "JPEG_20261201_1.jpg", 2 * day)
     val fresh = file(dir, "JPEG_20261204_2.jpg", 60_000L)
+    // An attachment can be read from its capture again hours later.
+    val hoursOld = file(dir, "JPEG_20261204_5.jpg", day - 60_000L)
     val freshEmpty = file(dir, "JPEG_20261204_3.jpg", 1_000L, bytes = 0)
     val otherName = file(dir, "holiday.jpg", 3 * day)
     val otherType = file(dir, "JPEG_20261201_4.png", 3 * day)
@@ -32,6 +34,7 @@ class CaptureCleanupTest {
 
     assertFalse(old.exists())
     assertTrue(fresh.exists())
+    assertTrue(hoursOld.exists())
     assertTrue(freshEmpty.exists())
     assertTrue(otherName.exists())
     assertTrue(otherType.exists())

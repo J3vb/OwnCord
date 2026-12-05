@@ -2,12 +2,16 @@ package com.owncord.client
 
 import android.Manifest
 import android.app.Application
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Looper
+import android.os.PowerManager
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowKeyguardManager
 
 // The call service plugin between the call notifications and the page: which
 // presses reach the page, which take the ring down at once, and when the
@@ -26,13 +31,24 @@ class CallServicePluginTest {
   private val app: Application = Robolectric.buildActivity(AppCompatActivity::class.java).get().application
   private val context: Context = app
 
+  // The over-the-lock-screen state is process-wide: a ring or answer left
+  // by an earlier test must not show in this one's lock reports.
+  @Before
+  fun startWithNoCallState() {
+    RingOverLock.callEnded()
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+
   @After
   fun leaveNoCallState() {
+    RingOverLock.callEnded()
     CallService.resetForTest()
     CallActionReceiver.sink = null
     CallRingState.buttons.ringDown(CHANNEL)
     CallRing.cancel(context)
     HostScreen.forgetShown()
+    RingOverLock.onChange = null
+    DeviceLock.recheck = null
   }
 
   // The ring the page put up, as the notification shows it: its token rides
@@ -222,6 +238,80 @@ class CallServicePluginTest {
 
     plugin.onResume()
     assertNull(shadowOf(app).nextStartedService)
+  }
+
+  private fun keyguard(): ShadowKeyguardManager =
+    shadowOf(context.getSystemService(KeyguardManager::class.java))
+
+  private fun screenOn(on: Boolean) {
+    shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(on)
+  }
+
+  private fun broadcast(action: String) {
+    context.sendBroadcast(Intent(action))
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+
+  // The page hears the phone's lock whenever the app comes back, as the
+  // screen goes off (locked, and held while it stays off) and as the user
+  // unlocks.
+  @Test
+  fun thePageHearsThePhonesLock() {
+    val (plugin, _) = loaded()
+    val page = RecordedListener(plugin, "lock")
+    keyguard().setKeyguardLocked(true)
+
+    plugin.onResume()
+    screenOn(false)
+    broadcast(Intent.ACTION_SCREEN_OFF)
+    // The phone's lock delay: no keyguard yet, the screen still off.
+    keyguard().setKeyguardLocked(false)
+    plugin.onResume()
+    screenOn(true)
+    broadcast(Intent.ACTION_USER_PRESENT)
+
+    assertEquals(listOf(true, true, true, false), page.events.map { it.getBoolean("locked") })
+    // Over the lock screen as far as the page knows while the screen is off.
+    assertEquals(listOf(false, true, true, false), page.events.map { it.getBoolean("overLock") })
+    val numbers = page.events.map { it.getLong("seq") }
+    assertEquals(numbers.sorted(), numbers)
+    assertEquals(numbers.size, numbers.toSet().size)
+  }
+
+  // A keyguard that comes up with the screen on (the power menu's lockdown)
+  // is read again as the app's window takes the focus back.
+  @Test
+  fun aRecheckReadsTheLockAgain() {
+    val (plugin, _) = loaded()
+    val page = RecordedListener(plugin, "lock")
+    keyguard().setKeyguardLocked(true)
+
+    DeviceLock.recheck?.invoke()
+
+    assertEquals(listOf(true), page.events.map { it.getBoolean("locked") })
+  }
+
+  // Leaving the call screen of a locked phone asks Android for the unlock,
+  // and the page hears "unlocked" only once the user finished it.
+  @Test
+  fun anUnlockOpensTheAppOnlyOnceItSucceeded() {
+    val (plugin, _) = loaded()
+    val page = RecordedListener(plugin, "lock")
+    keyguard().setKeyguardLocked(true)
+
+    val cancelled = RecordedInvoke()
+    plugin.unlock(cancelled.invoke)
+    assertTrue(page.events.isEmpty())
+    keyguard().setKeyguardLocked(true)
+    assertTrue(cancelled.awaitAnswer().second.getBoolean("locked"))
+
+    val asked = RecordedInvoke()
+    plugin.unlock(asked.invoke)
+    keyguard().setKeyguardLocked(false)
+    val answer = asked.awaitAnswer()
+    assertTrue(answer.first)
+    assertFalse(answer.second.getBoolean("locked"))
+    assertEquals(listOf(true, false), page.events.map { it.getBoolean("locked") })
   }
 
   // Android hands the start to the service, which reaches the foreground.

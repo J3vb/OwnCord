@@ -377,6 +377,10 @@ pub fn run() {
             #[cfg(target_os = "android")]
             call_service::clear_call_ring,
             #[cfg(target_os = "android")]
+            call_service::call_lock_state,
+            #[cfg(target_os = "android")]
+            call_service::call_unlock,
+            #[cfg(target_os = "android")]
             metered_network::is_metered,
             #[cfg(target_os = "android")]
             push::push_status,

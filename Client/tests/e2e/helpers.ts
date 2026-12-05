@@ -1052,6 +1052,8 @@ export function buildTauriMockScript(opts: {
         if (["set_call_service", "show_call_ring", "clear_call_ring",
              "plugin:owncord-call-service|register_listener",
              "plugin:owncord-call-service|remove_listener"].includes(cmd)) return null;
+        // The phone is unlocked in the mocked app, and an unlock goes through.
+        if (cmd === "call_lock_state" || cmd === "call_unlock") return { locked: false, seq: 1 };
         if (cmd === "is_metered") return { metered: false };
         // The Android app's push (UnifiedPush): no push app is installed in
         // the mocked app, so Settings offers to get one; calls stay in __invokeLog.

@@ -178,6 +178,9 @@ export const shards = {
   "livekit-22": [
     "src/features/messaging/inlineEdit.ts",
     "src/features/voice/mobileRoutes.ts",
+    "src/features/voice/lockedPhone.ts",
+    "src/features/voice/lockedCallSource.ts",
+    "src/features/voice/lockedCallCover.ts",
     "src/features/voice/videoGrid/gridSizing.ts",
     "src/features/voice/videoOnScreen.ts",
     "src/features/voice/widget/deckPopover.ts",
@@ -525,6 +528,7 @@ export const shards = {
   "lib-rest-15": [
     "src/features/direct-messages/callNotificationActions.ts",
     "src/features/direct-messages/pushRingActions.ts",
+    "src/features/direct-messages/lockedCallControls.ts",
     "src/features/server-rail/switchConfirmDialog.ts",
     "src/features/share/SharePicker.ts",
     "src/lib/prefs/keybinds.ts",

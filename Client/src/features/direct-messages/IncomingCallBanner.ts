@@ -64,7 +64,7 @@ function callerSubject(state: RingState): AvatarSubject {
 }
 
 /** What the ring shows: the caller (or the group, with the caller beneath). */
-function view(state: RingState): IncomingCallView {
+export function incomingCallView(state: RingState): IncomingCallView {
   const dm = dmStore.getState().channels.find((c) => c.channelId === state.channelId);
   return dm?.isGroup === true
     ? {
@@ -187,7 +187,7 @@ export function createIncomingCallBanner(
       return;
     }
     if (screen !== null) {
-      screen.update(view(ring));
+      screen.update(incomingCallView(ring));
       return;
     }
     const gen = ringGen;
@@ -197,7 +197,7 @@ export function createIncomingCallBanner(
         if (mod === null || disposable.signal.aborted || gen !== ringGen || screen !== null) return;
         if (ring === null || !isPhoneLayout()) return;
         screen = mod.openIncomingCallScreen({
-          view: view(ring),
+          view: incomingCallView(ring),
           onAccept: (withVideo) => options.onAccept(withVideo),
           onDecline: () => options.onDecline(),
           onHide: hideScreen,
@@ -224,7 +224,7 @@ export function createIncomingCallBanner(
       clearChildren(avatarSlot);
       return;
     }
-    const shown = view(state);
+    const shown = incomingCallView(state);
     // setText, never innerHTML: the username and group name are user-controlled.
     setText(title, shown.title);
     setText(subtitle, shown.subtitle);
