@@ -364,7 +364,9 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 // the row delete on an uncancellable tail.
 //   - Archive BEFORE evicting: CleanupVoiceForChannel snapshots participants once, so a
 //     racing voice_join could insert a voice_states row after the snapshot, orphaning that
-//     joiner's hub state and LiveKit session. archived=1 makes voice_join refuse it.
+//     joiner's hub state and LiveKit session. archived=1 makes voice_join refuse it: its
+//     precheck before the row, and its re-read after the row commits, which rolls back a
+//     join that passed the precheck before the archive.
 //   - Evict BEFORE deleting: the FK cascade wipes the rows the cleanup reads.
 //   - Delete on the tail: a disconnect must not leave the channel silently archived.
 //

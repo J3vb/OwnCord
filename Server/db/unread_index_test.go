@@ -8,9 +8,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
-// Both message subqueries of the unread counts must read the live-message
-// index alone. Falling back to idx_messages_channel reads every row to check
-// its deleted flag, which made the query four times slower on a large channel.
+// Both message subqueries of the unread counts, in its guild and its DM branch,
+// must read the live-message index alone. Falling back to idx_messages_channel
+// reads every row to check its deleted flag, which made the query four times
+// slower on a large channel.
 func TestChannelUnreadCounts_PlanUsesLiveIndex(t *testing.T) {
 	t.Parallel()
 	database := openMigratedMemory(t)
@@ -21,8 +22,8 @@ func TestChannelUnreadCounts_PlanUsesLiveIndex(t *testing.T) {
 			covering++
 		}
 	}
-	if covering != 2 {
-		t.Errorf("message subqueries on idx_messages_channel_live = %d, want 2; plan:\n%s",
+	if covering != 4 {
+		t.Errorf("message subqueries on idx_messages_channel_live = %d, want 4; plan:\n%s",
 			covering, strings.Join(plan, "\n"))
 	}
 }

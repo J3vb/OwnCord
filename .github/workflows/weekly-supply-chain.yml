@@ -76,6 +76,11 @@ jobs:
             -L tools/mcp-introspect/package-lock.json \
             -L package-lock.json
 
+      # Fatal here: an advisory withdrawn upstream leaves its ignore stale
+      # with no lockfile change, so only this scan sees it.
+      - name: Fail on stale osv-scanner ignores
+        run: node scripts/checks/osv-stale-ignores.mjs
+
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
       - name: Install cargo-deny
