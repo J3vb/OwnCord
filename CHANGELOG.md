@@ -241,6 +241,10 @@ release changes the database, and anything an operator must do first.)
 - **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
 
+### Under the hood
+
+- Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
+
 ## v2.12.0
 
 **OwnCord 2.12** (the thirteenth public beta) finishes the Command Deck look on the desktop: Settings, People, search, menus, the emoji picker, the sign-in page, forums and the screen share picker all have their Command Deck version now, chat gets a new denser Log look, and calls get a new call view with a Stage layout. It also carries a round of fixes for sign-in, voice access and encrypted calls.
