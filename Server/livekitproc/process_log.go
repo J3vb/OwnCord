@@ -73,8 +73,39 @@ func (w *liveKitLogWriter) emit(line string) {
 	if len(line) > liveKitMaxLine {
 		line = line[:liveKitMaxLine] + "…(truncated)"
 	}
-	slog.Log(context.Background(), liveKitLineLevel(line), "livekit companion output", "line", line, "component", "livekit")
+	level := liveKitLineLevel(line)
+	if level == slog.LevelInfo && liveKitRoutineRead(line) {
+		level = slog.LevelDebug
+	}
+	slog.Log(context.Background(), level, "livekit companion output", "line", line, "component", "livekit")
 }
+
+// liveKitRoutineReads are the RoomService reads OwnCord polls (the dashboard sampler lists rooms every 10 s,
+// voice reconcile lists participants); LiveKit logs each call at INFO.
+var liveKitRoutineReads = map[string]bool{
+	"API RoomService.ListRooms":        true,
+	"API RoomService.ListParticipants": true,
+}
+
+// liveKitRoutineRead reports whether line is LiveKit's API log of a successful routine read:
+// "<time>\tINFO\tlivekit.api\t<caller>\tAPI RoomService.ListRooms\t{...}" whose fields carry a 2xx status
+// and no error. A failed call logs the same message with its status and error, and keeps its level. The
+// fields are JSON, where a quote inside a value is escaped, so a key can be matched as text.
+func liveKitRoutineRead(line string) bool {
+	parts := strings.SplitN(line, "\t", 6)
+	if len(parts) != 6 || parts[1] != "INFO" || parts[2] != "livekit.api" || !liveKitRoutineReads[parts[4]] {
+		return false
+	}
+	fields := parts[5]
+	_, status, found := strings.Cut(fields, `"status": "`)
+	if !found || len(status) < 4 || status[0] != '2' || status[3] != '"' ||
+		!isDigit(status[1]) || !isDigit(status[2]) {
+		return false
+	}
+	return !strings.Contains(fields, `"error":`)
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 // liveKitLineLevel maps the level field LiveKit prints after its timestamp
 // (zap's DEBUG/INFO/WARN/ERROR/DPANIC/PANIC/FATAL) to a slog level. Only that

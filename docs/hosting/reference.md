@@ -820,6 +820,8 @@ that; `logging.history_days: 0` turns it off.
 - When OwnCord runs LiveKit itself, LiveKit's lines appear in the same log, as
   `livekit companion output` entries. They have `component=livekit`, and
   LiveKit's own text in the `line` attribute.
+- Successful file and picture downloads and the built-in voice server's
+  routine room listings are logged at debug, not info; failures still show.
 - An external LiveKit, including the Docker `livekit` container, logs only to
   its own output. Read it with `docker compose logs livekit`, or wherever its
   supervisor puts it. It is not in the admin live log or the support bundle.

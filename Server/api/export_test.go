@@ -434,3 +434,21 @@ func MountClientUpdateRouteWithSignedEpochForTest(r chi.Router, u *updater.Updat
 
 // ClientEpochOfferedForTest exposes clientEpochOffered.
 func ClientEpochOfferedForTest(epoch int) bool { return clientEpochOffered(epoch) }
+
+// BatchGzipRoutesForTest lists the routes on batchGzipRoutes.
+func BatchGzipRoutesForTest() []string {
+	out := make([]string, 0, len(batchGzipRoutes))
+	for route := range batchGzipRoutes {
+		out = append(out, route)
+	}
+	return out
+}
+
+// BatchCompressibleForTest reports whether a batch of these paths would be gzipped.
+func BatchCompressibleForTest(paths ...string) bool {
+	entries := make([]batchRequestEntry, len(paths))
+	for i, p := range paths {
+		entries[i] = batchRequestEntry{ID: strconv.Itoa(i), Path: p}
+	}
+	return batchCompressible(entries)
+}

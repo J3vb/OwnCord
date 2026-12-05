@@ -111,6 +111,7 @@ release changes the database, and anything an operator must do first.)
 
 - The retired `push.dispatch_enabled` setting is gone. A value left in the config file or the stored settings is ignored with a warning; phone pushes are switched with `push.enabled`, as before.
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
+- Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
 
 **Android app**
 
@@ -203,6 +204,7 @@ release changes the database, and anything an operator must do first.)
 - On Linux at app zoom above 100%, other people's video in small tiles was blurrier than on Windows.
 - On Linux, a touchpad pinch magnified the whole app; it now does nothing (hold Ctrl and scroll to zoom a picture or video).
 - Games started from the Flatpak or Snap version of Steam did not show as "Playing".
+- The connection test in Settings > Logs said incoming media could not be checked on Linux; in a call it now checks that other people's audio and video really decode, as on Windows.
 
 ### Added
 
@@ -233,6 +235,7 @@ release changes the database, and anything an operator must do first.)
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
 - The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
 - The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
+- On a database over 256 MB the server could hold about 2 GB of memory in page caches; each reader connection now keeps 8 MB (the writer keeps 64 MB). Sign-in and file lookups that run on every request are also prepared once instead of each time.
 
 ### Fixed
 
@@ -265,6 +268,7 @@ release changes the database, and anything an operator must do first.)
 
 ### Under the hood
 
+- Faster server paths: a batch of reads of one channel (history, pins, threads) is sent gzipped, and big photo thumbnails are made about a quarter faster.
 - Database change 096: an index over the server's own channels. The first start after the update builds it. Signing in and the channel list no longer slow down as DMs and threads pile up (unread counts with 30,000 DMs on the server: about 35 ms before, about 1 ms after). An older server version refuses to start on the updated database.
 
 ## v2.12.0
