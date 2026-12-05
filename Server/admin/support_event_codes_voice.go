@@ -15,6 +15,7 @@ func init() {
 		"handleVoiceJoin: could not verify voice state cleared":                                           "handlevoicejoin_could_not_verify_voice_state",
 		"handleVoiceJoin: nil user on client":                                                             "handlevoicejoin_nil_user_on_client",
 		"handleVoiceJoin: stale voice state persists after leave, aborting switch":                        "handlevoicejoin_stale_voice_state_persists_after_leave",
+		"voice permission reconciliation deferred to the sweep":                                           "voice_permission_reconciliation_deferred",
 		"voice reconcile: ListRooms failed, checking rooms with rows only":                                "voice_reconcile_listrooms_failed",
 		"voice removed watch: ListParticipants failed, retrying next tick":                                "voice_removed_watch_listparticipants_failed",
 		"voice resume check: ListParticipants failed, retrying next tick":                                 "voice_resume_check_listparticipants_failed",
