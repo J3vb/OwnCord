@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"math"
+	"runtime"
 	"testing"
 
 	xdraw "golang.org/x/image/draw"
@@ -135,9 +136,49 @@ func TestShrinkFactor(t *testing.T) {
 		{3199, 2400, 800, 600, 1},
 		{4001, 3000, 800, 600, 1},
 		{1202, 902, 150, 113, 2},
+		{1500, 1000, 128, 85, 5},
+		{5998, 4000, 128, 85, 1}, // only 2 divides both, and that image would outweigh the scratch it saves
+		{2998, 2000, 128, 85, 1},
 	} {
 		if got := shrinkFactor(tc.sw, tc.sh, tc.dw, tc.dh); got != tc.want {
 			t.Errorf("shrinkFactor(%dx%d -> %dx%d) = %d, want %d", tc.sw, tc.sh, tc.dw, tc.dh, got, tc.want)
+		}
+	}
+}
+
+func allocatedBy(f func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	f()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// For a small box the pre-shrink is taken only when it allocates less than the kernel alone would.
+func TestScaleTo_SmallBoxNeverAllocatesMore(t *testing.T) {
+	for _, tc := range []struct {
+		w, h, dw, dh int
+		shrinks      bool
+	}{
+		{1500, 1000, 128, 85, true},
+		{2998, 2000, 128, 85, false},
+	} {
+		src := image.NewYCbCr(image.Rect(0, 0, tc.w, tc.h), image.YCbCrSubsampleRatio420)
+		for i := range src.Y {
+			src.Y[i] = uint8(i)
+		}
+		if got := shrinkFactor(tc.w, tc.h, tc.dw, tc.dh) >= 2; got != tc.shrinks {
+			t.Errorf("%dx%d -> %d: pre-shrinks %v, want %v", tc.w, tc.h, tc.dw, got, tc.shrinks)
+		}
+		dst := image.NewRGBA(image.Rect(0, 0, tc.dw, tc.dh))
+		plain := allocatedBy(func() { xdraw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil) })
+		got := allocatedBy(func() { scaleTo(dst, src) })
+		if got > plain+64<<10 {
+			t.Errorf("%dx%d -> %d: scaleTo allocated %d bytes, the kernel alone %d", tc.w, tc.h, tc.dw, got, plain)
+		}
+		if tc.shrinks && got >= plain {
+			t.Errorf("%dx%d -> %d: pre-shrink allocated %d bytes, not less than the kernel's %d", tc.w, tc.h, tc.dw, got, plain)
 		}
 	}
 }

@@ -7,10 +7,10 @@ import (
 	xdraw "golang.org/x/image/draw"
 )
 
-// scaleTo scales src into dst with the bilinear kernel. A decoded JPEG at least four times dst's size is
-// first averaged down by a whole factor that divides both its sides, to no less than twice dst's size, so
-// the kernel resamples only the last step: its cost and scratch buffer grow with the source height times
-// dst's width.
+// scaleTo scales src into dst with the bilinear kernel. A YCbCr source (a decoded JPEG, or a lossy WebP
+// without alpha) at least four times dst's size is first averaged down by a whole factor that divides both
+// its sides, to no less than twice dst's size, so the kernel resamples only the last step: its cost and
+// scratch buffer grow with the source height times dst's width.
 func scaleTo(dst *image.RGBA, src image.Image) {
 	if ycc, ok := src.(*image.YCbCr); ok && ycc.Rect.Min.X >= 0 && ycc.Rect.Min.Y >= 0 {
 		hs, vs, known := chromaShift(ycc.SubsampleRatio)
@@ -21,13 +21,24 @@ func scaleTo(dst *image.RGBA, src image.Image) {
 	xdraw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil)
 }
 
+// kernelScratchBytes is what the bilinear kernel allocates to scale an image sh pixels high to dw wide: one
+// [4]float64 per dst column per source row.
+const kernelScratchBytes = 32
+
 // shrinkFactor is the largest k of at most half the scale ratio that divides both source sides, or 1. A
-// factor that left a remainder would shift the picture by up to half a thumbnail pixel.
+// factor that left a remainder would shift the picture by up to half a thumbnail pixel. It is also 1 when
+// the shrunk image would take more memory than it saves in kernel scratch, as for a small box.
 func shrinkFactor(sw, sh, dw, dh int) int {
 	for k := min(sw/dw, sh/dh) / 2; k >= 2; k-- {
-		if sw%k == 0 && sh%k == 0 {
-			return k
+		if sw%k != 0 || sh%k != 0 {
+			continue
 		}
+		shrunk := (sw / k) * (sh / k) * 4
+		saved := dw * (sh - sh/k) * kernelScratchBytes
+		if shrunk >= saved {
+			return 1
+		}
+		return k
 	}
 	return 1
 }
