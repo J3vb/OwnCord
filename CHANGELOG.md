@@ -152,6 +152,15 @@ release changes the database, and anything an operator must do first.)
 - When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
+  **Accounts & admin**
+
+- Signing in again after being signed out from another device, kicked, or having your session expire now says you were signed out, instead of showing "invalid token".
+- Deleting your own account ends on the sign-in page with "Account deleted".
+- Signing in with a recovery code tells you how many are left, and says so when it was the last one.
+- After a correct two-factor code the sign-in shows that it is connecting, instead of leaving the code card up.
+- Two-factor setup has a Cancel on both steps, and says when a setup timed out.
+- Blocking someone clears their waiting message request, so it can no longer be accepted.
+- When someone deletes their account, their messages and your direct message with them disappear for you at once, without a reload.
 
 **Android app**
 

@@ -13,8 +13,10 @@ import (
 // BlockUser adds a block from blocker to blocked and, in the same
 // transaction, drops the blocker's standing trust in the blocked user — so an
 // unblock later does not silently reinstate it and the blocked user's next
-// message lands in Message Requests. Only the blocker→blocked direction is
-// revoked. Idempotent — re-blocking a user that is already blocked changes
+// message lands in Message Requests. A request from the blocked user still
+// waiting in the blocker's inbox is decided as blocked in the same
+// transaction, so it cannot be accepted afterwards. Only the blocker→blocked
+// direction is revoked. Idempotent — re-blocking a user that is already blocked changes
 // nothing (INSERT OR IGNORE).
 func (d *DB) BlockUser(ctx context.Context, blockerID, blockedID int64) error {
 	tx, err := d.writer.BeginTx(ctx, nil)
@@ -35,6 +37,12 @@ func (d *DB) BlockUser(ctx context.Context, blockerID, blockedID int64) error {
 		SenderID:    blockedID,
 	}); err != nil {
 		return fmt.Errorf("BlockUser untrust: %w", err)
+	}
+	if _, err := q.BlockPendingMessageRequestFromSender(ctx, dbgen.BlockPendingMessageRequestFromSenderParams{
+		RecipientID: blockerID,
+		SenderID:    blockedID,
+	}); err != nil {
+		return fmt.Errorf("BlockUser decide pending request: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("BlockUser commit: %w", err)

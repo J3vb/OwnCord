@@ -3,7 +3,8 @@ import * as mocks from "../../helpers/mainPageMocks";
 import { createMainPage } from "../../../src/pages/MainPage";
 import { channelsStore } from "../../../src/stores/channels.store";
 import { authStore, clearAuth } from "../../../src/stores/auth.store";
-import { uiStore } from "../../../src/stores/ui.store";
+import { setTransientNotice, uiStore } from "../../../src/stores/ui.store";
+import { accountText } from "../../../src/i18n/account";
 import { wireConnectionStatus } from "../../../src/app/dispatcher";
 import { createMockWsClient } from "../../helpers/mock-ws";
 import { voiceStore } from "../../../src/stores/voice.store";
@@ -638,7 +639,7 @@ describe("MainPage — account deletion", () => {
     expect(authStore.getState().isAuthenticated).toBe(false);
   });
 
-  it("account deletion awaits the cache purge before reporting success", async () => {
+  it("account deletion leaves the sign-in page its notice while the cache purge is pending", async () => {
     let release!: () => void;
     mockPruneAttachmentCacheScope.mockImplementationOnce(
       () => new Promise<void>((resolve) => (release = resolve)),
@@ -649,9 +650,12 @@ describe("MainPage — account deletion", () => {
     await deleteAccount(api);
     await vi.waitFor(() => expect(mockPruneAttachmentCacheScope).toHaveBeenCalled());
 
+    // The session ended before the purge, and its notice rides to the connect page, not a toast.
+    expect(authStore.getState().isAuthenticated).toBe(false);
     expect(container.querySelector(".toast-success")).toBeNull();
+    expect(uiStore.getState().transientNotice).toBe(accountText("toast.accountDeleted"));
     release();
-    await vi.waitFor(() => expect(container.querySelector(".toast-success")).not.toBeNull());
+    setTransientNotice(null);
   });
 
   it("prunes nothing when the server refuses the deletion", async () => {

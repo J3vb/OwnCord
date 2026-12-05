@@ -5,6 +5,7 @@ import {
   handleDmChannelClose,
   handleDmChannelOpen,
 } from "./wsHandlers";
+import { handleChatBulkDeleted } from "../messaging/wsHandlers";
 import { dmStore, dmChannelFromPayload } from "../../stores/dm.store";
 import { channelsStore, resetChannelsStore } from "../../stores/channels.store";
 import type { Channel } from "../../stores/channels.store";
@@ -372,6 +373,17 @@ describe("group call rosters on dm_channel_open", () => {
 });
 
 describe("handleDmChannelClose", () => {
+  it("is not undone by a bulk delete for that DM arriving after it", () => {
+    dmStore.setState(() => ({
+      channels: [dmOf(1, false), { ...dmOf(2, false), lastMessageId: 9 }],
+    }));
+
+    handleDmChannelClose({ channel_id: 2 });
+    handleChatBulkDeleted(undefined, { channel_id: 2, ids: [9] });
+
+    expect(dmStore.getState().channels.map((c) => c.channelId)).toEqual([1]);
+  });
+
   it("drops the call roster of a closed group, whichever position it holds", () => {
     dmStore.setState(() => ({ channels: [dmOf(1, false), dmOf(2, true)] }));
     seedRoster(2);

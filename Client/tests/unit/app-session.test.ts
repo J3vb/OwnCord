@@ -93,7 +93,13 @@ import { mockInvoke, emitTauriEvent } from "./helpers/ws-mocks";
 import { loadDispatcher, loadedDispatcher } from "../../src/app/sessionDispatcher";
 import { createApiClient } from "@lib/api";
 import { createWsClient, PREAUTH_CONNECT_TIMEOUT_MS } from "@lib/ws";
-import { authStore, clearAuth, setAuth } from "@stores/auth.store";
+import {
+  authStore,
+  clearAuth,
+  isAccountDeleting,
+  setAccountDeleting,
+  setAuth,
+} from "@stores/auth.store";
 import { uiStore } from "@stores/ui.store";
 import { joinVoiceChannel } from "@stores/voice.store";
 import {
@@ -176,6 +182,12 @@ describe("start and abandon", () => {
     expect(dispatcherSeq).toBe(1);
     expect(connect).toHaveBeenCalledTimes(1);
     connect.mockRestore();
+  });
+
+  it("a new sign-in ends the account-deleting mark, so a real refusal later shows", () => {
+    setAccountDeleting(true);
+    startSession("a.example:8443", "tok-a", "casey");
+    expect(isAccountDeleting()).toBe(false);
   });
 
   it("wires and dials in the same task once the dispatcher has loaded", async () => {

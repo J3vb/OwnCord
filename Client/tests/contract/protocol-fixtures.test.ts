@@ -54,6 +54,7 @@ import {
   type WireFrame,
 } from "../helpers/protocolFixtures";
 import { authStore } from "../../src/stores/auth.store";
+import { connectText } from "../../src/i18n/connect";
 import { channelsStore, resetChannelsStore, setChannels } from "../../src/stores/channels.store";
 import { membersStore, setMembers } from "../../src/stores/members.store";
 import {
@@ -87,7 +88,6 @@ import type { ServerMessage } from "../../src/lib/types";
 import { showToast } from "@lib/ui/toast";
 import * as livekitSession from "../../src/features/voice/livekitSession";
 import { createOutgoingCall, createRingController } from "../../src/lib/voice/callRing";
-import { readyChannel } from "../helpers/channelVerdicts";
 
 // Fixture loading and placeholder substitution live in tests/helpers/protocolFixtures.ts.
 
@@ -178,7 +178,8 @@ describe("contract: wire fixtures through the client dispatcher", () => {
   it("auth-failure: auth_error lands in uiStore and clears auth", async () => {
     await dispatch("auth-failure", "auth_error");
     expectConsole("error", "Auth failed");
-    expect(uiStore.getState().transientError).toBe("invalid token");
+    // The server says "invalid token"; the user reads plain copy.
+    expect(uiStore.getState().transientError).toBe(connectText("session.signedOut"));
     expect(authStore.getState().isAuthenticated).toBe(false);
     expect(authStore.getState().logoutReason).toBe("user");
   });

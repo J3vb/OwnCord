@@ -2052,19 +2052,17 @@ jobs:
           retention-days: 7
 
   # The browser portal (WP 6.13g1): a real server with the browser client on,
-  # serving the web bundle it embeds, driven by Chromium at its own origin. New
-  # and NON-BLOCKING: continue-on-error keeps a red run from failing the PR
-  # while the suite earns its keep; 6.13g2 promotes it once it is steady. Gated
-  # on the `webclient` capability (the client source, the web build, this suite,
-  # the embedded bundle and the portal handler), so it skips a Rust-only,
-  # test-only or docs PR. No LiveKit here: its voice case skips itself without
-  # OWNCORD_E2E_LIVEKIT_BINARY, and client-fullstack owns the media path.
+  # serving the web bundle it embeds, driven by Chromium at its own origin, with
+  # a LiveKit SFU beside it so the voice case joins a real room. Blocking since
+  # 3.0.0 marks the browser client stable: the job is a required context in
+  # docs/plans/b0-dev-branch-protection.sh. Gated on the `webclient` capability
+  # (the client source, the web build, this suite, the embedded bundle and the
+  # portal handler), so it skips a Rust-only, test-only or docs PR.
   client-web:
-    name: Client E2E (web portal, non-blocking)
+    name: Client E2E (web portal)
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.webclient == 'true') }}
     runs-on: ubuntu-latest
-    continue-on-error: true
     # tests/e2e/config/playwright.config.web.ts's 12-minute globalTimeout plus the web and
     # server builds and a cold Playwright install.
     timeout-minutes: 25
@@ -2088,7 +2086,15 @@ jobs:
       - name: Install Playwright browser
         timeout-minutes: 12
         uses: ./.github/actions/playwright-install # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+      - name: Cache livekit-server archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Client/tests/e2e/.bin/livekit-cache
+          key: livekit-archive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Client/tests/e2e/scripts/install-livekit.mjs') }}
+      - run: node tests/e2e/scripts/install-livekit.mjs
       - name: Test the web portal against a real server
+        env:
+          OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server
         run: npm run test:e2e:web
       # The binary that run built has the web bundle embedded and is still on
       # disk. Release smokes the shipped assets the same way, so this exercises

@@ -14,7 +14,8 @@ import {
   releaseCallRejoinHold,
 } from "../voice/rejoinHold";
 import { clearOwedLeave, noteVoiceLeave } from "../voice/leaveOwed";
-import { authStore } from "../../stores/auth.store";
+import { authStore, setAccountDeleting } from "../../stores/auth.store";
+import { connectText } from "../../i18n/connect";
 import { channelsStore } from "../../stores/channels.store";
 import { messagesStore } from "../../stores/messages.store";
 import { uiStore } from "../../stores/ui.store";
@@ -165,6 +166,41 @@ describe("handleAuthOk", () => {
 });
 
 describe("handleAuthError", () => {
+  beforeEach(() => {
+    uiStore.setState((prev) => ({ ...prev, transientError: null }));
+  });
+
+  it.each(["invalid token", "session expired", "user not found"])(
+    "says plainly that the device was signed out on %j",
+    (message) => {
+      handleAuthError(undefined, { message });
+      expectConsole("error", /\[dispatcher\] Auth failed/);
+
+      expect(uiStore.getState().transientError).toBe(connectText("session.signedOut"));
+      expect(authStore.getState().isAuthenticated).toBe(false);
+    },
+  );
+
+  it("keeps the server's words for a refusal it has no plain copy for", () => {
+    handleAuthError(undefined, { message: "missing token" });
+    expectConsole("error", /\[dispatcher\] Auth failed/);
+
+    expect(uiStore.getState().transientError).toBe("missing token");
+  });
+
+  it("leaves the banner empty while this user's own account deletion is in flight", () => {
+    setAccountDeleting(true);
+    try {
+      handleAuthError(undefined, { message: "invalid token" });
+      expectConsole("error", /\[dispatcher\] Auth failed/);
+    } finally {
+      setAccountDeleting(false);
+    }
+
+    expect(uiStore.getState().transientError).toBeNull();
+    expect(authStore.getState().isAuthenticated).toBe(false);
+  });
+
   it("names the refused host on a protocol-epoch refusal", () => {
     handleAuthError(
       { listBlocks: vi.fn(), getConfig: () => ({ host: "h:1" }) },
