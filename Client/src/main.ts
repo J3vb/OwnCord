@@ -12,6 +12,7 @@ import { createApiClient } from "@lib/api";
 import { installGlobalGuards } from "./app/globalGuards";
 
 import { deactivatePendingMessages } from "./features/messaging/pendingMessages";
+import { setDiagnosticsClients } from "./features/connection/diagnosticsClients";
 import { hasInstallEvidence } from "@lib/prefs/installEvidence";
 import { settleStartupLayout } from "@lib/prefs/newInstallDefaults";
 import { settleNotificationLevelDefault } from "@lib/prefs/notificationLevel";
@@ -89,14 +90,8 @@ function handleUnauthorized(): void {
 }
 const api = createApiClient({ host: "" }, handleUnauthorized);
 const ws = createWsClient();
-// Diagnostics back the lazily loaded Settings > Diagnostics & logs panel, so their engine and
-// text stay out of the startup chunk. The import resolves long before
-// the panel can be opened, and the panel's own module imports the same chunk.
-void import("./features/connection/connectionDiagnostics").then(
-  ({ configureConnectionDiagnostics }) => {
-    configureConnectionDiagnostics(api, ws);
-  },
-);
+// The diagnostics engine and its text load with the Settings panel that runs them.
+setDiagnosticsClients(api, ws);
 // App-lifetime hook: main.ts runs once per window. The other per-server resets
 // register themselves from their own modules.
 void registerSessionReset(

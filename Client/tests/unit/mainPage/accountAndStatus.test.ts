@@ -7,7 +7,6 @@ import { uiStore } from "../../../src/stores/ui.store";
 import { wireConnectionStatus } from "../../../src/app/dispatcher";
 import { createMockWsClient } from "../../helpers/mock-ws";
 import { voiceStore } from "../../../src/stores/voice.store";
-import { dmStore } from "../../../src/stores/dm.store";
 import type { ApiClient } from "../../../src/lib/api";
 import { renderYouTubeEmbed } from "../../../src/features/messaging/content/media";
 import { renderGenericLinkPreview } from "../../../src/features/messaging/content/embeds";
@@ -20,13 +19,11 @@ import {
   fakeWs,
   fakeApi,
   textChannel,
-  dmChannel,
   useMainPageHarness,
   useWiredMainPage,
   useMainPageScope,
   mountPage,
   seedChannels,
-  oneToOneDm,
 } from "../../helpers/mainPageHarness";
 
 vi.mock("../../../src/features/content-consent/external", (importOriginal) =>
@@ -47,15 +44,15 @@ vi.mock("../../../src/pages/main-page/SidebarArea", () => mocks.pageSidebarAreaM
 vi.mock("../../../src/features/navigation/destinations", () => mocks.navigationDestinationsMock());
 vi.mock("../../../src/pages/main-page/ChatArea", () => mocks.pageChatAreaMock());
 
-const {
-  capturedAutoIdleOptions,
-  autoIdleController,
-  mockCreateChatArea,
-  capturedChatAreaRef,
-  mockPruneAttachmentCacheScope,
-} = mocks;
+const { capturedAutoIdleOptions, autoIdleController, mockPruneAttachmentCacheScope } = mocks;
 
 type UiPatch = Partial<ReturnType<typeof uiStore.getState>>;
+
+/** Opens Settings and waits for its overlay, which loads on the first open. */
+async function openSettingsPanel(): Promise<void> {
+  uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
+  await vi.waitFor(() => expect(document.querySelector(".settings-overlay.open")).not.toBeNull());
+}
 
 /** Mounts the page as a signed-in user, applies `ui`, and returns the status banner. */
 function mountWithBanner(container: HTMLDivElement, ui: UiPatch) {
@@ -148,11 +145,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     } as unknown as ApiClient;
 
     m.page = mountPage(m.container, fakeWs(), hostedApi);
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    // The store notifies on the next tick, and opening rebuilds the live
-    // Account tab then — drive the form a user would see, not the
-    // placeholder built at mount.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await openSettingsPanel();
 
     const inputs = [...m.container.querySelectorAll<HTMLInputElement>("input[type='password']")];
     const byPlaceholder = (placeholder: string): HTMLInputElement => {
@@ -376,8 +369,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     } as unknown as ApiClient;
     authStore.setState((prev) => ({ ...prev, isAuthenticated: true, token: "tok" }));
     m.page = mountPage(m.container, fakeWs(), hostedApi);
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await openSettingsPanel();
 
     m.container.querySelector<HTMLButtonElement>('[data-testid="sessions-revoke-all"]')!.click();
     m.container
@@ -624,8 +616,7 @@ describe("MainPage — account deletion", () => {
     page = mountPage(container, fakeWs(), api);
     // The Account tab (and its delete control) is only built once Settings is
     // open (DP-52), so open it before driving the delete flow.
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    uiStore.flush();
+    await openSettingsPanel();
     (document.querySelector("[data-testid='delete-account-trigger']") as HTMLElement).click();
     (document.querySelector("[data-testid='delete-account-password']") as HTMLInputElement).value =
       "pw";

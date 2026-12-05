@@ -10,6 +10,7 @@ import {
 } from "@stores/channels.store";
 import { createMessageList } from "../../../src/features/messaging/MessageList";
 import { makeOpts, useChannelControllerHarness } from "../../helpers/channelControllerHarness";
+import { CHANNEL_VERDICTS } from "../../helpers/channelVerdicts";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 vi.mock("@lib/dom", () => mocks.domMock());
@@ -65,9 +66,7 @@ describe("createChannelController", () => {
     function seedChannel(nsfw: boolean, acknowledged?: boolean): void {
       setChannels([
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
+          ...CHANNEL_VERDICTS,
           id: CH,
           name: "spicy",
           type: "text",

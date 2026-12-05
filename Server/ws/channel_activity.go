@@ -246,6 +246,8 @@ func (h *Hub) runChannelActivity(ctx context.Context) {
 	}
 }
 
+// channelActivityEntry: every encoded field must also be in activityFrameKey, or
+// readers whose lists differ only in that field share one frame.
 type channelActivityEntry struct {
 	ChannelID        int64  `json:"channel_id"`
 	MessageID        int64  `json:"message_id"`
@@ -270,36 +272,63 @@ func (h *Hub) flushChannelActivity(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, activityFlushTimeout)
 	defer cancel()
 
-	perUser := make(map[int64][]channelActivityEntry)
-	focused := make(map[int64]map[*Client]bool)
+	perUser, focus := h.channelActivityEntries(ctx, batch)
+	h.sendChannelActivity(perUser, focus, a.readMarks())
+}
+
+// activityFocus holds, per channel, the connections focused on it: they get its
+// chat_message, so the sender leaves that channel out of their frame while the
+// same user's other connections still get the hint.
+type activityFocus map[int64]map[*Client]bool
+
+// channelActivityReaders is one busy channel resolved: who gets an entry for it,
+// and the state that decides each entry.
+type channelActivityReaders struct {
+	chID     int64
+	pc       *pendingChannel
+	mentions []activityMention
+	blockers map[int64]map[int64]bool
+	acked    map[int64]bool
+	nsfw     bool
+	readers  []int64
+	focused  map[*Client]bool
+}
+
+// channelActivityEntries builds each reader's entries in channel id order, every
+// list sized up front from the channels that reach that reader, and the
+// connections focused on each channel.
+func (h *Hub) channelActivityEntries(ctx context.Context, batch map[int64]*pendingChannel) (map[int64][]channelActivityEntry, activityFocus) {
+	resolved := make([]channelActivityReaders, 0, len(batch))
+	sizes := make(map[int64]int)
+	focus := make(activityFocus, len(batch))
 	for _, chID := range slices.Sorted(maps.Keys(batch)) {
-		focused[chID] = h.resolveChannelActivity(ctx, chID, batch[chID], perUser)
-	}
-	reads := a.readMarks()
-	for _, uid := range slices.Sorted(maps.Keys(perUser)) {
-		entries := slices.DeleteFunc(perUser[uid], func(e channelActivityEntry) bool {
-			return e.MessageID <= reads[readKey{uid, e.ChannelID}].msgID
-		})
-		if len(entries) == 0 {
+		r, ok := h.resolveChannelActivity(ctx, chID, batch[chID])
+		if !ok {
 			continue
 		}
-		// Resolved at send time: a reconnect inside the window gets the frame on
-		// its new connection.
-		for _, c := range h.clientsOf(uid) {
-			// A connection focused on the channel gets its chat_message; the user's other
-			// connections still need the hint.
-			shown := slices.DeleteFunc(slices.Clone(entries), func(e channelActivityEntry) bool {
-				return focused[e.ChannelID][c]
-			})
-			if len(shown) == 0 {
-				continue
-			}
-			c.sendLowMsg(buildJSON(wsMsg{
-				Type:    MsgTypeChannelActivity,
-				Payload: channelActivityPayload{Channels: shown},
-			}))
+		perReader := 1
+		if len(r.mentions) > 0 {
+			perReader = 2 // a mention entry before the latest
+		}
+		for _, uid := range r.readers {
+			sizes[uid] += perReader
+		}
+		resolved = append(resolved, r)
+		if len(r.focused) > 0 {
+			focus[r.chID] = r.focused
 		}
 	}
+	perUser := make(map[int64][]channelActivityEntry, len(sizes))
+	for _, r := range resolved {
+		for _, uid := range r.readers {
+			dst := perUser[uid]
+			if dst == nil {
+				dst = make([]channelActivityEntry, 0, sizes[uid])
+			}
+			perUser[uid] = h.activityUserEntries(dst, uid, r.chID, r.pc, r.mentions, r.blockers, r.nsfw && !r.acked[uid])
+		}
+	}
+	return perUser, focus
 }
 
 // activityReadFailed logs a degraded flush read; the support bundle codes these
@@ -308,20 +337,19 @@ func activityReadFailed(what string, attrs ...any) {
 	slog.Warn("ws: channel_activity read failed: "+what, attrs...)
 }
 
-// resolveChannelActivity appends chID's entries to each recipient's list and
-// returns the connections focused on chID, which the sender skips. A failed
-// channel read skips the channel; a failed acknowledgement read treats every
-// reader as unacknowledged; a failed blockers read clears that author's mention
-// flags.
-func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendingChannel, perUser map[int64][]channelActivityEntry) map[*Client]bool {
+// resolveChannelActivity resolves chID's recipients; false skips the channel. A
+// failed channel read skips the channel; a failed acknowledgement read treats
+// every reader as unacknowledged; a failed blockers read clears that author's
+// mention flags.
+func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendingChannel) (channelActivityReaders, bool) {
 	vis := h.readers.Visibility
 	ch, err := vis.GetChannel(ctx, chID)
 	if err != nil {
 		activityReadFailed("GetChannel, skipping channel", "channel_id", chID, "err", err)
-		return nil
+		return channelActivityReaders{}, false
 	}
 	if ch == nil || !carriesChatState(ch.Type) {
-		return nil
+		return channelActivityReaders{}, false
 	}
 
 	var acked map[int64]bool
@@ -340,13 +368,13 @@ func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendin
 	if ch.IsThread() && !forumScoped { // a forum's posts stay a forum-wide hint
 		audience = h.threadFollowersOf(ctx, chID, audience)
 	}
-	for _, uid := range audience {
-		if uid == pc.latestAuthorID {
-			continue
-		}
-		perUser[uid] = h.activityUserEntries(perUser[uid], uid, chID, pc, mentions, blockers, ch.NSFW && !acked[uid])
-	}
-	return focused
+	readers := slices.DeleteFunc(slices.Clone(audience), func(uid int64) bool {
+		return uid == pc.latestAuthorID
+	})
+	return channelActivityReaders{
+		chID: chID, pc: pc, mentions: mentions, blockers: blockers, acked: acked,
+		nsfw: ch.NSFW, readers: readers, focused: focused,
+	}, true
 }
 
 // threadFollowersOf narrows a thread's audience to its followers; a follow row
@@ -377,7 +405,8 @@ func (h *Hub) activityUserEntries(
 ) []channelActivityEntry {
 	mentionID, mentioned := int64(0), false
 	status, haveStatus := "", false
-	for _, m := range mentions {
+	for i := range mentions {
+		m := &mentions[i]
 		if m.authorID == uid || blockers[m.authorID][uid] {
 			continue
 		}
@@ -386,13 +415,13 @@ func (h *Hub) activityUserEntries(
 		}
 		direct, broad := service.MentionReachSet(m.idSet, m.everyone, m.hereOnly, uid, status)
 		if direct || broad {
-			dst = append(dst, activityEntry(chID, m.msgID, m.authorID, direct, broad, withhold))
+			dst = append(dst, activityEntry(chID, m.msgID, &m.authorID, direct, broad, withhold))
 			mentionID, mentioned = m.msgID, true
 			break
 		}
 	}
 	if !mentioned || mentionID < pc.latestID {
-		dst = append(dst, activityEntry(chID, pc.latestID, pc.latestAuthorID, false, false, withhold))
+		dst = append(dst, activityEntry(chID, pc.latestID, &pc.latestAuthorID, false, false, withhold))
 	}
 	return dst
 }
@@ -440,10 +469,12 @@ func activityMentions(ctx context.Context, vis VisibilityReader, in []activityMe
 	return out, blockers
 }
 
-func activityEntry(chID, msgID, authorID int64, direct, broad, withholdAuthor bool) channelActivityEntry {
+// activityEntry points at the caller's author id, which nothing writes while the
+// flush runs, instead of copying it per recipient.
+func activityEntry(chID, msgID int64, authorID *int64, direct, broad, withholdAuthor bool) channelActivityEntry {
 	e := channelActivityEntry{ChannelID: chID, MessageID: msgID, MentionsYou: direct, MentionsEveryone: broad}
 	if !withholdAuthor {
-		e.AuthorID = &authorID
+		e.AuthorID = authorID
 	}
 	return e
 }

@@ -28,6 +28,7 @@ import {
   useChannelControllerHarness,
 } from "../../helpers/channelControllerHarness";
 import { readyChannel } from "../../helpers/channelVerdicts";
+import { CHANNEL_VERDICTS } from "../../helpers/channelVerdicts";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 vi.mock("@lib/dom", () => mocks.domMock());
@@ -476,9 +477,7 @@ describe("a forum channel", () => {
   function seed(forumOver: { nsfw?: boolean; nsfw_acknowledged?: boolean } = {}): void {
     setChannels([
       {
-        category_id: 0,
-        can_delete_others: false,
-        can_pin: false,
+        ...CHANNEL_VERDICTS,
         id: FORUM,
         name: "feedback",
         type: "forum",
@@ -488,9 +487,7 @@ describe("a forum channel", () => {
         ...forumOver,
       },
       {
-        category_id: 0,
-        can_delete_others: false,
-        can_pin: false,
+        ...CHANNEL_VERDICTS,
         id: TEXT,
         name: "general",
         type: "text",

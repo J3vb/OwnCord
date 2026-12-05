@@ -8,10 +8,11 @@ the [trust model](trust-model.md).
 
 ## Certificates
 
-- **Built-in HTTPS has limits.** The default self-signed certificate is the
-  tested one. Let's Encrypt works but is not tested through renewals. There is
-  no HTTPS on a bare public IP address, and no guided way to make devices trust
-  a server on your home network. For a public domain, a reverse proxy is the
+- **Built-in HTTPS has limits.** A self-signed certificate is the default.
+  Let's Encrypt is tested through issuance, renewal and restarts against a test
+  certificate authority, not against Let's Encrypt itself. There is no HTTPS on
+  a bare public IP address, and no guided way to make devices trust a server on
+  your home network. For a public domain, a reverse proxy is the
   safest choice: [TLS and reverse proxies](hosting/tls-and-proxy.md).
 - **A changed certificate shows every user a warning.** The app remembers the
   certificate the first time it connects. A normal renewal of a public

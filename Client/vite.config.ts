@@ -109,10 +109,10 @@ export function twemojiDir(): string {
 
 /**
  * The Twemoji SVGs that messages, reactions and the `:` popup show, packed into
- * a few JSON files of neighbouring names (scripts/twemoji-names.mjs) plus an
- * index of each pack's first name, and served from `twemojiDir()`. A few large
- * files instead of 4,009 small ones: the desktop build compresses every bundled
- * file on its own, and small SVGs compress badly alone.
+ * JSON files of neighbouring names (scripts/twemoji-names.mjs) plus an index
+ * of each pack's first name, and served from `twemojiDir()`. Packs instead of
+ * 4,009 small files: the desktop build compresses every bundled file on its
+ * own, and small SVGs compress badly alone.
  */
 export function twemojiAssets(): Plugin {
   const svgDir = resolve(TWEMOJI_PACKAGE, "dist/svg");

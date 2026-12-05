@@ -19,6 +19,7 @@ import {
   mountControllerWithSendIds,
   useChannelControllerHarness,
 } from "../../helpers/channelControllerHarness";
+import { CHANNEL_VERDICTS, readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 vi.mock("@lib/dom", () => mocks.domMock());
@@ -63,14 +64,7 @@ describe("createChannelController", () => {
     function seedChannel(slowMode: number): void {
       setChannels([
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
-          id: 42,
-          name: "general",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "general"),
           can_send: true,
           slow_mode: slowMode,
         },
@@ -158,26 +152,12 @@ describe("createChannelController", () => {
       // so a misattributed ack is unmistakable.
       setChannels([
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
-          id: 42,
-          name: "general",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "general"),
           can_send: true,
           slow_mode: 5,
         },
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
-          id: 43,
-          name: "other",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(43, "other"),
           can_send: true,
           slow_mode: 7,
         },
@@ -232,18 +212,14 @@ describe("createChannelController", () => {
     function seed(slowMode: number): void {
       setChannels([
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
+          ...CHANNEL_VERDICTS,
           ...base,
           id: 42,
           name: "general",
           slow_mode: slowMode,
         },
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
+          ...CHANNEL_VERDICTS,
           ...base,
           id: 43,
           name: "other",
@@ -315,9 +291,7 @@ describe("createChannelController", () => {
       expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(null);
 
       addChannel({
-        category_id: 0,
-        can_delete_others: false,
-        can_pin: false,
+        ...CHANNEL_VERDICTS,
         ...base,
         id: 42,
         name: "general",
@@ -340,18 +314,14 @@ describe("createChannelController", () => {
       const base = { type: "text", category: null, position: 0, can_send: true } as const;
       setChannels([
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
+          ...CHANNEL_VERDICTS,
           ...base,
           id: 42,
           name: "general",
           slow_mode: 30,
         },
         {
-          category_id: 0,
-          can_delete_others: false,
-          can_pin: false,
+          ...CHANNEL_VERDICTS,
           ...base,
           id: 43,
           name: "other",

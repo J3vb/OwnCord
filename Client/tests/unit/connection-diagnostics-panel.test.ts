@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "@lib/api";
 import type { WsClient } from "@lib/ws";
 import { SessionScope } from "@lib/net/sessionScope";
-import { configureConnectionDiagnostics } from "../../src/features/connection/connectionDiagnostics";
+import { setDiagnosticsClients } from "../../src/features/connection/diagnosticsClients";
 import { createConnectionDiagnosticsPanel } from "../../src/features/settings/ConnectionDiagnosticsPanel";
 
 vi.mock("../../src/features/voice/livekitSession", () => ({ getRoomForStats: () => null }));
@@ -23,7 +23,7 @@ describe("connection diagnostics session ownership in settings", () => {
     ac = new AbortController();
     health = vi.fn().mockResolvedValue({});
     getMe = vi.fn().mockResolvedValue({ id: 1 });
-    configureConnectionDiagnostics(
+    setDiagnosticsClients(
       {
         getSession: () => scope,
         getConfig: () => ({ host: "server.test", token: "[redacted]" }),

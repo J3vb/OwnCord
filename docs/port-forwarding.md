@@ -101,7 +101,6 @@ Most home connections get a new public address now and then.
 - **No HTTPS on a bare public IP** with a public certificate. Built-in Let's
   Encrypt needs a hostname. On a raw IP, keep the default certificate (people
   accept it once) or use your own files.
-- **Let's Encrypt renewal across restarts is not fully tested.**
 - **No guided way to trust a certificate** on LAN or offline devices.
 - **The server never checks whether it can be reached from outside.** That is
   on purpose.
