@@ -19,6 +19,7 @@ import {
   setPeerVideoDecode,
   setPeerWatching,
   setPttGated,
+  setCameraDenied,
   setShareDenied,
   setVoiceStates,
   updateVoiceState,
@@ -118,6 +119,16 @@ describe("channel membership", () => {
     expect(voiceStore.getState().peerWatching).toBe(watching);
     removeVoiceUser({ channel_id: 10, user_id: 3 });
     expect(voiceStore.getState().peerWatching?.has(3)).toBe(false);
+  });
+
+  it("lets a new join start with the camera allowed again", () => {
+    setCameraDenied(true);
+    expect(voiceStore.getState().cameraDenied).toBe(true);
+    const denied = voiceStore.getState();
+    setCameraDenied(true);
+    expect(voiceStore.getState()).toBe(denied);
+    joinVoiceChannel(10);
+    expect(voiceStore.getState().cameraDenied).toBe(false);
   });
 
   it("lets a new join start with share allowed again", () => {

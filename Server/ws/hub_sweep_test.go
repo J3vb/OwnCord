@@ -246,6 +246,12 @@ func TestCleanupVoiceForChannel_ConcurrentJoinNotClobbered(t *testing.T) {
 	if !h.SubscribedToVoiceTopicForTest(c, chB) {
 		t.Error("client lost its new channel's voice-topic subscription to a concurrent CleanupVoiceForChannel clear")
 	}
+	// The newer call did not end, so its device is not told it did.
+	for len(c.send) > 0 {
+		if strings.Contains(string(<-c.send), "voice_disconnected") {
+			t.Error("a device that had moved to another call was told its call ended")
+		}
+	}
 }
 
 type cancelAfterLeaveStore struct {

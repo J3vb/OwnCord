@@ -467,6 +467,24 @@ describe("showScreenSharePicker", () => {
     await expect(picking).resolves.toEqual({ source: "os", quality: "source", fps: 60 });
   });
 
+  it("opens nothing on Windows when the share was cancelled while the app-sound probe ran", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/141",
+    );
+    let cancelled = false;
+    const picking = showScreenSharePicker({
+      sources: [],
+      portal: false,
+      osPicker: true,
+      defaultQuality: "high",
+      defaultFps: 60,
+      cancelled: () => cancelled,
+    });
+    cancelled = true;
+    await expect(picking).resolves.toBeNull();
+    expect(document.querySelector(".screen-share-picker")).toBeNull();
+  });
+
   it("on Windows says what 120 fps needs, only while 120 is chosen", async () => {
     const picking = showScreenSharePicker({
       sources: [],

@@ -300,6 +300,17 @@ describe("VideoGrid", () => {
       expect(share.disabled).toBe(true);
       expect(share.title).toBe("This channel has reached its video limit");
       expect(camera.disabled).toBe(false);
+
+      // No video permission: camera is inert with the reason, share stays as it was.
+      grid.setCallState({
+        muted: false,
+        deafened: false,
+        listenOnly: false,
+        cameraBlock: "You don't have permission to use video here",
+      });
+      expect(camera.disabled).toBe(true);
+      expect(camera.title).toBe("You don't have permission to use video here");
+      expect(share.disabled).toBe(false);
     });
 
     it("offers camera and share on a full-screen tile too", async () => {

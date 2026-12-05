@@ -52,6 +52,12 @@ func (h *Hub) evictRoleRoundVoice(ctx context.Context, r roleVoiceRecheck) {
 	if h.db == nil || h.permChecker == nil {
 		return
 	}
+	h.evictRoleRoundVoiceUsers(ctx, r)
+	// The members who may stay get their publish grants re-applied last, on a budget of their own.
+	h.reapplyVoicePermissions(ctx, r.users, 0)
+}
+
+func (h *Hub) evictRoleRoundVoiceUsers(ctx context.Context, r roleVoiceRecheck) {
 	for _, uid := range r.users {
 		if ctx.Err() != nil {
 			return

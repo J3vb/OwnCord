@@ -264,6 +264,38 @@ func TestCleanupVoiceForChannel_WithClientsInChannel(t *testing.T) {
 	}
 }
 
+// A member in a call whose channel is deleted or archived is told why the call ended, and a member
+// of another call is not.
+func TestCleanupVoiceForChannel_TellsTheCallersWhy(t *testing.T) {
+	hub, database := newCoverageHub(t)
+	user1 := seedCoverageOwner(t, database, "cvfc-why-u1")
+	user2 := seedCoverageOwner(t, database, "cvfc-why-u2")
+	vcID := seedVoiceChannel(t, database, "cvfc-why-vc")
+	otherID := seedVoiceChannel(t, database, "cvfc-why-other")
+
+	c1, send1 := connectClient(t, hub, user1, 0, 64)
+	c2, send2 := connectClient(t, hub, user2, 0, 64)
+	mustJoinVoice(t, database, user1.ID, vcID)
+	mustJoinVoice(t, database, user2.ID, otherID)
+	ws.SetVoiceChIDForTest(c1, vcID)
+	ws.SetVoiceChIDForTest(c2, otherID)
+	hub.SubscribeVoiceTopicForTest(c1, vcID)
+
+	hub.CleanupVoiceForChannel(vcID)
+
+	env := dmWaitMsgType(send1, "voice_disconnected", waitTimeout)
+	if env == nil {
+		t.Fatal("the member of the removed channel was not told the call ended")
+	}
+	payload, _ := env["payload"].(map[string]any)
+	if int64(payload["channel_id"].(float64)) != vcID || payload["reason"] == "" {
+		t.Errorf("voice_disconnected payload = %v, want the channel and a reason", payload)
+	}
+	if dmWaitMsgType(send2, "voice_disconnected", 150*time.Millisecond) != nil {
+		t.Error("a member of another call was told their call ended")
+	}
+}
+
 // A user who moved to another voice channel between the cleanup's DB snapshot
 // and its per-participant loop must not be clobbered: the deleted channel's
 // stale row goes away, but the live client state and the new channel's

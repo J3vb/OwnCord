@@ -28,7 +28,7 @@ import type {
   NativeVoiceScreenSources,
 } from "../../../platform/contracts/nativeVoice";
 import type { StreamQuality } from "../screenShare";
-import { getScreenSourcePicker } from "./screenPickerSlot";
+import { getScreenSourcePicker, screenPickGuard } from "./screenPickerSlot";
 import { captureOptions } from "./screenTrack";
 
 /** What a quality and frame-rate choice means for a native share: the host
@@ -121,8 +121,11 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
   }
   const showPicker = getScreenSourcePicker();
   if (showPicker === null) return null;
+  const cancelled = screenPickGuard();
   const listed = await desktop.nativeVoice.screenSources();
+  if (cancelled()) return null;
   const pick = await showPicker({
+    cancelled,
     sources: listed.sources,
     portal: listed.portal,
     audioAvailable: listed.audio,
