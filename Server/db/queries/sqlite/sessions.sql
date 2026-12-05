@@ -18,7 +18,10 @@ DELETE FROM sessions WHERE id IN (
 );
 
 -- name: GetSessionByTokenHash :one
-SELECT id, user_id, token, device, ip_address, created_at, last_used, expires_at, unseen
+SELECT id, user_id, token,
+       CAST(COALESCE(device, '') AS TEXT) AS device,
+       CAST(COALESCE(ip_address, '') AS TEXT) AS ip_address,
+       created_at, last_used, expires_at, unseen
 FROM sessions WHERE token = ?;
 
 -- name: GetSessionWithBanStatus :one

@@ -7,6 +7,6 @@
     "BenchmarkHistoryPage": { "allocsPerOp": 1550, "goalNsPerOp": 400000 },
     "BenchmarkUnreadCounts": { "allocsPerOp": 308, "goalNsPerOp": 1000000 },
     "BenchmarkListChannels": { "allocsPerOp": 373, "goalNsPerOp": 500000 },
-    "BenchmarkAuthResolve": { "allocsPerOp": 170, "goalNsPerOp": 100000 }
+    "BenchmarkAuthResolve": { "allocsPerOp": 161, "goalNsPerOp": 100000 }
   }
 }

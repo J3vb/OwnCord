@@ -86,20 +86,23 @@ func (q *Queries) EvictOldestSessions(ctx context.Context, arg EvictOldestSessio
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
-SELECT id, user_id, token, device, ip_address, created_at, last_used, expires_at, unseen
+SELECT id, user_id, token,
+       CAST(COALESCE(device, '') AS TEXT) AS device,
+       CAST(COALESCE(ip_address, '') AS TEXT) AS ip_address,
+       created_at, last_used, expires_at, unseen
 FROM sessions WHERE token = ?
 `
 
 type GetSessionByTokenHashRow struct {
-	ID        int64   `json:"id"`
-	UserID    int64   `json:"userId"`
-	Token     string  `json:"token"`
-	Device    *string `json:"device"`
-	IpAddress *string `json:"ipAddress"`
-	CreatedAt string  `json:"createdAt"`
-	LastUsed  string  `json:"lastUsed"`
-	ExpiresAt string  `json:"expiresAt"`
-	Unseen    int64   `json:"unseen"`
+	ID        int64  `json:"id"`
+	UserID    int64  `json:"userId"`
+	Token     string `json:"token"`
+	Device    string `json:"device"`
+	IpAddress string `json:"ipAddress"`
+	CreatedAt string `json:"createdAt"`
+	LastUsed  string `json:"lastUsed"`
+	ExpiresAt string `json:"expiresAt"`
+	Unseen    int64  `json:"unseen"`
 }
 
 func (q *Queries) GetSessionByTokenHash(ctx context.Context, token string) (GetSessionByTokenHashRow, error) {

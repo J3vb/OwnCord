@@ -52,10 +52,29 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
       class: "kbd",
       style: "cursor: pointer; min-width: 80px; text-align: center;",
       title: t("keybinds.clickToSet"),
-      "aria-label": t("keybinds.pttAria"),
+      "data-testid": "ptt-key",
     },
-    currentVk !== 0 ? vkName(currentVk) : t("keybinds.notSet"),
+    "",
   );
+  // The name carries what the button shows (WCAG 2.5.3): the bound key, Not
+  // set, or the capture prompt. Every text change goes through here.
+  const showKey = (text: string): void => {
+    setText(pttValue, text);
+    pttValue.setAttribute("aria-label", t("keybinds.pttName", { key: text }));
+  };
+  showKey(currentVk !== 0 ? vkName(currentVk) : t("keybinds.notSet"));
+  // Capture starts, results and cancels are spoken; the button's own name
+  // change is a repaint a screen reader may miss while it has focus.
+  const pttStatus = createElement("span", {
+    class: "sr-only",
+    role: "status",
+    "data-testid": "ptt-capture-status",
+  });
+  const announce = (text: string): void => setText(pttStatus, text);
+  const markCapturing = (): void => {
+    pttValue.style.borderColor = "var(--accent)";
+    pttValue.style.color = "var(--accent-text)";
+  };
   // i18n-exempt: inline CSS value, not user-visible text
   const hiddenStyle = "display: none;";
   const pttClear = createElement(
@@ -90,8 +109,9 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
     capturing = false;
     pttValue.style.borderColor = "";
     pttValue.style.color = "";
-    setText(pttValue, restingKeyText());
+    showKey(restingKeyText());
   };
+  const announceUnchanged = (): void => announce(t("keybinds.pttUnchanged"));
   const pttNote = createElement(
     "div",
     {
@@ -111,9 +131,9 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
   const bindPortalKey = async (vk: number): Promise<void> => {
     const attempt = ++captureGeneration;
     capturing = true;
-    pttValue.style.borderColor = "var(--accent)";
-    pttValue.style.color = "var(--accent)";
-    setText(pttValue, t("keybinds.portalWaiting"));
+    markCapturing();
+    showKey(t("keybinds.portalWaiting"));
+    announce(t("keybinds.portalWaiting"));
     showNote(null);
     const keys = loadGlobalShortcutVks();
     try {
@@ -126,7 +146,8 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
       // even when this panel is already gone.
       if (portalHoldsShortcuts(status)) markPortalBound();
       if (attempt !== captureGeneration) return;
-      if (status.triggers.ptt !== null || status.triggersUnnamed) {
+      const bound = status.triggers.ptt !== null || status.triggersUnnamed;
+      if (bound) {
         currentVk = vk;
         void desktop.pushToTalk.updateKey(vk);
       }
@@ -134,9 +155,12 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
       portal = status;
       pttClear.style.display = currentVk !== 0 ? "" : "none";
       resetKeyButton();
+      if (bound) announce(t("keybinds.pttSetTo", { key: restingKeyText() }));
+      else announceUnchanged();
     } catch (err) {
       if (signal.aborted || attempt !== captureGeneration) return;
       resetKeyButton();
+      announceUnchanged();
       showNote(
         globalKeysErrorCode(err) === "bind_cancelled"
           ? t("keybinds.portalCancelled")
@@ -150,13 +174,14 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
     capturing = true;
     ++captureGeneration;
     showNote(null);
-    pttValue.style.borderColor = "var(--accent)";
-    pttValue.style.color = "var(--accent)";
-    setText(pttValue, t("keybinds.pressFunctionKey"));
+    markCapturing();
+    showKey(t("keybinds.pressFunctionKey"));
+    announce(t("keybinds.pressFunctionKey"));
     // Starting another capture (or a Keybinds row) cancels this one.
     const release = beginCapture(signal, () => {
       finish();
       resetKeyButton();
+      announceUnchanged();
     });
     releaseCapture = release;
     function finish(): void {
@@ -170,6 +195,7 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
         e.stopPropagation(); // cancel the capture, not the whole Settings overlay
         finish();
         resetKeyButton();
+        announceUnchanged();
         return;
       }
       const vk = functionKeyVk(e.code);
@@ -180,6 +206,7 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
       const clash = inAppActionOnVk(vk);
       if (clash !== null) {
         resetKeyButton();
+        announce("");
         showNote(t("keybinds.pttKeyInUse", { action: clash }));
         return;
       }
@@ -204,12 +231,13 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
         if (attempt !== captureGeneration) return;
         ++captureGeneration;
         resetKeyButton();
+        announceUnchanged();
       });
       releaseCapture = release;
       showNote(null);
-      pttValue.textContent = t("keybinds.pressKey");
-      pttValue.style.borderColor = "var(--accent)";
-      pttValue.style.color = "var(--accent)";
+      showKey(t("keybinds.pressKey"));
+      announce(t("keybinds.pressKey"));
+      markCapturing();
 
       // Use Rust-side key detection (supports mouse buttons, works globally).
       // Returns 0 on timeout (10s) if the user didn't press anything.
@@ -223,17 +251,20 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
           pttValue.style.color = "";
           if (vk === 0) {
             // Timed out — restore previous value
-            setText(pttValue, currentVk !== 0 ? vkName(currentVk) : t("keybinds.notSet"));
+            showKey(currentVk !== 0 ? vkName(currentVk) : t("keybinds.notSet"));
+            announceUnchanged();
             return;
           }
           const clash = inAppActionOnVk(vk);
           if (clash !== null) {
-            setText(pttValue, restingKeyText());
+            showKey(restingKeyText());
+            announce("");
             showNote(t("keybinds.pttKeyInUse", { action: clash }));
             return;
           }
           currentVk = vk;
-          setText(pttValue, vkName(vk));
+          showKey(vkName(vk));
+          announce(t("keybinds.pttSetTo", { key: vkName(vk) }));
           pttClear.style.display = "";
           void desktop.pushToTalk.updateKey(vk);
         })
@@ -244,7 +275,8 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
           capturing = false;
           pttValue.style.borderColor = "";
           pttValue.style.color = "";
-          setText(pttValue, currentVk !== 0 ? vkName(currentVk) : t("keybinds.notSet"));
+          showKey(currentVk !== 0 ? vkName(currentVk) : t("keybinds.notSet"));
+          announceUnchanged();
         });
     },
     { signal },
@@ -264,14 +296,15 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
       currentVk = 0;
       pttValue.style.borderColor = "";
       pttValue.style.color = "";
-      setText(pttValue, t("keybinds.notSet"));
+      showKey(t("keybinds.notSet"));
+      announce(t("keybinds.pttCleared"));
       pttClear.style.display = "none";
       void desktop.pushToTalk.updateKey(0);
     },
     { signal },
   );
 
-  appendChildren(pttRow, pttLabel, pttValue, pttClear);
+  appendChildren(pttRow, pttLabel, pttValue, pttClear, pttStatus);
 
   // PTT hint
   const pttHint = createElement(
@@ -327,7 +360,7 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
     pttValue.title = t("keybinds.portalClickToSet");
     setText(pttHint, t("keybinds.pttPortalHint"));
     pttClear.style.display = currentVk !== 0 ? "" : "none";
-    if (!capturing) setText(pttValue, restingKeyText());
+    if (!capturing) showKey(restingKeyText());
   };
   let statusSeen = false;
   let legacyChecked = false;
@@ -336,7 +369,7 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
       if (portal === null) enterPortalMode(status);
       else {
         portal = status;
-        if (!capturing) setText(pttValue, restingKeyText());
+        if (!capturing) showKey(restingKeyText());
       }
       return;
     }
@@ -346,7 +379,7 @@ export function buildPttControls(signal: AbortSignal): HTMLElement[] {
       portal = null;
       pttValue.title = t("keybinds.clickToSet");
       setText(pttHint, t("keybinds.pttHint"));
-      if (!capturing) setText(pttValue, restingKeyText());
+      if (!capturing) showKey(restingKeyText());
       legacyChecked = false;
     }
     if (legacyChecked) return;

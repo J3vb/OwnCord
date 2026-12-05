@@ -721,6 +721,23 @@ describe("WS Dispatcher", () => {
         prependMessages(1, page(51, 100), true);
         prependMessages(1, page(1, 50), false);
       }
+      function load500(): void {
+        setMessages(1, page(451, 500), true);
+        for (let top = 450; top > 0; top -= 50) prependMessages(1, page(top - 49, top), top > 50);
+      }
+      /** Runs `body` with the list reporting the reader on a message, scrolled up unless told. */
+      async function asReader(
+        spot: number | { id: number; atBottom: boolean },
+        body: () => Promise<void>,
+      ): Promise<void> {
+        const at = typeof spot === "number" ? { id: spot, atBottom: false } : spot;
+        const unregister = registerReadingAnchor((channelId) => (channelId === 1 ? at : null));
+        try {
+          await body();
+        } finally {
+          unregister();
+        }
+      }
       async function settle(): Promise<void> {
         for (let i = 0; i < 30; i++) await Promise.resolve();
       }
@@ -812,11 +829,9 @@ describe("WS Dispatcher", () => {
           },
         );
         rewire({ getMessages });
-        const unregister = registerReadingAnchor((channelId) => (channelId === 1 ? 10 : null));
-        try {
+        await asReader(10, async () => {
           setActiveChannel(1);
-          setMessages(1, page(451, 500), true);
-          for (let top = 450; top > 0; top -= 50) prependMessages(1, page(top - 49, top), top > 50);
+          load500();
 
           await resyncAndSettle();
 
@@ -824,9 +839,7 @@ describe("WS Dispatcher", () => {
             ids(1, 500).filter((id) => id !== 20),
           );
           expect(isWindowDetached(1)).toBe(true);
-        } finally {
-          unregister();
-        }
+        });
       });
 
       describe("a live message during the refetch is no proof the page reaches the window", () => {
@@ -869,6 +882,56 @@ describe("WS Dispatcher", () => {
         });
       });
 
+      describe("a reader scrolled up when the tail is beyond the paging bound", () => {
+        it("keeps the rows the reader is on, detached, and revalidates them", async () => {
+          const getMessages = serverHistory(1, 700);
+          rewire({ getMessages });
+          await asReader(120, async () => {
+            setActiveChannel(1);
+            load200();
+
+            await resyncAndSettle();
+
+            expect(getChannelMessages(1).map((m) => m.id)).toEqual(ids(1, 200));
+            expect(isWindowDetached(1)).toBe(true);
+            expect(isChannelLoaded(1)).toBe(true);
+            expect(getHistoryLoadState(1)).toBeNull();
+            expect(getMessages).toHaveBeenCalledWith(1, { before: 201, limit: 100 }, undefined);
+          });
+        });
+
+        it("drops a live row that landed during the refetch, beyond the gap", async () => {
+          rewire({ getMessages: serverHistory(1, 701) });
+          await asReader(120, async () => {
+            setActiveChannel(1);
+            load200();
+            mock.dispatch("ready", readyPayload);
+            mock.dispatch("ready", readyPayload);
+            mock.dispatch("chat_message", {
+              ...storedMessage(701),
+              user: { id: 2, username: "bob", avatar: null },
+            });
+            await settle();
+
+            expect(getChannelMessages(1).map((m) => m.id)).toEqual(ids(1, 200));
+            expect(isWindowDetached(1)).toBe(true);
+          });
+        });
+
+        it("follows the tail for a reader at the bottom", async () => {
+          rewire({ getMessages: serverHistory(1, 700) });
+          await asReader({ id: 195, atBottom: true }, async () => {
+            setActiveChannel(1);
+            load200();
+
+            await resyncAndSettle();
+
+            expect(getChannelMessages(1).map((m) => m.id)).toEqual(ids(251, 700));
+            expect(isWindowDetached(1)).toBe(false);
+          });
+        });
+      });
+
       it("replaces the window when the tail is beyond the paging bound", async () => {
         const getMessages = serverHistory(1, 700);
         rewire({ getMessages });
@@ -891,8 +954,7 @@ describe("WS Dispatcher", () => {
           has_more_after: true,
         });
         rewire({ getMessages, getMessagesAround });
-        const unregister = registerReadingAnchor((channelId) => (channelId === 1 ? 130 : null));
-        try {
+        await asReader(130, async () => {
           setActiveChannel(1);
           setAroundMessages(1, page(100, 160).reverse(), true, true);
 
@@ -906,9 +968,7 @@ describe("WS Dispatcher", () => {
           expect(msgs.find((m) => m.id === 130)!.content).toBe("edited while down");
           expect(isWindowDetached(1)).toBe(true);
           expect(isChannelLoaded(1)).toBe(true);
-        } finally {
-          unregister();
-        }
+        });
       });
 
       it("detaches the kept rows when the refetch fails, so no live row lands across the gap", async () => {
@@ -932,11 +992,9 @@ describe("WS Dispatcher", () => {
       it("keeps the reader's anchor when a splice overflows the row cap", async () => {
         const getMessages = vi.fn().mockResolvedValue({ messages: page(481, 530), has_more: true });
         rewire({ getMessages });
-        const unregister = registerReadingAnchor((channelId) => (channelId === 1 ? 10 : null));
-        try {
+        await asReader(10, async () => {
           setActiveChannel(1);
-          setMessages(1, page(451, 500), true);
-          for (let top = 450; top > 0; top -= 50) prependMessages(1, page(top - 49, top), top > 50);
+          load500();
           expect(isWindowDetached(1)).toBe(false);
 
           await resyncAndSettle();
@@ -944,27 +1002,21 @@ describe("WS Dispatcher", () => {
           expect(getChannelMessages(1).map((m) => m.id)).toEqual(ids(1, 500));
           expect(isWindowDetached(1)).toBe(true);
           expect(isChannelLoaded(1)).toBe(true);
-        } finally {
-          unregister();
-        }
+        });
       });
 
       it("trims the oldest rows when a splice overflows below the reader's anchor", async () => {
         const getMessages = vi.fn().mockResolvedValue({ messages: page(481, 530), has_more: true });
         rewire({ getMessages });
-        const unregister = registerReadingAnchor((channelId) => (channelId === 1 ? 490 : null));
-        try {
+        await asReader(490, async () => {
           setActiveChannel(1);
-          setMessages(1, page(451, 500), true);
-          for (let top = 450; top > 0; top -= 50) prependMessages(1, page(top - 49, top), top > 50);
+          load500();
 
           await resyncAndSettle();
 
           expect(getChannelMessages(1).map((m) => m.id)).toEqual(ids(31, 530));
           expect(isWindowDetached(1)).toBe(false);
-        } finally {
-          unregister();
-        }
+        });
       });
 
       it("falls back to the tail for a detached window no list is showing", async () => {

@@ -419,7 +419,7 @@ test("push-to-talk binds a key through capture and gates the mic on its real key
   nativePage: page,
 }) => {
   await ensureLoggedIn(page);
-  const keybind = page.getByRole("button", { name: "Push to talk keybind — click to capture" });
+  const keybind = page.getByRole("button", { name: /^Push to talk: / });
   const openKeybinds = async () => {
     await openSettings(page);
     await page
@@ -447,6 +447,7 @@ test("push-to-talk binds a key through capture and gates the mic on its real key
     // Capture polls the global key state; it returns once the key is released.
     await sendKeys(chords([VK.F16]));
     await expect(keybind).toHaveText("F16");
+    await expect(keybind).toHaveAccessibleName("Push to talk: F16");
     await page.keyboard.press("Escape");
 
     await page.locator(".channel-item.voice", { hasText: "voice-one" }).click();

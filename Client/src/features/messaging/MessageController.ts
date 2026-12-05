@@ -21,7 +21,7 @@ import {
   revalidateOlderRows,
   withLoadJournal,
 } from "./historyFetch";
-import { readingAnchor } from "./readingAnchor";
+import { heldReadingAnchor, readingAnchor } from "./readingAnchor";
 import { createChannelWarmup } from "./channelWarmup";
 import {
   setMessages,
@@ -96,7 +96,11 @@ function installTail(
   // When an older page landed meanwhile it is already on screen, so the whole
   // fetched range goes in: only rows older than that range are kept, and a
   // cached row the range no longer holds (deleted while away) drops out.
-  const splice = olderPageLanded(channelId, fetched, head);
+  // A reader scrolled up to a cached row older than the fetched range keeps it
+  // too: the range is spliced on, or, past a gap, left out (setMessages). A
+  // jump to present has no cached window and replaces what it shows.
+  const held = head === 0 ? null : heldReadingAnchor(channelId);
+  const splice = olderPageLanded(channelId, fetched, head) || readsBelow(held, fetched);
   const messages = splice ? fetched : trimmed.length > 0 ? trimmed : fetched;
   const hasMore = hasMoreBefore || messages.length < fetched.length;
   log.info("Messages loaded", {
@@ -106,7 +110,14 @@ function installTail(
   });
   // Past the row cap a splice trims away from the row the reader is on.
   setMessages(channelId, messages, hasMore, splice, splice ? readingAnchor(channelId) : null);
-  return splice ? (messages.at(-1)?.id ?? 0) : 0;
+  // Rows kept across a gap end below the fetched range.
+  return splice ? Math.min(messages.at(-1)?.id ?? 0, newestSentId(channelId) + 1) : 0;
+}
+
+/** Whether the reader is on a row older than the fetched range. */
+function readsBelow(held: number | null, fetched: readonly MessageResponse[]): boolean {
+  const oldestFetched = fetched.at(-1)?.id;
+  return held !== null && oldestFetched !== undefined && held < oldestFetched;
 }
 
 /**

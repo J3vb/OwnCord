@@ -20,6 +20,7 @@ import {
   getHistoryLoadState,
   hasMoreMessages,
   invalidateChannelMessageWindow,
+  isChannelLoaded,
   isWindowDetached,
   messagesStore,
   reattachToPresent,
@@ -390,7 +391,9 @@ describe("revisit keeps and revalidates older loaded history", () => {
   it("keeps the rows the reader is on when the kept older page passes the row cap", async () => {
     server = rows(1, 820);
     cacheWindow(351, 800);
-    const unregister = registerReadingAnchor((channelId) => (channelId === CH ? 305 : null));
+    const unregister = registerReadingAnchor((channelId) =>
+      channelId === CH ? { id: 305, atBottom: false } : null,
+    );
     try {
       await olderPageDuringRefetch();
     } finally {
@@ -401,6 +404,107 @@ describe("revisit keeps and revalidates older loaded history", () => {
     // the rows the reader scrolled up to, and the window detaches.
     expect(ids()).toEqual([...rows(301, 800)].map((m) => m.id));
     expect(isWindowDetached(CH)).toBe(true);
+  });
+
+  describe("a reader scrolled up in rows the refetch does not reach", () => {
+    /** The reader is on `id`, scrolled up from the bottom unless `atBottom`. */
+    function readerOn(id: number, atBottom = false): () => void {
+      return registerReadingAnchor((channelId) => (channelId === CH ? { id, atBottom } : null));
+    }
+
+    it("splices the refetch onto the rows the reader is on when it overlaps them", async () => {
+      server = rows(1, 1000);
+      cacheWindow(301, 800);
+      openWithUnread(0);
+      const unregister = readerOn(320);
+      try {
+        await controller().loadMessages(CH, new AbortController().signal);
+      } finally {
+        unregister();
+      }
+
+      // Five pages reach back to 501, short of the cached head at 301: the
+      // rows above the range stay, and the cap trims the newest end, not them.
+      expect(ids()).toEqual([...rows(301, 800)].map((m) => m.id));
+      expect(isWindowDetached(CH)).toBe(true);
+    });
+
+    it("keeps the rows the reader is on, detached, when more arrived than the refetch reads", async () => {
+      server = rows(1, 1200);
+      cacheWindow(401, 500);
+      openWithUnread(0);
+      const unregister = readerOn(420);
+      try {
+        await controller().loadMessages(CH, new AbortController().signal);
+        for (let i = 0; i < 30; i++) await Promise.resolve();
+      } finally {
+        unregister();
+      }
+
+      // 701..1200 cannot be joined to 401..500: the reader keeps their rows,
+      // and Jump to Present reaches the newest ones.
+      expect(ids()).toEqual([...rows(401, 500)].map((m) => m.id));
+      expect(isWindowDetached(CH)).toBe(true);
+      expect(isChannelLoaded(CH)).toBe(true);
+      expect(getHistoryLoadState(CH)).toBeNull();
+      // The kept rows are revalidated from just above the newest one.
+      expect(getMessages.mock.calls.at(-1)?.[1]).toEqual({ before: 501, limit: 100 });
+    });
+
+    it("still reaches the present when the reader jumps there from a detached window", async () => {
+      setAroundMessages(CH, rows(1, 80), true, true);
+      reattachToPresent(CH);
+      openWithUnread(0);
+      // The click lands while the list still shows the reader's old rows.
+      const unregister = readerOn(20);
+      try {
+        await controller().loadMessages(CH, new AbortController().signal);
+      } finally {
+        unregister();
+      }
+
+      expect(ids().at(-1)).toBe(200);
+      expect(ids()).not.toContain(20);
+      expect(isWindowDetached(CH)).toBe(false);
+    });
+
+    it("pages newer rows across the gap until the kept window reattaches", async () => {
+      server = rows(1, 1200);
+      cacheWindow(401, 500);
+      openWithUnread(0);
+      const ctrl = controller();
+      const signal = new AbortController().signal;
+      const unregister = readerOn(420);
+      try {
+        await ctrl.loadMessages(CH, signal);
+      } finally {
+        unregister();
+      }
+      for (let page = 0; page < 20 && isWindowDetached(CH); page++) {
+        // oxlint-disable-next-line no-await-in-loop -- each page continues from the last
+        await ctrl.loadNewerMessages(CH, signal);
+      }
+
+      expect(isWindowDetached(CH)).toBe(false);
+      expect(ids().at(-1)).toBe(1200);
+      const shown = ids();
+      expect(shown).toEqual([...rows(shown[0]!, 1200)].map((m) => m.id));
+    });
+
+    it("still follows the tail for a reader at the bottom", async () => {
+      server = rows(1, 1200);
+      cacheWindow(401, 500);
+      openWithUnread(0);
+      const unregister = readerOn(490, true);
+      try {
+        await controller().loadMessages(CH, new AbortController().signal);
+      } finally {
+        unregister();
+      }
+
+      expect(ids()).toEqual([...rows(701, 1200)].map((m) => m.id));
+      expect(isWindowDetached(CH)).toBe(false);
+    });
   });
 
   it("leaves the kept rows alone when the revisit is aborted during their revalidation", async () => {

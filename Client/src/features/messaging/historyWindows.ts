@@ -7,7 +7,6 @@
 import type { MessageResponse } from "../../lib/types";
 import { MAX_MESSAGES_PER_CHANNEL, messageResponseToMessage } from "./messageModel";
 import type { Message, MessagesState } from "./messageModel";
-import { isUnreconciledEcho } from "./echoReconcile";
 import { sameValue } from "./sameValue";
 import { mergeHeldState } from "../../lib/linkPreviewState";
 import { endLoadJournal, startLoadJournal } from "./loadJournal";
@@ -17,6 +16,8 @@ export {
 } from "./loadJournal";
 import { replayFirstPage, replayLoadJournal } from "./loadJournalReplay";
 export { reduceRevalidateRows } from "./historyRevalidate";
+export { reduceHoldAcrossGap } from "./historyGap";
+import { carryRows, pageReaches, withChannelWindow } from "./historyWindowParts";
 
 /** setChannelLoading's reducer. */
 export function reduceSetChannelLoading(prev: MessagesState, channelId: number): MessagesState {
@@ -62,31 +63,6 @@ export function reduceSetChannelLoadError(prev: MessagesState, channelId: number
   return endLoadJournal({ ...prev, historyLoadState: updated, detachedChannels }, channelId);
 }
 
-/** The rows of the loaded window that outlive a fetched page: live rows newer
- *  than the fetch floor, and optimistic rows the page does not echo. */
-function carryRows(
-  previous: readonly Message[],
-  trimmed: readonly Message[],
-  carryFloor: number,
-): Message[] {
-  const snapshotIds = new Set(trimmed.map((m) => m.id));
-  // A pending/OFFLINE-failed row whose chat_send_ok ack was lost to the same
-  // disconnect that forced this resync would otherwise survive forever
-  // (its id stays 0, so it can never collide with the real id above) while
-  // the fresh snapshot already carries its persisted echo — drop it rather
-  // than show both. Each snapshot row is consumed by at most one carried
-  // row so two genuinely distinct sends with identical text each keep a row.
-  const consumedEchoes = new Set<number>();
-  return previous.filter((m) => {
-    if (snapshotIds.has(m.id)) return false;
-    if (m.status === "sent") return m.id > carryFloor;
-    const echoIdx = trimmed.findIndex((s, i) => !consumedEchoes.has(i) && isUnreconciledEcho(m, s));
-    if (echoIdx === -1) return true;
-    consumedEchoes.add(echoIdx);
-    return false;
-  });
-}
-
 /** The fetched page, each row replaced by the loaded one when nothing changed. */
 function reuseUnchangedRows(previous: readonly Message[], trimmed: readonly Message[]): Message[] {
   // A row nothing changed keeps its object, so the list can keep its DOM row
@@ -109,14 +85,10 @@ function olderThanPage(
   hasMore: boolean,
   splice: boolean,
 ): Message[] {
-  // Kept when the page reaches what was loaded at fetch start, or the unbroken
-  // tail an install left since; a gap, or a whole-channel page, replaces.
+  // Kept when the page reaches the loaded rows; a gap, or a whole-channel
+  // page, replaces.
   const minId = trimmed[0]?.id ?? 0;
-  const tail = prev.loadedChannels.has(channelId) && !prev.detachedChannels.has(channelId);
-  const reaches =
-    minId <= (prev.loadWatermark?.get(channelId) ?? 0) ||
-    (tail && previous.some((m) => m.status === "sent" && m.id >= minId));
-  return splice && hasMore && trimmed.length > 0 && reaches
+  return splice && hasMore && trimmed.length > 0 && pageReaches(prev, channelId, previous, minId)
     ? previous.filter((m) => m.status === "sent" && m.id < minId)
     : [];
 }
@@ -146,41 +118,6 @@ function capMerged(
     merged = previous;
   }
   return { merged, mergeTrimmed, keepHead };
-}
-
-/** The state after a history window replaced one channel's rows: loaded, no
- *  longer loading, `hasMore` and `detached` as given. */
-function withChannelWindow(
-  prev: MessagesState,
-  channelId: number,
-  merged: readonly Message[],
-  hasMoreAbove: boolean,
-  detached: boolean,
-): MessagesState {
-  const updatedMessages = new Map(prev.messagesByChannel);
-  updatedMessages.set(channelId, merged);
-
-  const updatedLoaded = new Set(prev.loadedChannels);
-  updatedLoaded.add(channelId);
-
-  const updatedHasMore = new Map(prev.hasMore);
-  updatedHasMore.set(channelId, hasMoreAbove);
-
-  const updatedLoadState = new Map(prev.historyLoadState);
-  updatedLoadState.delete(channelId);
-
-  const updatedDetached = new Set(prev.detachedChannels);
-  if (detached) updatedDetached.add(channelId);
-  else updatedDetached.delete(channelId);
-
-  return {
-    ...prev,
-    messagesByChannel: updatedMessages,
-    loadedChannels: updatedLoaded,
-    hasMore: updatedHasMore,
-    historyLoadState: updatedLoadState,
-    detachedChannels: updatedDetached,
-  };
 }
 
 /** setMessages' reducer: merge a newest-first REST page into the channel's window. */

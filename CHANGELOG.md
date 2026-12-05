@@ -138,6 +138,10 @@ release changes the database, and anything an operator must do first.)
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
 - Staying muted or deafened with Enhanced Noise Suppression on no longer keeps the app busy: after a few seconds the microphone's noise suppression and voice detection pause until you unmute (about a fifth of a CPU core down to almost nothing).
 
+**Desktop app**
+
+- The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
+
 **Moderation**
 
 - A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
@@ -243,11 +247,13 @@ release changes the database, and anything an operator must do first.)
 - New `server.bind_address` setting: the server can listen on one address only, such as `127.0.0.1` for a reverse proxy on the same machine. Left empty (the default), it still listens on every network.
 - Live connections are now capped at 4,000 by default (`server.max_ws_connections`), far above what one server carries. Set `0` for no limit; a value you already set is kept.
 - Built-in Let's Encrypt (`tls.mode: "acme"`) is now tested end to end against a test certificate authority: first certificate, renewal before expiry with no restart and no dropped connections, a failed renewal, and restarts. The hosting guide explains how renewal behaves.
+- A Let's Encrypt renewal that keeps failing now logs a warning ("Let's Encrypt certificate renewal is failing", support event `acme_renewal_failing`) within about two hours of the first failed try, and every 6 hours while it lasts. Before, only the admin panel's attention list showed it.
 - The chat connection now reads `server.allowed_origins` the same way voice, first-run setup and file downloads do: each entry must be a full origin. Pattern entries such as `https://*.example.com` and entries without a scheme such as `chat.example.com` no longer match there. List each `https://host[:port]` origin, or use `"*"`. The server logs a warning at startup for each such entry.
 - The chat connection now accepts the desktop app's own origins, a page served from the server itself when the proxy adds an explicit `:443` or `:80` to the host, and IPv6 origins such as `https://[::1]:8443` listed in `server.allowed_origins`.
 - Plugins: the `http`, `storage`, `events` and `ui` manifest permissions are now reserved names that grant nothing, and `plugins.http_allowlist` is a reserved setting with no effect. Existing manifests and config files still load unchanged.
 - The first-run setup page works behind a proxy that adds an explicit `:443` or `:80` to the host.
 - The setup wizard refuses an IP address as the Let's Encrypt domain; it needs a full domain name such as `chat.example.com`.
+- An idle server uses much less CPU: its background save timers now run only while there is something to save (about 93% less CPU when nobody is active, noticeable on a NAS or Raspberry Pi).
 - `chatserver` commands (`token`, `restore`, `config reset-overrides`, `healthcheck`) now take `--config <path>`, and without a `config.yaml` they run on the defaults and your `OWNCORD_*` variables instead of writing one, so they work in a throwaway Docker container with only the data volume (see Docker in detail, "Commands in a container"). Starting the server with `--config` is refused; the server still reads `config.yaml` from its working folder.
 - On a database over 256 MB the server could hold about 2 GB of memory in page caches; each reader connection now keeps 8 MB (the writer keeps 64 MB). Sign-in and file lookups that run on every request are also prepared once instead of each time.
 
@@ -257,6 +263,7 @@ release changes the database, and anything an operator must do first.)
 - **When loading newer messages failed, the app showed an error and tried again every few seconds.** It now shows a Retry button at the bottom of the list.
 - **Switching channel or typing while the app reconnected could sign you out and forget your saved login.** The app now waits until it is signed in again before it sends anything.
 - **A message posted just as you opened a channel could be missing from it until you came back.** The channel checks for new messages once more right after it opens.
+- **Scrolled far back in a long channel, the list could jump to another spot when it reloaded after a reconnect or when you came back to it with many new messages.** It now stays on the message you were reading; Jump to Present takes you to the newest ones.
 - **A forum reloading after a reconnect could show older reply counts and drop a brand-new post.** Changes that arrive while it reloads now stay.
 - **Closing New Post while it was still sending could post it without its files.** The files are kept until the post is confirmed or refused.
 - **Clicking a picture or clip while automatic loading was paused by a request filter left the viewer blank.** A click now loads it right away.
@@ -264,6 +271,9 @@ release changes the database, and anything an operator must do first.)
 - **In an encrypted call, some people could not hear others for a few minutes after the call's key holder briefly lost connection.** Everyone gets the new call key again after the reconnect.
 - **Linux: your microphone could stay silent for the rest of a call after the call reconnected, while the app showed it as on.** It is sent again after the reconnect and when you unmute.
 - **The game you are playing disappeared from your status for a while when Settings > Activity was open.** It now stays.
+- **On a phone in Command Deck, the bottom bar stayed hidden after you closed the keyboard with Back.** It comes back as the keyboard closes; your draft stays, and a tap on the message box opens the keyboard again.
+- **Screen readers said "is typing" again every few seconds while someone kept typing.** It is said once, and again only when who is typing changes.
+- **Screen readers now hear the Push to talk key** in Settings, the prompt to press one, and the key you picked. The prompt's colour is easier to read on dark themes.
 - **Safari and other WebKit browsers could not connect from the browser client when the server ran without TLS (`tls.mode: off`) on plain HTTP.** The page now allows a plain `ws://` connection to its own server; a page served over HTTPS still allows only `wss://`.
 - **A Linux service whose server failed at every start (an invalid config, a database from a newer version) restarted forever.** The shipped systemd unit now stops after 5 starts within a minute and shows the service as failed. Copy the new `deploy/owncord.service` to get this; after fixing the cause, run `systemctl reset-failed owncord` and start it.
 - **Signing out, removing a saved server or turning off Remember password while the OS keyring (or the phone's key store) refused the change could leave the older saved sign-in in place for a later start.** The app now says the sign-in is still stored, never uses that older copy, and finishes the removal once the keyring answers again.
@@ -279,10 +289,8 @@ release changes the database, and anything an operator must do first.)
 
 - **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.
 - **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
-- **Scrolling far back in a long channel while it reloads can make the list jump** to another spot. Scroll back to where you were; nothing is lost.
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on updates; choose "More info", then "Run anyway".
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
-- **On a phone in Command Deck, out of a call, after you close the keyboard with Back, the bottom bar stays hidden** until you tap outside the message box.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
 
 ### Under the hood

@@ -7,7 +7,7 @@
 # an invalid issue form silently stops appearing in the chooser, so changes here
 # want a look at the live "New issue" page afterwards.
 name: Bug report
-description: Something in the server, desktop client, or admin panel is broken.
+description: Something in the server, the desktop or Android app, the browser client, or the admin panel is broken.
 title: "bug: "
 labels: ["bug"]
 body:
@@ -42,7 +42,7 @@ body:
       description: Numbered steps from a known starting state. A bug nobody can reproduce cannot be fixed.
       placeholder: |
         1. Start the server with …
-        2. In the client, open …
+        2. In the app, open …
         3. …
     validations:
       required: true
@@ -53,9 +53,11 @@ body:
       label: Component
       options:
         - Server
-        - Desktop client
+        - Desktop app (Windows or Linux)
+        - Android app
+        - Browser client
         - Admin panel
-        - Both server and client
+        - More than one of these
         - Not sure
     validations:
       required: true
@@ -69,16 +71,18 @@ body:
         deliberately not exposed on the unauthenticated /health endpoint, so
         "unknown" is a fine answer if you are not the operator. A server built
         from source reports "dev".
-      placeholder: "1.2.0-alpha.4 / dev / unknown"
+      placeholder: "3.0.0 / dev / unknown"
     validations:
       required: false
 
   - type: input
     id: client-version
     attributes:
-      label: Client version
-      description: Settings → Diagnostics & logs shows it. Leave blank for a server-only bug.
-      placeholder: "1.2.0-alpha.4"
+      label: App version
+      description: >-
+        Settings → About in the desktop app, the Android app or the browser
+        client. Leave blank for a server-only bug.
+      placeholder: "3.0.0"
     validations:
       required: false
 
@@ -86,10 +90,14 @@ body:
     id: os
     attributes:
       label: Operating system
+      description: Where the bug shows. For a server-only bug, the server's system.
       options:
         - Windows 10
         - Windows 11
         - Linux
+        - Android
+        - macOS (browser client only)
+        - iOS or iPadOS (browser client only)
         - Other
     validations:
       required: true
@@ -98,7 +106,9 @@ body:
     id: arch
     attributes:
       label: CPU architecture
-      description: ARM64 currently applies to the Linux desktop client; there is no ARM64 server release yet.
+      description: >-
+        The server, the Windows app and the Linux app are released for both x64
+        and ARM64. The Android app runs on 64-bit ARM.
       options:
         - x64
         - ARM64 (aarch64)
@@ -117,7 +127,7 @@ body:
         - Docker / Compose
         - Linux systemd service
         - Windows service (NSSM or Task Scheduler)
-        - Not applicable — client-only bug
+        - Not applicable — app-only bug
         - Not sure
     validations:
       required: true
@@ -152,14 +162,19 @@ body:
   - type: dropdown
     id: webview
     attributes:
-      label: Client webview
+      label: Webview or browser
       description: >-
-        The desktop client renders through the OS webview — WebView2 on Windows,
-        WebKitGTK on Linux — so rendering and networking bugs often depend on it.
-        Skip this for a server-only bug.
+        The apps render through the system webview: WebView2 on Windows,
+        WebKitGTK on Linux, Android System WebView on Android. The browser
+        client runs in your browser. Rendering, media and connection bugs often
+        depend on it. Skip this for a server-only bug.
       options:
-        - WebView2 (Windows)
-        - WebKitGTK (Linux)
+        - WebView2 (Windows app)
+        - WebKitGTK (Linux app)
+        - Android System WebView (Android app)
+        - Chrome, Edge or another Chromium browser
+        - Firefox
+        - Safari or another WebKit browser
         - Not applicable / not sure
     validations:
       required: false
@@ -170,16 +185,19 @@ body:
       label: Support bundle, logs, screenshots, or anything else
       description: >-
         Attach a support bundle if you can — it is usually the fastest way to a
-        fix. Desktop client: Settings → Diagnostics & logs → Export Support
-        Bundle. Server operator: admin
-        panel → Diagnostics → Create support bundle preview, review it, then
-        Confirm download. Both are local files that upload nothing, but review
-        them before sharing: the client bundle copies log lines verbatim and
-        lists your saved server names, addresses and usernames, so check or
-        remove those before attaching it, or share it privately with a
-        maintainer instead. You can also paste plain server console output or
-        client logs. Redact tokens, invite codes and anything else you would
-        not post publicly, and never paste `config.yaml` or `.env` — see the
-        warning at the top.
+        fix. Both kinds are files you save yourself; nothing is uploaded.
+        In the desktop app, the Android app or the browser client:
+        Settings → Diagnostics & logs → Export support bundle. Tokens,
+        passwords, keys, links (cut to the server name), email and IP addresses
+        and your home folder name are removed first, but plain words in a log
+        line cannot be recognised, and the bundle lists your saved servers by
+        name and username, so read it before attaching it, or share it
+        privately with a maintainer instead. Server operator: admin panel →
+        Diagnostics → Create support bundle preview, check the list, then
+        Confirm download. It holds settings, versions and counts, never
+        messages, names, addresses or raw log lines. You can also paste plain
+        server console output or app logs. Redact tokens, invite codes and
+        anything else you would not post publicly, and never paste
+        `config.yaml` or `.env` — see the warning at the top.
     validations:
       required: false

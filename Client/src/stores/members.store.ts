@@ -332,8 +332,11 @@ export function setTyping(channelId: number, userId: number): void {
   }
 
   membersStore.setState((prev) => {
-    const nextTyping = new Map(prev.typingUsers);
     const channelSet = prev.typingUsers.get(channelId);
+    // A heartbeat from someone already typing only restarts the timer below:
+    // a new map would wake every typing indicator for nothing.
+    if (channelSet?.has(userId) === true) return prev;
+    const nextTyping = new Map(prev.typingUsers);
     const nextSet = new Set(channelSet ?? []);
     nextSet.add(userId);
     nextTyping.set(channelId, nextSet);

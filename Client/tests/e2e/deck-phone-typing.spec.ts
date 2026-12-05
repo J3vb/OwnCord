@@ -72,10 +72,10 @@ async function typeIn(page: Page, box: Locator, height?: number): Promise<void> 
   await page.setViewportSize({ width: size.width, height: height ?? size.height - KEYBOARD_PX });
 }
 
-/** Back closes the keyboard and leaves focus in the box: the viewport grows back. */
+/** Back closes the keyboard: the viewport grows back, and the box lets go of focus. */
 async function closeKeyboard(page: Page, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize(size);
-  await expect.poll(() => isTyping(page)).toBe(true);
+  await expect.poll(() => isTyping(page)).toBe(false);
 }
 
 /** A tap on the chat takes focus out of the box. */
@@ -245,14 +245,20 @@ test.describe("phone Command Deck while typing, 360 x 640", () => {
     await expect(yourRow(page)).toBeVisible();
   });
 
-  test("box focused, keyboard closed: out of a call the bar stays empty, in a call Mute and Leave stay", async ({
+  test("Back closing the keyboard brings the bar back, keeps the draft, and a tap on the box folds it again", async ({
     page,
   }) => {
     const size = { width: 360, height: 640 };
     await startPhoneDeck(page, GUNMETAL);
     const padding = await bottomPadding(statusBar(page));
     await typeIn(page, chatBox(page));
+    await chatBox(page).fill("draft");
     await closeKeyboard(page, size);
+    await expect(chatBox(page)).not.toBeFocused();
+    await expect(chatBox(page)).toHaveValue("draft");
+    await expect(yourRow(page)).toBeVisible();
+    await chatBox(page).tap();
+    await expect.poll(() => isTyping(page)).toBe(true);
     await expectBarEmpty(page, padding);
     await expectBoxInView(page);
     await tapChat(page);
@@ -260,9 +266,9 @@ test.describe("phone Command Deck while typing, 360 x 640", () => {
     await enterCall(page);
     await expect(callBar(page)).toBeVisible();
     await typeIn(page, chatBox(page));
+    await expectCallWhileTyping(page, "keyboard open");
     await closeKeyboard(page, size);
-    await expectCallWhileTyping(page, "keyboard closed by Back");
-    await tapChat(page);
+    await expect(chatBox(page)).not.toBeFocused();
     await expect(callBar(page)).toBeVisible();
   });
 
