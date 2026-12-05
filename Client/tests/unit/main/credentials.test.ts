@@ -13,6 +13,7 @@ import { createMainPage } from "@pages/MainPage";
 import {
   latestConnectPage,
   loginAndReachAuthOk,
+  signInToMain,
   readyFrame,
   useMainHarness,
 } from "../../helpers/mainHarness";
@@ -219,13 +220,7 @@ describe("main.ts startup resume of the stored token", () => {
 
   /** Re-enter the connect page the way a fresh launch does: no skip flag. */
   async function relaunch(): Promise<void> {
-    await loginAndReachAuthOk("elsewhere.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
-      server_name: "Elsewhere",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("elsewhere.example:8443", "Elsewhere");
     vi.mocked(createMainPage).mockClear();
     // A fresh launch has no logout behind it, so the skip flag a session end
     // would leave in sessionStorage must not exist when the page mounts.
@@ -447,13 +442,7 @@ describe("main.ts quick-switch resume", () => {
 
   /** Sign in on server A, then leave it the way the quick-switch overlay does. */
   async function quickSwitchAway(profiles: Array<typeof profile>): Promise<void> {
-    await loginAndReachAuthOk("server-a.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
-      server_name: "Server A",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("server-a.example:8443", "Server A");
     mockProfileManager.getAll.mockReturnValue(profiles);
     vi.mocked(resumeSavedSession).mockResolvedValue({
       outcome: "resumed",

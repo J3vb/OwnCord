@@ -26,6 +26,14 @@ Wants=network-online.target
 # a server never boots into an empty state directory. Move it first: see
 # "Migrating from the /opt/owncord data layout" in docs/deployment.md.
 AssertPathExists=!/opt/owncord/data
+# A server that fails at every start (an invalid config, a database from a
+# newer version) stops here instead of restarting forever: 5 starts within
+# 60s park the unit as failed. With RestartSec=3 a crash loop reaches 5 starts
+# in about 15s, while the single restart after a self-update, backup restore or
+# setup-wizard change stays far below it. Fix the cause, then run
+# `systemctl reset-failed owncord` and start it again.
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -46,10 +54,6 @@ ExecStart=/opt/owncord/chatserver
 # they did under on-failure.
 Restart=always
 RestartSec=3
-# RestartSec=3 means at most 4 starts fit in systemd's default 10s start-limit
-# window, so the default burst of 5 is never reached and a crash loop restarts
-# forever instead of parking the unit as failed. To make a crash loop trip the
-# limit, set StartLimitBurst to 3 (≤ the 4 starts that fit in the window).
 
 # The server drains gracefully on SIGTERM: up to 30s for the HTTP drain, up
 # to 10s for each other shutdown step, and the whole teardown capped at 50s;

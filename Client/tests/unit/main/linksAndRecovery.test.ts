@@ -13,12 +13,11 @@ import { createConnectPage } from "@pages/ConnectPage";
 import {
   latestConnectPage,
   startupApiClient,
-  loginAndReachAuthOk,
+  signInToMain,
   signedInWithDeepLinkHandler,
   dialogShows,
   dialogEl,
   clickDialog,
-  readyFrame,
   useMainHarness,
 } from "../../helpers/mainHarness";
 
@@ -384,13 +383,7 @@ describe("main.ts render failure recovery (4.12)", () => {
 
 describe("main.ts connect page after a protocol-epoch refusal", () => {
   it("mounts the update notifier on the connect page so a refused client can update in place", async () => {
-    await loginAndReachAuthOk("server-a.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
-      server_name: "Server A",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("server-a.example:8443", "Server A");
 
     // The real dispatcher's auth_error handler records the host when the
     // server says this client's epoch is too old (dispatcher/core.test.ts covers
@@ -460,13 +453,7 @@ describe("main.ts connect page after a protocol-epoch refusal", () => {
   });
 
   it("keeps the stored credential on a protocol-epoch refusal, unlike an ordinary auth_error", async () => {
-    await loginAndReachAuthOk("server-d.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
-      server_name: "Server D",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("server-d.example:8443", "Server D");
 
     vi.mocked(deleteCredential).mockClear();
     // What the dispatcher does on protocol_epoch_unsupported (Codex P2).
@@ -483,13 +470,7 @@ describe("main.ts connect page after a protocol-epoch refusal", () => {
     expect(deleteCredential).not.toHaveBeenCalled();
 
     // Contrast: the same logout for an ordinary reason removes it.
-    await loginAndReachAuthOk("server-d.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
-      server_name: "Server D",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("server-d.example:8443", "Server D");
     clearAuth("user");
     await Promise.resolve();
     await Promise.resolve();
@@ -534,18 +515,12 @@ describe("main.ts session ownership", () => {
     // the connect page, which re-runs the health probe on mount.
     mockServerInfo.value = {
       name: "Test Server",
-      protocol_epoch: 2,
+      protocol_epoch: 1,
       browser_client_enabled: false,
       registration_mode: "approval",
       retention: { messages_days: 30 },
     };
-    await loginAndReachAuthOk("snapshot.example:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
-      server_name: "Snapshot Co",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("snapshot.example:8443", "Snapshot Co");
     clearAuth();
     await Promise.resolve();
     await Promise.resolve();
@@ -581,7 +556,7 @@ describe("main.ts session ownership", () => {
     // An unrecognised mode string is unavailable, not "open".
     mockServerInfo.value = {
       name: "Test Server",
-      protocol_epoch: 2,
+      protocol_epoch: 1,
       browser_client_enabled: false,
       registration_mode: "banana",
     };
@@ -592,13 +567,7 @@ describe("main.ts session ownership", () => {
   it("a degraded (503) health still runs the server-info probe", async () => {
     // Round-trip through the main page so a fresh connect page (and its
     // health interval) is mounted, as the snapshot test above does.
-    await loginAndReachAuthOk("localhost:8443", "alex", {
-      user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
-      server_name: "Local",
-      motd: "",
-    });
-    emitTauriEvent("ws-message", readyFrame());
-    await vi.advanceTimersByTimeAsync(800);
+    await signInToMain("localhost:8443", "Local");
     clearAuth();
     for (let i = 0; i < 4; i++) await Promise.resolve();
     await vi.advanceTimersByTimeAsync(50);
@@ -636,7 +605,7 @@ describe("main.ts session ownership", () => {
     connectPage.updateCompatibility.mockClear();
     mockServerInfo.value = {
       name: "Typed",
-      protocol_epoch: 2,
+      protocol_epoch: 1,
       browser_client_enabled: false,
       registration_mode: "open",
     };
@@ -647,7 +616,7 @@ describe("main.ts session ownership", () => {
     expect(connectPage.updateCompatibility).toHaveBeenCalledWith(
       "typed.example:8443",
       expect.any(String),
-      2,
+      1,
     );
   });
 

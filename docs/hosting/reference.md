@@ -25,6 +25,19 @@ The shipped unit is `deploy/owncord.service`. Why each part is there:
   panel.** With older OwnCord releases, the new process was killed by systemd's
   cleanup. The current unit file fixes that.
 
+- **`StartLimitIntervalSec=60` and `StartLimitBurst=5`.** A server that
+  fails at every start, such as one with an invalid `config.yaml` or a
+  database from a newer OwnCord version, stops after 5 starts within a minute.
+  systemd then shows the service as `failed` instead of restarting it forever.
+  A self-update, backup restore or **Restart server** click is a single
+  restart and stays well under the limit. Once you have fixed the cause (the
+  reason is in `journalctl -u owncord`), clear the count and start again:
+
+  ```sh
+  sudo systemctl reset-failed owncord
+  sudo systemctl start owncord
+  ```
+
 - **`TimeoutStopSec=60`.** On `SIGTERM` the server shuts down gracefully. It
   allows up to 30 seconds to finish open HTTP requests and up to 10 seconds
   for each other step. The whole shutdown is capped at 50 seconds. A normal
