@@ -179,3 +179,101 @@ test("a ref-suffixed workflow path still identifies ci.yml", () => {
   assert.equal(mainRunFound, true);
   assert.deepEqual([...excludedSuites], [2]);
 });
+
+// ── The required set, ci.yml and the docs must agree ────────────────────────
+// A required name that no ci.yml job carries never reports and blocks every PR;
+// a required job left `continue-on-error` reports success while red; a required
+// check the testing doc does not list as gating misleads whoever reads it.
+// CodeQL's Analyze contexts come from repository settings, not ci.yml.
+
+const CI_WORKFLOW = ".github/workflows/ci.yml";
+const TESTING_DOC = "docs/testing-behavior.md";
+
+// Each top-level job's `name:` and job-level `continue-on-error:`, read from
+// the two-space job keys under `jobs:`. A `${{ … }}` in a name (a matrix leg)
+// matches any text.
+function ciJobs(src) {
+  const body = src.slice(src.indexOf("\njobs:\n"));
+  const jobs = [];
+  let job = null;
+  for (const line of body.split("\n")) {
+    const key = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
+    if (key) {
+      job = { key: key[1], name: key[1], continueOnError: null };
+      jobs.push(job);
+      continue;
+    }
+    if (!job) continue;
+    const name = line.match(/^ {4}name:\s*(.+?)\s*$/);
+    if (name) job.name = name[1];
+    const coe = line.match(/^ {4}continue-on-error:\s*(.+?)\s*$/);
+    if (coe) job.continueOnError = coe[1];
+  }
+  return jobs;
+}
+
+function jobFor(jobs, context) {
+  return jobs.find((j) => {
+    const pattern = j.name
+      .split(/\$\{\{[^}]*\}\}/)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".+");
+    return new RegExp(`^${pattern}$`).test(context);
+  });
+}
+
+// The first cell of each row of the docs' check table, expanded:
+// "Alpha, Beta" is two names (a comma before a capital), and
+// "X (a) and (b)" is "X (a)" and "X (b)".
+// Returns name -> the row's third cell ("What blocks on it").
+function documentedChecks(src) {
+  const rows = new Map();
+  for (const line of src.split("\n")) {
+    if (!line.startsWith("| ")) continue;
+    const cells = line.split("|").map((c) => c.trim());
+    if (cells.length < 5) continue;
+    for (const part of cells[1].split(/, (?=[A-Z])/)) {
+      const pair = part.match(/^(.*) \(([^)]+)\) and \(([^)]+)\)$/);
+      const names = pair ? [`${pair[1]} (${pair[2]})`, `${pair[1]} (${pair[3]})`] : [part];
+      for (const n of names) rows.set(n, cells[3]);
+    }
+  }
+  return rows;
+}
+
+const ciSrc = readFileSync(join(ROOT, CI_WORKFLOW), "utf8");
+const jobs = ciJobs(ciSrc);
+const fromCi = real.filter((c) => !c.startsWith("Analyze ("));
+
+test("the ci.yml parser sees the jobs it must", () => {
+  assert.equal(jobFor(jobs, "Server Build & Test (windows-latest)")?.key, "server-build-test");
+  assert.equal(jobFor(jobs, "Client E2E (web portal)")?.key, "client-web");
+  assert.equal(jobFor(jobs, "No Such Check"), undefined);
+});
+
+test(`every required context outside CodeQL is a job in ${CI_WORKFLOW}`, () => {
+  const missing = fromCi.filter((c) => !jobFor(jobs, c));
+  assert.deepEqual(missing, []);
+});
+
+test("no required job is continue-on-error, so red reports red", () => {
+  const soft = fromCi
+    .map((c) => jobFor(jobs, c))
+    .filter((j) => j?.continueOnError !== null && j?.continueOnError !== undefined)
+    .map((j) => `${j.name}: continue-on-error ${j.continueOnError}`);
+  assert.deepEqual(soft, []);
+});
+
+test("the browser client's web portal suite is a required, blocking check", () => {
+  // 3.0.0 marks the browser client stable; its CI lane must gate like one.
+  assert.ok(real.includes("Client E2E (web portal)"));
+  assert.equal(jobFor(jobs, "Client E2E (web portal)")?.continueOnError, null);
+});
+
+test(`${TESTING_DOC} lists every required context as gating dev merges`, () => {
+  const documented = documentedChecks(readFileSync(join(ROOT, TESTING_DOC), "utf8"));
+  const wrong = real
+    .filter((c) => !documented.get(c)?.startsWith("PR merge into `dev`"))
+    .map((c) => `${c}: ${documented.get(c) ?? "not in the table"}`);
+  assert.deepEqual(wrong, []);
+});
