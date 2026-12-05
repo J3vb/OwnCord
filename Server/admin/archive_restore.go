@@ -73,11 +73,11 @@ func WritePreRestoreArchive(ctx context.Context, cfg *config.Config, configPath 
 	opts := SetupOptions{RunningCfg: cfg, ConfigPath: configPath}
 	built, err := buildArchiveWith(ctx, live, opts, paths, work, archiveBuildOptions{durable: true, raw: live == nil})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("building the pre-restore archive: %w", err)
 	}
 	dest, err := freeBackupPathExt(paths.dir, PreRestoreBackupPrefix+time.Now().UTC().Format("20060102_150405"), ".zip")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("naming the pre-restore archive: %w", err)
 	}
 	if err := os.Rename(built, dest); err != nil {
 		return "", fmt.Errorf("storing the pre-restore archive: %w", err)

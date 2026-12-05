@@ -21,6 +21,9 @@ import (
 // restoreMarkersRel is the erasure marker file under the data folder (internal/app opens it there).
 const restoreMarkersRel = "erasure/markers.sqlite"
 
+// erasureKeyEnv holds the erasure key when the server is given it from its environment (auth reads it).
+const erasureKeyEnv = "OWNCORD_ERASURE_KEY"
+
 // restoreCarriedKeys are key files the restore keeps from the live data folder when the archive lacks
 // them: a freshly generated key would lock out two-factor users, orphan every erasure marker, or end
 // every push subscription.
@@ -77,8 +80,16 @@ retention sweeps recorded since then stay in force.
 		fmt.Fprintf(os.Stderr, "error: %v — nothing changed. Start the server to finish the database restore it has staged, or delete %s.restore-pending.json to cancel it, then run this again.\n", err, layout.dbPath)
 		return 1
 	}
-	if err := layout.recoverInterrupted(); err != nil {
+	configBack, err := layout.recoverInterrupted()
+	if err == nil && !configBack {
+		err = layout.checkNoStrayAside()
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 1
+	}
+	if configBack {
+		fmt.Fprintln(os.Stderr, "config.yaml was put back too, so this run's settings are out of date: run the same command again to restore the archive")
 		return 1
 	}
 	layout.clearLeftovers()
@@ -88,52 +99,38 @@ retention sweeps recorded since then stay in force.
 // restore runs a checked archive: unpack, verify, carry, take the safety archive, swap. Any failure
 // before the swap leaves the live files as they were.
 func (l *restoreLayout) restore(ctx context.Context, zr *zip.Reader, plan *archivePlan, source string) int {
-	reserve := l.cfg.Server.MinFreeDiskBytes()
 	fail := func(format string, args ...any) int {
 		l.discardStaging()
 		fmt.Fprintf(os.Stderr, "error: "+format+" — nothing was changed\n", args...)
 		return 1
 	}
-	for key, need := range plan.needByRoot {
-		if free, err := diskutil.FreeBytes(l.root(key).dir); err == nil && (free < need || free-need < reserve) {
-			return fail("unpacking needs about %d MB in %s, %d MB is free and %d MB is kept in reserve (server.min_free_disk_mb)", need>>20, l.root(key).dir, free>>20, reserve>>20)
-		}
-	}
-	if err := l.unpack(zr, plan); err != nil {
-		return fail("unpacking the archive: %v", err)
-	}
-	dbRoot := l.dbRoot()
-	staged := filepath.Join(dbRoot.staging(), filepath.Base(l.dbPath))
-	if err := verifyStagedDatabase(ctx, staged); err != nil {
+	if err := l.prepare(ctx, zr, plan); err != nil {
 		return fail("%v", err)
-	}
-	if err := l.carryKeys(); err != nil {
-		return fail("%v", err)
-	}
-	if err := l.mergeMarkers(ctx); err != nil {
-		return fail("%v", err)
-	}
-	if plan.config != nil && !l.withConfig {
-		if differs, err := configDiffers(plan.config, l.cfgPath); err == nil && differs {
-			fmt.Fprintf(os.Stderr, "note: the archive's config.yaml differs from %s and was not applied; add --with-config to apply it\n", l.cfgPath)
-		}
 	}
 
 	pre, err := l.planSwap(filepath.Base(source))
 	if err != nil {
 		return fail("%v", err)
 	}
-	safety := ""
+	safety, raw := "", false
 	if pre.hasLiveFiles() {
-		if safety, err = l.safetyArchive(ctx); err != nil {
+		if safety, raw, err = l.safetyArchive(ctx); err != nil {
 			return fail("could not take the pre-restore archive of the current files: %v", err)
 		}
 	}
+	dropSafety := func() {
+		if safety != "" {
+			_ = os.Remove(safety)
+		}
+	}
 	if !preserveFloors(ctx, l.dbPath) {
+		dropSafety()
 		l.discardStaging()
 		return 1
 	}
+	staged := filepath.Join(l.dbRoot().staging(), filepath.Base(l.dbPath))
 	if err := db.RaiseWSSeqFloorFromArchive(l.dbPath, staged); err != nil {
+		dropSafety()
 		return fail("could not carry the archive's event sequence floor: %v", err)
 	}
 
@@ -141,14 +138,74 @@ func (l *restoreLayout) restore(ctx context.Context, zr *zip.Reader, plan *archi
 	// -shm beside it, which must go aside with it rather than sit beside the restored file.
 	j, err := l.planSwap(filepath.Base(source))
 	if err != nil {
+		dropSafety()
 		return fail("%v", err)
 	}
 	if err := l.swap(j); err != nil {
-		l.discardStaging()
+		if admin.ArchiveRestoreInterrupted(l.dataDir) == nil {
+			dropSafety()
+			l.discardStaging()
+		}
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
-	return l.finish(source, safety)
+	return l.finish(source, safety, raw)
+}
+
+// prepare unpacks the archive beside the live files and makes the staged set ready to install: the
+// database checked, missing keys carried, the erasure markers merged and, with --with-config, the
+// archive's config.yaml checked. Nothing live is written.
+func (l *restoreLayout) prepare(ctx context.Context, zr *zip.Reader, plan *archivePlan) error {
+	reserve := l.cfg.Server.MinFreeDiskBytes()
+	for key, need := range plan.needByRoot {
+		if free, err := diskutil.FreeBytes(l.root(key).dir); err == nil && (free < need || free-need < reserve) {
+			return fmt.Errorf("unpacking needs about %d MB in %s, %d MB is free and %d MB is kept in reserve (server.min_free_disk_mb)", need>>20, l.root(key).dir, free>>20, reserve>>20)
+		}
+	}
+	if err := l.unpack(zr, plan); err != nil {
+		return fmt.Errorf("unpacking the archive: %w", err)
+	}
+	if err := verifyStagedDatabase(ctx, filepath.Join(l.dbRoot().staging(), filepath.Base(l.dbPath))); err != nil {
+		return err
+	}
+	if err := l.carryKeys(); err != nil {
+		return err
+	}
+	if err := l.mergeMarkers(ctx); err != nil {
+		return err
+	}
+	if l.withConfig && plan.config != nil {
+		return l.checkStagedConfig()
+	}
+	if plan.config != nil {
+		if differs, err := configDiffers(plan.config, l.cfgPath); err == nil && differs {
+			fmt.Fprintf(os.Stderr, "note: the archive's config.yaml differs from %s and was not applied; add --with-config to apply it\n", l.cfgPath)
+		}
+	}
+	return nil
+}
+
+// checkStagedConfig loads the archive's config.yaml and refuses it unless it puts the data folder, the
+// database, uploads and backups where the current one does: a restored server must start on it, and
+// the swap and its undo must agree on every folder.
+func (l *restoreLayout) checkStagedConfig() error {
+	staged := filepath.Join(l.root("config").staging(), filepath.Base(l.cfgPath))
+	cfg, err := config.Load(staged)
+	if err != nil {
+		return fmt.Errorf("the archive's config.yaml does not load (%w); restore without --with-config", err)
+	}
+	dbPath := cfg.Database.Path
+	if dbPath == "" {
+		dbPath = filepath.Join("data", "chatserver.db")
+	}
+	dataDir, realDB, uploadsDir, backupDir, err := restorePaths(cfg, dbPath)
+	if err != nil {
+		return fmt.Errorf("the archive's config.yaml: %w", err)
+	}
+	if dataDir != l.dataDir || realDB != l.dbPath || uploadsDir != l.uploadsDir || backupDir != l.backupDir {
+		return errors.New("the archive's config.yaml puts the data folder, the database, uploads or backups somewhere else than the current one does; restore without --with-config, then change config.yaml by hand")
+	}
+	return nil
 }
 
 // verifyStagedDatabase checks the unpacked database as the .db restore checks a backup: whole and
@@ -195,6 +252,9 @@ func (l *restoreLayout) carryKeys() error {
 // archive was taken is lost by restoring it.
 func (l *restoreLayout) mergeMarkers(ctx context.Context) error {
 	stagedData := l.root("data").staging()
+	if os.Getenv(erasureKeyEnv) == "" && !exists(filepath.Join(stagedData, "erasure.key")) {
+		return fmt.Errorf("neither the archive nor %s holds erasure.key, and %s is not set; run the command with the %s the server runs with", l.dataDir, erasureKeyEnv, erasureKeyEnv)
+	}
 	key, err := auth.LoadOrGenerateErasureKey(stagedData)
 	if err != nil {
 		return fmt.Errorf("the restored erasure key: %w", err)
@@ -218,13 +278,16 @@ func (l *restoreLayout) mergeMarkers(ctx context.Context) error {
 	if outcome.SkippedArchived {
 		fmt.Fprintln(os.Stderr, "note: the archive's erasure marker file was written under another erasure key and holds no markers, so it was not kept")
 	}
-	if !outcome.Wrote {
+	if !outcome.Wrote && !outcome.SkippedArchived {
 		return nil
 	}
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		if err := os.Remove(archived + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("replacing the archive's marker file: %w", err)
 		}
+	}
+	if !outcome.Wrote {
+		return nil
 	}
 	if err := os.Rename(merged, archived); err != nil {
 		return fmt.Errorf("replacing the archive's marker file: %w", err)
@@ -233,13 +296,13 @@ func (l *restoreLayout) mergeMarkers(ctx context.Context) error {
 }
 
 // safetyArchive writes the pre-restore archive of the live files: from a snapshot of the live database
-// when it is readable, otherwise with its files as they lie.
-func (l *restoreLayout) safetyArchive(ctx context.Context) (string, error) {
+// when it is readable, otherwise (raw) with its files as they lie.
+func (l *restoreLayout) safetyArchive(ctx context.Context) (path string, raw bool, err error) {
 	var live *db.DB
 	if db.CheckBackupIntegrity(ctx, l.dbPath) == nil {
 		opened, err := db.OpenShared(l.dbPath)
 		if err != nil {
-			return "", err
+			return "", false, fmt.Errorf("opening the live database: %w", err)
 		}
 		defer opened.Close() //nolint:errcheck
 		opened.SetBackupDiskReserve(l.cfg.Server.MinFreeDiskBytes())
@@ -247,13 +310,17 @@ func (l *restoreLayout) safetyArchive(ctx context.Context) (string, error) {
 	} else {
 		fmt.Fprintln(os.Stderr, "warning: the live database is missing or unreadable; the pre-restore archive keeps its files as they are")
 	}
-	return admin.WritePreRestoreArchive(ctx, l.cfg, l.cfgPath, live)
+	path, err = admin.WritePreRestoreArchive(ctx, l.cfg, l.cfgPath, live)
+	if err != nil {
+		return "", false, fmt.Errorf("writing the pre-restore archive: %w", err)
+	}
+	return path, live == nil, nil
 }
 
 // finish commits the swap by removing the journal, records the outcome for the next start's admin
 // attention panel, then clears the working folders and trims old pre-restore archives. A journal that
 // cannot be removed leaves everything in place, so the next run undoes the swap whole and redoes it.
-func (l *restoreLayout) finish(source, safety string) int {
+func (l *restoreLayout) finish(source, safety string, raw bool) int {
 	if err := removeRestoreJournal(l.dataDir); err != nil {
 		fmt.Fprintf(os.Stderr, "error: the files were swapped, but %v; the server will not start until \"chatserver restore --force %s\" runs again\n", err, source)
 		return 1
@@ -270,7 +337,11 @@ func (l *restoreLayout) finish(source, safety string) int {
 		} else if len(removed) > 0 {
 			fmt.Printf("pruned %d old safety copies\n", len(removed))
 		}
-		fmt.Printf("pre-restore archive of the previous files: %s (restore it the same way to go back)\n", safety)
+		if raw {
+			fmt.Printf("pre-restore archive of the previous files: %s. It holds the unreadable database as it lay, so restoring it is refused while that database stays unreadable; take what you need from it by hand\n", safety)
+		} else {
+			fmt.Printf("pre-restore archive of the previous files: %s (restore it the same way to go back)\n", safety)
+		}
 	}
 	fmt.Println("start the server to load the restored data")
 	return 0

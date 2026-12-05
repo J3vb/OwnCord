@@ -175,6 +175,11 @@ func tree(t *testing.T, root string) map[string]string {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			out[rel] = "link to " + target
+			return err
+		}
 		if d.IsDir() {
 			out[rel] = "dir"
 			return nil

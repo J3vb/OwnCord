@@ -54,12 +54,10 @@ func TestArchiveRestore_FailedSwapPutsEverythingBack(t *testing.T) {
 	if code := s.restore(t, "--force", archive); code == 0 {
 		t.Fatal("a failed swap exited 0")
 	}
-	after := tree(t, s.dataDir)
-	for p := range after {
-		if strings.HasPrefix(p, "backups"+string(filepath.Separator)+admin.PreRestoreBackupPrefix) {
-			delete(after, p)
-		}
+	if left := preRestoreArchives(t, s.backupDir); len(left) != 0 {
+		t.Errorf("a restore that changed nothing left its pre-restore archive behind: %v", left)
 	}
+	after := tree(t, s.dataDir)
 	// The floors are carried before the swap, so they stay advanced; reading the live database read-only
 	// can leave an empty -wal and -shm, which hold nothing.
 	for _, p := range []string{"chatserver.db.ws-seq-floor", "chatserver.db.message-retry-floor"} {
@@ -115,7 +113,7 @@ func TestArchiveRestore_InterruptedSwapIsUndoneByTheNextRun(t *testing.T) {
 			continue
 		}
 		recovered := newRestoreLayoutFor(t, s)
-		if err := recovered.recoverInterrupted(); err != nil {
+		if _, err := recovered.recoverInterrupted(); err != nil {
 			t.Fatalf("undoing the interrupted swap: %v", err)
 		}
 		if !userExists(t, s.dbPath, "new-user") || !s.has("uploads/new.bin") {

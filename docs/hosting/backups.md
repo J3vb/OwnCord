@@ -237,6 +237,11 @@ Good to know:
   back, then restores.
 - It needs free space for the unpacked archive, and in the backup folder for
   the `pre_restore_` archive.
+- Run it as the user the server runs as, from the server's folder. The restored
+  files belong to whoever runs the command. For the Linux service:
+  `cd /var/lib/owncord && sudo -u owncord /opt/owncord/chatserver restore --force <archive.zip>`.
+- A link in the data folder to another disk (for the database, uploads or
+  backups) stays; what it points at is restored.
 
 In Docker, an archive in the backup folder is already in the container:
 

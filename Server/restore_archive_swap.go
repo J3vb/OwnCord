@@ -15,7 +15,7 @@ import (
 
 // restoreJournal is written to the data folder before the first live entry moves and removed once the
 // swap is complete; while it exists the server refuses to start and the next restore run puts every
-// entry back. It records names only: each root's folder comes from the configuration.
+// entry back. Each root records its folder, so the undo never depends on the config.yaml then on disk.
 type restoreJournal struct {
 	Archive   string               `json:"archive"`
 	StartedAt time.Time            `json:"started_at"`
@@ -25,6 +25,7 @@ type restoreJournal struct {
 // restoreJournalRoot lists a root's entries moved aside (Out) and moved in from staging (In).
 type restoreJournalRoot struct {
 	Root string   `json:"root"`
+	Dir  string   `json:"dir"`
 	Out  []string `json:"out"`
 	In   []string `json:"in"`
 }
@@ -68,7 +69,7 @@ func (l *restoreLayout) planSwap(archive string) (*restoreJournal, error) {
 			}
 		}
 		if len(out) > 0 || len(in) > 0 {
-			j.Roots = append(j.Roots, restoreJournalRoot{Root: r.key, Out: out, In: in})
+			j.Roots = append(j.Roots, restoreJournalRoot{Root: r.key, Dir: r.dir, Out: out, In: in})
 		}
 	}
 	return j, nil
@@ -149,16 +150,34 @@ func (l *restoreLayout) moveAll(j *restoreJournal) error {
 	return nil
 }
 
+// journalRoots resolves each journal root to the folder it recorded, and checks every one is there
+// before anything moves.
+func (l *restoreLayout) journalRoots(j *restoreJournal) ([]*restoreRoot, error) {
+	roots := make([]*restoreRoot, 0, len(j.Roots))
+	for _, jr := range j.Roots {
+		r := &restoreRoot{key: jr.Root, dir: jr.Dir}
+		if jr.Root == "data" && jr.Dir != l.dataDir {
+			return nil, fmt.Errorf("the journal's data folder %s is not %s; put the files back by hand from the %s folders", jr.Dir, l.dataDir, admin.RestoreAsideDirName)
+		}
+		if info, err := os.Stat(r.dir); err != nil || !info.IsDir() {
+			return nil, fmt.Errorf("the journal names the folder %s, which is not there (%w); put the files back by hand from the %s folders", r.dir, errors.Join(err, fs.ErrNotExist), admin.RestoreAsideDirName)
+		}
+		roots = append(roots, r)
+	}
+	return roots, nil
+}
+
 // rollback puts a journal's roots back as they were before the swap, from any point of it: a moved-in
 // entry goes back to staging, then each moved-aside entry returns. An entry back in place and also still
 // aside cannot come from an interrupted swap, so it stops there and touches nothing more. It removes the
 // journal last.
 func (l *restoreLayout) rollback(j *restoreJournal) error {
-	for _, jr := range j.Roots {
-		r := l.root(jr.Root)
-		if r == nil {
-			return fmt.Errorf("the journal names %q, which the current configuration does not have; put the files back by hand from the %s folders", jr.Root, admin.RestoreAsideDirName)
-		}
+	roots, err := l.journalRoots(j)
+	if err != nil {
+		return err
+	}
+	for i, jr := range j.Roots {
+		r := roots[i]
 		for _, name := range jr.In {
 			live, staged := filepath.Join(r.dir, name), filepath.Join(r.staging(), name)
 			if exists(live) && !exists(staged) {
@@ -186,6 +205,7 @@ func (l *restoreLayout) rollback(j *restoreJournal) error {
 	if err := removeRestoreJournal(l.dataDir); err != nil {
 		return err
 	}
+	clearWorkFolders(roots)
 	l.clearLeftovers()
 	return nil
 }
@@ -199,7 +219,7 @@ func writeRestoreJournal(dataDir string, j *restoreJournal) error {
 	tmp := target + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the journal path in the data folder
 	if err != nil {
-		return err
+		return fmt.Errorf("creating the restore journal: %w", err)
 	}
 	_, err = f.Write(data)
 	if err == nil {
@@ -213,7 +233,7 @@ func writeRestoreJournal(dataDir string, j *restoreJournal) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
-		return err
+		return fmt.Errorf("writing the restore journal: %w", err)
 	}
 	syncFolder(dataDir)
 	return nil
@@ -230,6 +250,9 @@ func readRestoreJournal(dataDir string) (*restoreJournal, error) {
 		return nil, fmt.Errorf("the restore journal %s is damaged (%w); put the files back by hand from the %s folders, then delete it", target, err, admin.RestoreAsideDirName)
 	}
 	for _, r := range j.Roots {
+		if !filepath.IsAbs(r.Dir) || filepath.Clean(r.Dir) != r.Dir {
+			return nil, fmt.Errorf("the restore journal %s names the folder %q, which is not one it could have recorded; put the files back by hand, then delete it", target, r.Dir)
+		}
 		for _, name := range slices.Concat(r.Out, r.In) {
 			if name == "" || name == "." || name == ".." || filepath.Base(name) != name || admin.IsRestoreWorkName(name) {
 				return nil, fmt.Errorf("the restore journal %s names %q, which is not an entry it could have moved; put the files back by hand, then delete it", target, name)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/J3vb/OwnCord/Server/admin"
@@ -34,8 +35,8 @@ type restoreRoot struct {
 	whole bool
 	names []string
 	keep  map[string]bool
-	// keepPrefix keeps every name starting with it (the database's lock and floor sidecars).
-	keepPrefix string
+	// keepPrefixes keep every name starting with one of them (the database's lock and floor sidecars).
+	keepPrefixes []string
 }
 
 func (r *restoreRoot) staging() string { return filepath.Join(r.dir, admin.RestoreStagingDirName) }
@@ -43,13 +44,13 @@ func (r *restoreRoot) aside() string   { return filepath.Join(r.dir, admin.Resto
 
 func (r *restoreRoot) kept(name string) bool {
 	return r.keep[name] || admin.IsRestoreWorkName(name) || restoreKeptNames[name] ||
-		(r.keepPrefix != "" && strings.HasPrefix(name, r.keepPrefix))
+		slices.ContainsFunc(r.keepPrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
 func absResolved(p string) (string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolving %s: %w", p, err)
 	}
 	if real, err := filepath.EvalSymlinks(abs); err == nil {
 		return real, nil
@@ -61,6 +62,85 @@ func within(p, root string) bool {
 	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
 }
 
+// restorePaths resolves where cfg keeps the data folder, the database, uploads and backups, without
+// creating anything.
+func restorePaths(cfg *config.Config, dbPath string) (dataDir, realDB, uploadsDir, backupDir string, err error) {
+	dataDir = cfg.Server.DataDir
+	if dataDir == "" {
+		dataDir = "data"
+	}
+	uploads := cfg.Upload.StorageDir
+	if uploads == "" {
+		uploads = filepath.Join(dataDir, "uploads")
+	}
+	out := [4]string{}
+	for i, src := range [4]string{dataDir, dbPath, uploads, admin.ResolveBackupDir(cfg.Backup.Dir)} {
+		if out[i], err = absResolved(src); err != nil {
+			return "", "", "", "", fmt.Errorf("resolving %s: %w", src, err)
+		}
+	}
+	return out[0], out[1], out[2], out[3], nil
+}
+
+// linkInData names the entry of dataDir through which p is reached when that entry is a link: the swap
+// must keep the link and restore what it points at. A link further down is refused, since the swap would
+// replace the folder holding it.
+func linkInData(dataDir, p string) (string, error) {
+	absData, err := filepath.Abs(dataDir)
+	if err != nil {
+		return "", fmt.Errorf("resolving %s: %w", dataDir, err)
+	}
+	absP, err := filepath.Abs(p)
+	if err != nil {
+		return "", fmt.Errorf("resolving %s: %w", p, err)
+	}
+	rel, err := filepath.Rel(absData, absP)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", nil //nolint:nilerr // not under the data folder: nothing of it to keep
+	}
+	cur := absData
+	for i, part := range strings.Split(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err != nil {
+			return "", nil //nolint:nilerr // not there yet: no link to keep
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if i == 0 {
+			return part, nil
+		}
+		return "", fmt.Errorf("%s is reached through the link %s inside a data sub-folder; restore the archive by hand, or link the top-level folder instead", p, cur)
+	}
+	return "", nil
+}
+
+// dataRootKeepingLinks is the data folder's root, keeping each top-level link through which the
+// configuration reaches the database, uploads or backups (and, for the database, its lock and floor
+// sidecars beside the link).
+func dataRootKeepingLinks(cfg *config.Config, realData, dataDir, dbPath string) (*restoreRoot, error) {
+	data := &restoreRoot{key: "data", dir: realData, whole: true, keep: map[string]bool{}}
+	uploads := cfg.Upload.StorageDir
+	if uploads == "" {
+		uploads = filepath.Join(dataDir, "uploads")
+	}
+	for i, p := range []string{dbPath, uploads, admin.ResolveBackupDir(cfg.Backup.Dir)} {
+		name, err := linkInData(dataDir, p)
+		if err != nil {
+			return nil, err
+		}
+		if name == "" {
+			continue
+		}
+		data.keep[name] = true
+		if i == 0 {
+			data.keepPrefixes = append(data.keepPrefixes, name+".")
+		}
+	}
+	return data, nil
+}
+
 func newRestoreLayout(cfg *config.Config, cfgPath, dbPath string, withConfig bool) (*restoreLayout, error) {
 	dataDir := cfg.Server.DataDir
 	if dataDir == "" {
@@ -69,22 +149,15 @@ func newRestoreLayout(cfg *config.Config, cfgPath, dbPath string, withConfig boo
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the data folder %s: %w", dataDir, err)
 	}
-	uploads := cfg.Upload.StorageDir
-	if uploads == "" {
-		uploads = filepath.Join(dataDir, "uploads")
-	}
 	l := &restoreLayout{cfg: cfg, cfgPath: cfgPath, withConfig: withConfig}
 	var err error
-	for _, p := range []struct {
-		dst *string
-		src string
-	}{{&l.dataDir, dataDir}, {&l.dbPath, dbPath}, {&l.uploadsDir, uploads}, {&l.backupDir, admin.ResolveBackupDir(cfg.Backup.Dir)}} {
-		if *p.dst, err = absResolved(p.src); err != nil {
-			return nil, fmt.Errorf("resolving %s: %w", p.src, err)
-		}
+	if l.dataDir, l.dbPath, l.uploadsDir, l.backupDir, err = restorePaths(cfg, dbPath); err != nil {
+		return nil, err
 	}
-
-	data := &restoreRoot{key: "data", dir: l.dataDir, whole: true, keep: map[string]bool{}}
+	data, err := dataRootKeepingLinks(cfg, l.dataDir, dataDir, dbPath)
+	if err != nil {
+		return nil, err
+	}
 	l.roots = []*restoreRoot{data}
 	switch {
 	case l.backupDir == l.dataDir || within(l.dataDir, l.backupDir):
@@ -98,11 +171,11 @@ func newRestoreLayout(cfg *config.Config, cfgPath, dbPath string, withConfig boo
 	dbDir, dbBase := filepath.Dir(l.dbPath), filepath.Base(l.dbPath)
 	switch {
 	case dbDir == l.dataDir:
-		data.keepPrefix = dbBase + "."
+		data.keepPrefixes = append(data.keepPrefixes, dbBase+".")
 	case within(dbDir, l.dataDir):
 		return nil, fmt.Errorf("the database %s is in a sub-folder of the data folder; restore the archive by hand, or keep the database directly in the data folder", l.dbPath)
 	default:
-		l.roots = append(l.roots, &restoreRoot{key: "database", dir: dbDir, names: []string{dbBase}, keepPrefix: dbBase + "."})
+		l.roots = append(l.roots, &restoreRoot{key: "database", dir: dbDir, names: []string{dbBase}, keepPrefixes: []string{dbBase + "."}})
 	}
 
 	if !within(l.uploadsDir, l.dataDir) {
@@ -167,26 +240,41 @@ func (l *restoreLayout) checkSource(source string) error {
 	return nil
 }
 
-// recoverInterrupted undoes a swap a previous run left part way, putting every moved entry back.
-func (l *restoreLayout) recoverInterrupted() error {
+// recoverInterrupted undoes a swap a previous run left part way, putting every moved entry back. It
+// reports whether config.yaml was among them: the configuration this run loaded is then stale.
+func (l *restoreLayout) recoverInterrupted() (configBack bool, err error) {
 	if admin.ArchiveRestoreInterrupted(l.dataDir) == nil {
-		return nil
+		return false, nil
 	}
 	j, err := readRestoreJournal(l.dataDir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := l.rollback(j); err != nil {
-		return fmt.Errorf("putting back the files of the interrupted restore of %s: %w; nothing else was changed", j.Archive, err)
+		return false, fmt.Errorf("putting back the files of the interrupted restore of %s: %w", j.Archive, err)
 	}
 	fmt.Fprintf(os.Stderr, "the interrupted restore of %s was undone: the files from before it are back\n", j.Archive)
+	return slices.ContainsFunc(j.Roots, func(r restoreJournalRoot) bool { return r.Root == "config" }), nil
+}
+
+// checkNoStrayAside refuses when an aside folder holds files and no journal names them: they can only be
+// files a person put back by hand part way, and clearing the working folders would delete them.
+func (l *restoreLayout) checkNoStrayAside() error {
+	for _, r := range l.roots {
+		entries, err := os.ReadDir(r.aside())
+		if err == nil && len(entries) > 0 {
+			return fmt.Errorf("%s holds files from an earlier restore and no journal names them; move each back where it belongs or delete the folder, then run this again", r.aside())
+		}
+	}
 	return nil
 }
 
 // clearLeftovers removes working folders a finished or abandoned run left; with no journal they hold
 // nothing the server needs (a pre-restore archive was taken before any live file moved).
-func (l *restoreLayout) clearLeftovers() {
-	for _, r := range l.roots {
+func (l *restoreLayout) clearLeftovers() { clearWorkFolders(l.roots) }
+
+func clearWorkFolders(roots []*restoreRoot) {
+	for _, r := range roots {
 		for _, dir := range []string{r.staging(), r.aside()} {
 			if _, err := os.Lstat(dir); err == nil {
 				if err := os.RemoveAll(dir); err != nil {
