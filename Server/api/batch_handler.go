@@ -26,6 +26,10 @@ import (
 // the request log all apply exactly as when it comes alone. Because that re-enters the router with the
 // caller's credential, the surface is deny by default: only a GET whose path matches batchAllowed runs, and
 // the sub-request context carries nothing of the outer one except its deadline and cancellation.
+//
+// The desktop client's REST tunnel resends a batch once when a reused connection drops before any reply
+// (replayable_read_batch in Client/src-tauri/src/http_pool.rs), as it does a GET. That holds only while
+// every sub-request is a GET read: keep it so, or remove the batch from that rule.
 
 const (
 	batchMaxEntries     = 20

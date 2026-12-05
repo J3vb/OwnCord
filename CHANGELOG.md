@@ -132,6 +132,10 @@ release changes the database, and anything an operator must do first.)
 - On a screen share someone else is sharing, the tile's buttons, volume and name bar stay hidden until you move the mouse over it (or tap it), so more of the shared screen shows.
 - Staying muted or deafened with Enhanced Noise Suppression on no longer keeps the app busy: after a few seconds the microphone's noise suppression and voice detection pause until you unmute (about a fifth of a CPU core down to almost nothing).
 
+**Desktop app**
+
+- The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
+
 **Moderation**
 
 - A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
