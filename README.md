@@ -20,6 +20,12 @@ channels, voice and video, and a server you own.
 > - Upgrades only go forward: going back to an older version means restoring
 >   a backup.
 > - Your data and settings carry over when you upgrade.
+>
+> **Coming from 2.12 or older?** 3.0.0 changes how the app and server talk, so
+> they upgrade together: update the server to 3.0.0 first, and its apps then
+> offer the 3.0.0 update by themselves. Until then, 2.12 apps keep working
+> with it. The promise that the previous release's app works with a newer
+> server starts at 3.0.0.
 
 OwnCord has two parts:
 
