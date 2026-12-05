@@ -311,11 +311,8 @@ export function createConnectPage(
     );
     if (uiStore.getState().settingsOpen) ensureSettingsOverlay();
 
-    // Surface a transient error for as long as this page is mounted — not
-    // just one already pending at mount time. A WS auth_error, a cert-
-    // mismatch reject, or a background credential-save warning can all set
-    // this while the connect page is already up; a one-time getState() read
-    // here would silently drop them.
+    // Surface every transient error while mounted (auth_error, cert reject, credential-save
+    // warning can arrive with the page already up), not only one pending at mount time.
     unsubTransientError = uiStore.subscribeSelector(
       (s) => s.transientError,
       (msg) => {
