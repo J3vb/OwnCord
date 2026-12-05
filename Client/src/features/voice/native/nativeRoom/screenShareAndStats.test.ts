@@ -116,12 +116,16 @@ describe("NativeRoom screen share", () => {
     await screen.changeSource();
     expect(info()).toEqual({ surface: "window", title: "Firefox", height: 600, fps: 30 });
     await room.localParticipant.publishTrack(screen, screenOptions);
-    await screen.setQuality("high", 60, "vp8");
-    expect(info()).toEqual({ surface: "window", title: "Firefox", height: 1080, fps: 60 });
+    await screen.setQuality("high", 30, "vp8");
+    expect(info()).toEqual({ surface: "window", title: "Firefox", height: 1080, fps: 30 });
+    // Low at the default rate captures at 5 fps: the card shows the capture's
+    // rate, not the 30 the frame-rate choice stands for.
+    await screen.setQuality("low", 30, "vp8");
+    expect(info()).toMatchObject({ fps: 5 });
     // The Wayland portal picks out of our sight: no kind, no name.
     host.pickChange = () => Promise.resolve("portal");
     await screen.changeSource();
-    expect(info()).toEqual({ surface: null, title: null, height: 600, fps: 60 });
+    expect(info()).toEqual({ surface: null, title: null, height: 600, fps: 5 });
   });
 
   it("describes the share from its own pick when the sources are listed again mid-start", async () => {

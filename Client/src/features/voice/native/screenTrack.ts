@@ -152,7 +152,7 @@ export class NativeScreenTrack {
       surface: source === null ? null : source.kind === "window" ? "window" : "monitor",
       title: source?.title ?? null,
       height: this.height,
-      fps: this.fps,
+      fps: this.captureRequest.fps,
     });
   }
 
