@@ -100,6 +100,12 @@ release changes the database, and anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+**Hosting**
+
+- A full archive (`.zip`) can be put back from the command line while the server is stopped: `chatserver restore --force <archive.zip>`. It checks the archive first, saves the current files as a `pre_restore_` archive, keeps account deletions and message clean-ups made since the archive was taken, and swaps the data folder in one go. `config.yaml` is replaced only with `--with-config`. Before, a full archive had to be unpacked by hand.
+
 ### Changed
 
 **Accounts & admin**
