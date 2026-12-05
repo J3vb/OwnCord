@@ -5,7 +5,7 @@ package ws
 // GetChannel also returns (nil, nil) for a channel that simply no longer
 // exists (db.DB.GetChannel translates sql.ErrNoRows to a nil row and a nil
 // error), and that case was never handled: `ch != nil && ch.VoiceMaxVideo > 0`
-// is false, so the code falls straight through to the unconditional enable,
+// is false, so the code fell straight through to an uncapped enable,
 // bypassing the shared voice_max_video budget entirely. A channel deleted
 // while a user is still in its voice room reproduces this exactly.
 
@@ -33,25 +33,19 @@ func (nilChannelReader) GetChannel(context.Context, int64) (*db.Channel, error) 
 
 // TestEnableVideoSlot_MissingChannelFailsClosed pins enableVideoSlot's
 // contract directly: a channel that GetChannel cannot resolve must refuse the
-// enable exactly like a GetChannel error does, never fall through to
-// unconditionalSet. Today it returns nil (success) and invokes
-// unconditionalSet without ever consulting tryReserve/the cap.
+// enable exactly like a GetChannel error does, never reach the write.
 func TestEnableVideoSlot_MissingChannelFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	d := VoiceDeps{Reader: nilChannelReader{DispatchReader: database}}
 
-	var tryReserveCalled, unconditionalSetCalled bool
+	var tryReserveCalled bool
 	tryReserve := func(ctx context.Context, userID, channelID int64, maxVideo int) (bool, error) {
 		tryReserveCalled = true
 		return true, nil
 	}
-	unconditionalSet := func(ctx context.Context, userID int64, enabled bool) error {
-		unconditionalSetCalled = true
-		return nil
-	}
 
-	res := enableVideoSlot(ctx, d, 1, 2, tryReserve, unconditionalSet, "TestEnableVideoSlot_MissingChannelFailsClosed", "camera")
+	res := enableVideoSlot(ctx, d, 1, 2, tryReserve, "TestEnableVideoSlot_MissingChannelFailsClosed", "camera")
 	if res == nil {
 		t.Fatal("enableVideoSlot returned nil (success) for a channel GetChannel could not resolve — the voice_max_video budget was never consulted")
 	}
@@ -59,11 +53,8 @@ func TestEnableVideoSlot_MissingChannelFailsClosed(t *testing.T) {
 	if !errors.As(res.Error, &ce) || ce.Code != ErrCodeInternal {
 		t.Errorf("error = %+v, want ClientError{Code: %q}", res.Error, ErrCodeInternal)
 	}
-	if unconditionalSetCalled {
-		t.Error("unconditionalSet was invoked for an unresolvable channel — camera/screenshare was enabled with no cap check at all")
-	}
 	if tryReserveCalled {
-		t.Error("tryReserve should not run either: there is no channel row to read a cap from")
+		t.Error("tryReserve ran for an unresolvable channel — camera/screenshare was enabled with no cap check at all")
 	}
 }
 

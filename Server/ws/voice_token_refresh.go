@@ -52,7 +52,7 @@ func handleVoiceTokenRefreshV2(ctx context.Context, cmd Command, info ClientInfo
 		}
 	}
 	// A timeout does not evict a member already in the room; the token still carries their server-mute
-	// (state.ServerMuted below).
+	// (state.ServerMuted below) and withholds camera and screen share (CanPublishVideo).
 	if joinErr := permissions.CanStayInVoice(sub); joinErr != nil {
 		return Result{Error: joinDenial(joinErr), LeaveVoice: true, LeaveVoiceReason: voiceLeaveReasonTokenRefresh}
 	}
@@ -66,11 +66,11 @@ func handleVoiceTokenRefreshV2(ctx context.Context, cmd Command, info ClientInfo
 		return Result{Error: ClientError{Code: ErrCodeInternal, Message: "failed to refresh voice token"}}
 	}
 
-	// With a PermissionService these are cache hits after the gate populated the user's entry.
-	// Microphone moderation is independent of camera/screenshare permissions.
+	// With a PermissionService the microphone bit is a cache hit after the gate populated the user's
+	// entry. Microphone moderation is independent of camera/screenshare permissions.
 	canPublish := voiceMicrophoneAllowed(hasPerm(ctx, d.Reader, d.Permissions, d.PermSvc, userID, channelID, permissions.SpeakVoice), state)
-	canVideo := hasPerm(ctx, d.Reader, d.Permissions, d.PermSvc, userID, channelID, permissions.UseVideo)
-	canScreenShare := hasPerm(ctx, d.Reader, d.Permissions, d.PermSvc, userID, channelID, permissions.ShareScreen)
+	canVideo := permissions.CanPublishVideo(sub, permissions.UseVideo) == nil
+	canScreenShare := permissions.CanPublishVideo(sub, permissions.ShareScreen) == nil
 	if ch.AFK {
 		// The AFK channel is listen-only: a refresh must not re-grant what the join withheld.
 		canPublish, canVideo, canScreenShare = false, false, false

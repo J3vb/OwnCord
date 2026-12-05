@@ -714,3 +714,87 @@ func TestRestoreCLI_RefusesSourceAmongRestoreFiles(t *testing.T) {
 		t.Fatal("the live database changed despite the refusal")
 	}
 }
+
+// TestRestoreCLI_RefusesSourceAmongRestoreFilesMixedSpelling: the working-file
+// guard holds when the database path and the source are spelled one relative
+// and one absolute.
+func TestRestoreCLI_RefusesSourceAmongRestoreFilesMixedSpelling(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		relDB, relativeSrc bool
+	}{
+		{name: "relative db, absolute source", relDB: true},
+		{name: "absolute db, relative source", relativeSrc: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPath, dbPath, backupDir := restoreCLIFixture(t)
+			root := filepath.Dir(filepath.Dir(dbPath))
+			t.Chdir(root)
+			if tc.relDB {
+				body := "database:\n  path: data/chatserver.db\nbackup:\n  dir: " + filepath.ToSlash(backupDir) + "\n"
+				if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			backup := makeBackup(t, t.TempDir(), "backup.db", "restored-user")
+			staged := dbPath + ".restore-staged"
+			data, err := os.ReadFile(backup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(staged, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			source := staged
+			if tc.relativeSrc {
+				source = filepath.Join("data", "chatserver.db.restore-staged")
+			}
+
+			if code := runRestoreCLI(cfgPath, []string{"--force", source}); code != 1 {
+				t.Fatalf("restore from a working-file name exited %d, want 1", code)
+			}
+			if !fileExists(staged) {
+				t.Fatal("the source was deleted")
+			}
+			if !userExists(t, dbPath, "existing-owner") {
+				t.Fatal("the live database changed despite the refusal")
+			}
+		})
+	}
+}
+
+// TestRestoreCLI_RefusesSourceAmongRestoreFilesDBDirSymlinked: the
+// working-file guard holds when the database directory is reached through a
+// symlink, the live file is missing (so the path cannot resolve whole), and
+// the source is named by its real path.
+func TestRestoreCLI_RefusesSourceAmongRestoreFilesDBDirSymlinked(t *testing.T) {
+	cfgPath, dbPath, backupDir := restoreCLIFixture(t)
+	link := filepath.Join(t.TempDir(), "datalink")
+	if err := os.Symlink(filepath.Dir(dbPath), link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	body := "database:\n  path: " + filepath.ToSlash(filepath.Join(link, filepath.Base(dbPath))) +
+		"\nbackup:\n  dir: " + filepath.ToSlash(backupDir) + "\n"
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	backup := makeBackup(t, t.TempDir(), "backup.db", "restored-user")
+	source := dbPath + ".restore-staged"
+	data, err := os.ReadFile(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Remove(dbPath + suffix)
+	}
+
+	if code := runRestoreCLI(cfgPath, []string{"--force", source}); code != 1 {
+		t.Fatalf("restore from a working-file name exited %d, want 1", code)
+	}
+	if !fileExists(source) {
+		t.Fatal("the source was deleted")
+	}
+}
