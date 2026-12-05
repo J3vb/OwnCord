@@ -80,6 +80,7 @@ export const shards = {
     "src/features/voice/codecSwitch.ts",
     "src/features/voice/joinFailures.ts",
     "src/features/voice/native/nativePttGate.ts",
+    "src/features/voice/native/nativeVoiceGate.ts",
     "src/features/voice/routeSlot.ts",
     "src/features/voice/screenTrackEnable.ts",
     "src/features/voice/sessionShare.ts",

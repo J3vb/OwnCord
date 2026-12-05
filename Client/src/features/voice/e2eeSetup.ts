@@ -362,6 +362,9 @@ export class E2EESetup {
       await worker.applyCurrentRoomKey(() => !this.isSuperseded(myGeneration));
       return;
     }
+    // A holder's key distribution in flight now aborts on the swap below and
+    // leaves its unserved peers on the old key: rotate again once announced.
+    const interruptsRotation = host.isKeyHolder() && host.epoch.rotatingKey;
     identity.ecdhKeyPair = pair;
     // Peers' ECDH public keys and their TOFU verifications survive: they are
     // unaffected by regenerating OUR pair, and ECDH still works (our new
@@ -386,6 +389,11 @@ export class E2EESetup {
       return;
     }
     this.sendAnnounce(reconnectAnnounce);
+    // Re-key every peer under the announced keypair: after the running
+    // rotation if one is still in flight, otherwise now.
+    if ((interruptsRotation || host.epoch.rotatingKey) && host.isKeyHolder()) {
+      host.epoch.requestRotation();
+    }
     this.armReconnectConfirm(pair, reconnectAnnounce);
   }
 

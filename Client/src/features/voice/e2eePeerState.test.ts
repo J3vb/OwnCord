@@ -60,6 +60,15 @@ function setup(host: string | null = "chat.example") {
   return { peers, bumpSession: () => generation++ };
 }
 
+/** A peer announcing identity key k2, which its pin shows as changed. */
+async function changedPeerOnK2(): Promise<E2EEPeerState> {
+  const { peers } = setup();
+  members.set(PEER, { identityPublicKey: "k2", username: "alice" });
+  await peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current);
+  expect(lastVerification()).toMatchObject({ status: "changed" });
+  return peers;
+}
+
 function lastVerification() {
   return vi.mocked(setPeerVerification).mock.lastCall?.[0];
 }
@@ -1004,13 +1013,38 @@ describe("persistent unacknowledged keys and key-limit saturation", () => {
       pins: ["k1", "k2"],
       unacknowledged: new Set(["k2"]),
     });
-    const { peers } = setup();
-    members.set(PEER, { identityPublicKey: "k2", username: "alice" });
-    await peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current);
-    expect(lastVerification()).toMatchObject({ status: "changed" });
+    const peers = await changedPeerOnK2();
 
     await expect(peers.acknowledgeKey(PEER, "k2")).resolves.toBe("stored");
     expect(acknowledgeIdentityPin).toHaveBeenCalledWith("chat.example", "42", "k2");
     expect(lastVerification()).toMatchObject({ status: "verified", safetyNumber: "safety-number" });
+  });
+
+  it("keeps a key that replaced the acknowledged one during the write amber", async () => {
+    const { acknowledgeIdentityPin } = await import("../connection/identity");
+    const { computeKeyFingerprint } = await import("../../lib/net/e2eeCrypto");
+    const ackGate = {} as { release: (r: "stored") => void };
+    vi.mocked(acknowledgeIdentityPin).mockReturnValueOnce(
+      new Promise((resolve) => {
+        ackGate.release = resolve;
+      }),
+    );
+    vi.mocked(getIdentityPin).mockResolvedValue({
+      status: "pinned",
+      pin: "k3",
+      pins: ["k1", "k2", "k3"],
+      unacknowledged: new Set(["k2", "k3"]),
+    });
+    const peers = await changedPeerOnK2();
+
+    const ack = peers.acknowledgeKey(PEER, "k2");
+    members.set(PEER, { identityPublicKey: "k3", username: "alice" });
+    vi.mocked(computeKeyFingerprint).mockResolvedValueOnce("k3-safety");
+    await peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current);
+    expect(lastVerification()).toMatchObject({ status: "changed", safetyNumber: "k3-safety" });
+
+    ackGate.release("stored");
+    await expect(ack).resolves.toBe("stored");
+    expect(lastVerification()).toMatchObject({ status: "changed", safetyNumber: "k3-safety" });
   });
 });

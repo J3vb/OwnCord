@@ -37,6 +37,8 @@ export type SessionState =
   | { readonly type: "idle" }
   | {
       readonly type: "connecting";
+      /** The channel the attempt in flight is joining. */
+      readonly channelId: number;
       readonly pendingJoin: PendingVoiceJoin | null;
       readonly joinGeneration: number;
     }

@@ -129,7 +129,7 @@ function setup(initial: SessionState = { type: "idle" }) {
   const join = new JoinOrchestration(host as unknown as JoinHost);
   /** A newer attempt claims the shared state. */
   const newerAttempt = (): void => {
-    state = { type: "connecting", pendingJoin: null, joinGeneration: 99 };
+    state = { type: "connecting", channelId: 1, pendingJoin: null, joinGeneration: 99 };
   };
   return {
     host,
@@ -424,11 +424,7 @@ describe("a join that is superseded", () => {
     ).toEqual({ channelId: 6, myGeneration: 1 });
     expect(ctx.rooms[0]!.disconnect).toHaveBeenCalledTimes(1);
     expect(ctx.onError).not.toHaveBeenCalled();
-    expect(ctx.host.leaveVoice).not.toHaveBeenCalled();
-    expect(vi.mocked(leaveVoiceChannel)).not.toHaveBeenCalled();
-    expect(joinRetryInMs()).toBe(0);
-    expect(lastJoinCount()).toBe(before);
-    expect(ctx.getState()).toEqual({ type: "connecting", pendingJoin: null, joinGeneration: 99 });
+    expectLeftToNewerAttempt(ctx, before);
   });
 
   it.each([
@@ -924,11 +920,7 @@ describe("a join that throws", () => {
     await expect(ctx.join.connectAndSetup("t", "/livekit", 6)).resolves.toBe(false);
 
     expectConsole("error", /Failed to connect to LiveKit/);
-    expect(ctx.host.leaveVoice).not.toHaveBeenCalled();
-    expect(vi.mocked(leaveVoiceChannel)).not.toHaveBeenCalled();
-    expect(joinRetryInMs()).toBe(0);
-    expect(lastJoinCount()).toBe(before);
-    expect(ctx.getState()).toEqual({ type: "connecting", pendingJoin: null, joinGeneration: 99 });
+    expectLeftToNewerAttempt(ctx, before);
   });
 
   it("keeps a queued join and does not leave the channel when the connect fails", async () => {
@@ -974,6 +966,21 @@ describe("the session state when a join ends", () => {
   });
 });
 
+/** A superseded attempt left the newer attempt's state, the channel and the
+ *  join backoff alone. */
+const expectLeftToNewerAttempt = (ctx: ReturnType<typeof setup>, before: number): void => {
+  expect(ctx.host.leaveVoice).not.toHaveBeenCalled();
+  expect(vi.mocked(leaveVoiceChannel)).not.toHaveBeenCalled();
+  expect(joinRetryInMs()).toBe(0);
+  expect(lastJoinCount()).toBe(before);
+  expect(ctx.getState()).toEqual({
+    type: "connecting",
+    channelId: 1,
+    pendingJoin: null,
+    joinGeneration: 99,
+  });
+};
+
 const connectedState = (room: Room, channelId = 1): SessionState => ({
   type: "connected",
   room,
@@ -997,7 +1004,7 @@ const queueAfter = (
   ctx: ReturnType<typeof setup>,
   pendingJoin: { token: string; url: string; channelId: number },
 ): void => {
-  ctx.host.setState({ type: "connecting", pendingJoin, joinGeneration: 1 });
+  ctx.host.setState({ type: "connecting", channelId: 1, pendingJoin, joinGeneration: 1 });
 };
 
 /** The session turns out connected to `current` as the queue is read. */
@@ -1040,7 +1047,7 @@ describe("handleVoiceToken", () => {
 
   it("logs a join it queues behind the attempt in flight", async () => {
     const logs = captureLogs();
-    const ctx = setup({ type: "connecting", pendingJoin: null, joinGeneration: 1 });
+    const ctx = setup({ type: "connecting", channelId: 1, pendingJoin: null, joinGeneration: 1 });
 
     await ctx.join.handleVoiceToken("t", "u", 2);
 

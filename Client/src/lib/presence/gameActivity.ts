@@ -52,7 +52,7 @@ import {
   recordSeen,
   toDetectPrefs,
 } from "../prefs/gameActivityPrefs";
-import type { DetectedGame, DetectPrefs } from "../../platform/contracts/gameDetector";
+import type { DetectedGame, DetectPrefs, GameScan } from "../../platform/contracts/gameDetector";
 import { onPrefChange } from "../prefs/preferences";
 import { WsErrorCode } from "@lib/protocolTypes";
 
@@ -90,8 +90,8 @@ const MAX_TRACKED_FRAMES = 8;
 export interface GameActivityOptions {
   readonly ws: Pick<WsClient, "send" | "on" | "onStateChange" | "getState">;
   /** The running game; never rejects (a failed scan reads as null), but a
-   *  rejection is handled here too. */
-  readonly detect: (prefs: DetectPrefs) => Promise<DetectedGame | null>;
+   *  rejection is handled here too. "busy" leaves the shown game as it is. */
+  readonly detect: (prefs: DetectPrefs) => Promise<GameScan>;
   /** Poll interval. Defaults to `GAME_ACTIVITY_POLL_MS`. */
   readonly intervalMs?: number;
   /** Whether the setting is on. Defaults to the device preference. */
@@ -169,7 +169,7 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
   }
 
   /** One scan; a failed one is "no game". */
-  async function scan(): Promise<DetectedGame | null> {
+  async function scan(): Promise<GameScan> {
     try {
       return await detect(toDetectPrefs(loadGamePrefs()));
     } catch {
@@ -225,6 +225,14 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
       // The choices changed under this scan: it knows nothing of them, and the
       // scan queued below decides what is sent (one frame, not two).
       if (rescan) return;
+      // A refused scan knows nothing about the game: keep what was sent,
+      // unless the user has hidden it since.
+      if (game === "busy") {
+        if (lastDetected !== null && isHidden(loadGamePrefs(), lastDetected)) {
+          transmit(null, null);
+        }
+        return;
+      }
       applyAnswer(game);
     } finally {
       settleScan(mine);

@@ -1,5 +1,5 @@
 {
-  "nextId": 652,
+  "nextId": 657,
   "findings": [
     {
       "id": "OC-0001",
@@ -15061,6 +15061,121 @@
       "hunt": "linux-parity-2026-12-04",
       "finder": "claude",
       "fixedDate": "2026-12-05"
+    },
+    {
+      "id": "OC-0652",
+      "title": "The game shown to others disappeared while Settings > Activity was open",
+      "file": "Client/src-tauri/src/game_activity.rs",
+      "line": 174,
+      "severity": "low",
+      "why": "A game scan refused because another was running answered the same as no game, so the presence loop cleared the shown game. A refused scan now answers busy and keeps the shown game, while a game hidden meanwhile is still cleared.",
+      "repro": "Play a game with Settings > Activity open so its refresh overlaps the presence scan.",
+      "evidence": "detect_game returned None for a busy scan.",
+      "suggestedFix": "Return a busy error and leave the last sent activity alone.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/game-activity.test.ts, game-activity-ui.test.ts, gameDetector.desktop.test.ts; Rust game_activity/scan_tests.rs",
+        "revertProof": "fail"
+      },
+      "lens": "correctness",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0653",
+      "title": "In an encrypted call, a key holder's reconnect during a key change could leave some members unable to hear others",
+      "file": "Client/src/features/voice/e2eeSetup.ts",
+      "line": 336,
+      "severity": "low",
+      "why": "A key holder that reconnected while it was handing out a new room key started over with a new key pair, which ended the hand-out early; members not yet reached stayed on the old key for up to five minutes. The holder now runs one more key change after its reconnect announce, for every member.",
+      "repro": "Key holder's room reconnects while it is handing out a new key to several members.",
+      "evidence": "The reconnect re-announce stopped distributeRoomKey and nothing queued a new one.",
+      "suggestedFix": "Request one rotation after the reconnect announce when the holder was mid-rotation.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/livekitE2ee/rotationAndOrdering.test.ts (every peer gets a wrap made with the reconnect key; announce goes out before any offer)",
+        "revertProof": "fail"
+      },
+      "lens": "concurrency",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0654",
+      "title": "Switching voice channel while a join was still connecting waited about 15 seconds",
+      "file": "Client/src/features/voice/joinSupport.ts",
+      "line": 178,
+      "severity": "low",
+      "why": "A join queued for another channel waited until the first join's key exchange timed out. The first attempt now gives way at once, before or during its key exchange.",
+      "repro": "Click voice channel A, then channel B while A still says connecting.",
+      "evidence": "queueJoin never ended the pending room-key wait of the attempt in flight.",
+      "suggestedFix": "End the in-flight key wait (or skip the key exchange) when a join for another channel is queued.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/livekitSession/connectAndSetup.test.ts and joinOrchestration.test.ts (a join queued to another channel starts at once; a switch queued before the key exchange skips it)",
+        "revertProof": "fail"
+      },
+      "lens": "concurrency",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0655",
+      "title": "Confirming a member's key now promotes only that key",
+      "file": "Client/src/features/voice/e2eePeerState.ts",
+      "line": 163,
+      "severity": "low",
+      "why": "acknowledgeKey now re-reads the member's announced key after saving the confirmation and promotes the badge only when it is still the confirmed key.",
+      "repro": "Confirm a member's key while the member's call switches device.",
+      "evidence": "The announced key was read before the save and not after.",
+      "suggestedFix": "Re-read the announced key after the await.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src/features/voice/e2eePeerState.test.ts (a key that replaced the confirmed one during the save stays unconfirmed)",
+        "revertProof": "fail"
+      },
+      "lens": "concurrency",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0656",
+      "title": "Linux: the microphone could stay silent after a voice reconnect",
+      "file": "Client/src-tauri/src/native_voice/session.rs",
+      "line": 1303,
+      "severity": "medium",
+      "why": "When the media server did not take the microphone back after a full reconnect, the session kept the old track and later unmutes only unmuted it, so others heard nothing. A microphone without a publication is now published again, and a live microphone is re-enabled when the reconnect completes; a mute during that re-enable wins.",
+      "repro": "Linux native voice, full LiveKit reconnect whose microphone republish times out; unmute.",
+      "evidence": "LocalTrackUnpublished was dropped and begin_microphone took the unmute path for a track with no publication.",
+      "suggestedFix": "Treat a connected room with no publication for the mic track as withdrawn; re-enable a live mic on Reconnected.",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/native_voice/session/tests.rs (orphaned_mic_takes_a_fresh_publish), Client/tests/unit nativeRoom/connection.test.ts (re-enable after reconnect; a mute during it wins)",
+        "revertProof": "fail"
+      },
+      "lens": "lifecycle",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
     }
   ]
 }

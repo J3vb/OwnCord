@@ -171,7 +171,9 @@ export class E2EEPeerState {
         this._keyChangedPeers.delete(userId);
       }
       const cur = voiceStore.getState().peerVerifications?.get(userId);
-      if (cur?.status === "changed" && (target === undefined || liveKey === target)) {
+      // Re-read the live key: an announce during the write may have swapped it.
+      const nowKey = this.announcedIdentityKey(userId);
+      if (cur?.status === "changed" && (target === undefined || nowKey === target)) {
         setPeerVerification({ ...cur, status: "verified" });
       }
     }

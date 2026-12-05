@@ -72,13 +72,16 @@ export function buildGameActivityRows(signal: AbortSignal): HTMLElement[] {
     const prefs = loadGamePrefs();
     void desktop.gameDetector.detect(toDetectPrefs(prefs)).then((game) => {
       if (mine !== scan || signal.aborted) return;
-      // Shown as others see it: under the name it was renamed to.
-      setText(
-        detected,
-        game === null
-          ? t("settings.detectedNone")
-          : t("settings.detected", { game: displayName(prefs, game.name) }),
-      );
+      // Shown as others see it: under the name it was renamed to. A refused
+      // scan keeps the text already shown.
+      if (game !== "busy") {
+        setText(
+          detected,
+          game === null
+            ? t("settings.detectedNone")
+            : t("settings.detected", { game: displayName(prefs, game.name) }),
+        );
+      }
       cancelRefresh = setOwnedTimeout(signal, refresh, REFRESH_MS);
     });
   }
