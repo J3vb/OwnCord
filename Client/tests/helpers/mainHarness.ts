@@ -40,11 +40,8 @@ export async function loginAndReachAuthOk(
 // test's mockClear must not lose it.
 export let deepLinkHandler: ((urls: readonly string[]) => void) | undefined;
 
-/** Sign in on `host`, reach the main page, and return the deep-link handler. */
-export async function signedInWithDeepLinkHandler(
-  host: string,
-  serverName: string,
-): Promise<(urls: readonly string[]) => void> {
+/** Sign in as the member "alex" on `host` and reach the main page. */
+export async function signInToMain(host: string, serverName: string): Promise<void> {
   await loginAndReachAuthOk(host, "alex", {
     user: { id: 1, username: "alex", avatar: null, role: "member" },
     server_name: serverName,
@@ -52,6 +49,14 @@ export async function signedInWithDeepLinkHandler(
   });
   emitTauriEvent("ws-message", readyFrame());
   await vi.advanceTimersByTimeAsync(800);
+}
+
+/** Sign in on `host`, reach the main page, and return the deep-link handler. */
+export async function signedInWithDeepLinkHandler(
+  host: string,
+  serverName: string,
+): Promise<(urls: readonly string[]) => void> {
+  await signInToMain(host, serverName);
   deepLinkHandler ??= deepLink.handler as (urls: readonly string[]) => void;
   expect(deepLinkHandler).toBeTypeOf("function");
   return deepLinkHandler;

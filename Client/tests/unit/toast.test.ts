@@ -599,13 +599,13 @@ describe("showToastWhenReady", () => {
     expect(show).not.toHaveBeenCalled();
 
     initToast(container);
-    expect(show).toHaveBeenCalledExactlyOnceWith("key changed", "warning");
+    expect(show).toHaveBeenCalledExactlyOnceWith("key changed", "warning", undefined);
 
     initToast(container);
     expect(show).toHaveBeenCalledOnce();
 
     showToastWhenReady("now", "info");
-    expect(show).toHaveBeenLastCalledWith("now", "info");
+    expect(show).toHaveBeenLastCalledWith("now", "info", undefined);
   });
 
   it("drops a held notice when the page goes away or its sign-in was left", async () => {

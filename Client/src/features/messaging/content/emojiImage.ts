@@ -3,7 +3,7 @@
  * operating system's emoji font (Segoe UI Emoji is slow to draw in bulk and
  * looks different on every system).
  *
- * The SVGs ship with the app, packed into a few JSON files of neighbouring
+ * The SVGs ship with the app, packed into JSON files of neighbouring
  * names (vite.config.ts, `twemojiAssets`), so nothing is fetched from the
  * internet. An image waits for its pack, then shows from a local blob URL;
  * every later use of the same emoji gets that URL at once. Each image carries the emoji itself as its alt
@@ -46,8 +46,16 @@ export function twemojiName(emoji: string): string {
 
 type Pack = Readonly<Record<string, string>>;
 
+/** Parsed packs kept for the next emoji; an older one is let go and read
+ *  again (from the HTTP or asset cache) when it is next needed. */
+export const KEPT_PACKS = 4;
+
 let packStarts: Promise<readonly string[] | null> | null = null;
-const packs = new Map<number, Promise<Pack | null>>();
+/** Parsed packs, least recently used first. */
+const packs = new Map<number, Pack>();
+/** Loads in flight, kept apart from `packs` so a pass that spans more packs
+ *  than are kept still shares one load per pack. */
+const loads = new Map<number, Promise<Pack | null>>();
 const svgUrls = new Map<string, string>();
 
 async function fetchJson<T>(file: string): Promise<T | null> {
@@ -59,19 +67,28 @@ async function fetchJson<T>(file: string): Promise<T | null> {
   }
 }
 
-/** One cached load per key; a failed load is forgotten so the next use retries. */
-function loadOnce<T>(
-  cache: Map<number, Promise<T | null>>,
-  key: number,
-  load: () => Promise<T | null>,
-): Promise<T | null> {
-  const cached = cache.get(key);
-  if (cached !== undefined) return cached;
-  const loading = load().then((value) => {
-    if (value === null) cache.delete(key);
-    return value;
+/** One load per pack while it is loading or kept; a failed load is not kept, so the next use retries. */
+function loadPack(i: number): Promise<Pack | null> {
+  const kept = packs.get(i);
+  if (kept !== undefined) {
+    packs.delete(i);
+    packs.set(i, kept);
+    return Promise.resolve(kept);
+  }
+  const inFlight = loads.get(i);
+  if (inFlight !== undefined) return inFlight;
+  const loading = fetchJson<Pack>(`pack-${i}.json`).then((pack) => {
+    loads.delete(i);
+    if (pack !== null) {
+      packs.set(i, pack);
+      for (const oldest of packs.keys()) {
+        if (packs.size <= KEPT_PACKS) break;
+        packs.delete(oldest);
+      }
+    }
+    return pack;
   });
-  cache.set(key, loading);
+  loads.set(i, loading);
   return loading;
 }
 
@@ -97,7 +114,7 @@ export async function twemojiSvg(name: string): Promise<string | null> {
   const list = await starts();
   if (list === null) return null;
   const i = packIndex(list, name);
-  const pack = await loadOnce(packs, i, () => fetchJson<Pack>(`pack-${i}.json`));
+  const pack = await loadPack(i);
   return pack?.[name] ?? null;
 }
 

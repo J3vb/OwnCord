@@ -149,6 +149,8 @@ export interface AuthResponse {
   readonly token?: string;
   readonly partial_token?: string;
   readonly requires_2fa: boolean;
+  /** Set when the 2FA step was passed with a recovery code: how many are unused now. */
+  readonly recovery_codes_remaining?: number;
 }
 
 /** POST /api/auth/register response. */

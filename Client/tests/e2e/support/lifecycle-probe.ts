@@ -36,9 +36,10 @@ export interface LifecycleSample {
   /** Where the attached nodes are at this sample. Not asserted: a failing
    *  `nodes` bar prints its diff, so the report names what moved. */
   dom?: DomBreakdown;
-  /** Detached DOM nodes JS still holds, by heap-snapshot name. Taken only at
-   *  the 5-cycle samples (a snapshot costs about a second); a failing `nodes`
-   *  bar prints its diff, so the report names what is held. */
+  /** Detached DOM nodes JS still holds, by heap-snapshot name. Taken at every
+   *  sample after the first (a snapshot costs about a second), the within-page
+   *  pair included; a failing `nodes` bar prints its diff, so the report names
+   *  what is held. */
   detached?: Record<string, number>;
 }
 
@@ -336,8 +337,7 @@ export async function sampleLifecycle(
     },
     () => page.waitForTimeout(HEAP_READ_GAP_MS),
   );
-  const detached =
-    cycle > 0 && cycle % 5 === 0 ? detachedByName(await takeHeapSnapshot(cdp)) : undefined;
+  const detached = cycle > 0 ? detachedByName(await takeHeapSnapshot(cdp)) : undefined;
   await page.waitForTimeout(Math.max(0, firstLedgerAt + 1000 - Date.now()));
   const secondLedger = await readLedger();
   const ledger = {

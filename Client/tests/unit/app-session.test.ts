@@ -93,7 +93,13 @@ import { mockInvoke, emitTauriEvent } from "./helpers/ws-mocks";
 import { loadDispatcher, loadedDispatcher } from "../../src/app/sessionDispatcher";
 import { createApiClient } from "@lib/api";
 import { createWsClient, PREAUTH_CONNECT_TIMEOUT_MS } from "@lib/ws";
-import { authStore, clearAuth, setAuth } from "@stores/auth.store";
+import {
+  authStore,
+  clearAuth,
+  isAccountDeleting,
+  setAccountDeleting,
+  setAuth,
+} from "@stores/auth.store";
 import { uiStore } from "@stores/ui.store";
 import { joinVoiceChannel } from "@stores/voice.store";
 import {
@@ -176,6 +182,12 @@ describe("start and abandon", () => {
     expect(dispatcherSeq).toBe(1);
     expect(connect).toHaveBeenCalledTimes(1);
     connect.mockRestore();
+  });
+
+  it("a new sign-in ends the account-deleting mark, so a real refusal later shows", () => {
+    setAccountDeleting(true);
+    startSession("a.example:8443", "tok-a", "casey");
+    expect(isAccountDeleting()).toBe(false);
   });
 
   it("wires and dials in the same task once the dispatcher has loaded", async () => {
@@ -496,6 +508,16 @@ describe("logout teardown", () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
+  /** Signs in, then signs out while the credential store refuses the removal once. */
+  async function signOutRefusingRemoval(): Promise<void> {
+    await signIn();
+    hoisted.deleteCredential.mockResolvedValueOnce(false);
+    api.endSession();
+    clearAuth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+  }
+
   it("tears the session down, drops the credential and returns to connect", async () => {
     await signIn();
     const disconnect = vi.spyOn(ws, "disconnect");
@@ -514,12 +536,7 @@ describe("logout teardown", () => {
   });
 
   it("retries a sign-out removal the store refused, whatever the saved server keeps", async () => {
-    await signIn();
-    hoisted.deleteCredential.mockResolvedValueOnce(false);
-    api.endSession();
-    clearAuth();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+    await signOutRefusingRemoval();
     expect(uiStore.getState().transientError).toBe(connectText("session.signInRemoveFailed"));
     expect(hoisted.warn).toHaveBeenCalled();
 
@@ -533,12 +550,7 @@ describe("logout teardown", () => {
   });
 
   it("drops a waiting sign-out removal once the host is signed in to and saved again", async () => {
-    await signIn();
-    hoisted.deleteCredential.mockResolvedValueOnce(false);
-    api.endSession();
-    clearAuth();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+    await signOutRefusingRemoval();
 
     startSession("a.example:8443", "tok-b", "casey", "pw", true, true);
     await vi.advanceTimersByTimeAsync(0);

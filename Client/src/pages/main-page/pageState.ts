@@ -178,8 +178,8 @@ export interface MountScope {
   layoutOwner: Disposable;
   // --- Moderation notices: persistent, above the app row ---
   notices: Disposable;
-  // Settings overlay (built by features/settings/mountSettings)
-  settingsOverlay: MountableComponent & { open(): void; close(): void };
+  // Settings overlay (built by features/settings on its first open)
+  settingsOverlay: MountableComponent;
   // Quick switcher (Ctrl+K)
   // Don't fire while the settings panel is on top of it — same guard as
   // attachGlobalKeybinds below, reading the same source of truth.

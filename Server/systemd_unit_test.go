@@ -8,6 +8,7 @@ package main
 
 import (
 	"path"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -108,6 +109,7 @@ func TestSystemdUnit_KeepsSupervisionContract(t *testing.T) {
 	unit := systemdUnit(t)
 	for key, want := range map[string]string{
 		"Service/Restart":        "always",
+		"Service/RestartSec":     "3",
 		"Service/TimeoutStopSec": "60",
 		"Service/LimitNOFILE":    "65536",
 		"Unit/AssertPathExists":  "!/opt/owncord/data",
@@ -115,5 +117,40 @@ func TestSystemdUnit_KeepsSupervisionContract(t *testing.T) {
 		if got := unitSingle(t, unit, key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
+	}
+}
+
+// A crash loop must reach the start limit and park the unit as failed: the
+// burst has to fit in the window at RestartSec spacing, or systemd restarts
+// forever. A deliberate restart (self-update, restore) is one start, so a
+// burst above 1 lets it through.
+func TestSystemdUnit_CrashLoopTripsStartLimit(t *testing.T) {
+	unit := systemdUnit(t)
+	if got := unit["Service/StartLimitIntervalSec"]; len(got) != 0 {
+		t.Fatalf("StartLimitIntervalSec belongs under [Unit]; systemd ignores it in [Service]: %q", got)
+	}
+	if got := unit["Service/StartLimitBurst"]; len(got) != 0 {
+		t.Fatalf("StartLimitBurst belongs under [Unit]; systemd ignores it in [Service]: %q", got)
+	}
+	interval, err := strconv.Atoi(unitSingle(t, unit, "Unit/StartLimitIntervalSec"))
+	if err != nil {
+		t.Fatalf("StartLimitIntervalSec: %v", err)
+	}
+	burst, err := strconv.Atoi(unitSingle(t, unit, "Unit/StartLimitBurst"))
+	if err != nil {
+		t.Fatalf("StartLimitBurst: %v", err)
+	}
+	restartSec, err := strconv.Atoi(unitSingle(t, unit, "Service/RestartSec"))
+	if err != nil {
+		t.Fatalf("RestartSec: %v", err)
+	}
+	if interval != 60 || burst != 5 {
+		t.Errorf("start limit = %d starts in %ds, want 5 in 60s", burst, interval)
+	}
+	if burst < 2 {
+		t.Errorf("StartLimitBurst = %d: a deliberate restart would park the unit", burst)
+	}
+	if fit := interval/restartSec + 1; fit < burst {
+		t.Errorf("only %d starts fit in %ds at RestartSec=%d, below StartLimitBurst=%d: a crash loop never trips the limit", fit, interval, restartSec, burst)
 	}
 }

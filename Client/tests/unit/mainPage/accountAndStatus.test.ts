@@ -3,7 +3,8 @@ import * as mocks from "../../helpers/mainPageMocks";
 import { createMainPage } from "../../../src/pages/MainPage";
 import { channelsStore } from "../../../src/stores/channels.store";
 import { authStore, clearAuth } from "../../../src/stores/auth.store";
-import { uiStore } from "../../../src/stores/ui.store";
+import { setTransientNotice, uiStore } from "../../../src/stores/ui.store";
+import { accountText } from "../../../src/i18n/account";
 import { wireConnectionStatus } from "../../../src/app/dispatcher";
 import { createMockWsClient } from "../../helpers/mock-ws";
 import { voiceStore } from "../../../src/stores/voice.store";
@@ -56,6 +57,12 @@ const {
 } = mocks;
 
 type UiPatch = Partial<ReturnType<typeof uiStore.getState>>;
+
+/** Opens Settings and waits for its overlay, which loads on the first open. */
+async function openSettingsPanel(): Promise<void> {
+  uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
+  await vi.waitFor(() => expect(document.querySelector(".settings-overlay.open")).not.toBeNull());
+}
 
 /** Mounts the page as a signed-in user, applies `ui`, and returns the status banner. */
 function mountWithBanner(container: HTMLDivElement, ui: UiPatch) {
@@ -195,11 +202,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     } as unknown as ApiClient;
 
     m.page = mountPage(m.container, fakeWs(), hostedApi);
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    // The store notifies on the next tick, and opening rebuilds the live
-    // Account tab then — drive the form a user would see, not the
-    // placeholder built at mount.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await openSettingsPanel();
 
     const inputs = [...m.container.querySelectorAll<HTMLInputElement>("input[type='password']")];
     const byPlaceholder = (placeholder: string): HTMLInputElement => {
@@ -423,8 +426,7 @@ describe("MainPage — video grid, DM profile panel, calls, settings", () => {
     } as unknown as ApiClient;
     authStore.setState((prev) => ({ ...prev, isAuthenticated: true, token: "tok" }));
     m.page = mountPage(m.container, fakeWs(), hostedApi);
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await openSettingsPanel();
 
     m.container.querySelector<HTMLButtonElement>('[data-testid="sessions-revoke-all"]')!.click();
     m.container
@@ -671,8 +673,7 @@ describe("MainPage — account deletion", () => {
     page = mountPage(container, fakeWs(), api);
     // The Account tab (and its delete control) is only built once Settings is
     // open (DP-52), so open it before driving the delete flow.
-    uiStore.setState((prev) => ({ ...prev, settingsOpen: true }));
-    uiStore.flush();
+    await openSettingsPanel();
     (document.querySelector("[data-testid='delete-account-trigger']") as HTMLElement).click();
     (document.querySelector("[data-testid='delete-account-password']") as HTMLInputElement).value =
       "pw";
@@ -694,7 +695,7 @@ describe("MainPage — account deletion", () => {
     expect(authStore.getState().isAuthenticated).toBe(false);
   });
 
-  it("account deletion awaits the cache purge before reporting success", async () => {
+  it("account deletion leaves the sign-in page its notice while the cache purge is pending", async () => {
     let release!: () => void;
     mockPruneAttachmentCacheScope.mockImplementationOnce(
       () => new Promise<void>((resolve) => (release = resolve)),
@@ -705,9 +706,12 @@ describe("MainPage — account deletion", () => {
     await deleteAccount(api);
     await vi.waitFor(() => expect(mockPruneAttachmentCacheScope).toHaveBeenCalled());
 
+    // The session ended before the purge, and its notice rides to the connect page, not a toast.
+    expect(authStore.getState().isAuthenticated).toBe(false);
     expect(container.querySelector(".toast-success")).toBeNull();
+    expect(uiStore.getState().transientNotice).toBe(accountText("toast.accountDeleted"));
     release();
-    await vi.waitFor(() => expect(container.querySelector(".toast-success")).not.toBeNull());
+    setTransientNotice(null);
   });
 
   it("prunes nothing when the server refuses the deletion", async () => {
