@@ -17,6 +17,9 @@ import { expectSeededLaunch, readSeededState, seedNativeDocument } from "./nativ
 import { startProcess, stopProcess, waitForHttp } from "./process";
 import type { ScreenLayoutOption } from "./screenLayoutSeed";
 
+/** Whether this worker has launched the app before: its first launch waits longer. */
+let launchedInThisWorker = false;
+
 export async function startNativeApp(
   binary = process.env.OWNCORD_E2E_CLIENT_BINARY,
   options: {
@@ -91,7 +94,13 @@ export async function startNativeApp(
   // attaches its page target, so the page wait must share the same deadline.
   // A cold WebView2 start on a loaded Windows runner has reached ~64 s, past
   // the old 60 s budget, so the page-ready/title wait gets 90 s.
-  const startupDeadline = Date.now() + 90_000;
+  // The first launch of a Playwright run gets 150 s: twice in two weeks the
+  // first app of the second native run in a job had CDP up within 9 s, but its
+  // document only loaded 90 and 113 s after start (the app's own log: "frontend
+  // ready after 113221 ms", no error), while every later launch in both runs
+  // took about 2 s.
+  const startupDeadline = Date.now() + (launchedInThisWorker ? 90_000 : 150_000);
+  launchedInThisWorker = true;
   const started = Date.now();
   // A test that times out before the ready line still shows, in its stdout,
   // whether it got this far: a stall before here is server, gate or profile.

@@ -36,6 +36,9 @@ describe("Compact estimates", () => {
   it("match the rows compact-mode.css draws", async () => {
     document.documentElement.style.fontSize = "16px";
     document.documentElement.classList.add("compact-mode");
+    // Measure in the app's own web font. Left alone it is never requested here,
+    // and the rows draw in whatever fallback font the machine has.
+    await document.fonts.load('16px "Inter Variable"');
     const list = mountList();
     // Line breaks rather than wrapping, so the line count does not depend on
     // the font's glyph widths.
