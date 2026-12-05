@@ -98,10 +98,3 @@ func sessionIssueError(err error) error {
 type sessionCreator interface {
 	CreateSession(ctx context.Context, userID int64, tokenHash, device, ip string) (int64, error)
 }
-
-func issueSession(ctx context.Context, st sessionCreator, userID int64, device, ip string) (string, error) {
-	return newSessionToken(func(tokenHash string) error {
-		_, err := st.CreateSession(ctx, userID, tokenHash, device, ip)
-		return err
-	})
-}

@@ -116,6 +116,7 @@ release changes the database, and anything an operator must do first.)
 
 **Accounts & admin**
 
+- A sign-in that overlaps a password change, a two-factor change or a recovery is asked to sign in again.
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
 - Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
 

@@ -11,6 +11,41 @@ import (
 // expired, already claimed or revoked: no session was stored.
 var ErrPartialAuthChallengeGone = errors.New("partial-auth challenge is gone")
 
+// ErrPartialAuthCredentialsChanged is IssueForCredentials' answer when the account no longer
+// holds the password hash or second-factor secret the sign-in checked: no challenge was stored.
+var ErrPartialAuthCredentialsChanged = errors.New("partial-auth credentials changed")
+
+// PartialAuthCredentialIssuer is the optional slice of SecondFactorPersister that writes a new
+// challenge only while the account still holds the password hash and second-factor secret the
+// sign-in checked. inserted is false, and nothing is written, when they no longer match.
+type PartialAuthCredentialIssuer interface {
+	InsertPartialAuthForCredentials(ctx context.Context, tokenHash string, userID int64, device, ip string, expiresAt time.Time, passwordHash string, totpSecret *string) (inserted bool, err error)
+}
+
+// IssueForCredentials is Issue for a sign-in that checked passwordHash and totpSecret. With a
+// persister that implements PartialAuthCredentialIssuer the challenge is written in the same
+// statement that checks the account still holds both, and ErrPartialAuthCredentialsChanged is
+// the answer when it does not. The memory-only store, which cannot read the account, issues as
+// Issue does.
+func (s *PartialAuthStore) IssueForCredentials(ctx context.Context, userID int64, device, ip, passwordHash string, totpSecret *string) (string, error) {
+	issuer, ok := s.persist.(PartialAuthCredentialIssuer)
+	if !ok {
+		return s.Issue(ctx, userID, device, ip)
+	}
+	token, err := generateOpaqueToken()
+	if err != nil {
+		return "", fmt.Errorf("generating partial-auth token: %w", err)
+	}
+	inserted, err := issuer.InsertPartialAuthForCredentials(ctx, HashToken(token), userID, device, ip, time.Now().Add(s.ttl), passwordHash, totpSecret)
+	if err != nil {
+		return "", fmt.Errorf("persisting partial-auth challenge: %w", err)
+	}
+	if !inserted {
+		return "", ErrPartialAuthCredentialsChanged
+	}
+	return token, nil
+}
+
 // PartialAuthSessionClaimer is the optional slice of SecondFactorPersister that claims a live
 // challenge and inserts the session it completes in one transaction. found is false, and nothing
 // is written, for a challenge that is gone or expired; on an error nothing is written either.
