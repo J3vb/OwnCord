@@ -135,7 +135,7 @@ release changes the database, and anything an operator must do first.)
 - When Speak is taken away mid-call the mic shows muted to you and to everyone, and it reopens by itself when Speak comes back.
 - A screen share picker you had already cancelled no longer opens afterwards.
 - Declining two different calls within a few seconds now reaches both callers.
-**Accounts & admin**
+  **Accounts & admin**
 
 - Signing in again after being signed out from another device, kicked, or having your session expire now says you were signed out, instead of showing "invalid token".
 - Deleting your own account ends on the sign-in page with "Account deleted".

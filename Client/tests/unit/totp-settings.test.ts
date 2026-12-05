@@ -6,6 +6,7 @@ import type { SettingsOverlayOptions } from "../../src/features/settings/Setting
 import { updateUser } from "@stores/auth.store";
 import { ApiClientError } from "@lib/api";
 import { accountText } from "../../src/i18n/account";
+import { createDeferred } from "../helpers/deferred";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 
@@ -142,6 +143,31 @@ describe("TOTP Settings", () => {
 
         expect(q("[data-testid='totp-qr-uri']")).toBeNull();
         expect(byTestId<HTMLElement>("totp-enable-btn").style.display).toBe("");
+      } finally {
+        overlay.destroy?.();
+      }
+    });
+
+    it("ignores an enrolment reply that lands after Cancel", async () => {
+      const reply = createDeferred<{ qr_uri: string; backup_codes: string[] }>();
+      const { options, overlay } = openOverlay({ onEnableTotp: vi.fn(() => reply.promise) });
+      try {
+        submitEnrolPassword("pw");
+        expect(options.onEnableTotp).toHaveBeenCalledTimes(1);
+
+        byTestId<HTMLElement>("totp-cancel-btn").click();
+        reply.resolve({
+          qr_uri: "otpauth://totp/OwnCord:testuser?secret=TESTSECRET",
+          backup_codes: [],
+        });
+        await reply.promise;
+        await Promise.resolve();
+
+        expect(q("[data-testid='totp-qr-uri']")).toBeNull();
+        expect(byTestId<HTMLElement>("totp-enable-btn").style.display).toBe("");
+        expect(byTestId<HTMLInputElement>("totp-password-input").parentElement!.style.display).toBe(
+          "none",
+        );
       } finally {
         overlay.destroy?.();
       }

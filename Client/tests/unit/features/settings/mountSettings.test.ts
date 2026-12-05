@@ -156,6 +156,28 @@ describe("deleting the account in Settings", () => {
     expect(uiStore.getState().transientNotice).toBe(accountText("toast.accountDeleted"));
   });
 
+  it("leaves a newer sign-in alone when the erasure answers after it", async () => {
+    const answer = createDeferred<void>();
+    const deps = mount({ deleteAccount: () => answer.promise }, "scope-chat.example");
+
+    const deleting = deps.onDeleteAccount!("pw");
+    clearAuth("user");
+    authStore.setState((s) => ({
+      ...s,
+      token: "tok-2",
+      isAuthenticated: true,
+      user: { ...ME, id: 8, username: "bob" },
+    }));
+    answer.resolve();
+    await deleting;
+
+    expect(authStore.getState().token).toBe("tok-2");
+    expect(authStore.getState().isAuthenticated).toBe(true);
+    expect(uiStore.getState().transientNotice).toBeNull();
+    expect(pruneAttachmentCacheScope).not.toHaveBeenCalled();
+    expect(isAccountDeleting()).toBe(false);
+  });
+
   it("stays signed in and prunes nothing when the server refuses", async () => {
     const deps = mount({ deleteAccount: async () => Promise.reject(new Error("wrong password")) });
     await expect(deps.onDeleteAccount!("pw")).rejects.toThrow("wrong password");

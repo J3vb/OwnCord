@@ -190,14 +190,26 @@ export function createAccountSettingsOverlay(
       return host;
     },
     onDeleteAccount: async (password) => {
+      // The sign-in this request belongs to: a different one may own the page by the time it answers.
+      const initiating = authStore.getState();
+      const initiatingToken = initiating.token;
+      const initiatingUserId = initiating.user?.id ?? null;
       setAccountDeleting(true);
       try {
         await api.deleteAccount(password);
       } finally {
         setAccountDeleting(false);
       }
+      const now = authStore.getState();
+      if (
+        now.isAuthenticated &&
+        (now.token !== initiatingToken || (now.user?.id ?? null) !== initiatingUserId)
+      ) {
+        // Someone signed in again meanwhile: that session is not ours to end or announce over.
+        return;
+      }
       // The socket's redial may have ended the session already; that path signs out too.
-      if (authStore.getState().isAuthenticated) clearAuth();
+      if (now.isAuthenticated) clearAuth();
       // The main page and its toasts are gone with the session, so the connect page says it.
       setTransientNotice(account("toast.accountDeleted"));
       // The account is gone, so its cached server images go too.

@@ -76,8 +76,15 @@ function buildTotpEnrollForm(
     { signal },
   );
 
+  // Each request carries the attempt number it started under; starting over
+  // bumps it, so a reply that lands after Cancel is ignored.
+  let attempt = 0;
+
   // Back to the start: the same view a reopened Settings shows.
   const startOver = (): void => {
+    attempt++;
+    submitBtn.disabled = false;
+    setText(submitBtn, t("totp.submit"));
     const restoreFocus = focusIsOurs(wrapper);
     while (enrollArea.firstChild) enrollArea.removeChild(enrollArea.firstChild);
     enrollArea.style.display = "none";
@@ -101,9 +108,11 @@ function buildTotpEnrollForm(
       submitBtn.disabled = true;
       setText(submitBtn, t("totp.requesting"));
 
+      const mine = ++attempt;
       void options
         .onEnableTotp(pw)
         .then((result) => {
+          if (mine !== attempt || signal.aborted) return;
           const restoreFocus = focusIsOurs(formArea);
           formArea.style.display = "none";
           buildTotpConfirmArea(enrollArea, options, pw, result, signal, onEnrolled, startOver);
@@ -113,6 +122,7 @@ function buildTotpEnrollForm(
           if (restoreFocus) enrollArea.querySelector<HTMLElement>("button, input")?.focus();
         })
         .catch((err: unknown) => {
+          if (mine !== attempt) return;
           setText(errorEl, errorText(err, t("totp.enableFailed")));
           submitBtn.disabled = false;
           setText(submitBtn, t("totp.submit"));
