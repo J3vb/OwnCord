@@ -2,8 +2,8 @@
 //
 // Before this, every tunneled request paid a fresh TCP + TLS handshake (two
 // RTTs, docs/plans/http-tofu-proxy.md "Measured per-request TLS cost"). Now a
-// bodyless GET/HEAD/OPTIONS may ride an idle upstream connection an earlier
-// request left behind. The loopback side is unchanged: the webview still sends
+// bodyless GET/HEAD/OPTIONS, or a read batch, may ride an idle upstream
+// connection an earlier request left behind. The loopback side is unchanged: the webview still sends
 // one request per loopback connection and is told `Connection: close`, so
 // every request still arrives on its own loopback connection and gets the Host
 // rewrite. Invariants a pooled connection keeps:
@@ -33,9 +33,13 @@
 // - A pooled connection that fails with an I/O error before any response
 //   byte reaches the webview (closed, reset, or a dead path) is retried once
 //   on a fresh connection. That is safe only because pooled requests are
-//   bodyless and safe-method (GET, HEAD, OPTIONS); every other request keeps
-//   the one-connection-per-request path in http_proxy. A slow answer is
-//   waited for under the data-phase deadline and never replayed.
+//   reads: bodyless GET, HEAD and OPTIONS, plus the read batch
+//   (`replayable_read_batch`), whose server handler runs nothing but GETs
+//   that would each ride the pool on their own, and whose whole body is
+//   buffered before anything is sent, so a retry resends exactly the same
+//   bytes. Every other request keeps the one-connection-per-request path in
+//   http_proxy. A slow answer is waited for under the data-phase deadline and
+//   never replayed.
 
 use log::debug;
 use std::collections::HashMap;
@@ -55,9 +59,10 @@ use crate::proxy_common::{header_value, until_idle, Activity, ActivityStream};
 
 pub(crate) type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-/// Idle connections kept per host. A webview opens at most six connections
-/// per origin, and a cold open's REST calls come in small bursts.
-pub(crate) const MAX_IDLE_PER_HOST: usize = 4;
+/// Idle connections kept per host: as many as the client runs requests at
+/// once (six avatar fetches, the webview's per-origin limit), so the next
+/// burst finds every connection the last one opened.
+pub(crate) const MAX_IDLE_PER_HOST: usize = 6;
 /// How long an idle connection is kept. Well under the server's 120 s
 /// `IdleTimeout`, so the server rarely closes one first.
 pub(crate) const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -252,6 +257,57 @@ pub(crate) fn is_replayable(head: &[u8]) -> bool {
         && header_value(head, "expect").is_none()
 }
 
+/// The request target of the read batch, after the tunnel token is stripped.
+const READ_BATCH_TARGET: &[u8] = b"/api/v1/batch";
+
+/// The largest read-batch body the proxy buffers for the pool. The client
+/// sends at most 20 paths, so a real batch is a few KiB; a larger body keeps
+/// the one-shot path.
+pub(crate) const MAX_READ_BATCH_BODY: usize = 64 * 1024;
+
+/// The body length of a request that may ride the pool as a read batch, or
+/// `None` for any other request. Only `POST /api/v1/batch HTTP/1.1` with one
+/// plain-digit Content-Length of at most [`MAX_READ_BATCH_BODY`] qualifies:
+/// no chunked body, no upgrade, no expectation.
+///
+/// It is replayable like a GET because the server's batch handler runs only
+/// allow-listed GET routes (`batchAllowed` in Server/api/batch_handler.go,
+/// each sub-request built with method GET), and each of those GETs would ride
+/// the pool and be retried once on its own.
+pub(crate) fn replayable_read_batch(head: &[u8]) -> Option<usize> {
+    let request_line = head.split(|&b| b == b'\r').next().unwrap_or_default();
+    let mut parts = request_line.split(|&b| b == b' ');
+    if parts.next() != Some(b"POST".as_slice())
+        || parts.next() != Some(READ_BATCH_TARGET)
+        || parts.next() != Some(b"HTTP/1.1".as_slice())
+        || parts.next().is_some()
+    {
+        return None;
+    }
+    if header_value(head, "transfer-encoding").is_some()
+        || header_value(head, "upgrade").is_some()
+        || header_value(head, "expect").is_some()
+        || header_count(head, "content-length") != 1
+    {
+        return None;
+    }
+    let length = header_value(head, "content-length")?;
+    if length.is_empty() || length.len() > 6 || !length.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let length: usize = length.parse().ok()?;
+    (length <= MAX_READ_BATCH_BODY).then_some(length)
+}
+
+/// How many header fields named `name` (case-insensitive) the head has.
+fn header_count(head: &[u8], name: &str) -> usize {
+    head.split(|&b| b == b'\n')
+        .skip(1)
+        .filter_map(|line| line.iter().position(|&b| b == b':').map(|at| &line[..at]))
+        .filter(|field| field.trim_ascii().eq_ignore_ascii_case(name.as_bytes()))
+        .count()
+}
+
 fn is_head_request(head: &[u8]) -> bool {
     method(head) == b"HEAD"
 }
@@ -287,14 +343,15 @@ struct ResponseHead {
     keep_alive: bool,
 }
 
-/// Send `head` on `stream` and relay the response to `local`, then return the
-/// connection to the pool if the response left it reusable.
+/// Send `request` (its head and any body) on `stream` and relay the response
+/// to `local`, then return the connection to the pool if the response left it
+/// reusable.
 pub(crate) async fn exchange<S, L>(
     pool: &Arc<ConnPool<S>>,
     host: &str,
     fingerprint: String,
     mut stream: S,
-    head: &[u8],
+    request: &[u8],
     local: &mut L,
 ) -> Result<(), ExchangeError>
 where
@@ -306,7 +363,7 @@ where
     let reusable = until_idle(
         &activity,
         crate::http_proxy::DATA_PHASE_IDLE_TIMEOUT,
-        relay(&mut watched, head, local),
+        relay(&mut watched, request, local),
     )
     .await
     .map_err(|_| ExchangeError::fatal("data phase idle"))??;
@@ -317,7 +374,7 @@ where
 }
 
 /// Returns whether the connection may carry another request.
-async fn relay<S, L>(stream: &mut S, head: &[u8], local: &mut L) -> Result<bool, ExchangeError>
+async fn relay<S, L>(stream: &mut S, request: &[u8], local: &mut L) -> Result<bool, ExchangeError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
     L: AsyncWrite + Unpin,
@@ -327,7 +384,7 @@ where
         source: e.into(),
     };
     let mut remote = BufReader::new(stream);
-    remote.get_mut().write_all(head).await.map_err(unsent)?;
+    remote.get_mut().write_all(request).await.map_err(unsent)?;
     remote.get_mut().flush().await.map_err(unsent)?;
 
     let mut forwarded = false;
@@ -339,7 +396,7 @@ where
                 unsent(e)
             }
         })?;
-        let response = parse_head(&raw, is_head_request(head)).map_err(ExchangeError::fatal)?;
+        let response = parse_head(&raw, is_head_request(request)).map_err(ExchangeError::fatal)?;
         match response.status {
             101 => return Err(ExchangeError::fatal("unexpected protocol switch")),
             100..=199 => {
@@ -584,17 +641,17 @@ pub(crate) enum Fresh<S> {
     Rejected(BoxError),
 }
 
-/// Relay one replayable request: on an idle pooled connection if one verified
-/// against the current `pin` exists, otherwise, or once if that connection
-/// fails before any response byte reaches the webview, on a fresh one from
-/// `dial`. Only a failed dial or a TOFU rejection is returned as an error; a
+/// Relay one replayable request, its whole body included: on an idle pooled
+/// connection if one verified against the current `pin` exists, otherwise, or
+/// once if that connection fails before any response byte reaches the
+/// webview, on a fresh one from `dial`. Only a failed dial or a TOFU rejection is returned as an error; a
 /// failed exchange (the webview aborting a fetch, the server closing) is
 /// logged at debug, as on the one-shot path.
 pub(crate) async fn forward_replayable<S, L, D, F>(
     pool: &Arc<ConnPool<S>>,
     host: &str,
     pin: Option<&str>,
-    head: &[u8],
+    request: &[u8],
     local: &mut L,
     dial: D,
 ) -> Result<(), BoxError>
@@ -605,7 +662,7 @@ where
     F: Future<Output = Result<Fresh<S>, BoxError>>,
 {
     if let (Some(stream), Some(pin)) = (pool.checkout(host, pin), pin) {
-        match exchange(pool, host, pin.to_string(), stream, head, local).await {
+        match exchange(pool, host, pin.to_string(), stream, request, local).await {
             Err(e) if e.retryable => debug!(
                 "[http_proxy] pooled connection to {host} failed before a response ({}); retrying on a fresh one",
                 e.source
@@ -623,7 +680,7 @@ where
             return Err(e);
         }
     };
-    log_exchange(exchange(pool, host, fingerprint, stream, head, local).await);
+    log_exchange(exchange(pool, host, fingerprint, stream, request, local).await);
     Ok(())
 }
 
@@ -637,6 +694,7 @@ fn log_exchange(result: Result<(), ExchangeError>) {
 mod tests {
     use super::*;
     use crate::proxy_common::read_request_headers;
+    use owncord_parse::proxy::content_length;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
     use tokio::io::{duplex, AsyncReadExt, DuplexStream};
 
@@ -647,24 +705,47 @@ mod tests {
         b"GET /api/v1/server-info HTTP/1.1\r\nHost: chat.example:8443\r\nConnection: keep-alive\r\n\r\n";
     const HEAD: &[u8] = b"HEAD /api/v1/server-info HTTP/1.1\r\nHost: chat.example:8443\r\n\r\n";
     const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+    const BATCH: &[u8] = b"POST /api/v1/batch HTTP/1.1\r\nHost: chat.example:8443\r\nContent-Type: application/json\r\nContent-Length: 44\r\nConnection: keep-alive\r\n\r\n{\"requests\":[{\"id\":\"e0\",\"path\":\"/auth/me\"}]}";
 
-    /// A scripted upstream connection. It reads one request head per entry in
-    /// `replies` and answers it with that reply; a `None` reply reads the
-    /// request and then closes without answering (the server dropping a
-    /// kept-alive connection as the request arrives). Once the script runs out
-    /// it closes if `then_close`, otherwise it stays open and idle.
+    /// Every request a scripted upstream received, head and body.
+    type Received = Arc<std::sync::Mutex<Vec<Vec<u8>>>>;
+
+    /// A scripted upstream connection. It reads one request per entry in
+    /// `replies` (the head, then a Content-Length body) and answers it with
+    /// that reply; a `None` reply reads the request and then closes without
+    /// answering (the server dropping a kept-alive connection as the request
+    /// arrives). Once the script runs out it closes if `then_close`, otherwise
+    /// it stays open and idle.
     fn upstream(
         replies: Vec<Option<&'static [u8]>>,
         then_close: bool,
     ) -> (DuplexStream, Arc<AtomicUsize>) {
+        let (client, seen, _) = upstream_logged(replies, then_close);
+        (client, seen)
+    }
+
+    /// [`upstream`], also keeping the bytes of every request it received.
+    fn upstream_logged(
+        replies: Vec<Option<&'static [u8]>>,
+        then_close: bool,
+    ) -> (DuplexStream, Arc<AtomicUsize>, Received) {
         let (client, mut server) = duplex(64 * 1024);
         let seen = Arc::new(AtomicUsize::new(0));
         let count = Arc::clone(&seen);
+        let received = Received::default();
+        let log = Arc::clone(&received);
         tokio::spawn(async move {
             for reply in replies {
-                if read_request_headers(&mut server).await.is_err() {
+                let Ok(mut request) = read_request_headers(&mut server).await else {
+                    return;
+                };
+                let length = content_length(&request).unwrap_or(0);
+                let mut body = vec![0u8; usize::try_from(length).expect("small body")];
+                if server.read_exact(&mut body).await.is_err() {
                     return;
                 }
+                request.extend_from_slice(&body);
+                crate::sync::lock(&log).push(request);
                 count.fetch_add(1, SeqCst);
                 match reply {
                     Some(bytes) => {
@@ -680,7 +761,7 @@ mod tests {
                 let _ = server.read_to_end(&mut rest).await;
             }
         });
-        (client, seen)
+        (client, seen, received)
     }
 
     /// One replayable GET through the pool, as the webview would send it.
@@ -692,10 +773,21 @@ mod tests {
         pin: Option<&str>,
         fresh: Option<DuplexStream>,
     ) -> (Result<String, BoxError>, bool) {
+        send(pool, host, pin, GET, fresh).await
+    }
+
+    /// [`fetch`] for any replayable `request`, its body included.
+    async fn send(
+        pool: &Arc<ConnPool<DuplexStream>>,
+        host: &str,
+        pin: Option<&str>,
+        request: &[u8],
+        fresh: Option<DuplexStream>,
+    ) -> (Result<String, BoxError>, bool) {
         let (mut local, mut webview) = duplex(64 * 1024);
         let dialed = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&dialed);
-        let result = forward_replayable(pool, host, pin, GET, &mut local, move || async move {
+        let result = forward_replayable(pool, host, pin, request, &mut local, move || async move {
             flag.store(true, SeqCst);
             fresh
                 .map(|stream| Fresh::Verified(stream, FP.to_string()))
@@ -952,6 +1044,110 @@ mod tests {
             0,
             "idle connections are closed after the timeout"
         );
+    }
+
+    #[tokio::test]
+    async fn a_burst_as_wide_as_the_avatar_fetches_finds_every_connection_again() {
+        let avatar = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src/features/profiles/avatar.ts"
+        ))
+        .expect("read avatar.ts");
+        let concurrent: usize = avatar
+            .lines()
+            .find_map(|line| line.strip_prefix("const MAX_CONCURRENT_AVATAR_FETCHES = "))
+            .and_then(|rest| rest.trim_end_matches(';').parse().ok())
+            .expect("MAX_CONCURRENT_AVATAR_FETCHES in avatar.ts");
+        assert!(MAX_IDLE_PER_HOST >= concurrent);
+
+        let pool = ConnPool::new();
+        for _ in 0..concurrent {
+            pool.checkin(HOST, FP.into(), upstream(vec![], false).0);
+        }
+        for i in 0..concurrent {
+            assert!(
+                pool.checkout(HOST, Some(FP)).is_some(),
+                "request {i} of the next burst reuses a connection"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_batch_rides_a_pooled_connection_with_its_whole_body() {
+        let pool = ConnPool::new();
+        let (conn, seen, received) = upstream_logged(vec![Some(OK), Some(OK)], false);
+        fetch(&pool, HOST, Some(FP), Some(conn))
+            .await
+            .0
+            .expect("first request");
+
+        let (result, dialed) = send(&pool, HOST, Some(FP), BATCH, None).await;
+        assert!(!dialed, "the batch must reuse the idle connection");
+        assert!(result.expect("batch").ends_with("\r\n\r\nok"));
+        assert_eq!(seen.load(SeqCst), 2);
+        assert_eq!(crate::sync::lock(&received)[1], BATCH);
+        assert!(
+            pool.checkout(HOST, Some(FP)).is_some(),
+            "the connection goes back to the pool after the batch"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_read_batch_the_pooled_server_dropped_is_resent_whole_on_a_fresh_connection() {
+        let pool = ConnPool::new();
+        let (conn, _) = upstream(vec![Some(OK), None], false);
+        fetch(&pool, HOST, Some(FP), Some(conn))
+            .await
+            .0
+            .expect("first request");
+
+        let (fresh, fresh_seen, received) = upstream_logged(vec![Some(OK)], false);
+        let (result, dialed) = send(&pool, HOST, Some(FP), BATCH, Some(fresh)).await;
+        assert!(dialed, "the batch is resent once on a fresh connection");
+        assert!(result.expect("resent batch").ends_with("\r\n\r\nok"));
+        assert_eq!(fresh_seen.load(SeqCst), 1);
+        assert_eq!(
+            crate::sync::lock(&received)[0],
+            BATCH,
+            "the resend carries the same head and body"
+        );
+    }
+
+    #[test]
+    fn only_a_small_length_framed_read_batch_is_replayable() {
+        let head = |rest: &str| format!("POST /api/v1/batch HTTP/1.1\r\nHost: h\r\n{rest}\r\n");
+        assert_eq!(
+            replayable_read_batch(head("Content-Length: 49\r\n").as_bytes()),
+            Some(49)
+        );
+        assert_eq!(
+            replayable_read_batch(head("content-length: 65536\r\n").as_bytes()),
+            Some(MAX_READ_BATCH_BODY)
+        );
+        assert!(!is_replayable(BATCH), "the batch is not a bodyless read");
+        let refused = [
+            head(&format!("Content-Length: {}\r\n", MAX_READ_BATCH_BODY + 1)),
+            head(""),
+            head("Content-Length: \r\n"),
+            head("Content-Length: +49\r\n"),
+            head("Content-Length: 4 9\r\n"),
+            head("Content-Length: 49\r\nContent-Length: 49\r\n"),
+            head("Content-Length: 49\r\nContent-length: 7\r\n"),
+            head("Transfer-Encoding: chunked\r\n"),
+            head("Content-Length: 49\r\nTransfer-Encoding: chunked\r\n"),
+            head("Content-Length: 49\r\nExpect: 100-continue\r\n"),
+            head("Content-Length: 49\r\nUpgrade: websocket\r\n"),
+            "POST /api/v1/batch?x=1 HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),
+            "POST /api/v1/batch/ HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),
+            "POST /api/v1/messages HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),
+            "PUT /api/v1/batch HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),
+            "post /api/v1/batch HTTP/1.1\r\nContent-Length: 2\r\n\r\n".into(),
+            "POST /api/v1/batch HTTP/1.0\r\nContent-Length: 2\r\n\r\n".into(),
+            "POST /api/v1/batch HTTP/1.1 x\r\nContent-Length: 2\r\n\r\n".into(),
+        ];
+        for head in &refused {
+            assert_eq!(replayable_read_batch(head.as_bytes()), None, "{head}");
+        }
     }
 
     #[tokio::test]
