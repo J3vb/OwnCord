@@ -51,6 +51,8 @@ export const connectText = defineCatalog("connect", {
   "update.androidPermission":
     "Allow OwnCord to install apps on the settings page that opened, then tap Retry.",
   "update.versionChanged": "A newer update was published. Checking for it now.",
+  "update.locationReadonly":
+    "OwnCord cannot replace its AppImage in this folder. Move it to a folder you own, such as ~/Applications, or download the new AppImage by hand.",
   "update.androidOpening": "Update downloaded. Opening the Android installer…",
 
   "voice.disconnected": "You were disconnected from voice",

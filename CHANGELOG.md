@@ -168,6 +168,14 @@ release changes the database, and anything an operator must do first.)
 - With KeePassXC as your keyring and closed when OwnCord started, the app made a new voice identity key, so others saw a key-changed warning; it now treats the keyring as unavailable until KeePassXC is open again and keeps the old key.
 - After you cancelled the keyring unlock prompt (or with KWallet closed), every message you sent asked to unlock again; it now asks at most once.
 - The log now says whether saved logins are in the OS keyring or in the encrypted fallback file.
+- On X11 the taskbar flashed only for the first mention or call; it now flashes again each time, and the highlight clears when you open OwnCord.
+- On Wayland, Settings showed a Flash taskbar switch that did nothing there; it is hidden now.
+- On Wayland, the tray's Show/Hide hid a minimised window instead of bringing it back.
+- On X11 desktops with an older-style tray (i3bar, tint2), closing the window quit OwnCord and Start minimised was ignored; it now goes to the tray.
+- The .deb did not open an owncord:// link clicked before OwnCord was first started.
+- An AppImage kept in a folder you cannot write to (such as /opt) downloaded the whole update and then failed; it now says at once to move it to a folder you own.
+- After an in-app restart, the AppImage passed its own media settings on to programs it opened, such as the file manager.
+- The .deb now lists the sound library (libasound2) it needs, so a minimal install starts.
 
 ### Added
 

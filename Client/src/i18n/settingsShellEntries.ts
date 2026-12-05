@@ -116,6 +116,8 @@ export const settingsShellEntries = {
   "appearance.screenLayout.deck": "Command Deck",
   "appearance.screenLayout.pending": "Applies the next time OwnCord starts or reloads.",
   "appearance.screenLayout.restart": "Restart now",
+  "appearance.screenLayout.restartFailed":
+    "Could not restart OwnCord. Close it and open it again to apply the layout.",
   "appearance.screenLayout.restartConfirm": "Leave the call and restart?",
   "appearance.screenLayout.restartSignIn":
     "If you did not save your sign-in, you will need to sign in again.",
@@ -169,6 +171,10 @@ export const settingsShellEntries = {
   "appearance.customThemes.full": "You can keep up to {limit} custom themes. Delete one first.",
   "appearance.customThemes.saveFailed": "Could not save the theme: this device's storage is full.",
   "appearance.customThemes.applyFailed": "This theme could not be applied.",
+  "appearance.customThemes.keepPrompt":
+    "Keep this theme? Going back to the previous one in {seconds} s.",
+  "appearance.customThemes.keep": "Keep theme",
+  "appearance.customThemes.undo": "Go back",
   "appearance.customThemes.imported": "Imported {name}",
   "appearance.customThemes.importFailed": "Could not read that file.",
   "appearance.customThemes.background": "Background picture",

@@ -79,6 +79,7 @@ import { gameActivityText } from "../../src/i18n/gameActivity";
 import { listeningDetailsText } from "../../src/i18n/listeningDetails";
 import type { SearchableTab } from "../../src/features/settings/settingsSearch";
 import { clearHost, hostAndroidApp, hostDesktopApp } from "../helpers/androidHost";
+import { desktop } from "../../src/platform/desktop";
 import { baseOptions } from "../helpers/settingsOverlayOptions";
 
 const options = baseOptions();
@@ -403,6 +404,24 @@ describe("settings search", () => {
         type("noise suppression");
         expect(visibleNames()).toEqual(["Voice & video"]);
       } finally {
+        clearHost();
+      }
+    });
+
+    // On a Wayland desktop the window's attention request has no effect, so
+    // the Flash taskbar row is left out and is not searchable either.
+    it("does not find Flash taskbar where the desktop cannot flash", () => {
+      hostDesktopApp();
+      const canFlash = vi.spyOn(desktop.notifier, "canFlash", "get").mockReturnValue(false);
+      try {
+        mountOverlay({});
+        type("flash taskbar");
+        expect(visibleNames()).toEqual([]);
+        canFlash.mockReturnValue(true);
+        type("flash taskbar ");
+        expect(visibleNames()).toEqual(["Notifications"]);
+      } finally {
+        canFlash.mockRestore();
         clearHost();
       }
     });

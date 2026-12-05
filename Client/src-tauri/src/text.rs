@@ -156,6 +156,10 @@ pub const UPDATE_INSTALL_PERMISSION: &str = "update install permission needed";
 /// The server now offers a different version from the one the banner showed;
 /// nothing was downloaded. The banner checks again and shows the new one.
 pub const UPDATE_VERSION_CHANGED: &str = "update version changed";
+/// The AppImage's folder cannot be written by this user, so the update could
+/// not replace it; nothing was downloaded.
+#[cfg(target_os = "linux")]
+pub const UPDATE_LOCATION_READONLY: &str = "update location not writable";
 /// The root helper refused the package (exit 10 to 13).
 #[cfg(target_os = "linux")]
 pub const UPDATE_PACKAGE_CHECK_FAILED: &str = "download/install failed: package check failed";

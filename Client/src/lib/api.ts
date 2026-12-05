@@ -44,6 +44,7 @@ export {
   httpError,
   serverErrorText,
   errorText,
+  isUploadRouteMissing,
   appealLine,
   signInErrorText,
 } from "./apiShared";

@@ -1,7 +1,7 @@
 /** Account tab: the profile card, avatar and banner uploaders, and the profile fields. */
 
 import { createElement, appendChildren, setText, focusIsOurs } from "@lib/dom";
-import { errorText, ApiClientError } from "@lib/api";
+import { errorText, ApiClientError, isUploadRouteMissing } from "@lib/api";
 import { authStore } from "@stores/auth.store";
 import { avatarInitial } from "@lib/ui/avatar";
 import { setAvatarSource, isRenderableAvatar } from "../profiles/avatar";
@@ -324,7 +324,12 @@ export function buildAvatarUploader(
             }),
           );
         } catch (err) {
-          setText(errorEl, errorText(err, t("profile.uploadFailed")));
+          setText(
+            errorEl,
+            isUploadRouteMissing(err)
+              ? t("profile.avatarStorageOff")
+              : errorText(err, t("profile.uploadFailed")),
+          );
         } finally {
           input.value = "";
           uploadBtn.disabled = false;
