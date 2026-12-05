@@ -212,12 +212,16 @@ func (l *restoreLayout) unpack(zr *zip.Reader, plan *archivePlan) error {
 		}
 	}
 	for _, f := range zr.File {
-		dst, key := l.target(f.Name, plan.dbEntry)
+		// checkArchive refused any name that climbs; these keep every write inside its staging folder
+		// whatever a later change to it or to target does.
+		name := f.Name
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("the entry %q is not a local path", name)
+		}
+		dst, key := l.target(name, plan.dbEntry)
 		if dst == "" {
 			continue
 		}
-		// checkArchive refused any name that climbs; this keeps every write inside its staging folder
-		// whatever a later change to target does.
 		staging := filepath.Clean(l.root(key).staging())
 		if dst = filepath.Clean(dst); dst != staging && !strings.HasPrefix(dst, staging+string(filepath.Separator)) {
 			return fmt.Errorf("the entry %q would be written outside %s", f.Name, staging)
