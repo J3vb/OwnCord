@@ -27,7 +27,7 @@ func TestInfoOutput(t *testing.T) {
 			t.Errorf("infoOutput(%q) ok = false, want true", arg)
 		}
 		if !strings.Contains(out, "Usage:") || !strings.Contains(out, "chatserver healthcheck") ||
-			!strings.Contains(out, "chatserver config reset-overrides") {
+			!strings.Contains(out, "chatserver config reset-overrides") || !strings.Contains(out, "chatserver owner-recovery") {
 			t.Errorf("infoOutput(%q) = %q, want the usage text", arg, out)
 		}
 	}

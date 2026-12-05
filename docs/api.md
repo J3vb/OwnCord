@@ -520,7 +520,8 @@ characters), so one compare per attempt runs against the right verifier and
 the paths never interfere. Using either means "I lost my devices": on success
 the password is replaced by `new_password`, every existing session and API
 token is revoked, the kit is spent (or the credential consumed) and a
-`recovery_kit_used` / `recovery_assist_used` audit row is written — all in
+`recovery_kit_used` / `recovery_assist_used` audit row (`owner_recovery_used`
+for a credential from `chatserver owner-recovery`) is written — all in
 one transaction — and a fresh session is issued **without** the second
 factor, so an account with 2FA enrolled signs in from this response and can
 disable or re-enrol 2FA in Settings. A spent kit is worthless; the holder
@@ -5105,8 +5106,8 @@ Nothing here is exported off the host.
   `moderate_role`, and `job:<name>` for each maintenance step.
 - `owner_recovery_kit` is a `warning` when the owner account has no unspent
   recovery kit (none issued, or the only one was used): a lost owner password
-  then means restoring a backup and running setup again. The owner makes one in
-  Settings > Account > Recovery kit.
+  then needs a shell on the server's host to run `chatserver owner-recovery`.
+  The owner makes one in Settings > Account > Recovery kit.
 - `moderators` is a `warning` when fewer than two active people can work
   reports: approved, not banned, non-system accounts that are the owner or hold
   a role with Administrator or Moderate Members. `value` is the count.
