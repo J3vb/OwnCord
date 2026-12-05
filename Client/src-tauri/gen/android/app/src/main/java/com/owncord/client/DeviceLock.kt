@@ -23,21 +23,28 @@ class LockReport {
   // `keyguardLocked`: what the keyguard says now; null, when Android could
   // not say, counts as locked. `interactive`: whether the screen is on; while
   // it is off the phone counts as locked whatever the keyguard says, since it
-  // may lock a little later (the phone's lock delay). `overLock`: the app
-  // shows over the lock screen now.
+  // may lock a little later (the phone's lock delay), and the app counts as
+  // over the lock screen, since a ring may bring it there before the next
+  // report: the screen coming on reads both again. `overLock`: the app shows
+  // over the lock screen now.
   @Synchronized
-  fun read(keyguardLocked: Boolean?, interactive: Boolean?, overLock: Boolean): Report =
-    Report(keyguardLocked != false || interactive == false, overLock, ++seq)
+  fun read(keyguardLocked: Boolean?, interactive: Boolean?, overLock: Boolean): Report {
+    val off = interactive == false
+    return Report(keyguardLocked != false || off, overLock || off, ++seq)
+  }
 
-  // The screen went off: locked from now on, until it is on again.
+  // The screen went off: locked, and over the lock screen, until it is on
+  // again.
   @Synchronized
-  fun screenOff(overLock: Boolean): Report = Report(true, overLock, ++seq)
+  fun screenOff(): Report = Report(true, true, ++seq)
 
   // The user unlocked (ACTION_USER_PRESENT, or onDismissSucceeded after the
   // page asked): unlocked, unless the screen is off again already.
   @Synchronized
-  fun unlocked(interactive: Boolean?, overLock: Boolean): Report =
-    Report(interactive == false, overLock, ++seq)
+  fun unlocked(interactive: Boolean?, overLock: Boolean): Report {
+    val off = interactive == false
+    return Report(off, overLock || off, ++seq)
+  }
 }
 
 // The phone's lock, as Android tells it.

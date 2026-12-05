@@ -690,6 +690,12 @@
       "binding": "watchers",
       "category": "dom-owned",
       "reason": "Redraws of the locked phone's call screen, each added as the screen opens and removed by its own close; the screen follows the phone's lock, not a server session"
+    },
+    {
+      "file": "features/voice/lockedPhone.ts",
+      "binding": "hidBeside",
+      "category": "app-lifetime",
+      "reason": "The elements beside the body hidden while the phone is locked, with their own inline display, which the unlock gives back; it follows the phone's lock for the life of the page, not a server session"
     }
   ]
 }

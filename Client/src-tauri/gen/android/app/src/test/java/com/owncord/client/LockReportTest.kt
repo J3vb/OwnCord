@@ -16,7 +16,7 @@ class LockReportTest {
 
   @Test
   fun theScreenOffCountsAsLockedUntilItIsOnAgain() {
-    assertTrue(lock.screenOff(false).locked)
+    assertTrue(lock.screenOff().locked)
     // Inside the phone's lock delay the keyguard is not up yet: the screen
     // being off still holds the lock.
     assertTrue(lock.read(false, false, false).locked)
@@ -36,13 +36,23 @@ class LockReportTest {
   fun eachReportSaysWhetherTheAppIsOverTheLockScreen() {
     assertTrue(lock.read(true, true, true).overLock)
     assertFalse(lock.read(true, true, false).overLock)
-    assertTrue(lock.screenOff(true).overLock)
+  }
+
+  @Test
+  fun theScreenOffCountsAsOverTheLockScreenUntilItIsOnAgain() {
+    // A ring may bring the app over the lock screen before the next report.
+    assertTrue(lock.screenOff().overLock)
+    assertTrue(lock.read(true, false, false).overLock)
+    assertTrue(lock.unlocked(false, false).overLock)
+    // On again, with the keyguard still in front: the real value.
+    assertFalse(lock.read(true, true, false).overLock)
+    assertFalse(lock.unlocked(true, false).overLock)
   }
 
   @Test
   fun eachReportIsNewerThanTheOneBefore() {
     val first = lock.read(false, true, false)
-    val second = lock.screenOff(false)
+    val second = lock.screenOff()
     val third = lock.unlocked(true, false)
     assertTrue(first.seq < second.seq)
     assertTrue(second.seq < third.seq)

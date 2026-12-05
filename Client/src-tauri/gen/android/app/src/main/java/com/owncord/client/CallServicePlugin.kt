@@ -250,7 +250,7 @@ class CallServicePlugin(private val activity: Activity) : Plugin(activity) {
 
   private fun reportLock(event: DeviceLock.Event? = null) {
     val report = when (event) {
-      DeviceLock.Event.SCREEN_OFF -> lock.screenOff(RingOverLock.isUp)
+      DeviceLock.Event.SCREEN_OFF -> lock.screenOff()
       DeviceLock.Event.USER_PRESENT -> lock.unlocked(DeviceLock.interactive(shownIn), RingOverLock.isUp)
       else -> readLock()
     }

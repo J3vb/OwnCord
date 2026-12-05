@@ -261,7 +261,8 @@ class CallServicePluginTest {
     broadcast(Intent.ACTION_USER_PRESENT)
 
     assertEquals(listOf(true, true, true, false), page.events.map { it.getBoolean("locked") })
-    assertTrue(page.events.none { it.getBoolean("overLock") })
+    // Over the lock screen as far as the page knows while the screen is off.
+    assertEquals(listOf(false, true, true, false), page.events.map { it.getBoolean("overLock") })
     val numbers = page.events.map { it.getLong("seq") }
     assertEquals(numbers.sorted(), numbers)
     assertEquals(numbers.size, numbers.toSet().size)

@@ -12,9 +12,12 @@
  * The host reports the lock (`CallService.onLock`); until its first report
  * the phone counts as locked, with the app over the lock screen. A page that
  * starts ringing while the phone is locked covers itself at once, before the
- * host brings it over the lock screen. A phone locked with no ring or call
- * leaves the page as it is: it is not on screen then. Everywhere else there
- * is no lock to report and this does nothing.
+ * host brings it over the lock screen, and while the screen is off the host
+ * counts the app as over the lock screen, as a ring may bring it there before
+ * its next report. Once covered, the page uncovers only when the host says
+ * the phone is unlocked. A phone locked with the screen on and no ring or
+ * call leaves the page as it is: it is not on screen then. Everywhere else
+ * there is no lock to report and this does nothing.
  *
  * It is in the startup chunk, so the page is covered from its first frame;
  * the screen itself is loaded on first use, and the class on the root element
@@ -36,6 +39,10 @@ let lock: PhoneLock = { locked: true, overLock: true };
 let pageCall = false;
 /** The page elements this made inert, to give back on unlock. */
 const madeInert = new Set<Element>();
+/** Elements beside the body this hid, with their own inline display: one
+ *  that styles itself inline and `!important` (the custom theme's keep
+ *  prompt) is out of the stylesheet's reach. */
+const hidBeside = new Map<HTMLElement, readonly [string, string]>();
 let observer: MutationObserver | null = null;
 /** Where the focus was as the page was covered, to give it back. */
 let focusBefore: Element | null = null;
@@ -48,9 +55,19 @@ function shut(el: Element): void {
   madeInert.add(el);
 }
 
+function hideBeside(el: Element): void {
+  if (el === document.body || el === document.head) return;
+  shut(el);
+  if (!(el instanceof HTMLElement) || hidBeside.has(el)) return;
+  hidBeside.set(el, [
+    el.style.getPropertyValue("display"),
+    el.style.getPropertyPriority("display"),
+  ]);
+  el.style.setProperty("display", "none", "important");
+}
+
 function shutAll(): void {
-  for (const el of document.documentElement.children)
-    if (el !== document.body && el !== document.head) shut(el);
+  for (const el of document.documentElement.children) hideBeside(el);
   for (const el of document.body.children) shut(el);
 }
 
@@ -70,13 +87,26 @@ function openPage(): void {
   observer = null;
   for (const el of madeInert) el.removeAttribute("inert");
   madeInert.clear();
+  for (const [el, [value, priority]] of hidBeside) el.style.setProperty("display", value, priority);
+  hidBeside.clear();
   const back = focusBefore;
   focusBefore = null;
-  if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+  // Not into a text field: that would bring the keyboard up unasked.
+  if (back instanceof HTMLElement && back.isConnected && !typesText(back)) {
+    back.focus({ preventScroll: true });
+  }
+}
+
+function typesText(el: HTMLElement): boolean {
+  return (
+    el.isContentEditable || el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
+  );
 }
 
 function sync(): void {
-  const covered = lock.locked && (lock.overLock || pageCall);
+  // Once covered, only an unlock uncovers: the app going back behind the
+  // lock screen (a ring that ended, a call left) animates away under it.
+  const covered = observer === null ? lock.locked && (lock.overLock || pageCall) : lock.locked;
   if (covered === (observer !== null)) {
     if (covered) loadCover();
     return;

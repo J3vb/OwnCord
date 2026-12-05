@@ -240,22 +240,49 @@ describe("the app over a locked phone", () => {
     expect(toast.hasAttribute("inert")).toBe(false);
   });
 
-  it("leaves the page alone on a locked phone with no ring, no call and nothing over the lock", async () => {
+  it("leaves the page alone when the phone locks behind it with no ring or call", async () => {
     const field = page.querySelector("button")!;
-    field.focus();
     installLockedPhone();
-    // The screen went off, or the phone locked behind the app: it is not on
-    // screen, so nothing is covered and the focus stays where it was.
+    say(false, false);
+    field.focus();
+    // The keyguard came up with the screen on and the app behind it: the
+    // page is not on screen, so nothing is covered and the focus stays.
     say(true, false);
     expect(pageShut()).toBe(false);
     expect(document.activeElement).toBe(field);
-    say(false, false);
     await Promise.resolve();
+    expect(cover()).toBeNull();
+  });
+
+  it("stays covered after the screen went off until the phone is unlocked", async () => {
+    installLockedPhone();
+    say(false, false);
+    // The screen goes off: a ring may bring the app over the lock screen
+    // before the next report, so the host counts it as over it.
+    say(true, true);
+    expect(pageShut()).toBe(true);
+    // On again with the keyguard in front and nothing over it.
+    say(true, false);
+    expect(pageShut()).toBe(true);
+    say(false, false);
+    expect(pageShut()).toBe(false);
+  });
+
+  it("stays covered as a ring or call over the lock screen ends, until the unlock", async () => {
+    installLockedPhone();
+    say(true, true);
+    await coverUp();
+    // Declined, missed or left: the app goes back behind the lock screen.
+    say(true, false);
+    expect(pageShut()).toBe(true);
+    expect(cover()).not.toBeNull();
+    say(false, false);
     expect(cover()).toBeNull();
   });
 
   it("covers the page at once when it starts ringing on a locked phone", async () => {
     installLockedPhone();
+    say(false, false);
     say(true, false);
     expect(pageShut()).toBe(false);
 
@@ -263,7 +290,10 @@ describe("the app over a locked phone", () => {
     setPageCall(true);
     expect(pageShut()).toBe(true);
     await coverUp();
+    // The ring ends while locked: still covered until the unlock.
     setPageCall(false);
+    expect(pageShut()).toBe(true);
+    say(false, false);
     expect(pageShut()).toBe(false);
   });
 
@@ -279,6 +309,18 @@ describe("the app over a locked phone", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("does not put the focus back into a text field, which would bring the keyboard up", async () => {
+    const composer = document.createElement("textarea");
+    page.appendChild(composer);
+    composer.focus();
+    installLockedPhone();
+    await coverUp();
+    button("open").focus();
+
+    say(false);
+    expect(document.activeElement).not.toBe(composer);
+  });
+
   it("offers Open app before the page can answer the ring", async () => {
     installLockedPhone();
     await coverUp();
@@ -289,6 +331,7 @@ describe("the app over a locked phone", () => {
 
   it("keeps a prompt beside the body out of reach while covered", async () => {
     const prompt = document.createElement("div");
+    prompt.style.setProperty("display", "flex", "important");
     document.documentElement.appendChild(prompt);
     installLockedPhone();
     expect(prompt.hasAttribute("inert")).toBe(true);
@@ -296,8 +339,14 @@ describe("the app over a locked phone", () => {
     document.documentElement.appendChild(late);
     await vi.waitFor(() => expect(late.hasAttribute("inert")).toBe(true));
 
+    // It styles itself inline and !important, out of the stylesheet's reach.
+    expect(prompt.style.getPropertyValue("display")).toBe("none");
+    expect(prompt.style.getPropertyPriority("display")).toBe("important");
+
     say(false);
     expect(prompt.hasAttribute("inert")).toBe(false);
+    expect(prompt.style.getPropertyValue("display")).toBe("flex");
+    expect(prompt.style.getPropertyPriority("display")).toBe("important");
     prompt.remove();
     late.remove();
   });
