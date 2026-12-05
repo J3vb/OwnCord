@@ -20,3 +20,22 @@ export function stubTwemoji(svgs: Record<string, string>): () => void {
     URL.createObjectURL = original;
   };
 }
+
+/**
+ * Serve `count` one-emoji packs: pack `i` starts at, and holds only, the name
+ * `${i}`, whose SVG is `<svg id="${i}"/>`. Returns the pack files fetched so
+ * far, in order. Undo with `vi.unstubAllGlobals()`.
+ */
+export function stubTwemojiPacks(count: number): () => string[] {
+  const firsts = Array.from({ length: count }, (_, i) => `${i}`);
+  // The module fetches by URL string.
+  const fetchMock = vi.fn((input: string) => {
+    const file = input.split("/").pop()!;
+    if (file === "index.json") return Promise.resolve(Response.json(firsts));
+    const i = Number(/^pack-(\d+)\.json$/.exec(file)?.[1]);
+    return Promise.resolve(Response.json({ [`${i}`]: `<svg id="${i}"/>` }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return () =>
+    fetchMock.mock.calls.map(([u]) => u.split("/").pop()!).filter((f) => f !== "index.json");
+}

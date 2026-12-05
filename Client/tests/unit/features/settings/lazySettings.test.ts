@@ -5,16 +5,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SettingsMountDeps } from "../../../../src/features/settings/mountSettings";
 import { closeSettings, openSettings, uiStore } from "../../../../src/stores/ui.store";
 
-const { overlays, failNextLoad, loads } = vi.hoisted(() => ({
+const { overlays, failNextLoad, throwNextBuild, loads, toasts } = vi.hoisted(() => ({
   overlays: [] as Array<{ mount: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }>,
   failNextLoad: { value: false },
+  throwNextBuild: { value: false },
   loads: { count: 0 },
+  toasts: [] as string[],
 }));
 
 vi.mock("../../../../src/features/settings/mountSettings", () => ({
   createAccountSettingsOverlay: vi.fn(() => {
     const overlay = {
       mount: vi.fn((root: Element) => {
+        if (throwNextBuild.value) {
+          throwNextBuild.value = false;
+          throw new Error("build failed");
+        }
         const el = document.createElement("div");
         el.className = "settings-overlay";
         el.dataset.tab = uiStore.getState().settingsTab ?? "";
@@ -26,6 +32,8 @@ vi.mock("../../../../src/features/settings/mountSettings", () => ({
     return overlay;
   }),
 }));
+vi.mock("@lib/logger", async () => (await import("../../../helpers/loggerMock")).loggerMock());
+vi.mock("@lib/ui/toast", () => ({ showToast: (text: string) => toasts.push(text) }));
 // The real loader toasts and resolves null on a failed import; stand in for that.
 vi.mock("@lib/ui/lazyScreen", () => ({
   createLazyScreen: (_name: string, importer: () => Promise<unknown>) => ({
@@ -55,6 +63,7 @@ describe("Settings on the signed-in page", () => {
     uiStore.flush();
     overlays.length = 0;
     loads.count = 0;
+    toasts.length = 0;
   });
 
   it("is not built at sign-in, and opens on the tab a request named before its code arrived", async () => {
@@ -126,5 +135,43 @@ describe("Settings on the signed-in page", () => {
     settings.destroy?.();
     vi.advanceTimersByTime(SETTINGS_PRELOAD_MS);
     expect(loads.count).toBe(0);
+  });
+
+  it("closes Settings when building it throws, so the next open tries again", async () => {
+    const { settings, root } = mountOnPage();
+    throwNextBuild.value = true;
+    openSettings();
+    uiStore.flush();
+    await vi.dynamicImportSettled();
+
+    expect(uiStore.getState().settingsOpen).toBe(false);
+    expect(overlays[0]!.destroy).toHaveBeenCalledOnce();
+    expect(toasts).toHaveLength(1);
+
+    openSettings();
+    uiStore.flush();
+    await vi.dynamicImportSettled();
+    expect(overlays).toHaveLength(2);
+    expect(root.querySelector(".settings-overlay")).not.toBeNull();
+    settings.destroy?.();
+    expect(overlays[1]!.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("builds nothing when Settings closed again while its code loaded", async () => {
+    const { settings, root } = mountOnPage();
+    openSettings();
+    uiStore.flush();
+    closeSettings();
+    uiStore.flush();
+    await vi.dynamicImportSettled();
+
+    expect(overlays).toHaveLength(0);
+    expect(root.childElementCount).toBe(0);
+
+    openSettings("About");
+    uiStore.flush();
+    await vi.dynamicImportSettled();
+    expect(root.querySelector<HTMLElement>(".settings-overlay")?.dataset.tab).toBe("About");
+    settings.destroy?.();
   });
 });

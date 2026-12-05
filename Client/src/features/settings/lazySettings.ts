@@ -5,10 +5,15 @@
  */
 import { Disposable } from "@lib/disposable";
 import { setOwnedTimeout } from "@lib/dom";
+import { createLogger } from "@lib/logger";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { createLazyScreen } from "@lib/ui/lazyScreen";
+import { showToast } from "@lib/ui/toast";
 import { closeSettings, uiStore } from "@stores/ui.store";
+import { shellText } from "../../i18n/shell";
 import type { SettingsMountDeps } from "./mountSettings";
+
+const log = createLogger("settings");
 
 const settingsScreen = createLazyScreen("settings", () => import("./mountSettings"));
 
@@ -19,6 +24,21 @@ export function createLazyAccountSettings(deps: SettingsMountDeps): MountableCom
   let overlay: MountableComponent | null = null;
   let loading = false;
   const owner = new Disposable();
+
+  // A build that throws must not leave Settings marked open with nothing shown.
+  const build = (screen: typeof import("./mountSettings"), target: Element): void => {
+    let built: MountableComponent | null = null;
+    try {
+      built = screen.createAccountSettingsOverlay(deps);
+      built.mount(target);
+      overlay = built;
+    } catch (err) {
+      log.error("Settings could not be built", { error: String(err) });
+      built?.destroy?.();
+      showToast(shellText("common.openFailed"), "error");
+      closeSettings();
+    }
+  };
 
   const ensure = (): void => {
     if (overlay !== null || loading || owner.signal.aborted) return;
@@ -33,8 +53,9 @@ export function createLazyAccountSettings(deps: SettingsMountDeps): MountableCom
           closeSettings();
           return;
         }
-        overlay = screen.createAccountSettingsOverlay(deps);
-        overlay.mount(container);
+        // Closed while the code loaded (Escape, Back): the next open builds it.
+        if (!uiStore.getState().settingsOpen) return;
+        build(screen, container);
       });
   };
 
