@@ -111,3 +111,36 @@ func TestReadStmtCache_ClosedFails(t *testing.T) {
 		t.Fatal("queryCached after close succeeded, want an error")
 	}
 }
+
+// A single-row read under withCachedReads on a full cache runs unprepared and still
+// reports a missing row as sql.ErrNoRows.
+func TestReadStmtCache_FullQueryRowRunsUnprepared(t *testing.T) {
+	t.Parallel()
+	d := openMigratedMemoryInternal(t)
+	ctx := withCachedReads(context.Background())
+	d.readStmts.mu.Lock()
+	d.readStmts.stmts = make(map[string]*sql.Stmt)
+	for i := range maxReadStmts {
+		d.readStmts.stmts["placeholder"+strconv.Itoa(i)] = nil
+	}
+	d.readStmts.mu.Unlock()
+	t.Cleanup(func() {
+		d.readStmts.mu.Lock()
+		d.readStmts.stmts = nil
+		d.readStmts.mu.Unlock()
+	})
+
+	if u, err := d.GetUserByID(ctx, 1<<40); err != nil || u != nil {
+		t.Errorf("GetUserByID(missing) on a full cache = %v, %v; want nil, nil", u, err)
+	}
+	var one int
+	if err := (&dbtx{writer: d.writer, reader: d.reader, stmts: &d.readStmts}).QueryRowContext(ctx, "SELECT 1").Scan(&one); err != nil || one != 1 {
+		t.Errorf("QueryRowContext on a full cache = %d, %v", one, err)
+	}
+	d.readStmts.mu.Lock()
+	n := len(d.readStmts.stmts)
+	d.readStmts.mu.Unlock()
+	if n != maxReadStmts {
+		t.Errorf("cache grew to %d entries, want it held at %d", n, maxReadStmts)
+	}
+}

@@ -211,11 +211,11 @@ func recoverer(next http.Handler) http.Handler {
 	})
 }
 
-// requestLogger logs every HTTP request. Health checks and successful admin panel reads go to Debug (the
-// panel polls its own API and would bury real events); admin writes stay at Info, and 4xx/5xx keep
-// Warn/Error even under the admin prefix. It feeds slow (nil skips it) with route pattern and time, leaving
-// out routes the request deadline exempts, whose time says nothing about slowness. proxyNets is parsed once
-// at construction.
+// requestLogger logs every HTTP request. Health checks, successful admin panel reads and successful media
+// reads go to Debug (the panel polls its own API and a client loads dozens of images per screen, which would
+// bury real events); writes stay at Info, and 4xx/5xx keep Warn/Error under every prefix. It feeds slow (nil
+// skips it) with route pattern and time, leaving out routes the request deadline exempts, whose time says
+// nothing about slowness. proxyNets is parsed once at construction.
 func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +248,8 @@ func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.H
 			switch {
 			case path == "/health" || path == "/api/v1/health":
 				slog.Debug("http request", attrs...)
-			case status < 400 && (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(path, "/admin/api/"):
+			case status < 400 && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+				(strings.HasPrefix(path, "/admin/api/") || mediaReadPath.MatchString(canonical)):
 				slog.Debug("http request", attrs...)
 			case status >= 500:
 				slog.Error("http request", attrs...)

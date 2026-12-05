@@ -18,6 +18,7 @@ import (
 // member, or a channel where no held role has an override, is described by Overrides
 // alone.
 func (d *DB) GetMemberGrants(ctx context.Context, userID int64) (permissions.MemberGrants, error) {
+	ctx = withCachedReads(ctx)
 	roles, err := d.q.ListUserRoles(ctx, userID)
 	if err != nil {
 		return permissions.MemberGrants{}, fmt.Errorf("GetMemberGrants roles: %w", err)

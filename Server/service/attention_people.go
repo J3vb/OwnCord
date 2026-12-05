@@ -91,7 +91,7 @@ func (s *AttentionService) evalPeople(r attentionReadings, now time.Time) {
 func (s *AttentionService) evalOwnerKit(p *AttentionPeople, now time.Time) {
 	sig := AttentionSignal{ID: "owner_recovery_kit", Label: "Owner recovery kit", ObservedAt: now}
 	const title = "The owner has no recovery kit"
-	const ownerKitAction = "Sign in as the owner and open Settings > Account > Recovery kit, choose Create recovery kit, and keep the secret offline. Without one, a lost owner password means restoring a backup and running setup again."
+	const ownerKitAction = "Sign in as the owner and open Settings > Account > Recovery kit, choose Create recovery kit, and keep the secret offline. Without one, a lost owner password needs a shell on the server's host to run chatserver owner-recovery."
 	switch {
 	case p == nil:
 		sig.Status, sig.Detail = AttentionStatusUnknown, "not measured on this server"

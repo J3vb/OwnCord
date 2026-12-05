@@ -853,25 +853,82 @@ describe("connection diagnostics", () => {
 
   describe("Linux native voice", () => {
     afterEach(() => localStorage.removeItem("owncord:settings:audioInputDevice"));
-    function nativeRoom(state = "connected", signaling = true): Room {
+    /** The native room has no browser signaling socket; its transports are
+     *  stand-ins serving the host's stats (undefined: nothing reported). */
+    function nativeRoom(
+      state = "connected",
+      signaling = true,
+      stats: Array<Record<string, unknown> | undefined> = [undefined],
+    ): Room {
+      const getStats = vi.fn();
+      for (const entry of stats)
+        getStats.mockResolvedValueOnce(
+          entry && new Map([["IA1", { id: "IA1", type: "inbound-rtp", kind: "audio", ...entry }]]),
+        );
+      getStats.mockResolvedValue(undefined);
       const room = {
         state,
         remoteParticipants: new Map([["other", {}]]),
-        // The native room has no browser transports or signaling socket.
-        engine: { pcManager: undefined, client: { ws: undefined } },
+        engine: {
+          pcManager: {
+            subscriber: { getStats },
+            publisher: { getStats: vi.fn().mockRejectedValue(new Error("publisher read")) },
+          },
+          client: { ws: undefined },
+        },
         isSignalingConnected: vi.fn().mockReturnValue(signaling),
       } as unknown as Room;
       services.getRoom = vi.fn().mockReturnValue(room);
       return room;
     }
 
-    it("passes signaling on a connected native call and does not claim media was checked", async () => {
-      nativeRoom();
-      await run(false);
+    const runAndListen = async () => {
+      const work = run(false);
+      await vi.advanceTimersByTimeAsync(3100);
+      await work;
+    };
+
+    it("checks incoming audio on a native call by the host's decoded counters", async () => {
+      nativeRoom("connected", true, [
+        { totalAudioEnergy: 0.2, totalSamplesReceived: 48000, concealedSamples: 0 },
+        { totalAudioEnergy: 0.3, totalSamplesReceived: 192000, concealedSamples: 480 },
+      ]);
+      await runAndListen();
       expect(final("signaling")?.status).toBe("passed");
       expect(final("media")).toMatchObject({
+        status: "passed",
+        detail: expect.stringContaining("Incoming audio decoded"),
+      });
+    });
+
+    it("does not pass a native call whose received audio is only concealment", async () => {
+      nativeRoom("connected", true, [
+        {
+          totalAudioEnergy: 0.2,
+          totalSamplesReceived: 48000,
+          concealedSamples: 0,
+          bytesReceived: 1,
+        },
+        {
+          totalAudioEnergy: 0.2,
+          totalSamplesReceived: 192000,
+          concealedSamples: 144000,
+          bytesReceived: 9000,
+        },
+      ]);
+      await runAndListen();
+      expect(final("media")).toMatchObject({
         status: "not-tested",
-        detail: expect.stringContaining("Linux"),
+        detail: t("diagnostics.detail.mediaMissing"),
+      });
+    });
+
+    it("reports no decoded media while the host has no stats for the call", async () => {
+      nativeRoom();
+      await runAndListen();
+      expect(final("media")).toMatchObject({
+        status: "not-tested",
+        detail: t("diagnostics.detail.mediaMissing"),
       });
     });
 
@@ -973,22 +1030,20 @@ describe("connection diagnostics", () => {
       });
     });
 
-    it("says why incoming media was not tested when no call is joined", async () => {
-      vi.mocked(isLinuxDesktop).mockReturnValue(true);
-      try {
-        await run(false);
-        expect(final("media")).toMatchObject({
-          status: "not-tested",
-          detail: expect.stringContaining("no WebRTC"),
-        });
-      } finally {
-        vi.mocked(isLinuxDesktop).mockReturnValue(false);
-      }
-    });
-
-    it("keeps asking for a call elsewhere when no call is joined", async () => {
-      await run(false);
-      expect(final("media")?.detail).toContain("Join a call");
-    });
+    it.each([true, false])(
+      "asks for a call when none is joined (Linux desktop: %s)",
+      async (linux) => {
+        vi.mocked(isLinuxDesktop).mockReturnValue(linux);
+        try {
+          await run(false);
+          expect(final("media")).toMatchObject({
+            status: "not-tested",
+            detail: t("diagnostics.detail.joinCall"),
+          });
+        } finally {
+          vi.mocked(isLinuxDesktop).mockReturnValue(false);
+        }
+      },
+    );
   });
 });
