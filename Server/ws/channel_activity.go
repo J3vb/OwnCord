@@ -274,8 +274,9 @@ func (h *Hub) flushChannelActivity(ctx context.Context) {
 	defer cancel()
 
 	perUser := make(map[int64][]channelActivityEntry)
+	focused := make(map[int64]map[*Client]bool)
 	for _, chID := range slices.Sorted(maps.Keys(batch)) {
-		h.resolveChannelActivity(ctx, chID, batch[chID], perUser)
+		focused[chID] = h.resolveChannelActivity(ctx, chID, batch[chID], perUser)
 	}
 	reads := a.readMarks()
 	for _, uid := range slices.Sorted(maps.Keys(perUser)) {
@@ -288,12 +289,13 @@ func (h *Hub) flushChannelActivity(ctx context.Context) {
 		// Resolved at send time: a reconnect inside the window gets the frame on
 		// its new connection.
 		for _, c := range h.clientsOf(uid) {
-			shown := entries
-			if lacksForums(c) {
-				shown = slices.DeleteFunc(slices.Clone(entries), func(e channelActivityEntry) bool { return e.forum })
-				if len(shown) == 0 {
-					continue
-				}
+			// A connection focused on the channel gets its chat_message; the user's other
+			// connections still need the hint.
+			shown := slices.DeleteFunc(slices.Clone(entries), func(e channelActivityEntry) bool {
+				return focused[e.ChannelID][c] || (e.forum && lacksForums(c))
+			})
+			if len(shown) == 0 {
+				continue
 			}
 			c.sendLowMsg(buildJSON(wsMsg{
 				Type:    MsgTypeChannelActivity,
@@ -309,19 +311,20 @@ func activityReadFailed(what string, attrs ...any) {
 	slog.Warn("ws: channel_activity read failed: "+what, attrs...)
 }
 
-// resolveChannelActivity appends chID's entries to each recipient's list. A
-// failed channel read skips the channel; a failed acknowledgement read treats
-// every reader as unacknowledged; a failed blockers read clears that author's
-// mention flags.
-func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendingChannel, perUser map[int64][]channelActivityEntry) {
+// resolveChannelActivity appends chID's entries to each recipient's list and
+// returns the connections focused on chID, which the sender skips. A failed
+// channel read skips the channel; a failed acknowledgement read treats every
+// reader as unacknowledged; a failed blockers read clears that author's mention
+// flags.
+func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendingChannel, perUser map[int64][]channelActivityEntry) map[*Client]bool {
 	vis := h.readers.Visibility
 	ch, err := vis.GetChannel(ctx, chID)
 	if err != nil {
 		activityReadFailed("GetChannel, skipping channel", "channel_id", chID, "err", err)
-		return
+		return nil
 	}
 	if ch == nil || !carriesChatState(ch.Type) {
-		return
+		return nil
 	}
 
 	var acked map[int64]bool
@@ -330,9 +333,9 @@ func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendin
 	}
 	mentions, blockers := activityMentions(ctx, vis, pc.mentions)
 
-	focused := make(map[int64]bool)
+	focused := make(map[*Client]bool)
 	for _, c := range h.pubsub.subscribers(ChannelTopic(chID), 0) {
-		focused[c.userID] = true
+		focused[c] = true
 	}
 
 	forumScoped := isForumScoped(ctx, vis, ch) // once per channel, not per recipient
@@ -341,11 +344,12 @@ func (h *Hub) resolveChannelActivity(ctx context.Context, chID int64, pc *pendin
 		audience = h.threadFollowersOf(ctx, chID, audience)
 	}
 	for _, uid := range audience {
-		if focused[uid] || uid == pc.latestAuthorID {
+		if uid == pc.latestAuthorID {
 			continue
 		}
 		perUser[uid] = h.activityUserEntries(perUser[uid], uid, chID, pc, mentions, blockers, ch.NSFW && !acked[uid], forumScoped)
 	}
+	return focused
 }
 
 // threadFollowersOf narrows a thread's audience to its followers; a follow row

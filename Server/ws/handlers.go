@@ -263,8 +263,12 @@ func (h *Hub) handleMessageApply(ctx, fctx context.Context, c *Client, env envel
 	if result.SetListening != nil {
 		h.applyListening(c, result.SetListening.next)
 	}
-	if result.SetE2EEAnnounce != nil {
-		c.setE2EEAnnounce(*result.SetE2EEAnnounce)
+	if sa := result.SetE2EEAnnounce; sa != nil {
+		// Like voice_watch below: an announce that lost a channel switch or an eviction is
+		// neither stored nor relayed.
+		if c.setE2EEAnnounceIfChannel(sa.relay.voiceChannelID, sa.announce) {
+			h.emitEventsFrom(ctx, c.userID, []Event{sa.relay})
+		}
 	}
 	if sw := result.SetVoiceWatching; sw != nil {
 		// Relay only while the slot is still in the channel the handler decided

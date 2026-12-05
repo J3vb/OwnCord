@@ -1,5 +1,5 @@
 {
-  "nextId": 657,
+  "nextId": 662,
   "findings": [
     {
       "id": "OC-0001",
@@ -15197,6 +15197,121 @@
         "revertProof": "fail"
       },
       "lens": "lifecycle",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0657",
+      "title": "With a channel open on one device, a user's other devices got no unread hint for it",
+      "file": "Server/ws/channel_activity.go",
+      "line": 344,
+      "severity": "medium",
+      "why": "channel_activity was withheld from every connection of a user as soon as any one of them had the channel open, so a second device missed the unread dot until it reloaded. The hint now goes to each connection that does not have the channel open itself.",
+      "repro": "Open a channel on the desktop app, keep the phone on another channel, post a message in the first channel from another account.",
+      "evidence": "The focus check was per user, not per connection.",
+      "suggestedFix": "Decide per connection whether it is focused on the channel.",
+      "fix": {
+        "commit": "pending",
+        "test": "Server/ws/channel_activity_test.go (TestChannelActivity_SecondDeviceUnfocusedGetsHint)",
+        "revertProof": "fail"
+      },
+      "lens": "state-desync",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0658",
+      "title": "A failed channel read while picking a frame's audience left nobody marked for resync",
+      "file": "Server/ws/hub_visibility.go",
+      "line": 40,
+      "severity": "low",
+      "why": "When the channel row could not be read, the frame went to nobody and nobody was marked to catch up, so the people who should have had it missed it until a reload. Everyone the frame was meant for is now marked for resync, as the other audience-loss paths do.",
+      "repro": "Make the channel row read fail (busy database) while a message frame is broadcast.",
+      "evidence": "The read-failure branch returned an empty audience without the resync marks the shed path sets.",
+      "suggestedFix": "Mark the would-be audience for resync on a read failure.",
+      "fix": {
+        "commit": "pending",
+        "test": "Server/ws/hub_loss_shed_test.go (TestChannelReadAudience_ChannelReadFailureMarksEveryoneForResync, TestFilterDMAudience_ReadFailureMarksDroppedForResync)",
+        "revertProof": "fail"
+      },
+      "lens": "state-desync",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0659",
+      "title": "A caller who left by a fresh connect or a server-side leave kept the callee's phone ringing",
+      "file": "Server/ws/serve_fresh_connect.go",
+      "line": 204,
+      "severity": "low",
+      "why": "The ring-end push was sent only on an ordinary leave; a caller removed by a fresh-connect cleanup or by the voice server's leave event left the callee's phone ringing for about 30 seconds. Every removal path now ends the ring.",
+      "repro": "Ring a contact, then reload the app (or lose connection) before they answer.",
+      "evidence": "ringLeft was called from the leave handler only.",
+      "suggestedFix": "Call ringLeft from every voice removal path.",
+      "fix": {
+        "commit": "pending",
+        "test": "Server/ws/ring_end_removal_test.go (TestRingLeft_EveryRemovalPathEndsTheRing)",
+        "revertProof": "fail"
+      },
+      "lens": "lifecycle",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0660",
+      "title": "A voice join past its checks could land in a channel archived meanwhile",
+      "file": "Server/ws/voice_registry_txn.go",
+      "line": 55,
+      "severity": "low",
+      "why": "A join that passed its channel check just before the channel was archived or deleted still registered and got a voice token, leaving the member in a closed channel. The join now re-reads the channel under the member lock and rolls itself back when it is gone.",
+      "repro": "Archive a voice channel while a member's join is between its precheck and its registration.",
+      "evidence": "The channel state was read only in the precheck.",
+      "suggestedFix": "Re-read the channel after registering and roll back if it closed.",
+      "fix": {
+        "commit": "pending",
+        "test": "Server/ws/voice_join_archive_race_test.go (TestVoiceJoin_ArchivedAfterPrecheckIsRolledBack)",
+        "revertProof": "fail"
+      },
+      "lens": "concurrency",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-04",
+      "hunt": "adversarial-review-2026-12-04",
+      "finder": "opus",
+      "fixedDate": "2026-12-04"
+    },
+    {
+      "id": "OC-0661",
+      "title": "The restore command's working-file check missed paths written in another form",
+      "file": "Server/restore_cli.go",
+      "line": 96,
+      "severity": "low",
+      "why": "The check that keeps the backup being restored from among the files the restore replaces compared paths as typed, so a relative path, or a database directory behind a symlink, let the staging step delete the backup. Paths are now compared in absolute, symlink-resolved form.",
+      "repro": "Run the restore command with the backup given as a relative path to the database's own working file.",
+      "evidence": "isRestoreWorkingFile compared the raw strings.",
+      "suggestedFix": "Resolve both paths before comparing.",
+      "fix": {
+        "commit": "pending",
+        "test": "Server/restore_cli_test.go (TestRestoreCLI_RefusesSourceAmongRestoreFilesMixedSpelling, TestRestoreCLI_RefusesSourceAmongRestoreFilesDBDirSymlinked)",
+        "revertProof": "fail"
+      },
+      "lens": "logic",
       "confidence": "high",
       "status": "fixed",
       "found": "2026-12-04",

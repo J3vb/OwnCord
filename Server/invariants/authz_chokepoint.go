@@ -190,7 +190,7 @@ func (h authzHit) excessMessage(want, got int) string {
 }
 
 // authzPredicateList names the channel predicates a call site should be using.
-const authzPredicateList = "CanViewChannel, CanAdmitSession, CanSendMessage, CanType, CanJoinVoice, CanPassChannelPassword, CanModerateVoice, CanReadContent, CanDeleteMessage, CanPinMessage, CanMentionRole"
+const authzPredicateList = "CanViewChannel, CanAdmitSession, CanSendMessage, CanType, CanJoinVoice, CanPublishVideo, CanPassChannelPassword, CanModerateVoice, CanReadContent, CanDeleteMessage, CanPinMessage, CanMentionRole"
 
 // authzHits reports every raw permission check in one file, allowlisted or not,
 // so the rule and TestAuthzResidueAllowIsLive read the same scan.
