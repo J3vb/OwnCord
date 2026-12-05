@@ -812,6 +812,18 @@ mod tests {
     /// One replayable GET through the pool, as the webview would send it.
     /// `fresh` is the connection a dial returns. Yields what the webview
     /// received and whether a fresh connection was dialed.
+    /// A pool holding one idle connection that answered a first request and
+    /// then closes as the next request arrives (the server dropping it).
+    async fn pool_whose_idle_connection_drops() -> Arc<ConnPool<DuplexStream>> {
+        let pool = ConnPool::new();
+        let (conn, _) = upstream(vec![Some(OK), None], false);
+        fetch(&pool, HOST, Some(FP), Some(conn))
+            .await
+            .0
+            .expect("first request");
+        pool
+    }
+
     async fn fetch(
         pool: &Arc<ConnPool<DuplexStream>>,
         host: &str,
@@ -970,13 +982,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_pooled_connection_the_server_dropped_falls_back_to_a_fresh_one() {
-        let pool = ConnPool::new();
-        // Answers once, then closes as the next request arrives.
-        let (conn, _) = upstream(vec![Some(OK), None], false);
-        fetch(&pool, HOST, Some(FP), Some(conn))
-            .await
-            .0
-            .expect("first request");
+        let pool = pool_whose_idle_connection_drops().await;
 
         let (fresh, fresh_seen) = upstream(vec![Some(OK)], false);
         let (result, dialed) = fetch(&pool, HOST, Some(FP), Some(fresh)).await;
@@ -1047,12 +1053,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_is_retried_at_most_once() {
-        let pool = ConnPool::new();
-        let (conn, _) = upstream(vec![Some(OK), None], false);
-        fetch(&pool, HOST, Some(FP), Some(conn))
-            .await
-            .0
-            .expect("first request");
+        let pool = pool_whose_idle_connection_drops().await;
 
         let (fresh, _) = upstream(vec![None], false);
         let (result, dialed) = fetch(&pool, HOST, Some(FP), Some(fresh)).await;
@@ -1139,12 +1140,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_read_batch_the_pooled_server_dropped_is_resent_whole_on_a_fresh_connection() {
-        let pool = ConnPool::new();
-        let (conn, _) = upstream(vec![Some(OK), None], false);
-        fetch(&pool, HOST, Some(FP), Some(conn))
-            .await
-            .0
-            .expect("first request");
+        let pool = pool_whose_idle_connection_drops().await;
 
         let (fresh, fresh_seen, received) = upstream_logged(vec![Some(OK)], false);
         let (result, dialed) = send(&pool, HOST, Some(FP), BATCH, Some(fresh)).await;
