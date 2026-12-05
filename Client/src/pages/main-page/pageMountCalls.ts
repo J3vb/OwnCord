@@ -85,9 +85,7 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
     onAccept: (withVideo) => pg.acceptRing(withVideo),
     onDecline: () => st.ringCtrl?.decline(),
   });
-
   st.callBanner.mount(st.root!);
-
   st.children.push(st.callBanner);
   st.unsubscribers.push(followLockedCall(st, pg, ms.voiceKeybindActions));
 
