@@ -30,7 +30,10 @@ const (
 var (
 	ErrOwnerRecoveryNoOwner  = errors.New("no owner account exists yet")
 	ErrOwnerRecoveryNotOwner = errors.New("that account does not hold the Owner role")
-	ErrOwnerRecoveryUnusable = errors.New("that account is banned, pending approval or deleted, so it cannot be recovered")
+	// ErrOwnerRecoveryNoUsableOwner: with no name given, the highest-ranked account that can sign in is not an
+	// owner, so every Owner-role account is banned, deleted or waiting for approval.
+	ErrOwnerRecoveryNoUsableOwner = errors.New("no account with the Owner role can sign in")
+	ErrOwnerRecoveryUnusable      = errors.New("that account is banned, pending approval or deleted, so it cannot be recovered")
 	// ErrOwnerRecoveryRestorePending: the next start replaces the database, and a credential with it.
 	ErrOwnerRecoveryRestorePending = errors.New("a restore is waiting to finish")
 	// ErrOwnerRecoveryMigrationsPending: writing before the server migrates would skip its pre-migration backup.
@@ -109,7 +112,8 @@ func (s *OwnerRecoveryService) Issue(ctx context.Context, username string) (*Rec
 		// A lockout left by earlier failed attempts would otherwise refuse the new credential until it ends.
 		ClearLockout: newRecoveryAttempt(RecoverInput{Username: user.Username}).userLock,
 		AuditAction:  ownerRecoveryAuditAction,
-		AuditDetail:  "verification: " + OwnerRecoveryVerification + "; issued offline from the server's command line; single use, expires in 60 minutes",
+		AuditDetail: fmt.Sprintf("verification: %s; issued offline from the server's command line; single use, expires in %d minutes",
+			OwnerRecoveryVerification, int(OwnerRecoveryTTL.Minutes())),
 	}); err != nil {
 		return nil, fmt.Errorf("%w: store the credential: %w", ErrInternal, err)
 	}
@@ -140,15 +144,20 @@ func (s *OwnerRecoveryService) ownerAccount(ctx context.Context, username string
 		}
 		return nil, ErrOwnerRecoveryNoOwner
 	}
+	notOwner := ErrOwnerRecoveryNotOwner
+	if username == "" {
+		// GetOwnerUser skips banned and deleted accounts, so it can fall through to an account below the owner.
+		notOwner = ErrOwnerRecoveryNoUsableOwner
+	}
 	if user.IsSystemAccount() {
-		return nil, ErrOwnerRecoveryNotOwner
+		return nil, notOwner
 	}
 	held, err := s.st.GetMemberRoles(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: read the account's roles: %w", ErrInternal, err)
 	}
 	if held == nil || !permissions.IsOwner(held.Top.ID, held.Top.Position) {
-		return nil, ErrOwnerRecoveryNotOwner
+		return nil, notOwner
 	}
 	if auth.IsEffectivelyBanned(user) || user.PendingApproval() || strings.HasPrefix(user.Username, "[") {
 		return nil, ErrOwnerRecoveryUnusable

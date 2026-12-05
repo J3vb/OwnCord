@@ -90,6 +90,39 @@ func TestOwnerRecovery_IssuesAnAuditedCredentialThatSignsTheOwnerIn(t *testing.T
 	if _, err := recoverWith(svc, owner.Username, issue.Credential, "203.0.113.10"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("replayed credential = %v, want the uniform refusal", err)
 	}
+	// The redemption names the command line, not help from an owner.
+	var used, assisted int
+	mustDo(t, "count used", database.QueryRowContext(ctx,
+		`SELECT (SELECT COUNT(*) FROM audit_log WHERE action = 'owner_recovery_used' AND actor_id = ?),
+		        (SELECT COUNT(*) FROM audit_log WHERE action = 'recovery_assist_used')`, owner.ID).Scan(&used, &assisted))
+	if used != 1 || assisted != 0 {
+		t.Fatalf("redemption audit rows = %d owner_recovery_used, %d recovery_assist_used; want 1 and 0", used, assisted)
+	}
+}
+
+func TestOwnerRecovery_DefaultPicksAnOwnerWhoCanSignIn(t *testing.T) {
+	t.Run("the only owner is banned", func(t *testing.T) {
+		database, owner, _ := newOwnerRecoveryFixture(t)
+		mustCreateUser(t, database, "admin", "hash", 2)
+		mustDo(t, "BanUser", database.BanUser(context.Background(), owner.ID, "test", nil))
+		if _, err := NewOwnerRecoveryService(database).Issue(context.Background(), ""); !errors.Is(err, ErrOwnerRecoveryNoUsableOwner) {
+			t.Fatalf("Issue with the only owner banned = %v, want the no-usable-owner refusal", err)
+		}
+		requireNoOfflineIssuance(t, database)
+	})
+	t.Run("a second owner when the first is banned", func(t *testing.T) {
+		database, owner, _ := newOwnerRecoveryFixture(t)
+		second := mustCreateUser(t, database, "SecondOwner", "hash", int(permissions.OwnerRoleID))
+		mustDo(t, "BanUser", database.BanUser(context.Background(), owner.ID, "test", nil))
+		issue, err := NewOwnerRecoveryService(database).Issue(context.Background(), "")
+		mustDo(t, "Issue", err)
+		if issue.Username != "SecondOwner" {
+			t.Fatalf("issued to %q, want the owner who can sign in", issue.Username)
+		}
+		if a, _ := database.GetRecoveryAssist(context.Background(), second); a == nil {
+			t.Fatal("no credential stored for the second owner")
+		}
+	})
 }
 
 func TestOwnerRecovery_ANewIssuanceReplacesTheLastOne(t *testing.T) {

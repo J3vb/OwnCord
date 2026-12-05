@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -46,7 +47,7 @@ func ownerRecoveryCLI(stdout, stderr io.Writer, cfgPath string, args []string) i
 		return 2
 	}
 
-	svc, closeAll, ok := openOwnerRecovery(stderr, cfgPath)
+	svc, dbPath, closeAll, ok := openOwnerRecovery(stderr, cfgPath)
 	if !ok {
 		return 1
 	}
@@ -56,12 +57,20 @@ func ownerRecoveryCLI(stdout, stderr io.Writer, cfgPath string, args []string) i
 	if err != nil {
 		return reportOwnerRecoveryRefusal(stderr, *username, err)
 	}
+	return printOwnerRecovery(stdout, stderr, issue, dbPath)
+}
 
+// printOwnerRecovery shows the committed credential: instructions to stderr, the credential alone to stdout,
+// so `... 2>/dev/null` captures exactly it. A failed stdout write leaves a credential nobody saw, so it exits 1.
+func printOwnerRecovery(stdout, stderr io.Writer, issue *service.RecoveryAssistIssue, dbPath string) int {
 	expires, _ := time.Parse(time.RFC3339, issue.ExpiresAt)
-	// Instructions to stderr, the credential alone to stdout, so `... 2>/dev/null` captures exactly it.
+	sayf(stderr, "Wrote to the database %s.\n", dbPath)
 	sayf(stderr, "Recovery credential for %q. It works once and expires at %s UTC. It is shown only now:\n",
 		issue.Username, expires.UTC().Format("2006-01-02 15:04"))
-	sayln(stdout, issue.Credential)
+	if _, err := fmt.Fprintln(stdout, issue.Credential); err != nil {
+		sayf(stderr, "error: could not print the credential (%v). Run this command again for a new one.\n", err)
+		return 1
+	}
 	say(stderr, `
 Next:
   1. Start the server.
@@ -71,18 +80,19 @@ Next:
 
 It signs you in without two-factor sign-in, signs out every device and revokes
 every API token. Lost your authenticator app? Turn two-factor sign-in off and
-on again in Settings. Running this command again replaces the credential.
+on again in Settings (if the server requires two-factor sign-in for everyone,
+turn that off first). Running this command again replaces the credential.
 `)
 	return 0
 }
 
 // openOwnerRecovery finds the database the next start will open, takes the process lock at every path a
 // running server may hold and opens it. closeAll closes the handle, then releases the locks.
-func openOwnerRecovery(stderr io.Writer, cfgPath string) (svc *service.OwnerRecoveryService, closeAll func(), ok bool) {
+func openOwnerRecovery(stderr io.Writer, cfgPath string) (svc *service.OwnerRecoveryService, dbPath string, closeAll func(), ok bool) {
 	base, err := config.BaseConfig(cfgPath)
 	if err != nil {
 		sayf(stderr, "error: load config: %v\n", err)
-		return nil, nil, false
+		return nil, "", nil, false
 	}
 	overridesPath := config.OverridesPath(base.Server.DataDir)
 	// The next start reads the panel's saved settings too, and they can move database.path.
@@ -90,17 +100,17 @@ func openOwnerRecovery(stderr io.Writer, cfgPath string) (svc *service.OwnerReco
 	if err != nil {
 		sayf(stderr, "error: the settings saved from the admin panel cannot be read, so the server would not start: %v\n"+
 			"Run \"chatserver config reset-overrides --all\" first, then run this again.\n", err)
-		return nil, nil, false
+		return nil, "", nil, false
 	}
-	dbPath := lockTarget(effective.Database.Path)
+	dbPath = lockTarget(effective.Database.Path)
 	if _, err := os.Stat(dbPath); err != nil {
 		sayf(stderr, "error: no database at %s (%v). Run this from the server's folder; a server that was never set up has no owner to recover.\n", dbPath, err)
-		return nil, nil, false
+		return nil, "", nil, false
 	}
 
 	release, locked := lockServerPaths(stderr, cfgPath, overridesPath, base.Database.Path)
 	if !locked {
-		return nil, nil, false
+		return nil, "", nil, false
 	}
 	svc, closeDB, err := service.OpenOwnerRecovery(dbPath)
 	switch {
@@ -113,9 +123,9 @@ func openOwnerRecovery(stderr io.Writer, cfgPath string) (svc *service.OwnerReco
 	}
 	if err != nil {
 		release()
-		return nil, nil, false
+		return nil, "", nil, false
 	}
-	return svc, func() {
+	return svc, dbPath, func() {
 		closeDB()
 		release()
 	}, true
@@ -127,6 +137,8 @@ func reportOwnerRecoveryRefusal(stderr io.Writer, username string, err error) in
 		sayln(stderr, "error: this server has no owner account yet. Open the server in a browser and finish setup instead.")
 	case errors.Is(err, service.ErrNotFound):
 		sayf(stderr, "error: no account named %q\n", username)
+	case errors.Is(err, service.ErrOwnerRecoveryNoUsableOwner):
+		sayf(stderr, "error: %v. Name the owner account with --user to see why it cannot be recovered.\n", err)
 	case errors.Is(err, service.ErrOwnerRecoveryNotOwner), errors.Is(err, service.ErrOwnerRecoveryUnusable):
 		sayf(stderr, "error: %v. Only an account with the Owner role can be recovered here; the owner can help other members from the app.\n", err)
 	default:

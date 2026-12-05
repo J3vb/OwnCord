@@ -85,7 +85,7 @@ func TestOwnerRecoveryCLI_PrintsTheCredentialOnceAndStoresOnlyItsHash(t *testing
 	if strings.Contains(stderr, credential) {
 		t.Fatal("the credential reached stderr, where the logs go")
 	}
-	if !strings.Contains(stderr, `"boss"`) || !strings.Contains(stderr, "Recover your account") {
+	if !strings.Contains(stderr, `"boss"`) || !strings.Contains(stderr, "Recover your account") || !strings.Contains(stderr, f.dbPath) {
 		t.Fatalf("stderr = %q, want the account and the next steps", stderr)
 	}
 	verifier, audits := issuedTo(t, f.dbPath, "boss")
@@ -218,6 +218,19 @@ func TestOwnerRecoveryCLI_RefusesWithoutADatabase(t *testing.T) {
 	}
 	if _, err := os.Stat(f.dbPath); err == nil {
 		t.Fatal("the command created a database")
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, os.ErrClosed }
+
+func TestOwnerRecoveryCLI_AnUnprintedCredentialExitsOne(t *testing.T) {
+	f := newConfigFixture(t)
+	seedOwnerDB(t, f.dbPath)
+	var errOut bytes.Buffer
+	if code := ownerRecoveryCLI(failingWriter{}, &errOut, f.cfgPath, nil); code != 1 || !strings.Contains(errOut.String(), "Run this command again") {
+		t.Fatalf("exit %d, stderr %q; want 1 and a hint to run it again", code, errOut.String())
 	}
 }
 

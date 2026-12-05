@@ -167,7 +167,7 @@ const ACTION_LABEL={
   totp_verified:'confirmed two-factor sign-in',recovery_codes_regenerated:'made new recovery codes',recovery_kit_issued:'created a recovery kit',
   recovery_kit_locked:'locked a recovery kit',recovery_kit_used:'recovered their account with a recovery kit',
   recovery_assist_issued:'issued account recovery for {t}',recovery_assist_used:'recovered their account with help from an owner',
-  owner_recovery_issued:'issued their own account recovery from the server command line',
+  owner_recovery_issued:'issued their own account recovery from the server command line',owner_recovery_used:'recovered their account with a credential from the server command line',
   account_deleted:'deleted an account',account_erasure_replayed:'replayed an account erasure',
   session_revoke:'signed out a session',session_revoke_all:'signed out all their sessions',force_logout:'signed out {t}',
   user_ban:'banned {t}',user_ban_purge:'deleted recent messages of {t}',user_unban:'unbanned {t}',user_kick:'kicked {t}',user_timeout:'timed out {t}',user_untimeout:'ended the timeout of {t}',user_warn:'warned {t}',nickname_change:'changed the nickname of {t}',
