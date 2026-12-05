@@ -128,6 +128,7 @@ release changes the database, and anything an operator must do first.)
 **Desktop app**
 
 - The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
+
 **Moderation**
 
 - A timeout now also turns off the member's camera and screen share in voice and keeps them off until it ends, not only the microphone. A member whose call was briefly disconnected gets the change when they reconnect.
