@@ -86,42 +86,63 @@ func (s *WebhookService) accountID(ctx context.Context) (int64, error) {
 	return id, nil
 }
 
+// ErrWebhookBusy means the webhook kept changing channel while a post was being written. The post was not
+// stored and the sender may repeat it; the API answers 503 with Retry-After.
+var ErrWebhookBusy = errors.New("webhook busy")
+
 // Post checks the token and posts a message into the webhook's channel. An unknown webhook and a wrong token
 // are the same ErrNotFound. The token and the channel are checked again in the transaction that writes, so a
-// webhook deleted, rotated or moved meanwhile posts nothing.
+// webhook deleted or rotated meanwhile posts nothing, and one moved meanwhile is authenticated again once.
 func (s *WebhookService) Post(ctx context.Context, id int64, token string, in WebhookPostInput) (*WebhookPostResult, error) {
 	hash := HashWebhookToken(token)
-	target, err := s.st.AuthenticateWebhook(ctx, id, hash)
-	if err != nil {
-		if errors.Is(err, db.ErrNotFound) {
-			return nil, fmt.Errorf("%w: webhook not found", ErrNotFound)
+	var (
+		post     *db.WebhookPost
+		mentions mentionSet
+		content  string
+		account  int64
+	)
+	// A webhook moved between channels after it was authenticated posts nothing; the sender authenticates
+	// again once, so a move made in the same instant does not cost it the message.
+	for attempt := 0; ; attempt++ {
+		target, err := s.st.AuthenticateWebhook(ctx, id, hash)
+		if err != nil {
+			if errors.Is(err, db.ErrNotFound) {
+				return nil, fmt.Errorf("%w: webhook not found", ErrNotFound)
+			}
+			return nil, fmt.Errorf("%w: webhook lookup: %w", ErrInternal, err)
 		}
-		return nil, fmt.Errorf("%w: webhook lookup: %w", ErrInternal, err)
-	}
-	if ok, wait := s.limits.allow(id); !ok {
-		return nil, &RateLimitedError{RetryAfter: wait}
-	}
-	content := SanitizeImportedContent(webhookText(in.Content, in.Embeds))
-	if strings.TrimSpace(content) == "" {
-		return nil, fmt.Errorf("%w: the message is empty", ErrBadRequest)
-	}
-	account, err := s.accountID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	mentions := s.resolveWebhookMentions(ctx, content, account, target)
+		if attempt == 0 {
+			if ok, wait := s.limits.allow(id); !ok {
+				return nil, &RateLimitedError{RetryAfter: wait}
+			}
+		}
+		content = SanitizeImportedContent(webhookText(in.Content, in.Embeds))
+		if strings.TrimSpace(content) == "" {
+			return nil, fmt.Errorf("%w: the message is empty", ErrBadRequest)
+		}
+		account, err = s.accountID(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mentions = s.resolveWebhookMentions(ctx, content, account, target)
 
-	post, err := s.st.CreateWebhookMessage(ctx, db.WebhookPostParams{
-		WebhookID: id, TokenHash: hash, ChannelID: target.ChannelID, Name: webhookDisplayName(in.Username), Content: content,
-		MentionedUserIDs: mentions.UserIDs, MentionedRoleIDs: mentions.RoleIDs, MentionsEveryone: mentions.Everyone,
-	})
-	switch {
-	case errors.Is(err, db.ErrNotFound):
-		return nil, fmt.Errorf("%w: webhook not found", ErrNotFound)
-	case errors.Is(err, db.ErrWebhookChannel):
-		return nil, fmt.Errorf("%w: the channel cannot receive webhook messages", ErrBadRequest)
-	case err != nil:
-		return nil, fmt.Errorf("%w: post webhook message: %w", ErrInternal, err)
+		post, err = s.st.CreateWebhookMessage(ctx, db.WebhookPostParams{
+			WebhookID: id, TokenHash: hash, ChannelID: target.ChannelID, Name: webhookDisplayName(in.Username), Content: content,
+			MentionedUserIDs: mentions.UserIDs, MentionedRoleIDs: mentions.RoleIDs, MentionsEveryone: mentions.Everyone,
+		})
+		switch {
+		case errors.Is(err, db.ErrWebhookMoved) && attempt == 0:
+			continue
+		case errors.Is(err, db.ErrWebhookMoved):
+			return nil, fmt.Errorf("%w: the webhook is being moved", ErrWebhookBusy)
+		case errors.Is(err, db.ErrNotFound):
+			return nil, fmt.Errorf("%w: webhook not found", ErrNotFound)
+		case errors.Is(err, db.ErrWebhookChannel):
+			return nil, fmt.Errorf("%w: the channel cannot receive webhook messages", ErrBadRequest)
+		case err != nil:
+			return nil, fmt.Errorf("%w: post webhook message: %w", ErrInternal, err)
+		}
+		break
 	}
 	if !post.MentionsEveryone {
 		mentions.Everyone, mentions.HereOnly = false, false

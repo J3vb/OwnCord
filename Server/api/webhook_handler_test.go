@@ -154,7 +154,7 @@ func TestWebhookPost_RateLimitedSendsRetryAfter(t *testing.T) {
 	}
 }
 
-// The route is limited per client IP before the body is read: past the limit the answer is a 429 with
+// The route is limited per client IP before the handler reads the body: past the limit the answer is a 429 with
 // Retry-After, whatever the body or the token.
 func TestWebhookPost_PerIPRateLimitBeforeBody(t *testing.T) {
 	t.Parallel()

@@ -26,6 +26,9 @@ var (
 	// ErrWebhookChannel is returned when a channel cannot hold webhook messages (missing, a voice channel, a
 	// thread, a forum, a direct message, an archived channel or one still being imported).
 	ErrWebhookChannel = errors.New("the channel cannot receive webhook messages")
+	// ErrWebhookMoved is returned when a webhook changed channel between the caller's authentication and the
+	// write; the webhook still exists, so the caller may authenticate again and retry.
+	ErrWebhookMoved = errors.New("the webhook moved to another channel")
 	// ErrWebhookAvatar is returned when the picture is not an unlinked image the actor uploaded.
 	ErrWebhookAvatar = errors.New("the webhook picture is not an image the admin uploaded")
 	// ErrWebhookLimit is returned when the server already holds MaxWebhooks webhooks.
@@ -372,7 +375,8 @@ type WebhookPost struct {
 
 // CreateWebhookMessage checks the token and the channel and writes the message, its mentions and its byline
 // in one writer transaction, so a webhook deleted or rotated first can never post. ErrNotFound for an unknown
-// webhook or a wrong token, ErrWebhookChannel when the channel can no longer hold the message.
+// webhook or a wrong token, ErrWebhookMoved when the webhook changed channel after the caller authenticated,
+// ErrWebhookChannel when the channel can no longer hold the message.
 func (d *DB) CreateWebhookMessage(ctx context.Context, p WebhookPostParams) (*WebhookPost, error) {
 	tx, err := d.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -384,7 +388,7 @@ func (d *DB) CreateWebhookMessage(ctx context.Context, p WebhookPostParams) (*We
 		return nil, err
 	}
 	if target.ChannelID != p.ChannelID {
-		return nil, ErrNotFound
+		return nil, ErrWebhookMoved
 	}
 	if ok, err := webhookChannelOK(ctx, tx, target.ChannelID); err != nil || !ok {
 		return nil, errors.Join(ErrWebhookChannel, err)

@@ -425,10 +425,11 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 }
 
 // logBatchRefused leaves a trace of a path the allow-list refused. Only the path part is logged: a query
-// string can carry a credential.
+// string can carry a credential. The path is logged as the router sees it, under its /api/v1 prefix, so the
+// credential redaction applies.
 func logBatchRefused(outer *http.Request, pathPart string) {
 	slog.InfoContext(outer.Context(), "batch entry refused: path cannot be batched",
-		"path", logPath(pathPart))
+		"path", logPath(batchSubPathPrefix+pathPart))
 }
 
 // batchSubRequestID is "<outer>.b<n>", with the outer part trimmed so the whole id stays within

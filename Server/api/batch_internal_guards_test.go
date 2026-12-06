@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5/middleware"
 )
 
@@ -189,5 +191,29 @@ func TestBatchInternal_RefusedPathIsLoggedWithoutQuery(t *testing.T) {
 	}
 	if !strings.Contains(logs, "level=INFO") || !strings.Contains(logs, "/files/abc") || strings.Contains(logs, "hunter2") {
 		t.Errorf("log %q, want an Info line with /files/abc and no query", logs)
+	}
+}
+
+// A refused webhook post path is logged with its token segment masked.
+func TestBatchInternal_RefusedWebhookPathIsLoggedRedacted(t *testing.T) {
+	// Not parallel: it swaps the default logger.
+	root := batchFakeRoot(nil)
+	logs := captureSlog(t, func() {
+		runBatch(t, root, context.Background(), `{"requests":[{"id":"a","path":"/webhooks/12/s3cr3t-token"}]}`, nil)
+	})
+	if !strings.Contains(logs, "/api/v1/webhooks/12/***") || strings.Contains(logs, "s3cr3t-token") {
+		t.Errorf("log %q, want the webhook path with the token masked", logs)
+	}
+}
+
+// A webhook that kept moving while its post was written is a retryable 503, not the 404 that makes a sender
+// drop the webhook.
+func TestWriteWebhookError_BusyIsRetryable(t *testing.T) {
+	t.Parallel()
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/1/x", nil)
+	writeWebhookError(rr, req, fmt.Errorf("%w: moving", service.ErrWebhookBusy))
+	if rr.Code != http.StatusServiceUnavailable || rr.Header().Get("Retry-After") != "1" {
+		t.Fatalf("status %d, Retry-After %q; want 503 and 1", rr.Code, rr.Header().Get("Retry-After"))
 	}
 }

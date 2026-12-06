@@ -17,6 +17,10 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/config"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func TestOtelInitPrometheusExporter(t *testing.T) {
@@ -210,5 +214,45 @@ func TestOtelAppMetricsRebindsAfterInit(t *testing.T) {
 	after := NewAppMetrics()
 	if _, ok := after.WSMessagesTotal.(noopCounter); ok {
 		t.Fatalf("WSMessagesTotal is still a noopCounter after OTel Init — AppMetrics cache was not reset")
+	}
+}
+
+// The token segment of a webhook post path never reaches a span: not the path attributes, not the name.
+func TestOtelSpansMaskWebhookToken(t *testing.T) {
+	exp := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSpanProcessor(pathRedactor{}),
+		sdktrace.WithSyncer(exp),
+	)
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	const secret = "s3cr3t-token-value"
+
+	for _, prefix := range []string{"/api/webhooks/12/", "/api/v1/webhooks/12/"} {
+		h := otelhttp.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}), "http.server", otelhttp.WithTracerProvider(tp))
+		req := httptest.NewRequest(http.MethodPost, "http://example.test"+prefix+secret+"?wait=true", nil)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	spans := exp.GetSpans()
+	if len(spans) != 2 {
+		t.Fatalf("got %d spans, want 2", len(spans))
+	}
+	sawPath := false
+	for _, sp := range spans {
+		if strings.Contains(sp.Name, secret) {
+			t.Errorf("span name %q carries the token", sp.Name)
+		}
+		for _, kv := range sp.Attributes {
+			if strings.Contains(kv.Value.Emit(), secret) {
+				t.Errorf("attribute %s = %q carries the token", kv.Key, kv.Value.Emit())
+			}
+			if kv.Key == "url.path" && strings.HasSuffix(kv.Value.AsString(), "/12/***") {
+				sawPath = true
+			}
+		}
+	}
+	if !sawPath {
+		t.Error("no span carried the masked url.path")
 	}
 }

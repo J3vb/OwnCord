@@ -103,21 +103,23 @@ func webhookMessageCount(t *testing.T, database *db.DB) int {
 }
 
 // A post whose caller authenticated before the webhook changed must write nothing: the transaction checks the
-// token hash and the channel again.
+// token hash and the channel again. A deleted or rotated webhook is ErrNotFound; one that only moved is
+// ErrWebhookMoved, so the caller can tell it from a webhook that is gone.
 func TestCreateWebhookMessage_StaleAuthenticationPostsNothing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name   string
+		want   error
 		change func(t *testing.T, database *db.DB, id, otherCh int64, actor int64)
 	}{
-		{"rotated", func(t *testing.T, database *db.DB, id, _, _ int64) {
+		{"rotated", db.ErrNotFound, func(t *testing.T, database *db.DB, id, _, _ int64) {
 			mustDo(t, "RotateWebhookToken", database.RotateWebhookToken(ctx, id, []byte("h2")))
 		}},
-		{"deleted", func(t *testing.T, database *db.DB, id, _, _ int64) {
+		{"deleted", db.ErrNotFound, func(t *testing.T, database *db.DB, id, _, _ int64) {
 			mustDo(t, "DeleteWebhook", database.DeleteWebhook(ctx, id))
 		}},
-		{"moved", func(t *testing.T, database *db.DB, id, otherCh, actor int64) {
+		{"moved", db.ErrWebhookMoved, func(t *testing.T, database *db.DB, id, otherCh, actor int64) {
 			_, err := database.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: otherCh, Name: "Deploys", ActorID: actor})
 			mustDo(t, "UpdateWebhook", err)
 		}},
@@ -138,8 +140,8 @@ func TestCreateWebhookMessage_StaleAuthenticationPostsNothing(t *testing.T) {
 			_, err = database.CreateWebhookMessage(ctx, db.WebhookPostParams{
 				WebhookID: w.ID, TokenHash: []byte("h1"), ChannelID: target.ChannelID, Content: "stale",
 			})
-			if !errors.Is(err, db.ErrNotFound) {
-				t.Fatalf("post with stale authentication = %v, want ErrNotFound", err)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("post with stale authentication = %v, want %v", err, tc.want)
 			}
 			if n := webhookMessageCount(t, database); n != 0 {
 				t.Fatalf("%d webhook messages written, want none", n)

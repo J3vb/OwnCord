@@ -247,7 +247,9 @@ func (m *movingStore) AuthenticateWebhook(ctx context.Context, id int64, hash []
 	return target, nil
 }
 
-func TestWebhookPost_MovedBetweenAuthAndInsertPostsNothing(t *testing.T) {
+// A webhook moved in the window between authentication and the write is authenticated again once, and the
+// message lands in the channel it now belongs to.
+func TestWebhookPost_MovedBetweenAuthAndInsertIsRetried(t *testing.T) {
 	t.Parallel()
 	f := newWebhookFixture(t, false)
 	seedChannel(t, f.db, &db.Channel{ID: 11, Name: "other", Type: "text"})
@@ -256,9 +258,52 @@ func TestWebhookPost_MovedBetweenAuthAndInsertPostsNothing(t *testing.T) {
 	msgs.RunBackgroundInlineForTest()
 	svc := NewWebhookService(&movingStore{DB: f.db, moveTo: 11, actor: 1}, msgs)
 
+	res, err := svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "hello"})
+	if err != nil {
+		t.Fatalf("post across a move: %v", err)
+	}
+	if res.ChannelID != 11 {
+		t.Fatalf("posted to channel %d, want 11", res.ChannelID)
+	}
+}
+
+// flippingStore moves the webhook between two channels on every authentication, so no attempt ever finds it
+// where it authenticated.
+type flippingStore struct {
+	*db.DB
+	home  int64
+	other int64
+	actor int64
+}
+
+func (m *flippingStore) AuthenticateWebhook(ctx context.Context, id int64, hash []byte) (*db.WebhookTarget, error) {
+	target, err := m.DB.AuthenticateWebhook(ctx, id, hash)
+	if err != nil {
+		return nil, err
+	}
+	dest := m.other
+	if target.ChannelID == m.other {
+		dest = m.home
+	}
+	if _, err := m.DB.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: dest, Name: target.Name, ActorID: m.actor}); err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
+// A webhook that keeps moving posts nothing and answers ErrWebhookBusy, never ErrNotFound: the webhook exists.
+func TestWebhookPost_KeepsMovingIsBusyNotMissing(t *testing.T) {
+	t.Parallel()
+	f := newWebhookFixture(t, false)
+	seedChannel(t, f.db, &db.Channel{ID: 11, Name: "other", Type: "text"})
+	permSvc := NewPermissionService(f.db, permissions.NewChecker(f.db))
+	msgs := NewMessageService(f.db, permSvc, nil)
+	msgs.RunBackgroundInlineForTest()
+	svc := NewWebhookService(&flippingStore{DB: f.db, home: 10, other: 11, actor: 1}, msgs)
+
 	_, err := svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "hello"})
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("post across a move = %v, want ErrNotFound", err)
+	if !errors.Is(err, ErrWebhookBusy) || errors.Is(err, ErrNotFound) {
+		t.Fatalf("post across repeated moves = %v, want ErrWebhookBusy", err)
 	}
 	var n int
 	if err := f.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM message_webhook_authors`).Scan(&n); err != nil || n != 0 {

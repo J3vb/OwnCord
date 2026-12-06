@@ -23,7 +23,7 @@ const webhookMaxBodySize = 64 << 10
 // There is no session: the id and token in the path are the credential, so every refusal of a bad pair is the
 // same 404.
 //
-// Requests are limited per client IP before the body is read, under a key prefix of their own.
+// Requests are limited per client IP before the handler reads the body (an optional WAF may buffer it earlier), under a key prefix of their own.
 func MountWebhookRoutes(r chi.Router, svc *service.Services, limiter *auth.RateLimiter, trustedProxies []string) {
 	if svc.Webhooks == nil {
 		return
@@ -111,6 +111,11 @@ func writeWebhookError(w http.ResponseWriter, r *http.Request, err error) {
 	if rl, ok := errors.AsType[*service.RateLimitedError](err); ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(rl.RetryAfter.Seconds())+1))
 		writeErr(w, http.StatusTooManyRequests, httperr.CodeRateLimited, "this webhook is posting too fast")
+		return
+	}
+	if errors.Is(err, service.ErrWebhookBusy) {
+		w.Header().Set("Retry-After", "1")
+		writeErr(w, http.StatusServiceUnavailable, httperr.CodeServiceUnavailable, "the webhook is busy; try again shortly")
 		return
 	}
 	writeServiceError(r.Context(), w, err)

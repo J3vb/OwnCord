@@ -1,14 +1,11 @@
 package api
 
-import "regexp"
-
-// webhookTokenInPath matches the credential segment of an incoming-webhook post path, under either prefix.
-var webhookTokenInPath = regexp.MustCompile(`(/api/(?:v1/)?webhooks/[^/\s"'?]*/)[^/\s"'?]+`)
+import "github.com/J3vb/OwnCord/Server/redact"
 
 // redactWebhookToken replaces the token segment of any webhook post path in s with "***", so a log line
 // never carries the credential.
 func redactWebhookToken(s string) string {
-	return webhookTokenInPath.ReplaceAllString(s, "${1}***")
+	return redact.WebhookToken(s)
 }
 
 // logPath is a request path made safe and bounded for a log attribute.
