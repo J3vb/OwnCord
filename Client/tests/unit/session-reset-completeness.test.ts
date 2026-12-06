@@ -18,7 +18,6 @@ import { claimPollRequest, isPollRequest } from "../../src/features/messaging/po
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";
 import { createMockWsClient } from "../helpers/mock-ws";
-import type { WsClient } from "../../src/lib/ws";
 import type { ApiClient } from "../../src/lib/api";
 import { withThreadsStore } from "../../src/stores/threadsLoader";
 import { acceptSharesFor, sendShareTo } from "../../src/features/share/shareInbox";
@@ -99,7 +98,6 @@ import {
 import { membersStore, setMembers, setTyping } from "../../src/stores/members.store";
 import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/memberListModel";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
-import type { DmChannel } from "../../src/stores/dm.store";
 import { safetyStore, setReadyNotices } from "../../src/features/safety/store";
 import { memberTimeoutsStore, setMemberTimeouts } from "../../src/features/moderation/store";
 // Loaded for its registrations: the two notification resets.
@@ -165,7 +163,7 @@ const dm = makeDm({
   lastMessage: "hi",
   unreadCount: 3,
   mentionCount: 1,
-}) as DmChannel;
+});
 
 let answerLookup: (thread: ThreadInfo) => void = () => {};
 let lookupResult: Promise<ThreadLookup> = Promise.resolve({ kind: "unknown" });
@@ -758,7 +756,7 @@ const PROBES: readonly Probe[] = [
       const priorStatus = uiStore.getState().connectionStatus;
       setConnectionStatus("disconnected");
       createThreadSender({
-        ws: createMockWsClient() as unknown as WsClient,
+        ws: createMockWsClient(),
         api: { getConfig: () => ({ host: "h" }) } as unknown as ApiClient,
         threadId: 9_002,
         signal: new AbortController().signal,

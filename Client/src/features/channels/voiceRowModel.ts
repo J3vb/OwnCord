@@ -170,6 +170,14 @@ export function voiceUserModel(
 /** The timer and status line of an occupied channel; an empty one draws neither
  *  (a stale session never shows before the next one's frame). Only the channel
  *  you are in offers to set a status: the server takes it only from there. */
+/** "text (set by Name)", or the bare text when the setter is not a known member. */
+function statusTitle(text: string, statusBy: number, inputs: VoiceRowInputs): string {
+  const setter = inputs.voiceMembers.get(statusBy);
+  return setter === undefined
+    ? text
+    : shellText("channel.voiceStatusSetBy", { text, name: memberDisplayName(setter) });
+}
+
 function sessionChrome(
   channelId: number,
   inputs: VoiceRowInputs,
@@ -182,15 +190,7 @@ function sessionChrome(
   if (session !== undefined && session.startedAtMs > 0) out.timerStartedAtMs = session.startedAtMs;
   const text = session?.status ?? "";
   if (text !== "") {
-    const setter = inputs.voiceMembers.get(session?.statusBy ?? 0);
-    out.status = {
-      text,
-      title:
-        setter === undefined
-          ? text
-          : shellText("channel.voiceStatusSetBy", { text, name: memberDisplayName(setter) }),
-      editable,
-    };
+    out.status = { text, title: statusTitle(text, session?.statusBy ?? 0, inputs), editable };
   } else if (editable && occupied) {
     out.status = { text: "", title: shellText("channel.voiceStatusEditTitle"), editable: true };
   }
