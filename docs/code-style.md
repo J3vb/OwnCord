@@ -22,7 +22,7 @@ This page is condensed from the sources listed at the end. It was first written 
 - frozen wire fixtures (`protocol/fixtures/`) and dated audit snapshots (`docs/audits/*.md`);
 - the Server-owned admin panel (`Server/admin/static/`) and every `*.html` file;
 - build and scratch output under a nested `.gitignore` that Prettier does not read (`Client/dist/`, `Client/src-tauri/target/`, `.serena/`, and others);
-- per-machine agent state (`.remember/`, `.claude/homunculus/`).
+- per-machine agent state (`.remember/`).
 
 `.editorconfig` is a baseline, not a gate. Nothing lints it, but it agrees with Prettier, gofmt and rustfmt, so an editor that follows it writes bytes CI accepts. It sets UTF-8, LF line endings, a final newline, trimmed trailing whitespace and a 2-space indent by default. It uses tabs for `*.go`, `go.mod`, `go.sum` and `Makefile`, and a 4-space indent for `*.rs`.
 
