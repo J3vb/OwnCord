@@ -68,8 +68,8 @@ export {
   applyReadyEmoji,
   applyReadyStickers,
 } from "./wsReadySlices";
-export { applyReadyGameActivities, applyAuthOkGameActivityPolicy } from "./wsGameActivity";
-export { applyAuthOkNotificationDefault } from "./wsNotificationDefaults";
+export { applyReadyGameActivities } from "./wsGameActivity";
+export { applyAuthOkChannelPolicies } from "./wsAuthOkPolicies";
 export { resetChannelActivity } from "./wsMentionAlerts";
 
 /**
