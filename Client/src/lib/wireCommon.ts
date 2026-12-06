@@ -228,6 +228,16 @@ export interface ReadyChannel {
    */
   readonly afk?: boolean;
   /**
+   * Whether this voice channel is a "Join to create" hub (migration 098):
+   * joining it opens the member's own temporary room and moves them there.
+   * Absent from older servers, which is read as false.
+   */
+  readonly join_to_create?: boolean;
+  /** Whether this voice channel is a temporary room the server deletes once empty. */
+  readonly temp_room?: boolean;
+  /** The member who owns this temporary room (0 or absent = none). */
+  readonly temp_owner_id?: number;
+  /**
    * Whether the channel is private: @everyone cannot see it (a permission
    * override hides it), worked out per channel, not per viewer. Sent on every
    * guild channel, never on DMs; absent from older servers, which is read as

@@ -109,6 +109,14 @@ export interface Channel {
    * listen-only. Absent from older servers, which is read as false.
    */
   readonly afk?: boolean | undefined;
+  /**
+   * "Join to create" voice: a hub that opens each joiner's own temporary room,
+   * a room the server deletes once empty, and the member who owns that room
+   * (0 = none). Absent from older servers, which is read as false / 0.
+   */
+  readonly joinToCreate?: boolean | undefined;
+  readonly tempRoom?: boolean | undefined;
+  readonly tempOwnerId?: number | undefined;
   /** A forum's tags and settings; absent on every other type. */
   readonly forum?: ForumSettings | undefined;
 }
@@ -153,6 +161,9 @@ function readyLimits(
   | "voiceMaxVideo"
   | "passwordProtected"
   | "afk"
+  | "joinToCreate"
+  | "tempRoom"
+  | "tempOwnerId"
   | "forum"
 > {
   return {
@@ -164,6 +175,9 @@ function readyLimits(
     voiceMaxVideo: ch.voice_max_video ?? 0,
     passwordProtected: ch.password_protected,
     afk: ch.afk ?? false,
+    joinToCreate: ch.join_to_create ?? false,
+    tempRoom: ch.temp_room ?? false,
+    tempOwnerId: ch.temp_owner_id ?? 0,
     forum: ch.forum,
   };
 }
@@ -277,6 +291,17 @@ function mergedKind(
   };
 }
 
+function mergedTempVoice(
+  channel: ChannelCreatePayload,
+  existing: Channel | undefined,
+): Pick<Channel, "joinToCreate" | "tempRoom" | "tempOwnerId"> {
+  return {
+    joinToCreate: channel.join_to_create ?? existing?.joinToCreate ?? false,
+    tempRoom: channel.temp_room ?? existing?.tempRoom ?? false,
+    tempOwnerId: channel.temp_owner_id ?? existing?.tempOwnerId ?? 0,
+  };
+}
+
 /** The row a channel_create produces. The server re-sends channel_create to
  *  still-visible clients on role/override edits, so it is idempotent: a re-add
  *  preserves the existing row's per-user fields the frame does not carry
@@ -298,6 +323,7 @@ export function channelFromCreate(
     ...mergedPermissions(channel, existing),
     ...mergedLimits(channel, existing),
     ...mergedKind(channel, existing),
+    ...mergedTempVoice(channel, existing),
   };
 }
 
@@ -316,6 +342,14 @@ function placementPatch(update: ChannelUpdatePayload): Partial<Channel> {
   };
 }
 
+function tempVoicePatch(update: ChannelUpdatePayload): Partial<Channel> {
+  return {
+    ...(update.join_to_create !== undefined ? { joinToCreate: update.join_to_create } : {}),
+    ...(update.temp_room !== undefined ? { tempRoom: update.temp_room } : {}),
+    ...(update.temp_owner_id !== undefined ? { tempOwnerId: update.temp_owner_id } : {}),
+  };
+}
+
 function limitsPatch(update: ChannelUpdatePayload, existing: Channel): Partial<Channel> {
   return {
     ...(update.slow_mode !== undefined ? { slowMode: update.slow_mode } : {}),
@@ -331,6 +365,7 @@ function limitsPatch(update: ChannelUpdatePayload, existing: Channel): Partial<C
       ? { passwordProtected: update.password_protected }
       : {}),
     ...(update.afk !== undefined ? { afk: update.afk } : {}),
+    ...tempVoicePatch(update),
     ...(update.forum !== undefined ? { forum: update.forum } : {}),
   };
 }

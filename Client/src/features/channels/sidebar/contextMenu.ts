@@ -14,6 +14,7 @@ import { createElement } from "@lib/dom";
 import { createLogger } from "@lib/logger";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import type { Channel } from "@stores/channels.store";
+import { authStore } from "@stores/auth.store";
 import { canManageMessages, canManageChannels, canManageInvites } from "@stores/permissions";
 import type { ChannelAccess } from "../channelRow.view";
 import { formatChannelLink } from "@lib/nav/deepLink";
@@ -65,6 +66,8 @@ interface ChannelMenuShow {
   readonly invite: boolean;
   readonly move: boolean;
   readonly edit: boolean;
+  /** The signed-in user owns this temporary room: rename it or set its limit. */
+  readonly editRoom: boolean;
   readonly delete: boolean;
   readonly purge: boolean;
 }
@@ -77,6 +80,13 @@ interface ChannelMenuHandlers {
   readonly channels: readonly Channel[] | undefined;
   readonly onReorder: ((reorders: readonly ChannelReorderData[]) => void) | undefined;
   readonly onInvite: ((channel: Channel) => void) | undefined;
+  readonly onEditRoom: ((channel: Channel) => void) | undefined;
+}
+
+/** Whether the signed-in user owns this temporary room: the server lets only them edit it. */
+export function ownsTempRoom(channel: Channel): boolean {
+  const self = authStore.getState().user?.id ?? 0;
+  return channel.tempRoom === true && self > 0 && channel.tempOwnerId === self;
 }
 
 /** The entries that follow from the channel's kind alone. */
@@ -104,7 +114,7 @@ function permissionGates(
   channel: Channel,
   h: ChannelMenuHandlers,
   access: ChannelAccess | undefined,
-): Pick<ChannelMenuShow, "invite" | "move" | "edit" | "delete" | "purge"> {
+): Pick<ChannelMenuShow, "invite" | "move" | "edit" | "editRoom" | "delete" | "purge"> {
   const canManage = access?.manageChannels ?? canManageChannels();
   return {
     // Voice channels hold no messages, and the server rejects a purge in a DM,
@@ -114,6 +124,7 @@ function permissionGates(
       channel.type !== "voice" &&
       (access?.manageMessages ?? canManageMessages()),
     edit: canManage && h.onEdit !== undefined,
+    editRoom: h.onEditRoom !== undefined && ownsTempRoom(channel),
     delete: canManage && h.onDelete !== undefined,
     // Keyboard reordering only makes sense with the row's own group at hand.
     move: canManage && h.channels !== undefined && h.onReorder !== undefined,
@@ -303,6 +314,29 @@ function hasLeadingEntries(show: ChannelMenuShow): boolean {
   return show.openChat || show.markRead || show.mute || show.move || show.copyLink || show.invite;
 }
 
+/** Whether the management section has anything, so a separator is due above it. */
+function hasManageEntries(show: ChannelMenuShow): boolean {
+  return show.editRoom || show.edit || show.delete || show.purge;
+}
+
+/** Edit Room, the room owner's entry at the head of the management section. */
+function appendEditRoom(
+  addItem: AddMenuItem,
+  channel: Channel,
+  show: ChannelMenuShow,
+  h: ChannelMenuHandlers,
+): void {
+  const { onEditRoom } = h;
+  if (!show.editRoom || onEditRoom === undefined) return;
+  addItem(
+    shellText("channel.editRoom"),
+    "context-menu-item",
+    "ctx-edit-room",
+    () => onEditRoom(channel),
+    "pencil",
+  );
+}
+
 /** Edit, Delete and Purge, below their separator. */
 function appendManageItems(
   menu: HTMLElement,
@@ -313,10 +347,11 @@ function appendManageItems(
   h: ChannelMenuHandlers,
   lifetimeSignal: AbortSignal,
 ): void {
-  if (hasLeadingEntries(show) && (show.edit || show.delete || show.purge)) {
+  if (hasLeadingEntries(show) && hasManageEntries(show)) {
     menu.appendChild(createElement("div", { class: "context-menu-sep" }));
   }
 
+  appendEditRoom(addItem, channel, show, h);
   const { onEdit, onDelete, onPurge } = h;
   if (show.edit && onEdit !== undefined) {
     addItem(
@@ -380,6 +415,8 @@ export function attachChannelContextMenu(
   /** What the role may do, decided by the caller (the sidebar's row model);
    *  omitted, each entry reads the stores here. */
   access?: ChannelAccess,
+  /** Offered only to the owner of a temporary room. */
+  onEditRoom?: (channel: Channel) => void,
 ): void {
   const handlers: ChannelMenuHandlers = {
     onEdit,
@@ -388,6 +425,7 @@ export function attachChannelContextMenu(
     channels,
     onReorder,
     onInvite,
+    onEditRoom,
   };
   const show: ChannelMenuShow = {
     ...kindGates(channel),
@@ -407,6 +445,7 @@ export function attachChannelContextMenu(
           ...(onDelete !== undefined ? { onDelete } : {}),
           ...(onPurge !== undefined ? { onPurge } : {}),
           ...(onInvite !== undefined ? { onInvite } : {}),
+          ...(onEditRoom !== undefined ? { onEditRoom } : {}),
           ...(channels !== undefined ? { channels } : {}),
           ...(onReorder !== undefined ? { onReorder } : {}),
           signal: lifetimeSignal,

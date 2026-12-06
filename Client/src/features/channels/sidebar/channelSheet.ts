@@ -52,6 +52,7 @@ export interface ChannelSheetRequest {
     readonly invite: boolean;
     readonly move: boolean;
     readonly edit: boolean;
+    readonly editRoom: boolean;
     readonly delete: boolean;
     readonly purge: boolean;
   };
@@ -59,6 +60,7 @@ export interface ChannelSheetRequest {
   readonly onDelete?: (channel: Channel) => void;
   readonly onPurge?: (channel: Channel, count: number) => Promise<void>;
   readonly onInvite?: (channel: Channel) => void;
+  readonly onEditRoom?: (channel: Channel) => void;
   /** The channel's category, for Move Up and Move Down. */
   readonly channels?: readonly Channel[];
   readonly onReorder?: (reorders: readonly ChannelReorderData[]) => void;
@@ -223,10 +225,19 @@ function topSheetItems(req: ChannelSheetRequest): SheetTop {
   return top;
 }
 
-/** Edit and Delete, below the separator. */
+/** Edit Room, Edit and Delete, below the separator. */
 function manageSheetItems(req: ChannelSheetRequest): SheetTop {
   const { channel, show } = req;
   const manage: SheetTop = [];
+  const onEditRoom = req.onEditRoom;
+  if (show.editRoom && onEditRoom !== undefined) {
+    manage.push({
+      label: shellText("channel.editRoom"),
+      testId: "ctx-edit-room",
+      icon: "pencil",
+      onClick: () => onEditRoom(channel),
+    });
+  }
   const onEdit = req.onEdit;
   if (show.edit && onEdit !== undefined) {
     manage.push({

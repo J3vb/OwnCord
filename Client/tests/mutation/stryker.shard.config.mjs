@@ -251,6 +251,8 @@ export const shards = {
     "src/features/voice/deviceManager.ts",
   ],
   "audio-media-7": [
+    "src/features/channels/editRoomDialog.ts",
+    "src/features/channels/editRoomModal.ts",
     "src/features/channels/voiceRow.view.ts",
     "src/features/channels/voiceUserRow.view.ts",
     "src/features/profiles/banner.ts",

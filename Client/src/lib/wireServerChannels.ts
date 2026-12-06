@@ -72,6 +72,10 @@ export interface ChannelCreatePayload {
   readonly password_protected?: boolean;
   /** See ReadyChannel.afk — absent means unchanged. */
   readonly afk?: boolean;
+  /** See ReadyChannel.join_to_create, temp_room, temp_owner_id — absent means unchanged. */
+  readonly join_to_create?: boolean;
+  readonly temp_room?: boolean;
+  readonly temp_owner_id?: number;
   /**
    * This viewer's composer affordance — see ReadyChannel.can_send.
    *
@@ -126,6 +130,10 @@ export interface ChannelUpdatePayload {
   readonly password_protected?: boolean;
   /** See ReadyChannel.afk — absent means unchanged. */
   readonly afk?: boolean;
+  /** See ReadyChannel.join_to_create, temp_room, temp_owner_id — absent means unchanged. */
+  readonly join_to_create?: boolean;
+  readonly temp_room?: boolean;
+  readonly temp_owner_id?: number;
 }
 
 /** nsfw_ack — the caller acknowledged or revoked a labelled channel on another device. */
@@ -153,11 +161,12 @@ export interface VoiceStatePayload {
 }
 
 /** Server -> Client: the server moved this client to another voice channel,
- *  by a moderator (no `reason`) or the AFK sweep (`reason: "afk"`). */
+ *  by a moderator (no `reason`), the AFK sweep (`reason: "afk"`), or a join of a
+ *  "Join to create" channel, which opened the member's own room (`reason: "temp_room"`). */
 export interface VoiceMovedPayload {
   readonly to_channel_id: number;
-  readonly reason?: "afk";
-  /** The moderator who made the move; absent for the AFK sweep and on older servers. */
+  readonly reason?: "afk" | "temp_room";
+  /** The moderator who made the move; absent for the AFK sweep, a room move and on older servers. */
   readonly by_user_id?: number;
 }
 

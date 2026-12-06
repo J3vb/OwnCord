@@ -38,6 +38,8 @@ export type VoiceChannelChromeModel = {
   readonly passwordProtected: boolean;
   /** The server's AFK channel: marked with a moon and an "AFK" label. */
   readonly afk: boolean;
+  /** "Join to create": a hub that opens each joiner's own room, or such a room. */
+  readonly tempVoice: "hub" | "room" | null;
   /** The local user is in this channel: drawn as `active`. */
   readonly joined: boolean;
   /** Why a click does nothing now (socket down, timed out); null when it works. */
@@ -77,6 +79,26 @@ function drawAfk(channelId: number): HTMLSpanElement {
   glyph.appendChild(createIcon("moon", 11));
   appendChildren(badge, glyph, createElement("span", {}, shellText("channel.afk")));
   badge.title = shellText("channel.afkTitle");
+  return badge;
+}
+
+const TEMP_VOICE_BADGE = {
+  hub: { icon: "plus", text: "channel.joinToCreate", title: "channel.joinToCreateTitle" },
+  room: { icon: "clock", text: "channel.tempRoom", title: "channel.tempRoomTitle" },
+} as const;
+
+/** A "Join to create" hub's or a temporary room's mark; a readout, the server owns both. */
+function drawTempVoice(channelId: number, kind: "hub" | "room"): HTMLSpanElement {
+  const spec = TEMP_VOICE_BADGE[kind];
+  const badge = createElement("span", {
+    class: "ch-temp",
+    "data-testid": `channel-temp-${channelId}`,
+  });
+  badge.dataset.kind = kind;
+  const glyph = createElement("span", { "aria-hidden": "true" });
+  glyph.appendChild(createIcon(spec.icon, 11));
+  appendChildren(badge, glyph, createElement("span", {}, shellText(spec.text)));
+  badge.title = shellText(spec.title);
   return badge;
 }
 
@@ -134,6 +156,7 @@ export function drawVoiceChannelChrome(
   if (model.private) item.appendChild(privateIndicator(model.channelId));
   if (model.passwordProtected) item.appendChild(passwordIndicator(model.channelId));
   if (model.afk) item.appendChild(drawAfk(model.channelId));
+  if (model.tempVoice !== null) item.appendChild(drawTempVoice(model.channelId, model.tempVoice));
   if (model.live === true) item.appendChild(drawLive(model.channelId));
   if (model.capacity !== null) item.appendChild(drawCapacity(model.channelId, model.capacity));
   if (model.mentionCount > 0) item.appendChild(mentionBadge(model.channelId, model.mentionCount));
@@ -176,7 +199,7 @@ function patchPasswordBadge(item: HTMLElement, next: VoiceChannelChromeModel): v
       item,
       passwordIndicator(next.channelId),
       item.querySelector(
-        ":scope > .ch-afk, :scope > .ch-live, :scope > .ch-capacity, :scope > .mention-badge",
+        ":scope > .ch-afk, :scope > .ch-temp, :scope > .ch-live, :scope > .ch-capacity, :scope > .mention-badge",
       ),
     );
   }
@@ -191,9 +214,23 @@ function patchAfkBadge(item: HTMLElement, next: VoiceChannelChromeModel): void {
     insertBefore(
       item,
       drawAfk(next.channelId),
-      item.querySelector(":scope > .ch-live, :scope > .ch-capacity, :scope > .mention-badge"),
+      item.querySelector(
+        ":scope > .ch-temp, :scope > .ch-live, :scope > .ch-capacity, :scope > .mention-badge",
+      ),
     );
   }
+}
+
+function patchTempVoiceBadge(item: HTMLElement, next: VoiceChannelChromeModel): void {
+  const badge = item.querySelector<HTMLElement>(":scope > .ch-temp");
+  if (badge !== null && badge.dataset.kind === next.tempVoice) return;
+  badge?.remove();
+  if (next.tempVoice === null) return;
+  insertBefore(
+    item,
+    drawTempVoice(next.channelId, next.tempVoice),
+    item.querySelector(":scope > .ch-live, :scope > .ch-capacity, :scope > .mention-badge"),
+  );
 }
 
 function patchLiveBadge(item: HTMLElement, next: VoiceChannelChromeModel): void {
@@ -255,7 +292,7 @@ function patchTimeoutNotice(
 }
 
 /**
- * Bring a drawn wrapper to `next`; only the password, AFK, joined, live,
+ * Bring a drawn wrapper to `next`; only the password, AFK, temp voice, joined, live,
  * frozen, timeout, capacity and mention fields may differ.
  * Classes other modules add to the row (a drop indicator) are kept, and
  * `tabindex` is left to the roving navigation that owns it.
@@ -266,6 +303,7 @@ export function patchVoiceChannelChrome(wrapper: Element, next: VoiceChannelChro
   patchChromeRow(item, next);
   patchPasswordBadge(item, next);
   patchAfkBadge(item, next);
+  patchTempVoiceBadge(item, next);
   patchLiveBadge(item, next);
   patchCapacityBadge(item, next);
   patchMentionBadge(item, next);

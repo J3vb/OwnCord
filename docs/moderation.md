@@ -181,6 +181,12 @@ Channels):
   channel's content loads. It is a label: the server does not filter content.
 - Channel and category **permissions** let you allow or deny any permission
   for one role or one member, for example to make a channel read-only.
+- **Join to create** (voice channels) turns a channel into a door: a member
+  who joins it gets their own temporary room next to it, named after them, with
+  the same category and permissions, and is moved there. Joining again goes back
+  to their room. The owner may rename the room and set its user limit (right-click
+  › **Edit Room**). A room is deleted once it has been empty for 30 seconds; a
+  server holds at most 50 at a time.
 
 ### Server settings
 
