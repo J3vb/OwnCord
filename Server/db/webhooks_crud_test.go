@@ -60,7 +60,7 @@ func TestWebhooks_ClosedDatabaseSurfacesErrors(t *testing.T) {
 		"ListWebhooks":  second(f.database.ListWebhooks(ctx)),
 		"GetWebhook":    second(f.database.GetWebhook(ctx, f.webhook.ID)),
 		"CreateWebhook": second(f.database.CreateWebhook(ctx, db.NewWebhook{ChannelID: f.channel, Name: "x", TokenHash: []byte("x"), CreatedBy: f.admin})),
-		"UpdateWebhook": second(f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: f.channel, Name: "x", ActorID: f.admin})),
+		"UpdateWebhook": second(f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: new(f.channel), Name: new("x"), ActorID: f.admin})),
 		"Rotate":        f.database.RotateWebhookToken(ctx, f.webhook.ID, []byte("x")),
 		"Delete":        f.database.DeleteWebhook(ctx, f.webhook.ID),
 		"Authenticate":  second(f.database.AuthenticateWebhook(ctx, f.webhook.ID, []byte("h1"))),
@@ -173,23 +173,23 @@ func TestUpdateWebhook_WritesAndRefuses(t *testing.T) {
 	stranger := seedUser(t, f.database, "stranger")
 	theirs := seedUnlinked(t, f.database, stranger, "image/png")
 
-	w, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: other, Name: "Renamed", AvatarID: &pic, AllowEveryone: true, ActorID: f.admin})
+	w, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: new(other), Name: new("Renamed"), AvatarID: &pic, AllowEveryone: new(true), ActorID: f.admin})
 	mustDo(t, "UpdateWebhook", err)
 	if w.ChannelID != other || w.ChannelName != "other" || w.Name != "Renamed" || !w.AllowEveryone || w.AvatarID == nil || *w.AvatarID != pic {
 		t.Fatalf("UpdateWebhook = %+v", w)
 	}
 	// Keeping the current picture needs no ownership check, even for a different actor.
-	if _, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: other, Name: "Renamed", AvatarID: &pic, ActorID: stranger}); err != nil {
+	if _, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: new(other), Name: new("Renamed"), AvatarID: &pic, ActorID: stranger}); err != nil {
 		t.Errorf("keeping the current avatar: %v", err)
 	}
 
-	if _, err := f.database.UpdateWebhook(ctx, 9999, db.WebhookPatch{ChannelID: other, Name: "x", ActorID: f.admin}); !errors.Is(err, db.ErrNotFound) {
+	if _, err := f.database.UpdateWebhook(ctx, 9999, db.WebhookPatch{ChannelID: new(other), Name: new("x"), ActorID: f.admin}); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("update of an unknown webhook = %v, want ErrNotFound", err)
 	}
-	if _, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: voice, Name: "x", ActorID: f.admin}); !errors.Is(err, db.ErrWebhookChannel) {
+	if _, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: new(voice), Name: new("x"), ActorID: f.admin}); !errors.Is(err, db.ErrWebhookChannel) {
 		t.Errorf("move to a voice channel = %v, want ErrWebhookChannel", err)
 	}
-	if _, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: other, Name: "x", AvatarID: &theirs, ActorID: f.admin}); !errors.Is(err, db.ErrWebhookAvatar) {
+	if _, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: new(other), Name: new("x"), AvatarID: &theirs, ActorID: f.admin}); !errors.Is(err, db.ErrWebhookAvatar) {
 		t.Errorf("someone else's upload as picture = %v, want ErrWebhookAvatar", err)
 	}
 	after, err := f.database.GetWebhook(ctx, f.webhook.ID)
@@ -254,7 +254,7 @@ func TestCreateWebhookMessage_NameOverrideEveryoneAndUnusableChannel(t *testing.
 		t.Errorf("last_used_at = %v, %v; want it stamped", lastUsed, err)
 	}
 
-	_, err = f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: f.channel, Name: "Deploys", AllowEveryone: true, ActorID: f.admin})
+	_, err = f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: new(f.channel), Name: new("Deploys"), AllowEveryone: new(true), ActorID: f.admin})
 	mustDo(t, "UpdateWebhook", err)
 	loud, err := f.database.CreateWebhookMessage(ctx, db.WebhookPostParams{WebhookID: f.webhook.ID, TokenHash: []byte("h1"), ChannelID: f.channel, Content: "@everyone", MentionsEveryone: true})
 	mustDo(t, "CreateWebhookMessage", err)
@@ -280,7 +280,7 @@ func TestIsWebhookAvatarFile(t *testing.T) {
 	if ok, err := f.database.IsWebhookAvatarFile(ctx, pic); err != nil || ok {
 		t.Fatalf("before use = %v, %v; want false", ok, err)
 	}
-	_, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: f.channel, Name: "Deploys", AvatarID: &pic, ActorID: f.admin})
+	_, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ChannelID: new(f.channel), Name: new("Deploys"), AvatarID: &pic, ActorID: f.admin})
 	mustDo(t, "UpdateWebhook", err)
 	if ok, err := f.database.IsWebhookAvatarFile(ctx, pic); err != nil || !ok {
 		t.Errorf("webhook picture = %v, %v; want true", ok, err)
@@ -311,5 +311,57 @@ func TestWebhookAuthor_OnSearchAndReplyReferences(t *testing.T) {
 	mustDo(t, "Close", f.database.Close())
 	if _, err := f.database.GetMessagesForAPI(ctx, f.channel, 0, 10, f.admin); err == nil {
 		t.Error("GetMessagesForAPI on a closed database returned no error")
+	}
+}
+
+// Two updates of different fields that both start from the same state both survive: each merges against the
+// row read inside its own write transaction, not against a copy read before it.
+func TestUpdateWebhook_ConcurrentPatchesOfDifferentFieldsBothSurvive(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := seedWebhookFixture(t)
+	other := seedChannel(t, f.database, "other")
+
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	patches := []db.WebhookPatch{
+		{Name: new("Renamed"), ActorID: f.admin},
+		{ChannelID: new(other), AllowEveryone: new(true), ActorID: f.admin},
+	}
+	for _, p := range patches {
+		go func() {
+			<-start
+			_, err := f.database.UpdateWebhook(ctx, f.webhook.ID, p)
+			errs <- err
+		}()
+	}
+	close(start)
+	for range patches {
+		mustDo(t, "UpdateWebhook", <-errs)
+	}
+	got, err := f.database.GetWebhook(ctx, f.webhook.ID)
+	mustDo(t, "GetWebhook", err)
+	if got.Name != "Renamed" || got.ChannelID != other || !got.AllowEveryone {
+		t.Fatalf("after both updates = %+v, want the new name, channel and @everyone flag", got)
+	}
+}
+
+// An omitted field keeps the stored value; ClearAvatar removes the picture and an empty patch changes nothing.
+func TestUpdateWebhook_OmittedFieldsKeepStoredValues(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := seedWebhookFixture(t)
+	pic := seedUnlinked(t, f.database, f.admin, "image/png")
+	_, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{AvatarID: &pic, AllowEveryone: new(true), ActorID: f.admin})
+	mustDo(t, "set picture", err)
+	w, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{Name: new("Renamed"), ActorID: f.admin})
+	mustDo(t, "rename", err)
+	if w.AvatarID == nil || *w.AvatarID != pic || !w.AllowEveryone || w.ChannelID != f.channel {
+		t.Fatalf("rename changed other fields: %+v", w)
+	}
+	w, err = f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ClearAvatar: true, ActorID: f.admin})
+	mustDo(t, "clear picture", err)
+	if w.AvatarID != nil || w.Name != "Renamed" {
+		t.Fatalf("clearing the picture = %+v", w)
 	}
 }

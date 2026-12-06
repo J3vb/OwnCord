@@ -65,13 +65,15 @@ type NewWebhook struct {
 	CreatedBy     int64
 }
 
-// WebhookPatch is the full new state of a webhook UpdateWebhook writes; ActorID is the admin whose upload
-// the picture must be.
+// WebhookPatch is the change UpdateWebhook applies: a nil field keeps the stored value, which is read in the
+// write transaction, so two patches of different fields cannot undo each other. ClearAvatar removes the
+// picture (and wins over AvatarID); ActorID is the admin whose upload a new picture must be.
 type WebhookPatch struct {
-	ChannelID     int64
-	Name          string
+	ChannelID     *int64
+	Name          *string
 	AvatarID      *string
-	AllowEveryone bool
+	ClearAvatar   bool
+	AllowEveryone *bool
 	ActorID       int64
 }
 
@@ -207,16 +209,31 @@ func (d *DB) UpdateWebhook(ctx context.Context, id int64, p WebhookPatch) (*Webh
 	if cur == nil {
 		return nil, ErrNotFound
 	}
-	if p.ChannelID != cur.ChannelID {
-		if ok, err := webhookChannelOK(ctx, tx, p.ChannelID); err != nil || !ok {
+	next := *cur
+	if p.ChannelID != nil {
+		next.ChannelID = *p.ChannelID
+	}
+	if p.Name != nil {
+		next.Name = *p.Name
+	}
+	if p.AllowEveryone != nil {
+		next.AllowEveryone = *p.AllowEveryone
+	}
+	if p.ClearAvatar {
+		next.AvatarID = nil
+	} else if p.AvatarID != nil {
+		next.AvatarID = p.AvatarID
+	}
+	if next.ChannelID != cur.ChannelID {
+		if ok, err := webhookChannelOK(ctx, tx, next.ChannelID); err != nil || !ok {
 			return nil, errors.Join(ErrWebhookChannel, err)
 		}
 	}
-	if err := checkWebhookAvatar(ctx, tx, p.AvatarID, cur.AvatarID, p.ActorID); err != nil {
+	if err := checkWebhookAvatar(ctx, tx, next.AvatarID, cur.AvatarID, p.ActorID); err != nil {
 		return nil, err
 	}
 	if _, err := q.UpdateWebhook(ctx, dbgen.UpdateWebhookParams{
-		ChannelID: p.ChannelID, Name: p.Name, AvatarID: p.AvatarID, AllowEveryone: b2i64(p.AllowEveryone), ID: id,
+		ChannelID: next.ChannelID, Name: next.Name, AvatarID: next.AvatarID, AllowEveryone: b2i64(next.AllowEveryone), ID: id,
 	}); err != nil {
 		return nil, fmt.Errorf("UpdateWebhook: %w", err)
 	}

@@ -238,7 +238,7 @@ func (m *movingStore) AuthenticateWebhook(ctx context.Context, id int64, hash []
 	if err != nil {
 		return nil, err
 	}
-	if _, err := m.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: m.moveTo, Name: target.Name, ActorID: m.actor}); err != nil {
+	if _, err := m.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: new(m.moveTo), Name: new(target.Name), ActorID: m.actor}); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -282,7 +282,7 @@ func (m *flippingStore) AuthenticateWebhook(ctx context.Context, id int64, hash 
 	if target.ChannelID == m.other {
 		dest = m.home
 	}
-	if _, err := m.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: dest, Name: target.Name, ActorID: m.actor}); err != nil {
+	if _, err := m.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: new(dest), Name: new(target.Name), ActorID: m.actor}); err != nil {
 		return nil, err
 	}
 	return target, nil

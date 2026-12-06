@@ -195,28 +195,18 @@ func (s *WebhookService) Create(ctx context.Context, actorID int64, in WebhookIn
 
 // Update changes a webhook's name, channel, picture or @everyone flag.
 func (s *WebhookService) Update(ctx context.Context, actorID, id int64, in WebhookUpdate) (*WebhookView, error) {
-	cur, err := s.st.GetWebhook(ctx, id)
-	if err != nil {
-		return nil, webhookStoreError(err, "load webhook")
-	}
-	if cur == nil {
-		return nil, fmt.Errorf("%w: webhook not found", ErrNotFound)
-	}
-	p := db.WebhookPatch{ChannelID: cur.ChannelID, Name: cur.Name, AvatarID: cur.AvatarID, AllowEveryone: cur.AllowEveryone, ActorID: actorID}
-	if in.ChannelID != nil {
-		p.ChannelID = *in.ChannelID
-	}
+	p := db.WebhookPatch{ChannelID: in.ChannelID, AllowEveryone: in.AllowEveryone, ActorID: actorID}
 	if in.Name != nil {
-		if p.Name, err = cleanWebhookName(*in.Name); err != nil {
+		name, err := cleanWebhookName(*in.Name)
+		if err != nil {
 			return nil, err
 		}
-	}
-	if in.AllowEveryone != nil {
-		p.AllowEveryone = *in.AllowEveryone
+		p.Name = &name
 	}
 	if in.AvatarID != nil {
-		p.AvatarID = nil
-		if *in.AvatarID != "" {
+		if *in.AvatarID == "" {
+			p.ClearAvatar = true
+		} else {
 			p.AvatarID = in.AvatarID
 		}
 	}

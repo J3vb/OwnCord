@@ -57,6 +57,21 @@ func TestRedactWebhookToken(t *testing.T) {
 	if got := logURIPath("/api/webhooks/7/" + webhookLogTestToken + "?x=1"); strings.Contains(got, webhookLogTestToken) {
 		t.Errorf("logURIPath keeps the token: %q", got)
 	}
+	for _, in := range []string{
+		"/api/%77ebhooks/7/" + webhookLogTestToken + "?x=1",
+		"/%61pi/v1/webhooks/7/" + webhookLogTestToken,
+		"/api/webhooks%2F7%2F" + webhookLogTestToken,
+	} {
+		if got := logURIPath(in); strings.Contains(got, webhookLogTestToken) || !strings.Contains(got, "***") {
+			t.Errorf("logURIPath(%q) = %q", in, got)
+		}
+		if got := logPath(in); strings.Contains(got, webhookLogTestToken) {
+			t.Errorf("logPath(%q) keeps the token: %q", in, got)
+		}
+		if got := scrubLogQuery("uri " + in); strings.Contains(got, webhookLogTestToken) {
+			t.Errorf("scrubLogQuery(%q) keeps the token: %q", in, got)
+		}
+	}
 	if got := scrubLogQuery("uri /api/v1/webhooks/7/" + webhookLogTestToken); strings.Contains(got, webhookLogTestToken) {
 		t.Errorf("scrubLogQuery keeps the token: %q", got)
 	}

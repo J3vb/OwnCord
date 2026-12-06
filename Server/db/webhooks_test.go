@@ -120,7 +120,7 @@ func TestCreateWebhookMessage_StaleAuthenticationPostsNothing(t *testing.T) {
 			mustDo(t, "DeleteWebhook", database.DeleteWebhook(ctx, id))
 		}},
 		{"moved", db.ErrWebhookMoved, func(t *testing.T, database *db.DB, id, otherCh, actor int64) {
-			_, err := database.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: otherCh, Name: "Deploys", ActorID: actor})
+			_, err := database.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: &otherCh, Name: new("Deploys"), ActorID: actor})
 			mustDo(t, "UpdateWebhook", err)
 		}},
 	} {

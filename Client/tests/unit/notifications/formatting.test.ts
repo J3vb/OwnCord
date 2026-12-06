@@ -120,6 +120,43 @@ describe("notifyIncomingMessage", () => {
       });
     });
 
+    it("titles a webhook message with the webhook's name, not the hidden account's", async () => {
+      const sendNotification = await armDesktopNotifications();
+
+      notifyIncomingMessage(
+        makePayload({
+          user: { id: 2, username: "webhook", avatar: null },
+          webhook_author: { name: "Deploys\u202e", webhook_id: 7 },
+          channel_id: 1,
+          content: "shipped",
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(sendNotification).toHaveBeenCalledWith({
+          title: "Deploys in #general",
+          body: "shipped",
+        });
+      });
+    });
+
+    it("falls back to a stand-in when the byline name is blank", async () => {
+      const sendNotification = await armDesktopNotifications();
+
+      notifyIncomingMessage(
+        makePayload({
+          user: { id: 2, username: "webhook", avatar: null },
+          webhook_author: { name: "  " },
+          channel_id: 1,
+          content: "x",
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(sendNotification).toHaveBeenCalledWith({ title: "Webhook in #general", body: "x" });
+      });
+    });
+
     it("uses fallback channel name with correct channel ID", async () => {
       const sendNotification = await freshSendNotification();
 
