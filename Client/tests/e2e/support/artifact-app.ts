@@ -442,13 +442,25 @@ export const cameraSupport = (app: ArtifactDriver) =>
     `() => window.__TAURI_INTERNALS__.invoke("native_voice_camera_support")`,
   );
 
+/** The connect page's notice that the server refused this client's protocol epoch. */
+export const EPOCH_REFUSED = ".incompatible-notice.visible";
+
 /**
  * Signs in from the connect page. Launch with `pins` for the host: the shipped
  * app confirms a new pin in a native OS dialog this driver cannot answer, so an
  * unpinned host would hang here. The trust-button branch stays for an older
  * installed version that predates the dialog and pins on the modal alone.
+ *
+ * `until: "refused"` is for a client on an older protocol epoch than the
+ * server: the sign-in must end on the refusal notice, not in the app.
  */
-export async function artifactLogin(app: ArtifactDriver, host: string, user: string, pass: string) {
+export async function artifactLogin(
+  app: ArtifactDriver,
+  host: string,
+  user: string,
+  pass: string,
+  until: "in" | "refused" = "in",
+) {
   await waitFor(app, "#host", "", 60_000);
   await app.fill("#host", host);
   await app.fill("#username", user);
@@ -457,6 +469,7 @@ export async function artifactLogin(app: ArtifactDriver, host: string, user: str
   const state = async () =>
     app.evaluate<string>(`() =>
       document.querySelector("[data-testid='app-layout']") ? "in" :
+      document.querySelector(${JSON.stringify(EPOCH_REFUSED)}) ? "refused" :
       document.querySelector(".modal-overlay.visible .btn-danger") ? "trust" : "wait"`);
   await expect.poll(state, { timeout: 30_000 }).not.toBe("wait");
   if ((await state()) === "trust") {
@@ -464,7 +477,7 @@ export async function artifactLogin(app: ArtifactDriver, host: string, user: str
     await expect
       .poll(() => app.evaluate<boolean>(`() => !document.querySelector(".modal-overlay.visible")`))
       .toBe(true);
-    if ((await state()) !== "in") await app.click("button.btn-primary[type='submit']");
+    if ((await state()) !== until) await app.click("button.btn-primary[type='submit']");
   }
-  await waitFor(app, "[data-testid='app-layout']", "", 45_000);
+  await expect.poll(state, { timeout: 45_000 }).toBe(until);
 }

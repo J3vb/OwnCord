@@ -60,4 +60,29 @@ describe("native restart on a kept profile", () => {
     expect(failure).toMatch(/^Error: WebView2 still running on the native profile after \d+ms:\n/);
     expect(failure).toContain("com.owncord.e2e\\EBWebView");
   });
+
+  it("asks again when a listing fails", async () => {
+    // PowerShell's first start on a cold Windows ARM64 runner outlasted the
+    // listing's own timeout; one failed listing must not fail the relaunch.
+    const list = vi
+      .fn<() => Promise<string[]>>()
+      .mockRejectedValueOnce(new Error("Command failed: powershell"))
+      .mockResolvedValueOnce([ours])
+      .mockResolvedValue([other]);
+    await waitForWebViewRelease(profiles, list, 1_000, 10);
+    expect(list).toHaveBeenCalledTimes(3);
+  });
+
+  it("names the listing failure when no listing ever succeeds", async () => {
+    const list = async (): Promise<string[]> => {
+      throw new Error("Command failed: powershell");
+    };
+    const failure = await waitForWebViewRelease(profiles, list, 60, 10).then(
+      () => undefined,
+      (error: unknown) => String(error),
+    );
+    expect(failure).toMatch(
+      /^Error: could not list WebView2 processes after \d+ms: Error: Command failed: powershell$/,
+    );
+  });
 });
