@@ -1422,22 +1422,23 @@ List all channels the authenticated user has `READ_MESSAGES` permission for. DM 
 ]
 ```
 
-| Field                | Type   | Description                                                                                                               |
-| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `id`                 | int64  | Channel ID                                                                                                                |
-| `name`               | string | Channel name                                                                                                              |
-| `type`               | string | `text`, `voice`, or `announcement` (announcement channels are read like text but only `MANAGE_MESSAGES` holders can post) |
-| `topic`              | string | Channel topic/description                                                                                                 |
-| `category`           | string | Name of the channel's category, `""` when none                                                                            |
-| `category_id`        | int64  | The category's id, `0` when none (WP 6.5a)                                                                                |
-| `category_position`  | int    | The category's position in the category order, `0` when none                                                              |
-| `position`           | int    | Sort order within category                                                                                                |
-| `slow_mode`          | int    | Slow-mode delay in seconds (0 = disabled)                                                                                 |
-| `archived`           | bool   | Whether the channel is archived                                                                                           |
-| `nsfw`               | bool   | Age-restriction label, enforced server-side (B5-7): its content needs the caller's own acknowledgement (see below)        |
-| `voice_max_users`    | int    | Voice capacity, 0 = unlimited. Enforced on join (`CHANNEL_FULL`)                                                          |
-| `voice_max_video`    | int    | Simultaneous cameras/screen shares, 0 = unlimited. Enforced on publish (`VIDEO_LIMIT`)                                    |
-| `password_protected` | bool   | `true` for a voice channel that has a password (checked on `voice_join`). The password and its hash are never returned    |
+| Field                        | Type   | Description                                                                                                               |
+| ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `id`                         | int64  | Channel ID                                                                                                                |
+| `name`                       | string | Channel name                                                                                                              |
+| `type`                       | string | `text`, `voice`, or `announcement` (announcement channels are read like text but only `MANAGE_MESSAGES` holders can post) |
+| `topic`                      | string | Channel topic/description                                                                                                 |
+| `category`                   | string | Name of the channel's category, `""` when none                                                                            |
+| `category_id`                | int64  | The category's id, `0` when none (WP 6.5a)                                                                                |
+| `category_position`          | int    | The category's position in the category order, `0` when none                                                              |
+| `position`                   | int    | Sort order within category                                                                                                |
+| `slow_mode`                  | int    | Slow-mode delay in seconds (0 = disabled)                                                                                 |
+| `archived`                   | bool   | Whether the channel is archived                                                                                           |
+| `nsfw`                       | bool   | Age-restriction label, enforced server-side (B5-7): its content needs the caller's own acknowledgement (see below)        |
+| `voice_max_users`            | int    | Voice capacity, 0 = unlimited. Enforced on join (`CHANNEL_FULL`)                                                          |
+| `voice_max_video`            | int    | Simultaneous cameras/screen shares, 0 = unlimited. Enforced on publish (`VIDEO_LIMIT`)                                    |
+| `password_protected`         | bool   | `true` for a voice channel that has a password (checked on `voice_join`). The password and its hash are never returned    |
+| `default_notification_level` | string | `all` or `mentions`; omitted while the channel follows the server default                                                 |
 
 #### The `nsfw` flag
 
@@ -6027,7 +6028,7 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `backup_disk_ack`, `retention_days`,
 `upload_blocked_extensions`, `upload_allowed_extensions`, `afk_timeout_seconds`,
 `voice_owner_movable`, `game_activity_enabled`, `welcome_channel_id`,
-`voice_max_video_kbps`, `server_upload_mbps`.
+`voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6087,6 +6088,15 @@ running hub, which sends the
 [`video_bitrate_cap`](protocol.md#video_bitrate_cap-server---client-broadcast)
 frame to every connected client, so streams already live follow it; an
 unreadable row at start-up counts as no limit.
+
+`default_notification_level` is the server default notification level members'
+apps use when the member has chosen none: `all` or `mentions`, or blank (also the
+state while no row exists) for no default; anything else is refused with `400`.
+`MANAGE_SERVER` may change it. A save hands the value to the running hub, which
+sends the
+[`notification_default`](protocol.md#notification_default-server---client-broadcast)
+frame to every connected client, so open apps follow it without reconnecting.
+The change is audited as `setting_change`.
 
 `server_upload_mbps` is the server's own upload speed in Mbit/s, typed by the
 admin: `0` (or no row) for not set, otherwise `1` to `100000`; anything else is
@@ -7231,10 +7241,11 @@ The full role list after the reorder, position descending.
 
 ## Channel Management (admin)
 
-`POST /admin/api/channels` takes `{name, type, category_id, category, topic, position}`;
+`POST /admin/api/channels` takes `{name, type, category_id, category, topic, position,
+default_notification_level}`;
 `PATCH /admin/api/channels/{id}` takes `{name, topic, category_id, category, slow_mode,
-position, archived, nsfw, voice_max_users, voice_max_video, password}` and seeds every
-omitted field from the current row, so a partial body is safe.
+position, archived, nsfw, voice_max_users, voice_max_video, default_notification_level,
+password}` and seeds every omitted field from the current row, so a partial body is safe.
 
 The numeric fields are bounds-checked before anything is written, and an
 out-of-range value is refused with `400 INVALID_INPUT` rather than clamped —
@@ -7246,6 +7257,15 @@ refused body writes nothing at all:
 | `slow_mode`       | 0…21600 | Cooldown in seconds; 0 = off (6-hour ceiling, as Discord) |
 | `voice_max_users` | 0…99    | Voice capacity; 0 = unlimited                             |
 | `voice_max_video` | 0…99    | Simultaneous cameras/screen shares; 0 = unlimited         |
+
+`default_notification_level` (string) is the channel's default notification level
+for members who chose none: `all`, `mentions`, or `""` for none (the channel then
+follows the server default, the `default_notification_level` setting). Anything
+else is `400 INVALID_INPUT`. It rides `ready`, `channel_create` and
+`channel_update` as `default_notification_level`, omitted while empty, and a
+change is added to the `channel_update` audit detail, for example
+`updated #foo, notification default mentions`. A member's own choice for the
+channel or the server always wins over it.
 
 `nsfw` is a bool; the server stores, broadcasts and audits it, and enforces it
 on every content path (see "NSFW Acknowledgement"). The

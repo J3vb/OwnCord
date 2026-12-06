@@ -212,6 +212,12 @@
       "ts": "VIDEO_BITRATE_CAP",
       "note": "the per-person video upload cap in bits/s (0 = none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume"
     },
+    {
+      "wire": "notification_default",
+      "go": "MsgTypeNotificationDefault",
+      "ts": "NOTIFICATION_DEFAULT",
+      "note": "the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume"
+    },
     { "wire": "server_restart", "go": "MsgTypeServerRestart", "ts": "SERVER_RESTART" },
     {
       "wire": "mod_queue",

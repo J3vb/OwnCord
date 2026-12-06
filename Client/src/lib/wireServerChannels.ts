@@ -1,6 +1,12 @@
 // Server to client WebSocket payloads: typing, presence, channels, voice and direct messages.
 
-import type { ChannelType, ForumSettings, UserStatus, VoiceQuality } from "./wireCommon";
+import type {
+  AdminNotificationLevelWire,
+  ChannelType,
+  ForumSettings,
+  UserStatus,
+  VoiceQuality,
+} from "./wireCommon";
 
 /** The game a member is playing, as it rides `presence` and `activity_update`. */
 export interface GameActivity {
@@ -95,6 +101,8 @@ export interface ChannelCreatePayload {
   /** Composer affordances — see ReadyChannel. Absent means unchanged. */
   readonly can_attach?: boolean;
   readonly can_bypass_slow_mode?: boolean;
+  /** See ReadyChannel.default_notification_level. */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
 
 export interface ChannelUpdatePayload {
@@ -126,6 +134,12 @@ export interface ChannelUpdatePayload {
   readonly password_protected?: boolean;
   /** See ReadyChannel.afk — absent means unchanged. */
   readonly afk?: boolean;
+  /**
+   * See ReadyChannel.default_notification_level. Unlike the fields above,
+   * absent here means the channel now follows the server default: the server
+   * sends the whole channel on an update and leaves the field out when unset.
+   */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
 
 /** nsfw_ack — the caller acknowledged or revoked a labelled channel on another device. */
@@ -211,6 +225,15 @@ export interface GameActivityPolicyPayload {
  */
 export interface VideoBitrateCapPayload {
   readonly max_video_bitrate: number;
+}
+
+/**
+ * `notification_default` — an admin saved the server's default notification
+ * level: "all", "mentions", or "" when none is set. Unsequenced and not
+ * replayed; `auth_ok` carries the same value on every connect and resume.
+ */
+export interface NotificationDefaultPayload {
+  readonly level: "" | AdminNotificationLevelWire;
 }
 
 // -----------------------------------------------------------------------------

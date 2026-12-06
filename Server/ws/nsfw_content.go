@@ -106,6 +106,7 @@ var contentBearingKinds = map[string]bool{
 	MsgTypeUploadPolicy:        false,
 	MsgTypeGameActivityPolicy:  false,
 	MsgTypeVideoBitrateCap:     false,
+	MsgTypeNotificationDefault: false,
 	MsgTypeServerRestart:       false,
 	MsgTypeError:               false,
 	MsgTypePong:                false,

@@ -114,6 +114,12 @@ import { isVoiceMovePending, noteVoiceMoved } from "../../src/features/voice/mov
 import { isVoiceLeaveOwed, noteVoiceLeave } from "../../src/features/voice/leaveOwed";
 import { noteJoinSent, takeJoinRefusal } from "../../src/features/voice/joinRequest";
 import { noteWatchSent, takeWatchRefusal } from "../../src/lib/voice/watchRequest";
+import {
+  getChannelNotificationDefault,
+  getServerNotificationDefault,
+  setChannelNotificationDefault,
+  setServerNotificationDefault,
+} from "../../src/lib/prefs/notificationDefaults";
 import { applyVideoBitrateCap, videoBitrateCap } from "../../src/features/voice/videoBitrateCap";
 import { getChannelMutesHost, setChannelMutesHost } from "../../src/lib/prefs/channelMutes";
 import {
@@ -591,6 +597,15 @@ const PROBES: readonly Probe[] = [
       applyVideoBitrateCap(6_000_000);
     },
     isInitial: () => videoBitrateCap() === 0,
+  },
+  {
+    name: "notificationDefaults:holder",
+    mutate: () => {
+      setServerNotificationDefault("all");
+      setChannelNotificationDefault(4, "mentions");
+    },
+    isInitial: () =>
+      getServerNotificationDefault() === null && getChannelNotificationDefault(4) === null,
   },
   {
     name: "voice:passwordPrompt",

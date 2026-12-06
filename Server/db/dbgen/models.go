@@ -109,6 +109,7 @@ type Channel struct {
 	PasswordHash                   *string `json:"passwordHash"`
 	PasswordVersion                int64   `json:"passwordVersion"`
 	ImportPending                  int64   `json:"importPending"`
+	DefaultNotificationLevel       *string `json:"defaultNotificationLevel"`
 }
 
 type ChannelCategory struct {

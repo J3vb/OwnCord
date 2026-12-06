@@ -161,6 +161,8 @@ function openChannelEditModal(id){
   const voiceRows=type!=='voice'?'':
      '<div class="form-group"><label class="form-label" for="chEditMaxUsers">User limit (0 = unlimited)</label><input class="form-input" id="chEditMaxUsers" type="number" min="0" max="99" value="'+esc(maxUsers)+'"></div>'
     +'<div class="form-group"><label class="form-label" for="chEditMaxVideo">Video limit (0 = unlimited)</label><input class="form-input" id="chEditMaxVideo" type="number" min="0" max="99" value="'+esc(maxVideo)+'"></div>';
+  const notif=ch.default_notification_level||'';
+  const notifOpts=[['','Follow server default'],['all','All messages'],['mentions','Only @mentions']].map(([val,label])=>'<option value="'+val+'"'+(val===notif?' selected':'')+'>'+label+'</option>').join('');
   const forumRows=type==='forum'?forumSettingsHtml(id,ch.forum||ch.Forum):'';
   openModal('<div class="modal-header"><h3>Edit Channel</h3><button class="modal-close" aria-label="Close dialog" data-action="closeModal">&times;</button></div>'
     +'<div class="modal-body">'
@@ -168,6 +170,7 @@ function openChannelEditModal(id){
     +'<div class="form-group"><label class="form-label" for="chEditTopic">Topic</label><input class="form-input" id="chEditTopic" value="'+esc(topic)+'"></div>'
     +'<div class="form-group" data-orig-cat="'+esc(cat.trim())+'" id="chEditCatGroup"><label class="form-label" for="chEditCat">Category</label>'+categoryPicker('chEditCat',cat.trim())+'<div style="font-size:11px;color:var(--text-muted);margin-top:4px">Move the channel to another category, or choose No category.</div></div>'
     +'<div class="form-group"><label class="form-label" for="chEditSlow">Slow mode (seconds, 0 = off)</label><input class="form-input" id="chEditSlow" type="number" min="0" value="'+esc(slow)+'"></div>'
+    +'<div class="form-group"><label class="form-label" for="chEditNotif">Notifications default</label><select class="filter-select" id="chEditNotif">'+notifOpts+'</select><div style="font-size:11px;color:var(--text-muted);margin-top:4px">What members\' apps notify for here when the member has not chosen a level. A member\'s own choice always wins.</div></div>'
     +voiceRows
     +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="chEditArchived-name">Archived</div><div class="setting-desc">Hide the channel without deleting its messages</div></div><div class="setting-ctrl"><button class="toggle '+(archived?'on':'')+'" id="chEditArchived" role="switch" aria-checked="'+(archived?'true':'false')+'" aria-labelledby="chEditArchived-name" data-action="toggleSwitch"></button></div></div>'
     +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="chEditNsfw-name">Age-restricted (NSFW)</div><div class="setting-desc">Clients show a one-time warning and mark the channel. The server does not filter or restrict anything.</div></div><div class="setting-ctrl"><button class="toggle '+(nsfw?'on':'')+'" id="chEditNsfw" role="switch" aria-checked="'+(nsfw?'true':'false')+'" aria-labelledby="chEditNsfw-name" data-action="toggleSwitch"></button></div></div>'
@@ -218,6 +221,8 @@ async function saveChannelEdit(id){
     archived:document.getElementById('chEditArchived').classList.contains('on'),
     nsfw:document.getElementById('chEditNsfw').classList.contains('on'),
   };
+  const notifEl=document.getElementById('chEditNotif');
+  if(notifEl instanceof HTMLSelectElement)body.default_notification_level=notifEl.value;
   /* Send category only when the input differs from what the modal opened
      with. The row's name can be stale (a category renamed since the list
      loaded), and echoing it back would recreate the old name. */

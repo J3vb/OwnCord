@@ -51,6 +51,10 @@ func readyChannelPayloads(visibleChannels []db.Channel, grants permissions.Membe
 			// The forum's settings and tags. can_send means "may create posts"; a forum has no unread state.
 			entry["forum"] = visibleChannels[i].Forum
 		}
+		// The admin's default notification level; absent while the channel follows the server default.
+		if level := visibleChannels[i].DefaultNotificationLevel; level != "" {
+			entry["default_notification_level"] = level
+		}
 		if carriesChatState(visibleChannels[i].Type) {
 			if u, ok := unreadMap[visibleChannels[i].ID]; ok {
 				entry["unread_count"] = u.UnreadCount

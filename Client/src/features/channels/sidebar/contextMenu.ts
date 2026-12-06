@@ -34,7 +34,7 @@ import {
 import { menuItemAdder, type AddMenuItem } from "./menuItemAdder";
 import {
   NOTIFICATION_LEVELS,
-  effectiveNotificationLevel,
+  defaultNotificationLevelForChannel,
   getChannelNotificationLevel,
   setChannelNotificationLevel,
   type NotificationLevel,
@@ -205,7 +205,7 @@ function appendMuteItems(
   };
   addLevelRow(
     shellText("channel.notify.default", {
-      level: shellText(LEVEL_KEYS[effectiveNotificationLevel()]),
+      level: shellText(LEVEL_KEYS[defaultNotificationLevelForChannel(channel.id)]),
     }),
     null,
     "ctx-notify-default",

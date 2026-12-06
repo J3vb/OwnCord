@@ -28,6 +28,10 @@ import {
   clearServerNotificationLevel,
   type NotificationLevel,
 } from "@lib/prefs/notificationLevel";
+import {
+  getServerNotificationDefault,
+  onServerNotificationDefaultsChange,
+} from "@lib/prefs/notificationDefaults";
 import { desktop } from "../../platform/desktop";
 import { settingsText as t } from "../../i18n/settings";
 import { buildChoiceRow } from "./settingRow";
@@ -37,6 +41,14 @@ import {
   buildChannelLevelsSection,
   buildMutedChannelsSection,
 } from "./NotificationsLists";
+
+/** "Follow" is the admin's server default when there is one, else the global setting. */
+function followLabel(): string {
+  const admin = getServerNotificationDefault();
+  return admin === null
+    ? t("notifications.serverLevel.follow")
+    : t("notifications.serverLevel.followServer", { level: LEVEL_LABELS[admin]() });
+}
 
 /** The notification level row: All / Mentions only / Nothing, as one segmented choice. */
 function buildLevelRow(signal: AbortSignal): HTMLDivElement {
@@ -76,14 +88,18 @@ function buildServerLevelRow(signal: AbortSignal): HTMLDivElement | null {
     "aria-label": t("notifications.serverLevel.label"),
     "data-testid": "server-notification-level",
   });
-  const options: ReadonlyArray<{ value: string; label: string }> = [
-    { value: "", label: t("notifications.serverLevel.follow") },
-    ...NOTIFICATION_LEVELS.map((level) => ({ value: level, label: LEVEL_LABELS[level]() })),
-  ];
-  for (const { value, label } of options) {
-    select.appendChild(createElement("option", { value }, label));
+  const followOption = createElement("option", { value: "" }, followLabel());
+  select.appendChild(followOption);
+  for (const level of NOTIFICATION_LEVELS) {
+    select.appendChild(createElement("option", { value: level }, LEVEL_LABELS[level]()));
   }
   select.value = getServerNotificationLevel() ?? "";
+  // An admin changing the default while this tab is open relabels the option at once.
+  const stopFollowing = onServerNotificationDefaultsChange(() =>
+    setText(followOption, followLabel()),
+  );
+  if (signal.aborted) stopFollowing();
+  else signal.addEventListener("abort", stopFollowing, { once: true });
   select.addEventListener(
     "change",
     () => {

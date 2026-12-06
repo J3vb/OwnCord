@@ -49,6 +49,11 @@ import { WsErrorCode, ServerMessageType as S } from "@lib/protocolTypes";
 
 import { handleGameActivityPolicy, handlePresence, handlePresenceBatch } from "./wsGameActivity";
 import {
+  applyChannelNotificationDefault,
+  forgetChannelNotificationDefault,
+  handleNotificationDefault,
+} from "./wsNotificationDefaults";
+import {
   deferMentionAlert,
   matchMentionEntry,
   threadNotifyContext,
@@ -64,6 +69,7 @@ export {
   applyReadyStickers,
 } from "./wsReadySlices";
 export { applyReadyGameActivities, applyAuthOkGameActivityPolicy } from "./wsGameActivity";
+export { applyAuthOkNotificationDefault } from "./wsNotificationDefaults";
 export { resetChannelActivity } from "./wsMentionAlerts";
 
 /**
@@ -127,10 +133,12 @@ export function handleMarkUnreadError(payload: Payload<"error">, id: string | un
 
 export function handleChannelCreate(payload: Payload<"channel_create">): void {
   addChannel(payload);
+  applyChannelNotificationDefault(payload);
 }
 
 export function handleChannelUpdate(payload: Payload<"channel_update">): void {
   updateChannel(payload);
+  applyChannelNotificationDefault(payload);
 }
 
 /** The manager's category list changed: replace what we hold. */
@@ -263,6 +271,7 @@ export function handleChannelDelete(payload: Payload<"channel_delete">): void {
   // If the deleted channel is the active one, redirect to the first text channel.
   const activeId = channelsStore.select((s) => s.activeChannelId);
   removeChannel(payload.id);
+  forgetChannelNotificationDefault(payload.id);
   if (payload.id === activeId) {
     const firstText = firstTextInSidebarOrder(channelsStore.getState().channels);
     setActiveChannel(firstText?.id ?? null);
@@ -413,5 +422,6 @@ export const wsRoutes: readonly WsRoute[] = [
   route(S.EMOJI_UPDATE, () => handleEmojiUpdate),
   route(S.STICKER_UPDATE, () => handleStickerUpdate),
   route(S.GAME_ACTIVITY_POLICY, () => handleGameActivityPolicy),
+  route(S.NOTIFICATION_DEFAULT, () => handleNotificationDefault),
   route(S.USER_UPDATE, () => handleUserUpdate),
 ];

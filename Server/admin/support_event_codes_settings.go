@@ -10,4 +10,6 @@ func init() {
 	supportEventCodes["game_activity_policy: reading the setting failed"] = "game_activity_policy_unreadable"
 	// The hub's video upload cap, same stages.
 	supportEventCodes["video_bitrate_cap: reading the setting failed"] = "video_bitrate_cap_unreadable"
+	// The hub's server default notification level, same stages.
+	supportEventCodes["notification_default: reading the setting failed"] = "notification_default_unreadable"
 }

@@ -249,6 +249,7 @@ describe("Server/admin/static — Settings page", () => {
       "Security",
       "Voice",
       "Member activity (games and music)",
+      "Default notifications",
       "Welcome messages",
       "Upload file types",
       "Running configuration",
@@ -1110,6 +1111,65 @@ describe("Server/admin/static — game_activity_enabled switch", () => {
   it("shows a stored false as off", async () => {
     dom = (await renderStored({ game_activity_enabled: "false" }, "MANAGE_SERVER", false)).dom;
     expect(toggle(dom.window.document)!.getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+// The server default notification level: Manage Server's, two levels plus "No default".
+describe("Server/admin/static — default notification level", () => {
+  let dom: JSDOM | undefined;
+
+  afterEach(() => {
+    dom?.window?.close();
+    dom = undefined;
+  });
+
+  const select = (document: Document) =>
+    document.getElementById("s-default_notification_level") as HTMLSelectElement | null;
+
+  it("offers No default, All messages and Only @mentions, with none chosen when unset", async () => {
+    const { document } = await open("renderSettings", {
+      as: { perm: "MANAGE_SERVER", owner: false },
+    });
+    const sel = select(document)!;
+    expect([...sel.options].map((o) => [o.value, o.textContent])).toEqual([
+      ["", "No default"],
+      ["all", "All messages"],
+      ["mentions", "Only @mentions"],
+    ]);
+    expect(sel.value).toBe("");
+    expect(sel.getAttribute("aria-describedby")).toBe("s-default_notification_level-desc");
+    expect((document.getElementById("saveSettingsBtn") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("saves only the change, and clears with No default", async () => {
+    const calls: FetchCall[] = [];
+    const { booted, document } = await open("renderSettings", {
+      calls,
+      as: { perm: "MANAGE_SERVER", owner: false },
+    });
+    const sel = select(document)!;
+    sel.value = "mentions";
+    sel.dispatchEvent(new booted.dom.window.Event("change", { bubbles: true }));
+    expect((document.getElementById("saveSettingsBtn") as HTMLButtonElement).disabled).toBe(false);
+    expect(await savedSettingsPatch(booted, calls)).toEqual({
+      default_notification_level: "mentions",
+    });
+  });
+
+  it("shows a stored level, and sends the clear when it is set back to none", async () => {
+    const calls: FetchCall[] = [];
+    const { booted, document } = await open("renderSettings", {
+      calls,
+      as: { perm: "MANAGE_SERVER", owner: false },
+      overrides: {
+        "GET /settings": { json: { ...LOADED_SETTINGS, default_notification_level: "all" } },
+      },
+    });
+    const sel = select(document)!;
+    expect(sel.value).toBe("all");
+    sel.value = "";
+    sel.dispatchEvent(new booted.dom.window.Event("change", { bubbles: true }));
+    expect(await savedSettingsPatch(booted, calls)).toEqual({ default_notification_level: "" });
   });
 });
 
