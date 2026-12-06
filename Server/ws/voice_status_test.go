@@ -138,7 +138,7 @@ func TestVoiceStatus_ConcurrentSetsConvergeOnTheHighestRev(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for _, c := range []*ws.Client{ca, cb} {
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			wg.Add(1)
 			go func(c *ws.Client, i int) {
 				defer wg.Done()
