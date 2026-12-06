@@ -63,6 +63,7 @@ curl -H "Content-Type: application/json" \
 | 404    | Unknown webhook or wrong token.                                                                        |
 | 413    | Body over 64 KiB.                                                                                      |
 | 429    | More than 30 posts a minute, or 120 requests a minute from one IP address; wait `Retry-After` seconds. |
+| 503    | The webhook was changed while the post was in flight; retry after `Retry-After` seconds.               |
 
 Long messages are cut to the normal message length.
 
