@@ -143,7 +143,13 @@ eight indexes on `channels`, `message_requests`, `read_states`, `dm_open_state`,
 no data of their own, so no table, column or data class. **Amended 2026-12-05 (guild
 channel list):** `096_channels_guild_index.sql` adds the partial index `idx_channels_guild`
 on `channels`; like 089, 090 and 092 it stores no data of its own, so no table, column
-or data class. Other historical
+or data class. **Amended 2026-12-06 (voice channel status):**
+`098_voice_channel_sessions.sql` adds `voice_channel_sessions`, one row per server voice
+channel: when its current session started and the short status line someone in it set.
+The line is shown to everyone who can see the channel, like its name, and is replaced
+by the next join into the emptied channel. `status_by` is set to NULL when that member's
+account goes, and the row is removed with its channel. It is ordinary channel state
+restored with a backup, so it adds no data class here. Other historical
 status statements retain their `cbebd37c` baseline.
 **Amended 2026-10-21 (polls):** `073_polls.sql` adds `polls`, `poll_answers` and
 `poll_votes` (WP 6.9b). A poll is an ordinary message of its author whose text is a
