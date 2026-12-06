@@ -190,6 +190,28 @@ describe("identical GETs in flight", () => {
     await Promise.all([before, after]);
   });
 
+  it("a GET started after a write settles does not join one started while it was in flight", async () => {
+    const api = createApiClient({ host: "s.example", token: "t" });
+    const write = api.revokeApiToken(7);
+    await flush();
+    const during = api.getMe();
+    await flush();
+    pending[0]!.settle({
+      ok: true,
+      status: 204,
+      statusText: "No Content",
+      headers: new Headers(),
+    } as Response);
+    await write;
+    const after = api.getMe();
+    await flush();
+    const gets = mockFetch.mock.calls.filter(([, init]) => (init as RequestInit).method === "GET");
+    expect(gets).toHaveLength(2);
+    pending[1]!.settle(json(validReply("MemberResponse")));
+    pending[2]!.settle(json(validReply("MemberResponse")));
+    await Promise.all([during, after]);
+  });
+
   it("a GET started after the shared reads were forgotten goes out on its own", async () => {
     const api = createApiClient({ host: "s.example", token: "t" });
     const before = api.getMe();

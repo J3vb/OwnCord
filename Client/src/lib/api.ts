@@ -216,12 +216,16 @@ export function createApiClient(initialConfig: ApiClientConfig, onUnauthorized?:
     signal?: AbortSignal,
     opts?: RequestOptions,
   ): Promise<RestReplyShapes[K]> {
-    // A write forgets the GETs in flight: one started after it must see its effect.
-    if (method !== "GET") sharedGets.clear();
+    // A write forgets the GETs in flight when it starts and again when it settles: a GET
+    // started after it must see its effect, and one started meanwhile may have read the
+    // state before it.
+    const write = method !== "GET";
+    if (write) sharedGets.clear();
     // Only a plain GET is shared: options such as a token, a detached scope or
     // a timeout change what the call means, so those go out alone.
-    if (method !== "GET" || body !== undefined || opts !== undefined) {
-      return doFetch(reply, "API", "/api/v1", method, path, body, signal, opts);
+    if (write || body !== undefined || opts !== undefined) {
+      const sent = doFetch(reply, "API", "/api/v1", method, path, body, signal, opts);
+      return write ? sent.finally(() => sharedGets.clear()) : sent;
     }
     return sharedGets.share(
       `${generation}\n${reply}\n${path}`,
