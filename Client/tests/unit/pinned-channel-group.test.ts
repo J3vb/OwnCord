@@ -144,4 +144,31 @@ describe("the channel list's Pinned group", () => {
     expect(dropRefused(drag, target)).toBe(true);
     expect(planDrop(drag, target)).toEqual([]);
   });
+
+  it("a row-to-row drop inside the Pinned list is refused and plans nothing", () => {
+    const group = document.createElement("div");
+    const header = document.createElement("div");
+    header.className = "category";
+    header.dataset.categoryKey = PINNED_GROUP_KEY;
+    const container = document.createElement("div");
+    group.append(header, container);
+    const drag: ChannelDrag = {
+      kind: "channel",
+      channelId: 3,
+      sourceEl: document.createElement("div"),
+      containerEl: container,
+      channels: [ch(3), ch(1)],
+      onReorder: () => undefined,
+      owner: new AbortController().signal,
+    };
+    const target = {
+      kind: "row",
+      el: document.createElement("div"),
+      channelId: 1,
+      before: true,
+      container,
+    } as const;
+    expect(dropRefused(drag, target)).toBe(true);
+    expect(planDrop(drag, target)).toEqual([]);
+  });
 });

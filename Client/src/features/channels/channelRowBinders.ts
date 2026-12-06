@@ -149,7 +149,8 @@ export function createChannelRow(
     signal,
     env.lifetime,
     onReorderChannel,
-    model.access.manageChannels,
+    // The row model's answer, so a Pinned row gets no drag at all.
+    model.draggable,
   );
   env.ownerByEl.set(el, owner);
   return el;

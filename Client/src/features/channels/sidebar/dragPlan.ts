@@ -100,13 +100,15 @@ export function dropRefused(drag: ChannelDrag, target: DropTarget): boolean {
   if (dragged === undefined) {
     return false;
   }
+  const group = target.kind === "row" ? groupOfContainer(target.container) : target.group;
+  // Nothing is ordered in the Pinned list, not even among its own rows.
+  if (group.key === PINNED_GROUP_KEY) return true;
   if (target.kind === "row" && target.container === drag.containerEl) {
     // Text rows always sit above voice rows, so a drop across that line
     // would renumber positions without moving anything on screen.
     const row = drag.channels.find((c) => c.id === target.channelId);
     return row !== undefined && (dragged.type === "voice") !== (row.type === "voice");
   }
-  const group = target.kind === "row" ? groupOfContainer(target.container) : target.group;
   return destinationKey(dragged, group) === undefined;
 }
 
