@@ -20,6 +20,7 @@ import { createSidebarDmSection } from "../../../features/direct-messages/Sideba
 import { uiStore } from "@stores/ui.store";
 import { channelsStore } from "@stores/channels.store";
 import { dmStore } from "@stores/dm.store";
+import { sidebarPinsStore } from "@stores/sidebarPins.store";
 import { voiceStore } from "@stores/voice.store";
 import { buildDmEntries } from "../../../features/direct-messages/dmEntries";
 import { followActiveChannel } from "../../../features/direct-messages/followActiveChannel";
@@ -79,6 +80,7 @@ function mountDmSidebarRefresh(sc: SidebarScope): void {
   const unsubDmStore = dmStore.subscribeSelector((s) => s.channels, refresh);
   sc.channelModeUnsubs.push(unsubDmStore);
 
+  sc.channelModeUnsubs.push(sidebarPinsStore.subscribeSelector((s) => s.ids, refresh));
   // A mute toggled anywhere (context menu, Settings) is not in a store, so
   // the sidebar redraws from the mute store's own event (F16). Owned by a
   // per-mount Disposable so the listener's lifetime matches this mount.

@@ -17,6 +17,7 @@ import {
   UNCATEGORIZED_VOICE_CATEGORY,
 } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";
+import { PINNED_GROUP_KEY } from "@stores/channelGroups";
 import { visibleCategories } from "@stores/permissions";
 import type { ChannelReorderData } from "../channelSidebarTypes";
 import { groupOfContainer, type ChannelDrag, type DropTarget, type GroupInfo } from "./dragHitTest";
@@ -44,6 +45,8 @@ function slotsOf(positions: readonly number[]): number[] {
  *  a text channel dropped on the Voice group, or a legacy name-only category
  *  (it has no id to file under). */
 function destinationKey(dragged: Channel, group: GroupInfo): string | null | undefined {
+  // The Pinned group is a view, not a place: nothing is filed or ordered in it.
+  if (group.key === PINNED_GROUP_KEY) return undefined;
   const isVoice = dragged.type === "voice";
   if (group.categoryId > 0) {
     return group.key;
