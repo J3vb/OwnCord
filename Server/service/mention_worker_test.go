@@ -460,7 +460,7 @@ func TestMentionWorker_DeleteBeforeFlushPreservesPriorBadge(t *testing.T) {
 	// m0 gives bob a real, unread badge. It is a real row so the liveness guard
 	// admits its increment.
 	m0 := mustCreateMessage(t, database, 10, 3, "hey @bob earlier", nil)
-	mustDo(t, "seed increment", svc.st.(*db.DB).IncrementMentionCounts(context.Background(), 10, m0, []int64{2}))
+	mustDo(t, "seed increment", incrementMentionCounts(context.Background(), svc.st.(*db.DB), 10, m0, []int64{2}))
 	if got := mentionCount(t, database, 2); got != 1 {
 		t.Fatalf("setup: bob mention_count = %d, want 1", got)
 	}
@@ -494,7 +494,7 @@ func TestMentionWorker_PurgeBeforeFlushPreservesPriorBadge(t *testing.T) {
 
 	// m0 gives bob a real badge.
 	m0 := mustCreateMessage(t, database, 10, 3, "hey @bob earlier", nil)
-	mustDo(t, "seed increment", svc.st.(*db.DB).IncrementMentionCounts(context.Background(), 10, m0, []int64{2}))
+	mustDo(t, "seed increment", incrementMentionCounts(context.Background(), svc.st.(*db.DB), 10, m0, []int64{2}))
 
 	// m mentions bob; queued, then purged before its increment lands. Purge
 	// only the newest message so m0 survives and its genuine badge is the one

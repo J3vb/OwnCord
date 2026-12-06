@@ -6,7 +6,13 @@
 // session, and the class there now delegates here.
 import { invokeOrThrow, tryInvoke } from "./nativeInvoke";
 import { createLogger } from "@lib/logger";
-import { LiveKitAddressError, isLoopbackDirectUrl, isProxyPath } from "@lib/voice/livekitAddress";
+import { hostWithDefaultPort } from "@lib/net/hostNormalize";
+import {
+  LiveKitAddressError,
+  isLoopbackDirectUrl,
+  isLoopbackHost,
+  isProxyPath,
+} from "@lib/voice/livekitAddress";
 import type { NativeProxies } from "../contracts/nativeProxies";
 
 // --- HTTP ------------------------------------------------------------------
@@ -138,17 +144,7 @@ async function startLiveKitTunnel(): Promise<TunnelEndpoint> {
   // Ensure host:port format — default to 443 (standard HTTPS) when the
   // server is behind a reverse proxy. Without an explicit port, the Rust
   // proxy would default to 8443 which may not be exposed.
-  // Handle IPv6: "[::1]:7880" has port, "[::1]" and bare "::1" do not.
-  let hostWithPort: string;
-  if (serverHost.startsWith("[")) {
-    // Bracketed IPv6 — check for "]:port" suffix
-    hostWithPort = serverHost.includes("]:") ? serverHost : `${serverHost}:443`;
-  } else if ((serverHost.match(/:/g) ?? []).length > 1) {
-    // Bare IPv6 (multiple colons) — wrap in brackets and add default port
-    hostWithPort = `[${serverHost}]:443`;
-  } else {
-    hostWithPort = serverHost.includes(":") ? serverHost : `${serverHost}:443`;
-  }
+  const hostWithPort = hostWithDefaultPort(serverHost, 443);
   const tunnel = await startTunnel("start_livekit_proxy", () =>
     invokeOrThrow<unknown>("start_livekit_proxy", { remoteHost: hostWithPort }),
   );
@@ -157,28 +153,13 @@ async function startLiveKitTunnel(): Promise<TunnelEndpoint> {
   return tunnel;
 }
 
-/** Whether the server host is this machine. Handles IPv6 bracket notation
- *  (e.g. "[::1]:7880") and a bare IPv6 address (e.g. "::1"). */
-function isLocalServerHost(serverHostValue: string): boolean {
-  let host: string;
-  if (serverHostValue.startsWith("[")) {
-    host = serverHostValue.slice(1, serverHostValue.indexOf("]"));
-  } else if ((serverHostValue.match(/:/g) ?? []).length > 1) {
-    // Bare IPv6 address (multiple colons, no brackets) — use as-is
-    host = serverHostValue;
-  } else {
-    host = serverHostValue.split(":")[0] ?? "";
-  }
-  return host === "localhost" || host === "127.0.0.1" || host === "::1";
-}
-
 /** Resolve a LiveKit connection URL. Routes the server's proxy path through
  *  the local Rust TLS proxy (to handle self-signed certs), or returns the
  *  direct URL for a local server whose LiveKit is also on a loopback host.
  *  Any other address is refused with a `LiveKitAddressError`. */
 async function resolveLiveKitUrl(proxyPath: string, directUrl?: string): Promise<string> {
   if (serverHost !== null) {
-    const isLocal = isLocalServerHost(serverHost);
+    const isLocal = isLoopbackHost(serverHost);
     // Only a loopback ws:/http: direct URL is used as-is, on every platform.
     // Anything else (LiveKit Cloud, a TLS LiveKit on another host, or a
     // docker-compose service name like ws://livekit:7880 that does not

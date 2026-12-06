@@ -12,34 +12,15 @@ import { isImeCommit } from "@lib/text/ime";
 import { createElement, setText, appendChildren, clearChildren } from "@lib/dom";
 import { closeOnBackdropClick } from "@lib/ui/modalFactory";
 import type { MountableComponent } from "@lib/text/safeRender";
-import type { SearchResultItem, SearchResponse } from "@lib/types";
+import type { SearchResultItem } from "@lib/types";
+import { ApiClientError } from "@lib/api";
 import { setRovingTabindex, enableRovingNavigation } from "@lib/ui/a11y";
 import { messagingText } from "../../i18n/messaging";
 import { isDeckDesktop } from "@lib/ui/deckMode";
-import { createSearchDeck, type SearchDeck, type SearchSort } from "./searchDeckHead";
+import { createSearchDeck, type SearchDeck } from "./searchDeckHead";
+import type { SearchOverlayOptions } from "./searchOverlayOptions";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-export interface SearchOverlayOptions {
-  /**
-   * Run one search page. `before` pages a newest-first result set (the
-   * previous page's next_before cursor); omit it for the first page.
-   */
-  readonly onSearch: (
-    query: string,
-    channelId?: number,
-    signal?: AbortSignal,
-    before?: number,
-    /** Deck on a desktop only: Newest or Best. Classic passes four arguments. */
-    sort?: SearchSort,
-  ) => Promise<SearchResponse>;
-  readonly onSelectResult: (result: SearchResultItem) => void;
-  readonly onClose: () => void;
-  /** The channel the overlay opened on; omitted behind the NSFW gate. */
-  readonly currentChannelId?: number;
-}
+export type { SearchOverlayOptions };
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -87,6 +68,9 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
   let searchAbort: AbortController | null = null;
   let lastSearchTime = 0;
   let deck: SearchDeck | null = null;
+  // Where focus was when the overlay opened, for layouts with no deck head to
+  // hand it back to.
+  let opener: HTMLElement | null = null;
 
   /** The channel filter for the current scope: undefined = whole server. */
   function scopeChannelId(): number | undefined {
@@ -184,13 +168,22 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
         if (deck !== null) ({ results, active: activeIndex } = deck.regroup(results, activeIndex));
         loadingMore = false;
         renderResults();
-        setStatus(!append && results.length === 0 ? messagingText("search.empty") : "");
+        setStatus(
+          !append && results.length === 0
+            ? messagingText("search.empty")
+            : (deck?.pageNote(results.length, nextBefore) ?? ""),
+        );
       })
       .catch((err: unknown) => {
         if (thisSearch !== searchAbort) return;
         loadingMore = false;
         renderLoadMore();
         if (err instanceof DOMException && err.name === "AbortError") return;
+        // A refused query (a half-typed has: or before:) fails the same way again: say so, no Retry.
+        if (err instanceof ApiClientError && err.status === 400) {
+          setStatus(messagingText("search.badFilter"));
+          return;
+        }
         showFailure(query, before, append);
       });
   }
@@ -350,6 +343,8 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
   }
 
   function mount(container: Element): void {
+    const active = document.activeElement;
+    opener = active instanceof HTMLElement && active !== document.body ? active : null;
     root = createElement("div", {
       class: "search-overlay open",
       "data-testid": "search-overlay",
@@ -480,7 +475,14 @@ export function createSearchOverlay(options: SearchOverlayOptions): MountableCom
     disposable.destroy();
     root?.remove();
     root = null;
-    deck?.restoreFocus();
+    if (deck !== null) {
+      deck.restoreFocus();
+    } else if (opener?.isConnected === true && document.activeElement === document.body) {
+      // Focus fell out with the removed overlay; if it moved elsewhere (a hit
+      // jumped into the message list), leave it there.
+      opener.focus();
+    }
+    opener = null;
   }
 
   return { mount, destroy };

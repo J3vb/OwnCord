@@ -3,7 +3,7 @@ import { voiceStore } from "@stores/voice.store";
 import { channelsStore } from "@stores/channels.store";
 import { dmStore } from "@stores/dm.store";
 import { uiStore } from "@stores/ui.store";
-import { shareBlockReason } from "../shareGate";
+import { cameraBlockReason, shareBlockReason } from "../shareGate";
 
 /** Redraw on every change the widget shows; returns the unsubscribers. */
 export function subscribeVoiceWidget(render: () => void): Array<() => void> {
@@ -25,6 +25,7 @@ export function subscribeVoiceWidget(render: () => void): Array<() => void> {
         encryptionDegraded: s.encryptionDegraded === true,
         phoneCallHold: s.phoneCallHold === true,
         shareBlock: shareBlockReason(s),
+        cameraBlock: cameraBlockReason(s),
       }),
       render,
       (a, b) =>
@@ -41,7 +42,8 @@ export function subscribeVoiceWidget(render: () => void): Array<() => void> {
         a.voiceStatus === b.voiceStatus &&
         a.encryptionDegraded === b.encryptionDegraded &&
         a.phoneCallHold === b.phoneCallHold &&
-        a.shareBlock === b.shareBlock,
+        a.shareBlock === b.shareBlock &&
+        a.cameraBlock === b.cameraBlock,
     ),
   );
   // Freeze controls reactively when the WS socket drops (§3 connection status).

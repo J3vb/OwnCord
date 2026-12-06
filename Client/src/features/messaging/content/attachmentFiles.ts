@@ -10,16 +10,21 @@ import type { Attachment } from "@lib/types";
 import { messageStatusText } from "../../../i18n/messageStatus";
 import { fetchMediaAsObjectUrl } from "./attachmentCache";
 import { downloadFile } from "./imageViewer";
-import { formatFileSize, log } from "./attachmentUrls";
+import { formatFileSize, isAudioMime, log } from "./attachmentUrls";
+
+/** Download from a chip's control, marked busy until the file is saved (or
+ *  the save failed or was cancelled). */
+function downloadFrom(el: HTMLElement, url: string, filename: string): void {
+  el.setAttribute("aria-busy", "true");
+  void downloadFile(url, filename).finally(() => el.removeAttribute("aria-busy"));
+}
 
 /** The filename + size + download row shared by the audio player and the
  *  generic file chip. */
 export function buildFileMeta(att: Attachment, resolvedUrl: string): HTMLDivElement {
   const info = createElement("div", { class: "msg-file-meta" });
   const nameEl = createElement("div", { class: "msg-file-name" }, att.filename);
-  nameEl.addEventListener("click", () => {
-    void downloadFile(resolvedUrl, att.filename);
-  });
+  nameEl.addEventListener("click", () => downloadFrom(nameEl, resolvedUrl, att.filename));
   const sizeEl = createElement("div", { class: "msg-file-size" }, formatFileSize(att.size));
   appendChildren(info, nameEl, sizeEl);
   return info;
@@ -33,9 +38,7 @@ export function buildDownloadButton(att: Attachment, resolvedUrl: string): HTMLB
     "aria-label": messageStatusText("file.downloadNamed", { filename: att.filename }),
   });
   btn.appendChild(createIcon("download", 16));
-  btn.addEventListener("click", () => {
-    void downloadFile(resolvedUrl, att.filename);
-  });
+  btn.addEventListener("click", () => downloadFrom(btn, resolvedUrl, att.filename));
   return btn;
 }
 
@@ -77,7 +80,10 @@ export function buildPlayButton(
     // The whole clip downloads first on this path, so say so: a big file
     // would otherwise look like a dead button.
     setLoading(true);
-    void fetchMediaAsObjectUrl(resolvedUrl).then((objectUrl) => {
+    // A click is the viewer waiting: it skips a gateway block's wait.
+    void fetchMediaAsObjectUrl(resolvedUrl, isAudioMime(att.mime) ? "audio" : "video", {
+      userInitiated: true,
+    }).then((objectUrl) => {
       if (objectUrl === null) {
         // The download chip stays; the player is dimmed, never shown as loading.
         wrap.classList.add("msg-media-failed");

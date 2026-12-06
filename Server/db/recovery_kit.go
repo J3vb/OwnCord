@@ -100,6 +100,9 @@ func (d *DB) RedeemRecoveryKit(ctx context.Context, userID int64, verifier, newP
 	if err := q.DeleteUserPartialAuthChallenges(ctx, userID); err != nil {
 		return 0, fmt.Errorf("RedeemRecoveryKit partial auth: %w", err)
 	}
+	if _, err := q.DeleteUserUnboundPushSubscriptions(ctx, userID); err != nil {
+		return 0, fmt.Errorf("RedeemRecoveryKit push subscriptions: %w", err)
+	}
 	if err := q.LogAudit(ctx, dbgen.LogAuditParams{
 		ActorID: userID, Action: auditAction, TargetType: "user", TargetID: userID,
 		Detail: fmt.Sprintf("%s (%d sessions, %d API tokens revoked)", auditDetail, sessionsRevoked, tokensRevoked),

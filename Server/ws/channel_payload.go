@@ -50,9 +50,11 @@ type channelPayload struct {
 	CanDeleteOthers *bool `json:"can_delete_others,omitempty"`
 	CanPin          *bool `json:"can_pin,omitempty"`
 	CanReact        *bool `json:"can_react,omitempty"`
+	// CanAttach and CanBypassSlowMode are per-recipient composer affordances; same rules as CanSend.
+	CanAttach         *bool `json:"can_attach,omitempty"`
+	CanBypassSlowMode *bool `json:"can_bypass_slow_mode,omitempty"`
 	// Forum carries a forum channel's settings and tags (type 'forum' only),
-	// identical for every recipient. Whether a socket gets the frame is
-	// client_features.go's concern.
+	// identical for every recipient.
 	Forum *db.ChannelForum `json:"forum,omitempty"`
 }
 

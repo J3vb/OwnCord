@@ -81,7 +81,10 @@ export function clearStickers(): void {
 }
 void registerSessionReset("stickers:store", clearStickers); // app-lifetime
 
-/** The whole set, for the picker. */
+/**
+ * The whole set, for the picker.
+ * @public
+ */
 export function listStickers(): readonly Sticker[] {
   return stickersStore.getState().stickers;
 }
@@ -89,9 +92,4 @@ export function listStickers(): readonly Sticker[] {
 /** The sticker with this id, or null (deleted, or another server's). */
 export function findSticker(id: number): Sticker | null {
   return stickersStore.getState().stickers.find((s) => s.id === id) ?? null;
-}
-
-/** Whether the set has arrived since the last session reset. */
-export function stickersLoaded(): boolean {
-  return stickersStore.getState().loaded;
 }

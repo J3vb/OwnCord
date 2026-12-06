@@ -43,6 +43,12 @@ async function mockSession(page: Page): Promise<void> {
         { pattern: "/api/v1/moderation/members", status: 200, body: [] },
         { pattern: "/api/v1/moderation/members/", method: "PATCH", status: 200, body: {} },
         {
+          pattern: "/api/v1/moderation/users/",
+          method: "POST",
+          status: 200,
+          body: { id: 1, voice: "skipped" },
+        },
+        {
           pattern: "/api/v1/moderation/channels/",
           method: "PATCH",
           status: 200,
@@ -165,7 +171,7 @@ test.describe("context menus are keyboard-operable (A11Y-01)", () => {
     await expect(menu.locator("[data-testid='block-toggle']")).toHaveText("Are you sure?");
   });
 
-  test("member menu: ArrowRight opens the Change Role submenu and Enter picks a role", async ({
+  test("member menu: ArrowRight opens the Timeout submenu and Enter picks a length", async ({
     page,
     screenLayout,
   }) => {
@@ -179,39 +185,30 @@ test.describe("context menus are keyboard-operable (A11Y-01)", () => {
 
     const menu = page.locator(".context-menu").first();
     const focused = menu.locator("[role='menuitem']:focus");
-    // The menu opens on Profile. moderator1 is in voice, so the voice rows sit
-    // between Call and Change Role.
     await expect(focused).toHaveText("Profile");
-    for (const label of [
-      "Mention",
-      "Message",
-      "Call",
-      "Server Mute",
-      "Server Deafen",
-      "Disconnect",
-      "Change Role",
-    ]) {
-      await page.keyboard.press("ArrowDown");
+    // Step down to the Timeout row, one landing at a time.
+    for (let step = 0; step < 20; step++) {
       // oxlint-disable-next-line no-await-in-loop -- each step must land before the next
-      await expect(focused).toContainText(label);
+      if (((await focused.textContent()) ?? "").includes("Timeout")) break;
+      // oxlint-disable-next-line no-await-in-loop -- each step must land before the next
+      await page.keyboard.press("ArrowDown");
     }
+    await expect(focused).toContainText("Timeout");
     await page.keyboard.press("ArrowRight");
 
-    const roleItem = menu.locator(".context-menu__item", { hasText: "Change Role" });
-    const sub = roleItem.locator(".context-menu__submenu");
-    await expect(sub.locator("[role='menuitem']:focus")).toHaveText("admin");
-    // Arrows move within the submenu; step down and back to prove it, then
-    // pick admin (the target's current role is moderator, so member would be a
-    // no-op and admins is the change this asserts).
+    const timeoutItem = menu.locator(".context-menu__item", { hasText: "Timeout" }).first();
+    const sub = timeoutItem.locator(".context-menu__submenu");
+    await expect(sub.locator("[role='menuitem']:focus")).toHaveText("60 Seconds");
+    // Arrows move within the submenu; step down and back to prove it.
     await page.keyboard.press("ArrowDown");
-    await expect(sub.locator("[role='menuitem']:focus")).toHaveText("moderator");
+    await expect(sub.locator("[role='menuitem']:focus")).toHaveText("5 Minutes");
     await page.keyboard.press("ArrowUp");
-    await expect(sub.locator("[role='menuitem']:focus")).toHaveText("admin");
+    await expect(sub.locator("[role='menuitem']:focus")).toHaveText("60 Seconds");
     await page.keyboard.press("Enter");
 
     await expect(async () => {
       const call = (await getCapturedCalls(page)).find(
-        (c) => (c.url ?? "").includes("/api/v1/moderation/members/2") && c.method === "PATCH",
+        (c) => (c.url ?? "").includes("/api/v1/moderation/users/2/timeout") && c.method === "POST",
       );
       expect(call).toBeDefined();
     }).toPass({ timeout: 5_000 });

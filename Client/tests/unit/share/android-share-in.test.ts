@@ -22,7 +22,24 @@ const invoke = vi.hoisted(() =>
   }),
 );
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+/** The host's `share` event: its listeners, and how many were taken down. */
+const events = vi.hoisted(() => ({
+  listeners: [] as Array<() => void>,
+  unregistered: 0,
+}));
+const addPluginListener = vi.hoisted(() =>
+  vi.fn(async (_plugin: string, _event: string, cb: () => void) => {
+    events.listeners.push(cb);
+    return {
+      unregister: async () => {
+        events.unregistered += 1;
+        events.listeners = events.listeners.filter((l) => l !== cb);
+      },
+    };
+  }),
+);
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke, addPluginListener }));
 
 const { COPY_POLL_MS, listenForShares, parseShare } =
   await import("../../../src/platform/desktop/androidShareIn");
@@ -35,7 +52,10 @@ beforeEach(() => {
   native.shares = [];
   native.copying = 0;
   native.fail = false;
+  events.listeners = [];
+  events.unregistered = 0;
   invoke.mockClear();
+  addPluginListener.mockClear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -59,6 +79,37 @@ describe("parseShare", () => {
     expect(await read.text()).toBe("hi");
     expect(invoke).toHaveBeenCalledWith("read_staged_file", { token: 4 });
     await expect(share!.files[1]!.read()).rejects.toThrow();
+  });
+
+  it("says how many files the host left out, and nothing when it left none", () => {
+    expect(parseShare({ text: "t", files: [], oversized: [], dropped: 5 })?.dropped).toBe(5);
+    expect(parseShare({ text: "t", files: [], oversized: [], dropped: 0 })).toEqual({
+      files: [],
+      text: "t",
+    });
+    expect(parseShare({ text: "t", dropped: -1 })).not.toHaveProperty("dropped");
+    expect(parseShare({ text: "t", dropped: "5" })).not.toHaveProperty("dropped");
+  });
+
+  it("reads the left-out counts in the shape take_shared sends", () => {
+    // As share_in.rs serializes a share whose only file did not fit.
+    const share = parseShare({
+      text: "",
+      files: [],
+      oversized: [],
+      dropped: 0,
+      noSpace: 1,
+    });
+    expect(share).toEqual({ files: [], text: "", noSpace: 1 });
+  });
+
+  it("keeps a share whose files were all left out for lack of space, so the sheet can say so", () => {
+    expect(parseShare({ text: "", files: [], oversized: [], noSpace: 2 })).toEqual({
+      files: [],
+      text: "",
+      noSpace: 2,
+    });
+    expect(parseShare({ text: "t", noSpace: 0 })).not.toHaveProperty("noSpace");
   });
 
   it("is null for no share or an empty one", () => {
@@ -91,6 +142,25 @@ describe("listenForShares", () => {
     await flush();
     expect(handler.mock.calls.map((c) => (c[0] as { text: string }).text)).toEqual(["one", "two"]);
     stop();
+  });
+
+  it("takes a share the host announces while the page stays in view (split screen)", async () => {
+    const handler = vi.fn();
+    const stop = listenForShares(handler);
+    await flush();
+    expect(addPluginListener).toHaveBeenCalledWith(
+      "owncord-share-in",
+      "share",
+      expect.any(Function),
+    );
+    native.shares.push({ text: "side by side", files: [], oversized: [] });
+    for (const announce of events.listeners) announce();
+    await flush();
+    expect(handler).toHaveBeenCalledWith({ files: [], text: "side by side" });
+    stop();
+    await flush();
+    expect(events.unregistered).toBe(1);
+    expect(events.listeners).toEqual([]);
   });
 
   it("asks again while the host is still copying the files", async () => {

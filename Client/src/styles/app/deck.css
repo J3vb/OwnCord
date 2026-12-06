@@ -28,8 +28,8 @@ html.layout-deck {
 
 /* The frame. The top bar takes the top inset, the status bar the bottom one. */
 html.layout-deck .app {
-  padding: var(--deck-gap) calc(var(--deck-gap) + env(safe-area-inset-right)) var(--deck-gap)
-    env(safe-area-inset-left);
+  padding: var(--deck-gap) calc(var(--deck-gap) + var(--safe-right)) var(--deck-gap)
+    var(--safe-left);
 }
 /* Margins, not a flex gap, so an empty .dm-profile-slot gets none. */
 html.layout-deck .app > .unified-sidebar,
@@ -58,7 +58,7 @@ html.layout-deck .dm-profile-sidebar {
 /* The overlays under the chat header. The measured sizes are written on the
    page root, so they are declared here on the overlays, never on <html>,
    where their var()s would resolve to 0. */
-html.layout-deck :is(.member-column, .side-panel) {
+html.layout-deck :is(.member-column, .side-panel, .dm-profile-sidebar) {
   /* top bar, frame padding, frame border */
   --deck-above-header: calc(var(--deck-top-measured, 0px) + var(--deck-gap) + 1px);
   --deck-below: var(--deck-status-measured, 0px);
@@ -121,8 +121,8 @@ html.layout-deck .deck-top-bar {
   align-items: center;
   gap: var(--deck-gap);
   min-height: var(--deck-top-min);
-  padding: env(safe-area-inset-top) calc(var(--deck-gap) + env(safe-area-inset-right)) 0
-    calc(var(--deck-gap) + env(safe-area-inset-left));
+  padding: var(--safe-top) calc(var(--deck-gap) + var(--safe-right)) 0
+    calc(var(--deck-gap) + var(--safe-left));
   flex: none;
   background: var(--bg-tertiary);
 }
@@ -198,8 +198,8 @@ html.layout-deck .deck-status-bar {
   align-items: flex-end;
   gap: var(--deck-gap);
   min-height: var(--deck-status-min);
-  padding: 0 calc(var(--deck-gap) + env(safe-area-inset-right)) var(--safe-bottom, 0px)
-    calc(var(--deck-gap) + env(safe-area-inset-left));
+  padding: 0 calc(var(--deck-gap) + var(--safe-right)) var(--safe-bottom, 0px)
+    calc(var(--deck-gap) + var(--safe-left));
   flex: none;
   background: var(--bg-tertiary);
 }
@@ -209,9 +209,13 @@ html.layout-deck .deck-status-bar > .deck-slot {
 html.layout-deck .deck-status-bar .user-bar {
   height: auto;
   min-height: var(--deck-status-min);
-  flex: 0 1 240px;
+  flex: 0 1 300px;
   min-width: 0;
   background: none;
+}
+/* In a call the voice widget needs the room, so your row keeps its old width. */
+html.layout-deck .deck-status-bar:has(.voice-widget.visible) .user-bar {
+  flex-basis: 240px;
 }
 
 /* The voice widget grows the bar upward up to 35vh, then scrolls. */
@@ -460,7 +464,7 @@ html.layout-deck .deck-status-bar .vw-pop--tight::after {
     flex: 1 1 auto;
   }
   html.layout-deck .deck-status-bar .user-bar {
-    flex: 0 1 240px;
+    flex: 0 1 300px;
   }
   /* With the keyboard up: the top bar keeps only its inset and the chat
      header goes. */
@@ -514,6 +518,13 @@ html.layout-deck .deck-status-bar .vw-pop--tight::after {
     top: var(--deck-above-header);
     bottom: max(var(--deck-below), var(--safe-bottom, 0px));
     width: min(320px, 88vw) !important;
+    padding-bottom: 0;
+  }
+  /* The group members panel opens under the chat header, which sits below
+     the top bar here, and stops at the status bar. */
+  html.layout-deck .dm-profile-sidebar {
+    top: calc(var(--deck-above-header) + var(--header-height, 48px));
+    bottom: max(var(--deck-below), var(--safe-bottom, 0px));
     padding-bottom: 0;
   }
 }

@@ -40,6 +40,7 @@ import {
   queueJoin,
   takePendingVoiceJoin,
   wireModules,
+  yieldToQueuedSwitch,
 } from "./joinSupport";
 import { claimSession, onConnectFailed, onKeyExchangeFailed } from "./joinFailures";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
@@ -273,7 +274,12 @@ export class JoinOrchestration {
     // checkpoint even if this attempt's own state transitioned through
     // "idle" in the meantime.
     const myGeneration = this.host.nextJoinGeneration();
-    this.setState({ type: "connecting", pendingJoin: null, joinGeneration: myGeneration });
+    this.setState({
+      type: "connecting",
+      channelId,
+      pendingJoin: null,
+      joinGeneration: myGeneration,
+    });
     // "joining" = connecting to the room; the E2EE "securing" phase is set below.
     this.showStatus(channelId, "joining");
     // SRE-M2: one timeline line per attempt. beginJoinAttempt abandons any
@@ -311,6 +317,9 @@ export class JoinOrchestration {
         });
         return this.dropSuperseded(firstRoom);
       }
+
+      // A switch queued meanwhile runs next; this attempt has no exchange to finish.
+      if (yieldToQueuedSwitch(this.host, firstRoom, channelId)) return false;
 
       // ── Client-side E2EE key exchange (ECDH) ──────────────────────────
       // "securing" — until the room key is ready the call is not yet private.

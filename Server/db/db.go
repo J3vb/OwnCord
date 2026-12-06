@@ -32,6 +32,11 @@ type DB struct {
 
 	q *dbgen.Queries
 
+	// qc runs reads through the statement cache, for the hot lookups every request
+	// makes (sign-in, files, emoji): constant SQL, or a sqlc slice padded with padIDs,
+	// never SQL whose text varies otherwise.
+	qc *dbgen.Queries
+
 	readStmts readStmtCache
 
 	// auditWriter, when installed via SetAuditWriter (startup only), makes
@@ -96,9 +101,16 @@ const filePragmas = "_pragma=busy_timeout(5000)" + // wait up to 5s for the writ
 	"&_pragma=synchronous(NORMAL)" + // performance tuning, safe with WAL
 	"&_pragma=temp_store(MEMORY)" +
 	"&_pragma=mmap_size(268435456)" +
-	"&_pragma=cache_size(-64000)" +
 	// Cap the WAL at 64 MiB so a restart truncates it instead of keeping the busiest hour's high-water mark.
 	"&_pragma=journal_size_limit(67108864)"
+
+// Page cache per connection (KiB when negative). It never shrinks while the connection
+// lives and costs about twice its nominal size in the pure-Go allocator, so each reader
+// keeps a small one and leans on the OS file cache; the single writer keeps 64 MB.
+const (
+	writerCachePragma = "&_pragma=cache_size(-64000)"
+	readerCachePragma = "&_pragma=cache_size(-8000)"
+)
 
 func isMemoryPath(path string) bool {
 	return strings.Contains(path, ":memory:") || strings.Contains(path, "mode=memory")
@@ -208,7 +220,7 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 	}
 	dsn := base + sep + filePragmas
 
-	writer, err := sql.Open("sqlite", dsn+"&_txlock=immediate")
+	writer, err := sql.Open("sqlite", dsn+writerCachePragma+"&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("opening sqlite db: %w", err)
 	}
@@ -220,7 +232,7 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 		return nil, fmt.Errorf("pinging sqlite db: %w", err)
 	}
 
-	reader, err := sql.Open("sqlite", dsn)
+	reader, err := sql.Open("sqlite", dsn+readerCachePragma)
 	if err != nil {
 		_ = writer.Close()
 		return nil, fmt.Errorf("opening sqlite reader pool: %w", err)
@@ -248,6 +260,7 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 func newDB(writer, reader *sql.DB) *DB {
 	d := &DB{writer: writer, reader: reader}
 	d.q = dbgen.New(&dbtx{writer: writer, reader: reader, stmts: &d.readStmts})
+	d.qc = dbgen.New(&dbtx{writer: writer, reader: reader, stmts: &d.readStmts, cached: true})
 	return d
 }
 

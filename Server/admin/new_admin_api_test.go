@@ -17,9 +17,9 @@ import (
 func TestNewAdminAPI_IndependentInstances(t *testing.T) {
 	dirA, dirB := filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")
 	dbA, dbB := openAdminTestDB(t), openAdminTestDB(t)
-	apiA := admin.NewAdminAPI(dbA, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(dbA),
+	apiA := admin.NewAdminAPI(dbA, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(dbA),
 		admin.SetupOptions{BackupDir: dirA})
-	apiB := admin.NewAdminAPI(dbB, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(dbB),
+	apiB := admin.NewAdminAPI(dbB, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(dbB),
 		admin.SetupOptions{BackupDir: dirB})
 	tokenA, tokenB := createAdminUser(t, dbA), createAdminUser(t, dbB)
 

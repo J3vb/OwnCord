@@ -177,6 +177,57 @@ describe("first draw and keys", () => {
   });
 });
 
+describe("the folder's search box", () => {
+  const search = (): HTMLInputElement =>
+    container.querySelector<HTMLInputElement>("[data-testid=dm-folder-search]")!;
+  const type = (text: string): void => {
+    search().value = text;
+    search().dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  it("narrows the conversations by display name, account name and a group's members", () => {
+    const crew = dm(101, {
+      isGroup: true,
+      name: "Lunch crew",
+      participants: [dmRecipient(5, "Sasha"), dmRecipient(6, "Tomas")],
+    });
+    seed(dm(100), crew);
+    mountTree();
+    expect(rowEls()).toHaveLength(2);
+
+    type("user100");
+    expect(rowEls().map((el) => el.dataset.channelId)).toEqual(["100"]);
+
+    type("tomas");
+    expect(rowEls().map((el) => el.dataset.channelId)).toEqual(["101"]);
+
+    type("nobody");
+    expect(rowEls()).toHaveLength(0);
+
+    type("");
+    expect(rowEls()).toHaveLength(2);
+  });
+
+  it("keeps People and Message requests in place while filtering", () => {
+    seed(dm(100));
+    mountTree();
+    type("nobody");
+    expect(people()).not.toBeNull();
+    expect(requests()).not.toBeNull();
+  });
+
+  it("applies to a conversation that arrives while a filter is typed", () => {
+    seed(dm(100));
+    mountTree();
+    type("user");
+    seed(dm(100), dm(102));
+    expect(rowEls()).toHaveLength(2);
+    type("user102");
+    seed(dm(100), dm(102), dm(103));
+    expect(rowEls().map((el) => el.dataset.channelId)).toEqual(["102"]);
+  });
+});
+
 describe("the Message requests row", () => {
   it("is always there: no count at 0, a count and a name when one is waiting, the same node after", () => {
     mountTree();

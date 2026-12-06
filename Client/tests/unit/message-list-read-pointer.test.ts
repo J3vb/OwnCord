@@ -1,8 +1,7 @@
 /**
- * The NEW line by read pointer, and Mark Unread (WP 3D-5d). With the server's
- * `read_pointer` capability the line goes on the first loaded message above the
- * pointer the channel was opened with (also inside an around-window after a
- * jump); without a pointer it stays count-based. Mark Unread, from the message
+ * The NEW line by read pointer, and Mark Unread (WP 3D-5d). The line goes on
+ * the first loaded message above the pointer the channel was opened with (also
+ * inside an around-window after a jump). Mark Unread, from the message
  * menu and by Alt+click, sends `mark_unread` and puts the line there.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -23,7 +22,6 @@ import {
 } from "../../src/stores/readState";
 import { setMarkUnreadSender } from "../../src/features/messaging/message-list/markUnread";
 import * as dialogOpenModule from "../../src/lib/ui/dialogOpen";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { makeMessage, makeOpts, resetGateStores } from "../helpers/message-actions-fixtures";
 import { resetMessagesState, resetMembersState } from "../helpers/storeResets";
 import {
@@ -86,7 +84,6 @@ describe("MessageList: NEW line by read pointer and Mark Unread", () => {
       unreads.push([c, m]);
       return `req-${unreads.length}`;
     });
-    applyReadyCapabilities({ read_pointer: true });
     setLiveTailInView(CHANNEL_ID, true);
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -100,7 +97,6 @@ describe("MessageList: NEW line by read pointer and Mark Unread", () => {
     document.querySelectorAll(".context-menu").forEach((el) => el.remove());
     setMarkReadSender(null);
     setMarkUnreadSender(null);
-    resetServerCapabilities();
     resetReadPointerState();
     hasFocus.mockRestore();
   });
@@ -158,14 +154,6 @@ describe("MessageList: NEW line by read pointer and Mark Unread", () => {
     it("keeps the count-based line when the server sent no pointer", () => {
       setMessages(CHANNEL_ID, [1, 2, 3, 4, 5].map(msg));
       openChannel(2, undefined);
-      mount();
-      expect(lineAbove()).toBe("message-4");
-    });
-
-    it("keeps the count-based line without the capability, even with a pointer", () => {
-      applyReadyCapabilities({});
-      setMessages(CHANNEL_ID, [1, 2, 3, 4, 5].map(msg));
-      openChannel(2, 1);
       mount();
       expect(lineAbove()).toBe("message-4");
     });
@@ -318,15 +306,6 @@ describe("MessageList: NEW line by read pointer and Mark Unread", () => {
       expect(unreads).toEqual([]);
     });
 
-    it("Alt+click does nothing without the capability", async () => {
-      applyReadyCapabilities({});
-      mount();
-      altClickText(3);
-      await settled();
-      expect(unreads).toEqual([]);
-      expect(lineAbove()).toBeNull();
-    });
-
     it("the top bar follows the new count once the server answers", async () => {
       messagesStore.flush();
       mount();
@@ -390,13 +369,6 @@ describe("MessageList: NEW line by read pointer and Mark Unread", () => {
       document.querySelector<HTMLElement>('[data-testid="msg-menu-mark-unread"]')!.click();
       await vi.waitFor(() => expect(unreads).toEqual([[CHANNEL_ID, 3]]));
       expect(lineAbove()).toBe("message-3");
-    });
-
-    it("the message menu hides Mark Unread without the capability", async () => {
-      applyReadyCapabilities({});
-      mount();
-      await openMessageMenu(3);
-      expect(document.querySelector('[data-testid="msg-menu-mark-unread"]')).toBeNull();
     });
   });
 

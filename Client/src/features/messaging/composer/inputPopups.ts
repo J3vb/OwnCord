@@ -10,7 +10,7 @@ import { isDeckDesktop } from "@lib/ui/deckMode";
 import { createDeckPopupLoader } from "./expressionPopupDeckLoad";
 import { listCustomEmoji } from "@stores/emoji.store";
 import { composerButtonShown } from "../composerButtons";
-import { currentUserRoleHasPermission } from "@stores/permissions";
+import { currentUserHasPermission } from "@stores/permissions";
 import { Permission } from "@lib/types";
 import {
   createExpressionPopup,
@@ -141,7 +141,7 @@ export function wireExpressionPopup(st: InputState, api: InputApi, buttons: Popu
       const screen = await stickerPickerScreen.load(wanted);
       if (screen === null) return null;
       return screen.createStickerPicker({
-        canManage: currentUserRoleHasPermission(Permission.MANAGE_SERVER),
+        canManage: currentUserHasPermission(Permission.MANAGE_SERVER),
         onSelect: (sticker) => {
           sendPickedSticker(sticker);
           closePopup();

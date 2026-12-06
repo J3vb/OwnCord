@@ -41,7 +41,7 @@ type systemHealth struct {
 func getSystemHealth(t *testing.T, src admin.SystemSources, hub admin.HubBroadcaster) (systemHealth, string) {
 	t.Helper()
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "9.9.9", hub, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{System: src})
+	handler := admin.NewAdminAPI(database, "9.9.9", hub, nil, nil, nil, newTestServices(database), admin.SetupOptions{System: src})
 	w := doRequest(t, handler, http.MethodGet, "/system/health", createAdminUser(t, database), nil)
 	requireStatus(t, w, http.StatusOK)
 	var got systemHealth
@@ -130,7 +130,7 @@ func TestAdminAPI_SystemHealth_DatabaseStates(t *testing.T) {
 // snapshot.
 func TestAdminAPI_SystemHealth_Gate(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
 	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
 	if w := doRequest(t, handler, http.MethodGet, "/system/health", modToken, nil); w.Code != http.StatusForbidden {
 		t.Errorf("moderator status = %d, want 403", w.Code)

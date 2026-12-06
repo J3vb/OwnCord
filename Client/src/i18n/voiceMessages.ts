@@ -5,8 +5,6 @@ export const voiceMessagesText = defineCatalog("voiceMessages", {
   "mic.label": "Record voice message",
 
   "bar.label": "Voice message",
-  "bar.recording": "Recording — not sent yet",
-  "bar.ready": "Ready to send",
   "bar.uploading": "Sending…",
   "bar.limit": "Reached the 5 minute limit — send it or discard it",
   "bar.discard": "Discard voice message",
@@ -21,6 +19,7 @@ export const voiceMessagesText = defineCatalog("voiceMessages", {
   "error.deviceLost": "The microphone was disconnected — the recording was discarded",
   "error.tooLarge": "This voice message is too long for this server's upload limit",
   "error.tooShort": "That recording was too short to send",
+  "error.typeRefused": "This server doesn't accept voice messages in this format (.{ext})",
   "error.uploadFailed": "Couldn't send the voice message — check your connection and retry",
   "error.recordingFailed": "Recording failed",
 

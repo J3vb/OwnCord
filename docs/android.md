@@ -56,7 +56,8 @@ What you get:
   who sent it.
 - **Calls:** a direct message call rings like a phone call, with Accept and
   Decline, on the lock screen too. It stops when you answer on another device
-  or the caller hangs up. A missed call leaves a notification.
+  or the caller hangs up. A missed call leaves a notification. While the phone
+  is locked, the app shows only the call; **Open app** asks you to unlock first.
 
 If the row says something else:
 
@@ -79,6 +80,12 @@ Signing out of a server, or turning off its notifications, stops its pushes.
   themselves when the phone call ends.
 - On Android 12 and newer, the sound route button picks Speaker, Earpiece or a
   headset.
+
+## Data saver
+
+**Settings > Text & images > Data saver** saves mobile data. Images, GIFs and
+link preview pictures load only when you tap them, and emoji and stickers stay
+still. Pick **Off**, **On mobile data** or **Always**.
 
 ## Share to OwnCord
 

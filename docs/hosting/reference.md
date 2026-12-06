@@ -25,6 +25,19 @@ The shipped unit is `deploy/owncord.service`. Why each part is there:
   panel.** With older OwnCord releases, the new process was killed by systemd's
   cleanup. The current unit file fixes that.
 
+- **`StartLimitIntervalSec=60` and `StartLimitBurst=5`.** A server that
+  fails at every start, such as one with an invalid `config.yaml` or a
+  database from a newer OwnCord version, stops after 5 starts within a minute.
+  systemd then shows the service as `failed` instead of restarting it forever.
+  A self-update, backup restore or **Restart server** click is a single
+  restart and stays well under the limit. Once you have fixed the cause (the
+  reason is in `journalctl -u owncord`), clear the count and start again:
+
+  ```sh
+  sudo systemctl reset-failed owncord
+  sudo systemctl start owncord
+  ```
+
 - **`TimeoutStopSec=60`.** On `SIGTERM` the server shuts down gracefully. It
   allows up to 30 seconds to finish open HTTP requests and up to 10 seconds
   for each other step. The whole shutdown is capped at 50 seconds. A normal
@@ -117,6 +130,8 @@ old data:
 | `backups/`                                  | manual and scheduled backups, and `pre_restore_*.db` / `pre_migrate_*.db` | **Keep backups for (days)** on the **Backups & restore** page                                         | retention; it always keeps the newest backup and keeps the newest 3 `pre_restore_*` and 3 `pre_migrate_*` copies                                                                                                                             |
 | `acme_certs/`                               | `tls.mode: acme` only                                                     | one certificate for your domain                                                                       | the ACME client handles renewal                                                                                                                                                                                                              |
 | `livekit/`                                  | `voice.auto_download_livekit`                                             | one pinned LiveKit release                                                                            | never; delete the file to force a fresh download                                                                                                                                                                                             |
+| `logs/`                                     | the server's log, for the **Server logs** page's History tab              | `logging.history_days` (default 7) and `logging.history_max_mb` (default 200)                         | the server, oldest first; `history_days: 0` turns it off                                                                                                                                                                                     |
+| `link-previews/`                            | shrunk thumbnails for link previews                                       | `link_previews.thumbnail_cache_mb` (default 512)                                                      | maintenance drops thumbnails nothing has shown for `link_previews.thumbnail_unused_days` (default 30)                                                                                                                                        |
 | `plugins/`                                  | plugins, in builds made with `-tags wazero`                               | whatever the plugins write                                                                            | never                                                                                                                                                                                                                                        |
 | `cert.pem`, `key.pem`                       | first run, `tls.mode: self_signed`                                        | one TLS pair                                                                                          | never; replacing them is [rotation](tls-and-proxy.md#replacing-the-self-signed-certificate)                                                                                                                                                  |
 | `totp.key`, `erasure.key`, `push_vapid.key` | first run                                                                 | three small files                                                                                     | never, and they must never be: losing one is permanent (see [Backup Strategy](backups.md))                                                                                                                                                   |
@@ -216,7 +231,13 @@ applied` summary, so a slow upgrade can be traced to the migration behind it.
 
 ### Admin Backup Endpoint
 
-All of these are Owner-only.
+Who may call them:
+
+- **Create, list and get a download link for a backup:** the Owner, or a role
+  with **Manage Backups** (an **Administrator** passes too).
+- **Restore or delete a backup, and the full archive:** the Owner, or a role
+  with **Restore Backups**. **Administrator** alone is not enough. Holders of
+  **Restore Backups** can also list backups.
 
 | Endpoint                            | Method | What it does                                                    |
 | ----------------------------------- | ------ | --------------------------------------------------------------- |
@@ -259,13 +280,16 @@ backups to that folder fail.
 
 ### Scheduled Backups
 
-The admin panel's **Backups & restore** page has two settings:
+The admin panel's **Backups & restore** page has three settings:
 
 - **Automatic backups:** off, daily or weekly.
+- **What to back up:** **Database only**, or **Everything**. Everything also
+  saves a full archive (`scheduled_<time>.zip`) next to each database copy and
+  keeps at most 3 of them. Details: [What Everything does](backups.md#what-everything-does).
 - **Keep backups for (days):** `0` keeps them forever. Otherwise 7 to 3650
   days.
 
-Only the Owner can see that page and change them. The server's maintenance
+Only the Owner can change them. The server's maintenance
 loop applies them, checking every 15 minutes:
 
 - A scheduled backup runs when the newest backup is older than the schedule.
@@ -297,8 +321,8 @@ Details:
   needs free space of about the data folder's size plus the database again. If
   building it would leave less than `server.min_free_disk_mb` free, the server
   refuses.
-- Only the Owner can download it, because it contains password hashes and the
-  key files.
+- Only the Owner or a role with **Restore Backups** can download it, because
+  it contains password hashes and the key files.
 - Only one archive is built at a time. A second request during a build is
   refused.
 
@@ -306,7 +330,7 @@ Details:
 opens it as a normal download. The browser saves the archive straight to disk,
 so its size is not limited by the page's memory.
 
-- The link is random, single-use, tied to the Owner, and expires within a
+- The link is random, single-use, tied to the person who asked for it, and expires within a
   minute.
 - The download must finish within 2 hours. For a very large server on a slow
   link, take the archive by hand instead (see
@@ -423,7 +447,8 @@ start, for example after a failed migration or with a corrupt database, you
 have two offline options:
 
 - `chatserver restore` puts a database backup back.
-- Restoring the archive puts back the whole state from before the failure.
+- Restoring the archive puts back the whole state from before the failure. The
+  same command takes a `.zip` archive.
 
 **Option 1: a database backup, with `chatserver restore`.** This does what the
 admin panel does, without the panel.
@@ -474,6 +499,24 @@ too, use the archive instead.
 
 **Option 2: the whole state, from an archive.** Put back everything from
 before the failure, then run the same version that wrote it.
+
+A `.zip` archive (from **Download full archive** or Everything backups) goes
+back with the same command, while the server is stopped:
+
+```bash
+./chatserver restore --force /path/to/scheduled_20260101_030000.zip
+```
+
+It checks the whole archive and its database before it changes anything. It
+saves the current files as `pre_restore_<time>.zip` in the backup folder, keeps
+the deletion records and floors that are newer than the archive's, and swaps
+the data folder in one go. The backup folder stays. `config.yaml` is replaced
+only with `--with-config`. A swap cut off part way stops the server from
+starting until the same command runs again, which first puts the old files
+back. The steps, and the Docker form, are in
+[Restore from a full archive](backups.md#restore-from-a-full-archive).
+
+For a copy you took by hand, such as the pre-upgrade copy:
 
 1. Stop the server if it is still running (`sudo systemctl stop owncord`, or
    `docker compose down`).
@@ -666,8 +709,7 @@ files from GitHub Releases:
   polkit agent, which every desktop session has. Without either, the client
   keeps the old banner and the new `.deb` is installed by hand. A release that
   adds a hard dependency makes the in-app update need the network. The first
-  update onto a version that carries this feature is manual; an RPM install
-  still updates by hand.
+  update onto a version that carries this feature is manual.
 
 Each update is checked with an Ed25519 signature before it is applied.
 
@@ -726,7 +768,7 @@ voice sessions at once, on 2 vCPU and 4 GB RAM**. See
 These are the limits you set. Each item shows the default, what users see when
 you hit it, and the metric in `GET /api/v1/metrics` that warns you:
 
-- **`server.max_ws_connections`** (default `0` = no limit). New WebSocket
+- **`server.max_ws_connections`** (default `4000`; `0` = no limit). New WebSocket
   connections are refused with `503` until others close. Metric:
   `ws_conn_rejects` above zero means you hit it.
 - **`database.max_readers`** (default `0` = automatic, which is
@@ -776,8 +818,8 @@ How to set it:
 The server also warns at start-up when the limit is below
 `2 × max_ws_connections + 256`. That is two descriptors per connection, for
 headroom, plus a fixed allowance for the database, LiveKit, TLS and the rest.
-With `server.max_ws_connections` unset (no limit), the server plans for 2,000
-online: 4,256. So a server started under `ulimit -n 1024` either raises the
+With the default of 4,000 that is 8,256; set to `0` (no limit), the server
+plans for 2,000 online: 4,256. So a server started under `ulimit -n 1024` either raises the
 limit or warns you, naming this setting. It never fails silently at 1,000
 connections.
 
@@ -785,8 +827,8 @@ connections.
 
 The server writes its log to **standard output** (stdout), as `slog` text. It
 also keeps the last 10,000 lines in memory for the admin panel's live log view.
-There is no log file and no rotation inside the server. So where the log ends
-up depends on your supervisor:
+It also saves a searchable copy under `<data_dir>/logs` (see **Saved logs**
+below). The main log on stdout ends up wherever your supervisor puts it:
 
 | Supervisor      | Where the log goes                             | How to read it                                                                         |
 | --------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -810,6 +852,8 @@ that; `logging.history_days: 0` turns it off.
 - When OwnCord runs LiveKit itself, LiveKit's lines appear in the same log, as
   `livekit companion output` entries. They have `component=livekit`, and
   LiveKit's own text in the `line` attribute.
+- Successful file and picture downloads and the built-in voice server's
+  routine room listings are logged at debug, not info; failures still show.
 - An external LiveKit, including the Docker `livekit` container, logs only to
   its own output. Read it with `docker compose logs livekit`, or wherever its
   supervisor puts it. It is not in the admin live log or the support bundle.
@@ -1353,25 +1397,35 @@ What the endpoint does:
 
 `chatserver` has a few subcommands. Run `chatserver --help` to see them.
 
-| Command                                  | What it does                                                                 |
-| ---------------------------------------- | ---------------------------------------------------------------------------- |
-| `chatserver`                             | Starts the server. Reads `config.yaml` in the working folder, or creates it. |
-| `chatserver --version`                   | Prints the version and exits.                                                |
-| `chatserver --help`                      | Prints help and exits.                                                       |
-| `chatserver healthcheck`                 | Checks the running server's `/health`. Exits 0 if healthy, 1 if not.         |
-| `chatserver token create --label <name>` | Creates an API token. Options: `--user <username>`, `--expires <duration>`.  |
-| `chatserver token list`                  | Lists API tokens. Never prints the raw token.                                |
-| `chatserver token revoke <id\|label>`    | Revokes a token by ID or label.                                              |
-| `chatserver restore [--force] <file>`    | Puts a database backup back while the server is stopped.                     |
+| Command                                               | What it does                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `chatserver`                                          | Starts the server. Reads `config.yaml` in the working folder, or creates it.                                   |
+| `chatserver --version`                                | Prints the version and exits.                                                                                  |
+| `chatserver --help`                                   | Prints help and exits.                                                                                         |
+| `chatserver healthcheck`                              | Checks the running server's `/health`. Exits 0 if healthy, 1 if not.                                           |
+| `chatserver token create --label <name>`              | Creates an API token. Options: `--user <username>`, `--expires <duration>`.                                    |
+| `chatserver token list`                               | Lists API tokens. Never prints the raw token.                                                                  |
+| `chatserver token revoke <id\|label>`                 | Revokes a token by ID or label.                                                                                |
+| `chatserver restore [--force] [--with-config] <file>` | Puts a database backup (`.db`) or a full archive (`.zip`) back while the server is stopped.                    |
+| `chatserver config reset-overrides [--all] [key ...]` | Drops settings saved from the admin panel, so `config.yaml` applies again. Run it while the server is stopped. |
+| `chatserver owner-recovery [--user <name>]`           | Prints a one-time recovery credential for a locked-out owner. Run it while the server is stopped.              |
+
+Every command above except `chatserver` itself takes `--config <path>` to read
+another `config.yaml` than the one in the working folder (a path that does not
+exist is refused). They read the same layers as the server: `config.yaml`, the
+settings saved from the admin panel, then the `OWNCORD_*` environment. Without a
+`config.yaml` they use the defaults and do not create one, so they also run in a
+throwaway Docker container ([Commands in a container](docker.md#commands-in-a-container)).
 
 The `token` commands do not migrate an existing database. If it has pending migrations they exit with an error: start the server once so it can back up and migrate, then run them again. A brand-new database is set up for you.
 
 See [Scheduling backups from outside the server](backups.md#backups-from-cron)
-and [Restoring without a running server](backups.md#when-the-server-will-not-start).
+and [Restoring without a running server](backups.md#when-the-server-will-not-start),
+and [Locked out of the owner account](backups.md#locked-out-of-the-owner-account).
 
 ## Background maintenance
 
-A maintenance loop runs every 15 minutes. It runs thirteen steps in this
+A maintenance loop runs every 15 minutes. It runs fourteen steps in this
 order. Later steps see what earlier ones left this run.
 
 1. Delete expired login sessions.
@@ -1380,16 +1434,19 @@ order. Later steps see what earlier ones left this run.
 4. Remove stale push subscriptions.
 5. Run backup maintenance: the schedule check and retention.
 6. Delete orphaned attachments: uploaded but never linked and older than 24 hours, or linked to a message deleted over 1 hour ago.
-7. Run the message retention sweep, if a window is set.
-8. Remove closed reports' content older than
+7. Trim link-preview thumbnails: drop previews and thumbnails nothing has
+   shown for `link_previews.thumbnail_unused_days`, then trim to
+   `link_previews.thumbnail_cache_mb`.
+8. Run the message retention sweep, if a window is set.
+9. Remove closed reports' content older than
    `moderation.report_retention_days`.
-9. Clean up orphaned voice mutes.
-10. Remove retired moderation actions older than
+10. Clean up orphaned voice mutes.
+11. Remove retired moderation actions older than
     `moderation.action_retention_days`. An action that still owns a voice mute
     is never removed.
-11. Resume pending account erasures.
-12. Check stored files against the database (up to 500 files per run).
-13. Recount storage use. This runs last on purpose, so it counts what the steps
+12. Resume pending account erasures.
+13. Check stored files against the database (up to 500 files per run).
+14. Recount storage use. This runs last on purpose, so it counts what the steps
     above freed.
 
 If a step fails, it is logged and the rest of the run continues. After five

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { channelMediaParams } from "@lib/api";
+import { channelMediaParams } from "@lib/apiShared";
 
 describe("channelMediaParams", () => {
   it("sends only the filters that are set", () => {

@@ -35,24 +35,6 @@ export interface UserProfileData {
   readonly isDeleted?: boolean;
 }
 
-/** What the role area shows right now, read live while the popup is open. */
-export interface ProfileRoleState {
-  readonly role: string;
-  /** Roles the viewer may assign; null when they may not change this role,
-   *  which leaves the plain read-only badge. */
-  readonly choices: readonly string[] | null;
-}
-
-/** The role picker's live source. Re-read on every `subscribe` callback,
- *  so a role change on either side re-filters or removes the picker. */
-export interface ProfileRoleControl {
-  read(): ProfileRoleState;
-  subscribe(listener: () => void): () => void;
-  /** Assign `role`. Reports its own failures; the shown role changes only when
-   *  the server's echo reaches the store. */
-  change(role: string): Promise<void>;
-}
-
 /** One role the member holds, as a chip. */
 export interface ProfileRoleChip {
   readonly id: number;
@@ -72,8 +54,7 @@ export interface ProfileRolesState {
   readonly addable: readonly { readonly id: number; readonly name: string }[];
 }
 
-/** The multi-role chips' live source, used instead of `ProfileRoleControl` on a
- *  server that advertises `multi_role`. Re-read on every `subscribe` callback. */
+/** The role chips' live source. Re-read on every `subscribe` callback. */
 export interface ProfileRolesControl {
   read(): ProfileRolesState;
   subscribe(listener: () => void): () => void;
@@ -105,10 +86,7 @@ export interface UserProfilePopupOptions {
   /** Why Message and Call cannot be used right now (offline, or blocked).
    *  Set: both render disabled with this as their tooltip. */
   readonly unavailableReason?: string;
-  /** Live role and role picker. Absent: the badge shows `user.role` as given. */
-  readonly roleControl?: ProfileRoleControl;
-  /** Role chips with remove and add. Set on a multi-role server; it
-   *  replaces the single-role picker. Absent: `roleControl` as before. */
+  /** Role chips with remove and add. Absent: the badge shows `user.role` as given. */
   readonly rolesControl?: ProfileRolesControl;
   /** The viewer's private note about this member. Absent: no Note
    *  section (the viewer's own card, or no session to keep a note in). */

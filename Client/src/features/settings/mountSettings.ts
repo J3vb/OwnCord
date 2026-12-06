@@ -4,7 +4,7 @@
  * only it owns (the API client, its focus fallback, presence and the cache
  * scope) and mounts the result.
  */
-import { ApiClientError, errorText } from "@lib/api";
+import { errorText, isUploadRouteMissing } from "@lib/api";
 import type { ApiClient } from "@lib/api";
 import { createLogger } from "@lib/logger";
 import { loadCredential, saveCredential } from "../connection/credentials";
@@ -13,8 +13,8 @@ import { createSettingsOverlay } from "./SettingsOverlay";
 import { showToast, showChangeOutcomeToast } from "@lib/ui/toast";
 import { accountText as account } from "../../i18n/account";
 import { logout } from "../connection/logout";
-import { authStore, clearAuth, updateUser } from "@stores/auth.store";
-import { closeSettings } from "@stores/ui.store";
+import { authStore, clearAuth, setAccountDeleting, updateUser } from "@stores/auth.store";
+import { closeSettings, setTransientNotice } from "@stores/ui.store";
 import {
   fetchImageAsObjectUrl,
   formatFileSize,
@@ -116,7 +116,9 @@ export function createAccountSettingsOverlay(
         showToast(account("toast.avatarUpdated"), "success");
         return uploaded.url;
       } catch (err) {
-        const msg = errorText(err, account("toast.avatarUploadFailed"));
+        const msg = isUploadRouteMissing(err)
+          ? account("profile.avatarStorageOff")
+          : errorText(err, account("toast.avatarUploadFailed"));
         showToast(msg, "error");
         throw err;
       }
@@ -143,12 +145,11 @@ export function createAccountSettingsOverlay(
         showToast(account("toast.bannerUpdated"), "success");
         return uploaded.url;
       } catch (err) {
-        // 404: the server advertises banners but has attachment storage off,
-        // so the upload route is not mounted.
-        const msg =
-          err instanceof ApiClientError && err.status === 404
-            ? account("profile.bannerStorageOff")
-            : errorText(err, account("profile.bannerUploadFailed"));
+        // 404 or 405: the server advertises banners but has attachment storage
+        // off, so the upload route is not mounted.
+        const msg = isUploadRouteMissing(err)
+          ? account("profile.bannerStorageOff")
+          : errorText(err, account("profile.bannerUploadFailed"));
         showToast(msg, "error");
         throw err;
       }
@@ -189,12 +190,31 @@ export function createAccountSettingsOverlay(
       return host;
     },
     onDeleteAccount: async (password) => {
-      await api.deleteAccount(password);
-      clearAuth();
+      // The sign-in this request belongs to: a different one may own the page by the time it answers.
+      const initiating = authStore.getState();
+      const initiatingToken = initiating.token;
+      const initiatingUserId = initiating.user?.id ?? null;
+      setAccountDeleting(true);
+      try {
+        await api.deleteAccount(password);
+      } finally {
+        setAccountDeleting(false);
+      }
+      const now = authStore.getState();
+      if (
+        now.isAuthenticated &&
+        (now.token !== initiatingToken || (now.user?.id ?? null) !== initiatingUserId)
+      ) {
+        // Someone signed in again meanwhile: that session is not ours to end or announce over.
+        return;
+      }
+      // The socket's redial may have ended the session already; that path signs out too.
+      if (now.isAuthenticated) clearAuth();
+      // The main page and its toasts are gone with the session, so the connect page says it.
+      setTransientNotice(account("toast.accountDeleted"));
       // The account is gone, so its cached server images go too.
       // clearAuth has already disarmed the scope, so no late write follows.
       if (deps.cacheScope !== null) await pruneAttachmentCacheScope(deps.cacheScope);
-      showToast(account("toast.accountDeleted"), "success");
     },
     onEnableTotp: async (password) => {
       try {

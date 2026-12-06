@@ -33,7 +33,6 @@ describe("per-user volume menu during its load", () => {
       username: "Target",
       muted: false,
       deafened: false,
-      speaking: false,
       camera: false,
       screenshare: false,
     });
@@ -60,7 +59,7 @@ describe("per-user volume menu during its load", () => {
     resetChannelsState();
     voiceStore.setState((prev) => ({ ...prev, currentChannelId: null, voiceUsers: new Map() }));
     uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected" as const }));
-    signInAs({ id: SELF_ID, username: "Me", avatar: null, role: "member" });
+    signInAs({ role_ids: [], id: SELF_ID, username: "Me", avatar: null, role: "member" });
   });
 
   it("two opens before the code arrives mount one menu, the second open's", async () => {

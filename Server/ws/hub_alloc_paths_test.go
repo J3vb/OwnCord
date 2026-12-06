@@ -161,10 +161,9 @@ func BenchmarkFrameIsContentBearing(b *testing.B) {
 }
 
 // entriesBuiltSeparately is how a user's entries for one channel were built before they
-// were appended straight into the caller's slice: a slice of their own, then the forum
-// mark stamped on afterwards.
+// were appended straight into the caller's slice: a slice of their own.
 func entriesBuiltSeparately(
-	h *Hub, uid, chID int64, pc *pendingChannel, mentions []activityMention, blockers map[int64]map[int64]bool, withhold, forum bool,
+	h *Hub, uid, chID int64, pc *pendingChannel, mentions []activityMention, blockers map[int64]map[int64]bool, withhold bool,
 ) []channelActivityEntry {
 	var entries []channelActivityEntry
 	status, haveStatus := "", false
@@ -177,15 +176,12 @@ func entriesBuiltSeparately(
 		}
 		direct, broad := service.MentionReachSet(m.idSet, m.everyone, m.hereOnly, uid, status)
 		if direct || broad {
-			entries = append(entries, activityEntry(chID, m.msgID, m.authorID, direct, broad, withhold))
+			entries = append(entries, activityEntry(chID, m.msgID, &m.authorID, direct, broad, withhold))
 			break
 		}
 	}
 	if len(entries) == 0 || entries[0].MessageID < pc.latestID {
-		entries = append(entries, activityEntry(chID, pc.latestID, pc.latestAuthorID, false, false, withhold))
-	}
-	for i := range entries {
-		entries[i].forum = forum
+		entries = append(entries, activityEntry(chID, pc.latestID, &pc.latestAuthorID, false, false, withhold))
 	}
 	return entries
 }
@@ -287,38 +283,37 @@ func TestActivityUserEntriesMatchesTheSeparateBuild(t *testing.T) {
 	}
 	for _, tc := range cases {
 		for _, withhold := range []bool{false, true} {
-			for _, forum := range []bool{false, true} {
-				name := tc.name + map[bool]string{true: ", author withheld"}[withhold] + map[bool]string{true: ", forum"}[forum]
-				t.Run(name, func(t *testing.T) {
-					got := h.activityUserEntries(nil, tc.uid, chID, tc.pc, tc.mentions, tc.blockers, withhold, forum)
-					old := entriesBuiltSeparately(h, tc.uid, chID, tc.pc, tc.mentions, tc.blockers, withhold, forum)
-					if !reflect.DeepEqual(got, old) {
-						t.Errorf("entries differ from the separate build:\n got %s\n old %s", describeEntries(got), describeEntries(old))
-					}
-					checkEntries(t, got, chID, tc.want, withhold, forum)
+			name := tc.name + map[bool]string{true: ", author withheld"}[withhold]
+			t.Run(name, func(t *testing.T) {
+				got := h.activityUserEntries(nil, tc.uid, chID, tc.pc, tc.mentions, tc.blockers, withhold)
+				old := entriesBuiltSeparately(h, tc.uid, chID, tc.pc, tc.mentions, tc.blockers, withhold)
+				if !reflect.DeepEqual(got, old) {
+					t.Errorf("entries differ from the separate build:\n got %s\n old %s", describeEntries(got), describeEntries(old))
+				}
+				checkEntries(t, got, chID, tc.want, withhold)
 
-					// Appending into a slice that already holds another channel's entries
-					// keeps them and adds the same ones after.
-					earlier := activityEntry(chID+1, 5, other, false, false, false)
-					joined := h.activityUserEntries([]channelActivityEntry{earlier}, tc.uid, chID, tc.pc, tc.mentions, tc.blockers, withhold, forum)
-					if len(joined) != len(got)+1 || !reflect.DeepEqual(joined[0], earlier) || !reflect.DeepEqual(joined[1:], got) {
-						t.Errorf("appending after an earlier entry gave %s", describeEntries(joined))
-					}
-				})
-			}
+				// Appending into a slice that already holds another channel's entries
+				// keeps them and adds the same ones after.
+				otherID := other
+				earlier := activityEntry(chID+1, 5, &otherID, false, false, false)
+				joined := h.activityUserEntries([]channelActivityEntry{earlier}, tc.uid, chID, tc.pc, tc.mentions, tc.blockers, withhold)
+				if len(joined) != len(got)+1 || !reflect.DeepEqual(joined[0], earlier) || !reflect.DeepEqual(joined[1:], got) {
+					t.Errorf("appending after an earlier entry gave %s", describeEntries(joined))
+				}
+			})
 		}
 	}
 }
 
-func checkEntries(t *testing.T, got []channelActivityEntry, chID int64, want []wantEntry, withhold, forum bool) {
+func checkEntries(t *testing.T, got []channelActivityEntry, chID int64, want []wantEntry, withhold bool) {
 	t.Helper()
 	if len(got) != len(want) {
 		t.Fatalf("got %d entries %s, want %d", len(got), describeEntries(got), len(want))
 	}
 	for i, w := range want {
 		e := got[i]
-		if e.ChannelID != chID || e.MessageID != w.msgID || e.MentionsYou != w.direct || e.MentionsEveryone != w.broad || e.forum != forum {
-			t.Errorf("entry %d = %s, want message %d direct=%v broad=%v forum=%v", i, describeEntries(got[i:i+1]), w.msgID, w.direct, w.broad, forum)
+		if e.ChannelID != chID || e.MessageID != w.msgID || e.MentionsYou != w.direct || e.MentionsEveryone != w.broad {
+			t.Errorf("entry %d = %s, want message %d direct=%v broad=%v", i, describeEntries(got[i:i+1]), w.msgID, w.direct, w.broad)
 		}
 		switch {
 		case withhold && e.AuthorID != nil:
@@ -342,7 +337,7 @@ func describeEntries(entries []channelActivityEntry) string {
 		}
 		b.WriteString("{ch " + strconv.FormatInt(e.ChannelID, 10) + " msg " + strconv.FormatInt(e.MessageID, 10) +
 			" author " + author + " you=" + strconv.FormatBool(e.MentionsYou) +
-			" everyone=" + strconv.FormatBool(e.MentionsEveryone) + " forum=" + strconv.FormatBool(e.forum) + "}")
+			" everyone=" + strconv.FormatBool(e.MentionsEveryone) + "}")
 	}
 	return b.String()
 }

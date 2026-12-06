@@ -3,7 +3,8 @@
 
 use owncord_parse::pins::{
     cert_store_key, decide, extract_host, identity_pin_key, is_valid_cert_fingerprint,
-    pin_needs_confirmation, validate_identity_pin_args, web_pki_record, Observed, TofuOutcome,
+    pin_needs_confirmation, url_cert_store_key, validate_identity_pin_args, web_pki_record,
+    Observed, TofuOutcome,
 };
 use proptest::prelude::*;
 use serde_json::Value;
@@ -113,13 +114,19 @@ proptest! {
     }
 
     #[test]
-    fn a_wss_url_keys_like_its_host(server in server(), path in "(/[a-z0-9]{0,8}){0,3}", mask in any::<u64>()) {
+    fn a_url_keys_like_its_host(
+        server in server(),
+        scheme in prop::sample::select(vec!["wss", "https"]),
+        path in "(/[a-z0-9]{0,8}){0,3}",
+        tail in "(\\?[a-z0-9=&]{0,8})?(#[a-z0-9/:?]{0,8})?",
+        mask in any::<u64>(),
+    ) {
         for spelled in spellings(&server, mask) {
             let bracketed = match &server {
                 Server::V6(..) if !spelled.starts_with('[') => format!("[{spelled}]"),
                 _ => spelled.clone(),
             };
-            prop_assert_eq!(extract_host(&format!("wss://{bracketed}{path}")), cert_store_key(&spelled));
+            prop_assert_eq!(extract_host(&format!("{scheme}://{bracketed}{path}{tail}")), cert_store_key(&spelled));
         }
     }
 
@@ -231,4 +238,68 @@ fn identity_pin_key_normalizes_host_spellings_and_preserves_ipv6_tail() {
         identity_pin_key("[fd00::443]:8443", "42"),
         "[fd00::443]:8443:42"
     );
+}
+
+/// The key a parsed server URL resolves to, as the updater derives it.
+fn url_key(url: &str) -> Option<String> {
+    match url::Url::parse(url) {
+        Ok(parsed) => url_cert_store_key(&parsed),
+        Err(e) => panic!("test URL {url} does not parse: {e}"),
+    }
+}
+
+/// A server URL and the store key the TOFU prompt pinned for that server:
+/// the URL helper and the string helper must both land on it, whatever the
+/// scheme, port spelling, case, path, query or fragment.
+#[test]
+fn a_server_url_resolves_the_key_its_pin_was_written_under() {
+    let cases = [
+        ("https://[::1]:8443/api/v1/updates", "[::1]:8443"),
+        ("wss://Example.COM:443?token=abc", "example.com"),
+        ("https://example.com", "example.com"),
+        ("https://example.com:443/x#frag", "example.com"),
+        ("wss://example.com:8443/api/v1/ws?t=1", "example.com:8443"),
+        ("https://MyServer.LAN:8443/", "myserver.lan:8443"),
+        ("https://[::1]/api", "::1"),
+        ("https://[::1]:443/api", "::1"),
+        ("https://[fd00::443]/api", "fd00::443"),
+        ("https://[fd00::443]:443/api", "fd00::443"),
+        ("wss://[fd00::443]:8443/ws", "[fd00::443]:8443"),
+        ("https://10.0.0.5:8443?x=1", "10.0.0.5:8443"),
+    ];
+    for (url, key) in cases {
+        assert_eq!(url_key(url).as_deref(), Some(key), "url helper: {url}");
+        assert_eq!(extract_host(url), key, "string helper: {url}");
+    }
+}
+
+/// The URL helper keeps the updater's earlier rules: the scheme's default
+/// port counts as 443, and a URL without a host has no key.
+#[test]
+fn the_url_key_keeps_the_updater_rules() {
+    assert_eq!(
+        url_key("http://example.com:80/").as_deref(),
+        Some("example.com")
+    );
+    assert_eq!(
+        url_key("http://example.com:443/").as_deref(),
+        Some("example.com")
+    );
+    assert_eq!(
+        url_key("https://user@example.com:9443/").as_deref(),
+        Some("example.com:9443")
+    );
+    assert_eq!(url_key("data:text/plain,hi"), None);
+}
+
+/// Text before a `://` that is not a scheme is part of the authority or
+/// path, never stripped as if it were one.
+#[test]
+fn extract_host_strips_only_a_real_scheme() {
+    assert_eq!(
+        extract_host("example.com/p?next=https://other.test"),
+        "example.com"
+    );
+    assert_eq!(extract_host("fd00::443"), "fd00::443");
+    assert_eq!(extract_host("[::1]:8443/x"), "[::1]:8443");
 }

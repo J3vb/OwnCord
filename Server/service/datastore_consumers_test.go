@@ -28,7 +28,7 @@ var storeConsumersAllowed = map[string]bool{
 // each with its own st.
 var serviceStoreBaselines = map[reflect.Type]int{
 	reflect.TypeFor[AppealService]():         11,
-	reflect.TypeFor[AuthService]():           14,
+	reflect.TypeFor[AuthService]():           15,
 	reflect.TypeFor[twoFactor]():             9,
 	reflect.TypeFor[accountRecovery]():       11,
 	reflect.TypeFor[BlockService]():          4,
@@ -51,6 +51,7 @@ var serviceStoreBaselines = map[reflect.Type]int{
 	reflect.TypeFor[ModerationService]():     20,
 	reflect.TypeFor[moderationHistory]():     4,
 	reflect.TypeFor[NSFWService]():           8,
+	reflect.TypeFor[OwnerRecoveryService]():  4,
 	reflect.TypeFor[PermissionService]():     4,
 	reflect.TypeFor[PushDispatcher]():        14,
 	reflect.TypeFor[PushService]():           4,
@@ -62,7 +63,7 @@ var serviceStoreBaselines = map[reflect.Type]int{
 	reflect.TypeFor[ThreadService]():         7,
 	reflect.TypeFor[TokenService]():          10,
 	reflect.TypeFor[UploadService]():         15,
-	reflect.TypeFor[UserService]():           17,
+	reflect.TypeFor[UserService]():           16,
 	reflect.TypeFor[userSessions]():          5,
 	reflect.TypeFor[registrationQueue]():     4,
 	reflect.TypeFor[VoiceService]():          18,

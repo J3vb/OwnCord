@@ -234,19 +234,7 @@ func fuzzCheckGaps(idx fuzzIndex, bad func(table, msg string)) {
 func fuzzScan(fsys fs.FS) fuzzIndex {
 	idx := fuzzIndex{funcs: map[string]bool{}, sinks: map[string]bool{}, targets: map[string]bool{}}
 	fset := token.NewFileSet()
-	_ = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if p != "." && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(p, ".go") {
-			return nil
-		}
+	_ = walkGoFiles(fsys, ".", func(p string) error {
 		src, err := fs.ReadFile(fsys, p)
 		if err != nil {
 			return err

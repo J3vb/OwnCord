@@ -30,6 +30,12 @@ const hoisted = vi.hoisted(() => ({
   logError: vi.fn(),
   profilesLoaded: undefined as (() => void) | undefined,
   liveHost: undefined as string | undefined,
+  unregisterPush: vi.fn(),
+  switchTo: vi.fn(),
+  abandonInFlight: vi.fn(),
+}));
+vi.mock("../../src/features/push/pushInstance", () => ({
+  unregisterPushForHost: hoisted.unregisterPush,
 }));
 
 vi.mock("@lib/logger", () => loggerMock({ error: hoisted.logError }));
@@ -56,10 +62,17 @@ vi.mock("../../src/features/updates/UpdateNotifier", () => ({
     return entry;
   },
 }));
+vi.mock("@lib/ui/toast", () => ({ showToastWhenReady: vi.fn() }));
 vi.mock("../../src/app/autoLogin", () => ({
   createAutoLogin: (...args: unknown[]) => {
     hoisted.profilesLoaded = args[6] as (() => void) | undefined;
-    return [hoisted.startAutoLogin, vi.fn(), vi.fn(), hoisted.resumeAfterCertAccept];
+    return [
+      hoisted.startAutoLogin,
+      vi.fn(),
+      vi.fn(),
+      hoisted.resumeAfterCertAccept,
+      hoisted.switchTo,
+    ];
   },
 }));
 vi.mock("../../src/app/connectProfiles", () => ({
@@ -77,7 +90,7 @@ vi.mock("../../src/app/serverHealth", () => ({
   serverInfoProbing: vi.fn(),
 }));
 vi.mock("../../src/app/session", () => ({
-  abandonInFlight: vi.fn(),
+  abandonInFlight: hoisted.abandonInFlight,
   sessionTarget: () => (hoisted.liveHost === undefined ? null : { host: hoisted.liveHost }),
   signInPending: () => hoisted.inFlight,
   startSession: hoisted.startSession,
@@ -92,6 +105,8 @@ import {
 } from "../../src/features/connection/credentials";
 import { connectText } from "../../src/i18n/connect";
 import { renderConnect } from "../../src/app/connectRoute";
+import { resetPushOpenRouteForTest, routePushOpen } from "../../src/features/push/pushOpenRoute";
+import { showToastWhenReady } from "@lib/ui/toast";
 
 const PAGE_METHODS = [
   "showTotp",
@@ -224,10 +239,11 @@ describe("renderConnect", () => {
       uiStore.setState((prev) => ({ ...prev, transientError: null }));
     });
 
-    it("removes the saved sign-in of the last profile on that host", async () => {
+    it("removes the saved sign-in and push registrations of the last profile on that host", async () => {
       deleteWithStore(true);
       await flushStore();
       expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+      expect(hoisted.unregisterPush).toHaveBeenCalledWith("gone.example");
       expect(uiStore.getState().transientError).toBeNull();
     });
 
@@ -241,6 +257,22 @@ describe("renderConnect", () => {
       await profilesLoaded();
       await flushStore();
       expect(deleteCredential).toHaveBeenCalledWith("gone.example");
+    });
+  });
+
+  describe("a tap on a saved server's push notification", () => {
+    afterEach(() => resetPushOpenRouteForTest());
+
+    it("ends what is in flight and switches to that server, also for a tap held from before", () => {
+      routePushOpen("held.example", "Held");
+      mount();
+      expect(hoisted.switchTo).toHaveBeenCalledWith("held.example");
+      expect(hoisted.startAutoLogin.mock.invocationCallOrder[0]).toBeLessThan(
+        hoisted.switchTo.mock.invocationCallOrder[0] ?? 0,
+      );
+      routePushOpen("beta.example", "Beta");
+      expect(hoisted.abandonInFlight).toHaveBeenCalledTimes(2);
+      expect(hoisted.switchTo).toHaveBeenLastCalledWith("beta.example");
     });
   });
 
@@ -327,6 +359,30 @@ describe("renderConnect", () => {
       expect(api.verifyTotp).toHaveBeenCalledTimes(1);
       expect(hoisted.logError).toHaveBeenCalledWith("TOTP submit without pending partial token");
       expect(hoisted.startSession).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [4, connectText("totp.recoveryLeft", { count: "4" })],
+      [0, connectText("totp.recoveryLast")],
+    ])("a recovery code with %i left says so once the app is up", async (left, text) => {
+      mount();
+      await challenge();
+      api.verifyTotp.mockResolvedValue({ token: "session-token", recovery_codes_remaining: left });
+      await cb("onTotpSubmit")("ABCDE-FGHIJ");
+      expect(showToastWhenReady).toHaveBeenCalledWith(
+        text,
+        "warning",
+        expect.any(Function),
+        12_000,
+      );
+    });
+
+    it("an authenticator code says nothing about recovery codes", async () => {
+      mount();
+      await challenge();
+      api.verifyTotp.mockResolvedValue({ token: "session-token" });
+      await cb("onTotpSubmit")("123456");
+      expect(showToastWhenReady).not.toHaveBeenCalled();
     });
 
     it("a submit with no pending challenge logs an error and does not verify", async () => {
@@ -545,6 +601,18 @@ describe("renderConnect", () => {
       expect(hoisted.notifiers[0]!.destroy).not.toHaveBeenCalled();
       page.destroy();
       expect(hoisted.notifiers[0]!.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it("lays the page out under the banner while it is mounted, and not after", async () => {
+      const [page] = mount();
+      expect(appEl.classList.contains("app--banner-above")).toBe(false);
+      setUpdateRequiredHost({ host: "s.example", serverEpoch: 5, clientEpoch: 3 });
+      await flushStore();
+      await vi.dynamicImportSettled();
+      expect(hoisted.notifiers[0]!.mount).toHaveBeenCalledWith(appEl);
+      expect(appEl.classList.contains("app--banner-above")).toBe(true);
+      page.destroy();
+      expect(appEl.classList.contains("app--banner-above")).toBe(false);
     });
 
     it("never mounts a banner whose chunk arrives after the route is gone", async () => {

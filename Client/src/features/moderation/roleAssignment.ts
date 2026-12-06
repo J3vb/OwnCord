@@ -1,8 +1,7 @@
 /**
- * Changing a member's role, as one rule set shared by the member context menu
- * and the profile popup's role picker: which roles the signed-in user may hand
- * out, whether they may act on a given member at all, and the one request
- * (with its toasts) that does it.
+ * Changing a member's roles from the profile popup's chips: which roles the
+ * signed-in user may add or remove, whether they may act on a given member at
+ * all, and the requests (with their toasts) that do it.
  *
  * Everything here drives affordances only; the server is still the authority
  * on the permission bit and on rank.
@@ -13,31 +12,9 @@ import { Permission } from "@lib/types";
 import { memberHasPermissionIn, topPositionFor } from "@stores/permissions";
 import type { ProfileRolesState } from "../profiles/userProfilePopup";
 import { authStore } from "@stores/auth.store";
-import { channelsStore, getRoleIdByName } from "@stores/channels.store";
+import { channelsStore } from "@stores/channels.store";
 import type { ToastType } from "@lib/ui/toastContainer";
 import { shellText } from "../../i18n/shell";
-
-/** Roles offered when the server hasn't sent any. */
-// i18n-exempt: built-in role names, matched case-insensitively against the server list
-const FALLBACK_ASSIGNABLE_ROLES: readonly string[] = ["Admin", "Moderator", "Member"];
-
-/**
- * Role names an admin can assign, taken from the server's role list. "owner" is
- * excluded — ownership transfer isn't a menu action.
- */
-export function assignableRoleNames(actorPosition: number | undefined): readonly string[] {
-  const all = channelsStore.getState().roles;
-  if (all.length === 0) return FALLBACK_ASSIGNABLE_ROLES;
-  return all
-    .filter(
-      // The server refuses a role at or above the actor's own rank; with no
-      // positions to compare it stays the authority.
-      (r) =>
-        r.name.toLowerCase() !== "owner" &&
-        (actorPosition === undefined || r.position === undefined || r.position < actorPosition),
-    )
-    .map((r) => r.name);
-}
 
 /** Whether a role at `actorPosition` ranks above one at `targetPosition`.
  *  Unknown positions (an older server) leave the decision to the server. */
@@ -48,31 +25,6 @@ export function outranksPosition(
   return (
     actorPosition === undefined || targetPosition === undefined || actorPosition > targetPosition
   );
-}
-
-/**
- * The roles the signed-in user may assign to `targetUserId`, who currently
- * holds `targetRole`; null when they may not change that member's role at all
- * (no MANAGE_ROLES, the target is themselves or ranks at or above them, or
- * nothing is assignable). Read live, so a caller re-asking after a role change
- * on either side gets the new answer.
- */
-export function roleChangeChoices(
-  targetUserId: number,
-  targetRole: string,
-  targetRoleIds?: readonly number[],
-): readonly string[] | null {
-  const me = authStore.getState().user;
-  if (me === null || me.id === targetUserId) return null;
-  const roles = channelsStore.getState().roles;
-  // Permissions are the OR of every held role; rank is the top role.
-  if (!memberHasPermissionIn(roles, me.role_ids, me.role, Permission.MANAGE_ROLES)) return null;
-  const actorPosition = topPositionFor(roles, me.role_ids, me.role);
-  if (!outranksPosition(actorPosition, topPositionFor(roles, targetRoleIds, targetRole))) {
-    return null;
-  }
-  const choices = assignableRoleNames(actorPosition);
-  return choices.length > 0 ? choices : null;
 }
 
 /**
@@ -125,33 +77,6 @@ export function memberRolesState(
 export interface RoleMembershipDeps {
   readonly api: Pick<ApiClient, "adminAddMemberRole" | "adminRemoveMemberRole">;
   readonly notify: (message: string, type: ToastType) => void;
-}
-
-export interface RoleChangeDeps {
-  readonly api: Pick<ApiClient, "adminChangeRole">;
-  readonly notify: (message: string, type: ToastType) => void;
-}
-
-/** PATCH the member's role and toast the outcome. Never rejects: a failure is
- *  a toast, and the roster only changes when the server's echo arrives. */
-export async function changeMemberRole(
-  deps: RoleChangeDeps,
-  userId: number,
-  username: string,
-  newRole: string,
-): Promise<void> {
-  const roleId = getRoleIdByName(newRole);
-  if (roleId === undefined) {
-    // No silent failures: the role vanished from the server's list.
-    deps.notify(shellText("members.unknownRole", { role: newRole }), "error");
-    return;
-  }
-  try {
-    await deps.api.adminChangeRole(userId, roleId);
-    deps.notify(shellText("members.roleChanged", { username, role: newRole }), "success");
-  } catch (err) {
-    deps.notify(errorText(err, shellText("members.roleChangeFailed")), "error");
-  }
 }
 
 /** PUT one more role onto the member and toast the outcome. Never rejects; the

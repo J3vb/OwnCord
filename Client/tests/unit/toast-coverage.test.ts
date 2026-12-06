@@ -3,9 +3,12 @@ import {
   initToast,
   teardownToast,
   showToast,
+  showToastWhenReady,
   showActionToast,
   showChangeOutcomeToast,
+  dockNotice,
 } from "../../src/lib/ui/toast";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 import type { ToastContainer } from "../../src/lib/ui/toastContainer";
 
 /**
@@ -20,6 +23,7 @@ function createMockContainer(): ToastContainer {
     show: vi.fn(),
     clear: vi.fn(),
     anchorTo: vi.fn(),
+    dock: vi.fn(() => true),
   };
 }
 
@@ -27,6 +31,41 @@ describe("toast global helper", () => {
   beforeEach(() => {
     // Reset module state between tests
     teardownToast();
+  });
+
+  // ── showToastWhenReady ───────────────────────────────────
+
+  describe("showToastWhenReady", () => {
+    it("holds a notice raised before the app shell exists and shows it once, in order", () => {
+      showToastWhenReady("first", "warning", () => true, 12_000);
+      showToastWhenReady("second");
+      const container = createMockContainer();
+
+      initToast(container);
+      expect(container.show).toHaveBeenNthCalledWith(1, "first", "warning", 12_000);
+      expect(container.show).toHaveBeenNthCalledWith(2, "second", "info", undefined);
+
+      const next = createMockContainer();
+      initToast(next);
+      expect(next.show).not.toHaveBeenCalled();
+    });
+
+    it("drops held notices when the session ends, so they never speak on another account", () => {
+      showToastWhenReady("old account news");
+      runSessionResets("user");
+      const container = createMockContainer();
+
+      initToast(container);
+
+      expect(container.show).not.toHaveBeenCalled();
+    });
+
+    it("shows at once when the app shell is already up", () => {
+      const container = createMockContainer();
+      initToast(container);
+      showToastWhenReady("now", "success");
+      expect(container.show).toHaveBeenCalledWith("now", "success", undefined);
+    });
   });
 
   // ── initToast ────────────────────────────────────────────
@@ -51,6 +90,24 @@ describe("toast global helper", () => {
       showToast("message");
       expect(first.show).not.toHaveBeenCalled();
       expect(second.show).toHaveBeenCalledOnce();
+    });
+  });
+
+  // ── dockNotice ───────────────────────────────────────────
+
+  describe("dockNotice", () => {
+    it("docks nothing and says so before init", () => {
+      expect(dockNotice(document.createElement("div"))).toBe(false);
+    });
+
+    it("forwards the notice to the registered container and reports its answer", () => {
+      const container = createMockContainer();
+      initToast(container);
+      const el = document.createElement("div");
+      expect(dockNotice(el)).toBe(true);
+      expect(container.dock).toHaveBeenCalledWith(el);
+      vi.mocked(container.dock).mockReturnValue(false);
+      expect(dockNotice(el)).toBe(false);
     });
   });
 

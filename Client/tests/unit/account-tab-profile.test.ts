@@ -7,13 +7,11 @@ vi.mock("../../src/features/messaging/content/attachments", async (importOrigina
   return { ...actual, fetchImageAsObjectUrl: vi.fn(() => Promise.resolve(null)) };
 });
 
-import {
-  buildAccountTab,
-  prepareBannerFile,
-  validateAvatarFile,
-} from "../../src/features/settings/AccountTab";
+import { buildAccountTab } from "../../src/features/settings/AccountTab";
+import { prepareBannerFile } from "../../src/features/settings/AccountBanner";
+import { validateAvatarFile } from "../../src/features/settings/AccountProfile";
 import { authStore, updateUser } from "@stores/auth.store";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { ApiClientError } from "@lib/api";
 import * as imageCrop from "@lib/ui/imageCrop";
 import type { SettingsOverlayOptions } from "../../src/features/settings/SettingsOverlay";
@@ -29,7 +27,14 @@ import { makeOverlayOptions } from "../helpers/settingsOverlayOptions";
 function setUser(patch: Record<string, unknown>): void {
   authStore.setState(() => ({
     token: "tok",
-    user: { id: 1, username: "alice", avatar: null, role: "member", ...patch } as never,
+    user: {
+      id: 1,
+      username: "alice",
+      avatar: null,
+      role: "member",
+      ...patch,
+      role_ids: [],
+    } as never,
     serverName: "s",
     motd: null,
     isAuthenticated: true,
@@ -350,16 +355,7 @@ describe("Banner controls", () => {
       ...over,
     });
 
-  it("banner controls hidden without capability", () => {
-    setUser({ banner: "/api/v1/files/b1", banner_color: "#112233" });
-    const container = build(withBanners());
-    expect(container.querySelector('[data-testid="banner-editor"]')).toBeNull();
-    expect(container.querySelector('[data-testid="banner-upload-btn"]')).toBeNull();
-    expect(container.querySelector('[data-testid="banner-color-input"]')).toBeNull();
-  });
-
   it("remove shown only with a banner", () => {
-    applyReadyCapabilities({ profile_banners: true });
     setUser({ banner: null });
     const container = build(withBanners());
     expect(q(container, "banner-upload-btn").hidden).toBe(false);
@@ -372,14 +368,15 @@ describe("Banner controls", () => {
     return vi.waitFor(() => expect(q(container, "banner-remove-btn").hidden).toBe(false));
   });
 
-  it("404 on upload shows the storage-off error", async () => {
-    applyReadyCapabilities({ profile_banners: true });
+  it.each([404, 405])("%i on upload shows the storage-off error", async (status) => {
     setUser({});
     cropSpy = vi.spyOn(imageCrop, "cropImage").mockResolvedValue({
       ok: true,
       file: new File(["b"], "banner.png", { type: "image/png" }),
     });
-    const onUploadBanner = vi.fn().mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "gone"));
+    const onUploadBanner = vi
+      .fn()
+      .mockRejectedValue(new ApiClientError(status, "NOT_FOUND", "gone"));
     const container = build(withBanners({ onUploadBanner }));
     const input = q(container, "banner-file-input") as unknown as HTMLInputElement;
     Object.defineProperty(input, "files", {
@@ -395,8 +392,38 @@ describe("Banner controls", () => {
     expect(q(container, "banner-upload-btn").disabled).toBe(false);
   });
 
+  it.each([404, 405])("%i on an avatar upload names storage being off", async (status) => {
+    setUser({});
+    vi.stubGlobal(
+      "Image",
+      class {
+        naturalWidth = 256;
+        naturalHeight = 256;
+        addEventListener(type: string, cb: () => void): void {
+          if (type === "load") setTimeout(cb, 0);
+        }
+        set src(_value: string) {}
+      },
+    );
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    const onUploadAvatar = vi.fn().mockRejectedValue(new ApiClientError(status, "UNKNOWN", ""));
+    const container = build(makeOptions({ onUploadAvatar }));
+    const input = q(container, "avatar-file-input") as unknown as HTMLInputElement;
+    Object.defineProperty(input, "files", {
+      value: [new File(["x"], "pic.png", { type: "image/png" })],
+    });
+    input.dispatchEvent(new Event("change"));
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-testid="avatar-error"]')?.textContent).toBe(
+        "Avatar uploads are turned off on this server.",
+      ),
+    );
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("saves an edited colour with Save profile and sends nothing when unchanged", async () => {
-    applyReadyCapabilities({ profile_banners: true });
     setUser({ banner_color: "#112233" });
     const onUpdateProfile = vi.fn().mockResolvedValue(undefined);
     const container = build(withBanners({ onUpdateProfile }));

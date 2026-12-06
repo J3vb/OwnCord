@@ -16,7 +16,7 @@ import base from "../../stryker.config.mjs";
 // first into the lightest shard. The workflow reads the shard names from
 // this object, so adding a shard here adds a matrix job.
 export const shards = {
-  "livekit-1": ["src/features/voice/videoGrid/packLayout.ts"],
+  "livekit-1": ["src/features/voice/videoGrid/packLayout.ts", "src/features/voice/rejoinHold.ts"],
   "livekit-2": ["src/lib/prefs/serverRailLayout.ts"],
   "livekit-3": [
     "src/features/voice/cameraSwitch.ts",
@@ -40,6 +40,7 @@ export const shards = {
     "src/features/voice/uiSounds.ts",
     "src/features/voice/videoGrid/gridPhoneHold.ts",
     "src/features/voice/videoGrid/tileFocus.ts",
+    "src/features/voice/videoGrid/tileIdle.ts",
   ],
   "livekit-6": [
     "src/features/voice/backgroundCamera.ts",
@@ -56,6 +57,7 @@ export const shards = {
     "src/features/voice/mediaEncryption.ts",
     "src/lib/hostPlatform.ts",
     "src/lib/voice/audioPipeline.ts",
+    "src/lib/voice/micCapture.ts",
     "src/lib/voice/senderLayers.ts",
   ],
   "livekit-8": [
@@ -79,6 +81,7 @@ export const shards = {
     "src/features/voice/codecSwitch.ts",
     "src/features/voice/joinFailures.ts",
     "src/features/voice/native/nativePttGate.ts",
+    "src/features/voice/native/nativeVoiceGate.ts",
     "src/features/voice/routeSlot.ts",
     "src/features/voice/screenTrackEnable.ts",
     "src/features/voice/sessionShare.ts",
@@ -195,6 +198,7 @@ export const shards = {
     "src/features/voice/reconnectDeps.ts",
     "src/features/voice/voiceWidget/qualitySegment.ts",
     "src/features/voice/voiceWidget/shareSource.ts",
+    "src/lib/voice/shareTrackInfo.ts",
     "src/features/voice/widget/streamCardHost.ts",
     "src/features/voice/shareHostLinks.ts",
     "src/features/voice/videoGrid/tileArrange.ts",
@@ -203,7 +207,14 @@ export const shards = {
     "src/lib/voice/livekitUrlResolver.ts",
     "src/lib/voice/livekitAddress.ts",
   ],
-  "audio-media-1": ["src/lib/ui/qrCode.ts"],
+  // livekit-22 ran about an hour with 958 mutants; these three took it to 1,312
+  // on 2026-12-05 and past the 90-minute ceiling.
+  "livekit-24": [
+    "src/features/voice/lockedPhone.ts",
+    "src/features/voice/lockedCallSource.ts",
+    "src/features/voice/lockedCallCover.ts",
+  ],
+  "audio-media-1": ["src/lib/ui/qrCode.ts", "src/lib/ui/pageZoomRatio.ts"],
   "audio-media-2": [
     "src/features/members/listeningLine.ts",
     "src/features/voice-messages/waveform.ts",
@@ -211,13 +222,17 @@ export const shards = {
     "src/lib/voice/screenshareDelivery.ts",
   ],
   "audio-media-3": [
+    "src/features/messaging/composerWatch.ts",
     "src/features/voice-messages/voiceComposer.ts",
+    "src/features/voice-messages/voiceUploadRules.ts",
     "src/lib/ui/sidePanel.ts",
     "src/lib/voice/gateScale.ts",
   ],
   "audio-media-4": [
     "src/features/channels/channelMenuHeader.ts",
     "src/features/channels/channelMoves.ts",
+    "src/features/channels/focusRefusal.ts",
+    "src/features/direct-messages/dmSearch.ts",
     "src/features/members/scrollReport.ts",
     "src/features/voice-messages/wav.ts",
     "src/lib/ui/savedNotice.ts",
@@ -247,6 +262,7 @@ export const shards = {
     "src/features/members/gameActivityLine.ts",
     "src/features/members/memberListOptions.ts",
     "src/lib/media/notificationSound.ts",
+    "src/lib/voice/micIdle.ts",
     "src/lib/voice/micProcessor.ts",
     "src/lib/voice/ptt.ts",
     "src/lib/voice/voiceSessionLoader.ts",
@@ -302,6 +318,7 @@ export const shards = {
     "src/features/channels/wsGameActivity.ts",
     "src/lib/apiAccount.ts",
     "src/features/connection/connectionDiagnostics.ts",
+    "src/features/connection/diagnosticsClients.ts",
     "src/lib/net/identityPins.ts",
     "src/lib/net/sessionRegistry.ts",
     "src/lib/net/trustedDomains.ts",
@@ -322,6 +339,7 @@ export const shards = {
     "src/features/messaging/dmPreview.ts",
     "src/features/moderation/wsHandlers.ts",
     "src/features/push/pushSettingRow.ts",
+    "src/features/push/pushSetupNotice.ts",
     "src/features/safety/wsHandlers.ts",
     "src/features/navigation/pressWarm.ts",
   ],
@@ -331,6 +349,9 @@ export const shards = {
     "src/features/messaging/chatNotify.ts",
     "src/features/profiles/openUserProfilePopup.ts",
     "src/features/push/pushInstance.ts",
+    "src/features/push/pushOpenActions.ts",
+    "src/features/push/pushOpenMainPage.ts",
+    "src/features/push/pushOpenRoute.ts",
     "src/lib/net/ws/generation.ts",
     "src/lib/net/ws/wsReconnect.ts",
     "src/features/messaging/pendingMessages.ts",
@@ -384,6 +405,7 @@ export const shards = {
   ],
   "transport-auth-11": [
     "src/features/connection/connectBranding.ts",
+    "src/features/connection/watchConnectNotice.ts",
     "src/features/connection/ocLogo.ts",
     "src/features/messaging/readyResync.ts",
     "src/lib/api.ts",
@@ -397,6 +419,7 @@ export const shards = {
     "src/lib/hostOs.ts",
     "src/lib/net/hostNormalize.ts",
     "src/features/connection/identity.ts",
+    "src/features/connection/identityKeyLoss.ts",
     "src/lib/net/ws/authFrame.ts",
     "src/lib/voice/roomSpeakers.ts",
   ],
@@ -404,6 +427,7 @@ export const shards = {
   "lib-rest-2": ["src/features/forums/forumViewParts.ts"],
   "lib-rest-3": [
     "src/features/custom-themes/customThemeSection.ts",
+    "src/features/custom-themes/customThemeKeepPrompt.ts",
     "src/features/messaging/pickerKeys.ts",
     "src/features/threads/threadJump.ts",
     "src/features/whats-new/appVersion.ts",
@@ -447,6 +471,9 @@ export const shards = {
     "src/features/direct-messages/dmFolder.ts",
     "src/features/direct-messages/pendingRequestNotice.ts",
     "src/features/updates/availableUpdate.ts",
+    "src/features/updates/installText.ts",
+    "src/features/updates/updateDismissal.ts",
+    "src/features/updates/updateLaterCue.ts",
     "src/features/voice/wsReady.ts",
     "src/lib/disposable.ts",
     "src/lib/net/reconcile.ts",
@@ -462,6 +489,8 @@ export const shards = {
   ],
   "lib-rest-11": [
     "src/features/messaging/historyWindows.ts",
+    "src/features/messaging/historyWindowParts.ts",
+    "src/features/messaging/historyGap.ts",
     "src/features/messaging/threadFrames.ts",
     "src/features/whats-new/changelogSource.ts",
     "src/lib/icons.ts",
@@ -486,6 +515,7 @@ export const shards = {
     "src/lib/diagnostics/identifiers.ts",
     "src/features/presence/statusTimer.ts",
     "src/lib/ui/inlineError.ts",
+    "src/lib/ui/requestDialog.ts",
     "src/lib/ui/treeKeys.ts",
     "src/lib/ui/typeAhead.ts",
   ],
@@ -502,6 +532,7 @@ export const shards = {
   "lib-rest-15": [
     "src/features/direct-messages/callNotificationActions.ts",
     "src/features/direct-messages/pushRingActions.ts",
+    "src/features/direct-messages/lockedCallControls.ts",
     "src/features/server-rail/switchConfirmDialog.ts",
     "src/features/share/SharePicker.ts",
     "src/lib/prefs/keybinds.ts",
@@ -604,6 +635,8 @@ export const shards = {
   ],
   "lib-rest-26": [
     "src/features/messaging/historyRevalidate.ts",
+    "src/features/threads/ThreadEditDialog.ts",
+    "src/features/threads/threadPins.ts",
     "src/features/threads/ThreadList.ts",
     "src/features/updates/UpdateCheckRow.ts",
     "src/features/voice/popoutDocuments.ts",
@@ -654,7 +687,6 @@ export const shards = {
     "src/features/direct-messages/pendingRequests.ts",
     "src/features/messaging/sameValue.ts",
     "src/features/voice/wsErrors.ts",
-    "src/lib/presence/roleLookup.ts",
     "src/features/messaging/formatting.ts",
   ],
   "lib-rest-32": [
@@ -762,6 +794,7 @@ export const shards = {
     "src/features/connection/deckServerBrowser.ts",
     "src/features/navigation/searchDeckHead.ts",
     "src/features/navigation/searchGroups.ts",
+    "src/features/navigation/searchOverlayOptions.ts",
     "src/features/voice/screenSharePickerDeck.ts",
   ],
   "lib-rest-49": [
@@ -778,6 +811,15 @@ export const shards = {
     "src/features/voice/videoGrid/stagePlate.ts",
     "src/features/voice/videoGrid/deckTiles.ts",
     "src/features/voice/videoGrid/deckTileMenu.ts",
+  ],
+  // lib-rest-10 ran 35 minutes until these five joined it on 2026-12-02, then 72
+  // minutes on 12-03 and past the 90-minute ceiling from 12-05.
+  "lib-rest-51": ["src/lib/net/requestBatcher.ts"],
+  "lib-rest-52": [
+    "src/features/messaging/content/attachmentFetchTurn.ts",
+    "src/lib/net/gatewayBlock.ts",
+    "src/lib/net/sharedGets.ts",
+    "src/stores/messagePageFailures.ts",
   ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
@@ -802,6 +844,7 @@ export const shards = {
     "src/features/messaging/content/serverLinkCard.ts",
     "src/lib/voice/appAudioShare.ts",
     "src/features/direct-messages/blockedPreviewText.ts",
+    "src/features/direct-messages/dmPreviewPlainText.ts",
     "src/stores/dm.store.ts",
     "src/stores/dmModel.ts",
     "src/stores/messages.store.ts",
@@ -844,6 +887,7 @@ export const shards = {
     "src/features/messaging/reactionState.ts",
     "src/features/messaging/sendQueueLoader.ts",
     "src/features/voice/e2eePinOutcome.ts",
+    "src/features/voice/grantSync.ts",
     "src/features/voice/publishGrant.ts",
     "src/stores/channelModel.ts",
     "src/stores/voice.store.ts",
@@ -885,7 +929,9 @@ export const shards = {
     "src/features/moderation/Queue.ts",
     "src/features/people-home/PeopleHome.ts",
     "src/features/settings/settingsRequests.ts",
+    "src/features/settings/lazySettings.ts",
     "src/features/settings/status.ts",
+    "src/features/settings/thirdPartyNotices.ts",
   ],
   "safety-moderation-6": [
     "src/features/moderation/NicknameDialog.ts",

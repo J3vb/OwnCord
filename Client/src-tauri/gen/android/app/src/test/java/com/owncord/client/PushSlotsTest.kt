@@ -1,7 +1,9 @@
 package com.owncord.client
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PushSlotsTest {
@@ -56,18 +58,33 @@ class PushSlotsTest {
   @Test
   fun aRingShowsOnlyWhileTheAppIsAwayAndNothingRingsYet() {
     val ring = PushPayload.RING
-    assertEquals(PushRingRule.Step.RING, PushRingRule.step(ring, 5, onScreen = false, alreadyUp = false))
-    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(ring, 5, onScreen = true, alreadyUp = false))
-    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(ring, 5, onScreen = false, alreadyUp = true))
-    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(ring, null, onScreen = false, alreadyUp = false))
+    assertEquals(PushRingRule.Step.RING, PushRingRule.step(ring, 5, onPage = false, alreadyUp = false))
+    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(ring, 5, onPage = true, alreadyUp = false))
+    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(ring, 5, onPage = false, alreadyUp = true))
+    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(ring, null, onPage = false, alreadyUp = false))
   }
 
   @Test
   fun theEndOfARingAlwaysTakesItDown() {
     val end = PushPayload.RING_END
-    assertEquals(PushRingRule.Step.END, PushRingRule.step(end, 5, onScreen = true, alreadyUp = true))
-    assertEquals(PushRingRule.Step.END, PushRingRule.step(end, 5, onScreen = false, alreadyUp = false))
-    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(end, null, onScreen = false, alreadyUp = true))
-    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(PushPayload.ACTIVITY, 5, onScreen = false, alreadyUp = false))
+    assertEquals(PushRingRule.Step.END, PushRingRule.step(end, 5, onPage = true, alreadyUp = true))
+    assertEquals(PushRingRule.Step.END, PushRingRule.step(end, 5, onPage = false, alreadyUp = false))
+    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(end, null, onPage = false, alreadyUp = true))
+    assertEquals(PushRingRule.Step.NONE, PushRingRule.step(PushPayload.ACTIVITY, 5, onPage = false, alreadyUp = false))
+  }
+
+  @Test
+  fun onlyThePushOfTheServerThePageIsOnIsThePagesToShow() {
+    assertTrue(PushOnPage.of(onScreen = true, live = "a#1", instance = "a#1"))
+    // The page is on another server: it never hears of this one's message or call.
+    assertFalse(PushOnPage.of(onScreen = true, live = "b#1", instance = "a#1"))
+    assertFalse(PushOnPage.of(onScreen = true, live = null, instance = "a#1"))
+    assertFalse(PushOnPage.of(onScreen = false, live = "a#1", instance = "a#1"))
+  }
+
+  @Test
+  fun anotherServersRingStillRingsWithTheAppOpen() {
+    val onPage = PushOnPage.of(onScreen = true, live = "b#1", instance = "a#1")
+    assertEquals(PushRingRule.Step.RING, PushRingRule.step(PushPayload.RING, 5, onPage, alreadyUp = false))
   }
 }

@@ -28,13 +28,6 @@ type ThreadListOptions struct {
 	TagIDs []int64
 }
 
-// ListThreads returns a parent's threads with the given archived state, newest
-// activity first, continuing after cursor. The cursor is a value, not a thread id, so
-// activity in the cursor thread does not move the page.
-func (d *DB) ListThreads(ctx context.Context, parentID int64, archived bool, after ThreadCursor, limit int) ([]ThreadListRow, error) {
-	return d.ListThreadsBy(ctx, parentID, archived, ThreadListOptions{}, after, limit)
-}
-
 // tagList renders ids as the comma-wrapped ",1,2," the list queries match
 // with instr. An empty list renders as ",".
 func tagList(ids []int64) string {
@@ -47,7 +40,9 @@ func tagList(ids []int64) string {
 	return b.String()
 }
 
-// ListThreadsBy is ListThreads with a sort and a tag filter. Under the created sort
+// ListThreadsBy returns a parent's threads with the given archived state, sorted and
+// tag-filtered by opts, continuing after cursor. The cursor is a value, not a thread
+// id, so activity in the cursor thread does not move the page. Under the created sort
 // the cursor is the previous page's last id. Under activity the order is
 // (thread_last_activity_at DESC, id DESC): activity has one-second resolution, so the
 // id breaks ties.

@@ -39,8 +39,9 @@ const clientGaps: Record<string, string> = {
   "attachmentMedia.requestFileLink": "REST response",
   "externalContent.json": "external-content broker responses",
   "api.parseAttachments": "moderation report attachments from the server",
+  "requestBatcher.readEntries": "batch read responses",
 };
-const clientGapCeiling = 11;
+const clientGapCeiling = 12;
 
 /** Decoders of the client's own storage: what this client wrote earlier. */
 const clientTrusted: Record<string, string> = {
@@ -57,6 +58,7 @@ const clientTrusted: Record<string, string> = {
   "credentials.parseCredential": "this client's browser credential store",
   "settings.load": "this client's browser settings",
   "emojiImage.fetchJson": "the Twemoji packs bundled with this client's own build",
+  "thirdPartyNotices.parseNotices": "the notice list bundled with this client's own build",
 };
 
 const parseTests = "src-tauri/crates/owncord-parse/tests";
@@ -67,10 +69,6 @@ const commandCovered: Record<string, Covered> = {
   save_settings: {
     source: "JSON value from the webview, loaded back from the store file",
     targets: [`${parseTests}/store_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
-  },
-  get_cert_fingerprint: {
-    source: "host",
-    targets: [`${parseTests}/pins_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
   accept_cert_fingerprint: {
     source: "host and fingerprint",
@@ -91,10 +89,6 @@ const commandCovered: Record<string, Covered> = {
   start_http_proxy: {
     source: "server host, then every request head through the tunnel",
     targets: [`${parseTests}/proxy_properties.rs`, `${fuzzTargets}/http_request_head.rs`],
-  },
-  stop_http_proxy: {
-    source: "server host",
-    targets: [`${parseTests}/pins_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
   start_livekit_proxy: {
     source: "server host, then every request head through the tunnel",
@@ -134,6 +128,8 @@ const commandPassThrough: Record<string, string> = {
   push_choose: "push app package name used as a lookup key",
   push_register: "instance and VAPID key handed to the push app, notification text shown as-is",
   push_unregister: "instance used as a lookup key",
+  push_unregister_host: "host used as a lookup key",
+  push_set_live: "instance used as a lookup key",
   start_app_audio: "window label and surface name used as lookup keys",
   start_music_audio: "app id parsed as pid:<n> and used as a lookup key",
   native_voice_play_sound: "device id used as a lookup key",

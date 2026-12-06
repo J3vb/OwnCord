@@ -19,6 +19,7 @@ import {
   mountControllerWithSendIds,
   useChannelControllerHarness,
 } from "../../helpers/channelControllerHarness";
+import { CHANNEL_VERDICTS, readyChannel } from "../../helpers/channelVerdicts";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 vi.mock("@lib/dom", () => mocks.domMock());
@@ -41,8 +42,14 @@ vi.mock("@stores/members.store", () => mocks.membersStoreMock());
 vi.mock("@stores/blocks.store", () => mocks.blocksStoreMock());
 vi.mock("../../../src/pages/main-page/ThreadPanelHost", () => mocks.pageThreadPanelHostMock());
 
-const { mockSetDisabled, mockSetSendGate, mockSetSlowModeNote, mockRole, membersStoreSubscribers } =
-  mocks;
+const {
+  mockSetDisabled,
+  mockSetSendGate,
+  mockSetAttachGate,
+  mockSetSlowModeNote,
+  mockRole,
+  membersStoreSubscribers,
+} = mocks;
 
 /** Pull the newest ws.on handler the controller registered for an event. */
 function wsHandler(opts: ChannelControllerOptions, event: string): (payload: never) => void {
@@ -63,11 +70,7 @@ describe("createChannelController", () => {
     function seedChannel(slowMode: number): void {
       setChannels([
         {
-          id: 42,
-          name: "general",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "general"),
           can_send: true,
           slow_mode: slowMode,
         },
@@ -150,25 +153,94 @@ describe("createChannelController", () => {
       expect(mockSetSendGate).toHaveBeenLastCalledWith(null);
     });
 
-    it("does not gate the newly mounted channel with a late ack for a message sent in the previous channel", () => {
-      // Channel A has slow mode; channel B does too, with a different value,
-      // so a misattributed ack is unmistakable.
+    it("does not gate a member the channel exempts through an override", () => {
       setChannels([
         {
+          ...CHANNEL_VERDICTS,
+          id: 42,
+          name: "help",
+          type: "text",
+          category: null,
+          position: 0,
+          can_send: true,
+          slow_mode: 30,
+          can_bypass_slow_mode: true,
+        },
+      ]);
+      setActiveChannel(42);
+      const { opts } = mountController();
+      expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(null);
+
+      wsHandler(opts, "chat_send_ok")({} as never);
+
+      expect(mockSetSendGate).toHaveBeenLastCalledWith(null);
+    });
+
+    it(
+      "lifts a running cooldown when an override exempts the member mid-way",
+      fakeTimersTest(() => {
+        const { opts } = mountSeeded(30);
+        wsHandler(opts, "chat_send_ok")({} as never);
+        expect(mockSetSendGate).toHaveBeenLastCalledWith("Slow mode — 30s");
+
+        addChannel({
+          ...CHANNEL_VERDICTS,
           id: 42,
           name: "general",
           type: "text",
           category: null,
           position: 0,
           can_send: true,
+          slow_mode: 30,
+          can_bypass_slow_mode: true,
+        });
+        channelsStore.flush();
+
+        expect(mockSetSendGate).toHaveBeenLastCalledWith(null);
+      }),
+    );
+
+    it(
+      "gates a Manage Messages role the channel does not exempt, and on a SLOW_MODE refusal",
+      fakeTimersTest(() => {
+        setChannels([
+          {
+            ...CHANNEL_VERDICTS,
+            id: 42,
+            name: "quiet",
+            type: "text",
+            category: null,
+            position: 0,
+            can_send: true,
+            slow_mode: 30,
+            can_bypass_slow_mode: false,
+          },
+        ]);
+        setActiveChannel(42);
+        mockRole.value = "moderator";
+        setRoles([{ id: 3, name: "moderator", color: null, permissions: 0x10000 }]);
+        const { opts } = mountController();
+        expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(
+          "Slow mode is on: one message every 30s",
+        );
+
+        wsHandler(opts, "error")({ code: "SLOW_MODE", message: "slow" } as never);
+
+        expect(mockSetSendGate).toHaveBeenLastCalledWith("Slow mode — 30s");
+      }),
+    );
+
+    it("does not gate the newly mounted channel with a late ack for a message sent in the previous channel", () => {
+      // Channel A has slow mode; channel B does too, with a different value,
+      // so a misattributed ack is unmistakable.
+      setChannels([
+        {
+          ...readyChannel(42, "general"),
+          can_send: true,
           slow_mode: 5,
         },
         {
-          id: 43,
-          name: "other",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(43, "other"),
           can_send: true,
           slow_mode: 7,
         },
@@ -212,7 +284,13 @@ describe("createChannelController", () => {
   });
 
   describe("slow-mode note up front (3A-4)", () => {
-    const base = { type: "text", category: null, position: 0, can_send: true } as const;
+    const base = {
+      ...CHANNEL_VERDICTS,
+      type: "text",
+      category: null,
+      position: 0,
+      can_send: true,
+    } as const;
 
     beforeEach(() => {
       mockRole.value = "member";
@@ -222,14 +300,28 @@ describe("createChannelController", () => {
 
     function seed(slowMode: number): void {
       setChannels([
-        { ...base, id: 42, name: "general", slow_mode: slowMode },
-        { ...base, id: 43, name: "other", slow_mode: 0 },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 42,
+          name: "general",
+          slow_mode: slowMode,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 43,
+          name: "other",
+          slow_mode: 0,
+        },
       ]);
       setActiveChannel(42);
     }
 
     function mountSeed(slowMode: number): ReturnType<typeof createChannelController> {
       seed(slowMode);
+      // A controller an earlier test left mounted reacts to the seeding above.
+      mockSetSendGate.mockClear();
       const ctrl = createChannelController(makeOpts());
       ctrl.mountChannel(42, "general");
       return ctrl;
@@ -264,6 +356,45 @@ describe("createChannelController", () => {
       ctrl.destroyChannel();
     });
 
+    it("follows the channel's verdict when a role or override edit flips it", () => {
+      const ctrl = mountSeed(5);
+      expect(mockSetSlowModeNote).toHaveBeenLastCalledWith("Slow mode is on: one message every 5s");
+
+      addChannel({ ...base, id: 42, name: "general", slow_mode: 5, can_bypass_slow_mode: true });
+      channelsStore.flush();
+      expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(null);
+
+      addChannel({ ...base, id: 42, name: "general", slow_mode: 5, can_bypass_slow_mode: false });
+      channelsStore.flush();
+      expect(mockSetSlowModeNote).toHaveBeenLastCalledWith("Slow mode is on: one message every 5s");
+      ctrl.destroyChannel();
+    });
+
+    it("follows a role edit that grants Manage Messages without a channel verdict", () => {
+      const ctrl = mountSeed(5);
+      expect(mockSetSlowModeNote).toHaveBeenLastCalledWith("Slow mode is on: one message every 5s");
+
+      mockRole.value = "moderator";
+      setRoles([{ id: 3, name: "moderator", color: null, permissions: 0x10000 }]);
+      channelsStore.flush();
+      expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(null);
+      ctrl.destroyChannel();
+    });
+
+    it("tells the composer when Attach Files is withheld, and lifts it again", () => {
+      const ctrl = mountSeed(0);
+      expect(mockSetAttachGate).toHaveBeenLastCalledWith(null);
+
+      addChannel({ ...base, id: 42, name: "general", slow_mode: 0, can_attach: false });
+      channelsStore.flush();
+      expect(mockSetAttachGate).toHaveBeenLastCalledWith("You can't attach files in this channel");
+
+      addChannel({ ...base, id: 42, name: "general", slow_mode: 0, can_attach: true });
+      channelsStore.flush();
+      expect(mockSetAttachGate).toHaveBeenLastCalledWith(null);
+      ctrl.destroyChannel();
+    });
+
     it("hides the note for a moderator, who bypasses slow mode", () => {
       seed(5);
       mockRole.value = "moderator";
@@ -289,7 +420,13 @@ describe("createChannelController", () => {
       const ctrl = mountSeed(0);
       expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(null);
 
-      addChannel({ ...base, id: 42, name: "general", slow_mode: 10 });
+      addChannel({
+        ...CHANNEL_VERDICTS,
+        ...base,
+        id: 42,
+        name: "general",
+        slow_mode: 10,
+      });
       channelsStore.flush();
       expect(mockSetSlowModeNote).toHaveBeenLastCalledWith(
         "Slow mode is on: one message every 10s",
@@ -306,8 +443,20 @@ describe("createChannelController", () => {
     function seedTwoChannels(): void {
       const base = { type: "text", category: null, position: 0, can_send: true } as const;
       setChannels([
-        { ...base, id: 42, name: "general", slow_mode: 30 },
-        { ...base, id: 43, name: "other", slow_mode: 0 },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 42,
+          name: "general",
+          slow_mode: 30,
+        },
+        {
+          ...CHANNEL_VERDICTS,
+          ...base,
+          id: 43,
+          name: "other",
+          slow_mode: 0,
+        },
       ]);
       setActiveChannel(42);
     }

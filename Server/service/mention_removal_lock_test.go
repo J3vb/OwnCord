@@ -158,7 +158,7 @@ func TestPurgeAfterBan_MarkUnreadInGapKeepsMentionBadge(t *testing.T) {
 	for _, id := range []int64{m1, m2} {
 		_, err := database.ReplaceMessageMentions(ctx, id, []int64{fixtureMember}, false, nil)
 		mustDo(t, "ReplaceMessageMentions", err)
-		mustDo(t, "IncrementMentionCounts", database.IncrementMentionCounts(ctx, fixtureChannel, id, []int64{fixtureMember}))
+		mustDo(t, "IncrementMentionCounts", incrementMentionCounts(ctx, database, fixtureChannel, id, []int64{fixtureMember}))
 	}
 	_, err := f.messages.MoveReadPointer(ctx, fixtureMember, fixtureChannel, db.ReadAtLatest, 0)
 	mustDo(t, "ReadAtLatest", err)

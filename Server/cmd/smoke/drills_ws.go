@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -89,9 +90,26 @@ func wsURL(baseURL string) string {
 	return strings.Replace(baseURL, "https://", "wss://", 1) + "/api/v1/ws"
 }
 
+// serverEpoch is the wire epoch the running server speaks, from GET /api/v1/server-info. The upgrade
+// rehearsal seeds an older release and drills the new one, and a server admits only its own epoch window,
+// so the auth frame asks rather than assuming this tree's epoch.
+func serverEpoch() (int, error) {
+	var info struct {
+		ProtocolEpoch int `json:"protocol_epoch"`
+	}
+	if err := request(http.MethodGet, defaultBaseURL+"/api/v1/server-info", "", "", nil, http.StatusOK, &info); err != nil {
+		return 0, fmt.Errorf("reading the server's protocol epoch: %w", err)
+	}
+	return info.ProtocolEpoch, nil
+}
+
 // dialWS opens a session and completes the auth handshake; an unauthenticated session would make every later
 // assertion vacuous.
 func dialWS(token string) (*wsConn, error) {
+	epoch, err := serverEpoch()
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), fixtureTimeout)
 	defer cancel()
 	conn, dialResp, err := websocket.Dial(ctx, wsURL(defaultBaseURL), &websocket.DialOptions{HTTPClient: fixtureClient})
@@ -106,7 +124,7 @@ func dialWS(token string) (*wsConn, error) {
 	w := &wsConn{conn: conn, frames: make(chan wsFrame, 256)}
 	go w.pump()
 
-	payload, err := json.Marshal(map[string]any{"token": token, "last_seq": 0})
+	payload, err := json.Marshal(map[string]any{"token": token, "last_seq": 0, "epoch": epoch})
 	if err != nil {
 		w.close()
 		return nil, err

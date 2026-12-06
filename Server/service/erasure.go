@@ -27,6 +27,10 @@ type StorageLister interface {
 // from every client and closes their socket, and the replay purge after it.
 type ErasureHub interface {
 	BroadcastMemberBan(userID int64)
+	// BroadcastChatBulkDeleted and CloseDMForUser are the notices that follow the commit:
+	// the erased messages leave open channels and the 1:1 DM leaves the survivor's sidebar.
+	BroadcastChatBulkDeleted(channelID int64, messageIDs []int64)
+	CloseDMForUser(userID, channelID int64)
 	PurgeUserFromReplay(ctx context.Context, userID int64) error
 	// PurgeErasedMessagesFromReplay drops the frames about the messages the erasure deleted:
 	// an edit frame names its message, not its author.
@@ -65,7 +69,7 @@ type ErasureStore interface {
 // files remain: the job row lists them and Resume finishes. The account is gone, so callers report success.
 var ErrErasureFilesPending = errors.New("erasure: files pending")
 
-// ErasureService owns account erasure end to end: db.EraseAccount's transaction, removal
+// ErasureService owns account erasure end to end: the db erasure stages, removal
 // of the files it journaled (resumed at startup and each maintenance tick), and the
 // reconciliation pass for files the upload directory holds without a row.
 type ErasureService struct {
@@ -102,11 +106,6 @@ func NewErasureService(st ErasureStore) *ErasureService {
 // SetFiles installs the file remover; call at the composition root before serving.
 func (s *ErasureService) SetFiles(f FileRemover) {
 	s.files = f
-}
-
-// HasFiles reports whether a file remover is installed.
-func (s *ErasureService) HasFiles() bool {
-	return s.files != nil
 }
 
 // SetHub installs the hub: Erase then broadcasts the member_ban itself right after the
@@ -288,11 +287,27 @@ func (s *ErasureService) finishErasure(ctx context.Context, userID int64, job *d
 		// Drop the user from every client and close their socket. Purging every frame naming
 		// them is the job's next step, retried from the journal.
 		s.hub.BroadcastMemberBan(userID)
+		s.announceErasure(job)
 	}
 	if err := s.runJob(bg, job); err != nil {
 		return fmt.Errorf("%w: job %d: %w", ErrErasureFilesPending, job.ID, err)
 	}
 	return nil
+}
+
+// announceErasure tells connected clients what the committed erasure removed, with the frames
+// that already mean it: chat_bulk_deleted for the subject's newest messages and dm_channel_close
+// for a 1:1 DM whose other side is left. Best effort: a client that misses them (offline, or the
+// job resumed after a restart) reads the settled state on its next connect.
+func (s *ErasureService) announceErasure(job *db.ErasureJob) {
+	for channelID, ids := range job.RecentMessages {
+		s.hub.BroadcastChatBulkDeleted(channelID, ids)
+	}
+	for _, dm := range job.ClosedDMs {
+		for _, uid := range dm.UserIDs {
+			s.hub.CloseDMForUser(uid, dm.ChannelID)
+		}
+	}
 }
 
 func (s *ErasureService) runJob(ctx context.Context, job *db.ErasureJob) error {

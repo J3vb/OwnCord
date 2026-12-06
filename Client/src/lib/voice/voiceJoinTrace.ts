@@ -12,6 +12,7 @@
 // orchestration, the room event handlers, the connection diagnostics and the
 // debug-info builder can all reach it without a cycle.
 import { createLogger } from "../logger";
+import { isLoopbackHost } from "./livekitAddress";
 
 const log = createLogger("voiceJoinTrace");
 
@@ -155,6 +156,17 @@ export function redactTunnelUrl(url: string): string {
   return url.replace(/\/[0-9a-f]{64}(?=\/)/, "/…");
 }
 
+/** Whether `url` is a ws: URL with an explicit port on a loopback host, the
+ *  shape of the local TLS tunnel's address. */
+function isLoopbackTunnelUrl(url: string): boolean {
+  try {
+    const { protocol, host, port } = new URL(url);
+    return protocol === "ws:" && port !== "" && isLoopbackHost(host);
+  } catch {
+    return false;
+  }
+}
+
 /** Classify a resolved LiveKit URL for the timeline. A loopback result equal to
  *  the server's `direct_url` is `direct`; the local TLS tunnel and every other
  *  result are told apart by their loopback origin vs the proxy path. */
@@ -165,9 +177,7 @@ export function classifyJoinUrl(
 ): JoinUrlKind {
   if (directUrl !== undefined && resolved === directUrl) return "direct";
   if (resolved === proxyPath) return "passthrough";
-  if (resolved.startsWith("ws://127.0.0.1:") || resolved.startsWith("ws://localhost:"))
-    return "tunnel";
-  return "unknown";
+  return isLoopbackTunnelUrl(resolved) ? "tunnel" : "unknown";
 }
 
 /** Start a new attempt, abandoning any previous one that never finished

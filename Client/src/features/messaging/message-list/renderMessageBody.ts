@@ -70,6 +70,14 @@ function sendErrorReason(code: string | null): string {
   }
 }
 
+/** Why a failed row failed. A refusal of a send that carried files is about the files: the same
+ *  text would have gone out without them. */
+function failedRowReason(msg: Message): string {
+  return msg.errorCode === WsErrorCode.FORBIDDEN && (msg.attachments?.length ?? 0) > 0
+    ? messagingText("send.forbiddenFiles")
+    : sendErrorReason(msg.errorCode);
+}
+
 /** A message that is nothing but voice messages: no empty text line above the player. */
 function isVoiceOnly(msg: Message): boolean {
   return (
@@ -345,9 +353,7 @@ function renderSendFailedBar(
   signal: AbortSignal,
 ): HTMLDivElement {
   const bar = createElement("div", { class: "msg-send-failed" });
-  bar.appendChild(
-    createElement("span", { class: "msg-send-failed-text" }, sendErrorReason(msg.errorCode)),
-  );
+  bar.appendChild(createElement("span", { class: "msg-send-failed-text" }, failedRowReason(msg)));
   const retryBtn = createElement(
     "button",
     { class: "msg-send-retry", "data-testid": `msg-retry-${cid}` },

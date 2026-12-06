@@ -752,11 +752,11 @@ func TestSendMessage_DMMentionsResolve(t *testing.T) {
 	}
 }
 
-// TestMentionReach_AgreesWithMentionEntries pins MentionReach's expected
+// TestMentionReach_AgreesWithMentionEntries pins MentionReachSet's expected
 // (direct, broad) verdict per reader, including the @here statuses, and checks
 // that mentionEntries batches exactly the readers it reports a hit for. The
 // author and the author's blockers are removed by the caller, outside
-// MentionReach, so they are not part of this table.
+// MentionReachSet, so they are not part of this table.
 func TestMentionReach_AgreesWithMentionEntries(t *testing.T) {
 	t.Parallel()
 	svc, _, _ := newMentionFixture(t)
@@ -793,12 +793,12 @@ func TestMentionReach_AgreesWithMentionEntries(t *testing.T) {
 				}
 			}
 			for uid := int64(2); uid <= 4; uid++ {
-				direct, broad := MentionReach(tc.set.UserIDs, tc.set.Everyone, tc.set.HereOnly, uid, live[uid])
+				direct, broad := MentionReachSet(MentionIDSet(tc.set.UserIDs), tc.set.Everyone, tc.set.HereOnly, uid, live[uid])
 				if got := (verdict{direct, broad}); got != tc.want[uid] {
-					t.Errorf("user %d: MentionReach = %+v, want %+v", uid, got, tc.want[uid])
+					t.Errorf("user %d: MentionReachSet = %+v, want %+v", uid, got, tc.want[uid])
 				}
 				if hit := direct || broad; hit != batched[uid] {
-					t.Errorf("user %d: MentionReach hit = %v, mentionEntries batched = %v", uid, hit, batched[uid])
+					t.Errorf("user %d: MentionReachSet hit = %v, mentionEntries batched = %v", uid, hit, batched[uid])
 				}
 			}
 			if batched[authorID] {

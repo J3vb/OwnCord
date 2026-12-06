@@ -121,10 +121,13 @@ func routerMiddleware(r chi.Router, cfg *config.Config, slow *metrics.SlowRoutes
 	r.Use(recoverer) // slog-routing panic recovery (replaces chi's stderr-only Recoverer)
 	// The access log is proxy-aware so a reverse-proxy deployment records the real client; parsed once, never
 	// per request.
-	proxyNets := parseCIDRList(cfg.Server.TrustedProxies)
+	proxyNets := clientip.ParseCIDRListWarn(cfg.Server.TrustedProxies)
 	r.Use(requestLogger(proxyNets, slow)) // structured request/response logging
 	r.Use(SecurityHeadersWithTLS(cfg.TLS.Mode))
 	r.Use(MaxBodySizeUnless(defaultMaxBodySize, bodyCapExemptPattern, bodyCapExemptPrefixes...))
+	// Before the deadline table and routing, so both see the canonical media path; the request log above
+	// still records the path as sent.
+	r.Use(MediaSuffix())
 	r.Use(requestDeadlineMiddleware()) // 15 s deadline on non-streaming routes
 
 	if cfg.Server.WAFEnabled {
@@ -208,11 +211,11 @@ func recoverer(next http.Handler) http.Handler {
 	})
 }
 
-// requestLogger logs every HTTP request. Health checks and successful admin panel reads go to Debug (the
-// panel polls its own API and would bury real events); admin writes stay at Info, and 4xx/5xx keep
-// Warn/Error even under the admin prefix. It feeds slow (nil skips it) with route pattern and time, leaving
-// out routes the request deadline exempts, whose time says nothing about slowness. proxyNets is parsed once
-// at construction.
+// requestLogger logs every HTTP request. Health checks, successful admin panel reads and successful media
+// reads go to Debug (the panel polls its own API and a client loads dozens of images per screen, which would
+// bury real events); writes stay at Info, and 4xx/5xx keep Warn/Error under every prefix. It feeds slow (nil
+// skips it) with route pattern and time, leaving out routes the request deadline exempts, whose time says
+// nothing about slowness. proxyNets is parsed once at construction.
 func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +224,9 @@ func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.H
 			next.ServeHTTP(ww, r)
 			elapsed := time.Since(start)
 			status := ww.Status()
-			if slow != nil && !requestDeadlineExemptRequest(r.Method, r.URL.EscapedPath()) {
+			// The exempt table is keyed on canonical paths, so an extension path is judged as its canonical form.
+			canonical, _ := canonicalMediaPath(r.URL)
+			if slow != nil && !requestDeadlineExemptRequest(r.Method, canonical) {
 				if rctx := chi.RouteContext(r.Context()); rctx != nil {
 					slow.Observe(r.Method, rctx.RoutePattern(), elapsed)
 				}
@@ -243,7 +248,8 @@ func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.H
 			switch {
 			case path == "/health" || path == "/api/v1/health":
 				slog.Debug("http request", attrs...)
-			case status < 400 && (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(path, "/admin/api/"):
+			case status < 400 && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+				(strings.HasPrefix(path, "/admin/api/") || mediaReadPath.MatchString(canonical)):
 				slog.Debug("http request", attrs...)
 			case status >= 500:
 				slog.Error("http request", attrs...)

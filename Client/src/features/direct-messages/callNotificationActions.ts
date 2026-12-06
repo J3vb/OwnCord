@@ -16,9 +16,10 @@ import { desktop } from "../../platform/desktop";
 import type { CallAction } from "../../platform/contracts/callService";
 import { isSelfMuted, voiceStore } from "../../stores/voice.store";
 import type { PageApi, PageState } from "../../pages/main-page/pageState";
-import { isHostRing } from "./callAlerts";
+import { isHostRing, withdrawHostCall } from "./callAlerts";
 import { actOnPushRing } from "./pushRingActions";
 import { pushSessionInstance } from "../push/pushSubscription";
+import { abandonCallRejoin, callHeldForRejoin } from "../voice/rejoinHold";
 
 /** The call's own controls, as every other surface presses them. */
 export interface CallControls {
@@ -29,6 +30,16 @@ export interface CallControls {
 type Rings = Pick<PageState, "ringCtrl" | "ws">;
 type Answers = Pick<PageApi, "acceptRing" | "joinDmCall">;
 type RingAction = Extract<CallAction, { readonly channelId: number }>;
+
+/**
+ * A ring an earlier session left on screen is not this page's. Nobody here
+ * will answer it, so it comes down rather than leave the phone ringing.
+ * Decline is already taken down by the host, and a ring this page shows in
+ * the app is its own to end.
+ */
+function leaveEarlierRing(action: RingAction, ringing: boolean): void {
+  if (!ringing && action.kind !== "decline") withdrawHostCall(action.channelId);
+}
 
 /** Accept, Decline or a tap on the ringing call's notification. */
 function actOnRing(action: RingAction, st: Rings, pg: Answers, owner: AbortSignal): void {
@@ -41,8 +52,10 @@ function actOnRing(action: RingAction, st: Rings, pg: Answers, owner: AbortSigna
   }
   // Another server's or account's ring with the same channel id as this page's.
   if (instance !== undefined && instance !== pushSessionInstance()) return;
-  // A ring an earlier session left on screen is not this page's.
-  if (instance === undefined && !isHostRing(action.channelId)) return;
+  if (instance === undefined && !isHostRing(action.channelId)) {
+    leaveEarlierRing(action, ringing);
+    return;
+  }
   if (action.kind === "decline") {
     if (ringing) st.ringCtrl?.decline();
   } else if (action.kind === "accept" && ringing) {
@@ -59,8 +72,10 @@ function actOnMic(kind: "mute" | "unmute", controls: CallControls): void {
   const voice = voiceStore.getState();
   // The notification can be pressed for a moment after its call ended, and
   // outside a call the app's mute is a setting for the next one: not what
-  // the button promised.
-  if (voice.currentChannelId === null && voice.voiceStatus === "idle") return;
+  // the button promised. A call held for a restart's rejoin is still the
+  // notification's call: the mute is the one the rejoin takes.
+  const inCall = voice.currentChannelId !== null || voice.voiceStatus !== "idle";
+  if (!inCall && !callHeldForRejoin()) return;
   // The button names the state it promised. Already there (muted from the
   // app as the button was pressed): nothing to do, and no toggle that would
   // flip it back.
@@ -81,7 +96,9 @@ function act(
       return;
     case "leave":
       // One teardown whatever the call is doing, a reconnect included; with
-      // no call left it does nothing.
+      // no call left it does nothing. A call held for a restart's rejoin is
+      // left by giving the rejoin up.
+      abandonCallRejoin();
       controls.onDisconnect();
       return;
     default:

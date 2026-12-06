@@ -25,6 +25,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/linkpreview"
 	"github.com/J3vb/OwnCord/Server/service"
+	"github.com/J3vb/OwnCord/Server/updater"
 )
 
 // closeStepBudget bounds each close step on its own, except the HTTP drain.
@@ -111,8 +112,19 @@ func (a *App) startTLS() error {
 	a.tlsCfg = tlsResult.TLSConfig
 	a.httpHandler = tlsResult.HTTPHandler
 	admin.SetServedCertificate(tlsCfg.Mode, tlsResult.Served.Current)
+	watchCtx, watchCancel := context.WithCancel(a.bgCtx)
+	watchDone := tlsResult.StartRenewalWatch(watchCtx, a.log)
+	a.onClose("acme-renewal-watch", func(ctx context.Context) error {
+		watchCancel()
+		select {
+		case <-watchDone:
+		case <-ctx.Done():
+		}
+		return nil
+	})
 
 	printBanner(a.cfg, a.deps.Version, a.tlsCfg != nil, tlsResult.Fingerprint)
+	warnBindAddress(a.log, a.cfg, updater.RunningInContainer())
 	return nil
 }
 
@@ -199,7 +211,7 @@ func (a *App) startPlugins() error {
 }
 
 // pushDispatchEnabled is push.enabled alone: one switch turns on device
-// registration and sending. The deprecated push.dispatch_enabled is ignored.
+// registration and sending.
 func pushDispatchEnabled(cfg *config.Config) bool {
 	return cfg.Push.Enabled
 }
@@ -334,9 +346,9 @@ func (a *App) startMaintenance() error {
 	return nil
 }
 
-// startACME serves the HTTP-01 challenge and the HTTP-to-HTTPS redirect on :80.
+// startACME serves the HTTP-01 challenge and the HTTP-to-HTTPS redirect on port 80 of the bind address.
 func (a *App) startACME() error {
-	a.acmeSrv = startACMEServer(a.log, a.httpHandler)
+	a.acmeSrv = startACMEServer(a.log, a.httpHandler, a.cfg.Server.ListenAddr(80))
 	return nil
 }
 
@@ -346,7 +358,7 @@ func (a *App) startACME() error {
 // does: in-flight broadcasts must still reach a live hub and persister, or the
 // frames vanish from the replay store across the restart.
 func (a *App) startHTTP() error {
-	a.addr = fmt.Sprintf(":%d", a.cfg.Server.Port)
+	a.addr = a.cfg.Server.ListenAddr(a.cfg.Server.Port)
 	a.srv = &http.Server{
 		Addr:         a.addr,
 		Handler:      a.router,

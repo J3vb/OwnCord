@@ -538,7 +538,7 @@ func TestUpload_BlockedFileTypes(t *testing.T) {
 		filename string
 		content  []byte
 	}{
-		{"PE executable", "test.exe", append([]byte("MZ"), make([]byte, 50)...)},
+		{"PE executable", "test.png", append([]byte("MZ"), make([]byte, 50)...)},
 		{"ELF binary", "test.bin", append([]byte("\x7fELF"), make([]byte, 50)...)},
 		{"Mach-O 64-bit", "test.macho", append([]byte("\xcf\xfa\xed\xfe"), make([]byte, 50)...)},
 		{"Mach-O 32-bit", "test.macho32", append([]byte("\xce\xfa\xed\xfe"), make([]byte, 50)...)},

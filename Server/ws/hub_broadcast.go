@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -37,7 +38,7 @@ type broadcastMsg struct {
 	// nsfwChannelID marks a content-bearing channel event whose NSFW gate is resolved
 	// at dispatch, not enqueue (hub_content_gate.go). A list precomputed at enqueue is
 	// unsound: a later revocation is invisible to it, and a frame enqueued while
-	// unlabelled would reach every subscriber and plugin if labelled before dispatch.
+	// unlabelled would reach every subscriber if labelled before dispatch.
 	nsfwChannelID int64
 	// laneChannelID, on a global frame, names the channel whose parked content it
 	// must not overtake (BroadcastChannelDelete); ordering only.
@@ -60,13 +61,6 @@ func (h *Hub) BroadcastToChannel(channelID int64, msg []byte) {
 // BroadcastToAll enqueues msg for every connected client, non-blocking.
 func (h *Hub) BroadcastToAll(msg []byte) {
 	h.enqueue(broadcastMsg{channelID: 0, msg: msg}, "global message")
-}
-
-// BroadcastToAllExcept is BroadcastToAll minus excludeUserID. It shares the
-// h.broadcast queue and seqMu-serialized deliverBroadcast, which keeps two
-// broadcasts about one user in order; direct pub/sub would reorder.
-func (h *Hub) BroadcastToAllExcept(excludeUserID int64, msg []byte) {
-	h.enqueue(broadcastMsg{channelID: 0, excludeUserID: excludeUserID, msg: msg}, "global message")
 }
 
 // broadcastChannelScoped enqueues msg for the clients whose role may READ channelID,
@@ -104,9 +98,6 @@ func (h *Hub) BroadcastChannelCreate(ch *db.Channel) {
 		fireBroadcastChannelCreateRaceHook(uid)
 		var frame []byte
 		for _, live := range h.clientsOf(uid) {
-			if !live.sendsChannel(ch.Type) {
-				continue
-			}
 			if frame == nil {
 				frame = buildChannelCreateFor(ch, private, h.refreshChannelVisibilityAffordances(ctx, ch, uid))
 			}
@@ -174,6 +165,17 @@ func (h *Hub) BroadcastChatBulkDeleted(channelID int64, messageIDs []int64) {
 	h.noteIfThread(channelID)
 }
 
+// CloseDMForUser tells userID's sockets that channelID left their DM list. dm_channel_close is
+// unsequenced, so the visibility watermark moves first: a socket warm-reconnecting between the two
+// must already see it, since seq replay can never redeliver the frame.
+func (h *Hub) CloseDMForUser(userID, channelID int64) {
+	h.MarkVisibilityChanged()
+	msg := fmt.Appendf(nil, `{"type":%q,"payload":{"channel_id":%d}}`, MsgTypeDMChannelClose, channelID)
+	if !h.SendToUser(userID, msg) {
+		slog.Debug("hub: CloseDMForUser: user not connected", "user_id", userID, "channel_id", channelID)
+	}
+}
+
 // BroadcastMemberBan sends member_ban to all clients and disconnects the banned user.
 func (h *Hub) BroadcastMemberBan(userID int64) {
 	h.BroadcastToAll(buildMemberBan(userID))
@@ -209,13 +211,6 @@ func (h *Hub) BroadcastMemberUnban(userID int64) {
 // BroadcastUserUpdate sends user_update to all clients when a user changes their profile.
 func (h *Hub) BroadcastUserUpdate(u UserUpdate) {
 	h.BroadcastToAll(buildUserUpdate(u))
-}
-
-// BroadcastMemberUpdate sends member_update to all clients and re-evaluates the
-// user's live channel subscriptions.
-func (h *Hub) BroadcastMemberUpdate(userID int64, roleName string) {
-	h.BroadcastToAll(buildMemberUpdate(userID, roleName, nil))
-	h.revokeUnreadableChannels(userID)
 }
 
 // revokeUnreadableChannels drops channel-topic subscriptions the user's new role
@@ -297,7 +292,7 @@ func (h *Hub) sendSequencedToUsers(channelID int64, userIDs []int64, mark uint64
 // and sends it via pub/sub. g is the NSFW gate resolved off the dispatch goroutine;
 // the zero gateResult is unfiltered.
 func (h *Hub) deliverGated(bm broadcastMsg, g gateResult) {
-	contentFilter, labelled, gateUnconfirmed := g.allow, g.labelled, g.unconfirmed
+	contentFilter, gateUnconfirmed := g.allow, g.unconfirmed
 
 	// The replay copy's JSON work happens before seqMu. A presence window builds its
 	// frame under the lock and has nothing to precompute.
@@ -315,7 +310,7 @@ func (h *Hub) deliverGated(bm broadcastMsg, g gateResult) {
 
 	// The debug log is emitted after seqMu is released so a slow sink never extends
 	// the critical section that serializes every broadcast.
-	seq, delivered, channelSend, pluginMsg := func() (seq uint64, delivered int, channelSend bool, pluginMsg []byte) {
+	seq, delivered, channelSend := func() (seq uint64, delivered int, channelSend bool) {
 		h.seqMu.Lock()
 		start := time.Now()
 		defer h.seqMu.Unlock()
@@ -327,28 +322,28 @@ func (h *Hub) deliverGated(bm broadcastMsg, g gateResult) {
 		// ack only max(seq) it could never be requested back. allowTopicFrame owns the
 		// shed handling (count, watermark, loss mark).
 		if !h.allowTopicFrame(bm, limiterKey) {
-			return 0, 0, false, nil
+			return 0, 0, false
 		}
 
 		var private map[int64][]byte
 		if bm.presence != nil {
 			bm.msg, private = h.buildPresenceBatch(bm.presence)
 			if bm.msg == nil {
-				return 0, 0, false, nil
+				return 0, 0, false
 			}
 		}
 
 		if bm.members != nil {
 			bm.msg = h.memberUpdatesWithoutErased(bm.members, bm.msg)
 			if bm.msg == nil {
-				return 0, 0, false, nil
+				return 0, 0, false
 			}
 		}
 
 		// A frame naming an erased user, from a request that read its rows before the
 		// erasure and reached the hub after the purge, must not be sequenced.
 		if h.dropsForTombstonesWith(bm.msg, preRefs) {
-			return 0, 0, false, nil
+			return 0, 0, false
 		}
 
 		seq = h.nextSeq()
@@ -363,13 +358,6 @@ func (h *Hub) deliverGated(bm broadcastMsg, g gateResult) {
 		stored := storedCopy(rs, bm.msg, msg, seq)
 		h.replayBuf.pushEntry(seq, bm.channelID, contentBearing, stored)
 		h.persistEvent(seq, bm.channelID, stored)
-
-		// Plugin fan-out is captured here and called after seqMu is released on this same
-		// dispatch goroutine, so sink order equals seq order. A plugin has no NSFW
-		// acknowledgement, so a labelled channel's content never reaches it.
-		if h.events.pluginSink.Load() != nil && !labelled {
-			pluginMsg = msg
-		}
 
 		switch {
 		case bm.recipients != nil:
@@ -391,12 +379,8 @@ func (h *Hub) deliverGated(bm broadcastMsg, g gateResult) {
 			}
 			channelSend = true
 		}
-		return seq, delivered, channelSend, pluginMsg
+		return seq, delivered, channelSend
 	}()
-
-	if pluginMsg != nil {
-		h.dispatchToPlugins(pluginMsg)
-	}
 
 	// Instrumentation runs after seqMu is released. seq == 0 means the topic limiter
 	// shed the frame.

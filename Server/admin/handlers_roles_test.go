@@ -25,8 +25,7 @@ func newRolesHandler(t *testing.T, database *db.DB) (http.Handler, *mockHub, *mo
 	t.Helper()
 	hub := &mockHub{}
 	inv := &mockPermInvalidator{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, inv,
-		newTestServicesFor(database, hub, inv))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, inv))
 	return handler, hub, inv, createAdminUser(t, database)
 }
 
@@ -148,7 +147,7 @@ func TestAdminAPI_Roles_ServiceUnavailableFailsClosed(t *testing.T) {
 	// unchecked write.
 	svc := newTestServices(database)
 	svc.Roles = nil
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	token := createAdminUser(t, database)
 
 	for _, tc := range []struct {

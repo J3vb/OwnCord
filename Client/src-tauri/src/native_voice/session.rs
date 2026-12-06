@@ -39,6 +39,7 @@ mod events;
 mod music;
 mod publish_options;
 mod screen_share;
+mod signal_transport;
 mod video_bitrate;
 
 use audio_line::off_runtime;
@@ -513,6 +514,7 @@ impl NativeSession {
                 .into_iter()
                 .collect::<Vec<_>>()
         );
+        signal_transport::install();
         let (room, events) = Room::connect(url, token, options)
             .await
             .map_err(|e| e.to_string())?;
@@ -540,8 +542,7 @@ impl NativeSession {
         let forwarder = tokio::spawn(forward_events(
             events,
             on_event.clone(),
-            frames.observer(),
-            playout.listener(),
+            (frames.observer(), playout.listener()),
             [
                 camera.clone(),
                 screen_publication.clone(),
@@ -727,10 +728,11 @@ impl NativeSession {
     pub async fn begin_microphone(&mut self, enabled: bool, bitrate: Option<u64>) -> MicStep {
         self.mic_epoch += 1;
         let epoch = self.mic_epoch;
-        let was_withdrawn = enabled && self.mic_withdrawn.take();
+        let was_withdrawn = enabled && (self.mic_withdrawn.take() || self.mic_is_orphaned());
         if was_withdrawn {
-            // The SFU dropped the publication; the track is dead. Best effort
-            // unpublish, then fall through to a fresh first publish.
+            // The SFU dropped the publication, or a reconnect's republish of
+            // it failed; the track is dead. Best effort unpublish, then fall
+            // through to a fresh first publish.
             if let Some(track) = self.mic.take() {
                 let _ = self
                     .room
@@ -773,6 +775,21 @@ impl NativeSession {
             track.mute();
         }
         self.stop_step()
+    }
+
+    /// The microphone track has no publication behind it while the room is
+    /// connected: the SDK's republish after a full reconnect failed and
+    /// left the track unpublished, with no event to say so.
+    fn mic_is_orphaned(&self) -> bool {
+        self.mic.as_ref().is_some_and(|track| {
+            mic_orphaned(
+                self.room.connection_state() == ConnectionState::Connected,
+                self.room
+                    .local_participant()
+                    .track_publications()
+                    .contains_key(&track.sid()),
+            )
+        })
     }
 
     fn stop_step(&self) -> MicStep {
@@ -1168,14 +1185,6 @@ impl NativeSession {
             .set_gain(identity, playout::Volume::Microphone, volume);
     }
 
-    /// The gain for `identity`'s screen-share audio, 1.0 is unity (the web
-    /// path's screen-share element volume, 0 to 1, 0 when muted).
-    pub fn set_screenshare_volume(&self, identity: &str, volume: f32) {
-        self.playout_controls
-            .mixer()
-            .set_gain(identity, playout::Volume::ScreenShare, volume);
-    }
-
     /// Switch the capture or playout device (a running stream moves to it).
     /// An empty id selects the default, the first listed device.
     /// The caller runs [`DeviceSwitch::apply`] on a blocking thread, without
@@ -1287,6 +1296,16 @@ fn release_slot(slot: &mut Option<VideoPublication>, sid: &TrackSid) -> Option<u
     None
 }
 
+/// Whether a held microphone track needs a fresh publish. Judged only while
+/// connected: a full reconnect sets Connected after its republish tasks
+/// finish, so an enable during that restart does not publish a second
+/// microphone beside the SDK's republish (which nothing would unpublish). A
+/// signal resume can also set Connected while a republish still runs; that
+/// overlap is narrow and not guarded here.
+fn mic_orphaned(connected: bool, published: bool) -> bool {
+    connected && !published
+}
+
 /// Shared between `forward_events` (sets it on a revocation) and
 /// `set_microphone` (consumes it on the next enable).
 #[derive(Clone, Default)]
@@ -1336,5 +1355,7 @@ fn apply_republish(
     }
 }
 
+#[cfg(test)]
+mod events_tests;
 #[cfg(test)]
 mod tests;

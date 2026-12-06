@@ -1,6 +1,7 @@
 /** The shapes the image lightbox and its lazy gallery module share. */
 
 import type { ExternalImageSource } from "../../../platform/contracts/externalContent";
+import type { ImageLoadOptions } from "./attachmentExternal";
 
 /** One image of a message's lightbox sequence. `url` is the resolved server URL. */
 export interface LightboxGalleryItem {
@@ -47,7 +48,7 @@ export interface LightboxHandle {
   /** True while the image menu is open; it owns the arrow keys. */
   isImageMenuOpen(): boolean;
   /** Passed in so the lazy gallery module imports only types from here. */
-  fetchImageAsObjectUrl(url: string): Promise<string | null>;
+  fetchImageAsObjectUrl(url: string, opts?: ImageLoadOptions): Promise<string | null>;
   thumbnailUrl(fileUrl: string, mime: string): string;
   shownImageUrl(fileUrl: string, mime: string): string;
   close(): void;

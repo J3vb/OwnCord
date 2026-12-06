@@ -93,13 +93,18 @@ function mutateRow(model: RowModel, field: string): RowModel {
 }
 
 describe("buddies rows: every field draws", () => {
-  it("every row model field changes the row, and a patch equals a fresh draw", async () => {
-    await assertEveryFieldDraws(rowModel, draw, mutateRow, {
-      patch: { fields: ["status", "mobile", "dimmed", "room"], apply: buddiesRows.patch.apply },
-      bindingOnly: { kind: "discriminant: a different kind is a different model type" },
-      settle,
-    });
-  });
+  // About 1 s alone; a loaded CI runner with coverage once took past the 2 s default.
+  it(
+    "every row model field changes the row, and a patch equals a fresh draw",
+    { timeout: 10_000 },
+    async () => {
+      await assertEveryFieldDraws(rowModel, draw, mutateRow, {
+        patch: { fields: ["status", "mobile", "dimmed", "room"], apply: buddiesRows.patch.apply },
+        bindingOnly: { kind: "discriminant: a different kind is a different model type" },
+        settle,
+      });
+    },
+  );
 
   it("each line kind draws differently", () => {
     const base = fc.sample(rowModel, 1)[0]!;

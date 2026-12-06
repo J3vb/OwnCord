@@ -375,9 +375,17 @@ test("What's new: the embedded release notes load from the top bar version", asy
 
   await expect(page.locator(".page-title")).toHaveText("What's new");
   await expect(page.locator(".status-line-title")).toContainText("This server runs OwnCord");
-  // A dev build has no notes of its own, so every release is in the history.
+  // A dev build has no notes of its own, so every bundled release is in the history: 3.0.0 and newer,
+  // with the older ones behind the full-history link.
   const history = page.locator(".whats-new-history details");
-  expect(await history.count()).toBeGreaterThan(3);
+  expect(await history.count()).toBeGreaterThan(0);
+  for (const summary of await history.locator("summary").allTextContents()) {
+    expect(summary.trim()).toMatch(/^v([3-9]|[1-9]\d+)\./);
+  }
+  await expect(page.locator(".whats-new-full-history")).toHaveAttribute(
+    "href",
+    "https://github.com/J3vb/OwnCord/blob/main/CHANGELOG.md",
+  );
   await history.first().locator("summary").click();
   await expect(history.first().locator(".changelog-body li").first()).toBeVisible();
   await expect(page.locator(".whats-new-repo")).toHaveAttribute(

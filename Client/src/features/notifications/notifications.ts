@@ -30,8 +30,6 @@ import {
   currentHost,
 } from "@lib/notificationDelivery";
 
-export { openMessageTarget } from "@lib/notificationDelivery";
-
 /** Check if the app window is currently focused. */
 function isWindowFocused(): boolean {
   return document.hasFocus();

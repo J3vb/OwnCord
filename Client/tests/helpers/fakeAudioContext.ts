@@ -68,7 +68,12 @@ export class FakeAudioContext {
   /** The one track every MediaStreamDestination of this context emits. */
   readonly outputTrack: MediaStreamTrack;
   readonly audioWorklet: { addModule: ReturnType<typeof vi.fn> };
-  readonly resume = vi.fn(async () => {});
+  readonly resume = vi.fn(async () => {
+    if (this.state !== "closed") this.state = "running";
+  });
+  readonly suspend = vi.fn(async () => {
+    if (this.state !== "closed") this.state = "suspended";
+  });
   readonly close = vi.fn(async () => {
     this.state = "closed";
   });

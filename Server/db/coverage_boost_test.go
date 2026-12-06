@@ -597,47 +597,6 @@ func TestGetAllChannelPermissionsForRole_WithOverrides(t *testing.T) {
 	}
 }
 
-// ─── GetChannelTypes ────────────────────────────────────────────────────────
-
-func TestGetChannelTypes_Empty(t *testing.T) {
-	t.Parallel()
-	database := openMigratedMemory(t)
-
-	result, err := database.GetChannelTypes(context.Background(), nil)
-	mustDo(t, "GetChannelTypes", err)
-	if len(result) != 0 {
-		t.Errorf("expected empty map, got %d", len(result))
-	}
-}
-
-func TestGetChannelTypes_ReturnsTypes(t *testing.T) {
-	t.Parallel()
-	database := openMigratedMemory(t)
-
-	ch1, _ := database.CreateChannel(context.Background(), "type-text", "text", "", "", 0)
-	ch2, _ := database.CreateChannel(context.Background(), "type-voice", "voice", "", "", 0)
-
-	result, err := database.GetChannelTypes(context.Background(), []int64{ch1, ch2})
-	mustDo(t, "GetChannelTypes", err)
-	if result[ch1] != "text" {
-		t.Errorf("ch1 type = %q, want 'text'", result[ch1])
-	}
-	if result[ch2] != "voice" {
-		t.Errorf("ch2 type = %q, want 'voice'", result[ch2])
-	}
-}
-
-func TestGetChannelTypes_NonExistentIDs(t *testing.T) {
-	t.Parallel()
-	database := openMigratedMemory(t)
-
-	result, err := database.GetChannelTypes(context.Background(), []int64{99999})
-	mustDo(t, "GetChannelTypes", err)
-	if len(result) != 0 {
-		t.Errorf("expected empty map for non-existent IDs, got %d", len(result))
-	}
-}
-
 // ─── CountUsersWithoutTOTP ──────────────────────────────────────────────────
 
 func TestCountUsersWithoutTOTP_AllWithout(t *testing.T) {

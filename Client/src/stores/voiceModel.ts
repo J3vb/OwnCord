@@ -29,9 +29,6 @@ export type VoiceStatus = "idle" | "joining" | "securing" | "connected" | "recon
 export interface VoiceConfig {
   readonly quality: string;
   readonly bitrate: number;
-  readonly threshold_mode: string;
-  readonly mixing_threshold: number;
-  readonly top_speakers: number;
   readonly max_users: number;
 }
 
@@ -89,6 +86,11 @@ export interface VoiceState {
    *  the moderator's mute holds; a leave drops that mute, as for the deafen
    *  above. Optional for the fixture reason above. */
   readonly moderatorMuted?: boolean;
+  /** The local mute was laid on by the SFU's grant dropping the microphone, not chosen by the
+   *  member or a moderator. A grant that drops for a server mute or deafen looks the same, so a
+   *  moderator's mute arriving over this one still counts as the moderator's. Cleared by any
+   *  other change of the local mute. Optional for the fixture reason above. */
+  readonly grantMuted?: boolean;
   /** The member was already muted when they deafened, so undeafening restores
    *  that mute instead of lifting it. Written by the widget's deafen toggle and
    *  cleared by the widget's undeafen. Like localDeafened it outlives a leave, so a
@@ -132,6 +134,9 @@ export interface VoiceState {
   /** The SFU grant leaves out screen share (no Share Screen permission here).
    *  Absent reads as allowed. Written from the voice session. */
   readonly shareDenied?: boolean;
+  /** The SFU grant leaves out the camera (no Use Video permission here, or the AFK channel).
+   *  Absent reads as allowed. Written from the voice session. */
+  readonly cameraDenied?: boolean;
   /** Epoch ms when the local user joined the current voice channel (for elapsed timer). */
   readonly joinedAt: number | null;
   /** The channel a switch out of a live call asked for, while the server has
@@ -215,6 +220,7 @@ export function createVoiceState(): VoiceState {
     localServerDeafened: false,
     moderatorDeafened: false,
     moderatorMuted: false,
+    grantMuted: false,
     mutedBeforeDeafen: false,
     pttGated: false,
     phoneCallHold: false,

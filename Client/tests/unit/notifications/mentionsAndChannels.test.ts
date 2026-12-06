@@ -4,8 +4,8 @@ import {
   notifyChannelActivity,
   notifyIncomingMessage,
   notifyMention,
-  openMessageTarget,
 } from "../../../src/features/notifications/notifications";
+import { openMessageTarget } from "../../../src/lib/notificationDelivery";
 import { channelsStore } from "../../../src/stores/channels.store";
 import { setBlockedByMe } from "../../../src/stores/blocks.store";
 import type { ChannelActivityEntry } from "../../../src/lib/types";

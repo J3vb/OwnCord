@@ -17,9 +17,6 @@ vi.mock("@tauri-apps/api/core", () => mocks.apiCoreMock());
 vi.mock("@tauri-apps/api/event", () => mocks.apiEventMock());
 vi.mock("@tauri-apps/plugin-deep-link", () => mocks.deepLinkMock());
 vi.mock("@lib/prefs/appearance", () => mocks.prefsAppearanceMock());
-vi.mock("/src/features/connection/connectionDiagnostics", () =>
-  mocks.netConnectionDiagnosticsMock(),
-);
 vi.mock("../../src/features/messaging/pendingMessages", () => mocks.pendingMessagesMock());
 vi.mock("../../src/platform/desktop/pushToTalk", () => mocks.desktopPushToTalkMock());
 vi.mock("@lib/logPersistence", () => mocks.logPersistenceMock());
@@ -87,7 +84,12 @@ describe("main.ts wiring of the router", () => {
 
   it("an invite arriving on the main page signs out for a server switch, and the next connect mount takes it once", async () => {
     // Sign in and reach the main page the way the connected overlay does.
-    setAuth("tok", { id: 1, username: "alex", avatar: null, role: "member" }, "Srv", "");
+    setAuth(
+      "tok",
+      { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
+      "Srv",
+      "",
+    );
     const { navigate } = await import("../../src/app/router");
     navigate("main");
     await vi.waitFor(() => expect(createMainPage).toHaveBeenCalledTimes(1));

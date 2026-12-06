@@ -123,7 +123,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.appendChild(host);
   signInAs(
-    { id: SELF, username: "me", avatar: null, role: "member" },
+    { role_ids: [], id: SELF, username: "me", avatar: null, role: "member" },
     { token: "t", serverName: "s", motd: "" },
   );
   membersStore.setState(() => ({

@@ -46,10 +46,25 @@ export const pushRegistration: PushRegistration = {
     if (!isAndroidHost()) return;
     await withHost((h) => h.unregister(instance), undefined);
   },
+  async unregisterHost(hostName) {
+    if (!isAndroidHost()) return;
+    await withHost((h) => h.unregisterHost(hostName), undefined);
+  },
+  async setLive(instance) {
+    if (!isAndroidHost()) return;
+    await withHost((h) => h.setLive(instance), undefined);
+  },
   follow(signal, onEvent) {
     if (!isAndroidHost()) return;
     host().then(
       (h) => h.follow(signal, onEvent),
+      (err: unknown) => log.warn("Push host side unavailable", err),
+    );
+  },
+  onOpen(signal, onTap) {
+    if (!isAndroidHost()) return;
+    host().then(
+      (h) => h.onOpen(signal, onTap),
       (err: unknown) => log.warn("Push host side unavailable", err),
     );
   },

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -88,7 +89,7 @@ func TestRetention_SweepPurgesTheReplayTiers(t *testing.T) {
 	svc := newRetention(t, database, dir)
 	hub := &recordingRetentionHub{}
 	svc.SetHub(hub)
-	if _, err := svc.SetChannelPolicy(ctx, uid, chID, 7); err != nil {
+	if err := applyRetentionChange(ctx, svc, uid, channelRetention(chID, 7)); err != nil {
 		t.Fatal(err)
 	}
 	rep, err := svc.Tick(ctx)
@@ -111,7 +112,7 @@ func TestRetention_SweepPurgesTheReplayTiers(t *testing.T) {
 	old2, fresh2 := ids2[:2], ids2[2]
 	persistChatFrames(t, database, chID2, ids2)
 	bare := newRetention(t, database, dir)
-	if _, err := bare.SetChannelPolicy(ctx, uid, chID2, 7); err != nil {
+	if err := applyRetentionChange(ctx, bare, uid, channelRetention(chID2, 7)); err != nil {
 		t.Fatal(err)
 	}
 	if rep, err := bare.Tick(ctx); err != nil || rep.Messages != 2 {
@@ -142,7 +143,7 @@ func TestRetention_ReplayPurgeIsRetriedFromTheJournal(t *testing.T) {
 	svc := newRetention(t, database, dir)
 	hub := &recordingRetentionHub{fail: true}
 	svc.SetHub(hub)
-	if _, err := svc.SetChannelPolicy(ctx, uid, chID, 7); err != nil {
+	if err := applyRetentionChange(ctx, svc, uid, channelRetention(chID, 7)); err != nil {
 		t.Fatal(err)
 	}
 	rep, err := svc.Tick(ctx)
@@ -177,20 +178,22 @@ func TestRetention_ReplayPurgeIsRetriedFromTheJournal(t *testing.T) {
 		t.Errorf("runs still listed after the resumed purge: %+v", runs)
 	}
 
-	// The crash, by hand: ids journaled, the purge never ran, the process
-	// died — the next tick purges them.
-	runID, err := database.StartRetentionRun(ctx)
-	mustDo(t, "StartRetentionRun", err)
-	mustDo(t, "RecordRetentionRunPurge", database.RecordRetentionRunPurge(ctx, runID, []int64{999}))
-	mustDo(t, "FinishRetentionRun", database.FinishRetentionRun(ctx, runID, 0, ""))
+	// The crash: a journaled batch committed (ids and files in the run), the
+	// purge never ran, the process died — the next tick purges them. The
+	// channel has no window of its own, so only the resume touches it.
+	crashCh, _ := seedRetentionChannel(t, database, "purge-crash", uid, dir, 1)
+	runID, crashed, _, err := database.SweepRetentionJournaled(ctx, 0, crashCh, retentionNow.Add(-7*24*time.Hour), RetentionBatch, true)
+	if err != nil || runID == 0 || len(crashed) != 1 {
+		t.Fatalf("journaled sweep = run %d, ids %v, %v", runID, crashed, err)
+	}
 	if _, err := svc.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if last := hub.purged[len(hub.purged)-1]; !slices.Equal(last, []int64{999}) {
-		t.Errorf("last purge = %v, want [999] from the journal", last)
+	if last := hub.purged[len(hub.purged)-1]; !slices.Equal(last, crashed) {
+		t.Errorf("last purge = %v, want %v from the journal", last, crashed)
 	}
-	if got, _ := database.GetRetentionRun(ctx, runID); len(got.PurgePending) != 0 {
-		t.Errorf("journal after the resumed purge = %v", got.PurgePending)
+	if runs, _ := database.ListUnfinishedRetentionRuns(ctx); len(runs) != 0 {
+		t.Errorf("runs still listed after the resumed purge: %+v", runs)
 	}
 }
 
@@ -201,23 +204,29 @@ func TestRetention_ReplayMarkersResumesPendingRunBeforeServing(t *testing.T) {
 	t.Parallel()
 	database := newTestDB(t)
 	ctx := context.Background()
-	runID, err := database.StartRetentionRun(ctx)
-	mustDo(t, "StartRetentionRun", err)
-	mustDo(t, "RecordRetentionRunPurge", database.RecordRetentionRunPurge(ctx, runID, []int64{991}))
-	mustDo(t, "FinishRetentionRun", database.FinishRetentionRun(ctx, runID, 0, ""))
+	dir := t.TempDir()
+	uid := mustCreateUser(t, database, "retention-startup-owner", "hash", 1)
+	chID, files := seedRetentionChannel(t, database, "startup-resume", uid, dir, 1)
+	// The prior process committed a journaled batch and died before the purge.
+	runID, pending, _, err := database.SweepRetentionJournaled(ctx, 0, chID, retentionNow.Add(-7*24*time.Hour), RetentionBatch, true)
+	if err != nil || runID == 0 || len(pending) != 1 {
+		t.Fatalf("journaled sweep = run %d, ids %v, %v", runID, pending, err)
+	}
 
 	hub := &recordingRetentionHub{}
-	svc := NewRetentionService(database)
+	svc := newRetention(t, database, dir)
 	svc.SetHub(hub)
-	svc.SetMarkers(newTestMarkers(t))
 	if n, err := svc.ReplayMarkers(ctx); err != nil || n != 0 {
 		t.Fatalf("ReplayMarkers = %d, %v; want a successful journal-only resume", n, err)
 	}
-	if got := hub.all(); !slices.Equal(got, []int64{991}) {
-		t.Fatalf("start-up purge = %v, want [991]", got)
+	if got := hub.all(); !slices.Equal(got, pending) {
+		t.Fatalf("start-up purge = %v, want %v", got, pending)
 	}
-	if run, err := database.GetRetentionRun(ctx, runID); err != nil || len(run.PurgePending) != 0 {
-		t.Fatalf("run after start-up resume = %+v, %v", run, err)
+	if runs, err := database.ListUnfinishedRetentionRuns(ctx); err != nil || len(runs) != 0 {
+		t.Fatalf("runs after start-up resume = %+v, %v", runs, err)
+	}
+	if fileExists(t, filepath.Join(dir, files[0])) {
+		t.Errorf("%s still on disk after the start-up resume", files[0])
 	}
 }
 
@@ -238,7 +247,7 @@ func TestRetention_ReplayMarkersPurgesPersistedEvents(t *testing.T) {
 	svc := NewRetentionService(database)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(markers)
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	seq, err := database.SequenceValue(ctx, db.SequenceFloorChannels)
 	mustDo(t, "SequenceValue", err)
 	mustDo(t, "RecordMessagesSweep", markers.RecordMessagesSweep(ctx, chID, retentionNow.Add(-7*24*time.Hour).Format("2006-01-02 15:04:05"), seq))

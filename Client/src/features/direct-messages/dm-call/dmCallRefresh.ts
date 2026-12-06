@@ -5,7 +5,7 @@ import { isSelfMuted, voiceStore, type VoiceState } from "@stores/voice.store";
 import { uiStore } from "@stores/ui.store";
 import type { DmChannel } from "@stores/dm.store";
 import { isConnecting, isPhoneCallHold } from "../../voice/voiceStatusText";
-import { shareBlockReason } from "../../voice/shareGate";
+import { cameraBlockReason, shareBlockReason } from "../../voice/shareGate";
 import { voiceText as t } from "../../../i18n/voice";
 import { dmCallText as d } from "../../../i18n/dmCall";
 import { currentUserId, resolvePerson, voiceUser, type AvatarRef } from "../DmCallViewModel";
@@ -83,8 +83,10 @@ function refreshDeafen(btn: HTMLButtonElement, voice: VoiceState): void {
 function refreshCamera(btn: HTMLButtonElement, voice: VoiceState, lock: MediaLock): void {
   btn.setAttribute("aria-pressed", String(voice.localCamera));
   swapIcon(btn, voice.localCamera ? "camera-off" : "camera", 20);
-  btn.disabled = lock.frozen || lock.connecting;
-  btn.title = lock.reason || (lock.connecting ? t("status.joining") : t("widget.control.camera"));
+  const block = cameraBlockReason(voice);
+  btn.disabled = lock.frozen || lock.connecting || block !== null;
+  btn.title =
+    lock.reason || (lock.connecting ? t("status.joining") : (block ?? t("widget.control.camera")));
 }
 
 function refreshShare(btn: HTMLButtonElement, voice: VoiceState, lock: MediaLock): void {

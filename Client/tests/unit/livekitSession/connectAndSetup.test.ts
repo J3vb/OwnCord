@@ -451,7 +451,7 @@ describe("LiveKitSession", () => {
 
     // OC-0441: publishDefaults alone is not enough on a channel's FIRST join.
     // The server sends voice_token before voice_config (an ordering frozen by
-    // the epoch-1 golden transcripts), and createRoom runs synchronously from
+    // the golden wire transcripts), and createRoom runs synchronously from
     // the voice_token handler — so voiceConfigs is still empty when the Room
     // is built and the configured bitrate is silently lost until a rejoin.
     // The mic is published much later, after the LiveKit connect round-trip,
@@ -713,6 +713,49 @@ describe("LiveKitSession", () => {
       expect((session as any)._state.pendingJoin?.channelId).toBe(2);
 
       keyExchangeSpy.mockRestore();
+    });
+
+    it("starts a join queued for another channel at once instead of waiting out the key exchange", async () => {
+      vi.useFakeTimers();
+      try {
+        const ws = { send: vi.fn() };
+        session.setServerHost("localhost:7880");
+        session.setWsClient(ws as any);
+        mockVoiceState.currentChannelId = 1;
+
+        // A non-holder join to channel 1 waits for its holder's room key.
+        const joinA = session.handleVoiceToken("token-a", "/livekit", 1, "ws://localhost:7880");
+        await vi.waitFor(() =>
+          expect(ws.send).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "voice_e2ee_announce" }),
+          ),
+        );
+        expect((session as any)._state.type).toBe("connecting");
+
+        // The user clicks on to channel 2; its token queues behind A.
+        mockVoiceState.currentChannelId = 2;
+        const joinB = session.handleVoiceToken(
+          "token-b",
+          "/livekit",
+          2,
+          "ws://localhost:7880",
+          true,
+        );
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(mockRoom.connect).toHaveBeenCalledWith("ws://localhost:7880", "token-b", {
+          autoSubscribe: false,
+        });
+        expect(mockRoom.connect).not.toHaveBeenCalledWith(
+          "ws://localhost:7880",
+          "token-a",
+          expect.anything(),
+        );
+        await Promise.all([joinA, joinB]);
+        expect((session as any)._state).toMatchObject({ type: "connected", channelId: 2 });
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

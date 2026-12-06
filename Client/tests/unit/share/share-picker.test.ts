@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeChannel } from "../../helpers/channelFactory";
 import { makeDm } from "../../helpers/dmHarness";
-import { openSharePicker, sharePreview } from "../../../src/features/share/SharePicker";
+import {
+  droppedNotice,
+  openSharePicker,
+  sharePreview,
+} from "../../../src/features/share/SharePicker";
 import { channelsStore, type Channel } from "../../../src/stores/channels.store";
 import { dmStore, type DmChannel } from "../../../src/stores/dm.store";
 import { resetBlocksStore } from "../../../src/stores/blocks.store";
+import { authStore } from "../../../src/stores/auth.store";
 import type { ReceivedShare } from "../../../src/platform/contracts/shareSheet";
 import type { NativeFile } from "../../../src/platform/contracts/nativeFiles";
 
@@ -61,6 +66,21 @@ describe("SharePicker", () => {
     expect(rows()).toEqual(["share-target-1", "share-target-4", "share-target-50"]);
   });
 
+  it("names the connected server, the only one a share can go to", () => {
+    authStore.setState((s) => ({ ...s, serverName: "Home Lab" }));
+    try {
+      open({ files: [file("a.jpg")], text: "" });
+      expect(q("[data-testid=share-server]")?.textContent).toBe("On Home Lab");
+    } finally {
+      authStore.setState((s) => ({ ...s, serverName: null }));
+    }
+  });
+
+  it("names no server while it has no name", () => {
+    open({ files: [file("a.jpg")], text: "" });
+    expect(q("[data-testid=share-server]")).toBeNull();
+  });
+
   it("narrows the list by the typed name", () => {
     open({ files: [], text: "a link" });
     const search = q<HTMLInputElement>("[data-testid=share-search]")!;
@@ -82,6 +102,35 @@ describe("SharePicker", () => {
     abort.abort();
     expect(q("[data-testid=share-picker]")).toBeNull();
     expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("says how many files were left out past the limit, and nothing when none were", () => {
+    expect(droppedNotice({ files: [file("a")], text: "", dropped: 5 })).toBe(
+      "5 more files were left out: up to 10 can be shared at once.",
+    );
+    expect(droppedNotice({ files: [file("a")], text: "", dropped: 1 })).toBe(
+      "1 more file was left out: up to 10 can be shared at once.",
+    );
+    expect(droppedNotice({ files: [file("a")], text: "" })).toBe("");
+
+    open({ files: [file("a.jpg")], text: "", dropped: 3 });
+    expect(q("[data-testid=share-dropped]")?.textContent).toBe(
+      "3 more files were left out: up to 10 can be shared at once.",
+    );
+  });
+
+  it("says how many files were left out for lack of space", () => {
+    expect(droppedNotice({ files: [], text: "", noSpace: 1 })).toBe(
+      "1 file was left out: your phone is low on storage.",
+    );
+    expect(droppedNotice({ files: [file("a")], text: "", dropped: 2, noSpace: 3 })).toBe(
+      "2 more files were left out: up to 10 can be shared at once. 3 files were left out: your phone is low on storage.",
+    );
+  });
+
+  it("shows no left-out notice for a share within the limit", () => {
+    open({ files: [file("a.jpg")], text: "" });
+    expect(q("[data-testid=share-dropped]")).toBeNull();
   });
 
   it("says what is being sent", () => {

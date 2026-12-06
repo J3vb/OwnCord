@@ -6,13 +6,12 @@ For the people who cut releases. Everyone else wants
 The Linux checks every release must pass are in the
 [Linux release checklist](linux-release-checklist.md).
 
-## Maintenance mode (2.12.x)
+## Release lines (3.0.x)
 
-2.12.0 is the current release and 2.12.x is the maintained line. The project is
-in maintenance: reported bugs and security issues get fixed, and there is no
-planned feature work. `main` takes **only fixes**, shipped as patch releases cut
-from `main` (2.12.1, 2.12.2 and so on). Work already on `dev` reaches `main` in a
-feature release only when the owner says so.
+3.0.0 is the first stable release and 3.0.x is the supported line. Feature work
+lands on `dev` and ships in a minor release (3.1.0, 3.2.0 and so on) when the
+owner says so. Between those, `main` takes **only fixes**, shipped as patch
+releases cut from `main` (3.0.1, 3.0.2 and so on).
 
 What counts as a fix:
 
@@ -32,17 +31,21 @@ Every fix lands on `dev` first, as a normal PR. The same change then goes to
 [Patch release from `main`](#patch-release-from-main)). So a fix is made twice;
 the `main` copy is a cherry-pick of the `dev` commit, not a new version of it.
 
+From 3.0.0 on, a server accepts clients one release behind it (N-1). Releases
+before 3.0.0 carry no such promise: 2.12.x clients and servers upgrade to 3.0.0
+together.
+
 ## Release procedure
 
 This is the end-to-end procedure for cutting a feature release from `dev`.
-In [maintenance mode](#maintenance-mode-211x), a fix ships with
+For a fix between releases, use
 [Patch release from `main`](#patch-release-from-main) instead. Every step runs on
 `main` or against it. The order matters, because the release workflow
 (`release.yml`) stops on any missing input. In the examples below,
 `vX.Y.Z` stands for the version you are releasing. From 2.5.0 on, versions
 carry no `-beta.N` suffix: a release with new features bumps the minor number,
-a fixes-only release bumps the patch number. The project is still a beta; the
-release notes say so.
+a fixes-only release bumps the patch number. Everything before 3.0.0 was a
+beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
 
 1. **Reconcile `main` into `dev` first, if the last release was squashed.**
    A release PR that was squash-merged makes `dev` and `main` drift apart. You
@@ -86,7 +89,7 @@ release notes say so.
 
    The section template is under "Release section template" in
    `CHANGELOG.md`. The "How to write an entry" rules there still apply. One early
-   beta's release page had to be rewritten after publishing because its
+   release page had to be rewritten after publishing because its
    section was internal prose. This step stops that from happening again.
 
    **Record the release in [`docs/STATUS.md`](STATUS.md)** in the same PR.
@@ -117,10 +120,16 @@ release notes say so.
      runs without `--prerelease`, so existing servers' `/releases/latest`
      updater still sees it.
    - Before tagging, check that the latest nightly `upgrade-rehearsal.yml` run
-     is green. `release.yml`'s `nightly-drills` job refuses the release if the
-     latest scheduled run is not `success` or is more than 72 hours old. The
-     release's own rehearsal skips the failure and recovery drills, so the
-     nightly is the only place they run.
+     and the latest `nightly-test-depth.yml` run are green. `release.yml`'s
+     `nightly-drills` job refuses the release if either one's latest run is not
+     `success` or is more than 72 hours old. The release's own rehearsal skips
+     the failure and recovery drills, and the long-session soak, fuzzing and
+     full mutation baseline run only in Nightly Test Depth, so the nightlies
+     are the only place they run. For the rehearsal only scheduled runs count.
+     For Nightly Test Depth a run you start on `dev`
+     (`gh workflow run nightly-test-depth.yml --ref dev`) counts too, so a fix
+     can be proven the same day. A run cancelled by a newer one counts as red until
+     that newer run finishes.
    - Before tagging, the [Linux release checklist](linux-release-checklist.md)
      must pass on all three sessions: X11, GNOME Wayland (48 or newer) and KDE
      Plasma Wayland. If any item fails on any session, do not tag. Keep the
@@ -128,8 +137,9 @@ release notes say so.
    - Emergency override: set the `RELEASE_ALLOW_RED_NIGHTLY` repository
      variable to `true` before tagging, and remove it afterwards. A dry run
      uses the `allow_red_nightly` input instead. The job then passes with a
-     warning. Only scheduled runs count, so after a fix for a red nightly
-     merges, wait for the next nightly rather than using the override.
+     warning. After a fix for a red rehearsal merges, wait for the next
+     nightly rather than using the override; after a fix for a red Nightly
+     Test Depth, start a run on `dev`.
 
 8. **Approve the two `environment: release` stops.** The
    `release-server-docker` and `publish` jobs each wait for the required
@@ -140,8 +150,8 @@ release notes say so.
    [Verifying a download](hosting/reference.md#verifying-a-download) commands from a
    machine that is not the CI runner: checksums, minisign on the server
    files, and `gh attestation verify` for the files and the container image.
-   - The Windows client installers are **unsigned**. Code signing was declined
-     for the beta. So first launch shows the SmartScreen "Windows protected
+   - The Windows client installers are **unsigned**: there is no code-signing
+     certificate yet. So first launch shows the SmartScreen "Windows protected
      your PC" prompt, and the quick-start note covers it for users.
    - The server files and every provenance and SBOM attestation are still
      signed and must verify.
@@ -152,9 +162,13 @@ Two rules are easy to get wrong, so they are written down here on purpose:
 - The release is a **full release, not a pre-release** (step 7).
 
 A major version bump does not change protocol compatibility. Compatibility is
-keyed on `protocol_epoch` in `protocol/schema.json` (still **1**), never on the
-version string. So a `2.x` client speaks the same epoch as the
-`1.2.0-alpha.*` releases, and the epoch-1 fixtures keep replaying.
+keyed on `protocol_epoch` in `protocol/schema.json`, never on the version
+string. 3.0.0 also moves the epoch to **2**, as a change of its own: 2.12.x
+clients and servers upgrade together to 3.0.0, and the N-1 client promise
+starts at 3.0.0. A server offers a client update only within the epochs it
+accepts, so keep a release of the server's epoch as GitHub's "latest" until
+servers have moved: a `releases/latest` on a newer epoch leaves clients
+below the server's floor with no update offered.
 
 Background: the merge-commit and full-release rules are owner decisions D-13
 and D-14, and the unsigned installers are decision D-08.
@@ -224,9 +238,10 @@ Before a release that changes what the app looks like, retake the README
 images on the frozen `dev` head with `npm run screenshots:readme` (from
 `Client/`) and land them in a PR to `dev` before the release PR. The run starts
 a real server in a temporary folder, seeds a demo community through the normal
-HTTP and WebSocket routes, and writes `Client.png`, `loginpage.png` and
-`Admin_Panel.png` at 1333x934: the client in Command Deck and the login page in
-the Gunmetal theme, which is what a new desktop install shows.
+HTTP and WebSocket routes, and writes four images at 1333x934: `Client.png`
+(Command Deck in the Gunmetal theme, what a new desktop install shows),
+`Client-classic.png` (the Classic layout in Neon Glow), `loginpage.png` (the
+Command Deck sign-in page with its server list) and `Admin_Panel.png`.
 
 ### Update signing keys
 

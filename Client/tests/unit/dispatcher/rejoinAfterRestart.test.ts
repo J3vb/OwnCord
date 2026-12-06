@@ -32,7 +32,7 @@ describe("WS Dispatcher", () => {
     setTransientError(null);
     patchAuth({
       isAuthenticated: true,
-      user: { id: 1, username: "stay-user", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "stay-user", avatar: null, role: "member" },
     });
 
     for (const reason of ["update", "backup_restore", "setup", "shutdown", null]) {
@@ -66,7 +66,7 @@ describe("WS Dispatcher", () => {
     vi.mocked(mockLeaveVoice).mockClear();
     patchAuth({
       isAuthenticated: true,
-      user: { id: 1, username: "call-user", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "call-user", avatar: null, role: "member" },
     });
     patchVoice({ currentChannelId: 42, voiceStatus: "connected" });
 
@@ -142,7 +142,7 @@ describe("WS Dispatcher", () => {
     beforeEach(() => {
       patchAuth({
         isAuthenticated: true,
-        user: { id: 5, username: "me", avatar: null, role: "member" },
+        user: { role_ids: [], id: 5, username: "me", avatar: null, role: "member" },
       });
       patchVoice({ currentChannelId: 42, voiceStatus: "connected" });
       vi.mocked(mock.ws.send).mockClear();
@@ -258,10 +258,13 @@ describe("WS Dispatcher", () => {
     });
 
     it("rejoins after a shutdown restart from outside the server within its shorter window", async () => {
+      const droppedAt = Date.now();
       announceRestartAndDrop("shutdown");
+      // Runs the call-service hold's own expiry timer too, which moves the
+      // clock to the window's end: count the minute from the drop instead.
       await vi.runAllTimersAsync();
       // D-2: a systemctl/docker restart that is back quickly looks like a blip.
-      vi.setSystemTime(Date.now() + 60_000);
+      vi.setSystemTime(droppedAt + 60_000);
 
       readyAfterRestart(voiceChannels());
 

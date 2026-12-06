@@ -49,7 +49,7 @@ type Subject struct {
 	// takes effect on the next read.
 	NSFWAcknowledged bool
 	// TimedOut is never filled from the permission cache or for an Administrator;
-	// it gates sends, reactions and voice joins regardless of channel bits.
+	// it gates sends, reactions, voice joins and video publishing regardless of channel bits.
 	TimedOut bool
 }
 
@@ -136,6 +136,27 @@ func CanSendMessage(s Subject) error {
 	}
 	if s.Channel.ThreadLocked && !s.Has(ManageMessages) {
 		return ErrThreadLocked
+	}
+	return nil
+}
+
+// CanAttachFiles is ATTACH_FILES in a channel; a DM has no such gate beyond membership.
+// The send path (message_send_gates.go) enforces the same bit on any send that carries files.
+func CanAttachFiles(s Subject) error {
+	if s.Channel.Type == "dm" {
+		return dmMember(s)
+	}
+	if !s.Has(AttachFiles) {
+		return missing(AttachFiles)
+	}
+	return nil
+}
+
+// CanBypassSlowMode is MANAGE_MESSAGES in a channel, the exemption the send path applies when it
+// charges slow mode; a DM has no slow mode, so there is nothing to bypass.
+func CanBypassSlowMode(s Subject) error {
+	if s.Channel.Type == "dm" || !s.Has(ManageMessages) {
+		return missing(ManageMessages)
 	}
 	return nil
 }
@@ -259,10 +280,22 @@ func CanJoinVoice(s Subject) error {
 }
 
 // CanStayInVoice is CanJoinVoice minus the timeout: a timed-out member already
-// in the room is server-muted, not evicted.
+// in the room keeps the seat but publishes no video (CanPublishVideo).
 func CanStayInVoice(s Subject) error {
 	s.TimedOut = false
 	return CanJoinVoice(s)
+}
+
+// CanPublishVideo gates a camera (UseVideo) or screen share (ShareScreen) for a
+// member in a voice room: the source's bit, and never while timed out.
+func CanPublishVideo(s Subject, source int64) error {
+	if s.TimedOut {
+		return ErrTimedOut
+	}
+	if !s.Has(source) {
+		return missing(source)
+	}
+	return nil
 }
 
 // CanModerate gates the report queue and moderator actions: MODERATE_MEMBERS or

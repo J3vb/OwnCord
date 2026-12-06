@@ -3,6 +3,8 @@ import * as mocks from "../../helpers/messageInputMocks";
 import { createMessageInput } from "../../../src/features/messaging/MessageInput";
 import { authStore } from "@stores/auth.store";
 import {
+  attachmentErrorText,
+  clickSend,
   makeOptions,
   makeOversizedFile,
   mountMessageInput,
@@ -18,6 +20,31 @@ describe("MessageInput", () => {
   let container: HTMLDivElement;
   useMessageInputContainer((el) => {
     container = el;
+  });
+
+  it("a reply click on a read-only composer shows its reason and sets no target", () => {
+    const { comp } = mountMessageInput(container);
+    comp.setDisabled("You cannot send messages in this channel");
+
+    comp.requestReply(9, "Alice");
+
+    expect(container.querySelector(".reply-bar")?.classList.contains("visible")).toBe(false);
+    expect(container.querySelector(".attachment-upload-error")?.textContent).toBe(
+      "You cannot send messages in this channel",
+    );
+    comp.destroy?.();
+  });
+
+  it("a reply click on a writable composer sets the target, and a restore still works read-only", () => {
+    const { comp } = mountMessageInput(container);
+    comp.requestReply(9, "Alice");
+    expect(container.querySelector(".reply-bar")?.classList.contains("visible")).toBe(true);
+
+    comp.clearReply();
+    comp.setDisabled("Reconnecting");
+    comp.setReplyTo(9, "Alice");
+    expect(container.querySelector(".reply-bar")?.classList.contains("visible")).toBe(true);
+    comp.destroy?.();
   });
 
   it("file upload shows preview and sends attachment ID with message", async () => {
@@ -280,6 +307,67 @@ describe("MessageInput", () => {
     expect(attachBtn.disabled).toBe(true);
     comp.setDisabled(null);
     expect(attachBtn.disabled).toBe(false);
+    comp.destroy?.();
+  });
+
+  it("refuses files with the reason while Attach Files is withheld, and takes them again once lifted", async () => {
+    const onUploadFile = vi.fn(async (file: File) => ({
+      id: file.name,
+      url: "x",
+      filename: file.name,
+    }));
+    const comp = createMessageInput(makeOptions({ onUploadFile }));
+    comp.mount(container);
+    const attachBtn = container.querySelector(".attach-btn") as HTMLButtonElement;
+    const reason = "You can't attach files in this channel";
+    comp.setAttachGate(reason);
+
+    expect(attachBtn.disabled).toBe(true);
+    expect(attachBtn.title).toBe(reason);
+    selectFiles(container, [new File(["x"], "a.bin")]);
+    pasteFile(container, new File(["img"], "p.png", { type: "image/png" }));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(onUploadFile).not.toHaveBeenCalled();
+    expect(attachmentErrorText(container)).toBe(reason);
+
+    comp.setAttachGate(null);
+    expect(attachBtn.disabled).toBe(false);
+    selectFiles(container, [new File(["x"], "a.bin")]);
+    await vi.waitFor(() => expect(onUploadFile).toHaveBeenCalledTimes(1));
+    comp.destroy?.();
+  });
+
+  it("keeps text sending while files are withheld, and holds files staged before the loss", async () => {
+    const onUploadFile = vi.fn(async (file: File) => ({
+      id: "srv-1",
+      url: "x",
+      filename: file.name,
+    }));
+    const onSend = vi.fn();
+    const comp = createMessageInput(makeOptions({ onUploadFile, onSend }));
+    comp.mount(container);
+    const textarea = container.querySelector(".msg-textarea") as HTMLTextAreaElement;
+    const reason = "You can't attach files in this channel";
+
+    selectFiles(container, [new File(["x"], "a.bin")]);
+    await vi.waitFor(() =>
+      expect(container.querySelectorAll(".attachment-preview-item").length).toBe(1),
+    );
+    comp.setAttachGate(reason);
+    // The role edit lands with the file already staged: say so once, and keep the chip.
+    expect(attachmentErrorText(container)).toBe(reason);
+    expect(container.querySelectorAll(".attachment-preview-item").length).toBe(1);
+
+    textarea.value = "hello";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    clickSend(container);
+    expect(onSend).not.toHaveBeenCalled();
+
+    // Remove the chip: the same text now goes out as a plain message.
+    (container.querySelector(".attachment-preview-remove") as HTMLElement).click();
+    clickSend(container);
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]![0]).toBe("hello");
     comp.destroy?.();
   });
 

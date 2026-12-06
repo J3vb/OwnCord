@@ -709,6 +709,25 @@ video[hidden] + .video-surface {
   top: 12px;
   bottom: auto;
 }
+/* The theatre view fills the app's window, which on a phone runs under the
+   status bar, a camera cutout and the gesture bar: the picture may, its
+   controls stay clear of them. Each inset is 0 off a phone. */
+.video-cell--theatre .video-label {
+  top: calc(12px + var(--safe-top));
+  left: calc(8px + var(--safe-left));
+}
+.video-cell--theatre .video-tile-nav,
+.video-cell--theatre .video-viewers {
+  top: calc(6px + var(--safe-top));
+  right: calc(6px + var(--safe-right));
+}
+.video-cell--theatre.video-cell--has-viewers .video-tile-nav {
+  top: calc(40px + var(--safe-top));
+}
+.video-cell--theatre .video-tile-overlay {
+  bottom: calc(6px + var(--safe-bottom));
+  right: calc(6px + var(--safe-right));
+}
 .video-fs-calls {
   position: absolute;
   left: 50%;
@@ -848,6 +867,38 @@ video[hidden] + .video-surface {
 .video-tile-overlay.muted {
   opacity: 1;
 }
+/* Someone else's screen share (tileIdle.ts): its controls stay off the
+   picture until the pointer moves over it or keyboard focus is in it (a
+   click leaves focus on the tile), on a focused, full-screen or touch tile
+   too. Not while it shows no picture (behind Watch, popped out, ended).
+   Opacity, not display, so Tab still reaches them. */
+.video-cell--autohide :is(.video-label, .video-viewers) {
+  transition: opacity 0.15s;
+}
+.video-cell.video-cell--autohide:not(
+    .video-cell--active,
+    .video-cell--stopped,
+    :focus-visible,
+    :has(:focus-visible, .video-stopped, .video-popped)
+  )
+  :is(
+    .video-tile-nav,
+    .video-tile-arrange,
+    .video-tile-overlay,
+    .video-label,
+    .video-quality,
+    .video-viewers,
+    .video-live
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-cell--autohide
+    :is(.video-tile-nav, .video-tile-arrange, .video-tile-overlay, .video-label, .video-viewers) {
+    transition: none;
+  }
+}
 .tile-mute-btn {
   background: var(--scrim);
   border-radius: var(--radius-sm);
@@ -903,7 +954,7 @@ video[hidden] + .video-surface {
      (it starts at the middle) a bar that wraps would take half the screen and
      stack its controls. */
   .video-fs-calls {
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: max(12px, var(--safe-bottom));
     width: max-content;
     max-width: calc(100% - 16px);
     gap: 4px;

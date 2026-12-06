@@ -71,6 +71,7 @@ function clockTime(date: Date): string {
   return formatDate(date, getTimeFormat() === "12h" ? CLOCK_12H : CLOCK_24H);
 }
 
+/** @public Read by tests only. */
 export function formatTime(iso: string): string {
   const d = parseTimestamp(iso);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -184,14 +185,15 @@ onPrefChange(["roleColors", "timeFormat", "dateFormat"], (key) => {
   else refreshTimeFormat();
 });
 
+/** @public Read by tests only. */
 export function getUserRole(userId: number): string {
   return membersStore.getState().members.get(userId)?.role ?? "member";
 }
 
 /**
  * Name colour for a member: the highest-position held role that has a colour,
- * the same rule as the member list, so chat and list agree. Without
- * `roleIds` (an older server), or when none of them carries a colour, it is
+ * the same rule as the member list, so chat and list agree. With one role
+ * or none (a row built outside the roster), or when none carries a colour, it is
  * `roleColorVar` of the single role name, as before.
  */
 export function userRoleColorVar(userId: number): string {

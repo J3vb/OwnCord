@@ -272,6 +272,7 @@ export class NativeLocalVideo {
       (t, q, fps, published) => this.changeScreenQuality(session, t, q, fps, published),
       () => this.host.readStats(),
     );
+    track.describeSource(pick.sourceInfo);
     // The old share goes first (its stop also ends its audio), then both of
     // the new one are in place.
     this.screen?.stop();
@@ -293,12 +294,12 @@ export class NativeLocalVideo {
     const live = (): boolean => this.host.sessionId() === session && this.screen === track;
     // i18n-exempt: internal native-room state guard, never rendered
     if (!live()) throw new Error("screen share is no longer live");
-    const source = await pickChangeSource();
-    if (source === null) throw pickerDismissed();
+    const pick = await pickChangeSource();
+    if (pick === null) throw pickerDismissed();
     // i18n-exempt: internal native-room state guard, never rendered
     if (!live()) throw new Error("screen share ended during the pick");
     const started = await desktop.nativeVoice
-      .changeScreen(session, source, track.captureRequest)
+      .changeScreen(session, pick.source, track.captureRequest)
       .catch((err: unknown) => {
         throw startError(err);
       });
@@ -313,7 +314,8 @@ export class NativeLocalVideo {
       return;
     }
     track.retarget(started);
-    noteChangedSource(source);
+    track.describeSource(pick.sourceInfo);
+    noteChangedSource(pick);
     if (this.endedCapture === track.capture) track.end();
   }
 

@@ -28,6 +28,8 @@ import {
   setServerHost,
   type LightboxGallery,
 } from "../../src/features/messaging/content/attachments";
+import { configureGatewayProbe, reportGatewayPage } from "../../src/lib/net/gatewayBlock";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 import { closeImageMenu } from "../../src/features/messaging/message-list/imageMenu";
 
 const BASE = "https://myserver.local:8443/api/v1/files";
@@ -96,6 +98,18 @@ afterEach(() => {
 });
 
 describe("lightbox gallery", () => {
+  it("loads the image in full while a gateway block is on", async () => {
+    configureGatewayProbe(() => Promise.resolve(false));
+    reportGatewayPage();
+    try {
+      open(0);
+      await vi.waitFor(() => expect(fetchedPaths()).toContain("/api/v1/files/a.webp"));
+    } finally {
+      runSessionResets("user");
+      configureGatewayProbe(null);
+    }
+  });
+
   it("shows arrows and a counter only when a message has 2+ images", async () => {
     open(0, {}, [items[0]!]);
     await flush();
@@ -201,7 +215,7 @@ describe("lightbox gallery", () => {
   it("drops a late fetch for a previous step when stepping fast", async () => {
     let releaseB: (v: unknown) => void = () => undefined;
     fetchMock.mockImplementation((url: string) =>
-      new URL(url).pathname.endsWith("/b")
+      new URL(url).pathname.replace(/\.webp$/, "").endsWith("/b")
         ? new Promise((r) => (releaseB = r))
         : Promise.resolve(okImage),
     );
@@ -231,9 +245,9 @@ describe("lightbox gallery", () => {
     fetchMock.mockClear();
     key("ArrowLeft");
     await flush();
-    expect(fetchedPaths()).toContain("/api/v1/files/b");
-    expect(fetchedPaths()).toContain("/api/v1/files/a");
-    expect(fetchedPaths()).not.toContain("/api/v1/files/c");
+    expect(fetchedPaths()).toContain("/api/v1/files/b.webp");
+    expect(fetchedPaths()).toContain("/api/v1/files/a.webp");
+    expect(fetchedPaths()).not.toContain("/api/v1/files/c.webp");
   });
 
   it("Download after a step saves the current file", async () => {
@@ -274,7 +288,9 @@ describe("lightbox gallery", () => {
     ["rejects", () => Promise.reject(new Error("offline"))],
   ])("a step whose image fetch %s drops the previous picture", async (_name, fail) => {
     fetchMock.mockImplementation((url: string) =>
-      new URL(url).pathname.endsWith("/b") ? fail() : Promise.resolve(okImage),
+      new URL(url).pathname.replace(/\.webp$/, "").endsWith("/b")
+        ? fail()
+        : Promise.resolve(okImage),
     );
     open(0);
     await ready();
@@ -292,7 +308,7 @@ describe("lightbox gallery", () => {
   it("a slow first-image fetch finishing after a step does not overwrite the picture", async () => {
     let releaseA: (v: unknown) => void = () => undefined;
     fetchMock.mockImplementation((url: string) =>
-      new URL(url).pathname.endsWith("/a")
+      new URL(url).pathname.replace(/\.webp$/, "").endsWith("/a")
         ? new Promise((r) => (releaseA = r))
         : Promise.resolve(okImage),
     );
@@ -363,7 +379,7 @@ describe("lightbox gallery", () => {
       document.querySelector<HTMLElement>("[data-testid='image-menu-copy']")!.click();
       await vi.waitFor(() => expect(drawImage).toHaveBeenCalled());
 
-      expect(fetchedPaths()).toEqual(["/api/v1/files/b"]);
+      expect(fetchedPaths()).toEqual(["/api/v1/files/b.webp"]);
     });
   });
 
@@ -380,7 +396,7 @@ describe("lightbox gallery", () => {
     await flush();
     await flush();
 
-    expect(fetchedPaths()).toEqual(["/api/v1/files/b"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/b.webp"]);
   });
 
   it("an eviction reload that finishes after a further step is dropped", async () => {
@@ -393,7 +409,7 @@ describe("lightbox gallery", () => {
     let releaseB: (v: unknown) => void = () => undefined;
     fetchMock.mockReset();
     fetchMock.mockImplementation((url: string) =>
-      new URL(url).pathname.endsWith("/b")
+      new URL(url).pathname.replace(/\.webp$/, "").endsWith("/b")
         ? new Promise((r) => (releaseB = r))
         : Promise.resolve(okImage),
     );

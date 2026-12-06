@@ -16,6 +16,7 @@
 // A phone has no taskbar to flash and draws its own launcher badge from the
 // notifications, so those members do nothing.
 import { createLogger } from "@lib/logger";
+import { RING_TIMEOUT_MS } from "@lib/voice/callRing";
 import { connectText } from "../../i18n/connect";
 import { clearRing, showRing, type CallRing } from "./callServiceHost";
 import { invokeOrThrow, tryInvoke } from "./nativeInvoke";
@@ -31,6 +32,16 @@ const CALL_SERVICE_NOTIFICATION_ID = 4101;
  *  it down: a little longer than a ring lasts (`RING_TIMEOUT_MS`), so it never
  *  outlasts a page that is gone. Showing it again starts the time over. */
 const RING_NOTIFICATION_MS = 35_000;
+
+/** How much longer than its answer window a ring's notification stays up. */
+const RING_GRACE_MS = RING_NOTIFICATION_MS - RING_TIMEOUT_MS;
+
+/** How long the notification of a ring whose answer window ends at
+ *  `answerBy` stays up: the time left and the grace, never past the usual. */
+export function ringNotificationMs(answerBy: number | undefined, now: number): number {
+  if (answerBy === undefined) return RING_NOTIFICATION_MS;
+  return Math.min(RING_NOTIFICATION_MS, Math.max(RING_GRACE_MS, answerBy - now + RING_GRACE_MS));
+}
 
 /** Android lets an app alert once a second and mutes what comes sooner. A
  *  ring it mutes as it goes up makes no sound for as long as it rings, and one
@@ -236,7 +247,7 @@ export const androidNotifier: Notifier = {
   async showMessage(title: string, body: string, target: NotificationTarget): Promise<void> {
     await present(title, body, target);
   },
-  async showCall(title: string, body: string, target, ringing = false, quiet = false) {
+  async showCall(title: string, body: string, target, ringing = false, quiet = false, timing) {
     if (ringing) {
       // One ring at a time, and the same one again starts its time over. One
       // that still waits is this ring's earlier self, or a call it took the
@@ -247,7 +258,8 @@ export const androidNotifier: Notifier = {
         title,
         text: body,
         quiet,
-        timeoutMs: RING_NOTIFICATION_MS,
+        timeoutMs: ringNotificationMs(timing?.answerBy, Date.now()),
+        screenOnOnly: timing?.screenOnOnly === true,
       };
       await (quiet ? showRing(ring) : ringAloud(ring));
       return;
@@ -255,10 +267,10 @@ export const androidNotifier: Notifier = {
     // A call that was missed: a tap opens its conversation, at no message.
     await present(title, body, { host: target.host, channelId: target.channelId });
   },
-  clearCall(channelId: number): Promise<void> {
+  clearCall(channelId: number, answered = false): Promise<void> {
     // A ring that ended while it waited is never shown.
     if (waitingRing?.channelId === channelId) waitingRing.drop();
-    return clearRing(channelId);
+    return clearRing(channelId, answered);
   },
   clearMessages: (channelId?: number): Promise<void> => withdraw(channelId),
   onMessageActivated(handler: (target: NotificationTarget) => void): () => void {

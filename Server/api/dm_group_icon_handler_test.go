@@ -32,8 +32,8 @@ type gatedStore struct {
 	deleted []string
 }
 
-func (s *gatedStore) Save(id string, r io.Reader) (int64, error) {
-	n, err := s.Storage.Save(id, r)
+func (s *gatedStore) Save(id string, r io.Reader, allowed ...string) (int64, error) {
+	n, err := s.Storage.Save(id, r, allowed...)
 	if err != nil {
 		return n, err
 	}
@@ -385,7 +385,8 @@ func TestUploadGroupIcon_ReplacedWhileUploadInFlight(t *testing.T) {
 		t.Errorf("member fetch of the replaced icon = %d, want 403", got)
 	}
 
-	swept, err := f.database.DeleteOrphanedAttachments(context.Background(), time.Now().Add(time.Hour))
+	cutoff := time.Now().Add(time.Hour)
+	swept, err := f.database.DeleteOrphanedAttachmentsBefore(context.Background(), cutoff, cutoff)
 	if err != nil {
 		t.Fatalf("DeleteOrphanedAttachments: %v", err)
 	}

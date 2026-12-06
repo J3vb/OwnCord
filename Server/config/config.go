@@ -83,16 +83,8 @@ func Load(cfgPath string) (*Config, error) {
 		return nil, err
 	}
 
-	// Warn, never fail (a newer server must tolerate an older config), about file keys the struct cannot
-	// absorb; otherwise a typo like `admin_alowed_cidrs` silently keeps the default.
-	var tree map[string]any
-	if err := goyaml.Unmarshal(raw, &tree); err != nil {
-		return nil, fmt.Errorf("loading config file %s: %w", cfgPath, err)
-	}
-	logDeprecatedPushDispatch(tree)
-	for _, key := range unknownKeys(tree) {
-		slog.Warn("config: unknown key ignored — value has NO effect (typo?)",
-			"key", key, "file", cfgPath)
+	if err := warnFileKeys(raw, cfgPath); err != nil {
+		return nil, err
 	}
 
 	// Warn on default dev or .env.example placeholder credentials (public and insecure) and clear them so
@@ -120,6 +112,20 @@ func Load(cfgPath string) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// warnFileKeys warns, never fails (a newer server must tolerate an older config), about file keys the
+// struct cannot absorb; otherwise a typo like `admin_alowed_cidrs` silently keeps the default.
+func warnFileKeys(raw []byte, cfgPath string) error {
+	var tree map[string]any
+	if err := goyaml.Unmarshal(raw, &tree); err != nil {
+		return fmt.Errorf("loading config file %s: %w", cfgPath, err)
+	}
+	for _, key := range unknownKeys(tree) {
+		slog.Warn("config: unknown key ignored — value has NO effect (typo?)",
+			"key", key, "file", cfgPath)
+	}
+	return nil
 }
 
 // loadBytes builds a Config from raw YAML: defaults, the file, the admin-panel overrides, then the
@@ -169,6 +175,9 @@ func loadBytesWith(raw []byte, cfgPath string, overrides map[string]any) (*Confi
 	}
 	applyBounds(&cfg)
 	normalizeAllowedOrigins(&cfg.Server)
+	if cfg.Server.BindAddress, err = normalizeBindAddress(cfg.Server.BindAddress); err != nil {
+		return nil, err
+	}
 	if err := normalizeUploadExtensions(&cfg.Upload); err != nil {
 		return nil, err
 	}
@@ -216,16 +225,4 @@ func warnInvalidCIDRs(key string, cidrs []string) {
 				"key", key, "entry", c)
 		}
 	}
-}
-
-// logDeprecatedPushDispatch logs one Info line when the config file or the environment still names the
-// retired push.dispatch_enabled key; the value is ignored.
-func logDeprecatedPushDispatch(tree map[string]any) {
-	_, inEnv := os.LookupEnv("OWNCORD_PUSH_DISPATCH_ENABLED")
-	push, _ := tree["push"].(map[string]any)
-	_, inFile := push["dispatch_enabled"]
-	if !inEnv && !inFile {
-		return
-	}
-	slog.Info("config: push.dispatch_enabled is deprecated and ignored; push.enabled alone turns on sending")
 }

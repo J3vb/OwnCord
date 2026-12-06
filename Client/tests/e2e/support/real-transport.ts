@@ -8,6 +8,34 @@ type SavedCredentialArgs = { username: string; token: string; password?: string 
 /** The path token the test tunnel hands out, standing in for the native one. */
 export const TUNNEL_TOKEN = "e2e-tunnel";
 
+type HttpSend = { path: string; method: string };
+type HttpFilter = (request: HttpSend) => boolean;
+
+/** The requests one send stands for: itself and, for a batch, one GET per entry, so a filter sees the
+ * reads the client asked for whether or not they shared a round trip. */
+function httpSends(forward: URL, method: string, data: number[] | null): HttpSend[] {
+  const sends = [{ path: forward.pathname, method }];
+  if (method !== "POST" || !forward.pathname.endsWith("/batch") || data === null) return sends;
+  const prefix = forward.pathname.slice(0, -"/batch".length);
+  try {
+    const body = JSON.parse(new TextDecoder().decode(new Uint8Array(data))) as {
+      requests?: { path?: unknown }[];
+    };
+    for (const entry of body.requests ?? []) {
+      if (typeof entry.path === "string")
+        sends.push({ path: prefix + entry.path.split("?")[0]!, method: "GET" });
+    }
+  } catch {
+    // Not a batch body: the send stands for itself only.
+  }
+  return sends;
+}
+
+/** Whether a filter selects any of the sends. Every send is offered, so a spy records them all; a batch
+ * is failed or held as a whole when any of its entries is selected. */
+const selects = (filter: HttpFilter | undefined, sends: HttpSend[]): boolean =>
+  filter !== undefined && sends.map(filter).some(Boolean);
+
 /** Test-only replacement for native IPC. HTTP/WS bytes go to the real server;
  * no responses, auth, messages, membership or E2EE offers are fabricated.
  * Windows native tests separately cover the Rust IPC/TLS boundary. */
@@ -26,13 +54,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
   let closed = false;
   let receiveFilter: ((message: TestEnvelope) => boolean) | undefined;
   let sendObserver: ((message: TestEnvelope) => void) | undefined;
-  let httpFailure: ((request: { path: string; method: string }) => boolean) | undefined;
-  let httpHold:
-    | { filter: (request: { path: string; method: string }) => boolean; gate: Promise<void> }
-    | undefined;
-  let responseHold:
-    | { filter: (request: { path: string; method: string }) => boolean; gate: Promise<void> }
-    | undefined;
+  let httpFailure: HttpFilter | undefined;
+  let httpHold: { filter: HttpFilter; gate: Promise<void> } | undefined;
+  let responseHold: { filter: HttpFilter; gate: Promise<void> } | undefined;
   const pendingEvents = new Set<Promise<void>>();
   // Main-frame navigations replace the document, and with it the frontend that
   // owned the current socket. The native proxy's frames for that document then
@@ -95,10 +119,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
           // ...and strips it before forwarding, as the native tunnel does.
           const forward = new URL(request.url);
           forward.pathname = forward.pathname.slice(TUNNEL_TOKEN.length + 1);
-          if (httpFailure?.({ path: forward.pathname, method: request.method }))
-            throw new Error("Test transport HTTP failure");
-          if (httpHold?.filter({ path: forward.pathname, method: request.method }))
-            await httpHold.gate;
+          const sends = httpSends(forward, request.method, request.data);
+          if (selects(httpFailure, sends)) throw new Error("Test transport HTTP failure");
+          if (httpHold && selects(httpHold.filter, sends)) await httpHold.gate;
           const response = await fetch(forward.href, {
             method: request.method,
             headers: request.headers,
@@ -107,8 +130,7 @@ export async function installRealTransport(page: Page, server: TestServer) {
           });
           const id = ++resource;
           bodies.set(id, Array.from(new Uint8Array(await response.arrayBuffer())));
-          if (responseHold?.filter({ path: forward.pathname, method: request.method }))
-            await responseHold.gate;
+          if (responseHold && selects(responseHold.filter, sends)) await responseHold.gate;
           return {
             status: response.status,
             statusText: response.statusText,
@@ -255,7 +277,6 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "plugin:fs|mkdir":
         case "plugin:fs|write_text_file":
         case "plugin:fs|remove":
-        case "stop_http_proxy":
         case "stop_livekit_proxy":
         case "ptt_set_key":
         case "ptt_stop":
@@ -291,6 +312,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
         // share picker offers no "Share the app's sound" switch.
         case "app_audio_available":
           return false;
+        // The window's attention request reaches the desktop (not Wayland).
+        case "window_attention_supported":
+          return true;
         case "external_preview":
         case "external_image":
           // No external network in this stack: the broker refuses. Teardown
@@ -351,11 +375,11 @@ export async function installRealTransport(page: Page, server: TestServer) {
   return {
     errors,
     /** Fail selected HTTP sends at the native transport boundary. */
-    failHttpRequests(filter?: (request: { path: string; method: string }) => boolean) {
+    failHttpRequests(filter?: HttpFilter) {
       httpFailure = filter;
     },
     /** Hold selected HTTP sends at the transport boundary until the returned release runs. */
-    holdHttpRequests(filter: (request: { path: string; method: string }) => boolean) {
+    holdHttpRequests(filter: HttpFilter) {
       let release!: () => void;
       httpHold = { filter, gate: new Promise<void>((resolve) => (release = resolve)) };
       return () => {
@@ -364,7 +388,7 @@ export async function installRealTransport(page: Page, server: TestServer) {
       };
     },
     /** Let selected HTTP sends reach the server now, but hold their answers back until the returned release runs. */
-    holdHttpResponses(filter: (request: { path: string; method: string }) => boolean) {
+    holdHttpResponses(filter: HttpFilter) {
       let release!: () => void;
       responseHold = { filter, gate: new Promise<void>((resolve) => (release = resolve)) };
       return () => {

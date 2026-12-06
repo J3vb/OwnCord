@@ -87,9 +87,7 @@ describe("member column CSS (3C-6b)", () => {
       "";
     expect(block).toMatch(/position:\s*fixed/);
     // Plus the notch inset the shell now pads above the header (6.13f1).
-    expect(block).toMatch(
-      /top:\s*calc\(var\(--header-height, 48px\) \+ env\(safe-area-inset-top\)\)/,
-    );
+    expect(block).toMatch(/top:\s*calc\(var\(--header-height, 48px\) \+ var\(--safe-top\)\)/);
   });
 
   it("the side panel drops below the chat header, so its button can close it", () => {

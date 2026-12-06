@@ -30,7 +30,7 @@ func TestAdminAPI_RecoveryCredential_OwnerOnlyIssueAndRedeem(t *testing.T) {
 	ctx := context.Background()
 	database := openAdminTestDB(t)
 	svc := newTestServices(database)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	ownerToken := createAdminUser(t, database)
 	memberToken := createMemberUser(t, database)
 	target, _ := seedUserInRole(t, database, "locked-out", 3)
@@ -121,7 +121,7 @@ func TestAdminAPI_RecoveryCredential_AdmissionRefusalIsAuthBusy(t *testing.T) {
 	limiter := auth.NewRateLimiter()
 	limiter.SetAdmissionBudget(1)
 	svc.Auth = service.NewAuthService(database, limiter, nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, &mockPermInvalidator{}, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	ownerToken := createAdminUser(t, database)
 	target, _ := seedUserInRole(t, database, "busy-target", 3)
 

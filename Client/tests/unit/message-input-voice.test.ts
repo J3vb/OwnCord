@@ -10,10 +10,11 @@ vi.mock("../../src/features/messaging/EmojiPicker", () => mocks.emojiPickerMock(
 vi.mock("../../src/features/messaging/GifPicker", () => mocks.gifPickerMock());
 
 import { createMessageInput, type MessageInputOptions } from "../helpers/messageInputApi";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import type { VoiceUploadMeta } from "@lib/types";
 import { ATTACHMENT_TTL_MS } from "../../src/features/messaging/attachmentTtl";
 import { authStore } from "@stores/auth.store";
+import { ApiClientError } from "@lib/api";
 import { MAX_DURATION_MS, STOP_TIMEOUT_MS } from "../../src/features/voice-messages/recorder";
 import { FakeAudioContext, FakeMediaRecorder, FakeStream, resetFakes } from "../helpers/voiceFakes";
 
@@ -83,16 +84,19 @@ beforeEach(() => {
   Object.defineProperty(navigator, "mediaDevices", { value: mediaDevices, configurable: true });
   vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
   vi.stubGlobal("AudioContext", FakeAudioContext);
-  applyReadyCapabilities({ voice_messages: true });
   authStore.setState((s) => ({ ...s, uploadPolicy: { max_upload_bytes: 10 * 1024 * 1024 } }));
 });
 
 describe("mic button gates", () => {
-  it("is hidden when the server does not advertise voice_messages", () => {
-    resetServerCapabilities();
-    applyReadyCapabilities({});
-    mountComposer();
-    expect(q<HTMLButtonElement>('[data-testid="voice-mic-btn"]')?.hidden).toBe(true);
+  it("disables with the reason while Attach Files is withheld", () => {
+    const comp = mountComposer();
+    const mic = q<HTMLButtonElement>('[data-testid="voice-mic-btn"]')!;
+    comp.setAttachGate("You can't attach files in this channel");
+    expect(mic.disabled).toBe(true);
+    expect(mic.title).toBe("You can't attach files in this channel");
+    comp.setAttachGate(null);
+    expect(mic.disabled).toBe(false);
+    expect(mic.title).not.toBe("You can't attach files in this channel");
   });
 
   it("is hidden when uploads are disabled on the server", () => {
@@ -397,6 +401,44 @@ describe("a failed stop at the recording limit", () => {
     await vi.advanceTimersByTimeAsync(MAX_DURATION_MS + STOP_TIMEOUT_MS);
     expect(q('[data-testid="voice-bar"]')).toBeNull();
     expect(container.textContent).toContain("Recording failed");
+  });
+});
+
+describe("server upload refusals", () => {
+  it("refuses a clip whose format the file-type policy blocks, before uploading", async () => {
+    authStore.setState((s) => ({
+      ...s,
+      uploadPolicy: { max_upload_bytes: 10 * 1024 * 1024, allowed_extensions: ["png"] },
+    }));
+    const onUploadFile = vi.fn();
+    const onSend = vi.fn();
+    mountComposer({ onUploadFile, onSend });
+    await record();
+    q<HTMLButtonElement>('[data-testid="voice-send"]')!.click();
+    await flush();
+    expect(onUploadFile).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    const text = q('[data-testid="voice-error"]')?.textContent ?? "";
+    expect(text).toMatch(/doesn't accept voice messages/);
+    expect(text).not.toMatch(/connection/);
+    expect(q<HTMLButtonElement>('[data-testid="voice-send"]')!.disabled).toBe(true);
+  });
+
+  it("shows the server's own words for a refusal and the connection hint only for a lost request", async () => {
+    const onUploadFile = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiClientError(429, "RATE_LIMITED", "too many uploads"))
+      .mockRejectedValueOnce(new Error("network down"));
+    mountComposer({ onUploadFile });
+    await record();
+    const primary = (): HTMLButtonElement => q<HTMLButtonElement>('[data-testid="voice-send"]')!;
+    primary().click();
+    await flush();
+    expect(q('[data-testid="voice-error"]')?.textContent).not.toMatch(/check your connection/);
+
+    primary().click();
+    await flush();
+    expect(q('[data-testid="voice-error"]')?.textContent).toMatch(/check your connection/);
   });
 });
 

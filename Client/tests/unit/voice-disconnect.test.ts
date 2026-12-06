@@ -18,6 +18,8 @@ import { resetUiState } from "../helpers/dmHarness";
 // that stays a fire-and-forget call instead of pulling in the real SDK.
 vi.mock("../../src/features/voice/livekitSession", () => voiceSession.defaults());
 
+const TEST_USER = { role_ids: [], id: 1, username: "testuser", avatar: null, role: "member" };
+
 function resetStores(): void {
   resetVoiceState();
   resetAuthState();
@@ -61,7 +63,7 @@ describe("Voice disconnect — VoiceWidget", () => {
     // Set up voice state — user is in a voice channel
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "testuser", avatar: null, role: "member" },
+      user: TEST_USER,
       isAuthenticated: true,
     }));
     joinVoiceChannel(42);
@@ -99,7 +101,7 @@ describe("Voice disconnect — logout cleanup", () => {
     // User is authenticated and in a voice channel
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "testuser", avatar: null, role: "member" },
+      user: TEST_USER,
       isAuthenticated: true,
     }));
     joinVoiceChannel(42);
@@ -123,7 +125,7 @@ describe("Voice disconnect — logout cleanup", () => {
 
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "testuser", avatar: null, role: "member" },
+      user: TEST_USER,
       isAuthenticated: true,
     }));
     joinVoiceChannel(42);

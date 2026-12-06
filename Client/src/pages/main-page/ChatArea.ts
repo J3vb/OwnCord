@@ -28,7 +28,6 @@ import { createMessageJumper } from "../../features/messaging/MessageJump";
 import { setMessageJumpHandler } from "@lib/nav/messageNavigation";
 import { navigateToChannel } from "../../features/navigation/channelNavigation";
 import { channelsStore } from "@stores/channels.store";
-import { channelBitOrRole } from "@stores/permissions";
 import { nsfwConsentRequired } from "../../features/content-consent/nsfw";
 import { watchChatDensity } from "../../features/messaging/chatDensityWatch";
 
@@ -129,11 +128,11 @@ export function createChatArea(opts: ChatAreaOptions): ChatAreaResult {
     getRoot,
     getCurrentChannelId: () => getChannelCtrl()?.currentChannelId ?? null,
     // A DM participant may pin; a channel follows the server's per-channel
-    // can_pin (MANAGE_MESSAGES on an older server) — mirroring the server's gate so the panel is read-only rather than
-    // offering an unpin the server refuses (F1).
+    // can_pin, mirroring the server's gate so the panel is read-only rather than
+    // offering an unpin the server refuses.
     canPin: (channelId: number) => {
       const channel = channelsStore.getState().channels.get(channelId);
-      return channel?.type === "dm" || channelBitOrRole(channel?.canPin);
+      return channel?.type === "dm" || channel?.canPin === true;
     },
     // The panel forwards the channel it was opened for (captured at open
     // time), not whatever is active now — the active channel can change

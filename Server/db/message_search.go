@@ -90,37 +90,6 @@ func sanitizeFTSQuery(q string) string {
 	return strings.Join(kept, " ")
 }
 
-// SearchMessages runs a full-text search scoped to channelID when non-nil, via
-// SearchMessagesFiltered.
-func (d *DB) SearchMessages(ctx context.Context, query string, channelID *int64, page SearchPage) ([]MessageSearchResult, error) {
-	if !HasSearchTerms(query) {
-		return []MessageSearchResult{}, nil
-	}
-	var channelIDs []int64
-	if channelID != nil {
-		channelIDs = []int64{*channelID}
-	} else {
-		all, err := d.allChannelIDs(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("SearchMessages: %w", err)
-		}
-		channelIDs = all
-	}
-	if len(channelIDs) == 0 {
-		return []MessageSearchResult{}, nil
-	}
-	return d.SearchMessagesFiltered(ctx, SearchQuery{Text: query, ChannelIDs: channelIDs}, page)
-}
-
-// SearchMessagesInChannels searches only channelIDs at the DB level, so results never
-// leak across channels.
-func (d *DB) SearchMessagesInChannels(ctx context.Context, query string, channelIDs []int64, page SearchPage) ([]MessageSearchResult, error) {
-	if len(channelIDs) == 0 || !HasSearchTerms(query) {
-		return []MessageSearchResult{}, nil
-	}
-	return d.SearchMessagesFiltered(ctx, SearchQuery{Text: query, ChannelIDs: channelIDs}, page)
-}
-
 // scanSearchResults scans FTS search rows; label names the calling query in errors. It never returns a
 // nil slice.
 func scanSearchResults(rows *sql.Rows, label string) ([]MessageSearchResult, error) {

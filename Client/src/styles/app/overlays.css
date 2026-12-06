@@ -286,6 +286,16 @@
   gap: 8px;
   pointer-events: none;
 }
+/* The dock (toastContainer.ts): one persistent notice, last in the stack and
+   so nearest the composer, a little wider than the toasts. Unlike a toast it
+   is always clickable. */
+.toast-dock {
+  margin-inline: -4px;
+  pointer-events: auto;
+}
+.toast-dock:empty {
+  display: none;
+}
 /* A dialog or the settings overlay hides the composer: drop to the window
    edge, under a centred panel's own buttons. */
 body .toast-container.toast-container--under-dialog {
@@ -621,14 +631,17 @@ body .toast-container.toast-container--under-dialog {
    with the results filling the height that is left. */
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
   .search-overlay {
-    padding-top: env(safe-area-inset-top);
+    padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
   }
   .search-overlay-box {
     width: 100%;
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   }
   .search-overlay-results {
-    max-height: calc(100dvh - 160px - env(safe-area-inset-top));
+    max-height: calc(var(--app-height, 100dvh) - 160px - var(--safe-top));
+  }
+  .search-scope-option {
+    min-height: 44px;
   }
 }
 .search-overlay-load-more {
@@ -676,7 +689,7 @@ body .toast-container.toast-container--under-dialog {
   font-size: var(--font-size-xs);
 }
 .search-result-channel {
-  color: var(--text-micro);
+  color: var(--text-muted);
   font-weight: 600;
 }
 .search-result-author {
@@ -687,7 +700,7 @@ body .toast-container.toast-container--under-dialog {
   color: var(--text-muted);
 }
 .search-result-time {
-  color: var(--text-micro);
+  color: var(--text-muted);
   margin-left: auto;
   font-size: var(--font-size-xs);
 }
@@ -704,7 +717,7 @@ body .toast-container.toast-container--under-dialog {
 
 .search-hit {
   background: color-mix(in srgb, var(--text-warning) 35%, transparent);
-  color: var(--text-normal);
+  color: var(--header-primary);
   border-radius: 2px;
 }
 .search-overlay-retry {

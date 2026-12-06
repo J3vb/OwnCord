@@ -7,7 +7,7 @@
  */
 
 import { shellText } from "../../i18n/shell";
-import { clampPaneWidth, createPaneResize } from "../panes/paneResize";
+import { createPaneResize } from "../panes/paneResize";
 
 export const CALL_CHAT_WIDTH_PREF = "callChatWidth";
 export const CALL_CHAT_WIDTH_DEFAULT = 360;
@@ -15,18 +15,6 @@ export const CALL_CHAT_WIDTH_MIN = 280;
 export const CALL_CHAT_WIDTH_MAX = 640;
 /** The grid keeps at least this much beside the chat. */
 export const CALL_GRID_MIN_PX = 360;
-
-/** `width` within the limits, and narrow enough to leave the grid its room in
- *  a chat column `columnWidth` wide (0: not measured yet, no room cap). */
-export function clampCallChatWidth(width: number, columnWidth: number): number {
-  return clampPaneWidth(
-    width,
-    CALL_CHAT_WIDTH_MIN,
-    CALL_CHAT_WIDTH_MAX,
-    columnWidth > 0 ? columnWidth - CALL_GRID_MIN_PX : 0,
-    CALL_CHAT_WIDTH_DEFAULT,
-  );
-}
 
 export interface CallChatResize {
   /** Put the handle in the chat column and apply the saved width. */

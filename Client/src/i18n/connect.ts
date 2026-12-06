@@ -29,10 +29,13 @@ export const connectText = defineCatalog("connect", {
   "update.dismiss": "Dismiss",
   "update.available": "Update v{version} available",
   "update.ready": "OwnCord {version} is ready to install",
+  "update.availableAndroid": "OwnCord {version} is available",
+  "update.metered": "You're on mobile data: the update downloads over it.",
   "update.seeWhatsNew": "See what's new",
   "update.progressMb": "{received} of {total} MB",
   "update.now": "Update Now",
   "update.later": "Later",
+  "update.drawerRow": "Update to {version}",
   "update.smartScreen":
     "Windows will show “Windows protected your PC” because this installer is not signed. Choose More info, then Run anyway to continue.",
   "update.installedRestarting": "Update installed. Restarting…",
@@ -48,6 +51,9 @@ export const connectText = defineCatalog("connect", {
   "update.androidPermission":
     "Allow OwnCord to install apps on the settings page that opened, then tap Retry.",
   "update.versionChanged": "A newer update was published. Checking for it now.",
+  "update.locationReadonly":
+    "OwnCord cannot replace its AppImage in this folder. Move it to a folder you own, such as ~/Applications, or download the new AppImage by hand.",
+  "update.androidOpening": "Update downloaded. Opening the Android installer…",
 
   "voice.disconnected": "You were disconnected from voice",
   "voice.afkChannelFallback": "the AFK channel",
@@ -165,6 +171,8 @@ export const connectText = defineCatalog("connect", {
   "totp.verifying": "Verifying…",
   "totp.invalidCode": "Enter a 6-digit code or an 11-character recovery code.",
   "totp.failed": "Verification failed.",
+  "totp.recoveryLast": "That was your last recovery code. Make new ones in Settings > Account.",
+  "totp.recoveryLeft": "Recovery codes left: {count}. Make new ones in Settings > Account.",
 
   "cert.mismatch.title": "Certificate Warning",
   "cert.mismatch.heading": "Certificate Changed",
@@ -189,6 +197,7 @@ export const connectText = defineCatalog("connect", {
   "connected.ready": "Ready!",
 
   "session.expired": "Your session expired — sign in again.",
+  "session.signedOut": "You were signed out of this device. Sign in again.",
   "session.banned": "You have been banned.",
   "error.serverFallback": "Server error",
   "error.tlsFailed":
@@ -240,6 +249,8 @@ export const connectText = defineCatalog("connect", {
   "error.pushDisabled": "Notifications are not enabled on this server.",
   "error.loginSessionRequired": "Sign in with your password to change this.",
   "session.passwordRemoveFailed": "Could not remove the saved password — it is still stored",
+  "session.signInRemoveFailed":
+    "Could not remove the saved sign-in — it is still stored. OwnCord tries again when you are back on this page.",
   "session.credentialsSaveFailed": "Could not save credentials — auto-login won't work",
   "session.savedLoginUnavailable":
     "Saved-password login is unavailable here — please type your password.",
@@ -255,6 +266,8 @@ export const connectText = defineCatalog("connect", {
     "Part of OwnCord failed to load. Check your connection, or reload, and try again.",
   "session.unreadableWriteReply":
     "The server's reply could not be read, but your change may have been saved. Check before trying again.",
+  "error.gatewayBlocked":
+    "Your server's security filter is blocking the app. It wants a check the app can't show, like a captcha. This usually clears on its own. If it keeps happening, the server owner can allow OwnCord in the filter (see the hosting guide).",
   "error.notJson":
     "The server answered with a web page instead of the API. A proxy or network gateway in front of it may be intercepting requests.",
   "session.loginFailedStatus": "Login failed ({status})",
@@ -266,7 +279,11 @@ export const connectText = defineCatalog("connect", {
   "app.channelDeleted": "You no longer have access to this channel, or it was deleted",
   "app.dmNoMessages": "No messages yet",
   "app.dmCreateFailed": "Failed to create DM",
+  "dm.closedActive": "This conversation was closed",
+  "dm.removedFromGroup": "You're no longer in this group conversation",
   "app.dmCreateGroupFailed": "Failed to create group DM",
+  "app.dmGroupRefused":
+    "One of these people can't be added right now. A pending message request can cause this.",
   "app.reactionLimit": "This message has reached the reaction limit (20)",
   "app.sendBeforeRestore":
     "The server was restored — check the conversation before sending this again.",

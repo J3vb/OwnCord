@@ -89,6 +89,30 @@ func TestCanPost_ChannelPermissionRequired(t *testing.T) {
 	}
 }
 
+// TestCanPost_ArchivedChannelRefused: the plugin slash-command broadcast asks
+// CanPost and writes no message, so CanPost itself must refuse an archived
+// channel, as every message write does, even with READ|SEND held.
+func TestCanPost_ArchivedChannelRefused(t *testing.T) {
+	t.Parallel()
+	database := newTestDB(t)
+	seedMemberRole(t, database, permissions.ReadMessages|permissions.SendMessages)
+	seedUser(t, database, &db.User{ID: 1, Username: "alice"})
+	seedUserRole(t, database, 1, permissions.MemberRoleID)
+	seedChannel(t, database, &db.Channel{ID: 10, Name: "general", Type: "text"})
+	svc := newMessageServiceOn(database)
+	if err := svc.CanPost(context.Background(), 1, 10); err != nil {
+		t.Fatalf("READ|SEND on a live channel must post: got %v", err)
+	}
+
+	if _, err := database.ExecContext(context.Background(),
+		`UPDATE channels SET archived = 1 WHERE id = 10`); err != nil {
+		t.Fatalf("archive channel: %v", err)
+	}
+	if err := svc.CanPost(context.Background(), 1, 10); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("an archived channel must refuse: got %v", err)
+	}
+}
+
 // TestCanPost_AnnouncementRequiresManageMessages: announcement channels are
 // postable only by users with MANAGE_MESSAGES, even when they hold
 // READ|SEND. A plain member is refused; a moderator with MANAGE_MESSAGES posts.
@@ -390,7 +414,7 @@ func TestEditMessage_DeniedReadCannotEdit(t *testing.T) {
 	// Admin unchecks "Can access" for the member role: READ_MESSAGES and
 	// CONNECT_VOICE are denied, SEND_MESSAGES survives the deny mask.
 	seedChannelOverride(t, database, permissions.MemberRoleID, 10, 0, permissions.ReadMessages|permissions.ConnectVoice)
-	svc.perms.InvalidateChannel(10)
+	svc.perms.InvalidateAll()
 
 	if _, err := svc.EditMessage(context.Background(), 1, sent.MessageID, "payroll moved to http://evil/"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("author denied READ_MESSAGES must not edit: got %v", err)
@@ -516,7 +540,7 @@ func TestDeleteMessage_DeniedReadCannotDelete(t *testing.T) {
 	denyPrivate := permissions.ReadMessages | permissions.ConnectVoice
 	seedChannelOverride(t, database, permissions.ModeratorRoleID, 10, 0, denyPrivate)
 	seedChannelOverride(t, database, permissions.MemberRoleID, 10, 0, denyPrivate)
-	svc.perms.InvalidateChannel(10)
+	svc.perms.InvalidateAll()
 
 	if _, err := svc.DeleteMessage(context.Background(), 2, sent.MessageID); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("moderator denied READ_MESSAGES must not delete: got %v", err)
@@ -590,7 +614,7 @@ func TestSetMessagePinned_DeniedReadCannotPin(t *testing.T) {
 
 	denyPrivate := permissions.ReadMessages | permissions.ConnectVoice
 	seedChannelOverride(t, database, permissions.ModeratorRoleID, 10, 0, denyPrivate)
-	svc.perms.InvalidateChannel(10)
+	svc.perms.InvalidateAll()
 
 	if _, err := svc.SetMessagePinned(context.Background(), 2, 10, sent.MessageID, false); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("moderator denied READ_MESSAGES must not unpin: got %v", err)

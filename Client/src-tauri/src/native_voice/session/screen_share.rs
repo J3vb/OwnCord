@@ -300,47 +300,21 @@ impl NativeSession {
         capture: u64,
         retired: &mut Retired,
     ) -> Result<(), String> {
-        let next = self
-            .screen_change
-            .take_if(|c| c.id == capture)
-            .ok_or("the screen source change was superseded")?;
-        let Some(live) = self.screen.as_mut() else {
-            retired.screens.push(next);
-            return Err("the screen share stopped during the source change".into());
-        };
-        {
-            // One guard for the published check and the write: a release
-            // clearing the slot in between must not be written over.
-            let mut slot = lock(&self.screen_publication);
-            let Some(publication) = slot.as_mut().filter(|p| p.capture == Some(live.id)) else {
-                retired.screens.push(next);
-                return Err("the screen share stopped during the source change".into());
-            };
-            // The source keeps the size it was published at: the encoder follows
-            // each frame's own size, but the layer sizes the server was told stay
-            // (as on the web path's replaceTrack).
-            next.capture.take_over(&live.capture);
-            publication.capture = Some(next.id);
-        }
-        // Asked before the lock below: it is a round trip to the X server.
-        let app = screen::target_pid(next.capture.target());
-        {
-            // The share audio follows the capture that is live, so a
-            // withdrawal ends that one. A short lock of its own, taken after
-            // the video slot's guard is released.
-            let mut slot = lock(&self.screen_audio);
-            if let Some(audio) = slot.as_mut().filter(|a| a.capture == Some(live.id)) {
-                audio.capture = Some(next.id);
+        let share_audio = &self.share_audio;
+        swap_capture(
+            &mut self.screen_change,
+            self.screen.as_mut(),
+            capture,
+            &self.screen_publication,
+            &self.screen_audio,
+            |app| {
                 // A window's share sound is that app's: follow the new source.
-                if let Some(feed) = &self.share_audio {
+                if let Some(feed) = share_audio {
                     feed.set_app(app);
                 }
-            }
-        }
-        // Releasing the old share joins its capture thread (and, on Wayland,
-        // closes its portal session); the preview lives on in `next`.
-        retired.screens.push(std::mem::replace(live, next));
-        Ok(())
+            },
+            &mut retired.screens,
+        )
     }
 
     /// Change the live share's quality: re-size and re-pace the running
@@ -439,4 +413,80 @@ impl NativeSession {
         retired.screens.extend(self.screen.take());
         retired
     }
+}
+
+/// A screen capture as [`swap_capture`] moves it: the session's
+/// `ScreenShare`, or a test's stand-in, since a real capture needs a display
+/// server.
+pub(super) trait SwapCapture {
+    fn id(&self) -> u64;
+    /// Take over `live`'s preview and its published source.
+    fn take_over(&self, live: &Self);
+    /// The process whose sound the share follows while this capture is live.
+    fn app(&self) -> Option<u32>;
+}
+
+impl SwapCapture for ScreenShare {
+    fn id(&self) -> u64 {
+        self.id
+    }
+    fn take_over(&self, live: &Self) {
+        self.capture.take_over(&live.capture);
+    }
+    fn app(&self) -> Option<u32> {
+        screen::target_pid(self.capture.target())
+    }
+}
+
+/// `swap_screen`'s transition: move the published share (`video`, and the
+/// share audio in `audio` with its app through `set_app`) from the `live`
+/// capture onto the `pending` one numbered `capture`, retiring the old
+/// capture. When the change was superseded nothing moves; when the share
+/// stopped meanwhile the pending capture is retired instead.
+pub(super) fn swap_capture<C: SwapCapture>(
+    pending: &mut Option<C>,
+    live: Option<&mut C>,
+    capture: u64,
+    video: &Mutex<Option<VideoPublication>>,
+    audio: &Mutex<Option<VideoPublication>>,
+    set_app: impl FnOnce(Option<u32>),
+    retired: &mut Vec<C>,
+) -> Result<(), String> {
+    let next = pending
+        .take_if(|c| c.id() == capture)
+        .ok_or("the screen source change was superseded")?;
+    let Some(live) = live else {
+        retired.push(next);
+        return Err("the screen share stopped during the source change".into());
+    };
+    {
+        // One guard for the published check and the write: a release
+        // clearing the slot in between must not be written over.
+        let mut slot = lock(video);
+        let Some(publication) = slot.as_mut().filter(|p| p.capture == Some(live.id())) else {
+            retired.push(next);
+            return Err("the screen share stopped during the source change".into());
+        };
+        // The source keeps the size it was published at: the encoder follows
+        // each frame's own size, but the layer sizes the server was told stay
+        // (as on the web path's replaceTrack).
+        next.take_over(live);
+        publication.capture = Some(next.id());
+    }
+    // Asked before the lock below: it is a round trip to the X server.
+    let app = next.app();
+    {
+        // The share audio follows the capture that is live, so a
+        // withdrawal ends that one. A short lock of its own, taken after
+        // the video slot's guard is released.
+        let mut slot = lock(audio);
+        if let Some(audio) = slot.as_mut().filter(|a| a.capture == Some(live.id())) {
+            audio.capture = Some(next.id());
+            set_app(app);
+        }
+    }
+    // Releasing the old share joins its capture thread (and, on Wayland,
+    // closes its portal session); the preview lives on in `next`.
+    retired.push(std::mem::replace(live, next));
+    Ok(())
 }

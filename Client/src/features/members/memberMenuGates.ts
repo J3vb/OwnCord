@@ -7,30 +7,23 @@ import { authStore } from "@stores/auth.store";
 import { channelsStore } from "@stores/channels.store";
 import type { Member } from "@stores/members.store";
 import { Permission, type ReadyRole } from "@lib/types";
-import { manageNicknamesEnabled } from "@lib/net/serverCapabilities";
 import { memberHasPermissionIn, topPositionFor } from "@stores/permissions";
-import { assignableRoleNames, outranksPosition } from "../moderation/roleAssignment";
+import { outranksPosition } from "../moderation/roleAssignment";
 
 /** Which moderation menu items the signed-in user may see. */
 export interface ModerationGates {
   readonly canKick: boolean;
   readonly canBan: boolean;
-  readonly canManageRoles: boolean;
   readonly canTimeout: boolean;
   readonly canWarn: boolean;
   readonly canManageNicknames: boolean;
 }
 
 /** The permission gates narrowed to what the actor's rank allows against this target. */
-function applyOutrank(
-  base: ModerationGates,
-  outranks: boolean,
-  hasAssignableRoles: boolean,
-): ModerationGates {
+function applyOutrank(base: ModerationGates, outranks: boolean): ModerationGates {
   return {
     canKick: base.canKick && outranks,
     canBan: base.canBan && outranks,
-    canManageRoles: base.canManageRoles && outranks && hasAssignableRoles,
     canTimeout: base.canTimeout && outranks,
     canWarn: base.canWarn && outranks,
     canManageNicknames: base.canManageNicknames && outranks,
@@ -39,21 +32,14 @@ function applyOutrank(
 
 function anyGate(gates: ModerationGates): boolean {
   return (
-    gates.canKick ||
-    gates.canBan ||
-    gates.canManageRoles ||
-    gates.canTimeout ||
-    gates.canWarn ||
-    gates.canManageNicknames
+    gates.canKick || gates.canBan || gates.canTimeout || gates.canWarn || gates.canManageNicknames
   );
 }
 
 /**
  * Menu items the signed-in user's role permits, from the permission mask the
  * server ships in `ready`. Administrator implies all three. When the role name
- * has no match in that list (pre-`ready`, or an older server that sent none)
- * the legacy owner/admin name check stands in — a mask of 0 would otherwise
- * hide moderation from every actual admin.
+ * has no match in that list (pre-`ready`) every gate is closed.
  */
 function moderationGates(
   roles: readonly ReadyRole[],
@@ -64,11 +50,9 @@ function moderationGates(
   return {
     canKick: has(Permission.KICK_MEMBERS),
     canBan: has(Permission.BAN_MEMBERS),
-    canManageRoles: has(Permission.MANAGE_ROLES),
     canTimeout: has(Permission.MODERATE_MEMBERS),
     canWarn: has(Permission.MODERATE_MEMBERS),
-    // The bit alone is not enough: an older server can hold it without the route.
-    canManageNicknames: manageNicknamesEnabled() && has(Permission.MANAGE_NICKNAMES),
+    canManageNicknames: has(Permission.MANAGE_NICKNAMES),
   };
 }
 
@@ -78,7 +62,6 @@ export function resolveMenuGates(
   currentUserRole: string,
 ): {
   gates: ModerationGates;
-  availableRoles: ReturnType<typeof assignableRoleNames>;
   outranks: boolean;
   showAdminActions: boolean;
 } {
@@ -100,11 +83,7 @@ export function resolveMenuGates(
   const actorPosition = topPositionFor(roleList, actor?.role_ids, actorRole);
   const targetPosition = topPositionFor(roleList, member.roleIds, member.role);
   const outranks = outranksPosition(actorPosition, targetPosition);
-  // Roles come from the server's `ready` payload — a hardcoded list made
-  // custom roles unreachable and, worse, unresolvable to a role id, so
-  // picking one silently did nothing.
-  const availableRoles = assignableRoleNames(actorPosition);
-  const gates = applyOutrank(baseGates, outranks, availableRoles.length > 0);
+  const gates = applyOutrank(baseGates, outranks);
   const showAdminActions = !isSelf && anyGate(gates);
-  return { gates, availableRoles, outranks, showAdminActions };
+  return { gates, outranks, showAdminActions };
 }

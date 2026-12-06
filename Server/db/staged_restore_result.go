@@ -84,3 +84,20 @@ func restoreInProgress(path string) bool {
 	p, err := newRestorePaths(path)
 	return err == nil && (fileExists(p.marker) || fileExists(p.rollback))
 }
+
+// RecordRestoreResult writes the result file a restore that did not go through ApplyStagedRestore
+// (the offline full-archive restore) leaves for the next startup to report.
+func RecordRestoreResult(dbPath string, res RestoreResult) error {
+	p, err := newRestorePaths(dbPath)
+	if err != nil {
+		return fmt.Errorf("recording restore result: %w", err)
+	}
+	data, err := json.Marshal(res)
+	if err != nil {
+		return fmt.Errorf("encoding restore result: %w", err)
+	}
+	if err := writeFileAtomic(p.result, data); err != nil {
+		return fmt.Errorf("writing restore result: %w", err)
+	}
+	return nil
+}

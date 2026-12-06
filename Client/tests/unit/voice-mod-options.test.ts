@@ -40,7 +40,7 @@ function signInWith(permissions: number): void {
   setRoles([{ id: 9, name: "Mod", color: null, permissions }]);
   authStore.setState(() => ({
     token: "t",
-    user: { id: 1, username: "me", avatar: null, role: "Mod" },
+    user: { role_ids: [], id: 1, username: "me", avatar: null, role: "Mod" },
     serverName: "s",
     motd: "",
     isAuthenticated: true,

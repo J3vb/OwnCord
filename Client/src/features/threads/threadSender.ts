@@ -14,7 +14,7 @@ import {
   pendingMessageRetryFloor,
   recoveredPendingText,
   savePendingText,
-  supportsMessageDeduplication,
+  pendingQueueActive,
   type PendingMessageOwner,
 } from "../messaging/pendingMessages";
 import type { Disposable } from "@lib/disposable";
@@ -137,7 +137,10 @@ function draftsFor(threadId: number): Map<string, SendDraft> {
   return drafts;
 }
 
-/** True while a draft is held for the thread. */
+/**
+ * True while a draft is held for the thread.
+ * @public
+ */
 export const holdsThreadDrafts = (threadId: number): boolean =>
   (draftsByThread.get(threadId)?.size ?? 0) > 0;
 
@@ -213,9 +216,7 @@ export function createThreadSender(options: {
     const owner = { host: api.getConfig?.().host ?? "", userId: user.id };
     const clientMessageId =
       existingClientMessageId ??
-      (supportsMessageDeduplication(owner)
-        ? newClientMessageId(pendingMessageRetryFloor(owner))
-        : undefined);
+      (pendingQueueActive(owner) ? newClientMessageId(pendingMessageRetryFloor(owner)) : undefined);
     // A sticker send commits with its receipt, so the server requires the id.
     if (sticker !== undefined && clientMessageId === undefined) {
       showToast(stickersText("send.unsupported"), "error");
@@ -352,7 +353,7 @@ export function createThreadSender(options: {
     if (pendingMessageExpired(clientMessageId, serverNow(), pendingMessageRetryFloor(owner))) {
       return messagingText("toast.retryExpired");
     }
-    if (!supportsMessageDeduplication(owner)) return messagingText("toast.retryUnsupported");
+    if (!pendingQueueActive(owner)) return messagingText("toast.retryUnsupported");
     return null;
   }
 

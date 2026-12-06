@@ -21,10 +21,10 @@ vi.stubGlobal("indexedDB", mocks.failingIndexedDb());
 import {
   clearAttachmentCaches,
   fetchImageAsObjectUrl,
-  isTrustedServerUrl,
   resolveServerUrl,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 
 // jsdom implements no object URLs; server images are handed out as blob: URLs.
 URL.createObjectURL = vi.fn(() => "blob:test-image");
@@ -65,9 +65,10 @@ describe("attachment server-host handling for bare IPv6 literals", () => {
 
     expect(result).not.toBeNull();
     expect(ensureHttpProxyMock).toHaveBeenCalledWith("[2001:db8::1]");
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-123", {
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:49812/api/v1/files/abc-123.webp", {
       headers: { Authorization: "Bearer session-token" },
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
   });
 
@@ -82,6 +83,15 @@ describe("attachment server-host handling for bare IPv6 literals", () => {
     const resolved = resolveServerUrl("/api/v1/files/7");
 
     expect(resolved).toBe("https://[fd00::443]/api/v1/files/7");
+  });
+
+  it("brackets the bare loopback ::1 without throwing", () => {
+    setServerHost("::1");
+
+    const resolved = resolveServerUrl("/api/v1/files/7");
+
+    expect(resolved).toBe("https://[::1]/api/v1/files/7");
+    expect(isTrustedServerUrl(resolved)).toBe(true);
   });
 
   it("still strips an explicit :443 default port from an already-bracketed IPv6 host", () => {

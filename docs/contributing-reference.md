@@ -91,18 +91,18 @@ Run these from `Client/`.
 
 **Build and dev**
 
-| Command                      | What it does                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                | Start the Vite dev server with hot reload (alias for `dev:desktop`)                                                    |
-| `npm run dev:desktop`        | Vite dev server with the Tauri overlay (`vite.config.desktop.ts`)                                                      |
-| `npm run build`              | TypeScript check and Vite production build (alias for `build:desktop`)                                                 |
-| `npm run build:desktop`      | TypeScript check and production build of the Tauri target                                                              |
-| `npm run build:budget`       | Scratch `--manifest` build into `dist-budget/` (input to `check:budgets`)                                              |
-| `npm run check:budgets`      | Bundle budget gate: gzip sizes against `bundle-budgets.json`                                                           |
-| `npm run preview`            | Serve the production build with `vite preview`                                                                         |
-| `npm run tauri dev`          | Launch the Tauri app in dev mode                                                                                       |
-| `npm run tauri build`        | Build the release installer (NSIS on Windows, AppImage and deb on Linux)                                               |
-| `npm run screenshots:readme` | Retake the three README images in `.github/images/` from a real server with demo data (about 3 minutes; not run by CI) |
+| Command                      | What it does                                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                | Start the Vite dev server with hot reload (alias for `dev:desktop`)                                                   |
+| `npm run dev:desktop`        | Vite dev server with the Tauri overlay (`vite.config.desktop.ts`)                                                     |
+| `npm run build`              | TypeScript check and Vite production build (alias for `build:desktop`)                                                |
+| `npm run build:desktop`      | TypeScript check and production build of the Tauri target                                                             |
+| `npm run build:budget`       | Scratch `--manifest` build into `dist-budget/` (input to `check:budgets`)                                             |
+| `npm run check:budgets`      | Bundle budget gate: gzip sizes against `bundle-budgets.json`                                                          |
+| `npm run preview`            | Serve the production build with `vite preview`                                                                        |
+| `npm run tauri dev`          | Launch the Tauri app in dev mode                                                                                      |
+| `npm run tauri build`        | Build the release installer (NSIS on Windows, AppImage and deb on Linux)                                              |
+| `npm run screenshots:readme` | Retake the four README images in `.github/images/` from a real server with demo data (about 3 minutes; not run by CI) |
 
 **Linux build prerequisite: native voice.** The Linux client links LiveKit's
 Rust SDK (`livekit`). Its `webrtc-sys` crate compiles C++ against Chromium's
@@ -250,7 +250,12 @@ there (the manifest, `app/build.gradle.kts`), never regenerate it with
   `android-aarch64-apk` target, checks the `.sig` with the desktop updater
   key, and opens Android's package installer
   (`update_commands/android.rs` and `ApkInstallerPlugin.kt`). Android always
-  shows its own Install prompt for an app installed outside a store.
+  shows its own Install prompt for an app installed outside a store. The
+  install permission is asked before the download; the verified APK stays in
+  the cache `updates/` folder so a Retry reopens the installer without
+  downloading again (`update_commands/apk_cache.rs`), and it is removed when a
+  different offer replaces it or once the update has gone in. The installer
+  and the permission page open only while the app is on screen.
 - **Rust:** code that only exists on desktop (tray, unread badge, window
   helpers, game detection) is behind `#[cfg(desktop)]`. CI runs
   `cargo clippy --target aarch64-linux-android -- -D warnings`, so an item that
@@ -338,7 +343,7 @@ push.
   | `browser`     | Client E2E (Playwright); Client E2E (parity subset, blocking); Client E2E (Deck)                                                                                                     | In `Client/`: `npm run test:e2e:smoke`, `test:browser`, `test:e2e:prod`, `test:e2e:deck` | No                                                               |
   | `integration` | Client E2E (real server and media); Admin Panel E2E (real server)                                                                                                                    | In `Client/`: `npm run test:e2e:fullstack`, `npm run test:e2e:admin`                     | No                                                               |
   | `native`      | Client E2E (Windows native)                                                                                                                                                          | Windows only: `npm run test:e2e:native` in `Client/` after a Tauri build                 | No. No local equivalent off Windows                              |
-  | `webclient`   | Client E2E (web portal, non-blocking)                                                                                                                                                | In `Client/`: `npm run test:e2e:web`                                                     | No                                                               |
+  | `webclient`   | Client E2E (web portal)                                                                                                                                                              | In `Client/`: `npm run test:e2e:web`                                                     | No                                                               |
   | `android`     | Android APK (a signed arm64 build of the client). Gated by `Client/src/`, `Client/src-tauri/`, `Client/public/` and the client build configs; a test-only change skips it            | See [Android](#android). Needs the Android SDK and NDK                                   | No                                                               |
   | `workflows`   | Workflow Security Lint                                                                                                                                                               | `zizmor --offline .github/workflows/`                                                    | No. `actionlint` runs in `check:hygiene` if installed            |
   | `deps`        | Supply-chain Scan                                                                                                                                                                    | `osv-scanner` and `cargo deny`; see `osv-scanner.toml`                                   | No                                                               |

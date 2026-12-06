@@ -85,7 +85,7 @@ func TestArchiveLink_WrongRoute(t *testing.T) {
 	f := newArchiveFixture(t)
 	token, path := issueArchiveLink(t, f, f.token)
 
-	logs := admin.NewAdminAPI(f.database, "1.0.0", &mockHub{}, nil, admin.NewRingBuffer(8), nil, nil, newTestServices(f.database))
+	logs := admin.NewAdminAPI(f.database, "1.0.0", &mockHub{}, nil, admin.NewRingBuffer(8), nil, newTestServices(f.database))
 	req := httptest.NewRequest(http.MethodGet, "/logs/stream?ticket="+token, nil)
 	w := httptest.NewRecorder()
 	logs.ServeHTTP(w, req)

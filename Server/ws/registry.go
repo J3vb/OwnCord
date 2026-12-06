@@ -65,12 +65,3 @@ func (r *HandlerRegistry) DispatchV2(ctx context.Context, cmd Command, info Clie
 	}()
 	return entry.handler(ctx, cmd, info, entry.deps), true
 }
-
-// RegisteredV2Types returns all V2-registered message types (unordered); for testing and diagnostics.
-func (r *HandlerRegistry) RegisteredV2Types() []string {
-	types := make([]string, 0, len(r.handlersV2))
-	for t := range r.handlersV2 {
-		types = append(types, t)
-	}
-	return types
-}

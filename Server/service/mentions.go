@@ -144,15 +144,6 @@ func (s *mentionState) addNameMentions(ctx context.Context, tokens []mentionCand
 	}
 }
 
-// MentionReach is the per-reader mention rule: direct when uid is among the mentioned ids,
-// broad for @everyone (or @here and the reader present). Uses db.BroadcastStatus, not
-// == "offline": the column stores the chosen status, so an invisible reader holds
-// "invisible" and a literal comparison would @here-ping them. liveStatus is read only for
-// @here ("" means no live connection). The caller removes the author and their blockers.
-func MentionReach(ids []int64, everyone, hereOnly bool, uid int64, liveStatus string) (direct, broad bool) {
-	return MentionReachSet(MentionIDSet(ids), everyone, hereOnly, uid, liveStatus)
-}
-
 // MentionIDSet indexes a mention's ids so a fan-out tests each reader in O(1) with MentionReachSet.
 func MentionIDSet(ids []int64) map[int64]struct{} {
 	set := make(map[int64]struct{}, len(ids))
@@ -162,7 +153,12 @@ func MentionIDSet(ids []int64) map[int64]struct{} {
 	return set
 }
 
-// MentionReachSet is MentionReach over a prebuilt MentionIDSet.
+// MentionReachSet is the per-reader mention rule over a prebuilt MentionIDSet: direct when uid
+// is among the mentioned ids, broad for @everyone (or @here and the reader present). Uses
+// db.BroadcastStatus, not == "offline": the column stores the chosen status, so an invisible
+// reader holds "invisible" and a literal comparison would @here-ping them. liveStatus is read
+// only for @here ("" means no live connection). The caller removes the author and their
+// blockers.
 func MentionReachSet(ids map[int64]struct{}, everyone, hereOnly bool, uid int64, liveStatus string) (direct, broad bool) {
 	_, direct = ids[uid]
 	if everyone {

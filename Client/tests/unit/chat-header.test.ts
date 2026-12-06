@@ -534,6 +534,17 @@ describe("ChatHeader channel type icon and topic", () => {
     expect(refs.hashEl.textContent).toBe("#");
   });
 
+  it("hides Pins on a forum, whose posts hold their own pins, and brings it back elsewhere", () => {
+    const { element, refs } = buildChatHeader({ onTogglePins: vi.fn() });
+    container.appendChild(element);
+    setChatHeaderChannelType(refs, "forum");
+    expect(refs.pinBtn.hidden).toBe(true);
+    setChatHeaderChannelType(refs, "text");
+    expect(refs.pinBtn.hidden).toBe(false);
+    setChatHeaderChannelType(refs, undefined);
+    expect(refs.pinBtn.hidden).toBe(false);
+  });
+
   it("shows a long topic as plain text with the full text as tooltip, and opens nothing on click", () => {
     const { element, refs } = buildChatHeader({ onTogglePins: vi.fn() });
     container.appendChild(element);

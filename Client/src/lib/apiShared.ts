@@ -18,6 +18,9 @@ export interface ApiClientConfig {
 /** How long a detached logout may wait for the server before it is abandoned. */
 export const LOGOUT_TIMEOUT_MS = 10_000;
 
+/** How long a detached account deletion may wait: the server's erasure runs up to 12 s inline. */
+export const DELETE_ACCOUNT_TIMEOUT_MS = 60_000;
+
 /**
  * Per-request options for the internal `doFetch`. `onUploadProgress` tags a
  * multipart upload with a fresh id so the native transport's `upload-progress`
@@ -78,6 +81,15 @@ export class ApiClientError extends Error {
 export function parseRetryAfterMs(res: Response): number | undefined {
   const value = res.headers.get("retry-after")?.trim();
   return value !== undefined && /^\d+$/.test(value) ? Number(value) * 1000 : undefined;
+}
+
+/**
+ * A search failure that needs no toast: one the caller cancelled, or a query the server refused as
+ * not understood (a half-typed filter), which the search overlay words itself.
+ */
+export function isQuietSearchFailure(err: unknown): boolean {
+  if (err instanceof DOMException && err.name === "AbortError") return true;
+  return err instanceof ApiClientError && err.status === 400;
 }
 
 /**
@@ -243,6 +255,15 @@ export function serverErrorText(code: string, message: string, fallback: string)
   return message ? capitalise(message) : fallback;
 }
 
+/**
+ * True when an upload route is not served: 404, or 405 where the router mounts
+ * only other methods on the same path (a server with file storage off). The
+ * caller names the cause instead of showing "Method Not Allowed".
+ */
+export function isUploadRouteMissing(err: unknown): boolean {
+  return err instanceof ApiClientError && (err.status === 404 || err.status === 405);
+}
+
 /** The ban response's own part: `purge` is present only when messages were
  *  asked for and the server handled the field. Its shape is not checked here;
  *  the Ban dialog reads it defensively. */
@@ -286,6 +307,14 @@ export function isNotJsonError(err: unknown): boolean {
     err instanceof SyntaxError ||
     (err instanceof Error && /JSON|Unexpected token/.test(err.message))
   );
+}
+
+/** The code of a reply a proxy or filter sent instead of the server's JSON. */
+export const NOT_JSON_CODE = "NOT_JSON";
+
+/** Whether `err` is a proxy's web page answering instead of the API. */
+export function isGatewayPageError(err: unknown): boolean {
+  return err instanceof ApiClientError && err.code === NOT_JSON_CODE;
 }
 
 export type OnUnauthorized = () => void;

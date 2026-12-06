@@ -286,9 +286,9 @@ itself, which names the subject by token only.
 **What it does.** `db.DeleteMessage` runs `SoftDeleteMessage`
 (`UPDATE messages SET deleted = 1 WHERE id = ? AND deleted = 0`) — the row,
 its **content**, `reply_to`, timestamps and attachment rows all stay.
-`PurgeChannelMessages` does the same for a batch in one writer transaction.
+`PurgeChannelMessagesWithAction` does the same for a batch in one writer transaction.
 History and search exclude `deleted = 1` rows at query time
-(`SearchMessages` joins `m.deleted = 0`), but because the `messages_au`
+(`SearchMessagesFiltered` joins `m.deleted = 0`), but because the `messages_au`
 trigger fires only `AFTER UPDATE OF content`, the FTS index keeps the
 deleted message's terms until the content itself changes. Only O1 blanks
 content. Attachments of a deleted message become reclaimable by the sweep
@@ -311,7 +311,7 @@ exemptions (pins, DMs); this document records the mechanical difference.
 ### O3 — Orphaned-attachment sweep (maintenance tick, every 15 minutes)
 
 **What it does.** `maintenanceTick` (`Server/internal/app/maintenance.go`)
-calls `db.DeleteOrphanedAttachments(cutoff = now − 1h)`, one
+calls `db.DeleteOrphanedAttachmentsBefore(cutoff = now − 1h)`, one
 `DELETE … RETURNING stored_as` (BUG-132: select and delete are one
 statement) over attachment rows that are unlinked (`message_id IS NULL`) or
 linked to a soft-deleted message, older than the cutoff, and **not** a live
@@ -487,7 +487,7 @@ where an administrator wrote one (`channel_retention`, migration 039). Each
 maintenance tick `RetentionService.Tick` (`Server/service/retention.go`)
 computes the effective window per non-DM channel — the channel override
 where present, in either direction (`0` = keep forever), else the server
-window — and for each channel with a window calls `DB.SweepRetention` in
+window — and for each channel with a window calls `DB.SweepRetentionJournaled` in
 batches of 500 under a 5,000-message budget per tick: the oldest messages
 older than `now − window` (UTC, `messages.timestamp` compared bytewise;
 pinned messages exempt; tombstones included), each batch one writer
@@ -639,7 +639,8 @@ deletion; D1 and D4 were rewritten for the erasure when it landed), on
 copies, each recorded with its before/after inventory:
 
 - **D1 — O1 on a member with everything.** Pick the member with the most
-  messages, attachments, reactions and DM channels; run `db.EraseAccount`;
+  messages, attachments, reactions and DM channels; run the three erasure stages (`db.EraseAccountLock`,
+  `EraseAccountDrain`, `EraseAccountFinish`);
   expect zero in **every** inventory class (`InventoryKeptByErasure` is
   empty since B4-10), and one journaled file per attachment row. The drill
   deliberately exercises the data layer, not `AuthService.DeleteAccount`: the
@@ -663,7 +664,7 @@ copies, each recorded with its before/after inventory:
   gone and the other user's kept — HP-4 decision 1 made visible. Before B4-9
   the drill showed the rows surviving until the pruner's cutoff.
 - **D5 — Stranded files.** Seed placeholder files for a soft-deleted
-  message's attachments, run `DeleteOrphanedAttachments`, then delete one
+  message's attachments, run `DeleteOrphanedAttachmentsBefore`, then delete one
   returned file before the removal loop would; expect the O3 A1 class — a
   file with no row — so the reconciliation pass has a fixture.
 

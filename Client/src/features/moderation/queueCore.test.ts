@@ -60,7 +60,7 @@ beforeEach(() => {
   resetHarness();
   authStore.setState((s) => ({
     ...s,
-    user: { id: 7, username: "mod", avatar: null, role: "moderator" },
+    user: { role_ids: [], id: 7, username: "mod", avatar: null, role: "moderator" },
   }));
 });
 

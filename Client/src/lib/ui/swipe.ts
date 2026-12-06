@@ -7,6 +7,8 @@
  * starts from a text field, from something that scrolls sideways itself (a
  * code block, a wide embed), from the image viewer, a zoomed-in video (one
  * finger pans it) or a dialog or sheet, nor while text is selected. Only touch pointers count; a second finger cancels.
+ * A touch that lands in the strip along either side of the screen is left
+ * alone: with gesture navigation the system takes a swipe from there as Back.
  *
  * The surface should carry `touch-action: pan-y` so the browser leaves
  * horizontal moves to the page instead of cancelling the pointer.
@@ -19,6 +21,14 @@ import { dialogOpen } from "./dialogOpen";
 export const SWIPE_START_PX = 10;
 /** How many times larger the sideways move must be than the vertical one. */
 export const SWIPE_DOMINANCE = 1.5;
+
+/** The strip along each side of the screen that the system's Back gesture owns. */
+export const SYSTEM_EDGE_PX = 24;
+
+/** True when a touch at `x` starts inside the system's edge strip. */
+export function inSystemEdge(x: number): boolean {
+  return x < SYSTEM_EDGE_PX || x > window.innerWidth - SYSTEM_EDGE_PX;
+}
 
 /** True when a move of (dx, dy) from the touch-down point is a horizontal swipe. */
 export function isHorizontalSwipe(dx: number, dy: number): boolean {
@@ -108,6 +118,7 @@ export function watchSwipes<C>(
         return;
       }
       finish(false);
+      if (inSystemEdge(e.clientX)) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target === null || !swipeMayStartOn(target, root)) return;
       const ctx = handlers.begin(target, e);

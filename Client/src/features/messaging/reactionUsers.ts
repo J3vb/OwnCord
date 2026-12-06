@@ -74,7 +74,10 @@ export function clearReactionUsersCache(): void {
 
 void registerSessionReset("reactions:users", clearReactionUsersCache, { phase: "cache" }); // app-lifetime
 
-/** Cached reactor list for a message+emoji, or undefined when not fetched. */
+/**
+ * Cached reactor list for a message+emoji, or undefined when not fetched.
+ * @public
+ */
 export function getCachedReactionUsers(
   messageId: number,
   emoji: string,

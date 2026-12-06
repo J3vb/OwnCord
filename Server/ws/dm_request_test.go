@@ -168,7 +168,7 @@ func TestMessageRequest_AcceptOpensAndDelivers(t *testing.T) {
 // leaving every OTHER field exactly as sent (Codex P2-7 — the old version
 // dropped "channel_id" and "message_id" outright, which could hide a real
 // divergence in either). channel_id is included among the volatile keys
-// here (unlike the epoch-1 fixture normaliser, which pins it deliberately
+// here (unlike the wire fixture normaliser, which pins it deliberately
 // for a single fixed database): every capture below sends into a distinct
 // per-recipient DM channel, so the id itself is expected to differ and only
 // its type is worth comparing.

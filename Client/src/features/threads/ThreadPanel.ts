@@ -21,6 +21,7 @@
 import { createElement } from "@lib/dom";
 import { Disposable } from "@lib/disposable";
 import { createLogger } from "@lib/logger";
+import { claimBackOnPhone } from "@lib/ui/bottomSheet";
 import type { MountableComponent } from "@lib/text/safeRender";
 import type { WsClient } from "@lib/ws";
 import type { ApiClient } from "@lib/api";
@@ -44,6 +45,7 @@ import { createMessageInput, type MessageInputComponent } from "../messaging/Mes
 import { lastOwnEditable } from "../messaging/lastOwnEditable";
 import { watchReplyTarget } from "../messaging/composer/replyTargetWatch";
 import { createThreadJump } from "./threadJump";
+import { onThreadJump, takeThreadJump } from "./threadNavigation";
 import {
   bindTrackedFailures,
   createTrackedStore,
@@ -54,6 +56,7 @@ import {
   togglePin,
   type TrackedEdit,
 } from "../messaging/trackedActions";
+import { endPoll, votePoll } from "../messaging/pollSend";
 import { createThreadSendQueue } from "./threadSendQueue";
 import { importedName } from "../messaging/importedAuthor";
 import type { MessageController } from "../messaging/MessageController";
@@ -61,6 +64,7 @@ import { messagingText } from "../../i18n/messaging";
 import { shellText } from "../../i18n/shell";
 import { threadsText } from "../../i18n/threads";
 import { createThreadHeader } from "./threadHeader";
+import type { ThreadPins } from "./threadPins";
 import { createThreadSender, currentUser, currentUserId, type ThreadSender } from "./threadSender";
 import { createThreadStarter } from "./threadStarter";
 
@@ -90,6 +94,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
   let root: HTMLElement | null = null;
   let messageList: MessageListComponent | null = null;
   let messageInput: MessageInputComponent | null = null;
+  let pins: ThreadPins | null = null;
 
   const thread = () => getThread(threadId);
   const parentId = (): number => thread()?.parent_id ?? 0;
@@ -101,6 +106,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     showToast,
     onClose,
     setRootLabel: (name) => root?.setAttribute("aria-label", name),
+    onTogglePins: () => void pins?.toggle(),
   });
   const starter = createThreadStarter({ api, threadId, signal });
   const sender = createThreadSender({
@@ -221,6 +227,54 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       toast,
     );
 
+  /** The pinned list loads on the first click, as the channel's does. */
+  function createPinsLazy(slot: HTMLElement): ThreadPins {
+    let loaded: ThreadPins | null = null;
+    // Shared so two clicks before the import lands build one list, not two.
+    let loading: Promise<ThreadPins> | null = null;
+    return {
+      isOpen: () => loaded?.isOpen() === true,
+      toggle: async () => {
+        try {
+          loading ??= import("./threadPins").then(({ createThreadPins }) =>
+            createThreadPins({
+              api,
+              threadId,
+              slot,
+              signal,
+              showToast,
+              onJumpToMessage: (messageId) => void jumpTo(messageId),
+              onToggle: (open) => root?.classList.toggle("pins-open", open),
+            }),
+          );
+          loaded = await loading;
+        } catch (err) {
+          loading = null;
+          log.error("Pinned messages failed to load", { error: String(err) });
+          showToast(shellText("pins.loadFailed"), "error");
+          return;
+        }
+        await loaded.toggle();
+      },
+    };
+  }
+
+  /** The Poll dialog loads on the first click, as in a channel. */
+  function openPoll(inputSlot: HTMLElement): void {
+    import("../messaging/PollComposer").then(
+      ({ openPollComposer }) => {
+        if (signal.aborted) return;
+        openPollComposer({
+          ws,
+          channelId: threadId,
+          signal,
+          fallbackFocus: () => inputSlot.querySelector<HTMLElement>("textarea"),
+        });
+      },
+      () => showToast(messagingText("poll.loadFailed"), "error"),
+    );
+  }
+
   // ── Mount ─────────────────────────────────────────────────────────────────
 
   function mount(container: Element): void {
@@ -236,8 +290,17 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       "data-testid": "thread-panel-messages",
     });
     const inputSlot = createElement("div", { class: "thread-panel-input" });
-    root.append(header.element, starter.element, messagesSlot, inputSlot);
+    // The thread's pinned messages take the place of its messages while open.
+    const pinsSlot = createElement("div", {
+      class: "thread-panel-pins",
+      "data-testid": "thread-panel-pins",
+    });
+    pinsSlot.hidden = true;
+    root.append(header.element, pinsSlot, starter.element, messagesSlot, inputSlot);
+    pins = createPinsLazy(pinsSlot);
     container.appendChild(root);
+    // On a phone the panel covers the chat: Back closes it, as Close does.
+    claimBackOnPhone(onClose, signal);
 
     messageList = createMessageList({
       channelId: threadId,
@@ -284,6 +347,10 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       onPinClick: (messageId, channelId, currentlyPinned) =>
         togglePin(pinsInFlight, api, showToast, messageId, channelId, currentlyPinned),
       onJumpToMessage: (messageId) => void jumpTo(messageId),
+      onOpenPins: () => void pins?.toggle(),
+      // Poll votes and their end come back as poll_update through the dispatcher.
+      onPollVote: (messageId, answerIds) => votePoll(ws, messageId, answerIds, signal),
+      onPollEnd: (messageId) => endPoll(ws, messageId, signal),
       onRetry: (correlationId) => {
         if (!queue.retry(correlationId)) sender.retryDraft(correlationId);
       },
@@ -309,6 +376,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
       onUploadFile: uploadFile,
       onDiscardUpload: (id) => api.discardUpload(id),
       onTyping: () => {},
+      onCreatePoll: () => openPoll(inputSlot),
       onReplyTargetChange: (messageId) => messageList?.setReplyTarget(messageId),
       placeholder: threadsText("composer.placeholder"),
       dropZone: ".thread-panel",
@@ -342,6 +410,18 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     header.paint();
     starter.paint();
     starter.fetchIfMissing();
+    // A link into this thread scrolls it, now or once it has opened.
+    const start = takeThreadJump(threadId);
+    if (start !== undefined) void jumpTo(start);
+    disposable.addCleanup(
+      onThreadJump((id, messageId) => {
+        if (id !== threadId) return false;
+        // The pinned list hides the messages, so it closes before the jump.
+        if (pins?.isOpen() === true) void pins.toggle().then(() => jumpTo(messageId));
+        else void jumpTo(messageId);
+        return true;
+      }),
+    );
     paintComposer();
 
     // Everything the panel shows follows the stores it reads.

@@ -9,6 +9,7 @@ import { createLogger } from "@lib/logger";
 import { deriveCompatibility, type Compatibility } from "@lib/presence/profiles";
 import { statusForLatency } from "@lib/presence/latency";
 import { PROTOCOL_EPOCH } from "@lib/protocolTypes";
+import { configureGatewayProbe } from "@lib/net/gatewayBlock";
 import type { SessionScope } from "@lib/net/sessionScope";
 import type { ServerInfoResponse } from "@lib/types";
 
@@ -19,6 +20,13 @@ let api: ApiClient;
 /** Hands the module the API client main.ts created; call once at boot. */
 export function configureServerHealth(apiClient: ApiClient): void {
   api = apiClient;
+  // The server itself answers its health route in JSON; a filter's page does not.
+  configureGatewayProbe((signal) =>
+    apiClient.getHealth(undefined, 5000, signal).then(
+      () => true,
+      () => false,
+    ),
+  );
 }
 
 /**

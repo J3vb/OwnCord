@@ -317,7 +317,7 @@ func TestMigrationRollbackRehearsalOnAlphaSnapshot(t *testing.T) {
 
 	// Completeness, both directions.
 	for _, reversal := range rollback.Order {
-		if migration := rollback.Migration(reversal); !slices.Contains(headVersions, migration) {
+		if migration := reversedMigration(reversal); !slices.Contains(headVersions, migration) {
 			t.Errorf("%s reverses %s, which HEAD never applied", reversal, migration)
 		}
 	}
@@ -326,7 +326,7 @@ func TestMigrationRollbackRehearsalOnAlphaSnapshot(t *testing.T) {
 			continue
 		}
 		reversed := slices.ContainsFunc(rollback.Order, func(reversal string) bool {
-			return rollback.Migration(reversal) == migration
+			return reversedMigration(reversal) == migration
 		})
 		if !reversed {
 			t.Errorf("migration %s has no reversal in Server/rollback — condition 7 needs one", migration)
@@ -543,7 +543,7 @@ func TestReversalFilesAreOperatorSafe(t *testing.T) {
 			continue
 		}
 
-		want := "DELETE FROM schema_versions WHERE version = '" + rollback.Migration(name) + "'"
+		want := "DELETE FROM schema_versions WHERE version = '" + reversedMigration(name) + "'"
 		if last := code[len(code)-1]; last != want {
 			t.Errorf("%s ends with %q, want %q as its last statement", name, last, want)
 		}
@@ -553,4 +553,11 @@ func TestReversalFilesAreOperatorSafe(t *testing.T) {
 			}
 		}
 	}
+}
+
+// reversedMigration names the migration a reversal file reverses:
+// 039_retention.down.sql reverses 039_retention.sql, and its own
+// schema_versions delete names that file.
+func reversedMigration(reversal string) string {
+	return strings.TrimSuffix(reversal, ".down.sql") + ".sql"
 }

@@ -502,7 +502,7 @@ describe("ConnectPage", () => {
     it("shows the notice for a selected client-older server, naming the client", () => {
       const page = mountPage(container);
 
-      page.updateCompatibility("localhost:8443", "client-older", 2);
+      page.updateCompatibility("localhost:8443", "client-older", 3);
       qs<HTMLElement>(container, ".server-item").click();
 
       const notice = container.querySelector(".incompatible-notice")!;
@@ -542,7 +542,7 @@ describe("ConnectPage", () => {
 
       // The 15 s background probe only reaches updateCompatibility — it must
       // never raise the notice for a profile the user has not selected.
-      page.updateCompatibility("localhost:8443", "client-older", 2);
+      page.updateCompatibility("localhost:8443", "client-older", 3);
 
       expect(container.querySelector(".srv-compat-badge")!.textContent).toBe(
         "Client update needed",

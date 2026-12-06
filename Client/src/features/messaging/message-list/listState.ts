@@ -205,6 +205,9 @@ export interface ListState {
   /** "Couldn't load messages" + Retry over the top of the history after a failed
    *  older-page fetch. Overlays the region like the spinner, so no row moves. */
   olderFailedRow: HTMLDivElement | null;
+  /** The same notice with Retry at the bottom of the history after a failed
+   *  newer-page fetch below a detached window. */
+  newerFailedRow: HTMLDivElement | null;
   // The oldest loaded message's id, not the count: a live tail append also
   // changes the count while a history fetch is still in flight, and
   // resetting the latch on that lets the next scroll refire loadOlderMessages
@@ -282,8 +285,12 @@ export interface ListApi {
   setLoadingOlder(value: boolean): void;
   updateOlderFailedRow(): void;
   retryOlder(): void;
+  updateNewerFailedRow(): void;
+  retryNewer(): void;
   lastSentId(): number;
   fireOlderLoad(): void;
+  /** The load nobody asked for: waits while a block or a server pause is on. */
+  fireOlderLoadAuto(): void;
   handleScroll(): void;
   placeIndex(idx: number, offset: number): boolean;
   centreOnIndex(idx: number): boolean;

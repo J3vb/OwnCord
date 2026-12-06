@@ -883,7 +883,8 @@ function openCreateTokenModal(){
     '<div class="modal-footer"><button class="btn btn-ghost" data-action="closeModal">Cancel</button><button class="btn btn-accent" data-action="createToken">Create</button></div>');
 }
 
-async function createToken(){
+async function createToken(){return once('createToken',runCreateToken)}
+async function runCreateToken(){
   const labelBox=document.getElementById('tokLabel');
   const label=labelBox instanceof HTMLInputElement?labelBox.value.trim():'';
   const userBox=document.getElementById('tokUser');
@@ -894,6 +895,7 @@ async function createToken(){
   try{
     const d=await api('POST','/tokens',{label,username:user,expires_hours:expires});
     showTokenOnceModal(d);
+    markModalStale();
   }catch(e){showToast(e.message,'error')}
 }
 
@@ -1017,7 +1019,7 @@ async function installPlugin(){
     const name=(out.data&&out.data.name)||file.name;
     showToast('Installed '+name);
     state.pluginBusy=false;
-    renderContent();
+    if(state.section==='plugins')renderContent();
   }catch(e){
     state.pluginBusy=false;
     showToast(e.message,'error');

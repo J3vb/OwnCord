@@ -6,7 +6,7 @@ Instructions for AI coding agents (Codex, Cursor and similar) working in this re
 
 ## Project context
 
-OwnCord is a self-hosted chat platform (beta):
+OwnCord is a self-hosted chat platform (stable, hobby project):
 
 - `Server/`: Go 1.27 REST + WebSocket server over SQLite, with LiveKit voice/video. Key dependencies: chi (HTTP), a sqlc-generated SQLite layer, the LiveKit server SDK, the Coraza WAF, Prometheus.
 - `Client/`: Tauri v2 desktop app, a TypeScript frontend (Vite, vanilla TS, no React/Vue) plus a deliberately thin Rust backend (`src-tauri/`) for native APIs.
@@ -48,7 +48,7 @@ Inspect existing code before creating a new component, helper or pattern. OwnCor
 
 Full rules: [docs/code-style.md](docs/code-style.md). Match the surrounding code rather than reasoning about style from scratch.
 
-- **Go:** `gofmt` + `golangci-lint` (CI pins v2.14.0). Prefer the standard library, except for the concurrency-heavy packages: in `ws/` and `service/` declare `syncutil.Mutex`/`syncutil.RWMutex` (`Server/syncutil/`), never a raw `sync.Mutex`/`sync.RWMutex`. `syncutil` gains deadlock detection under `-tags deadlock`, and the `syncutil-locks` rule in `Server/invariants/` fails `go test` on a raw lock outside the frozen set — the rule's scope is `ws/` and `service/`, and a handful of other production files use raw locks deliberately (`Server/invariants/syncutil_locks.go` lists them).
+- **Go:** `gofmt` + `golangci-lint` (CI pins v2.14.0). Prefer the standard library, except for the concurrency-heavy packages: in `ws/`, `service/`, `livekitproc/`, `api/` and `plugin/` declare `syncutil.Mutex`/`syncutil.RWMutex` (`Server/syncutil/`), never a raw `sync.Mutex`/`sync.RWMutex`. `syncutil` gains deadlock detection under `-tags deadlock`, and the `syncutil-locks` rule in `Server/invariants/` fails `go test` on a raw lock outside the frozen set — the rule's scope is `ws/`, `service/`, `livekitproc/`, `api/` and `plugin/` (test files are not scanned), and a handful of other production files use raw locks deliberately (`Server/invariants/syncutil_locks.go` lists them).
 - **Server layering:** `api → service → db`. Only `db/` and `service/` import `db` freely; new persistence goes behind a service, not into a handler. New authorization code resolves a `permissions.Subject` and calls the predicate that owns the property; only `permissions/` and a frozen residue listed in `AuthzResidueAllow` (`Server/invariants/authz_chokepoint.go`) call the raw permission-bit helpers.
 - **TypeScript:** vanilla TS, no UI framework. New or extracted client code goes under `src/features/`, using relative imports. There are two exceptions, both because the layer below `features/` may not import it: a store split by concern keeps its pieces beside it in `src/stores/` (`stores/channelModel.ts`, `stores/voiceRoster.ts`), and a `lib/` module that other `lib/` or `stores/` code still imports keeps its pieces beside it in `src/lib/` (`lib/text/markdownScan.ts`, because `lib/notificationDelivery.ts` imports the markdown facade). Also, `messages.store` mutators come from the `@stores/messages.store` facade, never its reducer modules ([Client/CLAUDE.md](Client/CLAUDE.md)). A feature owns its screens as well as its logic. `features/` sits below `pages/` and never imports it (`tests/unit/import-direction.test.ts`), so a shared UI piece a feature needs lives in `lib/ui/` or in the feature. There is no `components/` folder (`tests/unit/layer-folders.test.ts`). `pages/` holds only wiring that mounts features, and its total line count has a shrink-only cap (`PAGES_LINE_CAP` in `tests/unit/pages-size-ratchet.test.ts`): new screen code goes in `features/`. `src/` has no import cycles (`npm run lint:cycles`, `--max-warnings=0`); invert the dependency edge rather than importing upward.
 - **Client platform seam:** `src/platform/desktop/` is the only place under `src/` a `@tauri-apps` import may appear; ESLint enforces it.
@@ -84,19 +84,19 @@ Full rules: [docs/summaries/design-system.md](docs/summaries/design-system.md).
 
 From the repository root. `node scripts/run.mjs --list` prints the exact command each task runs, and in which directory.
 
-| Command                     | What it runs                                                                                                                |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `npm run bootstrap`         | `npm ci` in the root, `Client/` and `tools/mcp-introspect/`                                                                 |
-| `npm run hooks:install`     | Once per clone: points `core.hooksPath` at `.githooks/` (`pre-commit`, `pre-push`)                                          |
-| `npm run check`             | All five stacks below                                                                                                       |
-| `npm run check:server`      | Four Go build-tag variants, vet, `-race` tests, the whole-tree `-tags deadlock` pass, golangci-lint, generated-output drift |
-| `npm run check:client`      | Typecheck, lint, knip, coverage-gated tests, bundle budgets                                                                 |
-| `npm run check:rust`        | `cargo fmt --check`, `cargo test --lib`, clippy                                                                             |
-| `npm run check:docs`        | Doc counts and citations, migration immutability, the findings-ledger render                                                |
-| `npm run check:hygiene`     | Prettier, shellcheck, actionlint, and the workflow, release and Node-policy guards                                          |
-| `npm run generate`          | Protocol constants, the sqlc layer and the `gendocs` blocks (see [Boundaries](#boundaries))                                 |
-| `npm run format`            | Prettier over the whole repository, `gofmt -w` over `Server/`, `cargo fmt --all` over the Tauri backend                     |
-| `npm run release:preflight` | `check` plus a client production build                                                                                      |
+| Command                     | What it runs                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run bootstrap`         | `npm ci` in the root, `Client/` and `tools/mcp-introspect/`                                                                    |
+| `npm run hooks:install`     | Once per clone: points `core.hooksPath` at `.githooks/` (`pre-commit`, `pre-push`)                                             |
+| `npm run check`             | All five stacks below                                                                                                          |
+| `npm run check:server`      | Four Go build-tag variants, vet, `-race` tests, the whole-tree `-tags deadlock` pass, golangci-lint, generated-output drift    |
+| `npm run check:client`      | Typecheck, lint, knip, coverage-gated tests, bundle budgets                                                                    |
+| `npm run check:rust`        | `cargo fmt --check`, `cargo test --lib`, clippy                                                                                |
+| `npm run check:docs`        | Doc counts and citations, migration immutability, the findings-ledger render                                                   |
+| `npm run check:hygiene`     | Prettier, shellcheck, actionlint, and the workflow, release and Node-policy guards                                             |
+| `npm run generate`          | Protocol constants, the sqlc layer, the `gendocs` blocks and the client wire/REST shape tables (see [Boundaries](#boundaries)) |
+| `npm run format`            | Prettier over the whole repository, `gofmt -w` over `Server/`, `cargo fmt --all` over the Tauri backend                        |
+| `npm run release:preflight` | `check` plus a client production build                                                                                         |
 
 `npm run check` is the local mirror of CI's static, unit and drift gates. It does **not** run the Playwright jobs, govulncheck, npm audit, the coverage-floor scripts, `typecheck:e2e`, or the tag-gated Go tests below. A step whose tool is not on PATH (golangci-lint, sqlc, shellcheck, actionlint, gofmt) prints `--- SKIP` and the run still reports passed. Server and client checks are independent, except across the contract paths listed in `scripts/ci-select.mjs` (`SERVER_READS_OUTSIDE`, `CLIENT_READS_OUTSIDE`). For example, a change to `protocol/schema.json`, anything under `Server/admin/static/` or a regenerated `docs/api.md` needs both.
 
@@ -134,7 +134,7 @@ Rust (from `Client/src-tauri/`): `cargo fmt --all -- --check`, `cargo test --lib
 
 ### Optional tools
 
-None is required to build or test. The last four are also CI checks, and each fails closed on a new finding: actionlint runs on every PR (Repository Hygiene); zizmor runs when `.github/**`, `scripts/**` or another shared CI input changes; osv-scanner and cargo-deny run when a manifest, a lockfile, `osv-scanner.toml` or `Client/src-tauri/deny.toml` changes, and weekly on `main` (`weekly-supply-chain.yml`). Workflow Security Lint and Supply-chain Scan are required checks on `dev`. Run the matching one locally before pushing that kind of change.
+None is required to build or test. The last five are also CI checks, and each fails closed on a new finding: actionlint and gitleaks run on every PR (gitleaks scans the whole tree against the baseline in `.gitleaks.toml`); zizmor runs when `.github/**`, `scripts/**` or another shared CI input changes; osv-scanner and cargo-deny run when a manifest, a lockfile, `osv-scanner.toml` or `Client/src-tauri/deny.toml` changes, and weekly on `main` (`weekly-supply-chain.yml`). Workflow Security Lint and Supply-chain Scan are required checks on `dev`. Run the matching one locally before pushing that kind of change.
 
 | Tool               | Reach for it when                                                        |
 | ------------------ | ------------------------------------------------------------------------ |
@@ -146,6 +146,7 @@ None is required to build or test. The last four are also CI checks, and each fa
 | `cargo-deny`       | after changing `Client/src-tauri/Cargo.toml` or `Cargo.lock`             |
 | `zizmor`           | after editing anything under `.github/workflows/`                        |
 | `actionlint`       | after editing a workflow                                                 |
+| `gitleaks`         | after adding config, fixtures or sample values that look like keys       |
 
 Install commands for each are in [CLAUDE.md](CLAUDE.md#tools-for-agents). ast-grep, lk, zizmor and actionlint are listed there as `brew install`; on Windows, install those from their GitHub release binaries. CI pins each linter's version in `ci.yml`.
 
@@ -155,13 +156,14 @@ Do not change these without explicit approval.
 
 ### Generated code: never hand-edit
 
-CI fails on drift, and the next generator run silently discards a hand edit. `npm run generate` regenerates the first three rows, but prints `--- SKIP` and leaves `Server/db/dbgen/` stale when `sqlc` is not on PATH. Run each generator from `Server/`.
+CI fails on drift, and the next generator run silently discards a hand edit. `npm run generate` regenerates every row except `dbinventory`, but prints `--- SKIP` and leaves `Server/db/dbgen/` stale when `sqlc` is not on PATH. Run each generator from `Server/`.
 
 | Generated                                                                                                            | Source of truth                                                            | Generator                                                                                                                     |
 | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `Server/db/dbgen/`                                                                                                   | `Server/db/queries/sqlite/*.sql`, `Server/migrations/`                     | `sqlc generate` (version pinned in `Server/sqlc.version`: `go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(cat sqlc.version)`) |
 | `Server/ws/message_types.go`, `Server/httperr/codes.go` **and** `Client/src/lib/protocolTypes.ts` (commit all three) | `protocol/schema.json`                                                     | `go run ./cmd/genprotocol`                                                                                                    |
 | `gendocs:*` blocks in `docs/api.md`, `docs/schema.md`, `docs/server-configuration.md`                                | `Server/api/route_groups.go`, `Server/migrations/`, `Server/config/`       | `go run -tags otel,wazero ./cmd/gendocs`                                                                                      |
+| `Client/src/lib/net/wireShapes.ts`, `Client/src/lib/net/restShapes.ts`                                               | `Client/src/lib/wire*.ts` payload types, `lib/net/restReplies.ts`          | `cd Client && npm run gen:wire`                                                                                               |
 | `dbinventory` block in `docs/architecture/server-boundaries.md`                                                      | `DBImportAllow` in `Server/invariants/db_import_boundary.go`, and the tree | `go run ./cmd/dbinventory`, pasted between the `dbinventory:start`/`end` markers                                              |
 
 ### Tests and coverage

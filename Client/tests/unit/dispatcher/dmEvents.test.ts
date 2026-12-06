@@ -119,7 +119,7 @@ describe("WS Dispatcher", () => {
       bobSays(504, "hey @me", { mentions: [5] });
 
       // The badge must fire live: dmStore's mentionCount is what DmSidebar
-      // renders (mute-immune), and channelsStore's incrementMention no-ops
+      // renders (mute-immune), and channelsStore's noteChannelMessage no-ops
       // for DM ids. Without this, the badge appears only after a reconnect.
       const dm = dm50();
       expect(dm?.mentionCount).toBe(1);

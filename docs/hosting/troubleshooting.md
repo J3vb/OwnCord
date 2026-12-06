@@ -35,6 +35,18 @@ The start-up message says why:
 - **`Assertion failed ... /opt/owncord/data`** (Linux service): see
   [Migrating from the /opt/owncord data layout](../deployment.md#migrating-from-the-optowncord-data-layout).
 
+## The Docker container does not start
+
+- **`error setting rlimit type 7: operation not permitted`:** the compose file
+  asks for 65,536 open files, and this host allows fewer (common inside an LXC
+  container or a locked-down VPS). Run `ulimit -Hn` on the host and lower
+  `ulimits.nofile` (both `soft` and `hard`) under the `owncord` service to that
+  number. Why the limit matters:
+  [Open-file limit](reference.md#open-file-limit-file-descriptors).
+- **`config.yaml` is a folder:** you started it before making `config.yaml`.
+  Stop it, remove that folder (`rmdir config.yaml`) and do the copy steps in
+  [Docker](../deployment.md#docker-linux) again.
+
 ## Voice joins but nobody hears anything
 
 Almost always the UDP media port:
@@ -58,6 +70,11 @@ LiveKit, the voice part, is down or unreachable.
   (search for `livekit`).
 - When you run LiveKit yourself, check that `voice.livekit_url` is right and
   answers.
+- **`could not resolve external IP`** in the log: LiveKit could not look up
+  your public address at start, because this machine blocks the lookup (DNS or
+  outgoing UDP). Set your public address by hand: `voice.node_ip` in
+  `config.yaml`, or `node_ip` in place of `use_external_ip` in `livekit.yaml`
+  for the compose stack.
 
 Fixes: [LiveKit setup](../livekit-setup.md).
 
@@ -86,6 +103,12 @@ two-factor sign-in. Put that file back from your archive
 - **"Too large":** the file is over `upload.max_size_mb`.
 - **"Forbidden" with no OwnCord code:** usually a reverse proxy in front with
   its own size limit (`client_max_body_size` in nginx).
+
+## The app says a security filter is blocking it
+
+A filter in front of the server (CrowdSec, a firewall's bot protection, a
+captcha page) answered instead of OwnCord. Its log may say "API response is
+not JSON". See [CrowdSec and other request filters](tls-and-proxy.md#crowdsec-and-other-request-filters).
 
 ## An update did not come back
 

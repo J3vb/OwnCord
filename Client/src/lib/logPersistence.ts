@@ -24,12 +24,3 @@ export async function initLogPersistence(): Promise<() => void> {
 export async function flushLogs(): Promise<void> {
   return desktop.logFiles.flush();
 }
-
-/**
- * Get the log directory path. Production-unused but exported as the test
- * suite's observability point for persistence state.
- * @public
- */
-export function getLogDir(): string | null {
-  return desktop.logFiles.getDir();
-}

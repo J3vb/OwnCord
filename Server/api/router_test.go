@@ -330,10 +330,6 @@ func (s *serverInfoStore) ServerRetentionDays(ctx context.Context) (int, error) 
 	return s.DB.ServerRetentionDays(ctx)
 }
 
-func (s *serverInfoStore) ListChannelRetention(context.Context) ([]db.ChannelRetention, error) {
-	return nil, errors.New("server-info must not read channel overrides")
-}
-
 func setupServerInfoStore(t *testing.T, store *serverInfoStore) http.Handler {
 	t.Helper()
 	return setupRouterWithServices(t, func(svc *service.Services, database *db.DB) {

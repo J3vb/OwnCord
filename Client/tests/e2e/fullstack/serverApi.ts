@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { test as base, expect, login } from "./fixtures";
 import { startTestServer, TEST_PASSWORD, type TestServer } from "../support/server";
+import { PROTOCOL_EPOCH } from "../../../src/lib/protocolTypes";
 
 export const MODERATOR_ROLE_ID = 3;
 export const MEMBER_ROLE_ID = 4;
@@ -155,7 +156,7 @@ export async function connectSender(server: TestServer, name: string): Promise<S
     new Promise((resolve) => waiters.push({ wants, resolve }));
   await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
   const ready = next((f) => f.type === "ready");
-  socket.send(JSON.stringify({ type: "auth", payload: { token } }));
+  socket.send(JSON.stringify({ type: "auth", payload: { token, epoch: PROTOCOL_EPOCH } }));
   await ready;
   const sender: Sender = {
     name,

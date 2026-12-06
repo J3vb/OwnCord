@@ -24,6 +24,7 @@ import {
   mock,
 } from "../../helpers/dispatcherHarness";
 import { resetMessagesState } from "../../helpers/storeResets";
+import { noteConnectFocus } from "../../../src/features/channels/focusRefusal";
 
 vi.mock("/src/features/notifications/notifications", () => dispatcherMocks.notificationsMock());
 vi.mock("../../../src/features/voice/livekitSession", () => dispatcherMocks.livekitSessionMock());
@@ -39,7 +40,7 @@ const { mockShowToast } = dispatcherMocks;
 function dispatchBanned(): void {
   patchAuth({
     isAuthenticated: true,
-    user: { id: 1, username: "banned-user", avatar: null, role: "member" },
+    user: { role_ids: [], id: 1, username: "banned-user", avatar: null, role: "member" },
   });
 
   mock.dispatch("error", {
@@ -132,6 +133,20 @@ describe("WS Dispatcher", () => {
     }
   });
 
+  it("claims the refusal of the connect-time channel focus: ready explains it, no bare toast", () => {
+    mockShowToast.mockClear();
+    noteConnectFocus("focus-1");
+
+    mock.dispatch("error", { code: "FORBIDDEN", message: "access denied" }, "focus-1");
+    expectConsole("error", /\[dispatcher\] Server error/);
+    expect(mockShowToast).not.toHaveBeenCalled();
+
+    // The same code answering any other frame still reaches the user.
+    mock.dispatch("error", { code: "FORBIDDEN", message: "access denied" }, "other-1");
+    expectConsole("error", /\[dispatcher\] Server error/);
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [
       "wires an unmapped error with an empty message to the generic fallback toast",
@@ -159,7 +174,7 @@ describe("WS Dispatcher", () => {
       setActivePresenceSender(null);
       presenceSender.destroy();
     });
-    patchAuth({ user: { id: 1, username: "alice", avatar: null, role: "member" } });
+    patchAuth({ user: { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" } });
     seedMembers([memberRow({ id: 1, username: "alice", customStatus: "old text" })]);
     saveCustomStatus("old text");
     saveCustomStatus(text);

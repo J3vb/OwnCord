@@ -179,7 +179,7 @@ func (h *Hub) handleMessageSessionRecheck(ctx context.Context, c *Client) bool {
 		}
 		if sessionUserBanned(result.Banned, result.BanExpires) {
 			slog.Info("ws user banned, closing connection", "user_id", c.userID)
-			c.sendMsg(buildErrorMsg(ErrCodeBanned, "you are banned"))
+			c.sendCloseNote(buildErrorMsg(ErrCodeBanned, "you are banned"))
 			h.kickClientTerminal(c)
 			return true
 		}
@@ -263,8 +263,12 @@ func (h *Hub) handleMessageApply(ctx, fctx context.Context, c *Client, env envel
 	if result.SetListening != nil {
 		h.applyListening(c, result.SetListening.next)
 	}
-	if result.SetE2EEAnnounce != nil {
-		c.setE2EEAnnounce(*result.SetE2EEAnnounce)
+	if sa := result.SetE2EEAnnounce; sa != nil {
+		// Like voice_watch below: an announce that lost a channel switch or an eviction is
+		// neither stored nor relayed.
+		if c.setE2EEAnnounceIfChannel(sa.relay.voiceChannelID, sa.announce) {
+			h.emitEventsFrom(ctx, c.userID, []Event{sa.relay})
+		}
 	}
 	if sw := result.SetVoiceWatching; sw != nil {
 		// Relay only while the slot is still in the channel the handler decided
@@ -327,10 +331,6 @@ func (h *Hub) applySetChannelID(c *Client, newChID int64) {
 	if newChID <= 0 {
 		return
 	}
-	if h.refusesForumTopic(c, newChID) {
-		h.unwindChannelFocus(c, newChID)
-		return
-	}
 	h.pubsub.Subscribe(c, ChannelTopic(newChID))
 	// The re-validation is permissions.CanAdmitSession, the predicate of
 	// HandleChannelFocus's gate (DMs participant-gated, non-DMs need
@@ -342,10 +342,6 @@ func (h *Hub) applySetChannelID(c *Client, newChID int64) {
 		return
 	}
 	if ch != nil {
-		if ch.Type == channelTypeForum && !c.features.forums {
-			h.unwindChannelFocus(c, newChID)
-			return
-		}
 		sub, subErr := h.subjectFor(c.ctx, c.userID, newChID)
 		if subErr != nil {
 			return

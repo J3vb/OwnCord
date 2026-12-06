@@ -13,6 +13,7 @@ import {
   type SelectChannelOpts,
   type SelectResultOpts,
 } from "../../helpers/overlayManagersHarness";
+import { ApiClientError } from "@lib/api";
 import { useMountContainer } from "../../helpers/mountContainer";
 import { guarded, pressBack, settle } from "../../helpers/backNav";
 
@@ -489,6 +490,18 @@ describe("createSearchOverlayController", () => {
     await expect(opts.onSearch("test", 5)).rejects.toThrow("network failure");
     expect(mockShowToast).toHaveBeenCalledWith("Search failed", "error");
     expect(mockLogError).toHaveBeenCalled();
+  });
+
+  it("onSearch re-throws a refused query without a toast", async () => {
+    const api = makeMockApi({
+      search: vi.fn().mockRejectedValue(new ApiClientError(400, "BAD_REQUEST", "invalid")),
+    });
+    await openSearch(api);
+
+    const opts = firstCallOpts<SearchQueryOpts>(createSearchOverlay);
+
+    await expect(opts.onSearch("before:2026-1", 5)).rejects.toThrow("invalid");
+    expect(mockShowToast).not.toHaveBeenCalled();
   });
 
   it("onSelectResult hands the whole jump to onJumpToMessage", async () => {

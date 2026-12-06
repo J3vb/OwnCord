@@ -85,6 +85,7 @@ type authCoreStore interface {
 	db.EntryAuditor
 	sessionCreator
 	settingGetter
+	CreateSessionForCredentials(ctx context.Context, userID int64, tokenHash, device, ip, passwordHash string, totpSecret *string) (int64, error)
 	GetUserByID(ctx context.Context, id int64) (*db.User, error)
 	GetUserByUsername(ctx context.Context, username string) (*db.User, error)
 	CreateUserWithInvite(ctx context.Context, username, passwordHash string, roleID int, inviteCode, sessionTokenHash, device, ip string) (int64, error)
@@ -96,6 +97,10 @@ type authCoreStore interface {
 	DeleteSession(ctx context.Context, tokenHash string) error
 	GetInvite(ctx context.Context, code string) (*db.Invite, error)
 }
+
+// The production store writes a sign-in's challenge under the credential check, not through the
+// memory-only fallback.
+var _ auth.PartialAuthCredentialIssuer = (*db.DB)(nil)
 
 type authStore interface {
 	authCoreStore
@@ -197,8 +202,14 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*AuthResult, er
 		slog.Error("login: reading require_2fa failed", "err", err, "user_id", user.ID)
 		return nil, ErrAuthPolicyUnavailable
 	}
+	// The challenge and the session below are stored only while the account still holds the
+	// password hash and second-factor secret that were checked.
 	if user.TOTPSecret != nil {
-		partialToken, err := s.partial.Issue(ctx, user.ID, in.Device, in.IP)
+		partialToken, err := s.partial.IssueForCredentials(ctx, user.ID, in.Device, in.IP, user.PasswordHash, user.TOTPSecret)
+		if errors.Is(err, auth.ErrPartialAuthCredentialsChanged) {
+			slog.Info("login refused: credentials changed during the check", "user_id", user.ID, "ip", in.IP)
+			return nil, ErrInvalidCredentials
+		}
 		if err != nil {
 			slog.Error("failed to issue two-factor challenge", "user_id", user.ID, "error", err)
 			return nil, ErrTOTPChallengeStart
@@ -209,7 +220,14 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*AuthResult, er
 		return nil, ErrRequire2FA
 	}
 
-	token, err := issueSession(ctx, s.st, user.ID, in.Device, in.IP)
+	token, err := newSessionToken(func(tokenHash string) error {
+		_, err := s.st.CreateSessionForCredentials(ctx, user.ID, tokenHash, in.Device, in.IP, user.PasswordHash, user.TOTPSecret)
+		return err
+	})
+	if errors.Is(err, db.ErrCredentialsChanged) {
+		slog.Info("login refused: credentials changed during the check", "user_id", user.ID, "ip", in.IP)
+		return nil, ErrInvalidCredentials
+	}
 	if err != nil {
 		slog.Error("login: session issue failed", "err", err, "user_id", user.ID)
 		return nil, sessionIssueError(err)
@@ -291,7 +309,12 @@ func (s *AuthService) authenticate(ctx context.Context, in LoginInput) (*db.User
 	}
 	release()
 	if upgradedHash != "" {
-		s.storeUpgradedHash(ctx, user, upgradedHash)
+		if err := s.storeUpgradedHash(ctx, user, upgradedHash, in.Password); err != nil {
+			// The password matched: neither budget keeps this attempt.
+			refundAddrAttempt()
+			s.limiter.Reset(ctx, userFailKey)
+			return nil, err
+		}
 	}
 	if !matched {
 		// The attempt was reserved up-front; Check is read-only, so only the lockouts are decided here.
@@ -330,17 +353,38 @@ func newUpgradedHash(userID int64, password string) string {
 
 // storeUpgradedHash writes newHash only while the stored hash is still the one just checked,
 // so a password changed meanwhile is never overwritten. Any failure leaves the old hash, which
-// still signs in; the sign-in itself never fails on it.
-func (s *AuthService) storeUpgradedHash(ctx context.Context, user *db.User, newHash string) {
+// still signs in; the sign-in itself never fails on it. When the stored hash has changed,
+// user.PasswordHash becomes the stored one if password matches it (another sign-in's upgrade of
+// the same password); user.TOTPSecret stays as first read. The errors are ErrLoginUnavailable
+// when the account cannot be re-read and an admission refusal for that check.
+func (s *AuthService) storeUpgradedHash(ctx context.Context, user *db.User, newHash, password string) error {
 	upgraded, err := s.st.UpgradeUserPasswordHash(context.WithoutCancel(ctx), user.ID, user.PasswordHash, newHash)
 	if err != nil {
 		slog.Warn("login: storing upgraded password hash failed", "err", err, "user_id", user.ID)
-		return
+		return nil
 	}
 	if upgraded {
 		user.PasswordHash = newHash
 		slog.Info("login: password hash upgraded", "user_id", user.ID)
+		return nil
 	}
+	fresh, err := s.st.GetUserByID(ctx, user.ID)
+	if err != nil {
+		slog.Error("login: re-reading the account after a hash upgrade failed", "err", err, "user_id", user.ID)
+		return ErrLoginUnavailable
+	}
+	if fresh == nil || fresh.PasswordHash == user.PasswordHash {
+		return nil
+	}
+	release, err := s.acquireAdmission(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if auth.CheckPassword(fresh.PasswordHash, password) {
+		user.PasswordHash = fresh.PasswordHash
+	}
+	return nil
 }
 
 // Logout revokes p.Session and clears the custom status. p.Session must be non-nil: the

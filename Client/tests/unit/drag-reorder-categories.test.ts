@@ -12,13 +12,13 @@ import {
   attachCategoryDragHandlers,
   attachDragHandlers,
 } from "../../src/features/channels/sidebar/dragReorder";
-import type { ChannelReorderData } from "../../src/features/channels/ChannelSidebar";
+import type { ChannelReorderData } from "../../src/features/channels/channelSidebarTypes";
 import { authStore } from "@stores/auth.store";
 import { channelsStore, setCategories, setRoles } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";
 import { Permission } from "@lib/types";
 import { makeChannel } from "../helpers/channelFactory";
-import { resetAuthState, resetChannelsState } from "../helpers/storeSeeds";
+import { resetAuthState, resetChannelsState, seedOwnerAndAdminRoles } from "../helpers/storeSeeds";
 
 const ROW = 20;
 
@@ -42,7 +42,7 @@ function ch(
 function signIn(role: string): void {
   authStore.setState(() => ({
     token: "t",
-    user: { id: 1, username: "tester", avatar: null, role },
+    user: { role_ids: [], id: 1, username: "tester", avatar: null, role },
     serverName: "s",
     motd: "",
     isAuthenticated: true,
@@ -206,6 +206,7 @@ const stored = (id: number): Channel | undefined => channelsStore.getState().cha
 beforeEach(() => {
   resetAuthState();
   resetChannelsState();
+  seedOwnerAndAdminRoles();
   document.body.className = "";
   document.body.innerHTML = "";
 });

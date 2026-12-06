@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { PROTOCOL_EPOCH } from "../../../src/lib/protocolTypes";
 import { TEST_PASSWORD, type TestServer } from "./server";
 
 export type Frame = { type: string; payload?: { code?: string; message_id?: number } };
@@ -18,7 +19,9 @@ export async function rawSocket(server: TestServer, username: string) {
     if (pending && frame.id === pending.id) pending.resolve(frame);
   });
   await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
-  socket.send(JSON.stringify({ type: "auth", payload: { token: auth.token } }));
+  socket.send(
+    JSON.stringify({ type: "auth", payload: { token: auth.token, epoch: PROTOCOL_EPOCH } }),
+  );
   await readyFrame;
   return {
     async request(type: string, payload: unknown): Promise<Frame> {

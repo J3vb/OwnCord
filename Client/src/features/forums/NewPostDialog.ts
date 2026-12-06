@@ -15,7 +15,7 @@
  * (`api.uploadFile`, `api.discardUpload`); the ids ride the frame.
  */
 
-import { createElement, setOwnedTimeout, setText } from "@lib/dom";
+import { createElement, setText } from "@lib/dom";
 import { Disposable } from "@lib/disposable";
 import { createIcon } from "@lib/icons";
 import { createModal } from "@lib/ui/modalFactory";
@@ -30,11 +30,11 @@ import { uiStore } from "@stores/ui.store";
 import { showToast } from "@lib/ui/toast";
 import { claimRequest, releaseRequest } from "@lib/net/requestClaims";
 import { forumsText } from "../../i18n/forums";
+import { MAX_MESSAGE_LEN } from "../messaging/messageLimits";
 import { POST_TITLE_MAX, cleanPostTitle } from "./forumModel";
 import { buildTagSection, fieldGroup } from "./postTagPicker";
-import { postErrorText, type Attachment, type ErrorField } from "./newPostParts";
-
-export { postErrorText } from "./newPostParts";
+import { waitForReply } from "@lib/ui/requestDialog";
+import { buildMessageField, postErrorText, type Attachment, type ErrorField } from "./newPostParts";
 
 const log = createLogger("forum-new-post");
 
@@ -141,25 +141,12 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
   }
 
   // ── Message and attachments ──────────────────────────────────────────────
-  const messageId = `forum-post-message-${channelId}`;
-  const messageInput = createElement("textarea", {
-    class: "form-input",
-    id: messageId,
-    rows: "6",
-    placeholder: forumsText("dialog.messagePlaceholder"),
-    "data-testid": "forum-post-message",
+  const { input: messageInput, group: messageGroup } = buildMessageField({
+    channelId,
+    onInput: () => clearError("message"),
+    signal: owner.signal,
   });
-  messageInput.addEventListener("input", () => clearError("message"), { signal: owner.signal });
-  form.append(
-    fieldGroup(
-      createElement(
-        "label",
-        { class: "form-label", for: messageId },
-        forumsText("dialog.messageLabel"),
-      ),
-      messageInput,
-    ),
-  );
+  form.append(messageGroup);
 
   const attachments: Attachment[] = [];
   const chipList = createElement("ul", {
@@ -324,13 +311,18 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
     overlayAttrs: { "data-testid": "forum-post-dialog" },
     // A typed post is worth more than a stray click outside the dialog.
     closeOnBackdrop: false,
+    // While a request is out the dialog stays: closing now would hide a post that may still be made.
+    onEscape: () => {
+      if (requestId === null) modal.close();
+    },
     signal,
     onClose: () => {
       stopWaiting?.();
       stopWaiting = null;
       offOk?.();
-      // Uploads that never became a post are released.
-      if (!posted && !unconfirmed) for (const a of attachments) discard(a);
+      // Uploads that never became a post are released. A request still in
+      // flight may yet link them; the server sweeps them if it does not.
+      if (!posted && !unconfirmed && requestId === null) for (const a of attachments) discard(a);
       owner.destroy();
       options.onClosed?.();
     },
@@ -372,6 +364,7 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
     if (requestId !== null) releaseRequest(requestId);
     requestId = null;
     submit.disabled = false;
+    cancel.disabled = false;
     setText(submit, forumsText("dialog.submit"));
   }
 
@@ -422,6 +415,11 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
     }
     const ready = attachments.filter((a) => a.status === "done" && a.id !== null);
     const text = messageInput.value.trim();
+    if (Array.from(text).length > MAX_MESSAGE_LEN) {
+      showError(forumsText("error.messageTooLong", { max: MAX_MESSAGE_LEN }), "message");
+      messageInput.focus();
+      return null;
+    }
     if (text === "" && ready.length === 0) {
       showError(forumsText("error.messageRequired"), "message");
       messageInput.focus();
@@ -440,19 +438,13 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
 
   /** Listen for this request's failure or silence until it settles. */
   function waitForAck(id: string): void {
-    const unsubs = [
-      ws.on("error", (payload, replyId) => {
-        if (replyId === id) fail(payload.code);
-      }),
-      ws.onSendFailure((failedId) => {
-        if (failedId === id) fail("OFFLINE");
-      }),
-    ];
-    const cancelTimer = setOwnedTimeout(owner.signal, () => fail("UNCONFIRMED"), POST_TIMEOUT_MS);
-    stopWaiting = () => {
-      for (const unsub of unsubs) unsub();
-      cancelTimer();
-    };
+    stopWaiting = waitForReply({
+      ws,
+      signal: owner.signal,
+      id,
+      timeoutMs: POST_TIMEOUT_MS,
+      fail,
+    });
   }
 
   form.addEventListener(
@@ -483,6 +475,7 @@ export function openNewPostDialog(options: NewPostDialogOptions): void {
       requestId = id;
       claimRequest(id);
       submit.disabled = true;
+      cancel.disabled = true;
       setText(submit, forumsText("dialog.sending"));
       waitForAck(id);
     },

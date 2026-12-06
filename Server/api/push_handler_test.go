@@ -475,3 +475,38 @@ func TestPushSubscriptions_TiedToTheSubscribingSession(t *testing.T) {
 		t.Fatalf("subscriptions after the session ended = %d (%v), want 0", n, err)
 	}
 }
+
+// A subscription made with an API token is tied to that token: revoking the token ends it.
+func TestPushSubscriptions_TiedToTheSubscribingAPIToken(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openMigratedDB(t)
+	router, _ := buildPushRouter(t, database, true)
+	userID := mintUser(t, database, "push-api-token")
+	apiToken := "push-api-token-raw-value-0123456789"
+	tokenID, err := database.CreateAPIToken(ctx, userID, auth.HashToken(apiToken), "bot", nil)
+	if err != nil {
+		t.Fatalf("CreateAPIToken: %v", err)
+	}
+
+	rr := pushDo(t, router, http.MethodPost, "/api/v1/push/subscriptions", apiToken, validSubscribeBody("https://push.example.com/sub/token"))
+	requireStatus(t, rr, http.StatusCreated)
+
+	var stored sql.NullInt64
+	if err := database.QueryRowContext(ctx,
+		`SELECT api_token_id FROM push_subscriptions WHERE user_id = ?`, userID).Scan(&stored); err != nil {
+		t.Fatalf("reading api_token_id: %v", err)
+	}
+	if !stored.Valid || stored.Int64 != tokenID {
+		t.Fatalf("api_token_id = %+v, want %d", stored, tokenID)
+	}
+
+	if _, err := database.RevokeOwnAPIToken(ctx, userID, tokenID); err != nil {
+		t.Fatalf("RevokeOwnAPIToken: %v", err)
+	}
+	var n int
+	if err := database.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?`, userID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("subscriptions after the token was revoked = %d (%v), want 0", n, err)
+	}
+}

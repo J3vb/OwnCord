@@ -21,7 +21,7 @@ func TestAdminAPI_Retention_PolicyPreviewAndOverrides(t *testing.T) {
 	ctx := context.Background()
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	_, ownerToken := sessionFor(t, database, "ret-owner", 1)
 	_, memberToken := sessionFor(t, database, "ret-member", 4)
 	chID, err := database.CreateChannel(ctx, "ret-general", "text", "", "", 0)
@@ -72,7 +72,7 @@ func TestAdminAPI_Retention_PolicyPreviewAndOverrides(t *testing.T) {
 		t.Errorf("PATCH retention_days=-5 = %d, want 400", w.Code)
 	}
 	svc.Retention = nil
-	closed := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	closed := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	if w := doRequest(t, closed, http.MethodGet, "/retention", ownerToken, nil); w.Code != http.StatusInternalServerError {
 		t.Errorf("without the service = %d, want 500", w.Code)
 	}
@@ -127,7 +127,7 @@ func TestAdminRetentionPreviewPermissionsAndConflicts(t *testing.T) {
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	owner, token := sessionFor(t, database, "preview-admin", 1)
 	_, otherToken := sessionFor(t, database, "preview-other", 1)
 	_, memberToken := sessionFor(t, database, "preview-member", 4)
@@ -135,7 +135,11 @@ func TestAdminRetentionPreviewPermissionsAndConflicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := database.SetChannelRetention(ctx, channel, 0, owner); err != nil {
+	snapshot, err := database.RetentionPolicySnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ApplyRetentionChange(ctx, owner, db.RetentionChange{Scope: "channel", ChannelID: channel, Days: new(0)}, snapshot.Revision); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "30"}); err != nil {
@@ -203,7 +207,7 @@ func TestRetentionChannels_ManageServerOnlyRoleListsChannels(t *testing.T) {
 	ctx := context.Background()
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	if _, err := database.ExecContext(ctx,
 		`INSERT INTO roles (id, name, permissions, position, is_default) VALUES (9, 'Keeper', ?, 50, 0)`,
 		permissions.ManageServer,

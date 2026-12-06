@@ -27,7 +27,7 @@ import { createMessageController } from "../../src/features/messaging/MessageCon
 import { createMessageList } from "../../src/features/messaging/MessageList";
 import type { MessageListOptions } from "../../src/features/messaging/MessageList";
 import { renderMessage } from "../../src/features/messaging/message-list/renderers";
-import { renderMentionSegment } from "../../src/features/messaging/content/contentParser";
+import { renderMentionSegment } from "../../src/features/messaging/content/contentMentions";
 import { jumpToMessage, setMessageJumpHandler } from "@lib/nav/messageNavigation";
 import {
   deleteMessage,
@@ -48,17 +48,15 @@ import "../helpers/resizeObserverStub";
 import { useMountContainer } from "../helpers/mountContainer";
 import { signInAs, resetChannelsState } from "../helpers/storeSeeds";
 import { makeListOptions } from "../helpers/messageListHarness";
+import { readyChannel } from "../helpers/channelVerdicts";
 
-const CHANNELS: ReadyChannel[] = [
-  { id: 1, name: "general", type: "text", category: null, position: 0 },
-  { id: 2, name: "off-topic", type: "text", category: null, position: 1 },
-];
+const CHANNELS: ReadyChannel[] = [readyChannel(1, "general"), readyChannel(2, "off-topic", 1)];
 
 function resetStores(): void {
   resetMessagesState();
   resetMembersState();
   signInAs(
-    { id: 1, username: "alice", avatar: null, role: "member" },
+    { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
     { token: "t", serverName: null },
   );
   resetChannelsState();

@@ -1,18 +1,15 @@
 /**
- * The role area of the user profile popup: a plain badge, a single-role picker,
- * or the multi-role chips with an add menu. It re-renders itself whenever the
+ * The role area of the user profile popup: a plain badge, or the role chips
+ * with an add menu. It re-renders itself whenever the
  * live role source changes, and keeps focus in the card when the control that
  * held it goes away.
  */
 import { isImeCommit } from "@lib/text/ime";
 import { createElement, appendChildren } from "@lib/dom";
-import { createIcon } from "@lib/icons";
 import { roleColorVar } from "../messaging/formatting";
 import { requestsText } from "../../i18n/requests";
 import type {
-  ProfileRoleControl,
   ProfileRoleChip,
-  ProfileRoleState,
   ProfileRolesControl,
   ProfileRolesState,
   UserProfileData,
@@ -21,7 +18,6 @@ import type {
 export interface RoleAreaDeps {
   readonly user: UserProfileData;
   readonly displayName: string;
-  readonly control: ProfileRoleControl | undefined;
   readonly rolesControl: ProfileRolesControl | undefined;
   readonly signal: AbortSignal;
   /** The card, read live: it is null once the popup has closed. */
@@ -98,17 +94,14 @@ function onMenuKeydown(e: KeyboardEvent, holder: HTMLElement, keys: RoleMenuKeys
   e.preventDefault();
 }
 
-/** The role dot and label shared by the plain badge and the picker button. */
-function buildRoleLabel(state: ProfileRoleState): {
-  readonly label: string;
-  readonly roleDot: HTMLElement;
-  readonly roleLabel: HTMLElement;
-} {
-  const label = state.role.charAt(0).toUpperCase() + state.role.slice(1);
+/** The read-only badge: a role dot and the role's name. */
+function buildRoleBadge(role: string): HTMLElement {
+  const label = role.charAt(0).toUpperCase() + role.slice(1);
   const roleDot = createElement("span", { class: "upp-role-dot" });
-  roleDot.style.background = roleColorVar(state.role.toLowerCase());
-  const roleLabel = createElement("span", {}, label);
-  return { label, roleDot, roleLabel };
+  roleDot.style.background = roleColorVar(role.toLowerCase());
+  const badge = createElement("span", { class: "upp-role-badge" });
+  appendChildren(badge, roleDot, createElement("span", {}, label));
+  return badge;
 }
 
 function buildChipRemoveButton(
@@ -132,7 +125,7 @@ function buildChipRemoveButton(
 }
 
 export function createRoleArea(deps: RoleAreaDeps): RoleArea {
-  const { user, displayName, control, rolesControl, signal } = deps;
+  const { user, displayName, rolesControl, signal } = deps;
   const holder = createElement("div", { class: "upp-role", "data-testid": "upp-role" });
   let roleMenuOpen = false;
   let roleBusy = false;
@@ -147,24 +140,6 @@ export function createRoleArea(deps: RoleAreaDeps): RoleArea {
 
   const disableOptions = (): void => {
     for (const item of roleOptionsOf(holder)) item.setAttribute("aria-disabled", "true");
-  };
-
-  const chooseRole = async (role: string, current: string): Promise<void> => {
-    if (roleBusy || control === undefined) return;
-    if (role.toLowerCase() === current.toLowerCase()) {
-      closeRoleMenu(true);
-      return;
-    }
-    roleBusy = true;
-    disableOptions();
-    try {
-      await control.change(role);
-    } catch {
-      // change() reports its own failures; the menu just closes.
-    } finally {
-      roleBusy = false;
-    }
-    if (deps.isOpen()) closeRoleMenu(true);
   };
 
   const addRole = async (roleId: number): Promise<void> => {
@@ -312,76 +287,6 @@ export function createRoleArea(deps: RoleAreaDeps): RoleArea {
     }
   };
 
-  const onPickerClick = (): void => {
-    roleMenuOpen = !roleMenuOpen;
-    renderRole();
-    if (!roleMenuOpen) {
-      focusPickerButton(holder);
-      return;
-    }
-    const items = roleOptionsOf(holder);
-    const checked = items.findIndex((i) => i.getAttribute("aria-checked") === "true");
-    focusRoleOptionAt(holder, checked >= 0 ? checked : 0);
-  };
-
-  const buildPickerButton = (state: ProfileRoleState): HTMLElement => {
-    const { label, roleDot, roleLabel } = buildRoleLabel(state);
-    const btn = createElement("button", {
-      class: "upp-role-badge upp-role-btn",
-      type: "button",
-      "aria-haspopup": "menu",
-      "aria-expanded": String(roleMenuOpen),
-      "aria-label": requestsText("profile.role.change", { role: label }),
-      "data-testid": "upp-role-btn",
-    });
-    appendChildren(btn, roleDot, roleLabel, createIcon("chevron-down", 12));
-    btn.addEventListener("click", onPickerClick, { signal });
-    btn.addEventListener("keydown", onTriggerKeydown, { signal });
-    return btn;
-  };
-
-  const buildChoiceMenu = (state: ProfileRoleState, choices: readonly string[]): HTMLElement => {
-    const menu = buildRoleMenu(displayName);
-    for (const role of choices) {
-      const checked = role.toLowerCase() === state.role.toLowerCase();
-      const item = createElement(
-        "button",
-        {
-          class: "upp-role-option",
-          type: "button",
-          role: "menuitemradio",
-          "aria-checked": String(checked),
-          tabindex: "-1",
-          "data-role": role,
-          "data-testid": `upp-role-option-${role.toLowerCase()}`,
-          ...(roleBusy ? { "aria-disabled": "true" } : {}),
-        },
-        role,
-      );
-      item.addEventListener("click", () => void chooseRole(role, state.role), { signal });
-      menu.appendChild(item);
-    }
-    menu.addEventListener("keydown", (e: KeyboardEvent) => onMenuKeydown(e, holder, menuKeys), {
-      signal,
-    });
-    return menu;
-  };
-
-  /** The read-only badge, for a viewer who may not change this role. */
-  const renderPlainBadge = (
-    state: ProfileRoleState,
-    popup: HTMLDivElement,
-    hadFocus: boolean,
-  ): void => {
-    roleMenuOpen = false;
-    const { roleDot, roleLabel } = buildRoleLabel(state);
-    const badge = createElement("span", { class: "upp-role-badge" });
-    appendChildren(badge, roleDot, roleLabel);
-    holder.appendChild(badge);
-    // The picker went away (a role changed under it): keep focus in the card.
-    if (hadFocus) popup.focus();
-  };
-
   const renderRoleContent = (): void => {
     const popup = deps.getPopup();
     if (popup === null) return;
@@ -389,21 +294,8 @@ export function createRoleArea(deps: RoleAreaDeps): RoleArea {
       renderChips(rolesControl.read());
       return;
     }
-    const state: ProfileRoleState = control?.read() ?? { role: user.role, choices: null };
-    const focusedRole = focusedRoleIn(holder);
-    const hadFocus = holder.contains(document.activeElement);
-    holder.replaceChildren();
-
-    const choices = state.choices;
-    if (choices === null || control === undefined) {
-      renderPlainBadge(state, popup, hadFocus);
-      return;
-    }
-    holder.appendChild(buildPickerButton(state));
-    if (roleMenuOpen) {
-      holder.appendChild(buildChoiceMenu(state, choices));
-      refocusRole(holder, focusedRole);
-    }
+    roleMenuOpen = false;
+    holder.replaceChildren(buildRoleBadge(user.role));
   };
 
   /** Re-render the role area; when the list opened or closed the card's height

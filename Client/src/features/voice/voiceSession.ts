@@ -21,7 +21,6 @@ import {
   cancelPttClose,
 } from "@stores/voice.store";
 import { createLogger } from "@lib/logger";
-import { voiceSpeakingEnabled } from "@lib/net/serverCapabilities";
 import { AudioPipeline } from "@lib/voice/audioPipeline";
 import { AudioElements } from "./audioElements";
 import { E2EEManager } from "./livekitE2EE";
@@ -120,6 +119,7 @@ export class LiveKitSession extends SessionReconnect {
     microphonePublishingAllowed: (room) => this._media.microphonePublishingAllowed(room),
     applyMicMuteState: (muted) => this.applyMicMuteState(muted),
     dropDeniedVideo: (room) => this._media.dropDeniedVideo(room),
+    syncSpeakGrant: (room) => this._media.syncSpeakGrant(room),
   });
   /** Mute/deafen policy, mic publishing, camera/screenshare/device/volume control. */
   protected _media = new MediaControl({
@@ -192,10 +192,9 @@ export class LiveKitSession extends SessionReconnect {
 
   // --- Public API ---
 
-  /** Report the own ring (voice_speak) while the server relays it and the
-   *  socket is up. The server drops a report from outside a voice channel. */
+  /** Report the own ring (voice_speak) while the socket is up. The server drops a report from outside a voice channel. */
   protected sendRing(speaking: boolean | null): boolean {
-    if (!voiceSpeakingEnabled() || this.ws?.getState() !== "connected") return false;
+    if (this.ws?.getState() !== "connected") return false;
     this.ws.send({ type: "voice_speak", payload: { speaking } });
     return true;
   }

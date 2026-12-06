@@ -120,15 +120,15 @@ Rules the server keeps for you:
 
 From mildest to strongest:
 
-| Action               | Where                                                | What the member sees                                                                                                                                                                                  | Can they appeal? |
-| -------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| **Warning**          | a report's Actions                                   | A notice with your reason, now or the next time they sign in. They must acknowledge it.                                                                                                               | Yes              |
-| **Timeout**          | member menu (presets), or a report (any length)      | For 1 minute to 28 days they cannot send or edit messages, react, join voice, start a DM or group DM, ring a call or set a custom status. They can still read. It applies at once, with no reconnect. | Yes              |
-| **Remove a message** | message menu, or a report                            | The message is deleted for everyone.                                                                                                                                                                  | Yes              |
-| **Purge**            | channel menu, **Purge Messages…**                    | The newest 1 to 100 messages in the channel are deleted at once.                                                                                                                                      | No               |
-| **Force logout**     | member menu, a report, or admin panel › Members      | Every session is signed out. **They can sign straight back in.**                                                                                                                                      | No               |
-| **Ban**              | member menu, a report, or admin panel › Members      | They are disconnected and cannot sign in until the ban ends or is lifted.                                                                                                                             | After it ends    |
-| **Erase account**    | admin panel › Members, **Erase account permanently** | The account and everything it posted are deleted. **This cannot be undone.**                                                                                                                          | No               |
+| Action               | Where                                                | What the member sees                                                                                                                                                                                                                    | Can they appeal? |
+| -------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| **Warning**          | a report's Actions                                   | A notice with your reason, now or the next time they sign in. They must acknowledge it.                                                                                                                                                 | Yes              |
+| **Timeout**          | member menu (presets), or a report (any length)      | For 1 minute to 28 days they cannot send or edit messages, react, join voice, turn on a camera or screen share, start a DM or group DM, ring a call or set a custom status. They can still read. It applies at once, with no reconnect. | Yes              |
+| **Remove a message** | message menu, or a report                            | The message is deleted for everyone.                                                                                                                                                                                                    | Yes              |
+| **Purge**            | channel menu, **Purge Messages…**                    | The newest 1 to 100 messages in the channel are deleted at once.                                                                                                                                                                        | No               |
+| **Force logout**     | member menu, a report, or admin panel › Members      | Every session is signed out. **They can sign straight back in.**                                                                                                                                                                        | No               |
+| **Ban**              | member menu, a report, or admin panel › Members      | They are disconnected and cannot sign in until the ban ends or is lifted.                                                                                                                                                               | After it ends    |
+| **Erase account**    | admin panel › Members, **Erase account permanently** | The account and everything it posted are deleted. **This cannot be undone.**                                                                                                                                                            | No               |
 
 Some details worth knowing:
 
@@ -137,9 +137,12 @@ Some details worth knowing:
   ban them.
 - **Timeout presets.** The member menu offers 60 seconds, 5 and 10 minutes,
   1 hour, 1 day and 1 week, and **Remove Timeout** once one is running. A
-  report lets you type any length up to 28 days. A timeout also server-mutes
-  the member in voice, but only if you hold Mute Members in the voice channel
-  they are in right now.
+  report lets you type any length up to 28 days. A member already in voice
+  keeps their seat, but their camera and screen share are turned off and stay
+  off until the timeout ends. If their connection blips while the timeout
+  starts or ends, that catches up as soon as it reconnects. A timeout also
+  server-mutes their microphone, but only if you hold Mute Members in the
+  voice channel they are in right now.
 - **Ban length.** Forever, 1 hour, 1 day, 7 days or 30 days. In the desktop app
   the ban dialog can also delete the member's messages from the previous hour
   up to the previous 7 days. Lift a ban from the **Banned** group in the member
@@ -178,6 +181,18 @@ Channels):
   channel's content loads. It is a label: the server does not filter content.
 - Channel and category **permissions** let you allow or deny any permission
   for one role or one member, for example to make a channel read-only.
+
+### Server settings
+
+In the admin panel › **Settings**:
+
+- **Idle members (AFK).** Pick an **AFK channel** and how long to wait
+  (**Move after**). A member who is idle for 10 minutes plus that time is moved
+  there and can only listen. **None** turns it off.
+- **Max video upload per person** caps what one person sends for camera and
+  screen share together. Lower it if your server's upload line is slow: every
+  viewer gets their own copy from the server.
+- **Welcome channel** posts a line greeting each new member in that channel.
 
 ### Importing a Discord channel
 

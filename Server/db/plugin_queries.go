@@ -82,64 +82,6 @@ func (d *DB) ListPlugins(ctx context.Context) ([]PluginRow, error) {
 	return out, rows.Err()
 }
 
-func (d *DB) PluginKVGet(ctx context.Context, pluginID int64, key string) ([]byte, error) {
-	row := d.reader.QueryRowContext(ctx,
-		`SELECT value FROM plugin_kv WHERE plugin_id = ? AND key = ?`,
-		pluginID, key,
-	)
-	var v []byte
-	if err := row.Scan(&v); err != nil {
-		return nil, err
-	}
-	return v, nil
-}
-
-func (d *DB) PluginKVSet(ctx context.Context, pluginID int64, key string, value []byte) error {
-	_, err := d.writer.ExecContext(ctx,
-		`INSERT INTO plugin_kv (plugin_id, key, value) VALUES (?, ?, ?)
-		 ON CONFLICT(plugin_id, key) DO UPDATE SET value = excluded.value`,
-		pluginID, key, value,
-	)
-	return err
-}
-
-func (d *DB) PluginKVDelete(ctx context.Context, pluginID int64, key string) error {
-	_, err := d.writer.ExecContext(ctx,
-		`DELETE FROM plugin_kv WHERE plugin_id = ? AND key = ?`,
-		pluginID, key,
-	)
-	return err
-}
-
-func (d *DB) PluginKVScan(ctx context.Context, pluginID int64, prefix string, limit int) (map[string][]byte, error) {
-	// A BINARY prefix comparison, not LIKE: LIKE treats '_'/'%' in prefix as
-	// wildcards and is ASCII-case-insensitive by default, which disagrees
-	// with the exact `key = ?` match used by PluginKVGet/Set/Delete on this
-	// same table. `key >= ?` keeps the (plugin_id, key) primary-key index
-	// usable for the seek; substr(key, 1, length(?)) = ? compares under the
-	// column's default BINARY collation, so no wildcards and no case-folding.
-	rows, err := d.reader.QueryContext(ctx,
-		`SELECT key, value FROM plugin_kv
-		 WHERE plugin_id = ? AND key >= ? AND substr(key, 1, length(?)) = ?
-		 ORDER BY key LIMIT ?`,
-		pluginID, prefix, prefix, prefix, limit,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("PluginKVScan: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := make(map[string][]byte)
-	for rows.Next() {
-		var k string
-		var v []byte
-		if err := rows.Scan(&k, &v); err != nil {
-			return nil, err
-		}
-		out[k] = v
-	}
-	return out, rows.Err()
-}
-
 type rowScanner interface {
 	Scan(dest ...any) error
 }

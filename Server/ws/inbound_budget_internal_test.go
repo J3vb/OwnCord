@@ -160,3 +160,35 @@ func TestFrameStrikes_WarningThrottledPerConnection(t *testing.T) {
 		t.Fatalf("second connection: logged=%v skipped=%d, want its own first line logged", otherLogged, otherSkipped)
 	}
 }
+
+// The strike-limit close ends the session for good: teardown must end a call
+// at once instead of keeping it for a resume.
+func TestFrameStrikes_LimitCloseIsTerminal(t *testing.T) {
+	h := newBudgetHub(t)
+	c := NewTestClient(h, 13, make(chan []byte, 256))
+
+	for range frameStrikeLimit {
+		h.handleMessage(c, []byte(`not json`))
+	}
+	if !c.isSendClosed() {
+		t.Fatalf("socket still open after %d invalid frames", frameStrikeLimit)
+	}
+	if !c.isTerminallyKicked() {
+		t.Fatal("strike-limit close was not marked terminal, so a call would be kept for a resume")
+	}
+}
+
+// The inbound budget is shared by the account's devices, so the close at the
+// strike limit for over-budget frames is not terminal: a call this device
+// holds is kept for a resume.
+func TestInboundBudget_OverrunCloseIsNotTerminal(t *testing.T) {
+	h := newBudgetHub(t)
+	c := NewTestClient(h, 15, make(chan []byte, 1024))
+
+	for !c.isSendClosed() {
+		h.handleMessage(c, []byte(`{"type":"ping"}`))
+	}
+	if c.isTerminallyKicked() {
+		t.Fatal("over-budget close was marked terminal")
+	}
+}

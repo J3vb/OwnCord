@@ -22,7 +22,7 @@ import { createMessageList } from "../../src/features/messaging/MessageList";
 import type { MessageListOptions } from "../../src/features/messaging/MessageList";
 import { messagesStore } from "@stores/messages.store";
 import type { Message } from "@stores/messages.store";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
+import { resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { setChannels, setActiveChannel, setRoles, channelsStore } from "@stores/channels.store";
 import { resetMessagesState, resetMembersState } from "../helpers/storeResets";
 import "../helpers/resizeObserverStub";
@@ -134,7 +134,6 @@ describe("MessageList — inline editor lifecycle", () => {
   });
 
   it("the edit box shows id tokens as @name and converts untouched spans back on save", async () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedMember(10, "bob");
     setRoles([{ id: 5, name: "Mods", color: null, permissions: 0 }]);
     channelsStore.flush();
@@ -153,7 +152,6 @@ describe("MessageList — inline editor lifecycle", () => {
   });
 
   it("refuses an edit that is within the limit as shown but over it once mentions expand", async () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedMember(123456789012, "Zed");
     setMessages([makeMessage(1, { content: "<@123456789012> <@123456789012> short" })]);
     mount();
@@ -170,19 +168,7 @@ describe("MessageList — inline editor lifecycle", () => {
     expect(container.querySelector(".msg-inline-edit-error")?.textContent).toContain("4000");
   });
 
-  it("saves the shown text as is without the id_mentions capability", async () => {
-    seedMember(10, "bob");
-    setMessages([makeMessage(1, { content: "hi <@10>" })]);
-    mount();
-    expect(list!.startEdit(1)).toBe(true);
-    await vi.waitFor(() => expect(editor(1)).not.toBeNull());
-    expect(editor(1)!.value).toBe("hi @bob");
-    container.querySelector<HTMLElement>("[data-testid='msg-edit-save-1']")!.click();
-    expect(options.onEditSave).toHaveBeenCalledWith(1, "hi @bob");
-  });
-
   it("converts a restored edit text (a failed save) too", async () => {
-    applyReadyCapabilities({ id_mentions: true });
     seedMember(10, "bob");
     setMessages([makeMessage(1, { content: "hi <@10>" })]);
     mount();

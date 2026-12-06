@@ -204,14 +204,77 @@ pub(crate) async fn connect_tls_over(
     Ok(tls)
 }
 
-/// Read the HTTP request headers from the loopback side, up to the `\r\n\r\n`
-/// terminator, under a 10s guard with a 16 KiB cap. Shared byte-identical by
-/// both proxies (the stalled-client guard).
+/// How many bytes of a request head the proxies read without finding its end.
+const MAX_REQUEST_HEAD: usize = 16_384;
+/// The most bytes of the loopback queue one peek looks at. A webview request
+/// head is about 1 KiB.
+const HEAD_PEEK_WINDOW: usize = 4096;
+/// How long the loopback side has to send a whole request head.
+const REQUEST_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Read the HTTP request head from the loopback side, up to and including the
+/// `\r\n\r\n` terminator, under a 10s guard with a 16 KiB cap. Shared by both
+/// proxies (the stalled-client guard).
+///
+/// It peeks at the socket's receive queue and then consumes exactly the head,
+/// so any body behind it stays in the socket for the data phase. A head that
+/// arrives whole costs one peek and one read, not one read per byte.
+pub(crate) async fn read_request_head(
+    local: &mut TcpStream,
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut head = Vec::with_capacity(HEAD_PEEK_WINDOW);
+    timeout(REQUEST_HEAD_TIMEOUT, async {
+        let mut window = [0u8; HEAD_PEEK_WINDOW];
+        loop {
+            let room = (MAX_REQUEST_HEAD + 1 - head.len()).min(HEAD_PEEK_WINDOW);
+            let peeked = local.peek(&mut window[..room]).await?;
+            if peeked == 0 {
+                return Err(Box::<dyn std::error::Error + Send + Sync>::from(
+                    io::Error::new(io::ErrorKind::UnexpectedEof, "closed mid request head"),
+                ));
+            }
+            let end = head_end(&head, &window[..peeked]);
+            let start = head.len();
+            head.resize(start + end.unwrap_or(peeked), 0);
+            local.read_exact(&mut head[start..]).await?;
+            if end.is_some() {
+                return Ok(());
+            }
+            if head.len() > MAX_REQUEST_HEAD {
+                return Err(Box::<dyn std::error::Error + Send + Sync>::from(
+                    "HTTP request headers too large",
+                ));
+            }
+        }
+    })
+    .await
+    .map_err(|_| {
+        Box::<dyn std::error::Error + Send + Sync>::from("request header read timed out")
+    })??;
+    Ok(head)
+}
+
+/// How many of the `peeked` bytes complete the head that `consumed` began:
+/// through the first `\r\n\r\n`, which may start in the last three bytes
+/// already consumed. `None` when the head does not end within them.
+fn head_end(consumed: &[u8], peeked: &[u8]) -> Option<usize> {
+    let carried = &consumed[consumed.len().saturating_sub(3)..];
+    let mut scan = Vec::with_capacity(carried.len() + peeked.len());
+    scan.extend_from_slice(carried);
+    scan.extend_from_slice(peeked);
+    scan.windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|at| at + 4 - carried.len())
+}
+
+/// Byte-at-a-time head reader for the tests' scripted servers, which read
+/// in-memory streams that cannot be peeked.
+#[cfg(test)]
 pub(crate) async fn read_request_headers(
     local: &mut (impl AsyncRead + Unpin),
 ) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
     let mut buf = Vec::with_capacity(4096);
-    timeout(Duration::from_secs(10), async {
+    timeout(REQUEST_HEAD_TIMEOUT, async {
         let mut trailer = [0u8; 4];
         loop {
             let mut byte = [0u8; 1];
@@ -224,7 +287,7 @@ pub(crate) async fn read_request_headers(
             if trailer == *b"\r\n\r\n" {
                 break;
             }
-            if buf.len() > 16_384 {
+            if buf.len() > MAX_REQUEST_HEAD {
                 return Err(Box::<dyn std::error::Error + Send + Sync>::from(
                     "HTTP request headers too large",
                 ));
@@ -1074,5 +1137,138 @@ mod tests {
 
         let err = outcome.expect_err("a stalled remote must surface as a timeout error, not Ok");
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
+
+    /// The client end of a loopback connection and the end the proxy accepted.
+    async fn loopback_pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let client = TcpStream::connect(addr).await.expect("connect");
+        let (accepted, _) = listener.accept().await.expect("accept");
+        client.set_nodelay(true).expect("nodelay");
+        (client, accepted)
+    }
+
+    const SAMPLE_HEAD: &[u8] =
+        b"POST /tok/api/v1/batch HTTP/1.1\r\nHost: 127.0.0.1:1\r\nContent-Length: 4\r\n\r\n";
+
+    /// A head of exactly `len` bytes, terminator included.
+    fn head_of_len(len: usize) -> Vec<u8> {
+        let mut head = b"GET / HTTP/1.1\r\nX-Pad: ".to_vec();
+        head.resize(len - 4, b'a');
+        head.extend_from_slice(b"\r\n\r\n");
+        head
+    }
+
+    #[tokio::test]
+    async fn a_head_split_anywhere_is_read_exactly_and_its_body_left_queued() {
+        let len = SAMPLE_HEAD.len();
+        let mut request = SAMPLE_HEAD.to_vec();
+        request.extend_from_slice(b"body");
+        for split in [1, len / 2].into_iter().chain(len - 4..=len + 3) {
+            let (mut client, mut accepted) = loopback_pair().await;
+            let sent = request.clone();
+            let writer = tokio::spawn(async move {
+                client.write_all(&sent[..split]).await.expect("first part");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                client.write_all(&sent[split..]).await.expect("second part");
+                client
+            });
+            let head = read_request_head(&mut accepted).await.expect("head");
+            assert_eq!(head, SAMPLE_HEAD, "split at {split}");
+            let mut body = [0u8; 4];
+            accepted.read_exact(&mut body).await.expect("body");
+            assert_eq!(&body, b"body", "split at {split}");
+            drop(writer.await.expect("writer"));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_head_that_trickles_in_byte_by_byte_is_read_whole() {
+        let (mut client, mut accepted) = loopback_pair().await;
+        let writer = tokio::spawn(async move {
+            for byte in SAMPLE_HEAD.iter().chain(b"body") {
+                client.write_all(&[*byte]).await.expect("byte");
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            client
+        });
+        let head = read_request_head(&mut accepted).await.expect("head");
+        assert_eq!(head, SAMPLE_HEAD);
+        let mut body = [0u8; 4];
+        accepted.read_exact(&mut body).await.expect("body");
+        assert_eq!(&body, b"body");
+        drop(writer.await.expect("writer"));
+    }
+
+    #[tokio::test]
+    async fn a_peer_that_closes_mid_head_fails_at_once() {
+        let (mut client, mut accepted) = loopback_pair().await;
+        client
+            .write_all(&SAMPLE_HEAD[..SAMPLE_HEAD.len() - 2])
+            .await
+            .expect("partial head");
+        drop(client);
+        let err = timeout(Duration::from_secs(2), read_request_head(&mut accepted))
+            .await
+            .expect("a closed peer must not wait out the head timeout")
+            .expect_err("an unterminated head is an error");
+        assert_eq!(
+            err.downcast_ref::<io::Error>().map(io::Error::kind),
+            Some(io::ErrorKind::UnexpectedEof)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_that_stalls_mid_head_hits_the_head_timeout() {
+        let (mut client, mut accepted) = loopback_pair().await;
+        client
+            .write_all(&SAMPLE_HEAD[..10])
+            .await
+            .expect("partial head");
+        let err = read_request_head(&mut accepted)
+            .await
+            .expect_err("a stalled head is an error");
+        assert_eq!(err.to_string(), "request header read timed out");
+        drop(client);
+    }
+
+    #[tokio::test]
+    async fn the_head_cap_is_the_byte_wise_readers_cap() {
+        for (len, accepted_len) in [(MAX_REQUEST_HEAD + 1, true), (MAX_REQUEST_HEAD + 2, false)] {
+            let request = head_of_len(len);
+            let (mut client, mut peeked) = loopback_pair().await;
+            let (mut fake_client, mut fake) = tokio::io::duplex(64 * 1024);
+            let sent = request.clone();
+            let writer = tokio::spawn(async move {
+                client.write_all(&sent).await.expect("send");
+                fake_client.write_all(&sent).await.expect("send");
+                (client, fake_client)
+            });
+            let by_peek = read_request_head(&mut peeked).await;
+            let by_byte = read_request_headers(&mut fake).await;
+            assert_eq!(by_peek.is_ok(), accepted_len, "head of {len} bytes");
+            assert_eq!(by_byte.is_ok(), accepted_len, "head of {len} bytes");
+            if let (Ok(a), Ok(b)) = (&by_peek, &by_byte) {
+                assert_eq!(a, &request);
+                assert_eq!(b, &request);
+            } else {
+                assert_eq!(
+                    by_peek.expect_err("too large").to_string(),
+                    "HTTP request headers too large"
+                );
+            }
+            drop(writer.await.expect("writer"));
+        }
+    }
+
+    #[test]
+    fn head_end_finds_a_terminator_that_began_in_the_consumed_bytes() {
+        assert_eq!(head_end(b"", b"GET / HTTP/1.1\r\n\r\nbody"), Some(18));
+        assert_eq!(head_end(b"GET / HTTP/1.1\r\n\r", b"\nbody"), Some(1));
+        assert_eq!(head_end(b"GET / HTTP/1.1\r\n", b"\r\nbody"), Some(2));
+        assert_eq!(head_end(b"GET / HTTP/1.1\r", b"\n\r\nbody"), Some(3));
+        assert_eq!(head_end(b"GET / HTTP/1.1\r\n", b"X: y"), None);
+        assert_eq!(head_end(b"a\r\n\r", b"\r\n\r\n"), Some(4));
     }
 }

@@ -3,7 +3,9 @@
  * Extracted from MainPage to reduce god-object coupling and enable unit testing.
  */
 
-import type { ApiClient } from "@lib/api";
+import { isGatewayPageError, type ApiClient } from "@lib/api";
+import { isGatewayBlocked } from "@lib/net/gatewayBlock";
+import { setOwnedTimeout } from "@lib/dom";
 import type { MessageResponse, MessagesResponse } from "@lib/types";
 import { createLogger } from "@lib/logger";
 import { shellText } from "../../i18n/shell";
@@ -14,11 +16,12 @@ import {
   newestSentId,
   pageBackTo,
   recoverAfterReattach,
+  recoverEmptyTail,
   recoverRefusedTail,
   revalidateOlderRows,
   withLoadJournal,
 } from "./historyFetch";
-import { readingAnchor } from "./readingAnchor";
+import { heldReadingAnchor, readingAnchor } from "./readingAnchor";
 import { createChannelWarmup } from "./channelWarmup";
 import {
   setMessages,
@@ -32,12 +35,17 @@ import {
   setChannelLoadError,
   setOlderLoadFailed,
 } from "@stores/messages.store";
+import { setNewerLoadFailed } from "@stores/messagePageFailures";
 
 const emptyPage: MessagesResponse = { messages: [], has_more: false };
 const log = createLogger("message-ctrl");
 const PAGE_SIZE = 50;
 /** The server's largest history page (maxMessageLimit). */
 const MAX_PAGE_SIZE = 100;
+/** The server applies a channel_focus over its 5-per-second budget once a
+ *  slot frees (up to about a second later); a message posted before then
+ *  is in neither the first page nor the live feed. */
+const FOCUS_CATCH_UP_MS = 1_500;
 
 // ---------------------------------------------------------------------------
 // Message Controller
@@ -88,7 +96,11 @@ function installTail(
   // When an older page landed meanwhile it is already on screen, so the whole
   // fetched range goes in: only rows older than that range are kept, and a
   // cached row the range no longer holds (deleted while away) drops out.
-  const splice = olderPageLanded(channelId, fetched, head);
+  // A reader scrolled up to a cached row older than the fetched range keeps it
+  // too: the range is spliced on, or, past a gap, left out (setMessages). A
+  // jump to present has no cached window and replaces what it shows.
+  const held = head === 0 ? null : heldReadingAnchor(channelId);
+  const splice = olderPageLanded(channelId, fetched, head) || readsBelow(held, fetched);
   const messages = splice ? fetched : trimmed.length > 0 ? trimmed : fetched;
   const hasMore = hasMoreBefore || messages.length < fetched.length;
   log.info("Messages loaded", {
@@ -98,7 +110,14 @@ function installTail(
   });
   // Past the row cap a splice trims away from the row the reader is on.
   setMessages(channelId, messages, hasMore, splice, splice ? readingAnchor(channelId) : null);
-  return splice ? (messages.at(-1)?.id ?? 0) : 0;
+  // Rows kept across a gap end below the fetched range.
+  return splice ? Math.min(messages.at(-1)?.id ?? 0, newestSentId(channelId) + 1) : 0;
+}
+
+/** Whether the reader is on a row older than the fetched range. */
+function readsBelow(held: number | null, fetched: readonly MessageResponse[]): boolean {
+  const oldestFetched = fetched.at(-1)?.id;
+  return held !== null && oldestFetched !== undefined && held < oldestFetched;
 }
 
 /**
@@ -119,9 +138,15 @@ function olderPageLanded(
   return getChannelMessages(channelId).some((m) => m.status === "sent" && m.id < head);
 }
 
+/** A failure caused by a proxy's web page while the gateway block is on. */
+function isBlockedByGatewayPage(err: unknown): boolean {
+  return isGatewayBlocked() && isGatewayPageError(err);
+}
+
 export function createMessageController(opts: MessageControllerOptions): MessageController {
   const { api, showError } = opts;
   const warmup = createChannelWarmup(api, PAGE_SIZE);
+  const tailCatchUps = new Map<number, () => void>();
 
   /** The page the press already asked for when this is a first visit, else the normal request. */
   async function firstPage(
@@ -192,6 +217,7 @@ export function createMessageController(opts: MessageControllerOptions): Message
         recoverAfterReattach(api, channelId, wasDetached, signal, () =>
           loadMessages(channelId, signal),
         );
+        armTailCatchUp(channelId, signal);
         // The page was read before channel_focus left, so a message posted, edited
         // or deleted in between reached neither the page nor the live feed: the
         // revisit refetch reconciles the rows just shown, off the paint path.
@@ -207,6 +233,39 @@ export function createMessageController(opts: MessageControllerOptions): Message
     }
   }
 
+  /** One tail fetch after the focus has settled, owned by the mount's signal:
+   *  leaving the channel first drops it, and a newer install re-arms it. Rows
+   *  already present (a live copy) are skipped by the merge. */
+  function armTailCatchUp(channelId: number, signal: AbortSignal): void {
+    tailCatchUps.get(channelId)?.();
+    const forget = (): void => {
+      signal.removeEventListener("abort", forget);
+      if (tailCatchUps.get(channelId) === drop) tailCatchUps.delete(channelId);
+    };
+    const cancelTimer = setOwnedTimeout(
+      signal,
+      () => {
+        forget();
+        runTailCatchUp(channelId, signal);
+      },
+      FOCUS_CATCH_UP_MS,
+    );
+    const drop = (): void => {
+      cancelTimer();
+      forget();
+    };
+    signal.addEventListener("abort", forget, { once: true });
+    tailCatchUps.set(channelId, drop);
+  }
+
+  function runTailCatchUp(channelId: number, signal: AbortSignal): void {
+    if (isWindowDetached(channelId)) return;
+    const after = newestSentId(channelId);
+    const reload = (): Promise<void> => loadMessages(channelId, signal);
+    if (after > 0) void recoverRefusedTail(api, channelId, after, signal, reload);
+    else void recoverEmptyTail(api, channelId, signal, reload);
+  }
+
   function reportLoadFailure(channelId: number, err: unknown): void {
     log.error("Failed to load messages", {
       channelId,
@@ -218,7 +277,8 @@ export function createMessageController(opts: MessageControllerOptions): Message
     // The inline region only renders when the channel has no rows; live
     // broadcasts or an optimistic send may already have populated it, in
     // which case the failure must still be surfaced (no silent drop).
-    if (getChannelMessages(channelId).length > 0) {
+    // While a proxy's page is the cause, the connection banner already says so.
+    if (getChannelMessages(channelId).length > 0 && !isBlockedByGatewayPage(err)) {
       showError(shellText("messages.loadHistoryFailed"));
     }
   }
@@ -294,6 +354,7 @@ export function createMessageController(opts: MessageControllerOptions): Message
       // only while the window is still detached and ends at the same row.
       if (!signal.aborted && isWindowDetached(channelId) && newestSentId(channelId) === newest) {
         appendNewerMessages(channelId, resp.messages, resp.has_more);
+        setNewerLoadFailed(channelId, false);
         if (!resp.has_more) {
           void recoverTail(channelId, resp.messages.at(-1)?.id ?? newest, signal);
         }
@@ -304,7 +365,12 @@ export function createMessageController(opts: MessageControllerOptions): Message
           channelId,
           error: String(err),
         });
-        showError(shellText("messages.loadNewerFailed"));
+        // Inline Retry at the bottom of the list, like the older page's: a
+        // toast would vanish and the list would keep firing the same request.
+        // Only for the window this fetch started from.
+        if (isWindowDetached(channelId) && newestSentId(channelId) === newest) {
+          setNewerLoadFailed(channelId, true);
+        }
       }
     }
   }

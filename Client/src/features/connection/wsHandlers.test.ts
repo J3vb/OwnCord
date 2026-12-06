@@ -3,11 +3,21 @@ import {
   handleAuthError,
   handleAuthOk,
   handleConnectionError,
+  handleRestartDrop,
   rejoinVoiceAfterRestart,
 } from "./wsHandlers";
-import { createReconnectClock } from "./dispatchContext";
+import { cancelVoiceRejoin, createReconnectClock } from "./dispatchContext";
+import type { Payload } from "./dispatchContext";
+import { claimFocusRefusal } from "../channels/focusRefusal";
+import {
+  abandonCallRejoin,
+  callHeldForRejoin,
+  rejoinAbandoned,
+  releaseCallRejoinHold,
+} from "../voice/rejoinHold";
 import { clearOwedLeave, noteVoiceLeave } from "../voice/leaveOwed";
-import { authStore } from "../../stores/auth.store";
+import { authStore, setAccountDeleting } from "../../stores/auth.store";
+import { connectText } from "../../i18n/connect";
 import { channelsStore } from "../../stores/channels.store";
 import { messagesStore } from "../../stores/messages.store";
 import { uiStore } from "../../stores/ui.store";
@@ -24,7 +34,7 @@ import { expectConsole } from "../../../tests/helpers/console";
 const resendWatching = vi.hoisted(() => vi.fn());
 vi.mock("../voice/livekitSession", () => ({ leaveVoice: vi.fn(), resendWatching }));
 
-const user = { id: 9, username: "me", avatar: null, role: "member" };
+const user = { role_ids: [], id: 9, username: "me", avatar: null, role: "member" };
 
 function socketStub() {
   return { send: vi.fn(), disconnect: vi.fn() };
@@ -41,6 +51,16 @@ beforeEach(() => {
   }));
   messagesStore.setState((prev) => ({ ...prev, detachedChannels: new Set() }));
 });
+
+/** Auth in with channel 42 open, then report whether the focus frame's refusal is claimed. */
+function refusalClaimed(extra: { replay_source?: "buffer" }): boolean {
+  channelsStore.setState((prev) => ({ ...prev, activeChannelId: 42 }));
+  const ws = socketStub();
+  ws.send.mockReturnValue("focus-frame");
+  handleAuthOk(ws, createReconnectClock(), { user, server_name: "s", motd: "", ...extra });
+  const refusal = { code: "FORBIDDEN", message: "access denied" } as Payload<"error">;
+  return claimFocusRefusal(refusal, "focus-frame");
+}
 
 describe("handleAuthOk", () => {
   it("sends a voice leave owed from a leave made while the socket was down, first", () => {
@@ -78,7 +98,17 @@ describe("handleAuthOk", () => {
 
     expect(ws.send).toHaveBeenCalledWith({
       type: "channel_focus",
-      payload: { channel_id: 42 },
+      payload: { channel_id: 42, read: false },
+    });
+  });
+
+  describe("a refused focus frame", () => {
+    it("is remembered so a refusal of it can be claimed", () => {
+      expect(refusalClaimed({})).toBe(true);
+    });
+
+    it("on a resumed socket is left to the generic error path", () => {
+      expect(refusalClaimed({ replay_source: "buffer" })).toBe(false);
     });
   });
 
@@ -158,6 +188,41 @@ describe("handleAuthOk", () => {
 });
 
 describe("handleAuthError", () => {
+  beforeEach(() => {
+    uiStore.setState((prev) => ({ ...prev, transientError: null }));
+  });
+
+  it.each(["invalid token", "session expired", "user not found"])(
+    "says plainly that the device was signed out on %j",
+    (message) => {
+      handleAuthError(undefined, { message });
+      expectConsole("error", /\[dispatcher\] Auth failed/);
+
+      expect(uiStore.getState().transientError).toBe(connectText("session.signedOut"));
+      expect(authStore.getState().isAuthenticated).toBe(false);
+    },
+  );
+
+  it("keeps the server's words for a refusal it has no plain copy for", () => {
+    handleAuthError(undefined, { message: "missing token" });
+    expectConsole("error", /\[dispatcher\] Auth failed/);
+
+    expect(uiStore.getState().transientError).toBe("missing token");
+  });
+
+  it("leaves the banner empty while this user's own account deletion is in flight", () => {
+    setAccountDeleting(true);
+    try {
+      handleAuthError(undefined, { message: "invalid token" });
+      expectConsole("error", /\[dispatcher\] Auth failed/);
+    } finally {
+      setAccountDeleting(false);
+    }
+
+    expect(uiStore.getState().transientError).toBeNull();
+    expect(authStore.getState().isAuthenticated).toBe(false);
+  });
+
   it("names the refused host on a protocol-epoch refusal", () => {
     handleAuthError(
       { listBlocks: vi.fn(), getConfig: () => ({ host: "h:1" }) },
@@ -250,5 +315,89 @@ describe("rejoinVoiceAfterRestart", () => {
     const ws = socketStub();
     rejoinVoiceAfterRestart(armedClock(), ws, readyPayload([{ user_id: 9, channel_id: 7 }]));
     expect(ws.send).not.toHaveBeenCalled();
+  });
+});
+
+/** In a call when a planned restart's drop comes: the rejoin is pending. */
+function droppedInCall() {
+  const clock = createReconnectClock();
+  clock.restartAnnounced = true;
+  clock.voiceRejoinExpiresAt = Date.now() + 60_000;
+  joinVoiceChannel(5);
+  handleRestartDrop(clock, "reconnecting");
+  return clock;
+}
+
+describe("the call service hold across a planned restart", () => {
+  beforeEach(() => {
+    resetVoiceStore();
+    releaseCallRejoinHold();
+  });
+
+  it("holds from the drop, before the call leaves the store, until ready rejoins", () => {
+    joinVoiceChannel(5);
+    voiceStore.flush();
+    let heldAsCallLeft: boolean | null = null;
+    const stop = voiceStore.subscribeSelector(
+      (s) => s.currentChannelId,
+      (id) => {
+        if (id === null) heldAsCallLeft = callHeldForRejoin();
+      },
+    );
+    const clock = droppedInCall();
+    voiceStore.flush();
+    stop();
+    expect(heldAsCallLeft).toBe(true);
+    expect(callHeldForRejoin()).toBe(true);
+
+    rejoinVoiceAfterRestart(clock, socketStub(), readyPayload([]));
+    expect(callHeldForRejoin()).toBe(false);
+  });
+
+  it("lets go when ready finds no rejoin to make, or the user leaves meanwhile", () => {
+    const clock = droppedInCall();
+    rejoinVoiceAfterRestart(clock, socketStub(), readyPayload([{ user_id: 9, channel_id: 5 }]));
+    expect(callHeldForRejoin()).toBe(false);
+
+    cancelVoiceRejoin(droppedInCall());
+    expect(callHeldForRejoin()).toBe(false);
+  });
+
+  it("does not rejoin a call the user left while it was held", () => {
+    const clock = droppedInCall();
+    // The service notification's Leave, with no call in the store to end.
+    abandonCallRejoin();
+    expect(callHeldForRejoin()).toBe(false);
+    const ws = socketStub();
+    rejoinVoiceAfterRestart(clock, ws, readyPayload([]));
+    expect(ws.send).not.toHaveBeenCalled();
+    expect(rejoinAbandoned()).toBe(false);
+  });
+
+  it("a later restart's hold rejoins again after an abandoned one", () => {
+    droppedInCall();
+    abandonCallRejoin();
+    const clock = droppedInCall();
+    const ws = socketStub();
+    rejoinVoiceAfterRestart(clock, ws, readyPayload([]));
+    expect(ws.send).toHaveBeenCalledWith({ type: "voice_join", payload: { channel_id: 5 } });
+  });
+
+  it("lets go even when the rejoin throws", () => {
+    const clock = droppedInCall();
+    const ws = socketStub();
+    ws.send.mockImplementation(() => {
+      throw new Error("socket gone");
+    });
+    expect(() => rejoinVoiceAfterRestart(clock, ws, readyPayload([]))).toThrow("socket gone");
+    expect(callHeldForRejoin()).toBe(false);
+  });
+
+  it("does not hold a drop that will not rejoin", () => {
+    const clock = createReconnectClock();
+    clock.restartAnnounced = true;
+    joinVoiceChannel(5);
+    handleRestartDrop(clock, "reconnecting");
+    expect(callHeldForRejoin()).toBe(false);
   });
 });

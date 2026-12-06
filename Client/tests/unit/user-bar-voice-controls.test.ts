@@ -5,6 +5,7 @@ import { voiceStore, resetVoiceStore, joinVoiceChannel } from "@stores/voice.sto
 import { channelsStore, setChannels, updateChannel } from "@stores/channels.store";
 import { cascadedDeclaration, keyword, varToken } from "../helpers/app-css";
 import { signInAs } from "../helpers/storeSeeds";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const connection = vi.hoisted(() => ({ status: "connected" }));
 
@@ -52,7 +53,7 @@ describe("UserBar mute and deafen", () => {
   beforeEach(() => {
     resetVoiceStore();
     signInAs(
-      { id: 1, username: "alice", avatar: null, role: "member" },
+      { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
       { serverName: "TestServer" },
     );
     connection.status = "connected";
@@ -230,6 +231,7 @@ describe("UserBar mute and deafen", () => {
       type: "voice" as const,
       category: "Voice",
       position: id,
+      ...CHANNEL_VERDICTS,
       afk,
     });
 

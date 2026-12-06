@@ -8,6 +8,7 @@ import type {
   PartialSuccessResponse,
 } from "./types";
 import {
+  DELETE_ACCOUNT_TIMEOUT_MS,
   LOGOUT_TIMEOUT_MS,
   ApiClientError,
   type RecoveryKitIssue,
@@ -85,8 +86,15 @@ export function createAccountApi(t: ApiTransport) {
       );
     },
 
+    /** The server drops this session's socket while it erases, so the redial can end the
+     *  session before the answer arrives: the request runs outside the session's scope and
+     *  survives that teardown. */
     deleteAccount(password: string, signal?: AbortSignal): Promise<void> {
-      return t.request("NoBody", "DELETE", "/auth/account", { password }, signal);
+      return t.request("NoBody", "DELETE", "/auth/account", { password }, signal, {
+        detached: true,
+        skipUnauthorized: true,
+        timeoutMs: DELETE_ACCOUNT_TIMEOUT_MS,
+      });
     },
 
     // ── Users ─────────────────────────────────────────────

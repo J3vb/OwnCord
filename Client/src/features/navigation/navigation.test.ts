@@ -55,7 +55,7 @@ function signInAs(role: string, permissions: number): void {
   authStore.setState((prev) => ({
     ...prev,
     token: "tok",
-    user: { id: 7, username: "mod", avatar: null, role },
+    user: { role_ids: [], id: 7, username: "mod", avatar: null, role },
     isAuthenticated: true,
   }));
 }
@@ -702,7 +702,7 @@ describe("what ends a view", () => {
     nav.open("moderation", opener());
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 7, username: "mod", avatar: null, role: "Member" },
+      user: { role_ids: [], id: 7, username: "mod", avatar: null, role: "Member" },
     }));
     flush();
     expect(uiStore.getState().activeView).toBeNull();

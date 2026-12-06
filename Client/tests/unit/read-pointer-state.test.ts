@@ -1,9 +1,8 @@
 /**
  * The client half of the read pointer (WP 3D-5d), at the read-state level:
- * with the server's `read_pointer` capability, leaving a channel marks only
- * what the reader saw (`mark_read` with a message id), never everything, and
- * Mark Unread moves the pointer back and holds it there. Without the
- * capability every path is the old one.
+ * leaving a channel marks only what the reader saw (`mark_read` with a message
+ * id), never everything, and Mark Unread moves the pointer back and holds it
+ * there.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { makeDm } from "../helpers/dmHarness";
@@ -34,11 +33,10 @@ import {
   markMessageUnread,
   setMarkUnreadSender,
 } from "../../src/features/messaging/message-list/markUnread";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { markReadyActiveChannelRead } from "../../src/features/channels/wsHandlers";
 import {
   channelsStore,
-  incrementUnread,
+  noteChannelMessage,
   setActiveChannel,
   setChannels,
 } from "@stores/channels.store";
@@ -48,9 +46,11 @@ import type { DmChannel } from "@stores/dm.store";
 import { resetMessagesState } from "../helpers/storeResets";
 import { resetChannelsState } from "../helpers/storeSeeds";
 import { pointerMessage, seedLoadedMessages } from "../helpers/readPointerFixtures";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 function channel(id: number, unread: number, pointer: number | undefined): ReadyChannel {
   return {
+    ...CHANNEL_VERDICTS,
     id,
     name: `chan-${id}`,
     type: "text",
@@ -81,7 +81,6 @@ beforeEach(() => {
   resetChannelsState();
   dmStore.setState(() => ({ channels: [] }));
   resetMessagesState();
-  applyReadyCapabilities({ read_pointer: true });
   // Module state: a test that scrolled away must not leave the next one away.
   setLiveTailInView(1, true);
   setLiveTailInView(50, true);
@@ -91,45 +90,11 @@ afterEach(() => {
   hasFocus.mockRestore();
   setMarkReadSender(null);
   setMarkUnreadSender(null);
-  resetServerCapabilities();
   resetReadPointerState();
   vi.useRealTimers();
 });
 
-describe("capability off: today's behaviour", () => {
-  beforeEach(() => applyReadyCapabilities({}));
-
-  it("leaving a channel marks it read at latest, without a message id", () => {
-    setChannels([channel(1, 0, 5)]);
-    noteMessageSeen(1, 9);
-    leaveChannel(1);
-    expect(reads).toEqual([[1, undefined]]);
-  });
-
-  it("an absent capability field reads as false", () => {
-    applyReadyCapabilities({ read_pointer: true });
-    applyReadyCapabilities(undefined);
-    setChannels([channel(1, 0, 5)]);
-    leaveChannel(1);
-    expect(reads).toEqual([[1, undefined]]);
-  });
-
-  it("markChannelReadSeen is markChannelRead", () => {
-    setChannels([channel(1, 3, undefined)]);
-    markChannelReadSeen(1);
-    expect(reads).toEqual([[1, undefined]]);
-    expect(channelsStore.getState().channels.get(1)?.unreadCount).toBe(0);
-  });
-
-  it("Mark Unread does nothing and sends nothing", () => {
-    setChannels([channel(1, 0, 5)]);
-    seedLoadedMessages(1, [pointerMessage(6), pointerMessage(7)]);
-    expect(markMessageUnread(1, 7)).toBeNull();
-    expect(unreads).toEqual([]);
-  });
-});
-
-describe("capability on: marks only what was seen", () => {
+describe("marks only what was seen", () => {
   it("wouldRaiseSeen is true only for an id above the highest seen", () => {
     setChannels([channel(1, 0, 5)]);
     expect(wouldRaiseSeen(1, 1)).toBe(true);
@@ -199,13 +164,14 @@ describe("capability on: marks only what was seen", () => {
     expect(reads).toEqual([[1, undefined]]);
   });
 
-  it("the live-seen path sends the seen id, not everything", () => {
+  it("the live-seen path sends the seen id, not everything, and leaves the badge alone", () => {
     vi.useFakeTimers();
-    setChannels([channel(1, 0, 5)]);
+    setChannels([channel(1, 3, 5)]);
     noteMessageSeen(1, 9, true);
     noteLiveMessageSeen(1, new AbortController().signal);
     vi.advanceTimersByTime(1100);
     expect(reads).toEqual([[1, 9]]);
+    expect(channelsStore.getState().channels.get(1)?.unreadCount).toBe(3);
   });
 
   it("unload sends the seen id, with no unread-badge gate", () => {
@@ -429,7 +395,7 @@ function dmWith(channelId: number, readUpTo: number, unread = 0): DmChannel {
   });
 }
 
-describe("seen state across connections and capability changes", () => {
+describe("seen state across connections", () => {
   it("drops what was seen when a new connection registers its sender", () => {
     setChannels([channel(1, 0, 5)]);
     noteMessageSeen(1, 12);
@@ -437,16 +403,6 @@ describe("seen state across connections and capability changes", () => {
     setMarkReadSender((id, messageId) => next.push([id, messageId]));
     leaveChannel(1);
     expect(next).toEqual([]);
-    expect(reads).toEqual([]);
-  });
-
-  it("ignores a message seen while the capability was off", () => {
-    resetServerCapabilities();
-    setChannels([channel(1, 0, 5)]);
-    noteMessageSeen(1, 12);
-    noteVisibleMessageSeen(1, 12);
-    applyReadyCapabilities({ read_pointer: true });
-    leaveChannel(1);
     expect(reads).toEqual([]);
   });
 
@@ -540,7 +496,7 @@ describe("closing the window with a live-seen send pending", () => {
       noteLiveMessageSeen(2, controller.signal);
       markActiveChannelReadOnUnload();
       expect(reads).toEqual([[1, 10]]);
-      incrementUnread(2);
+      noteChannelMessage(2, 1, false);
       vi.advanceTimersByTime(2000);
       expect(reads).toEqual([[1, 10]]);
       expect(channelsStore.getState().channels.get(2)?.unreadCount).toBe(1);

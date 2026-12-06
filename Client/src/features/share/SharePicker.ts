@@ -3,7 +3,8 @@
  * viewer can post in, picked from the same list the Forward picker offers.
  * Picking closes the sheet and hands the target back; the files and text then
  * go to that composer, where the user still presses Send. Loaded on the first
- * share, so it stays out of the startup and MainPage chunks.
+ * share, so it stays out of the startup and MainPage chunks. The list is the
+ * connected server's (the one a share can go to), and the sheet names it.
  * Built with @lib/dom helpers, never innerHTML.
  */
 
@@ -12,6 +13,7 @@ import { appendChildren, clearChildren, createElement, setText } from "@lib/dom"
 import { createIcon } from "@lib/icons";
 import { closeOnBackdropClick, createModal, type ModalInstance } from "@lib/ui/modalFactory";
 import { channelsStore } from "@stores/channels.store";
+import { authStore } from "@stores/auth.store";
 import { blocksStore } from "@stores/blocks.store";
 import { dmStore } from "@stores/dm.store";
 import {
@@ -43,6 +45,19 @@ export function sharePreview(share: ReceivedShare): string {
     parts.push(text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS)}…` : text);
   }
   return parts.join(" · ");
+}
+
+/** The host takes this many files from one share (ShareInPlugin.kt, MAX_FILES). */
+const SHARE_MAX_FILES = 10;
+
+/** What the sheet says about files the host left out; empty when none were. */
+export function droppedNotice(share: ReceivedShare): string {
+  const count = share.dropped ?? 0;
+  const noSpace = share.noSpace ?? 0;
+  const parts: string[] = [];
+  if (count > 0) parts.push(shareText("dropped", { count, max: SHARE_MAX_FILES }));
+  if (noSpace > 0) parts.push(shareText("noSpace", { count: noSpace }));
+  return parts.join(" ");
 }
 
 export function openSharePicker(opts: SharePickerOptions): void {
@@ -101,10 +116,30 @@ export function openSharePicker(opts: SharePickerOptions): void {
   appendChildren(header, createElement("h3", { id: "share-title" }, shareText("title")), closeBtn);
 
   const preview = sharePreview(opts.share);
+  const dropped = droppedNotice(opts.share);
+  const serverName = authStore.getState().serverName;
   const body = createElement("div", { class: "modal-body" });
   appendChildren(
     body,
+    ...(serverName === null || serverName === ""
+      ? []
+      : [
+          createElement(
+            "div",
+            { class: "forward-hint share-server", "data-testid": "share-server" },
+            shareText("server", { server: serverName }),
+          ),
+        ]),
     ...(preview === "" ? [] : [createElement("div", { class: "forward-hint" }, preview)]),
+    ...(dropped === ""
+      ? []
+      : [
+          createElement(
+            "div",
+            { class: "forward-hint", role: "status", "data-testid": "share-dropped" },
+            dropped,
+          ),
+        ]),
     search,
     list,
     empty,
@@ -140,6 +175,8 @@ export function openSharePicker(opts: SharePickerOptions): void {
     { signal },
   );
   owner.onStoreChange(channelsStore, (s) => s.channels, refreshTargets);
+  owner.onStoreChange(channelsStore, (s) => s.roles, refreshTargets);
+  owner.onStoreChange(authStore, (s) => s.user, refreshTargets);
   owner.onStoreChange(dmStore, (s) => s.channels, refreshTargets);
   owner.onStoreChange(blocksStore, (s) => s.blockedByMe, refreshTargets);
   renderList();

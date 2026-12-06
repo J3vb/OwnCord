@@ -4,7 +4,6 @@ import { createChannelController } from "../../../src/pages/main-page/ChannelCon
 import type { ChannelControllerOptions } from "../../../src/pages/main-page/ChannelController";
 import { setConnectionStatus } from "@stores/ui.store";
 import { loadLastChannel } from "@lib/prefs/lastChannel";
-import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { channelsStore, setChannels } from "@stores/channels.store";
 import { createMessageList } from "../../../src/features/messaging/MessageList";
 import {
@@ -28,6 +27,8 @@ import {
   mountController,
   useChannelControllerHarness,
 } from "../../helpers/channelControllerHarness";
+import { readyChannel } from "../../helpers/channelVerdicts";
+import { CHANNEL_VERDICTS } from "../../helpers/channelVerdicts";
 
 vi.mock("@lib/logger", () => mocks.loggerMock());
 vi.mock("@lib/dom", () => mocks.domMock());
@@ -101,7 +102,7 @@ describe("createChannelController", () => {
 
     expect(opts.ws.send).toHaveBeenCalledWith({
       type: "channel_focus",
-      payload: { channel_id: 42 },
+      payload: { channel_id: 42, read: false },
     });
   });
 
@@ -131,26 +132,12 @@ describe("createChannelController", () => {
     expect(ctrl.currentChannelId).toBe(99);
   });
 
-  it("marks the previous channel read when switching away from it", () => {
-    // channel_focus only advances read state for the channel being entered;
-    // nothing advances it for the channel being left, so leaving must mark it
-    // read explicitly or its badges come back stale on the next `ready`.
-    const { ctrl } = mountController();
-    expect(mockMarkChannelRead).not.toHaveBeenCalled();
-
-    ctrl.mountChannel(99, "random");
-
-    expect(mockMarkChannelRead).toHaveBeenCalledWith(42);
-  });
-
-  describe("with the server's read pointer", () => {
+  describe("leaving a channel and the read pointer", () => {
     beforeEach(() => {
-      applyReadyCapabilities({ read_pointer: true });
       mockLeaveChannel.mockClear();
       mockMarkChannelReadSeen.mockClear();
       mockMarkChannelRead.mockClear();
     });
-    afterEach(() => resetServerCapabilities());
 
     it("leaving a channel marks only what was seen, never everything", () => {
       const ctrl = createChannelController(makeOpts());
@@ -222,11 +209,7 @@ describe("createChannelController", () => {
     it("clears the mounted channel's unread and mention counts", () => {
       setChannels([
         {
-          id: 42,
-          name: "general",
-          type: "text",
-          category: null,
-          position: 0,
+          ...readyChannel(42, "general"),
           unread_count: 5,
           mention_count: 2,
         },
@@ -494,6 +477,7 @@ describe("a forum channel", () => {
   function seed(forumOver: { nsfw?: boolean; nsfw_acknowledged?: boolean } = {}): void {
     setChannels([
       {
+        ...CHANNEL_VERDICTS,
         id: FORUM,
         name: "feedback",
         type: "forum",
@@ -502,7 +486,15 @@ describe("a forum channel", () => {
         can_send: true,
         ...forumOver,
       },
-      { id: TEXT, name: "general", type: "text", category: null, position: 1, can_send: true },
+      {
+        ...CHANNEL_VERDICTS,
+        id: TEXT,
+        name: "general",
+        type: "text",
+        category: null,
+        position: 1,
+        can_send: true,
+      },
     ]);
   }
 
@@ -543,7 +535,7 @@ describe("a forum channel", () => {
     expect(opts.msgCtrl.loadMessages).not.toHaveBeenCalled();
     expect(opts.ws.send).toHaveBeenCalledWith({
       type: "channel_focus",
-      payload: { channel_id: FORUM },
+      payload: { channel_id: FORUM, read: false },
     });
     ctrl.destroyChannel();
   });

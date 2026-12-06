@@ -203,11 +203,6 @@ export function getImageBox(url: string): ImageBox | undefined {
   return boxStore.get(url);
 }
 
-/** The scaled height remembered for `url` (the list's estimate), if any. */
-export function knownImageHeight(url: string): number | undefined {
-  return boxStore.get(url)?.h;
-}
-
 /** Remember `url`'s box (batched write to storage); returns the box the cache
  *  holds afterwards. `generation` is the value of `imageSizeGeneration()` taken
  *  when the row was rendered: after a session reset it no longer matches and

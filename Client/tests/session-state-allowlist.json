@@ -2,6 +2,12 @@
   "_doc": "Top-level per-server-looking state that registers no session reset (tests/unit/session-state-ownership.test.ts). This list only shrinks: the test fails an entry whose binding is gone or whose file now registers a reset. Keys are file + binding, never a line number. Categories: app-lifetime, host-keyed, dom-owned, pure-cache, transient, reset-elsewhere.",
   "entries": [
     {
+      "file": "features/messaging/content/attachmentFetchTurn.ts",
+      "binding": "slotWaiters",
+      "category": "transient",
+      "reason": "Resolvers of image and clip loads waiting for one of six network fetch slots; each is handed a slot as an earlier fetch ends, and a load whose session ended while it waited checks its generation and gives the slot straight back"
+    },
+    {
       "file": "features/messaging/readingAnchor.ts",
       "binding": "lookups",
       "category": "dom-owned",
@@ -206,6 +212,12 @@
       "reason": "Subscribers of the app update state, which is not per server"
     },
     {
+      "file": "features/updates/availableUpdate.ts",
+      "binding": "dismissedListeners",
+      "category": "app-lifetime",
+      "reason": "Subscribers of whether the app update was put off, which is not per server; the notifier clears the state itself on teardown"
+    },
+    {
       "file": "features/voice/decodeCaps.ts",
       "binding": "memo",
       "category": "app-lifetime",
@@ -224,10 +236,10 @@
       "reason": "The bundled changelog, not server data"
     },
     {
-      "file": "features/navigation/channelNavigation.ts",
-      "binding": "reselectListeners",
+      "file": "features/threads/threadNavigation.ts",
+      "binding": "jumpListeners",
       "category": "dom-owned",
-      "reason": "Listeners removed by the disposer each subscriber holds"
+      "reason": "One listener per open thread panel, removed when the panel is destroyed"
     },
     {
       "file": "features/messaging/formatting.ts",
@@ -500,6 +512,18 @@
       "reason": "WeakMap keyed by a <video> element; the entry goes with the element"
     },
     {
+      "file": "lib/voice/shareTrackInfo.ts",
+      "binding": "infos",
+      "category": "dom-owned",
+      "reason": "WeakMap keyed by a native share's preview MediaStreamTrack; the entry goes with the track when the share's renderer is disposed"
+    },
+    {
+      "file": "lib/ui/pageZoomRatio.ts",
+      "binding": "listeners",
+      "category": "dom-owned",
+      "reason": "The mounted video grids' zoom watches, each removed when its grid's pixel-ratio watch is disposed (a re-watch or the grid's teardown)"
+    },
+    {
       "file": "features/voice/shareSenderStats.ts",
       "binding": "lastCounters",
       "category": "pure-cache",
@@ -615,6 +639,12 @@
     },
     {
       "file": "features/messaging/content/emojiImage.ts",
+      "binding": "loads",
+      "category": "pure-cache",
+      "reason": "Bundled Twemoji pack fetches still in flight, removed when each settles; the same for every server and holds no server data"
+    },
+    {
+      "file": "features/messaging/content/emojiImage.ts",
       "binding": "svgUrls",
       "category": "pure-cache",
       "reason": "Blob URLs of bundled Twemoji images, one per emoji for the page's life; holds no server data"
@@ -654,6 +684,24 @@
       "binding": "retryTimer",
       "category": "app-lifetime",
       "reason": "The music support probe asks this machine, not a server: its watchers are the mounted call controls (each removes itself when its component is destroyed) and the retry timer stops with the last one."
+    },
+    {
+      "file": "features/voice/lockedPhone.ts",
+      "binding": "madeInert",
+      "category": "app-lifetime",
+      "reason": "The page elements made inert while the phone is locked, which the unlock gives back; it follows the phone's lock for the life of the page, not a server session, and a session reset must not reopen the page under a locked phone"
+    },
+    {
+      "file": "features/voice/lockedCallSource.ts",
+      "binding": "watchers",
+      "category": "dom-owned",
+      "reason": "Redraws of the locked phone's call screen, each added as the screen opens and removed by its own close; the screen follows the phone's lock, not a server session"
+    },
+    {
+      "file": "features/voice/lockedPhone.ts",
+      "binding": "hidBeside",
+      "category": "app-lifetime",
+      "reason": "The elements beside the body hidden while the phone is locked, with their own inline display, which the unlock gives back; it follows the phone's lock for the life of the page, not a server session"
     }
   ]
 }

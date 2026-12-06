@@ -10,6 +10,13 @@ vi.mock("../../src/platform/desktop", async (importOriginal) => {
 });
 vi.mock("../../src/features/whats-new/changelogSource", () => ({ loadChangelog: mockLoad }));
 
+const { notices } = vi.hoisted(() => ({ notices: { json: "" } }));
+vi.mock("virtual:owncord-notices", () => ({
+  get default() {
+    return notices.json;
+  },
+}));
+
 const { mockInstall, mockSubscribeInstall } = vi.hoisted(() => ({
   mockInstall: vi.fn<(serverUrl: string) => Promise<void>>(),
   mockSubscribeInstall: vi.fn(),
@@ -84,6 +91,57 @@ describe("About tab", () => {
     expect(card.textContent).toContain("Downloading update…");
   });
 
+  it("asks before opening a link in the offer's notes, not in the bundled ones", async () => {
+    mockGetVersion.mockResolvedValue("2.1.0");
+    mockLoad.mockResolvedValue([
+      { version: "2.1.0", body: "- [Bundled](https://example.com/bundled)" },
+    ]);
+    const el = buildAboutTab(controller.signal);
+    setAvailableUpdate({
+      version: "2.2.0",
+      body: "- [Offered](https://example.com/offered)",
+      serverUrl: "https://s.example",
+    });
+    const offered = el.querySelector<HTMLAnchorElement>(".about-update-notes a")!;
+    expect(offered.textContent).toBe("Offered");
+    expect(offered.classList.contains("masked")).toBe(true);
+    await vi.waitFor(() =>
+      expect(el.querySelector("[data-testid=about-notes] a")?.textContent).toBe("Bundled"),
+    );
+    expect(el.querySelector("[data-testid=about-notes] a")!.classList.contains("masked")).toBe(
+      false,
+    );
+  });
+
+  it("says why an install it started stopped, and offers it again", async () => {
+    mockGetVersion.mockResolvedValue("2.1.0");
+    const el = buildAboutTab(controller.signal);
+    setAvailableUpdate({ version: "2.2.0", body: "", serverUrl: "https://s.example" });
+    const card = el.querySelector<HTMLElement>("[data-testid=about-update]")!;
+    const install = card.querySelector<HTMLButtonElement>(".about-update-install")!;
+    await vi.waitFor(() => expect(card.textContent).toContain("You have 2.1.0."));
+
+    installListener({ status: "downloading", progress: { received: 25, total: 100 } });
+    expect(card.textContent).toContain("Downloading update… 25%");
+    expect(card.querySelector("[role=alert]")).toBeNull();
+
+    installListener({ status: "failed", restartRequired: false, reason: "android-permission" });
+    const desc = card.querySelector<HTMLElement>(".about-update-failed")!;
+    expect(desc.textContent).toBe(
+      "Allow OwnCord to install apps on the settings page that opened, then tap Retry.",
+    );
+    expect(desc.getAttribute("role")).toBe("alert");
+    expect(install.disabled).toBe(false);
+
+    // Backed out of Android's prompt: the next step, not an error.
+    installListener({ status: "failed", restartRequired: false, reason: "android-confirm" });
+    expect(card.querySelector(".about-update-failed")).toBeNull();
+    expect(card.textContent).toContain("Tap Install in the Android prompt");
+
+    installListener({ status: "idle" });
+    expect(card.textContent).toContain("You have 2.1.0.");
+  });
+
   it("links the release on GitHub when the offer came without notes", () => {
     mockGetVersion.mockResolvedValue(null);
     const el = buildAboutTab(controller.signal);
@@ -133,6 +191,13 @@ describe("About tab", () => {
     rows[0]!.open = true;
     rows[0]!.dispatchEvent(new Event("toggle"));
     expect(rows[0]!.textContent).toContain("Old thing");
+    const full = el.querySelector<HTMLAnchorElement>(
+      "[data-testid=about-history] .about-full-history",
+    )!;
+    expect(full.getAttribute("href")).toBe(
+      "https://github.com/J3vb/OwnCord/blob/main/CHANGELOG.md",
+    );
+    expect(full.textContent).toContain("Full release history on GitHub");
   });
 
   it("points at GitHub when this version has no notes, and keeps the version", async () => {
@@ -160,6 +225,7 @@ describe("About tab", () => {
       ["Application", false],
       ["Release notes", false],
       ["Version history", true],
+      ["Licence and source code", false],
     ]);
     expectConsole("warn", /Release notes unavailable/);
   });
@@ -170,5 +236,67 @@ describe("About tab", () => {
     await vi.waitFor(() => expect(el.querySelector(".about-notes-missing")).not.toBeNull());
     expect(el.querySelector("[data-testid=about-version]")!.textContent).toBe("OwnCord");
     expect(el.textContent).not.toContain("vnull");
+  });
+  it("links the licence and this version's source, and loads the notices on first open", async () => {
+    mockGetVersion.mockResolvedValue("2.1.0");
+    notices.json = JSON.stringify({
+      format: 1,
+      groups: [
+        {
+          id: "npm",
+          title: "JavaScript packages",
+          packages: [
+            {
+              name: "loglevel",
+              version: "1.9.2",
+              license: "MIT",
+              url: "https://npm.example/l",
+              texts: [0],
+            },
+          ],
+        },
+      ],
+      texts: ["MIT License (loglevel)"],
+    });
+    const el = buildAboutTab(controller.signal);
+    const card = el.querySelector<HTMLElement>(".about-licence")!;
+    const links = () => [...card.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    await vi.waitFor(() =>
+      expect(links()).toEqual([
+        "https://github.com/J3vb/OwnCord/blob/dev/LICENSE",
+        "https://github.com/J3vb/OwnCord/tree/v2.1.0",
+      ]),
+    );
+    const disclosure = card.querySelector<HTMLDetailsElement>(".about-notices-disclosure")!;
+    expect(card.querySelector("[data-testid=about-notices]")).toBeNull();
+    disclosure.open = true;
+    disclosure.dispatchEvent(new Event("toggle"));
+    await vi.waitFor(() =>
+      expect(card.querySelector("[data-testid=about-notices]")).not.toBeNull(),
+    );
+    const group = card.querySelector<HTMLDetailsElement>(".notice-group")!;
+    expect(group.querySelector("summary")!.textContent).toContain("JavaScript packages (1)");
+    group.open = true;
+    group.dispatchEvent(new Event("toggle"));
+    const row = group.querySelector<HTMLDetailsElement>(".notice-list details")!;
+    expect(row.querySelector("summary")!.textContent).toContain("loglevel 1.9.2");
+    expect(row.querySelector("summary")!.textContent).toContain("MIT");
+    row.open = true;
+    row.dispatchEvent(new Event("toggle"));
+    expect(row.querySelector(".notice-text")!.textContent).toBe("MIT License (loglevel)");
+  });
+
+  it("says a build without notices has none, and points a dev build at dev", async () => {
+    mockGetVersion.mockResolvedValue("2.2.0-dev");
+    notices.json = JSON.stringify({ format: 1, groups: [], texts: [] });
+    const el = buildAboutTab(controller.signal);
+    const card = el.querySelector<HTMLElement>(".about-licence")!;
+    const disclosure = card.querySelector<HTMLDetailsElement>(".about-notices-disclosure")!;
+    disclosure.open = true;
+    disclosure.dispatchEvent(new Event("toggle"));
+    await vi.waitFor(() => expect(card.textContent).toContain("This build carries no notice list"));
+    expect([...card.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toContain(
+      "https://github.com/J3vb/OwnCord/tree/dev",
+    );
   });
 });

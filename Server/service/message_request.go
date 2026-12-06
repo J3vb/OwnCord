@@ -95,8 +95,32 @@ func (s *MessageRequestService) Block(ctx context.Context, userID, id int64) (re
 	if err := s.blocks.BlockUser(ctx, userID, current.SenderID); err != nil {
 		return nil, 0, err
 	}
+	// BlockUser decides a pending request from that sender itself; only a request it did not
+	// reach still needs the transition.
+	if decided, getErr := s.st.GetMessageRequest(ctx, id, userID); getErr == nil && decided.State == msgReqBlocked {
+		return decided, current.SenderID, nil
+	}
 	req, err = s.transition(ctx, userID, id, msgReqBlocked)
 	return req, current.SenderID, err
+}
+
+// PendingFrom is the request from senderID still waiting in recipientID's inbox, or nil. Read before a
+// block: blocking decides it, and the caller then owes the recipient's other devices a dm_request frame.
+func (s *MessageRequestService) PendingFrom(ctx context.Context, recipientID, senderID int64) *db.MessageRequest {
+	req, err := s.st.GetMessageRequestByPair(ctx, senderID, recipientID)
+	if err != nil || req == nil || req.State != msgReqPending {
+		return nil
+	}
+	return req
+}
+
+// Decided is request id as it stands now (after a block decided it), or nil.
+func (s *MessageRequestService) Decided(ctx context.Context, recipientID, id int64) *db.MessageRequest {
+	req, err := s.st.GetMessageRequest(ctx, id, recipientID)
+	if err != nil || req == nil || req.State == msgReqPending {
+		return nil
+	}
+	return req
 }
 
 // transition is the guarded UPDATE for Ignore/Delete/Block: zero rows is ambiguous between "not yours" and

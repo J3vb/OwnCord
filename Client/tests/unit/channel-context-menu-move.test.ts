@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { attachChannelContextMenu } from "../../src/features/channels/sidebar/contextMenu";
-import type { ChannelReorderData } from "../../src/features/channels/ChannelSidebar";
+import type { ChannelReorderData } from "../../src/features/channels/channelSidebarTypes";
 import { authStore } from "@stores/auth.store";
 import { channelsStore } from "@stores/channels.store";
 import { setDeveloperMode } from "../helpers/message-actions-fixtures";
 import type { ChannelAccess } from "../../src/features/channels/channelRow.view";
 import type { Channel } from "@stores/channels.store";
-import { signInAs } from "../helpers/storeSeeds";
+import { seedOwnerAndAdminRoles, signInAs } from "../helpers/storeSeeds";
 import { makeChannel } from "../helpers/channelFactory";
 import { contextMenuAt4, useChannelMenuHost } from "../helpers/channelMenuHost";
 
@@ -21,8 +21,9 @@ useChannelMenuHost((c, a) => {
 });
 
 beforeEach(() => {
+  seedOwnerAndAdminRoles();
   signInAs(
-    { id: 1, username: "tester", avatar: null, role: "owner" },
+    { role_ids: [], id: 1, username: "tester", avatar: null, role: "owner" },
     { token: "t", serverName: "s", motd: "" },
   );
 });
@@ -32,11 +33,11 @@ function openMove(
   target: Channel,
   onReorder: (reorders: readonly ChannelReorderData[]) => void,
 ): void {
-  channelsStore.setState(() => ({
+  channelsStore.setState((prev) => ({
     categories: [],
     channels: new Map(rows.map((c) => [c.id, c])),
     activeChannelId: null,
-    roles: [],
+    roles: prev.roles,
   }));
   const el = document.createElement("div");
   container.appendChild(el);
@@ -117,7 +118,7 @@ describe("channel context menu - injected access", () => {
   function openWith(role: string, access: ChannelAccess | undefined): Set<string> {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "tester", avatar: null, role },
+      user: { role_ids: [], id: 1, username: "tester", avatar: null, role },
     }));
     const rows = [channel(1, 0), channel(2, 1)];
     channelsStore.setState(() => ({
@@ -212,7 +213,7 @@ describe("channel context menu - Developer mode Copy Channel ID", () => {
   it("a voice channel's menu holds only Open chat for a non-manager, plus Copy Channel ID in Developer mode", () => {
     authStore.setState((s) => ({
       ...s,
-      user: { id: 1, username: "t", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "t", avatar: null, role: "member" },
     }));
     const voice = { ...channel(7, 0), type: "voice" as const };
     open(voice);
@@ -228,7 +229,7 @@ describe("channel context menu - Developer mode Copy Channel ID", () => {
   it("opens the menu from Shift+F10 and the Menu key on a voice row (Open chat)", () => {
     authStore.setState((s) => ({
       ...s,
-      user: { id: 1, username: "t", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "t", avatar: null, role: "member" },
     }));
     setDeveloperMode(false);
     const el = document.createElement("div");

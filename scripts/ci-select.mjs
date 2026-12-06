@@ -73,7 +73,7 @@ export const CAPABILITIES = [
   "browser", // Client E2E (Playwright) + Client E2E (parity subset) + Client E2E (Deck)
   "integration", // Client E2E (real server and media) + Admin Panel E2E
   "native", // Client E2E (Windows native)
-  "webclient", // Client E2E (web portal against a real server), non-blocking
+  "webclient", // Client E2E (web portal against a real server and LiveKit)
   "workflows", // Workflow Security Lint (zizmor over .github/workflows/)
   "deps", // Supply-chain Scan (osv-scanner + cargo-deny over the lockfiles)
   "permissions", // the permissions.ts mutation hotspot step inside Client Static Checks
@@ -174,9 +174,10 @@ const RUST_HARNESS_PREFIXES = [
  * What the browser portal suite (`npm run test:e2e:web`) exercises: the
  * client source that becomes the bundle, the two build configs, the suite and
  * its server harness, the embedded-bundle directory and the portal handler. It
- * is narrower than the `Client/` prefix on purpose: the job is non-blocking
- * and builds a bundle plus a server, so a test-only or Rust-only change does
- * not spend it.
+ * is narrower than the `Client/` prefix on purpose: the job builds a bundle
+ * plus a server and starts LiveKit, so a test-only or Rust-only change does
+ * not spend it. The LiveKit installer is listed because the voice case needs
+ * the binary it fetches.
  */
 const WEBCLIENT_PREFIXES = [
   "Client/src/",
@@ -191,6 +192,7 @@ const WEBCLIENT_PREFIXES = [
   "Client/tests/e2e/web/",
   "Client/tests/e2e/support/",
   "Client/tests/e2e/scripts/build-server.mjs",
+  "Client/tests/e2e/scripts/install-livekit.mjs",
   "Server/webclient/",
   "Server/api/portal",
   "protocol/",
@@ -237,6 +239,7 @@ const DEPS_FILES = new Set([
   "osv-scanner.toml", // the scan's ignore baseline
   "Client/src-tauri/deny.toml", // cargo-deny's policy
   "scripts/checks/osv-pr-diff.mjs", // the PR verdict of the osv-scanner step
+  "scripts/checks/osv-stale-ignores.mjs", // fails on an osv-scanner.toml ignore that matches nothing
 ]);
 
 /**

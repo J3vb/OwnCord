@@ -83,7 +83,7 @@ func (d *DB) eraseAccount(ctx context.Context, userID int64, subjectToken string
 // and no job is queued), then one transaction that finds or inserts the
 // subject's queued job and deletes their sessions, API tokens and
 // partial-auth challenges. It returns ErrLastAdmin and ErrNotFound as
-// EraseAccount does, changing nothing. After a nil error the erasure is
+// the erasure documents, changing nothing. After a nil error the erasure is
 // committed to: the caller finishes it or leaves it to Resume.
 func (d *DB) EraseAccountLock(ctx context.Context, userID int64, guard bool) (*ErasureJob, error) {
 	var job *ErasureJob
@@ -144,10 +144,42 @@ func eraseLockTx(ctx context.Context, conn *sql.Conn, userID int64, guard bool) 
 			return nil, fmt.Errorf("EraseAccount %s: %w", s.label, err)
 		}
 	}
+	recent, err := recentMessagesByChannel(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("EraseAccount commit lock: %w", err)
 	}
+	job.RecentMessages = recent
 	return job, nil
+}
+
+// erasureNoticeMessages bounds how many of the subject's newest messages are named to connected
+// clients: enough to clear what a client has loaded, without a frame the size of a whole history.
+const erasureNoticeMessages = 1000
+
+// recentMessagesByChannel is the subject's newest messages, grouped by channel.
+func recentMessagesByChannel(ctx context.Context, tx *sql.Tx, userID int64) (map[int64][]int64, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT channel_id, id FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT ?`,
+		userID, erasureNoticeMessages)
+	if err != nil {
+		return nil, fmt.Errorf("EraseAccount recent messages: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+	out := map[int64][]int64{}
+	for rows.Next() {
+		var channelID, id int64
+		if err := rows.Scan(&channelID, &id); err != nil {
+			return nil, fmt.Errorf("EraseAccount scan recent message: %w", err)
+		}
+		out[channelID] = append(out[channelID], id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("EraseAccount recent messages rows: %w", err)
+	}
+	return out, nil
 }
 
 var erasureLockStatements = []struct{ label, query string }{

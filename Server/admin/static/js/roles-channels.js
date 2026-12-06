@@ -124,7 +124,8 @@ function onChannelTypeChange(){
   if(hint)hint.hidden=fsInput(document,'#chType').value!=='forum';
 }
 
-async function createChannel(){
+async function createChannel(){return once('createChannel',runCreateChannel)}
+async function runCreateChannel(){
   const category=pickedCategory('chCat');
   const nameEl=document.getElementById('chName'),typeEl=document.getElementById('chType'),topicEl=document.getElementById('chTopic');
   if(!(nameEl instanceof HTMLInputElement&&typeEl instanceof HTMLSelectElement&&topicEl instanceof HTMLInputElement))return;
@@ -1196,7 +1197,8 @@ function collectRolePerms(){
   return mask;
 }
 
-async function saveRole(id){
+async function saveRole(id){return once('saveRole',()=>runSaveRole(id))}
+async function runSaveRole(id){
   const nameEl=document.getElementById('roleName'),posEl=document.getElementById('rolePos'),noColorEl=document.getElementById('roleNoColor'),colorEl=document.getElementById('roleColor');
   if(!(nameEl instanceof HTMLInputElement&&posEl instanceof HTMLInputElement&&noColorEl instanceof HTMLInputElement&&colorEl instanceof HTMLInputElement))return;
   const name=nameEl.value.trim();
@@ -1327,7 +1329,8 @@ async function renderEmoji(){
   return html;
 }
 
-async function uploadEmoji(){
+async function uploadEmoji(){return once('uploadEmoji',runUploadEmoji)}
+async function runUploadEmoji(){
   const codeInput=document.getElementById('emojiShortcode');
   const fileInput=document.getElementById('emojiFile');
   const shortcode=(codeInput instanceof HTMLInputElement?codeInput.value:'').trim();

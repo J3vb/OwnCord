@@ -19,7 +19,10 @@ const MEMBER = Permission.READ_MESSAGES | Permission.SEND_MESSAGES;
 
 function signInWith(permissions: number): void {
   setRoles([{ id: 9, name: "Curator", color: null, permissions }]);
-  signInAs({ id: 1, username: "A", avatar: null, role: "Curator" }, { serverName: "T" });
+  signInAs(
+    { role_ids: [], id: 1, username: "A", avatar: null, role: "Curator" },
+    { serverName: "T" },
+  );
 }
 
 const FORUM_STATE: ForumSettings = {

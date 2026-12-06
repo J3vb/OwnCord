@@ -1,8 +1,10 @@
 /**
  * Mini-player (Discord-style): the stream you are watching, kept playing in a
  * small floating player over the app while you read a text channel. It can be
- * dragged anywhere inside the window (or moved with the arrow keys) and stays
- * there for the rest of the session.
+ * dragged anywhere inside the window's safe area (or moved with the arrow
+ * keys) and stays there for the rest of the session. The safe area leaves out
+ * a phone's status bar, camera cutout and gesture bar, where its controls
+ * could not be tapped.
  *
  * Like the pop-out window, the tile's own <video> moves in with its
  * MediaStream: no second subscription. The caller puts it back on close.
@@ -42,22 +44,75 @@ export interface MiniPlayer {
 /** Where the player sits, kept for the session (not across restarts). */
 let position: { left: number; top: number } | null = null;
 
-/** Forget the session's position (tests). */
+/**
+ * Forget the session's position (tests).
+ * @public
+ */
 export function resetMiniPlayerPosition(): void {
   position = null;
 }
 
-/** Keep `left`/`top` inside the window for an element of `width`×`height`. */
+/** The window's safe-area insets in px; all 0 on a desktop. */
+export interface SafeArea {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+const NO_INSETS: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** A computed length in px, or 0 where the browser gives none. */
+function px(value: string): number {
+  return Number.parseFloat(value) || 0;
+}
+
+/** Measure the safe-area insets: script cannot read env() directly, so a
+ *  hidden probe takes the --safe-* tokens (shell.css) as padding, which also
+ *  count the insets the Android app hands over and the gesture bar Chrome on
+ *  Android can report as 0. */
+export function readSafeArea(): SafeArea {
+  const probe = createElement("div", {
+    "aria-hidden": "true",
+    style:
+      "position:fixed;visibility:hidden;pointer-events:none;" +
+      "padding:var(--safe-top,0px) var(--safe-right,0px) " +
+      "var(--safe-bottom,0px) var(--safe-left,0px)",
+  });
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const insets: SafeArea = {
+    top: px(style.paddingTop),
+    right: px(style.paddingRight),
+    bottom: px(style.paddingBottom),
+    left: px(style.paddingLeft),
+  };
+  probe.remove();
+  return insets;
+}
+
+/** Keep `left`/`top` inside the window's safe area for an element of `width`×`height`. */
 export function clampToWindow(
   left: number,
   top: number,
   width: number,
   height: number,
+  safe: SafeArea = NO_INSETS,
 ): { left: number; top: number } {
   return {
-    left: Math.max(0, Math.min(left, window.innerWidth - width)),
-    top: Math.max(0, Math.min(top, window.innerHeight - height)),
+    left: Math.max(safe.left, Math.min(left, window.innerWidth - safe.right - width)),
+    top: Math.max(safe.top, Math.min(top, window.innerHeight - safe.bottom - height)),
   };
+}
+
+/** The first placement's bottom edge: above the composer when one is on
+ *  screen (a phone's sits higher than the fixed gap allows for), and never
+ *  nearer the safe bottom than the fixed gap. */
+function firstBottom(safe: SafeArea): number {
+  const fallback = window.innerHeight - safe.bottom - BOTTOM_GAP_PX;
+  const composer = document.querySelector(".input-slot")?.getBoundingClientRect();
+  if (composer === undefined || composer.height <= 0) return fallback;
+  return Math.min(fallback, composer.top - EDGE_GAP_PX);
 }
 
 export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
@@ -103,8 +158,9 @@ export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
   document.body.appendChild(root);
   void opts.video.play()?.catch(() => {});
 
+  let safe = readSafeArea();
   function place(left: number, top: number): void {
-    const next = clampToWindow(left, top, root.offsetWidth, root.offsetHeight);
+    const next = clampToWindow(left, top, root.offsetWidth, root.offsetHeight, safe);
     root.style.left = `${next.left}px`;
     root.style.top = `${next.top}px`;
     position = next;
@@ -112,8 +168,8 @@ export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
   if (position !== null) place(position.left, position.top);
   else
     place(
-      window.innerWidth - root.offsetWidth - EDGE_GAP_PX,
-      window.innerHeight - root.offsetHeight - BOTTOM_GAP_PX,
+      window.innerWidth - safe.right - root.offsetWidth - EDGE_GAP_PX,
+      firstBottom(safe) - root.offsetHeight,
     );
 
   // Drag from anywhere but a control. Pointer capture keeps the drag when
@@ -176,8 +232,15 @@ export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
     },
     { signal },
   );
-  // A smaller window keeps it in view.
-  window.addEventListener("resize", () => place(root.offsetLeft, root.offsetTop), { signal });
+  // A smaller or rotated window keeps it in view, inside the insets it has now.
+  window.addEventListener(
+    "resize",
+    () => {
+      safe = readSafeArea();
+      place(root.offsetLeft, root.offsetTop);
+    },
+    { signal },
+  );
 
   return {
     element: root,

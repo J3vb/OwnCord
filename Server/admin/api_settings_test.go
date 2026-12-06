@@ -37,7 +37,7 @@ func TestAdminAPI_GetSettings_OK(t *testing.T) {
 func TestAdminAPI_GetConfigFacts_ReportsRunningConfig(t *testing.T) {
 	database := openAdminTestDB(t)
 	cfg := &config.Config{Upload: config.UploadConfig{MaxSizeMB: 64}, Voice: config.VoiceConfig{Quality: "low"}}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 	token := createAdminUser(t, database)
 
 	w := doRequest(t, handler, http.MethodGet, "/config", token, nil)
@@ -64,7 +64,7 @@ func TestAdminAPI_GetConfigFacts_EffectiveConfigMasksSecrets(t *testing.T) {
 		GitHub:     config.GitHubConfig{Token: "ghp_secret"},
 		Moderation: config.ModerationConfig{ReportRetentionDays: 30, ActionRetentionDays: 90},
 	}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 	token := createAdminUser(t, database)
 
 	w := doRequest(t, handler, http.MethodGet, "/config", token, nil)
@@ -97,7 +97,7 @@ func TestAdminAPI_GetConfigFacts_PathsAndURLsAdminOnly(t *testing.T) {
 		TLS:    config.TLSConfig{Mode: "acme", Domain: "chat.example"},
 		Backup: config.BackupConfig{Dir: "/var/backups"},
 	}
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 	_, managerToken := createRoleUser(t, database, 12, "Manager", permissions.ManageServer, 50, "manageruser")
 	adminToken := createAdminUser(t, database)
 	hidden := []string{"backup_dir", "voice_url", "tls_domain"}
@@ -142,7 +142,7 @@ func TestAdminAPI_GetConfigFacts_ReportsRunningLogLevel(t *testing.T) {
 		t.Run(tc.configured, func(t *testing.T) {
 			database := openAdminTestDB(t)
 			cfg := &config.Config{Logging: config.LoggingConfig{Level: tc.configured}}
-			handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
+			handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 			token := createAdminUser(t, database)
 
 			w := doRequest(t, handler, http.MethodGet, "/config", token, nil)
@@ -174,7 +174,7 @@ func TestAdminAPI_LogLevel_ReadAndSet(t *testing.T) {
 	lv.Set(slog.LevelInfo)
 	lvl := admin.NewLogLevelController(&lv, slog.LevelInfo)
 	t.Cleanup(lvl.Close)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{LogLevel: lvl})
 	token := createAdminUser(t, database)
 
@@ -207,7 +207,7 @@ func TestAdminAPI_LogLevel_RefusesBadRequests(t *testing.T) {
 	lv.Set(slog.LevelInfo)
 	lvl := admin.NewLogLevelController(&lv, slog.LevelInfo)
 	t.Cleanup(lvl.Close)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{LogLevel: lvl})
 	token := createAdminUser(t, database)
 
@@ -241,7 +241,7 @@ func TestAdminAPI_LogLevel_DeleteRevertsToBase(t *testing.T) {
 	lv.Set(slog.LevelWarn)
 	lvl := admin.NewLogLevelController(&lv, slog.LevelWarn)
 	t.Cleanup(lvl.Close)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{LogLevel: lvl})
 	token := createAdminUser(t, database)
 
@@ -382,7 +382,7 @@ func TestAdminAPI_PatchSettings_AcceptsAllWhitelistedKeys(t *testing.T) {
 	for _, key := range whitelistedKeys {
 		t.Run(key, func(t *testing.T) {
 			database := openAdminTestDB(t)
-			handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+			handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 			token := createAdminUser(t, database)
 
 			value := "testvalue"

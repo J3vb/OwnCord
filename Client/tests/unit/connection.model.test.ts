@@ -77,12 +77,13 @@ import { clearAuth } from "../../src/stores/auth.store";
 import { getChannelMessages } from "../../src/stores/messages.store";
 import { voiceStore, setPeerVerification, joinVoiceChannel } from "../../src/stores/voice.store";
 import type {
-  AuthOkPayload,
   ChatMessagePayload,
   ReadyPayload,
   ReadyVoiceState,
   VoiceStatePayload,
 } from "../../src/lib/types";
+import type { AuthOkPayload } from "../../src/lib/wireServer";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const HOST = "localhost:8443";
 const TOKEN = "test-token";
@@ -144,12 +145,12 @@ function emit(type: string, payload: unknown, seq?: number): void {
 }
 
 function member(id: number, username: string) {
-  return { id, username, avatar: null, role: "member", status: "online" as const };
+  return { id, username, avatar: null, role: "member", role_ids: [], status: "online" as const };
 }
 
 function authOkPayload(replaySource: "none" | "buffer"): AuthOkPayload {
   return {
-    user: { id: SELF_ID, username: "me", avatar: null, role: "member" },
+    user: { role_ids: [], id: SELF_ID, username: "me", avatar: null, role: "member" },
     server_name: "test",
     motd: "",
     replay_source: replaySource,
@@ -187,7 +188,6 @@ function voiceState(channelId: number, userId: number): VoiceStatePayload {
     username: userId === SELF_ID ? "me" : `peer${userId}`,
     muted: false,
     deafened: false,
-    speaking: false,
     camera: false,
     screenshare: false,
   };
@@ -208,6 +208,7 @@ function readyPayload(m: Model, dropPeers: readonly number[] = []): ReadyPayload
   return {
     channels: [
       {
+        ...CHANNEL_VERDICTS,
         id: TEXT_CHANNEL,
         name: "general",
         type: "text",
@@ -284,7 +285,7 @@ function cmd(
  * Connect: open the socket, hand over the auth frame, complete the handshake.
  *
  * The handshake has two shapes on the wire, and they are not interchangeable
- * (`Server/ws/serve.go`; the epoch-1 fixtures record both):
+ * (`Server/ws/serve.go`; the wire fixtures record both):
  *  - fresh / full-resync fallback (`last_seq` 0, or replay refused):
  *    `handleFreshConnect` writes `auth_ok` with `replay_source: "none"`
  *    followed by `ready` — `fresh-connect.json` records exactly that.

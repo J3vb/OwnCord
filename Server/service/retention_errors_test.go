@@ -48,20 +48,6 @@ func (f *faultRetentionStore) GetChannelRetention(ctx context.Context, channelID
 	return f.RetentionStore.GetChannelRetention(ctx, channelID)
 }
 
-func (f *faultRetentionStore) SetChannelRetention(ctx context.Context, channelID int64, days int, actorID int64) error {
-	if f.fail["set-channel"] {
-		return errRetentionStore
-	}
-	return f.RetentionStore.SetChannelRetention(ctx, channelID, days, actorID)
-}
-
-func (f *faultRetentionStore) DeleteChannelRetention(ctx context.Context, channelID int64) (bool, error) {
-	if f.fail["delete-channel"] {
-		return false, errRetentionStore
-	}
-	return f.RetentionStore.DeleteChannelRetention(ctx, channelID)
-}
-
 func (f *faultRetentionStore) RetentionWindows(ctx context.Context) ([]db.RetentionWindow, error) {
 	if f.fail["windows"] {
 		return nil, errRetentionStore
@@ -99,12 +85,12 @@ func newRetentionFixture(t *testing.T) *retentionFixture {
 	owner, _ := database.CreateUser(ctx, "fault-owner", "hash", 1)
 	channel, _ := seedRetentionChannel(t, database, "fault-chan", owner, dir, 1)
 	mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "30"}))
-	mustDo(t, "SetChannelRetention", database.SetChannelRetention(ctx, channel, 7, owner))
+	setChannelRetention(t, database, channel, 7, owner)
 	store := &faultRetentionStore{RetentionStore: database, fail: map[string]bool{}}
 	svc := NewRetentionService(store)
 	svc.SetFiles(newTestStorage(t, dir))
 	svc.SetMarkers(newTestMarkers(t))
-	svc.SetClock(func() time.Time { return retentionNow })
+	svc.setClock(func() time.Time { return retentionNow })
 	return &retentionFixture{database: database, store: store, svc: svc, owner: owner, channel: channel}
 }
 
@@ -132,16 +118,6 @@ func TestRetentionStoreFailuresAreInternal(t *testing.T) {
 	}{
 		{"snapshot", func(f *retentionFixture) error { _, err := f.svc.Policy(ctx); return err }},
 		{"get-channel", func(f *retentionFixture) error { _, err := f.svc.ChannelPolicy(ctx, f.channel); return err }},
-		{"get-channel", func(f *retentionFixture) error {
-			_, err := f.svc.SetChannelPolicy(ctx, f.owner, f.channel, 14)
-			return err
-		}},
-		{"set-channel", func(f *retentionFixture) error {
-			_, err := f.svc.SetChannelPolicy(ctx, f.owner, f.channel, 14)
-			return err
-		}},
-		{"get-channel", func(f *retentionFixture) error { return f.svc.ClearChannelPolicy(ctx, f.owner, f.channel) }},
-		{"delete-channel", func(f *retentionFixture) error { return f.svc.ClearChannelPolicy(ctx, f.owner, f.channel) }},
 		{"preview", func(f *retentionFixture) error {
 			p, err := f.svc.Policy(ctx)
 			if err != nil {
@@ -195,7 +171,7 @@ func TestRetentionRecordFailureDoesNotStopLaterChannelsOrStartUp(t *testing.T) {
 	f := newRetentionFixture(t)
 	f.store.fail["record-swept"] = true
 	second, _ := seedRetentionChannel(t, f.database, "fault-chan-2", f.owner, t.TempDir(), 1)
-	mustDo(t, "SetChannelRetention", f.database.SetChannelRetention(ctx, second, 7, f.owner))
+	setChannelRetention(t, f.database, second, 7, f.owner)
 
 	rep, err := f.svc.Tick(ctx)
 	if err != nil || rep.Channels != 2 || rep.Messages != 2 {

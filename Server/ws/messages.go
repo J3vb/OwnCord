@@ -55,9 +55,9 @@ type memberJoinUser struct {
 	memberUserPayload
 	About     *string `json:"about"`
 	CreatedAt string  `json:"created_at"`
-	// RoleIDs is every held role, top first; Role stays the top role's name. Omitted when the holder list was
-	// not read.
-	RoleIDs     []int64 `json:"role_ids,omitempty"`
+	// RoleIDs is every held role, top first; Role stays the top role's name. Always an array, empty when the
+	// holder list could not be read.
+	RoleIDs     []int64 `json:"role_ids"`
 	Banner      *string `json:"banner,omitempty"`
 	BannerColor *string `json:"banner_color,omitempty"`
 }
@@ -74,7 +74,7 @@ type memberJoinPayload struct {
 type memberUpdatePayload struct {
 	UserID  int64   `json:"user_id"`
 	Role    string  `json:"role"`
-	RoleIDs []int64 `json:"role_ids,omitempty"`
+	RoleIDs []int64 `json:"role_ids"`
 }
 
 type memberUpdateBatchPayload struct {
@@ -204,10 +204,15 @@ func buildAuthError(message string) []byte {
 	})
 }
 
-// minClientEpoch is the oldest wire epoch the handshake accepts: 0 for epoch 1 only, since
-// clients up to v1.2.0-alpha.4 send no epoch. Set to ProtocolEpoch on the next bump; widen
-// only if a compatibility window is wanted.
-const minClientEpoch = 0
+// minClientEpoch is the oldest wire epoch the handshake accepts. Epoch 2 (3.0.0) accepts only
+// itself: an epoch-1 client (2.12.x and older, or one that sends no epoch) is refused with
+// ErrCodeProtocolEpoch and sent to the update screen. Widen only if a compatibility window is
+// wanted. MinClientEpoch exports it for the update endpoint.
+const minClientEpoch = ProtocolEpoch
+
+// MinClientEpoch is the oldest client wire epoch this server accepts; GET /api/v1/client-update
+// never offers a release below it.
+const MinClientEpoch = minClientEpoch
 
 // buildProtocolEpochError is the auth_error for an epoch outside [minClientEpoch, ProtocolEpoch]; the message
 // names which side to update.
@@ -254,7 +259,7 @@ func buildMemberJoin(user *db.User, roleName string, roleIDs []int64) []byte {
 func buildMemberUpdate(userID int64, roleName string, roleIDs []int64) []byte {
 	return buildJSON(wsMsg{
 		Type:    MsgTypeMemberUpdate,
-		Payload: memberUpdatePayload{UserID: userID, Role: roleName, RoleIDs: roleIDs},
+		Payload: memberUpdatePayload{UserID: userID, Role: roleName, RoleIDs: roleIDsOrEmpty(roleIDs)},
 	})
 }
 
@@ -346,6 +351,8 @@ func buildChannelCreateFor(ch *db.Channel, private bool, a channelAffordances) [
 	p.CanDeleteOthers = &a.CanDeleteOthers
 	p.CanPin = &a.CanPin
 	p.CanReact = &a.CanReact
+	p.CanAttach = &a.CanAttach
+	p.CanBypassSlowMode = &a.CanBypassSlow
 	return buildJSON(wsMsg{
 		Type:    MsgTypeChannelCreate,
 		Payload: p,

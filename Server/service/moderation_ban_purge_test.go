@@ -385,12 +385,12 @@ func TestPurgeAfterBan_ReversesMentionBadges(t *testing.T) {
 	if _, err := f.database.ReplaceMessageMentions(ctx, before, []int64{fixtureMember}, false, nil); err != nil {
 		t.Fatalf("ReplaceMessageMentions(before): %v", err)
 	}
-	mustDo(t, "IncrementMentionCounts(before)", f.database.IncrementMentionCounts(ctx, fixtureChannel, before, []int64{fixtureMember}))
+	mustDo(t, "IncrementMentionCounts(before)", incrementMentionCounts(ctx, f.database, fixtureChannel, before, []int64{fixtureMember}))
 	spam := banPurgeMsg(t, f.database, fixtureChannel, fixtureMember2, time.Minute)
 	if _, err := f.database.ReplaceMessageMentions(ctx, spam, []int64{fixtureMember}, false, nil); err != nil {
 		t.Fatalf("ReplaceMessageMentions(spam): %v", err)
 	}
-	mustDo(t, "IncrementMentionCounts(spam)", f.database.IncrementMentionCounts(ctx, fixtureChannel, spam, []int64{fixtureMember}))
+	mustDo(t, "IncrementMentionCounts(spam)", incrementMentionCounts(ctx, f.database, fixtureChannel, spam, []int64{fixtureMember}))
 	mentions := func() int {
 		t.Helper()
 		counts, err := f.database.GetChannelUnreadCounts(ctx, fixtureMember)

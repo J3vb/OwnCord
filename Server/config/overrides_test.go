@@ -101,15 +101,14 @@ var panelExcludedKeys = []string{
 	// data_dir: an override would move the server away from its own keys and
 	// from the file that holds the override. Shown read-only in the panel.
 	"server.data_dir",
+	// Read once at start-up; a wrong address would take the panel offline.
+	"server.bind_address",
 	// Already editable live on the Settings page through their own rows,
 	// which replace config.yaml; a second panel value would be a third source.
 	"upload.blocked_extensions", "upload.allowed_extensions", "server.name",
 	// A voice grant rule the person running the server sets in config.yaml
 	// or the environment, read once at start-up.
 	"voice.restrict_data_publishing",
-	// Retired: push.enabled alone turns on sending. A stored override is
-	// kept in the file for a downgrade but never applied.
-	"push.dispatch_enabled",
 }
 
 func TestEditableKeys_ExactInventory(t *testing.T) {
@@ -140,7 +139,7 @@ func TestEditableKeys_ProtectedKeysStayOut(t *testing.T) {
 			t.Errorf("IsEditable(%q) = true for a key that is not a config leaf", key)
 		}
 	}
-	// The two lists together hold 82 distinct keys.
+	// The two lists together hold 82 distinct keys (push.dispatch_enabled was retired in 3.0.0).
 	if n := len(panelEditableKeys) + len(panelExcludedKeys); n != 82 {
 		t.Errorf("editable %d + excluded %d = %d keys, want 82",
 			len(panelEditableKeys), len(panelExcludedKeys), n)
@@ -238,6 +237,8 @@ func TestSaveOverrides_ValidatesValues(t *testing.T) {
 		{"telemetry.exporter", "zipkin"},
 		{"server.metrics_allowed_cidrs", []any{"10.0.0.1"}}, // bare IP, not CIDR
 		{"server.allowed_origins", []any{float64(1)}},
+		{"server.allowed_origins", []any{"https://*.example.com"}}, // origins match literally, never as a pattern
+		{"server.allowed_origins", []any{"chat.example.com"}},      // no scheme
 		{"push.enabled", "yes"},
 	}
 	for _, tc := range bad {

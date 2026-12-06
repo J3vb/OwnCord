@@ -4270,9 +4270,10 @@ dependencies = [
 
 [[package]]
 name = "owncord-client"
-version = "2.12.0"
+version = "3.0.0"
 dependencies = [
  "apple-native-keyring-store",
+ "async-trait",
  "base64 0.22.1",
  "cpal",
  "dbus",
@@ -4288,6 +4289,7 @@ dependencies = [
  "keyring-core",
  "libc",
  "livekit",
+ "livekit-net",
  "livekit-protocol",
  "log",
  "md-5",
@@ -4302,6 +4304,7 @@ dependencies = [
  "ring",
  "rustls",
  "rustls-platform-verifier",
+ "semver",
  "serde",
  "serde_json",
  "socket2",

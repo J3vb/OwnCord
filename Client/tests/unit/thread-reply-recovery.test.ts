@@ -56,12 +56,12 @@ async function launch(): Promise<void> {
   resetMessagesStore();
   authStore.setState(() => ({
     token: "tok",
-    user: { ...ME, role: "member" },
+    user: { role_ids: [], ...ME, role: "member" },
     serverName: null,
     motd: null,
     isAuthenticated: true,
   }));
-  activatePendingMessages(OWNER, ME, true);
+  activatePendingMessages(OWNER, ME);
   await settle();
 }
 

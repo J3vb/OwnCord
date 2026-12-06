@@ -43,7 +43,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // that cite paths as EVIDENCE ("Tested at: `Server/api/foo_test.go`"), not to
 // plans and scorecards, whose citations are dated records of where something
 // lived on the day they were written.
-export const WATCHED = ["docs/architecture/community-services.md"];
+export const WATCHED = ["docs/architecture/community-services.md", "protocol/README.md"];
 
 // repoPath matches a backticked span that claims to be a path in this
 // repository. `data/` is deliberately absent: data/erasure.key and
@@ -59,9 +59,6 @@ const backtickSpan = /`([^`\n]+)`/g;
 // with the step that creates it. The check runs in BOTH directions: an
 // unlisted missing path fails, and a listed path that now EXISTS fails too,
 // because that means the step landed and the exemption is stale.
-//
-// Empty since B5-1 landed `Server/safefetch` (PR #1541): the exemption it held
-// was removed by the reverse check, which is the whole point of having one.
 export const PLANNED_PATHS = {
   "docs/architecture/community-services.md": {},
 };

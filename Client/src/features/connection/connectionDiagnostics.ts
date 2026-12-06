@@ -1,11 +1,11 @@
 /** User-initiated checks of the current client's path; never starts a call. */
 import type { ApiClient } from "@lib/api";
 import type { WsClient } from "@lib/ws";
+import { diagnosticsClients } from "./diagnosticsClients";
 import { loadPref } from "@lib/prefs/preferences";
 import { isMissingDeviceError } from "@lib/voice/audioPipeline";
 import { nativeAudioDevices, type AudioDevice } from "../voice/native/devices";
 import { probeNativeMicrophone, type NativeMicProbe } from "../voice/native/micProbe";
-import { isLinuxDesktop } from "@lib/hostOs";
 import { settingsText as t } from "../../i18n/settings";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 
@@ -56,16 +56,16 @@ function nativeSignaling(room: VoiceRoom): NativeSignaling | null {
     : null;
 }
 
-let configured: DiagnosticServices | null = null;
-
 export function getConnectionDiagnosticsSessionSignal(): AbortSignal | undefined {
-  return configured?.api.getSession().signal;
+  return diagnosticsClients()?.api.getSession().signal;
 }
 
-export function configureConnectionDiagnostics(api: ApiClient, ws: WsClient): void {
-  configured = {
-    api,
-    ws,
+function configuredServices(): DiagnosticServices | null {
+  const clients = diagnosticsClients();
+  if (clients === null) return null;
+  return {
+    api: clients.api,
+    ws: clients.ws,
     getRoom: async () => (await import("../voice/livekitSession")).getRoomForStats(),
     getUserMedia: (constraints) => navigator.mediaDevices.getUserMedia(constraints),
     listNativeInputs: () => nativeAudioDevices("audioinput"),
@@ -131,6 +131,7 @@ async function readDecoding(room: VoiceRoom): Promise<Map<string, DecodingSnapsh
   const manager = room.engine.pcManager;
   // LiveKit receives media on the publisher in single-peer-connection mode.
   // Dual-connection sessions keep their incoming tracks on the subscriber.
+  // The Linux native room's stand-ins serve the host's decoded counters.
   const receiver = manager?.subscriber ?? manager?.publisher;
   const report = await receiver?.getStats();
   if (!report) return null;
@@ -381,11 +382,7 @@ async function checkVoice(run: DiagnosticRun): Promise<void> {
   const room = await bounded(Promise.resolve(services.getRoom()), lifetime, 5000);
   if (!room) {
     emit("signaling", "not-tested", t("diagnostics.detail.joinVoice"));
-    emit(
-      "media",
-      "not-tested",
-      t(isLinuxDesktop() ? "diagnostics.detail.mediaNative" : "diagnostics.detail.joinCall"),
-    );
+    emit("media", "not-tested", t("diagnostics.detail.joinCall"));
     return;
   }
   const native = nativeSignaling(room);
@@ -395,10 +392,6 @@ async function checkVoice(run: DiagnosticRun): Promise<void> {
     return;
   }
   emit("signaling", "passed", t("diagnostics.detail.signalingOpen"));
-  if (native) {
-    emit("media", "not-tested", t("diagnostics.detail.mediaNative"));
-    return;
-  }
   if (room.remoteParticipants.size === 0) {
     emit("media", "not-tested", t("diagnostics.detail.noParticipant"));
     return;
@@ -412,7 +405,7 @@ export async function runConnectionDiagnostics(
   onResult: (result: DiagnosticResult) => void,
   signal: AbortSignal,
   includeMicrophone: boolean,
-  services: DiagnosticServices | null = configured,
+  services: DiagnosticServices | null = configuredServices(),
 ): Promise<void> {
   // i18n-exempt: internal configuration guard, never rendered
   if (!services) throw new Error("Diagnostics are not available yet.");

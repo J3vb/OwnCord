@@ -172,6 +172,22 @@ export function isRefreshFor(host: JoinHost, channelId: number): boolean {
   );
 }
 
+/** A join to another channel queued before this attempt's key exchange
+ *  began: release this attempt's room so the drain runs the queued join at
+ *  once instead of after this one's exchange. True when it did. */
+export function yieldToQueuedSwitch(host: JoinHost, room: VoiceRoom, channelId: number): boolean {
+  const s = host.getState();
+  const queued = s.type === "connecting" ? s.pendingJoin : null;
+  if (queued === null || queued.channelId === channelId) return false;
+  log.info("connectAndSetup: switch queued before the key exchange — yielding", {
+    channelId,
+    queuedChannelId: queued.channelId,
+  });
+  releaseRoom(room).catch((err) => log.debug("Failed to disconnect room before key exchange", err));
+  unwireModules(host);
+  return true;
+}
+
 /** Read and clear the queued join, if any. */
 export function takePendingVoiceJoin(host: JoinHost): PendingVoiceJoin | null {
   const s = host.getState();
@@ -206,6 +222,10 @@ export function queueJoin(
     // Set synchronously, before any await: correctness relies on the voice_token
     // and voice_e2ee_announce handlers resolving their dynamic imports in order.
     host.getE2EE().holdAnnouncesForQueuedJoin(channelId);
+    // Abort the in-flight attempt's room-key wait: its holder's offer will
+    // not reach us on the new channel, and the queued join starts only once
+    // that attempt's exchange gives up.
+    if (s.channelId !== channelId) host.getE2EE().clearState({ keepHeldAnnounces: true });
   }
   log.warn("handleVoiceToken: already connecting, queued latest join request", { channelId });
 }

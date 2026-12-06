@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
@@ -155,32 +156,6 @@ func TestRestoreCLI_RejectsUnreadableFile(t *testing.T) {
 	}
 	if !userExists(t, dbPath, "existing-owner") {
 		t.Fatal("the live database was replaced by an unreadable file")
-	}
-}
-
-// A full archive is not a database copy: restore refuses it by name, with --force too, and points at the
-// manual steps. Nothing is touched and no safety copy is taken.
-func TestRestoreCLI_RefusesAFullArchive(t *testing.T) {
-	cfgPath, dbPath, backupDir := restoreCLIFixture(t)
-	archive := filepath.Join(t.TempDir(), "scheduled_20260101_000000.zip")
-	if err := os.WriteFile(archive, []byte("PK not really"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	err := checkRestoreSource(archive, dbPath)
-	if err == nil || !strings.Contains(err.Error(), "full archive") || !strings.Contains(err.Error(), "docs/hosting/backups.md") ||
-		!strings.Contains(err.Error(), "remove the data folder") || !strings.Contains(err.Error(), "config.yaml") {
-		t.Fatalf("checkRestoreSource(.zip) = %v, want a refusal that names the manual steps", err)
-	}
-	for _, args := range [][]string{{archive}, {"--force", archive}} {
-		if code := runRestoreCLI(cfgPath, args); code == 0 {
-			t.Errorf("restore %v exited 0, want a refusal", args)
-		}
-	}
-	if !userExists(t, dbPath, "existing-owner") {
-		t.Error("the live database changed")
-	}
-	if entries, _ := os.ReadDir(backupDir); len(entries) != 0 {
-		t.Errorf("a refused archive left files in the backup dir: %v", entries)
 	}
 }
 
@@ -738,5 +713,128 @@ func TestRestoreCLI_RefusesSourceAmongRestoreFiles(t *testing.T) {
 	}
 	if !userExists(t, dbPath, "existing-owner") {
 		t.Fatal("the live database changed despite the refusal")
+	}
+}
+
+// TestRestoreCLI_RefusesSourceAmongRestoreFilesMixedSpelling: the working-file
+// guard holds when the database path and the source are spelled one relative
+// and one absolute.
+func TestRestoreCLI_RefusesSourceAmongRestoreFilesMixedSpelling(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		relDB, relativeSrc bool
+	}{
+		{name: "relative db, absolute source", relDB: true},
+		{name: "absolute db, relative source", relativeSrc: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPath, dbPath, backupDir := restoreCLIFixture(t)
+			root := filepath.Dir(filepath.Dir(dbPath))
+			t.Chdir(root)
+			if tc.relDB {
+				body := "database:\n  path: data/chatserver.db\nbackup:\n  dir: " + filepath.ToSlash(backupDir) + "\n"
+				if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			backup := makeBackup(t, t.TempDir(), "backup.db", "restored-user")
+			staged := dbPath + ".restore-staged"
+			data, err := os.ReadFile(backup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(staged, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			source := staged
+			if tc.relativeSrc {
+				source = filepath.Join("data", "chatserver.db.restore-staged")
+			}
+
+			if code := runRestoreCLI(cfgPath, []string{"--force", source}); code != 1 {
+				t.Fatalf("restore from a working-file name exited %d, want 1", code)
+			}
+			if !fileExists(staged) {
+				t.Fatal("the source was deleted")
+			}
+			if !userExists(t, dbPath, "existing-owner") {
+				t.Fatal("the live database changed despite the refusal")
+			}
+		})
+	}
+}
+
+// TestRestoreCLI_RefusesSourceAmongRestoreFilesDBDirSymlinked: the
+// working-file guard holds when the database directory is reached through a
+// symlink, the live file is missing (so the path cannot resolve whole), and
+// the source is named by its real path.
+func TestRestoreCLI_RefusesSourceAmongRestoreFilesDBDirSymlinked(t *testing.T) {
+	cfgPath, dbPath, backupDir := restoreCLIFixture(t)
+	link := filepath.Join(t.TempDir(), "datalink")
+	if err := os.Symlink(filepath.Dir(dbPath), link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	body := "database:\n  path: " + filepath.ToSlash(filepath.Join(link, filepath.Base(dbPath))) +
+		"\nbackup:\n  dir: " + filepath.ToSlash(backupDir) + "\n"
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	backup := makeBackup(t, t.TempDir(), "backup.db", "restored-user")
+	source := dbPath + ".restore-staged"
+	data, err := os.ReadFile(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Remove(dbPath + suffix)
+	}
+
+	if code := runRestoreCLI(cfgPath, []string{"--force", source}); code != 1 {
+		t.Fatalf("restore from a working-file name exited %d, want 1", code)
+	}
+	if !fileExists(source) {
+		t.Fatal("the source was deleted")
+	}
+}
+
+// A server started before the panel moved database.path still holds its lock at config.yaml's own
+// path; restore refuses then, and goes ahead once that lock is free.
+func TestRestoreCLI_RefusesWhileBasePathLockHeldAndPathMoved(t *testing.T) {
+	cfgPath, basePath, backupDir := restoreCLIFixture(t)
+	dir := filepath.Dir(cfgPath)
+	dataDir := filepath.Join(dir, "data")
+	body := "server:\n  data_dir: " + filepath.ToSlash(dataDir) + "\ndatabase:\n  path: " + filepath.ToSlash(basePath) +
+		"\nbackup:\n  dir: " + filepath.ToSlash(backupDir) + "\n"
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	moved := makeBackup(t, filepath.Join(dir, "moved"), "chatserver.db", "")
+	if err := config.SaveOverrides(config.OverridesPath(dataDir), map[string]any{"database.path": moved}); err != nil {
+		t.Fatal(err)
+	}
+	backup := makeBackup(t, t.TempDir(), "backup.db", "restored-user")
+
+	release, err := db.AcquireProcessLock(basePath)
+	if err != nil {
+		t.Fatalf("AcquireProcessLock: %v", err)
+	}
+	if code := runRestoreCLI(cfgPath, []string{"--force", backup}); code == 0 {
+		release()
+		t.Fatal("restore ran while the base path lock was held, want a refusal")
+	}
+	if userExists(t, moved, "restored-user") {
+		release()
+		t.Fatal("the moved database was replaced while the base path lock was held")
+	}
+	release()
+
+	if code := runRestoreCLI(cfgPath, []string{"--force", backup}); code != 0 {
+		t.Fatalf("restore with no lock held exited %d, want 0", code)
+	}
+	if !userExists(t, moved, "restored-user") {
+		t.Fatal("the restore did not land on the moved database path")
 	}
 }

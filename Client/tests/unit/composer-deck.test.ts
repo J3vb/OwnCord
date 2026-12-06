@@ -21,6 +21,7 @@ import {
 } from "@stores/channels.store";
 import { dmStore, setDmChannels } from "@stores/dm.store";
 import { loadComposerDeck } from "../../src/features/messaging/composer/composerDeckLoad";
+import { CHANNEL_VERDICTS } from "../helpers/channelVerdicts";
 
 const PARTS = ".composer-tag, .composer-keys, .send-btn.btn-primary";
 const PHONE = "(pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px)";
@@ -38,6 +39,7 @@ const text = (id: number, name: string) => ({
   type: "text" as const,
   category: null,
   position: id,
+  ...CHANNEL_VERDICTS,
   unread_count: 0,
   mention_count: 0,
 });
@@ -187,20 +189,77 @@ function applies(rule: DeckRule, screen: Screen): boolean {
   return rule.media === PHONE && screen === "phone";
 }
 
-/** The last `property` value that deck-composer.css gives `el` on `screen`
- *  (the sheet orders its rules by specificity), as parse JSON; null if none. */
+type Specificity = readonly [number, number, number];
+
+/** The text inside the parenthesis that opens at `open`. */
+function parenBody(sel: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < sel.length; i++) {
+    if (sel[i] === "(") depth++;
+    else if (sel[i] === ")" && --depth === 0) return sel.slice(open + 1, i);
+  }
+  return sel.slice(open + 1);
+}
+
+/** Selectors Level 4 specificity: `:is()`, `:not()` and `:has()` count their
+ *  most specific argument, `:where()` nothing. */
+function specificity(sel: string): Specificity {
+  let [a, b, c] = [0, 0, 0];
+  let rest = sel;
+  for (
+    let m = /:(is|not|has|where)\(/.exec(rest);
+    m !== null;
+    m = /:(is|not|has|where)\(/.exec(rest)
+  ) {
+    const body = parenBody(rest, m.index + m[0].length - 1);
+    if (m[1] !== "where") {
+      const best = body
+        .split(",")
+        .map((arg) => specificity(arg.trim()))
+        .reduce((x, y) => (compare(x, y) >= 0 ? x : y));
+      [a, b, c] = [a + best[0], b + best[1], c + best[2]];
+    }
+    rest = rest.slice(0, m.index) + " " + rest.slice(m.index + m[0].length + body.length + 1);
+  }
+  a += (rest.match(/#[\w-]+/g) ?? []).length;
+  b += (rest.match(/\.[\w-]+|\[[^\]]*\]|(?<!:):[\w-]+/g) ?? []).length;
+  c += (rest.match(/(?:^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length;
+  return [a, b, c];
+}
+
+function compare(x: Specificity, y: Specificity): number {
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
+/** The `property` value that wins the cascade of deck-composer.css for `el` on
+ *  `screen`: the most specific matching selector, the later rule on a tie; as
+ *  parse JSON, null if none. */
 function computed(el: Element, property: string, screen: Screen): string | null {
   let value: string | null = null;
+  let best: Specificity = [-1, -1, -1];
   for (const rule of sheetRules("app/deck-composer.css")) {
     if (!applies(rule, screen)) continue;
-    const hit = rule.selectors.some((s) => !/:hover|::/.test(s) && el.matches(s));
-    if (!hit) continue;
-    for (const d of rule.declarations) {
-      if (d.property === property) value = JSON.stringify(d.value);
-    }
+    const hits = rule.selectors.filter((s) => !/:hover|::/.test(s) && el.matches(s));
+    if (hits.length === 0) continue;
+    const weight = hits.map(specificity).reduce((x, y) => (compare(x, y) >= 0 ? x : y));
+    const declared = rule.declarations.filter((d) => d.property === property);
+    if (declared.length === 0 || compare(weight, best) < 0) continue;
+    best = weight;
+    value = JSON.stringify(declared[declared.length - 1]!.value);
   }
   return value;
 }
+
+describe("the specificity the cascade model uses", () => {
+  it.each([
+    ["html.layout-deck .a", [0, 2, 1]],
+    [".a:not(.b):not([hidden])", [0, 3, 0]],
+    [".w :is(.x:not([hidden]), .y)", [0, 3, 0]],
+    [".w :where(.x, #y) p", [0, 1, 1]],
+  ] as const)("%s is %j", (sel, want) => {
+    expect(specificity(sel)).toEqual(want);
+  });
+});
 const shown = (el: Element, screen: Screen): boolean =>
   !(computed(el, "display", screen) ?? "").includes('"none"');
 

@@ -523,4 +523,117 @@ describe("ToastContainer", () => {
       expect(container.querySelectorAll(".toast")).toHaveLength(0);
     });
   });
+
+  describe("dock", () => {
+    const root = (): HTMLElement => container.querySelector<HTMLElement>(".toast-container")!;
+    const notice = (): HTMLElement => {
+      const el = document.createElement("div");
+      el.className = "notice";
+      return el;
+    };
+    afterEach(() => document.body.replaceChildren());
+
+    it("keeps the docked notice last, under toasts shown before and after it", () => {
+      toast.show("Before", "info", Infinity);
+      const el = notice();
+      expect(toast.dock(el)).toBe(true);
+      toast.show("After", "info", Infinity);
+      const children = [...root().children];
+      expect(children.map((c) => c.className.split(" ")[0])).toEqual([
+        "toast",
+        "toast",
+        "toast-dock",
+      ]);
+      expect(children[2]!.firstElementChild).toBe(el);
+    });
+
+    it("keeps the notice out of the toasts' live region and off their countdown", () => {
+      const el = notice();
+      toast.dock(el);
+      expect(root().querySelector(".toast-dock")!.getAttribute("aria-live")).toBe("off");
+      vi.advanceTimersByTime(60_000);
+      expect(root().contains(el)).toBe(true);
+      toast.clear();
+      vi.advanceTimersByTime(1000);
+      expect(root().contains(el)).toBe(true);
+    });
+
+    it("holds one notice: a second replaces the first, and moving it out empties the slot", () => {
+      const first = notice();
+      const second = notice();
+      toast.dock(first);
+      toast.dock(second);
+      expect(root().contains(first)).toBe(false);
+      document.body.appendChild(second);
+      expect(root().querySelector(".toast-dock")!.childElementCount).toBe(0);
+    });
+
+    it("lifts the dock with the stack over a dialog, like a toast", () => {
+      const modal = document.createElement("div");
+      modal.className = "modal-overlay";
+      document.body.appendChild(modal);
+      toast.dock(notice());
+      expect(root().classList.contains("toast-container--under-dialog")).toBe(true);
+    });
+
+    it("docks nothing once destroyed", () => {
+      toast.destroy?.();
+      expect(toast.dock(notice())).toBe(false);
+    });
+  });
+});
+
+describe("showToastWhenReady", () => {
+  afterEach(async () => {
+    const { teardownToast } = await import("../../src/lib/ui/toast");
+    teardownToast();
+  });
+
+  it("holds a notice raised before the container is up and shows it once on init", async () => {
+    const { initToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const show = vi.fn();
+    const container = { show } as unknown as ToastContainer;
+
+    showToastWhenReady("key changed", "warning");
+    showToastWhenReady("key changed", "warning");
+    expect(show).not.toHaveBeenCalled();
+
+    initToast(container);
+    expect(show).toHaveBeenCalledExactlyOnceWith("key changed", "warning", undefined);
+
+    initToast(container);
+    expect(show).toHaveBeenCalledOnce();
+
+    showToastWhenReady("now", "info");
+    expect(show).toHaveBeenLastCalledWith("now", "info", undefined);
+  });
+
+  it("drops a held notice when the page goes away or its sign-in was left", async () => {
+    const { initToast, teardownToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const show = vi.fn();
+    const container = { show } as unknown as ToastContainer;
+
+    showToastWhenReady("left with the page", "warning");
+    teardownToast();
+    let signedIn = true;
+    showToastWhenReady("about a sign-in", "warning", () => signedIn);
+    signedIn = false;
+    showToastWhenReady("never applied", "warning", () => false);
+    initToast(container);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("drops a held notice when the session is reset", async () => {
+    const { initToast, teardownToast, showToastWhenReady } = await import("../../src/lib/ui/toast");
+    const { listSessionResets, runSessionResets } =
+      await import("../../src/lib/net/sessionRegistry");
+    const show = vi.fn();
+
+    teardownToast();
+    showToastWhenReady("about the old server", "warning");
+    expect(listSessionResets()).toContain("toast:held");
+    runSessionResets("server_switch");
+    initToast({ show } as unknown as ToastContainer);
+    expect(show).not.toHaveBeenCalled();
+  });
 });

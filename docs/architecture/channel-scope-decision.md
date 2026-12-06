@@ -15,11 +15,13 @@ different scopes:
   `chat_deleted`, `chat_bulk_deleted`, `chat_pinned`, `reaction_update`, `poll_update`)
   in a server channel goes only to the channel's topic subscribers
   (`deliverGated` in `Server/ws/hub_broadcast.go`). In practice that is the
-  channel each connection has focused, plus one exception: a resume while the
-  user is still in a voice call also subscribes that voice channel's topic
-  when it is readable (`registerNow` in `Server/ws/hub_registry.go`), and a
-  later focus change leaves that subscription in place. So a connection has at
-  most two live server-channel topics. DM content goes to every participant.
+  channel each connection has focused, plus the thread open beside it (the
+  second slot, set by `thread_focus`; `applyThreadFocus` in
+  `Server/ws/thread_focus.go`), plus one exception: a resume while the user is
+  still in a voice call also subscribes that voice channel's topic when it is
+  readable (`registerNow` in `Server/ws/hub_registry.go`), and a later focus
+  change leaves that subscription in place. So a connection has at most three
+  live server-channel topics. DM content goes to every participant.
 - **Replay.** A resume replays the frames since `last_seq` for **every
   channel the user can read**, subject to the content gate, not only the
   focused one

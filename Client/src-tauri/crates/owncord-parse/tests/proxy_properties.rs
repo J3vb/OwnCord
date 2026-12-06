@@ -32,7 +32,7 @@ fn header_line() -> impl Strategy<Value = String> {
 }
 
 /// A request head ending in the `\r\n\r\n` terminator, as
-/// `read_request_headers` hands it on.
+/// `read_request_head` hands it on.
 fn request_head() -> impl Strategy<Value = String> {
     (
         "(GET|POST|PUT|HEAD|OPTIONS) /[!-~]{0,30} HTTP/1\\.1",

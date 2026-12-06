@@ -21,6 +21,8 @@ export const {
   mockScrollToMessage,
   mockSetDisabled,
   mockSetSendGate,
+  mockSetAttachGate,
+  mockSetIdleHint,
   mockSetSlowModeNote,
   mockGetDraft,
   mockRestoreDraft,
@@ -56,6 +58,8 @@ export const {
   mockScrollToMessage: vi.fn(() => true),
   mockSetDisabled: vi.fn(),
   mockSetSendGate: vi.fn(),
+  mockSetAttachGate: vi.fn(),
+  mockSetIdleHint: vi.fn(),
   mockSetSlowModeNote: vi.fn(),
   mockGetDraft: vi.fn<
     () => {
@@ -204,6 +208,7 @@ export function messageListMock() {
         destroy: mockMessageListDestroy,
         scrollToMessage: mockScrollToMessage,
         setReplyTo: mockSetReplyTo,
+        requestReply: mockSetReplyTo,
         startEdit: mockStartEdit,
         cancelEdit: mockCancelEdit,
         isEditing: mockIsEditing,
@@ -220,11 +225,14 @@ export function messageInputMock() {
         mount: mockMessageInputMount,
         destroy: mockMessageInputDestroy,
         setReplyTo: mockSetReplyTo,
+        requestReply: mockSetReplyTo,
         clearReply: vi.fn(),
         focus: mockInputFocus,
         isIdle: mockIsIdle,
         setDisabled: mockSetDisabled,
         setSendGate: mockSetSendGate,
+        setAttachGate: mockSetAttachGate,
+        setIdleHint: mockSetIdleHint,
         setSlowModeNote: mockSetSlowModeNote,
         getDraft: mockGetDraft,
         restoreDraft: mockRestoreDraft,
@@ -301,7 +309,9 @@ export function navMessageNavigationMock() {
 export function authStoreMock() {
   return {
     authStore: {
-      getState: () => ({ user: { id: 1, username: "tester", avatar: null, role: mockRole.value } }),
+      getState: () => ({
+        user: { id: 1, username: "tester", avatar: null, role: mockRole.value, role_ids: [] },
+      }),
     },
     onAuthCleared: vi.fn(() => () => {}),
   };

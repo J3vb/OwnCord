@@ -92,12 +92,14 @@ jobs:
   # The release rehearsal (upgrade-rehearsal job below) skips the failure and
   # recovery drills, so the nightly is their only run — and from 2026-10-02 it
   # failed every night while two betas shipped, because nothing here read it.
-  # The latest scheduled run must be green. The override is the dry run's
+  # Nightly Test Depth (long soak, fuzzing, mutation baseline) runs only at
+  # night too. The latest run of each must be green; for Nightly Test Depth a
+  # manual run dispatched on dev counts as well. The override is the dry run's
   # allow_red_nightly input or, for a tag push (which has no inputs), the
   # RELEASE_ALLOW_RED_NIGHTLY repository variable; both print a warning. The
   # decision logic is a script ci.yml self-tests on every PR.
   nightly-drills:
-    name: Latest nightly drills must be green
+    name: Latest nightlies must be green
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -235,6 +237,8 @@ jobs:
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+          # The third-party notices must carry this target's Rust crates.
+          OWNCORD_NATIVE_NOTICES: "1"
         run: npm run tauri build
 
       # Shared with client-artifact-smoke.yml's nightly build, so this
@@ -336,6 +340,8 @@ jobs:
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+          # The third-party notices must carry this target's Rust crates.
+          OWNCORD_NATIVE_NOTICES: "1"
         run: npm run tauri build -- --bundles appimage,deb
 
       # Fail closed on the shipped binary's glibc floor: the prebuilt libwebrtc
@@ -554,7 +560,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then export CGO_ENABLED=0; fi
-          build() { go build -trimpath -o "$1" -ldflags "-s -w -X main.version=$VERSION" .; }
+          # cmd/notices writes the admin panel's third-party notices (gitignored)
+          # first, in each checkout, so both builds embed the same file.
+          build() { go run ./cmd/notices && go build -trimpath -o "$1" -ldflags "-s -w -X main.version=$VERSION" .; }
           build "$OUT"
           rebuild="$RUNNER_TEMP/rebuild"
           git clone --quiet --no-checkout .. "$rebuild"
@@ -716,6 +724,8 @@ jobs:
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+          # The third-party notices must carry this target's Rust crates.
+          OWNCORD_NATIVE_NOTICES: "1"
         run: npm run tauri build -- --bundles appimage,deb
 
       # Same floor check as the x86_64 job — the arm64 libwebrtc artifact
@@ -869,6 +879,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          OWNCORD_NATIVE_NOTICES: "1"
         run: npx tauri android build --apk --target aarch64 --ci
 
       - name: Remove the signing config

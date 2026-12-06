@@ -285,7 +285,7 @@ func (h *Hub) readyBytes(database ReadySnapshotReader, userID int64, role *db.Ro
 // WriteReadyForTest emits userID's ready payload to w as the handshake
 // emits it to the socket, so a test can measure the whole emit.
 func (h *Hub) WriteReadyForTest(database ReadySnapshotReader, userID int64, role *db.Role, w io.Writer) error {
-	ready, err := h.buildReady(context.Background(), database, userID, role, clientFeatures{})
+	ready, err := h.buildReady(context.Background(), database, userID, role)
 	if err != nil {
 		return err
 	}
@@ -297,7 +297,7 @@ func (h *Hub) WriteReadyForTest(database ReadySnapshotReader, userID int64, role
 // json.Marshal of a map, members included, so a golden test can hold the
 // streamed frame to it byte for byte.
 func (h *Hub) LegacyReadyForTest(database ReadySnapshotReader, userID int64, role *db.Role) ([]byte, error) {
-	f, err := h.readReady(context.Background(), database, userID, role, clientFeatures{})
+	f, err := h.readReady(context.Background(), database, userID, role)
 	if err != nil {
 		return nil, err
 	}
@@ -672,11 +672,14 @@ func SetLivePresenceForTest(c *Client, status string, customStatus *string, expi
 // callers do, then call the txn-taking function. A test that already holds a
 // handle passes it to the real function instead.
 
-func (h *Hub) registerNowTest(c *Client, readableChannelIDs map[int64]bool) {
+// registerNowTest returns the channel a grace inherit took over, for a caller mirroring the resume's
+// applyInheritedVoiceMedia.
+func (h *Hub) registerNowTest(c *Client, readableChannelIDs map[int64]bool) int64 {
 	txn := h.begin(c.userID)
 	inheritedVoiceChID := h.registerNow(c, readableChannelIDs, txn)
 	txn.end()
 	h.syncRegisteredVoice(c, inheritedVoiceChID)
+	return inheritedVoiceChID
 }
 
 func (h *Hub) handleVoiceLeaveTest(ctx context.Context, c *Client, reason string) {
@@ -819,3 +822,90 @@ func MarkMobileForTest(c *Client) { c.features.mobile = true }
 
 // DeclareFeaturesForTest gives c the client features an auth frame naming them would.
 func DeclareFeaturesForTest(c *Client, names ...string) { c.features = parseClientFeatures(names) }
+
+// ─── test-only inspection and drive helpers ───────────────────────────────
+
+// SubscriberCount returns the number of subscribed connections for a topic.
+func (ps *PubSub) SubscriberCount(topic Topic) int {
+	ps.mu.RLock()
+	defer ps.mu.RUnlock()
+	return len(ps.topics[topic])
+}
+
+// TopicsForUser returns the union of topics every connection of userID is subscribed to. A full scan: tests
+// and debugging only.
+func (ps *PubSub) TopicsForUser(userID int64) []Topic {
+	ps.mu.RLock()
+	defer ps.mu.RUnlock()
+	seen := map[Topic]struct{}{}
+	for c, ts := range ps.clients {
+		if c.userID != userID {
+			continue
+		}
+		for t := range ts {
+			seen[t] = struct{}{}
+		}
+	}
+	result := make([]Topic, 0, len(seen))
+	for t := range seen {
+		result = append(result, t)
+	}
+	return result
+}
+
+// RefreshAllChannelVisibility re-derives which non-DM channels every connected user may see: held
+// topics are revoked first, then each user gets a channel_create (own affordances) or
+// channel_delete per channel. A role edit can change visibility of any channel (a channel_overrides
+// edit touches one). DMs are skipped. Synchronous, against Background; the caller invalidates the
+// permission cache first.
+func (h *Hub) RefreshAllChannelVisibility() {
+	// The same per-user step as the role-refresh worker (role_refresh_round.go), over every
+	// connected user.
+	ctx := context.Background()
+	h.refreshVisibilityUsers(ctx, h.connectedUserIDs(), nil)
+	h.refreshTimeoutViewsFor(ctx, nil)
+}
+
+// refreshVisibilityUsers reads the channel list once and runs refreshUserVisibility per
+// user; an unreadable list closes each user's socket. done is called after each user's step.
+func (h *Hub) refreshVisibilityUsers(ctx context.Context, ids []int64, done func(int64)) {
+	h.beginVisibilityRefresh()
+	if h.db == nil || len(ids) == 0 {
+		return
+	}
+	rc, ok := h.listRoleChannels(ctx, ids)
+	if !ok {
+		h.closeUsers(ids, done)
+		return
+	}
+	h.refreshUsersWith(ctx, ids, done, rc)
+}
+
+// BroadcastMemberUpdate sends member_update to all clients and re-evaluates the
+// user's live channel subscriptions.
+func (h *Hub) BroadcastMemberUpdate(userID int64, roleName string) {
+	h.BroadcastToAll(buildMemberUpdate(userID, roleName, nil))
+	h.revokeUnreadableChannels(userID)
+}
+
+// Unregister queues a client for removal from the hub.
+func (h *Hub) Unregister(c *Client) {
+	h.clientEvents <- clientEvent{c: c}
+}
+
+// RegisteredV2Types returns all V2-registered message types (unordered); for testing and diagnostics.
+func (r *HandlerRegistry) RegisteredV2Types() []string {
+	types := make([]string, 0, len(r.handlersV2))
+	for t := range r.handlersV2 {
+		types = append(types, t)
+	}
+	return types
+}
+
+// setE2EEAnnounce stores an announce on c's slot whatever its channel, for fixtures that seed
+// a peer's key directly.
+func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
+	c.voice.voiceMu.Lock()
+	defer c.voice.voiceMu.Unlock()
+	c.voice.e2ee = a.clone()
+}

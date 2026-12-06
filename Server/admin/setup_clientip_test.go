@@ -33,8 +33,7 @@ func TestSetup_HonoursTrustedProxies(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Server.TrustedProxies = []string{trustedProxyAddr + "/32"}
 
-	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, nil,
-		newTestServices(database),
+	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{RunningCfg: cfg})
 
 	body, err := json.Marshal(map[string]string{

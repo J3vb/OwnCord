@@ -26,6 +26,7 @@ function setUser(custom: string | null = null): void {
   authStore.setState(() => ({
     token: "tok",
     user: {
+      role_ids: [],
       id: 7,
       username: "alice",
       display_name: "Alice A",

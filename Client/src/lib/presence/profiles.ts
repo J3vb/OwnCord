@@ -8,6 +8,7 @@
 
 import { createStore, type Store } from "../store";
 import { ensureHttpProxy } from "../net/httpProxy";
+import { bracketBareIPv6Host } from "../net/hostNormalize";
 import {
   isValidProfileShape,
   isValidStoredData,
@@ -96,7 +97,6 @@ export type FetchFn = typeof globalThis.fetch;
 // The persistence-backend shape is the `SettingsStore` contract
 // (`src/platform/contracts/settings.ts`), re-exported under the name this
 // module's callers already import.
-export type { SettingsStore as PersistenceBackend };
 
 /**
  * The settings backend. Its native half is `platform/desktop/settings.ts`
@@ -205,7 +205,7 @@ export function createProfileManager(backend: SettingsStore, fetchFn?: FetchFn):
   // Rust HTTP TOFU proxy so profile health checks are cert-pinned like the
   // rest of the REST surface.
   async function resolveHealthOrigin(host: string): Promise<string> {
-    if (fetchFn) return `https://${host}`;
+    if (fetchFn) return `https://${bracketBareIPv6Host(host)}`;
     return ensureHttpProxy(host);
   }
 

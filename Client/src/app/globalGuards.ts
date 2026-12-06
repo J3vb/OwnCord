@@ -9,6 +9,7 @@ import { Disposable } from "@lib/disposable";
 import { createLogger } from "@lib/logger";
 import { showToast } from "@lib/ui/toast";
 import { installFileDropGuard } from "../features/messaging/fileDropGuard";
+import { installLockedPhone } from "../features/voice/lockedPhone";
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import { isAndroidApp } from "@lib/hostOs";
@@ -36,6 +37,8 @@ export function installGlobalGuards(): void {
   // The Android app behaves like an app, not a web page: a pinch does not
   // zoom the whole interface. The image viewer zooms on its own.
   if (isAndroidApp()) lockPageZoom();
+  // Over a locked phone the page shows a call's own screen and nothing else.
+  installLockedPhone();
 
   // F12 or Ctrl+Shift+I opens WebView2 DevTools in development builds only.
   // F5 and Ctrl+R are blocked to prevent accidental page reloads which cause

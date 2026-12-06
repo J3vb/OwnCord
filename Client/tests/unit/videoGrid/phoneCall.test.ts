@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { usePhone } from "../../helpers/phoneMedia";
 import * as mocks from "../../helpers/videoGridMocks";
 import {
@@ -13,6 +13,12 @@ import {
 } from "../../helpers/videoGridHarness";
 import { clearHost, hostAndroidApp, hostDesktopApp } from "../../helpers/androidHost";
 import { routeButtonMock, routeButtonsMade } from "../../helpers/routeButtonStub";
+import { pointer } from "../../helpers/touch";
+import {
+  ACTIVE_CLASS,
+  AUTOHIDE_CLASS,
+  TILE_IDLE_MS,
+} from "../../../src/features/voice/videoGrid/tileIdle";
 
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
@@ -332,6 +338,32 @@ describe("VideoGrid on a phone", () => {
       grid.setFocusedTile(3);
       tap(SHARE);
       expect(grid.getFocusedTileId()).toBe(SHARE);
+    });
+
+    it("a tap on a screen share shows its controls for a while and still focuses and unfocuses it", () => {
+      vi.useFakeTimers();
+      onTestFinished(() => void vi.useRealTimers());
+      usePhone(true);
+      const share = cell(SHARE);
+      const touchTap = (target: Element): void => {
+        pointer("pointerdown", target, 5, 5);
+        pointer("pointerup", target, 5, 5);
+        target.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "touch" }));
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      };
+      expect(share.classList.contains(ACTIVE_CLASS)).toBe(false);
+
+      touchTap(share.querySelector(".video-cell-select")!);
+      expect(grid.getFocusedTileId()).toBe(SHARE);
+      expect(share.classList.contains(ACTIVE_CLASS)).toBe(true);
+      vi.advanceTimersByTime(TILE_IDLE_MS);
+      expect(share.classList.contains(ACTIVE_CLASS)).toBe(false);
+
+      touchTap(share);
+      expect(grid.getFocusedTileId()).toBeNull();
+      expect(share.classList.contains(ACTIVE_CLASS)).toBe(true);
+      // A camera tile has no idle controls.
+      expect(cell(3).classList.contains(AUTOHIDE_CLASS)).toBe(false);
     });
 
     it("a tap on a tile's own button does not unfocus", () => {

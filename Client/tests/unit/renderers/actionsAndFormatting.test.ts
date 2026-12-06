@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as mocks from "../../helpers/renderersMocks";
+import { renderMessage } from "../../../src/features/messaging/message-list/renderers";
 import {
   formatMessageTimestamp,
-  renderMessage,
-  renderMentions,
-  renderMentionSegment,
-  renderInlineContent,
-  renderMessageContent,
   getUserRole,
   roleColorVar,
-} from "../../../src/features/messaging/message-list/renderers";
+} from "../../../src/features/messaging/formatting";
+import {
+  renderMentions,
+  renderInlineContent,
+} from "../../../src/features/messaging/content/contentInline";
+import { renderMentionSegment } from "../../../src/features/messaging/content/contentMentions";
+import { renderMessageContent } from "../../../src/features/messaging/content/contentParser";
 import { membersStore } from "../../../src/stores/members.store";
 import { setRoles } from "../../../src/stores/channels.store";
 import { setConnectionStatus } from "../../../src/stores/ui.store";

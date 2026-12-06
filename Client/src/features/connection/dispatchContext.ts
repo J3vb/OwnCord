@@ -8,6 +8,7 @@ import { createLogger } from "../../lib/logger";
 import type { ApiClient } from "../../lib/api";
 import type { ServerMessage } from "../../lib/types";
 import type { WsListener } from "../../lib/wsConfig";
+import { releaseCallRejoinHold } from "../voice/rejoinHold";
 
 /** The dispatcher's logger, shared by every handler module so their lines keep the `[dispatcher]` tag. */
 export const log = createLogger("dispatcher");
@@ -41,6 +42,7 @@ export type DispatchApi = Pick<ApiClient, "listBlocks"> &
       | "getPushVapid"
       | "subscribePush"
       | "getSession"
+      | "forgetSharedReads"
     >
   >;
 
@@ -124,6 +126,7 @@ export function livekitSession(): Promise<typeof import("../voice/livekitSession
  */
 export function cancelVoiceRejoin(clock: ReconnectClock): void {
   clock.voiceRejoinChannelId = null;
+  releaseCallRejoinHold();
 }
 
 /** What every route's listener may use: the socket, the REST client and the per-login clock. */
@@ -138,6 +141,22 @@ export type Subscribe = <T extends ServerMessage["type"]>(
   type: T,
   listener: WsListener<T>,
 ) => () => void;
+
+/**
+ * The dispatcher's subscribe call. A server event can mean its state changed,
+ * so the shared reads in flight are forgotten before each listener runs: a
+ * read the listener starts goes out fresh.
+ */
+export function freshReadSubscribe(
+  ws: Pick<WsClient, "on">,
+  api: DispatchApi | undefined,
+): Subscribe {
+  return (type, listener) =>
+    ws.on(type, (payload, id) => {
+      api?.forgetSharedReads?.();
+      listener(payload, id);
+    });
+}
 
 /**
  * One server event and the listener a feature wants for it. A feature lists

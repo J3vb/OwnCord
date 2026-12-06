@@ -10,11 +10,16 @@ import {
   setChannelLoadError,
   isWindowDetached,
 } from "../../stores/messages.store";
-import { pageBackTo, recoverAfterReattach, revalidateOlderRows } from "./historyFetch";
+import {
+  newestSentId,
+  pageBackTo,
+  recoverAfterReattach,
+  revalidateOlderRows,
+} from "./historyFetch";
 import { clearReactionUsersCache } from "./reactionUsers";
 import { showToast } from "../../lib/ui/toast";
 import { connectText } from "../../i18n/connect";
-import { readingAnchor } from "./readingAnchor";
+import { heldReadingAnchor, readingAnchor } from "./readingAnchor";
 import { activatePendingMessages } from "./pendingMessages";
 import type { DispatchApi, Payload, ReconnectClock } from "../connection/dispatchContext";
 import { log } from "../connection/dispatchContext";
@@ -29,7 +34,6 @@ export function activateReadyPendingMessages(
     activatePendingMessages(
       { host: api.getConfig().host, userId: pendingUser.id },
       pendingUser,
-      payload.capabilities?.message_deduplication === true,
       payload.capabilities?.message_retry_floor_ms,
     );
   }
@@ -106,16 +110,20 @@ export function applyReadyMessageResync(api: DispatchApi | undefined, clock: Rec
               .then((first) => pageBackTo({ getMessages }, activeAfterReady, first, newestLoaded))
               .then(({ fetched, hasMoreBefore }) => {
                 if (!stillActive()) return;
+                // A reader scrolled up keeps their rows: past the row cap the
+                // splice trims away from them, and past a gap it leaves the
+                // page out instead.
                 setMessages(
                   activeAfterReady,
                   fetched,
                   hasMoreBefore,
                   true,
-                  readingAnchor(activeAfterReady),
+                  heldReadingAnchor(activeAfterReady),
                 );
                 recoverAfterReattach({ getMessages }, activeAfterReady, wasDetached);
-                const oldestFetched = fetched.at(-1)?.id ?? 0;
-                void revalidateOlderRows({ getMessages }, activeAfterReady, oldestFetched);
+                // Rows kept across a gap end below the fetched range.
+                const below = Math.min(fetched.at(-1)?.id ?? 0, newestSentId(activeAfterReady) + 1);
+                void revalidateOlderRows({ getMessages }, activeAfterReady, below);
               });
       refetch.catch((err: unknown) => {
         log.warn("Failed to reload message history after resync", { error: String(err) });

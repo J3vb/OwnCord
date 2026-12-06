@@ -35,11 +35,24 @@ async function drainBadge(): Promise<void> {
   }
 }
 
+// Whether the window's attention request reaches the desktop. True until the
+// host answers (`loadCapabilities`, a startup step): GTK drops the request on
+// a Wayland session, where the host says false. A host too old to answer keeps
+// the switch, as before.
+let attentionSupported = true;
+
 export const notifier: Notifier = {
   // tauri-plugin-notification's desktop backend hard-codes both the
   // permission state and the request answer to "granted".
   readsOsPermission: false,
-  canFlash: true,
+  get canFlash(): boolean {
+    return attentionSupported;
+  },
+  async loadCapabilities(): Promise<void> {
+    const result = await tryInvoke<boolean>("window_attention_supported");
+    if (result.ok) attentionSupported = result.value;
+    else log.debug("window attention support unknown; keeping the flash switch", result.error);
+  },
   async permissionGranted(): Promise<boolean> {
     const { isPermissionGranted } = await import("@tauri-apps/plugin-notification");
     return isPermissionGranted();

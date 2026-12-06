@@ -168,6 +168,9 @@ func TestParityEveryLeafRoundTrips(t *testing.T) {
 			tree[section] = m
 		}
 		p := perturb(v)
+		if key == "server.bind_address" {
+			p = "127.0.0.1" // the load refuses anything but an IP literal
+		}
 		m[leaf] = p
 		want[key] = p
 	})

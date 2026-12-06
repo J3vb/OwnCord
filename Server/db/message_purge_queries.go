@@ -9,37 +9,13 @@ import (
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
 
-// PurgeChannelMessages soft-deletes the newest limit non-deleted messages in a
-// channel and returns their IDs, newest first; before > 0 restricts to id <
-// before. Rows keep their data (only deleted=1) so tombstones and reply_to
-// targets survive as with a single delete. Selection and update share one
-// writer transaction so a concurrent delete cannot make the id set diverge
-// from what was written.
-func (d *DB) PurgeChannelMessages(ctx context.Context, channelID, before int64, limit int) ([]int64, error) {
-	if limit < 1 {
-		return []int64{}, nil
-	}
-
-	tx, err := d.writer.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("PurgeChannelMessages begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	ids, err := purgeChannelMessagesTx(ctx, tx, channelID, before, limit)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("PurgeChannelMessages commit: %w", err)
-	}
-	return ids, nil
-}
-
-// PurgeChannelMessagesWithAction is PurgeChannelMessages plus one removal ledger row
-// per purge in the same transaction, so a failure recording it rolls the purge back.
-// reportID links a report-linked removal.
+// PurgeChannelMessagesWithAction soft-deletes the newest limit non-deleted messages in
+// a channel and returns their IDs, newest first; before > 0 restricts to id < before.
+// Rows keep their data (only deleted=1) so tombstones and reply_to targets survive as
+// with a single delete. Selection and update share one writer transaction so a
+// concurrent delete cannot make the id set diverge from what was written, and one
+// removal ledger row per purge joins the same transaction, so a failure recording it
+// rolls the purge back. reportID links a report-linked removal.
 func (d *DB) PurgeChannelMessagesWithAction(ctx context.Context, channelID, before int64, limit int, actorID int64, reportID *int64) ([]int64, error) {
 	if limit < 1 {
 		return []int64{}, nil

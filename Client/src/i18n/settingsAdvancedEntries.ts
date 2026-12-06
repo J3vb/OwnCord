@@ -27,6 +27,8 @@ export const settingsAdvancedEntries = {
   "advanced.button.clearRestart": "Clear & restart",
   "advanced.button.confirmAgain": "Are you sure? Click again",
   "advanced.launchOnLogin.label": "Launch on login",
+  "advanced.launchOnLogin.failed":
+    "Could not change launch on login. Your system refused the change.",
   "advanced.launchOnLogin.desc": "Start OwnCord automatically when you sign in to your computer",
   "advanced.minimizeToTray.label": "Close to tray",
   "advanced.minimizeToTray.desc":
@@ -185,8 +187,6 @@ export const settingsAdvancedEntries = {
   "diagnostics.detail.kinds.audioAndVideo": "audio and video",
   "diagnostics.detail.mediaMissing":
     "No advancing decoded media was observed. Ask someone to speak or share video and retry. If they are already sending, check voice permissions, encryption warnings and the media network path.",
-  "diagnostics.detail.mediaNative":
-    "Incoming media cannot be checked on Linux: the web view has no WebRTC, so this test has no receiver to inspect. Hearing or seeing another participant in your call is the check.",
   "diagnostics.detail.mediaFailed":
     "Incoming media could not be inspected. Rejoin the call and retry.",
   "diagnostics.detail.connectionTimeout":

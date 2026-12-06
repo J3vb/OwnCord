@@ -3,6 +3,12 @@ server:
   port: 8443
   name: "OwnCord Server"
   data_dir: "data"
+  # bind_address: ""          # IP address to listen on. Empty, "0.0.0.0" or "::" = every
+  #                           # interface. "127.0.0.1" or "::1" = this machine only, for a
+  #                           # reverse proxy on the same host. A bare IP in quotes, no
+  #                           # hostname or port.
+  # max_ws_connections: 4000  # live connections at once; more are refused until others
+  #                           # leave. 0 = no limit.
   # min_free_disk_mb: 256     # reserved headroom on the volumes the server writes to:
   #                           # below it the banner errors, /health reports degraded
   #                           # and uploads are refused with 507. 0 disables the floor.
@@ -145,7 +151,7 @@ voice:
 #   directory: "data/plugins"
 #   max_memory_mb: 64         # per-plugin memory cap
 #   cpu_budget_ms: 100        # per-invocation CPU budget
-#   http_allowlist: []        # hostnames plugins may reach via the http capability
+#   http_allowlist: []        # reserved, no effect: plugins cannot make web requests
 
 # GIF picker (Klipy). Disabled by default: with no api_key the /api/v1/gif/*
 # endpoints answer 503 GIF_DISABLED and the client hides its GIF button. The

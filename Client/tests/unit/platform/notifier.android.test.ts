@@ -335,6 +335,33 @@ describe("Android notifier", () => {
     expect(calls("android_clear_notifications")).toEqual([]);
   });
 
+  test("keeps a ring up only for the time its answer window has left", async () => {
+    const answerBy = Date.now() + 10_000;
+    await notifier.showCall("Bob is calling", "Voice call", call, true, false, { answerBy });
+    const { timeoutMs } = rung()[0]!;
+    expect(timeoutMs).toBeGreaterThan(10_000);
+    expect(timeoutMs).toBeLessThan(RING_TIMEOUT_MS);
+    // A window that has run out still leaves the grace; none never passes the usual.
+    const { ringNotificationMs } =
+      await import("../../../src/platform/desktop/androidNotifications");
+    expect(ringNotificationMs(1_000, 60_000)).toBe(5_000);
+    expect(ringNotificationMs(200_000, 0)).toBe(35_000);
+    expect(ringNotificationMs(undefined, 0)).toBe(35_000);
+  });
+
+  test("asks the host to show a handed-over ring only while the screen is on", async () => {
+    await notifier.showCall("Bob is calling", "Voice call", call, true, false, {
+      screenOnOnly: true,
+    });
+    expect(rung()).toEqual([expect.objectContaining({ screenOnOnly: true })]);
+  });
+
+  test("says when a ring came down because it was answered", async () => {
+    await notifier.clearCall(7, true);
+    await notifier.clearCall(8);
+    expect(calls("clear_call_ring")).toEqual([{ channelId: 7, answered: true }, { channelId: 8 }]);
+  });
+
   test("rejects a ring Android will not show, and still takes it down after", async () => {
     native.refuseRing = true;
     await expect(notifier.showCall("Bob is calling", "Voice call", call, true)).rejects.toThrow(

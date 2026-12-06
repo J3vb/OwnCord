@@ -118,7 +118,11 @@ func writeRawFrame(t *testing.T, ctx context.Context, conn *websocket.Conn, raw 
 	}
 }
 
+// authFrame speaks the current epoch unless the payload names one.
 func authFrame(payload map[string]any) map[string]any {
+	if _, ok := payload["epoch"]; !ok {
+		payload["epoch"] = ws.ProtocolEpoch
+	}
 	return map[string]any{"type": "auth", "payload": payload}
 }
 

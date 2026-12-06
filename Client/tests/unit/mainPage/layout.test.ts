@@ -122,7 +122,7 @@ describe("MainPage — content view wiring", () => {
       }));
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 1, username: "alice", avatar: null, role: "Moderator" },
+        user: { role_ids: [], id: 1, username: "alice", avatar: null, role: "Moderator" },
       }));
     },
     mount: (c) => mountPage(c),
@@ -139,9 +139,9 @@ describe("MainPage — content view wiring", () => {
     mockRememberChannel.mockImplementation(() =>
       activeWhenRemembered.push(channelsStore.getState().activeChannelId),
     );
-    // jsdom loads no CSS, so the closed Settings panel would read as an open
-    // dialog and block every global shortcut.
-    (document.querySelector(".settings-panel") as HTMLElement).style.display = "none";
+    // Settings is built on its first open, so no closed panel reads as an open
+    // dialog and blocks the global shortcuts.
+    expect(document.querySelector(".settings-panel")).toBeNull();
     const altDown = (): void => {
       document.body.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }),

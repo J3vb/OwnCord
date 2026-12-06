@@ -102,6 +102,19 @@ func (f *activityFixture) presenceDeps(limiter *auth.RateLimiter) PresenceDeps {
 	return PresenceDeps{Limiter: limiter, ChannelSvc: f.svc.Channels, MessageSvc: f.svc.Messages}
 }
 
+// queuedFrames takes every frame already in ch without waiting for more.
+func queuedFrames(ch chan []byte) [][]byte {
+	var msgs [][]byte
+	for {
+		select {
+		case m := <-ch:
+			msgs = append(msgs, m)
+		default:
+			return msgs
+		}
+	}
+}
+
 type readStateFrame struct {
 	ChannelID, LastReadMessageID, UnreadCount, MentionCount int64
 }
@@ -348,10 +361,14 @@ func TestReadState_OrderedWithMentionWorker(t *testing.T) {
 	chatDeps := ChatDeps{MessageSvc: f.svc.Messages, LiveStatus: f.hub.LiveStatus}
 
 	// lastCount drains the queue and returns the mention total of the last
-	// mention_count or read_state frame, -1 when there was none.
+	// mention_count or read_state frame, -1 when there was none. Every frame is
+	// queued before it runs (the handlers and the inline mention write have
+	// returned), so it takes exactly what is queued: a timed drain can stop
+	// early on a loaded runner, when select picks the expired timer over a
+	// ready frame.
 	lastCount := func() int64 {
 		var last int64 = -1
-		for _, m := range drainChan(rSend, 3*time.Millisecond) {
+		for _, m := range queuedFrames(rSend) {
 			var env struct {
 				Type    string `json:"type"`
 				Payload struct {
@@ -404,7 +421,8 @@ func TestReadState_OrderedWithMentionWorker(t *testing.T) {
 	}
 }
 
-func TestReady_CapabilityReadPointer(t *testing.T) {
+// read_pointer was retired in epoch 2: every server keeps a read pointer.
+func TestReady_ReadPointerCapabilityRetired(t *testing.T) {
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	raw, err := f.hub.readyBytes(f.db, b.ID, nil)
@@ -419,8 +437,8 @@ func TestReady_CapabilityReadPointer(t *testing.T) {
 	if err := json.Unmarshal(raw, &env); err != nil {
 		t.Fatalf("unmarshal ready: %v", err)
 	}
-	if got, ok := env.Payload.Capabilities["read_pointer"].(bool); !ok || !got {
-		t.Errorf("capabilities.read_pointer = %v, want true", env.Payload.Capabilities["read_pointer"])
+	if v, ok := env.Payload.Capabilities["read_pointer"]; ok {
+		t.Errorf("capabilities.read_pointer = %v: retired in epoch 2, where every server has it", v)
 	}
 }
 
@@ -467,7 +485,8 @@ func TestMarkUnread_DMParticipantOnly(t *testing.T) {
 	}
 }
 
-func TestReady_CapabilityDMPrivacyAndNoSettingsInPayload(t *testing.T) {
+// dm_privacy and polls were retired in epoch 2; the members' settings still never reach a viewer.
+func TestReady_DMPrivacyCapabilityRetiredAndNoSettingsInPayload(t *testing.T) {
 	f := newActivityFixture(t)
 	a := f.user(t, "priv-a", permissions.MemberRoleID)
 	b := f.user(t, "priv-b", permissions.MemberRoleID)
@@ -486,11 +505,11 @@ func TestReady_CapabilityDMPrivacyAndNoSettingsInPayload(t *testing.T) {
 	if err := json.Unmarshal(raw, &env); err != nil {
 		t.Fatalf("unmarshal ready: %v", err)
 	}
-	if got, ok := env.Payload.Capabilities["dm_privacy"].(bool); !ok || !got {
-		t.Errorf("capabilities.dm_privacy = %v, want true", env.Payload.Capabilities["dm_privacy"])
+	if v, ok := env.Payload.Capabilities["dm_privacy"]; ok {
+		t.Errorf("capabilities.dm_privacy = %v: retired in epoch 2, where every server has it", v)
 	}
-	if got, ok := env.Payload.Capabilities["polls"].(bool); !ok || !got {
-		t.Errorf("capabilities.polls = %v, want true", env.Payload.Capabilities["polls"])
+	if v, ok := env.Payload.Capabilities["polls"]; ok {
+		t.Errorf("capabilities.polls = %v: retired in epoch 2, where every server has it", v)
 	}
 	for _, key := range []string{"allow_member_dms", "message_requests"} {
 		if strings.Contains(string(raw), key) {

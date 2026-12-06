@@ -18,7 +18,8 @@
   display: flex;
   flex-direction: column;
   max-height: calc(100% - 48px);
-  padding-bottom: var(--safe-bottom, 0px);
+  /* A phone on its side: rows clear the side cutout and a side nav bar. */
+  padding: 0 var(--safe-right) var(--safe-bottom, 0px) var(--safe-left);
   background: var(--bg-secondary);
   border-radius: 16px 16px 0 0;
   overflow: hidden;
@@ -75,6 +76,11 @@
 .msg-sheet-quick {
   display: flex;
   gap: 8px;
+}
+/* The sheet scrolls; its rows and cards keep their height. A card's own
+   overflow: hidden would otherwise let it shrink and clip its last actions. */
+.msg-sheet > * {
+  flex-shrink: 0;
 }
 .msg-sheet-quick-btn {
   flex: 1 1 0;

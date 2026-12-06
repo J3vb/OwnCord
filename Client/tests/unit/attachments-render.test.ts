@@ -7,6 +7,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as mocks from "../helpers/attachmentsMocks";
+import { isGatewayBlocked } from "../../src/lib/net/gatewayBlock";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
+import { toastMock } from "../helpers/toastMock";
 
 const { fetchMock, saveMock, writeFileMock, brokerImageMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
@@ -38,11 +41,7 @@ vi.mock("/src/features/messaging/content/mediaVisibility", () => mocks.mediaVisi
 vi.mock("../../src/features/messaging/content/media", () => mocks.contentMediaMock());
 
 const { showToastMock } = vi.hoisted(() => ({ showToastMock: vi.fn() }));
-vi.mock("@lib/ui/toast", () => ({
-  showToast: showToastMock,
-  initToast: vi.fn(),
-  teardownToast: vi.fn(),
-}));
+vi.mock("@lib/ui/toast", () => toastMock(showToastMock));
 
 // Provide a minimal indexedDB stub that returns null from idbGet
 // so renderAttachment always goes through the network fetch path.
@@ -102,12 +101,12 @@ import {
   smallThumbnailUrl,
   isAnimatedThumb,
   isSafeUrl,
-  isTrustedServerUrl,
   clearAttachmentCaches,
   renderAttachment,
   fetchImageAsObjectUrl,
   closeActiveLightbox,
 } from "../../src/features/messaging/content/attachments";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 import { authStore } from "@stores/auth.store";
 
 // jsdom implements no object URLs; server images are handed out as blob: URLs.
@@ -456,17 +455,32 @@ describe("fetchImageAsObjectUrl — network fetch failure", () => {
     return (calls[calls.length - 1]![0] as Blob).type;
   }
 
-  it("sanitizes unsafe content-type to application/octet-stream", async () => {
+  it("refuses a web page as the picture: no Blob, and it starts the gateway block", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
+      status: 200,
       headers: { get: () => "text/html" },
       arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer),
     });
 
-    const result = await fetchImageAsObjectUrl("https://myserver.local:8443/img.png");
-    expect(result).not.toBeNull();
-    // Should use application/octet-stream, not text/html
-    expect(lastBlobType()).toBe("application/octet-stream");
+    try {
+      const result = await fetchImageAsObjectUrl("https://myserver.local:8443/img.png");
+      expect(result).toBeNull();
+      expect(isGatewayBlocked()).toBe(true);
+    } finally {
+      // The block is per session; end it so later tests are not held back.
+      runSessionResets("user");
+    }
+  });
+
+  it("refuses an unsafe content-type that is not an image", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      headers: { get: () => "application/x-evil" },
+      arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer),
+    });
+
+    expect(await fetchImageAsObjectUrl("https://myserver.local:8443/img2.png")).toBeNull();
   });
 
   it("preserves safe content-type on the Blob", async () => {
@@ -491,6 +505,7 @@ describe("fetchImageAsObjectUrl — network fetch failure", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:9999/img.png", {
       headers: {},
       maxRedirections: 0,
+      proxy: mocks.LOOPBACK_DIRECT,
     });
 
     fetchMock.mockReset();
@@ -544,27 +559,27 @@ describe("renderAttachment — server thumbnails", () => {
     authStore.setState((prev) => ({ ...prev, uploadPolicy: { thumbnails: true } }));
     const el = renderAttachment(att);
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp"]);
   });
 
   it("requests /thumb for a WebP row, which the server scales too", async () => {
     authStore.setState((prev) => ({ ...prev, uploadPolicy: { thumbnails: true } }));
     const el = renderAttachment({ ...att, filename: "photo.webp", mime: "image/webp" });
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp"]);
   });
 
   it("requests the original for a GIF row, which the server passes through", async () => {
     authStore.setState((prev) => ({ ...prev, uploadPolicy: { thumbnails: true } }));
     const el = renderAttachment({ ...att, filename: "anim.gif", mime: "image/gif" });
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc.webp"]);
   });
 
   it("requests the original from a server without thumbnails", async () => {
     const el = renderAttachment(att);
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
-    expect(fetchedPaths()).toEqual(["/api/v1/files/abc"]);
+    expect(fetchedPaths()).toEqual(["/api/v1/files/abc.webp"]);
   });
 
   it("an image row is a keyboard control that opens the lightbox", async () => {
@@ -604,7 +619,7 @@ describe("renderAttachment — server thumbnails", () => {
     await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
     (el.querySelector("img") as HTMLImageElement).click();
     await vi.waitFor(() =>
-      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb", "/api/v1/files/abc"]),
+      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp", "/api/v1/files/abc.webp"]),
     );
     expect(document.querySelector(".image-lightbox img")).not.toBeNull();
   });
@@ -642,7 +657,7 @@ describe("renderAttachment — server thumbnails", () => {
       const el = renderAttachment(converted);
       await vi.waitFor(() => expect(el.querySelector("img")).not.toBeNull());
       expect(el.classList.contains("msg-file")).toBe(false);
-      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb"]);
+      expect(fetchedPaths()).toEqual(["/api/v1/files/abc/thumb.webp"]);
     });
 
     it("opens the lightbox on the preview, not the original", async () => {
@@ -652,7 +667,7 @@ describe("renderAttachment — server thumbnails", () => {
       (el.querySelector("img") as HTMLImageElement).click();
       await vi.waitFor(() => expect(document.querySelector(".image-lightbox img")).not.toBeNull());
       // The preview is a cache hit for the lightbox's full-size load.
-      expect(new Set(fetchedPaths())).toEqual(new Set(["/api/v1/files/abc/thumb"]));
+      expect(new Set(fetchedPaths())).toEqual(new Set(["/api/v1/files/abc/thumb.webp"]));
     });
 
     it("becomes a download card when the server has no preview for it", async () => {

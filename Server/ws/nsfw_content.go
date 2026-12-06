@@ -11,11 +11,9 @@ import (
 // is marked with nsfwChannelID, so the hub resolves the channel's label and the recipient's
 // acknowledgement at dispatch time (off the dispatch goroutine, hub_content_gate.go) and
 // narrows subscribers by CanReadContent's ack check. Both carry senderID for the per-sender
-// topic limit. Withheld from the plugin sink when the channel is labelled (a plugin has no
-// acknowledgement). Resolving at enqueue made authorization a property of when a frame was
+// topic limit. Resolving at enqueue made authorization a property of when a frame was
 // queued, not delivered: a consent revocation completing while it waited was missed, and a
-// frame queued before labelling carried no filter and went to everyone, plugin sink
-// included. Dispatch-time resolution also moves a DB round trip off every emitting handler
+// frame queued before labelling carried no filter and went to everyone. Dispatch-time resolution also moves a DB round trip off every emitting handler
 // into a resolver goroutine under a timeout.
 func (h *Hub) broadcastChannelEvent(ctx context.Context, senderID int64, e ChannelEvent) {
 	_ = ctx
@@ -36,9 +34,9 @@ func (h *Hub) broadcastChannelEvent(ctx context.Context, senderID int64, e Chann
 // goroutine (a resolver goroutine calls it under contentGateTimeout) and outside seqMu (a DB
 // round trip, and seqMu serializes every broadcast). Ordering contract:
 // nsfwDispatchResolveRaceHook.
-func (h *Hub) resolveChannelContentGate(ctx context.Context, channelID int64) (allow func(userID int64) bool, labelled, unconfirmed bool) {
+func (h *Hub) resolveChannelContentGate(ctx context.Context, channelID int64) (allow func(userID int64) bool, unconfirmed bool) {
 	if channelID == 0 {
-		return nil, false, false
+		return nil, false
 	}
 	return h.channelNSFWFilter(ctx, channelID)
 }

@@ -77,52 +77,6 @@ func (q *Queries) ListPlugins(ctx context.Context) ([]Plugin, error) {
 	return items, nil
 }
 
-const pluginKVDelete = `-- name: PluginKVDelete :exec
-DELETE FROM plugin_kv WHERE plugin_id = ? AND key = ?
-`
-
-type PluginKVDeleteParams struct {
-	PluginID int64  `json:"pluginId"`
-	Key      string `json:"key"`
-}
-
-func (q *Queries) PluginKVDelete(ctx context.Context, arg PluginKVDeleteParams) error {
-	_, err := q.db.ExecContext(ctx, pluginKVDelete, arg.PluginID, arg.Key)
-	return err
-}
-
-const pluginKVGet = `-- name: PluginKVGet :one
-SELECT value FROM plugin_kv WHERE plugin_id = ? AND key = ?
-`
-
-type PluginKVGetParams struct {
-	PluginID int64  `json:"pluginId"`
-	Key      string `json:"key"`
-}
-
-func (q *Queries) PluginKVGet(ctx context.Context, arg PluginKVGetParams) ([]byte, error) {
-	row := q.db.QueryRowContext(ctx, pluginKVGet, arg.PluginID, arg.Key)
-	var value []byte
-	err := row.Scan(&value)
-	return value, err
-}
-
-const pluginKVSet = `-- name: PluginKVSet :exec
-INSERT INTO plugin_kv (plugin_id, key, value) VALUES (?, ?, ?)
-ON CONFLICT(plugin_id, key) DO UPDATE SET value = excluded.value
-`
-
-type PluginKVSetParams struct {
-	PluginID int64  `json:"pluginId"`
-	Key      string `json:"key"`
-	Value    []byte `json:"value"`
-}
-
-func (q *Queries) PluginKVSet(ctx context.Context, arg PluginKVSetParams) error {
-	_, err := q.db.ExecContext(ctx, pluginKVSet, arg.PluginID, arg.Key, arg.Value)
-	return err
-}
-
 const uninstallPlugin = `-- name: UninstallPlugin :exec
 DELETE FROM plugins WHERE id = ?
 `

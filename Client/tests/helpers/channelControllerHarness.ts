@@ -123,6 +123,7 @@ export function makeChatHeaderRefs(): NonNullable<ChannelControllerOptions["chat
     profileBtn: document.createElement("button"),
     membersBtn: document.createElement("button"),
     memberListBtn: document.createElement("button"),
+    pinBtn: document.createElement("button"),
     callChatBtn: document.createElement("button"),
     avatarEl: document.createElement("span"),
     sidebarToggle: document.createElement("button"),

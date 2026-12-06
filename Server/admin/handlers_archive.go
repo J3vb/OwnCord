@@ -136,6 +136,12 @@ type archiveBuildOptions struct {
 	headroomPercent uint64
 	// durable checks the snapshot, syncs the finished zip and confirms the zip carries the database.
 	durable bool
+	// raw archives the database files as they lie (main file, -wal, -shm) instead of a snapshot; the offline
+	// restore uses it for a live database it cannot read, which a snapshot would fail on.
+	raw bool
+	// heldLock is another process-lock file left out: the offline restore holds the base path's open when
+	// the panel moved the database.
+	heldLock string
 }
 
 // archiveOutWrapper, when set, wraps the zip's output; tests use it to fail a write part way, as a disk that
@@ -146,7 +152,7 @@ func buildArchiveWith(ctx context.Context, database *db.DB, opts SetupOptions, p
 	cfg := opts.RunningCfg
 	snapshot := filepath.Join(work, "snapshot.db")
 	plan := func() (*archiveTree, error) {
-		return planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot)
+		return planTrees(ctx, cfg.Server.DataDir, cfg.Upload.StorageDir, paths, work, snapshot, bo)
 	}
 	t, err := plan()
 	if err != nil {
@@ -159,15 +165,9 @@ func buildArchiveWith(ctx context.Context, database *db.DB, opts SetupOptions, p
 	if archiveBeforeSnapshotHook != nil {
 		archiveBeforeSnapshotHook()
 	}
-	if err := database.BackupToSafe(ctx, snapshot, work); err != nil {
-		return "", fmt.Errorf("snapshotting database: %w", err)
-	}
-	if err := os.Chmod(snapshot, 0o600); err != nil {
-		return "", fmt.Errorf("restricting snapshot: %w", err)
-	}
-	if bo.durable {
-		if err := db.CheckBackupIntegrity(ctx, snapshot); err != nil {
-			return "", fmt.Errorf("snapshot failed verification: %w", err)
+	if !bo.raw {
+		if err := snapshotDatabase(ctx, database, snapshot, work, bo.durable); err != nil {
+			return "", err
 		}
 	}
 	// Write from a plan taken after the snapshot: an upload lands its file before its row, so every file a
@@ -207,12 +207,29 @@ func buildArchiveWith(ctx context.Context, database *db.DB, opts SetupOptions, p
 	if err := out.Close(); err != nil {
 		return "", fmt.Errorf("closing archive: %w", err)
 	}
-	if bo.durable {
+	if bo.durable && (!bo.raw || t.dbEntry != "") {
 		if err := checkStoredArchive(outPath, t.dbEntry); err != nil {
 			return "", err
 		}
 	}
 	return outPath, nil
+}
+
+// snapshotDatabase writes the consistent VACUUM INTO copy the archive carries, owner-only, and with
+// verify checks it before it is zipped.
+func snapshotDatabase(ctx context.Context, database *db.DB, snapshot, work string, verify bool) error {
+	if err := database.BackupToSafe(ctx, snapshot, work); err != nil {
+		return fmt.Errorf("snapshotting database: %w", err)
+	}
+	if err := os.Chmod(snapshot, 0o600); err != nil {
+		return fmt.Errorf("restricting snapshot: %w", err)
+	}
+	if verify {
+		if err := db.CheckBackupIntegrity(ctx, snapshot); err != nil {
+			return fmt.Errorf("snapshot failed verification: %w", err)
+		}
+	}
+	return nil
 }
 
 // resolvePath is filepath.Abs with symlinks in the longest existing prefix resolved, so a link below a
@@ -257,8 +274,9 @@ func checkArchiveSpace(dir string, need, floor uint64) error {
 
 // planTrees plans the data directory as "data/..." and uploads outside it as "data/uploads/...". Left out:
 // the backup and work dirs, the database's WAL sidecars and process lock file, and in-progress *.tmp files;
-// the live database is replaced by the snapshot.
-func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPaths, work, snapshot string) (*archiveTree, error) {
+// the live database is replaced by the snapshot. Also left out: an offline restore's working folders and journal.
+// raw keeps the database files as they lie (archiveBuildOptions.raw).
+func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPaths, work, snapshot string, bo archiveBuildOptions) (*archiveTree, error) {
 	absData, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolving data dir: %w", err)
@@ -267,12 +285,17 @@ func planTrees(ctx context.Context, dataDir, uploadsDir string, paths backupPath
 	if err != nil {
 		return nil, fmt.Errorf("resolving data dir: %w", err)
 	}
-	t := &archiveTree{ctx: ctx, snapshot: snapshot}
+	t := &archiveTree{ctx: ctx, snapshot: snapshot, raw: bo.raw}
 	if t.db, err = resolvePath(paths.dbFile); err != nil {
 		return nil, fmt.Errorf("resolving database path: %w", err)
 	}
 	if t.dbLock, err = resolvePath(db.LockFilePath(paths.dbFile)); err != nil {
 		return nil, fmt.Errorf("resolving database lock path: %w", err)
+	}
+	if bo.heldLock != "" {
+		if t.heldLock, err = resolvePath(bo.heldLock); err != nil {
+			return nil, fmt.Errorf("resolving the held lock path: %w", err)
+		}
 	}
 	if t.uploads, err = resolvePath(uploadsDir); err != nil {
 		return nil, fmt.Errorf("resolving uploads dir: %w", err)
@@ -312,6 +335,7 @@ type archiveTree struct {
 	ctx           context.Context
 	db            string
 	dbLock        string
+	heldLock      string
 	uploads       string
 	snapshot      string
 	skip          []string
@@ -319,6 +343,7 @@ type archiveTree struct {
 	fileBytes     uint64 // planned file bytes, the database aside
 	snapshotAdded bool
 	dbEntry       string // the zip entry the database snapshot is written under
+	raw           bool   // the database files go in as they lie, with no snapshot
 }
 
 // need is roughly the disk space the build takes: every file once in the zip, the database twice (snapshot,
@@ -352,6 +377,9 @@ func (t *archiveTree) write(zw *zip.Writer) error {
 	if t.snapshotAdded {
 		return nil
 	}
+	if t.raw {
+		return t.writeRawOutsideDB(zw)
+	}
 	info, err := os.Stat(t.snapshot)
 	if err != nil {
 		return err
@@ -360,10 +388,48 @@ func (t *archiveTree) write(zw *zip.Writer) error {
 	return addFile(zw, archiveDataDBEntry, t.snapshot, info, zip.Deflate)
 }
 
+// writeRawOutsideDB adds a database kept outside the data dir, and its -wal and -shm, as they lie under the
+// conventional path; absent files are left out.
+func (t *archiveTree) writeRawOutsideDB(zw *zip.Writer) error {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		info, err := os.Stat(t.db + suffix)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := addFile(zw, archiveDataDBEntry+suffix, t.db+suffix, info, zip.Deflate); err != nil {
+			return err
+		}
+		if suffix == "" {
+			t.dbEntry = archiveDataDBEntry
+		}
+	}
+	return nil
+}
+
 func (t *archiveTree) walk(root, prefix string) error {
 	return filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 		return t.visit(root, prefix, path, d, walkErr)
 	})
+}
+
+// leftOut reports whether path stays out of the archive, with filepath.SkipDir for a folder skipped whole.
+// WAL sidecars are superseded by the snapshot; the lock file holds no data and the running server keeps it
+// open (on Windows with no sharing, so it cannot be read); *.tmp files are in-progress writes; the
+// restore's working folders and journal belong to no state worth restoring.
+func (t *archiveTree) leftOut(root, path string, d os.DirEntry) (bool, error) {
+	if !d.IsDir() && ((!t.raw && strings.HasPrefix(path, t.db+"-")) || path == t.dbLock || (t.heldLock != "" && path == t.heldLock) || strings.HasSuffix(path, ".tmp")) {
+		return true, nil
+	}
+	if path != root && IsRestoreWorkName(d.Name()) {
+		if d.IsDir() {
+			return true, filepath.SkipDir
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 // visit plans one entry. root itself is never skipped and must exist; any other entry removed mid-walk (the
@@ -384,10 +450,8 @@ func (t *archiveTree) visit(root, prefix, path string, d os.DirEntry, walkErr er
 		return err
 	}
 	name := filepath.ToSlash(filepath.Join(prefix, rel))
-	// WAL sidecars are superseded by the snapshot; the lock file holds no data and the running server keeps it
-	// open (on Windows with no sharing, so it cannot be read); *.tmp files are in-progress writes.
-	if !d.IsDir() && (strings.HasPrefix(path, t.db+"-") || path == t.dbLock || strings.HasSuffix(path, ".tmp")) {
-		return nil
+	if out, err := t.leftOut(root, path, d); out {
+		return err
 	}
 	info, err := d.Info()
 	if err != nil {
@@ -411,7 +475,11 @@ func (t *archiveTree) visit(root, prefix, path string, d os.DirEntry, walkErr er
 		return nil // symlinks, sockets and devices are not backed up
 	}
 	if path == t.db {
-		t.entries = append(t.entries, archiveEntry{name: name, src: t.snapshot, info: info, method: zip.Deflate})
+		src := t.snapshot
+		if t.raw {
+			src = path
+		}
+		t.entries = append(t.entries, archiveEntry{name: name, src: src, info: info, method: zip.Deflate})
 		t.snapshotAdded = true
 		t.dbEntry = name
 		return nil
@@ -422,51 +490,5 @@ func (t *archiveTree) visit(root, prefix, path string, d os.DirEntry, walkErr er
 	}
 	t.entries = append(t.entries, archiveEntry{name: name, src: path, info: info, method: method})
 	t.fileBytes += uint64(info.Size()) //nolint:gosec // G115: a file size is never negative
-	return nil
-}
-
-func addDir(zw *zip.Writer, name string, info os.FileInfo) error {
-	hdr, err := zip.FileInfoHeader(info)
-	if err != nil {
-		return err
-	}
-	hdr.Name = name + "/"
-	_, err = zw.CreateHeader(hdr)
-	return err
-}
-
-// addFile copies src into the zip carrying info's mode and mtime so an extracted key file keeps its 0600.
-func addFile(zw *zip.Writer, name, src string, info os.FileInfo, method uint16) error {
-	in, err := os.Open(src) //nolint:gosec // G304: path from our own walk
-	if err != nil {
-		return err
-	}
-	defer in.Close() //nolint:errcheck
-	hdr, err := zip.FileInfoHeader(info)
-	if err != nil {
-		return err
-	}
-	hdr.Name = name
-	hdr.Method = method
-	w, err := zw.CreateHeader(hdr)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(w, in); err != nil {
-		return fmt.Errorf("archiving %s: %w", name, err)
-	}
-	return nil
-}
-
-// addConfig adds config.yaml when it exists; absence is not a failure, since the archive is the recovery
-// path.
-func addConfig(zw *zip.Writer, configPath string) error {
-	if configPath == "" {
-		return nil
-	}
-	info, err := os.Stat(configPath)
-	if err == nil {
-		return addFile(zw, "config.yaml", configPath, info, zip.Deflate)
-	}
 	return nil
 }

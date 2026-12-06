@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
@@ -27,7 +26,6 @@ type channelFields struct {
 	CreatedAt                      string
 	VoiceMaxUsers                  int64
 	VoiceQuality                   *string
-	MixingThreshold                *int64
 	VoiceMaxVideo                  int64
 	Nsfw                           int64
 	Afk                            int64
@@ -56,7 +54,6 @@ func channelFromFields(f channelFields) Channel {
 		CreatedAt:        f.CreatedAt,
 		VoiceMaxUsers:    int(f.VoiceMaxUsers),
 		VoiceQuality:     f.VoiceQuality,
-		MixingThreshold:  ptrI64toI(f.MixingThreshold),
 		VoiceMaxVideo:    int(f.VoiceMaxVideo),
 		NSFW:             f.Nsfw != 0,
 		AFK:              f.Afk != 0,
@@ -122,7 +119,7 @@ func (d *DB) ListDMChannelNamesAmong(ctx context.Context, ids []int64) (map[int6
 
 // GetChannel returns the channel with the given id, or nil if not found.
 func (d *DB) GetChannel(ctx context.Context, id int64) (*Channel, error) {
-	r, err := d.q.GetChannel(ctx, id)
+	r, err := d.qc.GetChannel(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -278,7 +275,7 @@ func (d *DB) GetUserChannelPermissions(ctx context.Context, channelID, userID in
 
 // GetAllChannelPermissionsForUser returns every per-user override of the user keyed by channel ID.
 func (d *DB) GetAllChannelPermissionsForUser(ctx context.Context, userID int64) (map[int64]ChannelOverride, error) {
-	rows, err := d.q.GetUserChannelPermissions(ctx, userID)
+	rows, err := d.qc.GetUserChannelPermissions(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("GetAllChannelPermissionsForUser: %w", err)
 	}
@@ -411,40 +408,4 @@ func (d *DB) ListChannelRoleOverrides(ctx context.Context, channelID int64) ([]C
 		result = []ChannelRoleOverride{}
 	}
 	return result, nil
-}
-
-// GetChannelTypes returns channel ID to type for the given IDs in one query.
-func (d *DB) GetChannelTypes(ctx context.Context, ids []int64) (map[int64]string, error) {
-	if len(ids) == 0 {
-		return map[int64]string{}, nil
-	}
-
-	placeholders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-
-	query := fmt.Sprintf( //nolint:gosec // G201: placeholder interpolation, not user input
-		`SELECT id, type FROM channels WHERE id IN (%s)`,
-		strings.Join(placeholders, ","),
-	)
-
-	rows, err := d.reader.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("GetChannelTypes query: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	result := make(map[int64]string, len(ids))
-	for rows.Next() {
-		var id int64
-		var chType string
-		if err := rows.Scan(&id, &chType); err != nil {
-			return nil, fmt.Errorf("GetChannelTypes scan: %w", err)
-		}
-		result[id] = chType
-	}
-	return result, rows.Err()
 }

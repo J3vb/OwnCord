@@ -19,7 +19,7 @@ func TestNewAdminAPI_DoesNotMutateCallerBundle(t *testing.T) {
 	svc := &service.Services{}
 	before := *svc
 
-	_ = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	_ = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 
 	if *svc != before {
 		t.Errorf("NewAdminAPI filled fallback services into the caller's bundle: %+v", svc)

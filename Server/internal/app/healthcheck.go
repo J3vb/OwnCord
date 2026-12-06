@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -18,16 +19,17 @@ import (
 )
 
 // RunHealthcheckCLI probes the local server's /health endpoint and returns a
-// process exit code: 0 healthy, 1 degraded or unreachable.
-func RunHealthcheckCLI() int {
-	p := resolveHealthcheckProbe(config.DefaultPath)
+// process exit code: 0 healthy, 1 degraded or unreachable. cfgPath is the
+// config.yaml main.go resolved (config.DefaultPath, or --config).
+func RunHealthcheckCLI(cfgPath string) int {
+	p := resolveHealthcheckProbe(cfgPath)
 	client := &http.Client{
 		Timeout: 5 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: healthcheckTLSConfig(p.tlsMode, p.certFile, p.acmeDomain),
 		},
 	}
-	resp, err := client.Get(fmt.Sprintf("%s://127.0.0.1:%d/health", p.scheme, p.port)) //nolint:gosec // G704: host is hardcoded loopback; only the port comes from the operator's own config
+	resp, err := client.Get(p.scheme + "://" + net.JoinHostPort(p.host, strconv.Itoa(p.port)) + "/health") //nolint:gosec // G704: loopback, or the address the operator's own config binds
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "healthcheck: unreachable:", err)
 		return 1
@@ -42,6 +44,7 @@ func RunHealthcheckCLI() int {
 }
 
 type healthcheckProbe struct {
+	host       string
 	port       int
 	scheme     string
 	certFile   string
@@ -54,12 +57,13 @@ type healthcheckProbe struct {
 // config.yaml: a probe must have no side effects.
 func resolveHealthcheckProbe(cfgPath string) healthcheckProbe {
 	p := healthcheckProbe{port: 8443, scheme: "https", certFile: "data/cert.pem"}
-	dataDir := "data"
+	dataDir, bindAddress := "data", ""
 	if raw, err := os.ReadFile(cfgPath); err == nil {
 		var partial struct {
 			Server struct {
-				Port    int    `yaml:"port"`
-				DataDir string `yaml:"data_dir"`
+				Port        int    `yaml:"port"`
+				BindAddress string `yaml:"bind_address"`
+				DataDir     string `yaml:"data_dir"`
 			} `yaml:"server"`
 			TLS struct {
 				Mode     string `yaml:"mode"`
@@ -71,6 +75,7 @@ func resolveHealthcheckProbe(cfgPath string) healthcheckProbe {
 			if partial.Server.Port > 0 {
 				p.port = partial.Server.Port
 			}
+			bindAddress = partial.Server.BindAddress
 			if partial.Server.DataDir != "" {
 				dataDir = partial.Server.DataDir
 			}
@@ -92,6 +97,11 @@ func resolveHealthcheckProbe(cfgPath string) healthcheckProbe {
 			p.port = n
 		}
 	}
+	if env := os.Getenv("OWNCORD_SERVER_BIND_ADDRESS"); env != "" {
+		bindAddress = env
+	}
+	// Not a panel key, so the overrides file never carries it.
+	p.host = config.LocalDialHost(bindAddress)
 	if env := os.Getenv("OWNCORD_TLS_MODE"); env != "" {
 		p.tlsMode = env
 	}

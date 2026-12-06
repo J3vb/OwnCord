@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { invokeMock, tauri, logMock, createLoggerMock } = vi.hoisted(() => {
+const { invokeMock, tauri, logMock, createLoggerMock, toastMock } = vi.hoisted(() => {
   const logMock = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return {
     invokeMock: vi.fn(),
@@ -12,6 +12,7 @@ const { invokeMock, tauri, logMock, createLoggerMock } = vi.hoisted(() => {
     tauri: { available: true },
     logMock,
     createLoggerMock: vi.fn(() => logMock),
+    toastMock: vi.fn(),
   };
 });
 
@@ -21,6 +22,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 vi.mock("@lib/logger", () => ({ createLogger: createLoggerMock }));
+vi.mock("@lib/ui/toast", () => ({ showToastWhenReady: toastMock }));
 
 import {
   saveIdentityKey,
@@ -36,6 +38,8 @@ import {
   ensureIdentityKeyPublished,
   getDeviceIdentityPublicKey,
 } from "../../src/features/connection/identity";
+import { isKeyStoreLost } from "../../src/features/connection/identityKeyLoss";
+import { voiceText } from "../../src/i18n/voice";
 import {
   generateIdentityKeyPair,
   exportPublicKey,
@@ -75,6 +79,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   logMock.error.mockReset();
   logMock.warn.mockReset();
+  toastMock.mockReset();
   tauri.available = true;
   // The keypair memo is process-wide by design; without this, one case's
   // cached pair would satisfy the next case's keyring assertions.
@@ -423,6 +428,79 @@ describe("getOrCreateIdentityKeyPair", () => {
     expect(invokeMock.mock.calls.some((c) => c[0] === "save_identity_key")).toBe(false);
   });
 
+  it("makes and saves a new key, and says so, when the phone's key store lost the old one", async () => {
+    const lost = "load_identity_key failed: Android Keystore key lost: secret key mismatch";
+    const store = new Map<string, string>();
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      const host = args?.host as string;
+      if (cmd === "load_identity_key") {
+        return store.has(host) ? Promise.resolve(store.get(host)) : Promise.reject(new Error(lost));
+      }
+      if (cmd === "save_identity_key") store.set(host, args!.key as string);
+      return Promise.resolve(undefined);
+    });
+
+    authStore.setState((prev) => ({ ...prev, token: "signed-in" }));
+
+    const kp = await getOrCreateIdentityKeyPair("chat.example", 1);
+
+    expect(kp.publicKey).toBeDefined();
+    expect(store.has("1@chat.example")).toBe(true);
+    expect(toastMock).toHaveBeenCalledExactlyOnceWith(
+      voiceText("identity.keyStoreReset"),
+      "warning",
+      expect.any(Function),
+    );
+    // Held only while this sign-in lasts.
+    const wanted = toastMock.mock.calls[0]![2] as () => boolean;
+    expect(wanted()).toBe(true);
+    authStore.setState((prev) => ({ ...prev, token: "another" }));
+    expect(wanted()).toBe(false);
+    authStore.setState((prev) => ({ ...prev, token: null }));
+    // Nothing to adopt from an older account: its value is sealed the same way.
+    const loads = invokeMock.mock.calls.filter((c) => c[0] === "load_identity_key");
+    expect(loads.map((c) => (c[1] as { host: string }).host)).toEqual([
+      "1@chat.example",
+      "1@chat.example",
+    ]);
+  });
+
+  it("makes a new key, without the notice, when an older account's key it would adopt was lost", async () => {
+    const store = new Map<string, string>();
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      const host = args?.host as string;
+      if (cmd === "load_identity_key") {
+        if (host === "chat.example") {
+          return Promise.reject(
+            new Error("load_identity_key failed: Android Keystore key lost: secret key missing"),
+          );
+        }
+        return Promise.resolve(store.get(host) ?? null);
+      }
+      if (cmd === "save_identity_key") store.set(host, args!.key as string);
+      return Promise.resolve(undefined);
+    });
+
+    await getOrCreateIdentityKeyPair("chat.example", 1);
+
+    expect(store.has("1@chat.example")).toBe(true);
+    // That key may never have been this account's: nothing to tell them.
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it("tells only the lost-key error apart from a store that may come back", () => {
+    const lost = "load_identity_key failed: Android Keystore key lost: secret key missing";
+    expect(isKeyStoreLost(new Error(lost))).toBe(true);
+    expect(isKeyStoreLost(`${lost}; fallback: none`)).toBe(true);
+    expect(isKeyStoreLost(`other: ${lost}`)).toBe(false);
+    expect(isKeyStoreLost("Android Keystore key lost: secret key mismatch")).toBe(false);
+    expect(
+      isKeyStoreLost(new Error("Android Keystore secretGet failed: secret did not open")),
+    ).toBe(false);
+    expect(isKeyStoreLost(new Error("keychain locked"))).toBe(false);
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
   it("retries after a failed keyring read instead of replaying the cached rejection", async () => {
     let failing = true;
     const store = new Map<string, string>();
@@ -487,7 +565,7 @@ describe("ensureIdentityKeyPublished (login/ready publish flow)", () => {
   beforeEach(() => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
     }));
   });
 
@@ -890,7 +968,7 @@ describe("getDeviceIdentityPublicKey (auth frame key)", () => {
     keyringDouble();
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
     }));
     const key = await getDeviceIdentityPublicKey("chat.example");
     const pair = await getOrCreateIdentityKeyPair("chat.example", 1);
@@ -908,7 +986,7 @@ describe("getDeviceIdentityPublicKey (auth frame key)", () => {
     invokeMock.mockRejectedValue(new Error("keyring locked"));
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 1, username: "alex", avatar: null, role: "member" },
+      user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "member" },
     }));
     await expect(getDeviceIdentityPublicKey("chat.example")).resolves.toBeNull();
   });

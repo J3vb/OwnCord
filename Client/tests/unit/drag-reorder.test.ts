@@ -15,18 +15,18 @@ import {
   attachDragHandlers,
   ensureGlobalDragListeners,
 } from "../../src/features/channels/sidebar/dragReorder";
-import type { ChannelReorderData } from "../../src/features/channels/ChannelSidebar";
+import type { ChannelReorderData } from "../../src/features/channels/channelSidebarTypes";
 import { authStore } from "@stores/auth.store";
 import { channelsStore, setRoles } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";
 import type { UserWithRole } from "@lib/types";
 import { Permission } from "@lib/types";
-import { resetAuthState, resetChannelsState } from "../helpers/storeSeeds";
+import { resetAuthState, resetChannelsState, seedOwnerAndAdminRoles } from "../helpers/storeSeeds";
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
 function makeUser(role: string): UserWithRole {
-  return { id: 1, username: "tester", avatar: null, role };
+  return { role_ids: [], id: 1, username: "tester", avatar: null, role };
 }
 
 function signIn(role: string): void {
@@ -195,6 +195,7 @@ function expectSingleReorder(rig: Rig, positions: Record<number, number>): void 
 beforeEach(() => {
   resetAuthState();
   resetChannelsState();
+  seedOwnerAndAdminRoles();
   document.body.className = "";
   document.body.innerHTML = "";
 });
@@ -470,14 +471,14 @@ describe("reorder index arithmetic", () => {
   it("updates the channels store immediately (optimistic reorder)", () => {
     signIn("owner");
     const rig = buildRig([makeCh(1, 0), makeCh(2, 1)]);
-    channelsStore.setState(() => ({
+    channelsStore.setState((prev) => ({
       categories: [],
       channels: new Map([
         [1, makeCh(1, 0)],
         [2, makeCh(2, 1)],
       ]),
       activeChannelId: null,
-      roles: [],
+      roles: prev.roles,
     }));
 
     drag(rig, 1, 1, "bottom"); // → [2, 1]
@@ -619,11 +620,11 @@ describe("drop indicator", () => {
 
 describe("mid-drag sidebar re-render", () => {
   function setStoreChannels(channels: Channel[]): void {
-    channelsStore.setState(() => ({
+    channelsStore.setState((prev) => ({
       categories: [],
       channels: new Map(channels.map((c) => [c.id, c])),
       activeChannelId: null,
-      roles: [],
+      roles: prev.roles,
     }));
   }
 

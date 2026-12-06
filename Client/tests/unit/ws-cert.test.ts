@@ -295,10 +295,10 @@ describe("disconnect() resets reconnectAttempt", () => {
 
 describe("parseStoredFingerprint", () => {
   // Import the pure function directly
-  let parseStoredFingerprint: typeof import("../../src/lib/ws").parseStoredFingerprint;
+  let parseStoredFingerprint: typeof import("../../src/lib/wsConfig").parseStoredFingerprint;
 
   beforeEach(async () => {
-    const mod = await import("../../src/lib/ws");
+    const mod = await import("../../src/lib/wsConfig");
     parseStoredFingerprint = mod.parseStoredFingerprint;
   });
 

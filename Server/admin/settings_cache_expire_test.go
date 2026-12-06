@@ -58,7 +58,7 @@ func TestPatchSettings_ServerNameAndMotd_ReachNextSignIn(t *testing.T) {
 	ctx := t.Context()
 	database := openAdminTestDB(t)
 	hub := newCacheHub(database)
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "renamer")
 
 	// A sign-in before the rename fills the cache with the old values.
@@ -88,7 +88,7 @@ func TestPatchSettings_RefusedSave_KeepsCache(t *testing.T) {
 	ctx := t.Context()
 	database := openAdminTestDB(t)
 	hub := newCacheHub(database)
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "refused")
 
 	cached, _ := hub.cache.Get(ctx)
@@ -110,7 +110,7 @@ func TestPatchSettings_RenameRacingSignIn(t *testing.T) {
 	ctx := t.Context()
 	database := openAdminTestDB(t)
 	hub := newCacheHub(database)
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "racer")
 
 	// The racing sign-in: its refresh reads the old name, then stalls holding the cache.
@@ -176,7 +176,7 @@ func TestSetupWizard_ServerName_ReachesFirstSignIn(t *testing.T) {
 	database := openAdminTestDB(t)
 	hub := newCacheHub(database)
 	t.Cleanup(admin.ResetRestartState)
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
 
 	// The hub fills its cache when it is built, before setup runs.
 	hub.cache.Refresh(ctx)

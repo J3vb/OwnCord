@@ -64,4 +64,14 @@ describe("tauri.conf.json — CSP", () => {
       ].sort(),
     );
   });
+
+  // A bracketed IPv6 host-source is not valid CSP source-list syntax: Chromium
+  // logs "contains an invalid source: 'http://[::1]:*'. It will be ignored."
+  // and still blocks the connection, so listing it would only look like
+  // support. A [::1] server reaches the webview through the 127.0.0.1 tunnel.
+  it("connect-src names no bracketed IPv6 source", () => {
+    for (const source of directive("connect-src")) {
+      expect(source).not.toContain("[");
+    }
+  });
 });

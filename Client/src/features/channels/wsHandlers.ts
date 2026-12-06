@@ -63,13 +63,8 @@ export {
   applyReadyEmoji,
   applyReadyStickers,
 } from "./wsReadySlices";
-export {
-  applyReadyGameActivities,
-  applyAuthOkGameActivityPolicy,
-  handlePresence,
-  handlePresenceBatch,
-} from "./wsGameActivity";
-export { MENTION_ALERT_GRACE_MS, resetChannelActivity } from "./wsMentionAlerts";
+export { applyReadyGameActivities, applyAuthOkGameActivityPolicy } from "./wsGameActivity";
+export { resetChannelActivity } from "./wsMentionAlerts";
 
 /**
  * read_state: the server moved this user's read pointer in a channel or DM and
@@ -313,15 +308,9 @@ function applyMemberUpdates(entries: readonly Payload<"member_update">[]): void 
   const payload = entries.findLast((e) => e.user_id === me.id);
   if (payload !== undefined) {
     // role_ids rides along so the held-role gates follow the echo too.
-    // An absent list drops the old one, as updateMemberRole does.
-    const { role_ids: _old, ...withoutIds } = me;
     authStore.setState((prev) => ({
       ...prev,
-      user: {
-        ...withoutIds,
-        role: payload.role,
-        ...(payload.role_ids === undefined ? {} : { role_ids: payload.role_ids }),
-      },
+      user: { ...me, role: payload.role, role_ids: payload.role_ids },
     }));
   }
 }

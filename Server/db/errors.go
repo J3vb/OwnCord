@@ -10,6 +10,11 @@ var (
 	// the account's deletion is being completed.
 	ErrAccountErasing = errors.New("account deletion in progress")
 
+	// ErrCredentialsChanged is returned when a sign-in's session or challenge is not written
+	// because the account no longer holds the password hash or second-factor secret the
+	// sign-in checked.
+	ErrCredentialsChanged = errors.New("account credentials changed")
+
 	// ErrNotFound indicates the requested resource does not exist.
 	ErrNotFound = errors.New("not found")
 	// ErrReactionLimit means a new emoji was refused because the message already holds

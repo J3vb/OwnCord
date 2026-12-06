@@ -30,6 +30,60 @@ func (d *DB) CreateSession(ctx context.Context, userID int64, tokenHash, device,
 	return insertSession(ctx, d.q, userID, tokenHash, device, ip, true)
 }
 
+// CreateSessionForCredentials is CreateSession for a password sign-in: the row is written only
+// while the account still holds passwordHash and totpSecret, the values the sign-in checked. It
+// fails with ErrCredentialsChanged when they no longer match and ErrAccountErasing while a
+// deletion is being completed. The cap eviction, the insert and that check share one writer
+// transaction, so a refused insert evicts nothing.
+func (d *DB) CreateSessionForCredentials(ctx context.Context, userID int64, tokenHash, device, ip, passwordHash string, totpSecret *string) (int64, error) {
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForCredentials begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := d.q.WithTx(tx)
+
+	if err := q.EvictOldestSessions(ctx, dbgen.EvictOldestSessionsParams{
+		UserID: userID,
+		Offset: maxSessionsPerUser - 1,
+	}); err != nil {
+		return 0, fmt.Errorf("CreateSessionForCredentials evict: %w", err)
+	}
+
+	deviceCopy, ipCopy := device, ip
+	res, err := q.InsertSessionForCredentials(ctx, dbgen.InsertSessionForCredentialsParams{
+		Token:        tokenHash,
+		Device:       &deviceCopy,
+		IpAddress:    &ipCopy,
+		ExpiresAt:    time.Now().Add(sessionTTL).UTC().Format(dbtime.ISOLayout),
+		Unseen:       1,
+		UserID:       userID,
+		PasswordHash: passwordHash,
+		TotpSecret:   totpSecret,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForCredentials: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForCredentials rows: %w", err)
+	}
+	if n == 0 {
+		if err := refuseWhileErasing(ctx, tx, userID); err != nil {
+			return 0, fmt.Errorf("CreateSessionForCredentials: %w", err)
+		}
+		return 0, fmt.Errorf("CreateSessionForCredentials user %d: %w", userID, ErrCredentialsChanged)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForCredentials id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("CreateSessionForCredentials commit: %w", err)
+	}
+	return id, nil
+}
+
 // CreateFirstSession inserts an account's first session already seen, with no cap eviction.
 func (d *DB) CreateFirstSession(ctx context.Context, userID int64, tokenHash, device, ip string) (int64, error) {
 	return insertSession(ctx, d.q, userID, tokenHash, device, ip, false)
@@ -57,15 +111,26 @@ func insertSession(ctx context.Context, q *dbgen.Queries, userID int64, tokenHas
 
 // GetSessionByTokenHash retrieves a session by its hashed token, or nil if not found.
 func (d *DB) GetSessionByTokenHash(ctx context.Context, tokenHash string) (*Session, error) {
-	s, err := d.q.GetSessionByTokenHash(ctx, tokenHash)
+	s, err := d.qc.GetSessionByTokenHash(ctx, tokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("GetSessionByTokenHash: %w", err)
 	}
-	sess := sessionFromColumns(s.ID, s.UserID, s.Token, s.Device, s.IpAddress, s.CreatedAt, s.LastUsed, s.ExpiresAt, s.Unseen)
-	return &sess, nil
+	// The query reads a NULL device or IP as "", so the row scans without a pointer
+	// per column; this lookup runs on every authenticated request.
+	return &Session{
+		ID:        s.ID,
+		UserID:    s.UserID,
+		TokenHash: s.Token,
+		Device:    s.Device,
+		IP:        s.IpAddress,
+		CreatedAt: s.CreatedAt,
+		LastUsed:  s.LastUsed,
+		ExpiresAt: s.ExpiresAt,
+		Unseen:    s.Unseen != 0,
+	}, nil
 }
 
 // SessionWithBanStatus combines session data with user ban fields in one query.

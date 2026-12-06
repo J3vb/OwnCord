@@ -114,7 +114,7 @@ appeared.
 
 | Setting                               | Default  | When you hit it                                   |
 | ------------------------------------- | -------- | ------------------------------------------------- |
-| `server.max_ws_connections`           | no limit | New connections are refused until others leave.   |
+| `server.max_ws_connections`           | 4000     | New connections are refused until others leave.   |
 | `upload.max_size_mb`                  | 100      | A bigger file is refused.                         |
 | `upload.user_quota_mb`                | no limit | A user's upload is refused once they are over it. |
 | `server.min_free_disk_mb`             | 256      | Uploads are refused. Chat keeps working.          |

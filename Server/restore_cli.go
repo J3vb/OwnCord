@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 
 // runRestoreCLI implements `server restore <file>`: put a backup back on a server that will not
 // boot, without the admin panel (the offline counterpart of POST /admin/api/backups/{name}/restore).
+// A full archive (.zip) goes to runArchiveRestoreCLI, which replaces the data folder.
 //
 // Without --force it changes nothing and explains. With --force it takes a pre-restore safety copy,
 // verifies the backup, then swaps it in with the panel's and boot's code (db.StageRestore,
@@ -24,20 +24,12 @@ import (
 // process lock throughout and refuses while another restore is staged or half done. The config
 // path is explicit so tests never start a real server.
 func runRestoreCLI(cfgPath string, args []string) int {
-	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
-	force := fs.Bool("force", false, "replace the live database with the backup (a pre-restore safety copy is still taken)")
-	if err := fs.Parse(args); err != nil {
-		return 2
+	source, force, withConfig, code := parseRestoreArgs(args)
+	if code != 0 {
+		return code
 	}
-	rest := fs.Args()
-	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "error: restore takes exactly one backup file")
-		restoreUsage()
-		return 2
-	}
-	source := rest[0]
 
-	cfg, err := config.Load(cfgPath)
+	cfg, err := config.LoadOffline(cfgPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: load config: %v\n", err)
 		return 1
@@ -46,13 +38,16 @@ func runRestoreCLI(cfgPath string, args []string) int {
 	if dbPath == "" {
 		dbPath = filepath.Join("data", "chatserver.db")
 	}
+	if isFullArchive(source) {
+		return runArchiveRestoreCLI(cfg, cfgPath, dbPath, source, force, withConfig)
+	}
 
 	if err := checkRestoreSource(source, dbPath); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
 
-	if !*force {
+	if !force {
 		fmt.Fprintf(os.Stderr, `refusing to overwrite %s with %s.
 
 "chatserver restore" replaces the live database and everything that happened
@@ -64,12 +59,27 @@ first), or copy the file in by hand if that is what you meant to do.
 	}
 
 	// The process lock: a running server holds it, so this refuses instead of swapping under it.
+	baseLock, ok := lockBaseDatabase(cfgPath, dbPath)
+	if !ok {
+		return 1
+	}
+	defer baseLock()
 	lock, err := db.AcquireProcessLock(dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
 	defer lock()
+
+	// A half-swapped full-archive restore must be undone or finished by its own command first.
+	dataDir := cfg.Server.DataDir
+	if dataDir == "" {
+		dataDir = "data"
+	}
+	if err := admin.ArchiveRestoreInterrupted(dataDir); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v — database untouched.\n", err)
+		return 1
+	}
 
 	// A staged or half-done restore would be applied at next boot over this one, so it must finish or
 	// be cancelled first. The lock follows the configured path; files are replaced beside the real
@@ -78,22 +88,13 @@ first), or copy the file in by hand if that is what you meant to do.
 	if real, err := filepath.EvalSymlinks(dbPath); err == nil {
 		dbPath = real
 	}
-	if err := errors.Join(db.RestorePending(configured), db.RestorePending(dbPath)); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v — database untouched.\n", err)
-		marker := configured + ".restore-pending.json"
-		if _, statErr := os.Stat(dbPath + ".restore-pending.json"); statErr == nil {
-			marker = dbPath + ".restore-pending.json"
-		}
-		if _, statErr := os.Stat(marker); statErr == nil {
-			fmt.Fprintf(os.Stderr, "Start the server to finish it, or delete %s to cancel it, then run this again.\n", marker)
-		} else {
-			fmt.Fprintln(os.Stderr, "A swap was interrupted. Start the server once so it puts the previous database back, then run this again.")
-		}
+	if refuseRestorePending(configured, dbPath) {
 		return 1
 	}
 
 	// Staging clears leftovers under these names first, so a source among them would be deleted unread.
-	if real, err := filepath.EvalSymlinks(source); err == nil && strings.HasPrefix(real, dbPath+".restore-") {
+	// Both sides are made absolute: either may be configured or typed relative to the working directory.
+	if isRestoreWorkingFile(source, dbPath) {
 		fmt.Fprintf(os.Stderr, "error: %s is one of the restore's own working files; copy it elsewhere and restore from the copy\n", source)
 		return 1
 	}
@@ -108,6 +109,26 @@ first), or copy the file in by hand if that is what you meant to do.
 	}
 
 	return replaceLiveDatabase(source, dbPath, backupDir, cfg.Server.MinFreeDiskBytes())
+}
+
+// refuseRestorePending reports, and returns true for, a staged or half-done database restore that
+// would be applied at next boot over this one.
+func refuseRestorePending(configured, dbPath string) bool {
+	err := errors.Join(db.RestorePending(configured), db.RestorePending(dbPath))
+	if err == nil {
+		return false
+	}
+	fmt.Fprintf(os.Stderr, "error: %v — database untouched.\n", err)
+	marker := configured + ".restore-pending.json"
+	if _, statErr := os.Stat(dbPath + ".restore-pending.json"); statErr == nil {
+		marker = dbPath + ".restore-pending.json"
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		fmt.Fprintf(os.Stderr, "Start the server to finish it, or delete %s to cancel it, then run this again.\n", marker)
+	} else {
+		fmt.Fprintln(os.Stderr, "A swap was interrupted. Start the server once so it puts the previous database back, then run this again.")
+	}
+	return true
 }
 
 // replaceLiveDatabase takes the safety copy (or moves an unreadable live database aside), stages
@@ -126,7 +147,7 @@ func replaceLiveDatabase(source, dbPath, backupDir string, reserve uint64) int {
 		return 1
 	}
 
-	if !preserveFloors(dbPath) {
+	if !preserveFloors(context.Background(), dbPath) {
 		dropSafetyCopy(safety)
 		return 1
 	}
@@ -195,7 +216,7 @@ func replaceLiveDatabase(source, dbPath, backupDir string, reserve uint64) int {
 
 // preserveFloors carries the message retry cutoff and event sequence floor past the replacement.
 // It reports false, having said why, when the restore must be refused; nothing has moved yet.
-func preserveFloors(dbPath string) bool {
+func preserveFloors(ctx context.Context, dbPath string) bool {
 	// Preserve the message-delivery cutoff, as the admin path does: a restored database may have lost
 	// receipts for accepted messages. Apply retakes the floors, but the unreadable-live case moves
 	// the live files aside first, so only this call can read them.
@@ -206,7 +227,7 @@ func preserveFloors(dbPath string) bool {
 
 	// Carry the event sequence floor too, so the next boot reserves above what the old database
 	// handed out. A floor that cannot be stored refuses; a missing or unreadable live database warns.
-	err := db.CarryWSSeqFloorForRestore(context.Background(), dbPath)
+	err := db.CarryWSSeqFloorForRestore(ctx, dbPath)
 	if errors.Is(err, db.ErrWSSeqFloorNotStored) {
 		fmt.Fprintf(os.Stderr, "error: could not preserve the event sequence floor — database untouched: %v\n", err)
 		return false
@@ -262,11 +283,8 @@ func dropSafetyCopy(safety string) {
 	}
 }
 
-// checkRestoreSource refuses a source unsafe to copy over dbPath, before the --force gate.
+// checkRestoreSource refuses a database backup unsafe to copy over dbPath, before the --force gate.
 func checkRestoreSource(source, dbPath string) error {
-	if strings.EqualFold(filepath.Ext(source), ".zip") {
-		return fmt.Errorf("%s: %s", source, admin.ArchiveRestoreHelp)
-	}
 	// SQLite verifies with the -wal applied but only the main file is copied, so a source with
 	// committed WAL frames would be checked as one database and restored as another.
 	if walInfo, err := os.Stat(source + "-wal"); err == nil && walInfo.Size() > 0 {
@@ -294,6 +312,28 @@ func checkRestoreSource(source, dbPath string) error {
 	return nil
 }
 
+// isRestoreWorkingFile reports whether source resolves to one of dbPath's <db>.restore-* files. Both
+// sides are made absolute and then resolve symlinks (on Windows also short 8.3 names), dbPath through
+// its directory, since the live file may be missing. A path that cannot be made absolute counts as one,
+// so the guard fails closed.
+func isRestoreWorkingFile(source, dbPath string) bool {
+	absSrc, err := filepath.Abs(source)
+	if err != nil {
+		return true
+	}
+	if real, err := filepath.EvalSymlinks(absSrc); err == nil {
+		absSrc = real
+	}
+	absDir, err := filepath.Abs(filepath.Dir(dbPath))
+	if err != nil {
+		return true
+	}
+	if realDir, err := filepath.EvalSymlinks(absDir); err == nil {
+		absDir = realDir
+	}
+	return strings.HasPrefix(absSrc, filepath.Join(absDir, filepath.Base(dbPath))+".restore-")
+}
+
 // safetyCopy VACUUMs the current database to a timestamped pre_restore_ file in backupDir and
 // returns its path; it refuses if that would leave less than reserve bytes free.
 func safetyCopy(dbPath, backupDir string, reserve uint64) (string, error) {
@@ -311,21 +351,6 @@ func safetyCopy(dbPath, backupDir string, reserve uint64) (string, error) {
 	return out, nil
 }
 
-func restoreUsage() {
-	fmt.Fprint(os.Stderr, `usage: chatserver restore [--force] <backup-file>
-
-Put a database backup back on a server that will not boot, without the admin
-panel. The file must be a backup this server wrote (POST /admin/api/backup or
-the full archive's data/chatserver.db). Without --force the command makes no
-change; --force replaces the live database after taking a pre-restore safety
-copy, using the same staged swap as the admin panel (the previous database is
-kept if the restored one fails its check). Stop the server first — it holds
-the database's process lock. It refuses while another restore is staged or
-unfinished: start the server to finish it, or delete the marker file
-(<database>.restore-pending.json) to cancel it.
-`)
-}
-
 // onlyMissingFile reports whether every error joined into err is a missing file (a live database
 // that is simply absent); any other part, such as a damaged sidecar report, is still shown.
 func onlyMissingFile(err error) bool {
@@ -338,4 +363,126 @@ func onlyMissingFile(err error) bool {
 		return true
 	}
 	return errors.Is(err, os.ErrNotExist)
+}
+
+// The full-archive restore (restore_archive*.go) reaches the db package only through the functions
+// below, so the restore command stays one boundary.
+
+// lockBaseDatabase takes the process lock at config.yaml's own database.path when the panel has
+// moved database.path: a server started before the move holds its lock at the old path until it
+// restarts. Locked first, as lockServerPaths does; a no-op release when the two are one file.
+func lockBaseDatabase(cfgPath, dbPath string) (release func(), ok bool) {
+	base, err := config.BaseConfig(cfgPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: load config: %v\n", err)
+		return nil, false
+	}
+	basePath := lockTarget(base.Database.Path)
+	if basePath == lockTarget(dbPath) {
+		return func() {}, true
+	}
+	return lockDatabase(os.Stderr, basePath)
+}
+
+// baseLockFile is the lock file of the database path config.yaml names, before panel overrides; ok is
+// false when config.yaml cannot be read (the lock step then refuses and says why).
+func baseLockFile(cfgPath string) (path string, ok bool) {
+	base, err := config.BaseConfig(cfgPath)
+	if err != nil {
+		return "", false
+	}
+	return db.LockFilePath(lockTarget(base.Database.Path)), true
+}
+
+// lockForArchiveRestore takes the database's process lock, and the base path's when the panel moved
+// it, and refuses while a database restore is staged; ok false means it refused and said why.
+func lockForArchiveRestore(cfgPath, configured, real string) (unlock func(), ok bool) {
+	baseLock, ok := lockBaseDatabase(cfgPath, configured)
+	if !ok {
+		return nil, false
+	}
+	dbLock, err := db.AcquireProcessLock(configured)
+	if err != nil {
+		baseLock()
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return nil, false
+	}
+	lock := func() {
+		dbLock()
+		baseLock()
+	}
+	if err := errors.Join(db.RestorePending(configured), db.RestorePending(real)); err != nil {
+		lock()
+		fmt.Fprintf(os.Stderr, "error: %v — nothing changed. Start the server to finish the database restore it has staged, or delete %s.restore-pending.json to cancel it, then run this again.\n", err, real)
+		return nil, false
+	}
+	return lock, true
+}
+
+// verifyStagedDatabase checks the unpacked database as the .db restore checks a backup: whole and
+// readable, and not written by a newer server.
+func verifyStagedDatabase(ctx context.Context, staged string) error {
+	if err := db.CheckBackupIntegrity(ctx, staged); err != nil {
+		return fmt.Errorf("the archive's database is not readable: %w", err)
+	}
+	ahead, err := db.CheckBackupSchemaAhead(ctx, staged)
+	if err != nil {
+		return fmt.Errorf("could not read the schema version of the archive's database: %w", err)
+	}
+	if len(ahead) > 0 {
+		return fmt.Errorf("the archive was written by a newer server version (unknown migrations: %s); upgrade this server before restoring it", strings.Join(ahead, ", "))
+	}
+	return nil
+}
+
+// markerMerge is what mergeRestoreMarkers took from its inputs (db.MarkerMergeOutcome).
+type markerMerge struct{ wrote, skippedLive, skippedArchived bool }
+
+// mergeRestoreMarkers writes the union of the live and archived erasure marker files to out;
+// keyMismatch reports a file bound to another key that holds markers.
+func mergeRestoreMarkers(ctx context.Context, live, archived, out string, key []byte) (merge markerMerge, keyMismatch bool, err error) {
+	o, err := db.MergeMarkerFilesForRestore(ctx, live, archived, out, key)
+	merge = markerMerge{wrote: o.Wrote, skippedLive: o.SkippedLive, skippedArchived: o.SkippedArchived}
+	if err != nil {
+		return merge, errors.Is(err, db.ErrMarkerKeyMismatch) || errors.Is(err, db.ErrMarkerKeyUnverified), fmt.Errorf("merging the erasure markers: %w", err)
+	}
+	return merge, false, nil
+}
+
+func raiseRestoredSeqFloor(dbPath, archivedDB string) error {
+	if err := db.RaiseWSSeqFloorFromArchive(dbPath, archivedDB); err != nil {
+		return fmt.Errorf("raising the event sequence floor: %w", err)
+	}
+	return nil
+}
+
+// writeArchiveRestoreSafety writes the pre-restore archive of the live files: from a snapshot of the live
+// database when it is readable, otherwise (raw) with its files as they lie.
+func writeArchiveRestoreSafety(ctx context.Context, cfg *config.Config, cfgPath, dbPath string) (path string, raw bool, err error) {
+	var live *db.DB
+	if db.CheckBackupIntegrity(ctx, dbPath) == nil {
+		opened, err := db.OpenShared(dbPath)
+		if err != nil {
+			return "", false, fmt.Errorf("opening the live database: %w", err)
+		}
+		defer opened.Close() //nolint:errcheck
+		opened.SetBackupDiskReserve(cfg.Server.MinFreeDiskBytes())
+		live = opened
+	} else {
+		fmt.Fprintln(os.Stderr, "warning: the live database is missing or unreadable; the pre-restore archive keeps its files as they are")
+	}
+	path, err = admin.WritePreRestoreArchive(ctx, cfg, cfgPath, live)
+	if err != nil {
+		return "", false, fmt.Errorf("writing the pre-restore archive: %w", err)
+	}
+	return path, live == nil, nil
+}
+
+// recordArchiveRestored records the applied restore for the next start's admin attention panel.
+func recordArchiveRestored(dbPath, source string) error {
+	res := db.RestoreResult{Status: db.RestoreStatusApplied, Backup: filepath.Base(source), AppliedAt: time.Now().UTC()}
+	if err := db.RecordRestoreResult(dbPath, res); err != nil {
+		return fmt.Errorf("recording the restore result: %w", err)
+	}
+	return nil
 }

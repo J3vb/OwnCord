@@ -62,7 +62,7 @@ func TestAdminAPI_Registrations_ListApproveDeny(t *testing.T) {
 
 func TestAdminAPI_Registrations_RequireManageServer(t *testing.T) {
 	database := openAdminTestDB(t)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	createAdminUser(t, database)
 	member := createUserWithRole(t, database, "plain-member", 3)
 	pending, err := database.CreatePendingUser(context.Background(), "applicant", "hash", 3, 100)

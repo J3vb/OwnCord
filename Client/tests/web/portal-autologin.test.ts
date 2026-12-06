@@ -5,6 +5,7 @@
  * The credential store is the real browser adapter over jsdom's Web Storage.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connectText } from "../../src/i18n/connect";
 
 vi.hoisted(() => {
   vi.stubGlobal("isSecureContext", true);
@@ -213,7 +214,7 @@ describe("portal auth_error on a resume", () => {
     await flush();
     expect(localStorage.getItem(KEY)).toBeNull();
     expect(sessionStorage.getItem(KEY)).toBeNull();
-    expect(uiStore.getState().transientError).toBe("invalid token");
+    expect(uiStore.getState().transientError).toBe(connectText("session.signedOut"));
   });
 
   it("epoch refusal keeps token", async () => {

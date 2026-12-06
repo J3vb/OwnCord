@@ -23,7 +23,7 @@ import (
 // with no DB, no socket and (for the payloads) no hub at all.
 //
 // The committed corpus under testdata/fuzz/ is generated from
-// protocol/fixtures/epoch-1: every distinct c2s frame of the recorded
+// protocol/fixtures/epoch-2: every distinct c2s frame of the recorded
 // journeys, with the transcript's placeholders (<id:string>, <seq:number>,
 // <token:string>, <id:number>) replaced by concrete values, named for the
 // journey that owns the frame. A plain `go test ./ws` replays it, so CI's fuzz
@@ -305,7 +305,7 @@ func corpusFirstString(t *testing.T, target string) []string {
 // TestCommandPayloadSeedsCoverEveryConstructor is the guardrail that keeps the
 // corpus honest: registering a command in commandConstructors without a seed
 // leaves its decoder reachable only if the fuzzer guesses the type string,
-// which is not coverage. Constructors that appear in no epoch-1 journey get
+// which is not coverage. Constructors that appear in no recorded journey get
 // a corpus entry with a minimal valid payload instead.
 func TestCommandPayloadSeedsCoverEveryConstructor(t *testing.T) {
 	seeded := make(map[string]bool, len(commandConstructors))
@@ -442,10 +442,10 @@ func FuzzAuthPayload(f *testing.F) {
 		if minClientEpoch > ProtocolEpoch {
 			t.Fatalf("epoch window [%d, %d] is empty — no client can complete the handshake", minClientEpoch, ProtocolEpoch)
 		}
-		// Absent epoch means 0 (serve_auth.go:53-55): every client up to
-		// v1.2.0-alpha.4 predates the field, so a payload that omits it and
-		// carries a token must still be admitted. Raising minClientEpoch above
-		// 0 locks those clients out, and fails here rather than in the field.
+		// Absent epoch means 0 (serve_auth.go): every client up to
+		// v1.2.0-alpha.4 predates the field. Since epoch 2 the floor is the
+		// current epoch, so a payload that omits it must be refused, never
+		// slip through as a client the server no longer speaks to.
 		//
 		// "Omits" is decided by decoding into a *int rather than by looking
 		// the key up in fields: encoding/json falls back to a
@@ -456,8 +456,8 @@ func FuzzAuthPayload(f *testing.F) {
 			Epoch *int `json:"epoch"`
 		}
 		hasEpoch := json.Unmarshal(env.Payload, &epochProbe) == nil && epochProbe.Epoch != nil
-		if !hasEpoch && decoded && !admitted {
-			t.Fatalf("auth payload %q omits epoch, as every client up to v1.2.0-alpha.4 does, but the epoch window [%d, %d] refuses the default 0", env.Payload, minClientEpoch, ProtocolEpoch)
+		if !hasEpoch && admitted {
+			t.Fatalf("auth payload %q omits epoch, yet the epoch window [%d, %d] admitted it", env.Payload, minClientEpoch, ProtocolEpoch)
 		}
 		if !admitted {
 			return

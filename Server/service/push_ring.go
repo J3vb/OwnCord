@@ -212,12 +212,13 @@ func (d *PushDispatcher) SendRing(ctx context.Context, p RingPush) {
 			items = append(items, pushRoundItem{sub: sub, req: req})
 		}
 	}
+	job := d.ringLane.newJob()
 	for attempt := 1; attempt <= pushRingMaxAttempts && len(items) > 0; attempt++ {
 		if attempt > 1 {
 			d.sleep(ctx, pushRingRetryBackoff)
 		}
 		items = d.runRound(items, func(item pushRoundItem) bool {
-			return d.attemptRing(ctx, p, item, attempt)
+			return d.attemptRing(ctx, job, p, item, attempt)
 		})
 	}
 }
@@ -236,14 +237,14 @@ func (d *PushDispatcher) ringAudience(ctx context.Context, userIDs []int64) []in
 	return out
 }
 
-// attemptRing re-checks, before every attempt, that the subscription is the one the request was built for
-// and, for a ring, that it still rings for this user and they have not blocked the caller since.
-func (d *PushDispatcher) attemptRing(ctx context.Context, p RingPush, item pushRoundItem, attempt int) bool {
-	if !d.subscriptionStillCurrent(ctx, item) {
-		return false
-	}
-	if !p.End && (!d.ringing(p.ChannelID, item.sub.UserID) || d.recipientBlocksAuthor(ctx, item.sub.UserID, p.CallerID)) {
-		return false
-	}
-	return d.deliver(ctx, item, attempt == pushRingMaxAttempts)
+// attemptRing re-checks, once the send slot is held before every attempt, that the subscription is the one
+// the request was built for and, for a ring, that it still rings for this user and they have not blocked the
+// caller since.
+func (d *PushDispatcher) attemptRing(ctx context.Context, job *pushJob, p RingPush, item pushRoundItem, attempt int) bool {
+	return d.deliver(ctx, job, item, attempt == pushRingMaxAttempts, func() bool {
+		if !d.subscriptionStillCurrent(ctx, item) {
+			return false
+		}
+		return p.End || (d.ringing(p.ChannelID, item.sub.UserID) && !d.recipientBlocksAuthor(ctx, item.sub.UserID, p.CallerID))
+	})
 }

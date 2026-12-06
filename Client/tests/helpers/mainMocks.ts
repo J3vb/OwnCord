@@ -56,7 +56,7 @@ export const mockApiState = { host: "" };
 // server-info payload returned by the mocked client, so a test can drive the
 // registration-mode snapshot `runHealthChecks` stores per host (B7-15a).
 export const mockServerInfo: { value: unknown } = {
-  value: { name: "Test Server", protocol_epoch: 1, browser_client_enabled: false },
+  value: { name: "Test Server", protocol_epoch: 2, browser_client_enabled: false },
 };
 
 export const mockHealthFails = { value: false };
@@ -131,10 +131,6 @@ export function prefsAppearanceMock() {
   return { applyStoredAppearance: vi.fn() };
 }
 
-export function netConnectionDiagnosticsMock() {
-  return { configureConnectionDiagnostics: vi.fn() };
-}
-
 export function pagesMainPagePrefetchMock() {
   return { prefetchMainPage: mockPrefetchMainPage };
 }
@@ -161,7 +157,7 @@ export function netCredentialsMock() {
     saveCredential: vi.fn().mockResolvedValue(true),
     loadCredential: vi.fn().mockResolvedValue(null),
     resumeSavedSession: vi.fn().mockResolvedValue(null),
-    deleteCredential: vi.fn().mockResolvedValue(undefined),
+    deleteCredential: vi.fn().mockResolvedValue(true),
     createUserUpdateCredentialSaver: vi.fn(() => vi.fn()),
   };
 }

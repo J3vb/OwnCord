@@ -358,7 +358,7 @@ func (s *AttentionService) evalCertificate(r attentionReadings, now time.Time) {
 	action := "Replace the certificate before it expires (docs/deployment.md, \"Rotating the self-signed certificate\"; a manual certificate is reloaded on restart), then publish the new fingerprint from the Dashboard so members can check it."
 	warn, critical := attentionCertWarn, attentionCertCritical
 	if r.certMode == "acme" {
-		action = "Let's Encrypt should have renewed this certificate by now, so renewal is failing. Background renewal failures are not logged: check that port 80 reaches this server from the internet and that the domain's DNS points here. You'll find the renewed certificate's fingerprint on the Dashboard once it is served; publish it to members."
+		action = "Let's Encrypt should have renewed this certificate by now, so renewal is failing; the server log has a warning about it. Check that port 80 reaches this server from the internet and that the domain's DNS points here. You'll find the renewed certificate's fingerprint on the Dashboard once it is served; publish it to members."
 		renew := min(r.cert.NotAfter.Sub(r.cert.NotBefore)/3, attentionACMERenewMax)
 		warn, critical = renew*2/3, renew/3
 	}

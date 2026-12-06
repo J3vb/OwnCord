@@ -15,6 +15,9 @@ type dbtx struct {
 	writer *sql.DB
 	reader *sql.DB
 	stmts  *readStmtCache
+	// cached makes every read-only query use stmts, as withCachedReads does for one
+	// call, without a context per call; only DB.qc, for constant-SQL lookups, sets it.
+	cached bool
 }
 
 func (t *dbtx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
@@ -27,14 +30,23 @@ func (t *dbtx) PrepareContext(ctx context.Context, query string) (*sql.Stmt, err
 
 func (t *dbtx) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
 	pool := t.pool(query)
-	if t.stmts != nil && cachedReads(ctx) && isReadOnlySQL(query) {
+	if t.stmts != nil && (t.cached || cachedReads(ctx)) && isReadOnlySQL(query) {
 		return t.stmts.query(ctx, pool, query, args...)
 	}
 	return pool.QueryContext(ctx, query, args...)
 }
 
+// QueryRowContext uses the statement cache on the cached handle (DB.qc) or under
+// withCachedReads, like QueryContext. A
+// full cache or a failed prepare runs the plain query, whose Row reports any error.
 func (t *dbtx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return t.pool(query).QueryRowContext(ctx, query, args...)
+	pool := t.pool(query)
+	if t.stmts != nil && (t.cached || cachedReads(ctx)) && isReadOnlySQL(query) {
+		if s, err := t.stmts.stmt(ctx, pool, query); err == nil && s != nil {
+			return s.QueryRowContext(ctx, args...)
+		}
+	}
+	return pool.QueryRowContext(ctx, query, args...)
 }
 
 func (t *dbtx) pool(query string) *sql.DB {

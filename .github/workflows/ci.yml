@@ -923,6 +923,12 @@ jobs:
         # real unused-export finding sit invisible in every green run.
         run: npx knip
 
+      - name: Knip (production exports used only by tests)
+        # Production mode counts only the app's own entry points, so an export
+        # that nothing but a test imports fails here. A deliberate test seam
+        # carries a JSDoc `@public` tag instead of being baselined.
+        run: npm run knip:prod
+
       # `tauri-build` proves the desktop app actually bundles, but it is the
       # slow three-OS job. This compiles the Tauri target on every client PR, so
       # a broken `vite.config.desktop.ts` fails on the PR that breaks it instead
@@ -1078,6 +1084,9 @@ jobs:
 
       - name: Self-test the PR advisory diff
         run: node --test scripts/checks/osv-pr-diff.test.mjs
+
+      - name: Self-test the stale osv-scanner ignore check
+        run: node --test scripts/checks/osv-stale-ignores.test.mjs
 
       - name: Self-test the CI cost report
         run: node --test scripts/ci/ci-cost-report.test.mjs
@@ -1354,6 +1363,16 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           node scripts/checks/osv-pr-diff.mjs "$BASE_SHA"
+
+      # osv-scanner says nothing about an ignore that matches nothing, so an
+      # entry in osv-scanner.toml would outlive the bump or withdrawal that
+      # ended it. This rescans with no ignores and fails on any entry no
+      # advisory carries; the counterpart of cargo-deny's
+      # unused-ignored-advisory. Only a warning on a dev push, like cargo-deny's
+      # advisories step below; the daily dev scan runs it fatally.
+      - name: Fail on stale osv-scanner ignores
+        continue-on-error: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
+        run: node scripts/checks/osv-stale-ignores.mjs
 
       # cargo-deny reads the resolved graph through `cargo metadata`, so cargo
       # has to be on PATH. Pinned the same way rust-tests pins it.
@@ -1797,6 +1816,36 @@ jobs:
             Client/test-results/
           retention-days: 7
 
+  # N-1 client compatibility on the release path. protocol-compat.yml runs the
+  # same script on dev PRs that touch the wire fixtures; this job runs it on
+  # every PR into main and every push to main, so a release cannot reach a tag
+  # while the previous release's client breaks against its wire. It is pinned
+  # in docs/plans/b0-dev-branch-protection.sh: on a dev PR it reports
+  # `skipped` (which branch protection counts as passing, like Workflow
+  # Security Lint), and the push-to-main run is the evidence
+  # scripts/release/verify-gate-evidence.mjs reads at tag time. Across an
+  # epoch bump the script passes with an epoch-boundary report once the
+  # refusal of the old epoch is recorded (protocol/README.md, N-1
+  # compatibility).
+  protocol-n1:
+    name: Protocol N-1 Compatibility (release)
+    if: github.ref_name == 'main' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The previous release is a tag the script checks out as a worktree.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: Run the previous release's client against this wire
+        run: node scripts/ci/protocol-n1-compat.mjs
+
   # Image build is verification only, so it is skipped on dev to keep day-to-day
   # work on the fast check suite. Runs for main pushes and PRs targeting main.
   #
@@ -2003,19 +2052,17 @@ jobs:
           retention-days: 7
 
   # The browser portal (WP 6.13g1): a real server with the browser client on,
-  # serving the web bundle it embeds, driven by Chromium at its own origin. New
-  # and NON-BLOCKING: continue-on-error keeps a red run from failing the PR
-  # while the suite earns its keep; 6.13g2 promotes it once it is steady. Gated
-  # on the `webclient` capability (the client source, the web build, this suite,
-  # the embedded bundle and the portal handler), so it skips a Rust-only,
-  # test-only or docs PR. No LiveKit here: its voice case skips itself without
-  # OWNCORD_E2E_LIVEKIT_BINARY, and client-fullstack owns the media path.
+  # serving the web bundle it embeds, driven by Chromium at its own origin, with
+  # a LiveKit SFU beside it so the voice case joins a real room. Blocking since
+  # 3.0.0 marks the browser client stable: the job is a required context in
+  # docs/plans/b0-dev-branch-protection.sh. Gated on the `webclient` capability
+  # (the client source, the web build, this suite, the embedded bundle and the
+  # portal handler), so it skips a Rust-only, test-only or docs PR.
   client-web:
-    name: Client E2E (web portal, non-blocking)
+    name: Client E2E (web portal)
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.webclient == 'true') }}
     runs-on: ubuntu-latest
-    continue-on-error: true
     # tests/e2e/config/playwright.config.web.ts's 12-minute globalTimeout plus the web and
     # server builds and a cold Playwright install.
     timeout-minutes: 25
@@ -2039,7 +2086,15 @@ jobs:
       - name: Install Playwright browser
         timeout-minutes: 12
         uses: ./.github/actions/playwright-install # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+      - name: Cache livekit-server archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Client/tests/e2e/.bin/livekit-cache
+          key: livekit-archive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Client/tests/e2e/scripts/install-livekit.mjs') }}
+      - run: node tests/e2e/scripts/install-livekit.mjs
       - name: Test the web portal against a real server
+        env:
+          OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server
         run: npm run test:e2e:web
       # The binary that run built has the web bundle embedded and is still on
       # disk. Release smokes the shipped assets the same way, so this exercises
@@ -2278,6 +2333,8 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Proves the Android build hands the notices its Rust target.
+          OWNCORD_NATIVE_NOTICES: "1"
         run: |
           start=$(date +%s)
           npx tauri android build --apk --target aarch64 --ci
@@ -2403,6 +2460,7 @@ jobs:
       - client-e2e-parity
       - client-e2e-deck
       - server-docker-build
+      - protocol-n1
       - tauri-build
       - client-fullstack
       - client-web

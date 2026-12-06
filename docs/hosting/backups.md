@@ -14,7 +14,12 @@ include uploads or the key files, and some of those cannot be replaced (see
 
 ## Automatic backups
 
-In the admin panel, open **Backups & restore**. Only the Owner sees it.
+In the admin panel, open **Backups & restore**. Who sees it:
+
+- The Owner, and roles with **Restore Backups**, see **Backups & restore**.
+- Roles with **Manage Backups** (or **Administrator**) see **Backups**: they
+  can make, list and download database backups, but not restore or delete them.
+- Only the Owner can change the schedule and how long backups are kept.
 
 - **Automatic backups:** off, daily or weekly.
 - **What to back up:** **Database only**, or **Everything** (database, uploads,
@@ -134,6 +139,14 @@ server. It is shown once, so store it:
 ./chatserver token create --label backup
 ```
 
+In Docker (more in [Commands in a container](docker.md#commands-in-a-container)):
+
+```bash
+docker compose run --rm --no-deps owncord token create --label backup
+# one container:
+docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> token create --label backup
+```
+
 Then, nightly at 03:00 (Linux cron):
 
 ```bash
@@ -148,7 +161,8 @@ Invoke-RestMethod -Uri "https://localhost:8443/admin/api/backup" -Method POST -H
 ```
 
 List or remove tokens with `./chatserver token list` and
-`./chatserver token revoke <id or label>`.
+`./chatserver token revoke <id or label>` (in Docker, the same arguments after
+the image name, as above).
 
 ## Restore
 
@@ -190,24 +204,138 @@ docker compose run --rm --no-deps owncord restore --force data/backups/chatserve
 docker compose up -d
 ```
 
+With one container:
+
+```bash
+docker stop owncord
+docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> \
+  restore --force data/backups/chatserver_20260101_030000.db
+docker start owncord
+```
+
+The path is inside the container, where `data/` is the volume.
+
 It takes a safety copy first and refuses a backup made by a newer version.
 
-`chatserver restore` only takes a database file. It refuses a `.zip`. If
-uploads, keys or `config.yaml` changed too, restore your **archive** as below.
+If uploads, keys or `config.yaml` changed too, restore your **archive** as
+below. The same command takes it.
+
+### Locked out of the owner account
+
+Lost the owner password and the recovery kit? You do not need a backup. On the
+server's host, stop the server and ask for a one-time recovery credential:
+
+```bash
+./chatserver owner-recovery                  # the owner account
+./chatserver owner-recovery --user <name>    # a named account with the Owner role
+```
+
+Run it from the server's folder, as the user the server runs as, with the same
+`OWNCORD_*` environment, so it finds the same database. It prints the database
+it wrote to. With the Linux service from [deployment](../deployment.md):
+
+```bash
+sudo systemctl stop owncord
+cd /var/lib/owncord && sudo -u owncord /opt/owncord/chatserver owner-recovery
+sudo systemctl start owncord
+```
+
+In Docker:
+
+```bash
+docker compose down
+docker compose run --rm --no-deps owncord owner-recovery
+docker compose up -d
+```
+
+With one container:
+
+```bash
+docker stop owncord
+docker run --rm -v owncord-data:/app/data ghcr.io/j3vb/owncord-server:<same tag> owner-recovery
+docker start owncord
+```
+
+Docker passes what the command prints to its log driver. If your host keeps
+container output (journald, syslog or a log collector), use the credential
+straight away: once used, it is spent.
+
+Then start the server. In the OwnCord app, on the sign-in screen, choose
+**Lost your password or 2FA device? Recover your account**, and enter your
+username, the credential and a new password.
+
+- The credential is printed once, works once and expires after an hour. Run
+  the command again for a new one; it replaces the old one. It stays valid for
+  that hour even if you remember your password, so use it or let it expire.
+- Only its hash is stored. The audit log records that it was issued.
+- It refuses while the server runs, and while a restore is waiting to finish.
+- Using it signs you in without two-factor sign-in, signs out every device and
+  revokes every API token. If you lost your authenticator app, turn two-factor
+  sign-in off and on again in **Settings**. If the server requires two-factor
+  sign-in for everyone, turn that off first, then back on.
 
 ### Restore from a full archive
 
-The panel and `chatserver restore` do not restore a `.zip`. Do it by hand:
+The panel does not restore a `.zip`. Stop the server and use the same command:
 
-1. Stop the server.
-2. **Remove** the live `data/` folder (do not copy on top of it).
-3. Unpack the archive. Put its `data/` folder and `config.yaml` where the old
-   ones were.
-4. Start the server.
+```bash
+./chatserver restore /path/to/scheduled_20260101_030000.zip          # shows what it would do
+./chatserver restore --force /path/to/scheduled_20260101_030000.zip  # does it
+```
 
 Download the archive from the **Backups & restore** page, or take it from the
-backup folder. Check that `data/chatserver.db`, `data/totp.key` and
-`data/erasure.key` are in the unpacked `data/` folder before you start.
+backup folder. Do not unpack it yourself.
+
+With `--force` the command:
+
+1. Checks the whole archive and its database first, and refuses a database
+   made by a newer version. Nothing changes when a check fails.
+2. Saves the current files as `pre_restore_<time>.zip` in the backup folder.
+   To undo the restore, restore that file the same way.
+3. Keeps every account deletion and message clean-up done since the archive was
+   taken. Going back to an older archive does not bring erased data back.
+4. Keeps a key file the archive lacks (`totp.key`, `erasure.key`,
+   `push_vapid.key`) from the current folder.
+5. Swaps the data folder in one go. The backup folder stays where it is.
+
+Good to know:
+
+- `config.yaml` stays as it is. Add `--with-config` to put the archive's back
+  too. The command says when the two differ.
+- The archive must sit outside the data folder, or in the backup folder.
+- If the archive's deletion records were made with another `erasure.key`, the
+  command refuses. Put the matching `erasure.key` (or `OWNCORD_ERASURE_KEY`)
+  back first.
+- If the command stops part way (power loss, a full disk), the server will not
+  start. Run the same `restore --force` again: it first puts the old files
+  back, then restores.
+- It needs free space for the unpacked archive, and in the backup folder for
+  the `pre_restore_` archive.
+- Run it as the user the server runs as, from the server's folder. The restored
+  files belong to whoever runs the command. For the Linux service:
+  `cd /var/lib/owncord && sudo -u owncord /opt/owncord/chatserver restore --force <archive.zip>`.
+- A link in the data folder to another disk (for the database, uploads or
+  backups) stays; what it points at is restored.
+- If the database, uploads or backup folder was moved in the admin panel after
+  the archive was taken, the command refuses. Set it back to where the archive
+  had it first.
+
+In Docker, an archive in the backup folder is already in the container:
+
+```bash
+docker compose down
+docker compose run --rm --no-deps owncord restore --force data/backups/scheduled_20260101_030000.zip
+docker compose up -d
+```
+
+For an archive on the host, mount it for that one run:
+
+```bash
+docker compose run --rm --no-deps -v /path/on/host/archive.zip:/restore.zip:ro owncord restore --force /restore.zip
+```
+
+Leave out `--with-config` in Docker: `config.yaml` is mounted read-only. Copy
+the archive's `config.yaml` to the host yourself if you need it.
 
 What happens step by step during a restore, and the edge cases, is in the
 [reference](reference.md#how-a-restore-works).

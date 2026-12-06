@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -65,13 +66,56 @@ func TestUpload_AllowOnlyMode(t *testing.T) {
 	}
 }
 
-// An owner who allows an extension never unlocks the content blocks: a PE
-// executable is refused whatever it is called.
-func TestUpload_MagicBlocksApplyToAnAllowedExtension(t *testing.T) {
+var peBytes = []byte("MZ\x90\x00\x03\x00\x00\x00")
+
+// A Windows program is refused by default, by name and by content.
+func TestUpload_ExeRefusedByDefault(t *testing.T) {
+	t.Parallel()
+	h := fileTypeHarness(t, storage.FileTypePolicy{Blocked: storage.DefaultBlockedExtensions})
+	assertBlocked(t, h, "tool.exe", peBytes, ".exe")
+	assertBlocked(t, h, "tool.dll", peBytes, ".dll")
+	assertBlocked(t, h, "photo.png", peBytes, "PE executable")
+}
+
+// Letting .exe or .dll through by name lifts the PE content block for files
+// named that way only: a program under another name and every other content
+// block still apply.
+func TestUpload_OwnerUnblockedExeAccepted(t *testing.T) {
 	t.Parallel()
 	h := fileTypeHarness(t, storage.FileTypePolicy{Allowed: []string{"exe", "txt"}})
-	assertBlocked(t, h, "tool.exe", []byte("MZ\x90\x00\x03\x00\x00\x00"), "PE executable")
-	assertBlocked(t, h, "notes.txt", []byte("#!/bin/sh\necho hi\n"), "shell script")
+	if rr := doUpload(t, h.router, h.token, "file", "Tool.EXE", peBytes); rr.Code != http.StatusCreated {
+		t.Fatalf("Tool.EXE: status %d, body %s", rr.Code, rr.Body.String())
+	}
+	assertBlockedKeeping(t, h, "notes.txt", peBytes, "PE executable", 1)
+	assertBlockedKeeping(t, h, "tool.exe", []byte("#!/bin/sh\necho hi\n"), "shell script", 1)
+	assertBlockedKeeping(t, h, "tool.dll", peBytes, ".dll", 1)
+}
+
+func TestUpload_SavedBlockedListWithoutExe(t *testing.T) {
+	t.Parallel()
+	h := fileTypeHarness(t, storage.FileTypePolicy{Blocked: storage.DefaultBlockedExtensions})
+	if _, err := service.NewSettingsService(h.database).Patch(context.Background(), h.userID, map[string]string{
+		service.UploadBlockedExtensionsKey: "bat, dll",
+	}); err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+	if rr := doUpload(t, h.router, h.token, "file", "setup.exe", peBytes); rr.Code != http.StatusCreated {
+		t.Fatalf("setup.exe after the owner unblocked it: status %d, body %s", rr.Code, rr.Body.String())
+	}
+	assertBlockedKeeping(t, h, "setup.exe.txt", peBytes, "PE executable", 1)
+	assertBlockedKeeping(t, h, "lib.dll", peBytes, ".dll", 1)
+}
+
+func assertBlockedKeeping(t *testing.T, h *quotaHarness, filename string, content []byte, detail string, onDisk int) {
+	t.Helper()
+	rr := doUpload(t, h.router, h.token, "file", filename, content)
+	assertErrorCode(t, rr, http.StatusBadRequest, "BAD_REQUEST")
+	if want := "upload rejected: blocked file type: " + detail; !strings.Contains(rr.Body.String(), want) {
+		t.Fatalf("upload %q: body = %s, want %q", filename, rr.Body.String(), want)
+	}
+	if n := h.filesOnDisk(t); n != onDisk {
+		t.Fatalf("upload %q: %d file(s) on disk, want %d", filename, n, onDisk)
+	}
 }
 
 func TestUpload_SavedPolicyReplacesConfig(t *testing.T) {
@@ -113,7 +157,7 @@ func TestNewRouter_FirstAuthOKCarriesConfigFileTypes(t *testing.T) {
 		t.Fatalf("websocket.Dial: %v", err)
 	}
 	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
-	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token}})
+	raw, _ := json.Marshal(map[string]any{"type": "auth", "payload": map[string]any{"token": token, "epoch": ws.ProtocolEpoch}})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)
 	}

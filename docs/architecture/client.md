@@ -54,7 +54,7 @@ flowchart TB
         LKE["livekitE2EE.ts (1.0k LOC facade)<br/>+ features/voice/e2ee*<br/>key-holder election, room-key<br/>wrap/unwrap, peer verification"]
     end
 
-    subgraph state ["Stores (src/stores, 10 singletons)"]
+    subgraph state ["Stores (src/stores, 13 singletons)"]
         AUTH2["auth"]
         CHAN["channels<br/>(incl. roles)"]
         MSG["messages<br/>(reducers in features/messaging/)"]
@@ -64,6 +64,9 @@ flowchart TB
         BLK["blocks"]
         EMO["emoji"]
         GIF["gifFavorites"]
+        STK["stickers"]
+        THR["threads"]
+        FTH["followedThreads"]
         UIS["ui"]
     end
 
@@ -107,7 +110,7 @@ flowchart TB
 3. `dispatcher.ts` routes it to store mutators;
 4. subscribed components re-render.
 
-The 10 stores in the diagram are the ones in `src/stores/`. Some features also
+The 13 stores in the diagram are the ones in `src/stores/`. Some features also
 keep a domain store of their own (`src/features/moderation/store.ts`,
 `src/features/safety/store.ts`, `src/features/message-requests/store.ts`);
 the dispatcher is their only writer from the WebSocket too.
@@ -144,7 +147,7 @@ scheduled.
 | Updates             | `src/lib/net/updater.ts` + `update_commands.rs`                                                      | Endpoint derived from the connected server URL, https-only, TLS pinned to TOFU fingerprint, minisign-verified. On Windows the NSIS pre-install hook (`src-tauri/nsis/hooks.nsh`) waits for the old executable to unlock before the installer overwrites it, so a first update after install cannot skip the copy and relaunch the old binary                                                                                                                                                                                                                                                                                                      |
 | Settings            | `commands.rs` + `src/lib/prefs/preferences.ts`                                                       | Split persistence: Rust store (`settings.json`, key-allowlisted) _and_ raw `localStorage` for UI prefs/themes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Local stores        | `src-tauri/src/json_store.rs`                                                                        | `settings.json`, `certs.json`, `cert_web_pki.json`, `identity_pins.json` and `credential_fallback.json` in the app data dir. Every save writes a temp file, fsyncs it and renames it over the original, so a crash never leaves a torn file; clippy bans truncating writers (`fs::write`, `File::create`, `OpenOptions::truncate`, `tokio::fs::write`) elsewhere. A file that does not parse is copied to `<name>.corrupt-<unix seconds>` and logged; the two pin stores then fail closed until it is removed and the client restarted, the others start empty. A file that cannot be read, or whose copy fails, never opens, whatever the store. |
-| Theming             | `src/lib/prefs/themes.ts` + `styles/tokens.css`                                                      | CSS custom properties; 4 built-in themes + custom overrides                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Theming             | `src/lib/prefs/themes.ts` + `styles/tokens.css`                                                      | CSS custom properties; 5 built-in themes (`dark`, `midnight`, `gunmetal`, `light`, `neon-glow`) + custom overrides                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | GIF picker          | `src/lib/media/gifProvider.ts` + `features/messaging/GifPicker.ts`                                   | Calls the user's own server (`/api/v1/gif/*`) through `api.ts` — no provider API key in the bundle. Server answers `503 GIF_DISABLED` when unconfigured: the picker shows "GIFs are not enabled on this server" and `onUnavailable` disables the composer's GIF button (with a `title`/`aria-label` reason) instead of failing silently. Returned media URLs are still pinned to the `klipy.com` CDN, and the GIF images themselves are fetched through the external-content broker.                                                                                                                                                              |
 
 #### Settings search
@@ -264,7 +267,10 @@ source): 411 Vitest files and 132 Playwright specs.
 - **Installed-artifact smoke**, `client-artifact-smoke.yml`, on four targets.
   It installs the Windows x64/ARM64 NSIS and the Linux x64/ARM64 AppImage and
   deb bundles, each on its own architecture, and drives install, boot,
-  connect, media and recovery. It runs nightly on unsigned builds, and in
+  connect, media and recovery. For media, a second caller (the browser
+  client, in Edge or Chromium) joins the call and the app's own connection
+  test must see that caller's audio decode: audio energy and non-concealed
+  samples both advance, not just received bytes. It runs nightly on unsigned builds, and in
   `release.yml` before `publish` on the signed bundles. There it also updates
   from the previous release and rolls back.
 - **Stryker mutation testing**: a sharded nightly baseline

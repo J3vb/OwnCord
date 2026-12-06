@@ -39,6 +39,9 @@ type heicInfo struct {
 	// quarterTurn is whether the primary image is shown a quarter turn from
 	// how it is stored (irot of 90 or 270 degrees).
 	quarterTurn bool
+	// sampleDepth is the deepest sample bit depth, luma or chroma, of the
+	// sequence parameter sets of the coded images the decoder reads.
+	sampleDepth int
 }
 
 type isoBox struct {
@@ -195,40 +198,44 @@ func checkHEIC(r io.ReaderAt, size int64) (heicInfo, *heicMeta, heicPlan, error)
 	if err != nil {
 		return heicInfo{}, nil, heicPlan{}, err
 	}
-	if err := m.checkPlan(r, plan, uint64(size)); err != nil {
+	depth, err := m.checkPlan(r, plan, uint64(size))
+	if err != nil {
 		return heicInfo{}, nil, heicPlan{}, err
 	}
 	body, found := m.property(m.primary, "irot")
-	return heicInfo{quarterTurn: found && len(body) >= 1 && body[0]&1 == 1}, m, plan, nil
+	return heicInfo{quarterTurn: found && len(body) >= 1 && body[0]&1 == 1, sampleDepth: depth}, m, plan, nil
 }
 
 // checkPlan holds every grid the decoder assembles to its descriptor, then
-// every coded item it decodes to one picture, all under one shared budget.
-func (m *heicMeta) checkPlan(r io.ReaderAt, plan heicPlan, size uint64) error {
+// every coded item it decodes to one picture, all under one shared budget. It
+// returns the deepest sample bit depth of those coded items.
+func (m *heicMeta) checkPlan(r io.ReaderAt, plan heicPlan, size uint64) (depth int, err error) {
 	for _, id := range plan.grids {
 		if err := m.checkItemProps(id); err != nil {
-			return err
+			return 0, err
 		}
 		if err := m.checkGrid(r, id); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if len(plan.coded) == 0 {
-		return refuse("no coded image")
+		return 0, refuse("no coded image")
 	}
 	budget := heicBudget{pixels: 2 * heicMaxPixels, nals: heicMaxNALs, bytes: size}
 	for _, id := range plan.coded {
 		if m.types[id] != "hvc1" {
-			return refuse("unsupported item type")
+			return 0, refuse("unsupported item type")
 		}
 		if err := m.checkItemProps(id); err != nil {
-			return err
+			return 0, err
 		}
-		if err := m.checkCoded(r, id, &budget); err != nil {
-			return err
+		d, err := m.checkCoded(r, id, &budget)
+		if err != nil {
+			return 0, err
 		}
+		depth = max(depth, d)
 	}
-	return nil
+	return depth, nil
 }
 
 // checkItemProps refuses an association of a coded image or grid to a
@@ -440,4 +447,27 @@ func extentsAt(r io.ReaderAt, ext []heicExtent, pos uint64, buf []byte) error {
 		return nil
 	}
 	return refuse("item data layout")
+}
+
+// extentsSpan reads len(buf) bytes at pos of the data the extents make up in
+// turn, across extents as the decoder joins them.
+func extentsSpan(r io.ReaderAt, ext []heicExtent, pos uint64, buf []byte) error {
+	for _, e := range ext {
+		if len(buf) == 0 {
+			break
+		}
+		if pos >= e.length {
+			pos -= e.length
+			continue
+		}
+		n := min(uint64(len(buf)), e.length-pos)
+		if _, err := r.ReadAt(buf[:n], int64(e.off+pos)); err != nil { //nolint:gosec // extents were checked against the file size
+			return refuse("unreadable item data")
+		}
+		buf, pos = buf[n:], 0
+	}
+	if len(buf) != 0 {
+		return refuse("item data layout")
+	}
+	return nil
 }

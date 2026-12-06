@@ -1,6 +1,6 @@
 /**
  * The video decode lists of the other users in our voice channel, for
- * `resolveVideoCodec`. Reads the voice store; kept apart from `videoCodec.ts`
+ * `resolveCodecChoice`. Reads the voice store; kept apart from `videoCodec.ts`
  * so that module (imported by the settings UI) stays free of store imports.
  */
 

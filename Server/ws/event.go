@@ -46,8 +46,9 @@ type Result struct {
 	SetActivity  *activityChange
 	SetListening *listeningChange
 	// SetE2EEAnnounce replaces the client's stored voice E2EE announce so late-
-	// joiner replay, resume and grace-window paths relay it.
-	SetE2EEAnnounce *e2eeAnnounce
+	// joiner replay, resume and grace-window paths relay it, and relays it, only
+	// while the slot is still in the relay's channel.
+	SetE2EEAnnounce *voiceE2EEAnnounceSet
 	// SetVoiceWatching stores the watched-screen-share set on the voice slot and
 	// relays it (voice_watch) from the applier only if the slot is still in that
 	// channel.
@@ -260,8 +261,8 @@ func (e PresenceEvent) deliveryClass() deliveryClass { return classPresence }
 func (e PresenceEvent) Payload() []byte              { return e.payload }
 
 // PresenceOthersEvent is the "offline" half of an invisible user's presence, to
-// everyone except the subject. EmitEvents routes it onto BroadcastToAllExcept
-// (normal priority, replayable) so it shares the durable FIFO of the user's other
+// everyone except the subject. EmitEvents routes it onto the hub's broadcast queue
+// (broadcastPresenceFrame: normal priority, replayable) so it shares the durable FIFO of the user's other
 // presence frames, not the drop-on-overflow one.
 type PresenceOthersEvent struct {
 	excludeUserID int64
@@ -399,8 +400,8 @@ type CallSignalEvent struct {
 	eventType    string
 	targetUserID int64
 	payload      []byte
-	// ownDevices narrows delivery to the target's sockets that declared
-	// call_sync: the sender's own other devices.
+	// ownDevices marks the sender's own devices as the target: every socket of
+	// that account, the sending one included (its client has already acted).
 	ownDevices bool
 }
 

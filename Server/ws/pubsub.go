@@ -164,11 +164,6 @@ func (ps *PubSub) PublishLow(topic Topic, msg []byte, excludeUserID int64) int {
 	return ps.publishWithPriority(topic, msg, excludeUserID, PriorityLow, nil)
 }
 
-// PublishGlobal sends msg to every client on the "global" topic at normal priority.
-func (ps *PubSub) PublishGlobal(msg []byte) int {
-	return ps.Publish(TopicGlobal, msg, 0)
-}
-
 // publishWithPriority routes to the client send method for priority; allow, when non-nil, drops subscribers
 // it rejects.
 func (ps *PubSub) publishWithPriority(topic Topic, msg []byte, excludeUserID int64, priority int, allow func(userID int64) bool) int {
@@ -214,34 +209,6 @@ func (ps *PubSub) subscribers(topic Topic, excludeUserID int64) []*Client {
 		}
 	}
 	return clients
-}
-
-// SubscriberCount returns the number of subscribed connections for a topic.
-func (ps *PubSub) SubscriberCount(topic Topic) int {
-	ps.mu.RLock()
-	defer ps.mu.RUnlock()
-	return len(ps.topics[topic])
-}
-
-// TopicsForUser returns the union of topics every connection of userID is subscribed to. A full scan: tests
-// and debugging only.
-func (ps *PubSub) TopicsForUser(userID int64) []Topic {
-	ps.mu.RLock()
-	defer ps.mu.RUnlock()
-	seen := map[Topic]struct{}{}
-	for c, ts := range ps.clients {
-		if c.userID != userID {
-			continue
-		}
-		for t := range ts {
-			seen[t] = struct{}{}
-		}
-	}
-	result := make([]Topic, 0, len(seen))
-	for t := range seen {
-		result = append(result, t)
-	}
-	return result
 }
 
 // TopicsForClient returns the topics a client is subscribed to; debugging and tests.

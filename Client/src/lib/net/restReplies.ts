@@ -33,6 +33,7 @@ import type {
   SearchResponse,
   ServerInfoResponse,
   StickerResponse,
+  ThreadInfo,
   ThreadListResponse,
   UploadResponse,
   UserStorage,
@@ -65,6 +66,7 @@ import type {
   UserNote,
 } from "../apiShared";
 import type { PushSubscribeResponse, PushVapidResponse } from "../apiPush";
+import type { BatchReadsResponse } from "./requestBatcher";
 
 export interface RestReplyShapes {
   NoBody: void;
@@ -107,6 +109,7 @@ export interface RestReplyShapes {
   MessagesAroundResponse: MessagesAroundResponse;
   PurgeResponse: PurgeResponse;
   ReactionUsersResponse: ReactionUsersResponse;
+  ThreadInfo: ThreadInfo;
   ThreadListResponse: ThreadListResponse;
   ChannelMediaPage: ChannelMediaPage;
   ChannelMediaMonthsResponse: ChannelMediaMonthsResponse;
@@ -127,4 +130,5 @@ export interface RestReplyShapes {
   AdminUserList: AdminUser[];
   PushVapidResponse: PushVapidResponse;
   PushSubscribeResponse: PushSubscribeResponse;
+  BatchReadsResponse: BatchReadsResponse;
 }

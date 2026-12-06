@@ -22,7 +22,7 @@ function serverInfoRoute(mode: string) {
     status: 200,
     body: {
       name: "Test Server",
-      protocol_epoch: 1,
+      protocol_epoch: 2,
       browser_client_enabled: false,
       registration_mode: mode,
     },

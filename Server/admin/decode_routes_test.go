@@ -39,7 +39,7 @@ func TestAdminAPI_JSONBodyRoutes_OverTheCapIs413AndMalformedIs400(t *testing.T) 
 	database := openMigratedAdminDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
-	handler := cappedBody(admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc), 1024)
+	handler := cappedBody(admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc), 1024)
 	_, token := sessionFor(t, database, "decode-owner", 1)
 	targetID, _ := sessionFor(t, database, "decode-target", 4)
 	chID, err := database.CreateChannel(t.Context(), "decode-general", "text", "", "", 0)
@@ -95,7 +95,7 @@ func TestAdminAPI_JSONBodyRoutes_OverTheCapIs413AndMalformedIs400(t *testing.T) 
 func TestAdminAPI_SupportBundle_OverItsOneKiBCapIs413(t *testing.T) {
 	database := supportTestDB(t)
 	svc := service.New(database, auth.NewRateLimiter())
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil, svc)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	_, token := sessionFor(t, database, "bundle-owner", 1)
 
 	cases := []struct {

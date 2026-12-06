@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,7 @@ var validB64Key = base64.StdEncoding.EncodeToString(make([]byte, 65))
 
 func TestVoiceE2EEAnnounceV2_HappyPath(t *testing.T) {
 	deps := VoiceDeps{}
-	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key}
+	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key, Signature: validB64Sig}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100}
 
 	result := handleVoiceE2EEAnnounceV2(context.Background(), cmd, info, deps)
@@ -25,18 +26,15 @@ func TestVoiceE2EEAnnounceV2_HappyPath(t *testing.T) {
 	if result.SetE2EEAnnounce == nil {
 		t.Fatal("expected SetE2EEAnnounce to be set")
 	}
-	if result.SetE2EEAnnounce.key != validB64Key {
-		t.Errorf("expected SetE2EEAnnounce key %q, got %q", validB64Key, result.SetE2EEAnnounce.key)
+	if result.SetE2EEAnnounce.announce.key != validB64Key {
+		t.Errorf("expected SetE2EEAnnounce key %q, got %q", validB64Key, result.SetE2EEAnnounce.announce.key)
 	}
 
-	// Should emit a VoiceE2EEAnnounceEvent to the voice channel.
-	if len(result.Events) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(result.Events))
+	// The relay goes to the voice channel, from the applier.
+	if len(result.Events) != 0 {
+		t.Fatalf("expected no direct events, got %d", len(result.Events))
 	}
-	evt, ok := result.Events[0].(VoiceChannelEvent)
-	if !ok {
-		t.Fatalf("expected VoiceChannelEvent, got %T", result.Events[0])
-	}
+	evt := result.SetE2EEAnnounce.relay
 	if evt.VoiceChannelID() != 100 {
 		t.Errorf("expected voice channel 100, got %d", evt.VoiceChannelID())
 	}
@@ -113,38 +111,38 @@ func TestVoiceE2EEAnnounceV2_SignatureStored(t *testing.T) {
 	if result.Error != nil {
 		t.Fatalf("unexpected error: %v", result.Error)
 	}
-	if result.SetE2EEAnnounce == nil || result.SetE2EEAnnounce.key != validB64Key {
+	if result.SetE2EEAnnounce == nil || result.SetE2EEAnnounce.announce.key != validB64Key {
 		t.Fatalf("SetE2EEAnnounce = %+v, want key %q", result.SetE2EEAnnounce, validB64Key)
 	}
-	if result.SetE2EEAnnounce.sig != validB64Sig {
-		t.Fatalf("SetE2EEAnnounce sig = %q, want %q", result.SetE2EEAnnounce.sig, validB64Sig)
+	if result.SetE2EEAnnounce.announce.sig != validB64Sig {
+		t.Fatalf("SetE2EEAnnounce sig = %q, want %q", result.SetE2EEAnnounce.announce.sig, validB64Sig)
 	}
 	// The relayed payload must carry the signature.
-	if len(result.Events) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(result.Events))
-	}
-	evt := result.Events[0].(VoiceChannelEvent)
+	evt := result.SetE2EEAnnounce.relay
 	if !strings.Contains(string(evt.Payload()), validB64Sig) {
 		t.Errorf("relay payload missing signature: %s", evt.Payload())
 	}
 }
 
-func TestVoiceE2EEAnnounceV2_NoSignature_LegacyAccepted(t *testing.T) {
+func TestVoiceE2EEAnnounceV2_NoSignature_Refused(t *testing.T) {
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100}
 
 	result := handleVoiceE2EEAnnounceV2(context.Background(), cmd, info, deps)
 
-	if result.Error != nil {
-		t.Fatalf("legacy announce without signature must be accepted, got: %v", result.Error)
+	if result.Error == nil {
+		t.Fatal("an announce without a signature must be refused")
 	}
-	if result.SetE2EEAnnounce == nil || result.SetE2EEAnnounce.sig != "" {
-		t.Errorf("SetE2EEAnnounce = %+v, want key set and empty sig for legacy announce", result.SetE2EEAnnounce)
+	var ce ClientError
+	if !errors.As(result.Error, &ce) || ce.Code != ErrCodeBadPayload || ce.Message != "signature is required" {
+		t.Errorf("error = %+v, want BAD_PAYLOAD signature is required", result.Error)
 	}
-	evt := result.Events[0].(VoiceChannelEvent)
-	if strings.Contains(string(evt.Payload()), "signature") {
-		t.Errorf("legacy relay payload must omit signature field: %s", evt.Payload())
+	if result.SetE2EEAnnounce != nil {
+		t.Errorf("a refused announce stored %+v", result.SetE2EEAnnounce)
+	}
+	if len(result.Events) != 0 {
+		t.Errorf("a refused announce emitted %d events", len(result.Events))
 	}
 }
 

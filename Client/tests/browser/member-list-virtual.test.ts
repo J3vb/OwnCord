@@ -24,6 +24,7 @@ function roster(count: number): ReadyMember[] {
   for (let id = 1; id <= count; id++) {
     const status: UserStatus = id % 20 < 3 ? "online" : id % 20 === 3 ? "idle" : "offline";
     members.push({
+      role_ids: [],
       id,
       username: `user${String(id).padStart(4, "0")}`,
       avatar: null,
@@ -47,7 +48,6 @@ function createList(): MemberListComponent {
     currentUserRole: "member",
     onKick: noop,
     onBan: () => {},
-    onChangeRole: noop,
     onToggleBlock: noop,
   });
 }

@@ -43,6 +43,8 @@ type TLSResult struct {
 	// manual, on every handshake for ACME, so a renewal shows without a restart.
 	// Nil for TLS off.
 	Served *CertTracker
+
+	renewal *acmeRenewalWatch // acme only; see StartRenewalWatch
 }
 
 // ServedCert is a served leaf certificate's fingerprint (LeafFingerprint's
@@ -244,9 +246,20 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+// acmeOptions points the manager at another ACME directory than Let's
+// Encrypt's; the zero value is production. Tests use an in-process CA.
+type acmeOptions struct {
+	directoryURL string
+	httpClient   *http.Client
+}
+
 // loadACME sets up an autocert.Manager; serve the HTTPHandler on :80 for
 // HTTP-01 validation and the HTTPS redirect.
 func loadACME(cfg config.TLSConfig) (*TLSResult, error) {
+	return loadACMEWith(cfg, acmeOptions{})
+}
+
+func loadACMEWith(cfg config.TLSConfig, opts acmeOptions) (*TLSResult, error) {
 	if cfg.Domain == "" {
 		return nil, fmt.Errorf("TLS mode 'acme' requires tls.domain to be set (e.g. \"chat.example.com\")")
 	}
@@ -273,10 +286,14 @@ func loadACME(cfg config.TLSConfig) (*TLSResult, error) {
 		return nil, fmt.Errorf("creating ACME cache directory %s: %w", cacheDir, err)
 	}
 
+	// RenewBefore stays unset: acmeRenewalDue mirrors autocert's default schedule.
 	m := &autocert.Manager{
 		Prompt:     autocert.AcceptTOS,
 		Cache:      autocert.DirCache(cacheDir),
 		HostPolicy: autocert.HostWhitelist(cfg.Domain),
+	}
+	if opts.directoryURL != "" {
+		m.Client = &acme.Client{DirectoryURL: opts.directoryURL, HTTPClient: opts.httpClient}
 	}
 
 	// The redirect names the configured port, since the HTTPS listener need not bind 443.
@@ -306,6 +323,13 @@ func loadACME(cfg config.TLSConfig) (*TLSResult, error) {
 		TLSConfig:   tlsCfg,
 		HTTPHandler: m.HTTPHandler(redirect),
 		Served:      served,
+		renewal: &acmeRenewalWatch{
+			cache:  m.Cache,
+			domain: acmeCacheKey(cfg.Domain),
+			served: served,
+			now:    time.Now,
+			every:  acmeRenewalCheckEvery,
+		},
 	}, nil
 }
 

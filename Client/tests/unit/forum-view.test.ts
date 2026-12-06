@@ -79,6 +79,7 @@ beforeEach(() => {
   seedForum();
   setMembers([
     {
+      role_ids: [],
       id: 10,
       username: "alice",
       avatar: null,
@@ -464,6 +465,25 @@ describe("ForumView live updates", () => {
     await vi.waitFor(() => expect(titles()).toEqual(["Post 2"]));
     expect(queries().at(-1)!.get("before")).toBeNull();
     expect(openFetches()).toBe(before + 1);
+  });
+
+  it("keeps live updates that land while a reconnect's first page is in flight", async () => {
+    serve({ "0:": page([makePost(1, { message_count: 2 })]) });
+    mount();
+    await vi.waitFor(() => expect(titles()).toEqual(["Post 1"]));
+    let answer: (p: Page) => void = () => {};
+    listThreads.mockImplementationOnce(() => new Promise<Page>((r) => (answer = r)));
+    setConnectionStatus("reconnecting");
+    uiStore.flush();
+    setConnectionStatus("connected");
+    uiStore.flush();
+
+    upsertThread(makePost(1, { message_count: 9, locked: true }));
+    upsertThread(makePost(3, { last_message_at: "2026-10-23T09:00:00Z" }));
+    answer(page([makePost(1, { message_count: 2 })]));
+
+    await vi.waitFor(() => expect(titles()).toEqual(["Post 3", "Post 1"]));
+    expect(threadsStore.getState().byId.get(1)).toMatchObject({ message_count: 9, locked: true });
   });
 
   it("opens one New Post dialog for a double click during the lazy import", async () => {

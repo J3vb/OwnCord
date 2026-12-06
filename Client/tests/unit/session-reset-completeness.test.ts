@@ -29,6 +29,11 @@ import {
   noteRingSent,
   takeRingChannel,
 } from "../../src/features/direct-messages/pendingRequests";
+import { callHeldForRejoin, holdCallForRejoin } from "../../src/features/voice/rejoinHold";
+import {
+  dmPreviewPlainText,
+  rememberedDmPreviews,
+} from "../../src/features/direct-messages/dmPreviewPlainText";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,15 +46,24 @@ vi.mock("@lib/net/httpProxy", () => ({
   ensureHttpProxy: vi.fn().mockResolvedValue("http://127.0.0.1:49812"),
 }));
 import { listSessionResets, registerSessionReset } from "../../src/lib/net/sessionRegistry";
+import {
+  automaticWorkHeldMs,
+  configureGatewayProbe,
+  holdAutomaticWork,
+  isGatewayBlocked,
+  reportGatewayPage,
+} from "../../src/lib/net/gatewayBlock";
 import { authStore, clearAuth } from "../../src/stores/auth.store";
 import { emojiStore, setCustomEmoji } from "../../src/stores/emoji.store";
 import { stickersStore, setStickers } from "../../src/stores/stickers.store";
+import { setServerHost } from "../../src/features/messaging/content/attachments";
+import { externalPartition } from "../../src/features/messaging/content/attachmentExternal";
+import { fetchMediaAsObjectUrl } from "../../src/features/messaging/content/attachmentMedia";
+import { isTrustedServerUrl } from "../../src/features/messaging/content/attachmentServerFetch";
 import {
-  externalPartition,
-  fetchMediaAsObjectUrl,
-  isTrustedServerUrl,
-  setServerHost,
-} from "../../src/features/messaging/content/attachments";
+  fetchServerFile,
+  wireMediaPath,
+} from "../../src/features/messaging/content/attachmentServerFetch";
 import { renderGenericLinkPreview } from "../../src/features/messaging/content/embeds";
 import { renderInlineImage } from "../../src/features/messaging/content/media";
 import { getImageBox, setImageBox } from "../../src/features/messaging/content/imageSizes";
@@ -82,7 +96,7 @@ import {
   uiStore,
 } from "../../src/stores/ui.store";
 import { membersStore, setMembers, setTyping } from "../../src/stores/members.store";
-import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/MemberList";
+import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/memberListModel";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
 import type { DmChannel } from "../../src/stores/dm.store";
 import { safetyStore, setReadyNotices } from "../../src/features/safety/store";
@@ -119,8 +133,15 @@ import { pushSessionInstance } from "../../src/features/push/pushSubscription";
 import { pushStore, setPushSetting } from "../../src/features/push/store";
 import type { DispatchApi } from "../../src/features/connection/dispatchContext";
 import type { GifFavoritesApi } from "../../src/lib/media/gifProvider";
-import type { ReadyMember } from "../../src/lib/types";
+import type { ReadyMember, ThreadInfo } from "../../src/lib/types";
+import {
+  lookupThreadById,
+  type ThreadLookup,
+} from "../../src/features/navigation/channelNavigation";
+import { makePost } from "../helpers/forum-fixtures";
 import { applyServerTime, serverNow } from "../../src/lib/net/serverClock";
+import { initToast, showToastWhenReady, teardownToast } from "../../src/lib/ui/toast";
+import type { ToastContainer } from "../../src/lib/ui/toastContainer";
 
 interface Probe {
   /** The registry name this probe covers. */
@@ -145,6 +166,8 @@ const dm = makeDm({
   mentionCount: 1,
 }) as DmChannel;
 
+let answerLookup: (thread: ThreadInfo) => void = () => {};
+let lookupResult: Promise<ThreadLookup> = Promise.resolve({ kind: "unknown" });
 let roleRevBefore = 0;
 let snapshotRevBefore = 0;
 const COLLAPSED_KEY = "owncord:collapsed:a.example";
@@ -292,6 +315,14 @@ const PROBES: readonly Probe[] = [
     isInitial: () => dmStore.getState().channels.length === 0,
   },
   {
+    name: "dm:preview-text",
+    mutate: () => {
+      dmPreviewPlainText("hi", "[spoiler]");
+      expect(rememberedDmPreviews()).toBe(1);
+    },
+    isInitial: () => rememberedDmPreviews() === 0,
+  },
+  {
     name: "dm:pending-requests",
     mutate: () => {
       markRequestPending(77);
@@ -331,6 +362,27 @@ const PROBES: readonly Probe[] = [
       expect(isTrustedServerUrl(FILE_URL)).toBe(true);
     },
     isInitial: () => !isTrustedServerUrl(FILE_URL),
+  },
+  {
+    // Before the cache probe, which resets the fetch mock for its own count.
+    name: "attachmentServerFetch:suffix",
+    mutate: async () => {
+      setServerHost("chat.example");
+      fetchMock
+        .mockReset()
+        .mockResolvedValueOnce({ ok: false, status: 404, headers: new Headers() })
+        .mockResolvedValue({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "image/png" }),
+        });
+      await fetchServerFile(FILE_URL, {}, "image");
+      expectConsole("warn", /Media extension paths answered 404/);
+      expect(wireMediaPath("/api/v1/files/1", "image")).toBe("/api/v1/files/1");
+    },
+    isInitial: () => {
+      return wireMediaPath("/api/v1/files/1", "image") === "/api/v1/files/1.webp";
+    },
   },
   {
     name: "attachments:caches",
@@ -395,6 +447,23 @@ const PROBES: readonly Probe[] = [
       expect(renderInlineImage(IMAGE_URL).style.aspectRatio).toBe("400 / 333");
     },
     isInitial: () => renderInlineImage(IMAGE_URL).style.minHeight === "200px",
+  },
+  {
+    // A notice held for the main page is about the sign-in it was raised in.
+    name: "toast:held",
+    mutate: () => {
+      teardownToast();
+      showToastWhenReady("reset-probe", "warning");
+    },
+    isInitial: () => {
+      const show = vi.fn();
+      initToast({ show } as unknown as ToastContainer);
+      teardownToast();
+      const held = show.mock.calls.some((call) => call[0] === "reset-probe");
+      // Looking shows it: hold it again so the look changes nothing.
+      if (held) showToastWhenReady("reset-probe", "warning");
+      return !held;
+    },
   },
   {
     // The persisted per-URL image boxes go with the session too.
@@ -577,6 +646,16 @@ const PROBES: readonly Probe[] = [
     isInitial: () => requestsApi() === undefined,
   },
   {
+    // A planned restart's rejoin keeps the Android call service up; it belongs
+    // to the session the call was in.
+    name: "voice:rejoin-hold",
+    mutate: () => {
+      holdCallForRejoin(Date.now() + 60_000);
+      expect(callHeldForRejoin()).toBe(true);
+    },
+    isInitial: () => !callHeldForRejoin(),
+  },
+  {
     // The push session is only set in the Android app; the setting it shows is
     // the store Settings reads.
     name: "push:session",
@@ -614,6 +693,20 @@ const PROBES: readonly Probe[] = [
     name: "serverClock:offset",
     mutate: () => applyServerTime(Date.now() - 3_600_000),
     isInitial: () => Math.abs(serverNow() - Date.now()) < 1000,
+  },
+  {
+    name: "navigation:threadLookup",
+    // A lookup begun before the reset must not write into the next session's store.
+    mutate: () => {
+      const answer = new Promise<ThreadInfo>((resolve) => {
+        answerLookup = resolve;
+      });
+      lookupResult = lookupThreadById({ getThread: () => answer }, 41);
+    },
+    isInitial: async () => {
+      answerLookup(makePost(41));
+      return (await lookupResult).kind === "stale";
+    },
   },
   {
     name: "net:requestClaims",
@@ -697,6 +790,19 @@ const PROBES: readonly Probe[] = [
     },
     isInitial: () =>
       threadsStore.getState().byId.size === 0 && threadsStore.getState().focusedThreadId === null,
+  },
+  // Last: a block makes the media loaders of the probes before it wait.
+  {
+    name: "gatewayBlock:state",
+    mutate: () => {
+      configureGatewayProbe(() => Promise.resolve(false));
+      reportGatewayPage();
+      holdAutomaticWork(60_000);
+    },
+    isInitial: () => {
+      configureGatewayProbe(null);
+      return !isGatewayBlocked() && automaticWorkHeldMs() === 0;
+    },
   },
 ];
 

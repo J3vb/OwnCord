@@ -15,20 +15,17 @@ export const makeDivider = (): HTMLDivElement => createElement("div", { class: "
 
 interface NoteSectionContext {
   readonly userId: number;
-  readonly host: string;
-  readonly notes: NotesContext | undefined;
-  /** The panel's own lifetime: the note's server session when no context was given. */
-  readonly signal: AbortSignal;
+  readonly notes: NotesContext;
   /** The body's lifetime: ends on close or a switch to another DM. */
   readonly contentSignal: AbortSignal;
 }
 
-/** The private note: on the server when it keeps notes, else localStorage. */
+/** The private note, kept on the server. */
 export function appendNoteSection(
   content: HTMLElement,
-  { userId, host, notes, signal, contentSignal }: NoteSectionContext,
+  { userId, notes, contentSignal }: NoteSectionContext,
 ): void {
-  // Note section (private; on the server when it keeps notes, else localStorage)
+  // Note section (private, kept on the server)
   content.appendChild(makeDivider());
   const noteTitle = createElement(
     "div",
@@ -43,21 +40,17 @@ export function appendNoteSection(
     rows: "3",
     maxlength: String(NOTE_MAX_LENGTH),
   });
-  const binding = createNoteBinding(notes ?? { api: null, host, sessionSignal: signal }, userId);
+  const binding = createNoteBinding(notes, userId);
   // Flush an edit still waiting on its debounce when the body goes away: the
   // panel closing, or a switch to another DM.
   contentSignal.addEventListener("abort", () => binding.destroy(), { once: true });
   let noteDirty = false;
-  if (binding.remote) {
-    void binding.load(contentSignal).then(
-      (text) => {
-        if (!noteDirty && !contentSignal.aborted) noteInput.value = text;
-      },
-      () => undefined,
-    );
-  } else {
-    noteInput.value = binding.readLocal();
-  }
+  void binding.load(contentSignal).then(
+    (text) => {
+      if (!noteDirty && !contentSignal.aborted) noteInput.value = text;
+    },
+    () => undefined,
+  );
   const noteError = createElement("div", {
     class: "dps-note-error",
     role: "status",

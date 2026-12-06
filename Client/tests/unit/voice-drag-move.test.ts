@@ -13,10 +13,8 @@ vi.mock("../../src/features/profiles/openUserProfilePopup", () => ({
   closeUserProfilePopup: vi.fn(),
 }));
 
-import {
-  createChannelSidebar,
-  type ChannelReorderData,
-} from "../../src/features/channels/ChannelSidebar";
+import { createChannelSidebar } from "../../src/features/channels/ChannelSidebar";
+import { type ChannelReorderData } from "../../src/features/channels/channelSidebarTypes";
 import { setChannels } from "../../src/stores/channels.store";
 import { uiStore } from "../../src/stores/ui.store";
 import { voiceStore } from "../../src/stores/voice.store";
@@ -120,7 +118,7 @@ describe("drag a voice user onto another channel", () => {
     resetChannelsState();
     voiceStore.setState((prev) => ({ ...prev, currentChannelId: null, voiceUsers: new Map() }));
     uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected" as const }));
-    signInAs({ id: SELF_ID, username: "Me", avatar: null, role: "admin" });
+    signInAs({ role_ids: [], id: SELF_ID, username: "Me", avatar: null, role: "admin" });
     mockOpenUserProfilePopup.mockClear();
     onMove = vi.fn<(userId: number, toChannelId: number) => void>();
     onReorderChannel = vi.fn<(reorders: readonly ChannelReorderData[]) => void>();

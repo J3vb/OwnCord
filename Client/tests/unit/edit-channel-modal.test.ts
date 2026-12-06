@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useMountContainer } from "../helpers/mountContainer";
+import { createEditChannelModal } from "../../src/features/channels/editChannelDialog";
 import {
-  createEditChannelModal,
   clampVoiceLimit,
   formatSlowMode,
   MAX_SLOW_MODE_SECONDS,
   MAX_VOICE_LIMIT,
-} from "../../src/features/channels/editChannelDialog";
+} from "../../src/features/channels/editChannelLimits";
 import type {
   EditChannelModalOptions,
   EditChannelData,
@@ -25,6 +25,7 @@ import {
   checkOverlayRemovedOnDestroy,
   type MakeDialog,
 } from "../helpers/modalHarness";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("EditChannelModal", () => {
   let container: HTMLDivElement;
@@ -163,8 +164,28 @@ describe("EditChannelModal", () => {
   const save = (): void =>
     (container.querySelector("[data-testid='edit-channel-submit']") as HTMLButtonElement).click();
   const realCategories = [
-    { id: 1, name: "general", type: "text", category: "Chat", category_id: 2, position: 0 },
-    { id: 2, name: "lounge", type: "voice", category: "Gaming", category_id: 5, position: 1 },
+    {
+      id: 1,
+      name: "general",
+      type: "text",
+      category: "Chat",
+      category_id: 2,
+      position: 0,
+      can_send: true,
+      can_delete_others: false,
+      can_pin: false,
+    },
+    {
+      id: 2,
+      name: "lounge",
+      type: "voice",
+      category: "Gaming",
+      category_id: 5,
+      position: 1,
+      can_send: true,
+      can_delete_others: false,
+      can_pin: false,
+    },
   ] as const;
 
   it("pre-selects the channel's category and sends the chosen category_id", async () => {
@@ -194,8 +215,14 @@ describe("EditChannelModal", () => {
 
   it("sends the legacy name on a server that sends no ids", async () => {
     setChannels([
-      { id: 1, name: "general", type: "text", category: "Chat", position: 0 },
-      { id: 2, name: "lounge", type: "voice", category: "Gaming", position: 1 },
+      {
+        ...readyChannel(1, "general"),
+        category: "Chat",
+      },
+      {
+        ...readyChannel(2, "lounge", 1, "voice"),
+        category: "Gaming",
+      },
     ]);
     const onSave = vi.fn(async () => {});
     const { modal } = makeModal({ onSave, channelCategory: "Chat" });
@@ -569,7 +596,12 @@ describe("EditChannelModal", () => {
     }
 
     beforeEach(() => {
-      setChannels([{ id: 1, name: "general", type: "voice", category: "Chat", position: 0 }]);
+      setChannels([
+        {
+          ...readyChannel(1, "general", 0, "voice"),
+          category: "Chat",
+        },
+      ]);
     });
 
     it("offers a masked, length-capped input on an unprotected voice channel", () => {
@@ -648,11 +680,8 @@ describe("EditChannelModal", () => {
     it("follows another admin removing the password while open", () => {
       setChannels([
         {
-          id: 1,
-          name: "general",
-          type: "voice",
+          ...readyChannel(1, "general", 0, "voice"),
           category: "Chat",
-          position: 0,
           password_protected: true,
         },
       ]);
@@ -686,7 +715,11 @@ describe("EditChannelModal", () => {
 
     beforeEach(() => {
       setChannels([
-        { id: 1, name: "general", type: "text", category: "Chat", position: 0, topic: "old" },
+        {
+          ...readyChannel(1, "general"),
+          category: "Chat",
+          topic: "old",
+        },
       ]);
     });
 

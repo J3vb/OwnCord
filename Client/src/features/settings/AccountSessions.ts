@@ -1,6 +1,7 @@
 /** Account tab: status selector, signed-in sessions, data retention and account deletion. */
 
 import { createElement, appendChildren, setText, focusIsOurs } from "@lib/dom";
+import { Disposable } from "@lib/disposable";
 import type { UserStatus } from "@lib/types";
 import { errorText } from "@lib/api";
 import { loadUserStatus, onUserStatusChange, saveUserStatus } from "@lib/presence/userStatus";
@@ -118,6 +119,11 @@ export function buildSessionsSection(
     setText(result, t("devices.count", { count: list.childElementCount }));
   };
 
+  // Each listing's rows listen on their own signal: a listener registered with the
+  // section's signal would keep every replaced row alive until the tab closes.
+  let rows = new Disposable();
+  signal.addEventListener("abort", () => rows.destroy(), { once: true });
+
   /** Only the latest listing is applied: an older reply that lands late is dropped. */
   let latest = 0;
   function load(): void {
@@ -130,7 +136,12 @@ export function buildSessionsSection(
       .onListSessions()
       .then((sessions) => {
         if (signal.aborted || request !== latest) return;
-        list.replaceChildren(...sessions.map((s) => buildSessionRow(s, options, signal, recount)));
+        rows.destroy();
+        rows = new Disposable();
+        const rowSignal = rows.signal;
+        list.replaceChildren(
+          ...sessions.map((s) => buildSessionRow(s, options, rowSignal, recount)),
+        );
         recount();
         setStatusIcon(icon, "ok");
       })

@@ -2,14 +2,16 @@ package ws
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"testing"
 )
 
-// The server resolves <@id> and <@&id> tokens on every send, so the flag that tells a client to
-// send picked mentions as tokens is always on.
-func TestReadyCapabilities_AdvertiseIDMentions(t *testing.T) {
+// Epoch 2 retired the flags every admitted server had; what is left follows a runtime switch or
+// carries a timing, so the set is exact.
+func TestReadyCapabilities_OnlySwitchesAndTimings(t *testing.T) {
 	t.Parallel()
-	raw, err := json.Marshal(readyCapabilities(0, false, false, false, false))
+	raw, err := json.Marshal(readyCapabilities(0, false, false, false))
 	if err != nil {
 		t.Fatalf("marshal capabilities: %v", err)
 	}
@@ -17,8 +19,13 @@ func TestReadyCapabilities_AdvertiseIDMentions(t *testing.T) {
 	if err := json.Unmarshal(raw, &caps); err != nil {
 		t.Fatalf("unmarshal capabilities: %v", err)
 	}
-	if caps["id_mentions"] != true {
-		t.Errorf("capabilities.id_mentions = %v, want true", caps["id_mentions"])
+	want := []string{
+		"forums", "game_activity", "link_previews", "listening_activity",
+		"message_retry_floor_ms", "message_retry_window_seconds", "thread_follows", "threads",
+	}
+	got := slices.Sorted(maps.Keys(caps))
+	if !slices.Equal(got, want) {
+		t.Errorf("capability keys = %v, want %v", got, want)
 	}
 }
 
@@ -26,7 +33,7 @@ func TestReadyCapabilities_AdvertiseIDMentions(t *testing.T) {
 func TestReadyCapabilities_LinkPreviewsFollowTheSwitch(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{true, false} {
-		raw, err := json.Marshal(readyCapabilities(0, false, false, false, on))
+		raw, err := json.Marshal(readyCapabilities(0, false, false, on))
 		if err != nil {
 			t.Fatalf("marshal capabilities: %v", err)
 		}

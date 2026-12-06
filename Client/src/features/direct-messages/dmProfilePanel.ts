@@ -18,7 +18,12 @@ import { membersStore } from "@stores/members.store";
 import { createNotesContext } from "../profiles/userNotes";
 import type { DmProfileSheetDeps } from "./dmProfileSheet";
 import type { GroupMemberPanelController } from "./GroupMemberPanelController";
-import { listeningKey, DM_PROFILE_PREF, buildDmProfileUser } from "./dmProfileShared";
+import {
+  listeningKey,
+  DM_PROFILE_PREF,
+  buildDmProfileUser,
+  dmProfileBlockName as blockNameOf,
+} from "./dmProfileShared";
 import type { PageState, PageApi } from "../../pages/main-page/pageState";
 
 const sheetModule = () => import("./dmProfileSheet");
@@ -175,8 +180,7 @@ export function createDmProfilePanel(st: PageState, pg: PageApi) {
 
   /** Who a Block confirm names: the person the panel shows now. */
   function dmProfileBlockName(fallback: string): string {
-    const current = buildDmProfileUser(st.dmProfileChannelId);
-    return current?.displayName ?? current?.username ?? fallback;
+    return blockNameOf(buildDmProfileUser(st.dmProfileChannelId), fallback);
   }
 
   const sheetDeps: DmProfileSheetDeps = {
@@ -215,7 +219,6 @@ export function createDmProfilePanel(st: PageState, pg: PageApi) {
 
         st.dmProfileSidebar = createDmProfileSidebar({
           user: profileUser,
-          host: st.apiConfig.host ?? "",
           notes: createNotesContext(st.api, st.apiConfig.host ?? ""),
           focus,
           onClose: () => {

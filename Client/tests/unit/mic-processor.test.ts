@@ -269,6 +269,47 @@ describe("createMicProcessor", () => {
       expect(ctx.close).toHaveBeenCalledTimes(1);
     });
 
+    it("runs a suspended graph again before stopping RNNoise, which only a render sees", async () => {
+      const { processor, ctx } = await started();
+      ctx.audioWorklet.addModule.mockResolvedValue(undefined);
+      const enabling = processor.setEnhanced(true);
+      const rnnoise = await ready();
+      await enabling;
+      await processor.setIdle(true);
+      expect(ctx.state).toBe("suspended");
+
+      const destroying = processor.destroy();
+      await vi.waitFor(() =>
+        expect(rnnoise.port.postMessage).toHaveBeenCalledWith({ type: "destroy" }),
+      );
+      expect(ctx.state).toBe("running");
+      const stopAt = rnnoise.port.postMessage.mock.calls.findIndex(([m]) => m.type === "destroy");
+      expect(ctx.resume.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+        rnnoise.port.postMessage.mock.invocationCallOrder[stopAt]!,
+      );
+      rnnoise.emit({ type: "stopped" });
+      await destroying;
+      expect(ctx.close).toHaveBeenCalledTimes(1);
+      // Gone: no later request reaches the closed context.
+      await processor.setIdle(true);
+      expect(ctx.suspend).toHaveBeenCalledTimes(1);
+    });
+
+    it("tries the resume again on the next wake when one failed", async () => {
+      const { processor, ctx } = await started();
+      await processor.setIdle(true);
+      ctx.resume.mockRejectedValueOnce(new Error("resume refused"));
+
+      await processor.setIdle(false);
+      expect(ctx.state).toBe("suspended");
+      await processor.setIdle(false);
+      expect(ctx.state).toBe("running");
+      // A running graph needs no resume.
+      const resumes = ctx.resume.mock.calls.length;
+      await processor.setIdle(false);
+      expect(ctx.resume).toHaveBeenCalledTimes(resumes);
+    });
+
     it("closes the context anyway when the worklet never reports stopped", async () => {
       vi.useFakeTimers();
       try {

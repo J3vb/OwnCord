@@ -32,11 +32,18 @@ export interface DownloadProgress {
 }
 
 export type UpdateFailureReason =
-  "cancelled" | "not-authorized" | "android-confirm" | "android-permission" | "version-changed";
+  | "cancelled"
+  | "not-authorized"
+  | "android-confirm"
+  | "android-permission"
+  | "version-changed"
+  | "location-readonly";
 
 export type UpdateInstallState =
   | { readonly status: "idle" }
   | { readonly status: "downloading"; readonly progress: DownloadProgress | null }
+  /** A .deb asks for the system password; on Android the APK is verified and
+   *  the installer opens next (once the app is on screen). */
   | { readonly status: "installing" }
   | { readonly status: "restarting" }
   | {
@@ -47,7 +54,9 @@ export type UpdateInstallState =
        *  and waits for the user's Install tap (`android-confirm`), or OwnCord
        *  may not install apps yet (`android-permission`). `version-changed`:
        *  the server now offers a different version from the one shown, and
-       *  nothing was downloaded. Absent for every other failure. */
+       *  nothing was downloaded. `location-readonly`: an AppImage in a
+       *  folder this user cannot write; nothing was downloaded either. Absent
+       *  for every other failure. */
       readonly reason?: UpdateFailureReason;
     };
 

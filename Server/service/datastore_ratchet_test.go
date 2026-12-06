@@ -33,8 +33,10 @@ const (
 	// Store is the union of what the services call, so this only moves when a
 	// service starts or stops calling a method. It was 309 while Store listed
 	// its methods itself; it fell to 288 when each service declared its own
-	// interface and the methods no service calls left Store.
-	storeMethodBaseline = 300
+	// interface and the methods no service calls left Store. A password
+	// sign-in storing its session only while the checked credentials still
+	// hold (CreateSessionForCredentials) adds one: 295 to 296.
+	storeMethodBaseline = 296
 
 	// modelsJSONTagBaseline is the number of struct fields in db/models.go
 	// whose tag carries a json: key, json:"-" included.
@@ -73,13 +75,15 @@ const (
 	// db/attachment_model.go (models.go hit its line limit), so its tags
 	// leave the count: 128 to 121. AuditEntry gains target_name and moves
 	// into db/audit_model.go, so its ten tags leave the count: 121 to 111.
-	// Any further tag fails.
-	modelsJSONTagBaseline = 111
+	// Channel drops the never-written mixing_threshold: 111 to 110. VoiceState
+	// drops the never-written speaking (protocol epoch 2): 110 to 109. Any
+	// further tag fails.
+	modelsJSONTagBaseline = 109
 
 	// storeFullSurfaceBaseline is the compiler's own method count for Store,
 	// promoted methods from the cross-package embeds included. It closes the
 	// gap the source count leaves for growth inside a cross-package embed.
-	storeFullSurfaceBaseline = 311
+	storeFullSurfaceBaseline = 307
 )
 
 // storeCrossPackageEmbeds names every interface embedded in Store that is

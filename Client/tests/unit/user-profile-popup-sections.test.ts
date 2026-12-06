@@ -1,8 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import {
-  createUserProfilePopup,
-  type UserProfileData,
-} from "../../src/features/profiles/userProfilePopup";
+import { createUserProfilePopup } from "../../src/features/profiles/userProfilePopup";
+import { type UserProfileData } from "../../src/features/profiles/userProfileTypes";
 import type { NoteBinding } from "../../src/features/profiles/userNotes";
 import { useMountContainer } from "../helpers/mountContainer";
 
@@ -17,9 +15,7 @@ const user: UserProfileData = {
 function stubNote(): { note: NoteBinding; fail: (failed: boolean) => void } {
   let listener: (failed: boolean) => void = () => undefined;
   const note: NoteBinding = {
-    remote: false,
-    readLocal: () => "saved text",
-    load: () => Promise.resolve(""),
+    load: () => Promise.resolve("saved text"),
     change: vi.fn(),
     flush: vi.fn(),
     onFailedChange: (l) => {
@@ -37,7 +33,7 @@ describe("UserProfilePopup sections", () => {
   });
   const q = (id: string): HTMLElement | null => container.querySelector(`[data-testid="${id}"]`);
 
-  it("shows and clears the not-saved line and keeps the card on screen each time", () => {
+  it("shows and clears the not-saved line and keeps the card on screen each time", async () => {
     const { note, fail } = stubNote();
     const popup = createUserProfilePopup({ user, anchorX: 10, anchorY: 10, note });
     popup.mount(container);
@@ -52,7 +48,7 @@ describe("UserProfilePopup sections", () => {
     expect(q("upp-note-error")!.textContent).toBe("");
     // The card is taller than the window, so each re-place clamps to the margin.
     expect(tops[0]).toBe("8px");
-    expect((q("upp-note") as HTMLTextAreaElement).value).toBe("saved text");
+    await vi.waitFor(() => expect((q("upp-note") as HTMLTextAreaElement).value).toBe("saved text"));
     popup.destroy?.();
   });
 

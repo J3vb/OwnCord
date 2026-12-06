@@ -34,8 +34,7 @@ func TestAdminAPI_PatchRole_MemberLookupFailureBlanketInvalidates(t *testing.T) 
 		observeInvalidations(service.NewPermissionService(database, permissions.NewChecker(database)), inv),
 	)
 	roleSvc.SetPermissionNotifier(hub)
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, inv,
-		svcWithRoles(database, roleSvc))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, svcWithRoles(database, roleSvc))
 	token := createAdminUser(t, database)
 
 	// Strip the seeded Member role down to READ_MESSAGES — a permissions

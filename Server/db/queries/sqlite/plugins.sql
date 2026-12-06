@@ -13,13 +13,3 @@ DELETE FROM plugins WHERE id = ?;
 
 -- name: ListPlugins :many
 SELECT id, name, version, enabled, manifest_json, installed_at FROM plugins ORDER BY name;
-
--- name: PluginKVGet :one
-SELECT value FROM plugin_kv WHERE plugin_id = ? AND key = ?;
-
--- name: PluginKVSet :exec
-INSERT INTO plugin_kv (plugin_id, key, value) VALUES (?, ?, ?)
-ON CONFLICT(plugin_id, key) DO UPDATE SET value = excluded.value;
-
--- name: PluginKVDelete :exec
-DELETE FROM plugin_kv WHERE plugin_id = ? AND key = ?;

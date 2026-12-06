@@ -15,7 +15,7 @@ import { parseTimestamp } from "../messaging/formatting";
 import { authStore } from "@stores/auth.store";
 import { channelsStore } from "@stores/channels.store";
 import { membersStore, memberDisplayName } from "@stores/members.store";
-import { currentUserRoleHasPermission, topPositionFor } from "@stores/permissions";
+import { currentUserHasPermission, topPositionFor } from "@stores/permissions";
 import { Permission, type AdminUser } from "@lib/types";
 import { type ApiClient, ApiClientError, errorText } from "@lib/api";
 import type { ToastContainer, ToastType } from "@lib/ui/toastContainer";
@@ -24,10 +24,8 @@ import { shellText } from "../../i18n/shell";
 import type { BlockDeps } from "../blocks/blockActions";
 import {
   addMemberRole,
-  changeMemberRole,
   outranksPosition,
   removeMemberRole,
-  type RoleChangeDeps,
   type RoleMembershipDeps,
 } from "../moderation/roleAssignment";
 import { TIMEOUT_PRESETS } from "../moderation/timeoutPresets";
@@ -82,7 +80,7 @@ function isBanInForce(user: AdminUser): boolean {
 
 export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
   const { api, getToast, onMessageUser, onCallUser, onVoiceModerate, ui } = opts;
-  const roleDeps: RoleChangeDeps & RoleMembershipDeps = {
+  const roleDeps: RoleMembershipDeps = {
     api,
     notify: (msg, type) => getToast()?.show(msg, type),
   };
@@ -142,7 +140,7 @@ export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
   async function fetchBanned(): Promise<void> {
     // Read the role live, like MemberList's menu gates do: a role change
     // arrives as a store update, and this section is not remounted for it.
-    if (!currentUserRoleHasPermission(Permission.BAN_MEMBERS)) {
+    if (!currentUserHasPermission(Permission.BAN_MEMBERS)) {
       bannedUsers = [];
       renderBanned();
       return;
@@ -266,7 +264,7 @@ export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
             name: displayName,
             username,
             // The server also requires MANAGE_MESSAGES to delete history.
-            canDeleteMessages: currentUserRoleHasPermission(Permission.MANAGE_MESSAGES),
+            canDeleteMessages: currentUserHasPermission(Permission.MANAGE_MESSAGES),
             submit: (req) =>
               api.adminBanMember(
                 userId,
@@ -340,8 +338,6 @@ export function createMemberPanel(opts: MemberPanelOptions): MemberPanel {
           ),
       );
     },
-    onChangeRole: (userId, username, newRole) =>
-      changeMemberRole(roleDeps, userId, username, newRole),
     onAddRole: (userId, username, roleId) => addMemberRole(roleDeps, userId, username, roleId),
     onRemoveRole: (userId, username, roleId) =>
       removeMemberRole(roleDeps, userId, username, roleId),

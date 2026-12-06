@@ -26,14 +26,6 @@ import {
 } from "./channelRow.view";
 
 // The participant row moved to its own module; importers of this one keep working.
-export {
-  VOICE_USER_PATCH_FIELDS,
-  drawVoiceUserRow,
-  patchVoiceUserRow,
-  type VoiceAudioModel,
-  type VoiceUserRowModel,
-  type VoiceVerifyModel,
-} from "./voiceUserRow.view";
 
 /** A voice channel's own row (the wrapper's `.channel-item` and the timeout
  *  notice), without its participant list. */
@@ -60,18 +52,6 @@ export type VoiceChannelChromeModel = {
    *  sets it, and an absent field reads as false. */
   readonly live?: boolean;
 };
-
-/** The fields `patchVoiceChannelChrome` changes in place. */
-export const VOICE_CHROME_PATCH_FIELDS = [
-  "passwordProtected",
-  "afk",
-  "joined",
-  "live",
-  "frozenReason",
-  "timeoutReason",
-  "capacity",
-  "mentionCount",
-] as const;
 
 function drawCapacity(
   channelId: number,
@@ -275,7 +255,8 @@ function patchTimeoutNotice(
 }
 
 /**
- * Bring a drawn wrapper to `next`; only `VOICE_CHROME_PATCH_FIELDS` differ.
+ * Bring a drawn wrapper to `next`; only the password, AFK, joined, live,
+ * frozen, timeout, capacity and mention fields may differ.
  * Classes other modules add to the row (a drop indicator) are kept, and
  * `tabindex` is left to the roving navigation that owns it.
  */

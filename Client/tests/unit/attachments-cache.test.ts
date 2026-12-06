@@ -167,19 +167,21 @@ vi.stubGlobal("indexedDB", {
 
 import {
   clearAttachmentCaches,
-  EXTERNAL_IMAGE_CACHE_MAX,
-  EXTERNAL_IMAGE_CACHE_MAX_BYTES,
   clearExternalImageCache,
   fetchExternalImage,
   fetchImageAsObjectUrl,
-  IMAGE_CACHE_MAX_BYTES,
-  IMAGE_DB_MAX_BYTES,
   recoverEvictedImage,
   renderAttachment,
   setAttachmentCacheScope,
   setServerHost,
   pruneAttachmentCacheScope,
 } from "../../src/features/messaging/content/attachments";
+import {
+  EXTERNAL_IMAGE_CACHE_MAX,
+  EXTERNAL_IMAGE_CACHE_MAX_BYTES,
+} from "../../src/features/messaging/content/attachmentExternal";
+import { IMAGE_CACHE_MAX_BYTES } from "../../src/features/messaging/content/attachmentCacheState";
+import { IMAGE_DB_MAX_BYTES } from "../../src/features/messaging/content/attachmentIdb";
 import { createAvatarElement } from "../../src/features/profiles/avatar";
 
 const { imageResponse } = mocks;
@@ -785,14 +787,24 @@ describe("one download per attachment", () => {
   });
 
   it("does not ask again for an image the server reported missing", async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 404 });
+    // `Vary: *` marks the 404 as the server's own, so the canonical path is not tried.
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 404,
+      headers: { get: (name: string) => (name === "vary" ? "*" : null) },
+    });
     const row = await mountTwoRowsThenRemount();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(row.querySelector(".msg-media-fallback")).not.toBeNull();
   });
 
   it("still asks again when the viewer presses Retry", async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 404 });
+    // `Vary: *` marks the 404 as the server's own, so the canonical path is not tried.
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 404,
+      headers: { get: (name: string) => (name === "vary" ? "*" : null) },
+    });
     const row = await mountTwoRowsThenRemount();
 
     fetchMock.mockResolvedValue(imageResponse());
@@ -805,7 +817,12 @@ describe("one download per attachment", () => {
   });
 
   it("the missing-image set is bounded", async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 404 });
+    // `Vary: *` marks the 404 as the server's own, so the canonical path is not tried.
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 404,
+      headers: { get: (name: string) => (name === "vary" ? "*" : null) },
+    });
     const missing = (i: number): string => `https://example.com/api/v1/files/gone-${i}`;
 
     for (let i = 1; i <= 1001; i++) {

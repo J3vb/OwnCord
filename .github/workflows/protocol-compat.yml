@@ -2,7 +2,7 @@ name: Protocol N-1 Compatibility
 
 # ARCH-027: run the previous release's client dispatcher against the current
 # server wire transcripts. The fixtures under protocol/fixtures/ are forced to
-# match what the server sends today (Server/ws/protocol_epoch1_contract_test.go),
+# match what the server sends today (Server/ws/protocol_fixtures_contract_test.go),
 # so a change that an older client cannot process fails here, in the PR that
 # makes it. Local run and failure guidance: protocol/README.md, "N-1
 # compatibility". The script does the work; this job only gives it a checkout
@@ -10,7 +10,9 @@ name: Protocol N-1 Compatibility
 #
 # Not a required check on dev: it is a separate workflow so it can path-filter
 # on the files that change the wire. The weekly run catches a previous release
-# that moved (a new tag) with no fixture change in flight.
+# that moved (a new tag) with no fixture change in flight. ci.yml runs the same
+# script unfiltered on PRs into main and pushes to main ("Protocol N-1
+# Compatibility (release)"), which is the copy the release gate reads.
 
 on:
   pull_request:

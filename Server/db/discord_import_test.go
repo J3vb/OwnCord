@@ -514,7 +514,7 @@ func TestRetention_ServerWindowCoversPublishedImportsNotPendingOnes(t *testing.T
 		t.Error("a pending import channel is in the retention windows")
 	}
 	cutoff := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC).AddDate(0, 0, -30)
-	removed, _, err := database.SweepRetention(ctx, published, cutoff, 100)
+	_, removed, _, err := database.SweepRetentionJournaled(ctx, 0, published, cutoff, 100, true)
 	if err != nil || len(removed) != 2 {
 		t.Errorf("sweep of the published import = %v, %v; want its 2 old messages", removed, err)
 	}

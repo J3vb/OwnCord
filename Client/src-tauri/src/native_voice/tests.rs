@@ -1,15 +1,5 @@
 use super::*;
 
-/// Proves both that the SDK version is readable and that a libwebrtc symbol
-/// links and runs. If the prebuilt archive were missing or ABI-mismatched,
-/// this binary would not link at all.
-#[test]
-fn build_info_reports_sdk_and_libwebrtc() {
-    let info = native_voice_build_info();
-    assert!(info.contains("livekit 0.10.0"), "unexpected: {info}");
-    assert!(info.contains("libwebrtc-ok"), "unexpected: {info}");
-}
-
 #[test]
 fn video_codecs_probe_runs() {
     // Either answer is valid for a build; the probe must not panic.

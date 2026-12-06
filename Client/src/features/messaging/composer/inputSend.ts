@@ -4,7 +4,6 @@
  */
 import { createElement } from "@lib/dom";
 import { createIcon } from "@lib/icons";
-import { idMentionsEnabled } from "@lib/net/serverCapabilities";
 import { composeOutgoing } from "./outgoingText";
 import { MAX_MESSAGE_LEN } from "../messageLimits";
 import { authStore } from "@stores/auth.store";
@@ -115,7 +114,11 @@ export function createInputSend(st: InputState, api: InputApi) {
    *  mode) refuses the send but, unlike `disabledReason`, leaves the draft
    *  editable — the user can keep typing and retry. */
   function sendRefusal(): string | null {
-    return st.disabledReason ?? st.sendGateReason;
+    return (
+      st.disabledReason ??
+      st.sendGateReason ??
+      (st.pendingAttachments.length > 0 ? st.attachGateReason : null)
+    );
   }
 
   /** Refuse an over-long message, offering to send it as a file. True when refused. */
@@ -182,10 +185,7 @@ export function createInputSend(st: InputState, api: InputApi) {
     // Built-in slash commands rewrite the text here, so the attachment and
     // send-while-uploading paths below carry the rewritten message too. A bare
     // /spoiler or /me has nothing to send and leaves the draft as typed.
-    const outgoing = composeOutgoing(
-      st.textarea.value,
-      idMentionsEnabled() ? st.pickedMentions : [],
-    );
+    const outgoing = composeOutgoing(st.textarea.value, st.pickedMentions);
     if ("empty" in outgoing) {
       showUploadError(messagingText("slash.needsText", { name: outgoing.name }));
       return;
@@ -233,7 +233,8 @@ export function createInputSend(st: InputState, api: InputApi) {
    *  in the queue. */
   function canAttachLongText(text: string): boolean {
     if (st.options.onUploadFile === undefined) return false;
-    if (st.disabledReason !== null || uploadsDisabledByServer()) return false;
+    if (st.disabledReason !== null || st.attachGateReason !== null) return false;
+    if (uploadsDisabledByServer()) return false;
     const maxBytes = authStore.getState().uploadPolicy?.max_upload_bytes ?? FALLBACK_MAX_FILE_SIZE;
     return (
       refusedExtension(LONG_PASTE_FILENAME) === null &&

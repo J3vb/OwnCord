@@ -82,9 +82,8 @@ export interface MessageUser {
 /** User object with role, used in auth_ok and member_join. */
 export interface UserWithRole extends MessageUser {
   readonly role: string;
-  /** Every role the user holds, top role first. Absent from an older
-   *  server, where `role` is the only role. */
-  readonly role_ids?: readonly number[];
+  /** Every role the user holds, top role first. */
+  readonly role_ids: readonly number[];
   readonly totp_enabled?: boolean;
   /** The user's profile text. Null = unset. Sent for every member since the
    *  server's 3C-7 (absent from older servers). */
@@ -148,8 +147,8 @@ export interface ReadyChannel {
   readonly name: string;
   readonly type: ChannelType;
   readonly category: string | null;
-  /** The category's id, 0 when none. Absent from older servers: group by `category`. */
-  readonly category_id?: number;
+  /** The category's id, 0 when none. */
+  readonly category_id: number;
   /** The category's place in the category order, 0 when none. */
   readonly category_position?: number;
   /** Channel topic ("" = none). Absent from older servers. */
@@ -163,9 +162,9 @@ export interface ReadyChannel {
    * Whether the current user may post in this channel — authoritative,
    * server-computed (base role ± channel overrides, admin bypass, and the
    * announcement MANAGE_MESSAGES rule). Drives the composer affordance; the
-   * server still enforces. Absent from older servers.
+   * server still enforces.
    */
-  readonly can_send?: boolean;
+  readonly can_send: boolean;
   /**
    * Whether the current user may mute, deafen, move or disconnect voice
    * participants in this channel — server-computed from the same authorizer
@@ -183,14 +182,20 @@ export interface ReadyChannel {
   readonly can_move_voice?: boolean;
   /**
    * Whether the current user may delete other people's messages here, as the
-   * server computed it from the channel's effective permissions. Absent from
-   * older servers: fall back to the role's MANAGE_MESSAGES, never to false.
+   * server computed it from the channel's effective permissions.
    */
-  readonly can_delete_others?: boolean;
-  /** Whether the current user may pin and unpin here. Same absent rule as can_delete_others. */
-  readonly can_pin?: boolean;
+  readonly can_delete_others: boolean;
+  /** Whether the current user may pin and unpin here. */
+  readonly can_pin: boolean;
   /** Whether the current user may react here. Absent from older servers: treat as true. */
   readonly can_react?: boolean;
+  /** Whether the current user may attach files here. Absent from older servers: treat as true. */
+  readonly can_attach?: boolean;
+  /**
+   * Whether slow mode does not apply to the current user here (MANAGE_MESSAGES in the channel).
+   * Absent from older servers: fall back to the role's MANAGE_MESSAGES.
+   */
+  readonly can_bypass_slow_mode?: boolean;
   /**
    * Per-channel cooldown in seconds (0 = off). Drives the composer's
    * slow-mode countdown; the server still enforces. Absent from older servers.
@@ -255,9 +260,8 @@ export interface ReadyMember {
   readonly username: string;
   readonly avatar: string | null;
   readonly role: string;
-  /** Every role the member holds, top role first. Absent from an
-   *  older server, where `role` is the only role. */
-  readonly role_ids?: readonly number[];
+  /** Every role the member holds, top role first. */
+  readonly role_ids: readonly number[];
   readonly status: UserStatus;
   /** True when the member is on the Android app. Absent = not (the server
    *  omits it when false, and for an offline member). */

@@ -9,10 +9,8 @@ import * as voiceSession from "../helpers/voiceSessionMock";
 
 vi.mock("../../src/features/voice/livekitSession", () => voiceSession.defaults());
 
-import {
-  renderInlineContent,
-  renderMessageContent,
-} from "../../src/features/messaging/content/contentParser";
+import { renderMessageContent } from "../../src/features/messaging/content/contentParser";
+import { renderInlineContent } from "../../src/features/messaging/content/contentInline";
 import { parseInline, parseBlocks, splitCodeFences } from "../../src/lib/text/markdown";
 import {
   highlightCode,

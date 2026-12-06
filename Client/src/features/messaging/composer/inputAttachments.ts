@@ -15,6 +15,7 @@ import {
   uploadsDisabledByServer,
   refusedExtension,
   MAX_ATTACHMENTS,
+  MAX_IMAGE_PREVIEW_BYTES,
   fileLabel,
   appendFileLabel,
   isPreviewableImage,
@@ -108,7 +109,9 @@ export function createInputAttachments(st: InputState, api: InputApi) {
    *  the picked bytes, else the file icon and name. A restored chip without
    *  its file has only the name. */
   function appendPreview(item: HTMLDivElement, file: File | undefined, filename: string): void {
-    if (file === undefined || !isPreviewableImage(file)) {
+    // A data: URL costs a third more than the file in webview memory, so a
+    // very large image gets the file chip instead.
+    if (file === undefined || !isPreviewableImage(file) || file.size > MAX_IMAGE_PREVIEW_BYTES) {
       appendFileLabel(item, filename);
       return;
     }
@@ -251,7 +254,11 @@ export function createInputAttachments(st: InputState, api: InputApi) {
    *  queue has room for are read, and one at a time, in drop order. */
   async function handleNativeFiles(files: readonly NativeFile[]): Promise<void> {
     if (st.options.onUploadFile === undefined || st.attachmentPreviewBar === null) return;
-    if (st.disabledReason !== null) return;
+    const blocked = st.disabledReason ?? st.attachGateReason;
+    if (blocked !== null) {
+      api.showUploadError(blocked);
+      return;
+    }
     const accepted = files.filter((f) => !refuseFile(f.name, f.size));
     const room = Math.max(0, MAX_ATTACHMENTS - st.pendingAttachments.length);
     await attachInOrder(accepted.slice(0, room));
@@ -307,7 +314,11 @@ export function createInputAttachments(st: InputState, api: InputApi) {
 
   async function handlePasteFile(file: File, draftText?: string): Promise<void> {
     if (st.options.onUploadFile === undefined || st.attachmentPreviewBar === null) return;
-    if (st.disabledReason !== null) return;
+    const blocked = st.disabledReason ?? st.attachGateReason;
+    if (blocked !== null) {
+      api.showUploadError(blocked);
+      return;
+    }
     if (refuseFile(file.name, file.size)) return;
 
     // Cap the queue at the server's hard limit. Refusing here -- before the

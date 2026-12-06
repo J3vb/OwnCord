@@ -14,7 +14,7 @@
  *
  * Badge meaning: N is the pending-request count. It badges the DM header
  * separately from unread and never adds to unread or mention counts. The
- * Moderation entry carries no badge in beta.
+ * Moderation entry carries no badge.
  *
  * A destination with no entry in NAVIGATION_DESTINATIONS shows no entry
  * anywhere, so nothing empty or nonfunctional is on screen before its

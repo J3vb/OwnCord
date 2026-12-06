@@ -58,8 +58,11 @@ mod launch_env;
 #[cfg(target_os = "linux")]
 mod linux_media;
 #[cfg(target_os = "linux")]
+mod linux_pinch;
+#[cfg(target_os = "linux")]
 mod linux_spellcheck;
 mod livekit_proxy;
+mod loopback_no_proxy;
 mod media_activity;
 // Message notifications that open their message on click (the plugin's desktop
 // backend drops clicks). Desktop-only: the plugin's mobile backend has its own
@@ -200,6 +203,12 @@ pub fn prepare_linux_launch() {
     launch_env::use_private_gstreamer_registry();
 }
 
+/// Keep requests to our own `127.0.0.1` tunnels off any HTTP proxy the
+/// environment names. Call first in `main`, before any thread starts.
+pub fn keep_loopback_off_proxies() {
+    loopback_no_proxy::apply();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // First, so a panic anywhere after the log plugin starts reaches the log.
@@ -331,11 +340,12 @@ pub fn run() {
             gpu_adapter::set_gpu_adapter,
             commands::get_settings,
             commands::save_settings,
-            commands::get_cert_fingerprint,
             #[cfg(desktop)]
             message_notification::notify_message,
             #[cfg(desktop)]
             message_notification::clear_call_notification,
+            #[cfg(desktop)]
+            message_notification::window_attention_supported,
             #[cfg(desktop)]
             unread_badge::set_unread_badge,
             commands::store_identity_pin,
@@ -367,6 +377,10 @@ pub fn run() {
             #[cfg(target_os = "android")]
             call_service::clear_call_ring,
             #[cfg(target_os = "android")]
+            call_service::call_lock_state,
+            #[cfg(target_os = "android")]
+            call_service::call_unlock,
+            #[cfg(target_os = "android")]
             metered_network::is_metered,
             #[cfg(target_os = "android")]
             push::push_status,
@@ -376,6 +390,10 @@ pub fn run() {
             push::push_register,
             #[cfg(target_os = "android")]
             push::push_unregister,
+            #[cfg(target_os = "android")]
+            push::push_unregister_host,
+            #[cfg(target_os = "android")]
+            push::push_set_live,
             #[cfg(target_os = "android")]
             mobile_audio::mobile_audio_set_session,
             #[cfg(target_os = "android")]
@@ -412,7 +430,6 @@ pub fn run() {
             livekit_proxy::start_livekit_proxy,
             livekit_proxy::stop_livekit_proxy,
             http_proxy::start_http_proxy,
-            http_proxy::stop_http_proxy,
             external_content::external_preview,
             external_content::external_image,
             #[cfg(not(target_os = "android"))]
@@ -440,8 +457,6 @@ pub fn run() {
             share_in::android::take_shared,
             #[cfg(target_os = "linux")]
             file_transfer::clipboard_files,
-            #[cfg(target_os = "linux")]
-            native_voice::native_voice_build_info,
             #[cfg(target_os = "linux")]
             native_voice::native_voice_set_key,
             #[cfg(target_os = "linux")]
@@ -702,13 +717,25 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 popout::close_all(&handle);
             }
             // Refresh the tray answer while the user is here, so the close
-            // button does not wait on the bus (window_prefs.rs).
+            // button does not wait on the bus (window_prefs.rs). Also clear
+            // the X11 urgency hint: neither GTK nor every WM drops it on
+            // focus, and while it stays set the next attention request is
+            // not a change, so the taskbar does not react to it.
             #[cfg(target_os = "linux")]
-            tauri::WindowEvent::Focused(true) => window_prefs::warm_tray_probe(
-                handle
-                    .state::<window_prefs::WindowPrefs>()
-                    .minimize_to_tray(),
-            ),
+            tauri::WindowEvent::Focused(true) => {
+                if let Err(e) = main.request_user_attention(None) {
+                    log::debug!("[window] clearing the attention request failed: {e}");
+                }
+                window_prefs::warm_tray_probe(
+                    handle
+                        .state::<window_prefs::WindowPrefs>()
+                        .minimize_to_tray(),
+                );
+            }
+            // Tray Show/Hide on Wayland tells a minimised window from one the
+            // user just left for the tray menu by this (tray.rs).
+            #[cfg(target_os = "linux")]
+            tauri::WindowEvent::Focused(false) => tray::note_focus_lost(),
             // The window's close button, Alt+F4, or the desktop
             // closing it: a quit, unless close to tray hides it.
             #[cfg(desktop)]
@@ -735,6 +762,11 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // WebKitGTK ships spell checking off — enable it in the system language.
     #[cfg(target_os = "linux")]
     linux_spellcheck::enable_spell_checking(app.handle());
+    // A touchpad pinch must not magnify the whole interface (see linux_pinch).
+    #[cfg(target_os = "linux")]
+    if let Some(main) = app.get_webview_window("main") {
+        linux_pinch::stop_page_magnification(&main);
+    }
     Ok(())
 }
 

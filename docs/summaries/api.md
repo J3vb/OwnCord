@@ -206,7 +206,7 @@ A full `send` queue **disconnects the client**, forcing it through the replay pi
 ```
 
 - **Within an epoch**, changes are additive only: new optional fields, new message types the other side may ignore. An unknown server→client type is ignored by the client; an unknown client→server type gets an `error` frame.
-- **A breaking change bumps the epoch** and sets `minClientEpoch` (`Server/ws/messages.go`); the server accepts exactly one epoch by policy. Epoch 1 additionally accepts an absent `epoch` (read as 0) for pre-epoch clients.
+- **A breaking change bumps the epoch** and sets `minClientEpoch` (`Server/ws/messages.go`); the server accepts exactly one epoch by policy, and an absent `epoch` reads as 0 and is refused.
 - The server always upgrades first: a release's signed update manifest carries its `protocol_epoch`, and `GET /api/v1/client-update` never advertises a release whose epoch is newer than the running server's. A client refused with `protocol_epoch_unsupported` sees the regular update banner when the server's epoch is the newer one.
 
 ## MCP introspection

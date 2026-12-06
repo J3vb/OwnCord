@@ -28,7 +28,7 @@ export const SHAPES: readonly Shape[] = [
   [2,["messages_days"],[1]],
   [2,["transfer_lifetime_seconds"],[1]],
   [2,["name","protocol_epoch"],[0,1],["browser_client_enabled","registration_mode","retention","upload","icon"],[2,0,6,7,0]],
-  [2,["requires_2fa"],[2],["token","partial_token"],[0,0]],
+  [2,["requires_2fa"],[2],["token","partial_token","recovery_codes_remaining"],[0,0,1]],
   [2,["id","username"],[1,0]],
   [2,[],[],["user","token","status"],[10,0,0]],
   [4,0],
@@ -164,6 +164,9 @@ export const SHAPES: readonly Shape[] = [
   [2,["id","username","role_id","role_name","status","created_at","banned"],[1,0,1,0,0,0,2],["avatar","role_ids","last_seen","ban_reason","ban_expires"],[12,65,0,0,0]],
   [0,142],
   [2,["public_key","key_id"],[0,0]],
+  [2,["id","status"],[0,1],["retry_after","body"],[1,4]],
+  [0,145],
+  [2,["responses"],[146]],
 ];
 
 export const REST_SHAPES: Readonly<Record<keyof RestReplyShapes, number>> = {
@@ -207,6 +210,7 @@ export const REST_SHAPES: Readonly<Record<keyof RestReplyShapes, number>> = {
   "MessagesAroundResponse": 103,
   "PurgeResponse": 104,
   "ReactionUsersResponse": 107,
+  "ThreadInfo": 99,
   "ThreadListResponse": 109,
   "ChannelMediaPage": 113,
   "ChannelMediaMonthsResponse": 116,
@@ -227,4 +231,5 @@ export const REST_SHAPES: Readonly<Record<keyof RestReplyShapes, number>> = {
   "AdminUserList": 143,
   "PushVapidResponse": 144,
   "PushSubscribeResponse": 43,
+  "BatchReadsResponse": 147,
 };

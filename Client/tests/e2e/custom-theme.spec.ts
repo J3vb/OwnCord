@@ -44,6 +44,8 @@ test.describe("Custom themes", () => {
     await page.getByTestId("custom-theme-save").click();
     await expect(page.getByTestId("custom-theme-css")).toBeHidden();
     await page.getByRole("button", { name: "Use Plum" }).click();
+    // A theme only stays across a restart once the keep prompt is answered.
+    await page.getByRole("button", { name: "Keep theme" }).click();
 
     await expect(page.getByTestId("custom-theme-row")).toContainText("In use");
     await expect.poll(() => bgTertiary(page)).toBe("#4a1030");
@@ -163,6 +165,7 @@ test.describe("Custom themes", () => {
     await page.getByRole("slider", { name: "Blur" }).fill("6");
     await page.getByTestId("custom-theme-save").click();
     await page.getByRole("button", { name: "Use Dusk" }).click();
+    await page.getByRole("button", { name: "Keep theme" }).click();
 
     const stored = await page.evaluate(() => {
       const key = Object.keys(localStorage).find((k) => k.startsWith("owncord:theme:custom:bg:"));

@@ -20,9 +20,10 @@ export const voiceText = defineCatalog("voice", {
   "encryption.securedLabel": "End-to-end encrypted",
   "identity.keyChanged":
     "{name} is using a key you haven't seen before. The call continues. If you didn't expect this, compare safety numbers with them.",
+  "identity.keyStoreReset":
+    "Your phone reset its key store, so this server has a new voice security key for you. People you call will see that your key changed.",
 
   "widget.channelFallback": "Voice Channel",
-  "widget.volume": "Volume",
   "widget.mutedByModerator": "You were muted by a moderator",
   "widget.deafenedByModerator": "You were deafened by a moderator",
   "widget.moderatedMutedDeafened": "You were muted and deafened by a moderator",
@@ -56,6 +57,8 @@ export const voiceText = defineCatalog("voice", {
   "widget.control.shareStop": "Stop sharing",
   "widget.control.shareOptions": "Screen share: quality, source, stop",
   "widget.control.shareDenied": "You don't have permission to share your screen here",
+  "widget.control.cameraDenied": "You don't have permission to use video here",
+  "widget.control.speakDenied": "You don't have permission to speak here",
   "widget.control.shareVideoLimit": "This channel has reached its video limit",
   "widget.control.disconnect": "Disconnect",
   "widget.control.noiseSuppression": "Enhanced Noise Suppression",
@@ -94,6 +97,11 @@ export const voiceText = defineCatalog("voice", {
   "call.cameraNumber": "Camera {n}",
   "call.infraredCamera": "{name} (infrared)",
   "call.sameNameCamera": "{name} ({n})",
+  "lockedCall.label": "Call on a locked phone",
+  "lockedCall.title": "Your phone is locked",
+  "lockedCall.hint": "Unlock your phone to use the rest of the app.",
+  "lockedCall.waiting": "Use the call notification to answer, or open the app.",
+  "lockedCall.openApp": "Open app",
 
   "callBar.region": "Voice call",
   "callBar.open": "Open call in {name}",
@@ -157,6 +165,7 @@ export const voiceText = defineCatalog("voice", {
   "tile.menuVoice": "{name}'s voice",
   "tile.muteStream": "Mute stream",
   "tile.unmuteStream": "Unmute stream",
+  "tile.sharing": "You're sharing",
   "tile.sharingScreen": "You're sharing your screen",
   "tile.sharingWindow": "You're sharing a window",
   "tile.sharingTab": "You're sharing a browser tab",
@@ -325,7 +334,6 @@ export const voiceText = defineCatalog("voice", {
   "music.share": "Share music",
   "music.stop": "Stop music",
   "music.lost": "Music sharing stopped when the connection dropped",
-  "music.sharing": "Sharing music",
   "music.volume": "Music volume: {percent}%",
   "music.mute": "Mute music",
   "music.tile.label": "{name}'s music",

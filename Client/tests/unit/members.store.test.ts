@@ -6,7 +6,7 @@ import {
   applyReadyActivities,
   applyReadyListening,
   removeMember,
-  updateMemberRole,
+  updateMemberRoles,
   updateMemberProfile,
   updatePresence,
   setTyping,
@@ -18,6 +18,7 @@ import type { ReadyMember, MemberJoinPayload } from "../../src/lib/types";
 import { resetMembersState } from "../helpers/storeResets";
 
 const MEMBER_ALICE: ReadyMember = {
+  role_ids: [],
   id: 1,
   username: "alice",
   avatar: "alice.png",
@@ -26,6 +27,7 @@ const MEMBER_ALICE: ReadyMember = {
 };
 
 const MEMBER_BOB: ReadyMember = {
+  role_ids: [],
   id: 2,
   username: "bob",
   avatar: null,
@@ -34,6 +36,7 @@ const MEMBER_BOB: ReadyMember = {
 };
 
 const MEMBER_CAROL: ReadyMember = {
+  role_ids: [],
   id: 3,
   username: "carol",
   avatar: "carol.png",
@@ -76,6 +79,7 @@ describe("members store", () => {
         username: "alice",
         avatar: "alice.png",
         role: "admin",
+        roleIds: [],
         status: "online",
         displayName: null,
         customStatus: null,
@@ -103,7 +107,7 @@ describe("members store", () => {
   describe("addMember", () => {
     it("adds a new member from member_join payload, using the payload's status", () => {
       const payload: MemberJoinPayload = {
-        user: { id: 10, username: "newuser", avatar: null, role: "member" },
+        user: { role_ids: [], id: 10, username: "newuser", avatar: null, role: "member" },
         status: "online",
       };
       addMember(payload);
@@ -113,6 +117,7 @@ describe("members store", () => {
         username: "newuser",
         avatar: null,
         role: "member",
+        roleIds: [],
         status: "online",
         displayName: null,
         customStatus: null,
@@ -122,13 +127,13 @@ describe("members store", () => {
 
     it("keeps a rejoining member's game, and adds no activity key for a new one", () => {
       addMember({
-        user: { id: 12, username: "gamer", avatar: null, role: "member" },
+        user: { role_ids: [], id: 12, username: "gamer", avatar: null, role: "member" },
         status: "online",
       });
       expect("activity" in (membersStore.getState().members.get(12) ?? {})).toBe(false);
       applyReadyActivities([{ user_id: 12, name: "Factorio", started_at: 5 }]);
       addMember({
-        user: { id: 12, username: "gamer", avatar: null, role: "member" },
+        user: { role_ids: [], id: 12, username: "gamer", avatar: null, role: "member" },
         status: "online",
       });
       expect(membersStore.getState().members.get(12)?.activity).toEqual({
@@ -139,7 +144,7 @@ describe("members store", () => {
 
     it("keeps a rejoining member's song, and adds no listening key for a new one", () => {
       addMember({
-        user: { id: 13, username: "dj", avatar: null, role: "member" },
+        user: { role_ids: [], id: 13, username: "dj", avatar: null, role: "member" },
         status: "online",
       });
       expect("listening" in (membersStore.getState().members.get(13) ?? {})).toBe(false);
@@ -147,7 +152,7 @@ describe("members store", () => {
         { user_id: 13, title: "T", artist: "", player: "VLC", started_at: 5, duration_ms: 9 },
       ]);
       addMember({
-        user: { id: 13, username: "dj", avatar: null, role: "member" },
+        user: { role_ids: [], id: 13, username: "dj", avatar: null, role: "member" },
         status: "online",
       });
       expect(membersStore.getState().members.get(13)?.listening).toEqual({
@@ -164,7 +169,7 @@ describe("members store", () => {
       // before broadcasting member_join; the store must pass that through
       // rather than assuming a join always means online.
       addMember({
-        user: { id: 11, username: "ghost", avatar: null, role: "member" },
+        user: { role_ids: [], id: 11, username: "ghost", avatar: null, role: "member" },
         status: "offline",
       });
       expect(membersStore.getState().members.get(11)?.status).toBe("offline");
@@ -174,7 +179,13 @@ describe("members store", () => {
       // Fail safe: a server that has not shipped the status field yet must
       // not cause a hidden user to render as online.
       addMember({
-        user: { id: 12, username: "legacy-server-user", avatar: null, role: "member" },
+        user: {
+          role_ids: [],
+          id: 12,
+          username: "legacy-server-user",
+          avatar: null,
+          role: "member",
+        },
       });
       expect(membersStore.getState().members.get(12)?.status).toBe("offline");
     });
@@ -182,7 +193,7 @@ describe("members store", () => {
     it("does not remove existing members", () => {
       setMembers([MEMBER_ALICE]);
       addMember({
-        user: { id: 10, username: "newuser", avatar: null, role: "member" },
+        user: { role_ids: [], id: 10, username: "newuser", avatar: null, role: "member" },
         status: "online",
       });
       expect(membersStore.getState().members.size).toBe(2);
@@ -207,16 +218,16 @@ describe("members store", () => {
     });
   });
 
-  describe("updateMemberRole", () => {
+  describe("updateMemberRoles", () => {
     it("updates role of an existing member", () => {
       setMembers([MEMBER_BOB]);
-      updateMemberRole(2, "admin");
+      updateMemberRoles([{ userId: 2, role: "admin", roleIds: [] }]);
       expect(membersStore.getState().members.get(2)?.role).toBe("admin");
     });
 
     it("preserves other fields", () => {
       setMembers([MEMBER_BOB]);
-      updateMemberRole(2, "admin");
+      updateMemberRoles([{ userId: 2, role: "admin", roleIds: [] }]);
       const member = membersStore.getState().members.get(2)!;
       expect(member.username).toBe("bob");
       expect(member.status).toBe("idle");
@@ -225,7 +236,7 @@ describe("members store", () => {
     it("returns same state for unknown userId", () => {
       setMembers([MEMBER_ALICE]);
       const before = membersStore.getState();
-      updateMemberRole(999, "admin");
+      updateMemberRoles([{ userId: 999, role: "admin", roleIds: [] }]);
       expect(membersStore.getState()).toBe(before);
     });
   });

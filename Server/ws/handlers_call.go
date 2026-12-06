@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
@@ -10,7 +11,7 @@ import (
 
 // Ringing is rate limited per user, not per (user, channel): the abuse is
 // spamming someone with call banners, and a per-channel key would let one user
-// ring five DMs a second.
+// ring five DMs a second. A decline is keyed per call instead (see handleCallDeclineV2).
 const (
 	callRingRateLimit = 1
 	callRingWindow    = 3 * time.Second
@@ -76,13 +77,16 @@ func handleCallRingV2(ctx context.Context, cmd Command, info ClientInfo, deps an
 // handleCallDeclineV2 tells the DM's other participants the caller is not picking
 // up. Addressed to everyone else because there is no call state to say who was
 // ringing; advisory, ignored by a client already answered. It also reaches the
-// decliner's own call_sync sockets, so a device of theirs still ringing stops.
+// decliner's own sockets, so a device of theirs still ringing stops (the one that
+// declined ignores it).
 func handleCallDeclineV2(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
 	d := deps.(CallDeps)
 	declineCmd := cmd.(CallDeclineCmd)
 
-	// Same cost shape as call_ring, so the same limit.
-	if d.Limiter != nil && !d.Limiter.Allow(auth.Key("call_decline", info.UserID), callRingRateLimit, callRingWindow) {
+	// Per call (user and DM): declining two different DMs' rings within one window must reach both
+	// callers, while a repeat on the same call is still refused.
+	declineKey := auth.Key("call_decline:"+strconv.FormatInt(info.UserID, 10), declineCmd.ChannelID)
+	if d.Limiter != nil && !d.Limiter.Allow(declineKey, callRingRateLimit, callRingWindow) {
 		return Result{Error: ClientError{Code: ErrCodeRateLimited, Message: "too many call actions"}}
 	}
 

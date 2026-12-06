@@ -20,11 +20,12 @@ import type { DmChannel, DmUser } from "@stores/dm.store";
 import { membersStore } from "@stores/members.store";
 import { voiceStore } from "@stores/voice.store";
 import { getChannelMute, isChannelMuted } from "@lib/prefs/channelMutes";
-import { markdownToPlainText } from "@lib/text/markdown";
 import { connectText } from "../../i18n/connect";
 import { rowActivity } from "../members/listeningLine";
 import { RestErrorCode } from "@lib/protocolTypes";
 import { blockedPreviewText } from "./blockedPreviewText";
+import { dmPreviewPlainText } from "./dmPreviewPlainText";
+import { dmSearchText } from "./dmSearch";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -138,20 +139,27 @@ function storedDm(dmChannel: DmChannel): DmChannel {
 // handleCreateGroupDm
 // ---------------------------------------------------------------------------
 
-/** Create a group DM with the given members and switch to it. */
+/**
+ * Create a group DM with the given members and switch to it. Resolves null on success, or the
+ * words for the failure, which the member picker shows in place so the choice is not lost.
+ */
 export async function handleCreateGroupDm(
   recipientIds: readonly number[],
   name: string,
   deps: DmHelperDeps,
-): Promise<void> {
+): Promise<string | null> {
   try {
     const result = await deps.api.createGroupDm(recipientIds, name);
     const dmChannel = dmChannelFromPayload(result);
     addDmChannel(dmChannel);
     selectDmConversation(storedDm(dmChannel), deps);
+    return null;
   } catch (err) {
-    const msg = errorText(err, connectText("app.dmCreateGroupFailed"));
-    deps.getToast()?.show(msg, "error");
+    // The server refuses without naming anyone (a block, a privacy setting, a pending request).
+    if (err instanceof ApiClientError && err.status === 403) {
+      return connectText("app.dmGroupRefused");
+    }
+    return errorText(err, connectText("app.dmCreateGroupFailed"));
   }
 }
 
@@ -169,7 +177,7 @@ export async function handleCreateGroupDm(
 export function dmPreviewText(dm: DmChannel): string {
   if (dm.lastMessageAt === "") return connectText("app.dmNoMessages");
   const text = blockedPreviewText(dm.channelId, dm.lastMessageId, dm.lastMessage, dm.participants);
-  return markdownToPlainText(text, connectText("notifications.spoiler"));
+  return dmPreviewPlainText(text, connectText("notifications.spoiler"));
 }
 
 /** Someone is in this DM's call. The one source both DM lists read for the glyph. */
@@ -214,6 +222,7 @@ export function dmConversationOf(dm: DmChannel, activeChannelId: number | null):
       username: (p.displayName ?? "") || p.username,
       avatar: p.avatar || null,
     })),
+    searchText: dmSearchText(dm),
     lastMessage: dmPreviewText(dm),
     timestamp: dm.lastMessageAt,
     unread: dm.unreadCount > 0 || dm.mentionCount > 0,

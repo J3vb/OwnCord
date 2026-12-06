@@ -3,6 +3,7 @@
 // show, and its events reach only the newest follower until it stops.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PushHostEvent } from "../../../../src/platform/contracts/pushRegistration";
+import { expectConsole } from "../../../helpers/console";
 
 const native = vi.hoisted(() => ({
   android: true,
@@ -116,6 +117,45 @@ describe("push registration on the Android host", () => {
     expect(native.unregister).toHaveBeenCalledTimes(3);
   });
 
+  it("names the server the page is on, or none, and a refusal never reaches the page", async () => {
+    native.invoke.mockResolvedValue(null);
+    await pushRegistration.setLive("h#1");
+    expect(native.invoke).toHaveBeenLastCalledWith("push_set_live", { instance: "h#1" });
+    await pushRegistration.setLive(null);
+    expect(native.invoke).toHaveBeenLastCalledWith("push_set_live", { instance: null });
+    native.invoke.mockRejectedValue("push setLive: Plugin owncord-push not initialized");
+    await expect(pushRegistration.setLive("h#1")).resolves.toBeUndefined();
+    expectConsole("warn", "Push live server not set");
+  });
+
+  it("drops every registration on a server, and a refusal never reaches the page", async () => {
+    native.invoke.mockResolvedValue(null);
+    await pushRegistration.unregisterHost("chat.example");
+    expect(native.invoke).toHaveBeenLastCalledWith("push_unregister_host", {
+      host: "chat.example",
+    });
+    native.invoke.mockRejectedValue("push unregisterHost: Plugin owncord-push not initialized");
+    await expect(pushRegistration.unregisterHost("chat.example")).resolves.toBeUndefined();
+    expectConsole("warn", "Push unregister for a server failed");
+  });
+
+  it("reports taps on a push notification until stopped, and ignores a malformed one", async () => {
+    const owner = new AbortController();
+    const tapped: string[] = [];
+    pushRegistration.onOpen(owner.signal, (instance) => tapped.push(instance));
+    await settle();
+    const open = native.listen.mock.calls.find(([, event]) => event === "open");
+    const cb = open?.[2] as (p: unknown) => void;
+    cb({ instance: "h#1" });
+    cb({ instance: "" });
+    cb({ nope: 1 });
+    expect(tapped).toEqual(["h#1"]);
+    owner.abort();
+    expect(native.unregister).toHaveBeenCalledTimes(1);
+    cb({ instance: "h#2" });
+    expect(tapped).toEqual(["h#1"]);
+  });
+
   it("does nothing outside the Android app", async () => {
     native.android = false;
     expect(pushRegistration.supported).toBe(false);
@@ -124,6 +164,11 @@ describe("push registration on the Android host", () => {
       reason: "failed",
     });
     await expect(pushRegistration.status()).resolves.toBeNull();
+    await pushRegistration.setLive("h#1");
+    await pushRegistration.unregisterHost("h");
+    pushRegistration.onOpen(new AbortController().signal, () => {});
+    await settle();
     expect(native.invoke).not.toHaveBeenCalled();
+    expect(native.listen).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@
 // and this registry is statically reachable from the entry.
 import type { WindowControl } from "../contracts/window";
 import { createLogger } from "@lib/logger";
+import { notePageZoom } from "@lib/ui/pageZoomRatio";
 import { noteWebviewZoom } from "./webviewZoom";
 
 const log = createLogger("window");
@@ -35,6 +36,7 @@ export const windowControl: WindowControl = {
     try {
       await (await import("@tauri-apps/api/webview")).getCurrentWebview().setZoom(scale);
       noteWebviewZoom(scale);
+      notePageZoom(scale);
       return true;
     } catch (err) {
       log.warn("webview zoom failed", { error: String(err) });

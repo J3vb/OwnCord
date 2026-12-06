@@ -71,7 +71,7 @@ describe("WS Dispatcher", () => {
   it("records the status the server announces for the signed-in account, from a frame or a batch", () => {
     authStore.setState((prev) => ({
       ...prev,
-      user: { id: 5, username: "me", avatar: null, role: "member" },
+      user: { role_ids: [], id: 5, username: "me", avatar: null, role: "member" },
     }));
     // Before the page has named the server, a frame is not filed under any account.
     mock.dispatch("presence", { user_id: 5, status: "dnd" });
@@ -615,6 +615,7 @@ describe("WS Dispatcher", () => {
     authStore.setState((prev) => ({
       ...prev,
       user: {
+        role_ids: [],
         id: 5,
         username: "me",
         avatar: null,

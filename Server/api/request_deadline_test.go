@@ -165,6 +165,7 @@ func TestRequestDeadline_ResponseControllerReachesConnection(t *testing.T) {
 // "METHOD /pattern" as chi.Walk reports them, or "* /prefix/*" for a mounted
 // handler that answers every method (postureKey).
 var deadlineBound = []string{
+	"POST /api/v1/batch",
 	"GET /admin/api/channels/categories",
 	"POST /admin/api/channels/categories",
 	"PUT /admin/api/channels/categories/order",
@@ -263,6 +264,7 @@ var deadlineBound = []string{
 	"GET /api/v1/channels/{id}/messages/{messageId}/reactions/{emoji}/users",
 	"GET /api/v1/channels/{id}/pins",
 	"GET /api/v1/channels/{id}/threads",
+	"GET /api/v1/threads/{id}",
 	"GET /api/v1/diagnostics/connectivity",
 	"GET /api/v1/dm-requests/",
 	"GET /api/v1/dms/",

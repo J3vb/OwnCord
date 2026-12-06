@@ -55,6 +55,7 @@
           "payload": {
             "activities": [],
             "capabilities": {
+              "batch_reads": true,
               "channel_media": true,
               "dm_privacy": true,
               "forums": true,
@@ -63,6 +64,7 @@
               "link_previews": false,
               "listening_activity": true,
               "manage_nicknames": true,
+              "media_suffix": true,
               "message_deduplication": true,
               "message_retry_floor_ms": 0,
               "message_retry_window_seconds": 86400,
@@ -373,6 +375,7 @@
           "payload": {
             "activities": [],
             "capabilities": {
+              "batch_reads": true,
               "channel_media": true,
               "dm_privacy": true,
               "forums": true,
@@ -381,6 +384,7 @@
               "link_previews": false,
               "listening_activity": true,
               "manage_nicknames": true,
+              "media_suffix": true,
               "message_deduplication": true,
               "message_retry_floor_ms": 0,
               "message_retry_window_seconds": 86400,

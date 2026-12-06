@@ -412,4 +412,18 @@ html.layout-deck .server-tree-direct .dm-member-count {
     width: 44px;
     height: 44px;
   }
+  html.layout-deck .server-tree-direct-head .category-add-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* Nothing hovers on a touch screen: the Direct "+" (New DM) always shows. */
+@media (hover: none) {
+  html.layout-deck .server-tree-direct-head .category-add-btn {
+    opacity: 1;
+  }
+}
+
+html.layout-deck .server-tree-direct .server-tree-direct-search {
+  padding: 4px 8px;
 }

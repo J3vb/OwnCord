@@ -13,6 +13,7 @@ import { voiceText } from "../../../i18n/voice";
 import { isAndroidApp } from "@lib/hostOs";
 import type { ShareSenderSample } from "../shareSenderStats";
 import { shareSource } from "../voiceWidget/shareSource";
+import { shareTrackInfo } from "@lib/voice/shareTrackInfo";
 import {
   STATS_POLL_MS,
   log,
@@ -26,6 +27,7 @@ import type { GridState, GridApi } from "./gridState";
 import type { TileConfig } from "./VideoGrid";
 import type { GridMenus } from "./gridMenus";
 import { buildTileLabel, buildTileVideo, buildViewersBadge } from "./tileParts";
+import { bindTileIdle, trackTileMenu } from "./tileIdle";
 
 function selfChip(text: string): HTMLSpanElement {
   return createElement("span", { class: "vw-chip" }, text);
@@ -40,8 +42,9 @@ function selfChips(
   audio: boolean,
 ): HTMLSpanElement[] {
   const chips: HTMLSpanElement[] = [];
-  // Read each time: the share's quality can change while it runs.
-  const shown = track?.getSettings?.().height;
+  // Read each time: the share's quality can change while it runs. A native
+  // share's track is its preview, so the host's capture height comes first.
+  const shown = shareTrackInfo(track)?.height ?? track?.getSettings?.().height;
   // Plain strings: the catalog would group 1080 as "1,080".
   if (shown === undefined) return [selfChip(audioText(audio))];
   chips.push(selfChip(voiceText("tile.qualityHeight", { height: String(shown) })));
@@ -248,6 +251,8 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
       back,
     );
     st.resizeObserver?.observe(entry.el);
+    // Someone else's screen share: its controls show while the pointer is on it.
+    if (config.isScreenshare) bindTileIdle(entry);
   }
 
   /** Loaded on first use: the menu opens only on a right-click or Shift+F10,
@@ -258,7 +263,10 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
       void import("./tileMenu").then((tileMenus) => {
         if (entry.listeners.signal.aborted || st.root?.contains(cell) !== true) return;
         if (config.isSelf) tileMenus.showSelfTileMenu(selfMenuOptions(x, y, userId, entry, opener));
-        else tileMenus.showTileMenu(tileMenuOptions(x, y, userId, entry, config, opener));
+        else
+          tileMenus.showTileMenu(
+            trackTileMenu(entry, tileMenuOptions(x, y, userId, entry, config, opener)),
+          );
       });
     entry.openMenu = openMenu;
     cell.addEventListener(

@@ -87,6 +87,11 @@ export function pollCardState(messageId: number): CardState {
   return state;
 }
 
+/** The error to show for a failed vote or end: none for a request a channel switch cancelled, which may have counted. */
+function pollFailure(code: string): string | null {
+  return code === "CANCELLED" ? null : code;
+}
+
 function errorText(code: string): string {
   switch (code) {
     case WsErrorCode.NOT_FOUND:
@@ -205,7 +210,7 @@ export function renderPollCard(
       state.selected = [];
       state.showResults = false;
     } else {
-      state.error = out.code;
+      state.error = pollFailure(out.code);
     }
     state.redraw?.();
   }
@@ -219,7 +224,7 @@ export function renderPollCard(
     const out = await opts.onPollEnd(msg.id);
     state.busy = false;
     if (out.ok) state.endSent = true;
-    else state.error = out.code;
+    else state.error = pollFailure(out.code);
     state.redraw?.();
   }
 

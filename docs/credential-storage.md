@@ -25,6 +25,17 @@ cmdkey /list | findstr /i owncord
 The Credential Manager window hides these entries, so it looks empty even when
 everything is fine.
 
+On Linux, the `credential store:` line says whether the app uses your OS
+keyring or the fallback file. A warning that an account `is stored in the
+encrypted fallback file` also means the keyring is not being used. Check that
+a keyring app is running and unlocked (GNOME Keyring, KWallet or KeePassXC).
+To list what the keyring holds, install `libsecret-tools` (`libsecret` on
+Fedora and Arch) and run:
+
+```bash
+secret-tool search --all service com.owncord.client
+```
+
 ## Technical detail
 
 The rest of this page is for contributors changing the secret store.
@@ -41,7 +52,38 @@ bus, or nobody owns the Secret Service's name and no provider could be started
 for it (checked on the bus, after a one-second wait the first time in a run,
 for a provider still starting from autostart), the OS store can hold nothing.
 Then an empty fallback means "nothing stored" and the first write creates the
-fallback copy. A provider whose start fails is an error, as before.
+fallback copy. A provider whose start fails is an error, as before. That
+exception ends once a provider has returned or kept a secret for this install:
+the client then writes an empty `os-keyring-seen` file to its app data dir,
+and from then on a missing Secret Service is a read error. A provider that the
+bus cannot start, such as KeePassXC while it is closed, would otherwise read
+as "nothing stored", and the client would create a new identity key while the
+old one sat in the closed store. If you removed your last provider for good,
+quit OwnCord and delete `~/.local/share/com.owncord.client/os-keyring-seen`
+to go back to the fallback-only behaviour; deleting it while OwnCord runs
+does nothing until the next start.
+
+When the OS store refuses access (an unlock prompt was cancelled, a wallet is
+closed), the client stops asking it for pending-message text for the rest of
+the run, since those are saved on every send: they go to the fallback file
+alone until a keyring read or write succeeds again; a queue that empties in
+that time is kept there as an empty queue rather than removed from the
+keyring. A pending-message queue's fallback copy is read before the
+keyring's, because a successful keyring write removes the fallback copy, so
+one that exists is the newest.
+
+When the OS store refuses to remove its copy of a sign-in or identity key (on
+a delete, or after a write it refused), that older copy would come back on a
+later run. The fallback file then records the account's current state instead:
+a removal, or the newer value marked as newer. A read takes such an entry
+before the keyring and never returns the keyring's older copy while it exists;
+a fallback entry that cannot be read is then an error. The first call the
+keyring answers in a run removes its older copy of every marked account, read
+again or not; a removal then leaves nothing behind, and a newer value stays as
+an ordinary fallback copy. A write the keyring keeps replaces the entry. A
+delete whose removal was only recorded still reports an error, since the
+keyring copy remains: the app says the sign-in is still stored and tries the
+removal again from the connect page.
 
 A fallback entry that cannot be decrypted or decoded is an error, never
 "nothing stored", so an identity key is never replaced because its copy could
@@ -285,7 +327,15 @@ OS app-log dir:
 credential store: OS keyring, persists until deleted (on disk)
 ```
 
-Anything else is an error line naming the problem.
+Anything else is an error line naming the problem. On Linux the startup line
+reads `credential store: OS keyring (Secret Service), persists until deleted
+(on disk); the store in use is logged at first use`, because whether a Secret
+Service answers is known only when it is first asked. Each time the answer
+changes in a run, one more line names it: `credential store: OS keyring in
+use`, `credential store: no OS keyring on this desktop (...)` (info, secrets
+are kept in the encrypted fallback file), or `credential store: OS keyring not
+answering (...)` (warning). These come from the first read or write on every
+desktop OS.
 
 ### From Windows directly
 
@@ -397,6 +447,20 @@ account name), and saved in the app-private preferences file
 back goes to the encrypted fallback file, and the Keystore wins again once it
 round-trips. A stored value whose key is gone is an error, never "nothing
 stored". The log line reads `credential store: Android Keystore`.
+
+A key the Keystore lost (an OEM or Keystore reset), or a newer key made after
+that, can never open the values sealed before. `SecretsPlugin` refuses those
+reads with `secret key missing` or `secret key mismatch`, and only those
+become an error starting `Android Keystore key lost:`. "Missing" is reported
+only when the Keystore proves there is no such key (Android 12 and later); a
+Keystore that fails or cannot tell gives an ordinary read error, and no new key
+is made while sealed values are stored
+(`secret_store::is_permanent_key_loss`). With that error, and no other, the
+saved sign-in reads as "sign in again" and the new sign-in is saved over it,
+and the voice identity key is made again (with a notice; peers see a changed
+key). Any other read failure still fails closed. Keystore values are not in
+cloud backup or device transfer (`data_extraction_rules.xml`), so a restore
+to a new phone starts empty instead.
 
 The first store call of each run moves what `credential_fallback.json` still
 holds into the Keystore: an entry leaves the file only after its Keystore copy

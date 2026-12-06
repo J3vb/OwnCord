@@ -30,10 +30,11 @@ func buildModAction(id int64, kind, reason string, expiresAt *time.Time) []byte 
 
 // NotifyModAction delivers a live mod_action frame to userID (service.ModActionNotifier),
 // targeted and unsequenced: a disconnected target sees a warning on next connect or the
-// timeout on their next send. A timeout issued or lifted also re-publishes member_timeouts
-// and re-sends per-channel can_send (RefreshUserChannels); an issued one schedules the same
-// refresh just after expiry, since nothing else announces a natural expiry. The timer
-// re-resolves live, so a stale one only re-sends current verdicts.
+// timeout on their next send. A timeout issued or lifted also re-publishes member_timeouts,
+// re-sends per-channel can_send (RefreshUserChannels) and re-applies the voice video grants
+// (applyTimeoutVoiceMedia); an issued one schedules the same refresh just after expiry, since
+// nothing else announces a natural expiry. The timer re-resolves live, so a stale one only
+// re-sends current verdicts.
 func (h *Hub) NotifyModAction(userID, actionID int64, kind, reason string, expiresAt *time.Time) {
 	h.SendToUserLow(userID, buildModAction(actionID, kind, reason, expiresAt))
 	if kind != "timeout" {
@@ -41,26 +42,72 @@ func (h *Hub) NotifyModAction(userID, actionID int64, kind, reason string, expir
 	}
 	h.publishMemberTimeouts(userID)
 	h.RefreshUserChannels(userID)
+	ctx, cancel := h.expiryCtx()
+	defer cancel()
+	h.applyTimeoutVoiceMedia(ctx, userID)
 	if expiresAt != nil {
 		h.scheduleTimeoutExpiryRefresh(userID, *expiresAt)
 	}
 }
 
+// applyTimeoutVoiceMedia brings userID's live voice sessions in line with their timeout: a
+// camera or screen share the member may no longer publish is turned off and broadcast
+// (clearRevokedVoiceMedia), and the SFU grants are re-applied, which withdraws video when a
+// timeout starts and hands it back when it ends. The microphone keeps the timeout's own
+// server-mute path (MuteForTimeout / UnmuteForTimeout). Each session takes the member lock,
+// then the moderation lock, one after the other, as the permission sweep does.
+func (h *Hub) applyTimeoutVoiceMedia(ctx context.Context, userID int64) {
+	if h.voice == nil || h.readers.Dispatch == nil || h.permChecker == nil {
+		return
+	}
+	for _, c := range h.clientsOf(userID) {
+		chID := c.voice.channel()
+		if chID == 0 {
+			continue
+		}
+		h.clearRevokedVoiceMedia(ctx, c, chID)
+		if h.livekit == nil {
+			continue
+		}
+		curChID, joinToken := c.voice.state()
+		if curChID != chID || joinToken == "" {
+			continue
+		}
+		if err := h.syncVoiceParticipantPermissions(ctx, userID, chID, joinToken); err != nil && !liveKitParticipantMissing(err) {
+			slog.Warn("voice permission reconciliation deferred", "step", "timeout", "user_id", userID, "channel_id", chID, "err", err)
+		}
+	}
+}
+
+// applyInheritedVoiceMedia runs applyTimeoutVoiceMedia for a resume that inherited a parked call:
+// a timeout issued or ended while the call was parked found no live session to apply to. The
+// caller holds no voice lock.
+func (h *Hub) applyInheritedVoiceMedia(ctx context.Context, c *Client, inheritedVoiceChID int64) {
+	if inheritedVoiceChID == 0 {
+		return
+	}
+	h.applyTimeoutVoiceMedia(ctx, c.userID)
+}
+
 // scheduleTimeoutExpiryRefresh runs RefreshUserChannels for userID just after expiresAt (a
 // second of slack for whole-second storage). The timer is in-memory; RearmTimeoutExpiries re-arms at startup.
 func (h *Hub) scheduleTimeoutExpiryRefresh(userID int64, expiresAt time.Time) {
-	time.AfterFunc(time.Until(expiresAt)+timeoutExpiryRefreshSlack, func() {
-		select {
-		case <-h.stop:
-			return
-		default:
-		}
-		h.publishMemberTimeouts(userID)
-		h.RefreshUserChannels(userID)
-		ctx, cancel := h.expiryCtx()
-		defer cancel()
-		h.liftExpiredTimeoutMute(ctx, userID)
-	})
+	time.AfterFunc(time.Until(expiresAt)+timeoutExpiryRefreshSlack, func() { h.onTimeoutExpiry(userID) })
+}
+
+// onTimeoutExpiry is the expiry timer's body; a stopped hub skips it.
+func (h *Hub) onTimeoutExpiry(userID int64) {
+	select {
+	case <-h.stop:
+		return
+	default:
+	}
+	h.publishMemberTimeouts(userID)
+	h.RefreshUserChannels(userID)
+	ctx, cancel := h.expiryCtx()
+	defer cancel()
+	h.liftExpiredTimeoutMute(ctx, userID)
+	h.applyTimeoutVoiceMedia(ctx, userID)
 }
 
 // expiryCtx is the bounded context an expiry timer's voice work runs under, derived from the
@@ -158,9 +205,6 @@ func (h *Hub) RefreshUserChannels(userID int64) {
 		}
 		var frame []byte
 		for _, live := range conns {
-			if !live.sendsChannel(ch.Type) {
-				continue
-			}
 			if frame == nil {
 				frame = buildChannelCreateFor(ch, privacy.PrivateOf(ch), affordancesFor(sub))
 			}

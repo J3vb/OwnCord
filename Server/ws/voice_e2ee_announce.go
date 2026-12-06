@@ -1,7 +1,7 @@
 package ws
 
 // e2eeAnnounce is what a client announced with voice_e2ee_announce: the ECDH P-256 public
-// key (base64), the identity-key signature over it ("" for legacy announces) and the
+// key (base64), the identity-key signature over it (always present since epoch 2) and the
 // sanitized video decode list (nil when absent). Stored, replayed and carried across resume
 // and the grace window as one value so no path can drop a field. Guarded by voiceSlot.voiceMu.
 type e2eeAnnounce struct {
@@ -27,10 +27,17 @@ func (a e2eeAnnounce) clone() e2eeAnnounce {
 	return a
 }
 
-// setE2EEAnnounce stores the announce, replacing any earlier one (an announce without a video decode list
-// clears it).
-func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
-	c.voice.setE2EE(a.clone())
+// setE2EEAnnounceIfChannel stores the announce while the connection is still in voice channel
+// chID, replacing any earlier one (an announce without a video decode list clears it).
+func (c *Client) setE2EEAnnounceIfChannel(chID int64, a e2eeAnnounce) bool {
+	return c.voice.setE2EEIfChannel(chID, a.clone())
+}
+
+// voiceE2EEAnnounceSet is a validated announce and its relay, both bound to the channel the
+// handler decided against; the applier stores and relays it only while the slot is still there.
+type voiceE2EEAnnounceSet struct {
+	announce e2eeAnnounce
+	relay    VoiceE2EEAnnounceEvent
 }
 
 func (c *Client) getE2EEAnnounce() e2eeAnnounce {

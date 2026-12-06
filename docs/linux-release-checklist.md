@@ -178,7 +178,8 @@ You should see:
 - The other person sees your screen.
 - They hear the sound from your other app.
 - They do not hear their own voice back, and not OwnCord's sounds.
-- The sound may be mono for now. That is known and is not a fail.
+- The sound is stereo. Play a left/right test tone: on headphones, they hear
+  the left and right sides apart.
 - Stop the share. The picture and the sound stop.
 
 On a machine with an NVIDIA graphics card:
@@ -215,6 +216,10 @@ You should see:
 - Click it. The OwnCord window comes to the front.
 - The message sound, join sound and ring play on the speaker you picked.
 - Use a different speaker and test again. The sound moves with it.
+- On X11, with **Flash taskbar** on: the first mention flashes or highlights
+  OwnCord's taskbar button. Bring OwnCord to the front: the highlight stops.
+  Switch away and get mentioned again: it flashes again.
+- On Wayland, Settings, Notifications has no **Flash taskbar** switch.
 
 ## 12. Unread badge
 
@@ -251,8 +256,17 @@ You should see:
 - The window hides. OwnCord keeps running.
 - Voice stays connected if you were in a call.
 - Open the tray menu. Click **Show/Hide**. The window comes back.
+- Minimise the window, then tray menu, **Show/Hide** once. The window comes
+  back. It does not need a second click (check this on Wayland too).
 - Left-click on the tray icon may do nothing on some desktops. Use the menu.
 - Tray menu, **Quit**: OwnCord exits.
+
+Also run this on an X11 desktop whose tray is XEmbed only: i3 with i3bar's
+tray, or Openbox with tint2, and no snixembed running. You should see:
+
+- The OwnCord icon really shows in the tray.
+- Closing the window hides it to that icon. It does not quit.
+- Tray menu, **Show/Hide**: the window comes back.
 
 ## 15. Close with no tray
 

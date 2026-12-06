@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { fakeTimersTest } from "../../helpers/fakeTimersTest";
 import * as mocks from "../../helpers/channelControllerMocks";
+import { readyChannel } from "../../helpers/channelVerdicts";
 import { createChannelController } from "../../../src/pages/main-page/ChannelController";
 import {
   activatePendingMessages,
@@ -10,6 +11,12 @@ import {
 } from "../../../src/features/messaging/pendingMessages";
 import type { ChannelControllerOptions } from "../../../src/pages/main-page/ChannelController";
 import { setConnectionStatus } from "@stores/ui.store";
+import {
+  channelsStore,
+  setActiveChannel,
+  setChannels,
+  updateChannel,
+} from "@stores/channels.store";
 import { setActiveTimeout } from "../../../src/features/safety/store";
 import {
   capturedMessageListOpts,
@@ -51,11 +58,13 @@ const {
   mockStartEdit,
   mockInputFocus,
   mockSetDisabled,
+  mockSetIdleHint,
   mockSetMessagePinned,
   mockAddOptimistic,
   mockMarkSendFailed,
   mockRemoveOptimistic,
   mockMarkChannelRead,
+  mockMarkChannelReadSeen,
   mockPinRevisions,
   mockReattachToPresent,
   mockJumpToMessage,
@@ -186,7 +195,6 @@ describe("createChannelController", () => {
       activatePendingMessages(
         { host: "chat.example", userId: 1 },
         { id: 1, username: "tester", avatar: null },
-        true,
       );
       const opts = makeOpts();
       const ownedCleanups = new Set<() => void>();
@@ -233,7 +241,6 @@ describe("createChannelController", () => {
       activatePendingMessages(
         { host: "chat.example", userId: 1 },
         { id: 1, username: "tester", avatar: null },
-        true,
       );
       const opts = makeOpts();
       Object.assign(opts.api, { getConfig: () => ({ host: "chat.example", token: "token" }) });
@@ -267,7 +274,7 @@ describe("createChannelController", () => {
       const owner = { host: "chat.example", userId: 1 };
       const user = { id: 1, username: "tester", avatar: null };
       const floor = Date.now() + 5 * 60 * 1000 + 1000;
-      activatePendingMessages(owner, user, true, floor);
+      activatePendingMessages(owner, user, floor);
       // A pre-floor id was persisted before the restore; save it directly so
       // the recovered path exposes it (a live send would mint a post-floor id).
       const beforeFloorId = `${Date.now()}:${crypto.randomUUID()}`;
@@ -338,30 +345,6 @@ describe("createChannelController", () => {
       ctrl.destroyChannel();
     });
 
-    it("cannot retry a saved logical identity after a server capability downgrade", async () => {
-      const owner = { host: "chat.example", userId: 1 };
-      const user = { id: 1, username: "tester", avatar: null };
-      activatePendingMessages(owner, user, true);
-      const opts = makeOpts();
-      Object.assign(opts.api, { getConfig: () => ({ host: owner.host, token: "token" }) });
-      installSendIds(opts);
-      const ctrl = createChannelController(opts);
-      ctrl.mountChannel(42, "general");
-      capturedMessageInputOpts.onSend("private text", null, [], []);
-      await vi.waitFor(() => expect(mockAddOptimistic).toHaveBeenCalledOnce());
-      activatePendingMessages(owner, user, false);
-      capturedMessageListOpts.onRetry("cid-2");
-      expect(
-        vi.mocked(opts.ws.send).mock.calls.filter(([frame]) => frame.type === "chat_send"),
-      ).toHaveLength(1);
-      expect(mockRemoveOptimistic).not.toHaveBeenCalled();
-      expect(opts.showToast).toHaveBeenCalledWith(
-        expect.stringContaining("cannot safely retry"),
-        "error",
-      );
-      ctrl.destroyChannel();
-    });
-
     it("preserves submission order between a persisted plain-text send and a synchronous reply/attachment send", async () => {
       // A plain text send (no reply, no attachment) with dedup support takes
       // an async path: it awaits savePendingText's persistence round-trip
@@ -372,7 +355,7 @@ describe("createChannelController", () => {
       // every client renders for both messages.
       const owner = { host: "chat.example", userId: 1 };
       const user = { id: 1, username: "tester", avatar: null };
-      activatePendingMessages(owner, user, true);
+      activatePendingMessages(owner, user);
       const opts = makeOpts();
       Object.assign(opts.api, { getConfig: () => ({ host: owner.host, token: "token" }) });
       let next = 0;
@@ -516,7 +499,7 @@ describe("createChannelController", () => {
       // After a jump into history the composer stays enabled; sending must
       // land the optimistic row in the live tail, not mid-history.
       mockIsWindowDetached.mockReturnValueOnce(true);
-      mockMarkChannelRead.mockClear();
+      mockMarkChannelReadSeen.mockClear();
       const { opts } = mountController();
       (opts.msgCtrl.loadMessages as ReturnType<typeof vi.fn>).mockClear();
 
@@ -530,7 +513,7 @@ describe("createChannelController", () => {
       // OC-0204: a detached-but-active channel can carry an unread/mention
       // badge dispatcher.ts left behind for messages missed below the gap —
       // jumping to present (which sending here implies) must clear it.
-      expect(mockMarkChannelRead).toHaveBeenCalledWith(42);
+      expect(mockMarkChannelReadSeen).toHaveBeenCalledWith(42);
     });
 
     it("onSend while disconnected records a failed optimistic row (no silent drop)", () => {
@@ -553,7 +536,7 @@ describe("createChannelController", () => {
       // full outbox (64 drafts) is how that write fails in practice, and the
       // row must not keep claiming an ordinary offline retry is enough.
       const owner = { host: "chat.example", userId: 1 };
-      activatePendingMessages(owner, { id: 1, username: "tester", avatar: null }, true);
+      activatePendingMessages(owner, { id: 1, username: "tester", avatar: null });
       const opts = makeOpts();
       Object.assign(opts.api, { getConfig: () => ({ host: owner.host, token: "token" }) });
       for (let i = 0; i < PENDING_MESSAGE_MAX_COUNT; i++) {
@@ -583,6 +566,19 @@ describe("createChannelController", () => {
         "error",
       );
       expect(opts.ws.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "chat_send" }));
+      ctrl.destroyChannel();
+    });
+
+    it("the composer's idle hint follows a rename of the open channel", () => {
+      setChannels([readyChannel(42, "general")]);
+      setActiveChannel(42);
+      const { ctrl } = mountController();
+      mockSetIdleHint.mockClear();
+
+      updateChannel({ id: 42, name: "announcements" });
+      channelsStore.flush();
+
+      expect(mockSetIdleHint).toHaveBeenLastCalledWith("Message #announcements");
       ctrl.destroyChannel();
     });
 
@@ -715,6 +711,53 @@ describe("createChannelController", () => {
 
       capturedMessageListOpts.onDeleteDraft("cid-2");
 
+      expect(mockRemoveOptimistic).toHaveBeenCalledWith("cid-2");
+      expect((opts.ws.send as ReturnType<typeof vi.fn>).mock.calls.length).toBe(sendCalls);
+    });
+
+    it("a file-only send shows its file names on the pending row", () => {
+      mountControllerWithSendIds();
+
+      capturedMessageInputOpts.onSend(
+        "",
+        null,
+        ["srv-1"],
+        [{ id: "srv-1", filename: "report.pdf" }],
+      );
+
+      expect(mockAddOptimistic).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: "",
+          attachments: [expect.objectContaining({ id: "srv-1", filename: "report.pdf" })],
+        }),
+      );
+    });
+
+    it("onDeleteDraft withdraws the staged files of a failed file-only send, once, without re-sending", async () => {
+      const discardUpload = vi.fn().mockRejectedValue(new Error("already released"));
+      const opts = makeOpts({
+        api: {
+          ...makeOpts().api,
+          discardUpload,
+        } as unknown as ChannelControllerOptions["api"],
+      });
+      installSendIds(opts);
+      createChannelController(opts).mountChannel(42, "general");
+      capturedMessageInputOpts.onSend(
+        "",
+        null,
+        ["srv-1"],
+        [{ id: "srv-1", filename: "report.pdf" }],
+      );
+      const sendCalls = (opts.ws.send as ReturnType<typeof vi.fn>).mock.calls.length;
+
+      capturedMessageListOpts.onDeleteDraft("cid-2");
+      // A second delete while the release is still settling must not release again.
+      capturedMessageListOpts.onDeleteDraft("cid-2");
+      await Promise.resolve();
+
+      expect(discardUpload).toHaveBeenCalledTimes(1);
+      expect(discardUpload).toHaveBeenCalledWith("srv-1");
       expect(mockRemoveOptimistic).toHaveBeenCalledWith("cid-2");
       expect((opts.ws.send as ReturnType<typeof vi.fn>).mock.calls.length).toBe(sendCalls);
     });

@@ -3,6 +3,7 @@
 import { bracketBareIPv6Host } from "@lib/ws";
 import { openSettings } from "@stores/ui.store";
 import { createUpdateNotifier } from "../../features/updates/UpdateNotifier";
+import { startUpdateLaterCue } from "../../features/updates/updateLaterCue";
 import { desktop } from "../../platform/desktop";
 import { startVoiceUiSounds } from "../../features/voice/uiSounds";
 import type { PageState } from "./pageState";
@@ -48,6 +49,8 @@ export const backgroundFeatures: readonly PageFeature[] = [
   },
 ];
 
+const openAbout = (): void => openSettings("About"); // i18n-exempt: settings tab key
+
 /** Prompts and notices, mounted on top of the finished page in this order. */
 export const overlayFeatures: readonly PageFeature[] = [
   // Auto-update notifier: checks the server for a newer client version. A
@@ -56,10 +59,18 @@ export const overlayFeatures: readonly PageFeature[] = [
   (st, root) => {
     if (!st.apiConfig.host) return;
     const serverUrl = `https://${bracketBareIPv6Host(st.apiConfig.host)}`;
-    const updateNotifier = createUpdateNotifier({ serverUrl, keepChecking: true });
-    updateNotifier.mount(root);
-    st.children.push(updateNotifier);
+    const notifier = createUpdateNotifier({ serverUrl, keepChecking: true, dockOnPhone: true });
+    notifier.mount(root);
+    st.children.push(notifier);
+    // A phone's reminder of an update put off with Later: opens Settings > About.
+    const drawerTop = root.querySelector<HTMLElement>(".unified-sidebar-header");
+    st.unsubscribers.push(startUpdateLaterCue({ root, drawerTop, openAbout }));
   },
+  // Once per device: a notice when push to the closed app needs a push app.
+  (st) =>
+    void import("../../features/push/pushSetupNotice").then(({ startPushSetupNotice }) => {
+      if (!st.tornDown) st.unsubscribers.push(startPushSetupNotice());
+    }),
   // Release notes, once, on the first start after an update, then the
   // one-time Command Deck notice. Loaded on demand so the prompts stay out of
   // the eager MainPage chunk (bundle budget).

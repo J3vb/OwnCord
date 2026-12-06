@@ -25,7 +25,6 @@ type userCoreStore interface {
 	GetUserByID(ctx context.Context, id int64) (*db.User, error)
 	GetUserByUsername(ctx context.Context, username string) (*db.User, error)
 	UpdateUserProfile(ctx context.Context, userID int64, username string, avatar, displayName, about, bannerID, bannerColor *string) error
-	UpdateUserCustomStatus(ctx context.Context, userID int64, customStatus *string) error
 	UpdateUserPassword(ctx context.Context, userID int64, newPasswordHash string) error
 	UpdateUserProfileAndIdentityKey(ctx context.Context, userID int64, username string, avatar, displayName, about, bannerID, bannerColor *string, identityKey string) error
 	DeleteOtherSessions(ctx context.Context, userID, keepSessionID int64) (int64, error)
@@ -275,27 +274,6 @@ func (s *UserService) writeProfile(ctx context.Context, u *db.User, identityKey 
 	}
 	if err := s.st.UpdateUserProfileAndIdentityKey(ctx, u.ID, u.Username, u.Avatar, u.DisplayName, u.About, u.BannerID, u.BannerColor, *identityKey); err != nil {
 		return fmt.Errorf("write profile and identity key: %w", err)
-	}
-	return nil
-}
-
-// SetCustomStatus stores (or clears, with "") the custom status.
-func (s *UserService) SetCustomStatus(ctx context.Context, userID int64, text string) error {
-	cleaned, err := cleanVisibleBounded(text, MaxCustomStatusLen, "custom_status")
-	if err != nil {
-		return err
-	}
-	if err := s.st.UpdateUserCustomStatus(ctx, userID, nullable(cleaned)); err != nil {
-		return fmt.Errorf("%w: failed to update custom status: %w", ErrInternal, err)
-	}
-	return nil
-}
-
-// ClearCustomStatus wipes the custom status on logout: a "right now" note would otherwise outlive the
-// sign-out.
-func (s *UserService) ClearCustomStatus(ctx context.Context, userID int64) error {
-	if err := s.st.UpdateUserCustomStatus(ctx, userID, nil); err != nil {
-		return fmt.Errorf("%w: failed to clear custom status: %w", ErrInternal, err)
 	}
 	return nil
 }

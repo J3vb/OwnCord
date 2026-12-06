@@ -431,7 +431,7 @@ describe("WS Dispatcher", () => {
 
   it("wires reaction_update to messages store", () => {
     // Seed current user
-    patchAuth({ user: { id: 1, username: "alex", avatar: null, role: "admin" } });
+    patchAuth({ user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "admin" } });
 
     mock.dispatch(
       "chat_message",
@@ -514,7 +514,7 @@ describe("WS Dispatcher", () => {
   });
 
   it("does not increment unread for own messages", () => {
-    patchAuth({ user: { id: 1, username: "alex", avatar: null, role: "admin" } });
+    patchAuth({ user: { role_ids: [], id: 1, username: "alex", avatar: null, role: "admin" } });
 
     seedChannels([channelRow({ id: 5, name: "other-ch" })], { activeChannelId: 1 });
 

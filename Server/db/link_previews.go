@@ -43,14 +43,6 @@ func (d *DB) UpsertLinkPreview(ctx context.Context, p LinkPreview) error {
 	return nil
 }
 
-// TouchLinkPreview records that a card was shown at lastUsedAt.
-func (d *DB) TouchLinkPreview(ctx context.Context, urlHash, lastUsedAt string) error {
-	if err := d.q.TouchLinkPreview(ctx, dbgen.TouchLinkPreviewParams{LastUsedAt: lastUsedAt, UrlHash: urlHash}); err != nil {
-		return fmt.Errorf("TouchLinkPreview: %w", err)
-	}
-	return nil
-}
-
 // GetLinkPreviewImage returns the thumbnail row under hash, or ErrNotFound.
 func (d *DB) GetLinkPreviewImage(ctx context.Context, hash string) (LinkPreviewImage, error) {
 	row, err := d.q.GetLinkPreviewImage(ctx, hash)
@@ -81,14 +73,6 @@ func (d *DB) InsertLinkPreviewImage(ctx context.Context, img LinkPreviewImage) e
 	return nil
 }
 
-// TouchLinkPreviewImage records that a thumbnail was shown at lastUsedAt.
-func (d *DB) TouchLinkPreviewImage(ctx context.Context, hash, lastUsedAt string) error {
-	if err := d.q.TouchLinkPreviewImage(ctx, dbgen.TouchLinkPreviewImageParams{LastUsedAt: lastUsedAt, Hash: hash}); err != nil {
-		return fmt.Errorf("TouchLinkPreviewImage: %w", err)
-	}
-	return nil
-}
-
 // ListMessageLinkPreviews returns the cards of one message in link order.
 func (d *DB) ListMessageLinkPreviews(ctx context.Context, messageID int64) ([]LinkPreviewCard, error) {
 	rows, err := d.q.ListMessageLinkPreviews(ctx, messageID)
@@ -104,7 +88,7 @@ func (d *DB) ListLinkPreviewsForMessages(ctx context.Context, messageIDs []int64
 	if len(messageIDs) == 0 {
 		return []LinkPreviewCard{}, nil
 	}
-	rows, err := d.q.ListLinkPreviewsForMessages(ctx, messageIDs)
+	rows, err := d.qc.ListLinkPreviewsForMessages(ctx, padIDs(messageIDs))
 	if err != nil {
 		return nil, fmt.Errorf("ListLinkPreviewsForMessages: %w", err)
 	}

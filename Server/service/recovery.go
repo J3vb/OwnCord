@@ -302,8 +302,12 @@ func (s *accountRecovery) completeRecovery(ctx context.Context, in RecoverInput,
 	via := "kit"
 	if kind == auth.RecoverySecretAssist {
 		via = "owner_credential"
-		revoked, err = s.st.RedeemRecoveryAssist(ctx, user.ID, target.assist.Verifier, newHash, "recovery_assist_used",
-			"account recovered with an owner-issued credential")
+		action, detail := "recovery_assist_used", "account recovered with an owner-issued credential"
+		if target.assist.Verification == OwnerRecoveryVerification {
+			via = "host_credential"
+			action, detail = "owner_recovery_used", "account recovered with a credential issued from the server command line"
+		}
+		revoked, err = s.st.RedeemRecoveryAssist(ctx, user.ID, target.assist.Verifier, newHash, action, detail)
 	} else {
 		revoked, err = s.st.RedeemRecoveryKit(ctx, user.ID, target.kit.Verifier, newHash, "recovery_kit_used",
 			"account recovered with the recovery kit")
@@ -337,7 +341,12 @@ func (s *accountRecovery) completeRecovery(ctx context.Context, in RecoverInput,
 		slog.Error("recovery: re-reading the user after redeem failed", "err", err, "user_id", user.ID)
 		return nil, ErrRecoveredSignInRequired
 	}
-	token, err := issueSession(tailCtx, s.st, user.ID, in.Device, in.IP)
+	// Stored only while the account still holds the password just set and the second-factor
+	// state just read.
+	token, err := newSessionToken(func(tokenHash string) error {
+		_, err := s.st.CreateSessionForCredentials(tailCtx, user.ID, tokenHash, in.Device, in.IP, newHash, fresh.TOTPSecret)
+		return err
+	})
 	if err != nil {
 		slog.Error("recovery: session issue failed after redeem", "err", err, "user_id", user.ID)
 		if errors.Is(err, db.ErrAccountErasing) {

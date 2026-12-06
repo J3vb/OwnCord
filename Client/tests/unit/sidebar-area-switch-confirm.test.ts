@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as mocks from "../helpers/sidebarAreaMocks";
 import { lightSidebarAreaOpts } from "../helpers/sidebarAreaOpts";
+import { expectConsole } from "../helpers/console";
 
 vi.mock("../../src/features/voice/livekitSession", () => mocks.rePinSessionMock());
 vi.mock("@lib/net/e2eeCrypto", () => mocks.e2eeCryptoMock());
@@ -8,10 +9,22 @@ vi.mock("@lib/presence/profiles", () => mocks.presenceProfilesMock());
 vi.mock("../../src/features/voice/UserBar", () => mocks.userBarMock());
 vi.mock("../../src/features/voice/VoiceWidget", () => mocks.voiceWidgetMock());
 vi.mock("../../src/features/members/MemberList", () => mocks.memberListMock());
-const { createQuickSwitchOverlay, switchToServer } = vi.hoisted(() => ({
+const { createQuickSwitchOverlay, switchToServer, dialogFails } = vi.hoisted(() => ({
   createQuickSwitchOverlay: vi.fn(),
   switchToServer: vi.fn(),
+  dialogFails: { now: false },
 }));
+// The question's chunk failing to load, as a test asks.
+vi.mock("../../src/features/server-rail/switchConfirmDialog", async (load) => {
+  const real = await load<typeof import("../../src/features/server-rail/switchConfirmDialog")>();
+  return {
+    ...real,
+    openServerSwitchConfirm: (...args: Parameters<typeof real.openServerSwitchConfirm>) => {
+      if (dialogFails.now) throw new Error("chunk failed to load");
+      return real.openServerSwitchConfirm(...args);
+    },
+  };
+});
 vi.mock("../../src/features/navigation/QuickSwitchOverlay", () => ({ createQuickSwitchOverlay }));
 vi.mock("../../src/features/server-rail/switchServer", () => ({
   switchToServer,
@@ -20,6 +33,8 @@ vi.mock("../../src/features/server-rail/switchServer", () => ({
 
 import { createSidebarArea, type SidebarAreaOptions } from "../../src/pages/main-page/SidebarArea";
 import { signInAs } from "../helpers/storeSeeds";
+import { voiceStore } from "@stores/voice.store";
+import { resetPushOpenRouteForTest, routePushOpen } from "../../src/features/push/pushOpenRoute";
 
 function opts(): SidebarAreaOptions {
   return lightSidebarAreaOpts("a.example");
@@ -39,7 +54,10 @@ describe("SidebarArea - quick switcher asks before switching", () => {
     localStorage.clear();
     torn = false;
     createQuickSwitchOverlay.mockReturnValue({ mount: vi.fn(), destroy: vi.fn() });
-    signInAs({ id: 2, username: "Member", avatar: null, role: "member" }, { serverName: "Alpha" });
+    signInAs(
+      { role_ids: [], id: 2, username: "Member", avatar: null, role: "member" },
+      { serverName: "Alpha" },
+    );
     area = createSidebarArea(opts());
     document.body.appendChild(area.sidebarWrapper);
   });
@@ -88,6 +106,70 @@ describe("SidebarArea - quick switcher asks before switching", () => {
     torn = true;
     expect(dialog()).toBeNull();
     confirm.click();
+    expect(switchToServer).not.toHaveBeenCalled();
+  });
+});
+
+describe("SidebarArea - a tap on another server's push notification", () => {
+  let area: ReturnType<typeof createSidebarArea>;
+  const dialog = () => document.querySelector('[data-testid="server-switch-dialog"]');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    resetPushOpenRouteForTest();
+    signInAs(
+      { role_ids: [], id: 2, username: "Member", avatar: null, role: "member" },
+      { serverName: "Alpha" },
+    );
+    area = createSidebarArea(opts());
+    document.body.appendChild(area.sidebarWrapper);
+  });
+
+  afterEach(() => {
+    for (const unsub of area.unsubscribers) unsub();
+    area.sidebarWrapper.remove();
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: null }));
+    localStorage.clear();
+    resetPushOpenRouteForTest();
+    dialogFails.now = false;
+  });
+
+  it("switches like picking the server, and ignores a tap for the server already open", () => {
+    localStorage.setItem("owncord:settings:confirmServerSwitch", "false");
+    routePushOpen("A.example", "Alpha");
+    expect(switchToServer).not.toHaveBeenCalled();
+    routePushOpen("b.example", "Beta");
+    expect(switchToServer).toHaveBeenCalledExactlyOnceWith("b.example");
+  });
+
+  it("asks first during a call even with the question turned off", async () => {
+    localStorage.setItem("owncord:settings:confirmServerSwitch", "false");
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: 7 }));
+    routePushOpen("b.example", "Beta");
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain("Switch to Beta?"));
+    expect(switchToServer).not.toHaveBeenCalled();
+    document.querySelector<HTMLElement>('[data-testid="server-switch-cancel"]')?.click();
+    expect(switchToServer).not.toHaveBeenCalled();
+  });
+
+  it("switches without the question when it fails to load, but never out of a call", async () => {
+    dialogFails.now = true;
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: 7 }));
+    routePushOpen("b.example", "Beta");
+    await vi.waitFor(() => expectConsole("warn", /Server switch confirm failed to load/));
+    expect(switchToServer).not.toHaveBeenCalled();
+
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: null }));
+    routePushOpen("b.example", "Beta");
+    await vi.waitFor(() => expect(switchToServer).toHaveBeenCalledExactlyOnceWith("b.example"));
+    expectConsole("warn", /Server switch confirm failed to load/);
+  });
+
+  it("stops taking taps once the page goes away", () => {
+    localStorage.setItem("owncord:settings:confirmServerSwitch", "false");
+    for (const unsub of area.unsubscribers) unsub();
+    routePushOpen("b.example", "Beta");
     expect(switchToServer).not.toHaveBeenCalled();
   });
 });

@@ -20,7 +20,7 @@ import { createMessageList } from "../../src/features/messaging/MessageList";
 import type { MessageListOptions } from "../../src/features/messaging/MessageList";
 import { messagesStore } from "@stores/messages.store";
 import type { Message } from "@stores/messages.store";
-import { membersStore, updateMemberRole } from "@stores/members.store";
+import { membersStore, updateMemberRoles } from "@stores/members.store";
 import type { Member } from "@stores/members.store";
 import { buildMessage } from "../helpers/messageFactory";
 import "../helpers/resizeObserverStub";
@@ -150,7 +150,7 @@ describe("MessageList profile popup", () => {
     expect(chipOf()?.hasAttribute("role")).toBe(false);
 
     // A role change bumps roleRevision, which re-resolves every rendered mention.
-    updateMemberRole(9, "admin");
+    updateMemberRoles([{ userId: 9, role: "admin", roleIds: [] }]);
     membersStore.flush();
     await flush();
 

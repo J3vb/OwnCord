@@ -53,7 +53,10 @@ function useAccountTabHarness(): () => AbortController {
     ac = new AbortController();
     mockShowToast.mockClear();
     setSessionReplaced(false);
-    signInAs({ id: 1, username: "alice", avatar: null, role: "member" }, { serverName: "s" });
+    signInAs(
+      { role_ids: [], id: 1, username: "alice", avatar: null, role: "member" },
+      { serverName: "s" },
+    );
   });
   afterEach(() => {
     ac.abort();

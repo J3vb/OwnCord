@@ -5,7 +5,6 @@
 import { createElement } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { authStore } from "@stores/auth.store";
-import { pollsEnabled, stickersEnabled } from "@lib/net/serverCapabilities";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import { isAndroidApp } from "@lib/hostOs";
 import { composerButtonShown } from "../composerButtons";
@@ -78,9 +77,9 @@ export function createComposerTextarea(api: InputApi): HTMLTextAreaElement {
   });
 }
 
-/** The Sticker button: only where the host can send one and the server has stickers. */
+/** The Sticker button: only where the host can send one. */
 function createStickerButton(st: InputState): HTMLButtonElement | null {
-  if (st.options.onSendSticker === undefined || !stickersEnabled()) return null;
+  if (st.options.onSendSticker === undefined) return null;
   const btn = createElement("button", {
     class: "input-btn sticker-btn",
     type: "button",
@@ -92,10 +91,10 @@ function createStickerButton(st: InputState): HTMLButtonElement | null {
   return btn;
 }
 
-/** The Poll button: only where the host can open the dialog and the server has polls. */
+/** The Poll button: only where the host can open the dialog. */
 function createPollButton(st: InputState): HTMLButtonElement | null {
   const createPoll = st.options.onCreatePoll;
-  if (createPoll === undefined || !pollsEnabled()) return null;
+  if (createPoll === undefined) return null;
   const btn = createElement(
     "button",
     {
@@ -168,7 +167,8 @@ export function wirePlusMenu(st: InputState, api: InputApi, buttons: ComposerBut
   }
   const pickers = createAttachPickers({
     onFile: (file) => void api.handlePasteFile(file),
-    canAttach: () => st.disabledReason === null && !uploadsDisabledByServer(),
+    canAttach: () =>
+      st.disabledReason === null && st.attachGateReason === null && !uploadsDisabledByServer(),
     signal: st.signal,
     menuHost: () => st.root,
     actions: [
@@ -318,6 +318,7 @@ export function wireVoiceMic(
         gate: () =>
           st.disabledReason ??
           st.sendGateReason ??
+          st.attachGateReason ??
           (uploadsDisabledByServer() ? messagingText("attach.serverDisabled") : null),
         onError: api.showUploadError,
         onClearError: api.clearUploadError,

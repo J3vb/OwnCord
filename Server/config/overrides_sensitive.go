@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"net"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -151,35 +150,10 @@ func tlsDomainRule(v any) (any, error) {
 	if s == "" {
 		return s, nil
 	}
-	if len(s) > 253 || !isHostname(s) || net.ParseIP(s) != nil {
+	if ValidateHostname(s) != nil {
 		return nil, fmt.Errorf("must be empty or a hostname with no scheme or port")
 	}
 	return s, nil
-}
-
-func isHostname(s string) bool {
-	if strings.ContainsAny(s, ":/") {
-		return false
-	}
-	for label := range strings.SplitSeq(s, ".") {
-		if !isHostLabel(label) {
-			return false
-		}
-	}
-	return true
-}
-
-func isHostLabel(label string) bool {
-	if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-		return false
-	}
-	for _, r := range label {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' {
-			continue
-		}
-		return false
-	}
-	return true
 }
 
 // pathRule accepts a clean, non-empty path; relative paths stay allowed since the defaults are relative.

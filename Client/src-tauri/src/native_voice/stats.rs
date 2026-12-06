@@ -1,9 +1,10 @@
 //! Connection stats for the webview: ping, quality bars, the tile
-//! chip and the Go Live readout.
+//! chip, the Go Live readout and the connection test's decoded-media check.
 //!
 //! libwebrtc's stats reports are large (about 60 fields per entry, plus
 //! certificates and candidates). The webview's poller (`connectionStats.ts`)
-//! reads a handful of W3C fields, so this module keeps only those, in the
+//! and connection test (`connectionDiagnostics.ts`) read a handful of W3C
+//! fields, so this module keeps only those, in the
 //! W3C shape and field names, and `NativeRoom` wraps each list as a stats
 //! report. The loss, jitter and bar logic stays in the poller, so it has one
 //! implementation on every platform. Pure reduction, no I/O.
@@ -40,6 +41,14 @@ pub enum Entry {
         bytes_received: u64,
         packets_lost: i64,
         jitter: f64,
+        /// Audio decoded and played out (W3C `totalAudioEnergy`); 0 for video.
+        total_audio_energy: f64,
+        /// Audio samples decoded, concealed ones included; 0 for video.
+        total_samples_received: u64,
+        /// Samples the decoder made up for lost or undecodable packets.
+        concealed_samples: u64,
+        /// 0 for audio.
+        frames_decoded: u32,
     },
     #[serde(rename_all = "camelCase")]
     RemoteInboundRtp {
@@ -100,7 +109,7 @@ pub struct Stats {
 }
 
 /// Keeps only the four entry types, and in them only the fields the poller
-/// reads.
+/// and the connection test read.
 pub fn transport_entries(stats: &[RtcStats]) -> Vec<Entry> {
     stats
         .iter()
@@ -124,6 +133,10 @@ pub fn transport_entries(stats: &[RtcStats]) -> Vec<Entry> {
                 bytes_received: i.inbound.bytes_received,
                 packets_lost: i.received.packets_lost,
                 jitter: i.received.jitter,
+                total_audio_energy: i.inbound.total_audio_energy,
+                total_samples_received: i.inbound.total_samples_received,
+                concealed_samples: i.inbound.concealed_samples,
+                frames_decoded: i.inbound.frames_decoded,
             }),
             RtcStats::RemoteInboundRtp(r) => Some(Entry::RemoteInboundRtp {
                 id: r.rtc.id.clone(),
@@ -232,8 +245,10 @@ mod tests {
         parse(vec![
             json!({"type":"candidate-pair","id":"CP1","currentRoundTripTime":0.042,"bytesSent":900,"bytesReceived":1200,"nominated":true}),
             json!({"type":"outbound-rtp","id":"OA1","kind":"audio","packetsSent":50,"bytesSent":4000,"ssrc":7}),
-            json!({"type":"inbound-rtp","id":"IA1","kind":"audio","packetsReceived":40,"packetsLost":3,"jitter":0.004,"bytesReceived":3000}),
+            json!({"type":"inbound-rtp","id":"IA1","kind":"audio","packetsReceived":40,"packetsLost":3,"jitter":0.004,"bytesReceived":3000,
+                   "totalAudioEnergy":0.25,"totalSamplesReceived":96000,"concealedSamples":480}),
             json!({"type":"remote-inbound-rtp","id":"RIA1","kind":"audio","localId":"OA1","packetsLost":2,"jitter":0.006,"roundTripTime":0.05}),
+            json!({"type":"inbound-rtp","id":"IV1","kind":"video","packetsReceived":90,"packetsLost":0,"jitter":0.01,"bytesReceived":80000,"framesDecoded":60}),
             json!({"type":"codec","id":"C1","mimeType":"audio/opus"}),
             json!({"type":"transport","id":"T1"}),
             json!({"type":"certificate","id":"CF1"}),
@@ -266,6 +281,10 @@ mod tests {
                     bytes_received: 3000,
                     packets_lost: 3,
                     jitter: 0.004,
+                    total_audio_energy: 0.25,
+                    total_samples_received: 96000,
+                    concealed_samples: 480,
+                    frames_decoded: 0,
                 },
                 Entry::RemoteInboundRtp {
                     id: "RIA1".into(),
@@ -273,6 +292,18 @@ mod tests {
                     local_id: "OA1".into(),
                     packets_lost: 2,
                     jitter: 0.006,
+                },
+                Entry::InboundRtp {
+                    id: "IV1".into(),
+                    kind: "video".into(),
+                    packets_received: 90,
+                    bytes_received: 80000,
+                    packets_lost: 0,
+                    jitter: 0.01,
+                    total_audio_energy: 0.0,
+                    total_samples_received: 0,
+                    concealed_samples: 0,
+                    frames_decoded: 60,
                 },
             ]
         );
@@ -397,6 +428,11 @@ mod tests {
         assert_eq!(v["publisher"][0]["currentRoundTripTime"], json!(0.042));
         assert_eq!(v["publisher"][3]["type"], "remote-inbound-rtp");
         assert_eq!(v["publisher"][3]["localId"], "OA1");
+        // The connection test's decoded-media fields, under their W3C names.
+        assert_eq!(v["publisher"][2]["totalAudioEnergy"], json!(0.25));
+        assert_eq!(v["publisher"][2]["totalSamplesReceived"], 96000);
+        assert_eq!(v["publisher"][2]["concealedSamples"], 480);
+        assert_eq!(v["publisher"][4]["framesDecoded"], 60);
         assert_eq!(v["subscriber"], json!([]));
         assert_eq!(v["remoteVideo"]["TR_V1"]["frameWidth"], 640);
         assert!(v["remoteVideo"]["TR_V1"].get("mimeType").is_none());

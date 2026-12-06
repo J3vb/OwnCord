@@ -45,6 +45,9 @@ type EventPersister struct {
 	dropped   atomic.Uint64
 	flushes   atomic.Uint64
 	errors    atomic.Uint64
+
+	// ticked, when set, runs on run's goroutine after each timed flush; tests count wakeups with it.
+	ticked func()
 }
 
 // NewEventPersister returns a persister wired to s, which MUST be non-nil (run
@@ -135,8 +138,9 @@ func (p *EventPersister) Enqueue(seq int64, eventType string, channelID int64, p
 	case p.queue <- pendingEvent{seq: seq, eventType: eventType, channelID: channelID, payload: payload}:
 	default:
 		p.dropped.Add(1)
-		// The WSEventsDropped counter is synced from this atomic in run()'s
-		// ticker; instrumenting here would sit under the caller's seqMu and trip
+		// The WSEventsDropped counter is synced from this atomic on run()'s
+		// next timed or requested flush (a full queue always brings one);
+		// instrumenting here would sit under the caller's seqMu and trip
 		// contextcheck.
 	}
 }
@@ -206,8 +210,13 @@ const persisterFinalFlushTimeout = 2 * time.Second
 
 func (p *EventPersister) run(ctx context.Context) {
 	defer close(p.done)
-	tick := time.NewTicker(p.flushEvery)
-	defer tick.Stop()
+	// The flush timer runs only while a batch waits: the first queued event arms
+	// it, so an idle server takes no wakeups here and a batch still waits at most
+	// one interval.
+	timer := time.NewTimer(p.flushEvery)
+	timer.Stop()
+	defer timer.Stop()
+	var timerC <-chan time.Time
 
 	metrics := telemetry.NewAppMetrics()
 
@@ -293,13 +302,23 @@ func (p *EventPersister) run(ctx context.Context) {
 			if len(batch) >= p.batchSize {
 				flush()
 			}
+			if timerC == nil {
+				timer.Reset(p.flushEvery)
+				timerC = timer.C
+			}
 		case reply := <-p.flushReq:
 			batch = p.drainQueued(batch)
 			flush()
+			syncDropped()
 			close(reply)
-		case <-tick.C:
+		case <-timerC:
 			flush()
 			syncDropped()
+			if p.ticked != nil {
+				p.ticked()
+			}
+			// Spent: the next queued event arms it again.
+			timerC = nil
 		}
 	}
 }

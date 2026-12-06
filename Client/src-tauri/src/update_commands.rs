@@ -11,10 +11,17 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use tauri_plugin_updater::UpdaterExt;
 
-use crate::tofu::{cert_store_key, load_stored_fingerprint, HostScopedVerifier};
+use crate::tofu::{load_stored_fingerprint, HostScopedVerifier};
+use owncord_parse::pins::url_cert_store_key;
 
 #[cfg(target_os = "android")]
 pub(crate) mod android;
+#[cfg(any(test, target_os = "android"))]
+mod apk_cache;
+#[cfg(any(test, target_os = "android"))]
+mod apk_stage;
+#[cfg(target_os = "linux")]
+mod appimage_location;
 #[cfg(desktop)]
 mod handoff;
 
@@ -109,22 +116,6 @@ struct DownloadProgress {
     total: Option<u64>,
 }
 
-/// Extract the host (with port if non-443) from an https:// URL for cert store lookup.
-fn extract_host_for_cert_store(server_url: &str) -> Result<String, String> {
-    let parsed =
-        url::Url::parse(server_url).map_err(|e| format!("failed to parse server URL: {e}"))?;
-    let host = parsed
-        .host_str()
-        .ok_or_else(|| "server URL has no host".to_string())?;
-    let port = parsed.port().unwrap_or(443);
-    let raw = if port == 443 {
-        host.to_string()
-    } else {
-        format!("{host}:{port}")
-    };
-    Ok(cert_store_key(&raw))
-}
-
 /// Build a rustls ClientConfig for the updater. When a TOFU fingerprint is
 /// stored, the pin is enforced for the OwnCord server's host ONLY — the same
 /// HTTP client also downloads the installer from GitHub, whose certificate
@@ -134,15 +125,14 @@ fn build_tls_config(
     app: &AppHandle,
     server_url: &str,
 ) -> Result<Option<rustls::ClientConfig>, String> {
-    let store_key = extract_host_for_cert_store(server_url)?;
+    let parsed =
+        url::Url::parse(server_url).map_err(|e| format!("failed to parse server URL: {e}"))?;
+    let (Some(host), Some(store_key)) = (parsed.host_str(), url_cert_store_key(&parsed)) else {
+        return Err("server URL has no host".to_string());
+    };
     let fingerprint = load_stored_fingerprint(app, &store_key)?;
     match fingerprint {
         Some(fp) => {
-            let parsed = url::Url::parse(server_url)
-                .map_err(|e| format!("failed to parse server URL: {e}"))?;
-            let host = parsed
-                .host_str()
-                .ok_or_else(|| "server URL has no host".to_string())?;
             let verifier = HostScopedVerifier::new(host.to_string(), fp)?;
             let config = rustls::ClientConfig::builder()
                 .dangerous()
@@ -449,6 +439,10 @@ pub async fn check_client_update(
         .check()
         .await
         .map_err(|e| format!("update check failed: {e}"))?;
+    // An APK kept for a Retry of another offer (or of none) is no longer
+    // what an install would open.
+    #[cfg(target_os = "android")]
+    android::forget_cached_apk_unless(&app, update.as_ref().map(|u| u.version.as_str()));
 
     match update {
         Some(u) if artifact_matches_this_machine(u.download_url.as_str()) => {
@@ -612,6 +606,9 @@ pub async fn download_and_install_update(
     expected_version: Option<String>,
 ) -> Result<(), String> {
     let install_guard = InstallGuard::acquire(&UPDATE_IN_PROGRESS)?;
+    // Before anything is downloaded: an AppImage that cannot replace itself.
+    #[cfg(target_os = "linux")]
+    appimage_location::check(bundle_type().as_ref())?;
     let BuiltUpdater {
         updater, handoff, ..
     } = build_updater(&app, &server_url)?;
@@ -907,8 +904,8 @@ mod tests {
     // `tauri signer sign`: without `--app-version` (the shape of every release
     // signed before the CLI recorded one), with `--app-version 2.0.0`, and with
     // `--app-version 99.0.0`. The private key was discarded.
-    const FIXTURE_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE2RDY3NzVFQkQyNjI4NTgKUldSWUtDYTlYbmZXcHQ2WHJqUXpkNXNMUWdVbFVDM1FiOXhLK2lNUlVwWUsvSm8yQTJzWGF6UHkK";
-    const FIXTURE_PAYLOAD: &[u8] = b"owncord update fixture\n";
+    pub(super) const FIXTURE_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE2RDY3NzVFQkQyNjI4NTgKUldSWUtDYTlYbmZXcHQ2WHJqUXpkNXNMUWdVbFVDM1FiOXhLK2lNUlVwWUsvSm8yQTJzWGF6UHkK";
+    pub(super) const FIXTURE_PAYLOAD: &[u8] = b"owncord update fixture\n";
     const SIG_UNVERSIONED: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSWUtDYTlYbmZXcHZ0RGc4VG1JZkxrOW1xWG85QUczUmg4dlhaMzhlMnRKNVZZMlJnWUxCSVdaNmRuYU9EYnJjWHpTQ0VGdGlyTndhblNxRnVBb0w0Zy9BUVNBT1YzendRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkwNzk1ODMxCWZpbGU6YTEKMVJ5YWR0aTlsZDRGa256bGNsS2hjZDg5VTROcys1eDh3a2hVUTRTRXV2bmZmb3VjQk9DU1BOUHY3VVArTkhUK0N2ZU14UnJ1Yjd6eFlXQUg5R24rQWc9PQo=";
     const SIG_V2_0_0: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSWUtDYTlYbmZXcHZnWHdubHBXKzFxSjVWdFpkdkw1enArZDR3NzA4UWRONlhLZXU5dzB3VUFCRklycitzSW1HNVZWcUZqNXRFTU5ETFdsdFZGazBJcFRQZkRiMGs1NkFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkwNzk1ODMxCWZpbGU6YTIJdmVyc2lvbjoyLjAuMAo2cHFWbzZlUFVLTW94NEJ1UlU5SDFIL1RRYnFLb3FleVdlVG5lSG92UFFEd01qcmdVb1FVTVk5S3ZzbXkzczUrTzhUdGNuUUxyZHlROEEreGY5bXNEUT09Cg==";
     const SIG_V99_0_0: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSWUtDYTlYbmZXcG4weWU1Y3JZNWxUbXBoYjVsMnhYV0ZBM3NhT2t2SytacU43c010M3o4M1pSSTBQOHBLenNZNFd5emh5RzlmNE0vcWRoKytmRXpvcVdFeUxOMnNuSUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkwNzk1ODMxCWZpbGU6YTMJdmVyc2lvbjo5OS4wLjAKWEVreUJhdk9SaHFJblBUbkx3eUZSS2xnZ2o5dkpUMU4xYzJNekFQNlRMalUxSzRwWjczNnFRWG56NWE3bWcyUHpRTFY5eU1mT1Fsb2xXOUxCWFFwQ0E9PQo=";
@@ -1010,7 +1007,7 @@ mod tests {
     // Same kind of fixtures as target-fixtures.json for the Android APK: one
     // ephemeral key (private half discarded) signing FIXTURE_PAYLOAD as
     // OwnCord_99.0.0_arm64.apk and as an AppImage archive.
-    fn apk_fixtures() -> serde_json::Value {
+    pub(super) fn apk_fixtures() -> serde_json::Value {
         serde_json::from_str(include_str!("update_commands/apk-fixtures.json"))
             .expect("signed apk fixtures")
     }

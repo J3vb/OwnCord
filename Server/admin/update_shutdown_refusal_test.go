@@ -33,7 +33,7 @@ func applyRefusalFixture(t *testing.T, opts admin.SetupOptions) (http.Handler, s
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	u.SetBaseURL(mockGH.URL)
 	database := openAdminTestDB(t)
-	h := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, nil, newTestServices(database), opts)
+	h := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database), opts)
 	return h, createAdminUser(t, database)
 }
 

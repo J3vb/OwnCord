@@ -44,16 +44,12 @@ export function buildNoteSection(
     "data-testid": "upp-note-error",
   });
   let noteDirty = false;
-  if (note.remote) {
-    void note.load(signal).then(
-      (text) => {
-        if (!noteDirty && !signal.aborted) noteInput.value = text;
-      },
-      () => undefined,
-    );
-  } else {
-    noteInput.value = note.readLocal();
-  }
+  void note.load(signal).then(
+    (text) => {
+      if (!noteDirty && !signal.aborted) noteInput.value = text;
+    },
+    () => undefined,
+  );
   note.onFailedChange((failed) => {
     setText(noteError, failed ? requestsText("profile.noteNotSaved") : "");
     deps.onLayoutChange();

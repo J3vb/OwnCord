@@ -38,7 +38,10 @@ export function clearOwedLeave(): void {
   owedChannelId = null;
 }
 
-/** Whether a leave is owed (tests and diagnostics). */
+/**
+ * Whether a leave is owed (tests and diagnostics).
+ * @public
+ */
 export function isVoiceLeaveOwed(): boolean {
   return owed;
 }

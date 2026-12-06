@@ -5,12 +5,19 @@
  */
 
 import { sniffImageBlob } from "@lib/ui/imageHeader";
+import { isFilterPageStatus, isWebPageContentType, reportGatewayPage } from "@lib/net/gatewayBlock";
 import type {
   ExternalContentResult,
   ExternalImageSource,
 } from "../../../platform/contracts/externalContent";
 import { rememberBlobSize } from "./imageSizes";
 import { log } from "./attachmentUrls";
+import {
+  awaitFetchTurn,
+  fetchPriority,
+  releaseFetchSlot,
+  type FetchPriority,
+} from "./attachmentFetchTurn";
 import { createObjectUrl, currentGeneration, revokeObjectUrl } from "./attachmentObjectUrls";
 import {
   fetchServerFile,
@@ -55,14 +62,19 @@ export function fetchImageAsObjectUrl(
   if (cached !== undefined) return Promise.resolve(cached);
   if (missingImages.has(url)) return Promise.resolve(null);
 
-  // 2. Deduplicate concurrent requests for the same URL
+  // 2. Deduplicate concurrent requests for the same URL; a click promotes a
+  // waiting automatic load rather than queueing behind it
   const existing = imageInFlight.get(url);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) {
+    if (opts?.userInitiated === true) existing.priority.promote();
+    return existing.promise;
+  }
+  const priority = fetchPriority(opts?.userInitiated === true);
 
   const promise = (async (): Promise<string | null> => {
     // 3. IndexedDB cache (persists across restarts), then the network
     const stored = scope === null ? null : await idbGet(idbKey(scope, url));
-    const blob = stored ?? (await fetchImageBlob(url, generation));
+    const blob = stored ?? (await fetchImageBlob(url, generation, priority));
     if (blob === null || generation !== currentGeneration()) return null;
     const objectUrl = createObjectUrl(blob);
     if (objectUrl === null) return null;
@@ -80,9 +92,9 @@ export function fetchImageAsObjectUrl(
     return objectUrl;
   })();
 
-  imageInFlight.set(url, promise);
+  imageInFlight.set(url, { promise, priority });
   void promise.finally(() => {
-    if (imageInFlight.get(url) === promise) {
+    if (imageInFlight.get(url)?.promise === promise) {
       imageInFlight.delete(url);
     }
   });
@@ -125,22 +137,48 @@ export function isAnimatedThumb(objectUrl: string): boolean {
   return blob !== undefined && blob !== null && blob.type.includes(ANIMATED_TYPE_PARAM);
 }
 
-async function fetchImageBlob(url: string, generation: number): Promise<Blob | null> {
+async function fetchImageBlob(
+  url: string,
+  generation: number,
+  priority: FetchPriority,
+): Promise<Blob | null> {
+  if (!(await awaitFetchTurn(generation, priority))) return null;
   try {
-    const res = await fetchServerFile(url);
-    if (!res.ok) {
-      rememberMissingImage(url, res.status, generation);
-      return null;
-    }
-    let type = sanitizeContentType(res.headers.get("content-type") ?? "");
-    if (res.headers.get("x-image-animated") === "1" && type.startsWith("image/")) {
-      type = `${type.split(";")[0]};${ANIMATED_TYPE_PARAM}`;
-    }
-    return new Blob([await res.arrayBuffer()], { type });
+    return await readImageBlob(url, generation);
   } catch (err) {
     log.error("Failed to fetch attachment image", { url, error: String(err) });
     return null;
+  } finally {
+    releaseFetchSlot();
   }
+}
+
+async function readImageBlob(url: string, generation: number): Promise<Blob | null> {
+  const res = await fetchServerFile(url, {}, "image");
+  const rawType = res.headers.get("content-type") ?? "";
+  // A web page in place of the picture is not the server's answer: never
+  // cached, never marked missing. Only a filter's page starts the block; a
+  // proxy's page during a restart does not.
+  if (isWebPageContentType(rawType)) {
+    // A reply that outlived its session says nothing about the new one.
+    if (isFilterPageStatus(res.status) && generation === currentGeneration()) {
+      reportGatewayPage();
+    }
+    return null;
+  }
+  if (!res.ok) {
+    rememberMissingImage(url, res.status, generation);
+    return null;
+  }
+  let type = sanitizeContentType(rawType);
+  if (!type.startsWith("image/")) {
+    log.debug("Image reply refused for its type", { type: rawType });
+    return null;
+  }
+  if (res.headers.get("x-image-animated") === "1") {
+    type = `${type.split(";")[0]};${ANIMATED_TYPE_PARAM}`;
+  }
+  return new Blob([await res.arrayBuffer()], { type });
 }
 
 /** Whether a blob: URL is one an image cache still holds (not revoked). */

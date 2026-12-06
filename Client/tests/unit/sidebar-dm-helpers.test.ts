@@ -4,6 +4,7 @@ import { ApiClientError } from "@lib/api";
 import {
   selectDmConversation,
   handleCreateDm,
+  handleCreateGroupDm,
   buildDmConversations,
   type DmHelperDeps,
 } from "../../src/features/direct-messages/SidebarDmHelpers";
@@ -313,6 +314,65 @@ describe("SidebarDmHelpers", () => {
     });
   });
 
+  describe("handleCreateGroupDm", () => {
+    const created = {
+      channel_id: 300,
+      recipient: dmRecipient(20, "Bob"),
+      recipients: [dmRecipient(20, "Bob"), dmRecipient(21, "Cy")],
+      is_group: true,
+      name: "Crew",
+      last_message_id: null,
+      last_message: "",
+      last_message_at: "",
+      unread_count: 0,
+    };
+
+    async function createGroup(
+      outcome: { ok: unknown } | { fail: unknown },
+    ): Promise<{ result: string | null; show: ReturnType<typeof vi.fn> }> {
+      const show = vi.fn();
+      const createGroupDm = vi
+        .fn()
+        .mockImplementation(() =>
+          "ok" in outcome ? Promise.resolve(outcome.ok) : Promise.reject(outcome.fail),
+        );
+      const deps = makeDeps({
+        api: { createGroupDm } as unknown as DmHelperDeps["api"],
+        getToast: vi.fn().mockReturnValue({ show }),
+      });
+      return { result: await handleCreateGroupDm([20, 21], "Crew", deps), show };
+    }
+
+    it("resolves null and opens the group on success", async () => {
+      const { result, show } = await createGroup({ ok: created });
+      expect(result).toBeNull();
+      expect(show).not.toHaveBeenCalled();
+      expect(dmStore.getState().channels.some((c) => c.channelId === 300)).toBe(true);
+      expect(channelsStore.getState().activeChannelId).toBe(300);
+    });
+
+    it("hands a refusal back for the picker to show, in plain words, without a toast", async () => {
+      const { result, show } = await createGroup({
+        fail: new ApiClientError(403, "FORBIDDEN", "cannot add this user to a group DM"),
+      });
+      expect(result).toBe(
+        "One of these people can't be added right now. A pending message request can cause this.",
+      );
+      expect(show).not.toHaveBeenCalled();
+      expect(dmStore.getState().channels).toHaveLength(0);
+    });
+
+    it("hands back the server's words for other refusals and a fallback for a bare failure", async () => {
+      const limited = await createGroup({
+        fail: new ApiClientError(429, "RATE_LIMITED", "too many group DMs"),
+      });
+      expect(limited.result).not.toBeNull();
+      expect(limited.result).not.toBe("Failed to create group DM");
+      const bare = await createGroup({ fail: "string error" });
+      expect(bare.result).toBe("Failed to create group DM");
+    });
+  });
+
   // -------------------------------------------------------------------------
   // buildDmConversations
   // -------------------------------------------------------------------------
@@ -364,6 +424,7 @@ describe("SidebarDmHelpers", () => {
         status: "online",
         isGroup: false,
         participants: [{ id: 10, username: "Alice", avatar: "alice.png" }],
+        searchText: "alice",
         lastMessage: "Hello!",
         timestamp: "2025-01-01T00:00:00Z",
         unread: true,

@@ -93,24 +93,31 @@ import { mockInvoke, emitTauriEvent } from "./helpers/ws-mocks";
 import { loadDispatcher, loadedDispatcher } from "../../src/app/sessionDispatcher";
 import { createApiClient } from "@lib/api";
 import { createWsClient, PREAUTH_CONNECT_TIMEOUT_MS } from "@lib/ws";
-import { authStore, clearAuth, setAuth } from "@stores/auth.store";
+import {
+  authStore,
+  clearAuth,
+  isAccountDeleting,
+  setAccountDeleting,
+  setAuth,
+} from "@stores/auth.store";
 import { uiStore } from "@stores/ui.store";
 import { joinVoiceChannel } from "@stores/voice.store";
 import {
   abandonInFlight,
   configureSession,
   installLogoutTeardown,
-  READY_TIMEOUT_MS,
   sessionInFlight,
   sessionTarget,
   signInPending,
   startSession,
 } from "../../src/app/session";
+import { READY_TIMEOUT_MS } from "../../src/app/readyDeadline";
+import { retryRefusedRemovals } from "../../src/app/credentialCleanup";
 import type { PageId } from "../../src/app/context";
 import { connectText } from "../../src/i18n/connect";
 import { readyFrame } from "../helpers/wsSuiteHarness";
 
-const USER = { id: 7, username: "casey", avatar: null, role: "member" };
+const USER = { role_ids: [], id: 7, username: "casey", avatar: null, role: "member" };
 const api = createApiClient({ host: "" });
 const ws = createWsClient();
 let page: PageId = "connect";
@@ -175,6 +182,12 @@ describe("start and abandon", () => {
     expect(dispatcherSeq).toBe(1);
     expect(connect).toHaveBeenCalledTimes(1);
     connect.mockRestore();
+  });
+
+  it("a new sign-in ends the account-deleting mark, so a real refusal later shows", () => {
+    setAccountDeleting(true);
+    startSession("a.example:8443", "tok-a", "casey");
+    expect(isAccountDeleting()).toBe(false);
   });
 
   it("wires and dials in the same task once the dispatcher has loaded", async () => {
@@ -495,6 +508,16 @@ describe("logout teardown", () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
+  /** Signs in, then signs out while the credential store refuses the removal once. */
+  async function signOutRefusingRemoval(): Promise<void> {
+    await signIn();
+    hoisted.deleteCredential.mockResolvedValueOnce(false);
+    api.endSession();
+    clearAuth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+  }
+
   it("tears the session down, drops the credential and returns to connect", async () => {
     await signIn();
     const disconnect = vi.spyOn(ws, "disconnect");
@@ -510,6 +533,52 @@ describe("logout teardown", () => {
     expect(sessionStorage.getItem("owncord:skip-auto-login")).toBe("1");
     expect(hoisted.deleteCredential).toHaveBeenCalledWith("a.example:8443");
     disconnect.mockRestore();
+  });
+
+  it("retries a sign-out removal the store refused, whatever the saved server keeps", async () => {
+    await signOutRefusingRemoval();
+    expect(uiStore.getState().transientError).toBe(connectText("session.signInRemoveFailed"));
+    expect(hoisted.warn).toHaveBeenCalled();
+
+    // The connect page's retry: the saved server still keeps its password.
+    hoisted.deleteCredential.mockResolvedValueOnce(true);
+    await expect(retryRefusedRemovals(() => false)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(2);
+    expect(hoisted.deleteCredential).toHaveBeenLastCalledWith("a.example:8443");
+    await expect(retryRefusedRemovals(() => true)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a waiting sign-out removal once the host is signed in to and saved again", async () => {
+    await signOutRefusingRemoval();
+
+    startSession("a.example:8443", "tok-b", "casey", "pw", true, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.saveCredential).toHaveBeenCalled();
+    await expect(retryRefusedRemovals(() => true)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+  });
+
+  it("a sign-out removal that fails after the host was saved again stays off the list", async () => {
+    await signIn();
+    let finish: (removed: boolean) => void = () => {};
+    hoisted.deleteCredential.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve)),
+    );
+    api.endSession();
+    clearAuth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
+
+    // Signed in and saved again while the removal still runs.
+    startSession("a.example:8443", "tok-b", "casey", "pw", true, true);
+    expect(hoisted.saveCredential).toHaveBeenCalled();
+    uiStore.setState((s) => ({ ...s, transientError: null }));
+    finish(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(uiStore.getState().transientError).toBeNull();
+    await expect(retryRefusedRemovals(() => true)).resolves.toEqual([]);
+    expect(hoisted.deleteCredential).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the credential on a server switch", async () => {

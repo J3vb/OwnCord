@@ -70,9 +70,28 @@ function handleSessionExpired(){
   if(state.logEventSource){state.logEventSource.close();state.logEventSource=null}
   if(state.logReconnectTimer){clearTimeout(state.logReconnectTimer);state.logReconnectTimer=null}clearLogLevelTimer();
   state.supportPreview=null;state.supportBusy=false;state.token='';state.me=null;localStorage.removeItem('admin_token');
+  forceCloseModal();
   resetShell();
   const err=document.getElementById('loginErr');if(err)err.textContent='Your session expired — sign in again.';
   showOverlay('loginOverlay');
+}
+
+/* A request is one in flight at a time per key: a second click on the same
+   control while the first is pending does nothing, so a double click cannot
+   mint two tokens or report a spurious failure over a success. */
+const onceInFlight=new Set();
+async function once(key,fn){
+  if(onceInFlight.has(key))return;
+  onceInFlight.add(key);
+  try{return await fn()}finally{onceInFlight.delete(key)}
+}
+
+/* The words for a reply that is not the panel's own JSON: a reverse proxy's
+   502, 504 or 413 page, which would otherwise surface as a parse error. */
+function httpFailureText(status){
+  if(status===502||status===503||status===504)return'The server did not answer in time ('+status+'). It may still be working, so check before trying again.';
+  if(status===413)return'The request was too large for the server or a proxy in front of it (413).';
+  return'The server sent a reply the panel could not read ('+status+').';
 }
 
 async function api(method,path,body,headers){return(await apiRes(method,path,body,headers)).data}
@@ -82,7 +101,10 @@ async function apiRes(method,path,body,headers){
   const res=await fetch('/admin/api'+path,opts);
   if(res.status===401){handleSessionExpired();throw new Error('Your session expired — sign in again.')}
   if(res.status===204)return{data:null,res};
-  const data=await res.json();
+  let data;
+  try{data=await res.json()}catch(e){
+    throw Object.assign(new Error(httpFailureText(res.status)),{status:res.status});
+  }
   if(!res.ok){
     /* status and code ride on the Error so a caller can tell a conflict from a
        failure without parsing the message. */
@@ -132,7 +154,6 @@ function utcDate(s){const v=String(s);return new Date(/[Zz]|[+-]\d\d:?\d\d$/.tes
    Intl.DateTimeFormat (the log viewer asks for the time alone). */
 function fmtLocal(s,fmt){if(!s)return'';const d=utcDate(s);if(isNaN(d.getTime()))return esc(String(s));return'<span title="'+esc(d.toISOString())+'">'+esc(fmt?fmt.format(d):d.toLocaleString())+'</span>'}
 function actionBadge(a){if(!a)return'badge-muted';if(a.includes('ban')||a.includes('kick')||a.includes('delete'))return'badge-red';if(a.includes('create'))return'badge-green';if(a.includes('update'))return'badge-yellow';return'badge-accent'}
-function actionColor(a){if(!a)return'var(--accent)';if(a.includes('ban')||a.includes('kick')||a.includes('delete'))return'var(--text-danger)';if(a.includes('create'))return'var(--text-positive)';if(a.includes('update'))return'var(--text-warning)';return'var(--accent)'}
 /* Audit actions in plain words: the verb phrase that follows the actor's
    name. A phrase that acts on the entry's target ends in {t}, which
    auditTarget always fills; any other phrase names its own object, and a
@@ -146,6 +167,7 @@ const ACTION_LABEL={
   totp_verified:'confirmed two-factor sign-in',recovery_codes_regenerated:'made new recovery codes',recovery_kit_issued:'created a recovery kit',
   recovery_kit_locked:'locked a recovery kit',recovery_kit_used:'recovered their account with a recovery kit',
   recovery_assist_issued:'issued account recovery for {t}',recovery_assist_used:'recovered their account with help from an owner',
+  owner_recovery_issued:'issued their own account recovery from the server command line',owner_recovery_used:'recovered their account with a credential from the server command line',
   account_deleted:'deleted an account',account_erasure_replayed:'replayed an account erasure',
   session_revoke:'signed out a session',session_revoke_all:'signed out all their sessions',force_logout:'signed out {t}',
   user_ban:'banned {t}',user_ban_purge:'deleted recent messages of {t}',user_unban:'unbanned {t}',user_kick:'kicked {t}',user_timeout:'timed out {t}',user_untimeout:'ended the timeout of {t}',user_warn:'warned {t}',nickname_change:'changed the nickname of {t}',
@@ -357,15 +379,24 @@ function markModalDirty(){state.modalDirty=true}
 function confirmDiscardModal(){
   return !state.modalDirty||confirm('Discard your unsaved changes?');
 }
-function dismissModal(){
+/* A dialog that changed what the page behind it shows marks itself stale, so
+   every way of closing it refreshes that page, not only its Close button. */
+let modalStale=false;
+function markModalStale(){modalStale=true}
+function dismissModal(refresh){
   if(modalLocked)return false;
   if(!confirmDiscardModal())return false;
+  const stale=modalStale||refresh===true;
   closeModal();
+  if(stale)renderContent();
   return true;
 }
+/* A session that ends while a dialog is open closes it whatever it holds, so
+   the sign-in form is not left underneath. */
+function forceCloseModal(){modalLocked=false;closeModal()}
 function closeModal(){
   if(modalLocked)return;
-  state.modalDirty=false;
+  state.modalDirty=false;modalStale=false;
   state.retentionProposal=null;
   const o=document.getElementById('modal');
   o.classList.remove('visible');o.setAttribute('aria-hidden','true');
@@ -758,8 +789,8 @@ function delegateActions(type,attr){
 delegateActions('click','data-action');
 delegateActions('input','data-input-action');
 delegateActions('change','data-change-action');
-Object.assign(ACTIONS,{filePicked,closeModal:dismissModal,renderContent,navigateTo,doLogout,dismissToast,openNav,dismissNotice,restoreDismissed,
+Object.assign(ACTIONS,{filePicked,closeModal(){dismissModal()},renderContent,navigateTo,doLogout,dismissToast,openNav,dismissNotice,restoreDismissed,
   closeNav(){closeNav()},
   toggleUserMenu(){if(isUserMenuOpen())closeUserMenu(true);else openUserMenu()},
-  closeModalAndRefresh(){if(dismissModal())renderContent()},
+  closeModalAndRefresh(){dismissModal(true)},
   toggleSwitch(){toggleSwitch(this)}});

@@ -244,6 +244,56 @@ describe("SidebarMemberSection", () => {
 
       section.destroy();
     });
+
+    it("reports its sized state to the host from the build on, and unsized on destroy", () => {
+      localStorage.setItem(LS_KEY_HEIGHT, "250");
+      const onSized = vi.fn();
+      // Reported while the section is built, before the host attaches it.
+      const section = createSidebarMemberSection({ ...defaultOpts(), onSized });
+      expect(onSized).toHaveBeenLastCalledWith(true);
+      container.appendChild(section.element);
+
+      // A drag keeps it sized.
+      const handle = section.element.querySelector(".sidebar-resize-handle") as HTMLElement;
+      handle.dispatchEvent(new MouseEvent("mousedown", { clientY: 300, bubbles: true }));
+      document.dispatchEvent(new MouseEvent("mousemove", { clientY: 250, bubbles: true }));
+      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      expect(onSized).toHaveBeenLastCalledWith(true);
+
+      // Collapse, then expand with nothing saved: back to a flex share.
+      localStorage.removeItem(LS_KEY_HEIGHT);
+      const header = section.element.querySelector(".sidebar-members-header") as HTMLElement;
+      header.click();
+      header.click();
+      expect(onSized).toHaveBeenLastCalledWith(false);
+      expect(section.element.classList.contains("sized")).toBe(false);
+
+      localStorage.setItem(LS_KEY_HEIGHT, "250");
+      header.click();
+      expect(onSized).toHaveBeenLastCalledWith(true);
+      section.destroy();
+      expect(onSized).toHaveBeenLastCalledWith(false);
+    });
+
+    it("reports unsized on destroy even when the panel's teardown throws", () => {
+      localStorage.setItem(LS_KEY_HEIGHT, "250");
+      const onSized = vi.fn();
+      const element = document.createElement("div");
+      const panel = {
+        element,
+        destroy: () => {
+          throw new Error("teardown failed");
+        },
+      } as unknown as ReturnType<NonNullable<SidebarMemberSectionOptions["buildPanel"]>>;
+      const section = createSidebarMemberSection({
+        ...defaultOpts(),
+        buildPanel: () => panel,
+        onSized,
+      });
+      expect(onSized).toHaveBeenLastCalledWith(true);
+      expect(() => section.destroy()).toThrow("teardown failed");
+      expect(onSized).toHaveBeenLastCalledWith(false);
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -549,7 +599,6 @@ describe("SidebarMemberSection", () => {
     function getCapturedCallbacks(): {
       onKick: (userId: number, username: string) => Promise<void>;
       onBan: (userId: number, username: string, displayName: string) => void;
-      onChangeRole: (userId: number, username: string, newRole: string) => Promise<void>;
     } {
       return lastMemberListArgs();
     }
@@ -639,99 +688,17 @@ describe("SidebarMemberSection", () => {
       section.destroy();
     });
 
-    it("changeRole: calls API and shows success toast", async () => {
-      const { mockApi, mockShow, section } = mountMembers({
-        adminChangeRole: vi.fn().mockResolvedValue(undefined),
-      });
-
-      const callbacks = getCapturedCallbacks();
-      await callbacks.onChangeRole(4, "Charlie", "admin");
-
-      expect(mockApi.adminChangeRole).toHaveBeenCalledWith(4, 2); // admin has roleId 2
-      expect(mockShow).toHaveBeenCalledWith("Changed Charlie's role to admin", "success");
-
-      section.destroy();
-    });
-
-    it("changeRole: keeps the role's capitalisation in the toast and still resolves its id", async () => {
-      setRoles([{ id: 7, name: "Moderator", color: null, permissions: 0 }]);
-      const { mockApi, mockShow, section } = mountMembers({
-        adminChangeRole: vi.fn().mockResolvedValue(undefined),
-      });
-
-      await getCapturedCallbacks().onChangeRole(4, "Charlie", "Moderator");
-
-      expect(mockApi.adminChangeRole).toHaveBeenCalledWith(4, 7);
-      expect(mockShow).toHaveBeenCalledWith("Changed Charlie's role to Moderator", "success");
-
-      section.destroy();
-    });
-
-    it.each(
-      byName([
-        {
-          name: "changeRole: shows error toast on API failure",
-          reason: new Error("Role denied"),
-          message: "Role denied",
-        },
-        {
-          name: "changeRole: shows generic error for non-Error exceptions",
-          reason: "string error",
-          message: "Failed to change role",
-        },
-      ]),
-    )("%s", async (_name, { reason, message }) => {
-      const { mockShow, section } = mountMembers({
-        adminChangeRole: vi.fn().mockRejectedValue(reason),
-      });
-
-      await getCapturedCallbacks().onChangeRole(4, "Charlie", "admin");
-
-      expect(mockShow).toHaveBeenCalledWith(message, "error");
-
-      section.destroy();
-    });
-
-    it("changeRole: reports an unresolvable role instead of failing silently", async () => {
-      const { mockApi, mockShow, section } = mountMembers({
-        adminChangeRole: vi.fn().mockResolvedValue(undefined),
-      });
-
-      const callbacks = getCapturedCallbacks();
-      await callbacks.onChangeRole(4, "Charlie", "nonexistent-role");
-
-      // No API call — but the user is told, rather than seeing a dead menu item.
-      expect(mockApi.adminChangeRole).not.toHaveBeenCalled();
-      expect(mockShow).toHaveBeenCalledWith(
-        'Unknown role "nonexistent-role" — try reconnecting',
-        "error",
-      );
-
-      section.destroy();
-    });
-
-    it("changeRole: resolves role id from the dispatcher-updated channels store", async () => {
-      // Regression guard for the old role-source split: the dispatcher writes
-      // roles via channels.store.setRoles, so the member UI must read from that
-      // same store (previously it read a stale, never-updated roles.store).
-      setRoles([{ id: 42, name: "vip", color: null, permissions: 0 }]);
-
-      const { mockApi, section } = mountMembers({
-        adminChangeRole: vi.fn().mockResolvedValue(undefined),
-      });
-
-      const callbacks = getCapturedCallbacks();
-      await callbacks.onChangeRole(7, "Dave", "vip");
-
-      expect(mockApi.adminChangeRole).toHaveBeenCalledWith(7, 42);
-
-      section.destroy();
-    });
-
     it("uses current user role from auth store", () => {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 1, username: "testuser", role: "owner", avatar: null, totp_enabled: false },
+        user: {
+          role_ids: [],
+          id: 1,
+          username: "testuser",
+          role: "owner",
+          avatar: null,
+          totp_enabled: false,
+        },
       }));
 
       const section = mountSection();
@@ -916,7 +883,9 @@ describe("SidebarMemberSection", () => {
 
       // The unban arrives as a member_join: the row is back, the ban is gone.
       listUsers.mockResolvedValue([]);
-      addMember({ user: { id: 3, username: "spammer", avatar: null, role: "member" } });
+      addMember({
+        user: { role_ids: [], id: 3, username: "spammer", avatar: null, role: "member" },
+      });
       await vi.waitFor(() => expect(container.querySelectorAll(".banned-row")).toHaveLength(0));
 
       // Presence and typing churn must not page the whole user list.

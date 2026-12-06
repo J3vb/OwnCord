@@ -22,9 +22,13 @@ import {
   getScreenShareQuality,
   isScreenShareSimulcast,
 } from "../screenShare";
-import type { NativeVoiceScreenCapture } from "../../../platform/contracts/nativeVoice";
+import type {
+  NativeVoiceScreenCapture,
+  NativeVoiceScreenSource,
+  NativeVoiceScreenSources,
+} from "../../../platform/contracts/nativeVoice";
 import type { StreamQuality } from "../screenShare";
-import { getScreenSourcePicker } from "./screenPickerSlot";
+import { getScreenSourcePicker, screenPickGuard } from "./screenPickerSlot";
 import { captureOptions } from "./screenTrack";
 
 /** What a quality and frame-rate choice means for a native share: the host
@@ -61,12 +65,32 @@ export interface ScreenSharePick extends ScreenShareSettings {
    *  cannot capture it (no PulseAudio-protocol sound server); the Share
    *  audio switch's answer otherwise. */
   audio?: boolean;
+  /** The source's kind and title from the listing it was picked from, or
+   *  null for the portal's pick. */
+  sourceInfo: PickedSourceInfo | null;
 }
 
 /** The last confirmed pick, for a share restarted after a reconnect. */
 let lastPick: ScreenSharePick | null = null;
 /** Set while a restart runs: the next pick is this, with no dialog. */
 let restartPick: ScreenSharePick | null = null;
+
+/** What a picked source is, for the share card: its kind and title. */
+export type PickedSourceInfo = Pick<NativeVoiceScreenSource, "kind" | "title">;
+
+/** The kind and title of source `id` in `listed`, or null where it is not
+ *  listed (the Wayland portal picks out of our sight). Read from the
+ *  listing the pick was made from, so a later listing cannot change it. */
+function sourceInfoIn(listed: NativeVoiceScreenSources, id: string): PickedSourceInfo | null {
+  const source = listed.sources.find((s) => s.id === id);
+  return source === undefined ? null : { kind: source.kind, title: source.title };
+}
+
+/** A Change source pick: the host source id and what it is. */
+export interface ChangeSourcePick {
+  source: string;
+  sourceInfo: PickedSourceInfo | null;
+}
 
 /** Make the next share reuse the last pick when the host still lists its
  *  source. False on Wayland (only the portal dialog can pick) or when the
@@ -97,8 +121,11 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
   }
   const showPicker = getScreenSourcePicker();
   if (showPicker === null) return null;
+  const cancelled = screenPickGuard();
   const listed = await desktop.nativeVoice.screenSources();
+  if (cancelled()) return null;
   const pick = await showPicker({
+    cancelled,
     sources: listed.sources,
     portal: listed.portal,
     audioAvailable: listed.audio,
@@ -108,6 +135,7 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
   if (pick === null) return null;
   lastPick = {
     source: pick.source,
+    sourceInfo: sourceInfoIn(listed, pick.source),
     quality: pick.quality,
     fps: pick.fps,
     ...shareSettings(pick.quality, pick.fps),
@@ -120,7 +148,7 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
 /** The source for a Change source on a live share, or null when the user
  *  closed the picker. Only the source is picked: the share keeps its
  *  quality. On Wayland the portal's own dialog is the picker. */
-export async function pickChangeSource(): Promise<string | null> {
+export async function pickChangeSource(): Promise<ChangeSourcePick | null> {
   const listed = await desktop.nativeVoice.screenSources();
   let source = "portal";
   if (!listed.portal) {
@@ -136,14 +164,14 @@ export async function pickChangeSource(): Promise<string | null> {
     if (pick === null) return null;
     source = pick.source;
   }
-  return source;
+  return { source, sourceInfo: sourceInfoIn(listed, source) };
 }
 
 /** Record `source` as what the live share now captures, once the host has
  *  swapped it in: a restart after a reconnect shares what is going out now,
  *  and a failed change leaves the old source in place. */
-export function noteChangedSource(source: string): void {
-  if (lastPick !== null) lastPick = { ...lastPick, source };
+export function noteChangedSource(pick: ChangeSourcePick): void {
+  if (lastPick !== null) lastPick = { ...lastPick, ...pick };
 }
 
 /** Record the quality the live share now runs at, so a restart after a

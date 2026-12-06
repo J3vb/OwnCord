@@ -20,14 +20,12 @@ import {
   setSpeakers,
   setLocalGateSpeaking,
   setVoiceConfig,
-  getChannelVoiceUsers,
   setVoiceStatus,
   setSwitchingTo,
   setEncryptionDegraded,
   setPeerVerification,
   clearPeerVerification,
   clearPeerVerifications,
-  getPeerVerification,
   setLocalSessionFingerprint,
   setLocalSafetyNumber,
   setPttPollingLive,
@@ -44,9 +42,19 @@ import { noteJoinFailed, joinRetryInMs } from "../../src/lib/voice/joinBackoff";
 // so the singleton stays one.
 import * as appLogger from "../../src/lib/logger";
 
+/** The voice users the store lists in a channel. */
+function channelVoiceUsers(channelId: number) {
+  return Array.from(voiceStore.getState().voiceUsers.get(channelId)?.values() ?? []);
+}
+
+/** A peer's verification as the store holds it, or null. */
+function peerVerification(userId: number) {
+  return voiceStore.getState().peerVerifications?.get(userId) ?? null;
+}
+
 function signInAsMe(): void {
   signInAs(
-    { id: 1, username: "me", avatar: "", role: "member" },
+    { role_ids: [], id: 1, username: "me", avatar: "", role: "member" },
     { token: "t", serverName: "s", motd: "" },
   );
 }
@@ -82,7 +90,6 @@ const FULL_VOICE_PAYLOAD: VoiceStatePayload = {
   username: "dave",
   muted: false,
   deafened: false,
-  speaking: true,
   camera: false,
   screenshare: false,
 };
@@ -206,7 +213,7 @@ describe("voice store", () => {
       it("derives localServerMuted/localServerDeafened from the signed-in user's row", () => {
         authStore.setState((prev) => ({
           ...prev,
-          user: { id: 1, username: "me", avatar: null, role: "member" },
+          user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
         }));
         // A full-ready reconnect (mustFullResync / replay miss) that
         // preserves a live voice session reports the moderator flags on the
@@ -224,7 +231,7 @@ describe("voice store", () => {
       it("leaves the local moderator flags false for a self row while this device is idle", () => {
         authStore.setState((prev) => ({
           ...prev,
-          user: { id: 1, username: "me", avatar: null, role: "member" },
+          user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
         }));
         // The row is another device's call: roster only.
         setVoiceStates([{ ...VOICE_STATE_1, server_muted: true, server_deafened: true }]);
@@ -238,7 +245,7 @@ describe("voice store", () => {
       it("resets the local moderator flags to false when the signed-in user's row omits them", () => {
         authStore.setState((prev) => ({
           ...prev,
-          user: { id: 1, username: "me", avatar: null, role: "member" },
+          user: { role_ids: [], id: 1, username: "me", avatar: null, role: "member" },
         }));
         voiceStore.setState((prev) => ({ ...prev, voiceStatus: "joining" }));
         // Simulate a stale localServerMuted from before the resync.
@@ -252,7 +259,7 @@ describe("voice store", () => {
       it("leaves the local moderator flags false when the signed-in user is absent from the payload", () => {
         authStore.setState((prev) => ({
           ...prev,
-          user: { id: 999, username: "me", avatar: null, role: "member" },
+          user: { role_ids: [], id: 999, username: "me", avatar: null, role: "member" },
         }));
         setVoiceStates([{ ...VOICE_STATE_1, server_muted: true }]);
         const state = voiceStore.getState();
@@ -271,7 +278,8 @@ describe("voice store", () => {
         username: "dave",
         muted: false,
         deafened: false,
-        speaking: true,
+        // The ring is LiveKit's: a new member starts silent.
+        speaking: false,
         camera: false,
         screenshare: false,
         // Absent from the payload means not moderator-imposed.
@@ -282,22 +290,21 @@ describe("voice store", () => {
 
     it("updates an existing user in the same channel", () => {
       updateVoiceState(FULL_VOICE_PAYLOAD);
-      updateVoiceState({ ...FULL_VOICE_PAYLOAD, muted: true, speaking: false });
+      updateVoiceState({ ...FULL_VOICE_PAYLOAD, muted: true });
       const user = voiceStore.getState().voiceUsers.get(10)?.get(5);
       expect(user?.muted).toBe(true);
-      expect(user?.speaking).toBe(true); // LiveKit is the sole speaking authority; a voice_state must not clobber it
+      expect(user?.speaking).toBe(false); // LiveKit is the sole speaking authority; a voice_state never lights the ring
     });
 
     it("preserves the LiveKit-authoritative speaking flag across an unrelated voice_state", () => {
       // Talk (a LiveKit ActiveSpeakersChanged set speaking), then a toggle
-      // mute. The server's voice_state always ships speaking:false, so writing
-      // it verbatim cleared the speaking ring mid-speech (OC clobber).
-      updateVoiceState({ ...FULL_VOICE_PAYLOAD, speaking: false });
+      // mute: the voice_state that follows must not clear the ring mid-speech.
+      updateVoiceState(FULL_VOICE_PAYLOAD);
       voiceStore.setState((prev) => ({ ...prev, currentChannelId: 10 }));
       setSpeakers({ channel_id: 10, speakers: [5] });
       expect(voiceStore.getState().voiceUsers.get(10)?.get(5)?.speaking).toBe(true);
 
-      updateVoiceState({ ...FULL_VOICE_PAYLOAD, muted: true, speaking: false }); // camera/mute toggle
+      updateVoiceState({ ...FULL_VOICE_PAYLOAD, muted: true }); // camera/mute toggle
       expect(voiceStore.getState().voiceUsers.get(10)?.get(5)?.speaking).toBe(true);
     });
 
@@ -316,7 +323,7 @@ describe("voice store", () => {
     it("mirrors the moderator flags into the local ones for the signed-in user", () => {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 5, username: "dave", avatar: null, role: "member" },
+        user: { role_ids: [], id: 5, username: "dave", avatar: null, role: "member" },
       }));
       voiceStore.setState((prev) => ({ ...prev, voiceStatus: "joining" }));
       updateVoiceState({
@@ -335,7 +342,7 @@ describe("voice store", () => {
     it("keeps the local flags off for the signed-in user's row while this device is idle", () => {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 5, username: "dave", avatar: null, role: "member" },
+        user: { role_ids: [], id: 5, username: "dave", avatar: null, role: "member" },
       }));
       updateVoiceState({ ...FULL_VOICE_PAYLOAD, server_muted: true, server_deafened: true });
       const state = voiceStore.getState();
@@ -347,7 +354,7 @@ describe("voice store", () => {
     it("leaves the local flags alone for another user's state", () => {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 999, username: "me", avatar: null, role: "member" },
+        user: { role_ids: [], id: 999, username: "me", avatar: null, role: "member" },
       }));
       updateVoiceState({ ...FULL_VOICE_PAYLOAD, muted: true, server_muted: true });
       expect(voiceStore.getState().localServerMuted).not.toBe(true);
@@ -411,7 +418,7 @@ describe("voice store", () => {
     it("leaveVoiceChannel clears the moderator-imposed flags with the session", () => {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 5, username: "dave", avatar: null, role: "member" },
+        user: { role_ids: [], id: 5, username: "dave", avatar: null, role: "member" },
       }));
       joinVoiceChannel(10);
       updateVoiceState({ ...FULL_VOICE_PAYLOAD, muted: true, server_muted: true });
@@ -465,7 +472,7 @@ describe("voice store", () => {
     it("leaveVoiceChannel preserves the voiceUsers map reference when the current user isn't in it", () => {
       authStore.setState((prev) => ({
         ...prev,
-        user: { id: 5, username: "dave", avatar: null, role: "member" },
+        user: { role_ids: [], id: 5, username: "dave", avatar: null, role: "member" },
       }));
       // Join channel 10 locally, but voiceUsers was never populated for
       // user 5 (setVoiceStates/updateVoiceState were never called for it) —
@@ -660,20 +667,20 @@ describe("voice store", () => {
     });
   });
 
-  describe("getChannelVoiceUsers", () => {
+  describe("voice users by channel", () => {
     it("returns all voice users for a channel", () => {
       setVoiceStates([VOICE_STATE_1, VOICE_STATE_2]);
-      const users = getChannelVoiceUsers(10);
+      const users = channelVoiceUsers(10);
       expect(users).toHaveLength(2);
       expect(users.map((u) => u.userId).sort()).toEqual([1, 2]);
     });
 
     it("returns empty array for unknown channel", () => {
-      expect(getChannelVoiceUsers(999)).toHaveLength(0);
+      expect(channelVoiceUsers(999)).toHaveLength(0);
     });
 
     it("returns empty array when no voice states exist", () => {
-      expect(getChannelVoiceUsers(10)).toHaveLength(0);
+      expect(channelVoiceUsers(10)).toHaveLength(0);
     });
   });
 
@@ -691,21 +698,21 @@ describe("voice store", () => {
 
     it("updates local user's speaking state from LiveKit", () => {
       // LiveKit says we're speaking
-      setSpeakers({ channel_id: 10, speakers: [1, 2], threshold_mode: "forwarding" });
+      setSpeakers({ channel_id: 10, speakers: [1, 2] });
       expect(voiceStore.getState().voiceUsers.get(10)?.get(1)?.speaking).toBe(true);
 
       // LiveKit says we're NOT speaking — should update
-      setSpeakers({ channel_id: 10, speakers: [2], threshold_mode: "forwarding" });
+      setSpeakers({ channel_id: 10, speakers: [2] });
       expect(voiceStore.getState().voiceUsers.get(10)?.get(1)?.speaking).toBe(false);
     });
 
     it("updates remote users' speaking state from LiveKit", () => {
       // LiveKit says user 2 is speaking
-      setSpeakers({ channel_id: 10, speakers: [2], threshold_mode: "forwarding" });
+      setSpeakers({ channel_id: 10, speakers: [2] });
       expect(voiceStore.getState().voiceUsers.get(10)?.get(2)?.speaking).toBe(true);
 
       // LiveKit says nobody is speaking — remote user updated, local unchanged
-      setSpeakers({ channel_id: 10, speakers: [], threshold_mode: "forwarding" });
+      setSpeakers({ channel_id: 10, speakers: [] });
       expect(voiceStore.getState().voiceUsers.get(10)?.get(2)?.speaking).toBe(false);
     });
 
@@ -714,14 +721,14 @@ describe("voice store", () => {
       // empty speakers list changes nothing, so the unchanged branch must
       // reuse the existing VoiceUser object rather than cloning it.
       const before = voiceStore.getState().voiceUsers.get(10)?.get(1);
-      setSpeakers({ channel_id: 10, speakers: [], threshold_mode: "forwarding" });
+      setSpeakers({ channel_id: 10, speakers: [] });
       expect(voiceStore.getState().voiceUsers.get(10)?.get(1)).toBe(before);
     });
 
     // No LiveKit update reaches a channel this client has left, so a ring lit
     // at that moment stayed lit in the sidebar for good.
     it("clears the rings of the channel you leave", () => {
-      setSpeakers({ channel_id: 10, speakers: [2], threshold_mode: "forwarding" });
+      setSpeakers({ channel_id: 10, speakers: [2] });
 
       leaveVoiceChannel();
 
@@ -729,7 +736,7 @@ describe("voice store", () => {
     });
 
     it("clears the rings of the channel you switch away from", () => {
-      setSpeakers({ channel_id: 10, speakers: [2], threshold_mode: "forwarding" });
+      setSpeakers({ channel_id: 10, speakers: [2] });
 
       joinVoiceChannel(20);
 
@@ -825,9 +832,6 @@ describe("voice store", () => {
       expect(config).toEqual({
         quality: "high",
         bitrate: 128000,
-        threshold_mode: "forwarding",
-        mixing_threshold: 5,
-        top_speakers: 3,
         max_users: 50,
       });
     });
@@ -984,7 +988,7 @@ describe("voice store", () => {
     it("removes the channel entry when current user is the last user", () => {
       authStore.setState(() => ({
         token: "t",
-        user: { id: 3, username: "me", avatar: "", role: "member" },
+        user: { role_ids: [], id: 3, username: "me", avatar: "", role: "member" },
         serverName: "s",
         motd: "",
         isAuthenticated: true,
@@ -1027,7 +1031,7 @@ describe("voice store", () => {
     it("preserves currentChannelId when current user is not in the payload", () => {
       authStore.setState(() => ({
         token: "t",
-        user: { id: 999, username: "me", avatar: "", role: "member" },
+        user: { role_ids: [], id: 999, username: "me", avatar: "", role: "member" },
         serverName: "s",
         motd: "",
         isAuthenticated: true,
@@ -1140,19 +1144,19 @@ describe("voice store", () => {
     });
   });
 
-  describe("setPeerVerification / clearPeerVerification / clearPeerVerifications / getPeerVerification (F3 TOFU)", () => {
-    it("getPeerVerification returns null for an unknown peer", () => {
-      expect(getPeerVerification(1)).toBeNull();
+  describe("setPeerVerification / clearPeerVerification / clearPeerVerifications (F3 TOFU)", () => {
+    it("a peer with no verification reads as null for an unknown peer", () => {
+      expect(peerVerification(1)).toBeNull();
     });
 
-    it("setPeerVerification records a peer's verification, readable via getPeerVerification", () => {
+    it("setPeerVerification records a peer's verification, readable from the store", () => {
       setPeerVerification({
         userId: 1,
         status: "verified",
         safetyNumber: "abcd-1234",
         sessionFingerprint: "fp-1",
       });
-      expect(getPeerVerification(1)).toEqual({
+      expect(peerVerification(1)).toEqual({
         userId: 1,
         status: "verified",
         safetyNumber: "abcd-1234",
@@ -1173,8 +1177,8 @@ describe("voice store", () => {
         safetyNumber: null,
         sessionFingerprint: "fp-2",
       });
-      expect(getPeerVerification(1)?.status).toBe("mismatch");
-      expect(getPeerVerification(1)?.sessionFingerprint).toBe("fp-2");
+      expect(peerVerification(1)?.status).toBe("mismatch");
+      expect(peerVerification(1)?.sessionFingerprint).toBe("fp-2");
     });
 
     it("clearPeerVerification removes a single peer's verification", () => {
@@ -1193,8 +1197,8 @@ describe("voice store", () => {
 
       clearPeerVerification(1);
 
-      expect(getPeerVerification(1)).toBeNull();
-      expect(getPeerVerification(2)).not.toBeNull();
+      expect(peerVerification(1)).toBeNull();
+      expect(peerVerification(2)).not.toBeNull();
     });
 
     it("clearPeerVerification is a no-op (same state reference) for a peer with no verification", () => {
@@ -1343,7 +1347,6 @@ describe("clearChannelVoiceUsers", () => {
         username: `u${id}`,
         muted: false,
         deafened: false,
-        speaking: false,
         camera: false,
         screenshare: false,
       });

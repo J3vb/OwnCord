@@ -7,6 +7,8 @@ import { createElement, appendChildren } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { Disposable } from "@lib/disposable";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
+import { onZoomOutsidePixelRatioChange } from "@lib/ui/pageZoomRatio";
+import { isAndroidApp } from "@lib/hostOs";
 import { voiceText } from "../../../i18n/voice";
 import { beginPhoneFullscreen } from "../phoneFullscreen";
 import { log, isShown, isFullscreenKey, isSelfCamera } from "./gridShared";
@@ -250,7 +252,10 @@ export function createGridLayout(st: GridState, api: GridApi) {
     // own window has a full-screen control of its own).
     entry.popout?.close();
     const request = entry.el.requestFullscreen as (() => Promise<void>) | undefined;
-    if (typeof request !== "function") {
+    // The Android app's WebView leaves element full screen in the same step it
+    // enters it (its host hides the full-screen view at once) and reports no
+    // refusal, so the window-filling view is the full screen there.
+    if (typeof request !== "function" || isAndroidApp()) {
       enterTheatre(tileId);
       return;
     }
@@ -354,16 +359,19 @@ export function createGridLayout(st: GridState, api: GridApi) {
   }
 
   /** Send the tile sizes again when the grid's window changes its pixel
-   *  ratio (moved onto a monitor with another scale): the CSS sizes stay the
+   *  ratio (moved onto a monitor with another scale, or the app zoom where
+   *  the engine keeps it out of that ratio): the CSS sizes may stay the
    *  same, so no resize reports it. A resolution query matches one ratio
    *  only, so each change watches the new one. */
   function watchPixelRatio(): void {
     st.pixelRatioWatch?.destroy();
     st.pixelRatioWatch = null;
-    const view = doc().defaultView ?? window;
-    if (st.root === null || typeof view.matchMedia !== "function") return;
+    if (st.root === null) return;
     const watch = new Disposable();
     st.pixelRatioWatch = watch;
+    onZoomOutsidePixelRatioChange(() => api.scheduleViewSync(), watch.signal);
+    const view = doc().defaultView ?? window;
+    if (typeof view.matchMedia !== "function") return;
     view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`).addEventListener(
       "change",
       () => {

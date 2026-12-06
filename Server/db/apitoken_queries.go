@@ -38,7 +38,7 @@ func (d *DB) CreateAPIToken(ctx context.Context, userID int64, tokenHash, label 
 
 // GetActiveAPIToken returns the usable token matching tokenHash, or nil.
 func (d *DB) GetActiveAPIToken(ctx context.Context, tokenHash string) (*APIToken, error) {
-	t, err := d.q.GetActiveAPIToken(ctx, tokenHash)
+	t, err := d.qc.GetActiveAPIToken(ctx, tokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -136,12 +136,30 @@ func (d *DB) RevokeOwnAPIToken(ctx context.Context, userID, id int64) (int64, er
 }
 
 // RevokeUserAPITokens revokes every live token of the account and returns how many were revoked.
+// The push subscriptions those tokens made go with them, and so does any of the account's
+// subscriptions left with neither a session nor a live token, in the same transaction.
 func (d *DB) RevokeUserAPITokens(ctx context.Context, userID int64) (int64, error) {
-	res, err := d.q.RevokeUserAPITokens(ctx, userID)
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("RevokeUserAPITokens begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := d.q.WithTx(tx)
+	res, err := q.RevokeUserAPITokens(ctx, userID)
 	if err != nil {
 		return 0, fmt.Errorf("RevokeUserAPITokens: %w", err)
 	}
-	return res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("RevokeUserAPITokens rows: %w", err)
+	}
+	if _, err := q.DeleteUserUnboundPushSubscriptions(ctx, userID); err != nil {
+		return 0, fmt.Errorf("RevokeUserAPITokens push subscriptions: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("RevokeUserAPITokens commit: %w", err)
+	}
+	return n, nil
 }
 
 // TouchAPIToken updates last_used_at; best-effort, run off the hot auth path.

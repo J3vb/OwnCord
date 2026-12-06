@@ -4,10 +4,12 @@
  * cert-pinned fetch that attaches the session token to the server's own routes.
  */
 
+import { isWebPageContentType } from "@lib/net/gatewayBlock";
 import { ensureHttpProxy } from "@lib/net/httpProxy";
+import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { authStore, getToken } from "@stores/auth.store";
 import { desktop } from "../../../platform/desktop";
-import { isConvertedImageMime, serverHost } from "./attachmentUrls";
+import { isConvertedImageMime, log, serverHost } from "./attachmentUrls";
 
 /** Safe MIME types allowed as a server Blob's type — blocks script injection via crafted Content-Type. */
 // Note: image/svg+xml is intentionally excluded — SVGs can execute JS if
@@ -107,7 +109,10 @@ export function shownImageUrl(fileUrl: string, mime: string): string {
   return isConvertedImageMime(mime) ? thumbnailUrl(fileUrl, mime) : fileUrl;
 }
 
-/** Report whether a URL targets the configured OwnCord server host. */
+/**
+ * Report whether a URL targets the configured OwnCord server host.
+ * @public
+ */
 export function isTrustedServerUrl(url: string): boolean {
   return isServerUrl(url);
 }
@@ -169,6 +174,46 @@ function assertCurrentServerSession(session: ServerRequestSession): void {
   throw new DOMException("The session this request belonged to has ended", "AbortError");
 }
 
+/** What an automatic fetch is loading; it picks the label extension on the wire. */
+export type MediaKind = "image" | "video" | "audio";
+
+const MEDIA_KIND_EXTENSION: Readonly<Record<MediaKind, string>> = {
+  image: "webp",
+  video: "mp4",
+  audio: "mp3",
+};
+
+/** The five server media routes, without an extension, that accept one. */
+const SUFFIXABLE_MEDIA_PATHS: readonly RegExp[] = [
+  /^\/api\/v1\/files\/[^/.]+(?:\/thumb)?$/,
+  /^\/api\/v1\/emoji\/[^/.]+\/image$/,
+  /^\/api\/v1\/stickers\/[^/.]+\/image$/,
+  /^\/api\/v1\/link-previews\/images\/[^/.]+$/,
+];
+
+/** Set once a canonical retry serves the file where the extension path got a proxy's 404: the path in
+ *  front of the server does not pass extension paths, so the rest of the session sends canonical ones. */
+let suffixingStopped = false;
+
+void registerSessionReset(
+  "attachmentServerFetch:suffix",
+  () => {
+    suffixingStopped = false;
+  },
+  { phase: "cache" },
+); // app-lifetime
+
+/**
+ * The path to put on the wire: with the label extension for an automatic
+ * media load, else the canonical path. Request filters skip paths ending in a media extension; the
+ * server ignores which one it is and still sends the file's real type.
+ */
+export function wireMediaPath(pathname: string, kind: MediaKind | undefined): string {
+  if (kind === undefined || suffixingStopped) return pathname;
+  if (!SUFFIXABLE_MEDIA_PATHS.some((shape) => shape.test(pathname))) return pathname;
+  return `${pathname}.${MEDIA_KIND_EXTENSION[kind]}`;
+}
+
 /**
  * Fetch a file from the OwnCord server through the Rust HTTP TOFU proxy's
  * loopback origin (cert-pinned) with the session bearer token attached —
@@ -179,10 +224,15 @@ function assertCurrentServerSession(session: ServerRequestSession): void {
  * Server URLs only. An external URL is never fetched directly: images
  * go through the external-content broker (`fetchExternalImage`), and anything
  * else is refused here rather than handed to a general-purpose client.
+ *
+ * `kind` marks an automatic media load: only then is the label extension added
+ * to the fetched path (never to the caller's URL, which stays the cache key).
+ * User-initiated downloads pass none.
  */
 export async function fetchServerFile(
   url: string,
   extraHeaders: Readonly<Record<string, string>> = {},
+  kind?: MediaKind,
 ): Promise<Response> {
   // Host and token come from one read of the session, before any await.
   const session = serverRequestSession();
@@ -199,5 +249,38 @@ export async function fetchServerFile(
     // i18n-exempt: HTTP wire header value, never rendered
     headers["Authorization"] = `Bearer ${session.token}`;
   }
-  return desktop.http.fetch(`${origin}${parsed.pathname}${parsed.search}`, { headers });
+  const wirePath = wireMediaPath(parsed.pathname, kind);
+  const reply = await desktop.http.fetch(`${origin}${wirePath}${parsed.search}`, { headers });
+  if (wirePath === parsed.pathname || reply.status !== 404 || isServerMediaReply(reply)) {
+    return reply;
+  }
+  // A session that ended meanwhile sends its token nowhere again.
+  if (!isCurrentServerSession(session)) return reply;
+  return retryCanonical(session, `${origin}${parsed.pathname}${parsed.search}`, headers);
+}
+
+/** The server marks every reply to an extension path `Vary: *`; a proxy's own 404 page does not. */
+function isServerMediaReply(reply: Response): boolean {
+  return reply.headers.get("vary")?.trim() === "*";
+}
+
+/**
+ * Something in front of the server answered the extension path with its own 404, as a proxy that serves
+ * media extensions from disk does. Ask for the canonical path once. Only a real file there means extension
+ * paths do not reach the server, so the session stops adding them; any other answer changes nothing.
+ */
+async function retryCanonical(
+  session: ServerRequestSession,
+  canonicalUrl: string,
+  headers: Record<string, string>,
+): Promise<Response> {
+  const reply = await desktop.http.fetch(canonicalUrl, { headers });
+  const servedFile = reply.ok && !isWebPageContentType(reply.headers.get("content-type"));
+  if (servedFile && isCurrentServerSession(session)) {
+    suffixingStopped = true;
+    log.warn(
+      "Media extension paths answered 404 but canonical paths work; sending canonical paths",
+    );
+  }
+  return reply;
 }

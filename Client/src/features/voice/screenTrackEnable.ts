@@ -27,6 +27,7 @@ import {
   bumpLocalShareRev,
   channelPeerDecode,
   getScreenSourcePicker,
+  screenPickGuard,
   h264GpuPublish,
   isLinuxDesktop,
   PICKER_DISMISSED,
@@ -414,7 +415,12 @@ export async function enableScreenshare(
   // keeps the saved defaults.
   const showPicker = isLinuxDesktop() ? null : getScreenSourcePicker();
   if (showPicker !== null) {
-    const pick = await pickWebShareQuality(showPicker, settings.quality, settings.fps);
+    const pick = await pickWebShareQuality(
+      showPicker,
+      settings.quality,
+      settings.fps,
+      screenPickGuard(),
+    );
     const accepted = acceptSharePick(state, generation, pick);
     if (accepted === null) return;
     settings = accepted;

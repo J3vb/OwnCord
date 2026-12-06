@@ -52,9 +52,6 @@ type PushConfig struct {
 	// SubscriptionTTLDays: A subscription whose last_seen_at is older than this is removed by the maintenance
 	// sweep; clients keep a row alive by re-POSTing. Default 90, bounded to [1, 3650] in boundedKeys.
 	SubscriptionTTLDays int `yaml:"subscription_ttl_days"`
-	// DispatchEnabled: Deprecated and ignored; Enabled alone turns sending on. The field stays so a
-	// config file or environment that still names the key loads without an unknown-key warning.
-	DispatchEnabled bool `yaml:"dispatch_enabled"`
 	// Contact: The operator contact a VAPID JWT's "sub" claim names (RFC 8292), sent as "mailto:"+Contact;
 	// empty omits the claim, which some push services refuse.
 	Contact string `yaml:"contact"`
@@ -85,7 +82,9 @@ type TelemetryConfig struct {
 	ServiceName  string `yaml:"service_name"`
 }
 
-// PluginsConfig controls the Wazero plugin runtime.
+// PluginsConfig controls the Wazero plugin runtime. HTTPAllowlist is reserved and
+// has no effect: no plugin host capability makes outbound requests. The key still
+// loads and validates so existing config.yaml files keep working.
 type PluginsConfig struct {
 	Enabled       bool     `yaml:"enabled"`
 	Directory     string   `yaml:"directory"`
@@ -137,7 +136,14 @@ type VoiceConfig struct {
 
 // ServerConfig holds HTTP server settings.
 type ServerConfig struct {
-	Port              int      `yaml:"port"`
+	Port int `yaml:"port"`
+	// BindAddress: The IP address the HTTPS and WebSocket listener binds, and in ACME mode the port-80
+	// challenge listener too. Empty (default), "0.0.0.0" and "::" listen on every interface, IPv4 and IPv6;
+	// "127.0.0.1" or "::1" keep the server reachable from this machine only, for a reverse proxy on the
+	// same host. Write a bare IP: no hostname, brackets, port or zone. Read once at start-up and never
+	// editable from the admin panel, where a wrong value would lock the panel out. LiveKit's media ports
+	// are not covered.
+	BindAddress       string   `yaml:"bind_address"`
 	Name              string   `yaml:"name"`
 	DataDir           string   `yaml:"data_dir"`
 	AllowedOrigins    []string `yaml:"allowed_origins"`
@@ -162,8 +168,9 @@ type ServerConfig struct {
 	// values fall back to it.
 	WAFCRSMode string `yaml:"waf_crs_mode"`
 	// MaxWSConnections caps concurrent WebSocket clients, including sockets still authenticating; excess
-	// upgrades get 503. 0 (default) is unlimited, but every connection costs goroutines and send queues, so
-	// set a ceiling that fits host memory.
+	// upgrades get 503. Default 4000, twice the 2,000-online sizing in docs/capacity.md, so a
+	// flood of sockets cannot grow without bound. 0 is unlimited; every connection
+	// costs goroutines and send queues, so size the ceiling to the host.
 	MaxWSConnections int `yaml:"max_ws_connections"`
 	// MetricsAllowedCIDRs gates the metrics endpoints and the otel build's Prometheus exporter separately
 	// from the admin surface, so a scraper can be allowlisted without widening /admin. Empty falls back to

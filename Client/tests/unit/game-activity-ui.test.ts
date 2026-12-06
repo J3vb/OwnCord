@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMountContainer } from "../helpers/mountContainer";
 import { pressComposingEnter } from "../helpers/keyEvents";
 import * as logMock from "../helpers/loggerMock";
+import { deviceNotesContext } from "../helpers/profilePopupFixtures";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -80,7 +81,6 @@ describe("game_activity capability", () => {
 
   it("is false until a ready says so, and for a server that leaves it out", () => {
     expect(serverSupportsGameActivity()).toBe(false);
-    applyReadyCapabilities({ read_pointer: true });
     expect(serverSupportsGameActivity()).toBe(false);
     applyReadyCapabilities({ game_activity: true });
     expect(serverSupportsGameActivity()).toBe(true);
@@ -140,6 +140,7 @@ describe("profile card and DM profile sidebar", () => {
     const sidebar = createDmProfileSidebar({
       user: { ...base, activity: { name: "Factorio", startedAt: NOW - 90 * 60_000 } },
       onClose: vi.fn(),
+      notes: deviceNotesContext().notes,
     });
     sidebar.mount(container);
     expect(container.querySelector('[data-testid="dps-activity"]')?.textContent).toBe(
@@ -293,6 +294,18 @@ describe("Settings > Activity", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(host.querySelector('[data-testid="game-activity-detected"]')?.textContent).toBe(
       "No game detected",
+    );
+  });
+
+  it("keeps the shown game while the host refuses a refresh as busy", async () => {
+    invoke.mockResolvedValueOnce({ name: "Factorio", source: "steam", startedAtMs: 1 });
+    invoke.mockRejectedValue("busy");
+    const host = mountRows();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(invoke.mock.calls.length).toBeGreaterThan(1);
+    expect(host.querySelector('[data-testid="game-activity-detected"]')?.textContent).toBe(
+      "Detected now: Factorio",
     );
   });
 

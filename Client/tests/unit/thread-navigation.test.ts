@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  takeThreadJump,
   requestOpenThread,
   requestOpenThreadList,
   setThreadNavigationConsumer,
   settleThreadNavigation,
 } from "../../src/features/threads/threadNavigation";
 import { channelsStore, resetChannelsStore, setChannels } from "../../src/stores/channels.store";
+import { readyChannel } from "../helpers/channelVerdicts";
 
 describe("threadNavigation", () => {
   let mounted: number | null;
@@ -13,10 +15,7 @@ describe("threadNavigation", () => {
 
   beforeEach(() => {
     resetChannelsStore();
-    setChannels([
-      { id: 1, name: "a", type: "text", category: null, position: 0 },
-      { id: 2, name: "b", type: "text", category: null, position: 1 },
-    ]);
+    setChannels([readyChannel(1, "a"), readyChannel(2, "b", 1)]);
     mounted = null;
     open.mockClear();
     setThreadNavigationConsumer({
@@ -56,5 +55,30 @@ describe("threadNavigation", () => {
     settleThreadNavigation(77);
     expect(open).not.toHaveBeenCalled();
     expect(channelsStore.getState().activeChannelId).not.toBe(77);
+  });
+
+  it("reports false for a parent the reader cannot list, and true otherwise", () => {
+    expect(requestOpenThread(91, 77, 5)).toBe(false);
+    expect(requestOpenThread(91, 2, 5)).toBe(true);
+  });
+
+  it("keeps a jump for the request that set it, and hands it out once", () => {
+    requestOpenThread(91, 2, 5);
+    settleThreadNavigation(2);
+    expect(takeThreadJump(92)).toBeUndefined();
+    expect(takeThreadJump(91)).toBe(5);
+    expect(takeThreadJump(91)).toBeUndefined();
+  });
+
+  it("drops a jump when a different open follows", () => {
+    requestOpenThread(91, 2, 5);
+    requestOpenThreadList(1);
+    expect(takeThreadJump(91)).toBeUndefined();
+  });
+
+  it("drops a jump whose open was superseded by another channel mounting", () => {
+    requestOpenThread(91, 2, 5);
+    settleThreadNavigation(1);
+    expect(takeThreadJump(91)).toBeUndefined();
   });
 });

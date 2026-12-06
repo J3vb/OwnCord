@@ -154,7 +154,7 @@ func dialThroughTrustedProxy(ctx context.Context, t *testing.T, hub *ws.Hub, tok
 		t.Fatalf("websocket.Dial: %v", dialErr)
 	}
 	t.Cleanup(func() { _ = conn.CloseNow() })
-	raw := envelope("auth", map[string]any{"token": token})
+	raw := envelope("auth", map[string]any{"token": token, "epoch": ws.ProtocolEpoch})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		t.Fatalf("write auth: %v", err)
 	}

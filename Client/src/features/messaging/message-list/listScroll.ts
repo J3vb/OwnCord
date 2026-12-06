@@ -9,6 +9,8 @@ import {
   isWindowDetached,
   type Message,
 } from "@stores/messages.store";
+import { automaticWorkHeldMs } from "@lib/net/gatewayBlock";
+import { hasNewerLoadFailed } from "@stores/messagePageFailures";
 import { formatBadgeCount } from "../formatting";
 import { messagingText } from "../../../i18n/messaging";
 import { setLiveTailInView } from "@stores/readState";
@@ -17,6 +19,7 @@ import {
   SCROLL_TOP_VIEWPORTS,
   SCROLL_BOTTOM_VIEWPORTS,
   OLDER_RETRY_COOLDOWN_MS,
+  automaticPagingPaused,
   SCROLL_BOTTOM_THRESHOLD,
   JUMP_RECENTRE_MS,
   PAGE_SCROLL_FRACTION,
@@ -166,12 +169,70 @@ export function createListScroll(st: ListState, api: ListApi) {
       // Nothing was prepended: hold off so continued scrolling in the zone
       // does not send one failing request after another.
       if (getChannelMessages(st.options.channelId)[0]?.id === oldestAtFire) {
-        st.olderRetryAt = performance.now() + OLDER_RETRY_COOLDOWN_MS;
+        st.olderRetryAt =
+          performance.now() + Math.max(OLDER_RETRY_COOLDOWN_MS, automaticWorkHeldMs());
       }
       // With every loaded row deleted there is nothing else to redraw the
       // region: show the outcome (the next page, or the failure and Retry).
       if (st.virtualItems.length === 0 && !st.disposable.signal.aborted) api.renderWindow();
     });
+  }
+
+  function fireOlderLoadAuto(): void {
+    if (!automaticPagingPaused()) fireOlderLoad();
+  }
+
+  function updateNewerFailedRow(): void {
+    if (st.newerFailedRow === null) return;
+    st.newerFailedRow.hidden = st.loadingNewer || !hasNewerLoadFailed(st.options.channelId);
+  }
+
+  /** An explicit Retry click: goes at once, past the failure mark and the cooldown. */
+  function retryNewer(): void {
+    if (st.loadingNewer) return;
+    st.newerRetryAt = 0;
+    fireNewerLoad();
+    st.root?.focus({ preventScroll: true });
+  }
+
+  function fireNewerLoad(): void {
+    if (st.options.onScrollBottom === undefined) return;
+    st.loadingNewer = true;
+    updateNewerFailedRow();
+    const newestAtFire = lastSentId();
+    void Promise.resolve(st.options.onScrollBottom()).finally(() => {
+      st.loadingNewer = false;
+      updateNewerFailedRow();
+      // Nothing landed (the window was replaced, or the fetch failed and the
+      // store now holds the failure mark): hold off a moment either way.
+      if (lastSentId() === newestAtFire) {
+        st.newerRetryAt =
+          performance.now() + Math.max(OLDER_RETRY_COOLDOWN_MS, automaticWorkHeldMs());
+      }
+    });
+  }
+
+  /** Whether the reader sitting near the top may start the next older page unasked. */
+  function mayAutoLoadOlder(): boolean {
+    return (
+      !st.loadingOlder &&
+      performance.now() >= st.olderRetryAt &&
+      !automaticPagingPaused() &&
+      hasMoreMessages(st.options.channelId)
+    );
+  }
+
+  /** Whether the reader sitting near the bottom of a detached window may start the next newer
+   *  page unasked: not after a failure, which waits for Retry, a changed window or a cleared block. */
+  function mayAutoLoadNewer(): boolean {
+    return (
+      st.options.onScrollBottom !== undefined &&
+      !st.loadingNewer &&
+      performance.now() >= st.newerRetryAt &&
+      !automaticPagingPaused() &&
+      !hasNewerLoadFailed(st.options.channelId) &&
+      isWindowDetached(st.options.channelId)
+    );
   }
 
   function handleScroll(): void {
@@ -188,14 +249,7 @@ export function createListScroll(st: ListState, api: ListApi) {
     const nearTop =
       m.scrollTop < Math.max(SCROLL_TOP_THRESHOLD, m.clientHeight * SCROLL_TOP_VIEWPORTS);
     if (!nearTop) st.olderRetryAt = 0;
-    if (
-      nearTop &&
-      !st.loadingOlder &&
-      performance.now() >= st.olderRetryAt &&
-      hasMoreMessages(st.options.channelId)
-    ) {
-      fireOlderLoad();
-    }
+    if (nearTop && mayAutoLoadOlder()) fireOlderLoad();
 
     // A detached window pages DOWN toward the present as the reader nears its
     // bottom; the page that reaches the newest message reattaches it.
@@ -204,23 +258,7 @@ export function createListScroll(st: ListState, api: ListApi) {
       m,
     );
     if (!nearBottomZone) st.newerRetryAt = 0;
-    if (
-      nearBottomZone &&
-      st.options.onScrollBottom !== undefined &&
-      !st.loadingNewer &&
-      performance.now() >= st.newerRetryAt &&
-      isWindowDetached(st.options.channelId)
-    ) {
-      st.loadingNewer = true;
-      const newestAtFire = lastSentId();
-      void Promise.resolve(st.options.onScrollBottom()).finally(() => {
-        st.loadingNewer = false;
-        // Nothing landed (failed, or the window was replaced): hold off so
-        // continued scrolling does not send one failing request after another.
-        if (lastSentId() === newestAtFire)
-          st.newerRetryAt = performance.now() + OLDER_RETRY_COOLDOWN_MS;
-      });
-    }
+    if (nearBottomZone && mayAutoLoadNewer()) fireNewerLoad();
 
     // Update floating scroll-to-bottom button visibility
     updateScrollToBottomBtn(m);
@@ -386,8 +424,11 @@ export function createListScroll(st: ListState, api: ListApi) {
     setLoadingOlder,
     updateOlderFailedRow,
     retryOlder,
+    updateNewerFailedRow,
+    retryNewer,
     lastSentId,
     fireOlderLoad,
+    fireOlderLoadAuto,
     handleScroll,
     placeIndex,
     centreOnIndex,

@@ -25,6 +25,9 @@ import type { UpdateRequired } from "@stores/ui.store";
 import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
+import { unregisterPushForHost } from "../features/push/pushInstance";
+import { takePushOpens } from "../features/push/pushOpenRoute";
+import { showToastWhenReady } from "@lib/ui/toast";
 import { createAutoLogin } from "./autoLogin";
 import { createConnectProfiles } from "./connectProfiles";
 import {
@@ -37,6 +40,16 @@ import { scheduleHealthChecks } from "./healthSchedule";
 import { abandonInFlight, sessionTarget, signInPending, startSession } from "./session";
 
 const log = createLogger("main");
+
+/** A recovery code was just spent: say how many are left, once the app is up. */
+function noteRecoveryCodesLeft(remaining: number | undefined): void {
+  if (remaining === undefined) return;
+  const text =
+    remaining <= 0
+      ? connectText("totp.recoveryLast")
+      : connectText("totp.recoveryLeft", { count: String(remaining) });
+  showToastWhenReady(text, "warning", () => true, 12_000);
+}
 
 /**
  * Mounts the connect page and returns [page, rerunHealth, applyInvite] as a
@@ -229,6 +242,7 @@ export function renderConnect(
           // retry; clearing this unconditionally (the old `finally`) made
           // every retry hit the guard above and silently do nothing.
           pendingTotpPartialToken = "";
+          noteRecoveryCodesLeft(result.recovery_codes_remaining);
           const remember = connectPage.getRememberPassword();
           // "" when the saved-password placeholder was used — save_credential
           // then keeps the stored password rather than clearing it.
@@ -277,6 +291,7 @@ export function renderConnect(
           void removeSavedSignIn(host).then((removed) => {
             if (!removed) reportSignInStillStored([host]);
           });
+          unregisterPushForHost(host);
           forgetServerWait(host);
         }
         persistProfiles();
@@ -340,7 +355,7 @@ export function renderConnect(
     }
   }
 
-  const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept] =
+  const [startAutoLogin, cancelAutoLogin, forgetServerWait, resumeAfterCertAccept, switchTo] =
     createAutoLogin(
       api,
       profileManager,
@@ -386,6 +401,9 @@ export function renderConnect(
           serverUrl: `https://${bracketBareIPv6Host(host)}`,
         });
         notifier.mount(appEl);
+        // The banner sits above the connect page, which then fills the rest
+        // of the window instead of running a banner's height off its bottom.
+        appEl.classList.add("app--banner-above");
         updateNotifier = notifier;
       })
       .catch((err: unknown) => log.warn("Update banner failed to load", { error: String(err) }));
@@ -422,6 +440,7 @@ export function renderConnect(
     destroy(): void {
       pageOwner.dispose();
       updateNotifier?.destroy?.();
+      appEl.classList.remove("app--banner-above");
       connectPage.destroy?.();
     },
   };
@@ -432,6 +451,14 @@ export function renderConnect(
   if (pendingInvite !== null) connectPage.applyInviteLink(pendingInvite.code, pendingInvite.host);
 
   startAutoLogin();
+
+  // A tap on a saved server's push notification (the Android app) signs in to
+  // that server instead of the one this page was resuming or showing.
+  takePushOpens(pageOwner.signal, (host) => {
+    deactivatePendingMessages();
+    abandonInFlight();
+    switchTo(host);
+  });
 
   return [
     page,

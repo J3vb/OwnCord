@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCreateChannelModal } from "../../src/features/channels/CreateChannelModal";
 import {
   channelsStore,
-  incrementUnread,
+  noteChannelMessage,
   resetChannelsStore,
   setChannels,
   type CategoryRef,
@@ -14,12 +14,50 @@ import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/server
 import { useClassic, useDeckDesktop } from "../helpers/layoutMatrix";
 import { usePhone } from "../helpers/phoneMedia";
 import { sheetRules } from "../helpers/deckSheet";
+import { CHANNEL_VERDICTS, readyChannel } from "../helpers/channelVerdicts";
 
 const READY = [
-  { id: 1, name: "rules", type: "text", category: "Info", category_id: 2, position: 0 },
-  { id: 2, name: "game-night", type: "text", category: "Hangout", category_id: 5, position: 1 },
-  { id: 3, name: "Gaming", type: "voice", category: "Hangout", category_id: 5, position: 2 },
-  { id: 4, name: "Lounge", type: "voice", category: null, position: 3 },
+  {
+    id: 1,
+    name: "rules",
+    type: "text",
+    category: "Info",
+    category_id: 2,
+    position: 0,
+    can_send: true,
+    can_delete_others: false,
+    can_pin: false,
+  },
+  {
+    id: 2,
+    name: "game-night",
+    type: "text",
+    category: "Hangout",
+    category_id: 5,
+    position: 1,
+    can_send: true,
+    can_delete_others: false,
+    can_pin: false,
+  },
+  {
+    id: 3,
+    name: "Gaming",
+    type: "voice",
+    category: "Hangout",
+    category_id: 5,
+    position: 2,
+    can_send: true,
+    can_delete_others: false,
+    can_pin: false,
+  },
+  {
+    id: 4,
+    name: "Lounge",
+    type: "voice",
+    category: null,
+    position: 3,
+    ...CHANNEL_VERDICTS,
+  },
 ] as const;
 const HANGOUT: CategoryRef = { id: 5, name: "Hangout" };
 
@@ -165,6 +203,9 @@ describe("Create channel in Command Deck", () => {
     setChannels([
       ...READY,
       {
+        can_send: true,
+        can_delete_others: false,
+        can_pin: false,
         id: 9,
         name: "screenshots",
         type: "text",
@@ -183,7 +224,7 @@ describe("Create channel in Command Deck", () => {
     const preview = q(".ccd-tree");
     const first = preview.firstElementChild;
     preview.scrollTop = 40;
-    incrementUnread(4, true);
+    noteChannelMessage(4, 1, false, true);
     channelsStore.flush();
     expect(channelsStore.getState().channels.get(4)?.unreadCount).toBe(1);
     expect(preview.firstElementChild).toBe(first);
@@ -197,7 +238,7 @@ describe("Create channel in Command Deck", () => {
     const before = preview.innerHTML;
     destroy?.();
     destroy = undefined;
-    setChannels([{ id: 7, name: "later", type: "text", category: null, position: 0 }]);
+    setChannels([readyChannel(7, "later")]);
     channelsStore.flush();
     expect(preview.innerHTML).toBe(before);
   });

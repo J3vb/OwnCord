@@ -71,6 +71,8 @@ pub fn on_new_window<R: Runtime>(
         Ok(window) => {
             #[cfg(any(target_os = "linux", windows))]
             close_with_page(&window);
+            #[cfg(target_os = "linux")]
+            crate::linux_pinch::stop_page_magnification(&window);
             NewWindowResponse::Create { window }
         }
         Err(e) => {

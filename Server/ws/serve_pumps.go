@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -95,14 +96,17 @@ func writePumpWrite(wd *writeDeadline, conn *websocket.Conn, c *Client, msg []by
 	return true
 }
 
-// writePumpDrainChannel writes every message still buffered on ch without blocking; false only on a failed
-// write.
-func writePumpDrainChannel(wd *writeDeadline, conn *websocket.Conn, c *Client, ch chan []byte) bool {
+// writePumpDrainChannel writes every message still buffered on ch without blocking, except skip (the
+// close note, already written); false only on a failed write.
+func writePumpDrainChannel(wd *writeDeadline, conn *websocket.Conn, c *Client, ch chan []byte, skip []byte) bool {
 	for {
 		select {
 		case msg, ok := <-ch:
 			if !ok {
 				return true
+			}
+			if sameFrame(msg, skip) {
+				continue
 			}
 			if !writePumpWrite(wd, conn, c, msg) {
 				return false
@@ -113,23 +117,59 @@ func writePumpDrainChannel(wd *writeDeadline, conn *websocket.Conn, c *Client, c
 	}
 }
 
-// writePumpDrainAndClose flushes what the kick paths queued (e.g. the BANNED frame that
-// makes the client clear credentials) before closing; returning on the first closed channel would drop them.
-func writePumpDrainAndClose(wd *writeDeadline, conn *websocket.Conn, c *Client) {
-	if writePumpDrainChannel(wd, conn, c, c.sendHigh) && writePumpDrainChannel(wd, conn, c, c.send) {
-		writePumpDrainChannel(wd, conn, c, c.sendLow)
+// sameFrame reports whether a and b are the same queued frame (the same backing array), not merely
+// equal bytes.
+func sameFrame(a, b []byte) bool {
+	return len(a) > 0 && len(b) > 0 && &a[0] == &b[0]
+}
+
+// drainTimeoutNanos is how long the flush of a closed client's queues may take in all. Atomic so a
+// test can shorten it while pumps of earlier tests still read it.
+var drainTimeoutNanos atomic.Int64
+
+func init() { drainTimeoutNanos.Store(int64(writeTimeout)) }
+
+func drainTimeout() time.Duration { return time.Duration(drainTimeoutNanos.Load()) }
+
+// writePumpDrainAndClose flushes a closed client's queues before closing: first the close note (the
+// BANNED or SESSION_REPLACED frame that tells the client why), then pending (a frame already taken off a
+// queue, or nil), then whatever is still queued, high to low. The whole flush runs under one
+// drainTimeout deadline on ctx (the pump's); a write still pending when it passes fails, which closes the
+// socket at once (writePumpWrite) and so ends readPump too.
+func writePumpDrainAndClose(ctx context.Context, wd *writeDeadline, conn *websocket.Conn, c *Client, pending []byte) {
+	drainCtx, cancel := context.WithTimeout(ctx, drainTimeout())
+	defer cancel()
+	dwd := newWriteDeadline(drainCtx, wd.timeout)
+	dwd.writeFn = wd.writeFn
+	defer dwd.stop()
+	note := c.getCloseNote()
+	ok := note == nil || writePumpWrite(dwd, conn, c, note)
+	if ok && pending != nil && !sameFrame(pending, note) {
+		ok = writePumpWrite(dwd, conn, c, pending)
+	}
+	if ok && writePumpDrainChannel(dwd, conn, c, c.sendHigh, note) && writePumpDrainChannel(dwd, conn, c, c.send, note) {
+		writePumpDrainChannel(dwd, conn, c, c.sendLow, note)
 	}
 	_ = conn.Close(websocket.StatusNormalClosure, "")
 }
 
-// writePumpDeliver handles one frame: a closed channel drains and closes, a failed write
-// ends the pump without draining. False means writePump must return.
-func writePumpDeliver(wd *writeDeadline, conn *websocket.Conn, c *Client, msg []byte, ok bool) bool {
-	if !ok {
-		writePumpDrainAndClose(wd, conn, c)
+// writePumpDeliver handles one frame. Once the client is closed (a closed channel, or a frame still
+// buffered after closeSend) the pump goes straight to the bounded flush; a failed write ends the pump
+// without it. False means writePump must return.
+func writePumpDeliver(ctx context.Context, wd *writeDeadline, conn *websocket.Conn, c *Client, msg []byte, ok bool) bool {
+	if !ok || c.sendClosedSeen.Load() {
+		var pending []byte
+		if ok {
+			pending = msg
+		}
+		writePumpDrainAndClose(ctx, wd, conn, c, pending)
 		return false
 	}
-	return writePumpWrite(wd, conn, c, msg)
+	if !writePumpWrite(wd, conn, c, msg) {
+		return false
+	}
+	c.noteWritten(msg)
+	return true
 }
 
 // writePump drains the client's send channels in priority order high > normal > low (DMs and
@@ -140,7 +180,7 @@ func writePump(ctx context.Context, conn *websocket.Conn, c *Client) {
 	for {
 		select {
 		case msg, ok := <-c.sendHigh:
-			if !writePumpDeliver(wd, conn, c, msg, ok) {
+			if !writePumpDeliver(ctx, wd, conn, c, msg, ok) {
 				return
 			}
 			continue
@@ -152,12 +192,12 @@ func writePump(ctx context.Context, conn *websocket.Conn, c *Client) {
 		// contradicting low-only-when-idle.
 		select {
 		case msg, ok := <-c.sendHigh:
-			if !writePumpDeliver(wd, conn, c, msg, ok) {
+			if !writePumpDeliver(ctx, wd, conn, c, msg, ok) {
 				return
 			}
 			continue
 		case msg, ok := <-c.send:
-			if !writePumpDeliver(wd, conn, c, msg, ok) {
+			if !writePumpDeliver(ctx, wd, conn, c, msg, ok) {
 				return
 			}
 			continue
@@ -168,15 +208,15 @@ func writePump(ctx context.Context, conn *websocket.Conn, c *Client) {
 		// gets low frames without busy-looping.
 		select {
 		case msg, ok := <-c.sendHigh:
-			if !writePumpDeliver(wd, conn, c, msg, ok) {
+			if !writePumpDeliver(ctx, wd, conn, c, msg, ok) {
 				return
 			}
 		case msg, ok := <-c.send:
-			if !writePumpDeliver(wd, conn, c, msg, ok) {
+			if !writePumpDeliver(ctx, wd, conn, c, msg, ok) {
 				return
 			}
 		case msg, ok := <-c.sendLow:
-			if !writePumpDeliver(wd, conn, c, msg, ok) {
+			if !writePumpDeliver(ctx, wd, conn, c, msg, ok) {
 				return
 			}
 		case <-ctx.Done():

@@ -22,6 +22,21 @@ export function setScreenSourcePicker(next: ScreenSourcePicker | null): void {
   picker = next;
 }
 
+let pickEpoch = 0;
+
+/** A share attempt ended (a second press, a leave, a reconnect): any picker still loading for an
+ *  earlier attempt must not open. Returns a check for the attempt starting now, which turns true
+ *  once this is called again. */
+export function screenPickGuard(): () => boolean {
+  const epoch = pickEpoch;
+  return () => pickEpoch !== epoch;
+}
+
+/** Cancel every share picker that has not opened yet. */
+export function cancelPendingScreenPicks(): void {
+  pickEpoch += 1;
+}
+
 /** The registered dialog, or null when none is registered (headless). */
 export function getScreenSourcePicker(): ScreenSourcePicker | null {
   return picker;

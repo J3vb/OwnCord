@@ -10,29 +10,26 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+
+	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
 // Config is the runtime configuration sourced from PluginsConfig.
 type Config struct {
-	Directory     string
-	MaxMemoryMB   int
-	CPUBudgetMs   int
-	HTTPAllowlist []string
-	Store         PluginStore
+	Directory   string
+	MaxMemoryMB int
+	CPUBudgetMs int
+	Store       PluginStore
 }
 
 // Registry is the central plugin coordinator.
 type Registry struct {
 	cfg Config
 
-	mu       sync.RWMutex
+	mu       syncutil.RWMutex
 	plugins  map[int64]*Instance  // by plugin row id
 	byName   map[string]*Instance // by manifest name
 	commands map[string]*Instance // command name → owning plugin
-	uiTabs   []UITabBinding       // declared by `ui` capability plugins
-
-	sink *EventSink
 
 	// runtimePlatform is the wazero runtime (nil in the default build); set with platformClose.
 	runtimePlatform any
@@ -48,7 +45,7 @@ type Instance struct {
 	Enabled  bool
 
 	// invokeMu serializes guest calls: Function.Call is not goroutine-safe.
-	invokeMu sync.Mutex //nolint:unused // used only by the wazero-tagged build
+	invokeMu syncutil.Mutex //nolint:unused // used only by the wazero-tagged build
 
 	// module is the wazero module (wazero build only).
 	module any //nolint:unused // assigned by wazero-tagged build
@@ -56,13 +53,6 @@ type Instance struct {
 	// compiled is the CompiledModule behind module, retained so a closed module
 	// re-instantiates without recompiling; non-nil while module may be nil.
 	compiled any //nolint:unused // assigned by wazero-tagged build
-}
-
-// UITabBinding is the public projection of a declared UI tab, served to the client bridge.
-type UITabBinding struct {
-	PluginID   int64
-	PluginName string
-	Tab        UITab
 }
 
 // NewRegistry constructs a registry; the wazero build also starts a runtime.
@@ -75,7 +65,6 @@ func NewRegistry(cfg Config) (*Registry, error) {
 		plugins:  make(map[int64]*Instance),
 		byName:   make(map[string]*Instance),
 		commands: make(map[string]*Instance),
-		sink:     NewEventSink(),
 	}
 	platform, closeFn, err := platformInit(cfg)
 	if err != nil {
@@ -101,7 +90,6 @@ func (r *Registry) Close(ctx context.Context) error {
 	for c := range r.commands {
 		delete(r.commands, c)
 	}
-	r.uiTabs = nil
 	closeFn := r.platformClose
 	r.platformClose = nil
 	r.runtimePlatform = nil
@@ -110,11 +98,6 @@ func (r *Registry) Close(ctx context.Context) error {
 		return closeFn(ctx)
 	}
 	return nil
-}
-
-// Sink returns the registry's EventSink.
-func (r *Registry) Sink() *EventSink {
-	return r.sink
 }
 
 // LoadAll persists every manifest found under cfg.Directory into the
@@ -336,14 +319,5 @@ func (r *Registry) List() []*Instance {
 	for _, p := range r.plugins {
 		out = append(out, p)
 	}
-	return out
-}
-
-// UITabBindings returns the declared UI tabs across enabled plugins.
-func (r *Registry) UITabBindings() []UITabBinding {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]UITabBinding, len(r.uiTabs))
-	copy(out, r.uiTabs)
 	return out
 }

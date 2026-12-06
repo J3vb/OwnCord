@@ -219,9 +219,9 @@ func verifyRestoreSource(w http.ResponseWriter, r *http.Request, name, target st
 // restoreCarryTimeout bounds the live seq floor read in a restore request.
 const restoreCarryTimeout = 10 * time.Second
 
-// ArchiveRestoreHelp is what a restore of a full archive (.zip) is refused with: the panel and
-// `chatserver restore` restore a database copy only, and an archive goes back by hand.
-const ArchiveRestoreHelp = "A full archive (.zip) cannot be restored here. Stop the server, remove the data folder (do not unpack on top of it), put the archive's data folder and config.yaml in its place, and start the server again. The steps are in docs/hosting/backups.md under \"Restore from a full archive\"."
+// ArchiveRestoreHelp is what the panel refuses a full archive (.zip) with: it replaces the whole data folder,
+// so it goes back offline, through `chatserver restore`, with the server stopped.
+const ArchiveRestoreHelp = "A full archive (.zip) cannot be restored from the panel. Stop the server, then run \"chatserver restore --force <archive.zip>\": it checks the archive, keeps a copy of the current files, and swaps the data folder. The steps are in docs/hosting/backups.md under \"Restore from a full archive\"."
 
 // handleRestoreBackup verifies a backup and stages it for the next boot. It never writes over the open
 // database: the staged copy and a marker (written last) are applied by db.ApplyStagedRestore before the

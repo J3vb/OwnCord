@@ -1,11 +1,11 @@
 /**
- * Mocked E2E: Social parity — group DM create/leave and role change via the
- * member context menu.
+ * Mocked E2E: Social parity — group DM create/leave and adding a role from a
+ * member's profile.
  *
  * Both flows are HTTP-only from the client's side (no ws_send involved):
  *   - Group DM create:  POST /api/v1/dms/group   (SidebarDmHelpers.handleCreateGroupDm)
  *   - Group DM leave:   DELETE /api/v1/dms/{id}  (SidebarArea.closeOrLeaveDm → api.closeDm)
- *   - Change Role:      PATCH /api/v1/moderation/members/{id} { role_id }  (features/members/memberPanel onChangeRole)
+ *   - Add a role:       PUT /api/v1/moderation/members/{id}/roles/{roleId}  (profile role chips)
  *
  * A `wrappers` entry wraps window.__TAURI_INTERNALS__.invoke (run inside the
  * init script buildTauriMockScript installs) to record every HTTP fetch
@@ -163,7 +163,7 @@ test.describe("@parity Group DM create + leave", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Feature 2: Change Role via the member context menu
+// Feature 2: add a role from the member's profile
 // ---------------------------------------------------------------------------
 
 async function mockRoleChangeSession(page: Page): Promise<void> {
@@ -173,7 +173,7 @@ async function mockRoleChangeSession(page: Page): Promise<void> {
       httpRoutes: [
         ...BASE_SESSION_ROUTES,
         { pattern: "/pins", status: 200, body: MOCK_PINNED_MESSAGES },
-        { pattern: "/api/v1/moderation/members/", status: 200, body: {} },
+        { pattern: "/api/v1/moderation/members/", status: 204, body: null },
       ],
       simulateWsFlow: true,
       readyOverrides: {
@@ -183,7 +183,7 @@ async function mockRoleChangeSession(page: Page): Promise<void> {
   );
 }
 
-test.describe("@parity Change Role via member context menu", () => {
+test.describe("@parity Add a role from the member's profile", () => {
   test.beforeEach(async ({ page }) => {
     await mockRoleChangeSession(page);
     await page.goto("/");
@@ -191,44 +191,35 @@ test.describe("@parity Change Role via member context menu", () => {
     await waitForWsReady(page);
   });
 
-  test("admin sees Change Role with role options, and picking one fires the role-change request", async ({
+  test("admin sees the member's roles, the roles they can add, and adding one fires the request", async ({
     page,
   }) => {
-    // testuser (local user, id 1) is "admin" — MANAGE_ROLES comes from the
-    // ADMINISTRATOR bit in MOCK_ROLES, so the full admin menu renders.
-    const target = page.locator("[data-testid='member-2']"); // moderator1, role "moderator"
+    // testuser (local user, id 1) holds the admin role, whose ADMINISTRATOR
+    // bit in MOCK_ROLES grants MANAGE_ROLES.
+    const target = page.locator("[data-testid='member-2']"); // moderator1, holds "moderator"
     await expect(target).toBeVisible({ timeout: 5_000 });
-    await target.click({ button: "right" });
+    await target.click();
 
-    const menu = page.locator(".context-menu").first();
-    await expect(menu).toBeVisible({ timeout: 5_000 });
+    const popup = page.locator("[data-testid='user-profile-popup']");
+    await expect(popup).toBeVisible({ timeout: 5_000 });
+    await expect(popup.locator(".upp-chip")).toHaveText(["moderator"]);
 
-    const roleTrigger = menu.locator(".context-menu__item", { hasText: "Change Role" });
-    await expect(roleTrigger).toBeVisible();
+    await popup.locator("[data-testid='upp-chip-add']").click();
+    // Every role the member does not hold yet (MOCK_ROLES minus "moderator").
+    const options = popup.locator(".upp-role-option");
+    await expect(options).toHaveText(
+      MOCK_ROLES.map((r) => r.name).filter((name) => name !== "moderator"),
+    );
 
-    // The submenu is hidden until hover (JS mouseenter, not pure CSS :hover).
-    await roleTrigger.hover();
-    // Timeout is a second flyout in the same menu, so scope to the Change Role item.
-    const submenu = roleTrigger.locator(".context-menu__submenu");
-    await expect(submenu).toBeVisible();
+    await options.filter({ hasText: "member" }).click();
 
-    // All three server roles are offered (MOCK_ROLES, minus "owner" — none seeded).
-    for (const role of MOCK_ROLES.map((r) => r.name)) {
-      await expect(submenu.locator(".context-menu__item", { hasText: role })).toBeVisible();
-    }
-
-    // moderator1 is currently "moderator" — pick "member" instead.
-    const memberOption = submenu.locator(".context-menu__item", { hasText: "member" }).first();
-    await memberOption.click();
-
-    // Outgoing request: PATCH /api/v1/moderation/members/2 { role_id: 3 } (member's id in MOCK_ROLES).
+    // Outgoing request: PUT /api/v1/moderation/members/2/roles/3 (member's id in MOCK_ROLES).
     const call = await waitForCapturedCall(
       page,
       (c) =>
-        c.cmd === "plugin:http|fetch" && (c.url ?? "").includes("/api/v1/moderation/members/2"),
+        c.cmd === "plugin:http|fetch" &&
+        (c.url ?? "").includes("/api/v1/moderation/members/2/roles/3"),
     );
-    expect(call.method).toBe("PATCH");
-    const body = JSON.parse(call.body ?? "{}") as { role_id: number };
-    expect(body.role_id).toBe(3);
+    expect(call.method).toBe("PUT");
   });
 });

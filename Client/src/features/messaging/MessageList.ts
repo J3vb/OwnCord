@@ -12,7 +12,6 @@ import { clearContentParseCache } from "./content/contentParser";
 import { getPointerOnOpen, getUnreadOnOpen } from "@stores/channels.store";
 import { UNREAD_COUNT_CAP } from "./formatting";
 import { setLiveTailInView } from "@stores/readState";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
 import { blockedUsers } from "./message-list/listShared";
 import type { ListState, ListApi } from "./message-list/listState";
 import { createListWindow } from "./message-list/listWindow";
@@ -32,7 +31,6 @@ import type { MessageListOptions, MessageListComponent } from "./messageListOpti
  * role-colored usernames, @mention highlighting, infinite scroll, and
  * virtual scrolling (DOM windowing) for performance with large message counts.
  */
-export { estimateItemHeight, type VirtualItem } from "./message-list/virtualItems";
 
 export type { MessageListOptions, MessageListComponent } from "./messageListOptions";
 
@@ -93,7 +91,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     markedUnread: false,
     bottomMarked: false,
     newDividerAnchorId: null,
-    linePointer: readPointerEnabled() ? getPointerOnOpen(options.channelId) : undefined,
+    linePointer: getPointerOnOpen(options.channelId),
     newDividerDeferred: false,
     loadedEmptyShown: false,
     followOwnSendUntil: 0,
@@ -116,6 +114,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     newerRetryAt: 0,
     olderLoadingRow: null,
     olderFailedRow: null,
+    newerFailedRow: null,
     prevOldestId: getChannelMessages(options.channelId)[0]?.id ?? null,
     scrollRafId: 0,
     resizeRafId: 0,
@@ -260,6 +259,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     st.jumpToPresentPill = null;
     st.olderLoadingRow = null;
     st.olderFailedRow = null;
+    st.newerFailedRow = null;
   }
 
   return {

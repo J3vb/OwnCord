@@ -5,7 +5,7 @@
  */
 
 import type { MountableComponent } from "@lib/text/safeRender";
-import type { ApiClient } from "@lib/api";
+import { isQuietSearchFailure, type ApiClient } from "@lib/api";
 import { Disposable } from "@lib/disposable";
 import { createLogger } from "@lib/logger";
 import { createLazyScreen } from "@lib/ui/lazyScreen";
@@ -23,13 +23,9 @@ import { holdTypeAhead } from "@lib/ui/typeAhead";
 
 export {
   createInviteManagerController,
-  mapInviteResponse,
   type InviteManagerController,
 } from "../../features/invites/inviteManagerController";
-export {
-  createPinnedPanelController,
-  mapToPinnedMessage,
-} from "../../features/messaging/pinnedPanel";
+export { createPinnedPanelController } from "../../features/messaging/pinnedPanel";
 
 const log = createLogger("overlays");
 
@@ -291,7 +287,7 @@ export function createSearchOverlayController(opts: {
         try {
           return await opts.api.search(query, { channelId: chId, sort, before }, signal);
         } catch (err) {
-          if (err instanceof DOMException && err.name === "AbortError") throw err;
+          if (isQuietSearchFailure(err)) throw err;
           log.error("Search failed", { query, error: String(err) });
           showToast(shellText("search.failed"), "error");
           throw err;

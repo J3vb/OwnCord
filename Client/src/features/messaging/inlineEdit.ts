@@ -13,6 +13,7 @@ import { Disposable } from "@lib/disposable";
 import { isImeCommit } from "@lib/text/ime";
 import { createElement } from "@lib/dom";
 import { isAndroidApp } from "@lib/hostOs";
+import { claimBackOnPhone } from "@lib/ui/bottomSheet";
 import { inlineEditText } from "../../i18n/inlineEdit";
 import { replaceEmojiShortcodes } from "./shortcodes";
 import { FORMAT_MARKERS, wrapWithMarker } from "./markdownMarkers";
@@ -182,6 +183,8 @@ export function createInlineEdit(o: InlineEditOptions): InlineEditSession {
     { signal },
   );
   cancelLink.addEventListener("click", () => o.onCancel(), { signal });
+  // On a phone Back cancels the edit, as Escape does, instead of opening the drawer.
+  claimBackOnPhone(() => o.onCancel(), signal);
   saveLink.addEventListener("click", save, { signal });
 
   return {

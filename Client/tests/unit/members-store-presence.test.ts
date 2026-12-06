@@ -16,7 +16,7 @@ import {
   toMemberActivity,
   toMemberListening,
   updateMemberProfile,
-  updateMemberRole,
+  updateMemberRoles,
   updatePresence,
   type Member,
 } from "@stores/members.store";
@@ -25,13 +25,21 @@ import type { ListeningActivity, ReadyMember } from "@lib/types";
 import { resetMembersState } from "../helpers/storeResets";
 
 const ALICE: ReadyMember = {
+  role_ids: [],
   id: 1,
   username: "alice",
   avatar: "alice.png",
   role: "admin",
   status: "online",
 };
-const BOB: ReadyMember = { id: 2, username: "bob", avatar: null, role: "member", status: "idle" };
+const BOB: ReadyMember = {
+  role_ids: [],
+  id: 2,
+  username: "bob",
+  avatar: null,
+  role: "member",
+  status: "idle",
+};
 
 const SONG: ListeningActivity = {
   title: "Song",
@@ -120,13 +128,14 @@ describe("members store presence and profile", () => {
         username: "alice",
         avatar: "alice.png",
         role: "admin",
+        roleIds: [],
         status: "online",
         displayName: null,
         customStatus: null,
         identityPublicKey: null,
       });
       const keys = Object.keys(member(1) ?? {});
-      for (const absent of ["roleIds", "about", "banner", "banner_color", "createdAt"]) {
+      for (const absent of ["about", "banner", "banner_color", "createdAt"]) {
         expect(keys).not.toContain(absent);
       }
     });
@@ -232,6 +241,7 @@ describe("members store presence and profile", () => {
     it("keeps a null about, banner and colour as sent", () => {
       addMember({
         user: {
+          role_ids: [],
           id: 7,
           username: "g",
           avatar: null,
@@ -247,9 +257,9 @@ describe("members store presence and profile", () => {
     });
 
     it("leaves out the fields an older server never sent", () => {
-      addMember({ user: { id: 7, username: "g", avatar: null, role: "member" } });
+      addMember({ user: { role_ids: [], id: 7, username: "g", avatar: null, role: "member" } });
       const keys = Object.keys(member(7) ?? {});
-      for (const absent of ["roleIds", "about", "banner", "banner_color", "createdAt"]) {
+      for (const absent of ["about", "banner", "banner_color", "createdAt"]) {
         expect(keys).not.toContain(absent);
       }
     });
@@ -257,7 +267,7 @@ describe("members store presence and profile", () => {
     it("keeps the custom status a rejoining member already had", () => {
       setMembers([{ ...ALICE, custom_status: "lunch" }]);
       addMember({
-        user: { id: 1, username: "alice", avatar: null, role: "admin" },
+        user: { role_ids: [], id: 1, username: "alice", avatar: null, role: "admin" },
         status: "online",
       });
       expect(member(1)?.customStatus).toBe("lunch");
@@ -265,13 +275,13 @@ describe("members store presence and profile", () => {
 
     it("bumps the role revision", () => {
       const before = roleRevision();
-      addMember({ user: { id: 7, username: "g", avatar: null, role: "member" } });
+      addMember({ user: { role_ids: [], id: 7, username: "g", avatar: null, role: "member" } });
       expect(roleRevision()).toBe(before + 1);
     });
 
     it("counts from 0 when the revision was never set", () => {
       resetMembersState();
-      addMember({ user: { id: 7, username: "g", avatar: null, role: "member" } });
+      addMember({ user: { role_ids: [], id: 7, username: "g", avatar: null, role: "member" } });
       expect(roleRevision()).toBe(1);
     });
   });
@@ -292,34 +302,27 @@ describe("members store presence and profile", () => {
     });
   });
 
-  describe("updateMemberRole", () => {
+  describe("updateMemberRoles", () => {
     it("sets the role and every held role id", () => {
       setMembers([{ ...ALICE, role_ids: [9] }]);
-      updateMemberRole(1, "mod", [4, 2]);
+      updateMemberRoles([{ userId: 1, role: "mod", roleIds: [4, 2] }]);
       expect(member(1)?.role).toBe("mod");
       expect(member(1)?.roleIds).toEqual([4, 2]);
-    });
-
-    it("drops a stale id list when the event carries none", () => {
-      setMembers([{ ...ALICE, role_ids: [9] }]);
-      updateMemberRole(1, "mod");
-      expect(member(1)?.role).toBe("mod");
-      expect(Object.keys(member(1) ?? {})).not.toContain("roleIds");
     });
 
     it("bumps the role revision, and not for an unknown member", () => {
       setMembers([ALICE]);
       const before = roleRevision();
-      updateMemberRole(99, "x");
+      updateMemberRoles([{ userId: 99, role: "x", roleIds: [] }]);
       expect(roleRevision()).toBe(before);
-      updateMemberRole(1, "x");
+      updateMemberRoles([{ userId: 1, role: "x", roleIds: [] }]);
       expect(roleRevision()).toBe(before + 1);
     });
 
     it("counts from 0 when the revision was never set", () => {
       setMembers([ALICE]);
       membersStore.setState((prev) => ({ ...prev, roleRevision: undefined }));
-      updateMemberRole(1, "x");
+      updateMemberRoles([{ userId: 1, role: "x", roleIds: [] }]);
       expect(roleRevision()).toBe(1);
     });
   });

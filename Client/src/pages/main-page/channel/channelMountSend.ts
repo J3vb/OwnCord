@@ -23,11 +23,10 @@ import {
   reattachToPresent,
   isWindowDetached,
 } from "@stores/messages.store";
-import { canManageMessages } from "@stores/permissions";
+import { bypassesSlowMode } from "@stores/permissions";
 import { channelsStore, setNsfwAcknowledged } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
-import { markChannelRead, markChannelReadSeen } from "@stores/readState";
-import { readPointerEnabled } from "@lib/net/serverCapabilities";
+import { markChannelReadSeen } from "@stores/readState";
 import {
   recoveredPendingText,
   acknowledgePendingMessage,
@@ -85,12 +84,11 @@ export function mountSendPipeline(st: ChannelState, cc: ChannelApi, ms: MountSco
     // While detached, this (already-active) channel could have
     // picked up an unread/mention badge for messages that arrived below
     // the gap (dispatcher.ts's evenIfActive path) — nothing else clears
-    // it, since incrementUnread's usual "active channel" skip is exactly
+    // it, since noteChannelMessage's usual "active channel" skip is exactly
     // what a detached window opts out of. Jumping to present is reading
-    // it, so mark it read the same way leaving a channel does. With a read
-    // pointer that is what was seen, not everything.
-    if (readPointerEnabled()) markChannelReadSeen(ms.channelId);
-    else markChannelRead(ms.channelId);
+    // it, so mark it read the same way leaving a channel does: what was
+    // seen, not everything.
+    markChannelReadSeen(ms.channelId);
     void st.msgCtrl.loadMessages(ms.channelId, ms.signal);
   };
 
@@ -115,7 +113,7 @@ export function mountSendPipeline(st: ChannelState, cc: ChannelApi, ms: MountSco
       // Like the composer gate: the channel's current slow_mode, none for moderators.
       slowWindow: () => {
         const sent = st.slowModeSentAtByChannel.get(entry.channelId);
-        if (sent === undefined || canManageMessages()) return undefined;
+        if (sent === undefined || bypassesSlowMode(entry.channelId)) return undefined;
         const window = channelsStore.getState().channels.get(entry.channelId)?.slowMode ?? 0;
         return { sentAt: sent.sentAt, window };
       },
@@ -304,6 +302,8 @@ export function mountSendPipeline(st: ChannelState, cc: ChannelApi, ms: MountSco
       removeOptimistic(correlationId);
       return;
     }
+    // A deleted failed row never retries: withdraw the files its send had staged.
+    st.draftByCorrelation.get(correlationId)?.attachments?.forEach((f) => ms.discardQuietly(f.id));
     const id =
       st.draftByCorrelation.get(correlationId)?.clientMessageId ??
       recoveredPendingText(ms.owner, correlationId)?.clientMessageId;

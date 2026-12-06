@@ -10,6 +10,23 @@ WHERE NOT EXISTS (
     WHERE erasure_jobs.user_id = ?1 AND erasure_jobs.state = 'queued'
 );
 
+-- name: InsertSessionForCredentials :execresult
+-- InsertSession for a password sign-in: the row is written only while the
+-- account still holds the password hash and second-factor secret the sign-in
+-- checked, and no erasure is queued. Zero rows affected otherwise.
+INSERT INTO sessions (user_id, token, device, ip_address, expires_at, unseen)
+SELECT users.id, CAST(sqlc.arg(token) AS TEXT),
+       sqlc.narg(device), sqlc.narg(ip_address),
+       CAST(sqlc.arg(expires_at) AS TEXT), CAST(sqlc.arg(unseen) AS INTEGER)
+FROM users
+WHERE users.id = sqlc.arg(user_id)
+  AND users.password = CAST(sqlc.arg(password_hash) AS TEXT)
+  AND users.totp_secret IS sqlc.narg(totp_secret)
+  AND NOT EXISTS (
+      SELECT 1 FROM erasure_jobs
+      WHERE erasure_jobs.user_id = users.id AND erasure_jobs.state = 'queued'
+  );
+
 -- name: EvictOldestSessions :exec
 DELETE FROM sessions WHERE id IN (
     SELECT s2.id FROM sessions AS s2 WHERE s2.user_id = ?
@@ -18,7 +35,10 @@ DELETE FROM sessions WHERE id IN (
 );
 
 -- name: GetSessionByTokenHash :one
-SELECT id, user_id, token, device, ip_address, created_at, last_used, expires_at, unseen
+SELECT id, user_id, token,
+       CAST(COALESCE(device, '') AS TEXT) AS device,
+       CAST(COALESCE(ip_address, '') AS TEXT) AS ip_address,
+       created_at, last_used, expires_at, unseen
 FROM sessions WHERE token = ?;
 
 -- name: GetSessionWithBanStatus :one

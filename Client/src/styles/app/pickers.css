@@ -227,7 +227,7 @@
   padding: 8px 12px 4px;
   font-size: var(--font-size-xs);
   font-weight: 700;
-  color: var(--text-faint);
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -607,7 +607,7 @@
 }
 
 /* Phones: the emoji category buttons are 44px to hit, in a rail wide enough
-   to hold them. */
+   to hold them, and so is the GIF picker's load button. */
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
   .ep-categories {
     gap: 0;
@@ -616,5 +616,8 @@
   .ep-category-btn {
     width: 44px;
     height: 44px;
+  }
+  .gp-consent {
+    min-height: 44px;
   }
 }

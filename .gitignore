@@ -64,6 +64,8 @@ dbinventory.exe
 Server/chatserver.exe~
 Server/owncord-server.exe
 Server/server.exe
+# GOOS=windows go build in Server/ names the binary after the folder
+Server/*.exe
 Server/config.yaml
 Server/data/
 /Server/smoke
@@ -164,3 +166,7 @@ graphify-out/
 
 # Locally built end-to-end test binaries
 Client/tests/e2e/.bin/
+
+# Third-party notices written at build time (Server/cmd/notices); release
+# builds and the Docker image generate them, so they are never committed.
+Server/admin/static/third-party-notices.json

@@ -30,6 +30,7 @@ import {
   MOCK_VOICE_STATE,
   voiceWsHandlers,
   BASE_SESSION_ROUTES,
+  wireChannel,
 } from "./helpers";
 import { captureCalls, getCapturedCalls, waitForCapturedCall } from "./support/ipcCapture";
 
@@ -143,7 +144,7 @@ test.describe("@parity Custom emoji — shortcode autocomplete and render", () =
 // simulated without editing the shared mock builder. What the menu reads is
 // the voice channel's can_moderate_voice (the server's verdict after channel
 // overrides) and, only when that is absent, the *permission bits behind that
-// role name* (permissionsForRole("admin") against `ready.roles`), which
+// role name* (the "admin" mask in `ready.roles`), which
 // readyOverrides.roles does control.
 const ADMIN_WITHOUT_MUTE = MOCK_ROLES.map((r) =>
   r.name === "admin" ? { ...r, permissions: 0x3 } : r,
@@ -240,7 +241,7 @@ test.describe("@parity Voice moderation menu — the server says this user can m
     const voiceChat = MOCK_CHANNELS_WITH_CATEGORIES.find((ch) => ch.id === 10)!;
     await emitWsMessage(page, {
       type: "channel_create",
-      payload: { ...voiceChat, can_moderate_voice: false },
+      payload: wireChannel({ ...voiceChat, can_moderate_voice: false }),
     });
     await expect(async () => {
       const menu = await openMenu(page);
@@ -250,7 +251,7 @@ test.describe("@parity Voice moderation menu — the server says this user can m
 
     await emitWsMessage(page, {
       type: "channel_create",
-      payload: { ...voiceChat, can_moderate_voice: true },
+      payload: wireChannel({ ...voiceChat, can_moderate_voice: true }),
     });
     await expect(async () => {
       const menu = await openMenu(page);

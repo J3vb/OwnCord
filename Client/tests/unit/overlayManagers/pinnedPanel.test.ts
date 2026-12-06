@@ -6,7 +6,7 @@ import { channelsStore } from "@stores/channels.store";
 import { messagesStore } from "@stores/messages.store";
 import { membersStore } from "@stores/members.store";
 import { uiStore, setConnectionStatus } from "@stores/ui.store";
-import { mapToPinnedMessage } from "@pages/main-page/OverlayManagers";
+import { mapToPinnedMessage } from "../../../src/features/messaging/pinnedPanel";
 import { pickAvatarColor } from "../../../src/features/profiles/avatar";
 import {
   createPinnedPanelController,
@@ -831,6 +831,7 @@ describe("mapToPinnedMessage", () => {
   it("prefers the live membersStore avatar over the payload's", () => {
     setMembers([
       {
+        role_ids: [],
         id: 101,
         username: "alice",
         avatar: "/api/v1/files/new",
@@ -903,6 +904,7 @@ describe("mapToPinnedMessage", () => {
   it("renders the live membersStore nickname, not the raw payload username", () => {
     setMembers([
       {
+        role_ids: [],
         id: 101,
         username: "bob",
         avatar: null,

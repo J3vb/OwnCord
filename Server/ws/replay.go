@@ -79,6 +79,7 @@ func (h *Hub) handleReconnect(
 		return true, false
 	}
 	h.syncRegisteredVoice(c, inheritedVoiceChID)
+	h.applyInheritedVoiceMedia(ctx, c, inheritedVoiceChID)
 
 	// nsfwReadableChannelIDs is a stale snapshot; an acknowledge, revoke or re-label between
 	// frames would leak, so reconnectWriteReplay re-checks each content frame live
@@ -155,11 +156,6 @@ func (h *Hub) reconnectPrecheck(
 	nsfwReadableChannelIDs, err = h.computeReadableChannels(ctx, database, c.user, allowedChannelIDs)
 	if err != nil {
 		slog.Warn("ws handleReconnect: computeReadableChannels failed, falling back to full ready",
-			"user_id", c.userID, "err", err)
-		return nil, nil, false
-	}
-	if err := h.dropForumChannels(ctx, database, c, allowedChannelIDs, nsfwReadableChannelIDs); err != nil {
-		slog.Warn("ws handleReconnect: dropForumChannels failed, falling back to full ready",
 			"user_id", c.userID, "err", err)
 		return nil, nil, false
 	}

@@ -1,6 +1,6 @@
 [package]
 name = "owncord-client"
-version = "2.12.0"
+version = "3.0.0"
 edition = "2021"
 # Effective minimum: tauri 2.12 declares rust-version = "1.90", so the crate
 # cannot build below it. Declaring it here enables Cargo's MSRV-aware resolver
@@ -53,6 +53,9 @@ tauri = { version = "2.12", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Compares a cached update APK's version with the running one
+# (update_commands/apk_cache.rs). Already in the tree via tauri.
+semver = "1"
 # Self-signed server certificates are handled by the Rust TOFU proxies
 # (ws_proxy, livekit_proxy, http_proxy), NOT by the plugin's dangerous-settings
 # feature — REST traffic is tunneled through http_proxy which pins the cert to
@@ -326,6 +329,13 @@ cpal = { version = "0.18", features = ["pulseaudio"] }
 # connections (`cpal-pulseaudio-<pid>`, cpal src/host/pulseaudio/mod.rs): a
 # cpal bump has to re-check that name.
 pulseaudio = "=0.3.2"
+# The native room's signal WebSocket transport (native_voice/session/
+# signal_transport.rs). livekit-net's built-in transport sends ws:// through
+# HTTP_PROXY and ignores NO_PROXY, but the room only ever dials our own
+# loopback tunnel, so the app registers a direct one. Both crates are the
+# versions the livekit tree already builds, so nothing new enters it.
+livekit-net = "=0.1.4"
+async-trait = "0.1"
 # RNNoise for the Enhanced Noise Suppression setting on the native capture
 # path (native_voice/capture.rs): a pure-Rust port of the RNNoise model the web
 # path runs as WASM. Default features only add its command-line tool.

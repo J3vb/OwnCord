@@ -39,6 +39,12 @@ fn migrate_one(
     fallback_get: &impl Fn(&str) -> Result<Option<String>, String>,
     fallback_clear: &impl Fn(&str) -> Result<(), String>,
 ) -> bool {
+    // A marked entry is no secret to move: `get` reads it before the Keystore
+    // copy and settles the two (`parked`).
+    if matches!(fallback_get(account), Ok(Some(ref raw)) if super::parked::parse(account, raw).is_some())
+    {
+        return false;
+    }
     match store_get(account) {
         // `get` returns the Keystore copy first, so the file copy is never read.
         Ok(Some(_)) => return fallback_clear(account).is_ok(),
@@ -163,7 +169,10 @@ mod tests {
         assert!(
             bridge.contains("register_android_plugin(\"com.owncord.client\", \"SecretsPlugin\")")
         );
-        assert!(plugin.contains("class SecretsPlugin("));
+        assert!(
+            plugin.contains("class SecretsPlugin(")
+                || plugin.contains("class SecretsPlugin internal constructor(")
+        );
         for command in ["secretSet", "secretGet", "secretDelete"] {
             assert!(
                 bridge.contains(&format!("\"{command}\"")),

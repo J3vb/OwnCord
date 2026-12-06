@@ -6,7 +6,9 @@
  * `disposable.signal`.
  */
 import { setOwnedTimeout } from "@lib/dom";
+import { onGatewayBlockChange } from "@lib/net/gatewayBlock";
 import { messagesStore, getChannelMessages } from "@stores/messages.store";
+import { isNewerLoadFailed, setNewerLoadFailed } from "@stores/messagePageFailures";
 import { membersStore } from "@stores/members.store";
 import { blocksStore } from "@stores/blocks.store";
 import { emojiStore } from "@stores/emoji.store";
@@ -37,12 +39,15 @@ function namesCustomEmoji(m: Message): boolean {
 }
 
 export function subscribeListStores(st: ListState, api: ListApi): void {
-  // A full-ready resync refetches a detached window around this (P2-T4).
+  // A full-ready resync refetches a detached window around this (P2-T4), and a
+  // reload keeps the rows a reader scrolled up to.
   st.unsubscribers.push(
     registerReadingAnchor((channelId) => {
       if (channelId !== st.options.channelId) return null;
       const idx = api.topMessageIndex();
-      return idx === -1 ? null : (st.virtualItems[idx] as VirtualItemMessage).message.id;
+      if (idx === -1) return null;
+      const { id } = (st.virtualItems[idx] as VirtualItemMessage).message;
+      return { id, atBottom: api.isNearBottom() };
     }),
   );
 
@@ -140,6 +145,23 @@ export function subscribeListStores(st: ListState, api: ListApi): void {
     ),
   );
 
+  st.unsubscribers.push(
+    messagesStore.subscribeSelector(
+      (s) => isNewerLoadFailed(s, st.options.channelId),
+      () => api.updateNewerFailedRow(),
+    ),
+  );
+
+  // A cleared block lets the reader's position page again: forget the failure
+  // marks and cooldowns the block caused, then look at the scroll position.
+  onGatewayBlockChange((blocked) => {
+    if (blocked) return;
+    st.olderRetryAt = 0;
+    st.newerRetryAt = 0;
+    setNewerLoadFailed(st.options.channelId, false);
+    api.handleScroll();
+  }, st.disposable.signal);
+
   // Show/hide the pill as the window detaches from (and reattaches to) the
   // live tail. No re-render — only the pill's visibility changes.
   st.unsubscribers.push(
@@ -224,7 +246,7 @@ export function subscribeListStores(st: ListState, api: ListApi): void {
     channelsStore.subscribeSelector(
       (s) => {
         const ch = s.channels.get(authorityChannelId(st.options.channelId));
-        return `${String(ch?.canDeleteOthers)}|${String(ch?.canPin)}`;
+        return `${String(ch?.canDeleteOthers)}|${String(ch?.canPin)}|${String(ch?.canSend)}`;
       },
       () => api.renderAll(),
     ),

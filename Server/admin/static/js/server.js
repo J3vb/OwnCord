@@ -178,7 +178,7 @@ async function renderSettings(){
   const owner=isOwner();
   const extInput=k=>'<input class="form-input" id="s-'+k+'" value="'+esc(v(k).split(',').filter(Boolean).join(', '))+'" aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged"'+(owner?'':' disabled')+'>';
   html+=settingsCard('Upload file types',
-    '<p class="setting-desc">Executables and scripts that start with a program signature are always refused by their content. These lists refuse files by their last extension, however it is capitalised, so <code>report.pdf.bat</code> is refused for <code>bat</code>. Separate extensions with commas.'+(owner?'':' Only the server owner can change the file types.')+'</p>'
+    '<p class="setting-desc">Executables and scripts that start with a program signature are refused by their content. The one exception: removing <code>exe</code> or <code>dll</code> from the blocked list lets Windows programs with that extension through (a renamed one is still refused). These lists refuse files by their last extension, however it is capitalised, so <code>report.pdf.bat</code> is refused for <code>bat</code>. Separate extensions with commas.'+(owner?'':' Only the server owner can change the file types.')+'</p>'
     +settingsRow('upload_blocked_extensions','Blocked file types','Never accepted',extInput('upload_blocked_extensions'))
     +settingsRow('upload_allowed_extensions','Allow only these file types','Leave empty to accept any file type that is not blocked',extInput('upload_allowed_extensions')));
   /* Facts, not inputs: these take effect from config.yaml at start-up, so
@@ -554,14 +554,23 @@ function toggleRetentionEdit(){
    Poll the unauthenticated setup-status route until the old process has
    gone and a new one answers, then reload. A restart quicker than one poll
    never shows the gap, so an answer after 20 s counts as back too. */
-function waitForRestart(statusId){
+function waitForRestart(statusId,verify){
   const started=Date.now();let sawDown=false;
   const tick=async()=>{
     let up=false;
     try{up=(await fetch('/admin/api/setup/status',{cache:'no-store'})).ok}catch(e){}
     if(!up)sawDown=true;
     const elapsed=Date.now()-started;
-    if(up&&(sawDown||elapsed>20000)){location.reload();return}
+    if(up&&(sawDown||elapsed>20000)){
+      /* verify, when given, says why this restart should not simply reload
+         (an update that did not take effect); it returns that message or ''. */
+      const problem=verify?await verify():'';
+      if(!problem){location.reload();return}
+      lockModal(false);state.updateApplying=false;
+      const el=document.getElementById(statusId);
+      if(el)el.innerHTML=esc(problem)+' <button class="link-btn" data-action="reloadPage">Reload this page</button>.';
+      return;
+    }
     if(elapsed>120000){
       /* Nothing left to wait for: let the dialog close again. */
       lockModal(false);
@@ -709,9 +718,15 @@ async function saveBackupPolicy(){
   catch(e){showToast(e.message,'error');if(btn instanceof HTMLButtonElement)btn.disabled=false}
 }
 
+/* The page is repainted afterwards only if the Backups page is still the one
+   on screen: an admin who moved on to Settings or Config keeps what they
+   typed there. */
 async function createBackup(){
+  if(state.backupRunning)return;
   state.backupRunning=true;renderContent();
-  try{await api('POST','/backup');state.backupRunning=false;showToast('Backup created');renderContent()}catch(e){state.backupRunning=false;showToast(e.message,'error');renderContent()}
+  const done=()=>{state.backupRunning=false;if(state.section==='backups')renderContent()};
+  try{await api('POST','/backup');showToast('Backup created')}catch(e){showToast(e.message,'error')}
+  done();
 }
 
 /* The archive can be tens of gigabytes, so it is NOT fetched into a Blob
@@ -880,6 +895,18 @@ function syncUpdateConfirm(){
   if(b)b.textContent=backup instanceof HTMLInputElement&&backup.checked?'Back up and update':'Update without a backup';
 }
 
+/* The server answers "applying" before the swap runs, so a swap that then
+   fails leaves the old version running. An unchanged version is the
+   tell; an unreadable answer is left to the reload. */
+async function updateNotApplied(before){
+  if(!before)return'';
+  try{
+    const now=await api('GET','/updates');
+    if(now&&now.current===before)return'The update did not apply and the server is still on '+verLabel(before)+'. The Audit log says why.';
+  }catch(e){/* not answering yet: reload and let the page sort it out */}
+  return'';
+}
+
 async function confirmApplyUpdate(){
   const btn=document.getElementById('updateConfirmBtn');
   if(btn instanceof HTMLButtonElement){if(btn.disabled)return;btn.disabled=true}
@@ -894,10 +921,11 @@ async function confirmApplyUpdate(){
   if(btn)btn.textContent='Updating…';
   state.updateApplying=true;
   lockModal(true);
+  const before=(state.updateInfo||{}).current;
   try{
     await api('POST','/updates/apply');
-    setModalHTML(restartingHTML('Updating to '+((state.updateInfo||{}).latest||'the latest version'),'The update was applied and the server is restarting.'));
-    waitForRestart('restartWait');
+    setModalHTML(restartingHTML('Updating to '+((state.updateInfo||{}).latest||'the latest version'),'The update was started and the server is restarting.'));
+    waitForRestart('restartWait',()=>updateNotApplied(before));
   }catch(e){
     lockModal(false);
     state.updateApplying=false;syncUpdateConfirm();fail(e.message);

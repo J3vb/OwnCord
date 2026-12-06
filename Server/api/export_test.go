@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/netip"
@@ -11,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/J3vb/OwnCord/Server/safefetch"
 	"github.com/J3vb/OwnCord/Server/service"
+	"github.com/J3vb/OwnCord/Server/updater"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -249,6 +253,12 @@ func ValidateHEICForTest(r io.ReaderAt, size int64) (quarterTurn bool, err error
 	return info.quarterTurn, err
 }
 
+// ConvertedSizeForTest exposes convertedSize: the upright size and the color
+// model a HEIC or TIFF conversion is sized by.
+func ConvertedSizeForTest(r io.ReadSeeker, mimeType string) (image.Config, error) {
+	return convertedSize(r, mimeType)
+}
+
 // HEICItemForTest is an item the HEIC layout check found the decoder reads:
 // its extents in the file ({offset, length} each, none for data in idat) and,
 // for a coded item, its decoder configuration record.
@@ -386,3 +396,62 @@ var CompressJSONForTest = compressJSON
 
 // CompressedRESTRoutesForTest returns the reviewed REST compression allow-list.
 func CompressedRESTRoutesForTest() map[string]string { return compressedRESTRoutes }
+
+// MediaSuffixForMIMEForTest exposes mediaSuffixForMIME for external tests.
+func MediaSuffixForMIMEForTest(mime string) string { return mediaSuffixForMIME(mime) }
+
+// HandleBatchForTest exposes handleBatch, with root as the router its sub-requests re-enter.
+func HandleBatchForTest(root http.Handler) http.HandlerFunc { return handleBatch(root) }
+
+// BatchAllowedForTest lists the batch allow-list as chi route patterns and sample paths.
+func BatchAllowedForTest() (routes, samples []string) {
+	for _, a := range batchAllowed {
+		routes = append(routes, a.route)
+		samples = append(samples, a.sample)
+	}
+	return routes, samples
+}
+
+// BatchPathAllowedForTest exposes batchPathAllowed.
+func BatchPathAllowedForTest(escapedPath string) bool { return batchPathAllowed(escapedPath) }
+
+// signedEpochReleases is the real updater with its signed-manifest epoch replaced: the api tests cannot
+// sign a manifest with the release key, and the verification itself is covered in package updater.
+type signedEpochReleases struct {
+	*updater.Updater
+	epoch int
+}
+
+func (s signedEpochReleases) ReleaseProtocolEpoch(context.Context, updater.UpdateInfo) (int, error) {
+	return s.epoch, nil
+}
+
+// MountClientUpdateRouteWithSignedEpochForTest mounts the client-update endpoint as if every release's
+// manifest verified and declared epoch.
+func MountClientUpdateRouteWithSignedEpochForTest(r chi.Router, u *updater.Updater, epoch int) {
+	mountClientUpdateRoute(r, signedEpochReleases{Updater: u, epoch: epoch})
+}
+
+// ClientEpochOfferedForTest exposes clientEpochOffered.
+func ClientEpochOfferedForTest(epoch int) bool { return clientEpochOffered(epoch) }
+
+// BatchGzipRoutesForTest lists the routes on batchGzipRoutes.
+func BatchGzipRoutesForTest() []string {
+	out := make([]string, 0, len(batchGzipRoutes))
+	for route := range batchGzipRoutes {
+		out = append(out, route)
+	}
+	return out
+}
+
+// BatchCompressibleForTest reports whether a batch of these paths would be gzipped.
+func BatchCompressibleForTest(paths ...string) bool {
+	entries := make([]batchRequestEntry, len(paths))
+	for i, p := range paths {
+		entries[i] = batchRequestEntry{ID: strconv.Itoa(i), Path: p}
+	}
+	return batchCompressible(entries)
+}
+
+// UserActionPerMinute is the per-account budget of perUserActionLimit.
+const UserActionPerMinute = userActionRateLimitPerMinute

@@ -115,7 +115,10 @@ export function createSettingsOverlay(
     // the `renderOwner` comment above.
     renderOwner?.destroy();
     renderOwner = new Disposable();
-    unsaved.setDirtyCheck(null);
+    // A build's dirty checks read its own form, so they end with it: a close
+    // that drops the pane (logout, a server switch) must not leave a check
+    // that asks about edits no longer on screen, nor keep that pane alive.
+    renderOwner.addCleanup(() => unsaved.setDirtyCheck(null));
     const buildSignal = AbortSignal.any([disposable.signal, renderOwner.signal]);
     clearChildren(contentArea);
     if (pageTitle === null) return;

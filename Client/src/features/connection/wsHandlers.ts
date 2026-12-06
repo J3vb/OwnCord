@@ -1,7 +1,13 @@
 // Auth, server-restart and connection-level error handlers — extracted from
 // app/dispatcher.ts, which keeps every socket subscription and calls these
 // plain functions.
-import { authStore, setAuth, clearAuth, setUploadFileTypes } from "../../stores/auth.store";
+import {
+  authStore,
+  setAuth,
+  clearAuth,
+  isAccountDeleting,
+  setUploadFileTypes,
+} from "../../stores/auth.store";
 import {
   setTransientError,
   setUpdateRequiredHost,
@@ -18,6 +24,8 @@ import {
 } from "../../stores/voice.store";
 import { focusPayload } from "../../lib/prefs/lastChannel";
 import { deleteCredential } from "./credentials";
+import { unregisterPushForHost } from "../push/pushInstance";
+import { claimFocusRefusal, noteConnectFocus } from "../channels/focusRefusal";
 import { PROTOCOL_EPOCH, ServerRestartReason } from "../../lib/protocolTypes";
 import type { ServerRestartReasonValue } from "../../lib/protocolTypes";
 import { safetyText } from "../../i18n/safety";
@@ -25,6 +33,7 @@ import { connectText } from "../../i18n/connect";
 import { noteJoinSent } from "../voice/joinRequest";
 import { sendOwedVoiceLeave } from "../voice/leaveOwed";
 import { applyVideoBitrateCap } from "../voice/videoBitrateCap";
+import { holdCallForRejoin, rejoinAbandoned, releaseCallRejoinHold } from "../voice/rejoinHold";
 export { applyReadyPush } from "../push/readyPush";
 import { livekitSession, log, route } from "./dispatchContext";
 import type { DispatchApi, DispatchWs, Payload, ReconnectClock, WsRoute } from "./dispatchContext";
@@ -66,7 +75,12 @@ export function handleAuthOk(
   // server) covers that gap on every connect, resume included.
   const activeChannelId = channelsStore.select((s) => s.activeChannelId);
   if (activeChannelId !== null) {
-    ws.send({ type: "channel_focus", payload: focusPayload(activeChannelId) });
+    const id = ws.send({ type: "channel_focus", payload: focusPayload(activeChannelId) });
+    // Only a full flow's ready explains a refusal; a resumed socket gets none, so its refusal
+    // stays with the generic error path.
+    noteConnectFocus(
+      payload.replay_source === "buffer" || payload.replay_source === "db" ? "" : id,
+    );
   }
 
   // A resumed socket gets no ready, so a mute/deafen toggled while it was down
@@ -82,17 +96,31 @@ export function handleAuthOk(
   }
 }
 
+const SIGNED_OUT_MESSAGES: ReadonlySet<string> = new Set([
+  "invalid token", // i18n-exempt: the server's wire string, matched and never shown
+  "session expired", // i18n-exempt: the server's wire string, matched and never shown
+  "user not found", // i18n-exempt: the server's wire string, matched and never shown
+]);
+
 export function handleAuthError(
   api: DispatchApi | undefined,
   payload: Payload<"auth_error">,
 ): void {
   log.error("Auth failed", { message: payload.message });
-  setTransientError(payload.message);
+  // The server's refusals for a token it no longer holds (revoked, expired,
+  // its account gone) are developer text; say the plain thing instead. Other
+  // messages (a malformed handshake, the epoch refusal) stay as sent. Deleting
+  // this very account answers its own sign-out with the "Account deleted" toast.
+  if (!isAccountDeleting()) {
+    setTransientError(
+      SIGNED_OUT_MESSAGES.has(payload.message) ? connectText("session.signedOut") : payload.message,
+    );
+  }
   const epochRefusal = payload.code === WsErrorCode.protocol_epoch_unsupported;
   // Hand the refused host to the connect page so it can name which side
   // updates, and offer the client update when this build is the older one.
+  const host = api?.getConfig?.().host;
   if (epochRefusal) {
-    const host = api?.getConfig?.().host;
     if (host) {
       setUpdateRequiredHost({
         host,
@@ -100,6 +128,11 @@ export function handleAuthError(
         clientEpoch: PROTOCOL_EPOCH,
       });
     }
+  } else if (host) {
+    // The server refused the session itself (revoked, expired, the account
+    // gone): refused before ready, no push session was set up to end, so the
+    // registrations on this server go here.
+    unregisterPushForHost(host);
   }
   // The portal's resume fails here, before auth, so isAuthenticated never
   // flips and the logout teardown never deletes the token: a stale one would
@@ -109,7 +142,6 @@ export function handleAuthError(
     // store for this very connection, and a newer attempt tears this
     // handler down first. (The api config's token is redacted.) A different
     // token another tab has saved since must survive.
-    const host = api?.getConfig?.().host;
     const sent = authStore.getState().token;
     if (host) void deleteCredential(host, sent ?? undefined);
   }
@@ -166,6 +198,12 @@ export function handleRestartDrop(clock: ReconnectClock, state: ConnectionState)
   // so a switch, join, kick or leave during the countdown is already settled.
   const channelId = voiceStore.getState().currentChannelId;
   clock.voiceRejoinChannelId = clock.voiceRejoinExpiresAt === null ? null : channelId;
+  // Before the call leaves the store: the Android call service stays up for
+  // the rejoin rather than stop now and be refused a start from the
+  // background when it comes.
+  if (clock.voiceRejoinChannelId !== null && clock.voiceRejoinExpiresAt !== null) {
+    holdCallForRejoin(clock.voiceRejoinExpiresAt);
+  }
   if (channelId !== null) {
     void livekitSession().then(({ leaveVoice }) => leaveVoice(false));
     leaveVoiceChannel();
@@ -185,10 +223,26 @@ export function rejoinVoiceAfterRestart(
   ws: DispatchWs,
   payload: Payload<"ready">,
 ): void {
+  try {
+    rejoinOnce(clock, ws, payload);
+  } finally {
+    // Rejoined (the store holds the call again) or given up: the hold is
+    // over, a step that threw included.
+    releaseCallRejoinHold();
+  }
+}
+
+function rejoinOnce(clock: ReconnectClock, ws: DispatchWs, payload: Payload<"ready">): void {
   const channelId = clock.voiceRejoinChannelId;
   const expiresAt = clock.voiceRejoinExpiresAt;
   clock.voiceRejoinChannelId = null;
   if (channelId === null || expiresAt === null) return;
+  if (rejoinAbandoned()) {
+    log.info("Not rejoining voice after restart — the user left the call meanwhile", {
+      channelId,
+    });
+    return;
+  }
   if (Date.now() > expiresAt) {
     log.info("Not rejoining voice after restart — the server was down too long", { channelId });
     return;
@@ -216,10 +270,16 @@ export function rejoinVoiceAfterRestart(
 
 /**
  * The `BANNED`, `SESSION_REPLACED` and `ANOTHER_DEVICE_ACTIVE` branches of
- * `error`. Returns true when the frame was one of them and the error chain
- * must stop.
+ * `error`, plus the refusal of the focus re-sent on connect. Returns true when
+ * the frame was one of them and the error chain must stop.
  */
-export function handleConnectionError(ws: DispatchWs, payload: Payload<"error">): boolean {
+export function handleConnectionError(
+  ws: DispatchWs,
+  payload: Payload<"error">,
+  id?: string,
+): boolean {
+  // The focus re-sent on connect, refused for a channel that is no longer ours: ready says why.
+  if (claimFocusRefusal(payload, id)) return true;
   if (payload.code === WsErrorCode.BANNED) {
     // Banned users must not reconnect — show error and force logout.
     // The server answers a ban with a generic `error` frame (not

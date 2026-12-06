@@ -1,11 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   hasPermission,
-  permissionsForRole,
   currentUserPermissions,
-  isLegacyAdminRole,
-  roleHasPermission,
-  roleHasPermissionIn,
+  currentUserHasPermission,
+  memberHasPermissionIn,
   permissionsForRoleIn,
   permissionsForMemberIn,
   topPositionFor,
@@ -64,31 +62,30 @@ describe("edge cases", () => {
   });
 });
 
-describe("permissionsForRole", () => {
+describe("permissionsForRoleIn over the ready role list", () => {
   it("resolves a role's mask case-insensitively from the ready role list", () => {
-    setRoles([{ id: 3, name: "Moderator", color: null, permissions: MODERATOR_PERMS }]);
-    expect(permissionsForRole("moderator")).toBe(MODERATOR_PERMS);
-    expect(permissionsForRole("MODERATOR")).toBe(MODERATOR_PERMS);
+    const roles = [{ id: 3, name: "Moderator", color: null, permissions: MODERATOR_PERMS }];
+    expect(permissionsForRoleIn(roles, "moderator")).toBe(MODERATOR_PERMS);
+    expect(permissionsForRoleIn(roles, "MODERATOR")).toBe(MODERATOR_PERMS);
   });
 
-  it("returns null for a role the server did not send, so callers can fall back", () => {
-    setRoles([{ id: 3, name: "Moderator", color: null, permissions: MODERATOR_PERMS }]);
-    expect(permissionsForRole("owner")).toBeNull();
-    setRoles([]);
-    expect(permissionsForRole("moderator")).toBeNull();
+  it("returns null for a role the server did not send", () => {
+    const roles = [{ id: 3, name: "Moderator", color: null, permissions: MODERATOR_PERMS }];
+    expect(permissionsForRoleIn(roles, "owner")).toBeNull();
+    expect(permissionsForRoleIn([], "moderator")).toBeNull();
   });
 
   it("distinguishes a zero-permission role from an unknown one", () => {
-    setRoles([{ id: 9, name: "Muted", color: null, permissions: 0 }]);
-    expect(permissionsForRole("muted")).toBe(0);
-    expect(permissionsForRole("nope")).toBeNull();
+    const roles = [{ id: 9, name: "Muted", color: null, permissions: 0 }];
+    expect(permissionsForRoleIn(roles, "muted")).toBe(0);
+    expect(permissionsForRoleIn(roles, "nope")).toBeNull();
   });
 
   it("currentUserPermissions denies by default when the role is unknown", () => {
     setRoles([]);
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 1, username: "A", avatar: null, role: "moderator" },
+      user: { role_ids: [], id: 1, username: "A", avatar: null, role: "moderator" },
       serverName: "T",
       motd: null,
       isAuthenticated: true,
@@ -115,7 +112,7 @@ describe("permissionsForRole", () => {
     // runtime, same as untrusted JSON would): must still deny, not throw.
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 1, username: "A", avatar: null, role: null as unknown as string },
+      user: { role_ids: [], id: 1, username: "A", avatar: null, role: null as unknown as string },
       serverName: "T",
       motd: null,
       isAuthenticated: true,
@@ -124,51 +121,35 @@ describe("permissionsForRole", () => {
   });
 });
 
-describe("roleHasPermission", () => {
+describe("memberHasPermissionIn", () => {
   it("uses the server mask when the ready role list has the role", () => {
-    setRoles([{ id: 3, name: "Moderator", color: null, permissions: MODERATOR_PERMS }]);
-    expect(roleHasPermission("moderator", Permission.KICK_MEMBERS)).toBe(true);
-    expect(roleHasPermission("moderator", Permission.MANAGE_SERVER)).toBe(false);
+    const roles = [{ id: 3, name: "Moderator", color: null, permissions: MODERATOR_PERMS }];
+    expect(memberHasPermissionIn(roles, undefined, "moderator", Permission.KICK_MEMBERS)).toBe(
+      true,
+    );
+    expect(memberHasPermissionIn(roles, undefined, "moderator", Permission.MANAGE_SERVER)).toBe(
+      false,
+    );
   });
 
   it("lets the ADMINISTRATOR bit pass every permission", () => {
-    setRoles([{ id: 1, name: "Owner", color: null, permissions: OWNER_PERMS }]);
-    expect(roleHasPermission("owner", Permission.MUTE_MEMBERS)).toBe(true);
-    expect(roleHasPermission("owner", Permission.MANAGE_SERVER)).toBe(true);
+    const roles = [{ id: 1, name: "Owner", color: null, permissions: OWNER_PERMS }];
+    expect(memberHasPermissionIn(roles, [1], "owner", Permission.MUTE_MEMBERS)).toBe(true);
+    expect(memberHasPermissionIn(roles, [1], "owner", Permission.MANAGE_SERVER)).toBe(true);
   });
 
   it("prefers the mask over the role name — a renamed 'admin' with no bits is denied", () => {
-    setRoles([{ id: 7, name: "Admin", color: null, permissions: 0 }]);
-    expect(roleHasPermission("admin", Permission.KICK_MEMBERS)).toBe(false);
+    const roles = [{ id: 7, name: "Admin", color: null, permissions: 0 }];
+    expect(memberHasPermissionIn(roles, undefined, "admin", Permission.KICK_MEMBERS)).toBe(false);
   });
 
-  it("falls back to the legacy owner/admin name check when the server sent no role list", () => {
-    setRoles([]);
-    expect(roleHasPermission("owner", Permission.MUTE_MEMBERS)).toBe(true);
-    expect(roleHasPermission("admin", Permission.KICK_MEMBERS)).toBe(true);
-    expect(roleHasPermission("moderator", Permission.MUTE_MEMBERS)).toBe(false);
-    expect(roleHasPermission("member", Permission.KICK_MEMBERS)).toBe(false);
-  });
-
-  it("derives voice moderation and member-list gates identically", () => {
-    // Regression: canModerateVoice used to deny on an unknown role while the
-    // member list fell back to the legacy name check, so on a server that sent
-    // no role list an admin kept kick/ban but silently lost the voice menu.
-    setRoles([]);
-    for (const role of ["owner", "admin", "moderator", "member"]) {
-      expect(roleHasPermission(role, Permission.MUTE_MEMBERS)).toBe(
-        roleHasPermission(role, Permission.KICK_MEMBERS),
-      );
+  it("denies every role name, owner and admin included, before the role list arrives", () => {
+    for (const role of ["owner", "Admin", "moderator", "member", ""]) {
+      for (const perm of [Permission.MUTE_MEMBERS, Permission.KICK_MEMBERS]) {
+        expect(memberHasPermissionIn([], undefined, role, perm), `${role}/${perm}`).toBe(false);
+        expect(memberHasPermissionIn([], [1], role, perm), `${role}/${perm} ids`).toBe(false);
+      }
     }
-  });
-});
-
-describe("isLegacyAdminRole", () => {
-  it("matches owner and admin case-insensitively and nothing else", () => {
-    expect(isLegacyAdminRole("Owner")).toBe(true);
-    expect(isLegacyAdminRole("ADMIN")).toBe(true);
-    expect(isLegacyAdminRole("moderator")).toBe(false);
-    expect(isLegacyAdminRole("")).toBe(false);
   });
 });
 
@@ -183,7 +164,7 @@ describe("canManageChannels / canViewAuditLog / canManageInvites / canModerateMe
   function signInAs(role: string): void {
     authStore.setState(() => ({
       token: "tok",
-      user: { id: 1, username: "A", avatar: null, role },
+      user: { role_ids: [], id: 1, username: "A", avatar: null, role },
       serverName: "T",
       motd: null,
       isAuthenticated: true,
@@ -208,15 +189,21 @@ describe("canManageChannels / canViewAuditLog / canManageInvites / canModerateMe
     expect(canManageChannels()).toBe(true);
   });
 
-  // Without a role list there is nothing to check the bit against; the legacy
-  // name check stands in so channel management is not hidden from every actual
-  // admin on an older server.
-  it("falls back to the legacy owner/admin names with no role list", () => {
+  // Before `ready` there is no role list to check the bit against, so every
+  // gate stays closed — even for a role named "owner" — and opens as soon as
+  // `ready` delivers the masks.
+  it("keeps an owner's gates closed until ready delivers the role list", () => {
     setRoles([]);
-    signInAs("admin");
-    expect(canManageChannels()).toBe(true);
-    signInAs("moderator");
+    signInAs("owner");
     expect(canManageChannels()).toBe(false);
+    expect(canModerateMembers()).toBe(false);
+    expect(canViewAuditLog()).toBe(false);
+    expect(canManageInvites()).toBe(false);
+    setRoles([{ id: 1, name: "Owner", color: null, permissions: OWNER_PERMS }]);
+    expect(canManageChannels()).toBe(true);
+    expect(canModerateMembers()).toBe(true);
+    expect(canViewAuditLog()).toBe(true);
+    expect(canManageInvites()).toBe(true);
   });
 
   it("gates the audit-log entry on VIEW_AUDIT_LOG", () => {
@@ -245,11 +232,9 @@ describe("canManageChannels / canViewAuditLog / canManageInvites / canModerateMe
     expect(canManageChannels()).toBe(true);
   });
 
-  it("falls back to the exact empty string (not merely 'no match') when nobody is signed in", () => {
-    // Pins the literal `?? ""` fallback: a role list that happens to include
-    // an entry literally named "" must be reachable through the
-    // no-signed-in-user path, proving the fallback really is "" and not some
-    // other placeholder value.
+  it("denies every gate when nobody is signed in, even against a role named the empty string", () => {
+    // No signed-in user has no role at all: a role list that happens to
+    // include an entry literally named "" must not stand in for one.
     setRoles([
       {
         id: 20,
@@ -269,10 +254,10 @@ describe("canManageChannels / canViewAuditLog / canManageInvites / canModerateMe
       motd: null,
       isAuthenticated: false,
     }));
-    expect(canManageChannels()).toBe(true);
-    expect(canViewAuditLog()).toBe(true);
-    expect(canManageInvites()).toBe(true);
-    expect(canModerateMembers()).toBe(true);
+    expect(canManageChannels()).toBe(false);
+    expect(canViewAuditLog()).toBe(false);
+    expect(canManageInvites()).toBe(false);
+    expect(canModerateMembers()).toBe(false);
   });
 
   it("gates the Invite button on MANAGE_INVITES", () => {
@@ -312,15 +297,22 @@ describe("pure role variants", () => {
     Permission.MANAGE_SERVER,
   ];
 
-  it("roleHasPermissionIn agrees with roleHasPermission over the store's roles", () => {
+  it("memberHasPermissionIn agrees with currentUserHasPermission over the store's roles", () => {
     setRoles(ROLES);
-    // "admin" is absent from the list: the legacy fallback must agree too.
-    for (const role of ["owner", "Moderator", "muted", "admin", "member", ""]) {
+    // "admin" is absent from the list: both must deny it alike.
+    for (const role of ["owner", "Moderator", "muted", "admin", "member"]) {
+      authStore.setState(() => ({
+        token: "tok",
+        user: { role_ids: [], id: 1, username: "A", avatar: null, role },
+        serverName: "T",
+        motd: null,
+        isAuthenticated: true,
+      }));
       for (const perm of PERMS) {
         expect(
-          roleHasPermissionIn(channelsStore.getState().roles, role, perm),
+          memberHasPermissionIn(channelsStore.getState().roles, undefined, role, perm),
           `${role}/${perm}`,
-        ).toBe(roleHasPermission(role, perm));
+        ).toBe(currentUserHasPermission(perm));
       }
     }
   });

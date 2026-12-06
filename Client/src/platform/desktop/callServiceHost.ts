@@ -3,8 +3,8 @@
 import { addPluginListener, type PluginListener } from "@tauri-apps/api/core";
 import { createLogger } from "@lib/logger";
 import { callNotificationText } from "../../i18n/callNotification";
-import { invokeOrThrow, tryInvoke } from "./nativeInvoke";
-import type { CallAction, CallMic, CallServiceState } from "../contracts/callService";
+import { invokeOrThrow, tryInvoke, type NativeResult } from "./nativeInvoke";
+import type { CallAction, CallMic, CallServiceState, PhoneLock } from "../contracts/callService";
 
 const log = createLogger("callService");
 /** Settles when the last state sent was answered; the next goes out then. */
@@ -101,6 +101,86 @@ export function onAction(signal: AbortSignal, handler: (action: CallAction) => v
   );
 }
 
+/** Bumped by each `onLock`: the newest listener hears the lock. */
+let lockGeneration = 0;
+/** The number of the newest lock report handed on. */
+let lastLockSeq = 0;
+let deliverLock: ((state: PhoneLock) => void) | null = null;
+
+/** The plugin's lock report and its number, or null for anything else. A
+ *  report that does not say whether the app is over the lock screen counts
+ *  as over it. */
+function readLock(raw: unknown): { seq: number; state: PhoneLock } | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const locked: unknown = "locked" in raw ? raw.locked : undefined;
+  const overLock: unknown = "overLock" in raw ? raw.overLock : undefined;
+  const seq: unknown = "seq" in raw ? raw.seq : undefined;
+  if (typeof locked !== "boolean" || typeof seq !== "number") return null;
+  return { seq, state: { locked, overLock: overLock !== false } };
+}
+
+/** Hand a report on, unless its listener is gone or a newer one already went:
+ *  the event and a command's answer can arrive either way round. */
+function takeLock(raw: unknown, mine: number): void {
+  if (mine !== lockGeneration || deliverLock === null) return;
+  const report = readLock(raw);
+  if (report === null) {
+    log.warn("Unknown lock report");
+    return;
+  }
+  if (report.seq <= lastLockSeq) return;
+  lastLockSeq = report.seq;
+  deliverLock(report.state);
+}
+
+function askLock(ask: () => Promise<NativeResult<unknown>>, mine: number): void {
+  void ask().then((result) => {
+    if (result.ok) takeLock(result.value, mine);
+    else log.warn(`${result.error.command} failed`, result.error.message);
+  });
+}
+
+export function onLock(signal: AbortSignal, handler: (state: PhoneLock) => void): void {
+  const mine = ++lockGeneration;
+  lastLockSeq = 0;
+  deliverLock = null;
+  if (signal.aborted) return;
+  // From here on reports are handed on: with the listener in, the state asked
+  // for now and every change after it arrive, none in between lost.
+  const start = (): void => {
+    signal.addEventListener(
+      "abort",
+      () => {
+        if (mine === lockGeneration) deliverLock = null;
+      },
+      { once: true },
+    );
+    deliverLock = handler;
+    askLock(() => tryInvoke<unknown>("call_lock_state"), mine);
+  };
+  void addPluginListener<unknown>("owncord-call-service", "lock", (raw) =>
+    takeLock(raw, mine),
+  ).then(
+    (listener) => {
+      if (signal.aborted || mine !== lockGeneration) {
+        stop(listener);
+        return;
+      }
+      signal.addEventListener("abort", () => stop(listener), { once: true });
+      start();
+    },
+    (err: unknown) => {
+      // Without its events the state is still read now and after each unlock.
+      log.warn("Lock events unavailable", err);
+      if (!signal.aborted && mine === lockGeneration) start();
+    },
+  );
+}
+
+export function unlock(): void {
+  askLock(() => tryInvoke<unknown>("call_unlock"), lockGeneration);
+}
+
 /** An incoming call's notification, in the app's words. */
 export interface CallRing {
   readonly channelId: number;
@@ -110,6 +190,8 @@ export interface CallRing {
   readonly quiet: boolean;
   /** Android takes it down by itself after this long. */
   readonly timeoutMs: number;
+  /** Refused while the screen is off (a ring handed over as the user left). */
+  readonly screenOnOnly?: boolean;
 }
 
 /** Settles when the last ring command was answered; the next goes out then,
@@ -140,13 +222,17 @@ export function showRing(ring: CallRing): Promise<void> {
         ),
         quiet: ring.quiet,
         timeoutMs: ring.timeoutMs,
+        ...(ring.screenOnOnly === true ? { screenOnOnly: true } : {}),
       },
     }),
   );
 }
 
 /** Take the incoming call's notification down, if the one up is this
- *  conversation's. */
-export function clearRing(channelId: number): Promise<void> {
-  return ringCommand(() => invokeOrThrow<void>("clear_call_ring", { channelId }));
+ *  conversation's. `inApp`: the user answered it in the app, so the app
+ *  stays over the lock screen for the call. */
+export function clearRing(channelId: number, inApp = false): Promise<void> {
+  return ringCommand(() =>
+    invokeOrThrow<void>("clear_call_ring", inApp ? { channelId, answered: true } : { channelId }),
+  );
 }

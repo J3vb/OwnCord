@@ -82,7 +82,7 @@ func (h *Hub) computeIsKeyHolder(channelID, userID int64) bool {
 	return true
 }
 
-// handleVoiceE2EEAnnounceV2 validates the public key and returns SetE2EEAnnounce plus a relay event.
+// handleVoiceE2EEAnnounceV2 validates the public key and returns SetE2EEAnnounce with its relay event.
 func handleVoiceE2EEAnnounceV2(_ context.Context, cmd Command, info ClientInfo, deps any) Result {
 	d := deps.(VoiceDeps)
 	announceCmd := cmd.(VoiceE2EEAnnounceCmd)
@@ -109,16 +109,16 @@ func handleVoiceE2EEAnnounceV2(_ context.Context, cmd Command, info ClientInfo, 
 		return Result{Error: ClientError{Code: ErrCodeBadPayload, Message: "public_key is not valid base64"}}
 	}
 
-	// The signature is optional (legacy clients omit it; the receiver enforces fail-closed).
-	// When present it is validated and carried verbatim: the server relays, never verifies.
+	// The signature is validated and carried verbatim: the server relays, never verifies.
 	sig := announceCmd.Signature
-	if sig != "" {
-		if len(sig) > 128 {
-			return Result{Error: ClientError{Code: ErrCodeBadPayload, Message: "signature too large"}}
-		}
-		if err := validateBase64Loose(sig); err != nil {
-			return Result{Error: ClientError{Code: ErrCodeBadPayload, Message: "signature is not valid base64"}}
-		}
+	if sig == "" {
+		return Result{Error: ClientError{Code: ErrCodeBadPayload, Message: "signature is required"}}
+	}
+	if len(sig) > 128 {
+		return Result{Error: ClientError{Code: ErrCodeBadPayload, Message: "signature too large"}}
+	}
+	if err := validateBase64Loose(sig); err != nil {
+		return Result{Error: ClientError{Code: ErrCodeBadPayload, Message: "signature is not valid base64"}}
 	}
 
 	// video_decode is optional and never fatal: a malformed list is dropped, the key kept. A
@@ -137,14 +137,14 @@ func handleVoiceE2EEAnnounceV2(_ context.Context, cmd Command, info ClientInfo, 
 		boundOffers: announceCmd.BoundOffers,
 	}
 	msg := buildVoiceE2EEAnnounce(userID, announce)
-	return Result{
-		SetE2EEAnnounce: &announce,
-		Events: []Event{VoiceE2EEAnnounceEvent{
+	return Result{SetE2EEAnnounce: &voiceE2EEAnnounceSet{
+		announce: announce,
+		relay: VoiceE2EEAnnounceEvent{
 			voiceChannelID: voiceChID,
 			excludeUserID:  userID,
 			payload:        msg,
-		}},
-	}
+		},
+	}}
 }
 
 // announceIdentityKey returns the device identity key an announce carried, or "" if none or

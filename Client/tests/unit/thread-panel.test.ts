@@ -8,7 +8,7 @@ vi.mock("../../src/features/messaging/content/attachments", async (importOrigina
 // The pending-message queue is not activated in a unit test; a sticker send needs its dedup id.
 vi.mock("../../src/features/messaging/pendingMessages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/features/messaging/pendingMessages")>()),
-  supportsMessageDeduplication: () => true,
+  pendingQueueActive: () => true,
 }));
 vi.mock("../../src/stores/readState", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/stores/readState")>()),
@@ -18,6 +18,7 @@ vi.mock("../../src/stores/readState", async (importOriginal) => ({
 import { createThreadPanel } from "../../src/features/threads/ThreadPanel";
 import { createMessageList } from "../../src/features/messaging/MessageList";
 import { resumeThreadFocus, withThreadsStore } from "../../src/stores/threadsLoader";
+import { requestOpenThread } from "../../src/features/threads/threadNavigation";
 import { createThreadPanelHost } from "../../src/pages/main-page/ThreadPanelHost";
 import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { authStore } from "@stores/auth.store";
@@ -42,7 +43,6 @@ import {
   threadsStore,
   upsertThread,
 } from "@stores/threads.store";
-import type { WsClient } from "@lib/ws";
 import type { ApiClient } from "@lib/api";
 import { createMockWsClient } from "../helpers/mock-ws";
 import {
@@ -56,6 +56,8 @@ import {
 } from "../helpers/message-actions-fixtures";
 import { makeThread } from "../helpers/thread-fixtures";
 import "../helpers/resizeObserverStub";
+import { guarded, pressBack, settle } from "../helpers/backNav";
+import { usePhone } from "../helpers/phoneMedia";
 
 const PARENT = 1;
 const THREAD = 91;
@@ -63,7 +65,7 @@ const THREAD = 91;
 let ws: ReturnType<typeof createMockWsClient>;
 let container: HTMLDivElement;
 const toast = vi.fn();
-let disposers: (() => void)[] = [];
+const disposers: (() => void)[] = [];
 const loadMessages = vi.fn(async () => {});
 const msgCtrl = {
   loadMessages,
@@ -78,6 +80,7 @@ const api = {
   gifSearch: vi.fn(async () => ({ results: [] })),
   gifTrending: vi.fn(async () => ({ results: [] })),
   gifFavorites: vi.fn(async () => ({ favorites: [] })),
+  getPins: vi.fn(async () => ({ messages: [], has_more: false })),
   uploadFile: vi.fn(async (file: File) => ({
     id: `up-${file.name}`,
     url: "/f",
@@ -97,7 +100,7 @@ function seedMessages(channel: number, messages: Message[]): void {
 
 function mountPanel() {
   const panel = createThreadPanel({
-    ws: ws as unknown as WsClient,
+    ws: ws,
     api,
     msgCtrl,
     threadId: THREAD,
@@ -150,6 +153,7 @@ afterEach(() => {
   resetMessagesStore();
   resetGateStores();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("ThreadPanel", () => {
@@ -211,6 +215,40 @@ describe("ThreadPanel", () => {
     channelList.destroy?.();
   });
 
+  it("on a phone, Back closes the panel the way its Close button does", async () => {
+    usePhone();
+    const onClose = vi.fn();
+    const panel = createThreadPanel({
+      ws: ws,
+      api,
+      msgCtrl,
+      threadId: THREAD,
+      reactions,
+      showToast: toast,
+      onClose,
+    });
+    panel.mount(container);
+    expect(guarded()).toBe(true);
+    await pressBack();
+    expect(onClose).toHaveBeenCalledOnce();
+    panel.destroy?.();
+    await settle();
+    expect(guarded()).toBe(false);
+  });
+
+  it("claims no Back beside the chat on a wide layout, and gives a claim back on close", async () => {
+    usePhone(false);
+    const wide = mountPanel();
+    expect(guarded()).toBe(false);
+    wide.destroy?.();
+    usePhone();
+    const phone = mountPanel();
+    expect(guarded()).toBe(true);
+    phone.destroy?.();
+    await settle();
+    expect(guarded()).toBe(false);
+  });
+
   it("says the original message was deleted when its pointer is gone", () => {
     upsertThread(makeThread({ id: THREAD, parent_id: PARENT, starter_message_id: null }));
     mountPanel();
@@ -261,19 +299,12 @@ describe("stickers in a thread", () => {
     ).filter((m) => m.type === "chat_send");
 
   beforeEach(() => {
-    applyReadyCapabilities({ threads: true, stickers: true });
+    applyReadyCapabilities({ threads: true });
     setConnectionStatus("connected");
   });
   afterEach(() => {
     clearStickers();
     stickersStore.flush();
-  });
-
-  it("has a sticker button only on a server with stickers", async () => {
-    applyReadyCapabilities({ threads: true });
-    mountPanel();
-    await flush();
-    expect(container.querySelector(".sticker-btn")).toBeNull();
   });
 
   it("sends the picked sticker into the thread as sticker_id, optimistically", async () => {
@@ -303,7 +334,7 @@ describe("read marking for the focused thread", () => {
   }
 
   it("counts the thread as seen only while the panel has it focused", async () => {
-    applyReadyCapabilities({ threads: true, read_pointer: true });
+    applyReadyCapabilities({ threads: true });
     channelsStore.setState((prev) => ({ ...prev, activeChannelId: PARENT }));
     const list = mountThreadList();
     await flush();
@@ -407,7 +438,9 @@ describe("a locked or archived thread", () => {
     const rows = [...sheet.querySelectorAll<HTMLElement>("[data-testid^='thread-sheet-']")];
     expect(rows.map((r) => r.dataset["testid"])).toEqual([
       "thread-sheet-follow",
+      "thread-sheet-pins",
       "thread-sheet-rename",
+      "thread-sheet-edit",
       "thread-sheet-archive",
       "thread-sheet-lock",
       "thread-sheet-delete",
@@ -415,7 +448,7 @@ describe("a locked or archived thread", () => {
     // Each row leads with the icon its header button draws; Delete stays red.
     expect(
       rows.map((r) => r.querySelector(":scope > .menu-item-icon svg")?.getAttribute("data-icon")),
-    ).toEqual(["bell", "pencil", "archive", "lock", "trash-2"]);
+    ).toEqual(["bell", "pin", "pencil", "settings", "archive", "lock", "trash-2"]);
     expect(sheet.querySelector('[data-testid="thread-sheet-delete"]')!.classList).toContain(
       "danger",
     );
@@ -429,11 +462,13 @@ describe("a locked or archived thread", () => {
     });
   });
 
-  it("hides the actions button when the viewer may use none of them", () => {
+  it("keeps only Pins in the actions sheet when the viewer may use no other action", () => {
     upsertThread(makeThread({ id: THREAD, parent_id: PARENT, owner_id: OTHER }));
     mountPanel();
     expect(q<HTMLButtonElement>('[data-testid="thread-follow"]').hidden).toBe(true);
-    expect(q<HTMLButtonElement>('[data-testid="thread-more"]').hidden).toBe(true);
+    q<HTMLButtonElement>('[data-testid="thread-more"]').click();
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-testid^='thread-sheet-']")];
+    expect(rows.map((r) => r.dataset["testid"])).toEqual(["thread-sheet-pins"]);
     expect(q<HTMLButtonElement>('[data-testid="thread-close"]').hidden).toBe(false);
   });
 });
@@ -445,9 +480,9 @@ describe("ThreadPanelHost", () => {
     app.appendChild(slot);
     document.body.appendChild(app);
     const host = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });
@@ -466,16 +501,41 @@ describe("ThreadPanelHost", () => {
       expect(slot.querySelector('[data-testid="thread-panel"]')).not.toBeNull(),
     );
     expect(focusFrames()).toHaveLength(1);
-    resumeThreadFocus(ws as unknown as WsClient, undefined);
+    resumeThreadFocus(ws, undefined);
     expect(focusFrames().map((m) => m.payload)).toEqual([
       { thread_id: THREAD },
       { thread_id: THREAD },
     ]);
     host.destroy();
-    resumeThreadFocus(ws as unknown as WsClient, undefined);
+    resumeThreadFocus(ws, undefined);
     expect(
       focusFrames().filter((m) => (m.payload as { thread_id: number | null }).thread_id === THREAD),
     ).toHaveLength(2);
+  });
+
+  it("scrolls to the message a link named, when the panel opens and when it is already open", async () => {
+    const around = api.getMessagesAround as unknown as ReturnType<typeof vi.fn>;
+    around.mockClear();
+    requestOpenThread(THREAD, PARENT, 100);
+    const { host, slot } = await makeHost();
+    host.open(getThread(THREAD)!);
+    await vi.waitFor(() => expect(around).toHaveBeenCalledWith(THREAD, 100, expect.anything()));
+    expect(slot.querySelector('[data-testid="thread-panel"]')).not.toBeNull();
+    requestOpenThread(THREAD, PARENT, 999);
+    await vi.waitFor(() => expect(around).toHaveBeenCalledWith(THREAD, 999, expect.anything()));
+  });
+
+  it("does not replay a link's jump when the thread is opened again later", async () => {
+    const around = api.getMessagesAround as unknown as ReturnType<typeof vi.fn>;
+    const { host } = await makeHost();
+    requestOpenThread(THREAD, PARENT, 999);
+    host.open(getThread(THREAD)!);
+    await vi.waitFor(() => expect(around).toHaveBeenCalledWith(THREAD, 999, expect.anything()));
+    host.close();
+    around.mockClear();
+    host.open(getThread(THREAD)!);
+    await flush();
+    expect(around).not.toHaveBeenCalled();
   });
 
   it("opens the panel and sends thread_focus, then closes with null", async () => {
@@ -599,9 +659,9 @@ describe("ThreadPanelHost review fixes", () => {
     const slot = document.createElement("div");
     document.body.appendChild(slot);
     const h = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });
@@ -748,7 +808,7 @@ describe("a forum post in the panel", () => {
 
   function mountPost() {
     const panel = createThreadPanel({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
       msgCtrl,
       threadId: POST,
@@ -782,7 +842,7 @@ describe("a forum post in the panel", () => {
   it("still states a missing starter for an ordinary thread", () => {
     upsertThread(makeThread({ id: 96, parent_id: PARENT, starter_message_id: null }));
     const panel = createThreadPanel({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
       msgCtrl,
       threadId: 96,
@@ -806,9 +866,9 @@ describe("a forum post in the panel", () => {
     list.appendChild(row);
     document.body.append(list, slot);
     const host = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });
@@ -833,9 +893,9 @@ describe("a forum post in the panel", () => {
     const elsewhere = document.createElement("button");
     document.body.appendChild(elsewhere);
     const host = createThreadPanelHost({
-      ws: ws as unknown as WsClient,
+      ws: ws,
       api,
-      msgCtrl: msgCtrl as never,
+      msgCtrl: msgCtrl,
       slot,
       showToast: toast,
     });
@@ -1056,5 +1116,104 @@ describe("ThreadPanel detached window", () => {
     root.dispatchEvent(new Event("scroll"));
     await flush();
     expect(msgCtrl.loadNewerMessages).toHaveBeenCalledWith(THREAD, expect.any(AbortSignal));
+  });
+  it("lists the thread's own pins from the header, jumps to one, and closes", async () => {
+    const getPins = api.getPins as unknown as ReturnType<typeof vi.fn>;
+    getPins.mockResolvedValue({
+      messages: [
+        {
+          id: 100,
+          channel_id: THREAD,
+          user: { id: OTHER, username: "alice", avatar: null },
+          content: "first reply",
+          timestamp: "2026-10-21T09:30:00Z",
+        },
+      ],
+      has_more: false,
+    });
+    mountPanel();
+    q<HTMLButtonElement>('[data-testid="thread-pins"]').click();
+    await vi.waitFor(() => expect(container.querySelector(".pinned-panel")).not.toBeNull());
+    expect(getPins).toHaveBeenCalledWith(THREAD, expect.anything());
+    expect(q('[data-testid="thread-panel"]').classList.contains("pins-open")).toBe(true);
+    expect(container.querySelector(".pinned-msg")?.textContent).toContain("first reply");
+    q<HTMLButtonElement>('[data-testid="thread-pins"]').click();
+    await vi.waitFor(() => expect(container.querySelector(".pinned-panel")).toBeNull());
+    expect(q('[data-testid="thread-panel"]').classList.contains("pins-open")).toBe(false);
+  });
+
+  it("two quick Pins clicks while the list is loading build one list", async () => {
+    const getPins = api.getPins as unknown as ReturnType<typeof vi.fn>;
+    getPins.mockResolvedValue({ messages: [], has_more: false });
+    mountPanel();
+    const button = q<HTMLButtonElement>('[data-testid="thread-pins"]');
+    button.click();
+    button.click();
+    await vi.waitFor(() => expect(getPins).toHaveBeenCalled());
+    await flush();
+    expect(container.querySelectorAll(".pinned-panel").length).toBeLessThanOrEqual(1);
+    expect(getPins).toHaveBeenCalledTimes(1);
+  });
+
+  it("a link into the open thread closes its pinned list so the message shows", async () => {
+    const getPins = api.getPins as unknown as ReturnType<typeof vi.fn>;
+    getPins.mockResolvedValue({ messages: [], has_more: false });
+    mountPanel();
+    q<HTMLButtonElement>('[data-testid="thread-pins"]').click();
+    await vi.waitFor(() => expect(container.querySelector(".pinned-panel")).not.toBeNull());
+    requestOpenThread(THREAD, PARENT, 100);
+    await vi.waitFor(() =>
+      expect(q('[data-testid="thread-panel"]').classList.contains("pins-open")).toBe(false),
+    );
+    expect(container.querySelector(".pinned-panel")).toBeNull();
+  });
+
+  it("offers the Poll button", () => {
+    mountPanel();
+    expect(container.querySelector('[data-testid="poll-btn"]')).not.toBeNull();
+  });
+
+  it("a poll in the thread can be voted on", async () => {
+    setConnectionStatus("connected");
+    applyReadyCapabilities({ threads: true });
+    const answers = [
+      { answer_id: 1, text: "Pizza", emoji: null },
+      { answer_id: 2, text: "Sushi", emoji: null },
+    ];
+    seedMessages(THREAD, [
+      makeMessage({
+        id: 300,
+        channelId: THREAD,
+        content: "Lunch?",
+        poll: {
+          question: "Lunch?",
+          answers,
+          allow_multiselect: false,
+          expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+          ended: false,
+          ended_at: null,
+          results: {
+            version: 1,
+            total_voters: 0,
+            counts: answers.map((a) => ({ answer_id: a.answer_id, count: 0 })),
+            me: [],
+          },
+          selfVersion: 1,
+        },
+      }),
+    ]);
+    ws.simulateStateChange("connected");
+    mountPanel();
+    await flush();
+    const radio = q<HTMLInputElement>('[data-testid="poll-choice-300-1"]');
+    radio.checked = true;
+    radio.dispatchEvent(new Event("change", { bubbles: true }));
+    q<HTMLButtonElement>('[data-testid="poll-vote-300"]').click();
+    const sent = ws.getSentMessages() as unknown as { type: string; payload: unknown }[];
+    expect(sent.find((m) => m.type === "poll_vote")?.payload).toEqual({
+      message_id: 300,
+      answer_ids: [1],
+    });
+    expect(container.querySelector('[data-testid="poll-error"]')).toBeNull();
   });
 });

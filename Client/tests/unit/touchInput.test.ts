@@ -3,7 +3,7 @@ import { installTouchInput } from "../../src/lib/ui/touchInput";
 import { listSessionResets, runSessionResets } from "../../src/lib/net/sessionRegistry";
 import { usePhone } from "../helpers/phoneMedia";
 
-type VV = EventTarget & { height: number; scale: number };
+type VV = EventTarget & { height: number; scale: number; pageTop: number; offsetTop: number };
 
 let ctrl: AbortController;
 let vv: VV;
@@ -33,7 +33,7 @@ function el(html: string): HTMLElement {
 beforeEach(() => {
   vi.useFakeTimers();
   ctrl = new AbortController();
-  vv = Object.assign(new EventTarget(), { height: 500, scale: 1 });
+  vv = Object.assign(new EventTarget(), { height: 500, scale: 1, pageTop: 0, offsetTop: 0 });
   Object.defineProperty(window, "visualViewport", { value: vv, configurable: true });
   scrollTo = vi.fn();
   vi.stubGlobal("scrollTo", scrollTo);
@@ -318,6 +318,46 @@ describe("keyboard height", () => {
     expect(document.documentElement.style.getPropertyValue("--app-height")).toBe("400px");
     expect(scrollTo).toHaveBeenCalledTimes(1);
   });
+
+  /** A focused text field whose bottom edge sits `bottom` px down the layout viewport. */
+  function focusField(bottom: number): HTMLTextAreaElement {
+    const field = el("<textarea></textarea>").querySelector("textarea")!;
+    field.getBoundingClientRect = () => new DOMRect(0, bottom - 40, 300, 40);
+    field.focus();
+    return field;
+  }
+
+  it("still lines the page up when the focused field fits above the keyboard", () => {
+    focusField(300);
+    scrollTo.mockClear();
+    vv.height = 312;
+    vv.offsetTop = 200;
+    vv.pageTop = 200;
+    vv.dispatchEvent(new Event("scroll"));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it("keeps the WebView's pan to a focused field that would be under the keyboard", () => {
+    focusField(600);
+    scrollTo.mockClear();
+    vv.height = 312;
+    vv.offsetTop = 300;
+    vv.pageTop = 300;
+    vv.dispatchEvent(new Event("resize"));
+    vv.dispatchEvent(new Event("scroll"));
+    expect(document.documentElement.style.getPropertyValue("--app-height")).toBe("312px");
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("counts the layout viewport's own scroll in where the field sits", () => {
+    focusField(250);
+    scrollTo.mockClear();
+    vv.height = 312;
+    vv.pageTop = 100;
+    vv.offsetTop = 0;
+    vv.dispatchEvent(new Event("resize"));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
 });
 
 describe("abort", () => {
@@ -439,6 +479,95 @@ describe("the typing class", () => {
     text.blur();
     await settle();
     expect(typing()).toBe(false);
+  });
+
+  /** The keyboard opening or closing: the visual viewport shrinks or grows back. */
+  const keyboardTo = (height: number): void => {
+    vv.height = height;
+    vv.dispatchEvent(new Event("resize"));
+  };
+
+  it("clears, and lets go of the box, when Back closes the keyboard and leaves focus in it", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    expect(typing()).toBe(true);
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).not.toBe(text);
+    expect(typing()).toBe(false);
+  });
+
+  it("keeps the box while the keyboard only changes height", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    keyboardTo(300);
+    await settle();
+    expect(document.activeElement).toBe(text);
+    expect(typing()).toBe(true);
+  });
+
+  it("keeps the box when the screen grows with no keyboard having been open", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(560);
+    await settle();
+    expect(document.activeElement).toBe(text);
+    expect(typing()).toBe(true);
+  });
+
+  it("measures a phone turned on its side afresh instead of reading a keyboard closing", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    const width = window.innerWidth;
+    try {
+      Object.defineProperty(window, "innerWidth", { value: width + 300, configurable: true });
+      keyboardTo(400);
+      await settle();
+      expect(document.activeElement).toBe(text);
+      expect(typing()).toBe(true);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+    }
+  });
+
+  it("keeps the box when the keyboard closing also leaves the phone layout (a tablet)", async () => {
+    usePhone();
+    const { text } = page();
+    text.focus();
+    keyboardTo(260);
+    usePhone(false);
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).toBe(text);
+  });
+
+  it("does not read a window shrunk before the box had focus as its keyboard", async () => {
+    usePhone();
+    const { text } = page();
+    keyboardTo(260);
+    text.focus();
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).toBe(text);
+    expect(typing()).toBe(true);
+  });
+
+  it("leaves another focused field alone when the keyboard closes", async () => {
+    usePhone();
+    page();
+    const search = document.querySelector<HTMLInputElement>(".deck-search-field")!;
+    search.focus();
+    keyboardTo(260);
+    keyboardTo(500);
+    await settle();
+    expect(document.activeElement).toBe(search);
   });
 
   it("clears at the next press when the focused box was removed without a focusout", () => {

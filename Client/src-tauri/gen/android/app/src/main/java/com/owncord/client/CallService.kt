@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -23,14 +24,46 @@ import android.util.Log
 //
 // Its notification has the call's buttons: Mute or Unmute, and Leave. They
 // reach the webview through CallActionReceiver, and the notification is
-// written again when the webview says the microphone's state changed.
+// written again when the webview says the microphone's state changed. On
+// Android 12+ it is Android's own ongoing-call notification (CallStyle), with
+// Leave as its hang-up button: Android 14+ lets the user swipe away any other
+// ongoing notification, buttons and all, but not that one.
+
+// Whether the notification takes that look: only once the webview has given
+// the call its buttons, since the hang-up button needs Leave's label.
+object CallNotice {
+  fun callStyle(wanted: Boolean, sdk: Int, leaveLabel: String): Boolean =
+    wanted && sdk >= Build.VERSION_CODES.S && leaveLabel.isNotEmpty()
+
+  // What a refused start leaves. A service that was already in the
+  // foreground keeps the types it had (0 for none known): stopping it would
+  // silence the call in the background, which a refusal must never do. Only
+  // a service that never got there stops.
+  fun afterRefusal(wasLive: Boolean, liveTypes: Int): Int? = if (wasLive) liveTypes else null
+}
+
 class CallService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
+  // The foreground types Android last granted this service.
+  private var liveTypes = 0
 
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val camera = intent?.getBooleanExtra(EXTRA_CAMERA, false) ?: false
+    if (takeStop()) {
+      // Left before this start arrived. Android ends the app for a start
+      // that never reached the foreground, so get there, then leave; a
+      // later start still on its way takes the same path.
+      try {
+        goForeground(camera)
+      } catch (e: Exception) {
+        NativeLog.warn("call service start before stop refused: ${e.javaClass.simpleName}")
+      }
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      stopSelfResult(startId)
+      return START_NOT_STICKY
+    }
     try {
       goForeground(camera)
     } catch (e: Exception) {
@@ -39,7 +72,13 @@ class CallService : Service() {
       Log.w(TAG, "foreground start refused: $e")
       NativeLog.load(this)
       NativeLog.warn(ExitInfo.callServiceRefused(e))
-      stopSelf()
+      val keep = CallNotice.afterRefusal(wasLive = live === this, liveTypes = liveTypes)
+      if (keep == null) {
+        // Only if no later start is on its way: that one may succeed.
+        stopSelfResult(startId)
+      } else {
+        keepForeground(keep)
+      }
       return START_NOT_STICKY
     }
     live = this
@@ -48,6 +87,8 @@ class CallService : Service() {
   }
 
   override fun onDestroy() {
+    // The start count stays: a rejoin can already have asked for the next
+    // instance's start.
     if (live === this) live = null
     NativeLog.info(ExitInfo.callServiceStopped())
     wakeLock?.let { if (it.isHeld) it.release() }
@@ -55,8 +96,34 @@ class CallService : Service() {
     super.onDestroy()
   }
 
+  // Already in the foreground when a new start was refused: answer this start
+  // with the types the service had, which Android granted before. Whatever
+  // happens, the running service stays.
+  private fun keepForeground(types: Int) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || types == 0) return
+    try {
+      try {
+        startForeground(NOTIFICATION_ID, buildNotification(callStyle = true), types)
+      } catch (e: IllegalArgumentException) {
+        startForeground(NOTIFICATION_ID, buildNotification(callStyle = false), types)
+      }
+    } catch (e: Exception) {
+      NativeLog.warn("call service kept as it was: ${e.javaClass.simpleName}")
+    }
+  }
+
   private fun goForeground(camera: Boolean) {
-    val notification = buildNotification()
+    try {
+      startForegroundWith(buildNotification(callStyle = true), camera)
+    } catch (e: IllegalArgumentException) {
+      // Android refused the call look: the plain notification still keeps
+      // the call alive.
+      NativeLog.warn("call notification style refused: ${e.javaClass.simpleName}")
+      startForegroundWith(buildNotification(callStyle = false), camera)
+    }
+  }
+
+  private fun startForegroundWith(notification: Notification, camera: Boolean) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
       startForeground(NOTIFICATION_ID, notification)
       NativeLog.info(ExitInfo.callServiceStarted(granted(Manifest.permission.RECORD_AUDIO), camera))
@@ -73,6 +140,7 @@ class CallService : Service() {
       throw SecurityException("no microphone or camera permission")
     }
     startForeground(NOTIFICATION_ID, notification, types)
+    liveTypes = types
     NativeLog.info(
       ExitInfo.callServiceStarted(
         mic = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0,
@@ -84,7 +152,7 @@ class CallService : Service() {
   private fun granted(permission: String): Boolean =
     checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-  private fun buildNotification(): Notification {
+  private fun buildNotification(callStyle: Boolean): Notification {
     val manager = getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, "Calls", NotificationManager.IMPORTANCE_LOW).apply {
@@ -113,10 +181,13 @@ class CallService : Service() {
         CallActionReceiver.button(this, shown.micLabel.orEmpty(), CallActionReceiver.press(this, micAction))
       )
     }
-    if (shown.leaveLabel.isNotEmpty()) {
-      builder.addAction(
-        CallActionReceiver.button(this, shown.leaveLabel, CallActionReceiver.press(this, CallActions.LEAVE))
-      )
+    val leave = CallActionReceiver.press(this, CallActions.LEAVE)
+    val sdk = Build.VERSION.SDK_INT
+    if (sdk >= Build.VERSION_CODES.S && CallNotice.callStyle(callStyle, sdk, shown.leaveLabel)) {
+      val self = Person.Builder().setName("OwnCord").build()
+      builder.setStyle(Notification.CallStyle.forOngoingCall(self, leave))
+    } else if (shown.leaveLabel.isNotEmpty()) {
+      builder.addAction(CallActionReceiver.button(this, shown.leaveLabel, leave))
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       // With buttons to press it shows at once, not after Android's wait.
@@ -126,7 +197,12 @@ class CallService : Service() {
   }
 
   private fun renotify() {
-    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+    val manager = getSystemService(NotificationManager::class.java)
+    try {
+      manager.notify(NOTIFICATION_ID, buildNotification(callStyle = true))
+    } catch (e: IllegalArgumentException) {
+      manager.notify(NOTIFICATION_ID, buildNotification(callStyle = false))
+    }
   }
 
   // Screen off: the CPU may sleep between audio buffers on some phones, which
@@ -154,18 +230,59 @@ class CallService : Service() {
     // notification to write again.
     private var live: CallService? = null
 
+    // Starts asked of Android that the service has not received yet, and
+    // whether a stop came in while any were on their way. A stop then has to
+    // wait for them: stopping a service before it reached the foreground
+    // makes Android end the app.
+    private var pendingStarts = 0
+    private var stopPending = false
+
+    // This start arrived: whether a stop is waiting for it. The stop stays
+    // waiting while further starts are still on their way.
+    @Synchronized
+    private fun takeStop(): Boolean {
+      if (pendingStarts > 0) pendingStarts--
+      val stop = stopPending
+      if (pendingStarts == 0) stopPending = false
+      return stop
+    }
+
     // The words or the buttons changed while the service runs.
     fun refresh() {
       live?.renotify()
     }
 
+    // In the foreground: set only once Android let it get there.
+    fun isLive(): Boolean = live != null
+
+    // A start Android has taken that the service has not received yet.
+    @Synchronized
+    fun isStarting(): Boolean = pendingStarts > 0
+
+    @Synchronized
     fun start(context: Context, camera: Boolean) {
       val intent = Intent(context, CallService::class.java).putExtra(EXTRA_CAMERA, camera)
       context.startForegroundService(intent)
+      // Only a start Android took cancels a waiting stop.
+      stopPending = false
+      pendingStarts++
     }
 
+    @Synchronized
     fun stop(context: Context) {
+      if (pendingStarts > 0) {
+        stopPending = true
+        return
+      }
       context.stopService(Intent(context, CallService::class.java))
+    }
+
+    @Synchronized
+    internal fun resetForTest() {
+      live = null
+      pendingStarts = 0
+      stopPending = false
+      face = CallFace.PLAIN
     }
   }
 }

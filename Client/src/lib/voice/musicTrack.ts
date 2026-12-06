@@ -17,9 +17,3 @@ export interface NamedPublication {
 export function isMusicPublication(publication: NamedPublication): boolean {
   return publication.source === "screen_share_audio" && publication.trackName === MUSIC_TRACK_NAME;
 }
-
-/** Whether `publication` is a screen share's sound (stream audio): the
- *  `ScreenShareAudio` source under any name but the music one. */
-export function isStreamAudioPublication(publication: NamedPublication): boolean {
-  return publication.source === "screen_share_audio" && publication.trackName !== MUSIC_TRACK_NAME;
-}

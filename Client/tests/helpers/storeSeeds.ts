@@ -2,6 +2,7 @@ import { authStore, type AuthState } from "@stores/auth.store";
 import { channelsStore, type Channel } from "@stores/channels.store";
 import { voiceStore, type VoiceState } from "@stores/voice.store";
 import { membersStore } from "@stores/members.store";
+import { Permission } from "@lib/types";
 import { makeChannel } from "./channelFactory";
 
 /** Put authStore in its signed-out state. */
@@ -31,7 +32,10 @@ export function signInAs(
 
 /** Sign in the admin with id 1, named `username`. */
 export function signInAsAdmin(username = "testuser", options: SignInOptions = {}): void {
-  signInAs({ id: 1, username, role: "admin", avatar: null, totp_enabled: false }, options);
+  signInAs(
+    { role_ids: [], id: 1, username, role: "admin", avatar: null, totp_enabled: false },
+    options,
+  );
 }
 
 /** Make `id`/`username` the only member, online, and flush the members store. */
@@ -50,6 +54,22 @@ export function resetChannelsState(): void {
     activeChannelId: null,
     roles: [],
     categories: [],
+  }));
+}
+
+/**
+ * The role list `ready` delivers on a default server for the "owner" and
+ * "admin" role names, both holding ADMINISTRATOR. Permission gates are closed
+ * until a role list arrives, so a test that signs in as owner or admin to
+ * exercise a manager affordance seeds this first.
+ */
+export function seedOwnerAndAdminRoles(): void {
+  channelsStore.setState((prev) => ({
+    ...prev,
+    roles: [
+      { id: 1, name: "Owner", color: null, permissions: 0x7fffffff },
+      { id: 2, name: "Admin", color: null, permissions: Permission.ADMINISTRATOR },
+    ],
   }));
 }
 

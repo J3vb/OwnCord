@@ -120,6 +120,9 @@ var routeGroups = []routeGroup{
 			Get("/api/v1/diagnostics/connectivity",
 				handleDiagnosticsConnectivity(d.cfg, d.ver, d.hub))
 	}},
+	// Re-enters the root router with the caller's own credential for up to 20 allow-listed GETs; see
+	// batch_handler.go.
+	{"batch", mountBatch},
 	// WS does its own in-band auth, so no AuthMiddleware.
 	{"websocket", func(r chi.Router, d *routeDeps) {
 		r.With(RateLimitMiddleware(d.limiter, "ws_upgrade:", scaledAuthLimit(wsUpgradeRateLimitPerMinute), time.Minute, d.cfg.Server.TrustedProxies)).
@@ -142,11 +145,11 @@ var routeGroups = []routeGroup{
 
 func mountAdminRoutes(r chi.Router, d *routeDeps) {
 	svc, hub, cfg := d.svc, d.hub, d.cfg
-	adminHandler := admin.NewHandler(d.database, d.ver, hub, d.rt.Updater, d.logBuf, cfg.Server.AllowedOrigins, svc.Permissions, svc,
+	adminHandler := admin.NewHandler(d.database, d.ver, hub, d.rt.Updater, d.logBuf, cfg.Server.AllowedOrigins, svc,
 		withSystemDatabase(adminSetupOptions(cfg, d.rt, newDiscordImporter(d.database, svc, hub, d.store, d.rt), d.database.TotalAttachmentBytes, d.slowRoutes), d.database))
 	// Reachable without the /admin prefix (see admin.NewMemberAPI), deliberately outside the admin CIDR
 	// gate: they accept only a session or API token issued by this server, plus permission and rank checks.
-	r.Mount("/api/v1/moderation/members", admin.NewMemberAPI(svc, hub, svc.Permissions))
+	r.Mount("/api/v1/moderation/members", admin.NewMemberAPI(svc, hub))
 	r.Mount("/api/v1/moderation/channels", admin.NewChannelAPI(svc, hub))
 	d.portalReady = mountBrowserClient(d.bgCtx, r, cfg, d.rt.WebClient)
 	r.Group(func(r chi.Router) {
@@ -174,7 +177,7 @@ func routerUploadRoutes(r chi.Router, sessions *service.SessionService, limiter 
 
 func routerDMRoutes(r chi.Router, svc *service.Services, hub *ws.Hub, limiter *auth.RateLimiter, store FileStore) {
 	MountDMRoutes(r, svc, hub, limiter, store)
-	MountDMRequestRoutes(r, svc, hub)
+	MountDMRequestRoutes(r, svc, hub, limiter)
 }
 
 func routerChannelRoutes(r chi.Router, svc *service.Services, limiter *auth.RateLimiter, cfg *config.Config, hub *ws.Hub) {

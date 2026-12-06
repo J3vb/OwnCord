@@ -19,10 +19,10 @@ func TestErasureRetentionMarkers_ErrorsOnAClosedStore(t *testing.T) {
 	ctx := context.Background()
 	uid := seedUser(t, database, "closed-store")
 	chID := seedChannel(t, database, "closed-chan")
-	mustDo(t, "SetChannelRetention", database.SetChannelRetention(ctx, chID, 3, uid))
+	setChannelRetention(t, database, chID, 3, uid)
 	// The read paths that have rows to return before the close.
-	if list, err := database.ListChannelRetention(ctx); err != nil || len(list) != 1 || list[0].Days != 3 {
-		t.Fatalf("ListChannelRetention = %+v, %v", list, err)
+	if p, err := database.RetentionPolicySnapshot(ctx); err != nil || len(p.Channels) != 1 || p.Channels[0].Days != 3 {
+		t.Fatalf("RetentionPolicySnapshot = %+v, %v", p, err)
 	}
 	if c, err := database.GetChannelRetention(ctx, chID); err != nil || c == nil || c.UpdatedBy != uid {
 		t.Fatalf("GetChannelRetention = %+v, %v", c, err)
@@ -36,30 +36,32 @@ func TestErasureRetentionMarkers_ErrorsOnAClosedStore(t *testing.T) {
 	mustDo(t, "Close", database.Close())
 
 	calls := map[string]func() error{
-		"EraseAccount":                func() error { _, err := database.EraseAccount(ctx, uid, ""); return err },
-		"ListUnfinishedErasureJobs":   func() error { _, err := database.ListUnfinishedErasureJobs(ctx); return err },
-		"GetErasureJob":               func() error { _, err := database.GetErasureJob(ctx, 1); return err },
-		"MarkErasureJobReplayPurged":  func() error { return database.MarkErasureJobReplayPurged(ctx, 1) },
-		"RecordErasureJobAttempt":     func() error { return database.RecordErasureJobAttempt(ctx, 1, 0, "x") },
-		"CompleteErasureJob":          func() error { return database.CompleteErasureJob(ctx, 1, 0) },
-		"ReferencedStoredFiles":       func() error { _, err := database.ReferencedStoredFiles(ctx, []string{"a"}); return err },
-		"DeleteEventsForUser":         func() error { _, err := database.DeleteEventsForUser(ctx, uid); return err },
-		"ListUserIDs":                 func() error { _, err := database.ListUserIDs(ctx); return err },
-		"TakeInventory":               func() error { _, err := database.TakeInventory(ctx, uid, "closed-store"); return err },
-		"ServerRetentionDays":         func() error { _, err := database.ServerRetentionDays(ctx); return err },
-		"ListChannelRetention":        func() error { _, err := database.ListChannelRetention(ctx); return err },
-		"GetChannelRetention":         func() error { _, err := database.GetChannelRetention(ctx, chID); return err },
-		"SetChannelRetention":         func() error { return database.SetChannelRetention(ctx, chID, 1, uid) },
-		"DeleteChannelRetention":      func() error { _, err := database.DeleteChannelRetention(ctx, chID); return err },
-		"RetentionWindows":            func() error { _, err := database.RetentionWindows(ctx); return err },
-		"CountRetentionCandidates":    func() error { _, err := database.CountRetentionCandidates(ctx, chID, time.Now()); return err },
-		"HasRetentionCandidates":      func() error { _, err := database.HasRetentionCandidates(ctx, chID, time.Now()); return err },
-		"SweepRetention":              func() error { _, _, err := database.SweepRetention(ctx, chID, time.Now(), 10); return err },
-		"StartRetentionRun":           func() error { _, err := database.StartRetentionRun(ctx); return err },
-		"RecordRetentionRunFiles":     func() error { return database.RecordRetentionRunFiles(ctx, 1, 0, 0, nil) },
+		"EraseAccount":               func() error { _, err := database.EraseAccount(ctx, uid, ""); return err },
+		"ListUnfinishedErasureJobs":  func() error { _, err := database.ListUnfinishedErasureJobs(ctx); return err },
+		"GetErasureJob":              func() error { _, err := database.GetErasureJob(ctx, 1); return err },
+		"MarkErasureJobReplayPurged": func() error { return database.MarkErasureJobReplayPurged(ctx, 1) },
+		"RecordErasureJobAttempt":    func() error { return database.RecordErasureJobAttempt(ctx, 1, 0, "x") },
+		"CompleteErasureJob":         func() error { return database.CompleteErasureJob(ctx, 1, 0) },
+		"ReferencedStoredFiles":      func() error { _, err := database.ReferencedStoredFiles(ctx, []string{"a"}); return err },
+		"DeleteEventsForUser":        func() error { _, err := database.DeleteEventsForUser(ctx, uid); return err },
+		"ListUserIDs":                func() error { _, err := database.ListUserIDs(ctx); return err },
+		"TakeInventory":              func() error { _, err := database.TakeInventory(ctx, uid, "closed-store"); return err },
+		"ServerRetentionDays":        func() error { _, err := database.ServerRetentionDays(ctx); return err },
+		"RetentionPolicySnapshot":    func() error { _, err := database.RetentionPolicySnapshot(ctx); return err },
+		"GetChannelRetention":        func() error { _, err := database.GetChannelRetention(ctx, chID); return err },
+		"ApplyRetentionChange": func() error {
+			_, err := database.ApplyRetentionChange(ctx, uid, db.RetentionChange{Scope: "channel", ChannelID: chID}, "")
+			return err
+		},
+		"RetentionWindows":         func() error { _, err := database.RetentionWindows(ctx); return err },
+		"CountRetentionCandidates": func() error { _, err := database.CountRetentionCandidates(ctx, chID, time.Now()); return err },
+		"HasRetentionCandidates":   func() error { _, err := database.HasRetentionCandidates(ctx, chID, time.Now()); return err },
+		"SweepRetentionJournaled": func() error {
+			_, _, _, err := database.SweepRetentionJournaled(ctx, 0, chID, time.Now(), 10, true)
+			return err
+		},
 		"FinishRetentionRun":          func() error { return database.FinishRetentionRun(ctx, 1, 0, "") },
 		"ListUnfinishedRetentionRuns": func() error { _, err := database.ListUnfinishedRetentionRuns(ctx); return err },
-		"GetRetentionRun":             func() error { _, err := database.GetRetentionRun(ctx, 1); return err },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil {

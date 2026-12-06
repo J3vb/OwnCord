@@ -10,9 +10,6 @@ import * as mocks from "../helpers/mainMocks";
 vi.mock("@tauri-apps/api/core", () => mocks.apiCoreMock());
 vi.mock("@tauri-apps/api/event", () => mocks.apiEventMock());
 vi.mock("@lib/prefs/appearance", () => mocks.prefsAppearanceMock());
-vi.mock("../../src/features/connection/connectionDiagnostics", () =>
-  mocks.netConnectionDiagnosticsMock(),
-);
 vi.mock("@pages/mainPagePrefetch", () => mocks.pagesMainPagePrefetchMock());
 vi.mock("../../src/features/messaging/pendingMessages", () => mocks.pendingMessagesMock());
 vi.mock("../../src/platform/desktop/pushToTalk", () => mocks.desktopPushToTalkMock());
@@ -78,7 +75,7 @@ describe("main.ts when the main page chunk fails to load", () => {
       JSON.stringify({
         type: "auth_ok",
         payload: {
-          user: { id: 1, username: "alex", avatar: null, role: "member" },
+          user: { id: 1, username: "alex", avatar: null, role: "member", role_ids: [] },
           server_name: "A",
           motd: "",
         },
@@ -101,10 +98,8 @@ describe("main.ts when the main page chunk fails to load", () => {
     vi.mocked(createConnectPage).mockClear();
     signOut!.click();
     expect(authStore.getState().isAuthenticated).toBe(false);
-    // Sign out is a real logout: it removes the saved credential (the unit
-    // credential store here has nothing to remove).
+    // Sign out is a real logout: it removes the saved credential.
     await vi.advanceTimersByTimeAsync(10);
-    expectConsole("warn", /Credential delete failed/);
     // The connect page is mounted again and the fallback is gone.
     for (let i = 0; i < 12; i++) await Promise.resolve();
     expect(createConnectPage).toHaveBeenCalled();

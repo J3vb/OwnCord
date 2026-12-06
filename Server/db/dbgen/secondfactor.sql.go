@@ -160,6 +160,46 @@ func (q *Queries) IncrementPartialAuthFailures(ctx context.Context, arg Incremen
 	return failures, err
 }
 
+const insertPartialAuthChallengeForCredentials = `-- name: InsertPartialAuthChallengeForCredentials :execrows
+INSERT INTO partial_auth_challenges (token_hash, user_id, device, ip_address, failures, expires_at)
+SELECT CAST(?1 AS TEXT), users.id,
+       CAST(?2 AS TEXT), CAST(?3 AS TEXT),
+       0, CAST(?4 AS TEXT)
+FROM users
+WHERE users.id = ?5
+  AND users.password = CAST(?6 AS TEXT)
+  AND users.totp_secret IS ?7
+`
+
+type InsertPartialAuthChallengeForCredentialsParams struct {
+	TokenHash    string  `json:"tokenHash"`
+	Device       string  `json:"device"`
+	IpAddress    string  `json:"ipAddress"`
+	ExpiresAt    string  `json:"expiresAt"`
+	UserID       int64   `json:"userId"`
+	PasswordHash string  `json:"passwordHash"`
+	TotpSecret   *string `json:"totpSecret"`
+}
+
+// A new challenge from a password sign-in, written only while the account
+// still holds the password hash and second-factor secret the sign-in checked.
+// Zero rows otherwise.
+func (q *Queries) InsertPartialAuthChallengeForCredentials(ctx context.Context, arg InsertPartialAuthChallengeForCredentialsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertPartialAuthChallengeForCredentials,
+		arg.TokenHash,
+		arg.Device,
+		arg.IpAddress,
+		arg.ExpiresAt,
+		arg.UserID,
+		arg.PasswordHash,
+		arg.TotpSecret,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertRecoveryCode = `-- name: InsertRecoveryCode :exec
 INSERT INTO totp_recovery_codes (user_id, code_hash, created_at)
 VALUES (?, ?, ?)

@@ -131,7 +131,7 @@ func TestErasureService_PreservesPriorBadgeForQueuedMention(t *testing.T) {
 	defer stop(context.Background())
 
 	m0 := mustCreateMessage(t, database, 10, 3, "hey @bob earlier", nil)
-	mustDo(t, "seed increment", database.IncrementMentionCounts(ctx, 10, m0, []int64{2}))
+	mustDo(t, "seed increment", incrementMentionCounts(ctx, database, 10, m0, []int64{2}))
 
 	sendAs(t, svcs.Messages, 1, "@bob look")
 	if got := mentionCount(t, database, 2); got != 1 {
@@ -160,7 +160,7 @@ func TestErasureService_RestartResumesTheFileHalf(t *testing.T) {
 	uid, files := seedErasureMember(context.Background(), t, database, dir)
 
 	// The database half commits; the process is gone before any unlink.
-	if _, err := database.EraseAccount(context.Background(), uid, ""); err != nil {
+	if _, err := eraseAccountStages(context.Background(), database, uid, ""); err != nil {
 		t.Fatalf("EraseAccount: %v", err)
 	}
 	mustDo(t, "Close", database.Close())
@@ -256,8 +256,8 @@ func TestErasureService_NoStorageLeavesTheJobPending(t *testing.T) {
 	dir := t.TempDir()
 	uid, _ := seedErasureMember(context.Background(), t, database, dir)
 	svc := NewErasureService(database)
-	if svc.HasFiles() {
-		t.Fatal("HasFiles before SetFiles")
+	if svc.files != nil {
+		t.Fatal("a file remover before SetFiles")
 	}
 	if err := svc.Erase(context.Background(), uid); !errors.Is(err, ErrErasureFilesPending) {
 		t.Fatalf("Erase without storage = %v, want ErrErasureFilesPending", err)
@@ -372,7 +372,17 @@ func TestErasureService_LineageChecklistOnAlphaSnapshot(t *testing.T) {
 
 	svc := NewErasureService(database)
 	svc.SetFiles(newTestStorage(t, dir))
-	mustDo(t, "Erase", svc.Erase(ctx, uid))
+	// A slow runner can spend the whole inline budget draining this member's
+	// rows. Erase then hands the rest to the maintenance loop, which is the
+	// contract callers rely on, so the test runs that loop's Resume itself.
+	if err := svc.Erase(ctx, uid); errors.Is(err, ErrErasureInProgress) {
+		t.Logf("Erase handed off past the inline budget; resuming")
+		if done, err := svc.Resume(ctx); done != 1 || err != nil {
+			t.Fatalf("Resume after the hand-off = %d, %v; want the one job finished", done, err)
+		}
+	} else {
+		mustDo(t, "Erase", err)
+	}
 
 	after, err := database.TakeInventory(ctx, uid, uname)
 	mustDo(t, "TakeInventory", err)
@@ -518,6 +528,20 @@ type recordingErasureHub struct {
 	calls []string
 	// messagePurges are the job ids PurgeErasedMessagesFromReplay was called for.
 	messagePurges []int64
+	// bulkDeleted and dmCloses are the post-commit notices, kept apart from calls.
+	bulkDeleted map[int64][]int64
+	dmCloses    []string
+}
+
+func (h *recordingErasureHub) BroadcastChatBulkDeleted(channelID int64, ids []int64) {
+	if h.bulkDeleted == nil {
+		h.bulkDeleted = map[int64][]int64{}
+	}
+	h.bulkDeleted[channelID] = append(h.bulkDeleted[channelID], ids...)
+}
+
+func (h *recordingErasureHub) CloseDMForUser(userID, channelID int64) {
+	h.dmCloses = append(h.dmCloses, fmt.Sprintf("%d:%d", userID, channelID))
 }
 
 func (h *recordingErasureHub) PurgeErasedMessagesFromReplay(_ context.Context, jobID int64) error {

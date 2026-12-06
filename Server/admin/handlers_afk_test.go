@@ -15,7 +15,7 @@ import (
 func TestAdminAFKRoute_RequiresManageServer(t *testing.T) {
 	database := openAdminTestDB(t)
 	hub := &mockHub{}
-	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, nil, newTestServices(database))
+	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	chID, err := database.AdminCreateChannel(context.Background(), "lounge", "voice", "", "", 0)
 	if err != nil {
 		t.Fatal(err)

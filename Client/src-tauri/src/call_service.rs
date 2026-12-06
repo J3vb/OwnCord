@@ -88,6 +88,8 @@ pub async fn set_call_service(
 /// An incoming call's notification, in the webview's words. `quiet` shows it
 /// without the ringtone, and Android takes it down by itself after
 /// `timeout_ms`, so it never outlasts a webview that is gone.
+/// `screen_on_only` is a ring the app hands over as the user leaves it: it is
+/// refused while the screen is off.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CallRing {
@@ -100,6 +102,8 @@ pub struct CallRing {
     channel_description: String,
     quiet: bool,
     timeout_ms: u32,
+    #[serde(default)]
+    screen_on_only: bool,
 }
 
 /// Show the incoming call's notification, or show it again (the same call
@@ -120,17 +124,51 @@ pub async fn show_call_ring(app: AppHandle, ring: CallRing) -> Result<(), String
 #[serde(rename_all = "camelCase")]
 struct ClearRingArgs {
     channel_id: i64,
+    answered: bool,
 }
 
 /// Take the incoming call's notification down, if the one that is up is for
-/// this channel.
+/// this channel. `answered` says the user answered it in the app.
 #[tauri::command]
-pub async fn clear_call_ring(app: AppHandle, channel_id: i64) -> Result<(), String> {
+pub async fn clear_call_ring(
+    app: AppHandle,
+    channel_id: i64,
+    answered: Option<bool>,
+) -> Result<(), String> {
     let service = app.state::<CallServiceHandle>();
+    let args = ClearRingArgs {
+        channel_id,
+        answered: answered.unwrap_or(false),
+    };
     service
         .0
-        .run_mobile_plugin_async::<serde_json::Value>("clearRing", ClearRingArgs { channel_id })
+        .run_mobile_plugin_async::<serde_json::Value>("clearRing", args)
         .await
         .map(|_| ())
         .map_err(|e| format!("call ring: {e}"))
+}
+
+/// Whether the phone is locked now, as `{ locked, seq }`, for a webview that
+/// may have missed a `lock` event. While it is locked the webview shows the
+/// call screen alone.
+#[tauri::command]
+pub async fn call_lock_state(app: AppHandle) -> Result<serde_json::Value, String> {
+    let service = app.state::<CallServiceHandle>();
+    service
+        .0
+        .run_mobile_plugin_async::<serde_json::Value>("lockState", ())
+        .await
+        .map_err(|e| format!("lock state: {e}"))
+}
+
+/// Ask Android for the unlock (the phone's PIN, pattern or fingerprint). The
+/// answer, `{ locked, seq }`, says unlocked only once the user finished it.
+#[tauri::command]
+pub async fn call_unlock(app: AppHandle) -> Result<serde_json::Value, String> {
+    let service = app.state::<CallServiceHandle>();
+    service
+        .0
+        .run_mobile_plugin_async::<serde_json::Value>("unlock", ())
+        .await
+        .map_err(|e| format!("unlock: {e}"))
 }

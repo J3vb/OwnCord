@@ -32,14 +32,16 @@ vi.mock("@stores/auth.store", () => mocks.authStoreMock(() => "session-token"));
 
 import {
   clearAttachmentCaches,
-  fetchMediaAsObjectUrl,
   isAudioMime,
   isVideoAttachment,
-  isVideoMime,
   renderAttachment,
   setServerHost,
 } from "../../src/features/messaging/content/attachments";
+import { fetchMediaAsObjectUrl } from "../../src/features/messaging/content/attachmentMedia";
+import { isVideoMime } from "../../src/features/messaging/content/attachmentUrls";
 import type { Attachment } from "@lib/types";
+import { configureGatewayProbe, reportGatewayPage } from "../../src/lib/net/gatewayBlock";
+import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 
 /** Press the play button that stands in for the player until it is wanted.
  *  A video shows it only once its link request has come back empty. */
@@ -375,6 +377,22 @@ describe("renderAttachment — video", () => {
     expect(el.querySelector(".msg-media-play")).toBeNull();
   });
 
+  it("a press of play does not wait for a gateway block to clear", async () => {
+    serveBlob(mediaResponse("video/mp4", [1, 2, 3]));
+    configureGatewayProbe(() => Promise.resolve(false));
+    reportGatewayPage();
+    try {
+      const el = document.body.appendChild(
+        renderAttachment(att({ mime: "video/mp4", filename: "clip.mp4" })),
+      );
+      await pressPlay(el);
+      await vi.waitFor(() => expect(fileCalls()).toHaveLength(1));
+    } finally {
+      runSessionResets("user");
+      configureGatewayProbe(null);
+    }
+  });
+
   it("sources the player from the authenticated fetch, not the raw URL", async () => {
     serveBlob(mediaResponse("video/mp4", [1, 2, 3]));
 
@@ -389,7 +407,7 @@ describe("renderAttachment — video", () => {
     // Server-bound: routed through the cert-pinned proxy origin with the
     // session bearer token attached.
     const [url, init] = fileCalls()[0] as [string, { headers: Record<string, string> }];
-    expect(url).toBe("http://127.0.0.1:9999/api/v1/files/a1");
+    expect(url).toBe("http://127.0.0.1:9999/api/v1/files/a1.mp4");
     expect(init.headers["Authorization"]).toBe("Bearer session-token");
   });
 

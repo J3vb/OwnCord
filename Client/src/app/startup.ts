@@ -98,6 +98,14 @@ export const beforeRenderSteps: readonly StartupStep[] = [
       void import("../features/voice/backgroundCamera")
         .then((m) => m.startBackgroundCamera(new Disposable().signal))
         .catch((e: unknown) => log.warn("Background camera pause failed to start", e));
+      // Signed in nowhere yet, whatever the host kept from before a reload.
+      void import("../features/push/pushSubscription")
+        .then((m) => m.startPushLive())
+        .catch((e: unknown) => log.warn("Push live server not reset", e));
+      // A tap on a push notification opens that notification's server.
+      void import("../features/push/pushOpenActions")
+        .then((m) => m.startPushOpens(new Disposable().signal))
+        .catch((e: unknown) => log.warn("Push notification taps not heard", e));
       void import("../features/voice/mobileRoutes")
         .then((m) => m.startMobileRoutes(new Disposable().signal))
         .catch((e: unknown) => log.warn("Call audio failed to start", e));
@@ -132,6 +140,12 @@ export function afterCoreSteps(api: ApiClient): readonly StartupStep[] {
         }),
     },
     { name: "windowState", run: () => void initWindowState() },
+    {
+      // What the native notifier can do on this desktop: Settings leaves out
+      // Flash taskbar where the window's attention request has no effect.
+      name: "notifierCapabilities",
+      run: () => void desktop.notifier.loadCapabilities?.(),
+    },
     { name: "deepLinks", run: () => installDeepLinks(api) },
     {
       // A clicked message notification opens the message it was for, through

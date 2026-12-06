@@ -11,7 +11,6 @@ import { authStore } from "@stores/auth.store";
 import { resolveDisplayName, avatarInitial } from "@lib/ui/avatar";
 import { isRenderableAvatar } from "../profiles/avatar";
 import { resolveServerUrl } from "../messaging/content/attachments";
-import { profileBannersEnabled } from "@lib/net/serverCapabilities";
 import { paintBanner } from "../profiles/banner";
 import { bannerImages } from "../profiles/bannerImages";
 import type { SettingsOverlayOptions } from "./SettingsOverlay";
@@ -35,14 +34,12 @@ import {
   buildStatusSelector,
 } from "./AccountSessions";
 import {
-  type BannerEditor,
   buildAvatarUploader,
   buildBannerEditor,
   buildProfileCard,
   buildProfileFields,
   paintAvatar,
 } from "./AccountProfile";
-export { validateAvatarFile, prepareBannerFile } from "./AccountProfile";
 
 // ---------------------------------------------------------------------------
 // Security card: the account's protection at a glance, forms on demand
@@ -145,20 +142,19 @@ export function buildAccountTab(
 
   // The strip follows the stored banner, and the colour being edited while the
   // editor is open (an unsaved choice previews, as the avatar does).
-  let bannerEditor: BannerEditor | null = null;
   const paintStrip = (): void => {
     const u = authStore.getState().user;
     paintBanner(
       banner,
       {
         banner: u?.banner ?? null,
-        banner_color: bannerEditor === null ? (u?.banner_color ?? null) : bannerEditor.current(),
+        banner_color: bannerEditor.current(),
       },
       card,
       bannerImages,
     );
   };
-  if (profileBannersEnabled()) bannerEditor = buildBannerEditor(options, paintStrip, signal);
+  const bannerEditor = buildBannerEditor(options, paintStrip, signal);
   paintStrip();
   const unsubStrip = authStore.subscribeSelector(
     (st) => `${st.user?.banner ?? ""}|${st.user?.banner_color ?? ""}`,
@@ -186,7 +182,7 @@ export function buildAccountTab(
   );
   editor.prepend(
     buildAvatarUploader(options, avatarLarge, signal),
-    ...(bannerEditor === null ? [] : [bannerEditor.el]),
+    bannerEditor.el,
     profileFields.el,
   );
 

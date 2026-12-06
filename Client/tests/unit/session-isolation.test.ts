@@ -36,9 +36,6 @@ vi.mock("@tauri-apps/api/event", () => wsMocks.tauriEventMock());
 // CSS imports are handled natively by vite/vitest — no mock needed.
 
 vi.mock("@lib/prefs/appearance", () => mainMocks.prefsAppearanceMock());
-vi.mock("/src/features/connection/connectionDiagnostics", () =>
-  mainMocks.netConnectionDiagnosticsMock(),
-);
 vi.mock("../../src/features/messaging/pendingMessages", () => mainMocks.pendingMessagesMock());
 vi.mock("../../src/platform/desktop/pushToTalk", () => mainMocks.desktopPushToTalkMock());
 vi.mock("@lib/logPersistence", () => mainMocks.logPersistenceMock());
@@ -299,7 +296,7 @@ async function completeHandshake(
     JSON.stringify({
       type: "auth_ok",
       payload: {
-        user: { id: userId, username: "alex", avatar: null, role: "admin" },
+        user: { id: userId, username: "alex", avatar: null, role: "admin", role_ids: [] },
         server_name: serverName,
         motd: "",
       },
@@ -351,6 +348,7 @@ const memberOf = (id: number): object => ({
   username: `user${id}`,
   avatar: null,
   role: "member",
+  role_ids: [],
   status: "online",
 });
 

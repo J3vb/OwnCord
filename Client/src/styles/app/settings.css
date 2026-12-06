@@ -1502,6 +1502,12 @@ details.disclose[open] > summary .icon {
   font-weight: 700;
   color: var(--header-primary);
 }
+.about-update-text .about-update-failed {
+  color: var(--text-danger);
+}
+.about-update-text .about-update-metered {
+  color: var(--text-warning);
+}
 .about-update-notes {
   max-height: 260px;
   overflow-y: auto;
@@ -1539,6 +1545,38 @@ details.disclose[open] > summary .icon {
 }
 .about-history details.disclose > .changelog-body {
   padding: 0 0 var(--space-3) var(--space-6);
+}
+.about-notices .notice-group,
+.notice-list details.disclose {
+  border-top: 1px solid var(--border);
+}
+.about-notices .notice-group:first-child {
+  border-top: 0;
+}
+.notice-list,
+.notice-body {
+  padding: 0 0 var(--space-2) var(--space-6);
+}
+.notice-link {
+  display: block;
+  width: fit-content;
+  margin-bottom: var(--space-2);
+  color: var(--text-link);
+  overflow-wrap: anywhere;
+}
+.notice-text {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-normal);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .changelog-body {
   color: var(--text-normal);
@@ -1735,12 +1773,13 @@ details.disclose[open] > summary .icon {
     max-height: none;
     border-radius: 0;
     box-shadow: none;
+    /* A phone on its side: clear the side cutout and a side nav bar. */
+    padding-inline: var(--safe-left) var(--safe-right);
   }
   .settings-sidebar {
     width: 100%;
     border-radius: 0;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 0
-      calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 8px);
+    padding: calc(var(--safe-top) + 8px) 0 calc(var(--safe-bottom) + 8px);
   }
   .settings-list-title {
     order: -1;
@@ -1809,8 +1848,7 @@ details.disclose[open] > summary .icon {
   .settings-content {
     display: none;
     max-width: none;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px
-      calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 24px);
+    padding: calc(var(--safe-top) + 8px) 16px calc(var(--safe-bottom) + 24px);
   }
   .settings-content h1 {
     display: flex;
@@ -1826,7 +1864,7 @@ details.disclose[open] > summary .icon {
     display: block;
     padding-top: 0;
     /* A part scrolled to the top lands below the title bar. */
-    scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 60px);
+    scroll-padding-top: calc(var(--safe-top) + 60px);
   }
   /* The open section's title is an opaque bar under Back and Close that stays
      put while the section scrolls beneath it. */
@@ -1835,9 +1873,9 @@ details.disclose[open] > summary .icon {
     top: 0;
     z-index: 5;
     max-width: none;
-    min-height: calc(env(safe-area-inset-top, 0px) + 60px);
+    min-height: calc(var(--safe-top) + 60px);
     margin: 0 -16px 16px;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 60px 8px 52px;
+    padding: calc(var(--safe-top) + 8px) 60px 8px 52px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-primary);
   }
@@ -1847,8 +1885,8 @@ details.disclose[open] > summary .icon {
   }
 
   .settings-close-wrap {
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    right: 8px;
+    top: calc(var(--safe-top) + 8px);
+    right: calc(var(--safe-right) + 8px);
   }
   .settings-close-btn {
     width: 44px;
@@ -1860,8 +1898,8 @@ details.disclose[open] > summary .icon {
   }
   .settings-panel--section .settings-back-btn {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    left: 4px;
+    top: calc(var(--safe-top) + 8px);
+    left: calc(var(--safe-left) + 4px);
     z-index: 10;
     display: flex;
     align-items: center;
@@ -2008,5 +2046,14 @@ details.disclose[open] > summary .icon {
 @media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
   .ac-btn {
     min-height: 44px;
+  }
+  /* The profile card reads as one row: Edit profile's target covers all of it. */
+  .settings-sidebar-profile {
+    position: relative;
+  }
+  .settings-sidebar-edit::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
 }

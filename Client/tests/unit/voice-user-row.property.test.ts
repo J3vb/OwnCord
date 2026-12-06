@@ -31,7 +31,7 @@ import {
   type VoiceAudioModel,
   type VoiceUserRowModel,
   type VoiceVerifyModel,
-} from "../../src/features/channels/voiceRow.view";
+} from "../../src/features/channels/voiceUserRow.view";
 import { createAvatarElement } from "../../src/features/profiles/avatar";
 
 const draw = (model: VoiceUserRowModel): HTMLElement =>
@@ -121,7 +121,8 @@ function mutateRow(model: VoiceUserRowModel, field: string): VoiceUserRowModel {
 }
 
 describe("voice user row view", () => {
-  it("every model field changes the row's DOM", async () => {
+  // A 40-run property over every field: give it the same room as the buddies rows.
+  it("every model field changes the row's DOM", { timeout: 10_000 }, async () => {
     await assertEveryFieldDraws(rowModel, draw, mutateRow, {
       patch: { fields: VOICE_USER_PATCH_FIELDS, apply: patchVoiceUserRow },
       bindingOnly: {

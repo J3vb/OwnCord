@@ -47,8 +47,8 @@ describe("messageActionGates", () => {
   const delOthers: [string, boolean | undefined, "member" | "moderator", boolean][] = [
     ["true wins over a member role", true, "member", true],
     ["false wins over a moderator role", false, "moderator", false],
-    ["undefined falls back to a moderator role", undefined, "moderator", true],
-    ["undefined falls back to a member role", undefined, "member", false],
+    ["undefined is no grant, even to a moderator role", undefined, "moderator", false],
+    ["undefined is no grant to a member role", undefined, "member", false],
   ];
   it.each(delOthers)("canDeleteOthers %s", (_name, bit, role, expected) => {
     signInAs(role);
@@ -59,8 +59,8 @@ describe("messageActionGates", () => {
   const pins: [string, boolean | undefined, "member" | "moderator", boolean][] = [
     ["true wins over a member role", true, "member", true],
     ["false wins over a moderator role", false, "moderator", false],
-    ["undefined falls back to a moderator role", undefined, "moderator", true],
-    ["undefined falls back to a member role", undefined, "member", false],
+    ["undefined is no grant, even to a moderator role", undefined, "moderator", false],
+    ["undefined is no grant to a member role", undefined, "member", false],
   ];
   it.each(pins)("canPin %s", (_name, bit, role, expected) => {
     signInAs(role);
@@ -122,6 +122,15 @@ describe("messageActionGates", () => {
     expect(g.disabled).toBe(true);
     expect(g.reason).not.toBeNull();
     setConnectionStatus("connected");
+  });
+
+  it("Edit is not offered where the server refuses a post, and returns with can_send", () => {
+    setChannel({ canSend: false });
+    const locked = messageActionGates(own(), makeOpts());
+    expect(locked.edit.shown).toBe(false);
+    expect(locked.delete.shown).toBe(true);
+    setChannel({ canSend: true });
+    expect(messageActionGates(own(), makeOpts()).edit.shown).toBe(true);
   });
 
   it("a forwarded message of mine cannot be edited, though I can delete it", () => {

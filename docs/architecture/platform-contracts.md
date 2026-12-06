@@ -102,9 +102,9 @@ platform invoke bindings, including all conditional platform/feature handlers:
 
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
-| Files under `Client/src/` importing `@tauri-apps/*`        | 32    |
-| Distinct `invoke` command names called from `Client/src/`  | 133   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 136   |
+| Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
+| Distinct `invoke` command names called from `Client/src/`  | 138   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 138   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -137,13 +137,20 @@ alarm that wakes a sleeping phone. That alarm is not exact: Android may hold it
 back, longest while the phone is in Doze. The webview reads the idle time at each
 `look`, and once when it starts to listen, so nothing that happened before is
 lost. The delay goes out one command at a time, like the call audio commands.
-It also includes the four Android-only push registrations (`push.rs`:
-`push_status`, `push_choose`, `push_register` and `push_unregister`). The
+It also includes the six Android-only push registrations (`push.rs`:
+`push_status`, `push_choose`, `push_register`, `push_unregister`,
+`push_unregister_host`, which drops every account's registration on a server
+whose saved profile was removed or whose saved sign-in was refused, and
+`push_set_live`, which names the account the page is signed in to, so that
+while the app is on screen only that server's pushes are left to the page and
+every other server's still show). The
 `owncord-push` plugin (`PushPlugin.kt`) registers each signed-in account with
 the user's UnifiedPush app (ntfy or another distributor; no Google service) and
 answers `push_register` once that app has sent the endpoint and keys. It
 delivers `resume`, `endpoint` and `unregistered` events through owned plugin
-listeners, to the newest follower only. A push that arrives while the app is
+listeners, to the newest follower only, and an `open` event when the user taps
+a push notification of a server it still registers for (held until the page
+listens), which switches the page to that server. A push that arrives while the app is
 closed is shown by `OwnCordPushService.kt` with no webview. The
 `PushRegistration` platform contract reports `supported: false` outside
 Android.
@@ -154,7 +161,10 @@ the call notifications and only reports their buttons: a press arrives as an
 `action` event through an owned plugin listener, to the newest listener only,
 and the webview acts on it through the same code as its own buttons. The two
 ring commands go out one at a time, so a ring never comes down before it went
-up.
+up. The same plugin reports whether the phone is locked and whether the app
+shows over the lock screen, as numbered `lock` events and as the answer to
+`call_lock_state`, and `call_unlock` asks Android for the unlock; the
+contract's `onLock` and `unlock` carry them.
 The handler count also covers the existing 115 distinct registrations
 (`Client/src-tauri/src/lib.rs`); `open_devtools` sits behind
 `#[cfg(feature = "devtools")]`, and the forty-four `native_voice_*` commands
@@ -162,9 +172,9 @@ and the two Linux file commands (`clipboard_files`, `read_staged_file`, for
 files dragged in or copied from the file manager) behind
 `#[cfg(target_os = "linux")]` (`read_staged_file` also on Android, where it
 reads the files another app shared), so a default build (no `devtools`)
-registers 103 on Linux and 58 elsewhere, plus twenty-one Android-only ones:
-the three call service commands in `call_service.rs` (`set_call_service`,
-`show_call_ring`, `clear_call_ring`), `save_file`, `share_file`, `share_text`,
+registers 103 on Linux and 58 elsewhere, plus twenty-three Android-only ones:
+the five call service commands in `call_service.rs` (`set_call_service`,
+`show_call_ring`, `clear_call_ring`, `call_lock_state`, `call_unlock`), `save_file`, `share_file`, `share_text`,
 `read_staged_file`, `take_shared` (`share_in.rs`, the share another app sent
 to OwnCord), the five notification commands in `android_notifications.rs`,
 the three call audio commands in `mobile_audio.rs`, `system_idle_follow`
@@ -195,6 +205,8 @@ android_notification_permission
 android_notify
 app_audio_available
 autostart_fix_entry
+call_lock_state
+call_unlock
 check_client_update
 clear_call_notification
 clear_call_ring
@@ -208,7 +220,6 @@ download_and_install_update
 external_image
 external_preview
 frontend_ready
-get_cert_fingerprint
 get_gpu_adapters
 get_identity_pin
 get_settings
@@ -226,7 +237,6 @@ login_with_saved_password
 mobile_audio_set_route
 mobile_audio_set_session
 mobile_audio_state
-native_voice_build_info
 native_voice_camera_support
 native_voice_change_camera
 native_voice_change_screen
@@ -286,8 +296,10 @@ ptt_start
 ptt_stop
 push_choose
 push_register
+push_set_live
 push_status
 push_unregister
+push_unregister_host
 read_staged_file
 restart_startup_link
 resume_saved_session
@@ -309,7 +321,6 @@ start_http_proxy
 start_livekit_proxy
 start_music_audio
 stop_app_audio
-stop_http_proxy
 stop_livekit_proxy
 stop_music_audio
 store_identity_pin
@@ -321,20 +332,21 @@ take_shared
 voice_shortcuts_set_keys
 voice_shortcuts_start
 voice_shortcuts_supported
+window_attention_supported
 ws_connect
 ws_disconnect
 ws_send
 ```
 
-Three registered handlers have no production platform caller:
-`get_cert_fingerprint` (native E2E), `native_voice_build_info` (native diagnostics)
-and `stop_http_proxy`. `detect_game` (WP 8.3b, the Rust game scanner) has its
+Every registered handler has a production platform caller. `detect_game` (WP 8.3b, the Rust game scanner) has its
 caller since WP 8.3c: `src/platform/desktop/gameDetector.ts`, behind the
 `GameDetector` contract, a twenty-eighth importer; the web build answers "no
 game" and hides the setting. WP 8.3d gives it a second command,
 `list_running_programs` (the user's own running programs for the "Add a game"
 picker; the list is shown only in that local picker and never stored or sent),
-and an optional `{ manual, hidden }` argument to `detect_game`. `detect_media`
+and an optional `{ manual, hidden }` argument to `detect_game`. A `detect_game`
+that starts while another scan runs rejects with `"busy"`, which the binding
+answers as `"busy"` so the caller keeps the game it showed. `detect_media`
 (WP 8.10b, the Rust reader of the song playing in the OS media session: GSMTC
 on Windows, MPRIS on Linux, nothing playing elsewhere; it takes `{ hidden }`
 and answers a tagged `{ state: "playing", title, artist, player, playerId,
@@ -413,9 +425,11 @@ quiet, and with the app in front, or when Android will not show the
 notification, the app rings as it does on a desktop
 (`features/direct-messages/callAlerts.ts`).
 `take_shared` (Android only, `src-tauri/src/share_in.rs`) hands over a share
-from another app once, its files staged for `read_staged_file`; its caller is
+from another app once, its files staged for `read_staged_file`, with the
+number of files left out past the ten it takes; its caller is
 `src/platform/desktop/androidShareIn.ts`, loaded lazily behind the
-`ShareSheet` contract's `onReceived`. The three call audio commands (Android
+`ShareSheet` contract's `onReceived`, which also asks on the plugin's `share`
+event for a page already on screen (split screen). The three call audio commands (Android
 only, `src-tauri/src/mobile_audio.rs`) tell the host that a call runs, pick
 where its sound plays (speaker, earpiece, a wired or Bluetooth headset) and
 read the audio state: the routes there are, the one in use, the user's pick
@@ -436,14 +450,13 @@ There is no `window.__TAURI__` access, and the only environment branching is
 the SDK `isTauri` guard in `features/messaging/pendingMessages.ts` (imported, not global), which is
 good news: every native dependency is a static or dynamic **import**, so a
 static check can find all of them. The only `typeof window` guards in
-`Client/src/lib/` are in `channel-mutes.ts` and `logger.ts`, and are unrelated
+`Client/src/lib/` are in `lib/prefs/channelMutes.ts`, `lib/voice/audioVolumePrefs.ts` and `logger.ts`, and are unrelated
 to desktop/browser branching.
 
 ## Proposed contracts
 
-Nineteen capability clusters (the seventeenth, external content, added by
-B7-16; the eighteenth, global shortcuts, added with U6; the nineteenth,
-system idle, added with P3-09). Each becomes one file
+The `Platform` interface (`Client/src/platform/contracts/index.ts`) now holds
+38 capability clusters; the map below lists 22 of them. Each becomes one file
 under `contracts/` (a few split across two or three), with matching implementations under `desktop/` and
 `browser/`. Since B7-5 the "Files today" column names the app-side callers; the
 native surface itself lives only in `platform/desktop/`.
@@ -527,7 +540,7 @@ readonly member per interface), and `Client/src/platform/desktop/index.ts` was
 a typed `Partial<Platform>` that B7-4/B7-5 filled in one capability at a time —
 a full `Platform` since B7-5.
 
-**B7-4 moved eight of them** (`Client/src/lib/`, `Client/src/components/`):
+**B7-4 moved eight of them** (`Client/src/lib/`, `Client/src/features/`):
 HTTP, WebSocket, credentials, identity, pending messages, settings,
 logs/files, and file save/pick. Each has an implementation file under
 `platform/desktop/`, is registered on `desktop`, and every call site that used
@@ -697,7 +710,7 @@ convention already used in the
 
 ## Source of truth
 
-- `Client/src/lib/`, `Client/src/components/` — the 21 files listed above
+- `Client/src/lib/`, `Client/src/features/` — the 21 files listed above
 - `Client/src-tauri/src/lib.rs` — the `generate_handler!` registration list
 - [`docs/audits/2026-08-23-repository-layout.md`](../audits/2026-08-23-repository-layout.md) — `RL-02`, and the target tree
 - [`docs/plans/beta-requirements-traceability-2026-08-23.md`](../plans/beta-requirements-traceability-2026-08-23.md) — `BPR-025`

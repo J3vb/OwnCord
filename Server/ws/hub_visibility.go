@@ -34,9 +34,12 @@ func (h *Hub) channelReadAudienceImpl(ctx context.Context, channelID int64, igno
 		ch, err = h.readers.Visibility.GetChannel(ctx, channelID)
 		if err != nil {
 			// Fail closed: an unresolvable channel must not fall through to the role scan, which
-			// would treat it as a readable non-DM channel.
+			// would treat it as a readable non-DM channel. Everyone denied for the failed read is
+			// marked for resync, as an unresolved user is below.
 			slog.Error("ws: channelReadAudience GetChannel failed, denying",
 				"channel_id", channelID, "err", err)
+			userIDs, _ := h.connectedSnapshot()
+			h.noteRecipientsLoss(userIDs)
 			return []int64{}
 		}
 		// Fail closed on a missing row too: GetChannel returns (nil, nil) for a deleted channel and
@@ -120,37 +123,36 @@ func (h *Hub) channelReadAudienceFor(ctx context.Context, channelID int64, ch *d
 // in exactly the reconnect window and skip the limiter.
 // allow is nil for a confirmed unlabelled channel (one GetChannel read); otherwise it checks one
 // batch ListNSFWAcknowledgedUserIDs query, or denies everyone if a failure leaves the label
-// unconfirmed. labelled also gates the plugin sink (plugins have no acknowledgement). unconfirmed
-// reports that a deny-all stands in for a failed read, so deliverBroadcast forces those
+// unconfirmed. unconfirmed reports that a deny-all stands in for a failed read, so deliverBroadcast forces those
 // subscribers' resume onto the full ready.
-func (h *Hub) channelNSFWFilter(ctx context.Context, channelID int64) (allow func(userID int64) bool, labelled, unconfirmed bool) {
+func (h *Hub) channelNSFWFilter(ctx context.Context, channelID int64) (allow func(userID int64) bool, unconfirmed bool) {
 	if h.db == nil {
-		return nil, false, false
+		return nil, false
 	}
 	ch, err := h.readers.Visibility.GetChannel(ctx, channelID)
 	if err != nil || ch == nil {
-		// The label is unknown, not "not labelled": nil allow means unfiltered and would leak. Fail
-		// closed for the socket path (deny-all) and the plugin sink (labelled=true).
+		// The label is unknown, not "not labelled": nil allow means unfiltered and would leak, so
+		// fail closed (deny-all).
 		if err != nil {
 			slog.Error("ws: channelNSFWFilter GetChannel failed, denying all recipients",
 				"channel_id", channelID, "err", err)
 		}
-		return func(int64) bool { return false }, true, err != nil
+		return func(int64) bool { return false }, err != nil
 	}
 	if !ch.NSFW {
-		return nil, false, false
+		return nil, false
 	}
 	ids, err := h.readers.Visibility.ListNSFWAcknowledgedUserIDs(ctx, channelID)
 	if err != nil {
 		slog.Error("ws: channelNSFWFilter ListNSFWAcknowledgedUserIDs failed, denying",
 			"channel_id", channelID, "err", err)
-		return func(int64) bool { return false }, true, true // fail closed
+		return func(int64) bool { return false }, true // fail closed
 	}
 	ackSet := make(map[int64]bool, len(ids))
 	for _, id := range ids {
 		ackSet[id] = true
 	}
-	return func(uid int64) bool { return ackSet[uid] }, true, false
+	return func(uid int64) bool { return ackSet[uid] }, false
 }
 
 func (h *Hub) channelReadAudienceDM(ctx context.Context, channelID int64, userIDs []int64) []int64 {
@@ -158,6 +160,7 @@ func (h *Hub) channelReadAudienceDM(ctx context.Context, channelID int64, userID
 	if err != nil {
 		slog.Error("ws: channelReadAudience GetDMParticipantIDs failed, denying",
 			"channel_id", channelID, "err", err)
+		h.noteRecipientsLoss(userIDs)
 		return []int64{}
 	}
 	connected := make(map[int64]struct{}, len(userIDs))

@@ -37,9 +37,6 @@ const { events, wsClients } = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/core", () => mocks.apiCoreMock());
 vi.mock("@tauri-apps/api/event", () => mocks.apiEventMock());
 vi.mock("@lib/prefs/appearance", () => mocks.prefsAppearanceMock());
-vi.mock("../../src/features/connection/connectionDiagnostics", () =>
-  mocks.netConnectionDiagnosticsMock(),
-);
 vi.mock("@pages/mainPagePrefetch", () => mocks.pagesMainPagePrefetchMock());
 vi.mock("../../src/features/messaging/pendingMessages", () => mocks.pendingMessagesMock());
 vi.mock("../../src/platform/desktop/pushToTalk", () => mocks.desktopPushToTalkMock());
@@ -180,7 +177,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const USER = { id: 7, username: "casey", avatar: null, role: "member" };
+const USER = { id: 7, username: "casey", avatar: null, role: "member", role_ids: [] };
 
 async function startLogin(host: string): Promise<void> {
   mockLogin.mockResolvedValue({ token: "test-token", requires_2fa: false });

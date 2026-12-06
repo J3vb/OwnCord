@@ -35,7 +35,7 @@ function create(
 
 function signInWithRole(role: string, permissions: number): void {
   setRoles([{ id: 9, name: role, color: null, permissions }]);
-  signInAs({ id: 9, username: "U", avatar: null, role });
+  signInAs({ role_ids: [], id: 9, username: "U", avatar: null, role });
 }
 
 function seedOnline(ids: readonly number[]): void {
@@ -50,7 +50,7 @@ describe("createServerHeader", () => {
   beforeEach(() => {
     resetChannelsState();
     resetMembersState();
-    signInAs({ id: 9, username: "U", avatar: null, role: "Member" });
+    signInAs({ role_ids: [], id: 9, username: "U", avatar: null, role: "Member" });
   });
   afterEach(() => {
     document.body.replaceChildren();
@@ -173,7 +173,7 @@ describe("createServerHeader under Command Deck", () => {
     resetChannelsState();
     resetMembersState();
     resetUiState();
-    signInAs({ id: 9, username: "U", avatar: null, role: "Member" });
+    signInAs({ role_ids: [], id: 9, username: "U", avatar: null, role: "Member" });
     setRunningScreenLayout("deck");
   });
   afterEach(() => {

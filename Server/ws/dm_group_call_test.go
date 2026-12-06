@@ -304,7 +304,8 @@ func TestCallDecline_ReachesTheDeclinersOtherDevices(t *testing.T) {
 	chID := seedDMChannel(t, database, alice.ID, bob.ID)
 
 	// Three devices of one account are three connections with their own
-	// sessions. Only the second declares call_sync; the third is an older client.
+	// sessions. The second still declares call_sync; since epoch 2 the third,
+	// which declares nothing, is told as well.
 	sendBobFirst := make(chan []byte, 64)
 	cBob := ws.NewTestClientWithTokenHash(hub, bob, "decline-dev-hash-1", chID, sendBobFirst)
 	hub.Register(cBob)
@@ -335,8 +336,8 @@ func TestCallDecline_ReachesTheDeclinersOtherDevices(t *testing.T) {
 	if dmWaitMsgType(sendAlice, "call_declined", 150*time.Millisecond) != nil {
 		t.Error("the ringer received call_declined twice")
 	}
-	if dmWaitMsgType(sendBobOld, "call_declined", 150*time.Millisecond) != nil {
-		t.Error("a device that did not declare call_sync received its own account's decline")
+	if dmWaitMsgType(sendBobOld, "call_declined", waitTimeout) == nil {
+		t.Error("a device that declared no features did not receive its own account's decline")
 	}
 }
 
@@ -357,6 +358,32 @@ func TestCallRing_RateLimited(t *testing.T) {
 
 	if code := dmFindErrorCode(dmCollectAll(sendAlice, absenceWindow)); code != "RATE_LIMITED" {
 		t.Errorf("expected RATE_LIMITED on a second immediate ring, got %q", code)
+	}
+}
+
+func TestCallDecline_TwoDifferentCallsWithinOneWindowBothReachTheirCallers(t *testing.T) {
+	hub, database := newHandlerHub(t)
+	alice := seedOwnerUser(t, database, "declinetwo-alice")
+	carol := seedMemberUser(t, database, "declinetwo-carol")
+	bob := seedMemberUser(t, database, "declinetwo-bob")
+	chAlice := seedDMChannel(t, database, alice.ID, bob.ID)
+	chCarol := seedDMChannel(t, database, carol.ID, bob.ID)
+
+	_, sendAlice := connectClient(t, hub, alice, chAlice, 64)
+	_, sendCarol := connectClient(t, hub, carol, chCarol, 64)
+	cBob, sendBob := connectClient(t, hub, bob, chAlice, 64)
+
+	hub.HandleMessageForTest(cBob, callMsg("call_decline", chAlice))
+	hub.HandleMessageForTest(cBob, callMsg("call_decline", chCarol))
+
+	if dmWaitMsgType(sendAlice, "call_declined", waitTimeout) == nil {
+		t.Error("the first caller did not receive call_declined")
+	}
+	if dmWaitMsgType(sendCarol, "call_declined", waitTimeout) == nil {
+		t.Error("the second caller did not receive call_declined")
+	}
+	if code := dmFindErrorCode(dmCollectAll(sendBob, absenceWindow)); code != "" {
+		t.Errorf("the decliner got error %q for the second decline", code)
 	}
 }
 

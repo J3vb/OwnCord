@@ -8,11 +8,12 @@ import {
   updatePresence,
 } from "@stores/members.store";
 import { dmStore, resetDmStore, setDmChannels } from "@stores/dm.store";
-import { handlePresence, handlePresenceBatch } from "../../src/features/channels/wsHandlers";
+import { handlePresence, handlePresenceBatch } from "../../src/features/channels/wsGameActivity";
 import type { Payload } from "../../src/features/connection/dispatchContext";
 import type { ReadyMember } from "@lib/types";
 
 const ALICE: ReadyMember = {
+  role_ids: [],
   id: 1,
   username: "alice",
   avatar: null,

@@ -13,12 +13,10 @@ import (
 // gate fails closed and the frame forces a resync.
 const contentGateTimeout = time.Second
 
-// gateResult is a resolved NSFW gate: who may receive the frame live, whether the channel is
-// labelled, and whether it stands in for an answer the database could not give (deny-all, watermark
+// gateResult is a resolved NSFW gate: who may receive the frame live, and whether it stands in for an answer the database could not give (deny-all, watermark
 // bumped).
 type gateResult struct {
 	allow       func(userID int64) bool
-	labelled    bool
 	unconfirmed bool
 }
 
@@ -178,13 +176,13 @@ func (h *Hub) resolveGateOnce(life context.Context, timeout time.Duration, chann
 			}
 			slog.Error("hub: content gate read panicked, denying all recipients",
 				"channel_id", channelID, "panic", r, "stack", stackutil.Capture())
-			res = gateResult{allow: func(int64) bool { return false }, labelled: true, unconfirmed: true}
+			res = gateResult{allow: func(int64) bool { return false }, unconfirmed: true}
 		}
 	}()
 	ctx, cancel := context.WithTimeout(life, timeout)
 	defer cancel()
-	allow, labelled, unconfirmed := h.resolveChannelContentGate(ctx, channelID)
-	return gateResult{allow: allow, labelled: labelled, unconfirmed: unconfirmed}
+	allow, unconfirmed := h.resolveChannelContentGate(ctx, channelID)
+	return gateResult{allow: allow, unconfirmed: unconfirmed}
 }
 
 func (h *Hub) onGateResolved(res gateResolution) {

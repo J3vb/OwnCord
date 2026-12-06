@@ -16,10 +16,7 @@
 // schema_versions row to clear. README.md here is the operator's copy of this.
 package rollback
 
-import (
-	"embed"
-	"strings"
-)
+import "embed"
 
 // FS holds the reversal scripts, embedded so the rehearsal runs the bytes an operator would.
 //
@@ -28,6 +25,8 @@ var FS embed.FS
 
 // Order is every migration reversal, newest first — the order to run them in.
 var Order = []string{
+	"097_push_subscription_api_token.down.sql",
+	"096_channels_guild_index.down.sql",
 	"095_backup_scope.down.sql",
 	"094_link_previews.down.sql",
 	"093_push_subscription_session.down.sql",
@@ -96,10 +95,3 @@ var Order = []string{
 
 // MarkerFile reverses the deletion-marker file's schema, not a migration.
 const MarkerFile = "markers.down.sql"
-
-// Migration returns the migration filename a named reversal reverses:
-// 039_retention.down.sql reverses 039_retention.sql, and its own schema_versions
-// delete names that file.
-func Migration(reversal string) string {
-	return strings.TrimSuffix(reversal, ".down.sql") + ".sql"
-}

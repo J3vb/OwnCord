@@ -29,7 +29,10 @@ vi.mock("@stores/ui.store", () => ({
 function setAuthState(user: { username: string } | null, isAuthenticated: boolean): void {
   authStore.setState(() => ({
     token: isAuthenticated ? "tok" : null,
-    user: user !== null ? { id: 1, username: user.username, avatar: null, role: "member" } : null,
+    user:
+      user !== null
+        ? { id: 1, username: user.username, avatar: null, role: "member", role_ids: [] }
+        : null,
     serverName: "TestServer",
     motd: null,
     isAuthenticated,
@@ -164,6 +167,14 @@ describe("UserBar", () => {
 
     const disconnectBtn = container.querySelector('[data-testid="disconnect-btn"]');
     expect(disconnectBtn).toBeNull();
+  });
+
+  it("exposes the full name as a title when the card clips it", () => {
+    setAuthState({ username: "charlie" }, true);
+    comp = createUserBar();
+    comp.mount(container);
+
+    expect(container.querySelector<HTMLElement>(".ub-name")?.title).toBe("charlie");
   });
 
   it("updates username reactively when auth store changes", () => {

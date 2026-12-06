@@ -86,20 +86,23 @@ func (q *Queries) EvictOldestSessions(ctx context.Context, arg EvictOldestSessio
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
-SELECT id, user_id, token, device, ip_address, created_at, last_used, expires_at, unseen
+SELECT id, user_id, token,
+       CAST(COALESCE(device, '') AS TEXT) AS device,
+       CAST(COALESCE(ip_address, '') AS TEXT) AS ip_address,
+       created_at, last_used, expires_at, unseen
 FROM sessions WHERE token = ?
 `
 
 type GetSessionByTokenHashRow struct {
-	ID        int64   `json:"id"`
-	UserID    int64   `json:"userId"`
-	Token     string  `json:"token"`
-	Device    *string `json:"device"`
-	IpAddress *string `json:"ipAddress"`
-	CreatedAt string  `json:"createdAt"`
-	LastUsed  string  `json:"lastUsed"`
-	ExpiresAt string  `json:"expiresAt"`
-	Unseen    int64   `json:"unseen"`
+	ID        int64  `json:"id"`
+	UserID    int64  `json:"userId"`
+	Token     string `json:"token"`
+	Device    string `json:"device"`
+	IpAddress string `json:"ipAddress"`
+	CreatedAt string `json:"createdAt"`
+	LastUsed  string `json:"lastUsed"`
+	ExpiresAt string `json:"expiresAt"`
+	Unseen    int64  `json:"unseen"`
 }
 
 func (q *Queries) GetSessionByTokenHash(ctx context.Context, token string) (GetSessionByTokenHashRow, error) {
@@ -191,6 +194,48 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (s
 		arg.IpAddress,
 		arg.ExpiresAt,
 		arg.Unseen,
+	)
+}
+
+const insertSessionForCredentials = `-- name: InsertSessionForCredentials :execresult
+INSERT INTO sessions (user_id, token, device, ip_address, expires_at, unseen)
+SELECT users.id, CAST(?1 AS TEXT),
+       ?2, ?3,
+       CAST(?4 AS TEXT), CAST(?5 AS INTEGER)
+FROM users
+WHERE users.id = ?6
+  AND users.password = CAST(?7 AS TEXT)
+  AND users.totp_secret IS ?8
+  AND NOT EXISTS (
+      SELECT 1 FROM erasure_jobs
+      WHERE erasure_jobs.user_id = users.id AND erasure_jobs.state = 'queued'
+  )
+`
+
+type InsertSessionForCredentialsParams struct {
+	Token        string  `json:"token"`
+	Device       *string `json:"device"`
+	IpAddress    *string `json:"ipAddress"`
+	ExpiresAt    string  `json:"expiresAt"`
+	Unseen       int64   `json:"unseen"`
+	UserID       int64   `json:"userId"`
+	PasswordHash string  `json:"passwordHash"`
+	TotpSecret   *string `json:"totpSecret"`
+}
+
+// InsertSession for a password sign-in: the row is written only while the
+// account still holds the password hash and second-factor secret the sign-in
+// checked, and no erasure is queued. Zero rows affected otherwise.
+func (q *Queries) InsertSessionForCredentials(ctx context.Context, arg InsertSessionForCredentialsParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, insertSessionForCredentials,
+		arg.Token,
+		arg.Device,
+		arg.IpAddress,
+		arg.ExpiresAt,
+		arg.Unseen,
+		arg.UserID,
+		arg.PasswordHash,
+		arg.TotpSecret,
 	)
 }
 

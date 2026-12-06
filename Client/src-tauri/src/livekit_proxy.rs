@@ -98,7 +98,7 @@ use owncord_parse::proxy::{
 };
 
 use crate::proxy_common::{
-    connect_tls, random_tunnel_token, read_request_headers, resolve_remote_target, run_accept_loop,
+    connect_tls, random_tunnel_token, read_request_head, resolve_remote_target, run_accept_loop,
     spawn_watched, strip_tunnel_token, validate_remote_host, TunnelEndpoint, FORBIDDEN_RESPONSE,
 };
 
@@ -260,7 +260,7 @@ async fn handle_connection(
     // ── 1. Read HTTP request headers (up to \r\n\r\n) ────────────────────
     // Guarded by a 10-second timeout so a slow or stalled client cannot
     // hold the Tokio task open indefinitely.
-    let raw = read_request_headers(&mut local).await?;
+    let raw = read_request_head(&mut local).await?;
     let Some(buf) = strip_tunnel_token(&raw, token) else {
         let _ = local.write_all(FORBIDDEN_RESPONSE).await;
         return Ok(());

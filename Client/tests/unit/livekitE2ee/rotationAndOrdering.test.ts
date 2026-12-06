@@ -8,6 +8,7 @@ import {
   generateECDHKeyPair,
   generateRoomKey,
   importPublicKey,
+  computeRawKeyFingerprint,
 } from "@lib/net/e2eeCrypto";
 import {
   getOrCreateIdentityKeyPair,
@@ -37,6 +38,60 @@ vi.mock("@lib/voice/voiceJoinTrace", (importOriginal) =>
 );
 
 const { mockSetKey, mockIdentityKeyPair, mockMembers, mockVoiceState } = mocks;
+
+/** Re-elects a holder of two keyed peers whose redistribution loop is
+ *  stalled on its first wrap, with the next keypair set to reconnect-*. */
+async function reelectWithStalledWrap() {
+  const { ws, mgr } = newManager();
+  mockVoiceState.voiceUsers.set(1, new Map([[1, {}]])); // we (uid 1) are always lowest
+
+  await mgr.setupKeyExchange(true, 1); // epoch 1, holder
+  await mgr.handleAnnounce(PEER_ID, "cGVlcg==", "sig");
+  await mgr.handleAnnounce(PEER_ID + 1, "cGVlcjI=", "sig2");
+
+  // A lower-userID peer's offer stands us down (mirrors the "stops
+  // rotating" test above), so the next participant-left re-elects us.
+  mocks.mockSelf.id = OFFER_RECEIVER;
+  await mgr.handleOffer(PEER_ID, "enc", "iv");
+  expect(mgr.rotatingKey).toBe(false);
+  mocks.mockSelf.id = 1; // back to the lowest id, so a leave re-elects us
+
+  // Stall the first peer's wrap in the become-holder redistribution loop.
+  // (wrapRoomKey was already called twice above, wrapping for each peer's
+  // announce — clear that history so the count below tracks only the
+  // redistribution loop.)
+  vi.mocked(wrapRoomKey).mockClear();
+  const releaseWrap = stallNextWrap();
+
+  const leftPromise = mgr.handleParticipantLeft(99); // re-elects us as holder
+  await vi.waitFor(() => expect(wrapRoomKey).toHaveBeenCalledTimes(1));
+  ws.send.mockClear();
+
+  // A concurrent reconnect swaps the keypair mid-loop, without bumping
+  // the epoch.
+  vi.mocked(generateECDHKeyPair).mockResolvedValueOnce({
+    publicKey: { type: "reconnect-pub" } as unknown as CryptoKey,
+    privateKey: { type: "reconnect-priv" } as unknown as CryptoKey,
+  });
+  return { ws, mgr, releaseWrap, leftPromise, epochAtSwap: mgr.epoch };
+}
+
+/** Neither peer got an offer wrapped under the abandoned keypair, and one
+ *  fresh rotation under the reconnect keypair reached both of them. */
+function expectFreshRotationForEveryPeer(
+  ws: { send: ReturnType<typeof vi.fn> },
+  mgr: { epoch: number },
+  epochAtSwap: number,
+) {
+  const offers = sendsOfType(ws, "voice_e2ee_offer") as {
+    payload: { target_user_id: number; encrypted_key: string };
+  }[];
+  expect(offers.some((o) => o.payload.encrypted_key === "stale-enc")).toBe(false);
+  expect(mgr.epoch).toBeGreaterThan(epochAtSwap);
+  expect(offers.map((o) => o.payload.target_user_id).toSorted()).toEqual([PEER_ID, PEER_ID + 1]);
+  const wrapKeys = vi.mocked(wrapRoomKey).mock.calls.map((c) => c[0]);
+  expect(wrapKeys).toEqual([{ type: "reconnect-priv" }, { type: "reconnect-priv" }]);
+}
 
 describe("E2EEManager", () => {
   beforeEach(() => {
@@ -193,46 +248,45 @@ describe("E2EEManager", () => {
   });
 
   it("[finding v045] aborts room-key distribution mid-loop when a concurrent reconnect swaps the keypair", async () => {
-    const { ws, mgr } = newManager();
-    mockVoiceState.voiceUsers.set(1, new Map([[1, {}]])); // we (uid 1) are always lowest
-
-    await mgr.setupKeyExchange(true, 1); // epoch 1, holder
-    await mgr.handleAnnounce(PEER_ID, "cGVlcg==", "sig");
-    await mgr.handleAnnounce(PEER_ID + 1, "cGVlcjI=", "sig2");
-
-    // A lower-userID peer's offer stands us down (mirrors the "stops
-    // rotating" test above), so the next participant-left re-elects us.
-    mocks.mockSelf.id = OFFER_RECEIVER;
-    await mgr.handleOffer(PEER_ID, "enc", "iv");
-    expect(mgr.rotatingKey).toBe(false);
-    mocks.mockSelf.id = 1; // back to the lowest id, so a leave re-elects us
-
-    // Stall the first peer's wrap in the become-holder redistribution loop.
-    // (wrapRoomKey was already called twice above, wrapping for each peer's
-    // announce — clear that history so the count below tracks only the
-    // redistribution loop.)
-    vi.mocked(wrapRoomKey).mockClear();
-    const releaseWrap = stallNextWrap();
-
-    const leftPromise = mgr.handleParticipantLeft(99); // re-elects us as holder
-    await vi.waitFor(() => expect(wrapRoomKey).toHaveBeenCalledTimes(1));
-    ws.send.mockClear();
-
-    // A concurrent reconnect swaps the keypair mid-loop, without bumping
-    // the epoch.
-    vi.mocked(generateECDHKeyPair).mockResolvedValueOnce({
-      publicKey: { type: "reconnect-pub" } as unknown as CryptoKey,
-      privateKey: { type: "reconnect-priv" } as unknown as CryptoKey,
-    });
+    const { ws, mgr, releaseWrap, leftPromise, epochAtSwap } = await reelectWithStalledWrap();
     await mgr.reannounceForReconnect();
     ws.send.mockClear();
 
+    vi.mocked(wrapRoomKey).mockClear();
     releaseWrap({ encryptedKey: "stale-enc", iv: "stale-iv" });
     await leftPromise;
 
-    // Neither peer should receive an offer wrapped under the abandoned
-    // keypair — the loop must abort as soon as it notices the swap.
+    // The loop aborts as soon as it notices the swap; the follow-up rotation
+    // then re-keys every peer instead of waiting for the periodic timer.
+    expectFreshRotationForEveryPeer(ws, mgr, epochAtSwap);
+  });
+
+  it("re-keys every peer when the interrupted distribution ends before the reconnect announce is sent", async () => {
+    const { ws, mgr, releaseWrap, leftPromise, epochAtSwap } = await reelectWithStalledWrap();
+    // Hold the reconnect announce after the keypair swap: the announce is
+    // signed before the swap, so the fingerprint is the first await after it.
+    let releaseFingerprint!: (v: string) => void;
+    vi.mocked(computeRawKeyFingerprint).mockClear();
+    vi.mocked(computeRawKeyFingerprint).mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        releaseFingerprint = resolve;
+      }),
+    );
+    const reannounce = mgr.reannounceForReconnect();
+    await vi.waitFor(() => expect(computeRawKeyFingerprint).toHaveBeenCalled());
+
+    vi.mocked(wrapRoomKey).mockClear();
+    releaseWrap({ encryptedKey: "stale-enc", iv: "stale-iv" });
+    await leftPromise;
+    expect(mgr.rotatingKey).toBe(false);
     expect(sendsOfType(ws, "voice_e2ee_offer")).toHaveLength(0);
+
+    releaseFingerprint("FP-RECONNECT");
+    await reannounce;
+    await vi.waitFor(() => expect(sendsOfType(ws, "voice_e2ee_offer")).toHaveLength(2));
+    // The announce carrying the new public key goes out before any offer.
+    expect(ws.send.mock.calls[0]?.[0]).toMatchObject({ type: "voice_e2ee_announce" });
+    expectFreshRotationForEveryPeer(ws, mgr, epochAtSwap);
   });
 
   // ── Batch B3 findings ───────────────────────────────────────────────────
@@ -305,7 +359,7 @@ describe("E2EEManager", () => {
     expect(setPeerVerification).not.toHaveBeenCalled();
   });
 
-  it("[identity-scope guard] does not mint an identity keypair when no user is authenticated yet — announce goes out unsigned instead of under a placeholder host:0 scope", async () => {
+  it("[identity-scope guard] does not mint an identity keypair when no user is authenticated yet — no announce goes out rather than one under a placeholder host:0 scope", async () => {
     // If this ever ran before auth state landed, falling back to `?? 0`
     // would mint (or migrate-and-DELETE the real legacy key into) a bogus
     // `host:0` keyring scope; the ready hook's later, authenticated call
@@ -317,13 +371,12 @@ describe("E2EEManager", () => {
 
     const ok = await mgr.setupKeyExchange(true, 1);
 
-    expect(ok).toBe(true);
+    // Same contract as "no server host": no key to sign with, so the key
+    // exchange fails instead of signing/scoping under a placeholder id. The
+    // server refuses an unsigned announce, so none is sent either.
+    expect(ok).toBe(false);
     expect(getOrCreateIdentityKeyPair).not.toHaveBeenCalled();
-    const announces = sendsOfType(ws, "voice_e2ee_announce");
-    expect(announces).toHaveLength(1);
-    // Same contract as "no server host": degrade to an unsigned announce
-    // rather than sign/scope under a placeholder id.
-    expect((announces[0] as any).payload.signature).toBeUndefined();
+    expect(sendsOfType(ws, "voice_e2ee_announce")).toHaveLength(0);
   });
 
   // ── Ledger findings OC-0098 / OC-0004 / OC-0006 / OC-0005 / OC-0007 ──
