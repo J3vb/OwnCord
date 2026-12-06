@@ -20,6 +20,7 @@ import type {
   ReferencedMessage,
   MessageResponse,
   ImportedAuthor,
+  WebhookAuthor,
   LinkPreviewCard,
 } from "../../lib/types";
 
@@ -94,6 +95,8 @@ export interface Message {
   readonly linkPreviewsVersion?: string;
   /** Set on an imported message: the Discord author shown in place of `user`. */
   readonly importedAuthor?: ImportedAuthor;
+  /** Set on a webhook message: the name and picture shown in place of `user`. */
+  readonly webhookAuthor?: WebhookAuthor;
 }
 
 /** A reaction toggle applied optimistically, awaiting its server echo. Keyed
@@ -226,6 +229,7 @@ export function chatPayloadToMessage(payload: ChatMessagePayload): Message {
     ...(payload.poll !== undefined && { poll: toPollView(payload.poll) }),
     ...(payload.sticker !== undefined && { sticker: payload.sticker }),
     ...(payload.thread !== undefined && { thread: payload.thread }),
+    ...(payload.webhook_author !== undefined && { webhookAuthor: payload.webhook_author }),
   };
 }
 
@@ -259,6 +263,7 @@ export function messageResponseToMessage(response: MessageResponse): Message {
     ...(response.sticker !== undefined && { sticker: response.sticker }),
     ...(response.thread !== undefined && { thread: response.thread }),
     ...(response.imported_author !== undefined && { importedAuthor: response.imported_author }),
+    ...(response.webhook_author !== undefined && { webhookAuthor: response.webhook_author }),
     ...linkPreviewFields(response.link_previews, response.edited_at ?? response.timestamp),
   };
 }

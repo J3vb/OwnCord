@@ -84,5 +84,8 @@ func (d *DB) GetReferencedMessages(ctx context.Context, channelID int64, ids []i
 	if err := d.attachReferencedImportedAuthors(ctx, out); err != nil {
 		return nil, fmt.Errorf("GetReferencedMessages: %w", err)
 	}
+	if err := d.attachReferencedWebhookAuthors(ctx, out); err != nil {
+		return nil, fmt.Errorf("GetReferencedMessages: %w", err)
+	}
 	return out, nil
 }

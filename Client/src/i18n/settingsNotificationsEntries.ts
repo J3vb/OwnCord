@@ -96,6 +96,7 @@ export const settingsNotificationsEntries = {
   "notifications.serverLevel.label": "This server",
   "notifications.serverLevel.desc": "Override the level for the server you are connected to",
   "notifications.serverLevel.follow": "Follow global setting",
+  "notifications.serverLevel.followServer": "Use server default ({level})",
   "notifications.muted.title": "Muted channels",
   "notifications.muted.desc":
     "Muted channels never notify you, but messages that mention you still do.",

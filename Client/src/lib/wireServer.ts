@@ -12,6 +12,7 @@ import type { ReadyThread } from "./wireServerThreads";
 import type {
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  NotificationDefaultPayload,
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
@@ -42,6 +43,8 @@ export interface AuthOkPayload {
   readonly game_activity_policy?: GameActivityPolicyPayload;
   /** The video upload cap per person, sent on every connect and resume; absent on older servers. */
   readonly video_bitrate_cap?: VideoBitrateCapPayload;
+  /** The admin's server default notification level, sent on every connect and resume; absent on older servers. */
+  readonly notification_default?: NotificationDefaultPayload;
 }
 
 /** auth_ok's upload_policy. The server's upload route stays authoritative. */
@@ -263,6 +266,7 @@ export interface ModQueuePayload {
 
 export type {
   ImportedAuthor,
+  WebhookAuthor,
   ReferencedMessage,
   CallInfo,
   GroupEventInfo,
@@ -319,6 +323,7 @@ export type {
   VoiceTokenPayload,
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  NotificationDefaultPayload,
   DmRecipient,
   DmChannelPayload,
   GameActivity,

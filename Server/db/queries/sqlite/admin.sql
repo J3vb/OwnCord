@@ -1,7 +1,7 @@
 -- name: UserCount :one
--- The hidden import account (registration_status 'system') is not a member: it must
+-- The hidden import and webhook accounts (registration_status 'system' and 'webhook') are not members: they must
 -- not make a fresh server look set up, nor count in the member totals.
-SELECT COUNT(*) FROM users WHERE registration_status <> 'system';
+SELECT COUNT(*) FROM users WHERE registration_status NOT IN ('system', 'webhook');
 
 -- name: CountActiveMessages :one
 SELECT COUNT(*) FROM messages WHERE deleted = 0;

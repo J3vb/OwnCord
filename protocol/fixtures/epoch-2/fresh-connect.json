@@ -22,6 +22,9 @@
               "enabled": true
             },
             "motd": "Welcome!",
+            "notification_default": {
+              "level": ""
+            },
             "replay_source": "none",
             "server_name": "OwnCord Server",
             "upload_policy": {
@@ -332,6 +335,9 @@
               "enabled": true
             },
             "motd": "Welcome!",
+            "notification_default": {
+              "level": ""
+            },
             "replay_source": "none",
             "server_name": "OwnCord Server",
             "upload_policy": {

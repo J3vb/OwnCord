@@ -80,6 +80,8 @@ type Services struct {
 	Threads        *ThreadService
 	ThreadArchiver *ThreadArchiver
 	Welcome        *WelcomeService
+	// Webhooks owns incoming webhooks; nil when the Store cannot hold them (a test double).
+	Webhooks *WebhookService
 }
 
 // New creates all domain services wired together.
@@ -137,7 +139,12 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	if ss, ok := st.(StickerStore); ok {
 		stickers = NewStickerService(ss, emoji)
 	}
+	var webhooks *WebhookService
+	if ws, ok := st.(WebhookStore); ok {
+		webhooks = NewWebhookService(ws, messages)
+	}
 	return &Services{
+		Webhooks:        webhooks,
 		Welcome:         welcome,
 		Stickers:        stickers,
 		UserNotes:       userNotes,

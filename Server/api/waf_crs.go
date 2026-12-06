@@ -108,16 +108,16 @@ func newCRSWAF(paranoiaLevel int, block bool, onMatch func(types.MatchedRule)) (
 // does not parse is cut at the first '?'.
 func logURIPath(raw string) string {
 	if u, err := url.ParseRequestURI(raw); err == nil {
-		return u.EscapedPath()
+		return redactWebhookToken(u.EscapedPath())
 	}
 	path, _, _ := strings.Cut(raw, "?")
-	return path
+	return redactWebhookToken(path)
 }
 
 var linkQueryValue = regexp.MustCompile(`(?i)(link=)[^&\s"']+`)
 
 func scrubLogQuery(s string) string {
-	return linkQueryValue.ReplaceAllString(s, "${1}[removed]")
+	return redactWebhookToken(linkQueryValue.ReplaceAllString(s, "${1}[removed]"))
 }
 
 // logCRSMatch is the per-rule CRS match logger, used in block mode (blocked

@@ -252,7 +252,16 @@ export interface ReadyChannel {
    * servers, which read as unprotected. The password itself is never sent.
    */
   readonly password_protected?: boolean;
+  /**
+   * The admin's default notification level for this channel, for members who
+   * have chosen none. Absent means the channel follows the server default,
+   * and on every channel of an older server.
+   */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
+
+/** The two levels an admin can set as a default. */
+export type AdminNotificationLevelWire = "all" | "mentions";
 
 /** Member object in the ready payload. */
 export interface ReadyMember {

@@ -23,6 +23,9 @@
               "enabled": true
             },
             "motd": "Welcome!",
+            "notification_default": {
+              "level": ""
+            },
             "replay_source": "buffer",
             "server_name": "OwnCord Server",
             "upload_policy": {

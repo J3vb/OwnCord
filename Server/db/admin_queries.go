@@ -202,7 +202,9 @@ type ChannelUpdate struct {
 	// enforces (0 = unlimited); written on text channels too so the value does not depend on type.
 	VoiceMaxUsers int
 	VoiceMaxVideo int
-	Password      *ChannelPasswordChange
+	// DefaultNotificationLevel is "all", "mentions" or "" (follow the server default).
+	DefaultNotificationLevel string
+	Password                 *ChannelPasswordChange
 	// SyncGuard, when non-nil, replaces the channel's override rows with the
 	// template of the category it ends up in and marks it synced, in the update's
 	// transaction, so a refusal leaves the channel as it was; ErrUncategorized when
@@ -262,6 +264,7 @@ func (u ChannelUpdate) settleAgainstStored(ctx context.Context, q *dbgen.Queries
 	u.NSFW = keepStored(u.NSFW, b.NSFW, cur.NSFW)
 	u.VoiceMaxUsers = keepStored(u.VoiceMaxUsers, b.VoiceMaxUsers, cur.VoiceMaxUsers)
 	u.VoiceMaxVideo = keepStored(u.VoiceMaxVideo, b.VoiceMaxVideo, cur.VoiceMaxVideo)
+	u.DefaultNotificationLevel = keepStored(u.DefaultNotificationLevel, b.DefaultNotificationLevel, cur.DefaultNotificationLevel)
 	if u.CategoryName == nil && u.CategoryID == b.CategoryID {
 		u.CategoryID, u.CategoryIfExists = cur.CategoryID, true
 	}
@@ -342,16 +345,17 @@ func (d *DB) adminUpdateChannel(ctx context.Context, id int64, u ChannelUpdate) 
 			moved = !sameCategory(before, catID)
 		}
 		if err := q.AdminUpdateChannel(ctx, dbgen.AdminUpdateChannelParams{
-			Name:          u.Name,
-			Topic:         strToNullPtr(u.Topic),
-			CategoryID:    catID,
-			SlowMode:      int64(u.SlowMode),
-			Position:      int64(u.Position),
-			Archived:      b2i64(u.Archived),
-			Nsfw:          b2i64(u.NSFW),
-			VoiceMaxUsers: int64(u.VoiceMaxUsers),
-			VoiceMaxVideo: int64(u.VoiceMaxVideo),
-			ID:            id,
+			Name:                     u.Name,
+			Topic:                    strToNullPtr(u.Topic),
+			CategoryID:               catID,
+			SlowMode:                 int64(u.SlowMode),
+			Position:                 int64(u.Position),
+			Archived:                 b2i64(u.Archived),
+			Nsfw:                     b2i64(u.NSFW),
+			VoiceMaxUsers:            int64(u.VoiceMaxUsers),
+			VoiceMaxVideo:            int64(u.VoiceMaxVideo),
+			DefaultNotificationLevel: strToNullPtr(u.DefaultNotificationLevel),
+			ID:                       id,
 		}); err != nil {
 			return err
 		}

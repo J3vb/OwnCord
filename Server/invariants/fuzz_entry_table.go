@@ -67,6 +67,7 @@ var FuzzEntryPoints = map[string]FuzzEntry{
 	"api.validateHEIC":           {Source: "uploaded HEIC images", Targets: []string{"api.FuzzValidateHEIC"}, Manual: true},
 	"api.validateAvatarURL":      {Source: "profile update body", Targets: []string{"api.FuzzValidateAvatarURL"}, Manual: true},
 	"api.validateDisplayName":    {Source: "profile update body", Targets: []string{"api.FuzzValidateDisplayName"}, Manual: true},
+	"api.readWebhookBody":        {Source: "webhook post body", Targets: []string{"api.FuzzReadWebhookBody"}, Manual: true},
 	"api.sanitizeUploadFilename": {Source: "upload filename", Targets: []string{"api.FuzzSanitizeUploadFilename"}, Manual: true},
 
 	"auth.ValidateUsername":         {Source: "register and profile bodies", Targets: []string{"auth.FuzzValidateUsername"}, Manual: true},

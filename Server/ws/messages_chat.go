@@ -49,6 +49,9 @@ type chatMessagePayload struct {
 	// Thread is the starter message's thread. A just-sent message has none (thread_changed
 	// carries a thread that appears later); it gives a stored-row frame the same shape as history.
 	Thread *service.ThreadInfo `json:"thread,omitempty"`
+	// WebhookAuthor is set only on a webhook message: the hidden webhook account owns it, so a client shows
+	// this name and picture instead of user.
+	WebhookAuthor *service.WebhookAuthor `json:"webhook_author,omitempty"`
 }
 
 // groupEventBlock is the group_event object of a group DM row. Add/remove set TargetUserID,
@@ -90,6 +93,7 @@ type chatMessageArgs struct {
 	Forward           *service.ForwardInfo
 	Poll              *service.PollInfo
 	Sticker           *service.MessageStickerInfo
+	WebhookAuthor     *service.WebhookAuthor
 }
 
 // buildChatMessage constructs a chat_message envelope, with the role in the user object and
@@ -137,6 +141,7 @@ func buildChatMessage(a chatMessageArgs) []byte {
 			Forward:           a.Forward,
 			Poll:              a.Poll,
 			Sticker:           a.Sticker,
+			WebhookAuthor:     a.WebhookAuthor,
 		},
 	})
 }

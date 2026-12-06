@@ -6,7 +6,7 @@ import { setOwnedTimeout } from "@lib/dom";
 import { createLogger } from "@lib/logger";
 import { createLazyScreen } from "@lib/ui/lazyScreen";
 import { createAsyncOverlayController } from "@lib/ui/asyncOverlay";
-import type { ImportedAuthor } from "@lib/types";
+import type { ImportedAuthor, WebhookAuthor } from "@lib/types";
 import type { PinnedMessage } from "./PinnedMessages";
 import { showToast } from "@lib/ui/toast";
 import { channelsStore } from "@stores/channels.store";
@@ -42,10 +42,12 @@ export function mapToPinnedMessage(msg: {
   readonly mentions_everyone?: boolean;
   readonly mention_roles?: readonly number[];
   readonly imported_author?: ImportedAuthor;
+  readonly webhook_author?: WebhookAuthor;
 }): PinnedMessage {
   const author = resolveAuthor(msg.user);
   return {
     ...(msg.imported_author !== undefined ? { importedAuthor: msg.imported_author } : {}),
+    ...(msg.webhook_author !== undefined ? { webhookAuthor: msg.webhook_author } : {}),
     id: msg.id,
     author: resolveDisplayName(author),
     avatar: author.avatar,

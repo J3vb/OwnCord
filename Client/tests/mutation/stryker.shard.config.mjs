@@ -316,6 +316,8 @@ export const shards = {
   ],
   "transport-auth-2": [
     "src/features/channels/wsGameActivity.ts",
+    "src/features/channels/wsNotificationDefaults.ts",
+    "src/features/channels/wsAuthOkPolicies.ts",
     "src/lib/apiAccount.ts",
     "src/features/connection/connectionDiagnostics.ts",
     "src/features/connection/diagnosticsClients.ts",
@@ -401,6 +403,7 @@ export const shards = {
     "src/app/dispatcher.ts",
     "src/lib/net/ws/wsInbound.ts",
     "src/lib/prefs/gameActivityPrefs.ts",
+    "src/lib/prefs/notificationDefaults.ts",
     "src/lib/wsConfig.ts",
   ],
   "transport-auth-11": [
@@ -437,6 +440,7 @@ export const shards = {
     "src/features/forums/postRowParts.ts",
     "src/features/forums/view.ts",
     "src/features/messaging/importedAuthor.ts",
+    "src/features/messaging/webhookAuthor.ts",
     "src/lib/voice/voiceDeafened.ts",
   ],
   "lib-rest-5": [

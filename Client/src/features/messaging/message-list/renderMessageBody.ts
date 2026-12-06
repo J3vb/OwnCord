@@ -18,6 +18,7 @@ import { formatClockTime } from "../formatting";
 import { resolveAuthor } from "../formatting";
 import { createAvatarElement, pickAvatarColor } from "../../profiles/avatar";
 import { createImportedAvatar, createImportedName, createImportedTag } from "./importedAuthor";
+import { createWebhookAvatar, createWebhookName, createWebhookTag } from "./webhookAuthor";
 import { resolveDisplayName } from "@lib/ui/avatar";
 import { renderMessageContent } from "../content/contentParser";
 import { readableRoleColor } from "@lib/prefs/themes";
@@ -161,6 +162,8 @@ export function renderRowAvatar(
   author: ReturnType<typeof resolveAuthor>,
 ): HTMLDivElement {
   const imported = msg.importedAuthor;
+  // A webhook has no account to open either: its picture is not a control.
+  if (msg.webhookAuthor !== undefined) return createWebhookAvatar(msg.webhookAuthor, "msg-avatar");
   // An imported author has no account to open, so its avatar carries no user id.
   if (imported !== undefined) return createImportedAvatar(imported, "msg-avatar");
   return createAvatarElement(author, {
@@ -189,6 +192,9 @@ function renderAuthorName(
   roleColor: string,
 ): HTMLElement {
   const imported = msg.importedAuthor;
+  if (msg.webhookAuthor !== undefined) {
+    return createWebhookName(msg.webhookAuthor, "msg-author msg-author--imported");
+  }
   if (imported !== undefined) {
     return createImportedName(imported, "msg-author msg-author--imported");
   }
@@ -231,7 +237,8 @@ export function renderMessageHeader(
     formatClockTime(msg.timestamp),
   );
   appendChildren(header, compactTime, authorEl);
-  if (msg.importedAuthor !== undefined) header.appendChild(createImportedTag());
+  if (msg.webhookAuthor !== undefined) header.appendChild(createWebhookTag());
+  else if (msg.importedAuthor !== undefined) header.appendChild(createImportedTag());
   header.appendChild(time);
   return header;
 }

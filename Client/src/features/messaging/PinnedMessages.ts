@@ -10,12 +10,17 @@ import { messagingText } from "../../i18n/messaging";
 import { formatDate } from "../../i18n/format";
 import { createAvatarElement } from "../profiles/avatar";
 import { renderMessageContent } from "./content/contentParser";
-import type { ImportedAuthor } from "@lib/types";
+import type { ImportedAuthor, WebhookAuthor } from "@lib/types";
 import {
   createImportedAvatar,
   createImportedName,
   createImportedTag,
 } from "./message-list/importedAuthor";
+import {
+  createWebhookAvatar,
+  createWebhookName,
+  createWebhookTag,
+} from "./message-list/webhookAuthor";
 
 export interface PinnedMessage {
   readonly id: number;
@@ -31,6 +36,8 @@ export interface PinnedMessage {
   readonly mentionRoles?: readonly number[];
   /** Set on an imported message: shown in place of `author` and `avatar`. */
   readonly importedAuthor?: ImportedAuthor;
+  /** Set on a webhook message: shown in place of `author` and `avatar`. */
+  readonly webhookAuthor?: WebhookAuthor;
 }
 
 export interface PinnedMessagesOptions {
@@ -71,24 +78,28 @@ function renderPinnedItem(msg: PinnedMessage, canUnpin: boolean): HTMLDivElement
   const row = createElement("div", { class: "pinned-msg__row" });
 
   const imported = msg.importedAuthor;
-  const avatar =
-    imported === undefined
-      ? createAvatarElement(
-          { username: msg.author, avatar: msg.avatar },
-          { className: "pinned-msg__avatar", background: msg.avatarColor },
-        )
-      : createImportedAvatar(imported, "pinned-msg__avatar");
+  const webhook = msg.webhookAuthor;
+  let avatar: HTMLElement;
+  if (webhook !== undefined) avatar = createWebhookAvatar(webhook, "pinned-msg__avatar");
+  else if (imported !== undefined) avatar = createImportedAvatar(imported, "pinned-msg__avatar");
+  else {
+    avatar = createAvatarElement(
+      { username: msg.author, avatar: msg.avatar },
+      { className: "pinned-msg__avatar", background: msg.avatarColor },
+    );
+  }
 
   const body = createElement("div", { class: "pinned-msg__body" });
 
   const head = createElement("div", { class: "pinned-msg__head" });
-  const authorEl =
-    imported === undefined
-      ? createElement("span", { class: "pinned-msg__author" }, msg.author)
-      : createImportedName(imported, "pinned-msg__author");
+  let authorEl: HTMLElement;
+  if (webhook !== undefined) authorEl = createWebhookName(webhook, "pinned-msg__author");
+  else if (imported !== undefined) authorEl = createImportedName(imported, "pinned-msg__author");
+  else authorEl = createElement("span", { class: "pinned-msg__author" }, msg.author);
   const timeEl = createElement("span", { class: "pinned-msg__time" }, formatPinTime(msg.timestamp));
   appendChildren(head, authorEl);
-  if (imported !== undefined) head.appendChild(createImportedTag());
+  if (webhook !== undefined) head.appendChild(createWebhookTag());
+  else if (imported !== undefined) head.appendChild(createImportedTag());
   head.appendChild(timeEl);
 
   // Rendered like the message list (markdown, mentions, emoji, spoilers); the

@@ -14,21 +14,22 @@ import (
 const adminUpdateChannel = `-- name: AdminUpdateChannel :exec
 UPDATE channels
 SET name = ?, topic = ?, category_id = ?, slow_mode = ?, position = ?, archived = ?,
-    nsfw = ?, voice_max_users = ?, voice_max_video = ?
+    nsfw = ?, voice_max_users = ?, voice_max_video = ?, default_notification_level = ?
 WHERE id = ?
 `
 
 type AdminUpdateChannelParams struct {
-	Name          string  `json:"name"`
-	Topic         *string `json:"topic"`
-	CategoryID    *int64  `json:"categoryId"`
-	SlowMode      int64   `json:"slowMode"`
-	Position      int64   `json:"position"`
-	Archived      int64   `json:"archived"`
-	Nsfw          int64   `json:"nsfw"`
-	VoiceMaxUsers int64   `json:"voiceMaxUsers"`
-	VoiceMaxVideo int64   `json:"voiceMaxVideo"`
-	ID            int64   `json:"id"`
+	Name                     string  `json:"name"`
+	Topic                    *string `json:"topic"`
+	CategoryID               *int64  `json:"categoryId"`
+	SlowMode                 int64   `json:"slowMode"`
+	Position                 int64   `json:"position"`
+	Archived                 int64   `json:"archived"`
+	Nsfw                     int64   `json:"nsfw"`
+	VoiceMaxUsers            int64   `json:"voiceMaxUsers"`
+	VoiceMaxVideo            int64   `json:"voiceMaxVideo"`
+	DefaultNotificationLevel *string `json:"defaultNotificationLevel"`
+	ID                       int64   `json:"id"`
 }
 
 func (q *Queries) AdminUpdateChannel(ctx context.Context, arg AdminUpdateChannelParams) error {
@@ -42,6 +43,7 @@ func (q *Queries) AdminUpdateChannel(ctx context.Context, arg AdminUpdateChannel
 		arg.Nsfw,
 		arg.VoiceMaxUsers,
 		arg.VoiceMaxVideo,
+		arg.DefaultNotificationLevel,
 		arg.ID,
 	)
 	return err
@@ -57,15 +59,16 @@ func (q *Queries) ClearAFKChannel(ctx context.Context) error {
 }
 
 const createChannel = `-- name: CreateChannel :execresult
-INSERT INTO channels (name, type, category_id, topic, position) VALUES (?, ?, ?, ?, ?)
+INSERT INTO channels (name, type, category_id, topic, position, default_notification_level) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type CreateChannelParams struct {
-	Name       string  `json:"name"`
-	Type       string  `json:"type"`
-	CategoryID *int64  `json:"categoryId"`
-	Topic      *string `json:"topic"`
-	Position   int64   `json:"position"`
+	Name                     string  `json:"name"`
+	Type                     string  `json:"type"`
+	CategoryID               *int64  `json:"categoryId"`
+	Topic                    *string `json:"topic"`
+	Position                 int64   `json:"position"`
+	DefaultNotificationLevel *string `json:"defaultNotificationLevel"`
 }
 
 func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) (sql.Result, error) {
@@ -75,6 +78,7 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) (s
 		arg.CategoryID,
 		arg.Topic,
 		arg.Position,
+		arg.DefaultNotificationLevel,
 	)
 }
 
@@ -134,7 +138,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.afk = 1 AND c.import_pending = 0
@@ -163,6 +168,7 @@ type GetAFKChannelRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
 }
 
 func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
@@ -191,6 +197,7 @@ func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
 		&i.ForumRequireTag,
 		&i.ForumDefaultAutoArchiveMinutes,
 		&i.JoinLocked,
+		&i.DefaultNotificationLevel,
 	)
 	return i, err
 }
@@ -214,7 +221,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.id = ? AND c.import_pending = 0
@@ -243,6 +251,7 @@ type GetChannelRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
 }
 
 func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, error) {
@@ -271,6 +280,7 @@ func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, erro
 		&i.ForumRequireTag,
 		&i.ForumDefaultAutoArchiveMinutes,
 		&i.JoinLocked,
+		&i.DefaultNotificationLevel,
 	)
 	return i, err
 }
@@ -478,7 +488,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id
@@ -509,6 +520,7 @@ type ListChannelsRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
 }
 
 // import_pending = 0 keeps a channel a Discord import is still building out of
@@ -547,6 +559,7 @@ func (q *Queries) ListChannels(ctx context.Context) ([]ListChannelsRow, error) {
 			&i.ForumRequireTag,
 			&i.ForumDefaultAutoArchiveMinutes,
 			&i.JoinLocked,
+			&i.DefaultNotificationLevel,
 		); err != nil {
 			return nil, err
 		}

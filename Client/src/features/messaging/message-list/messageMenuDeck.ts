@@ -16,6 +16,7 @@ import { channelsStore } from "@stores/channels.store";
 import type { Message } from "@stores/messages.store";
 import { formatClockTime, resolveAuthor } from "../formatting";
 import { importedDisplayName } from "./importedAuthor";
+import { webhookDisplayName } from "./webhookAuthor";
 import { rowOf } from "./messageMenuItems";
 import { channelTargetName } from "../../channels/channelMenuHeader";
 import { messageMenuText } from "../../../i18n/messageMenu";
@@ -56,6 +57,7 @@ interface MessageMenuParts extends BuiltMenu {
 
 /** The author's name as the row draws it. */
 function authorName(msg: Message): string {
+  if (msg.webhookAuthor !== undefined) return webhookDisplayName(msg.webhookAuthor);
   const imported = msg.importedAuthor;
   if (imported !== undefined) return importedDisplayName(imported);
   return resolveDisplayName(resolveAuthor(msg.user));

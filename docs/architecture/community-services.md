@@ -143,7 +143,21 @@ eight indexes on `channels`, `message_requests`, `read_states`, `dm_open_state`,
 no data of their own, so no table, column or data class. **Amended 2026-12-05 (guild
 channel list):** `096_channels_guild_index.sql` adds the partial index `idx_channels_guild`
 on `channels`; like 089, 090 and 092 it stores no data of its own, so no table, column
-or data class. Other historical
+or data class. **Amended 2026-12-06 (incoming webhooks):**
+`098_webhooks.sql` adds `webhooks` and `message_webhook_authors`. A webhook is admin
+configuration: a name, a channel, an optional picture (an attachment), a SHA-256 hash of
+its token (never the token) and the id of the admin who made it; it is deleted with its
+channel, and a backup carries it, so a restore brings back working addresses. A webhook's
+posts are ordinary messages of one hidden `users` row (`registration_status = 'webhook'`,
+no role, session or token, outside every member listing), so erasure, retention and backup
+treat them as any message in a channel. `message_webhook_authors` is a side row of such a
+message like `message_import_authors`: the name and picture shown, no user id; it goes with
+its message by cascade, and its `webhook_id` is cleared when the webhook is deleted. No new
+member data class. **Amended 2026-12-06 (default notification level):**
+`099_channel_default_notifications.sql` adds `channels.default_notification_level`, the
+admin's default for that channel (NULL, `all` or `mentions`), beside the server-wide
+`default_notification_level` row in `settings`. Both are admin configuration that a backup
+carries and that goes with its channel; no member data class. Other historical
 status statements retain their `cbebd37c` baseline.
 **Amended 2026-10-21 (polls):** `073_polls.sql` adds `polls`, `poll_answers` and
 `poll_votes` (WP 6.9b). A poll is an ordinary message of its author whose text is a

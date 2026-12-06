@@ -20,6 +20,7 @@ import { uiStore } from "@stores/ui.store";
 import { formatFullDate } from "../formatting";
 import { resolveAuthor, userRoleColorVar } from "../formatting";
 import { importedAuthorKey } from "../importedAuthor";
+import { webhookAuthorKey } from "../webhookAuthor";
 import { highlightsCurrentUser } from "../mentions";
 import { renderReplyRef } from "./renderReplyRef";
 import { renderKindRow } from "./renderRowKinds";
@@ -172,10 +173,15 @@ export function renderMessage(
   const author = resolveAuthor(msg.user);
   const roleColor = userRoleColorVar(msg.user.id);
   const imported = msg.importedAuthor;
+  const webhook = msg.webhookAuthor;
   // Tag the row with the identity it was drawn from, so MessageList can repaint
   // only the rows whose author actually changed on a roleRevision bump.
   el.dataset["authorKey"] =
-    imported === undefined ? authorAvatarKey(author, roleColor) : importedAuthorKey(imported);
+    webhook !== undefined
+      ? webhookAuthorKey(webhook)
+      : imported === undefined
+        ? authorAvatarKey(author, roleColor)
+        : importedAuthorKey(imported);
   el.appendChild(renderRowAvatar(msg, author));
   if (isGrouped) el.appendChild(renderHoverTime(msg));
   if (msg.replyTo !== null) {

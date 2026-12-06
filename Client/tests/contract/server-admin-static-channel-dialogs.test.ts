@@ -34,7 +34,15 @@ interface Panel {
 const CHANNELS = [
   { id: 1, name: "rules", type: "text", category: "Info", category_id: 7, position: 0 },
   { id: 2, name: "faq", type: "text", category: "Info", category_id: 7, position: 0 },
-  { id: 3, name: "news", type: "text", category: "Info", category_id: 7, position: 4 },
+  {
+    id: 3,
+    name: "news",
+    type: "text",
+    category: "Info",
+    category_id: 7,
+    position: 4,
+    default_notification_level: "mentions",
+  },
   { id: 4, name: "lobby", type: "text", category: "", position: 2 },
 ];
 const CATEGORIES = [
@@ -120,6 +128,35 @@ describe("Server/admin/static — channel dialogs", () => {
     doc.querySelector<HTMLSelectElement>("#chEditCat")!.value = "";
     await panel.saveChannelEdit(2);
     expect(patches(calls)[0]![1]).toMatchObject({ category: "" });
+  });
+
+  it("offers a notifications default that follows the server unless the channel has one", async () => {
+    const calls: FetchCall[] = [];
+    const { doc, panel } = await open(calls);
+    const sel = () => doc.querySelector<HTMLSelectElement>("#chEditNotif")!;
+
+    panel.openChannelEditModal(2);
+    expect([...sel().options].map((o) => [o.value, o.textContent])).toEqual([
+      ["", "Follow server default"],
+      ["all", "All messages"],
+      ["mentions", "Only @mentions"],
+    ]);
+    expect(sel().value).toBe("");
+    await panel.saveChannelEdit(2);
+    expect(patches(calls)[0]![1]).toMatchObject({ default_notification_level: "" });
+
+    calls.length = 0;
+    panel.openChannelEditModal(3);
+    expect(sel().value).toBe("mentions");
+    sel().value = "all";
+    await panel.saveChannelEdit(3);
+    expect(patches(calls)[0]![1]).toMatchObject({ default_notification_level: "all" });
+
+    calls.length = 0;
+    panel.openChannelEditModal(3);
+    sel().value = "";
+    await panel.saveChannelEdit(3);
+    expect(patches(calls)[0]![1]).toMatchObject({ default_notification_level: "" });
   });
 
   // Equal positions are made distinct within the group only; other groups
