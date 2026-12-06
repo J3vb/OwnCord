@@ -10,7 +10,7 @@ import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { expectSeededLaunch, readSeededState, seedNativeDocument } from "./nativeLayoutSeed";
@@ -172,7 +172,8 @@ export async function startNativeApp(
           await browser?.close();
         } finally {
           await stopProcess(running.child);
-          if (!closeOptions.preserveProfile) await clearProfiles();
+          if (closeOptions.preserveProfile) await waitForWebViewRelease(profiles);
+          else await clearProfiles();
           await rm(directory, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 });
         }
       },
@@ -225,6 +226,54 @@ export async function clearNativeProfiles(
     }
   }
   return Date.now() - started;
+}
+
+/** Wait until no WebView2 process runs on any of these profiles and return the
+ *  time it took. The app is stopped by force, and its WebView2 processes hold
+ *  the profile's user data folder until they have exited too; a relaunch on a
+ *  kept profile inside that window fails with "The requested resource is in
+ *  use" (0x800700AA). A clear needs no wait: rm retries the locked files. */
+export async function waitForWebViewRelease(
+  profiles: string[],
+  list = listWebViewCommandLines,
+  timeoutMs = 30_000,
+  pollMs = 250,
+): Promise<number> {
+  const started = Date.now();
+  // Matched by folder name: a command line may spell the parent path another way.
+  const roots = [
+    ...new Set(profiles.map((profile) => `\\${win32.basename(profile)}\\`.toLowerCase())),
+  ];
+  for (;;) {
+    const holders = (await list()).filter((line) =>
+      roots.some((root) => line.toLowerCase().includes(root)),
+    );
+    if (holders.length === 0) return Date.now() - started;
+    if (Date.now() - started >= timeoutMs) {
+      throw new Error(
+        `WebView2 still running on the native profile after ${Date.now() - started}ms:\n${holders.join("\n")}`,
+      );
+    }
+    await delay(pollMs);
+  }
+}
+
+/** The command line of every running msedgewebview2.exe; each names its user data folder. */
+async function listWebViewCommandLines(): Promise<string[]> {
+  const { stdout } = await promisify(execFile)(
+    "powershell",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { $_.CommandLine }",
+    ],
+    { timeout: 10_000, windowsHide: true },
+  );
+  return stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 }
 
 /** What the machine looked like when a launch failed, for a cause beyond "timed out". */
