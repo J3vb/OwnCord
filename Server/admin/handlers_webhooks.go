@@ -124,14 +124,7 @@ type patchWebhookRequest struct {
 }
 
 func handlePatchWebhook(svc *service.WebhookService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !webhooksOrFail(w, svc) {
-			return
-		}
-		id, ok := webhookID(w, r)
-		if !ok {
-			return
-		}
+	return withWebhook(svc, func(w http.ResponseWriter, r *http.Request, id int64) {
 		var req patchWebhookRequest
 		if !decodeJSON(w, r, &req) {
 			return
@@ -144,28 +137,32 @@ func handlePatchWebhook(svc *service.WebhookService) http.HandlerFunc {
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
-	}
+	})
 }
 
 func handleRotateWebhook(svc *service.WebhookService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !webhooksOrFail(w, svc) {
-			return
-		}
-		id, ok := webhookID(w, r)
-		if !ok {
-			return
-		}
+	return withWebhook(svc, func(w http.ResponseWriter, r *http.Request, id int64) {
 		token, err := svc.Rotate(r.Context(), actorFromContext(r), id)
 		if err != nil {
 			writeWebhookErr(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"token": token, "url_path": webhookPostPath(id, token)})
-	}
+	})
 }
 
 func handleDeleteWebhook(svc *service.WebhookService) http.HandlerFunc {
+	return withWebhook(svc, func(w http.ResponseWriter, r *http.Request, id int64) {
+		if err := svc.Delete(r.Context(), actorFromContext(r), id); err != nil {
+			writeWebhookErr(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
+// withWebhook runs h for a webhook route once the service is present and the {id} parameter parses.
+func withWebhook(svc *service.WebhookService, h func(w http.ResponseWriter, r *http.Request, id int64)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !webhooksOrFail(w, svc) {
 			return
@@ -174,10 +171,6 @@ func handleDeleteWebhook(svc *service.WebhookService) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if err := svc.Delete(r.Context(), actorFromContext(r), id); err != nil {
-			writeWebhookErr(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+		h(w, r, id)
 	}
 }

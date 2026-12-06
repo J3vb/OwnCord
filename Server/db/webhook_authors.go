@@ -36,48 +36,13 @@ func (d *DB) webhookAuthors(ctx context.Context, ids []int64) (map[int64]*Webhoo
 }
 
 func (d *DB) attachWebhookAuthors(ctx context.Context, msgs []MessageAPIResponse) error {
-	ids := make([]int64, len(msgs))
-	for i := range msgs {
-		ids[i] = msgs[i].ID
-	}
-	authors, err := d.webhookAuthors(ctx, ids)
-	if err != nil {
-		return err
-	}
-	for i := range msgs {
-		msgs[i].WebhookAuthor = authors[msgs[i].ID]
-	}
-	return nil
+	return overlayMessages(ctx, msgs, d.webhookAuthors, func(m *MessageAPIResponse, a *WebhookAuthor) { m.WebhookAuthor = a })
 }
 
 func (d *DB) attachSearchWebhookAuthors(ctx context.Context, results []MessageSearchResult) ([]MessageSearchResult, error) {
-	ids := make([]int64, len(results))
-	for i := range results {
-		ids[i] = results[i].MessageID
-	}
-	authors, err := d.webhookAuthors(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for i := range results {
-		results[i].WebhookAuthor = authors[results[i].MessageID]
-	}
-	return results, nil
+	return overlaySearch(ctx, results, d.webhookAuthors, func(m *MessageSearchResult, a *WebhookAuthor) { m.WebhookAuthor = a })
 }
 
 func (d *DB) attachReferencedWebhookAuthors(ctx context.Context, refs map[int64]*ReferencedMessage) error {
-	ids := make([]int64, 0, len(refs))
-	for id, r := range refs {
-		if !r.Deleted {
-			ids = append(ids, id)
-		}
-	}
-	authors, err := d.webhookAuthors(ctx, ids)
-	if err != nil {
-		return err
-	}
-	for id, a := range authors {
-		refs[id].WebhookAuthor = a
-	}
-	return nil
+	return overlayRefs(ctx, refs, d.webhookAuthors, func(m *ReferencedMessage, a *WebhookAuthor) { m.WebhookAuthor = a })
 }
