@@ -153,3 +153,28 @@ func TestChannelAdmin_DefaultNotificationLevel_SurvivesAnUnrelatedConcurrentEdit
 		t.Fatalf("channel = %q / %q, want the rename and the concurrent default kept", got.Name, got.DefaultNotificationLevel)
 	}
 }
+
+func TestWrittenNotificationLevel_PrefersTheStoredRow(t *testing.T) {
+	t.Parallel()
+	if got := writtenNotificationLevel(nil, "mentions"); got != "mentions" {
+		t.Errorf("unreadable row = %q, want the requested level", got)
+	}
+	stored := &db.Channel{}
+	stored.DefaultNotificationLevel = "all"
+	if got := writtenNotificationLevel(stored, "mentions"); got != "all" {
+		t.Errorf("stored row = %q, want the level the row holds", got)
+	}
+}
+
+func TestNotificationAuditSuffix(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ before, after, want string }{
+		{"all", "all", ""}, {"", "", ""},
+		{"all", "", ", notification default cleared"},
+		{"", "mentions", ", notification default mentions"},
+	} {
+		if got := notificationAuditSuffix(tc.before, tc.after); got != tc.want {
+			t.Errorf("suffix(%q,%q) = %q, want %q", tc.before, tc.after, got, tc.want)
+		}
+	}
+}
