@@ -2275,15 +2275,15 @@ A client applies the last frame it received for a thread. Two devices racing a f
 
 ### sidebar_pin (Client -> Server)
 
-`{ "channel_id": 12, "pinned": true }`. Pins (`true`) or unpins (`false`) a channel or DM at the top of the caller's own sidebar, synced to all of their devices. `channel_id` must be a positive integer and `pinned` is required. Both directions are idempotent: a repeat changes nothing and does not raise `rev`. Pinning needs read access: a server channel the caller may view, or a DM they are a member of; otherwise `NOT_FOUND`. Unpinning never needs access, so a pin on something the caller lost can still be dropped. At most 50 pins per user: the 51st answers `BAD_REQUEST`. Over its own budget of 5 per second it answers `RATE_LIMITED`. A server without the pin service answers `INTERNAL`. Answered with `sidebar_pin_ok`, then a `sidebar_pins_update` to every socket of the caller. The capability is `sidebar_pins`. A pin is a private preference, never permission.
+`{ "channel_id": 12, "pinned": true }`. Pins (`true`) or unpins (`false`) a channel or DM at the top of the caller's own sidebar, synced to all of their devices. `channel_id` must be a positive integer and `pinned` is required. Both directions are idempotent: a repeat changes nothing and does not raise `rev`. Pinning needs read access: a server channel the caller may view, or a DM they are a member of; otherwise `NOT_FOUND`. Unpinning never needs access, so a pin on something the caller lost can still be dropped. At most 50 pins per user: the 51st answers `BAD_REQUEST`. Only pins the user can still read count: when a pin would exceed the cap the server first deletes the user's pins on channels they can no longer read, then tries once more. Over its own budget of 5 per second it answers `RATE_LIMITED`. A server without the pin service answers `INTERNAL`. Answered with `sidebar_pin_ok`, then a `sidebar_pins_update` to every socket of the caller. The capability is `sidebar_pins`. A pin is a private preference, never permission.
 
 ### sidebar_pin_ok (Server -> Client, direct)
 
-`{ "channel_id": 12, "pinned": true }`, with the request `id`. `pinned` is the state the request asked for.
+`{ "channel_id": 12, "pinned": true, "channel_ids": [12, 40], "rev": 7 }`, with the request `id`. `pinned` is the state the request asked for. `channel_ids` and `rev` are the whole list and rev the change left, exactly as `sidebar_pins_update` carries them, so the requesting socket is current even if that frame is lost; apply them through the same higher-`rev`-wins check.
 
 ### sidebar_pins_update (Server -> Client, targeted)
 
-`{ "channel_ids": [12, 40], "rev": 7 }`. The caller's whole pin list after a change, oldest pin first, sent to every socket of that one user and to nobody else. Unsequenced and not replayed: `ready.sidebar_pins` is authoritative after a reconnect. `channel_ids` is always an array and lists only channels the user can still read. `rev` rises by one with each real change, in the same transaction as the write, so the higher `rev` wins: a client applies a frame only when its `rev` is greater than the one it holds, and an out-of-order frame can never undo a newer pin. A repeat `sidebar_pin` sends the current list at the unchanged `rev`.
+`{ "channel_ids": [12, 40], "rev": 7 }`. The caller's whole pin list after a change, oldest pin first, sent to every socket of that one user and to nobody else. Unsequenced and not replayed, but sent on the normal (high priority) queue like `dm_channel_open`. After a successful resume (`auth` with `last_seq`) the server also sends the current list once, after the replayed frames (nothing when the user never pinned), so a change made while the client was away is not missed; `ready.sidebar_pins` is authoritative after a full reconnect. `channel_ids` is always an array and lists only channels the user can still read. `rev` rises by one with each real change, in the same transaction as the write, so the higher `rev` wins: a client applies a frame only when its `rev` is greater than the one it holds, and an out-of-order frame can never undo a newer pin. A repeat `sidebar_pin` sends the current list at the unchanged `rev`.
 
 ### thread_changed (Server -> Client, broadcast)
 
@@ -4285,7 +4285,7 @@ tables below add per-type behavioral notes.
 | `thread_follow_ok`      | No       | Direct to sender                                                                                       |
 | `thread_follow_update`  | No       | The one user (low queue, not replayed)                                                                 |
 | `sidebar_pin_ok`        | No       | Direct to sender                                                                                       |
-| `sidebar_pins_update`   | No       | All sockets of the one user (not replayed)                                                             |
+| `sidebar_pins_update`   | No       | All sockets of the one user (not replayed, resent once after a resume)                                 |
 | `thread_changed`        | Yes      | Parent channel (coalesced, at most 1 per thread per 2 s)                                               |
 | `thread_deleted`        | Yes      | Parent channel; unsequenced copy to sockets with the thread open                                       |
 | `chat_edited`           | Yes      | Channel or DM participants                                                                             |

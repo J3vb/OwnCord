@@ -20,7 +20,6 @@ import {
 } from "../../src/stores/sidebarPins.store";
 import { uiStore } from "../../src/stores/ui.store";
 import { showToast } from "@lib/ui/toast";
-import type { WsClient } from "../../src/lib/ws";
 import type { ReadyPayload } from "../../src/lib/types";
 
 vi.mock("@lib/ui/toast", () => ({ showToast: vi.fn() }));
@@ -96,10 +95,7 @@ describe("sidebar pins through the dispatcher", () => {
   beforeEach(() => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     mock = createMockWsClient();
-    cleanup = wireDispatcher(
-      mock as unknown as WsClient,
-      { listBlocks: vi.fn(async () => ({ blocked: [] })) } as never,
-    );
+    cleanup = wireDispatcher(mock, { listBlocks: vi.fn(async () => ({ blocked: [] })) } as never);
   });
   afterEach(() => {
     cleanup();
@@ -125,7 +121,27 @@ describe("sidebar pins through the dispatcher", () => {
     expect(sidebarPinsSupported()).toBe(true);
     mock.simulateMessage("sidebar_pins_update", { channel_ids: [4, 2, 9], rev: 8 });
     mock.simulateMessage("sidebar_pins_update", { channel_ids: [4], rev: 6 });
-    mock.simulateMessage("sidebar_pin_ok", { channel_id: 9, pinned: true });
+    await flush();
+    expect(pinnedIds()).toEqual([4, 2, 9]);
+  });
+
+  it("sidebar_pin_ok applies its list through the same rev check", async () => {
+    mock.simulateMessage("ready", ready());
+    await flush();
+    mock.simulateMessage("sidebar_pin_ok", {
+      channel_id: 9,
+      pinned: true,
+      channel_ids: [4, 2, 9],
+      rev: 8,
+    });
+    await flush();
+    expect(pinnedIds()).toEqual([4, 2, 9]);
+    mock.simulateMessage("sidebar_pin_ok", {
+      channel_id: 4,
+      pinned: false,
+      channel_ids: [2, 9],
+      rev: 5,
+    });
     await flush();
     expect(pinnedIds()).toEqual([4, 2, 9]);
   });

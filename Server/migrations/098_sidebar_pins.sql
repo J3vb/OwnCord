@@ -5,7 +5,8 @@
 -- see, read or post in a channel reads this table, and every read of it that
 -- reaches a client is filtered to what the user can still read. A pin for a
 -- channel the user lost stays and is ignored, so regaining access brings it
--- back.
+-- back, until the user is at the cap and pins something else, which drops the
+-- pins they can no longer read.
 --
 -- sidebar_pin_revs holds one counter per user. Every real change bumps it in
 -- the same transaction as the write, so a client can tell which of two lists

@@ -99,7 +99,7 @@ export const SHAPES: readonly Shape[] = [
   [2,["thread_id"],[1]],
   [2,["channel_id","thread_id"],[1,1]],
   [2,["thread_id","following"],[1,2],["thread"],[28]],
-  [2,["channel_id","pinned"],[1,2]],
+  [2,["channel_id","pinned","channel_ids","rev"],[1,2,5,1]],
   [2,["message_id","channel_id","content","edited_at"],[1,1,0,6],["mentions","mention_roles","mentions_everyone","mentions_here","kind","call","attachments"],[5,5,2,2,0,56,55]],
   [2,["message_id","channel_id"],[1,1]],
   [2,["channel_id","ids"],[1,5]],

@@ -283,8 +283,11 @@ export interface SidebarPinsPayload {
   readonly rev: number;
 }
 
-/** sidebar_pin_ok: the pin state the server now holds for one channel. */
-export interface SidebarPinOkPayload {
+/**
+ * sidebar_pin_ok: the pin state the server now holds for one channel, with the whole list and rev
+ * it left, so the requesting socket is current even if the `sidebar_pins_update` is lost.
+ */
+export interface SidebarPinOkPayload extends SidebarPinsPayload {
   readonly channel_id: number;
   readonly pinned: boolean;
 }

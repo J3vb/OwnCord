@@ -125,3 +125,23 @@ func (d *DB) ListSidebarPins(ctx context.Context, userID int64) (SidebarPins, er
 	}
 	return out, nil
 }
+
+// DeleteSidebarPins removes userID's pins on channelIDs in one transaction, without a rev bump: the caller
+// only drops pins the user cannot see, so the list a client holds does not change.
+func (d *DB) DeleteSidebarPins(ctx context.Context, userID int64, channelIDs []int64) error {
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("DeleteSidebarPins begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := d.q.WithTx(tx)
+	for _, id := range channelIDs {
+		if _, err := q.DeleteSidebarPin(ctx, dbgen.DeleteSidebarPinParams{UserID: userID, ChannelID: id}); err != nil {
+			return fmt.Errorf("DeleteSidebarPins delete: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("DeleteSidebarPins commit: %w", err)
+	}
+	return nil
+}

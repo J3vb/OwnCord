@@ -96,12 +96,15 @@ func TestHandleSidebarPin_OkAndUpdateReachOnlyTheOwnUser(t *testing.T) {
 		Type    string `json:"type"`
 		ID      string `json:"id"`
 		Payload struct {
-			ChannelID int64 `json:"channel_id"`
-			Pinned    bool  `json:"pinned"`
+			ChannelID  int64   `json:"channel_id"`
+			Pinned     bool    `json:"pinned"`
+			ChannelIDs []int64 `json:"channel_ids"`
+			Rev        int64   `json:"rev"`
 		} `json:"payload"`
 	}
 	if err := json.Unmarshal(res.Reply, &ok); err != nil || ok.Type != MsgTypeSidebarPinOK || ok.ID != "r" ||
-		ok.Payload.ChannelID != f.textID || !ok.Payload.Pinned {
+		ok.Payload.ChannelID != f.textID || !ok.Payload.Pinned ||
+		!slices.Equal(ok.Payload.ChannelIDs, []int64{f.textID}) || ok.Payload.Rev != 1 {
 		t.Fatalf("reply = %s (%v)", res.Reply, err)
 	}
 	f.hub.EmitEvents(ctx, res.Events)
@@ -196,5 +199,60 @@ func TestReadySidebarPins_ListedAndAnUnreadablePinIsDropped(t *testing.T) {
 	raw, err := f.db.ListSidebarPins(ctx, me.ID)
 	if err != nil || !slices.Equal(raw.ChannelIDs, []int64{f.textID, f.voiceID}) {
 		t.Fatalf("stored pins = %v, %v; the row must survive losing access", raw.ChannelIDs, err)
+	}
+}
+
+// A pinned DM the user closed is not in ready.dm_channels but is still theirs, so it stays in ready.sidebar_pins.
+func TestReadySidebarPins_ClosedDMStaysListed(t *testing.T) {
+	f := newActivityFixture(t)
+	ctx := context.Background()
+	me := f.user(t, "me", permissions.MemberRoleID)
+	friend := f.user(t, "friend", permissions.MemberRoleID)
+	dm, _, err := f.db.GetOrCreateDMChannel(ctx, me.ID, friend.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := f.pin(me.ID, dm.ID, true); res.Error != nil {
+		t.Fatalf("pin DM = %+v", res)
+	}
+	if err := f.db.CloseDM(ctx, me.ID, dm.ID); err != nil {
+		t.Fatal(err)
+	}
+	env := readyPinsOf(t, f, me.ID)
+	if p := env.Payload.SidebarPins; p == nil || !slices.Equal(p.ChannelIDs, []int64{dm.ID}) {
+		t.Fatalf("ready.sidebar_pins = %+v, want the closed DM kept", p)
+	}
+}
+
+// A client that resumes gets the current pin list after the replayed frames, since a pin change made while it
+// was away is not in the replay.
+func TestReconnect_PushesTheCurrentSidebarPins(t *testing.T) {
+	f := newActivityFixture(t)
+	user := f.user(t, "resume-pins", permissions.MemberRoleID)
+	if res := f.pin(user.ID, f.textID, true); res.Error != nil {
+		t.Fatalf("pin = %+v", res)
+	}
+	token := seedSessionToken(t, f.db, user.ID)
+	go f.hub.Run()
+	t.Cleanup(f.hub.Stop)
+	rb := f.hub.ReplayBuffer()
+	rb.Push(98, f.textID, []byte(`{"seq":98,"type":"chat_message","payload":{"channel_id":`+itoaTest(f.textID)+`,"content":"pre"}}`))
+	rb.Push(99, f.textID, []byte(`{"seq":99,"type":"chat_message","payload":{"channel_id":`+itoaTest(f.textID)+`,"content":"anchor"}}`))
+
+	var got *pinsUpdate
+	for _, frame := range dialAndResume(t, f.hub, token, 99) {
+		var env struct {
+			Type    string          `json:"type"`
+			Payload json.RawMessage `json:"payload"`
+		}
+		if json.Unmarshal(frame, &env) == nil && env.Type == MsgTypeSidebarPinsUpdate {
+			got = &pinsUpdate{}
+			if err := json.Unmarshal(env.Payload, got); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got == nil || !slices.Equal(got.ChannelIDs, []int64{f.textID}) || got.Rev != 1 {
+		t.Fatalf("resume pins = %+v, want [%d] at rev 1", got, f.textID)
 	}
 }

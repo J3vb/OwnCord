@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/service"
@@ -40,7 +41,7 @@ func handleSidebarPinV2(ctx context.Context, cmd Command, info ClientInfo, deps 
 		return serviceErrorToResult(err)
 	}
 	return Result{
-		Reply:  buildSidebarPinOK(info.ReqID, c.ChannelID, c.Pinned),
+		Reply:  buildSidebarPinOK(info.ReqID, c.ChannelID, c.Pinned, ids, rev),
 		Events: []Event{sidebarPinsEvt{targetUserID: info.UserID, payload: buildSidebarPinsUpdate(ids, rev)}},
 	}
 }
@@ -52,4 +53,23 @@ func (h *Hub) wireSidebarPins(reg *HandlerRegistry, svc *service.Services) {
 		h.sidebarPins = svc.SidebarPins
 	}
 	registerSidebarPinHandlers(reg, deps)
+}
+
+// sidebarPinsResumeFrame is the sidebar_pins_update a resumed client gets, or nil when the server has no pin
+// service, the user never pinned anything, or the read fails (the client then keeps what it had until the next
+// ready).
+func (h *Hub) sidebarPinsResumeFrame(ctx context.Context, userID int64) []byte {
+	if h.sidebarPins == nil {
+		return nil
+	}
+	ids, rev, err := h.sidebarPins.ListPins(ctx, userID, nil)
+	if err != nil {
+		slog.Warn("ws: resume sidebar pins read failed, skipping", "user_id", userID, "err", err)
+		return nil
+	}
+	if rev == 0 && len(ids) == 0 {
+		// Never pinned: the client's empty list at rev 0 is already right.
+		return nil
+	}
+	return buildSidebarPinsUpdate(ids, rev)
 }

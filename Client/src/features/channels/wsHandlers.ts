@@ -399,9 +399,10 @@ export function handleSidebarPinsUpdate(payload: Payload<"sidebar_pins_update">)
   applySidebarPins(payload.channel_ids, payload.rev);
 }
 
-/** sidebar_pin_ok only acknowledges; the list itself arrives as `sidebar_pins_update`. */
+/** sidebar_pin_ok carries the list the change left; it goes through the same rev check as the update. */
 export function handleSidebarPinOk(payload: Payload<"sidebar_pin_ok">): void {
   log.debug("Sidebar pin acknowledged", { channelId: payload.channel_id, pinned: payload.pinned });
+  applySidebarPins(payload.channel_ids, payload.rev);
 }
 
 // Channels, members, presence, emoji and the read pointer.

@@ -35,11 +35,18 @@ func parseSidebarPin(userID int64, _ string, raw json.RawMessage) (Command, erro
 	return SidebarPinCmd{userID: userID, ChannelID: id, Pinned: *p.Pinned}, nil
 }
 
-func buildSidebarPinOK(requestID string, channelID int64, pinned bool) []byte {
+// buildSidebarPinOK answers the request and carries the whole list and rev as well, so the requesting socket
+// is current even if the sidebar_pins_update frame is lost.
+func buildSidebarPinOK(requestID string, channelID int64, pinned bool, channelIDs []int64, rev int64) []byte {
+	if channelIDs == nil {
+		channelIDs = []int64{}
+	}
 	return buildJSON(wsMsg{Type: MsgTypeSidebarPinOK, ID: requestID, Payload: struct {
-		ChannelID int64 `json:"channel_id"`
-		Pinned    bool  `json:"pinned"`
-	}{channelID, pinned}})
+		ChannelID  int64   `json:"channel_id"`
+		Pinned     bool    `json:"pinned"`
+		ChannelIDs []int64 `json:"channel_ids"`
+		Rev        int64   `json:"rev"`
+	}{channelID, pinned, channelIDs, rev}})
 }
 
 // buildSidebarPinsUpdate is the whole pin list after a change; channel_ids is always an array.

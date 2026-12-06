@@ -100,6 +100,8 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
 - Pin a channel or DM to the top of your sidebar and see it on all your devices.
 
 ### Known issues

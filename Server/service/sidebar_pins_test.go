@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
@@ -159,12 +160,14 @@ func TestSidebarPins_LimitIsFifty(t *testing.T) {
 	f.set(t, thrOwner, extra, true)
 }
 
-func TestSidebarPins_ListPinsAmongDropsWhatTheCallerCannotRead(t *testing.T) {
+func TestSidebarPins_ListPinsAmongSkipsTheLookupButNeverKeepsAnUnreadablePin(t *testing.T) {
 	t.Parallel()
 	f := newSidebarPinFixture(t)
 	a, b := f.channel(t, 20), f.channel(t, 21)
 	f.set(t, thrOwner, a, true)
 	f.set(t, thrOwner, b, true)
+	seedChannelUserOverride(t, f.database, thrOwner, a, 0, permissions.ReadMessages)
+	f.perms.InvalidateAll()
 	ids, rev, err := f.pins.ListPins(context.Background(), thrOwner, map[int64]struct{}{b: {}})
 	if err != nil || !slices.Equal(ids, []int64{b}) || rev != 2 {
 		t.Fatalf("ListPins among = %v rev %d, %v; want [%d] rev 2", ids, rev, err, b)
@@ -233,5 +236,88 @@ func TestSidebarPins_DeletedChannelDisappearsFromListPins(t *testing.T) {
 	raw, err := f.database.ListSidebarPins(ctx, thrOwner)
 	if err != nil || !slices.Equal(raw.ChannelIDs, []int64{b}) {
 		t.Fatalf("stored pins = %v, %v; want the deleted channel's row gone", raw.ChannelIDs, err)
+	}
+}
+
+// Pins the user can no longer read must not hold the cap: at 50, a new pin drops them and goes through.
+func TestSidebarPins_CapDropsPinsTheUserCanNoLongerRead(t *testing.T) {
+	t.Parallel()
+	f := newSidebarPinFixture(t)
+	ctx := context.Background()
+	first := make([]int64, MaxSidebarPins)
+	for i := range first {
+		first[i] = f.channel(t, int64(100+i))
+		f.set(t, thrOwner, first[i], true)
+	}
+	for _, id := range first[:3] {
+		seedChannelUserOverride(t, f.database, thrOwner, id, 0, permissions.ReadMessages)
+	}
+	f.perms.InvalidateAll()
+
+	extra := f.channel(t, 500)
+	ids, rev := f.set(t, thrOwner, extra, true)
+	if len(ids) != MaxSidebarPins-3+1 || ids[len(ids)-1] != extra {
+		t.Fatalf("after the pin: %d pins ending %v, want the 47 readable ones plus the new pin", len(ids), ids[len(ids)-1])
+	}
+	if rev != MaxSidebarPins+1 {
+		t.Fatalf("rev = %d, want %d: pruning is not a change the user sees", rev, MaxSidebarPins+1)
+	}
+	raw, err := f.database.ListSidebarPins(ctx, thrOwner)
+	if err != nil || len(raw.ChannelIDs) != MaxSidebarPins-3+1 || slices.Contains(raw.ChannelIDs, first[0]) {
+		t.Fatalf("stored = %d pins, %v; want the unreadable rows gone", len(raw.ChannelIDs), err)
+	}
+	// With every pin readable the cap still refuses.
+	for i := len(raw.ChannelIDs); i < MaxSidebarPins; i++ {
+		f.set(t, thrOwner, f.channel(t, int64(600+i)), true)
+	}
+	if _, _, err := f.pins.SetPin(ctx, thrOwner, f.channel(t, 900), true); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("pin over a full readable list = %v, want ErrBadRequest", err)
+	}
+}
+
+// A DM the ready snapshot does not list (closed) is still the user's: it stays in the list.
+func TestSidebarPins_ListPinsKeepsAMemberDMOutsideTheCallersSet(t *testing.T) {
+	t.Parallel()
+	f := newSidebarPinFixture(t)
+	ctx := context.Background()
+	dm, _, err := f.database.GetOrCreateDMChannel(ctx, thrOwner, thrOther)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := f.channel(t, 20)
+	f.set(t, thrOwner, dm.ID, true)
+	f.set(t, thrOwner, ch, true)
+	ids, _, err := f.pins.ListPins(ctx, thrOwner, map[int64]struct{}{ch: {}})
+	if err != nil || !slices.Equal(ids, []int64{dm.ID, ch}) {
+		t.Fatalf("ListPins = %v, %v; want the DM kept by membership", ids, err)
+	}
+}
+
+// failingReadStore fails every channel lookup after the first, which is the access gate's.
+type failingReadStore struct {
+	SidebarPinStore
+	calls atomic.Int32
+}
+
+func (s *failingReadStore) GetChannel(ctx context.Context, id int64) (*db.Channel, error) {
+	if s.calls.Add(1) > 1 {
+		return nil, errors.New("read failed")
+	}
+	return s.SidebarPinStore.GetChannel(ctx, id)
+}
+
+// The write landed, so a filter failure afterwards is not reported as a failure.
+func TestSidebarPins_FilterFailureAfterTheWriteReturnsTheStoredList(t *testing.T) {
+	t.Parallel()
+	f := newSidebarPinFixture(t)
+	a, b := f.channel(t, 20), f.channel(t, 21)
+	f.set(t, thrOwner, a, true)
+	svc := NewSidebarPinService(&failingReadStore{SidebarPinStore: f.database}, f.perms)
+	ids, rev, err := svc.SetPin(context.Background(), thrOwner, b, true)
+	if err != nil || !slices.Equal(ids, []int64{a, b}) || rev != 2 {
+		t.Fatalf("SetPin = %v rev %d, %v; want the stored list and rev 2", ids, rev, err)
+	}
+	if raw, _ := f.database.ListSidebarPins(context.Background(), thrOwner); !slices.Equal(raw.ChannelIDs, []int64{a, b}) {
+		t.Fatalf("stored = %v, want the pin kept", raw.ChannelIDs)
 	}
 }

@@ -377,7 +377,7 @@ type sidebarPinsEvt struct {
 }
 
 func (e sidebarPinsEvt) EventType() string            { return MsgTypeSidebarPinsUpdate }
-func (e sidebarPinsEvt) deliveryClass() deliveryClass { return classTypingDM }
+func (e sidebarPinsEvt) deliveryClass() deliveryClass { return classUserTargeted }
 func (e sidebarPinsEvt) TargetUserID() int64          { return e.targetUserID }
 func (e sidebarPinsEvt) Payload() []byte              { return e.payload }
 

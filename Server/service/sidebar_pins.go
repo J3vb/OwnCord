@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
@@ -29,6 +31,7 @@ type SidebarPinStore interface {
 	GetChannel(ctx context.Context, id int64) (*db.Channel, error)
 	SetSidebarPin(ctx context.Context, userID, channelID int64, pinned bool) (db.SidebarPins, bool, error)
 	ListSidebarPins(ctx context.Context, userID int64) (db.SidebarPins, error)
+	DeleteSidebarPins(ctx context.Context, userID int64, channelIDs []int64) error
 }
 
 // SidebarPinService keeps each user's pinned channels. Every call is keyed by the owner; nothing here reads
@@ -61,14 +64,13 @@ func (s *SidebarPinService) canRead(ctx context.Context, userID, channelID int64
 }
 
 // readable keeps the ids userID may read, in order. A non-nil among is the set the caller already resolved
-// and replaces the per-channel check.
+// as readable: a pin inside it is kept without a lookup, and a pin outside it still gets the full check, since
+// the caller's set may be narrower than what the user can read (a DM they closed is still theirs).
 func (s *SidebarPinService) readable(ctx context.Context, userID int64, ids []int64, among map[int64]struct{}) ([]int64, error) {
 	out := make([]int64, 0, len(ids))
 	for _, id := range ids {
-		if among != nil {
-			if _, ok := among[id]; ok {
-				out = append(out, id)
-			}
+		if _, ok := among[id]; ok {
+			out = append(out, id)
 			continue
 		}
 		ok, err := s.canRead(ctx, userID, id)
@@ -82,9 +84,38 @@ func (s *SidebarPinService) readable(ctx context.Context, userID int64, ids []in
 	return out, nil
 }
 
+// pruneUnreadable deletes userID's pins they can no longer read and reports how many went. A pin at the cap
+// that nobody can see would otherwise block new pins with no way to drop it from the UI. The visible list does
+// not change, so the rev stays.
+func (s *SidebarPinService) pruneUnreadable(ctx context.Context, userID int64) (int, error) {
+	res, err := s.st.ListSidebarPins(ctx, userID)
+	if err != nil {
+		return 0, fmt.Errorf("%w: list sidebar pins: %w", ErrInternal, err)
+	}
+	var gone []int64
+	for _, id := range res.ChannelIDs {
+		ok, err := s.canRead(ctx, userID, id)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			gone = append(gone, id)
+		}
+	}
+	if len(gone) == 0 {
+		return 0, nil
+	}
+	if err := s.st.DeleteSidebarPins(ctx, userID, gone); err != nil {
+		return 0, fmt.Errorf("%w: prune sidebar pins: %w", ErrInternal, err)
+	}
+	return len(gone), nil
+}
+
 // SetPin pins or unpins channelID for userID and returns the readable pin list, oldest first, with the rev.
 // Pinning needs read access (an unreadable or unknown channel is ErrNotFound) and the 50 pin cap (ErrBadRequest);
 // unpinning never needs access. A repeat is a no-op that returns the current list without bumping the rev.
+// Only readable pins count toward the cap: at the cap the pins the user can no longer read are deleted and the
+// pin is tried once more.
 func (s *SidebarPinService) SetPin(ctx context.Context, userID, channelID int64, pinned bool) ([]int64, int64, error) {
 	if channelID <= 0 {
 		return nil, 0, fmt.Errorf("%w: channel_id must be positive", ErrBadRequest)
@@ -102,6 +133,15 @@ func (s *SidebarPinService) SetPin(ctx context.Context, userID, channelID int64,
 	tail, cancel := context.WithTimeout(context.WithoutCancel(ctx), sidebarPinWriteTimeout)
 	defer cancel()
 	res, _, err := s.st.SetSidebarPin(tail, userID, channelID, pinned)
+	if errors.Is(err, db.ErrSidebarPinsFull) {
+		n, perr := s.pruneUnreadable(tail, userID)
+		if perr != nil {
+			return nil, 0, perr
+		}
+		if n > 0 {
+			res, _, err = s.st.SetSidebarPin(tail, userID, channelID, pinned)
+		}
+	}
 	switch {
 	case errors.Is(err, db.ErrSidebarPinsFull):
 		return nil, 0, fmt.Errorf("%w: at most %d pinned channels", ErrBadRequest, MaxSidebarPins)
@@ -112,7 +152,10 @@ func (s *SidebarPinService) SetPin(ctx context.Context, userID, channelID int64,
 	}
 	ids, err := s.readable(tail, userID, res.ChannelIDs, nil)
 	if err != nil {
-		return nil, 0, err
+		// The write landed: answer with the stored list rather than report a failure for a change that
+		// took effect. A later ready or update filters it again.
+		slog.Warn("service: sidebar pins readable filter failed, returning the unfiltered list", "user_id", userID, "err", err)
+		return slices.Clone(res.ChannelIDs), res.Rev, nil
 	}
 	return ids, res.Rev, nil
 }
