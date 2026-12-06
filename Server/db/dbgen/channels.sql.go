@@ -515,15 +515,20 @@ func (q *Queries) GetRoleChannelPermissions(ctx context.Context, roleID int64) (
 	return items, nil
 }
 
-const getTempRoomIDByOwner = `-- name: GetTempRoomIDByOwner :one
-SELECT id FROM channels WHERE temp_owner_id = ?
+const getTempRoomByOwner = `-- name: GetTempRoomByOwner :one
+SELECT id, archived FROM channels WHERE temp_owner_id = ?
 `
 
-func (q *Queries) GetTempRoomIDByOwner(ctx context.Context, tempOwnerID *int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getTempRoomIDByOwner, tempOwnerID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+type GetTempRoomByOwnerRow struct {
+	ID       int64 `json:"id"`
+	Archived int64 `json:"archived"`
+}
+
+func (q *Queries) GetTempRoomByOwner(ctx context.Context, tempOwnerID *int64) (GetTempRoomByOwnerRow, error) {
+	row := q.db.QueryRowContext(ctx, getTempRoomByOwner, tempOwnerID)
+	var i GetTempRoomByOwnerRow
+	err := row.Scan(&i.ID, &i.Archived)
+	return i, err
 }
 
 const getUserChannelPermissions = `-- name: GetUserChannelPermissions :many
@@ -793,23 +798,28 @@ func (q *Queries) ListHeldRoleChannelOverrides(ctx context.Context, userID int64
 	return items, nil
 }
 
-const listTempRoomIDs = `-- name: ListTempRoomIDs :many
-SELECT id FROM channels WHERE temp_room = 1 ORDER BY id ASC
+const listTempRooms = `-- name: ListTempRooms :many
+SELECT id, COALESCE(temp_owner_id, 0) AS owner_id FROM channels WHERE temp_room = 1 ORDER BY id ASC
 `
 
-func (q *Queries) ListTempRoomIDs(ctx context.Context) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listTempRoomIDs)
+type ListTempRoomsRow struct {
+	ID      int64 `json:"id"`
+	OwnerID int64 `json:"ownerId"`
+}
+
+func (q *Queries) ListTempRooms(ctx context.Context) ([]ListTempRoomsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTempRooms)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int64{}
+	items := []ListTempRoomsRow{}
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var i ListTempRoomsRow
+		if err := rows.Scan(&i.ID, &i.OwnerID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

@@ -1,9 +1,7 @@
 /** Opening the owner's edit-room dialog from the channel list. */
 
 import type { MountableComponent } from "@lib/text/safeRender";
-import { errorText } from "@lib/api";
 import { channelsStore, type Channel } from "@stores/channels.store";
-import { shellText } from "../../i18n/shell";
 import type { SidebarScope } from "../../pages/main-page/sidebar-area/sidebarScope";
 
 /** The dialog loads on demand; it pre-fills from the store, which channel_update keeps current. */
@@ -22,14 +20,10 @@ export function openEditRoomModal(sc: SidebarScope, channel: Channel): void {
       const modal = createEditRoomModal({
         roomName: stored.name,
         roomMaxUsers: stored.voiceMaxUsers,
+        // A refusal stays in the dialog, which shows why.
         onSave: async (data) => {
-          try {
-            await sc.api.editTempRoom(channel.id, data);
-            close();
-          } catch (err) {
-            sc.getToast()?.show(errorText(err, shellText("channel.roomUpdateFailed")), "error");
-            throw err;
-          }
+          await sc.api.editTempRoom(channel.id, data);
+          close();
         },
         onClose: close,
       });

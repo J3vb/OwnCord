@@ -22,6 +22,16 @@ type TempVoice struct {
 // ErrTempRoomLimit means the server already holds the most temporary voice rooms it allows.
 var ErrTempRoomLimit = errors.New("temporary voice room limit reached")
 
+// ErrTempRoomClosing means the owner's room is being deleted: archived, its row not yet
+// gone. A new room can be opened once it is.
+var ErrTempRoomClosing = errors.New("temporary voice room is closing")
+
+// TempRoomRef is one temporary voice room and its owner (0 when the account is gone).
+type TempRoomRef struct {
+	ID      int64
+	OwnerID int64
+}
+
 // NewTempRoom is a temporary voice room to make for OwnerID next to the join-to-create
 // channel HubID. Max is the most temporary rooms the server may hold.
 type NewTempRoom struct {
@@ -36,15 +46,18 @@ type NewTempRoom struct {
 // two joins racing for the same owner end in one room (idx_channels_temp_owner backs it
 // up). A new room sits in the hub's category at the hub's position, with a copy of the
 // hub's role and member overrides and its sync flag. existing is true when the owner
-// already had a room: then nothing is written. A hub that is gone, archived or no longer
+// already had a room: then nothing is written. An owner's room that is archived, so on its
+// way out, is ErrTempRoomClosing. A hub that is gone, archived or no longer
 // join-to-create is ErrNotFound. A full server is ErrTempRoomLimit.
 func (d *DB) OpenTempRoom(ctx context.Context, r NewTempRoom) (id int64, existing bool, err error) {
 	err = d.inWriteTx(ctx, "OpenTempRoom", func(q *dbgen.Queries) error {
 		owner := r.OwnerID
-		got, gErr := q.GetTempRoomIDByOwner(ctx, &owner)
+		got, gErr := q.GetTempRoomByOwner(ctx, &owner)
 		switch {
+		case gErr == nil && got.Archived != 0:
+			return ErrTempRoomClosing
 		case gErr == nil:
-			id, existing = got, true
+			id, existing = got.ID, true
 			return nil
 		case !errors.Is(gErr, sql.ErrNoRows):
 			return gErr
@@ -134,11 +147,15 @@ func (d *DB) UpdateTempRoom(ctx context.Context, channelID int64, name string, m
 	return nil
 }
 
-// ListTempRoomIDs returns every temporary voice room's id, archived ones included.
-func (d *DB) ListTempRoomIDs(ctx context.Context) ([]int64, error) {
-	ids, err := d.q.ListTempRoomIDs(ctx)
+// ListTempRooms returns every temporary voice room with its owner, archived ones included.
+func (d *DB) ListTempRooms(ctx context.Context) ([]TempRoomRef, error) {
+	rows, err := d.q.ListTempRooms(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("ListTempRoomIDs: %w", err)
+		return nil, fmt.Errorf("ListTempRooms: %w", err)
 	}
-	return ids, nil
+	out := make([]TempRoomRef, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, TempRoomRef{ID: r.ID, OwnerID: r.OwnerID})
+	}
+	return out, nil
 }

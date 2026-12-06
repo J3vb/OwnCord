@@ -25,8 +25,8 @@ func TestPatchTempRoom_OwnerOnly(t *testing.T) {
 	path := "/api/v1/channels/" + strconv.FormatInt(roomID, 10) + "/room"
 	body := map[string]any{"name": "Squad", "voice_max_users": 3}
 
-	if w := doAPIJSON(t, router, http.MethodPatch, path, otherToken, body); w.Code != http.StatusForbidden {
-		t.Fatalf("guest: status = %d, want 403; body: %s", w.Code, w.Body.String())
+	if w := doAPIJSON(t, router, http.MethodPatch, path, otherToken, body); w.Code != http.StatusNotFound {
+		t.Fatalf("guest: status = %d, want 404, as for a channel that is not a room; body: %s", w.Code, w.Body.String())
 	}
 	w := doAPIJSON(t, router, http.MethodPatch, path, ownerToken, body)
 	if w.Code != http.StatusOK {

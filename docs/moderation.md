@@ -186,7 +186,9 @@ Channels):
   the same category and permissions, and is moved there. Joining again goes back
   to their room. The owner may rename the room and set its user limit (right-click
   › **Edit Room**). A room is deleted once it has been empty for 30 seconds; a
-  server holds at most 50 at a time.
+  server holds at most 50 at a time. A password on the Join to create channel
+  only guards making a room: rooms themselves have none. Archiving a room also
+  deletes it 30 seconds later.
 
 ### Server settings
 

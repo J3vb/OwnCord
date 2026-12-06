@@ -116,7 +116,7 @@ func (h *Hub) Run() {
 			defer sessionSweepTicker.Stop()
 			voiceSweepTicker := time.NewTicker(60 * time.Second)
 			defer voiceSweepTicker.Stop()
-			tempRoomTicker := time.NewTicker(tempRoomSweepEvery)
+			tempRoomTicker := time.NewTicker(h.voiceHub.tempRooms.tick())
 			defer tempRoomTicker.Stop()
 
 			defer func() {

@@ -101,7 +101,7 @@ func TestOpenTempRoom_ConcurrentOpensMakeOneRoom(t *testing.T) {
 			t.Fatalf("open %d: id=%d err=%v, want room %d", i, ids[i], errs[i], ids[0])
 		}
 	}
-	all, err := f.svc.ListTempRoomIDs(ctx)
+	all, err := f.svc.ListTempRooms(ctx)
 	if err != nil || len(all) != 1 {
 		t.Fatalf("rooms = %v err=%v, want exactly one", all, err)
 	}
@@ -151,6 +151,30 @@ func TestOpenTempRoom_RefusesAHubNoLongerFlagged(t *testing.T) {
 	}
 }
 
+// A room on its way out (archived, row not yet gone) is neither handed back nor replaced:
+// the member is told to try again, and gets a fresh room once it is gone.
+func TestOpenTempRoom_ClosingRoomAsksForARetry(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTempRoomFixture(t)
+	room, _, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub)
+	mustDo(t, "OpenTempRoom", err)
+	if _, err := f.database.ExecContext(ctx, `UPDATE channels SET archived = 1 WHERE id = ?`, room.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub); !errors.Is(err, ErrTempRoomClosing) || !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrTempRoomClosing as a conflict", err)
+	}
+	deleted, _, err := f.svc.DeleteTempRoom(ctx, room.ID, func(int64) {})
+	if err != nil || !deleted {
+		t.Fatalf("delete: deleted=%v err=%v", deleted, err)
+	}
+	next, created, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub)
+	if err != nil || !created || next.ID == room.ID {
+		t.Fatalf("after the delete: room=%+v created=%v err=%v, want a new room", next, created, err)
+	}
+}
+
 // Only a plain voice channel can be a hub, and only an ordinary one can be AFK.
 func TestSetJoinToCreate_RefusesWhatCannotBeAHub(t *testing.T) {
 	t.Parallel()
@@ -196,8 +220,8 @@ func TestEditTempRoom_OwnerOnlyAndBounded(t *testing.T) {
 	if err != nil || edited.Name != "Helldivers" || edited.VoiceMaxUsers != 4 {
 		t.Fatalf("owner edit: %+v err=%v", edited, err)
 	}
-	if _, err := f.svc.EditTempRoom(ctx, f.actor, room.ID, TempRoomEdit{Name: &name}); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("non-owner edit: err = %v, want ErrForbidden", err)
+	if _, err := f.svc.EditTempRoom(ctx, f.actor, room.ID, TempRoomEdit{Name: &name}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("non-owner edit: err = %v, want ErrNotFound (the same answer as for a channel that is not a room)", err)
 	}
 	tooMany, empty := maxVoiceLimit+1, " "
 	if _, err := f.svc.EditTempRoom(ctx, f.owner.ID, room.ID, TempRoomEdit{VoiceMaxUsers: &tooMany}); !errors.Is(err, ErrBadRequest) {

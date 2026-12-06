@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,16 +20,19 @@ type tempRoomRig struct {
 
 func newTempRoomRig(t *testing.T, n int) *tempRoomRig {
 	t.Helper()
+	// Registered before the harness, so it runs after the harness has stopped the hub.
+	old := tempRoomNow
+	t.Cleanup(func() { tempRoomNow = old })
 	h := newVMHarnessSetup(t, n, nil, func(hub *Hub, database *db.DB) {
 		perms := service.NewPermissionService(database, permissions.NewChecker(database))
 		hub.seams.tempRooms = service.NewChannelService(database, perms)
+		// The tests drive the sweep themselves; the hub's own ticker must not run it too.
+		hub.voiceHub.tempRooms.every = time.Hour
 	})
 	r := &tempRoomRig{vmHarness: h, hubCh: h.chanOf("Join to talk")}
 	if err := h.db.SetChannelJoinToCreate(context.Background(), r.hubCh, true); err != nil {
 		t.Fatal(err)
 	}
-	old := tempRoomNow
-	t.Cleanup(func() { tempRoomNow = old })
 	return r
 }
 
@@ -81,10 +85,8 @@ func waitDeleted(t *testing.T, c *Client, id int64) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		for _, d := range drainRoomFrames(c).deleted {
-			if d == id {
-				return
-			}
+		if slices.Contains(drainRoomFrames(c).deleted, id) {
+			return
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -223,4 +225,35 @@ func TestTempRoom_DeleteEvictsAJoinThatRacedIt(t *testing.T) {
 		t.Fatalf("bob's client still names ch%d", ch)
 	}
 	r.check()
+}
+
+// An owner who comes back through the hub to a room that has been empty almost the whole
+// grace keeps it: the sweep that runs before their join of the room arrives leaves it.
+func TestTempRoom_OwnerHandedBackKeepsTheRoom(t *testing.T) {
+	r := newTempRoomRig(t, 1)
+	alice := r.members[0]
+	r.connect(alice)
+	room, _ := r.joinHub(alice)
+	t0 := time.Now()
+	r.sweepAt(t0)
+
+	tempRoomNow = func() time.Time { return t0.Add(tempRoomEmptyGrace - time.Second) }
+	if again, _ := r.joinHub(alice); again != room {
+		t.Fatalf("second hub join moved alice to ch%d, want her room ch%d", again, room)
+	}
+	r.sweepAt(t0.Add(tempRoomEmptyGrace + time.Second))
+	if !r.roomExists(room) {
+		t.Fatal("the room was deleted while its owner was on the way in")
+	}
+	if !r.join(alice, room) {
+		t.Fatal("alice could not join her room")
+	}
+
+	// Once the handoff is older than the grace and the room is empty again, it goes.
+	r.leave(alice)
+	r.sweepAt(t0.Add(3 * tempRoomEmptyGrace))
+	r.sweepAt(t0.Add(4*tempRoomEmptyGrace + time.Second))
+	if r.roomExists(room) {
+		t.Fatal("room still there long after its owner left")
+	}
 }

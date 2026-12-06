@@ -82,14 +82,28 @@ function drawAfk(channelId: number): HTMLSpanElement {
   return badge;
 }
 
-const TEMP_VOICE_BADGE = {
-  hub: { icon: "plus", text: "channel.joinToCreate", title: "channel.joinToCreateTitle" },
-  room: { icon: "clock", text: "channel.tempRoom", title: "channel.tempRoomTitle" },
-} as const;
+/** The badge's glyph, label and tooltip for a hub or a room. */
+function tempVoiceBadge(kind: "hub" | "room"): {
+  readonly icon: "plus" | "clock";
+  readonly text: string;
+  readonly title: string;
+} {
+  return kind === "hub"
+    ? {
+        icon: "plus",
+        text: shellText("channel.joinToCreate"),
+        title: shellText("channel.joinToCreateTitle"),
+      }
+    : {
+        icon: "clock",
+        text: shellText("channel.tempRoom"),
+        title: shellText("channel.tempRoomTitle"),
+      };
+}
 
 /** A "Join to create" hub's or a temporary room's mark; a readout, the server owns both. */
 function drawTempVoice(channelId: number, kind: "hub" | "room"): HTMLSpanElement {
-  const spec = TEMP_VOICE_BADGE[kind];
+  const spec = tempVoiceBadge(kind);
   const badge = createElement("span", {
     class: "ch-temp",
     "data-testid": `channel-temp-${channelId}`,
@@ -97,8 +111,8 @@ function drawTempVoice(channelId: number, kind: "hub" | "room"): HTMLSpanElement
   badge.dataset.kind = kind;
   const glyph = createElement("span", { "aria-hidden": "true" });
   glyph.appendChild(createIcon(spec.icon, 11));
-  appendChildren(badge, glyph, createElement("span", {}, shellText(spec.text)));
-  badge.title = shellText(spec.title);
+  appendChildren(badge, glyph, createElement("span", {}, spec.text));
+  badge.title = spec.title;
   return badge;
 }
 

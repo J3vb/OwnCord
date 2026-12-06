@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
 // MaxTempRooms is the most temporary voice rooms one server holds at a time.
@@ -22,11 +23,14 @@ type TempRoomStore interface {
 	OpenTempRoom(ctx context.Context, r db.NewTempRoom) (int64, bool, error)
 	SetChannelJoinToCreate(ctx context.Context, channelID int64, on bool) error
 	UpdateTempRoom(ctx context.Context, channelID int64, name string, maxUsers int) error
-	ListTempRoomIDs(ctx context.Context) ([]int64, error)
+	ListTempRooms(ctx context.Context) ([]db.TempRoomRef, error)
 }
 
 // ErrTempRoomLimit is the server's temporary room limit, reached.
 var ErrTempRoomLimit = errors.New("too many voice rooms are open on this server")
+
+// ErrTempRoomClosing is the member's previous room, still being deleted: worth a retry.
+var ErrTempRoomClosing = errors.New("your previous voice room is closing, try again in a moment")
 
 // OpenTempRoom returns the member's temporary voice room for the join-to-create channel
 // hub, making it when they have none; created says which. The caller has already
@@ -47,6 +51,8 @@ func (s *ChannelService) OpenTempRoom(ctx context.Context, owner *db.User, hub *
 	switch {
 	case errors.Is(err, db.ErrTempRoomLimit):
 		return nil, false, fmt.Errorf("%w%.0w", ErrTempRoomLimit, ErrConflict)
+	case errors.Is(err, db.ErrTempRoomClosing):
+		return nil, false, fmt.Errorf("%w%.0w", ErrTempRoomClosing, ErrConflict)
 	case errors.Is(err, db.ErrNotFound):
 		return nil, false, fmt.Errorf("%w: channel not found", ErrNotFound)
 	case err != nil:
@@ -54,8 +60,12 @@ func (s *ChannelService) OpenTempRoom(ctx context.Context, owner *db.User, hub *
 	}
 	tail := context.WithoutCancel(ctx)
 	room, err = s.st.GetChannel(tail, id)
-	if err != nil || room == nil {
+	if err != nil {
 		return nil, false, fmt.Errorf("%w: failed to fetch voice room: %w", ErrInternal, err)
+	}
+	if room == nil || room.Archived {
+		// The sweep deleted the room between the transaction and this read.
+		return nil, false, fmt.Errorf("%w%.0w", ErrTempRoomClosing, ErrConflict)
 	}
 	if existing {
 		return room, false, nil
@@ -179,30 +189,18 @@ func (s *ChannelService) EditTempRoom(ctx context.Context, actorID, channelID in
 	if err != nil {
 		return nil, err
 	}
-	if !ch.TempRoom || ch.Archived {
+	// Everyone but the owner gets the same answer as for a channel that is not a room, so the
+	// call says nothing about a room the caller may not see; an owner who has since lost sight
+	// of their room is refused the same way.
+	if !ch.TempRoom || ch.Archived || ch.TempOwnerID == 0 || ch.TempOwnerID != actorID {
 		return nil, fmt.Errorf("%w: voice room not found", ErrNotFound)
 	}
-	if ch.TempOwnerID == 0 || ch.TempOwnerID != actorID {
-		return nil, fmt.Errorf("only the room's owner can change it%.0w", ErrForbidden)
+	if err := s.requireRoomView(ctx, actorID, channelID); err != nil {
+		return nil, err
 	}
-	name, maxUsers := ch.Name, ch.VoiceMaxUsers
-	if edit.Name != nil {
-		meta, mErr := cleanChannelMeta(*edit.Name, "", "")
-		if mErr != nil {
-			return nil, mErr
-		}
-		if !strings.EqualFold(meta.Name, ch.Name) {
-			if err := s.requireChannelNameFree(ctx, meta.Name, ch.Type, ch.CategoryID, ch.ID); err != nil {
-				return nil, err
-			}
-		}
-		name = meta.Name
-	}
-	if edit.VoiceMaxUsers != nil {
-		if *edit.VoiceMaxUsers < 0 || *edit.VoiceMaxUsers > maxVoiceLimit {
-			return nil, fmt.Errorf("voice_max_users must be between 0 and %d%.0w", maxVoiceLimit, ErrBadRequest)
-		}
-		maxUsers = *edit.VoiceMaxUsers
+	name, maxUsers, err := s.tempRoomEditValues(ctx, ch, edit)
+	if err != nil {
+		return nil, err
 	}
 	if name == ch.Name && maxUsers == ch.VoiceMaxUsers {
 		return ch, nil
@@ -221,16 +219,16 @@ func (s *ChannelService) EditTempRoom(ctx context.Context, actorID, channelID in
 	return updated, nil
 }
 
-// ListTempRoomIDs returns every temporary voice room's id.
-func (s *ChannelService) ListTempRoomIDs(ctx context.Context) ([]int64, error) {
+// ListTempRooms returns every temporary voice room and its owner.
+func (s *ChannelService) ListTempRooms(ctx context.Context) ([]db.TempRoomRef, error) {
 	if s.temp == nil {
 		return nil, nil
 	}
-	ids, err := s.temp.ListTempRoomIDs(ctx)
+	rooms, err := s.temp.ListTempRooms(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("%w: failed to list voice rooms: %w", ErrInternal, err)
 	}
-	return ids, nil
+	return rooms, nil
 }
 
 // DeleteTempRoom deletes an empty temporary voice room with the same archive, evict,
@@ -252,4 +250,44 @@ func (s *ChannelService) DeleteTempRoom(ctx context.Context, channelID int64, ev
 	}
 	slog.Info("temporary voice room deleted", "channel_id", channelID, "owner_id", ch.TempOwnerID)
 	return true, nil, nil
+}
+
+// requireRoomView refuses, as not found, an owner who can no longer see their room.
+func (s *ChannelService) requireRoomView(ctx context.Context, actorID, channelID int64) error {
+	if s.perms == nil {
+		return fmt.Errorf("%w: permission service unavailable", ErrInternal)
+	}
+	sub, err := s.perms.Subject(ctx, actorID, channelID)
+	if err != nil {
+		return fmt.Errorf("%w: failed to resolve channel access: %w", ErrInternal, err)
+	}
+	if permissions.CanViewChannel(sub) != nil {
+		return fmt.Errorf("%w: voice room not found", ErrNotFound)
+	}
+	return nil
+}
+
+// tempRoomEditValues is the room's name and user limit after edit, checked: a cleaned name
+// free in its category, and a limit within 0..maxVoiceLimit.
+func (s *ChannelService) tempRoomEditValues(ctx context.Context, ch *db.Channel, edit TempRoomEdit) (name string, maxUsers int, err error) {
+	name, maxUsers = ch.Name, ch.VoiceMaxUsers
+	if edit.Name != nil {
+		meta, mErr := cleanChannelMeta(*edit.Name, "", "")
+		if mErr != nil {
+			return "", 0, mErr
+		}
+		if !strings.EqualFold(meta.Name, ch.Name) {
+			if fErr := s.requireChannelNameFree(ctx, meta.Name, ch.Type, ch.CategoryID, ch.ID); fErr != nil {
+				return "", 0, fErr
+			}
+		}
+		name = meta.Name
+	}
+	if edit.VoiceMaxUsers != nil {
+		if *edit.VoiceMaxUsers < 0 || *edit.VoiceMaxUsers > maxVoiceLimit {
+			return "", 0, fmt.Errorf("voice_max_users must be between 0 and %d%.0w", maxVoiceLimit, ErrBadRequest)
+		}
+		maxUsers = *edit.VoiceMaxUsers
+	}
+	return name, maxUsers, nil
 }

@@ -344,8 +344,14 @@ func (h *Hub) voiceJoinOpenTempRoom(fctx context.Context, c *Client, hub *db.Cha
 		c.sendMsg(buildErrorMsgWithID(ErrCodeInternal, "voice rooms are not available on this server", reqID))
 		return
 	}
+	// Stamped before the lookup: a room the sweep sees after this is the owner's on its way
+	// in, so it gets a fresh grace however long it has been empty.
+	h.voiceHub.tempRooms.noteHandoff(c.userID, tempRoomNow())
 	room, created, err := svc.OpenTempRoom(fctx, c.user, hub)
 	switch {
+	case errors.Is(err, service.ErrTempRoomClosing):
+		c.sendMsg(buildErrorMsgWithID(ErrCodeConflict, "your previous voice room is closing, try again in a moment", reqID))
+		return
 	case errors.Is(err, service.ErrTempRoomLimit):
 		c.sendMsg(buildErrorMsgWithID(ErrCodeChannelFull, "too many voice rooms are open, try again later", reqID))
 		return
@@ -359,7 +365,7 @@ func (h *Hub) voiceJoinOpenTempRoom(fctx context.Context, c *Client, hub *db.Cha
 	}
 	if created {
 		// Before voice_moved on the owner's own queue, so their channel list knows the room first.
-		h.BroadcastChannelCreate(room)
+		h.BroadcastChannelCreate(room) //nolint:contextcheck // the broadcast is queued on the hub, past the frame's deadline by design
 	}
 	if !c.trySendMsg(buildVoiceMoved(room.ID, voiceMovedReasonTempRoom, 0)) {
 		slog.Info("ws voice_join: member was reconnecting, voice room left for the sweep", "user_id", c.userID, "channel_id", room.ID)

@@ -1863,12 +1863,12 @@ The channel object, as `GET /api/v1/channels` lists it.
 
 #### Errors
 
-| Status | Code          | Cause                                              |
-| ------ | ------------- | -------------------------------------------------- |
-| 400    | `BAD_REQUEST` | A name or limit outside the rules                  |
-| 403    | `FORBIDDEN`   | The caller is not the room's owner                 |
-| 404    | `NOT_FOUND`   | No such channel, or it is not a temporary room     |
-| 409    | `CONFLICT`    | Another voice channel in the category has the name |
+| Status | Code           | Cause                                                                                         |
+| ------ | -------------- | --------------------------------------------------------------------------------------------- |
+| 400    | `BAD_REQUEST`  | A name or limit outside the rules                                                             |
+| 404    | `NOT_FOUND`    | No such channel, not a temporary room, or the caller is not its owner or can no longer see it |
+| 409    | `CONFLICT`     | Another voice channel in the category has the name                                            |
+| 429    | `RATE_LIMITED` | Too many room changes from this account; `Retry-After` gives the wait                         |
 
 ---
 

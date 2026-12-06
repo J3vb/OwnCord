@@ -66,13 +66,11 @@ func channelFromFields(f channelFields) Channel {
 			Archived: f.ThreadArchived != 0,
 			Locked:   f.ThreadLocked != 0,
 		},
-		Forum:      forumFromFields(f),
-		JoinLocked: f.JoinLocked != 0,
-		TempVoice: TempVoice{
-			JoinToCreate: f.JoinToCreate != 0,
-			TempRoom:     f.TempRoom != 0,
-			TempOwnerID:  f.TempOwnerID,
-		},
+		Forum:        forumFromFields(f),
+		JoinLocked:   f.JoinLocked != 0,
+		JoinToCreate: f.JoinToCreate != 0,
+		TempRoom:     f.TempRoom != 0,
+		TempOwnerID:  f.TempOwnerID,
 	}
 }
 

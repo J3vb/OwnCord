@@ -114,14 +114,14 @@ INSERT INTO channel_user_overrides (channel_id, user_id, allow, deny)
 SELECT sqlc.arg(to_channel_id), cu.user_id, cu.allow, cu.deny
 FROM channel_user_overrides cu WHERE cu.channel_id = sqlc.arg(from_channel_id);
 
--- name: GetTempRoomIDByOwner :one
-SELECT id FROM channels WHERE temp_owner_id = ?;
+-- name: GetTempRoomByOwner :one
+SELECT id, archived FROM channels WHERE temp_owner_id = ?;
 
 -- name: CountTempRooms :one
 SELECT COUNT(*) FROM channels WHERE temp_room = 1;
 
--- name: ListTempRoomIDs :many
-SELECT id FROM channels WHERE temp_room = 1 ORDER BY id ASC;
+-- name: ListTempRooms :many
+SELECT id, COALESCE(temp_owner_id, 0) AS owner_id FROM channels WHERE temp_room = 1 ORDER BY id ASC;
 
 -- name: SetChannelJoinToCreate :execrows
 UPDATE channels SET join_to_create = sqlc.arg(join_to_create)
