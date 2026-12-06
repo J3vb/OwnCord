@@ -102,7 +102,7 @@ anything an operator must do first.)
 
 ### Added
 
-- **Incoming webhooks**: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an @everyone switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. See `docs/webhooks.md`.
+- **Incoming webhooks**: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an @everyone switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. The database gains two tables (migration 098). See `docs/webhooks.md`.
 - **Default notification level, set by the admin.** Admins can choose All messages or Only @mentions for the whole server (Settings, Default notifications) and for single channels (the channel's edit dialog). Members' apps use it for anyone who has not chosen a level for that channel or server, and the choice follows a change straight away. A member's own choice always wins, phone push is unchanged, and the database gains one column (migration 099).
 
 ### Known issues

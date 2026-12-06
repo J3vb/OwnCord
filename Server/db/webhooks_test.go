@@ -70,7 +70,7 @@ func TestWebhookMessage_CarriesAuthorAndSurvivesWebhookDelete(t *testing.T) {
 
 	w, err := database.CreateWebhook(ctx, db.NewWebhook{ChannelID: ch, Name: "Deploys", TokenHash: []byte("h1"), CreatedBy: author})
 	mustDo(t, "CreateWebhook", err)
-	post, err := database.CreateWebhookMessage(ctx, db.WebhookPostParams{WebhookID: w.ID, TokenHash: []byte("h1"), Content: "built"})
+	post, err := database.CreateWebhookMessage(ctx, db.WebhookPostParams{WebhookID: w.ID, TokenHash: []byte("h1"), ChannelID: ch, Content: "built"})
 	mustDo(t, "CreateWebhookMessage", err)
 
 	msgs, err := database.GetMessagesForAPI(ctx, ch, 0, 50, author)
@@ -87,8 +87,67 @@ func TestWebhookMessage_CarriesAuthorAndSurvivesWebhookDelete(t *testing.T) {
 		msgs[0].WebhookAuthor.WebhookID != nil || msgs[0].WebhookAuthor.Name != "Deploys" {
 		t.Fatalf("after delete = %+v, want the message kept with its name and no webhook id", msgs)
 	}
-	_, err = database.CreateWebhookMessage(ctx, db.WebhookPostParams{WebhookID: w.ID, TokenHash: []byte("h1"), Content: "late"})
+	_, err = database.CreateWebhookMessage(ctx, db.WebhookPostParams{WebhookID: w.ID, TokenHash: []byte("h1"), ChannelID: ch, Content: "late"})
 	if !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("post after delete = %v, want ErrNotFound", err)
+	}
+}
+
+func webhookMessageCount(t *testing.T, database *db.DB) int {
+	t.Helper()
+	var n int
+	if err := database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM message_webhook_authors`).Scan(&n); err != nil {
+		t.Fatalf("count webhook messages: %v", err)
+	}
+	return n
+}
+
+// A post whose caller authenticated before the webhook changed must write nothing: the transaction checks the
+// token hash and the channel again.
+func TestCreateWebhookMessage_StaleAuthenticationPostsNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, database *db.DB, id, otherCh int64, actor int64)
+	}{
+		{"rotated", func(t *testing.T, database *db.DB, id, _, _ int64) {
+			mustDo(t, "RotateWebhookToken", database.RotateWebhookToken(ctx, id, []byte("h2")))
+		}},
+		{"deleted", func(t *testing.T, database *db.DB, id, _, _ int64) {
+			mustDo(t, "DeleteWebhook", database.DeleteWebhook(ctx, id))
+		}},
+		{"moved", func(t *testing.T, database *db.DB, id, otherCh, actor int64) {
+			_, err := database.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: otherCh, Name: "Deploys", ActorID: actor})
+			mustDo(t, "UpdateWebhook", err)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			database := openMigratedMemory(t)
+			author := seedUser(t, database, "alice")
+			ch := seedChannel(t, database, "general")
+			other := seedChannel(t, database, "other")
+			w, err := database.CreateWebhook(ctx, db.NewWebhook{ChannelID: ch, Name: "Deploys", TokenHash: []byte("h1"), CreatedBy: author})
+			mustDo(t, "CreateWebhook", err)
+			target, err := database.AuthenticateWebhook(ctx, w.ID, []byte("h1"))
+			mustDo(t, "AuthenticateWebhook", err)
+
+			tc.change(t, database, w.ID, other, author)
+
+			_, err = database.CreateWebhookMessage(ctx, db.WebhookPostParams{
+				WebhookID: w.ID, TokenHash: []byte("h1"), ChannelID: target.ChannelID, Content: "stale",
+			})
+			if !errors.Is(err, db.ErrNotFound) {
+				t.Fatalf("post with stale authentication = %v, want ErrNotFound", err)
+			}
+			if n := webhookMessageCount(t, database); n != 0 {
+				t.Fatalf("%d webhook messages written, want none", n)
+			}
+			var msgs int
+			if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages WHERE content = 'stale'`).Scan(&msgs); err != nil || msgs != 0 {
+				t.Fatalf("message rows = %d, %v; want none", msgs, err)
+			}
+		})
 	}
 }

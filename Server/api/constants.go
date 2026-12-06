@@ -42,6 +42,10 @@ const (
 
 	clientUpdateRateLimitPerMinute = 30
 
+	// Per IP on the public webhook post route, checked before the body is read. Generous, so one LAN host
+	// running several tools stays under it; each webhook also has its own posting limit.
+	webhookPostRateLimitPerMinute = 120
+
 	// Per IP, before any auth; shared-NAT communities raise it with the auth rate multiplier.
 	wsUpgradeRateLimitPerMinute = 60
 

@@ -55,14 +55,14 @@ curl -H "Content-Type: application/json" \
 
 ## Limits and answers
 
-| Status | Meaning                                                  |
-| ------ | -------------------------------------------------------- |
-| 204    | Posted.                                                  |
-| 200    | Posted (with `?wait=true`).                              |
-| 400    | Empty or invalid body, or the channel cannot take it.    |
-| 404    | Unknown webhook or wrong token.                          |
-| 413    | Body over 64 KiB.                                        |
-| 429    | More than 30 posts a minute; wait `Retry-After` seconds. |
+| Status | Meaning                                                                                                |
+| ------ | ------------------------------------------------------------------------------------------------------ |
+| 204    | Posted.                                                                                                |
+| 200    | Posted (with `?wait=true`).                                                                            |
+| 400    | Empty or invalid body, or the channel cannot take it.                                                  |
+| 404    | Unknown webhook or wrong token.                                                                        |
+| 413    | Body over 64 KiB.                                                                                      |
+| 429    | More than 30 posts a minute, or 120 requests a minute from one IP address; wait `Retry-After` seconds. |
 
 Long messages are cut to the normal message length.
 

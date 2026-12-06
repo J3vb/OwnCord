@@ -111,7 +111,7 @@ var routeGroups = []routeGroup{
 		}
 	}},
 	// The webhook post route takes no session: the id and token in the path are the credential.
-	{"webhooks", func(r chi.Router, d *routeDeps) { MountWebhookRoutes(r, d.svc) }},
+	{"webhooks", func(r chi.Router, d *routeDeps) { MountWebhookRoutes(r, d.svc, d.limiter, d.cfg.Server.TrustedProxies) }},
 	{"reports", func(r chi.Router, d *routeDeps) { routerReportRoutes(r, d.svc, d.hub) }},
 	// Administrators only: they expose the Go runtime version and the LiveKit node IP, which aid targeted
 	// attacks.

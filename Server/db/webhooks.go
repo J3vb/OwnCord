@@ -347,8 +347,12 @@ func ensureWebhookAccountTx(ctx context.Context, q *dbgen.Queries) (int64, error
 // WebhookPostParams is one post the transaction checks and writes. Name is the per-message display name
 // override, "" for the webhook's own.
 type WebhookPostParams struct {
-	WebhookID        int64
-	TokenHash        []byte
+	WebhookID int64
+	TokenHash []byte
+	// ChannelID is the channel the caller authenticated against and resolved its mentions for. The
+	// transaction posts nothing when the webhook has moved since, so a message lands only in the channel its
+	// mentions were resolved for.
+	ChannelID        int64
 	Name             string
 	Content          string
 	MentionedUserIDs []int64
@@ -378,6 +382,9 @@ func (d *DB) CreateWebhookMessage(ctx context.Context, p WebhookPostParams) (*We
 	target, err := webhookTargetTx(ctx, tx, p.WebhookID, p.TokenHash)
 	if err != nil {
 		return nil, err
+	}
+	if target.ChannelID != p.ChannelID {
+		return nil, ErrNotFound
 	}
 	if ok, err := webhookChannelOK(ctx, tx, target.ChannelID); err != nil || !ok {
 		return nil, errors.Join(ErrWebhookChannel, err)

@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/httperr"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -20,10 +22,13 @@ const webhookMaxBodySize = 64 << 10
 // MountWebhookRoutes registers the incoming-webhook post route, under /api/webhooks as well as /api/v1/webhooks.
 // There is no session: the id and token in the path are the credential, so every refusal of a bad pair is the
 // same 404.
-func MountWebhookRoutes(r chi.Router, svc *service.Services) {
+//
+// Requests are limited per client IP before the body is read, under a key prefix of their own.
+func MountWebhookRoutes(r chi.Router, svc *service.Services, limiter *auth.RateLimiter, trustedProxies []string) {
 	if svc.Webhooks == nil {
 		return
 	}
+	r = r.With(RateLimitMiddleware(limiter, "webhook_post:", webhookPostRateLimitPerMinute, time.Minute, trustedProxies))
 	h := handlePostWebhook(svc.Webhooks)
 	r.Post("/api/webhooks/{id}/{token}", h)
 	r.Post("/api/v1/webhooks/{id}/{token}", h)

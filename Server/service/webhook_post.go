@@ -87,8 +87,8 @@ func (s *WebhookService) accountID(ctx context.Context) (int64, error) {
 }
 
 // Post checks the token and posts a message into the webhook's channel. An unknown webhook and a wrong token
-// are the same ErrNotFound. The token is checked again in the transaction that writes, so a webhook deleted or
-// rotated meanwhile posts nothing.
+// are the same ErrNotFound. The token and the channel are checked again in the transaction that writes, so a
+// webhook deleted, rotated or moved meanwhile posts nothing.
 func (s *WebhookService) Post(ctx context.Context, id int64, token string, in WebhookPostInput) (*WebhookPostResult, error) {
 	hash := HashWebhookToken(token)
 	target, err := s.st.AuthenticateWebhook(ctx, id, hash)
@@ -112,7 +112,7 @@ func (s *WebhookService) Post(ctx context.Context, id int64, token string, in We
 	mentions := s.resolveWebhookMentions(ctx, content, account, target)
 
 	post, err := s.st.CreateWebhookMessage(ctx, db.WebhookPostParams{
-		WebhookID: id, TokenHash: hash, Name: webhookDisplayName(in.Username), Content: content,
+		WebhookID: id, TokenHash: hash, ChannelID: target.ChannelID, Name: webhookDisplayName(in.Username), Content: content,
 		MentionedUserIDs: mentions.UserIDs, MentionedRoleIDs: mentions.RoleIDs, MentionsEveryone: mentions.Everyone,
 	})
 	switch {
@@ -176,4 +176,7 @@ func (s *WebhookService) afterPost(ctx context.Context, res *WebhookPostResult, 
 	} else {
 		slog.Debug("webhook message stored without a live notifier", "msg_id", msgID)
 	}
+	// After the live delivery, as for an ordinary message, so a card that is ready at once is sequenced
+	// behind the message.
+	m.QueueLinkPreviews(newLinkJob(msgID, channelID, authorID, res.Content, res.Timestamp, false))
 }

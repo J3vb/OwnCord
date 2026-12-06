@@ -39,7 +39,7 @@ func newWebhookHarness(t *testing.T) *webhookHarness {
 		t.Fatalf("create webhook: %v", err)
 	}
 	r := chi.NewRouter()
-	api.MountWebhookRoutes(r, svc)
+	api.MountWebhookRoutes(r, svc, auth.NewRateLimiter(), nil)
 	return &webhookHarness{router: r, id: view.ID, token: token}
 }
 
@@ -151,5 +151,33 @@ func TestWebhookPost_RateLimitedSendsRetryAfter(t *testing.T) {
 	}
 	if rec.Header().Get("Retry-After") == "" {
 		t.Error("429 without Retry-After")
+	}
+}
+
+// The route is limited per client IP before the body is read: past the limit the answer is a 429 with
+// Retry-After, whatever the body or the token.
+func TestWebhookPost_PerIPRateLimitBeforeBody(t *testing.T) {
+	t.Parallel()
+	h := newWebhookHarness(t)
+	path := h.path("/api/webhooks")
+	var last *httptest.ResponseRecorder
+	for range 130 {
+		last = h.post(path, "application/json", `not json at all`)
+		if last.Code == http.StatusTooManyRequests {
+			break
+		}
+		if last.Code != http.StatusBadRequest {
+			t.Fatalf("status %d body %s", last.Code, last.Body.String())
+		}
+	}
+	if last.Code != http.StatusTooManyRequests {
+		t.Fatalf("no 429 after 130 posts, last status %d", last.Code)
+	}
+	if last.Header().Get("Retry-After") == "" {
+		t.Error("429 without Retry-After")
+	}
+	// A guessed token is limited the same way, and the limit is the route's, not the webhook's.
+	if rec := h.post(fmt.Sprintf("/api/webhooks/%d/wrong", h.id), "application/json", `{"content":"x"}`); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("bad token past the limit: status %d", rec.Code)
 	}
 }

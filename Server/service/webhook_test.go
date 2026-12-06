@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/linkpreview"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -224,5 +225,66 @@ func TestWebhookPost_RateLimited(t *testing.T) {
 	}
 	if limited == nil || limited.RetryAfter <= 0 {
 		t.Fatalf("expected a rate limit with a wait, got %v", limited)
+	}
+}
+
+// movingStore moves the webhook to another channel right after it authenticates, the window between a post's
+// check and its write.
+type movingStore struct {
+	*db.DB
+	moveTo int64
+	actor  int64
+}
+
+func (m *movingStore) AuthenticateWebhook(ctx context.Context, id int64, hash []byte) (*db.WebhookTarget, error) {
+	target, err := m.DB.AuthenticateWebhook(ctx, id, hash)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := m.DB.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: m.moveTo, Name: target.Name, ActorID: m.actor}); err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
+func TestWebhookPost_MovedBetweenAuthAndInsertPostsNothing(t *testing.T) {
+	t.Parallel()
+	f := newWebhookFixture(t, false)
+	seedChannel(t, f.db, &db.Channel{ID: 11, Name: "other", Type: "text"})
+	permSvc := NewPermissionService(f.db, permissions.NewChecker(f.db))
+	msgs := NewMessageService(f.db, permSvc, nil)
+	msgs.RunBackgroundInlineForTest()
+	svc := NewWebhookService(&movingStore{DB: f.db, moveTo: 11, actor: 1}, msgs)
+
+	_, err := svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "hello"})
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("post across a move = %v, want ErrNotFound", err)
+	}
+	var n int
+	if err := f.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM message_webhook_authors`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("webhook messages = %d, %v; want none", n, err)
+	}
+}
+
+func TestWebhookPost_QueuesLinkPreviews(t *testing.T) {
+	t.Parallel()
+	f := newWebhookFixture(t, false)
+	q := &recordingUnfurler{}
+	f.svc.msgs.SetLinkUnfurler(q)
+	res, err := f.svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "build https://example.com/run/1 done"})
+	if err != nil {
+		t.Fatalf("Post: %v", err)
+	}
+	if _, err := f.svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "no links here"}); err != nil {
+		t.Fatalf("Post: %v", err)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.jobs) != 1 {
+		t.Fatalf("queued %d jobs, want 1 (the post with a link)", len(q.jobs))
+	}
+	var job linkpreview.Job = q.jobs[0]
+	if job.MessageID != res.MessageID || job.ChannelID != 10 || job.Edited {
+		t.Fatalf("job = %+v, want message %d in channel 10, not an edit", job, res.MessageID)
 	}
 }

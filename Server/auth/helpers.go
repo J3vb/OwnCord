@@ -12,14 +12,15 @@ import (
 )
 
 // ValidateUsername checks length (2-32 runes after trim), printable characters
-// only, and the reserved "[deleted-…]" / "[denied-…]" / "[imported…]" names.
+// only, and the reserved "[deleted-…]" / "[denied-…]" / "[imported…]" / "[webhook…]" names.
 func ValidateUsername(username string) error {
 	username = strings.TrimSpace(username)
 	// Older databases still hold "[deleted-<id>]" rows, and "[denied-<id>]" marks a
 	// refused application; the namespaces stay reserved so a registration cannot
-	// impersonate them. "[imported…]" is the hidden account owning imported history.
+	// impersonate them. "[imported…]" is the hidden account owning imported history and
+	// "[webhook…]" the one owning webhook messages.
 	if lower := strings.ToLower(username); strings.HasSuffix(lower, "]") &&
-		(strings.HasPrefix(lower, "[deleted-") || strings.HasPrefix(lower, "[denied-") || strings.HasPrefix(lower, "[imported")) {
+		(strings.HasPrefix(lower, "[deleted-") || strings.HasPrefix(lower, "[denied-") || strings.HasPrefix(lower, "[imported") || strings.HasPrefix(lower, "[webhook")) {
 		return fmt.Errorf("username is reserved")
 	}
 	n := len([]rune(username))

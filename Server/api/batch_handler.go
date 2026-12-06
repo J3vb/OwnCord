@@ -428,7 +428,7 @@ func handleBatch(root http.Handler) http.HandlerFunc {
 // string can carry a credential.
 func logBatchRefused(outer *http.Request, pathPart string) {
 	slog.InfoContext(outer.Context(), "batch entry refused: path cannot be batched",
-		"path", truncateForLog(pathPart, maxLoggedPathLen))
+		"path", logPath(pathPart))
 }
 
 // batchSubRequestID is "<outer>.b<n>", with the outer part trimmed so the whole id stays within
