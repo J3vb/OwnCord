@@ -57,8 +57,10 @@
   flex-shrink: 0;
 }
 
-/* The moon and "AFK" on the server's AFK voice channel. */
-.channel-item .ch-afk {
+/* The moon and "AFK" on the server's AFK voice channel, and the mark on a
+   "Join to create" channel or a temporary room. */
+.channel-item .ch-afk,
+.channel-item .ch-temp {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -69,6 +71,7 @@
   flex-shrink: 0;
 }
 
-.channel-item .ch-afk + .ch-capacity {
+.channel-item .ch-afk + .ch-capacity,
+.channel-item .ch-temp + .ch-capacity {
   margin-left: 6px;
 }

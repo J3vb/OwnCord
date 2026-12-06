@@ -60,6 +60,9 @@ describe("readyChannelMap", () => {
       voiceMaxVideo: 0,
       passwordProtected: undefined,
       afk: false,
+      joinToCreate: false,
+      tempRoom: false,
+      tempOwnerId: 0,
       forum: undefined,
     });
   });
@@ -155,6 +158,9 @@ describe("addChannel merge", () => {
       voiceMaxVideo: 0,
       passwordProtected: undefined,
       afk: false,
+      joinToCreate: false,
+      tempRoom: false,
+      tempOwnerId: 0,
       forum: undefined,
     });
   });
@@ -278,6 +284,9 @@ describe("updateChannel merge", () => {
       voice_max_video: 2,
       password_protected: true,
       afk: true,
+      join_to_create: true,
+      temp_room: true,
+      temp_owner_id: 42,
       forum,
     });
 
@@ -295,6 +304,9 @@ describe("updateChannel merge", () => {
       voiceMaxVideo: 2,
       passwordProtected: true,
       afk: true,
+      joinToCreate: true,
+      tempRoom: true,
+      tempOwnerId: 42,
       forum,
     });
   });
@@ -330,5 +342,25 @@ describe("updateChannel merge", () => {
     expect(after.channels).not.toBe(before.channels);
     expect(after.channels.get(3)).not.toBe(before.channels.get(3));
     expect(after.channels.get(4)).toBe(before.channels.get(4));
+  });
+});
+
+describe("join to create fields", () => {
+  it("reads the hub, the room and its owner from ready and from channel_create", () => {
+    const map = readyChannelMap([
+      { ...readyChannel(1, "hub", 0), type: "voice", join_to_create: true },
+      { ...readyChannel(2, "Ann's room", 1), type: "voice", temp_room: true, temp_owner_id: 9 },
+    ]);
+    expect(map.get(1)).toMatchObject({ joinToCreate: true, tempRoom: false, tempOwnerId: 0 });
+    expect(map.get(2)).toMatchObject({ joinToCreate: false, tempRoom: true, tempOwnerId: 9 });
+
+    addChannel(created({ type: "voice", temp_room: true, temp_owner_id: 5 }));
+    expect(row(7)).toMatchObject({ tempRoom: true, tempOwnerId: 5 });
+  });
+
+  it("keeps the room's owner when a re-sent channel_create leaves the fields out", () => {
+    addChannel(created({ type: "voice", temp_room: true, temp_owner_id: 5 }));
+    addChannel(created({ type: "voice" }));
+    expect(row(7)).toMatchObject({ tempRoom: true, tempOwnerId: 5, joinToCreate: false });
   });
 });

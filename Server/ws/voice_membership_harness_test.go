@@ -323,6 +323,13 @@ func newVMHarness(t *testing.T, n int) *vmHarness {
 // running; a store swapped in afterwards races the hub's own loops.
 func newVMHarnessWithVoice(t *testing.T, n int, wrap func(VoiceStore) VoiceStore) *vmHarness {
 	t.Helper()
+	return newVMHarnessSetup(t, n, wrap, nil)
+}
+
+// newVMHarnessSetup is newVMHarnessWithVoice with beforeRun, which wires a hub seam
+// before the hub loop starts reading it.
+func newVMHarnessSetup(t *testing.T, n int, wrap func(VoiceStore) VoiceStore, beforeRun func(*Hub, *db.DB)) *vmHarness {
+	t.Helper()
 	database := newHarvestVoiceDB(t)
 	sfu := newFakeSFU()
 	lk := sfu.serve(t)
@@ -332,6 +339,9 @@ func newVMHarnessWithVoice(t *testing.T, n int, wrap func(VoiceStore) VoiceStore
 		opts.Voice = wrap(service.NewVoiceService(database))
 	}
 	hub := newTestHubWith(t, opts)
+	if beforeRun != nil {
+		beforeRun(hub, database)
+	}
 	go hub.Run()
 	t.Cleanup(hub.Stop)
 

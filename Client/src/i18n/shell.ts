@@ -116,6 +116,13 @@ export const shellText = defineCatalog("shell", {
   "channel.stopListeningTo": "Stop listening to {name}",
   "channel.afk": "AFK",
   "channel.afkTitle": "AFK channel — idle members are moved here and can only listen",
+  "channel.joinToCreate": "Create",
+  "channel.joinToCreateTitle": "Join to create — joining opens your own voice room",
+  "channel.tempRoom": "Temp",
+  "channel.tempRoomTitle": "Temporary room — deleted once it has been empty for 30 seconds",
+  "channel.editRoom": "Edit Room",
+  "channel.editRoomTitle": "Edit Your Room",
+  "channel.roomUpdateFailed": "Could not update the room",
   "channel.mutedByModerator": "Muted by a moderator",
   "channel.deafenedByModerator": "Deafened by a moderator",
   "channel.deafened": "Deafened",
@@ -172,6 +179,9 @@ export const shellText = defineCatalog("shell", {
   "channelForm.nsfwHint":
     "Each member must agree before the channel's messages, images and files load; the server withholds them until then. The channel is marked in the sidebar.",
   "channelForm.voiceLimits": "Voice Limits",
+  "channelForm.joinToCreate": "Join to create",
+  "channelForm.joinToCreateHint":
+    "Joining this channel opens the member's own temporary room next to it. The room is deleted once it has been empty for 30 seconds.",
   "channelForm.userLimit": "User Limit",
   "channelForm.userLimitHint": "How many members may be connected at once. 0 = unlimited.",
   "channelForm.videoLimit": "Video Limit",

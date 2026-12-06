@@ -45,4 +45,5 @@ type hubLifecycle struct {
 	// skipped, not stacked.
 	sessionSweepInFlight                                         atomic.Bool
 	voiceSweepInFlight, voiceReconcileInFlight, afkSweepInFlight atomic.Bool
+	tempRoomSweepInFlight                                        atomic.Bool
 }

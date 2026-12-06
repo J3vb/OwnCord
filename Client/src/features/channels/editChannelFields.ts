@@ -40,6 +40,11 @@ export interface EditChannelData {
    * password, anything else sets or changes it. Absent keeps it as it is.
    */
   readonly password?: string;
+  /**
+   * Not part of the PATCH: the "Join to create" flag has its own call (PUT
+   * .../join-to-create), which the opener sends after the PATCH.
+   */
+  readonly join_to_create?: boolean;
 }
 
 export type EditChannelPatch = { -readonly [K in keyof EditChannelData]: EditChannelData[K] };
@@ -67,6 +72,28 @@ export function buildVoiceLimitField(
   input.value = String(clampVoiceLimit(value));
   const hint = createElement("div", { class: "form-hint" }, hintText);
   appendChildren(group, label, input, hint);
+  return { group, input };
+}
+
+/** The "Join to create" checkbox of a voice channel's limits section. */
+export function buildJoinToCreateField(checked: boolean): {
+  group: HTMLDivElement;
+  input: HTMLInputElement;
+} {
+  const group = createElement("div", { class: "form-group" });
+  const row = createElement("label", { class: "form-check" });
+  const input = createElement("input", {
+    type: "checkbox",
+    "data-testid": "edit-channel-join-to-create-checkbox",
+  });
+  input.checked = checked;
+  appendChildren(row, input, createElement("span", {}, shellText("channelForm.joinToCreate")));
+  const hint = createElement(
+    "div",
+    { class: "form-hint" },
+    shellText("channelForm.joinToCreateHint"),
+  );
+  appendChildren(group, row, hint);
   return { group, input };
 }
 
@@ -136,6 +163,8 @@ export interface EditChannelControls {
   /** Both present for a voice channel, both null otherwise. */
   readonly maxUsersInput: HTMLInputElement | null;
   readonly maxVideoInput: HTMLInputElement | null;
+  /** Present for a voice channel that may be a "Join to create" hub. */
+  readonly joinToCreateInput?: HTMLInputElement | null;
 }
 
 export function buildTrackedFields(controls: EditChannelControls): TrackedField[] {
@@ -208,6 +237,20 @@ export function buildTrackedFields(controls: EditChannelControls): TrackedField[
         },
       ),
     );
+  }
+  const hub = controls.joinToCreateInput;
+  if (hub !== null && hub !== undefined) {
+    fields.push({
+      applied: hub.checked,
+      read: () => hub.checked,
+      write: (value) => {
+        hub.checked = value === true;
+      },
+      fromChannel: (ch) => ch.joinToCreate === true,
+      send: (d) => {
+        d.join_to_create = hub.checked;
+      },
+    });
   }
   return fields;
 }

@@ -164,6 +164,11 @@ export function voiceUserModel(
   };
 }
 
+function tempVoiceKind(channel: Channel): VoiceChannelChromeModel["tempVoice"] {
+  if (channel.joinToCreate === true) return "hub";
+  return channel.tempRoom === true ? "room" : null;
+}
+
 /** A voice channel's own row model, from the snapshot. */
 export function voiceChannelChrome(
   channel: Channel,
@@ -193,6 +198,7 @@ export function voiceChannelChrome(
     private: channel.isPrivate,
     passwordProtected: channel.passwordProtected === true,
     afk: channel.afk === true,
+    tempVoice: tempVoiceKind(channel),
     joined,
     frozenReason,
     timeoutReason,

@@ -236,6 +236,7 @@ export const shards = {
     "src/features/members/scrollReport.ts",
     "src/features/voice-messages/wav.ts",
     "src/lib/ui/savedNotice.ts",
+    "src/lib/ui/modalChrome.ts",
     "src/features/voice/audioElements.ts",
   ],
   "audio-media-5": [
@@ -251,6 +252,8 @@ export const shards = {
     "src/features/voice/deviceManager.ts",
   ],
   "audio-media-7": [
+    "src/features/channels/editRoomDialog.ts",
+    "src/features/channels/editRoomModal.ts",
     "src/features/channels/voiceRow.view.ts",
     "src/features/channels/voiceUserRow.view.ts",
     "src/features/profiles/banner.ts",

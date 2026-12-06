@@ -104,8 +104,14 @@ export function createChannelRow(
   g: ChannelGroup,
   shown: readonly Channel[],
 ): HTMLElement {
-  const { onEditChannel, onDeleteChannel, onPurgeChannel, onReorderChannel, onInviteFromChannel } =
-    env.options;
+  const {
+    onEditChannel,
+    onDeleteChannel,
+    onPurgeChannel,
+    onReorderChannel,
+    onInviteFromChannel,
+    onEditRoom,
+  } = env.options;
   const liveChannel = (): Channel => {
     const entry = atEvent();
     return entry.kind === "channel" ? entry.channel : ch;
@@ -138,6 +144,7 @@ export function createChannelRow(
     onReorderChannel,
     onInviteFromChannel === undefined ? undefined : () => onInviteFromChannel(liveChannel()),
     model.access,
+    onEditRoom === undefined ? undefined : () => onEditRoom(liveChannel()),
   );
   attachDragHandlers(
     el,
