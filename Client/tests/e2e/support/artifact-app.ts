@@ -199,6 +199,10 @@ const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 // Resolves the first rendered match, the same rule the Playwright side uses.
 const FIND = `(css, text) => [...document.querySelectorAll(css)].find((el) =>
   el.getClientRects().length > 0 && (!text || (el.textContent ?? "").includes(text))) ?? null`;
+// Whether FIND matches, as a boolean: returning the element itself makes
+// WebDriver build a handle for it, which fails ("stale element reference")
+// when a re-render replaces the node in between, as a sent message does.
+const RENDERED = `(css, text) => (${FIND})(css, text) !== null`;
 
 async function launchLinux(binary: string, options: LaunchOptions): Promise<ArtifactDriver> {
   const home = process.env.HOME ?? "";
@@ -264,7 +268,7 @@ async function launchLinux(binary: string, options: LaunchOptions): Promise<Arti
       args,
     });
   const rendered = async (css: string) =>
-    (await evaluate<unknown>(FIND, css, "").catch(() => null)) !== null;
+    (await evaluate<boolean>(RENDERED, css, "").catch(() => false)) === true;
   const layout = options.screenLayout ?? "classic";
   if (!options.preserveProfile && layout !== "fresh") {
     try {
@@ -426,7 +430,7 @@ export async function waitForUpdaterRestart(timeout = 60_000) {
 /** Waits until `css` (optionally containing `text`) is rendered. */
 export async function waitFor(app: ArtifactDriver, css: string, text = "", timeout = 30_000) {
   await expect
-    .poll(async () => (await app.evaluate<unknown>(FIND, css, text)) !== null, {
+    .poll(async () => (await app.evaluate<boolean>(RENDERED, css, text)) === true, {
       timeout,
       message: `waiting for ${css}${text ? ` containing "${text}"` : ""}`,
     })
