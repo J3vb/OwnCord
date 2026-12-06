@@ -46,10 +46,10 @@ func (q *Queries) CountPendingUsers(ctx context.Context) (int64, error) {
 }
 
 const countUsers = `-- name: CountUsers :one
-SELECT COUNT(*) FROM users WHERE registration_status <> 'system'
+SELECT COUNT(*) FROM users WHERE registration_status NOT IN ('system', 'webhook')
 `
 
-// Not the hidden import account (registration_status 'system'), as in UserCount.
+// Not the hidden import or webhook accounts (registration_status 'system' or 'webhook'), as in UserCount.
 func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countUsers)
 	var count int64

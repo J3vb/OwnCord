@@ -1439,6 +1439,16 @@ parent bar. A client that holds a snippet redacts it (`deleted: true`, no
 `user`, no `content`) on `chat_deleted` and `chat_bulk_deleted` when the
 deleted message is the parent.
 
+A message posted through an incoming webhook (see [webhooks.md](webhooks.md)) is
+owned by one hidden account the same way, and carries
+`webhook_author: {webhook_id?, name, avatar_id?}` instead of a real author.
+`name` is the webhook's name or the per-message override, `avatar_id` is the
+attachment id of its picture (served at `/api/v1/files/{id}`), and `webhook_id`
+is omitted once the webhook has been deleted (the message and its name stay). The
+field is omitted for an ordinary message and appears wherever `imported_author`
+does, plus the live `chat_message` frame. A webhook author has no profile and
+cannot be mentioned or direct messaged; a client shows the `name` with a "BOT" tag.
+
 A message imported from a Discord export is owned by one hidden account, so its
 `user` is not the author. It carries `imported_author: {name, color?}` instead:
 the Discord display name and, when the export had one, a `#rrggbb` role colour

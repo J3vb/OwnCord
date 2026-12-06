@@ -100,6 +100,10 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- **Incoming webhooks**: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an @everyone switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. See `docs/webhooks.md`.
+
 ### Known issues
 
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.

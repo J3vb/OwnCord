@@ -4,7 +4,7 @@
 
 import type { RestErrorCodeValue } from "./protocolTypes";
 import type { MessageUser } from "./wireCommon";
-import type { DmChannelPayload, DmRecipient, ImportedAuthor } from "./wireServer";
+import type { DmChannelPayload, DmRecipient, ImportedAuthor, WebhookAuthor } from "./wireServer";
 import type { DmRequestListItem } from "./wireVoiceDm";
 /** Search result item. */
 export interface SearchResultItem {
@@ -18,6 +18,8 @@ export interface SearchResultItem {
   readonly timestamp: string;
   /** Present on an imported message; `user` is then the hidden import account. */
   readonly imported_author?: ImportedAuthor;
+  /** Present on a webhook message; `user` is then the hidden webhook account. */
+  readonly webhook_author?: WebhookAuthor;
 }
 
 /** GET /api/search response. */

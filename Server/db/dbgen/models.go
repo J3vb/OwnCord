@@ -388,6 +388,13 @@ type MessageUnfurl struct {
 	ContentVersion string `json:"contentVersion"`
 }
 
+type MessageWebhookAuthor struct {
+	MessageID int64   `json:"messageId"`
+	WebhookID *int64  `json:"webhookId"`
+	Name      string  `json:"name"`
+	AvatarID  *string `json:"avatarId"`
+}
+
 type MessagesFt struct {
 	Content string `json:"content"`
 }
@@ -719,4 +726,16 @@ type VoiceState struct {
 	ServerMuted    int64  `json:"serverMuted"`
 	ServerDeafened int64  `json:"serverDeafened"`
 	ServerMutedBy  *int64 `json:"serverMutedBy"`
+}
+
+type Webhook struct {
+	ID            int64   `json:"id"`
+	ChannelID     int64   `json:"channelId"`
+	Name          string  `json:"name"`
+	AvatarID      *string `json:"avatarId"`
+	TokenHash     []byte  `json:"tokenHash"`
+	AllowEveryone int64   `json:"allowEveryone"`
+	CreatedBy     *int64  `json:"createdBy"`
+	CreatedAt     string  `json:"createdAt"`
+	LastUsedAt    *string `json:"lastUsedAt"`
 }

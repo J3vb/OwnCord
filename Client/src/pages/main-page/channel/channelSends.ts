@@ -3,8 +3,9 @@
  * tracked frames, send timers and reply targets.
  */
 import type { ReplyTarget } from "../../../features/messaging/MessageInput";
-import type { ImportedAuthor } from "@lib/types";
+import type { ImportedAuthor, WebhookAuthor } from "@lib/types";
 import { importedName } from "../../../features/messaging/importedAuthor";
+import { webhookName } from "../../../features/messaging/webhookAuthor";
 import {
   restoreFailedEdits,
   trackEntry,
@@ -73,15 +74,21 @@ export function createChannelSends(st: ChannelState, _cc: ChannelApi) {
       readonly display_name?: string | null;
     };
     readonly importedAuthor?: ImportedAuthor;
+    readonly webhookAuthor?: WebhookAuthor;
   }): ReplyTarget {
     return {
       messageId: msg.id,
       username:
-        msg.importedAuthor !== undefined
-          ? importedName(msg.importedAuthor)
-          : msg.user.display_name || msg.user.username,
-      // An imported author has no one to ping, so the toggle is hidden as for your own message.
-      self: msg.importedAuthor !== undefined || msg.user.id === st.getCurrentUserId(),
+        msg.webhookAuthor !== undefined
+          ? webhookName(msg.webhookAuthor)
+          : msg.importedAuthor !== undefined
+            ? importedName(msg.importedAuthor)
+            : msg.user.display_name || msg.user.username,
+      // An imported author or a webhook has no one to ping, so the toggle is hidden as for your own message.
+      self:
+        msg.importedAuthor !== undefined ||
+        msg.webhookAuthor !== undefined ||
+        msg.user.id === st.getCurrentUserId(),
     };
   }
 

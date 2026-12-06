@@ -47,6 +47,9 @@ var publicSurface = map[string]string{
 
 	"GET /api/v1/client-update/{target}/{current_version}": "the desktop updater's manifest; unauthenticated, per-IP rate-limited, signature checked client-side",
 
+	"POST /api/webhooks/{id}/{token}":    "an incoming webhook post; the unguessable id and token pair in the path is the credential, checked against a stored hash, and a bad pair is a uniform 404 (TestWebhook*, docs/trust-model.md)",
+	"POST /api/v1/webhooks/{id}/{token}": "the same post under the versioned prefix",
+
 	"GET /api/v1/ws": "in-band handshake authentication: the first frame carries the token and an anonymous socket is closed — TestProtocolFixtures/auth-failure pins the close",
 
 	"* /admin/*":                             "the admin panel's static files and login page, behind AdminIPRestrict (admin_allowed_cidrs, private networks by default; open in this test config); every /admin/api route beneath is RequireAdminAuth-gated and walked here",

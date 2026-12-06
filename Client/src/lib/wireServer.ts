@@ -263,6 +263,7 @@ export interface ModQueuePayload {
 
 export type {
   ImportedAuthor,
+  WebhookAuthor,
   ReferencedMessage,
   CallInfo,
   GroupEventInfo,

@@ -437,6 +437,7 @@ export const shards = {
     "src/features/forums/postRowParts.ts",
     "src/features/forums/view.ts",
     "src/features/messaging/importedAuthor.ts",
+    "src/features/messaging/webhookAuthor.ts",
     "src/lib/voice/voiceDeafened.ts",
   ],
   "lib-rest-5": [

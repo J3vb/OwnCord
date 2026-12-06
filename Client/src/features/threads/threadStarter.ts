@@ -18,6 +18,11 @@ import {
   createImportedName,
   createImportedTag,
 } from "../messaging/message-list/importedAuthor";
+import {
+  createWebhookAvatar,
+  createWebhookName,
+  createWebhookTag,
+} from "../messaging/message-list/webhookAuthor";
 import { threadsText } from "../../i18n/threads";
 
 export interface ThreadStarter {
@@ -26,6 +31,25 @@ export interface ThreadStarter {
   paint(): void;
   /** Ask the server for the starter when the parent's window does not hold it. */
   fetchIfMissing(): void;
+}
+
+/** The starter's name as a row draws it: a webhook's or an imported author's plain text, else the account's. */
+function starterAuthorName(msg: Message, roleColor: string): HTMLElement {
+  if (msg.webhookAuthor !== undefined) {
+    return createWebhookName(msg.webhookAuthor, "msg-author msg-author--imported");
+  }
+  if (msg.importedAuthor !== undefined) {
+    return createImportedName(msg.importedAuthor, "msg-author msg-author--imported");
+  }
+  return createElement(
+    "span",
+    {
+      class: "msg-author",
+      style: `color: ${readableRoleColor(roleColor)}`,
+      "data-role-color": roleColor,
+    },
+    resolveDisplayName(resolveAuthor(msg.user)),
+  );
 }
 
 export function createThreadStarter(options: {
@@ -93,30 +117,24 @@ export function createThreadStarter(options: {
     const author = resolveAuthor(msg.user);
     const color = userRoleColorVar(msg.user.id);
     const imported = msg.importedAuthor;
-    starterEl.appendChild(
-      imported !== undefined
-        ? createImportedAvatar(imported, "msg-avatar thread-starter-avatar")
-        : createAvatarElement(author, {
-            className: "msg-avatar thread-starter-avatar",
-            background: pickAvatarColor(author.username),
-          }),
-    );
+    const webhook = msg.webhookAuthor;
+    const avatarClass = "msg-avatar thread-starter-avatar";
+    if (webhook !== undefined) starterEl.appendChild(createWebhookAvatar(webhook, avatarClass));
+    else if (imported !== undefined) {
+      starterEl.appendChild(createImportedAvatar(imported, avatarClass));
+    } else {
+      starterEl.appendChild(
+        createAvatarElement(author, {
+          className: avatarClass,
+          background: pickAvatarColor(author.username),
+        }),
+      );
+    }
     const main = createElement("div", { class: "thread-starter-main" });
     const head = createElement("div", { class: "thread-starter-head" });
-    head.appendChild(
-      imported !== undefined
-        ? createImportedName(imported, "msg-author msg-author--imported")
-        : createElement(
-            "span",
-            {
-              class: "msg-author",
-              style: `color: ${readableRoleColor(color)}`,
-              "data-role-color": color,
-            },
-            resolveDisplayName(author),
-          ),
-    );
-    if (imported !== undefined) head.appendChild(createImportedTag());
+    head.appendChild(starterAuthorName(msg, color));
+    if (webhook !== undefined) head.appendChild(createWebhookTag());
+    else if (imported !== undefined) head.appendChild(createImportedTag());
     head.appendChild(
       createElement("span", { class: "msg-time" }, formatMessageTimestamp(msg.timestamp)),
     );

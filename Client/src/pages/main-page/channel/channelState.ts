@@ -10,7 +10,7 @@ import type { ChatHeaderRefs } from "../ChatHeader";
 import type { SavedDraft } from "@lib/prefs/savedDrafts";
 import type { TrackedEdit } from "./channelShared";
 import type { ChannelControllerOptions } from "../ChannelController";
-import type { ChannelType, ImportedAuthor, VoiceUploadMeta } from "@lib/types";
+import type { ChannelType, ImportedAuthor, VoiceUploadMeta, WebhookAuthor } from "@lib/types";
 import type {
   ComposerDraft,
   MessageInputComponent,
@@ -178,6 +178,7 @@ export interface ChannelApi {
       readonly display_name?: string | null;
     };
     readonly importedAuthor?: ImportedAuthor;
+    readonly webhookAuthor?: WebhookAuthor;
   }): ReplyTarget;
 }
 
