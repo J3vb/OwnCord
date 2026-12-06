@@ -179,15 +179,22 @@ test.describe("stream mini-player", () => {
     expect(Math.round(again.y)).toBe(Math.round(far.y));
   });
 
-  test("returning from the mini-player restores the stream view", async ({ page }) => {
+  test("a click on the mini-player returns to the call's view, on the same stream", async ({
+    page,
+  }) => {
     await watchStream(page);
     await page.locator(".channel-item:not(.voice)", { hasText: "random" }).click();
     await expect(mini(page)).toBeVisible();
 
-    await mini(page).dblclick();
+    await mini(page).click();
 
     await expect(mini(page)).toHaveCount(0);
     await expect(gridSlot(page)).toBeVisible();
+    // The call's voice channel is the one open now, not the text channel.
+    await expect(page.locator(".channel-item:not(.voice)", { hasText: "random" })).toHaveAttribute(
+      "aria-current",
+      "false",
+    );
     const tileVideo = gridSlot(page).locator(`.video-cell[data-user-id='${STREAMER_ID}'] video`);
     await expect(tileVideo).toHaveCount(1);
     await expect
