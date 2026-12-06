@@ -200,8 +200,7 @@ export const voiceText = defineCatalog("voice", {
   "tile.selfMenu": "Your camera",
   "tile.hideMyCamera": "Hide my camera",
   "mini.label": "{name}'s stream, mini player",
-  "mini.hint":
-    "Drag it or use the arrow keys to move it. Enter or a double-click returns to the stream.",
+  "mini.hint": "Drag it or use the arrow keys to move it. A click or Enter returns to the stream.",
   "mini.return": "Return to stream",
   "tile.callControls": "Call controls",
   "tile.leaveCall": "Leave call",

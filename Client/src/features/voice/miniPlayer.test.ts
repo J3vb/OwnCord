@@ -237,7 +237,8 @@ describe("mini-player markup", () => {
     opened.player.close();
 
     for (const btn of buttons) btn.click();
-    el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    pointer("pointerdown", el, { x: 5, y: 5 });
+    pointer("pointerup", el, { x: 5, y: 5 });
     key(el, "Enter");
     key(el, "ArrowRight");
     pointer("pointerdown", el, { x: 5, y: 5 });
@@ -432,16 +433,56 @@ describe("mini-player dragging", () => {
     expect(el.style.top).toBe(`${window.innerHeight - 180}px`);
   });
 
-  it("returns to the full view on a double-click anywhere but a control", () => {
-    el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  it("returns to the full view on a click anywhere but a control", () => {
+    pointer("pointerdown", el, { x: 130, y: 70 });
+    pointer("pointerup", el, { x: 130, y: 70 });
     expect(opts.onReturn).toHaveBeenCalledTimes(1);
-    el.querySelector("[data-testid='stream-mini-stop']")!.dispatchEvent(
-      new MouseEvent("dblclick", { bubbles: true }),
-    );
-    el.querySelector(".stream-mini__name")!.dispatchEvent(
-      new MouseEvent("dblclick", { bubbles: true }),
-    );
+    expect(el.classList.contains("stream-mini--dragging")).toBe(false);
+
+    const name = el.querySelector(".stream-mini__name")!;
+    pointer("pointerdown", name, { x: 140, y: 60 });
+    pointer("pointerup", name, { x: 140, y: 60 });
     expect(opts.onReturn).toHaveBeenCalledTimes(2);
+
+    const stop = el.querySelector("[data-testid='stream-mini-stop']")!;
+    pointer("pointerdown", stop, { x: 130, y: 70 });
+    pointer("pointerup", stop, { x: 130, y: 70 });
+    expect(opts.onReturn).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats a press that shakes a few pixels as a click, and does not move", () => {
+    pointer("pointerdown", el, { x: 130, y: 70 });
+    pointer("pointermove", el, { x: 133, y: 72 });
+    expect(el.style.left).toBe("100px");
+    expect(el.style.top).toBe("50px");
+    pointer("pointerup", el, { x: 133, y: 72 });
+    expect(opts.onReturn).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not return after a drag, even one that ends where it started", () => {
+    pointer("pointerdown", el, { x: 130, y: 70 });
+    pointer("pointermove", el, { x: 230, y: 170 });
+    pointer("pointermove", el, { x: 130, y: 70 });
+    pointer("pointerup", el, { x: 130, y: 70 });
+    expect(opts.onReturn).not.toHaveBeenCalled();
+
+    pointer("pointerdown", el, { x: 130, y: 70 });
+    pointer("pointerup", el, { x: 200, y: 140 });
+    expect(opts.onReturn).not.toHaveBeenCalled();
+  });
+
+  it("does not return on a cancelled press or another pointer's release", () => {
+    pointer("pointerdown", el, { x: 130, y: 70, id: 1 });
+    pointer("pointerup", el, { x: 130, y: 70, id: 2 });
+    pointer("pointercancel", el, { x: 130, y: 70, id: 1 });
+    pointer("pointerup", el, { x: 130, y: 70, id: 1 });
+    expect(opts.onReturn).not.toHaveBeenCalled();
+  });
+
+  it("does not return on a secondary button press", () => {
+    pointer("pointerdown", el, { x: 130, y: 70, button: 2 });
+    pointer("pointerup", el, { x: 130, y: 70, button: 2 });
+    expect(opts.onReturn).not.toHaveBeenCalled();
   });
 });
 

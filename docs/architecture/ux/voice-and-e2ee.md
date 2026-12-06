@@ -359,8 +359,10 @@ Choosing a text channel from the stream view, the open one included (`onChannelR
 `features/navigation/channelNavigation.ts`), leaves it with voice still up, and the stream you watch keeps playing in
 a **mini-player** over the app (`features/voice/miniPlayer.ts`, loaded on first use; the tile's own video
 moves in, as with Pop out). It shows the streamer's name, drags (or moves with the arrow keys) anywhere
-inside the window and keeps that spot for the session; **Return to stream** (or a double-click or
-Enter) reopens the stream view, Pop out moves it to its window, Stop watching ends the watch, and it
+inside the window and keeps that spot for the session; a click on it (a press that moves less than
+5 px; a longer one is a drag), **Return to stream** or Enter goes back to the call's own view, focused
+on that stream: a guild call opens its voice channel with the chat beside the stage, as opening the
+call does (`openVoiceCall`). Pop out moves it to its window, Stop watching ends the watch, and it
 closes when the stream ends. The grid's own **Show chat** control still closes the stream view
 without a mini-player, so the stream stops receiving video as before. The
 screen share you watch shows a quality chip ("1080p · 30 fps") with a stats popover
