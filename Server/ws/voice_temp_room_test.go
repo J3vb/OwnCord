@@ -94,31 +94,31 @@ func waitDeleted(t *testing.T, c *Client, id int64) {
 }
 
 // joinHub sends voice_join for the hub and returns the room the member was moved to.
-func (r *tempRoomRig) joinHub(m *vmMember) (room int64, frames roomFrames) {
-	r.t.Helper()
+func (h *tempRoomRig) joinHub(m *vmMember) (room int64, frames roomFrames) {
+	h.t.Helper()
 	drainRoomFrames(m.c)
-	if r.join(m, r.hubCh) {
-		r.t.Fatalf("%s completed a join of the join-to-create channel itself", m.name)
+	if h.join(m, h.hubCh) {
+		h.t.Fatalf("%s completed a join of the join-to-create channel itself", m.name)
 	}
 	frames = drainRoomFrames(m.c)
 	if len(frames.moved) != 1 || frames.moved[0].reason != voiceMovedReasonTempRoom {
-		r.t.Fatalf("%s: voice_moved = %+v errors=%v, want one with reason %q", m.name, frames.moved, frames.errs, voiceMovedReasonTempRoom)
+		h.t.Fatalf("%s: voice_moved = %+v errors=%v, want one with reason %q", m.name, frames.moved, frames.errs, voiceMovedReasonTempRoom)
 	}
 	return frames.moved[0].to, frames
 }
 
-func (r *tempRoomRig) roomExists(id int64) bool {
-	r.t.Helper()
-	ch, err := r.db.GetChannel(context.Background(), id)
+func (h *tempRoomRig) roomExists(id int64) bool {
+	h.t.Helper()
+	ch, err := h.db.GetChannel(context.Background(), id)
 	if err != nil {
-		r.t.Fatal(err)
+		h.t.Fatal(err)
 	}
 	return ch != nil
 }
 
-func (r *tempRoomRig) sweepAt(at time.Time) {
+func (h *tempRoomRig) sweepAt(at time.Time) {
 	tempRoomNow = func() time.Time { return at }
-	r.hub.sweepTempRooms(context.Background())
+	h.hub.sweepTempRooms(context.Background())
 }
 
 // Joining the hub never seats the member there: it opens their room, announces it before
