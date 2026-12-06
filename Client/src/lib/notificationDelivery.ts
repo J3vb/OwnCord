@@ -8,6 +8,7 @@ import { desktop } from "../platform/desktop";
 import type { NotificationTarget } from "../platform/contracts/notifications";
 import { connectText } from "../i18n/connect";
 import { isAndroidHost } from "./hostPlatform";
+import { isStreamerModeActive } from "./prefs/streamerMode";
 
 const log = createLogger("notifications");
 
@@ -38,6 +39,25 @@ async function plainBody(rawContent: string, attachmentCount: number): Promise<s
     return connectText("notifications.attachment", { count: attachmentCount });
   }
   return sanitizeNotif(text, 100);
+}
+
+/**
+ * What the popup shows. In streamer mode, read at the moment it is shown, it
+ * names neither the sender nor the channel and leaves the message out: a
+ * notification lands on a shared screen before anyone can stop it.
+ */
+async function shownText(
+  title: string,
+  rawContent: string,
+  attachmentCount: number,
+): Promise<{ title: string; body: string }> {
+  if (isStreamerModeActive()) {
+    return {
+      title: connectText("notifications.streamerTitle"),
+      body: connectText("notifications.streamerBody"),
+    };
+  }
+  return { title, body: await plainBody(rawContent, attachmentCount) };
 }
 
 /** The server the client is signed into now, as a notification target names it. */
@@ -101,11 +121,8 @@ export function fireDesktopNotification(
       }
 
       if (permitted) {
-        await desktop.notifier.showMessage(
-          title,
-          await plainBody(rawContent, attachmentCount),
-          target,
-        );
+        const shown = await shownText(title, rawContent, attachmentCount);
+        await desktop.notifier.showMessage(shown.title, shown.body, target);
       }
       return permitted;
     } catch (err) {
@@ -117,17 +134,17 @@ export function fireDesktopNotification(
       // Fallback to Web Notification API (dev mode / non-Tauri). Clicking it
       // focuses the window and opens the target as the native activation does.
       try {
-        const body = await plainBody(rawContent, attachmentCount);
+        const shown = await shownText(title, rawContent, attachmentCount);
         const onClick = (): void => {
           window.focus();
           openNotificationTarget(target);
         };
         if (Notification.permission === "granted") {
-          new Notification(title, { body }).addEventListener("click", onClick);
+          new Notification(shown.title, { body: shown.body }).addEventListener("click", onClick);
         } else if (Notification.permission !== "denied") {
           const result = await Notification.requestPermission();
           if (result === "granted") {
-            new Notification(title, { body }).addEventListener("click", onClick);
+            new Notification(shown.title, { body: shown.body }).addEventListener("click", onClick);
           }
         }
       } catch (fallbackErr) {

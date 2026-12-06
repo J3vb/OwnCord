@@ -100,6 +100,10 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- **Streamer mode (desktop and browser).** Settings > Streamer mode hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications as "New message" only. It can turn itself on while you share your screen or while OBS, Streamlabs or XSplit runs, and has an optional keybind.
+
 ### Known issues
 
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.

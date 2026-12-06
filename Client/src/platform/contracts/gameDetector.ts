@@ -52,4 +52,7 @@ export interface GameDetector {
   /** The user's own running programs, for the picker. The list stays on this
    *  device; it is only shown locally. Never rejects: a failure reads as []. */
   listRunningPrograms(): Promise<readonly RunningProgram[]>;
+  /** Whether OBS Studio, Streamlabs or XSplit is running, for streamer mode.
+   *  Only the yes or no leaves the host. Never rejects: a failure reads as false. */
+  streamingAppRunning(): Promise<boolean>;
 }

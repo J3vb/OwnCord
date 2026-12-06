@@ -51,6 +51,7 @@ describe("SettingsOverlay", () => {
       "Text & images",
       "Notifications",
       "Keybinds",
+      "Streamer mode",
       "Advanced",
       "Diagnostics & logs",
       "About",

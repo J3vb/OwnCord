@@ -303,6 +303,7 @@ const gameDetector: GameDetector = {
   available: false,
   detect: async () => null,
   listRunningPrograms: async () => [],
+  streamingAppRunning: async () => false,
 };
 
 const mediaDetector: MediaDetector = {
