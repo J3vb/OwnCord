@@ -116,6 +116,8 @@ func (h *Hub) Run() {
 			defer sessionSweepTicker.Stop()
 			voiceSweepTicker := time.NewTicker(60 * time.Second)
 			defer voiceSweepTicker.Stop()
+			tempRoomTicker := time.NewTicker(tempRoomSweepEvery)
+			defer tempRoomTicker.Stop()
 
 			defer func() {
 				if r := recover(); r != nil {
@@ -172,6 +174,8 @@ func (h *Hub) Run() {
 					// or move never suppresses the ghost sweep.
 					h.startSweep(&h.lifecycle.voiceReconcileInFlight, h.reconcileVoiceMembership)
 					h.startSweep(&h.lifecycle.afkSweepInFlight, h.sweepAFK)
+				case <-tempRoomTicker.C:
+					h.startSweep(&h.lifecycle.tempRoomSweepInFlight, h.sweepTempRooms)
 				}
 			}
 		}()

@@ -56,6 +56,49 @@ func (q *Queries) ClearAFKChannel(ctx context.Context) error {
 	return err
 }
 
+const copyChannelRoleOverrides = `-- name: CopyChannelRoleOverrides :exec
+INSERT INTO channel_overrides (channel_id, role_id, allow, deny)
+SELECT ?1, co.role_id, co.allow, co.deny
+FROM channel_overrides co WHERE co.channel_id = ?2
+`
+
+type CopyChannelRoleOverridesParams struct {
+	ToChannelID   int64 `json:"toChannelId"`
+	FromChannelID int64 `json:"fromChannelId"`
+}
+
+func (q *Queries) CopyChannelRoleOverrides(ctx context.Context, arg CopyChannelRoleOverridesParams) error {
+	_, err := q.db.ExecContext(ctx, copyChannelRoleOverrides, arg.ToChannelID, arg.FromChannelID)
+	return err
+}
+
+const copyChannelUserOverrides = `-- name: CopyChannelUserOverrides :exec
+INSERT INTO channel_user_overrides (channel_id, user_id, allow, deny)
+SELECT ?1, cu.user_id, cu.allow, cu.deny
+FROM channel_user_overrides cu WHERE cu.channel_id = ?2
+`
+
+type CopyChannelUserOverridesParams struct {
+	ToChannelID   int64 `json:"toChannelId"`
+	FromChannelID int64 `json:"fromChannelId"`
+}
+
+func (q *Queries) CopyChannelUserOverrides(ctx context.Context, arg CopyChannelUserOverridesParams) error {
+	_, err := q.db.ExecContext(ctx, copyChannelUserOverrides, arg.ToChannelID, arg.FromChannelID)
+	return err
+}
+
+const countTempRooms = `-- name: CountTempRooms :one
+SELECT COUNT(*) FROM channels WHERE temp_room = 1
+`
+
+func (q *Queries) CountTempRooms(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTempRooms)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createChannel = `-- name: CreateChannel :execresult
 INSERT INTO channels (name, type, category_id, topic, position) VALUES (?, ?, ?, ?, ?)
 `
@@ -75,6 +118,34 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) (s
 		arg.CategoryID,
 		arg.Topic,
 		arg.Position,
+	)
+}
+
+const createTempRoom = `-- name: CreateTempRoom :execresult
+INSERT INTO channels (name, type, category_id, position, temp_room, temp_owner_id, voice_max_video, permissions_synced)
+VALUES (?1, 'voice', ?2, ?3, 1, ?4,
+        ?5, ?6)
+`
+
+type CreateTempRoomParams struct {
+	Name              string `json:"name"`
+	CategoryID        *int64 `json:"categoryId"`
+	Position          int64  `json:"position"`
+	OwnerID           *int64 `json:"ownerId"`
+	VoiceMaxVideo     int64  `json:"voiceMaxVideo"`
+	PermissionsSynced int64  `json:"permissionsSynced"`
+}
+
+// A temporary voice room starts at its hub's position (it sorts after the hub
+// by id) in the hub's category.
+func (q *Queries) CreateTempRoom(ctx context.Context, arg CreateTempRoomParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, createTempRoom,
+		arg.Name,
+		arg.CategoryID,
+		arg.Position,
+		arg.OwnerID,
+		arg.VoiceMaxVideo,
+		arg.PermissionsSynced,
 	)
 }
 
@@ -134,7 +205,10 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.afk = 1 AND c.import_pending = 0
@@ -163,6 +237,9 @@ type GetAFKChannelRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    int64   `json:"tempOwnerId"`
 }
 
 func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
@@ -191,6 +268,9 @@ func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
 		&i.ForumRequireTag,
 		&i.ForumDefaultAutoArchiveMinutes,
 		&i.JoinLocked,
+		&i.JoinToCreate,
+		&i.TempRoom,
+		&i.TempOwnerID,
 	)
 	return i, err
 }
@@ -214,7 +294,10 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.id = ? AND c.import_pending = 0
@@ -243,6 +326,9 @@ type GetChannelRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    int64   `json:"tempOwnerId"`
 }
 
 func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, error) {
@@ -271,6 +357,9 @@ func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, erro
 		&i.ForumRequireTag,
 		&i.ForumDefaultAutoArchiveMinutes,
 		&i.JoinLocked,
+		&i.JoinToCreate,
+		&i.TempRoom,
+		&i.TempOwnerID,
 	)
 	return i, err
 }
@@ -426,6 +515,17 @@ func (q *Queries) GetRoleChannelPermissions(ctx context.Context, roleID int64) (
 	return items, nil
 }
 
+const getTempRoomIDByOwner = `-- name: GetTempRoomIDByOwner :one
+SELECT id FROM channels WHERE temp_owner_id = ?
+`
+
+func (q *Queries) GetTempRoomIDByOwner(ctx context.Context, tempOwnerID *int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getTempRoomIDByOwner, tempOwnerID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getUserChannelPermissions = `-- name: GetUserChannelPermissions :many
 SELECT channel_id, allow, deny FROM channel_user_overrides WHERE user_id = ?
 `
@@ -478,7 +578,10 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id
@@ -509,6 +612,9 @@ type ListChannelsRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    int64   `json:"tempOwnerId"`
 }
 
 // import_pending = 0 keeps a channel a Discord import is still building out of
@@ -547,6 +653,9 @@ func (q *Queries) ListChannels(ctx context.Context) ([]ListChannelsRow, error) {
 			&i.ForumRequireTag,
 			&i.ForumDefaultAutoArchiveMinutes,
 			&i.JoinLocked,
+			&i.JoinToCreate,
+			&i.TempRoom,
+			&i.TempOwnerID,
 		); err != nil {
 			return nil, err
 		}
@@ -684,12 +793,57 @@ func (q *Queries) ListHeldRoleChannelOverrides(ctx context.Context, userID int64
 	return items, nil
 }
 
+const listTempRoomIDs = `-- name: ListTempRoomIDs :many
+SELECT id FROM channels WHERE temp_room = 1 ORDER BY id ASC
+`
+
+func (q *Queries) ListTempRoomIDs(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listTempRoomIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setChannelAFK = `-- name: SetChannelAFK :execrows
-UPDATE channels SET afk = 1 WHERE id = ? AND type = 'voice' AND archived = 0
+UPDATE channels SET afk = 1 WHERE id = ? AND type = 'voice' AND archived = 0 AND temp_room = 0 AND join_to_create = 0
 `
 
 func (q *Queries) SetChannelAFK(ctx context.Context, id int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setChannelAFK, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setChannelJoinToCreate = `-- name: SetChannelJoinToCreate :execrows
+UPDATE channels SET join_to_create = ?1
+WHERE id = ?2 AND type = 'voice' AND temp_room = 0 AND afk = 0
+`
+
+type SetChannelJoinToCreateParams struct {
+	JoinToCreate int64 `json:"joinToCreate"`
+	ID           int64 `json:"id"`
+}
+
+func (q *Queries) SetChannelJoinToCreate(ctx context.Context, arg SetChannelJoinToCreateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setChannelJoinToCreate, arg.JoinToCreate, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -743,6 +897,25 @@ func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) er
 		arg.ID,
 	)
 	return err
+}
+
+const updateTempRoom = `-- name: UpdateTempRoom :execrows
+UPDATE channels SET name = ?1, voice_max_users = ?2
+WHERE id = ?3 AND temp_room = 1 AND archived = 0
+`
+
+type UpdateTempRoomParams struct {
+	Name          string `json:"name"`
+	VoiceMaxUsers int64  `json:"voiceMaxUsers"`
+	ID            int64  `json:"id"`
+}
+
+func (q *Queries) UpdateTempRoom(ctx context.Context, arg UpdateTempRoomParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateTempRoom, arg.Name, arg.VoiceMaxUsers, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertChannelPermission = `-- name: UpsertChannelPermission :exec

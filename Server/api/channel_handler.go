@@ -55,6 +55,7 @@ func MountChannelRoutes(r chi.Router, svc *service.Services, limiter *auth.RateL
 		r.With(compressJSON).Get("/{id}/pins", handleGetPins(svc))
 		r.Post("/{id}/pins/{messageId}", handleSetPinned(svc, broadcaster, true))
 		r.Delete("/{id}/pins/{messageId}", handleSetPinned(svc, broadcaster, false))
+		r.Patch("/{id}/room", handlePatchTempRoom(svc, broadcaster))
 	})
 	r.With(
 		AuthMiddleware(svc.Sessions),
@@ -410,6 +411,12 @@ func handleSetPinned(svc *service.Services, broadcaster PurgeBroadcaster, pinned
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// channelUpdateBroadcaster is implemented by the hub; asserted, not added to PurgeBroadcaster, so its test
+// doubles stay unchanged.
+type channelUpdateBroadcaster interface {
+	BroadcastChannelUpdate(ch *db.Channel)
 }
 
 func writeServiceError(ctx context.Context, w http.ResponseWriter, err error) {

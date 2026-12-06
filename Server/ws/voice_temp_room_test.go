@@ -1,0 +1,226 @@
+package ws
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/permissions"
+	"github.com/J3vb/OwnCord/Server/service"
+)
+
+// tempRoomRig is a voice harness with a join-to-create channel and the real channel service.
+type tempRoomRig struct {
+	*vmHarness
+	hubCh int64
+}
+
+func newTempRoomRig(t *testing.T, n int) *tempRoomRig {
+	t.Helper()
+	h := newVMHarnessSetup(t, n, nil, func(hub *Hub, database *db.DB) {
+		perms := service.NewPermissionService(database, permissions.NewChecker(database))
+		hub.seams.tempRooms = service.NewChannelService(database, perms)
+	})
+	r := &tempRoomRig{vmHarness: h, hubCh: h.chanOf("Join to talk")}
+	if err := h.db.SetChannelJoinToCreate(context.Background(), r.hubCh, true); err != nil {
+		t.Fatal(err)
+	}
+	old := tempRoomNow
+	t.Cleanup(func() { tempRoomNow = old })
+	return r
+}
+
+type roomFrames struct {
+	created []int64
+	deleted []int64
+	moved   []movedFrame
+	errs    []string
+}
+
+// drain reads every frame queued for c.
+func drainRoomFrames(c *Client) roomFrames {
+	var out roomFrames
+	for {
+		select {
+		case raw, ok := <-c.send:
+			if !ok {
+				return out
+			}
+			var f struct {
+				Type    string `json:"type"`
+				Payload struct {
+					ID     int64  `json:"id"`
+					To     int64  `json:"to_channel_id"`
+					Reason string `json:"reason"`
+					Code   string `json:"code"`
+				} `json:"payload"`
+			}
+			if json.Unmarshal(raw, &f) != nil {
+				continue
+			}
+			switch f.Type {
+			case "channel_create":
+				out.created = append(out.created, f.Payload.ID)
+			case "channel_delete":
+				out.deleted = append(out.deleted, f.Payload.ID)
+			case "voice_moved":
+				out.moved = append(out.moved, movedFrame{f.Payload.To, f.Payload.Reason})
+			case "error":
+				out.errs = append(out.errs, f.Payload.Code)
+			}
+		default:
+			return out
+		}
+	}
+}
+
+// waitDeleted waits for a channel_delete naming id on c, collecting frames until then.
+func waitDeleted(t *testing.T, c *Client, id int64) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, d := range drainRoomFrames(c).deleted {
+			if d == id {
+				return
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("no channel_delete for ch%d", id)
+}
+
+// joinHub sends voice_join for the hub and returns the room the member was moved to.
+func (r *tempRoomRig) joinHub(m *vmMember) (room int64, frames roomFrames) {
+	r.t.Helper()
+	drainRoomFrames(m.c)
+	if r.join(m, r.hubCh) {
+		r.t.Fatalf("%s completed a join of the join-to-create channel itself", m.name)
+	}
+	frames = drainRoomFrames(m.c)
+	if len(frames.moved) != 1 || frames.moved[0].reason != voiceMovedReasonTempRoom {
+		r.t.Fatalf("%s: voice_moved = %+v errors=%v, want one with reason %q", m.name, frames.moved, frames.errs, voiceMovedReasonTempRoom)
+	}
+	return frames.moved[0].to, frames
+}
+
+func (r *tempRoomRig) roomExists(id int64) bool {
+	r.t.Helper()
+	ch, err := r.db.GetChannel(context.Background(), id)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return ch != nil
+}
+
+func (r *tempRoomRig) sweepAt(at time.Time) {
+	tempRoomNow = func() time.Time { return at }
+	r.hub.sweepTempRooms(context.Background())
+}
+
+// Joining the hub never seats the member there: it opens their room, announces it before
+// the move, and a second join of the hub moves them to the same room.
+func TestTempRoom_JoinHubOpensRoomAndMovesThere(t *testing.T) {
+	r := newTempRoomRig(t, 2)
+	alice, bob := r.members[0], r.members[1]
+	r.connect(alice)
+	r.connect(bob)
+
+	room, frames := r.joinHub(alice)
+	if len(frames.created) != 1 || frames.created[0] != room {
+		t.Fatalf("alice channel_create = %v, want [%d] before the move", frames.created, room)
+	}
+	if ch := r.rowChannel(alice); ch != 0 {
+		t.Fatalf("alice has a voice row in ch%d after joining the hub", ch)
+	}
+	if !r.join(alice, room) {
+		t.Fatalf("alice could not join her room ch%d", room)
+	}
+	if got := drainRoomFrames(bob.c).created; len(got) != 1 || got[0] != room {
+		t.Fatalf("bob channel_create = %v, want [%d]", got, room)
+	}
+
+	again, frames := r.joinHub(alice)
+	if again != room || len(frames.created) != 0 {
+		t.Fatalf("second hub join: moved to ch%d with creates %v, want ch%d and no new channel", again, frames.created, room)
+	}
+
+	bobRoom, _ := r.joinHub(bob)
+	if bobRoom == room {
+		t.Fatal("bob was handed alice's room")
+	}
+}
+
+// An empty room survives the grace period, a member returning resets it, and once it
+// has been empty for longer than the grace the sweep deletes it and says so.
+func TestTempRoom_SweepDeletesOnlyAfterTheGrace(t *testing.T) {
+	r := newTempRoomRig(t, 2)
+	alice, bob := r.members[0], r.members[1]
+	r.connect(alice)
+	r.connect(bob)
+	room, _ := r.joinHub(alice)
+	if !r.join(alice, room) {
+		t.Fatal("alice could not join her room")
+	}
+	t0 := time.Now()
+
+	r.sweepAt(t0)
+	r.leave(alice)
+	r.sweepAt(t0.Add(time.Second))
+	r.sweepAt(t0.Add(time.Second + tempRoomEmptyGrace - time.Millisecond))
+	if !r.roomExists(room) {
+		t.Fatal("room deleted inside the grace")
+	}
+
+	// Rejoining before the grace ends restarts the count.
+	if !r.join(alice, room) {
+		t.Fatal("alice could not rejoin")
+	}
+	r.sweepAt(t0.Add(2 * tempRoomEmptyGrace))
+	if !r.roomExists(room) {
+		t.Fatal("occupied room deleted")
+	}
+	r.leave(alice)
+	drainRoomFrames(bob.c)
+	r.sweepAt(t0.Add(3 * tempRoomEmptyGrace))
+	r.sweepAt(t0.Add(4*tempRoomEmptyGrace + time.Second))
+	if r.roomExists(room) {
+		t.Fatal("room still there after the grace")
+	}
+	waitDeleted(t, bob.c, room)
+
+	// With the old room gone the owner gets a new one.
+	if next, _ := r.joinHub(alice); next == room {
+		t.Fatal("alice was moved to the deleted room")
+	}
+}
+
+// A member who joins a room just as the sweep deletes it is evicted with the reason,
+// leaving no row or SFU participant behind.
+func TestTempRoom_DeleteEvictsAJoinThatRacedIt(t *testing.T) {
+	r := newTempRoomRig(t, 2)
+	alice, bob := r.members[0], r.members[1]
+	r.connect(alice)
+	r.connect(bob)
+	room, _ := r.joinHub(alice)
+	t0 := time.Now()
+	r.sweepAt(t0)
+	r.sweepAt(t0.Add(tempRoomEmptyGrace / 2))
+
+	// Bob joins while the room is counted empty, then the sweep fires past the grace.
+	if !r.join(bob, room) {
+		t.Fatal("bob could not join the room")
+	}
+	r.hub.deleteTempRoom(context.Background(), r.hub.seams.tempRooms, room)
+	if r.roomExists(room) {
+		t.Fatal("room not deleted")
+	}
+	if ch := r.rowChannel(bob); ch != 0 {
+		t.Fatalf("bob kept a voice row in ch%d", ch)
+	}
+	if ch := bob.c.voice.channel(); ch != 0 {
+		t.Fatalf("bob's client still names ch%d", ch)
+	}
+	r.check()
+}

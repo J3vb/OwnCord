@@ -109,6 +109,9 @@ type Channel struct {
 	PasswordHash                   *string `json:"passwordHash"`
 	PasswordVersion                int64   `json:"passwordVersion"`
 	ImportPending                  int64   `json:"importPending"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    *int64  `json:"tempOwnerId"`
 }
 
 type ChannelCategory struct {

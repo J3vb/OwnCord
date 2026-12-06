@@ -52,6 +52,7 @@ type readFocus struct {
 type ChannelService struct {
 	st         channelCoreStore
 	afk        AFKStore
+	temp       TempRoomStore
 	cats       CategoryStore
 	forum      ForumStore
 	perms      *PermissionService
@@ -68,12 +69,14 @@ func NewChannelService(st channelStore, perms *PermissionService) *ChannelServic
 	// AFK lives on a slice interface because Store is ratcheted (datastore_ratchet_test.go);
 	// a Store lacking it makes SetAFKChannel answer ErrInternal.
 	afk, _ := st.(AFKStore)
+	temp, _ := st.(TempRoomStore)
 	cats, _ := st.(CategoryStore)
 	cperm, _ := st.(CategoryPermStore)
 	forum, _ := st.(ForumStore)
 	return &ChannelService{
 		st:    st,
 		afk:   afk,
+		temp:  temp,
 		cats:  cats,
 		forum: forum,
 		perms: perms,

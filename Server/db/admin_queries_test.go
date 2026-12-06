@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS channels (
     import_pending INTEGER NOT NULL DEFAULT 0,
     password_hash TEXT,
     password_version INTEGER NOT NULL DEFAULT 0,
+    join_to_create INTEGER NOT NULL DEFAULT 0,
+    temp_room INTEGER NOT NULL DEFAULT 0,
+    temp_owner_id INTEGER,
     is_group         INTEGER NOT NULL DEFAULT 0
 );
 

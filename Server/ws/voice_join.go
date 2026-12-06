@@ -10,6 +10,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
+	"github.com/J3vb/OwnCord/Server/service"
 )
 
 // Voice join/leave rate limits: both broadcast to every client.
@@ -39,6 +40,11 @@ func (h *Hub) handleVoiceJoinFrame(fctx, ctx context.Context, c *Client, payload
 	start := time.Now()
 	channelID, ch, capacity, ok := h.voiceJoinPrecheck(fctx, c, payload, reqID)
 	if !ok {
+		return
+	}
+	if ch.JoinToCreate {
+		// Nobody stays in a join-to-create channel: the member is handed their own room instead.
+		h.voiceJoinOpenTempRoom(fctx, c, ch, reqID)
 		return
 	}
 	precheckDone := time.Now()
@@ -326,4 +332,38 @@ func (h *Hub) rollbackVoiceJoinKeepingModFlags(ctx context.Context, txn *voiceTx
 	if broadcast {
 		h.broadcastVoiceEventWithLeaver(ctx, channelID, buildVoiceLeave(channelID, c.userID), c.userID)
 	}
+}
+
+// voiceJoinOpenTempRoom answers a voice_join that passed the gate for the join-to-create
+// channel hub: it opens (or finds) the member's room, announces a new one with
+// channel_create, then sends voice_moved so the client re-joins there. The member never
+// joins hub itself, so nothing about their current call changes here.
+func (h *Hub) voiceJoinOpenTempRoom(fctx context.Context, c *Client, hub *db.Channel, reqID string) {
+	svc := h.seams.tempRooms
+	if svc == nil {
+		c.sendMsg(buildErrorMsgWithID(ErrCodeInternal, "voice rooms are not available on this server", reqID))
+		return
+	}
+	room, created, err := svc.OpenTempRoom(fctx, c.user, hub)
+	switch {
+	case errors.Is(err, service.ErrTempRoomLimit):
+		c.sendMsg(buildErrorMsgWithID(ErrCodeChannelFull, "too many voice rooms are open, try again later", reqID))
+		return
+	case errors.Is(err, service.ErrNotFound):
+		c.sendMsg(buildErrorMsgWithID(ErrCodeNotFound, "channel not found", reqID))
+		return
+	case err != nil:
+		slog.Error("ws voice_join: opening a voice room failed", "user_id", c.userID, "hub_id", hub.ID, "err", err)
+		voiceJoinFail(fctx, c, reqID, err, ErrCodeInternal, "failed to open a voice room")
+		return
+	}
+	if created {
+		// Before voice_moved on the owner's own queue, so their channel list knows the room first.
+		h.BroadcastChannelCreate(room)
+	}
+	if !c.trySendMsg(buildVoiceMoved(room.ID, voiceMovedReasonTempRoom, 0)) {
+		slog.Info("ws voice_join: member was reconnecting, voice room left for the sweep", "user_id", c.userID, "channel_id", room.ID)
+		return
+	}
+	slog.Info("voice room handoff", "user_id", c.userID, "hub_id", hub.ID, "channel_id", room.ID, "created", created)
 }
