@@ -18,8 +18,10 @@ import { isAndroidApp } from "@lib/hostOs";
 
 /** How far one arrow key press moves the player. */
 const KEY_STEP_PX = 24;
-/** A press that travels less than this is a click (back to the stream), not a drag. */
+/** A press that travels less than this is a click (back to the stream), not
+ *  a drag; a finger shakes more than a mouse. */
 const CLICK_SLOP_PX = 5;
+const TOUCH_SLOP_PX = 10;
 /** The first placement: bottom right, clear of the composer's buttons. */
 const EDGE_GAP_PX = 16;
 const BOTTOM_GAP_PX = 96;
@@ -119,7 +121,8 @@ function firstBottom(safe: SafeArea): number {
 
 /** The pointer has left the press point by more than a click's slop. */
 function travelled(e: PointerEvent, from: { x: number; y: number }): boolean {
-  return Math.hypot(e.clientX - from.x, e.clientY - from.y) >= CLICK_SLOP_PX;
+  const slop = e.pointerType === "touch" ? TOUCH_SLOP_PX : CLICK_SLOP_PX;
+  return Math.hypot(e.clientX - from.x, e.clientY - from.y) >= slop;
 }
 
 export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
@@ -207,6 +210,7 @@ export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
     "pointermove",
     (e) => {
       if (drag === null || e.pointerId !== drag.id) return;
+      // Once past the slop it stays a drag for the rest of the press.
       if (!drag.moved && !travelled(e, drag)) return;
       drag.moved = true;
       place(e.clientX - drag.dx, e.clientY - drag.dy);

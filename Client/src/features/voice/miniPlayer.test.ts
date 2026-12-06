@@ -459,6 +459,31 @@ describe("mini-player dragging", () => {
     expect(opts.onReturn).toHaveBeenCalledTimes(1);
   });
 
+  it("gives a finger a wider slop than a mouse", () => {
+    const touch = (type: string, x: number, y: number): void => {
+      el.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+          pointerId: 1,
+          button: 0,
+          pointerType: "touch",
+        }),
+      );
+    };
+    touch("pointerdown", 130, 70);
+    touch("pointermove", 137, 75);
+    touch("pointerup", 137, 75);
+    expect(opts.onReturn).toHaveBeenCalledTimes(1);
+    expect(el.style.left).toBe("100px");
+
+    pointer("pointerdown", el, { x: 130, y: 70 });
+    pointer("pointerup", el, { x: 137, y: 75 });
+    expect(opts.onReturn).toHaveBeenCalledTimes(1);
+  });
+
   it("does not return after a drag, even one that ends where it started", () => {
     pointer("pointerdown", el, { x: 130, y: 70 });
     pointer("pointermove", el, { x: 230, y: 170 });
