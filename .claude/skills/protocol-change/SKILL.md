@@ -29,11 +29,13 @@ older server drops unknown JSON fields — so a field the server must forward is
 NOT backward compatible with older servers.
 
 1. Edit `protocol/schema.json`.
-2. Run `make protocol-generate` from `Server/`.
+2. Regenerate: `cd Server && go run ./cmd/genprotocol` (what
+   `make protocol-generate` runs; no `make` needed).
 3. Commit **all three** outputs — `Server/ws/message_types.go`,
    `Server/httperr/codes.go` and `Client/src/lib/protocolTypes.ts`. One run
-   regenerates them; committing only the Go side is the usual mistake, and
-   CI's `make protocol-verify` fails on any being stale.
+   regenerates them; committing only the Go side is the usual mistake. CI
+   fails on any being stale, and the `ci-check` skill's verify script runs the
+   same drift check.
 
 Document the semantics in `docs/protocol.md` — the schema carries names and
 shapes, not behaviour.
