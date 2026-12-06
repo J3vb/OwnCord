@@ -16,6 +16,7 @@ func init() {
 		"ws: thread follow read failed, dropping follow updates":                        "ws_thread_follow_read_failed",
 		"ws: thread read failed, dropping follow updates":                               "ws_thread_follow_thread_read_failed",
 		"ws: ready followed threads read failed, omitting":                              "ws_ready_followed_threads_failed",
+		"ws: ready sidebar pins read failed, omitting":                                  "ws_ready_sidebar_pins_failed",
 		"thread delete: follower read failed, followers will learn at their next ready": "thread_delete_followers_read_failed",
 	})
 }
