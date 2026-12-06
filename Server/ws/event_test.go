@@ -77,6 +77,7 @@ func TestEventTypes(t *testing.T) {
 		{"TypingDMEvent", TypingDMEvent{}, MsgTypeTyping},
 		{"PresenceEvent", PresenceEvent{}, MsgTypePresence},
 		{"VoiceStateEvent", VoiceStateEvent{}, MsgTypeVoiceState},
+		{"VoiceChannelSessionEvent", VoiceChannelSessionEvent{}, MsgTypeVoiceChannelSession},
 		{"VoiceE2EEAnnounceEvent", VoiceE2EEAnnounceEvent{}, MsgTypeVoiceE2EEAnnounceBC},
 		{"VoiceE2EEOfferGuardedEvent", VoiceE2EEOfferGuardedEvent{}, MsgTypeVoiceE2EEOfferRelay},
 		{"DMChannelOpenEvent", DMChannelOpenEvent{}, MsgTypeDMChannelOpen},
@@ -170,6 +171,7 @@ func TestBroadcastAllEventInterface(t *testing.T) {
 	}{
 		{"PresenceEvent", PresenceEvent{payload: []byte("p")}},
 		{"VoiceStateEvent", VoiceStateEvent{payload: []byte("vs")}},
+		{"VoiceChannelSessionEvent", VoiceChannelSessionEvent{payload: []byte("vcs")}},
 	}
 	for _, tt := range events {
 		t.Run(tt.name, func(t *testing.T) {

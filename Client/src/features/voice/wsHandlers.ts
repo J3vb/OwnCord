@@ -37,6 +37,7 @@ import {
   callEndedByServerRecently,
 } from "./moveHint";
 import { settleVoiceLeave } from "./leaveOwed";
+import { handleVoiceChannelSession, pruneEmptyVoiceSessions } from "./channelSessions";
 import { channelsStore } from "../../stores/channels.store";
 import { membersStore, memberDisplayName } from "../../stores/members.store";
 import { livekitSession, cancelVoiceRejoin, log, route } from "../connection/dispatchContext";
@@ -387,10 +388,17 @@ const voiceTokenRoute: WsRoute = {
 
 // Voice state, moves, tokens and the client-side E2EE key exchange.
 export const wsRoutes: readonly WsRoute[] = [
-  route(S.VOICE_STATE, (c) => (p) => handleVoiceState(c.ws, p)),
+  route(S.VOICE_STATE, (c) => (p) => {
+    handleVoiceState(c.ws, p);
+    pruneEmptyVoiceSessions();
+  }),
   route(S.VOICE_MOVED, (c) => (p) => handleVoiceMoved(c.ws, p, c.clock)),
   route(S.VOICE_DISCONNECTED, (c) => (p) => handleVoiceDisconnected(p, c.clock)),
-  route(S.VOICE_LEAVE, (c) => (p) => handleVoiceLeave(p, c.clock)),
+  route(S.VOICE_LEAVE, (c) => (p) => {
+    handleVoiceLeave(p, c.clock);
+    pruneEmptyVoiceSessions();
+  }),
+  route(S.VOICE_CHANNEL_SESSION, () => handleVoiceChannelSession),
   route(S.VOICE_CONFIG, () => handleVoiceConfig),
   route(S.VIDEO_BITRATE_CAP, () => handleVideoBitrateCap),
   voiceTokenRoute,

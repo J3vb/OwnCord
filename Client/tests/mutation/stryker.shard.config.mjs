@@ -296,6 +296,9 @@ export const shards = {
     "src/lib/voice/audioVolumePrefs.ts",
   ],
   "audio-media-13": [
+    "src/features/channels/voiceSessionRow.ts",
+    "src/features/channels/voiceStatusEditor.ts",
+    "src/features/channels/voiceTimer.ts",
     "src/features/voice-messages/player.ts",
     "src/lib/ui/inputMode.ts",
     "src/lib/ui/touchInput.ts",
@@ -548,6 +551,7 @@ export const shards = {
   ],
   "lib-rest-17": [
     "src/features/custom-themes/themeBackground.ts",
+    "src/features/voice/channelSessions.ts",
     "src/features/messaging/composer/outgoingText.ts",
     "src/features/voice/wsHandlers.ts",
     "src/lib/notificationDelivery.ts",
@@ -892,6 +896,7 @@ export const shards = {
     "src/stores/channelModel.ts",
     "src/stores/voice.store.ts",
     "src/stores/voicePttLive.ts",
+    "src/stores/voiceSessions.store.ts",
   ],
   "stores-10": [
     "src/features/messaging/historyFetch.ts",

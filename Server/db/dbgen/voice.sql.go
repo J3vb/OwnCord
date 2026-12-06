@@ -340,6 +340,44 @@ func (q *Queries) GetChannelVoiceStates(ctx context.Context, channelID int64) ([
 	return items, nil
 }
 
+const getOccupiedVoiceChannelSessions = `-- name: GetOccupiedVoiceChannelSessions :many
+SELECT s.channel_id, s.started_at, s.status, s.status_by, s.rev
+FROM voice_channel_sessions AS s
+WHERE EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = s.channel_id)
+ORDER BY s.channel_id
+`
+
+// Only channels with someone in them: a leftover row of an emptied channel
+// is reset by the next join and never shown before that.
+func (q *Queries) GetOccupiedVoiceChannelSessions(ctx context.Context) ([]VoiceChannelSession, error) {
+	rows, err := q.db.QueryContext(ctx, getOccupiedVoiceChannelSessions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VoiceChannelSession{}
+	for rows.Next() {
+		var i VoiceChannelSession
+		if err := rows.Scan(
+			&i.ChannelID,
+			&i.StartedAt,
+			&i.Status,
+			&i.StatusBy,
+			&i.Rev,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUserVoiceState = `-- name: GetUserVoiceState :one
 SELECT vs.user_id, vs.channel_id, u.username,
        vs.muted, vs.deafened, vs.speaking,
@@ -387,6 +425,25 @@ func (q *Queries) GetUserVoiceState(ctx context.Context, userID int64) (GetUserV
 		&i.ServerDeafened,
 		&i.JoinedAt,
 		&i.ServerMutedBy,
+	)
+	return i, err
+}
+
+const getVoiceChannelSession = `-- name: GetVoiceChannelSession :one
+SELECT channel_id, started_at, status, status_by, rev
+FROM voice_channel_sessions
+WHERE channel_id = ?
+`
+
+func (q *Queries) GetVoiceChannelSession(ctx context.Context, channelID int64) (VoiceChannelSession, error) {
+	row := q.db.QueryRowContext(ctx, getVoiceChannelSession, channelID)
+	var i VoiceChannelSession
+	err := row.Scan(
+		&i.ChannelID,
+		&i.StartedAt,
+		&i.Status,
+		&i.StatusBy,
+		&i.Rev,
 	)
 	return i, err
 }
@@ -554,6 +611,69 @@ func (q *Queries) MuteForSession(ctx context.Context, arg MuteForSessionParams) 
 		arg.ChannelID,
 		arg.JoinedAt,
 	)
+}
+
+const setVoiceChannelStatus = `-- name: SetVoiceChannelStatus :one
+INSERT INTO voice_channel_sessions (channel_id, started_at, status, status_by, rev)
+SELECT vs.channel_id,
+       (SELECT MIN(v2.joined_at) FROM voice_states AS v2 WHERE v2.channel_id = vs.channel_id),
+       ?1, vs.user_id, 1
+FROM voice_states AS vs
+WHERE vs.user_id = ?2 AND vs.channel_id = ?3
+ON CONFLICT(channel_id) DO UPDATE SET
+    status    = excluded.status,
+    status_by = excluded.status_by,
+    rev       = voice_channel_sessions.rev + 1
+RETURNING channel_id, started_at, status, status_by, rev
+`
+
+type SetVoiceChannelStatusParams struct {
+	Status    string `json:"status"`
+	UserID    int64  `json:"userId"`
+	ChannelID int64  `json:"channelId"`
+}
+
+// Writes only while the setter is in the channel (the SELECT finds their
+// row), in the same statement. A channel with no session row yet gets one
+// that starts at its earliest join.
+func (q *Queries) SetVoiceChannelStatus(ctx context.Context, arg SetVoiceChannelStatusParams) (VoiceChannelSession, error) {
+	row := q.db.QueryRowContext(ctx, setVoiceChannelStatus, arg.Status, arg.UserID, arg.ChannelID)
+	var i VoiceChannelSession
+	err := row.Scan(
+		&i.ChannelID,
+		&i.StartedAt,
+		&i.Status,
+		&i.StatusBy,
+		&i.Rev,
+	)
+	return i, err
+}
+
+const startVoiceChannelSessionIfEmpty = `-- name: StartVoiceChannelSessionIfEmpty :exec
+INSERT INTO voice_channel_sessions (channel_id, started_at, status, status_by, rev)
+SELECT c.id, CAST(?1 AS TEXT), '', NULL, 1
+FROM channels AS c
+WHERE c.id = ?2 AND c.type = 'voice'
+  AND NOT EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = c.id)
+ON CONFLICT(channel_id) DO UPDATE SET
+    started_at = excluded.started_at,
+    status     = '',
+    status_by  = NULL,
+    rev        = voice_channel_sessions.rev + 1
+`
+
+type StartVoiceChannelSessionIfEmptyParams struct {
+	StartedAt string `json:"startedAt"`
+	ChannelID int64  `json:"channelId"`
+}
+
+// Runs in the join's transaction, just before its own voice_states upsert.
+// The NOT EXISTS counts the joiner too: a user already in this channel
+// (another device taking the call over) keeps the running session. Only
+// server voice channels have a session, never a DM call.
+func (q *Queries) StartVoiceChannelSessionIfEmpty(ctx context.Context, arg StartVoiceChannelSessionIfEmptyParams) error {
+	_, err := q.db.ExecContext(ctx, startVoiceChannelSessionIfEmpty, arg.StartedAt, arg.ChannelID)
+	return err
 }
 
 const updateVoiceCamera = `-- name: UpdateVoiceCamera :exec

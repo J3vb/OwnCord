@@ -82,6 +82,10 @@ export function mountChannelSidebar(sc: SidebarScope): void {
       onVoiceJoin: sidebarVoice.onVoiceJoin,
       onOpenCall: () => sc.opts.onOpenCall?.(),
       onVoiceModerate: createVoiceModerationCallbacks(sc.ws),
+      onSetVoiceStatus: (channelId, status) => {
+        if (uiStore.getState().connectionStatus !== "connected") return;
+        sc.ws.send({ type: "voice_status_set", payload: { channel_id: channelId, status } });
+      },
       onWatchStream: sc.opts.onWatchStream,
       onOpenThread: requestOpenThread,
       onOpenThreadList: requestOpenThreadList,

@@ -238,3 +238,48 @@ DELETE FROM voice_states;
 
 -- name: CountActiveCameras :one
 SELECT COUNT(*) FROM voice_states WHERE channel_id = ? AND camera = 1;
+
+-- name: StartVoiceChannelSessionIfEmpty :exec
+-- Runs in the join's transaction, just before its own voice_states upsert.
+-- The NOT EXISTS counts the joiner too: a user already in this channel
+-- (another device taking the call over) keeps the running session. Only
+-- server voice channels have a session, never a DM call.
+INSERT INTO voice_channel_sessions (channel_id, started_at, status, status_by, rev)
+SELECT c.id, CAST(sqlc.arg(started_at) AS TEXT), '', NULL, 1
+FROM channels AS c
+WHERE c.id = sqlc.arg(channel_id) AND c.type = 'voice'
+  AND NOT EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = c.id)
+ON CONFLICT(channel_id) DO UPDATE SET
+    started_at = excluded.started_at,
+    status     = '',
+    status_by  = NULL,
+    rev        = voice_channel_sessions.rev + 1;
+
+-- name: SetVoiceChannelStatus :one
+-- Writes only while the setter is in the channel (the SELECT finds their
+-- row), in the same statement. A channel with no session row yet gets one
+-- that starts at its earliest join.
+INSERT INTO voice_channel_sessions (channel_id, started_at, status, status_by, rev)
+SELECT vs.channel_id,
+       (SELECT MIN(v2.joined_at) FROM voice_states AS v2 WHERE v2.channel_id = vs.channel_id),
+       sqlc.arg(status), vs.user_id, 1
+FROM voice_states AS vs
+WHERE vs.user_id = sqlc.arg(user_id) AND vs.channel_id = sqlc.arg(channel_id)
+ON CONFLICT(channel_id) DO UPDATE SET
+    status    = excluded.status,
+    status_by = excluded.status_by,
+    rev       = voice_channel_sessions.rev + 1
+RETURNING channel_id, started_at, status, status_by, rev;
+
+-- name: GetVoiceChannelSession :one
+SELECT channel_id, started_at, status, status_by, rev
+FROM voice_channel_sessions
+WHERE channel_id = ?;
+
+-- name: GetOccupiedVoiceChannelSessions :many
+-- Only channels with someone in them: a leftover row of an emptied channel
+-- is reset by the next join and never shown before that.
+SELECT s.channel_id, s.started_at, s.status, s.status_by, s.rev
+FROM voice_channel_sessions AS s
+WHERE EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = s.channel_id)
+ORDER BY s.channel_id;
