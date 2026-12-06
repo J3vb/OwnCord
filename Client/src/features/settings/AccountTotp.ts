@@ -12,6 +12,7 @@ import { RestErrorCode } from "@lib/protocolTypes";
 import { createLogger } from "@lib/logger";
 import { copyThenRelabel } from "@lib/ui/clipboard";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
+import { SENSITIVE_ATTR } from "@lib/prefs/streamerMode";
 
 const log = createLogger("AccountTab");
 
@@ -163,7 +164,7 @@ function buildTotpSetupKey(uri: string, signal: AbortSignal): HTMLElement[] {
   const summary = createElement("summary", {}, t("totp.showLink"));
   const link = createElement(
     "code",
-    { class: "totp-link-value", "data-testid": "totp-qr-uri" },
+    { class: "totp-link-value", "data-testid": "totp-qr-uri", [SENSITIVE_ATTR]: "" },
     uri,
   );
   linkBox.append(summary, link);
@@ -180,7 +181,7 @@ function buildTotpSetupKey(uri: string, signal: AbortSignal): HTMLElement[] {
         linkBox.open = true;
         return;
       }
-      const frame = createElement("div", { class: "totp-qr-code" });
+      const frame = createElement("div", { class: "totp-qr-code", [SENSITIVE_ATTR]: "" });
       frame.appendChild(qr);
       qrBlock.append(createElement("div", { class: "totp-setup-label" }, t("totp.scanQr")), frame);
     },
@@ -194,7 +195,7 @@ function buildTotpSetupKey(uri: string, signal: AbortSignal): HTMLElement[] {
   if (secret !== null) {
     const keyText = createElement(
       "code",
-      { class: "totp-key-value", "data-testid": "totp-secret" },
+      { class: "totp-key-value", "data-testid": "totp-secret", [SENSITIVE_ATTR]: "" },
       groupKey(secret),
     );
     const copyBtn = createElement(

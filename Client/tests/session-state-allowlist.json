@@ -702,6 +702,12 @@
       "binding": "hidBeside",
       "category": "app-lifetime",
       "reason": "The elements beside the body hidden while the phone is locked, with their own inline display, which the unlock gives back; it follows the phone's lock for the life of the page, not a server session"
+    },
+    {
+      "file": "lib/prefs/streamerMode.ts",
+      "binding": "listeners",
+      "category": "dom-owned",
+      "reason": "Streamer mode change listeners, each removed when its owner's signal aborts (the settings tab, the open invite manager); streamer mode is a device setting, not per-server state, so a session reset has nothing to clear"
     }
   ]
 }

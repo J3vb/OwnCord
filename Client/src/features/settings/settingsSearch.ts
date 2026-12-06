@@ -48,6 +48,7 @@ export type SearchableTab =
   | "Text & Images"
   | "Notifications"
   | "Keybinds"
+  | "Streamer mode"
   | "Advanced"
   | "Logs"
   | "About";
@@ -263,12 +264,26 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
       s("keybinds.action.toggleCamera"),
       s("keybinds.action.toggleScreenshare"),
       s("keybinds.action.disconnect"),
+      s("keybinds.action.toggleStreamerMode"),
       s("keybinds.action.uploadFile"),
       s("keybinds.action.editLastMessage"),
       s("keybinds.action.bold"),
       s("keybinds.action.italic"),
       s("keybinds.action.underline"),
     ),
+  // The Android app has no Streamer mode tab.
+  "Streamer mode": () => [
+    ...desktopOnly(
+      s("streamer.enabled.label"),
+      s("streamer.enabled.desc"),
+      s("streamer.group.auto"),
+      s("streamer.autoShare.label"),
+      s("streamer.autoShare.desc"),
+    ),
+    ...(desktop.gameDetector.available
+      ? [s("streamer.autoObs.label"), s("streamer.autoObs.desc")]
+      : []),
+  ],
   Advanced: () => [
     s("advanced.general"),
     s("advanced.developerMode.label"),

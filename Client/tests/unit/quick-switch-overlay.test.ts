@@ -66,6 +66,14 @@ describe("QuickSwitchOverlay", () => {
     overlay.destroy?.();
   });
 
+  it("marks each server address for streamer mode to cover", () => {
+    const overlay = mountOverlay(TWO_SERVERS);
+    const hosts = [...container.querySelectorAll("[data-testid='server-item'] .quick-switch-host")];
+    expect(hosts).toHaveLength(2);
+    expect(hosts.every((h) => h.hasAttribute("data-sensitive"))).toBe(true);
+    overlay.destroy?.();
+  });
+
   it("highlights current server", () => {
     const overlay = mountOverlay({
       ...ONE_SERVER,

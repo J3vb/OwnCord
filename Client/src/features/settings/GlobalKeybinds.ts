@@ -30,6 +30,7 @@ import { isImeCommit } from "@lib/text/ime";
 import { setOwnedTimeout } from "@lib/dom";
 import { createLogger } from "@lib/logger";
 import { voiceStore } from "@stores/voice.store";
+import { toggleStreamerMode } from "../streamer-mode/streamerToggle";
 import { dialogOpen, isDisplayed } from "@lib/ui/dialogOpen";
 import {
   GLOBAL_DEAFEN_VK_PREF,
@@ -246,6 +247,7 @@ const REBINDABLE_RUNNERS: Partial<Record<ActionId, RebindableRunner>> = {
     runGlobal(e, "toggle-screenshare", () => h.onToggleScreenshare?.());
   },
   disconnect: (e, h) => runGlobal(e, "disconnect", () => h.onDisconnect?.()),
+  toggleStreamerMode: (e) => runGlobal(e, "toggle-streamer-mode", toggleStreamerMode),
   search: (e, h) => runGlobal(e, "search", h.onSearch),
   uploadFile: (e, h) => runGlobal(e, "upload-file", h.onUploadFile),
   emojiPicker: (e, h) => runGlobal(e, "toggle-picker", () => h.onTogglePicker("emoji")),

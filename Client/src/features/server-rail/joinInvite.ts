@@ -8,6 +8,7 @@ import { requestInviteJoin } from "@lib/nav/inviteNavigation";
 import { createLogger } from "@lib/logger";
 import { authStore } from "@stores/auth.store";
 import { messagingText } from "../../i18n/messaging";
+import { isStreamerModeActive } from "@lib/prefs/streamerMode";
 
 const log = createLogger("server-rail");
 
@@ -39,7 +40,8 @@ export function confirmAndJoinInvite(
   run: (code: string, host?: string) => void = requestInviteJoin,
 ): void {
   const body =
-    invite.host === undefined
+    // In streamer mode the other server's address is left out of the text.
+    invite.host === undefined || isStreamerModeActive()
       ? messagingText("invite.confirmBodyNoHost", { current: currentName })
       : messagingText("invite.confirmBody", { current: currentName, target: invite.host });
   void import("../invites/InviteJoinConfirm")

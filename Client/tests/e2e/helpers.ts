@@ -1075,6 +1075,8 @@ export function buildTauriMockScript(opts: {
         if (cmd === "detect_media") return ${JSON.stringify(opts.detectMedia ?? { state: "none" })};
         // The "Add a game" picker's program list: nothing is running here.
         if (cmd === "list_running_programs") return [];
+        // Streamer mode's OBS check: no streaming program runs here.
+        if (cmd === "streaming_app_running") return false;
         // The taskbar/tray unread badge (DP-27); calls stay in __invokeLog.
         if (cmd === "set_unread_badge") return null;
         // The window's attention request reaches the desktop (not Wayland).

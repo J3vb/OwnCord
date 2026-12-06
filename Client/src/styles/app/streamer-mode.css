@@ -1,0 +1,19 @@
+/* Streamer mode: anything tagged data-sensitive is covered by a solid bar
+   while <html> has .streamer-mode. A bar, not a blur, so nothing can be read
+   back from a recording. Text fields keep their value and show dots. */
+.streamer-mode [data-sensitive]:not(input, textarea) {
+  color: transparent !important;
+  background: var(--bg-tertiary, #2b2d31) !important;
+  border-radius: 4px;
+  text-shadow: none !important;
+  user-select: none;
+}
+
+.streamer-mode [data-sensitive]:not(input, textarea) * {
+  visibility: hidden;
+}
+
+.streamer-mode input[data-sensitive],
+.streamer-mode textarea[data-sensitive] {
+  -webkit-text-security: disc;
+}
