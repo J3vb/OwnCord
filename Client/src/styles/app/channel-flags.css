@@ -73,13 +73,14 @@
   margin-left: 6px;
 }
 
-/* How long the voice channel has been in use, at the row's end like Discord. */
+/* How long the voice channel has been in use, at the row's end like Discord.
+   Read text, so the qualified --text-positive rather than the --green fill. */
 .channel-item .ch-timer {
   margin-left: auto;
   font-size: var(--font-size-xxs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--green);
+  color: var(--text-positive);
   flex-shrink: 0;
 }
 .channel-item .ch-afk + .ch-timer,
@@ -110,7 +111,7 @@ button.ch-voice-status:hover {
   color: var(--text-normal);
 }
 .ch-voice-status.prompt {
-  color: var(--text-micro);
+  font-style: italic;
 }
 .ch-voice-status-icon {
   display: inline-flex;
