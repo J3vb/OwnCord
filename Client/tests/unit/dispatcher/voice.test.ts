@@ -337,7 +337,7 @@ describe("WS Dispatcher", () => {
     expect(mock.ws.send).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "voice_join",
-        payload: { channel_id: 8, user_initiated: true },
+        payload: { channel_id: 8, user_initiated: false },
       }),
     );
     expect(takeVoiceMoved(8)).toBe(false);

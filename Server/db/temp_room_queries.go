@@ -26,10 +26,12 @@ var ErrTempRoomLimit = errors.New("temporary voice room limit reached")
 // gone. A new room can be opened once it is.
 var ErrTempRoomClosing = errors.New("temporary voice room is closing")
 
-// TempRoomRef is one temporary voice room and its owner (0 when the account is gone).
+// TempRoomRef is one temporary voice room, its owner (0 when the account is gone) and
+// whether it is archived, so on its way out.
 type TempRoomRef struct {
-	ID      int64
-	OwnerID int64
+	ID       int64
+	OwnerID  int64
+	Archived bool
 }
 
 // NewTempRoom is a temporary voice room to make for OwnerID next to the join-to-create
@@ -155,7 +157,7 @@ func (d *DB) ListTempRooms(ctx context.Context) ([]TempRoomRef, error) {
 	}
 	out := make([]TempRoomRef, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, TempRoomRef{ID: r.ID, OwnerID: r.OwnerID})
+		out = append(out, TempRoomRef{ID: r.ID, OwnerID: r.OwnerID, Archived: r.Archived != 0})
 	}
 	return out, nil
 }

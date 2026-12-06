@@ -178,16 +178,20 @@ type TempRoomEdit struct {
 }
 
 // EditTempRoom applies the owner's rename or user limit to their temporary room. Only
-// the room's owner may: anyone else, and any channel that is not a live temporary
-// room, gets ErrNotFound or ErrForbidden. The name follows the channel name rules,
+// the room's owner, while they can still see it, may: anyone else, and any id that is
+// not a live temporary room, gets the same ErrNotFound. The name follows the channel name rules,
 // the limit the admin bounds (0 = none).
 func (s *ChannelService) EditTempRoom(ctx context.Context, actorID, channelID int64, edit TempRoomEdit) (*db.Channel, error) {
 	if s.temp == nil {
 		return nil, fmt.Errorf("%w: temporary room storage unavailable", ErrInternal)
 	}
 	ch, err := s.ResolveGuildChannel(ctx, channelID)
-	if err != nil {
+	if errors.Is(err, ErrInternal) {
 		return nil, err
+	}
+	if err != nil {
+		// A missing channel, a thread or a DM answers like any channel that is not a room.
+		return nil, fmt.Errorf("%w: voice room not found", ErrNotFound)
 	}
 	// Everyone but the owner gets the same answer as for a channel that is not a room, so the
 	// call says nothing about a room the caller may not see; an owner who has since lost sight

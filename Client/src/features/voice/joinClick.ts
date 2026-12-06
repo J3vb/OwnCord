@@ -21,6 +21,7 @@ export function sendUserJoin(
   ws: Pick<DispatchWs, "send">,
   channelId: number,
   password?: string,
+  userInitiated = true,
 ): void {
   const { currentChannelId, voiceStatus } = voiceStore.getState();
   // A "Join to create" channel would only send the user back to the room they are in.
@@ -30,10 +31,12 @@ export function sendUserJoin(
   else joinVoiceChannel(channelId);
   // The user's own join: the server's rejoin block after a moderator move or
   // kick refuses only automatic rejoins (voice_rejoin_block.go).
+  // A follow-up the server asked for (the room a "Join to create" channel handed over) is not:
+  // the join that led to it already retired the block if it was the user's own.
   const payload =
     password === undefined
-      ? { channel_id: channelId, user_initiated: true }
-      : { channel_id: channelId, user_initiated: true, password };
+      ? { channel_id: channelId, user_initiated: userInitiated }
+      : { channel_id: channelId, user_initiated: userInitiated, password };
   noteJoinSent(
     ws.send({ type: "voice_join", payload }),
     password !== undefined,

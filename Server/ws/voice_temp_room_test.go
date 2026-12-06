@@ -257,3 +257,32 @@ func TestTempRoom_OwnerHandedBackKeepsTheRoom(t *testing.T) {
 		t.Fatal("room still there long after its owner left")
 	}
 }
+
+// An owner told to try again while their archived room is on its way out does not keep it
+// alive by trying: the sweep deletes it on time and the next try opens a new room.
+func TestTempRoom_RetryingOwnerDoesNotHoldAClosingRoom(t *testing.T) {
+	r := newTempRoomRig(t, 1)
+	alice := r.members[0]
+	r.connect(alice)
+	room, _ := r.joinHub(alice)
+	if _, err := r.db.ExecContext(context.Background(), `UPDATE channels SET archived = 1 WHERE id = ?`, room); err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Now()
+	tempRoomNow = func() time.Time { return t0 }
+	drainRoomFrames(alice.c)
+	if r.join(alice, r.hubCh) {
+		t.Fatal("hub join completed while the old room was closing")
+	}
+	if f := drainRoomFrames(alice.c); len(f.moved) != 0 || len(f.errs) != 1 || f.errs[0] != ErrCodeConflict {
+		t.Fatalf("closing room: moved=%v errors=%v, want one CONFLICT and no move", f.moved, f.errs)
+	}
+	r.sweepAt(t0)
+	r.sweepAt(t0.Add(tempRoomEmptyGrace + time.Second))
+	if r.roomExists(room) {
+		t.Fatal("the closing room was kept alive by its owner's retry")
+	}
+	if next, _ := r.joinHub(alice); next == room {
+		t.Fatal("alice was handed the deleted room")
+	}
+}

@@ -64,7 +64,7 @@ func (st *tempRoomSweepState) handedOffSince(ownerID int64, now time.Time) bool 
 func (st *tempRoomSweepState) pruneHandoffs(now time.Time) {
 	st.handoffs.Range(func(k, v any) bool {
 		if at, _ := v.(time.Time); now.Sub(at) >= tempRoomEmptyGrace {
-			st.handoffs.Delete(k)
+			st.handoffs.CompareAndDelete(k, v) // a stamp stored since Range read it stays
 		}
 		return true
 	})
@@ -95,7 +95,13 @@ func (h *Hub) sweepTempRooms(ctx context.Context) {
 			return
 		}
 		live[room.ID] = struct{}{}
-		if h.tempRoomDue(ctx, st, room.ID, room.OwnerID, now) {
+		// An archived room is on its way out: its owner's hub joins are refused until it is
+		// gone, so they must not hold it open.
+		owner := room.OwnerID
+		if room.Archived {
+			owner = 0
+		}
+		if h.tempRoomDue(ctx, st, room.ID, owner, now) {
 			h.deleteTempRoom(ctx, svc, room.ID)
 		}
 	}

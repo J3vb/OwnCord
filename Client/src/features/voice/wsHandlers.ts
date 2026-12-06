@@ -118,7 +118,7 @@ function joinOwnRoom(ws: DispatchWs, roomId: number, clock: ReconnectClock): voi
   log.info("Joining own voice room", { roomId });
   cancelVoiceRejoin(clock);
   clearAfkMove();
-  sendUserJoin(ws, roomId);
+  sendUserJoin(ws, roomId, undefined, false);
 }
 
 // A moderator moved this client: tear the media session down and re-join the

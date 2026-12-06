@@ -799,12 +799,13 @@ func (q *Queries) ListHeldRoleChannelOverrides(ctx context.Context, userID int64
 }
 
 const listTempRooms = `-- name: ListTempRooms :many
-SELECT id, COALESCE(temp_owner_id, 0) AS owner_id FROM channels WHERE temp_room = 1 ORDER BY id ASC
+SELECT id, COALESCE(temp_owner_id, 0) AS owner_id, archived FROM channels WHERE temp_room = 1 ORDER BY id ASC
 `
 
 type ListTempRoomsRow struct {
-	ID      int64 `json:"id"`
-	OwnerID int64 `json:"ownerId"`
+	ID       int64 `json:"id"`
+	OwnerID  int64 `json:"ownerId"`
+	Archived int64 `json:"archived"`
 }
 
 func (q *Queries) ListTempRooms(ctx context.Context) ([]ListTempRoomsRow, error) {
@@ -816,7 +817,7 @@ func (q *Queries) ListTempRooms(ctx context.Context) ([]ListTempRoomsRow, error)
 	items := []ListTempRoomsRow{}
 	for rows.Next() {
 		var i ListTempRoomsRow
-		if err := rows.Scan(&i.ID, &i.OwnerID); err != nil {
+		if err := rows.Scan(&i.ID, &i.OwnerID, &i.Archived); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

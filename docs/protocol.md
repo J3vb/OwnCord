@@ -638,7 +638,10 @@ a `voice_join` naming it opens the member's own temporary voice room (see
 `temp_owner_id` is the member it was made for (`0` on every other channel, and on a
 room whose owner's account is gone). The owner may rename the room and set its user
 limit with `PATCH /api/v1/channels/{id}/room`. The server deletes a room once it has
-been empty for 30 seconds, announced by `channel_delete`. Older servers omit the three
+been empty for 30 seconds, announced by `channel_delete`; the count starts over each time
+its owner joins a "Join to create" channel, so a new room the owner never enters lives
+about a minute. While a room is being deleted, its owner's join of a "Join to create"
+channel is answered `CONFLICT` (try again). Older servers omit the three
 fields, which a client reads as `false`, `false` and `0`.
 
 `private` (3D-6) is the channel-level lock flag, always present on every guild

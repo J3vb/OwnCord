@@ -121,7 +121,7 @@ SELECT id, archived FROM channels WHERE temp_owner_id = ?;
 SELECT COUNT(*) FROM channels WHERE temp_room = 1;
 
 -- name: ListTempRooms :many
-SELECT id, COALESCE(temp_owner_id, 0) AS owner_id FROM channels WHERE temp_room = 1 ORDER BY id ASC;
+SELECT id, COALESCE(temp_owner_id, 0) AS owner_id, archived FROM channels WHERE temp_room = 1 ORDER BY id ASC;
 
 -- name: SetChannelJoinToCreate :execrows
 UPDATE channels SET join_to_create = sqlc.arg(join_to_create)
