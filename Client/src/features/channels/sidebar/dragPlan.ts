@@ -17,6 +17,7 @@ import {
   UNCATEGORIZED_VOICE_CATEGORY,
 } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";
+import { PINNED_GROUP_KEY } from "@stores/channelGroups";
 import { visibleCategories } from "@stores/permissions";
 import type { ChannelReorderData } from "../channelSidebarTypes";
 import { groupOfContainer, type ChannelDrag, type DropTarget, type GroupInfo } from "./dragHitTest";
@@ -44,6 +45,8 @@ function slotsOf(positions: readonly number[]): number[] {
  *  a text channel dropped on the Voice group, or a legacy name-only category
  *  (it has no id to file under). */
 function destinationKey(dragged: Channel, group: GroupInfo): string | null | undefined {
+  // The Pinned group is a view, not a place: nothing is filed or ordered in it.
+  if (group.key === PINNED_GROUP_KEY) return undefined;
   const isVoice = dragged.type === "voice";
   if (group.categoryId > 0) {
     return group.key;
@@ -97,13 +100,15 @@ export function dropRefused(drag: ChannelDrag, target: DropTarget): boolean {
   if (dragged === undefined) {
     return false;
   }
+  const group = target.kind === "row" ? groupOfContainer(target.container) : target.group;
+  // Nothing is ordered in the Pinned list, not even among its own rows.
+  if (group.key === PINNED_GROUP_KEY) return true;
   if (target.kind === "row" && target.container === drag.containerEl) {
     // Text rows always sit above voice rows, so a drop across that line
     // would renumber positions without moving anything on screen.
     const row = drag.channels.find((c) => c.id === target.channelId);
     return row !== undefined && (dragged.type === "voice") !== (row.type === "voice");
   }
-  const group = target.kind === "row" ? groupOfContainer(target.container) : target.group;
   return destinationKey(dragged, group) === undefined;
 }
 

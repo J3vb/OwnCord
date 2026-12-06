@@ -100,6 +100,10 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- Pin a channel or DM to the top of your sidebar and see it on all your devices.
+
 ### Known issues
 
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
