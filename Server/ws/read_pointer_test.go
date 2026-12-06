@@ -102,6 +102,19 @@ func (f *activityFixture) presenceDeps(limiter *auth.RateLimiter) PresenceDeps {
 	return PresenceDeps{Limiter: limiter, ChannelSvc: f.svc.Channels, MessageSvc: f.svc.Messages}
 }
 
+// queuedFrames takes every frame already in ch without waiting for more.
+func queuedFrames(ch chan []byte) [][]byte {
+	var msgs [][]byte
+	for {
+		select {
+		case m := <-ch:
+			msgs = append(msgs, m)
+		default:
+			return msgs
+		}
+	}
+}
+
 type readStateFrame struct {
 	ChannelID, LastReadMessageID, UnreadCount, MentionCount int64
 }
@@ -348,10 +361,14 @@ func TestReadState_OrderedWithMentionWorker(t *testing.T) {
 	chatDeps := ChatDeps{MessageSvc: f.svc.Messages, LiveStatus: f.hub.LiveStatus}
 
 	// lastCount drains the queue and returns the mention total of the last
-	// mention_count or read_state frame, -1 when there was none.
+	// mention_count or read_state frame, -1 when there was none. Every frame is
+	// queued before it runs (the handlers and the inline mention write have
+	// returned), so it takes exactly what is queued: a timed drain can stop
+	// early on a loaded runner, when select picks the expired timer over a
+	// ready frame.
 	lastCount := func() int64 {
 		var last int64 = -1
-		for _, m := range drainChan(rSend, 3*time.Millisecond) {
+		for _, m := range queuedFrames(rSend) {
 			var env struct {
 				Type    string `json:"type"`
 				Payload struct {
