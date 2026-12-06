@@ -270,6 +270,21 @@ var commandConstructors = map[string]func(userID int64, reqID string, raw json.R
 		return VoiceModKickCmd{userID: userID, TargetID: targetID}, nil
 	},
 
+	MsgTypeVoiceStatusSet: func(userID int64, _ string, raw json.RawMessage) (Command, error) {
+		var p struct {
+			ChannelID json.Number `json:"channel_id"`
+			Status    string      `json:"status"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("invalid voice_status_set payload: %w", err)
+		}
+		chID, err := positiveID(p.ChannelID, "channel_id")
+		if err != nil {
+			return nil, err
+		}
+		return VoiceStatusSetCmd{userID: userID, ChannelID: chID, Status: p.Status}, nil
+	},
+
 	MsgTypeVoiceE2EEAnnounce: func(userID int64, _ string, raw json.RawMessage) (Command, error) {
 		var p struct {
 			PublicKey   string          `json:"public_key"`

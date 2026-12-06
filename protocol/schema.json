@@ -76,6 +76,12 @@
     { "wire": "voice_mod_deafen", "go": "MsgTypeVoiceModDeafen", "ts": "VOICE_MOD_DEAFEN" },
     { "wire": "voice_mod_move", "go": "MsgTypeVoiceModMove", "ts": "VOICE_MOD_MOVE" },
     { "wire": "voice_mod_kick", "go": "MsgTypeVoiceModKick", "ts": "VOICE_MOD_KICK" },
+    {
+      "wire": "voice_status_set",
+      "go": "MsgTypeVoiceStatusSet",
+      "ts": "VOICE_STATUS_SET",
+      "note": "set or clear (empty) the status line of the voice channel the sender is in"
+    },
     { "wire": "ping", "go": "MsgTypePing", "ts": "PING" },
     {
       "wire": "voice_token_refresh",
@@ -181,6 +187,12 @@
     },
     { "wire": "voice_moved", "go": "MsgTypeVoiceMoved", "ts": "VOICE_MOVED" },
     { "wire": "voice_disconnected", "go": "MsgTypeVoiceDisconnected", "ts": "VOICE_DISCONNECTED" },
+    {
+      "wire": "voice_channel_session",
+      "go": "MsgTypeVoiceChannelSession",
+      "ts": "VOICE_CHANNEL_SESSION",
+      "note": "a voice channel's running session: since when it has been occupied and its status line; rev orders them"
+    },
     { "wire": "member_join", "go": "MsgTypeMemberJoin", "ts": "MEMBER_JOIN" },
     { "wire": "member_update", "go": "MsgTypeMemberUpdate", "ts": "MEMBER_UPDATE" },
     {

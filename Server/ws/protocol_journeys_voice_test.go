@@ -27,9 +27,11 @@ func journeyVoiceJoinE2EELeave(t *testing.T, r *epochRig) {
 		"payload": map[string]any{"channel_id": voiceChannelID},
 	})
 	a.expect("voice_token")
-	a.expect("voice_state") // alice's own, sent synchronously (OC-0349)
+	a.expect("voice_state")           // alice's own, sent synchronously (OC-0349)
+	a.expect("voice_channel_session") // the room was empty: this join starts its session
 	a.expect("voice_config")
 	b.expect("voice_state") // alice's, broadcast to the room's audience
+	b.expect("voice_channel_session")
 
 	// bob joins an occupied room: token, his own state, the state of every
 	// participant already there, then room config. Reading his voice_config is
@@ -105,8 +107,10 @@ func journeyVoiceWatch(t *testing.T, r *epochRig) {
 	})
 	a.expect("voice_token")
 	a.expect("voice_state")
+	a.expect("voice_channel_session") // the room was empty: this join starts its session
 	a.expect("voice_config")
 	b.expect("voice_state")
+	b.expect("voice_channel_session")
 
 	b.send(map[string]any{
 		"type":    "voice_join",
@@ -154,8 +158,10 @@ func journeyVoiceSpeak(t *testing.T, r *epochRig) {
 	})
 	a.expect("voice_token")
 	a.expect("voice_state")
+	a.expect("voice_channel_session") // the room was empty: this join starts its session
 	a.expect("voice_config")
 	b.expect("voice_state")
+	b.expect("voice_channel_session")
 
 	b.send(map[string]any{
 		"type":    "voice_join",
@@ -201,8 +207,10 @@ func voiceJoinPair(a, b *wsConn, channelID int64) {
 	})
 	a.expect("voice_token")
 	a.expect("voice_state")
+	a.expect("voice_channel_session") // the room was empty: this join starts its session
 	a.expect("voice_config")
 	b.expect("voice_state")
+	b.expect("voice_channel_session")
 
 	b.send(map[string]any{
 		"type":    "voice_join",
@@ -354,8 +362,10 @@ func journeyVoiceModerationMoveKick(t *testing.T, r *epochRig) {
 	})
 	b.expect("voice_token")
 	b.expect("voice_state")
+	b.expect("voice_channel_session") // the room was empty: this join starts its session
 	b.expect("voice_config")
 	a.expect("voice_state") // bob's, in the destination room: broadcast reaches her too
+	a.expect("voice_channel_session")
 
 	a.send(map[string]any{
 		"type":    "voice_mod_kick",
@@ -386,8 +396,10 @@ func journeyVoiceTokenRefresh(t *testing.T, r *epochRig) {
 	})
 	a.expect("voice_token")
 	a.expect("voice_state")
+	a.expect("voice_channel_session") // the room was empty: this join starts its session
 	a.expect("voice_config")
 	b.expect("voice_state")
+	b.expect("voice_channel_session")
 
 	a.send(map[string]any{"type": "voice_token_refresh", "payload": map[string]any{}})
 	a.expect("voice_token")
@@ -438,7 +450,7 @@ func journeyCallRingDecline(t *testing.T, r *epochRig) {
 	})
 	a.expect("voice_token")
 	a.expect("voice_state")
-	a.expect("voice_config")
+	a.expect("voice_config") // a DM call has no channel session frame
 	b.expect("voice_state")
 
 	a.send(map[string]any{"type": "call_ring", "payload": map[string]any{"channel_id": dmChannel.ID}})

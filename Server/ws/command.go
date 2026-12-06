@@ -204,6 +204,18 @@ type VoiceModKickCmd struct {
 func (c VoiceModKickCmd) Type() string  { return MsgTypeVoiceModKick }
 func (c VoiceModKickCmd) UserID() int64 { return c.userID }
 
+// VoiceStatusSetCmd is a voice_status_set message: set (or, empty, clear) the status line of the voice
+// channel the sender is in. ChannelID must name that channel, so a status typed before a switch never
+// lands on the next channel.
+type VoiceStatusSetCmd struct {
+	userID    int64
+	ChannelID int64
+	Status    string
+}
+
+func (c VoiceStatusSetCmd) Type() string  { return MsgTypeVoiceStatusSet }
+func (c VoiceStatusSetCmd) UserID() int64 { return c.userID }
+
 // VoiceE2EEAnnounceCmd is a voice_e2ee_announce message. Its signature is the ECDSA identity-key
 // signature over the ephemeral public key; optional at the protocol level (legacy clients omit it and
 // the receiving client enforces fail-closed).

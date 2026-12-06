@@ -186,6 +186,7 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 	// Sent synchronously (sendVoiceEventSync) so it lands in program order on the joiner's
 	// socket among the direct sends around it.
 	h.sendVoiceEventSync(ctx, channelID, c.userID, buildVoiceState(*state))
+	h.sendVoiceSessionIfStarted(ctx, ch, c.userID, state.JoinedAt)
 
 	// This is the only place a new voice_join relays an existing participant's ECDH key to a
 	// joiner. Swallowing an error would leave the joiner blind and its E2EE exchange timing out
@@ -232,4 +233,22 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 		"channel_max", maxUsers,
 	)
 	return true, false
+}
+
+// sendVoiceSessionIfStarted announces a server voice channel's new session when joinToken's join is the one
+// that found the channel empty (the session's started_at is that token). Later joiners change nothing on
+// it, so they send nothing. Sent like the joiner's voice_state, in program order on the joiner's socket.
+func (h *Hub) sendVoiceSessionIfStarted(ctx context.Context, ch *db.Channel, userID int64, joinToken string) {
+	if ch == nil || ch.Type != "voice" || h.voice == nil {
+		return
+	}
+	sess, err := h.voice.ChannelSession(ctx, ch.ID)
+	if err != nil {
+		slog.Warn("ws voice join: read channel session", "err", err, "channel_id", ch.ID)
+		return
+	}
+	if sess == nil || sess.StartedAt != joinToken {
+		return
+	}
+	h.sendVoiceEventSync(ctx, ch.ID, userID, buildVoiceChannelSession(*sess))
 }

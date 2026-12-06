@@ -707,6 +707,14 @@ type UserStorage struct {
 	QuotaMb   *int64 `json:"quotaMb"`
 }
 
+type VoiceChannelSession struct {
+	ChannelID int64  `json:"channelId"`
+	StartedAt string `json:"startedAt"`
+	Status    string `json:"status"`
+	StatusBy  *int64 `json:"statusBy"`
+	Rev       int64  `json:"rev"`
+}
+
 type VoiceState struct {
 	UserID         int64  `json:"userId"`
 	ChannelID      int64  `json:"channelId"`

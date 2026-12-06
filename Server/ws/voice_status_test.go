@@ -1,0 +1,201 @@
+package ws_test
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/J3vb/OwnCord/Server/ws"
+)
+
+func voiceStatusMsg(channelID int64, status string) []byte {
+	return envelope("voice_status_set", map[string]any{"channel_id": channelID, "status": status})
+}
+
+// sessionFrames returns every voice_channel_session payload queued on ch.
+func sessionFrames(t *testing.T, ch <-chan []byte) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, m := range drainChan(ch) {
+		if extractType(t, m) != "voice_channel_session" {
+			continue
+		}
+		var env struct {
+			Payload map[string]any `json:"payload"`
+		}
+		mustUnmarshal(t, m, &env)
+		out = append(out, env.Payload)
+	}
+	return out
+}
+
+func TestVoiceStatus_FirstJoinAnnouncesTheSession_SecondDoesNot(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-session")
+	alice := seedVoiceOwner(t, database, "vs-alice")
+	bob := seedVoiceOwner(t, database, "vs-bob")
+	ca, sendA := connectClient(t, hub, alice, chID, 64)
+	cb, sendB := connectClient(t, hub, bob, chID, 64)
+
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	p := receiveMsgOfType(sendB, "voice_channel_session", waitTimeout)
+	if p == nil {
+		t.Fatal("bob got no voice_channel_session for alice starting the room")
+	}
+	if p["started_at_ms"].(float64) <= 0 || p["status"] != "" || p["channel_id"].(float64) != float64(chID) {
+		t.Fatalf("session payload = %v", p)
+	}
+	drainChan(sendA)
+	drainChan(sendB)
+
+	hub.HandleMessageForTest(cb, voiceJoinMsg(chID))
+	if receiveMsgOfType(sendA, "voice_state", waitTimeout) == nil {
+		t.Fatal("alice got no voice_state for bob")
+	}
+	if got := sessionFrames(t, sendA); len(got) != 0 {
+		t.Fatalf("a join into an occupied room re-announced the session: %v", got)
+	}
+}
+
+func TestVoiceStatus_SetBroadcastsAndClears(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-status")
+	alice := seedVoiceOwner(t, database, "st-alice")
+	bob := seedVoiceOwner(t, database, "st-bob")
+	ca, sendA := connectClient(t, hub, alice, chID, 64)
+	_, sendB := connectClient(t, hub, bob, chID, 64)
+
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	receiveMsgOfType(sendB, "voice_channel_session", waitTimeout)
+	drainChan(sendA)
+
+	hub.HandleMessageForTest(ca, voiceStatusMsg(chID, "  Helldivers,   join!  "))
+	p := receiveMsgOfType(sendB, "voice_channel_session", waitTimeout)
+	if p == nil {
+		t.Fatal("bob got no voice_channel_session after the status was set")
+	}
+	if p["status"] != "Helldivers, join!" || p["status_by"].(float64) != float64(alice.ID) {
+		t.Fatalf("payload = %v", p)
+	}
+	if receiveMsgOfType(sendA, "voice_channel_session", waitTimeout) == nil {
+		t.Fatal("the setter did not get its own status back")
+	}
+
+	hub.HandleMessageForTest(ca, voiceStatusMsg(chID, ""))
+	p = receiveMsgOfType(sendB, "voice_channel_session", waitTimeout)
+	if p == nil || p["status"] != "" || p["status_by"].(float64) != 0 {
+		t.Fatalf("clear payload = %v", p)
+	}
+}
+
+func TestVoiceStatus_Refusals(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-refuse")
+	otherID := seedVoiceChan(t, database, "vc-refuse-other")
+	alice := seedVoiceOwner(t, database, "rf-alice")
+	ca, sendA := connectClient(t, hub, alice, chID, 64)
+
+	expect := func(msg []byte, code string) {
+		t.Helper()
+		drainChan(sendA)
+		hub.HandleMessageForTest(ca, msg)
+		for _, m := range drainChan(sendA) {
+			if extractCode(t, m) == code {
+				return
+			}
+		}
+		t.Fatalf("no %s error for %s", code, msg)
+	}
+
+	expect(voiceStatusMsg(chID, "not in voice"), "VOICE_ERROR")
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	expect(voiceStatusMsg(otherID, "other room"), "VOICE_ERROR")
+	expect(voiceStatusMsg(chID, strings.Repeat("x", 129)), "BAD_REQUEST")
+	expect(voiceStatusMsg(chID, "bell\u0007here"), "BAD_REQUEST")
+
+	sess, err := database.GetVoiceChannelSession(context.Background(), chID)
+	if err != nil || sess == nil || sess.Status != "" {
+		t.Fatalf("a refused set changed the session: %+v, %v", sess, err)
+	}
+}
+
+// Edge case 1 of the plan: two people set the status at the same moment. Broadcasts may arrive in any
+// order, so every client keeps the frame with the highest rev; that frame must match the database.
+func TestVoiceStatus_ConcurrentSetsConvergeOnTheHighestRev(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-race")
+	alice := seedVoiceOwner(t, database, "race-alice")
+	bob := seedVoiceOwner(t, database, "race-bob")
+	watcher := seedVoiceOwner(t, database, "race-watch")
+	ca, _ := connectClient(t, hub, alice, chID, 128)
+	cb, _ := connectClient(t, hub, bob, chID, 128)
+	_, sendW := connectClient(t, hub, watcher, chID, 128)
+
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	hub.HandleMessageForTest(cb, voiceJoinMsg(chID))
+	receiveMsgOfType(sendW, "voice_channel_session", waitTimeout)
+
+	var wg sync.WaitGroup
+	for _, c := range []*ws.Client{ca, cb} {
+		for i := 0; i < 3; i++ {
+			wg.Add(1)
+			go func(c *ws.Client, i int) {
+				defer wg.Done()
+				hub.HandleMessageForTest(c, voiceStatusMsg(chID, strings.Repeat("ab", i+1)+"!"))
+			}(c, i)
+		}
+	}
+	wg.Wait()
+
+	var best map[string]any
+	for range 6 {
+		p := receiveMsgOfType(sendW, "voice_channel_session", waitTimeout)
+		if p == nil {
+			t.Fatal("fewer voice_channel_session frames than sets")
+		}
+		if best == nil || p["rev"].(float64) > best["rev"].(float64) {
+			best = p
+		}
+	}
+	sess, err := database.GetVoiceChannelSession(context.Background(), chID)
+	if err != nil || sess == nil {
+		t.Fatalf("GetVoiceChannelSession: %+v, %v", sess, err)
+	}
+	if best["status"] != sess.Status || int64(best["rev"].(float64)) != sess.Rev {
+		t.Fatalf("highest-rev frame %v does not match the database %+v", best, sess)
+	}
+}
+
+func TestVoiceStatus_ReadyListsOccupiedChannelSessions(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-ready")
+	emptyID := seedVoiceChan(t, database, "vc-ready-empty")
+	alice := seedVoiceOwner(t, database, "rd-alice")
+	ca, _ := connectClient(t, hub, alice, chID, 64)
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	hub.HandleMessageForTest(ca, voiceStatusMsg(chID, "ready check"))
+	hub.HandleMessageForTest(ca, voiceJoinMsg(emptyID))
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+
+	role, err := database.GetRoleByID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("GetRoleByID: %v", err)
+	}
+	raw, err := hub.BuildReadyWithRoleForTest(database, alice.ID, role)
+	if err != nil {
+		t.Fatalf("ready: %v", err)
+	}
+	var env struct {
+		Payload struct {
+			Sessions []map[string]any `json:"voice_channel_sessions"`
+		} `json:"payload"`
+	}
+	mustUnmarshal(t, raw, &env)
+	if len(env.Payload.Sessions) != 1 || env.Payload.Sessions[0]["channel_id"].(float64) != float64(chID) {
+		t.Fatalf("voice_channel_sessions = %v, want only channel %d", env.Payload.Sessions, chID)
+	}
+	if env.Payload.Sessions[0]["status"] != "" {
+		t.Fatalf("the channel emptied (alice left for another room) yet kept its status: %v", env.Payload.Sessions[0])
+	}
+}

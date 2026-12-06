@@ -565,6 +565,7 @@ Sent once after `auth_ok` (fresh connection or replay fallback).
     "channels": [ ... ],
     "dm_channels": [ ... ],
     "members": [ ... ],
+    "voice_channel_sessions": [ ... ],
     "voice_states": [ ... ],
     "roles": [ ... ],
     "server_name": "My Server",
@@ -757,6 +758,10 @@ to reconstruct them:
 **listening[]:** The songs connected members are listening to (WP 8.10a), as `{user_id, title, artist, player, started_at, duration_ms}` (`started_at` in unix milliseconds, `duration_ms` `0` when unknown), sorted by `user_id`; always an array, `[]` when nobody is. Same visibility as `activities[]`: every connected member who reports a song and is not offline to this viewer, the viewer included, so an invisible member appears only in their own `ready`. It is a separate array, not a field of `members[]`, and sorts between `dm_channels` and `member_timeouts`. It is `[]` while an admin has member activity switched off, and absent on a server without the `listening_activity` capability. Later changes arrive as `presence`.
 
 **threads[]:** The viewer's followed, open threads (WP 6.9c), newest activity first, at most 200; the key is present whenever the server advertises `thread_follows` and is `[]` when the viewer follows none. Each entry is `{ "thread": ThreadInfo, "last_message_id", "last_read_message_id", "unread_count", "mention_count" }`: the thread, the newest live message in it (`0` when empty), the viewer's read pointer for it (`0` for none), the number of messages after the pointer (counted up to 100, as in `channels[]`) and the viewer's `read_states.mention_count` for it. An archived thread is left out (it is still in the thread list), and so is a thread whose parent channel the viewer cannot read (a deny override, a lost role, an archived parent): the follow is kept and the thread returns when read access does. A thread of an NSFW-labelled parent the viewer has not acknowledged is left out too, and `thread_follow_update` frames for it are not sent, because a thread's name discloses its starter message. A follow row for a user who cannot read the parent (or has not acknowledged it) is kept and ignored; it surfaces again if they later regain `READ_MESSAGES` or acknowledge. An older client ignores the key. `ready` is authoritative for the set; `thread_follow_update` only keeps it current.
+
+**voice_channel_sessions[]:** The `voice_channel_session` payload of every
+occupied server voice channel the viewer can see (always present, `[]` for
+none).
 
 **voice_states[]:** All users currently in any voice channel: `channel_id`, `user_id`, `username`, `muted`, `deafened`, `server_muted`, `server_deafened`, `camera`, `screenshare`
 
@@ -3039,13 +3044,15 @@ On success, server sends:
 
 1. `voice_token` -- LiveKit JWT + URL
 2. `voice_state` broadcast -- joiner's state to all clients
-3. Existing `voice_state` messages -- one per existing participant (to joiner only)
-4. `voice_config` -- channel audio settings (to joiner only)
+3. `voice_channel_session` broadcast -- only when the joiner found a server
+   voice channel empty, so this join starts its session (see below)
+4. Existing `voice_state` messages -- one per existing participant (to joiner only)
+5. `voice_config` -- channel audio settings (to joiner only)
 
-All four keep the order above on the joiner's own socket: item 2 is
+All five keep the order above on the joiner's own socket: items 2 and 3 are
 delivered synchronously (same call, same seq mechanism as any other
 broadcast) rather than handed to the hub's asynchronous broadcast queue, so
-it is written before item 3 in the same program order as items 1 and 4.
+they are written before item 4 in the same program order as items 1 and 5.
 
 A refused join is answered with an `error` whose envelope `id` echoes the
 `voice_join`'s own `id` (omitted when the request carried none), so the client
@@ -3203,6 +3210,54 @@ always allowed.
 A timeout applied to a member already in voice turns a camera or screen share
 off (a `voice_state` with `camera` / `screenshare` false) and withdraws both
 from the member's LiveKit grant; the grant comes back when the timeout ends.
+
+### voice_channel_session (Server -> Client, broadcast)
+
+```json
+{
+  "seq": 82,
+  "type": "voice_channel_session",
+  "payload": {
+    "channel_id": 10,
+    "started_at_ms": 1794657600000,
+    "status": "Helldivers, join!",
+    "status_by": 1,
+    "rev": 4
+  }
+}
+```
+
+A server voice channel's running session (migration `098`): `started_at_ms`
+is when someone joined it while it was empty (unix milliseconds, server
+clock; a client offsets it with `ready.server_time_ms`), and `status` is the
+short line anyone in it set (`""` for none, `status_by` `0` then). People
+coming and going, and a reconnect that keeps the voice session, change
+neither; the next join after the channel was empty starts a fresh session
+with no status. DM calls have no session.
+
+Sent, to the same audience as `voice_state`, when a join starts a session
+and on every accepted `voice_status_set`. Nothing is sent when a channel
+empties: a client drops a channel's session when its last participant
+leaves, and `ready.voice_channel_sessions` only lists occupied channels.
+`rev` rises with every change to a channel's session, across sessions too;
+broadcasts from two people setting the status at once may arrive in either
+order, so a client keeps the frame with the highest `rev` per channel.
+
+### voice_status_set (Client -> Server)
+
+```json
+{ "type": "voice_status_set", "payload": { "channel_id": 10, "status": "Helldivers, join!" } }
+```
+
+Sets the status line of the server voice channel the sending connection is
+in; an empty `status` clears it. `channel_id` must be that channel, else
+`VOICE_ERROR` (so a status typed before a channel switch never lands on the
+next room). The text follows the custom status rules: trimmed, runs of
+whitespace collapsed, at most 128 characters, no control characters or
+stacked combining marks (`BAD_REQUEST`). A timed-out member may clear it but
+not set it (`TIMED_OUT`). A DM call is refused with `BAD_REQUEST`. Rate
+limited: 5 per 10 seconds. Answered by the `voice_channel_session`
+broadcast, which reaches the sender too.
 
 ### voice_token_refresh (Client -> Server)
 
