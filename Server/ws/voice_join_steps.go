@@ -186,8 +186,6 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 	// Sent synchronously (sendVoiceEventSync) so it lands in program order on the joiner's
 	// socket among the direct sends around it.
 	h.sendVoiceEventSync(ctx, channelID, c.userID, buildVoiceState(*state))
-	h.sendVoiceSessionIfStarted(ctx, ch, c.userID, state.JoinedAt)
-
 	// This is the only place a new voice_join relays an existing participant's ECDH key to a
 	// joiner. Swallowing an error would leave the joiner blind and its E2EE exchange timing out
 	// ~15s later, so treat it like every post-commit failure: rollback, error frame, and the
@@ -200,6 +198,7 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 		c.sendMsg(buildErrorMsgWithID(ErrCodeInternal, "failed to join voice channel", reqID))
 		return false, true
 	}
+	h.sendVoiceSessionIfStarted(ctx, ch, c.userID, state.JoinedAt, existing)
 	for _, vs := range existing {
 		if vs.UserID == c.userID {
 			continue
@@ -235,10 +234,12 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 	return true, false
 }
 
-// sendVoiceSessionIfStarted announces a server voice channel's new session when joinToken's join is the one
-// that found the channel empty (the session's started_at is that token). Later joiners change nothing on
-// it, so they send nothing. Sent like the joiner's voice_state, in program order on the joiner's socket.
-func (h *Hub) sendVoiceSessionIfStarted(ctx context.Context, ch *db.Channel, userID int64, joinToken string) {
+// sendVoiceSessionIfStarted announces a server voice channel's session when joinToken's join is the one
+// that started it (its started_at is that token), or when no one in the channel holds the starting join
+// any more: that join failed or left before announcing it, so this join may be the first to. A join into
+// a running session changes nothing on it and sends nothing. Sent like the joiner's voice_state, in
+// program order after it.
+func (h *Hub) sendVoiceSessionIfStarted(ctx context.Context, ch *db.Channel, userID int64, joinToken string, members []db.VoiceState) {
 	if ch == nil || ch.Type != "voice" || h.voice == nil {
 		return
 	}
@@ -247,8 +248,18 @@ func (h *Hub) sendVoiceSessionIfStarted(ctx context.Context, ch *db.Channel, use
 		slog.Warn("ws voice join: read channel session", "err", err, "channel_id", ch.ID)
 		return
 	}
-	if sess == nil || sess.StartedAt != joinToken {
+	if sess == nil || (sess.StartedAt != joinToken && startHeld(members, sess.StartedAt)) {
 		return
 	}
 	h.sendVoiceEventSync(ctx, ch.ID, userID, buildVoiceChannelSession(*sess))
+}
+
+// startHeld reports whether a current member's join is the one that started the session.
+func startHeld(members []db.VoiceState, startedAt string) bool {
+	for _, vs := range members {
+		if vs.JoinedAt == startedAt {
+			return true
+		}
+	}
+	return false
 }

@@ -651,8 +651,10 @@ func (q *Queries) SetVoiceChannelStatus(ctx context.Context, arg SetVoiceChannel
 
 const startVoiceChannelSessionIfEmpty = `-- name: StartVoiceChannelSessionIfEmpty :exec
 INSERT INTO voice_channel_sessions (channel_id, started_at, status, status_by, rev)
-SELECT CAST(?1 AS INTEGER), CAST(?2 AS TEXT), '', NULL, 1
-WHERE NOT EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = ?1)
+SELECT c.id, CAST(?1 AS TEXT), '', NULL, 1
+FROM channels AS c
+WHERE c.id = ?2 AND c.type = 'voice'
+  AND NOT EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = c.id)
 ON CONFLICT(channel_id) DO UPDATE SET
     started_at = excluded.started_at,
     status     = '',
@@ -661,17 +663,16 @@ ON CONFLICT(channel_id) DO UPDATE SET
 `
 
 type StartVoiceChannelSessionIfEmptyParams struct {
-	ChannelID int64  `json:"channelId"`
 	StartedAt string `json:"startedAt"`
+	ChannelID int64  `json:"channelId"`
 }
 
-// Runs just before the join's own voice_states upsert. The NOT EXISTS counts
-// the joiner too: a user already in this channel (another device taking the
-// call over) keeps the running session. The check and the write are one
-// statement, so two joins racing into an empty channel reset it at most
-// before either row lands, never after a status was set.
+// Runs in the join's transaction, just before its own voice_states upsert.
+// The NOT EXISTS counts the joiner too: a user already in this channel
+// (another device taking the call over) keeps the running session. Only
+// server voice channels have a session, never a DM call.
 func (q *Queries) StartVoiceChannelSessionIfEmpty(ctx context.Context, arg StartVoiceChannelSessionIfEmptyParams) error {
-	_, err := q.db.ExecContext(ctx, startVoiceChannelSessionIfEmpty, arg.ChannelID, arg.StartedAt)
+	_, err := q.db.ExecContext(ctx, startVoiceChannelSessionIfEmpty, arg.StartedAt, arg.ChannelID)
 	return err
 }
 

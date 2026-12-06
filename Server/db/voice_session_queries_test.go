@@ -166,3 +166,17 @@ func TestVoiceJoinTime(t *testing.T) {
 		}
 	}
 }
+
+func TestVoiceSession_OnlyServerVoiceChannelsGetOne(t *testing.T) {
+	database := newVoiceTestDB(t)
+	ctx := context.Background()
+	a := seedVoiceUser(t, database, "sess-dm-a")
+	dm := mustCreateChannel(t, database, "sess-dm", "dm", "", "", 0)
+
+	mustDo(t, "join dm", database.JoinVoiceChannel(ctx, a, dm))
+	s, err := database.GetVoiceChannelSession(ctx, dm)
+	mustDo(t, "GetVoiceChannelSession", err)
+	if s != nil {
+		t.Fatalf("a DM call got a session: %+v", s)
+	}
+}

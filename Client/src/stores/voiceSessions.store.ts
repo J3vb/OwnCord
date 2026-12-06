@@ -27,6 +27,10 @@ export type VoiceSessionsState = ReadonlyMap<number, VoiceChannelSession>;
 
 export const voiceSessionsStore = createStore<VoiceSessionsState>(new Map());
 
+/** The last rev of each pruned channel: a frame from that ended session that
+ *  lands after the prune (a status set racing the last leave) stays out. */
+const prunedRevs = new Map<number, number>();
+
 function fromPayload(p: VoiceChannelSessionPayload): VoiceChannelSession {
   return {
     startedAtMs: p.started_at_ms,
@@ -38,13 +42,15 @@ function fromPayload(p: VoiceChannelSessionPayload): VoiceChannelSession {
 
 /** Keep `p` unless the store already has the same or a newer rev for its channel. */
 export function applyVoiceChannelSession(p: VoiceChannelSessionPayload): void {
-  const held = voiceSessionsStore.getState().get(p.channel_id);
-  if (held !== undefined && held.rev >= p.rev) return;
+  const held = voiceSessionsStore.getState().get(p.channel_id)?.rev ?? prunedRevs.get(p.channel_id);
+  if (held !== undefined && held >= p.rev) return;
+  prunedRevs.delete(p.channel_id);
   voiceSessionsStore.setState((prev) => new Map(prev).set(p.channel_id, fromPayload(p)));
 }
 
 /** A full `ready`: its list is the whole truth (absent from an older server). */
 export function replaceVoiceChannelSessions(list: readonly VoiceChannelSessionPayload[]): void {
+  prunedRevs.clear();
   const next = new Map<number, VoiceChannelSession>();
   for (const p of list) next.set(p.channel_id, fromPayload(p));
   voiceSessionsStore.setState(() => next);
@@ -55,6 +61,7 @@ export function pruneVoiceChannelSessions(occupied: (channelId: number) => boole
   const prev = voiceSessionsStore.getState();
   const gone = Array.from(prev.keys()).filter((id) => !occupied(id));
   if (gone.length === 0) return;
+  for (const id of gone) prunedRevs.set(id, prev.get(id)?.rev ?? 0);
   voiceSessionsStore.setState((cur) => {
     const next = new Map(cur);
     for (const id of gone) next.delete(id);
@@ -63,6 +70,7 @@ export function pruneVoiceChannelSessions(occupied: (channelId: number) => boole
 }
 
 function resetVoiceSessions(): void {
+  prunedRevs.clear();
   voiceSessionsStore.setState(() => new Map());
 }
 

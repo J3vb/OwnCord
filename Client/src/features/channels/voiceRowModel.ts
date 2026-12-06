@@ -175,6 +175,7 @@ function sessionChrome(
   inputs: VoiceRowInputs,
   joined: boolean,
 ): Pick<VoiceChannelChromeModel, "timerStartedAtMs" | "status"> {
+  const editable = joined && inputs.connectionStatus === "connected";
   const occupied = (inputs.voiceUsers.get(channelId)?.size ?? 0) > 0;
   const session = occupied ? inputs.sessions?.get(channelId) : undefined;
   const out: { timerStartedAtMs?: number; status?: VoiceStatusModel } = {};
@@ -188,9 +189,9 @@ function sessionChrome(
         setter === undefined
           ? text
           : shellText("channel.voiceStatusSetBy", { text, name: memberDisplayName(setter) }),
-      editable: joined,
+      editable,
     };
-  } else if (joined && occupied) {
+  } else if (editable && occupied) {
     out.status = { text: "", title: shellText("channel.voiceStatusEditTitle"), editable: true };
   }
   return out;

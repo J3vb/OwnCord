@@ -38,8 +38,8 @@ func VoiceJoinTime(token string) (time.Time, bool) {
 	return t, true
 }
 
-func (d *DB) startVoiceChannelSessionIfEmpty(ctx context.Context, channelID int64, token string) error {
-	if err := d.q.StartVoiceChannelSessionIfEmpty(ctx, dbgen.StartVoiceChannelSessionIfEmptyParams{
+func startVoiceChannelSessionIfEmpty(ctx context.Context, q *dbgen.Queries, channelID int64, token string) error {
+	if err := q.StartVoiceChannelSessionIfEmpty(ctx, dbgen.StartVoiceChannelSessionIfEmptyParams{
 		ChannelID: channelID,
 		StartedAt: token,
 	}); err != nil {

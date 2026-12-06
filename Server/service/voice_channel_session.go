@@ -23,7 +23,7 @@ func (s *VoiceService) SetChannelStatus(ctx context.Context, userID, channelID i
 	if text != "" {
 		var err error
 		if text, err = cleanVisibleBounded(text, MaxVoiceChannelStatusLen, "status"); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("SetChannelStatus: %w", err)
 		}
 	}
 	sess, err := s.st.SetVoiceChannelStatus(ctx, userID, channelID, text)

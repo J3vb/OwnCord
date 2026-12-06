@@ -3045,7 +3045,8 @@ On success, server sends:
 1. `voice_token` -- LiveKit JWT + URL
 2. `voice_state` broadcast -- joiner's state to all clients
 3. `voice_channel_session` broadcast -- only when the joiner found a server
-   voice channel empty, so this join starts its session (see below)
+   voice channel empty, so this join starts its session, or when no one in
+   the channel still holds the join that started it (see below)
 4. Existing `voice_state` messages -- one per existing participant (to joiner only)
 5. `voice_config` -- channel audio settings (to joiner only)
 
@@ -3236,9 +3237,10 @@ neither; the next join after the channel was empty starts a fresh session
 with no status. DM calls have no session.
 
 Sent, to the same audience as `voice_state`, when a join starts a session
-and on every accepted `voice_status_set`. Nothing is sent when a channel
+(or joins one whose starting join failed or left), and on every accepted
+`voice_status_set`. Nothing is sent when a channel
 empties: a client drops a channel's session when its last participant
-leaves, and `ready.voice_channel_sessions` only lists occupied channels.
+leaves (and ignores a later frame of it whose `rev` is not higher), and `ready.voice_channel_sessions` only lists occupied channels.
 `rev` rises with every change to a channel's session, across sessions too;
 broadcasts from two people setting the status at once may arrive in either
 order, so a client keeps the frame with the highest `rev` per channel.

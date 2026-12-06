@@ -199,3 +199,34 @@ func TestVoiceStatus_ReadyListsOccupiedChannelSessions(t *testing.T) {
 		t.Fatalf("the channel emptied (alice left for another room) yet kept its status: %v", env.Payload.Sessions[0])
 	}
 }
+
+// A session whose starting join is gone (it failed after the reset, or left before announcing) is announced
+// by the next join, so no viewer is left with an occupied channel and no timer.
+func TestVoiceStatus_JoinAnnouncesASessionNobodyHoldsTheStartOf(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-orphan")
+	alice := seedVoiceOwner(t, database, "or-alice")
+	bob := seedVoiceOwner(t, database, "or-bob")
+	ca, sendA := connectClient(t, hub, alice, chID, 64)
+	cb, _ := connectClient(t, hub, bob, chID, 64)
+
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	if receiveMsgOfType(sendA, "voice_channel_session", waitTimeout) == nil {
+		t.Fatal("alice got no session for her own start")
+	}
+	if _, err := database.ExecContext(context.Background(),
+		`UPDATE voice_channel_sessions SET started_at = '2026-01-01T00:00:00.000000000Z-00000000000000000001', rev = rev + 1 WHERE channel_id = ?`,
+		chID); err != nil {
+		t.Fatalf("orphan the start: %v", err)
+	}
+	drainChan(sendA)
+
+	hub.HandleMessageForTest(cb, voiceJoinMsg(chID))
+	p := receiveMsgOfType(sendA, "voice_channel_session", waitTimeout)
+	if p == nil {
+		t.Fatal("the next join did not announce a session nobody holds the start of")
+	}
+	if p["rev"].(float64) != 2 {
+		t.Fatalf("payload = %v, want the orphaned session at rev 2", p)
+	}
+}

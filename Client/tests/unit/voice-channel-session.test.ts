@@ -107,6 +107,26 @@ describe("voiceSessions store", () => {
   });
 });
 
+describe("voiceSessions store after a prune", () => {
+  it("keeps a late frame of the ended session out, and takes the next session's", () => {
+    applyVoiceChannelSession(frame({ rev: 4, status: "old", status_by: 2 }));
+    pruneVoiceChannelSessions(() => false);
+    applyVoiceChannelSession(frame({ rev: 4, status: "old", status_by: 2 }));
+    applyVoiceChannelSession(frame({ rev: 3 }));
+    expect(voiceSessionsStore.getState().size).toBe(0);
+    applyVoiceChannelSession(frame({ rev: 5 }));
+    expect(voiceSessionsStore.getState().get(CH)?.rev).toBe(5);
+  });
+
+  it("a ready forgets the pruned revs", () => {
+    applyVoiceChannelSession(frame({ rev: 4 }));
+    pruneVoiceChannelSessions(() => false);
+    replaceVoiceChannelSessions([]);
+    applyVoiceChannelSession(frame({ rev: 1 }));
+    expect(voiceSessionsStore.getState().get(CH)?.rev).toBe(1);
+  });
+});
+
 describe("voice channel session routes", () => {
   afterEach(() => {
     voiceStore.setState((prev) => ({ ...prev, voiceUsers: new Map() }));
@@ -157,6 +177,27 @@ describe("voice row session chrome", () => {
       voiceChannelChrome(channel(), inputs({ sessions: sessions(session()) })).status,
     ).toBeUndefined();
     expect(voiceChannelChrome(channel(), inputs()).timerStartedAtMs).toBeUndefined();
+  });
+
+  it("is not editable while the socket is down", () => {
+    const down = voiceChannelChrome(
+      channel(),
+      inputs({
+        currentChannelId: CH,
+        connectionStatus: "reconnecting",
+        sessions: sessions(session({ status: "raid", statusBy: 2 })),
+      }),
+    );
+    expect(down.status?.editable).toBe(false);
+    const empty = voiceChannelChrome(
+      channel(),
+      inputs({
+        currentChannelId: CH,
+        connectionStatus: "reconnecting",
+        sessions: sessions(session()),
+      }),
+    );
+    expect(empty.status).toBeUndefined();
   });
 
   it("draws and patches the timer and the line in the order a fresh draw has", () => {
@@ -318,6 +359,37 @@ describe("voice status line binding", () => {
     const line = wrapper.querySelector<HTMLElement>("button.ch-voice-status");
     expect(line?.textContent).toBe("raid");
     expect(document.activeElement).toBe(line);
+    life.abort();
+  });
+
+  it("drops an open editor without saving when the line stops being editable", () => {
+    const joined = voiceChannelChrome(
+      channel(),
+      inputs({
+        currentChannelId: CH,
+        sessions: new Map([[CH, session({ status: "raid", statusBy: 2 })]]),
+      }),
+    );
+    let model = joined;
+    const wrapper = drawVoiceChannelChrome(model);
+    document.body.appendChild(wrapper);
+    const onSave = vi.fn();
+    const life = new AbortController();
+    bindVoiceStatusLine(wrapper, CH, { chrome: () => model, onSave, signal: life.signal });
+    wrapper.querySelector<HTMLElement>("button.ch-voice-status")!.click();
+    expect(wrapper.querySelector(".editing")).not.toBeNull();
+
+    patchVoiceChannelChrome(wrapper, joined);
+    expect(wrapper.querySelector(".editing")).not.toBeNull();
+
+    model = voiceChannelChrome(
+      channel(),
+      inputs({ sessions: new Map([[CH, session({ status: "raid", statusBy: 2 })]]) }),
+    );
+    patchVoiceChannelChrome(wrapper, model);
+    expect(wrapper.querySelector(".editing")).toBeNull();
+    expect(wrapper.querySelector("div.ch-voice-status")?.textContent).toBe("raid");
+    expect(onSave).not.toHaveBeenCalled();
     life.abort();
   });
 

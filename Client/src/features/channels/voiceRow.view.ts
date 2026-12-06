@@ -299,7 +299,9 @@ function patchTimer(item: HTMLElement, next: VoiceChannelChromeModel): void {
 }
 
 /** Directly after the row (and its timeout notice). A line being edited is left
- *  alone unless `force`: the editor redraws it from the latest model when it closes. */
+ *  alone while it stays editable, unless `force`: the editor redraws it from the
+ *  latest model when it closes. Leaving the channel (or losing the socket) drops
+ *  an open editor without saving. */
 export function patchStatusLine(
   wrapper: Element,
   item: HTMLElement,
@@ -307,7 +309,8 @@ export function patchStatusLine(
   force = false,
 ): void {
   const el = wrapper.querySelector<HTMLElement>(":scope > .ch-voice-status");
-  if (!force && el?.classList.contains("editing") === true) return;
+  const editing = el?.classList.contains("editing") === true;
+  if (!force && editing && next.status?.editable === true) return;
   if (next.status === undefined) {
     el?.remove();
     return;

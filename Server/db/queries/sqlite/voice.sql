@@ -240,14 +240,15 @@ DELETE FROM voice_states;
 SELECT COUNT(*) FROM voice_states WHERE channel_id = ? AND camera = 1;
 
 -- name: StartVoiceChannelSessionIfEmpty :exec
--- Runs just before the join's own voice_states upsert. The NOT EXISTS counts
--- the joiner too: a user already in this channel (another device taking the
--- call over) keeps the running session. The check and the write are one
--- statement, so two joins racing into an empty channel reset it at most
--- before either row lands, never after a status was set.
+-- Runs in the join's transaction, just before its own voice_states upsert.
+-- The NOT EXISTS counts the joiner too: a user already in this channel
+-- (another device taking the call over) keeps the running session. Only
+-- server voice channels have a session, never a DM call.
 INSERT INTO voice_channel_sessions (channel_id, started_at, status, status_by, rev)
-SELECT CAST(sqlc.arg(channel_id) AS INTEGER), CAST(sqlc.arg(started_at) AS TEXT), '', NULL, 1
-WHERE NOT EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = ?1)
+SELECT c.id, CAST(sqlc.arg(started_at) AS TEXT), '', NULL, 1
+FROM channels AS c
+WHERE c.id = sqlc.arg(channel_id) AND c.type = 'voice'
+  AND NOT EXISTS (SELECT 1 FROM voice_states AS vs WHERE vs.channel_id = c.id)
 ON CONFLICT(channel_id) DO UPDATE SET
     started_at = excluded.started_at,
     status     = '',
