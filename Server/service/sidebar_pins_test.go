@@ -189,9 +189,7 @@ func TestSidebarPins_ConcurrentSetPinKeepsRevAndListConsistent(t *testing.T) {
 	var replies []reply
 	var wg sync.WaitGroup
 	for g := range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for _, ch := range chans[g*per : (g+1)*per] {
 				ids, rev, err := f.pins.SetPin(context.Background(), thrOwner, ch, true)
 				if err != nil {
@@ -202,7 +200,7 @@ func TestSidebarPins_ConcurrentSetPinKeepsRevAndListConsistent(t *testing.T) {
 				replies = append(replies, reply{ids, rev})
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	for _, r := range replies {
