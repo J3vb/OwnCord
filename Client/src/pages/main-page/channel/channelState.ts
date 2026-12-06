@@ -170,16 +170,19 @@ export interface ChannelApi {
   userIsBusyElsewhere(): boolean;
   failEdits(edits: readonly TrackedEdit[], toast: boolean): void;
   clearSendTimer(id: string): void;
-  replyTargetOf(msg: {
+  replyTargetOf(msg: ReplyTargetSource): ReplyTarget;
+}
+
+/** The parts of a message the reply bar is built from. */
+export interface ReplyTargetSource {
+  readonly id: number;
+  readonly user: {
     readonly id: number;
-    readonly user: {
-      readonly id: number;
-      readonly username: string;
-      readonly display_name?: string | null;
-    };
-    readonly importedAuthor?: ImportedAuthor;
-    readonly webhookAuthor?: WebhookAuthor;
-  }): ReplyTarget;
+    readonly username: string;
+    readonly display_name?: string | null;
+  };
+  readonly importedAuthor?: ImportedAuthor;
+  readonly webhookAuthor?: WebhookAuthor;
 }
 
 /** The values mountChannel() builds, shared by its mount steps. */

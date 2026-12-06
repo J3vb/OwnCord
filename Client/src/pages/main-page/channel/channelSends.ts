@@ -3,7 +3,6 @@
  * tracked frames, send timers and reply targets.
  */
 import type { ReplyTarget } from "../../../features/messaging/MessageInput";
-import type { ImportedAuthor, WebhookAuthor } from "@lib/types";
 import { importedName } from "../../../features/messaging/importedAuthor";
 import { webhookName } from "../../../features/messaging/webhookAuthor";
 import {
@@ -13,7 +12,7 @@ import {
   userIsBusyElsewhere as busyElsewhere,
   type TrackedEdit,
 } from "../../../features/messaging/trackedActions";
-import type { ChannelState, ChannelApi } from "./channelState";
+import type { ChannelState, ChannelApi, ReplyTargetSource } from "./channelState";
 
 export function createChannelSends(st: ChannelState, _cc: ChannelApi) {
   const recordSlowModeSend = (id: number, seconds: number, sentAt = Date.now()): void => {
@@ -66,16 +65,7 @@ export function createChannelSends(st: ChannelState, _cc: ChannelApi) {
   }
 
   /** 3A-12: the reply bar shows the display name, and no @ON/@OFF on your own message. */
-  function replyTargetOf(msg: {
-    readonly id: number;
-    readonly user: {
-      readonly id: number;
-      readonly username: string;
-      readonly display_name?: string | null;
-    };
-    readonly importedAuthor?: ImportedAuthor;
-    readonly webhookAuthor?: WebhookAuthor;
-  }): ReplyTarget {
+  function replyTargetOf(msg: ReplyTargetSource): ReplyTarget {
     return {
       messageId: msg.id,
       username:
