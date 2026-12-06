@@ -17,11 +17,7 @@ type tempRoomPatch struct {
 // refused. Clients learn the change through channel_update.
 func handlePatchTempRoom(svc *service.Services, broadcaster PurgeBroadcaster) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		channelID, ok := parseIDParam(w, r, "id")
-		if !ok {
-			return
-		}
-		user, ok := requireUser(w, r)
+		channelID, user, ok := channelAndUser(w, r)
 		if !ok {
 			return
 		}

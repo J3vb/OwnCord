@@ -7,9 +7,9 @@
 
 import { Disposable } from "@lib/disposable";
 import { appendChildren, createElement, setText } from "@lib/dom";
-import { createIcon } from "@lib/icons";
 import { errorText } from "@lib/api";
 import { closeOnBackdropClick, createModal, type ModalInstance } from "@lib/ui/modalFactory";
+import { createModalFooter, createModalHeader } from "@lib/ui/modalChrome";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { shellText } from "../../i18n/shell";
 import { MAX_CHANNEL_NAME_LENGTH } from "./channelTypes";
@@ -50,20 +50,12 @@ export function createEditRoomModal(options: EditRoomModalOptions): MountableCom
   let instance: ModalInstance | null = null;
 
   function mount(container: Element): void {
-    const header = createElement("div", { class: "modal-header" });
     const title = createElement(
       "h3",
       { id: "edit-room-title" },
       shellText("channel.editRoomTitle"),
     );
-    const closeBtn = createElement("button", {
-      class: "modal-close",
-      type: "button",
-      "aria-label": shellText("common.close"),
-    });
-    closeBtn.appendChild(createIcon("x", 14));
-    closeBtn.addEventListener("click", onClose, { signal: disposable.signal });
-    appendChildren(header, title, closeBtn);
+    const header = createModalHeader(title, onClose, disposable.signal);
 
     const body = createElement("div", { class: "modal-body" });
     const nameGroup = createElement("div", { class: "form-group" });
@@ -95,19 +87,12 @@ export function createEditRoomModal(options: EditRoomModalOptions): MountableCom
     errorEl.hidden = true;
     appendChildren(body, nameGroup, users.group, errorEl);
 
-    const footer = createElement("div", { class: "modal-footer" });
-    const cancelBtn = createElement(
-      "button",
-      { class: "btn-modal-cancel", type: "button" },
-      shellText("common.cancel"),
-    );
-    cancelBtn.addEventListener("click", onClose, { signal: disposable.signal });
-    const saveBtn = createElement(
-      "button",
-      { class: "btn-modal-save", type: "button", "data-testid": "edit-room-submit" },
+    const { footer, saveBtn } = createModalFooter(
       shellText("channelForm.save"),
+      "edit-room-submit",
+      onClose,
+      disposable.signal,
     );
-    appendChildren(footer, cancelBtn, saveBtn);
 
     const showError = (text: string): void => {
       setText(errorEl, text);

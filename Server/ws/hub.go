@@ -121,34 +121,7 @@ func (h *Hub) Run() {
 
 			defer func() {
 				if r := recover(); r != nil {
-					now := time.Now()
-					if lastPanicReset.IsZero() || now.Sub(lastPanicReset) > 60*time.Second {
-						panicCount = 0
-						lastPanicReset = now
-					}
-					panicCount++
-
-					slog.Error("hub: panic recovered",
-						"panic", r,
-						"panic_count", panicCount,
-						"stack", stackutil.Capture())
-
-					// A Windows hardware fault (nil deref, invalid address) may have corrupted the
-					// heap, so exit at once instead of recovering onto damaged memory.
-					hardware := stackutil.Recovered(r)
-					breaker := panicCount >= 3
-					if hardware || breaker {
-						// State is unknown and a dead loop is invisible from outside, so exit for a
-						// supervisor restart (fatalFn; tests substitute a no-op).
-						slog.Error("hub: stopping and exiting for supervisor restart",
-							"hardware_fault", hardware, "panic_count", panicCount)
-						h.Stop()
-						h.lifecycle.dispatchExited.Store(true)
-						if h.lifecycle.fatalFn != nil {
-							h.lifecycle.fatalFn()
-						}
-						return
-					}
+					h.onRunPanic(r, &panicCount, &lastPanicReset)
 				}
 			}()
 
@@ -188,6 +161,38 @@ func (h *Hub) Run() {
 			return
 		default:
 		}
+	}
+}
+
+// onRunPanic logs a panic recovered from the dispatch loop and counts it. A hardware fault, or a third
+// panic within 60 seconds, stops the hub and exits for a supervisor restart.
+func (h *Hub) onRunPanic(r any, panicCount *int, lastPanicReset *time.Time) {
+	now := time.Now()
+	if lastPanicReset.IsZero() || now.Sub(*lastPanicReset) > 60*time.Second {
+		*panicCount = 0
+		*lastPanicReset = now
+	}
+	*panicCount++
+
+	slog.Error("hub: panic recovered",
+		"panic", r,
+		"panic_count", *panicCount,
+		"stack", stackutil.Capture())
+
+	// A Windows hardware fault (nil deref, invalid address) may have corrupted the
+	// heap, so exit at once instead of recovering onto damaged memory.
+	hardware := stackutil.Recovered(r)
+	if !hardware && *panicCount < 3 {
+		return
+	}
+	// State is unknown and a dead loop is invisible from outside, so exit for a
+	// supervisor restart (fatalFn; tests substitute a no-op).
+	slog.Error("hub: stopping and exiting for supervisor restart",
+		"hardware_fault", hardware, "panic_count", *panicCount)
+	h.Stop()
+	h.lifecycle.dispatchExited.Store(true)
+	if h.lifecycle.fatalFn != nil {
+		h.lifecycle.fatalFn()
 	}
 }
 

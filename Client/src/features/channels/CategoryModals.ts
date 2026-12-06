@@ -12,8 +12,8 @@
 import { Disposable } from "@lib/disposable";
 import { isImeCommit } from "@lib/text/ime";
 import { createElement, setText, appendChildren } from "@lib/dom";
-import { createIcon } from "@lib/icons";
 import { closeOnBackdropClick, createModal, type ModalInstance } from "@lib/ui/modalFactory";
+import { createModalFooter, createModalHeader } from "@lib/ui/modalChrome";
 import { createConfirmModal, type ConfirmModalInstance } from "../dialogs/confirmModal";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { shellText } from "../../i18n/shell";
@@ -43,16 +43,8 @@ function openDialog(
     readonly onClose: () => void;
   },
 ): ModalInstance {
-  const header = createElement("div", { class: "modal-header" });
   const title = createElement("h3", { id: parts.titleId }, parts.title);
-  const closeBtn = createElement("button", {
-    class: "modal-close",
-    type: "button",
-    "aria-label": shellText("common.close"),
-  });
-  closeBtn.appendChild(createIcon("x", 14));
-  closeBtn.addEventListener("click", parts.onClose, { signal: disposable.signal });
-  appendChildren(header, title, closeBtn);
+  const header = createModalHeader(title, parts.onClose, disposable.signal);
 
   const instance = createModal(
     {
@@ -105,17 +97,11 @@ export function createCategoryNameModal(options: CategoryNameModalOptions): Moun
     });
     appendChildren(body, group, errorEl);
 
-    const footer = createElement("div", { class: "modal-footer" });
-    const cancelBtn = createElement(
-      "button",
-      { class: "btn-modal-cancel", type: "button" },
-      shellText("common.cancel"),
-    );
-    cancelBtn.addEventListener("click", onClose, { signal: disposable.signal });
-    const saveBtn = createElement(
-      "button",
-      { class: "btn-modal-save", type: "button", "data-testid": "category-name-submit" },
+    const { footer, saveBtn } = createModalFooter(
       submitLabel,
+      "category-name-submit",
+      onClose,
+      disposable.signal,
     );
 
     const submit = async (): Promise<void> => {
@@ -160,7 +146,6 @@ export function createCategoryNameModal(options: CategoryNameModalOptions): Moun
       },
       { signal: disposable.signal },
     );
-    appendChildren(footer, cancelBtn, saveBtn);
 
     instance = openDialog(container, disposable, {
       titleId: "category-name-title",

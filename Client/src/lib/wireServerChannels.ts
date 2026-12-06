@@ -47,7 +47,14 @@ export interface PresencePayload {
   readonly mobile?: boolean;
 }
 
-export interface ChannelCreatePayload {
+/** See ReadyChannel.join_to_create, temp_room, temp_owner_id — absent means unchanged. */
+export interface ChannelTempVoiceFields {
+  readonly join_to_create?: boolean;
+  readonly temp_room?: boolean;
+  readonly temp_owner_id?: number;
+}
+
+export interface ChannelCreatePayload extends ChannelTempVoiceFields {
   readonly id: number;
   readonly name: string;
   readonly type: ChannelType;
@@ -72,10 +79,6 @@ export interface ChannelCreatePayload {
   readonly password_protected?: boolean;
   /** See ReadyChannel.afk — absent means unchanged. */
   readonly afk?: boolean;
-  /** See ReadyChannel.join_to_create, temp_room, temp_owner_id — absent means unchanged. */
-  readonly join_to_create?: boolean;
-  readonly temp_room?: boolean;
-  readonly temp_owner_id?: number;
   /**
    * This viewer's composer affordance — see ReadyChannel.can_send.
    *
@@ -101,7 +104,7 @@ export interface ChannelCreatePayload {
   readonly can_bypass_slow_mode?: boolean;
 }
 
-export interface ChannelUpdatePayload {
+export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
   readonly id: number;
   readonly name?: string;
   readonly topic?: string;
@@ -130,10 +133,6 @@ export interface ChannelUpdatePayload {
   readonly password_protected?: boolean;
   /** See ReadyChannel.afk — absent means unchanged. */
   readonly afk?: boolean;
-  /** See ReadyChannel.join_to_create, temp_room, temp_owner_id — absent means unchanged. */
-  readonly join_to_create?: boolean;
-  readonly temp_room?: boolean;
-  readonly temp_owner_id?: number;
 }
 
 /** nsfw_ack — the caller acknowledged or revoked a labelled channel on another device. */

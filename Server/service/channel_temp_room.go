@@ -86,16 +86,7 @@ func (s *channelOverrides) channelRowsEffect(ctx context.Context, channelID int6
 	if err != nil {
 		return PermEffect{Applied: true, AffectedAll: true}
 	}
-	var roleIDs, userIDs []int64
-	for _, r := range roles {
-		if r.Allow|r.Deny != 0 {
-			roleIDs = append(roleIDs, r.RoleID)
-		}
-	}
-	for _, u := range users {
-		userIDs = append(userIDs, u.UserID)
-	}
-	return s.effectOfRows(ctx, roleIDs, userIDs)
+	return s.overrideRowsEffect(ctx, roles, users)
 }
 
 // freeTempRoomName is "<display name>'s room", numbered from 2 when a voice channel of
@@ -258,12 +249,9 @@ func (s *ChannelService) DeleteTempRoom(ctx context.Context, channelID int64, ev
 
 // requireRoomView refuses, as not found, an owner who can no longer see their room.
 func (s *ChannelService) requireRoomView(ctx context.Context, actorID, channelID int64) error {
-	if s.perms == nil {
-		return fmt.Errorf("%w: permission service unavailable", ErrInternal)
-	}
-	sub, err := s.perms.Subject(ctx, actorID, channelID)
+	sub, err := s.accessSubject(ctx, actorID, channelID)
 	if err != nil {
-		return fmt.Errorf("%w: failed to resolve channel access: %w", ErrInternal, err)
+		return err
 	}
 	if permissions.CanViewChannel(sub) != nil {
 		return fmt.Errorf("%w: voice room not found", ErrNotFound)

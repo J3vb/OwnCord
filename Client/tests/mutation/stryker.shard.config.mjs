@@ -236,6 +236,7 @@ export const shards = {
     "src/features/members/scrollReport.ts",
     "src/features/voice-messages/wav.ts",
     "src/lib/ui/savedNotice.ts",
+    "src/lib/ui/modalChrome.ts",
     "src/features/voice/audioElements.ts",
   ],
   "audio-media-5": [

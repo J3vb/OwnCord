@@ -119,7 +119,7 @@ export const SHAPES: readonly Shape[] = [
   [2,["user_id","status","custom_status"],[1,0,6],["activity","listening","mobile"],[87,89,2]],
   [0,91],
   [2,["updates"],[92],["full"],[2]],
-  [2,["id","name","type","category","category_id","position","can_send","can_delete_others","can_pin"],[1,0,0,6,1,1,2,2,2],["category_position","topic","forum","slow_mode","nsfw","private","voice_max_users","voice_max_video","password_protected","afk","join_to_create","temp_room","temp_owner_id","can_moderate_voice","can_move_voice","can_react","can_attach","can_bypass_slow_mode"],[1,0,21,1,2,2,1,1,2,2,2,2,1,2,2,2,2,2]],
+  [2,["id","name","type","category","category_id","position","can_send","can_delete_others","can_pin"],[1,0,0,6,1,1,2,2,2],["category_position","topic","forum","slow_mode","nsfw","private","voice_max_users","voice_max_video","password_protected","afk","can_moderate_voice","can_move_voice","can_react","can_attach","can_bypass_slow_mode","join_to_create","temp_room","temp_owner_id"],[1,0,21,1,2,2,1,1,2,2,2,2,2,2,2,2,2,1]],
   [2,["id"],[1],["name","topic","forum","category","category_id","category_position","position","slow_mode","nsfw","private","voice_max_users","voice_max_video","password_protected","afk","join_to_create","temp_room","temp_owner_id"],[0,0,21,6,1,1,1,1,2,2,1,1,2,2,2,2,1]],
   [2,["categories"],[32]],
   [2,["id"],[1]],
