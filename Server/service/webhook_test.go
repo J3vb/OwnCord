@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
-	"github.com/J3vb/OwnCord/Server/linkpreview"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -92,9 +91,7 @@ func TestWebhookDeleteAndRotate_RaceWithPosts(t *testing.T) {
 	deleted := false
 	var postedAfterDelete bool
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 8 {
 				mu.Lock()
 				wasDeleted := deleted
@@ -106,7 +103,7 @@ func TestWebhookDeleteAndRotate_RaceWithPosts(t *testing.T) {
 					mu.Unlock()
 				}
 			}
-		}()
+		})
 	}
 	if err := f.svc.Delete(ctx, 1, f.id); err != nil {
 		t.Fatalf("Delete: %v", err)
@@ -171,14 +168,14 @@ func TestWebhookPost_UsernameOverrideSanitised(t *testing.T) {
 	t.Parallel()
 	f := newWebhookFixture(t, false)
 	long := strings.Repeat("n", 80)
-	res, err := f.svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "x", Username: "Bo\x00b‮" + long})
+	res, err := f.svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "x", Username: "Bo\x00b\u202e" + long})
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
 	if n := len([]rune(res.Name)); n == 0 || n > MaxWebhookNameLen {
 		t.Fatalf("name %q has %d runes", res.Name, n)
 	}
-	if strings.ContainsAny(res.Name, "\x00‮") {
+	if strings.ContainsAny(res.Name, "\x00\u202e") {
 		t.Fatalf("name keeps control characters: %q", res.Name)
 	}
 	res, err = f.svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "x", Username: "\x01\x02"})
@@ -241,7 +238,7 @@ func (m *movingStore) AuthenticateWebhook(ctx context.Context, id int64, hash []
 	if err != nil {
 		return nil, err
 	}
-	if _, err := m.DB.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: m.moveTo, Name: target.Name, ActorID: m.actor}); err != nil {
+	if _, err := m.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: m.moveTo, Name: target.Name, ActorID: m.actor}); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -285,7 +282,7 @@ func (m *flippingStore) AuthenticateWebhook(ctx context.Context, id int64, hash 
 	if target.ChannelID == m.other {
 		dest = m.home
 	}
-	if _, err := m.DB.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: dest, Name: target.Name, ActorID: m.actor}); err != nil {
+	if _, err := m.UpdateWebhook(ctx, id, db.WebhookPatch{ChannelID: dest, Name: target.Name, ActorID: m.actor}); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -328,7 +325,7 @@ func TestWebhookPost_QueuesLinkPreviews(t *testing.T) {
 	if len(q.jobs) != 1 {
 		t.Fatalf("queued %d jobs, want 1 (the post with a link)", len(q.jobs))
 	}
-	var job linkpreview.Job = q.jobs[0]
+	job := q.jobs[0]
 	if job.MessageID != res.MessageID || job.ChannelID != 10 || job.Edited {
 		t.Fatalf("job = %+v, want message %d in channel 10, not an edit", job, res.MessageID)
 	}

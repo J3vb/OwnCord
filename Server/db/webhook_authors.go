@@ -46,3 +46,15 @@ func (d *DB) attachSearchWebhookAuthors(ctx context.Context, results []MessageSe
 func (d *DB) attachReferencedWebhookAuthors(ctx context.Context, refs map[int64]*ReferencedMessage) error {
 	return overlayRefs(ctx, refs, d.webhookAuthors, func(m *ReferencedMessage, a *WebhookAuthor) { m.WebhookAuthor = a })
 }
+
+// attachAuthorOverlays sets the author a client shows in place of the owning account: the Discord author of an
+// imported message, the name and picture of a webhook message.
+func (d *DB) attachAuthorOverlays(ctx context.Context, msgs []MessageAPIResponse) error {
+	if err := d.attachImportedAuthors(ctx, msgs); err != nil {
+		return fmt.Errorf("imported authors: %w", err)
+	}
+	if err := d.attachWebhookAuthors(ctx, msgs); err != nil {
+		return fmt.Errorf("webhook authors: %w", err)
+	}
+	return nil
+}

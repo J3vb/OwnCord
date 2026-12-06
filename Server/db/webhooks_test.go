@@ -93,10 +93,10 @@ func TestWebhookMessage_CarriesAuthorAndSurvivesWebhookDelete(t *testing.T) {
 	}
 }
 
-func webhookMessageCount(t *testing.T, database *db.DB) int {
+func webhookMessageCount(ctx context.Context, t *testing.T, database *db.DB) int {
 	t.Helper()
 	var n int
-	if err := database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM message_webhook_authors`).Scan(&n); err != nil {
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM message_webhook_authors`).Scan(&n); err != nil {
 		t.Fatalf("count webhook messages: %v", err)
 	}
 	return n
@@ -127,9 +127,12 @@ func TestCreateWebhookMessage_StaleAuthenticationPostsNothing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			database := openMigratedMemory(t)
-			author := seedUser(t, database, "alice")
-			ch := seedChannel(t, database, "general")
-			other := seedChannel(t, database, "other")
+			author, err := database.CreateUser(ctx, "alice", "hash", 4)
+			mustDo(t, "CreateUser", err)
+			ch, err := database.CreateChannel(ctx, "general", "text", "", "", 0)
+			mustDo(t, "CreateChannel", err)
+			other, err := database.CreateChannel(ctx, "other", "text", "", "", 0)
+			mustDo(t, "CreateChannel", err)
 			w, err := database.CreateWebhook(ctx, db.NewWebhook{ChannelID: ch, Name: "Deploys", TokenHash: []byte("h1"), CreatedBy: author})
 			mustDo(t, "CreateWebhook", err)
 			target, err := database.AuthenticateWebhook(ctx, w.ID, []byte("h1"))
@@ -143,7 +146,7 @@ func TestCreateWebhookMessage_StaleAuthenticationPostsNothing(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("post with stale authentication = %v, want %v", err, tc.want)
 			}
-			if n := webhookMessageCount(t, database); n != 0 {
+			if n := webhookMessageCount(ctx, t, database); n != 0 {
 				t.Fatalf("%d webhook messages written, want none", n)
 			}
 			var msgs int
