@@ -44,17 +44,18 @@ function parseArgs(argv) {
 
 const git = (...args) => spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
 
-function changedPaths(base) {
+function changedPaths(base, parseNameStatus) {
   if (git("rev-parse", "--verify", "--quiet", `${base}^{commit}`).status !== 0) {
     throw new Error(`base ${base} not found; run: git fetch origin dev`);
   }
   const mb = git("merge-base", base, "HEAD");
   const from = mb.status === 0 ? mb.stdout.trim() : base;
-  const diff = git("diff", "--name-only", from);
+  // --name-status keeps both sides of a rename, so the stack losing a file is selected too.
+  const diff = git("diff", "--name-status", from);
   const untracked = git("ls-files", "--others", "--exclude-standard");
   if (diff.status !== 0 || untracked.status !== 0) throw new Error("git diff failed");
   const paths = new Set(
-    [...diff.stdout.split("\n"), ...untracked.stdout.split("\n")].filter(Boolean),
+    [...parseNameStatus(diff.stdout), ...untracked.stdout.split("\n")].filter(Boolean),
   );
   mergeBase = from;
   return { from: from.slice(0, 8), paths: [...paths] };
@@ -204,7 +205,7 @@ function extras(stack, caps, paths) {
           ),
         );
       }
-      if (paths.some((p) => /^Client\/src-tauri\/(Cargo\.(toml|lock)|deny\.toml)$/.test(p))) {
+      if (caps.deps) {
         out.push(
           step("cargo", ["deny", "--manifest-path", "Client/src-tauri/Cargo.toml", "check"], ".", {
             probe: "cargo-deny",
@@ -340,7 +341,7 @@ async function main() {
     );
     return 2;
   }
-  const { classify, CAPABILITIES } = await import(
+  const { classify, CAPABILITIES, parseNameStatus } = await import(
     pathToFileURL(join(ROOT, "scripts/ci-select.mjs")).href
   );
   let caps;
@@ -352,7 +353,7 @@ async function main() {
   } else {
     let ch = null;
     try {
-      ch = changedPaths(opts.base);
+      ch = changedPaths(opts.base, parseNameStatus);
     } catch (err) {
       if (!opts.only) throw err;
     }
