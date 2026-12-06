@@ -43,6 +43,7 @@ import type {
   VoiceLeavePayload,
   VoiceMovedPayload,
   VoiceStatePayload,
+  VoiceChannelSessionPayload,
   VoiceTokenPayload,
 } from "./wireServer";
 import type {
@@ -76,6 +77,7 @@ import type {
   VoiceModMutePayload,
   VoiceMutePayload,
   VoiceScreensharePayload,
+  VoiceStatusSetPayload,
 } from "./wireClient";
 import type {
   CallSignalPayload,
@@ -138,6 +140,7 @@ export type ServerMessage =
   | (WsEnvelope<ChannelDeletePayload> & { readonly type: "channel_delete" })
   | (WsEnvelope<NsfwAckPayload> & { readonly type: "nsfw_ack" })
   | (WsEnvelope<VoiceStatePayload> & { readonly type: "voice_state" })
+  | (WsEnvelope<VoiceChannelSessionPayload> & { readonly type: "voice_channel_session" })
   | (WsEnvelope<VoiceLeavePayload> & { readonly type: "voice_leave" })
   | (WsEnvelope<VoiceConfigPayload> & { readonly type: "voice_config" })
   | (WsEnvelope<VoiceTokenPayload> & { readonly type: "voice_token" })
@@ -213,6 +216,7 @@ export type ClientMessage =
   | (WsEnvelope<VoiceModDeafenPayload> & { readonly type: "voice_mod_deafen" })
   | (WsEnvelope<VoiceModMovePayload> & { readonly type: "voice_mod_move" })
   | (WsEnvelope<VoiceModKickPayload> & { readonly type: "voice_mod_kick" })
+  | (WsEnvelope<VoiceStatusSetPayload> & { readonly type: "voice_status_set" })
   | (WsEnvelope<Record<string, never>> & { readonly type: "voice_token_refresh" })
   | (WsEnvelope<{
       public_key: string;

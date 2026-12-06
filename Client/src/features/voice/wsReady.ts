@@ -16,6 +16,7 @@ import { ensureIdentityKeyPublished } from "../connection/identity";
 import { moderatorAudioPlan, prevModeratorFlags } from "./moderatorAudioPlan";
 import type { PrevModeratorFlags } from "./moderatorAudioPlan";
 import { clearAfkMove } from "./moveHint";
+import { replaceVoiceChannelSessions } from "@stores/voiceSessions.store";
 import { livekitSession } from "../connection/dispatchContext";
 import type { DispatchApi, DispatchWs, Payload } from "../connection/dispatchContext";
 /**
@@ -117,6 +118,7 @@ export function snapshotReadyVoice(): (ws: DispatchWs, payload: Payload<"ready">
   const prevSelfServerDeafened = prevSelf.serverDeafened;
   return (ws, payload) => {
     setVoiceStates(payload.voice_states);
+    replaceVoiceChannelSessions(payload.voice_channel_sessions ?? []);
     // A reconnect supersedes any AFK move still awaiting its join
     // acknowledgement: that move was abandoned, so it earns no toast.
     clearAfkMove();

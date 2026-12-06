@@ -15,6 +15,7 @@ import type { Member } from "../../stores/members.store";
 import { memberDisplayName } from "../../stores/members.store";
 import type { UiState } from "../../stores/ui.store";
 import type { PeerVerification, VoiceState, VoiceUser } from "../../stores/voice.store";
+import type { VoiceSessionsState } from "../../stores/voiceSessions.store";
 import type { SafetyState } from "../safety/store";
 import { resolveDisplayName } from "../../lib/ui/avatar";
 import { shellText } from "../../i18n/shell";
@@ -22,7 +23,7 @@ import { safetyText } from "../../i18n/safety";
 import { formatUntil } from "../safety/timeText";
 import { rowActivity } from "../members/listeningLine";
 import { ownIdentityTitle, verifyPresentation } from "../voice/peerVerification";
-import type { VoiceChannelChromeModel } from "./voiceRow.view";
+import type { VoiceChannelChromeModel, VoiceStatusModel } from "./voiceRow.view";
 import type {
   VoiceActivityModel,
   VoiceAudioModel,
@@ -51,6 +52,8 @@ export interface VoiceRowInputs {
   readonly listeningTo?: number;
   /** A fresh token per local-mute event: `localSilenced` answers differ after it. */
   readonly localMute: object;
+  /** Each occupied voice channel's running session (timer start, status line). */
+  readonly sessions?: VoiceSessionsState;
 }
 
 /** What a participant row needs beyond the snapshot, injected by the sidebar. */
@@ -164,6 +167,35 @@ export function voiceUserModel(
   };
 }
 
+/** The timer and status line of an occupied channel; an empty one draws neither
+ *  (a stale session never shows before the next one's frame). Only the channel
+ *  you are in offers to set a status: the server takes it only from there. */
+function sessionChrome(
+  channelId: number,
+  inputs: VoiceRowInputs,
+  joined: boolean,
+): Pick<VoiceChannelChromeModel, "timerStartedAtMs" | "status"> {
+  const occupied = (inputs.voiceUsers.get(channelId)?.size ?? 0) > 0;
+  const session = occupied ? inputs.sessions?.get(channelId) : undefined;
+  const out: { timerStartedAtMs?: number; status?: VoiceStatusModel } = {};
+  if (session !== undefined && session.startedAtMs > 0) out.timerStartedAtMs = session.startedAtMs;
+  const text = session?.status ?? "";
+  if (text !== "") {
+    const setter = inputs.voiceMembers.get(session?.statusBy ?? 0);
+    out.status = {
+      text,
+      title:
+        setter === undefined
+          ? text
+          : shellText("channel.voiceStatusSetBy", { text, name: memberDisplayName(setter) }),
+      editable: joined,
+    };
+  } else if (joined && occupied) {
+    out.status = { text: "", title: shellText("channel.voiceStatusEditTitle"), editable: true };
+  }
+  return out;
+}
+
 /** A voice channel's own row model, from the snapshot. */
 export function voiceChannelChrome(
   channel: Channel,
@@ -204,6 +236,7 @@ export function voiceChannelChrome(
           }
         : null,
     mentionCount: channel.mentionCount,
+    ...sessionChrome(channel.id, inputs, joined),
     // Only a tree shows LIVE on the channel row (the per-person badge is hidden there).
     ...(tree && channelVoiceUsers(inputs, channel.id).some((u) => u.screenshare)
       ? { live: true }

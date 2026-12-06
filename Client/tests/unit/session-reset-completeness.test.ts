@@ -87,6 +87,7 @@ import { promptForChannelPassword } from "../../src/features/voice/passwordPromp
 import { messagesStore } from "../../src/stores/messages.store";
 import { channelsStore } from "../../src/stores/channels.store";
 import { blocksStore, setUserBlockedByMe } from "../../src/stores/blocks.store";
+import { voiceSessionsStore, applyVoiceChannelSession } from "../../src/stores/voiceSessions.store";
 import {
   collapseCategories,
   loadCollapsedCategories,
@@ -255,6 +256,18 @@ const PROBES: readonly Probe[] = [
     name: "channels:store",
     mutate: () => channelsStore.setState((s) => ({ ...s, activeChannelId: 42 })),
     isInitial: () => channelsStore.getState().activeChannelId === null,
+  },
+  {
+    name: "voiceSessions:store",
+    mutate: () =>
+      applyVoiceChannelSession({
+        channel_id: 7,
+        started_at_ms: 1,
+        status: "s",
+        status_by: 2,
+        rev: 1,
+      }),
+    isInitial: () => voiceSessionsStore.getState().size === 0,
   },
   {
     name: "blocks:store",

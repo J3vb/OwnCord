@@ -94,6 +94,7 @@ export type {
   ChannelCreatePayload,
   ChannelUpdatePayload,
   VoiceStatePayload,
+  VoiceChannelSessionPayload,
   VoiceLeavePayload,
   VoiceConfigPayload,
   VoiceSpeakersPayload,

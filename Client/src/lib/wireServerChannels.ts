@@ -152,6 +152,18 @@ export interface VoiceStatePayload {
   readonly server_deafened?: boolean;
 }
 
+/** Server -> Client: a server voice channel's running session. `started_at_ms`
+ *  is when someone joined it while empty (server clock), `status` the line
+ *  anyone in it set ("" for none, `status_by` 0 then). `rev` rises on every
+ *  change; keep the highest per channel. */
+export interface VoiceChannelSessionPayload {
+  readonly channel_id: number;
+  readonly started_at_ms: number;
+  readonly status: string;
+  readonly status_by: number;
+  readonly rev: number;
+}
+
 /** Server -> Client: the server moved this client to another voice channel,
  *  by a moderator (no `reason`) or the AFK sweep (`reason: "afk"`). */
 export interface VoiceMovedPayload {
