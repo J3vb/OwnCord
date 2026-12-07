@@ -52,6 +52,21 @@ object PushStore {
   fun tapToken(context: Context, instance: String): String? =
     prefs(context).getString(TAP + instance, null)
 
+  // The tap secret for a notification about to be shown. A registration
+  // saved before taps carried one has none until the page registers again,
+  // so one is made now; without it every tap on that notice is ignored. Only
+  // for a server this phone still registers for (it has a notification id).
+  fun tapTokenForNotice(context: Context, instance: String): String? {
+    val prefs = prefs(context)
+    prefs.getString(TAP + instance, null)?.let { return it }
+    if (!prefs.contains(ID + instance)) return null
+    val tap = newTapToken()
+    // Written through before the notice exists, so a tap after the process
+    // ends still finds it.
+    if (!prefs.edit().putString(TAP + instance, tap).commit()) return null
+    return tap
+  }
+
   fun isOwnTap(context: Context, instance: String, token: String?): Boolean {
     val own = tapToken(context, instance)
     return own != null && token == own
@@ -118,19 +133,38 @@ object PushStore {
 
 // Which saved registrations belong to a server. An instance is
 // "<host>#<user id>"; the keys are the store's, each a prefix and an instance.
+// Hosts compare as the page's normalizeHostForCertCompare does (lowercase, no
+// brackets, no default ":443"), so the server a page names in another
+// spelling still finds the registrations saved under the first.
 object PushHosts {
   private val PREFIXES = listOf("title:", "body:", "id:", "ring:", "tap:")
 
   fun instances(keys: Collection<String>, host: String): List<String> {
-    if (host.isEmpty()) return emptyList()
-    val owned = "$host#"
+    val wanted = sameHost(host)
+    if (wanted.isEmpty()) return emptyList()
     val found = LinkedHashSet<String>()
     for (key in keys) {
       val prefix = PREFIXES.firstOrNull { key.startsWith(it) } ?: continue
       val instance = key.removePrefix(prefix)
-      if (instance.startsWith(owned) && instance.length > owned.length) found.add(instance)
+      val hash = instance.lastIndexOf('#')
+      if (hash <= 0 || hash == instance.length - 1) continue
+      if (sameHost(instance.substring(0, hash)) == wanted) found.add(instance)
     }
     return found.toList()
+  }
+
+  // Mirrors hostNormalize.ts's bareHostWithoutDefaultPort: a ":443" is the
+  // default port unless it is the last hextet of a bare IPv6 literal.
+  fun sameHost(host: String): String {
+    var stripped = host
+    if (host.endsWith(":443")) {
+      val rest = host.dropLast(":443".length)
+      if (!rest.contains(':') || rest.endsWith("]")) stripped = rest
+    }
+    if (stripped.length >= 2 && stripped.startsWith("[") && stripped.endsWith("]")) {
+      stripped = stripped.substring(1, stripped.length - 1)
+    }
+    return stripped.lowercase(java.util.Locale.ROOT)
   }
 }
 
@@ -202,7 +236,7 @@ object PushAlerts {
       .setClass(context, MainActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
       .putExtra(EXTRA_INSTANCE, instance)
-      .putExtra(EXTRA_TAP, PushStore.tapToken(context, instance))
+      .putExtra(EXTRA_TAP, PushStore.tapTokenForNotice(context, instance))
     return PendingIntent.getActivity(
       context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )

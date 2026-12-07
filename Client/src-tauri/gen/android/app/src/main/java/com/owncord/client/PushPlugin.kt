@@ -136,8 +136,27 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
   private val context: Context = activity.applicationContext
 
   // A tap on a push notification that started or reached the app before the
-  // page listened: the server it was for, told once the page listens.
+  // page listened: the server it was for, told once the page listens. Taps
+  // arrive on the main thread and the page starts listening on a command
+  // thread, so it is only touched under this plugin's lock.
   private var heldOpen: String? = null
+
+  // Holds the tap when the page is not listening yet; false when it is, and
+  // the caller tells it now. Checked and held under one lock, so a listener
+  // that starts meanwhile always takes the held tap.
+  @Synchronized
+  private fun holdOpenUnlessHeard(instance: String): Boolean {
+    if (hasListener(OPEN_EVENT)) return false
+    heldOpen = instance
+    return true
+  }
+
+  @Synchronized
+  private fun takeHeldOpen(): String? {
+    val held = heldOpen
+    heldOpen = null
+    return held
+  }
 
   override fun load(webView: WebView) {
     super.load(webView)
@@ -160,9 +179,8 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   override fun registerListener(invoke: Invoke) {
     super.registerListener(invoke)
-    val held = heldOpen ?: return
     if (!hasListener(OPEN_EVENT)) return
-    heldOpen = null
+    val held = takeHeldOpen() ?: return
     trigger(OPEN_EVENT, JSObject().put("instance", held))
   }
 
@@ -179,11 +197,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
     val instance = PushOpen.instanceOf(intent?.action, intent?.getStringExtra(PushAlerts.EXTRA_INSTANCE))
       ?: return
     if (!PushStore.isOwnTap(context, instance, intent?.getStringExtra(PushAlerts.EXTRA_TAP))) return
-    if (hasListener(OPEN_EVENT)) {
-      trigger(OPEN_EVENT, JSObject().put("instance", instance))
-    } else {
-      heldOpen = instance
-    }
+    if (!holdOpenUnlessHeard(instance)) trigger(OPEN_EVENT, JSObject().put("instance", instance))
   }
 
   // Back from the push app's install page, or from choosing one: the page

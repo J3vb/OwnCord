@@ -30,6 +30,7 @@ function parseResume(result: unknown): SavedSessionResume | null {
   const res = result as Record<string, unknown>;
   if (
     res.outcome === "sign_in_needed" ||
+    res.outcome === "sign_in_unreadable" ||
     res.outcome === "certificate_unverified" ||
     res.outcome === "refused"
   ) {

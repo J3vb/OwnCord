@@ -11,13 +11,17 @@ import (
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
-// countingEventStore records how many events reached PersistEvents.
+// countingEventStore records how many events reached PersistEvents. Like the
+// real store, it refuses a write on a done context.
 type countingEventStore struct {
 	EventStore
 	persisted atomic.Int64
 }
 
-func (s *countingEventStore) PersistEvents(_ context.Context, events []db.PersistedEvent) (int, error) {
+func (s *countingEventStore) PersistEvents(ctx context.Context, events []db.PersistedEvent) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	s.persisted.Add(int64(len(events)))
 	return len(events), nil
 }
@@ -126,5 +130,28 @@ func TestEventPersister_OwnerCancelWritesEventsBeforeTheTimer(t *testing.T) {
 	p.Stop(context.Background())
 	if n := store.persisted.Load(); n != 5 {
 		t.Fatalf("persisted %d of 5 events at shutdown", n)
+	}
+}
+
+// TestEventPersister_OwnerCancelThenStopWritesFullBatches queues more than one
+// batch, cancels the owner and stops: whichever branch the loop takes (the stop
+// drain with its batch-full flushes, or the owner's), every event is written on
+// a store that refuses a done context.
+func TestEventPersister_OwnerCancelThenStopWritesFullBatches(t *testing.T) {
+	t.Parallel()
+	store := &countingEventStore{}
+	p := NewEventPersister(store, 64, 2, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	p.Start(ctx)
+	for i := range 7 {
+		p.Enqueue(int64(i+1), "broadcast", 0, []byte(`{}`))
+	}
+	cancel()
+	p.Stop(context.Background())
+	if n := store.persisted.Load(); n != 7 {
+		t.Fatalf("persisted %d of 7 events at shutdown", n)
+	}
+	if _, _, _, errs := p.Stats(); errs != 0 {
+		t.Fatalf("%d events failed to persist at shutdown, want 0", errs)
 	}
 }

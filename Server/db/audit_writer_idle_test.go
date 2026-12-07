@@ -112,3 +112,22 @@ func TestAuditWriter_OwnerCancelWritesEntriesBeforeTheTimer(t *testing.T) {
 		t.Fatalf("persisted %d of 5 entries at shutdown", len(entries))
 	}
 }
+
+// TestAuditWriter_OwnerCancelThenStopWritesFullBatches queues more than one
+// batch, cancels the owner and stops: whichever branch the loop takes, every
+// entry is written on a store that refuses a done context.
+func TestAuditWriter_OwnerCancelThenStopWritesFullBatches(t *testing.T) {
+	t.Parallel()
+	store := &fakeAuditStore{}
+	w := db.NewAuditWriter(ctxAuditStore{store}, 64, 2, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Start(ctx)
+	for i := range 7 {
+		w.Enqueue(int64(i), "shutdown_probe", "user", 2, "")
+	}
+	cancel()
+	w.Stop(context.Background())
+	if _, entries := store.snapshot(); len(entries) != 7 {
+		t.Fatalf("persisted %d of 7 entries at shutdown", len(entries))
+	}
+}

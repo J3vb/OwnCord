@@ -100,6 +100,12 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Fixed
+
+- **Android: after the phone's key store was reset, every message sent showed "Could not save this pending message for recovery after restart".** The unreadable saved copy is now cleared and new messages save again.
+- **Android: after the phone's key store was reset, the app said your session had expired and stopped push notifications for that server.** It now says the saved sign-in could not be read on this device and keeps notifications on.
+- **Android: tapping a message notification from a server registered with an older version did nothing.** The tap now opens the app on that server.
+
 ### Known issues
 
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.

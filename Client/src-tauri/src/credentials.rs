@@ -438,7 +438,15 @@ pub async fn load_pending_messages(
     session.ensure_verified_host(&host)?;
     run_store_op(move || {
         let account = pending_messages_account(&host, user_id)?;
-        let value = secret_store::get(&app, &account)?;
+        let (value, discard) =
+            key_loss::readable_pending_messages(&account, secret_store::get(&app, &account))?;
+        if discard {
+            // A delete that fails here is only logged: the next save of the
+            // queue writes over the entry anyway.
+            if let Err(e) = secret_store::delete(&app, &account) {
+                log::warn!("[credentials] could not discard unreadable pending messages: {e}");
+            }
+        }
         if let Some(ref value) = value {
             validate_pending_messages(value)?;
         }

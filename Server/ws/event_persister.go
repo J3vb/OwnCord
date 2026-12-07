@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/syncutil"
 	"github.com/J3vb/OwnCord/Server/telemetry"
 )
 
@@ -222,23 +223,29 @@ func (p *EventPersister) run(ctx context.Context) {
 
 	// Enqueue only bumps the p.dropped atomic (under seqMu, no context); this
 	// loop syncs the OTel counter from it.
+	// It also runs on the way out, after the owner context may have ended, so
+	// it records on a context that outlives that cancellation.
 	var droppedReported uint64
 	syncDropped := func() {
 		if d := p.dropped.Load(); d > droppedReported {
-			metrics.WSEventsDropped.Add(ctx, int64(d-droppedReported)) //nolint:gosec // monotonic counter delta
+			metrics.WSEventsDropped.Add(context.WithoutCancel(ctx), int64(d-droppedReported)) //nolint:gosec // monotonic counter delta
 			droppedReported = d
 		}
 	}
 
 	batch := make([]pendingEvent, 0, p.batchSize)
 	rows := make([]db.PersistedEvent, 0, p.batchSize)
-	// flushWith writes the batch on fctx. The final flush after the owner context
-	// ends uses a detached, bounded one because a cancelled context makes the
-	// store reject the statement.
-	flushWith := func(fctx context.Context) {
+	// flush writes the batch. A cancelled context makes the store reject the
+	// statement, so it writes on the owner's context without its cancellation:
+	// a flush that is running, or that starts (in the stop drain, or because
+	// select picked another ready case), after the owner ends still gets
+	// persisterFinalFlushTimeout to finish, so shutdown stays short.
+	flush := func() {
 		if len(batch) == 0 {
 			return
 		}
+		fctx, release := syncutil.GraceContext(ctx, persisterFinalFlushTimeout)
+		defer release()
 		p.flushes.Add(1)
 		rows = rows[:0]
 		for _, evt := range batch {
@@ -264,7 +271,6 @@ func (p *EventPersister) run(ctx context.Context) {
 		}
 		batch = batch[:0]
 	}
-	flush := func() { flushWith(ctx) }
 
 	for {
 		select {
@@ -282,20 +288,20 @@ func (p *EventPersister) run(ctx context.Context) {
 					}
 				case <-p.stopCtxDone:
 					flush()
+					syncDropped()
 					return
 				default:
 					flush()
+					syncDropped()
 					return
 				}
 			}
 		case <-ctx.Done():
-			// The owner went away with events still queued: write them on a
-			// context that outlives the cancellation, bounded so shutdown stays
-			// short.
-			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persisterFinalFlushTimeout)
+			// The owner went away with events still queued: write them, within
+			// flush's grace.
 			batch = p.drainQueued(batch)
-			flushWith(fctx)
-			cancel()
+			flush()
+			syncDropped()
 			return
 		case evt := <-p.queue:
 			batch = append(batch, evt)
