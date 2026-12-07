@@ -13,6 +13,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import {
   appVersion,
   artifactLogin,
+  EPOCH_REFUSED,
   findAsset,
   installArtifact,
   killInstalled,
@@ -29,6 +30,10 @@ import { startTestServer, TEST_PASSWORD } from "../support/server";
 const CURRENT = process.env.OWNCORD_ARTIFACT_DIR ?? "";
 const PREVIOUS = process.env.OWNCORD_PREVIOUS_ARTIFACT_DIR ?? "";
 const updater = process.platform === "win32" ? ".nsis.zip" : ".AppImage.tar.gz";
+// The wire epoch the previous release speaks (its protocol/schema.json, read
+// by the workflow). Below this build's, the server refuses that client at the
+// handshake: it cannot sign in, and is sent to this update instead.
+const PREVIOUS_EPOCH = Number(process.env.OWNCORD_PREVIOUS_EPOCH ?? "");
 
 // The previous release is the baseline this test updates FROM, not the build
 // under test. Its bundled WebKit has lost the page within seconds of launch on
@@ -67,6 +72,14 @@ test("the previous release updates to this one, then rolls back", async ({}, inf
     `the previous release published no ${updaterTarget()} artifact to update from`,
   );
   const version = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8")).version;
+  const epoch = JSON.parse(await readFile("../protocol/schema.json", "utf8")).protocol_epoch;
+  if (!Number.isInteger(PREVIOUS_EPOCH) || PREVIOUS_EPOCH < 1 || PREVIOUS_EPOCH > epoch)
+    throw new Error(`OWNCORD_PREVIOUS_EPOCH must be an epoch from 1 to ${epoch}`);
+  // Across an epoch bump the previous release never reaches the app on this
+  // server: it signs in, is refused, and offers the update from that notice.
+  // The update must still keep its sign-in, and rolling back lands on the
+  // same refusal rather than a crash or a lost profile.
+  const boundary = PREVIOUS_EPOCH < epoch;
   const server = await startTestServer({ tls: true });
   const gateway = await startNativeUpdateServer(server, "", {
     archive: await findAsset(CURRENT, updater),
@@ -133,11 +146,14 @@ test("the previous release updates to this one, then rolls back", async ({}, inf
       if (!ticked) await app.click("#auto-connect");
     });
     if (!app) throw new Error("the baseline never launched");
-    await artifactLogin(app, host, "alice", TEST_PASSWORD);
+    await artifactLogin(app, host, "alice", TEST_PASSWORD, boundary ? "refused" : "in");
     const text = `artifact-update-${crypto.randomUUID()}`;
-    await app.fill("[data-testid='message-input'] textarea", text);
-    await app.press("Enter");
-    await waitFor(app, ".msg-text", text);
+    const send = async (driver: ArtifactDriver) => {
+      await driver.fill("[data-testid='message-input'] textarea", text);
+      await driver.press("Enter");
+      await waitFor(driver, ".msg-text", text);
+    };
+    if (!boundary) await send(app);
 
     // What the previous release stored, before the update decides anything:
     // a release from before the new-install defaults stores no layout.
@@ -157,7 +173,8 @@ test("the previous release updates to this one, then rolls back", async ({}, inf
     await relaunch();
     await waitFor(app!, "[data-testid='app-layout']", "", 60_000);
     expect(await appVersion(app!)).toBe(version);
-    await waitFor(app!, ".msg-text", text);
+    if (boundary) await send(app!);
+    else await waitFor(app!, ".msg-text", text);
     // The update moves an install on Classic (or with no layout stored) to
     // Command Deck once, keeps one already there, and changes no theme.
     const after = await storedAppearance(app!);
@@ -171,12 +188,13 @@ test("the previous release updates to this one, then rolls back", async ({}, inf
     await installArtifact(PREVIOUS, installation);
     // The previous version auto-connects from the profile the update kept
     // (its connect form sits disabled meanwhile): rollback keeps the account.
+    // Across an epoch bump that sign-in is refused again, on the same notice.
     await baseline("rollback", async () => {
       await relaunch();
       expect(await appVersion(app!)).toBe(previous);
-      await waitFor(app!, "[data-testid='app-layout']", "", 60_000);
+      await waitFor(app!, boundary ? EPOCH_REFUSED : "[data-testid='app-layout']", "", 60_000);
     });
-    await waitFor(app!, ".msg-text", text);
+    if (!boundary) await waitFor(app!, ".msg-text", text);
   } catch (error) {
     if (app)
       await info.attach("artifact-screenshot", {
