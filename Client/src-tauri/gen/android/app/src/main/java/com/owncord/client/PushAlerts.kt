@@ -26,8 +26,13 @@ object PushStore {
   private fun prefs(context: Context): SharedPreferences =
     context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+  // save, forget and tapTokenForNotice read and then write one registration's
+  // keys; a push arrives on its own thread while the page registers on
+  // another, so the three hold this object's lock.
+
   // False when every notification id is taken: nothing could be shown, so
   // the registration must not go ahead and claim push is on.
+  @Synchronized
   fun save(context: Context, instance: String, title: String, body: String): Boolean {
     val prefs = prefs(context)
     val id = PushSlots.idFor(instance, ids(prefs)) ?: return false
@@ -56,6 +61,7 @@ object PushStore {
   // saved before taps carried one has none until the page registers again,
   // so one is made now; without it every tap on that notice is ignored. Only
   // for a server this phone still registers for (it has a notification id).
+  @Synchronized
   fun tapTokenForNotice(context: Context, instance: String): String? {
     val prefs = prefs(context)
     prefs.getString(TAP + instance, null)?.let { return it }
@@ -72,6 +78,7 @@ object PushStore {
     return own != null && token == own
   }
 
+  @Synchronized
   fun forget(context: Context, instance: String) {
     prefs(context).edit()
       .remove(TITLE + instance)

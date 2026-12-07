@@ -209,6 +209,34 @@ func (p *EventPersister) Stats() (persisted, dropped, flushes, errs uint64) {
 
 const persisterFinalFlushTimeout = 2 * time.Second
 
+// writeBatch writes batch on fctx, reusing rows, and returns rows for the next
+// flush. One transaction per flush; PersistEvents retries per-row on tx
+// failure so one bad event does not drop the batch.
+func (p *EventPersister) writeBatch(fctx context.Context, metrics *telemetry.AppMetrics, batch []pendingEvent, rows []db.PersistedEvent) []db.PersistedEvent {
+	p.flushes.Add(1)
+	rows = rows[:0]
+	for _, evt := range batch {
+		rows = append(rows, db.PersistedEvent{
+			Seq:       evt.seq,
+			EventType: evt.eventType,
+			ChannelID: evt.channelID,
+			Payload:   evt.payload,
+		})
+	}
+	persisted, err := p.store.PersistEvents(fctx, rows)
+	if persisted > 0 {
+		p.persisted.Add(uint64(persisted))
+		metrics.WSEventsPersisted.Add(fctx, int64(persisted))
+	}
+	if failed := len(batch) - persisted; failed > 0 {
+		p.errors.Add(uint64(failed)) //nolint:gosec // failed is non-negative
+		metrics.WSEventsPersistErrors.Add(fctx, int64(failed))
+		slog.Warn("event persister: flush lost events",
+			"failed", failed, "batch", len(batch), "err", err)
+	}
+	return rows
+}
+
 func (p *EventPersister) run(ctx context.Context) {
 	defer close(p.done)
 	// The flush timer runs only while a batch waits: the first queued event arms
@@ -235,67 +263,54 @@ func (p *EventPersister) run(ctx context.Context) {
 
 	batch := make([]pendingEvent, 0, p.batchSize)
 	rows := make([]db.PersistedEvent, 0, p.batchSize)
-	// flush writes the batch. A cancelled context makes the store reject the
-	// statement, so it writes on the owner's context without its cancellation:
-	// a flush that is running, or that starts (in the stop drain, or because
-	// select picked another ready case), after the owner ends still gets
-	// persisterFinalFlushTimeout to finish, so shutdown stays short.
-	flush := func() {
+	flushWith := func(fctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
+		rows = p.writeBatch(fctx, metrics, batch, rows)
+		batch = batch[:0]
+	}
+	// flush writes the batch while the loop runs. A cancelled context makes the
+	// store reject the statement, so it writes on the owner's context without
+	// its cancellation: a flush running, or starting because select picked
+	// another ready case, when the owner ends gets persisterFinalFlushTimeout more.
+	flush := func() {
 		fctx, release := syncutil.GraceContext(ctx, persisterFinalFlushTimeout)
 		defer release()
-		p.flushes.Add(1)
-		rows = rows[:0]
-		for _, evt := range batch {
-			rows = append(rows, db.PersistedEvent{
-				Seq:       evt.seq,
-				EventType: evt.eventType,
-				ChannelID: evt.channelID,
-				Payload:   evt.payload,
-			})
+		flushWith(fctx)
+	}
+	// stopDrain writes what is still queued once Stop is called, bounded by the
+	// Stop context: once it fires, do one final flush and exit. The persister
+	// stops while its owner is still live, so the drain has its own deadline: a
+	// stalled store cannot hold shutdown longer than persisterFinalFlushTimeout.
+	// run finishes any in-flight flush before closing p.done, so Stop's caller
+	// never closes the store under a live flusher.
+	stopDrain := func() {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persisterFinalFlushTimeout)
+		defer cancel()
+		for {
+			select {
+			case evt := <-p.queue:
+				batch = append(batch, evt)
+				if len(batch) >= p.batchSize {
+					flushWith(dctx)
+				}
+			case <-p.stopCtxDone:
+				flushWith(dctx)
+				return
+			default:
+				flushWith(dctx)
+				return
+			}
 		}
-		// One transaction per flush; PersistEvents retries per-row on tx failure
-		// so one bad event does not drop the batch.
-		persisted, err := p.store.PersistEvents(fctx, rows)
-		if persisted > 0 {
-			p.persisted.Add(uint64(persisted))
-			metrics.WSEventsPersisted.Add(fctx, int64(persisted))
-		}
-		if failed := len(batch) - persisted; failed > 0 {
-			p.errors.Add(uint64(failed)) //nolint:gosec // failed is non-negative
-			metrics.WSEventsPersistErrors.Add(fctx, int64(failed))
-			slog.Warn("event persister: flush lost events",
-				"failed", failed, "batch", len(batch), "err", err)
-		}
-		batch = batch[:0]
 	}
 
 	for {
 		select {
 		case <-p.stop:
-			// Drain what is still queued before exiting, bounded by the Stop
-			// context: once it fires, do one final flush and exit. run finishes
-			// any in-flight flush before closing p.done, so Stop's caller never
-			// closes the store under a live flusher.
-			for {
-				select {
-				case evt := <-p.queue:
-					batch = append(batch, evt)
-					if len(batch) >= p.batchSize {
-						flush()
-					}
-				case <-p.stopCtxDone:
-					flush()
-					syncDropped()
-					return
-				default:
-					flush()
-					syncDropped()
-					return
-				}
-			}
+			stopDrain()
+			syncDropped()
+			return
 		case <-ctx.Done():
 			// The owner went away with events still queued: write them, within
 			// flush's grace.

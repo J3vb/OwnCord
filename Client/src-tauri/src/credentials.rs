@@ -411,6 +411,27 @@ fn validate_pending_messages(value: &str) -> Result<(), String> {
     }
 }
 
+/// Saved pending messages as `load_pending_messages` answers them, from the
+/// store's `read`. An entry whose key is gone is deleted with `delete` and
+/// reads as none saved; a delete that fails is only logged, since the next
+/// save of the queue writes over the entry anyway.
+fn pending_messages_from(
+    account: &str,
+    read: Result<Option<String>, String>,
+    delete: impl FnOnce() -> Result<(), String>,
+) -> Result<Option<String>, String> {
+    let (value, discard) = key_loss::readable_pending_messages(account, read)?;
+    if discard {
+        if let Err(e) = delete() {
+            log::warn!("[credentials] could not discard unreadable pending messages: {e}");
+        }
+    }
+    if let Some(ref value) = value {
+        validate_pending_messages(value)?;
+    }
+    Ok(value)
+}
+
 #[tauri::command(async)]
 pub async fn save_pending_messages(
     app: AppHandle,
@@ -438,19 +459,8 @@ pub async fn load_pending_messages(
     session.ensure_verified_host(&host)?;
     run_store_op(move || {
         let account = pending_messages_account(&host, user_id)?;
-        let (value, discard) =
-            key_loss::readable_pending_messages(&account, secret_store::get(&app, &account))?;
-        if discard {
-            // A delete that fails here is only logged: the next save of the
-            // queue writes over the entry anyway.
-            if let Err(e) = secret_store::delete(&app, &account) {
-                log::warn!("[credentials] could not discard unreadable pending messages: {e}");
-            }
-        }
-        if let Some(ref value) = value {
-            validate_pending_messages(value)?;
-        }
-        Ok(value)
+        let read = secret_store::get(&app, &account);
+        pending_messages_from(&account, read, || secret_store::delete(&app, &account))
     })
     .await
 }
@@ -807,6 +817,53 @@ mod tests {
         assert!(!first.contains("chat.example"));
         assert!(pending_messages_account("", 1).is_err());
         assert!(pending_messages_account("chat.example", 0).is_err());
+    }
+
+    #[test]
+    fn pending_messages_whose_key_is_gone_are_deleted_and_read_as_none() {
+        use std::cell::Cell;
+        let lost = || {
+            Err(crate::secret_store::android_read_error(
+                "secretGet",
+                "secret key missing",
+            ))
+        };
+
+        let deleted = Cell::new(0);
+        let delete_ok = || {
+            deleted.set(deleted.get() + 1);
+            Ok(())
+        };
+        assert_eq!(
+            pending_messages_from("pending:a", lost(), delete_ok),
+            Ok(None)
+        );
+        assert_eq!(deleted.get(), 1);
+
+        // A delete that fails still reads as none saved: the next save
+        // writes over the entry.
+        let delete_fails = || {
+            deleted.set(deleted.get() + 1);
+            Err("secret was not removed".to_string())
+        };
+        assert_eq!(
+            pending_messages_from("pending:a", lost(), delete_fails),
+            Ok(None)
+        );
+        assert_eq!(deleted.get(), 2);
+
+        // Nothing else deletes: a saved value, none saved, or another failure.
+        let never = || -> Result<(), String> { panic!("must not delete") };
+        assert_eq!(
+            pending_messages_from("pending:a", Ok(Some("[]".into())), never),
+            Ok(Some("[]".into()))
+        );
+        assert_eq!(
+            pending_messages_from("pending:a", Ok(None), never),
+            Ok(None)
+        );
+        assert!(pending_messages_from("pending:a", Err("keychain locked".into()), never).is_err());
+        assert!(pending_messages_from("pending:a", Ok(Some("{}".into())), never).is_err());
     }
 
     #[test]

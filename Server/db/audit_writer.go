@@ -299,17 +299,10 @@ func (w *AuditWriter) run(ctx context.Context) {
 	var timerC <-chan time.Time
 
 	batch := make([]AuditEntry, 0, w.batchSize)
-	// flush writes the batch. A cancelled context makes the store reject the
-	// statement, so it writes on the owner's context without its cancellation:
-	// a flush that is running, or that starts (in the stop drain, or because
-	// select picked another ready case), after the owner ends still gets
-	// strandedWriteTimeout to finish, so shutdown stays short.
-	flush := func() {
+	flushWith := func(fctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		fctx, release := syncutil.GraceContext(ctx, strandedWriteTimeout)
-		defer release()
 		w.flushes.Add(1)
 		persisted, err := w.store.PersistAudits(fctx, batch)
 		if persisted > 0 {
@@ -322,32 +315,49 @@ func (w *AuditWriter) run(ctx context.Context) {
 		}
 		batch = batch[:0]
 	}
+	// flush writes the batch while the loop runs. A cancelled context makes the
+	// store reject the statement, so it writes on the owner's context without
+	// its cancellation: a flush running, or starting because select picked
+	// another ready case, when the owner ends gets strandedWriteTimeout more.
+	flush := func() {
+		fctx, release := syncutil.GraceContext(ctx, strandedWriteTimeout)
+		defer release()
+		flushWith(fctx)
+	}
+	// stopDrain writes what is left once Stop is called, bounded by
+	// w.stopCtxDone: once it fires, flush once and exit. The writer stops while
+	// its owner is still live, so the drain has its own deadline: a stalled
+	// store cannot hold shutdown longer than strandedWriteTimeout. Any in-flight
+	// flush finishes before w.done closes, so Stop's caller never closes the
+	// store under it.
+	stopDrain := func() {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), strandedWriteTimeout)
+		defer cancel()
+		for {
+			select {
+			case a := <-w.queue:
+				batch = append(batch, a)
+				if len(batch) >= w.batchSize {
+					flushWith(dctx)
+				}
+			case <-w.stopCtxDone:
+				flushWith(dctx)
+				return
+			default:
+				flushWith(dctx)
+				return
+			}
+		}
+	}
 
 	for {
 		select {
 		case <-w.stop:
-			// Drain what is left, bounded by w.stopCtxDone: once it fires, flush once
-			// and exit. Any in-flight flush finishes before w.done closes, so Stop's
-			// caller never closes the store under it.
-			for {
-				select {
-				case a := <-w.queue:
-					batch = append(batch, a)
-					if len(batch) >= w.batchSize {
-						flush()
-					}
-				case <-w.stopCtxDone:
-					flush()
-					return
-				default:
-					flush()
-					return
-				}
-			}
+			stopDrain()
+			return
 		case <-ctx.Done():
-			// The owner went away with entries still queued: write them on a
-			// context that outlives the cancellation, bounded so shutdown stays
-			// short.
+			// The owner went away with entries still queued: write them within
+			// flush's grace.
 			batch = w.drainQueued(batch)
 			flush()
 			return

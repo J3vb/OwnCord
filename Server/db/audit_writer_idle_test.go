@@ -113,6 +113,30 @@ func TestAuditWriter_OwnerCancelWritesEntriesBeforeTheTimer(t *testing.T) {
 	}
 }
 
+// stalledAuditStore never finishes a write: it returns only when its context
+// ends.
+type stalledAuditStore struct{}
+
+func (stalledAuditStore) PersistAudits(ctx context.Context, _ []db.AuditEntry) (int, error) {
+	<-ctx.Done()
+	return 0, ctx.Err()
+}
+
+// TestAuditWriter_StopOnAStalledStoreEndsWithALiveOwner pins the stop drain's
+// own deadline: the writer stops before its owner ends, so a store that never
+// answers must not hold Stop much past the 2 s stranded-write bound.
+func TestAuditWriter_StopOnAStalledStoreEndsWithALiveOwner(t *testing.T) {
+	t.Parallel()
+	w := db.NewAuditWriter(stalledAuditStore{}, 64, 50, time.Hour)
+	w.Start(t.Context())
+	w.Enqueue(1, "shutdown_probe", "user", 2, "")
+	start := time.Now()
+	w.Stop(context.Background())
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("Stop on a stalled store took %v with the owner live, want about 2s", took)
+	}
+}
+
 // TestAuditWriter_OwnerCancelThenStopWritesFullBatches queues more than one
 // batch, cancels the owner and stops: whichever branch the loop takes, every
 // entry is written on a store that refuses a done context.
