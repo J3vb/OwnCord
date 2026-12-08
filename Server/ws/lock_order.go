@@ -37,7 +37,7 @@
 //	3 S   replayPurgeState.mu RW     hub_tombstones.go:53     seqMu (hub_events.go:210), then the persister
 //	      (Hub.tombstones)                                    Flush and the DB delete (hub_events.go:218-235).
 //	                                                          Cold reads only TryRLock (eventstore.go:46-62)
-//	3 S   activityState.flushMu      channel_activity.go:103  DB reads under activityFlushTimeout, then
+//	3 S   activityState.flushMu      channel_activity.go:86   DB reads under activityFlushTimeout, then
 //	                                                          activityState.mu, then Hub.mu, PubSub.mu and
 //	                                                          Client.mu one at a time
 //	3 S   roleRefreshState.flushMu   role_refresh.go:71       DB reads, then roleRefreshState.mu, then Hub.mu,
@@ -87,7 +87,7 @@
 //	9     queueDropState.mu          hub_stats.go:140         leaf
 //	9     EventRingBuffer.mu RW      ringbuffer.go:14         leaf
 //	9     memberCache.mu             serve_ready_members_cache.go:33  leaf
-//	9     activityState.mu           channel_activity.go:93   leaf
+//	9     activityState.mu           channel_activity.go:77   leaf
 //	9     roleRefreshState.mu        role_refresh.go:63       leaf; may be taken under Hub.seqMu
 //	9     restartNoticeGate.mu       restart_notice.go:16     leaf
 //	9     voicestate.UserLocks.mu    voicestate/userlocks.go:29 leaf, but see UserLocks.TryLock below
