@@ -1,23 +1,23 @@
 ## v3.0.0
 
 **OwnCord 3.0** is the first stable release. It brings the app and the server
-onto a new protocol version, adds incoming webhooks, sidebar pins that follow
-you across devices, a status line on voice channels, streamer mode, owner
-recovery and full-archive restore from the command line, and carries the fixes
-of a security review, adversarial bug hunts, a Linux parity review, a
-user-journey audit and a performance pass.
+onto a new protocol version, adds incoming webhooks, join-to-create voice
+channels, sidebar pins that follow you across devices, a status line on voice
+channels, streamer mode, owner recovery and full-archive restore from the
+command line, and carries the fixes of a security review, adversarial bug hunts,
+a Linux parity review, a user-journey audit and a performance pass.
 
 It is a **hobby project** with no support promise. What stable means is in the
 [README](README.md): only the newest release gets fixes, the previous release's
 app keeps working with a newer server (from 3.0.0 on), upgrades only go
 forward, and your data and settings carry over. This release changes the
-database (changes 096 to 101) and the protocol, so read **Upgrading** first.
+database (changes 096 to 102) and the protocol, so read **Upgrading** first.
 
 ### Upgrading from 2.12 or older
 
 - **Update the server to 3.0.0 first.** Its apps then offer the 3.0.0 update by themselves. Until a server is updated, its 2.12 apps keep working with it and are not offered 3.0.0.
 - **2.12 apps and servers upgrade together.** A 2.12 (or older) app connecting to a 3.0.0 server is told to update instead of half-working. A 3.0.0 app shows "Needs server update" on a server still on 2.12, so someone who uses several servers, or installs 3.0.0 by hand, sees that until each owner updates. The promise that the previous release's app works with a newer server starts at 3.0.0.
-- **Upgrades from 2.5.0 or newer straight to 3.0.0 are tested.** The server takes a safety copy of the database before it applies changes 096 to 101. An older server refuses to start on the updated database, so going back means restoring that copy.
+- **Upgrades from 2.5.0 or newer straight to 3.0.0 are tested.** The server takes a safety copy of the database before it applies changes 096 to 102. An older server refuses to start on the updated database, so going back means restoring that copy.
 - **`server.allowed_origins` entries must be full origins** (`https://host[:port]`) for the chat connection, as they already were for voice and setup. Patterns such as `https://*.example.com` and entries without a scheme no longer match there; the server logs a warning at startup for each.
 - **Push registrations made with an API token before this update** are not tied to that token, so revoking the token does not end them. They end with signing out everywhere, a password change, a recovery, or the regular clean-up of stale registrations.
 - **Linux service:** copy the new `deploy/owncord.service` to get the crash-loop limit (see Fixed, Hosting).
@@ -26,6 +26,7 @@ database (changes 096 to 101) and the protocol, so read **Upgrading** first.
 ### Highlights
 
 - **Stable**: the first release with the stable promises above, after a full round of reviews and fixes.
+- **Join to create voice**: an admin turns a voice channel into a "Join to create" channel, and joining it opens your own room next to it that disappears once it empties.
 - **Sidebar pins, voice channel status and GIFs that wait**: pin a channel or DM to the top of your sidebar on all your devices, see how long a voice channel has been in use and set a short status line under it, and check a picked GIF in the message box before you send it.
 - **Incoming webhooks**: other programs (CI, monitoring, home automation) post into a channel under the webhook's own name, set up in the admin panel. Admins can also set the default notification level for the server and per channel.
 - **Streamer mode**: hides server addresses, invite links, IP addresses and message text in notifications, by hand or by itself while you share your screen or run OBS.
@@ -51,6 +52,7 @@ database (changes 096 to 101) and the protocol, so read **Upgrading** first.
 
 **Voice & video**
 
+- Join to create voice channels. An admin can turn a voice channel into a "Join to create" channel (channel settings in the app or the admin panel). Joining it opens your own room next to it, named after you, with the same permissions; you can rename it and set its user limit. A room is deleted 30 seconds after it empties, and a server holds at most 50 at once. This adds database change 102.
 - Voice channels show how long they have been in use and a status line. A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
 
 **Accounts & admin**
@@ -112,6 +114,7 @@ database (changes 096 to 101) and the protocol, so read **Upgrading** first.
 **Desktop app**
 
 - The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
+- Command Deck: the envelope (Direct messages) button in the top bar now shows only in a narrow window or on a phone, where the sidebar is folded away. In a wider window the Direct folder in the sidebar already shows the same counts.
 
 **Android app**
 

@@ -101,30 +101,6 @@ anything an operator must do first.)
 
 ## Unreleased
 
-### Added
-
-- **Join to create voice channels.** An admin can turn a voice channel into a "Join to create" channel (channel settings in the app or the admin panel). Joining it opens your own room next to it, named after you, with the same permissions; you can rename it and set its user limit. A room is deleted 30 seconds after it empties, and a server holds at most 50 at once. This adds database change 102.
-- **Incoming webhooks**: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an @everyone switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. The database gains two tables (migration 100). See `docs/webhooks.md`.
-- **Default notification level, set by the admin.** Admins can choose All messages or Only @mentions for the whole server (Settings, Default notifications) and for single channels (the channel's edit dialog). Members' apps use it for anyone who has not chosen a level for that channel or server, and the choice follows a change straight away. A member's own choice always wins, phone push is unchanged, and the database gains one column (migration 101).
-- **Voice channels show how long they have been in use and a status line.** A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
-- **Streamer mode (desktop and browser).** Settings > Streamer mode hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications as "New message" only. It can turn itself on while you share your screen or while OBS, Streamlabs or XSplit runs, and has an optional keybind.
-- Pin a channel or DM to the top of your sidebar and see it on all your devices.
-- **A picked GIF waits in the message box before it is sent.** You can remove it, swap it by picking another, or add text and send both as one message. Settings > Text & Images > Send GIFs right away brings back sending on pick.
-
-### Changed
-
-- **Voice: less delay while you talk.** The voice gate still holds your first word back a moment so its start is not cut off, but after your first short pause in a quiet room your voice now goes out without that delay (about 45 ms less by default, about 100 ms less with Enhanced noise suppression). In a noisy room it may keep the delay, as before.
-- **Voice: the Voice buffer for Enhanced noise suppression now starts at 100 ms instead of 200 ms**, so your first word arrives about 100 ms sooner. A value you set yourself is kept.
-- **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
-- **Command Deck: the envelope (Direct messages) button in the top bar now shows only in a narrow window or on a phone**, where the sidebar is folded away. In a wider window the Direct folder in the sidebar already shows the same counts.
-
-### Fixed
-
-- **Android: after the phone's key store was reset, every message sent showed "Could not save this pending message for recovery after restart".** The unreadable saved copy is now cleared and new messages save again.
-- **Android: after the phone's key store was reset, the app said your session had expired and stopped push notifications for that server.** It now says the saved sign-in could not be read on this device and keeps notifications on.
-- **Android: tapping a message notification from a server registered with an older version did nothing.** The tap now opens the app on that server.
-- **Server: events and audit entries still queued when the server shut down during a write could be lost.** They are now kept, and the log history reports lines it dropped when the server stops.
-
 ### Known issues
 
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
@@ -138,23 +114,23 @@ anything an operator must do first.)
 ## v3.0.0
 
 **OwnCord 3.0** is the first stable release. It brings the app and the server
-onto a new protocol version, adds incoming webhooks, sidebar pins that follow
-you across devices, a status line on voice channels, streamer mode, owner
-recovery and full-archive restore from the command line, and carries the fixes
-of a security review, adversarial bug hunts, a Linux parity review, a
-user-journey audit and a performance pass.
+onto a new protocol version, adds incoming webhooks, join-to-create voice
+channels, sidebar pins that follow you across devices, a status line on voice
+channels, streamer mode, owner recovery and full-archive restore from the
+command line, and carries the fixes of a security review, adversarial bug hunts,
+a Linux parity review, a user-journey audit and a performance pass.
 
 It is a **hobby project** with no support promise. What stable means is in the
 [README](README.md): only the newest release gets fixes, the previous release's
 app keeps working with a newer server (from 3.0.0 on), upgrades only go
 forward, and your data and settings carry over. This release changes the
-database (changes 096 to 101) and the protocol, so read **Upgrading** first.
+database (changes 096 to 102) and the protocol, so read **Upgrading** first.
 
 ### Upgrading from 2.12 or older
 
 - **Update the server to 3.0.0 first.** Its apps then offer the 3.0.0 update by themselves. Until a server is updated, its 2.12 apps keep working with it and are not offered 3.0.0.
 - **2.12 apps and servers upgrade together.** A 2.12 (or older) app connecting to a 3.0.0 server is told to update instead of half-working. A 3.0.0 app shows "Needs server update" on a server still on 2.12, so someone who uses several servers, or installs 3.0.0 by hand, sees that until each owner updates. The promise that the previous release's app works with a newer server starts at 3.0.0.
-- **Upgrades from 2.5.0 or newer straight to 3.0.0 are tested.** The server takes a safety copy of the database before it applies changes 096 to 101. An older server refuses to start on the updated database, so going back means restoring that copy.
+- **Upgrades from 2.5.0 or newer straight to 3.0.0 are tested.** The server takes a safety copy of the database before it applies changes 096 to 102. An older server refuses to start on the updated database, so going back means restoring that copy.
 - **`server.allowed_origins` entries must be full origins** (`https://host[:port]`) for the chat connection, as they already were for voice and setup. Patterns such as `https://*.example.com` and entries without a scheme no longer match there; the server logs a warning at startup for each.
 - **Push registrations made with an API token before this update** are not tied to that token, so revoking the token does not end them. They end with signing out everywhere, a password change, a recovery, or the regular clean-up of stale registrations.
 - **Linux service:** copy the new `deploy/owncord.service` to get the crash-loop limit (see Fixed, Hosting).
@@ -163,6 +139,7 @@ database (changes 096 to 101) and the protocol, so read **Upgrading** first.
 ### Highlights
 
 - **Stable**: the first release with the stable promises above, after a full round of reviews and fixes.
+- **Join to create voice**: an admin turns a voice channel into a "Join to create" channel, and joining it opens your own room next to it that disappears once it empties.
 - **Sidebar pins, voice channel status and GIFs that wait**: pin a channel or DM to the top of your sidebar on all your devices, see how long a voice channel has been in use and set a short status line under it, and check a picked GIF in the message box before you send it.
 - **Incoming webhooks**: other programs (CI, monitoring, home automation) post into a channel under the webhook's own name, set up in the admin panel. Admins can also set the default notification level for the server and per channel.
 - **Streamer mode**: hides server addresses, invite links, IP addresses and message text in notifications, by hand or by itself while you share your screen or run OBS.
@@ -188,6 +165,7 @@ database (changes 096 to 101) and the protocol, so read **Upgrading** first.
 
 **Voice & video**
 
+- Join to create voice channels. An admin can turn a voice channel into a "Join to create" channel (channel settings in the app or the admin panel). Joining it opens your own room next to it, named after you, with the same permissions; you can rename it and set its user limit. A room is deleted 30 seconds after it empties, and a server holds at most 50 at once. This adds database change 102.
 - Voice channels show how long they have been in use and a status line. A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
 
 **Accounts & admin**
@@ -249,6 +227,7 @@ database (changes 096 to 101) and the protocol, so read **Upgrading** first.
 **Desktop app**
 
 - The desktop app passes its requests to your server with less work, sends grouped reads over a connection it already has open, and keeps six connections ready between avatar bursts instead of four, so the first screen after login and long member lists load sooner on a distant server.
+- Command Deck: the envelope (Direct messages) button in the top bar now shows only in a narrow window or on a phone, where the sidebar is folded away. In a wider window the Direct folder in the sidebar already shows the same counts.
 
 **Android app**
 
