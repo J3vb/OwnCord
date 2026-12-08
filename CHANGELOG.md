@@ -103,6 +103,7 @@ anything an operator must do first.)
 
 ### Added
 
+- **Join to create voice channels.** An admin can turn a voice channel into a "Join to create" channel (channel settings in the app or the admin panel). Joining it opens your own room next to it, named after you, with the same permissions; you can rename it and set its user limit. A room is deleted 30 seconds after it empties, and a server holds at most 50 at once. This adds database change 102.
 - **Incoming webhooks**: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an @everyone switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. The database gains two tables (migration 100). See `docs/webhooks.md`.
 - **Default notification level, set by the admin.** Admins can choose All messages or Only @mentions for the whole server (Settings, Default notifications) and for single channels (the channel's edit dialog). Members' apps use it for anyone who has not chosen a level for that channel or server, and the choice follows a change straight away. A member's own choice always wins, phone push is unchanged, and the database gains one column (migration 101).
 - **Voice channels show how long they have been in use and a status line.** A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
@@ -115,6 +116,7 @@ anything an operator must do first.)
 - **Voice: less delay while you talk.** The voice gate still holds your first word back a moment so its start is not cut off, but after your first short pause in a quiet room your voice now goes out without that delay (about 45 ms less by default, about 100 ms less with Enhanced noise suppression). In a noisy room it may keep the delay, as before.
 - **Voice: the Voice buffer for Enhanced noise suppression now starts at 100 ms instead of 200 ms**, so your first word arrives about 100 ms sooner. A value you set yourself is kept.
 - **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
+- **Command Deck: the envelope (Direct messages) button in the top bar now shows only in a narrow window or on a phone**, where the sidebar is folded away. In a wider window the Direct folder in the sidebar already shows the same counts.
 
 ### Fixed
 

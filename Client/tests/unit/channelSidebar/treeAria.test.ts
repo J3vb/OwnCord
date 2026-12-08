@@ -232,6 +232,7 @@ describe("the views write no level attribute", () => {
         private: false,
         passwordProtected: false,
         afk: false,
+        tempVoice: null,
         joined: false,
         frozenReason: null,
         timeoutReason: null,

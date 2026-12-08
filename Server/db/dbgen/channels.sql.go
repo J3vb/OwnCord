@@ -58,6 +58,49 @@ func (q *Queries) ClearAFKChannel(ctx context.Context) error {
 	return err
 }
 
+const copyChannelRoleOverrides = `-- name: CopyChannelRoleOverrides :exec
+INSERT INTO channel_overrides (channel_id, role_id, allow, deny)
+SELECT ?1, co.role_id, co.allow, co.deny
+FROM channel_overrides co WHERE co.channel_id = ?2
+`
+
+type CopyChannelRoleOverridesParams struct {
+	ToChannelID   int64 `json:"toChannelId"`
+	FromChannelID int64 `json:"fromChannelId"`
+}
+
+func (q *Queries) CopyChannelRoleOverrides(ctx context.Context, arg CopyChannelRoleOverridesParams) error {
+	_, err := q.db.ExecContext(ctx, copyChannelRoleOverrides, arg.ToChannelID, arg.FromChannelID)
+	return err
+}
+
+const copyChannelUserOverrides = `-- name: CopyChannelUserOverrides :exec
+INSERT INTO channel_user_overrides (channel_id, user_id, allow, deny)
+SELECT ?1, cu.user_id, cu.allow, cu.deny
+FROM channel_user_overrides cu WHERE cu.channel_id = ?2
+`
+
+type CopyChannelUserOverridesParams struct {
+	ToChannelID   int64 `json:"toChannelId"`
+	FromChannelID int64 `json:"fromChannelId"`
+}
+
+func (q *Queries) CopyChannelUserOverrides(ctx context.Context, arg CopyChannelUserOverridesParams) error {
+	_, err := q.db.ExecContext(ctx, copyChannelUserOverrides, arg.ToChannelID, arg.FromChannelID)
+	return err
+}
+
+const countTempRooms = `-- name: CountTempRooms :one
+SELECT COUNT(*) FROM channels WHERE temp_room = 1
+`
+
+func (q *Queries) CountTempRooms(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTempRooms)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createChannel = `-- name: CreateChannel :execresult
 INSERT INTO channels (name, type, category_id, topic, position, default_notification_level) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -79,6 +122,34 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) (s
 		arg.Topic,
 		arg.Position,
 		arg.DefaultNotificationLevel,
+	)
+}
+
+const createTempRoom = `-- name: CreateTempRoom :execresult
+INSERT INTO channels (name, type, category_id, position, temp_room, temp_owner_id, voice_max_video, permissions_synced)
+VALUES (?1, 'voice', ?2, ?3, 1, ?4,
+        ?5, ?6)
+`
+
+type CreateTempRoomParams struct {
+	Name              string `json:"name"`
+	CategoryID        *int64 `json:"categoryId"`
+	Position          int64  `json:"position"`
+	OwnerID           *int64 `json:"ownerId"`
+	VoiceMaxVideo     int64  `json:"voiceMaxVideo"`
+	PermissionsSynced int64  `json:"permissionsSynced"`
+}
+
+// A temporary voice room starts at its hub's position (it sorts after the hub
+// by id) in the hub's category.
+func (q *Queries) CreateTempRoom(ctx context.Context, arg CreateTempRoomParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, createTempRoom,
+		arg.Name,
+		arg.CategoryID,
+		arg.Position,
+		arg.OwnerID,
+		arg.VoiceMaxVideo,
+		arg.PermissionsSynced,
 	)
 }
 
@@ -139,6 +210,9 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
        CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
        COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
@@ -168,6 +242,9 @@ type GetAFKChannelRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    int64   `json:"tempOwnerId"`
 	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
 }
 
@@ -197,6 +274,9 @@ func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
 		&i.ForumRequireTag,
 		&i.ForumDefaultAutoArchiveMinutes,
 		&i.JoinLocked,
+		&i.JoinToCreate,
+		&i.TempRoom,
+		&i.TempOwnerID,
 		&i.DefaultNotificationLevel,
 	)
 	return i, err
@@ -222,6 +302,9 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
        CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
        COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
@@ -251,6 +334,9 @@ type GetChannelRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    int64   `json:"tempOwnerId"`
 	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
 }
 
@@ -280,6 +366,9 @@ func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, erro
 		&i.ForumRequireTag,
 		&i.ForumDefaultAutoArchiveMinutes,
 		&i.JoinLocked,
+		&i.JoinToCreate,
+		&i.TempRoom,
+		&i.TempOwnerID,
 		&i.DefaultNotificationLevel,
 	)
 	return i, err
@@ -436,6 +525,22 @@ func (q *Queries) GetRoleChannelPermissions(ctx context.Context, roleID int64) (
 	return items, nil
 }
 
+const getTempRoomByOwner = `-- name: GetTempRoomByOwner :one
+SELECT id, archived FROM channels WHERE temp_owner_id = ?
+`
+
+type GetTempRoomByOwnerRow struct {
+	ID       int64 `json:"id"`
+	Archived int64 `json:"archived"`
+}
+
+func (q *Queries) GetTempRoomByOwner(ctx context.Context, tempOwnerID *int64) (GetTempRoomByOwnerRow, error) {
+	row := q.db.QueryRowContext(ctx, getTempRoomByOwner, tempOwnerID)
+	var i GetTempRoomByOwnerRow
+	err := row.Scan(&i.ID, &i.Archived)
+	return i, err
+}
+
 const getUserChannelPermissions = `-- name: GetUserChannelPermissions :many
 SELECT channel_id, allow, deny FROM channel_user_overrides WHERE user_id = ?
 `
@@ -489,6 +594,9 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
        CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
        COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
@@ -520,6 +628,9 @@ type ListChannelsRow struct {
 	ForumRequireTag                int64   `json:"forumRequireTag"`
 	ForumDefaultAutoArchiveMinutes int64   `json:"forumDefaultAutoArchiveMinutes"`
 	JoinLocked                     int64   `json:"joinLocked"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    int64   `json:"tempOwnerId"`
 	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
 }
 
@@ -559,6 +670,9 @@ func (q *Queries) ListChannels(ctx context.Context) ([]ListChannelsRow, error) {
 			&i.ForumRequireTag,
 			&i.ForumDefaultAutoArchiveMinutes,
 			&i.JoinLocked,
+			&i.JoinToCreate,
+			&i.TempRoom,
+			&i.TempOwnerID,
 			&i.DefaultNotificationLevel,
 		); err != nil {
 			return nil, err
@@ -697,12 +811,63 @@ func (q *Queries) ListHeldRoleChannelOverrides(ctx context.Context, userID int64
 	return items, nil
 }
 
+const listTempRooms = `-- name: ListTempRooms :many
+SELECT id, COALESCE(temp_owner_id, 0) AS owner_id, archived FROM channels WHERE temp_room = 1 ORDER BY id ASC
+`
+
+type ListTempRoomsRow struct {
+	ID       int64 `json:"id"`
+	OwnerID  int64 `json:"ownerId"`
+	Archived int64 `json:"archived"`
+}
+
+func (q *Queries) ListTempRooms(ctx context.Context) ([]ListTempRoomsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTempRooms)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTempRoomsRow{}
+	for rows.Next() {
+		var i ListTempRoomsRow
+		if err := rows.Scan(&i.ID, &i.OwnerID, &i.Archived); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setChannelAFK = `-- name: SetChannelAFK :execrows
-UPDATE channels SET afk = 1 WHERE id = ? AND type = 'voice' AND archived = 0
+UPDATE channels SET afk = 1 WHERE id = ? AND type = 'voice' AND archived = 0 AND temp_room = 0 AND join_to_create = 0
 `
 
 func (q *Queries) SetChannelAFK(ctx context.Context, id int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setChannelAFK, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setChannelJoinToCreate = `-- name: SetChannelJoinToCreate :execrows
+UPDATE channels SET join_to_create = ?1
+WHERE id = ?2 AND type = 'voice' AND temp_room = 0 AND afk = 0
+`
+
+type SetChannelJoinToCreateParams struct {
+	JoinToCreate int64 `json:"joinToCreate"`
+	ID           int64 `json:"id"`
+}
+
+func (q *Queries) SetChannelJoinToCreate(ctx context.Context, arg SetChannelJoinToCreateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setChannelJoinToCreate, arg.JoinToCreate, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -756,6 +921,26 @@ func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) er
 		arg.ID,
 	)
 	return err
+}
+
+const updateTempRoom = `-- name: UpdateTempRoom :execrows
+UPDATE channels SET name = COALESCE(?1, name),
+    voice_max_users = COALESCE(?2, voice_max_users)
+WHERE id = ?3 AND temp_room = 1 AND archived = 0
+`
+
+type UpdateTempRoomParams struct {
+	Name          *string `json:"name"`
+	VoiceMaxUsers *int64  `json:"voiceMaxUsers"`
+	ID            int64   `json:"id"`
+}
+
+func (q *Queries) UpdateTempRoom(ctx context.Context, arg UpdateTempRoomParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateTempRoom, arg.Name, arg.VoiceMaxUsers, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertChannelPermission = `-- name: UpsertChannelPermission :exec

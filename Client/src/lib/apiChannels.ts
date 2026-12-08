@@ -22,6 +22,7 @@ import type {
   InviteResponse,
   EmojiResponse,
   StickerResponse,
+  ChannelResponse,
 } from "./types";
 import { channelMediaParams, userUploadsParams } from "./apiShared";
 import type { ApiTransport } from "./apiShared";
@@ -30,6 +31,20 @@ import type { ApiTransport } from "./apiShared";
 export function createChannelsApi(t: ApiTransport) {
   return {
     // ── Channels ──────────────────────────────────────────
+
+    /**
+     * Rename or limit a temporary voice room; only its owner may. An omitted
+     * field keeps its value; `voice_max_users` is 0 (unlimited) to 99. 403 for
+     * anyone else, 404 when the channel is not a temporary room. The server
+     * broadcasts `channel_update`, which is how the app learns.
+     */
+    editTempRoom(
+      channelId: number,
+      data: { name?: string; voice_max_users?: number },
+      signal?: AbortSignal,
+    ): Promise<ChannelResponse> {
+      return t.request("ChannelResponse", "PATCH", `/channels/${channelId}/room`, data, signal);
+    },
 
     getMessages(
       channelId: number,

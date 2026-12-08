@@ -44,6 +44,9 @@ func (s *ChannelService) SetAFKChannel(ctx context.Context, actorID int64, chann
 		if ch.Archived {
 			return AFKChange{}, fmt.Errorf("an archived channel cannot be the AFK channel%.0w", ErrBadRequest)
 		}
+		if ch.JoinToCreate || ch.TempRoom {
+			return AFKChange{}, fmt.Errorf("a join-to-create channel or temporary voice room cannot be the AFK channel%.0w", ErrBadRequest)
+		}
 		target = ch
 	}
 

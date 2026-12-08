@@ -4,8 +4,9 @@
  * moves focus to the Direct folder's header in the server tree, opening the
  * sidebar drawer first when the tree is collapsed into it.
  *
- * It is built detached; `mountDeckFrame` attaches it. Its subscriptions belong
- * to the `owner` it is given.
+ * It is built detached; `mountDeckFrame` attaches it only while the tree is
+ * folded into the drawer, since a wider window shows the folder itself. Its
+ * subscriptions belong to the `owner` it is given.
  */
 import type { Disposable } from "@lib/disposable";
 import { createElement, setText } from "@lib/dom";

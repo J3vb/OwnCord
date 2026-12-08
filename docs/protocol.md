@@ -645,6 +645,20 @@ channel that has a password (see `voice_join`). It is the same for every viewer:
 is no per-viewer "unlocked" flag, a client tries the join and reacts to
 `PASSWORD_REQUIRED`. The password and its hash are never sent.
 
+`join_to_create`, `temp_room` and `temp_owner_id` are always present on every guild
+channel object (`ready` `channels[]`, `channel_create`, `channel_update`) and the
+same for every viewer. `join_to_create` is `true` for a voice channel nobody stays in:
+a `voice_join` naming it opens the member's own temporary voice room (see
+`voice_moved`, reason `"temp_room"`). `temp_room` is `true` for such a room, and
+`temp_owner_id` is the member it was made for (`0` on every other channel, and on a
+room whose owner's account is gone). The owner may rename the room and set its user
+limit with `PATCH /api/v1/channels/{id}/room`. The server deletes a room once it has
+been empty for 30 seconds, announced by `channel_delete`; the count starts over each time
+its owner joins a "Join to create" channel, so a new room the owner never enters lives
+about a minute. While a room is being deleted, its owner's join of a "Join to create"
+channel is answered `CONFLICT` (try again). Older servers omit the three
+fields, which a client reads as `false`, `false` and `0`.
+
 `private` (3D-6) is the channel-level lock flag, always present on every guild
 channel object (`ready` `channels[]`, `channel_create`, `channel_update`), voice
 channels included, and never on a DM, so a client can draw a lock icon. A channel is
@@ -3474,6 +3488,21 @@ mute or deafen survives it, and for 60 seconds an automatic `voice_join` to the
 channel left is refused (a `user_initiated` join is not), so nothing returns the
 member automatically. No audit row is written. A client that does not know
 `reason` ignores it and re-joins as for a moderator move.
+
+`"temp_room"` answers the member's own `voice_join` of a channel with
+`join_to_create: true`. The server never seats anyone in that channel: it opens the
+member's temporary voice room next to it (in the same category, at the same
+position, with a copy of its permission overrides), or finds the one they already
+have, and sends `voice_moved` naming the room. A new room's `channel_create`
+reaches the member before the `voice_moved`. The member's current call, if any, is
+not touched until the client's ordinary `voice_join` of the room, which runs every
+check a join runs. The join of the hub itself runs the hub's checks first
+(`CONNECT_VOICE`, password). One member holds at most one room, and a server at most
+50; past that the join is refused with `CHANNEL_FULL`.
+
+```json
+{ "type": "voice_moved", "payload": { "to_channel_id": 31, "reason": "temp_room" } }
+```
 
 ### voice_mod_kick (Client -> Server)
 

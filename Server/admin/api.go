@@ -77,6 +77,7 @@ func mountChannelActionRoutes(r chi.Router, base string, channels *service.Chann
 		r.Patch(base+"/{id}", handlePatchChannel(channels, hub))
 		r.Delete(base+"/{id}", handleDeleteChannel(channels, hub))
 		r.Put(base+"/{id}/forum", handlePutForumSettings(channels, hub))
+		r.Put(base+"/{id}/join-to-create", handlePutJoinToCreate(channels, hub))
 	})
 }
 

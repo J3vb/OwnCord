@@ -85,10 +85,14 @@ test.describe("Command Deck Direct folder", () => {
     await expect(dm(page, MIRA)).not.toHaveAttribute("aria-current", "page");
   });
 
-  test("the Direct button counts unread DMs plus the request, and a click focuses the folder header", async ({
-    page,
-  }) => {
+  test("at 1280 px the folder header shows and the bar has no Direct button", async ({ page }) => {
     await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    await expect(head(page)).toBeVisible();
+    await expect(page.getByTestId("deck-direct")).toHaveCount(0);
+  });
+
+  test("at 780 px the Direct button counts unread DMs plus the request", async ({ page }) => {
+    await startDirectScene(page, { viewport: { width: 780, height: 600 } });
     const button = page.getByTestId("deck-direct");
     await expect(button).toBeVisible();
     // The scene's unread DMs (3 in the group, 2 from Tess) plus its one request.
@@ -96,8 +100,6 @@ test.describe("Command Deck Direct folder", () => {
     await expect(button).toHaveAccessibleName(
       "Direct messages, 5 unread, 1 message request waiting",
     );
-    await button.click();
-    await expect(head(page)).toBeFocused();
   });
 
   test("collapsed with no DM open, the Direct button focuses the header and the unread DMs are listed under Message requests", async ({
@@ -106,8 +108,11 @@ test.describe("Command Deck Direct folder", () => {
     await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
     await head(page).click();
     await expect(head(page)).toHaveAttribute("aria-expanded", "false");
+    await page.setViewportSize({ width: 780, height: 600 });
+    await expect(page.locator("#unified-sidebar")).toHaveAttribute("inert", "");
     await page.getByTestId("deck-direct").click();
     await expect(head(page)).toBeFocused();
+    await expect(head(page)).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator("[data-testid=dm-entry]")).toHaveCount(2);
     await expect(dm(page, CREW)).toBeVisible();
     await expect(dm(page, TESS)).toBeVisible();
@@ -134,5 +139,18 @@ test.describe("Command Deck Direct folder", () => {
     await page.keyboard.press("Escape");
     await expect(sidebar).not.toHaveClass(/drawer-open/);
     await expect(button).toBeFocused();
+  });
+
+  test("at 780 px Enter on the focused Direct button opens the drawer and focuses the header", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 780, height: 600 } });
+    const sidebar = page.locator("#unified-sidebar");
+    await expect(sidebar).toHaveAttribute("inert", "");
+    const button = page.getByTestId("deck-direct");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(sidebar).toHaveClass(/drawer-open/);
+    await expect(head(page)).toBeFocused();
   });
 });
