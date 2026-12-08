@@ -56,6 +56,8 @@ export const shellText = defineCatalog("shell", {
   "channel.copyLink": "Copy Link",
   "channel.invite": "Invite People",
   "channel.markRead": "Mark as Read",
+  "channel.pin": "Pin to Top",
+  "channel.unpin": "Unpin",
   "channel.openChat": "Open chat",
   "category.markRead": "Mark Category as Read",
   "category.collapse": "Collapse Category",

@@ -18,13 +18,14 @@ type readyCapabilitiesPayload struct {
 	ListeningActivity         bool  `json:"listening_activity"` // listening_update, presence.listening and ready.listening; follows the same switch as game_activity
 	MessageRetryFloorMS       int64 `json:"message_retry_floor_ms"`
 	MessageRetryWindowSeconds int64 `json:"message_retry_window_seconds"`
+	SidebarPins               bool  `json:"sidebar_pins"`   // sidebar_pin, sidebar_pins_update and ready.sidebar_pins; follows the pin service
 	ThreadFollows             bool  `json:"thread_follows"` // thread_follow, thread_follow_update and ready.threads
 	Threads                   bool  `json:"threads"`        // thread_* commands and frames
 }
 
 // readyCapabilities builds the payload. threadsAndForums is one switch: forums ride the thread
 // service, so both are advertised exactly when it is wired.
-func readyCapabilities(retryFloorMS int64, threadsAndForums, gameActivity, linkPreviews bool) readyCapabilitiesPayload {
+func readyCapabilities(retryFloorMS int64, threadsAndForums, gameActivity, linkPreviews, sidebarPins bool) readyCapabilitiesPayload {
 	return readyCapabilitiesPayload{
 		Forums:                    threadsAndForums,
 		GameActivity:              gameActivity,
@@ -32,6 +33,7 @@ func readyCapabilities(retryFloorMS int64, threadsAndForums, gameActivity, linkP
 		ListeningActivity:         gameActivity,
 		MessageRetryFloorMS:       retryFloorMS,
 		MessageRetryWindowSeconds: int64(service.MessageRetryWindow.Seconds()),
+		SidebarPins:               sidebarPins,
 		ThreadFollows:             threadsAndForums,
 		Threads:                   threadsAndForums,
 	}

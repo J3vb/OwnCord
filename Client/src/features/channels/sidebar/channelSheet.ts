@@ -26,6 +26,7 @@ import {
   setChannelNotificationLevel,
   type NotificationLevel,
 } from "@lib/prefs/notificationLevel";
+import { isPinned, setSidebarPin, sidebarPinsSupported } from "@stores/sidebarPins.store";
 import type { ContextMenuItem, ContextMenuSeparator } from "@lib/ui/contextMenu";
 import { appendPurgeSection } from "./purgePrompt";
 import { copyWithToast, isDeveloperMode } from "../../developer-mode/developerTools";
@@ -178,6 +179,16 @@ function topSheetItems(req: ChannelSheetRequest): SheetTop {
       icon: "check-check",
       disabled: !unread,
       onClick: () => markChannelRead(channel.id),
+    });
+  }
+
+  if (sidebarPinsSupported()) {
+    const pinned = isPinned(channel.id);
+    top.push({
+      label: shellText(pinned ? "channel.unpin" : "channel.pin"),
+      testId: "ctx-pin-channel",
+      icon: pinned ? "pin-off" : "pin",
+      onClick: () => setSidebarPin(channel.id, !pinned),
     });
   }
 

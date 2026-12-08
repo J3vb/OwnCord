@@ -89,10 +89,11 @@ type Hub struct {
 
 	presenceFeed presenceFeedState
 
-	members     memberCache      // the ready payloads' shared member list (serve_ready_members_cache.go)
-	activity    activityState    // channel_activity coalescer (channel_activity.go)
-	roleRefresh roleRefreshState // role-change fan-out worker (role_refresh.go)
-	threadHub   threadHub        // thread service and thread_changed coalescer (thread_coalescer.go); timers guarded by mu
+	members     memberCache                // the ready payloads' shared member list (serve_ready_members_cache.go)
+	activity    activityState              // channel_activity coalescer (channel_activity.go)
+	roleRefresh roleRefreshState           // role-change fan-out worker (role_refresh.go)
+	sidebarPins *service.SidebarPinService // nil when the Store does not serve pins; set once while wiring handlers
+	threadHub   threadHub                  // thread service and thread_changed coalescer (thread_coalescer.go); timers guarded by mu
 }
 
 // Run starts the dispatch loop and blocks until Stop; run it in its own goroutine. A panic restarts

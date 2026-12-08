@@ -10,6 +10,7 @@ import { atEachMidnight, formatBadgeCount } from "../messaging/formatting";
 import { reconcileChildren } from "@lib/net/reconcile";
 import { enableRovingNavigation, setRovingTabindex } from "@lib/ui/a11y";
 import { dmStore } from "@stores/dm.store";
+import { pinnedDms } from "./SidebarDmHelpers";
 import { totalDmUnread } from "@lib/dmUnread";
 import type { DmChannel } from "@stores/dm.store";
 import {
@@ -176,7 +177,8 @@ export function createSidebarDmSection(opts: SidebarDmSectionOptions): SidebarDm
 
   function renderDmListItems(): void {
     const dmChannels = dmStore.getState().channels;
-    const displayChannels = dmChannels.slice(0, 3);
+    // Pinned conversations lead, so the three shown are pinned-first too.
+    const displayChannels = pinnedDms(dmChannels).slice(0, 3);
     reconcileChildren(dmList, displayChannels, {
       key: (dm) => String(dm.channelId),
       signature: dmRowSignature,

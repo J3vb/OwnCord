@@ -103,6 +103,9 @@ anything an operator must do first.)
 ### Changed
 
 - **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
+### Added
+
+- Pin a channel or DM to the top of your sidebar and see it on all your devices.
 
 ### Fixed
 

@@ -53,8 +53,48 @@ export interface CategoryGroup {
   readonly channels: readonly Channel[];
 }
 
-/** The header text for a group; the synthetic voice group reads through the catalog. */
+/**
+ * The group key of the synthetic group that holds the viewer's pinned channels.
+ * It is drawn first, is not a category (no "+", no menu, no drag, no position)
+ * and collapses like one.
+ */
+export const PINNED_GROUP_KEY = "section:pinned";
+
+/**
+ * Put the pinned channels in their own group ahead of `groups`, in pin order,
+ * and take them out of the groups they came from. An id that is not in any
+ * group (unknown, unreadable, a DM) is skipped; with nothing left to show there
+ * is no group at all, so no empty header is drawn.
+ */
+export function withPinnedGroup(
+  groups: readonly CategoryGroup[],
+  pinnedIds: readonly number[],
+): CategoryGroup[] {
+  if (pinnedIds.length === 0) return [...groups];
+  const byId = new Map<number, Channel>();
+  for (const group of groups) {
+    for (const channel of group.channels) byId.set(channel.id, channel);
+  }
+  const pinned: Channel[] = [];
+  for (const id of pinnedIds) {
+    const channel = byId.get(id);
+    if (channel !== undefined && !pinned.includes(channel)) pinned.push(channel);
+  }
+  if (pinned.length === 0) return [...groups];
+  const taken = new Set(pinned.map((c) => c.id));
+  const rest = groups.map((group) => ({
+    ...group,
+    channels: group.channels.filter((c) => !taken.has(c.id)),
+  }));
+  return [
+    { key: PINNED_GROUP_KEY, name: PINNED_GROUP_KEY, categoryId: 0, channels: pinned },
+    ...rest,
+  ];
+}
+
+/** The header text for a group; the synthetic groups read through the catalog. */
 export function groupLabel(group: Pick<CategoryGroup, "key" | "name">): string {
+  if (group.key === PINNED_GROUP_KEY) return connectText("channel.pinnedGroup");
   return group.key === UNCATEGORIZED_VOICE_CATEGORY && group.name === UNCATEGORIZED_VOICE_CATEGORY
     ? connectText("channel.voiceCategory")
     : (group.name ?? "");

@@ -295,6 +295,8 @@ export const connectText = defineCatalog("connect", {
   "dm.unknownUser": "Unknown user",
   "dm.more": "and {count} more",
   "channel.voiceCategory": "Voice",
+  "channel.pinnedGroup": "Pinned",
+  "channel.pinNotConnected": "Not connected",
   "notifications.channelFallback": "Channel {id}",
   "notifications.mentioned": "{author} mentioned you in {channel}",
   "notifications.mentionedIn": "You were mentioned in {channel}",
