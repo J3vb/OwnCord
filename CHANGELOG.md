@@ -33,12 +33,13 @@ The rules:
    need them. A PR number is fine where it genuinely helps someone dig.
 7. **Counts belong in a summary line, not per item.** "62 fixes" once at the
    top beats a number attached to every bullet.
-8. **Write the release section for end users, not contributors.** `release.yml`
-   copies the tag's section verbatim onto the GitHub release page, so it opens
+8. **Write the release section for end users, not contributors.** It opens
    with a one-paragraph intro and then **Highlights**, **Added**, **Changed**,
    **Fixed** and **Known issues** in plain language — what a user gets, not a
    wall of PR numbers. Internal, CI and test-only changes go in a short **Under
-   the hood** list at the end.
+   the hood** list at the end. The GitHub release page shows only the intro,
+   any **Upgrading…** steps, **Highlights** and **Known issues**, word for
+   word, with a link to the rest here, so those parts must stand on their own.
 
 Anything a user cannot observe — repository layout, CI gates, generated-code
 ownership, dependency automation — gets **at most a short block at the end**,
