@@ -157,17 +157,11 @@ func CollapseSpaces(s string) string {
 	return b.String()
 }
 
-// VisibleNameKey is the form two names are compared in for "already taken":
-// control characters, line breaks, blank fillers and the format characters and
-// variation selectors that change nothing on screen are dropped, and spaces are
-// collapsed as CollapseSpaces does. A name that differs from another only by
-// characters nobody can see, or only by how the same letters are encoded
-// (precomposed or with a combining mark, compared in NFC), then compares equal
-// (with strings.EqualFold).
-// What does change the rendering stays: a ZWJ joining two symbols into one
-// emoji, FE0E/FE0F after a variation base or in a keycap (the same positions
-// ValidateVisibleText accepts), and a ZWNJ or ZWJ between two letters of a
-// script that shapes with them (Persian, Devanagari and the like).
+// VisibleNameKey is the NFC form two names are compared in for "already taken",
+// with what changes nothing on screen dropped (control characters, line breaks,
+// blank fillers, idle format characters and variation selectors) and spaces
+// collapsed. What changes the rendering stays: an emoji ZWJ, FE0E/FE0F where
+// ValidateVisibleText accepts them, and a joiner inside a shaping script.
 func VisibleNameKey(s string) string {
 	runes := []rune(norm.NFC.String(s))
 	var b strings.Builder
