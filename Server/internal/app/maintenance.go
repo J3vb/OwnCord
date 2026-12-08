@@ -410,6 +410,10 @@ func (m *maintenance) resumeErasure(ctx context.Context) error {
 		ctx, cancel = context.WithCancel(ctx)
 		defer cancel()
 		defer context.AfterFunc(m.erasureCtx, cancel)() //nolint:contextcheck // erasureCtx is the loop's own stop signal, derived from its lifecycle context
+		// AfterFunc runs cancel on its own goroutine, so a stop that already happened must cut the drain here.
+		if m.erasureCtx.Err() != nil {
+			cancel()
+		}
 	}
 	done, err := m.erasure.Resume(ctx)
 	if done > 0 {
