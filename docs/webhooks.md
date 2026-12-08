@@ -31,6 +31,9 @@ The token is part of the address, so a reverse proxy's access log records it
 with every post. Keep those logs private, and rotate the webhook's token if
 they leak.
 
+With the optional WAF on (`server.waf_enabled`), webhook message bodies are not
+scanned, like chat messages; the address and headers still are.
+
 ## Send a message
 
 Plain text:
