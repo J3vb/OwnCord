@@ -119,6 +119,10 @@ export function describeCredentialStoreSuite(
       checkPassword("resolves the native side's refusals without a token", async () => {
         ctx.native.succeedWith({ outcome: "sign_in_needed", token: "must-not-pass" });
         await expect(ctx.subject.resume("host")).resolves.toEqual({ outcome: "sign_in_needed" });
+        ctx.native.succeedWith({ outcome: "sign_in_unreadable", token: "must-not-pass" });
+        await expect(ctx.subject.resume("host")).resolves.toEqual({
+          outcome: "sign_in_unreadable",
+        });
         ctx.native.succeedWith({ outcome: "certificate_unverified", token: "must-not-pass" });
         await expect(ctx.subject.resume("host")).resolves.toEqual({
           outcome: "certificate_unverified",

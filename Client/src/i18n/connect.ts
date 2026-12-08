@@ -233,6 +233,8 @@ export const connectText = defineCatalog("connect", {
   "error.recoveryKitFailed": "Could not create a recovery kit. Try again.",
   "error.recoveryCredentialFailed": "Could not issue a recovery credential. Try again.",
   "error.unauthorized": "Your session has expired — sign in again.",
+  "error.savedSignInUnreadable":
+    "Your saved sign-in could not be read on this device. Sign in again.",
   "error.invalidCredentials": "Incorrect username or password.",
   "error.forbidden": "You don't have permission to do that.",
   "error.notFound": "That item no longer exists.",
