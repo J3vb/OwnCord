@@ -359,11 +359,8 @@ export function mountVideo(st: PageState, pg: PageApi, ms: MountScope): void {
     onCallPopout: (out, restore) => st.videoModeCtrl?.setCallPoppedOut(out, restore),
     // The mini-player's way back to the full stream view.
     focusFallback: () => void ms.focusReachable(),
-    // Back to the call's own view (a guild call selects its voice channel, so
-    // its chat sits beside the stage), focused on the stream that was playing.
     onReturnToStream: (tileId) => {
-      if (st.callChat !== null) st.callChat.openVoiceCall();
-      else st.videoModeCtrl?.showVideoGrid();
+      st.callChat?.openVoiceCall();
       st.videoModeCtrl?.setFocus(tileId);
     },
     tileMenu: ms.tileMenu,
