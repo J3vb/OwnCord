@@ -254,6 +254,7 @@ export const shards = {
   "audio-media-7": [
     "src/features/channels/editRoomDialog.ts",
     "src/features/channels/editRoomModal.ts",
+    "src/features/channels/sidebar/editRoomEntry.ts",
     "src/features/channels/voiceRow.view.ts",
     "src/features/channels/voiceUserRow.view.ts",
     "src/features/profiles/banner.ts",

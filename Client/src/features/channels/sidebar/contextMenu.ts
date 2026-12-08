@@ -14,7 +14,6 @@ import { createElement } from "@lib/dom";
 import { createLogger } from "@lib/logger";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import type { Channel } from "@stores/channels.store";
-import { authStore } from "@stores/auth.store";
 import { canManageMessages, canManageChannels, canManageInvites } from "@stores/permissions";
 import type { ChannelAccess } from "../channelRow.view";
 import { formatChannelLink } from "@lib/nav/deepLink";
@@ -34,6 +33,7 @@ import {
 } from "@lib/ui/contextMenu";
 import { isPinned, setSidebarPin, sidebarPinsSupported } from "@stores/sidebarPins.store";
 import { menuItemAdder, type AddMenuItem } from "./menuItemAdder";
+import { appendEditRoom, ownsTempRoom } from "./editRoomEntry";
 import {
   NOTIFICATION_LEVELS,
   defaultNotificationLevelForChannel,
@@ -82,12 +82,6 @@ interface ChannelMenuHandlers {
   readonly onReorder: ((reorders: readonly ChannelReorderData[]) => void) | undefined;
   readonly onInvite: ((channel: Channel) => void) | undefined;
   readonly onEditRoom: ((channel: Channel) => void) | undefined;
-}
-
-/** Whether the signed-in user owns this temporary room: the server lets only them edit it. */
-export function ownsTempRoom(channel: Channel): boolean {
-  const self = authStore.getState().user?.id ?? 0;
-  return channel.tempRoom === true && self > 0 && channel.tempOwnerId === self;
 }
 
 /** The entries that follow from the channel's kind alone. */
@@ -333,24 +327,6 @@ function hasManageEntries(show: ChannelMenuShow): boolean {
   return show.editRoom || show.edit || show.delete || show.purge;
 }
 
-/** Edit Room, the room owner's entry at the head of the management section. */
-function appendEditRoom(
-  addItem: AddMenuItem,
-  channel: Channel,
-  show: ChannelMenuShow,
-  h: ChannelMenuHandlers,
-): void {
-  const { onEditRoom } = h;
-  if (!show.editRoom || onEditRoom === undefined) return;
-  addItem(
-    shellText("channel.editRoom"),
-    "context-menu-item",
-    "ctx-edit-room",
-    () => onEditRoom(channel),
-    "pencil",
-  );
-}
-
 /** Edit, Delete and Purge, below their separator. */
 function appendManageItems(
   menu: HTMLElement,
@@ -365,7 +341,7 @@ function appendManageItems(
     menu.appendChild(createElement("div", { class: "context-menu-sep" }));
   }
 
-  appendEditRoom(addItem, channel, show, h);
+  appendEditRoom(addItem, channel, h.onEditRoom, show.editRoom);
   const { onEdit, onDelete, onPurge } = h;
   if (show.edit && onEdit !== undefined) {
     addItem(
