@@ -123,7 +123,15 @@ export class FakeAudioContext {
   }
 
   createDelay(maxDelay = 1) {
-    return this.make("delay", { maxDelay, delayTime: { value: 0 } });
+    const delayTime = {
+      value: 0,
+      setValueAtTime: vi.fn(),
+      cancelScheduledValues: vi.fn(),
+    };
+    delayTime.setValueAtTime.mockImplementation((v: number) => {
+      delayTime.value = v;
+    });
+    return this.make("delay", { maxDelay, delayTime });
   }
 
   createMediaStreamSource(stream: { getTracks?: () => MediaStreamTrack[] }) {

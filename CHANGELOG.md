@@ -109,6 +109,8 @@ anything an operator must do first.)
 
 ### Changed
 
+- **Voice: less delay while you talk.** The voice gate still holds your first word back a moment so its start is not cut off, but after your first short pause in a quiet room your voice now goes out without that delay (about 45 ms less by default, about 100 ms less with Enhanced noise suppression). In a noisy room it may keep the delay, as before.
+- **Voice: the Voice buffer for Enhanced noise suppression now starts at 100 ms instead of 200 ms**, so your first word arrives about 100 ms sooner. A value you set yourself is kept.
 - **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
 
 ### Fixed
