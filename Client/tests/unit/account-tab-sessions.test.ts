@@ -208,6 +208,16 @@ describe("Account tab — devices", () => {
     expect(rows(tab)[0]!.textContent).toContain("Unknown device");
     expect(rows(tab)[0]!.textContent).toContain("Unknown IP");
   });
+
+  it("puts the IP address in its own span that streamer mode covers", async () => {
+    const tab = await render(makeOptions({ onListSessions: vi.fn().mockResolvedValue([OTHER]) }));
+    const detail = rows(tab)[0]!.querySelector<HTMLElement>(".session-detail")!;
+    const address = detail.querySelector<HTMLElement>("[data-sensitive]");
+    expect(address?.textContent).toBe(OTHER.ip);
+    expect(detail.textContent).toMatch(
+      new RegExp(`^${OTHER.ip.replaceAll(".", "\\.")} · Last used `),
+    );
+  });
 });
 
 const BOT: OwnApiToken = {

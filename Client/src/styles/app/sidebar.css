@@ -303,12 +303,6 @@
   font-size: var(--font-size-xs);
   overflow-wrap: anywhere;
 }
-.channel-draggable {
-  cursor: grab;
-}
-.channel-draggable:active {
-  cursor: grabbing;
-}
 .channel-reordering {
   user-select: none;
   cursor: grabbing !important;

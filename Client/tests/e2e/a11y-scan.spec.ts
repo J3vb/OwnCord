@@ -49,6 +49,7 @@ const SETTINGS_TABS = [
   "Text & images",
   "Notifications",
   "Keybinds",
+  "Streamer mode",
   "Advanced",
   "Diagnostics & logs",
   "About",

@@ -1016,6 +1016,10 @@ export const shards = {
     "src/features/navigation/contentView.ts",
     "src/features/safety/Notices.ts",
     "src/features/settings/soundPreviewButton.ts",
+    "src/features/settings/StreamerModeTab.ts",
+    "src/features/streamer-mode/streamerAuto.ts",
+    "src/features/streamer-mode/streamerToggle.ts",
+    "src/lib/prefs/streamerMode.ts",
   ],
   "safety-moderation-17": [
     "src/features/message-requests/view.ts",

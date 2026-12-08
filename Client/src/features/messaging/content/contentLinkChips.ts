@@ -11,6 +11,7 @@ import {
 } from "../../navigation/channelNavigation";
 import { parseInviteLink, parseMessageLink } from "@lib/nav/deepLink";
 import { getChannelMutesHost } from "@lib/prefs/channelMutes";
+import { isStreamerModeActive } from "@lib/prefs/streamerMode";
 import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
 import { requestInviteJoin } from "@lib/nav/inviteNavigation";
 import { jumpToMessage } from "@lib/nav/messageNavigation";
@@ -125,10 +126,19 @@ export function buildInviteLinkNode(url: string): HTMLSpanElement | null {
     class: alreadyIn ? "message-link-chip invite-chip-here" : "message-link-chip",
     "data-invite-code": invite.code,
     "data-raw": url,
-    title: alreadyIn
-      ? messagingText("invite.alreadyIn")
-      : messagingText("invite.joinTitle", { server: target }),
   });
+  // The tooltip names the server, so it is painted when shown: streamer mode
+  // may have changed since the chip was built.
+  const paintTitle = (): void => {
+    chip.title = alreadyIn
+      ? messagingText("invite.alreadyIn")
+      : invite.host !== undefined && isStreamerModeActive()
+        ? messagingText("invite.join")
+        : messagingText("invite.joinTitle", { server: target });
+  };
+  paintTitle();
+  chip.addEventListener("pointerenter", paintTitle);
+  chip.addEventListener("focus", paintTitle);
   const label = createElement("span", { class: "mlc-channel" });
   setText(label, target);
   const action = createElement("span", { class: "mlc-action" });
