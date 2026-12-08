@@ -9,6 +9,7 @@
  */
 import { Disposable } from "@lib/disposable";
 import { runningScreenLayout } from "@lib/prefs/screenLayout";
+import { PHONE_LAYOUT_QUERY } from "@lib/ui/phoneLayout";
 import { createLogger } from "@lib/logger";
 import { buddiesText } from "../../i18n/buddies";
 import { shellText } from "../../i18n/shell";
@@ -55,23 +56,40 @@ function observeBars(
   owner.addCleanup(() => observer.disconnect());
 }
 
-/** Appends the Direct button to the top bar. A button that fails to build releases what it
- *  subscribed, is logged, and leaves the bar as it was. */
+/** Where the sidebar is folded into the drawer: SidebarDrawer's width and the phone layout.
+ *  Wider, the Direct folder is on screen and the button would only repeat it. */
+const DRAWER_QUERY = `(max-width: 800px), ${PHONE_LAYOUT_QUERY}`;
+
+/** Builds the Direct button and keeps it as the top bar's last child while the sidebar is
+ *  folded into the drawer, and out of the bar otherwise. A button that fails to build
+ *  releases what it subscribed, is logged, and leaves the bar as it was. */
 function mountDirectButton(topBar: HTMLElement, input: DeckFrameInput, owner: Disposable): void {
   const child = new Disposable();
   owner.addCleanup(() => child.destroy());
+  let button: HTMLButtonElement;
   try {
-    const button = createDirectButton({
+    button = createDirectButton({
       root: input.root,
       revealSidebar: input.revealSidebar,
       owner: child,
     });
-    topBar.appendChild(button);
-    topBar.classList.add("has-deck-direct");
   } catch (err: unknown) {
     child.destroy();
     log.warn("Command Deck Direct button failed to build", err);
+    return;
   }
+  const folded = typeof window.matchMedia === "function" ? window.matchMedia(DRAWER_QUERY) : null;
+  const place = (): void => {
+    if (folded === null || folded.matches) {
+      topBar.appendChild(button);
+      topBar.classList.add("has-deck-direct");
+    } else {
+      button.remove();
+      topBar.classList.remove("has-deck-direct");
+    }
+  };
+  place();
+  folded?.addEventListener("change", place, { signal: child.signal });
 }
 
 /** Puts the ping, the connection state and the member toggle in one group, in the
