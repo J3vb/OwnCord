@@ -13,7 +13,7 @@ import { dmStore, dmDisplayName } from "@stores/dm.store";
 import { isWindowDetached } from "@stores/messages.store";
 import { membersStore } from "@stores/members.store";
 import { blocksStore } from "@stores/blocks.store";
-import type { ChannelActivityEntry, ChatMessagePayload } from "@lib/types";
+import type { ChannelActivityEntry, ChatMessagePayload, WebhookAuthor } from "@lib/types";
 import { isServerRowKind } from "@lib/text/messageKind";
 import { mentionsCurrentUser } from "../messaging/mentions";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
@@ -230,16 +230,35 @@ function isIgnoredAuthor(authorId: number | undefined): boolean {
 }
 
 /**
+ * Longest webhook name in a popup title, in code points. The title is cut at
+ * 80, so a shorter name keeps the BOT mark after it in view.
+ */
+const WEBHOOK_TITLE_NAME_MAX = 32;
+
+/**
+ * A webhook's name for a popup title, marked BOT as the message row marks it:
+ * the name is chosen by whatever posted, so the mark is what tells it from a
+ * member.
+ */
+function webhookTitleName(author: WebhookAuthor): string {
+  const name = webhookName(author) || messagingText("webhook.unknownName");
+  const points = Array.from(name);
+  const shown =
+    points.length > WEBHOOK_TITLE_NAME_MAX
+      ? `${points.slice(0, WEBHOOK_TITLE_NAME_MAX - 1).join("")}…`
+      : name;
+  return messagingText("webhook.taggedName", { name: shown, tag: messagingText("webhook.tag") });
+}
+
+/**
  * Who the popup says wrote the message. A webhook message is owned by one
- * hidden account, so it is named by its byline, as the message row names it.
- * An imported message never arrives as a live `chat_message` (the server sends
- * `imported_author` only on history and search rows), so there is no byline
- * to read here.
+ * hidden account, so it is named by its byline and marked BOT, as the message
+ * row shows it. An imported message never arrives as a live `chat_message`
+ * (the server sends `imported_author` only on history and search rows), so
+ * there is no byline to read here.
  */
 function incomingAuthorName(payload: ChatMessagePayload): string {
-  if (payload.webhook_author !== undefined) {
-    return webhookName(payload.webhook_author) || messagingText("webhook.unknownName");
-  }
+  if (payload.webhook_author !== undefined) return webhookTitleName(payload.webhook_author);
   return resolveDisplayName(resolveAuthor(payload.user));
 }
 
