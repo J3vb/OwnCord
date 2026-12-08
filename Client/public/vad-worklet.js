@@ -21,6 +21,8 @@
 //   Main → Worklet:  { type: "stop" }
 //   Worklet → Main:  { type: "gate", gated: boolean }
 //   Worklet → Main:  { type: "rms", value: number }  (loudest smoothed level since the last one)
+//   Worklet → Main:  { type: "pause", at: number, quietS: number }  (the gate is open and the level
+//                    has stayed under the close level for quietS seconds, up to context time `at`)
 //   Worklet → Main:  { type: "stopped" }  (from the final process() call)
 // =============================================================================
 
@@ -52,6 +54,11 @@ const SILERO_HOLD_FRAMES = Math.ceil(
   (SILERO_MIN_SILENCE_MS + SILERO_SPEECH_PAD_MS) / SILERO_CHUNK_MS,
 );
 const SILERO_MAX_PENDING = 3;
+
+// While the gate is open, a pause is reported every ~50 ms it lasts, so the
+// main thread can drop the gate's lookahead delay once the pause is long
+// enough to skip that much quiet.
+const PAUSE_REPORT_FRAMES = 19;
 const SILERO_SPEECH_PROBABILITY = 0.35;
 
 class VadProcessor extends AudioWorkletProcessor {
@@ -88,6 +95,7 @@ class VadProcessor extends AudioWorkletProcessor {
     this._sileroPending = 0;
     this._sileroPeak = 0;
     this._sileroAttackPeak = 0;
+    this._pauseFrames = 0;
 
     this.port.onmessage = (event) => {
       if (event.data.type === "config") {
@@ -247,6 +255,8 @@ class VadProcessor extends AudioWorkletProcessor {
       this._reportLevel(rms);
     }
 
+    if (!starting) this._trackPause(rms, samples.length);
+
     if (this._sileroPort !== null) {
       if (this._sileroReady && this._threshold > 0)
         this._sampleSilero(inputs[2]?.[0] ?? samples, rms);
@@ -281,6 +291,20 @@ class VadProcessor extends AudioWorkletProcessor {
     }
 
     return true;
+  }
+
+  _trackPause(rms, length) {
+    if (this._gated || this._threshold === 0 || rms >= this._threshold * CLOSE_RATIO) {
+      this._pauseFrames = 0;
+      return;
+    }
+    this._pauseFrames++;
+    if (this._pauseFrames % PAUSE_REPORT_FRAMES !== 0) return;
+    this.port.postMessage({
+      type: "pause",
+      at: currentTime,
+      quietS: (this._pauseFrames * length) / sampleRate,
+    });
   }
 
   _reportLevel(rms) {

@@ -36,6 +36,8 @@ function loadVadProcessor(): new () => any {
 
   const sandbox: Record<string, unknown> = {
     AudioWorkletProcessor,
+    sampleRate: 48000,
+    currentTime: 0,
     registerProcessor: (name: string, cls: new () => unknown) => {
       registered[name] = cls as new () => any;
     },
@@ -294,6 +296,46 @@ describe("vad-worklet.js VadProcessor timing (128-sample render quanta @48kHz)",
       expect(postMessageMock(proc)).not.toHaveBeenCalled();
       for (let i = 0; i < 12; i++) proc.process(quantum(LOUD, 0.0));
       expect(postMessageMock(proc)).toHaveBeenCalledWith({ type: "gate", gated: false });
+    });
+  });
+
+  describe("pause reports for the lookahead catch-up", () => {
+    const pauses = (proc: any) =>
+      postMessageMock(proc)
+        .mock.calls.map(([m]) => m as { type: string; at: number; quietS: number })
+        .filter((m) => m.type === "pause");
+
+    it("reports every ~50 ms of quiet while the gate is open, with how long it has lasted", () => {
+      const proc = freshUngatedProcessor();
+      // 150 quanta = 400 ms of quiet, short of the ~500 ms hold.
+      for (let i = 0; i < 150; i++) proc.process([[frame(SILENT)]]);
+      const reported = pauses(proc);
+      expect(reported.length).toBeGreaterThanOrEqual(6);
+      expect(reported.length).toBeLessThanOrEqual(8);
+      const steps = reported.map((m) => m.quietS);
+      for (let i = 1; i < steps.length; i++)
+        expect(steps[i]! - steps[i - 1]!).toBeCloseTo((19 * 128) / 48000);
+      // The smoothing window drains first, so the measured quiet trails the input's.
+      expect(steps.at(-1)!).toBeLessThanOrEqual(0.4);
+      expect(steps.at(-1)!).toBeGreaterThan(0.35);
+    });
+
+    it("starts the count over when the voice comes back", () => {
+      const proc = freshUngatedProcessor();
+      for (let i = 0; i < 50; i++) proc.process([[frame(SILENT)]]);
+      for (let i = 0; i < 4; i++) proc.process([[frame(LOUD)]]);
+      postMessageMock(proc).mockClear();
+      for (let i = 0; i < 25; i++) proc.process([[frame(SILENT)]]);
+      // At most one report, for the first ~50 ms of the new quiet.
+      expect(pauses(proc).every((m) => m.quietS < 0.06)).toBe(true);
+    });
+
+    it("never reports while the gate is closed", () => {
+      const proc = freshUngatedProcessor();
+      callsUntilMessageOfType(proc, SILENT, "gate", 300);
+      postMessageMock(proc).mockClear();
+      for (let i = 0; i < 400; i++) proc.process([[frame(SILENT)]]);
+      expect(pauses(proc)).toEqual([]);
     });
   });
 
