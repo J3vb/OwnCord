@@ -87,6 +87,7 @@ import { messagesStore } from "../../src/stores/messages.store";
 import { channelsStore } from "../../src/stores/channels.store";
 import { blocksStore, setUserBlockedByMe } from "../../src/stores/blocks.store";
 import { voiceSessionsStore, applyVoiceChannelSession } from "../../src/stores/voiceSessions.store";
+import { applySidebarPins, sidebarPinsStore } from "../../src/stores/sidebarPins.store";
 import {
   collapseCategories,
   loadCollapsedCategories,
@@ -271,6 +272,11 @@ const PROBES: readonly Probe[] = [
     name: "blocks:store",
     mutate: () => setUserBlockedByMe(5, true),
     isInitial: () => blocksStore.getState().blockedByMe.size === 0,
+  },
+  {
+    name: "sidebar-pins:store",
+    mutate: () => applySidebarPins([5], 3),
+    isInitial: () => sidebarPinsStore.getState().ids.length === 0,
   },
   {
     name: "ui:session",

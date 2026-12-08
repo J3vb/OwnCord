@@ -235,6 +235,29 @@ func (h *Hub) readyThreads(ctx context.Context, userID int64, visibleChannels []
 	return &out
 }
 
+// readySidebarPins is ready.sidebar_pins: the viewer's pinned channels they can still read (the visible
+// channels and their DMs), oldest pin first, with the rev. nil (key omitted) when there is no pin service or
+// the read fails, so the client keeps what it had.
+func (h *Hub) readySidebarPins(ctx context.Context, userID int64, visibleChannels []db.Channel, dmChannels []db.DMChannelInfo) *readySidebarPinsPayload {
+	svc := h.sidebarPins
+	if svc == nil {
+		return nil
+	}
+	readable := make(map[int64]struct{}, len(visibleChannels)+len(dmChannels))
+	for i := range visibleChannels {
+		readable[visibleChannels[i].ID] = struct{}{}
+	}
+	for i := range dmChannels {
+		readable[dmChannels[i].ChannelID] = struct{}{}
+	}
+	ids, rev, err := svc.ListPins(ctx, userID, readable)
+	if err != nil {
+		slog.Warn("ws: ready sidebar pins read failed, omitting", "user_id", userID, "err", err)
+		return nil
+	}
+	return &readySidebarPinsPayload{ChannelIDs: ids, Rev: rev}
+}
+
 func (h *Hub) readyDMChannels(ctx context.Context, database ReadySnapshotReader, userID int64) ([]db.DMChannelInfo, error) {
 	dmChannels, err := database.GetUserDMChannels(ctx, userID)
 	if err != nil {
@@ -399,11 +422,12 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 		retryFloorMS = h.readers.Ready.MessageDeliveryFloorMS()
 	}
 	threads := h.readyThreads(ctx, userID, visibleChannels, ackMap)
+	sidebarPins := h.readySidebarPins(ctx, userID, visibleChannels, dmChannels)
 	live := h.livePresences()
 	return &readyFields{
 		head: readyHead{
 			Activities:   readyActivities(live, userID),
-			Capabilities: readyCapabilities(retryFloorMS, h.threadHub.svc != nil, h.settings.gameActivity.on.Load(), h.settings.linkPreviews.Load()),
+			Capabilities: readyCapabilities(retryFloorMS, h.threadHub.svc != nil, h.settings.gameActivity.on.Load(), h.settings.linkPreviews.Load(), h.sidebarPins != nil),
 			Categories:   categories,
 			Channels:     channelPayloads,
 			DMChannels:   dmChannels,
@@ -417,6 +441,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 			Roles:        roles,
 			ServerName:   serverName,
 			ServerTimeMS: time.Now().UnixMilli(),
+			SidebarPins:  sidebarPins,
 			Threads:      threads,
 			VoiceStates:  voiceStates,
 

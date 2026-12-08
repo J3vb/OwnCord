@@ -16,6 +16,7 @@ import type {
   GameActivity,
   ListeningActivity,
   VoiceChannelSessionPayload,
+  SidebarPinsPayload,
 } from "./wireServerChannels";
 
 // -----------------------------------------------------------------------------
@@ -122,6 +123,12 @@ export interface ReadyPayload {
      */
     readonly thread_follows?: boolean;
     /**
+     * The server understands `sidebar_pin`, sends `sidebar_pins_update` and
+     * lists the viewer's pins in `ready.sidebar_pins`. Absent means an older
+     * server: no Pin entry in the channel and DM menus.
+     */
+    readonly sidebar_pins?: boolean;
+    /**
      * The server understands `activity_update` and carries a member's game as
      * `activity` on `presence` and `presence_batch` and as `ready.activities`.
      * Absent means an older server: nothing is sent, no game shown.
@@ -153,6 +160,11 @@ export interface ReadyPayload {
    * the set. Absent from older servers.
    */
   readonly threads?: readonly ReadyThread[];
+  /**
+   * The viewer's pinned channels and DMs, oldest pin first. Present whenever
+   * the server advertises `sidebar_pins`; authoritative for the list.
+   */
+  readonly sidebar_pins?: SidebarPinsPayload;
   /**
    * The full category list, present only for a viewer holding MANAGE_CHANNELS.
    * Absent for everyone else and for older servers, which derive
@@ -327,4 +339,6 @@ export type {
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
+  SidebarPinsPayload,
+  SidebarPinOkPayload,
 } from "./wireServerChannels";

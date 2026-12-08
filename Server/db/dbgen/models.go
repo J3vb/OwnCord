@@ -611,6 +611,17 @@ type Setting struct {
 	Value string `json:"value"`
 }
 
+type SidebarPin struct {
+	UserID    int64  `json:"userId"`
+	ChannelID int64  `json:"channelId"`
+	CreatedAt string `json:"createdAt"`
+}
+
+type SidebarPinRev struct {
+	UserID int64 `json:"userId"`
+	Rev    int64 `json:"rev"`
+}
+
 type Sticker struct {
 	ID         int64   `json:"id"`
 	Name       string  `json:"name"`

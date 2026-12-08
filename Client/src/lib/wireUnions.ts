@@ -21,6 +21,8 @@ import type {
   MessageLinkPreviewsPayload,
   VideoBitrateCapPayload,
   MemberTimeoutsPayload,
+  SidebarPinOkPayload,
+  SidebarPinsPayload,
   MentionCountPayload,
   ModActionPayload,
   ModQueuePayload,
@@ -121,6 +123,8 @@ export type ServerMessage =
   | (WsEnvelope<ThreadDeletedPayload> & { readonly type: "thread_deleted" })
   | (WsEnvelope<ThreadFollowPayload> & { readonly type: "thread_follow_ok" })
   | (WsEnvelope<ThreadFollowPayload> & { readonly type: "thread_follow_update" })
+  | (WsEnvelope<SidebarPinOkPayload> & { readonly type: "sidebar_pin_ok" })
+  | (WsEnvelope<SidebarPinsPayload> & { readonly type: "sidebar_pins_update" })
   | (WsEnvelope<ChatEditedPayload> & { readonly type: "chat_edited" })
   | (WsEnvelope<ChatDeletedPayload> & { readonly type: "chat_deleted" })
   | (WsEnvelope<ChatBulkDeletedPayload> & { readonly type: "chat_bulk_deleted" })
@@ -194,6 +198,9 @@ export type ClientMessage =
   | (WsEnvelope<{ readonly thread_id: number | null }> & { readonly type: "thread_focus" })
   | (WsEnvelope<{ readonly thread_id: number; readonly follow: boolean }> & {
       readonly type: "thread_follow";
+    })
+  | (WsEnvelope<{ readonly channel_id: number; readonly pinned: boolean }> & {
+      readonly type: "sidebar_pin";
     })
   | (WsEnvelope<ChatEditPayload> & { readonly type: "chat_edit" })
   | (WsEnvelope<ChatDeletePayload> & { readonly type: "chat_delete" })

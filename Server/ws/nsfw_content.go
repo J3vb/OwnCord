@@ -79,7 +79,10 @@ var contentBearingKinds = map[string]bool{
 	MsgTypeThreadFollowOK:    false, // direct to the sender; the thread id and a flag only
 	// thread_follow_update goes to one user after the follower and read-access checks, never to a topic, so
 	// the gate has nothing to add.
-	MsgTypeThreadFollowUpdate:  false,
+	MsgTypeThreadFollowUpdate: false,
+	// sidebar_pin_ok and sidebar_pins_update carry channel ids and a rev to one user, never a topic.
+	MsgTypeSidebarPinOK:        false,
+	MsgTypeSidebarPinsUpdate:   false,
 	MsgTypeThreadDeleted:       false, // ids only
 	MsgTypeChatBulkDeleted:     false, // ids only
 	MsgTypeChatPinned:          false, // ids + flag only, no message body

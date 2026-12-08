@@ -1,4 +1,4 @@
--- Migration 098: a voice channel's running session.
+-- Migration 099: a voice channel's running session.
 --
 -- One row per voice channel that has been occupied: started_at is the
 -- join token (voice_states.joined_at) of the join that found the channel

@@ -12,6 +12,7 @@
  */
 
 import { categoryGroups, groupLabel } from "../../stores/channels.store";
+import { PINNED_GROUP_KEY, withPinnedGroup } from "../../stores/channelGroups";
 import type { Channel, ChannelsState } from "../../stores/channels.store";
 import { mutedRowHidden } from "../../lib/prefs/hideMutedChannels";
 import { memberHasPermissionIn } from "@stores/permissions";
@@ -52,6 +53,8 @@ export interface ChannelListInputs {
   readonly threads: ReadonlyMap<number, readonly FollowedThreadRow[]>;
   /** The thread open in the side panel, or null. */
   readonly focusedThreadId: number | null;
+  /** `sidebarPinsStore.ids` (identity): the viewer's pinned ids, oldest pin first. */
+  readonly pinned?: readonly number[] | undefined;
 }
 
 /** What the builders need beyond the snapshot, injected by the sidebar. */
@@ -136,12 +139,15 @@ export function channelAccess(
 /** One entry per group, in sidebar order (D7); the null key is the uncategorized
  *  group. A manager's empty categories are groups with no channels. */
 export function channelGroups(
-  list: Pick<ChannelListInputs, "channels" | "categories" | "roles" | "selfRole" | "selfRoleIds">,
+  list: Pick<
+    ChannelListInputs,
+    "channels" | "categories" | "roles" | "selfRole" | "selfRoleIds" | "pinned"
+  >,
 ): ChannelGroup[] {
   // The list is the managers'; a viewer who lost MANAGE_CHANNELS mid-session
   // still holds it in the store, so it only counts while the role has the bit.
   const categories = channelAccess(list).manageChannels ? list.categories : [];
-  return categoryGroups(list.channels, categories).map((g) => ({
+  return withPinnedGroup(categoryGroups(list.channels, categories), list.pinned ?? []).map((g) => ({
     ...g,
     orderIds: g.channels.map((c) => c.id).join(","),
   }));
@@ -281,6 +287,18 @@ export function categoryGroupModel(
       draggable: false,
     };
   }
+  if (g.key === PINNED_GROUP_KEY) {
+    // Not a category: nothing to create in, nothing to move.
+    return {
+      key: g.key,
+      name: g.name,
+      categoryId: 0,
+      label: groupLabel(g),
+      collapsed: list.collapsed.has(g.key),
+      showCreate: false,
+      draggable: false,
+    };
+  }
   return {
     key: g.key,
     name: g.name,
@@ -302,7 +320,8 @@ export function channelRowModel(
   ctx: ChannelListContext,
 ): ChannelRowModel {
   const access = channelAccess(list);
-  const draggable = access.manageChannels && ctx.canReorder;
+  // Pinned rows keep no place of their own to drag to.
+  const draggable = access.manageChannels && ctx.canReorder && g.key !== PINNED_GROUP_KEY;
   if (channel.type === "voice") {
     return {
       kind: "voice",

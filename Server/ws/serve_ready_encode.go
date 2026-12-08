@@ -57,6 +57,9 @@ type readyTail struct {
 	Roles        []*db.Role           `json:"roles"`
 	ServerName   string               `json:"server_name"`
 	ServerTimeMS int64                `json:"server_time_ms"` // lets a client with a wrong clock stamp client_message_id
+	// SidebarPins is the viewer's pinned channels, present whenever the server has the pin service. Sorts
+	// between "server_time_ms" and "threads".
+	SidebarPins *readySidebarPinsPayload `json:"sidebar_pins,omitempty"`
 	// Threads is the viewer's followed open threads, present whenever the server has the thread
 	// service (a pointer so an empty list encodes as []). Sorts between "server_name" and "voice_states".
 	Threads *[]readyThreadPayload `json:"threads,omitempty"`
@@ -64,6 +67,11 @@ type readyTail struct {
 	// status line. Sorts between "threads" and "voice_states".
 	VoiceChannelSessions []voiceChannelSessionPayload `json:"voice_channel_sessions"`
 	VoiceStates          []db.VoiceState              `json:"voice_states"`
+}
+
+type readySidebarPinsPayload struct {
+	ChannelIDs []int64 `json:"channel_ids"`
+	Rev        int64   `json:"rev"`
 }
 
 type readyThreadPayload struct {

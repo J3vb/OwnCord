@@ -19,6 +19,7 @@ import {
   type CategoryRef,
   type Channel,
 } from "@stores/channels.store";
+import { PINNED_GROUP_KEY } from "@stores/channelGroups";
 import { followedThreadsStore } from "@stores/followedThreads.store";
 import { toggleCategory } from "@stores/ui.store";
 import { attachCategoryContextMenu } from "./sidebar/categoryMenu";
@@ -134,7 +135,8 @@ export function createChannelRow(
     onPurgeChannel === undefined
       ? undefined
       : (_channel, count) => onPurgeChannel(liveChannel(), count),
-    shown,
+    // Move Up/Down swap places within a category; the Pinned list is not one.
+    g.key === PINNED_GROUP_KEY ? undefined : shown,
     onReorderChannel,
     onInviteFromChannel === undefined ? undefined : () => onInviteFromChannel(liveChannel()),
     model.access,
@@ -147,7 +149,8 @@ export function createChannelRow(
     signal,
     env.lifetime,
     onReorderChannel,
-    model.access.manageChannels,
+    // The row model's answer, so a Pinned row gets no drag at all.
+    model.draggable,
   );
   env.ownerByEl.set(el, owner);
   return el;
@@ -194,6 +197,8 @@ function bindCategoryHeader(
     );
   }
   header.addEventListener("click", () => toggleCategory(key), { signal });
+  // The Pinned group is not a category: no create, rename, delete or move menu.
+  if (key === PINNED_GROUP_KEY) return;
   attachCategoryContextMenu(
     header,
     // A tree item is the header itself; the arrow is a decorative chevron there.
