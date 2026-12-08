@@ -297,7 +297,8 @@ export function createInputComposer(st: InputState, api: InputApi) {
     return (
       (st.textarea?.value ?? "") === "" &&
       st.state.replyTo === null &&
-      st.pendingAttachments.length === 0
+      st.pendingAttachments.length === 0 &&
+      st.pendingGif === null
     );
   }
 

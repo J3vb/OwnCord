@@ -102,6 +102,9 @@ export const messagingText = defineCatalog("messaging", {
   "gif.loading": "Loading...",
   "gif.empty": "No GIFs found",
   "gif.itemLabel": "GIF",
+  "gif.chip.alt": "Selected GIF",
+  "gif.chip.change": "Change GIF",
+  "gif.chip.remove": "Remove GIF",
 
   "emoji.searchPlaceholder": "Search emoji...",
   "emoji.listLabel": "Emoji",

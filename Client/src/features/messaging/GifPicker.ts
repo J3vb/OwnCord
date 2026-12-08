@@ -131,7 +131,7 @@ export function createGifPicker(options: GifPickerOptions): {
       }
       const fullUrl = cell.dataset.fullUrl;
       if (fullUrl === undefined) return;
-      options.onSelect(fullUrl);
+      options.onSelect(fullUrl, cell.dataset.previewUrl ?? fullUrl);
       options.onClose();
     },
     { signal },

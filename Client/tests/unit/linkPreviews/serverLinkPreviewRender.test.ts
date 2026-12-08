@@ -45,7 +45,11 @@ import {
   setAttachmentCacheScope,
   setServerHost,
 } from "../../../src/features/messaging/content/attachments";
-import { isLoneImageEmbed, renderUrlEmbeds } from "../../../src/features/messaging/content/media";
+import {
+  isLoneImageEmbed,
+  renderUrlEmbeds,
+  splitTrailingImageEmbed,
+} from "../../../src/features/messaging/content/media";
 import {
   normalizeLinkUrl,
   serverCardsFor,
@@ -369,5 +373,30 @@ describe("normalizeLinkUrl mirrors the server's spelling", () => {
   it("refuses a link with credentials or a scheme the server never previews", () => {
     expect(normalizeLinkUrl("https://user:pw@example.com/")).toBeNull();
     expect(normalizeLinkUrl("ftp://example.com/")).toBeNull();
+  });
+});
+
+describe("splitTrailingImageEmbed", () => {
+  const gif = "https://media.klipy.com/full/a.gif";
+
+  it("splits text above a last line that is one image link", () => {
+    expect(splitTrailingImageEmbed(`hello\nthere\n${gif}`)).toEqual({
+      head: "hello\nthere",
+      url: gif,
+    });
+    expect(splitTrailingImageEmbed(`hi\n${gif}\n`)).toEqual({ head: "hi", url: gif });
+  });
+
+  it("leaves the lone link, a middle link and a non-image link alone", () => {
+    expect(splitTrailingImageEmbed(gif)).toBeNull();
+    expect(splitTrailingImageEmbed(`\n${gif}`)).toBeNull();
+    expect(splitTrailingImageEmbed(`${gif}\nhi`)).toBeNull();
+    expect(splitTrailingImageEmbed("hi\nhttps://example.com/page")).toBeNull();
+    expect(splitTrailingImageEmbed(`hi ${gif}`)).toBeNull();
+    expect(splitTrailingImageEmbed(`hi\n${gif} more`)).toBeNull();
+  });
+
+  it("leaves a message that repeats the address above alone", () => {
+    expect(splitTrailingImageEmbed(`${gif}\nagain\n${gif}`)).toBeNull();
   });
 });

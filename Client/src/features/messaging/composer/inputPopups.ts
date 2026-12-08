@@ -6,6 +6,7 @@
 import { Disposable } from "@lib/disposable";
 import { isPhoneLayout, openBottomSheet, type BottomSheet } from "@lib/ui/bottomSheet";
 import { setOwnedTimeout } from "@lib/dom";
+import { loadPref } from "@lib/prefs/preferences";
 import { isDeckDesktop } from "@lib/ui/deckMode";
 import { createDeckPopupLoader } from "./expressionPopupDeckLoad";
 import { listCustomEmoji } from "@stores/emoji.store";
@@ -159,13 +160,19 @@ export function wireExpressionPopup(st: InputState, api: InputApi, buttons: Popu
         st.gifUnavailable = true;
         markGifUnavailable(gifBtn, reason);
       },
-      onSelect: (gifUrl: string) => {
-        // Send the GIF directly instead of routing it through the textarea
-        // (handleSend's read of textarea.value): that overwrote — and
-        // discarded — whatever draft the user had typed, and on slow
-        // mode / mid-upload / debounced sends left the raw GIF URL sitting
-        // in the composer instead of the draft. Guarded by the same
-        // refusal/debounce checks as a normal send; an in-progress
+      onSelect: (gifUrl: string, previewUrl: string) => {
+        if (!loadPref<boolean>("sendGifsImmediately", false)) {
+          // The GIF waits in the preview bar and goes with the next message.
+          // A phone keeps its keyboard down: only a desktop gets the caret back.
+          api.setPickedGif({ url: gifUrl, previewUrl });
+          closePopup();
+          if (!isPhoneLayout()) st.textarea?.focus();
+          return;
+        }
+        // "Send GIFs right away": send the GIF directly instead of routing it
+        // through the textarea (handleSend's read of textarea.value), which
+        // would overwrite whatever draft the user had typed. Guarded by the
+        // same refusal/debounce checks as a normal send; an in-progress
         // edit and any typed draft are left untouched.
         const refusal = st.disabledReason ?? st.sendGateReason;
         if (refusal !== null) {
