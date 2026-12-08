@@ -286,3 +286,37 @@ func TestTempRoom_RetryingOwnerDoesNotHoldAClosingRoom(t *testing.T) {
 		t.Fatal("alice was handed the deleted room")
 	}
 }
+
+// A member switching from another call still gets a room when the hub is at its limit, which
+// happens when the hub was switched to join-to-create while members were still in it.
+func TestTempRoom_FullHubStillOpensRoomOnSwitch(t *testing.T) {
+	r := newTempRoomRig(t, 2)
+	alice, bob := r.members[0], r.members[1]
+	ctx := context.Background()
+	if err := r.db.SetChannelJoinToCreate(ctx, r.hubCh, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.ExecContext(ctx, `UPDATE channels SET voice_max_users = 1 WHERE id = ?`, r.hubCh); err != nil {
+		t.Fatal(err)
+	}
+	r.connect(alice)
+	r.connect(bob)
+	if !r.join(bob, r.hubCh) {
+		t.Fatal("bob could not join the hub before it became join-to-create")
+	}
+	if err := r.db.SetChannelJoinToCreate(ctx, r.hubCh, true); err != nil {
+		t.Fatal(err)
+	}
+	other := r.chanOf("Other call")
+	if !r.join(alice, other) {
+		t.Fatal("alice could not join the other channel")
+	}
+
+	room, frames := r.joinHub(alice)
+	if slices.Contains(frames.errs, ErrCodeChannelFull) {
+		t.Fatalf("alice was refused as full: errors=%v", frames.errs)
+	}
+	if room == r.hubCh || room == other {
+		t.Fatalf("alice was moved to ch%d, want a new room", room)
+	}
+}
