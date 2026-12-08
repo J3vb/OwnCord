@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -75,5 +76,26 @@ func TestWebhookRoutes_RequireManageServer(t *testing.T) {
 	// Nothing the refused calls asked for happened.
 	if list, err := svc.Webhooks.List(ctx); err != nil || len(list) != 1 || list[0].Name != "Deploys" {
 		t.Errorf("webhooks after the refused calls = %+v, %v; want only the unchanged one", list, err)
+	}
+}
+
+// An account holding the name webhooks need makes create a 409 that says so.
+func TestWebhookRoutes_CreateWhenTheWebhookNameIsTakenIsConflict(t *testing.T) {
+	database := openAdminTestDB(t)
+	ctx := context.Background()
+	svc := newTestServices(database)
+	svc.Webhooks = service.NewWebhookService(database, nil)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
+	chID, err := database.CreateChannel(ctx, "hook-target", "text", "", "", 0)
+	if err != nil {
+		t.Fatalf("CreateChannel: %v", err)
+	}
+	mustCreateUser(t, database, db.WebhookAccountName, "$2a$12$placeholder", 3)
+	_, managerToken := createRoleUser(t, database, 23, "Server Manager", permissions.ManageServer, 45, "hookmanager")
+
+	w := doRequest(t, handler, http.MethodPost, "/webhooks", managerToken, map[string]any{"channel_id": chID, "name": "Deploys"})
+	requireStatus(t, w, http.StatusConflict)
+	if !strings.Contains(w.Body.String(), "an account already uses the name") {
+		t.Errorf("409 body = %s, want the account clash named", w.Body.String())
 	}
 }

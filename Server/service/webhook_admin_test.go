@@ -69,6 +69,29 @@ func TestWebhookAdmin_CreateRefusesPastTheCap(t *testing.T) {
 	}
 }
 
+// An ordinary account holding the name the hidden webhook account needs makes Create a conflict that says so,
+// not a generic internal error.
+func TestWebhookAdmin_CreateRefusesWhenAnAccountHoldsTheWebhookName(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := newTestDB(t)
+	seedUser(t, database, &db.User{ID: 1, Username: "alice", Status: "online"})
+	seedUser(t, database, &db.User{ID: 2, Username: db.WebhookAccountName, Status: "offline"})
+	seedChannel(t, database, &db.Channel{ID: 10, Name: "general", Type: "text"})
+	svc := NewWebhookService(database, nil)
+
+	_, _, err := svc.Create(ctx, 1, WebhookInput{ChannelID: 10, Name: "Deploys"})
+	if !errors.Is(err, ErrConflict) || errors.Is(err, ErrInternal) {
+		t.Fatalf("Create = %v, want ErrConflict", err)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "an account already uses the name") || !strings.Contains(msg, db.WebhookAccountName) {
+		t.Errorf("Create error = %q, want it to name the account clash", msg)
+	}
+	if list, err := svc.List(ctx); err != nil || len(list) != 0 {
+		t.Errorf("List = %+v, %v; want nothing created", list, err)
+	}
+}
+
 func TestWebhookAdmin_UpdateKeepsUnsetFieldsAndRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
