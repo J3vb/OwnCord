@@ -191,7 +191,8 @@ async function expectRowAccountsForAll(page: Page): Promise<number> {
   const shown = await visibleCells(page).count();
   expect(shown + (await moreCount(page))).toBe(MANY_ITEMS);
   expect(await horizontalOverflow(nav(page))).toBe(0);
-  await expectNothingOver(page, direct(page));
+  // The Direct button is in the bar only while the sidebar is folded into the drawer.
+  if ((await direct(page).count()) > 0) await expectNothingOver(page, direct(page));
   await expectNothingOver(page, addBtn(page));
   return shown;
 }
@@ -266,9 +267,23 @@ test.describe("Command Deck server tabs", () => {
     expect(bar.height).toBeGreaterThanOrEqual(68 - 0.5);
   });
 
-  test("the Direct button stays 26 px and is not undersized", async ({ page }) => {
+  test("the Direct button is left out where the Direct folder shows, and comes back at 800 px", async ({
+    page,
+  }) => {
     await boot(page, FEW, DESKTOP);
-    for (const size of [DESKTOP, ZOOMED]) {
+    await expect(direct(page)).toHaveCount(0);
+    await expect(page.getByTestId("deck-top-bar")).not.toHaveClass(/has-deck-direct/);
+    await page.setViewportSize({ width: 801, height: 600 });
+    await expect(direct(page)).toHaveCount(0);
+    await page.setViewportSize({ width: 800, height: 600 });
+    await expect(direct(page)).toBeVisible();
+    await page.setViewportSize(DESKTOP);
+    await expect(direct(page)).toHaveCount(0);
+  });
+
+  test("the Direct button stays 26 px and is not undersized", async ({ page }) => {
+    await boot(page, FEW, NARROW);
+    for (const size of [NARROW, ZOOMED]) {
       await page.setViewportSize(size);
       const box = await boxOf(page, "deck-direct");
       expect([box.width, box.height]).toEqual([26, 26]);
@@ -638,6 +653,9 @@ test.describe("Command Deck server tabs: accessibility", () => {
       ".server-tabs-track > .server-tab, [data-testid='server-tabs-add'], [data-testid='deck-servers-btn'], [data-testid='deck-direct']",
     );
     const label = (t: Locator) => t.getAttribute("aria-label");
+    expect(await undersizedTargets(targets, { skipHidden: true, label })).toEqual([]);
+    await page.setViewportSize(NARROW);
+    await expect(direct(page)).toBeVisible();
     expect(await undersizedTargets(targets, { skipHidden: true, label })).toEqual([]);
     await page.setViewportSize(ZOOMED);
     await expect(serversBtn(page)).toBeVisible();
