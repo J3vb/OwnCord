@@ -26,6 +26,8 @@ import {
 import { createVoiceTimerTicker, voiceTimerText } from "../../src/features/channels/voiceTimer";
 import { openVoiceStatusEditor } from "../../src/features/channels/voiceStatusEditor";
 import { bindVoiceStatusLine } from "../../src/features/channels/voiceSessionRow";
+import { sendVoiceStatus } from "../../src/features/channels/voiceStatusSend";
+import { uiStore } from "../../src/stores/ui.store";
 import type { Channel } from "../../src/stores/channels.store";
 import type { Member } from "../../src/stores/members.store";
 import type { VoiceChannelSessionPayload } from "../../src/lib/types";
@@ -413,5 +415,24 @@ describe("voice status line binding", () => {
     bare.querySelector<HTMLElement>("button.ch-voice-status")!.click();
     expect(bare.querySelector(".editing")).toBeNull();
     life.abort();
+  });
+});
+
+describe("sendVoiceStatus", () => {
+  afterEach(() => {
+    uiStore.setState((prev) => ({ ...prev, connectionStatus: "disconnected" }));
+  });
+
+  it("sends voice_status_set only while the socket is connected", () => {
+    const send = vi.fn();
+    uiStore.setState((prev) => ({ ...prev, connectionStatus: "reconnecting" }));
+    sendVoiceStatus({ send }, CH, "raid");
+    expect(send).not.toHaveBeenCalled();
+    uiStore.setState((prev) => ({ ...prev, connectionStatus: "connected" }));
+    sendVoiceStatus({ send }, CH, "raid");
+    expect(send).toHaveBeenCalledWith({
+      type: "voice_status_set",
+      payload: { channel_id: CH, status: "raid" },
+    });
   });
 });

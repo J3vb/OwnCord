@@ -298,6 +298,7 @@ export const shards = {
   "audio-media-13": [
     "src/features/channels/voiceSessionRow.ts",
     "src/features/channels/voiceStatusEditor.ts",
+    "src/features/channels/voiceStatusSend.ts",
     "src/features/channels/voiceTimer.ts",
     "src/features/voice-messages/player.ts",
     "src/lib/ui/inputMode.ts",
