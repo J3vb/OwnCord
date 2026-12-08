@@ -26,6 +26,25 @@ pub(super) fn readable_sign_in(
     }
 }
 
+/// Saved pending messages read for use: a value whose key is gone reads as
+/// none saved, and `true` asks the caller to delete it. Otherwise every later
+/// load would fail the same way and the queue could never save again. Every
+/// other failure still fails.
+pub(super) fn readable_pending_messages(
+    account: &str,
+    read: Result<Option<String>, String>,
+) -> Result<(Option<String>, bool), String> {
+    match read {
+        Err(e) if key_lost(&e) => {
+            log::warn!(
+                "[credentials] '{account}' can no longer be read (its key is gone): discarding it"
+            );
+            Ok((None, true))
+        }
+        other => other.map(|value| (value, false)),
+    }
+}
+
 /// The password a stored credential keeps, read only on the preserve path.
 ///
 /// Neither a read failure nor a parse failure may be treated as "no password
@@ -72,6 +91,32 @@ mod tests {
         assert!(readable_sign_in("login:chat.example", Err(other)).is_err());
         let blob = Ok(Some("{}".to_string()));
         assert_eq!(readable_sign_in("login:chat.example", blob.clone()), blob);
+    }
+
+    #[test]
+    fn pending_messages_whose_key_is_gone_read_as_none_and_are_discarded() {
+        let account = "pending:abc";
+        let lost = secret_store::android_read_error("secretGet", "secret key missing");
+        assert_eq!(
+            readable_pending_messages(account, Err(lost)),
+            Ok((None, true))
+        );
+        let mismatch = secret_store::android_read_error("secretGet", "secret key mismatch");
+        assert_eq!(
+            readable_pending_messages(account, Err(mismatch)),
+            Ok((None, true))
+        );
+        let other = secret_store::android_read_error("secretGet", "secret did not open");
+        assert!(readable_pending_messages(account, Err(other)).is_err());
+        assert!(readable_pending_messages(account, Err("keychain locked".into())).is_err());
+        assert_eq!(
+            readable_pending_messages(account, Ok(None)),
+            Ok((None, false))
+        );
+        assert_eq!(
+            readable_pending_messages(account, Ok(Some("[]".into()))),
+            Ok((Some("[]".into()), false))
+        );
     }
 
     #[test]

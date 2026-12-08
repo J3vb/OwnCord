@@ -236,7 +236,7 @@ export async function clearNativeProfiles(
 export async function waitForWebViewRelease(
   profiles: string[],
   list = listWebViewCommandLines,
-  timeoutMs = 30_000,
+  timeoutMs = 60_000,
   pollMs = 250,
 ): Promise<number> {
   const started = Date.now();
@@ -245,13 +245,23 @@ export async function waitForWebViewRelease(
     ...new Set(profiles.map((profile) => `\\${win32.basename(profile)}\\`.toLowerCase())),
   ];
   for (;;) {
-    const holders = (await list()).filter((line) =>
-      roots.some((root) => line.toLowerCase().includes(root)),
+    // A listing can fail on its own (PowerShell's first start on a cold runner
+    // has outlasted the listing's timeout): ask again until the wait runs out.
+    const listed = await list().then(
+      (lines) => ({ lines }),
+      (error: unknown) => ({ error }),
     );
-    if (holders.length === 0) return Date.now() - started;
+    const holders =
+      "lines" in listed
+        ? listed.lines.filter((line) => roots.some((root) => line.toLowerCase().includes(root)))
+        : [];
+    if ("lines" in listed && holders.length === 0) return Date.now() - started;
     if (Date.now() - started >= timeoutMs) {
+      const after = `after ${Date.now() - started}ms`;
       throw new Error(
-        `WebView2 still running on the native profile after ${Date.now() - started}ms:\n${holders.join("\n")}`,
+        "lines" in listed
+          ? `WebView2 still running on the native profile ${after}:\n${holders.join("\n")}`
+          : `could not list WebView2 processes ${after}: ${String(listed.error)}`,
       );
     }
     await delay(pollMs);
@@ -268,7 +278,7 @@ async function listWebViewCommandLines(): Promise<string[]> {
       "-Command",
       "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { $_.CommandLine }",
     ],
-    { timeout: 10_000, windowsHide: true },
+    { timeout: 30_000, windowsHide: true },
   );
   return stdout
     .split(/\r?\n/)
