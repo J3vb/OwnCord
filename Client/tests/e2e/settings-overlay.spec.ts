@@ -306,10 +306,10 @@ test.describe("Settings — Voice & Video Tab", () => {
     await page.getByRole("switch", { name: "Enhanced noise suppression" }).click();
     await expect(slider).toBeEnabled();
     expect(await keyboardReachable(page, slider)).toBe(true);
-    await expect(slider).toHaveValue("200");
+    await expect(slider).toHaveValue("100");
     await page.keyboard.press("ArrowRight");
-    await expect(slider).toHaveValue("201");
-    await expect(slider).toHaveAttribute("aria-valuetext", "201 ms");
+    await expect(slider).toHaveValue("101");
+    await expect(slider).toHaveAttribute("aria-valuetext", "101 ms");
   });
 
   test("offers the soft speech switch once Enhanced noise suppression is on", async ({ page }) => {
