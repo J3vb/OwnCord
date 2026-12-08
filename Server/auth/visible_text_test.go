@@ -166,3 +166,19 @@ func TestCollapseSpaces(t *testing.T) {
 		})
 	}
 }
+
+func TestVisibleNameKey_DropsWhatCannotBeSeen(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"General", "General"},
+		{"Gen\u200beral", "General"},
+		{"\u202eGeneral", "General"},
+		{"Gen\u3164eral", "General"},
+		{"  Voice\u00a0\u00a0room ", "Voice room"},
+		{"Gen\neral", "General"},
+		{"caf\u00e9", "caf\u00e9"},
+	} {
+		if got := auth.VisibleNameKey(tc.in); got != tc.want {
+			t.Errorf("VisibleNameKey(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -232,6 +233,46 @@ func TestEditTempRoom_OwnerOnlyAndBounded(t *testing.T) {
 	}
 	if _, err := f.svc.EditTempRoom(ctx, f.owner.ID, f.hub.ID, TempRoomEdit{Name: &name}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("editing the hub: err = %v, want ErrNotFound", err)
+	}
+}
+
+// A room name is member-written text shown to everyone, so a rename follows the visible-text rules: no
+// invisible, direction-changing, line-breaking or control characters and no stacked marks. A name that
+// differs from another channel's in the category only by an invisible character is taken.
+func TestEditTempRoom_NameFollowsTheVisibleTextRules(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTempRoomFixture(t)
+	room, _, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub)
+	mustDo(t, "OpenTempRoom", err)
+	// An admin-made voice channel in the room's category whose name already holds an invisible character.
+	_, _, err = f.svc.AdminCreateChannel(ctx, f.actor, AdminChannelCreate{Name: "Squad\u200b Room", Type: "voice", Category: "Voice", Position: 5}, nil)
+	mustDo(t, "AdminCreateChannel", err)
+	for _, tc := range []struct {
+		name, in string
+		want     error
+	}{
+		{"zero-width space", "Hell\u200bdivers", ErrBadRequest},
+		{"bidi override", "\u202eHelldivers", ErrBadRequest},
+		{"line break", "Hell\ndivers", ErrBadRequest},
+		{"control character", "Hell\u0007divers", ErrBadRequest},
+		{"stacked combining marks", "Hello" + strings.Repeat("\u0301", 8), ErrBadRequest},
+		{"hangul filler only", "\u3164", ErrBadRequest},
+		{"zero-width variant of the hub", "Join\u200b to talk", ErrBadRequest},
+		{"visible match of an invisible-holding name", "squad room", ErrConflict},
+		{"visible match of the hub", "join to talk", ErrConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name := tc.in
+			if _, err := f.svc.EditTempRoom(ctx, f.owner.ID, room.ID, TempRoomEdit{Name: &name}); !errors.Is(err, tc.want) {
+				t.Errorf("EditTempRoom(%q) = %v, want %v", tc.in, err, tc.want)
+			}
+		})
+	}
+	got, err := f.database.GetChannel(ctx, room.ID)
+	mustDo(t, "GetChannel", err)
+	if got.Name != room.Name {
+		t.Errorf("room name = %q after only refused renames, want %q", got.Name, room.Name)
 	}
 }
 

@@ -264,17 +264,25 @@ func (s *ChannelService) requireRoomView(ctx context.Context, actorID, channelID
 // its current value, is nil, so the write leaves it as the row holds it.
 func (s *ChannelService) tempRoomEditValues(ctx context.Context, ch *db.Channel, edit TempRoomEdit) (name *string, maxUsers *int, err error) {
 	if edit.Name != nil {
-		meta, mErr := cleanChannelMeta(*edit.Name, "", "")
-		if mErr != nil {
-			return nil, nil, mErr
+		// A member writes this name, so it follows the rules of the other text members show each other
+		// (display name, custom status, group DM name), not the admin channel-name cleaner.
+		cleaned, cErr := cleanVisibleBounded(*edit.Name, MaxChannelNameLen, "name")
+		if cErr != nil {
+			if !errors.Is(cErr, ErrBadRequest) {
+				cErr = fmt.Errorf("%w: %w", ErrBadRequest, cErr)
+			}
+			return nil, nil, cErr
 		}
-		if meta.Name != ch.Name {
-			if !strings.EqualFold(meta.Name, ch.Name) {
-				if fErr := s.requireChannelNameFree(ctx, meta.Name, ch.Type, ch.CategoryID, ch.ID); fErr != nil {
+		if cleaned == "" {
+			return nil, nil, fmt.Errorf("name is required%.0w", ErrBadRequest)
+		}
+		if cleaned != ch.Name {
+			if !strings.EqualFold(cleaned, ch.Name) {
+				if fErr := s.requireChannelNameFree(ctx, cleaned, ch.Type, ch.CategoryID, ch.ID); fErr != nil {
 					return nil, nil, fErr
 				}
 			}
-			name = &meta.Name
+			name = &cleaned
 		}
 	}
 	if edit.VoiceMaxUsers != nil {

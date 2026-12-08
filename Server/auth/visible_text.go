@@ -155,6 +155,23 @@ func CollapseSpaces(s string) string {
 	return b.String()
 }
 
+// VisibleNameKey is the form two names are compared in for "already taken": what
+// ValidateVisibleText refuses as invisible (format characters, blank fillers,
+// variation selectors) and control characters are dropped, and spaces are
+// collapsed as CollapseSpaces does. A name that differs from another only by
+// characters nobody can see then compares equal (with strings.EqualFold).
+func VisibleNameKey(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || isBlankFiller(r) || isAnyVariationSelector(r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return CollapseSpaces(b.String())
+}
+
 // ValidateNewUsername is the strict check for a name being chosen: register,
 // first-run setup and rename. It runs ValidateUsername (the loose check kept
 // for login and recovery, so accounts that predate these rules still work) and

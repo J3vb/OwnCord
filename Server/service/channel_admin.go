@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
@@ -222,9 +223,11 @@ func (s *ChannelService) requireChannelNameFree(ctx context.Context, name, chTyp
 	if err != nil {
 		return fmt.Errorf("%w: failed to list channels: %w", ErrInternal, err)
 	}
+	// Compared as seen, so a name that differs only by an invisible character is taken too.
+	key := auth.VisibleNameKey(name)
 	for i := range channels {
 		c := &channels[i]
-		if c.ID != selfID && c.Type == chType && c.CategoryID == categoryID && strings.EqualFold(c.Name, name) {
+		if c.ID != selfID && c.Type == chType && c.CategoryID == categoryID && strings.EqualFold(auth.VisibleNameKey(c.Name), key) {
 			return fmt.Errorf("a %s channel named %q already exists in this category%.0w", chType, c.Name, ErrConflict)
 		}
 	}
