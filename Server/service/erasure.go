@@ -31,6 +31,9 @@ type ErasureHub interface {
 	// the erased messages leave open channels and the 1:1 DM leaves the survivor's sidebar.
 	BroadcastChatBulkDeleted(channelID int64, messageIDs []int64)
 	CloseDMForUser(userID, channelID int64)
+	// BroadcastVoiceChannelSession sends a voice channel session whose status line the
+	// erasure cleared to the clients that may see the channel.
+	BroadcastVoiceChannelSession(ctx context.Context, sess db.VoiceChannelSession)
 	PurgeUserFromReplay(ctx context.Context, userID int64) error
 	// PurgeErasedMessagesFromReplay drops the frames about the messages the erasure deleted:
 	// an edit frame names its message, not its author.
@@ -287,7 +290,7 @@ func (s *ErasureService) finishErasure(ctx context.Context, userID int64, job *d
 		// Drop the user from every client and close their socket. Purging every frame naming
 		// them is the job's next step, retried from the journal.
 		s.hub.BroadcastMemberBan(userID)
-		s.announceErasure(job)
+		s.announceErasure(bg, job)
 	}
 	if err := s.runJob(bg, job); err != nil {
 		return fmt.Errorf("%w: job %d: %w", ErrErasureFilesPending, job.ID, err)
@@ -296,10 +299,11 @@ func (s *ErasureService) finishErasure(ctx context.Context, userID int64, job *d
 }
 
 // announceErasure tells connected clients what the committed erasure removed, with the frames
-// that already mean it: chat_bulk_deleted for the subject's newest messages and dm_channel_close
-// for a 1:1 DM whose other side is left. Best effort: a client that misses them (offline, or the
-// job resumed after a restart) reads the settled state on its next connect.
-func (s *ErasureService) announceErasure(job *db.ErasureJob) {
+// that already mean it: chat_bulk_deleted for the subject's newest messages, dm_channel_close
+// for a 1:1 DM whose other side is left, and voice_channel_session for a voice channel whose
+// status line the subject set. Best effort: a client that misses them (offline, or the job
+// resumed after a restart) reads the settled state on its next connect.
+func (s *ErasureService) announceErasure(ctx context.Context, job *db.ErasureJob) {
 	for channelID, ids := range job.RecentMessages {
 		s.hub.BroadcastChatBulkDeleted(channelID, ids)
 	}
@@ -307,6 +311,9 @@ func (s *ErasureService) announceErasure(job *db.ErasureJob) {
 		for _, uid := range dm.UserIDs {
 			s.hub.CloseDMForUser(uid, dm.ChannelID)
 		}
+	}
+	for _, sess := range job.ClearedVoiceStatuses {
+		s.hub.BroadcastVoiceChannelSession(ctx, sess)
 	}
 }
 

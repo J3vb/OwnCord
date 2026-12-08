@@ -395,6 +395,46 @@ func TestErasureService_AnnouncesWhatTheErasureRemoved(t *testing.T) {
 	}
 }
 
+// A voice channel status line the subject set is cleared by the erasure, and the channel's
+// viewers are sent the cleared session (rev raised) so it leaves their channel list without a
+// reconnect. Another member keeps the channel occupied, so ready would otherwise still list it.
+func TestErasureService_AnnouncesTheClearedVoiceStatus(t *testing.T) {
+	t.Parallel()
+	database := newTestDB(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	uid, _ := seedErasureMember(ctx, t, database, dir)
+	other, err := database.CreateUser(ctx, "erasure-voice-bystander", "hash", 4)
+	mustDo(t, "CreateUser", err)
+	vc, err := database.CreateChannel(ctx, "erasure-voice", "voice", "", "", 0)
+	mustDo(t, "CreateChannel", err)
+	for _, u := range []int64{uid, other} {
+		_, err := database.ExecContext(ctx, `INSERT INTO voice_states (user_id, channel_id, joined_at) VALUES (?, ?, datetime('now'))`, u, vc)
+		mustDo(t, "seed voice state", err)
+	}
+	set, err := database.SetVoiceChannelStatus(ctx, uid, vc, "subject status")
+	mustDo(t, "SetVoiceChannelStatus", err)
+	hub := &recordingErasureHub{}
+	svc := NewErasureService(database)
+	svc.SetFiles(newTestStorage(t, dir))
+	svc.SetHub(hub)
+
+	mustDo(t, "Erase", svc.Erase(ctx, uid))
+
+	if len(hub.voiceSessions) != 1 {
+		t.Fatalf("voice session notices = %+v, want one", hub.voiceSessions)
+	}
+	got := hub.voiceSessions[0]
+	if got.ChannelID != vc || got.Status != "" || got.StatusBy != nil || got.Rev <= set.Rev {
+		t.Errorf("notice = %+v, want channel %d cleared with rev above %d", got, vc, set.Rev)
+	}
+	sessions, err := database.GetOccupiedVoiceChannelSessions(ctx)
+	mustDo(t, "GetOccupiedVoiceChannelSessions", err)
+	if len(sessions) != 1 || sessions[0].Status != "" || sessions[0].Rev != got.Rev {
+		t.Errorf("occupied sessions after erasure = %+v, want the cleared one", sessions)
+	}
+}
+
 // A job resumed by the maintenance loop (after a crash or a failed stage) has no lock-stage
 // snapshot: it still closes the DM, and sends no message ids it does not have.
 func TestErasureService_ResumedJobStillClosesTheDM(t *testing.T) {

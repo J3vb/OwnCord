@@ -74,6 +74,9 @@ var SubjectInventory = []InventoryClass{
 	{"18f sidebar pins", `SELECT COUNT(*) FROM sidebar_pins WHERE user_id = ?`, inventoryByUID},
 	{"18g sidebar pin revs", `SELECT COUNT(*) FROM sidebar_pin_revs WHERE user_id = ?`, inventoryByUID},
 	{"19 voice state", `SELECT COUNT(*) FROM voice_states WHERE user_id = ?`, inventoryByUID},
+	// 19a: the users delete only SET NULLs status_by, so the erasure clears the line itself; the
+	// erasure test also checks the text is gone.
+	{"19a voice channel status set", `SELECT COUNT(*) FROM voice_channel_sessions WHERE status_by = ?`, inventoryByUID},
 	{"20 replay events", `SELECT COUNT(*) FROM events WHERE ` + EventNamesUserPredicate, inventoryByUID},
 	{"20a channel retention updated_by", `SELECT COUNT(*) FROM channel_retention WHERE updated_by = ?`, inventoryByUID},
 	{"21 audit rows", `SELECT COUNT(*) FROM audit_log WHERE actor_id = ? OR (target_type = 'user' AND target_id = ?)`, inventoryBothIDs},

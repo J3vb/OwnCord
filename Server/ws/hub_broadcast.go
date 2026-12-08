@@ -165,6 +165,13 @@ func (h *Hub) BroadcastChatBulkDeleted(channelID int64, messageIDs []int64) {
 	h.noteIfThread(channelID)
 }
 
+// BroadcastVoiceChannelSession sends sess as a voice_channel_session to the clients that may read
+// its channel and those in it, as a status change does. Account erasure uses it for a status line
+// it cleared; sessions exist only for server voice channels, so no DM narrowing applies.
+func (h *Hub) BroadcastVoiceChannelSession(ctx context.Context, sess db.VoiceChannelSession) {
+	h.broadcastVoiceEvent(ctx, sess.ChannelID, 0, buildVoiceChannelSession(sess))
+}
+
 // CloseDMForUser tells userID's sockets that channelID left their DM list. dm_channel_close is
 // unsequenced, so the visibility watermark moves first: a socket warm-reconnecting between the two
 // must already see it, since seq replay can never redeliver the frame.

@@ -65,17 +65,16 @@ func eraseFinishTx(ctx context.Context, conn *sql.Conn, userID int64, subjectTok
 		return nil, fmt.Errorf("EraseAccount decode queued files: %w", err)
 	}
 
-	var closedDMs []ClosedDM
+	var erased erasedRows
 	var username string
 	err = tx.QueryRowContext(ctx, `SELECT username FROM users WHERE id = ?`, userID).Scan(&username)
 	switch {
 	case err == nil:
-		more, closed, err := eraseSubjectRows(ctx, tx, userID, username, subjectToken, queued.ID)
+		erased, err = eraseSubjectRows(ctx, tx, userID, username, subjectToken, queued.ID)
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, more...)
-		closedDMs = closed
+		files = append(files, erased.files...)
 	case errors.Is(err, sql.ErrNoRows):
 	default:
 		return nil, fmt.Errorf("EraseAccount fetch user: %w", err)
@@ -96,34 +95,52 @@ func eraseFinishTx(ctx context.Context, conn *sql.Conn, userID int64, subjectTok
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("EraseAccount commit: %w", err)
 	}
-	return &ErasureJob{ID: queued.ID, UserID: userID, State: ErasureStateDBDone, Files: files, ClosedDMs: closedDMs}, nil
+	return &ErasureJob{
+		ID: queued.ID, UserID: userID, State: ErasureStateDBDone, Files: files,
+		ClosedDMs: erased.closedDMs, ClearedVoiceStatuses: erased.voiceStatuses,
+	}, nil
 }
 
-func eraseSubjectRows(ctx context.Context, tx *sql.Tx, userID int64, username, subjectToken string, jobID int64) ([]string, []ClosedDM, error) {
+// erasedRows is what eraseSubjectRows hands back for after the commit: the files to remove
+// and the live state connected clients are told about.
+type erasedRows struct {
+	files []string
+	// closedDMs are the 1:1 DMs whose other side is left.
+	closedDMs []ClosedDM
+	// voiceStatuses are the voice channel sessions whose status line the subject had set, as
+	// cleared.
+	voiceStatuses []VoiceChannelSession
+}
+
+func eraseSubjectRows(ctx context.Context, tx *sql.Tx, userID int64, username, subjectToken string, jobID int64) (erasedRows, error) {
 	dmChannelIDs, err := deleteAccountDMChannels(ctx, tx, userID)
 	if err != nil {
-		return nil, nil, err
+		return erasedRows{}, err
 	}
 	files, err := erasureCollectFiles(ctx, tx, userID)
 	if err != nil {
-		return nil, nil, err
+		return erasedRows{}, err
 	}
 	var has int
 	switch err := tx.QueryRowContext(ctx, `SELECT 1 FROM messages WHERE user_id = ? LIMIT 1`, userID).Scan(&has); {
 	case err == nil:
 		if err := erasureReverseMentionCounts(ctx, tx, userID); err != nil {
-			return nil, nil, err
+			return erasedRows{}, err
 		}
 	case errors.Is(err, sql.ErrNoRows):
 	default:
-		return nil, nil, fmt.Errorf("EraseAccount remaining messages: %w", err)
+		return erasedRows{}, fmt.Errorf("EraseAccount remaining messages: %w", err)
 	}
 	if err := erasureDeleteLockouts(ctx, tx, userID, username); err != nil {
-		return nil, nil, err
+		return erasedRows{}, err
+	}
+	voiceStatuses, err := erasureClearVoiceStatuses(ctx, tx, userID)
+	if err != nil {
+		return erasedRows{}, err
 	}
 	for _, s := range erasureStatements {
 		if _, err := tx.ExecContext(ctx, s.query, userID); err != nil {
-			return nil, nil, fmt.Errorf("EraseAccount %s: %w", s.label, err)
+			return erasedRows{}, fmt.Errorf("EraseAccount %s: %w", s.label, err)
 		}
 	}
 	// Replay events naming the subject: the drain took every one from before the
@@ -133,24 +150,50 @@ func eraseSubjectRows(ctx context.Context, tx *sql.Tx, userID int64, username, s
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM events WHERE created_at >= (SELECT created_at FROM erasure_jobs WHERE id = ?2) AND `+EventNamesUserPredicate,
 		userID, jobID); err != nil {
-		return nil, nil, fmt.Errorf("EraseAccount events: %w", err)
+		return erasedRows{}, fmt.Errorf("EraseAccount events: %w", err)
 	}
 	assetFiles, err := erasureReassignAssets(ctx, tx, userID)
 	if err != nil {
-		return nil, nil, err
+		return erasedRows{}, err
 	}
 	files = append(files, assetFiles...)
 	closed, err := deleteAccountCloseDMChannels(ctx, tx, userID, dmChannelIDs)
 	if err != nil {
-		return nil, nil, err
+		return erasedRows{}, err
 	}
 	if err := erasureUnlinkPrincipalRows(ctx, tx, userID, subjectToken); err != nil {
-		return nil, nil, err
+		return erasedRows{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, userID); err != nil {
-		return nil, nil, fmt.Errorf("EraseAccount users: %w", err)
+		return erasedRows{}, fmt.Errorf("EraseAccount users: %w", err)
 	}
-	return files, closed, nil
+	return erasedRows{files: files, closedDMs: closed, voiceStatuses: voiceStatuses}, nil
+}
+
+// erasureClearVoiceStatuses clears the status line of every voice channel session the subject
+// set last (class 19a). The users delete would only SET NULL status_by and leave the text, which
+// ready keeps showing while the channel stays occupied. rev rises so a client keeps the cleared
+// frame over the one it has. Returns the sessions as written, for the post-commit broadcast.
+func erasureClearVoiceStatuses(ctx context.Context, tx *sql.Tx, userID int64) ([]VoiceChannelSession, error) {
+	rows, err := tx.QueryContext(ctx,
+		`UPDATE voice_channel_sessions SET status = '', status_by = NULL, rev = rev + 1 WHERE status_by = ?
+		 RETURNING channel_id, started_at, status, status_by, rev`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("EraseAccount voice channel status: %w", err)
+	}
+	defer rows.Close()
+	var out []VoiceChannelSession
+	for rows.Next() {
+		var r dbgen.VoiceChannelSession
+		if err := rows.Scan(&r.ChannelID, &r.StartedAt, &r.Status, &r.StatusBy, &r.Rev); err != nil {
+			return nil, fmt.Errorf("EraseAccount voice channel status scan: %w", err)
+		}
+		out = append(out, voiceChannelSessionFrom(r))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("EraseAccount voice channel status rows: %w", err)
+	}
+	return out, nil
 }
 
 func uniqueNames(names []string) []string {

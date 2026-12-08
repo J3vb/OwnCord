@@ -32,6 +32,9 @@ type ErasureJob struct {
 	ClosedDMs []ClosedDM
 	// RecentMessages lists the subject's newest messages per channel at the lock stage.
 	RecentMessages map[int64][]int64
+	// ClearedVoiceStatuses are the voice channel sessions whose status line the subject had
+	// set, as the finish stage cleared them. Not stored either.
+	ClearedVoiceStatuses []VoiceChannelSession
 }
 
 const (
@@ -132,6 +135,8 @@ var erasureStatements = []struct {
 	// Credentials the subject issued to others stay valid; the issuer link becomes the system actor.
 	{"recovery_assists issuer", `UPDATE recovery_assists SET issued_by = 0 WHERE issued_by = ?`},
 	{"voice_states", `DELETE FROM voice_states WHERE user_id = ?`},
+	// The voice channel status line the subject set (class 19a) is cleared by
+	// erasureClearVoiceStatuses, which returns the sessions for the post-commit broadcast.
 	// Retention policy setter: no FK, so the id would outlive the erasure; the
 	// policy stays.
 	{"channel_retention setter", `UPDATE channel_retention SET updated_by = 0 WHERE updated_by = ?`},
