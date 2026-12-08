@@ -107,6 +107,7 @@ test.describe("Settings Overlay", () => {
       "Text & images",
       "Notifications",
       "Keybinds",
+      "Streamer mode",
       "Advanced",
       "Diagnostics & logs",
       "About",

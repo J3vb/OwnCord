@@ -5,6 +5,7 @@ import {
   type InviteManagerOptions,
 } from "../../src/features/invites/InviteManager";
 import { useMountContainer } from "../helpers/mountContainer";
+import { resetStreamerModeForTest, setStreamerModeAuto } from "../../src/lib/prefs/streamerMode";
 
 let nextInviteId = 1;
 
@@ -560,5 +561,56 @@ describe("InviteManager", () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe("InviteManager in streamer mode", () => {
+  let container: HTMLDivElement;
+  useMountContainer((mounted) => {
+    container = mounted;
+  });
+
+  afterEach(() => {
+    resetStreamerModeForTest();
+  });
+
+  it("marks the featured link and each code, and leaves the link out of the hover title", () => {
+    setStreamerModeAuto(true);
+    const mgr = createInviteManager(
+      makeOptions({
+        featuredCode: "abc123xyz",
+        invites: [makeInvite({ code: "abc123xyz" }), makeInvite({ code: "zzz999yyy" })],
+        formatLink: (c) => `owncord://invite/${c}?host=example.org`,
+      }),
+    );
+    mgr.mount(container);
+    const featured = container.querySelector(".invite-manager__featured-link");
+    expect(featured?.hasAttribute("data-sensitive")).toBe(true);
+    expect(container.querySelector(".invite-manager__link-box")?.hasAttribute("title")).toBe(false);
+    const code = container.querySelector(".invite-item__code");
+    expect(code?.hasAttribute("data-sensitive")).toBe(true);
+    expect(code?.hasAttribute("title")).toBe(false);
+    mgr.destroy?.();
+  });
+
+  it("drops and restores the hover title when streamer mode flips while it is open", () => {
+    const mgr = createInviteManager(makeOptions({ formatLink: (c) => `owncord://invite/${c}` }));
+    mgr.mount(container);
+    const code = container.querySelector(".invite-item__code")!;
+    expect(code.getAttribute("title")).toBe("owncord://invite/abc123xyz");
+    setStreamerModeAuto(true);
+    expect(code.hasAttribute("title")).toBe(false);
+    setStreamerModeAuto(false);
+    expect(code.getAttribute("title")).toBe("owncord://invite/abc123xyz");
+    mgr.destroy?.();
+  });
+
+  it("keeps the hover title with streamer mode off", () => {
+    const mgr = createInviteManager(makeOptions({ formatLink: (c) => `owncord://invite/${c}` }));
+    mgr.mount(container);
+    expect(container.querySelector(".invite-item__code")?.getAttribute("title")).toBe(
+      "owncord://invite/abc123xyz",
+    );
+    mgr.destroy?.();
   });
 });

@@ -13,6 +13,7 @@ export type TabName =
   | "Text & Images"
   | "Notifications"
   | "Keybinds"
+  | "Streamer mode"
   | "Advanced"
   | "Logs"
   | "About";
@@ -27,6 +28,7 @@ export const TAB_ICONS: Record<TabName, IconName> = {
   "Text & Images": "image",
   Notifications: "bell",
   Keybinds: "keyboard",
+  "Streamer mode": "eye-off",
   Advanced: "settings",
   Logs: "scroll-text",
   About: "file-text",
@@ -38,6 +40,8 @@ export const SAFETY = "Safety" satisfies TabName;
 export const MY_UPLOADS = "My uploads" satisfies TabName;
 // i18n-exempt: TabName key; its label is settingsText("tabs.keybinds")
 export const KEYBINDS = "Keybinds" satisfies TabName;
+// i18n-exempt: TabName key; its label is settingsText("tabs.streamerMode")
+export const STREAMER_MODE = "Streamer mode" satisfies TabName;
 // i18n-exempt: TabName key; its label is settingsText("tabs.account")
 export const ACCOUNT = "Account" satisfies TabName;
 // i18n-exempt: TabName key; its label is settingsText("tabs.about")
@@ -58,6 +62,7 @@ export const TAB_LABEL_KEYS = {
   "Text & Images": "tabs.textImages",
   Notifications: "tabs.notifications",
   Keybinds: "tabs.keybinds",
+  "Streamer mode": "tabs.streamerMode",
   Advanced: "tabs.advanced",
   Logs: "tabs.logs",
   About: "tabs.about",

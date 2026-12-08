@@ -62,6 +62,11 @@
     "button-name": 1,
     "color-contrast": 3
   },
+  "settings/Streamer mode": {
+    "aria-required-children": 1,
+    "button-name": 1,
+    "color-contrast": 3
+  },
   "settings/Text & images": {
     "aria-required-children": 1,
     "button-name": 1,

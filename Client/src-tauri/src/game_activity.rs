@@ -46,6 +46,9 @@ mod proc_linux;
 mod scan_tests;
 #[cfg(test)]
 mod steam_sandbox_tests;
+pub mod streaming;
+#[cfg(test)]
+mod streaming_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]

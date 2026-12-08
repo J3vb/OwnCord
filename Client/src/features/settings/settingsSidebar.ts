@@ -20,6 +20,7 @@ import {
   KEYBINDS,
   MY_UPLOADS,
   SAFETY,
+  STREAMER_MODE,
   TAB_ICONS,
   TAB_LABEL_KEYS,
   tabId,
@@ -276,14 +277,15 @@ function watchUpdateDot(btn: HTMLButtonElement): () => void {
   });
 }
 
-/** The tabs under "App Settings". The Android app has no keybinds to set. */
+/** The tabs under "App Settings". The Android app has no keybinds to set and
+ *  nothing to stream from. */
 function appTabNames(): TabName[] {
   return (Object.keys(TAB_LABEL_KEYS) as TabName[]).filter(
     (name) =>
       name !== ACCOUNT &&
       name !== SAFETY &&
       name !== MY_UPLOADS &&
-      !(name === KEYBINDS && isAndroidApp()),
+      !((name === KEYBINDS || name === STREAMER_MODE) && isAndroidApp()),
   );
 }
 

@@ -233,6 +233,7 @@ export const settingsNotificationsEntries = {
   "keybinds.action.toggleCamera": "Toggle camera",
   "keybinds.action.toggleScreenshare": "Toggle screen share",
   "keybinds.action.disconnect": "Disconnect from voice",
+  "keybinds.action.toggleStreamerMode": "Toggle streamer mode",
   "keybinds.action.uploadFile": "Upload file",
   "keybinds.action.editLastMessage": "Edit last message",
   "keybinds.action.bold": "Bold",
