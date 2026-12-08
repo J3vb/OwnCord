@@ -120,7 +120,7 @@ describe("notifyIncomingMessage", () => {
       });
     });
 
-    it("titles a webhook message with the webhook's name, not the hidden account's", async () => {
+    it("titles a webhook message with the webhook's name and a BOT mark, not the hidden account's", async () => {
       const sendNotification = await armDesktopNotifications();
 
       notifyIncomingMessage(
@@ -134,7 +134,7 @@ describe("notifyIncomingMessage", () => {
 
       await vi.waitFor(() => {
         expect(sendNotification).toHaveBeenCalledWith({
-          title: "Deploys in #general",
+          title: "Deploys (BOT) in #general",
           body: "shipped",
         });
       });
@@ -153,7 +153,45 @@ describe("notifyIncomingMessage", () => {
       );
 
       await vi.waitFor(() => {
-        expect(sendNotification).toHaveBeenCalledWith({ title: "Webhook in #general", body: "x" });
+        expect(sendNotification).toHaveBeenCalledWith({
+          title: "Webhook (BOT) in #general",
+          body: "x",
+        });
+      });
+    });
+
+    it("keeps the BOT mark in view after a long webhook name, also when it mentions you", async () => {
+      const sendNotification = await armDesktopNotifications();
+
+      notifyIncomingMessage(
+        makePayload({
+          user: { id: 2, username: "webhook", avatar: null },
+          webhook_author: { name: "A".repeat(79), webhook_id: 7 },
+          channel_id: 1,
+          content: "hey @Me",
+          mentions: [1],
+        }),
+      );
+
+      await vi.waitFor(() => {
+        const call = (sendNotification as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+        expect(call.title).toBe(`${"A".repeat(31)}… (BOT) mentioned you in #general`);
+      });
+    });
+
+    it("gives a member's message no BOT mark", async () => {
+      const sendNotification = await armDesktopNotifications();
+
+      notifyIncomingMessage(
+        makePayload({
+          user: { id: 2, username: "Bot", avatar: null },
+          channel_id: 1,
+          content: "x",
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(sendNotification).toHaveBeenCalledWith({ title: "Bot in #general", body: "x" });
       });
     });
 

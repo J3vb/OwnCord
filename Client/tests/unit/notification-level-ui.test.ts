@@ -100,6 +100,7 @@ describe("NotificationsTab - the server row follows the admin's default", () => 
   });
 
   it("names the admin's default, and relabels at once when it changes while open", () => {
+    setGlobalNotificationLevel("all");
     setServerNotificationDefault("mentions");
     const tab = build();
     expect(followOption(tab).textContent).toBe("Use server default (Only @mentions)");
@@ -108,6 +109,23 @@ describe("NotificationsTab - the server row follows the admin's default", () => 
     expect(followOption(tab).textContent).toBe("Use server default (All messages)");
 
     setServerNotificationDefault("");
+    expect(followOption(tab).textContent).toBe("Follow global setting");
+  });
+
+  it("says follow global while the admin's default is louder than the global level", () => {
+    setGlobalNotificationLevel("nothing");
+    setServerNotificationDefault("all");
+    expect(followOption(build()).textContent).toBe("Follow global setting");
+  });
+
+  it("relabels at once when the global level changes while open", () => {
+    setGlobalNotificationLevel("all");
+    setServerNotificationDefault("all");
+    const tab = build();
+    expect(followOption(tab).textContent).toBe("Use server default (All messages)");
+
+    tab.querySelector<HTMLElement>("[data-testid='notification-level-mentions']")!.click();
+    expect(getGlobalNotificationLevel()).toBe("mentions");
     expect(followOption(tab).textContent).toBe("Follow global setting");
   });
 });

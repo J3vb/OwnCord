@@ -89,7 +89,8 @@ export const settingsNotificationsEntries = {
   "notifications.sound.ptt.desc": "A quiet tick when your talk key opens and closes your mic",
   "notifications.sound.preview": "Play {sound}",
   "notifications.level.label": "Notification level",
-  "notifications.level.desc": "Default for every server. A server can override it below.",
+  "notifications.level.desc":
+    "Default for every server. A server can override it below. A server admin's default can make it quieter, never louder.",
   "notifications.level.all": "All messages",
   "notifications.level.mentions": "Only @mentions",
   "notifications.level.nothing": "Nothing",

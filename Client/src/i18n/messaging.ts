@@ -192,6 +192,7 @@ export const messagingText = defineCatalog("messaging", {
   "webhook.tag": "BOT",
   "webhook.tagTitle": "Posted by a webhook",
   "webhook.unknownName": "Webhook",
+  "webhook.taggedName": "{name} ({tag})",
   "reply.jumpTitle": "Jump to the replied-to message",
   "reply.unknown": "Reply to unknown message",
   "group.add": "{author} added {target} to the group",

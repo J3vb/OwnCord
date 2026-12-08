@@ -1,8 +1,9 @@
 /**
  * The admin layers of the notification level resolution. Order, first one
- * set wins: the member's channel level, the member's server level, the
- * admin's channel default, the admin's server default, the member's global
- * level.
+ * set wins: the member's channel level, the member's server level, then the
+ * member's global level with the admin's channel default (else the admin's
+ * server default) applied to it. An admin default can lower the global level
+ * and never raise it: the global level is the member's own choice.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { setChannelMutesHost } from "@lib/prefs/channelMutes";
@@ -19,6 +20,7 @@ import {
   channelLevelResolver,
   channelNotificationLevel,
   defaultNotificationLevelForChannel,
+  serverNotificationDefaultInForce,
   setChannelNotificationLevel,
   setGlobalNotificationLevel,
   setServerNotificationLevel,
@@ -47,40 +49,87 @@ afterEach(() => {
 });
 
 describe("level resolution with admin defaults", () => {
-  it("walks all five layers, first one set wins", () => {
-    setGlobalNotificationLevel("nothing");
-    expect(level()).toBe("nothing"); // 5: the member's global level
+  it("walks the layers, first one set wins", () => {
+    setGlobalNotificationLevel("all");
+    expect(level()).toBe("all"); // the member's global level
 
     setServerNotificationDefault("mentions");
-    expect(level()).toBe("mentions"); // 4: the admin's server default
+    expect(level()).toBe("mentions"); // the admin's server default lowers it
 
     setChannelNotificationDefault(CH, "all");
-    expect(level()).toBe("all"); // 3: the admin's channel default
+    expect(level()).toBe("all"); // the admin's channel default beats the server one
 
     setServerNotificationLevel("nothing");
-    expect(level()).toBe("nothing"); // 2: the member's server level
+    expect(level()).toBe("nothing"); // the member's server level
 
     setChannelNotificationLevel(CH, "mentions");
-    expect(level()).toBe("mentions"); // 1: the member's channel level
+    expect(level()).toBe("mentions"); // the member's channel level
   });
 
-  it("the member's server level beats the admin's channel default", () => {
+  it("a global level of Nothing is not raised by an admin default of All", () => {
+    setGlobalNotificationLevel("nothing");
+    setServerNotificationDefault("all");
+    expect(level()).toBe("nothing");
+    setChannelNotificationDefault(CH, "all");
+    expect(level()).toBe("nothing");
+    expect(defaultNotificationLevelForChannel(CH)).toBe("nothing");
+  });
+
+  it("a global level of Only @mentions is not raised by an admin default of All", () => {
+    setGlobalNotificationLevel("mentions");
+    setServerNotificationDefault("all");
+    expect(level()).toBe("mentions");
+    expect(serverNotificationDefaultInForce()).toBeNull();
+  });
+
+  it("an untouched global level takes an admin default of Only @mentions", () => {
+    // Nothing stored: the global level reads as its default.
+    expect(localStorage.getItem("owncord:settings:notificationLevel")).toBeNull();
+    setServerNotificationDefault("mentions");
+    expect(level()).toBe("mentions");
+    expect(serverNotificationDefaultInForce()).toBe("mentions");
+  });
+
+  it("an admin default of Only @mentions lowers a global level of All", () => {
+    setGlobalNotificationLevel("all");
+    setServerNotificationDefault("mentions");
+    expect(level()).toBe("mentions");
+    expect(serverNotificationDefaultInForce()).toBe("mentions");
+  });
+
+  it("the member's server level beats the admin's defaults in both directions", () => {
+    setGlobalNotificationLevel("mentions");
+    setServerNotificationDefault("mentions");
+    setChannelNotificationDefault(CH, "mentions");
+    setServerNotificationLevel("all");
+    expect(level()).toBe("all");
+
+    setGlobalNotificationLevel("all");
+    setServerNotificationDefault("all");
     setChannelNotificationDefault(CH, "all");
     setServerNotificationLevel("mentions");
     expect(level()).toBe("mentions");
   });
 
-  it("a channel without an admin default falls through to the server default", () => {
+  it("the admin's channel default beats the server default when the member chose nothing", () => {
+    setGlobalNotificationLevel("all");
     setServerNotificationDefault("all");
     setChannelNotificationDefault(CH, "mentions");
     expect(level(CH)).toBe("mentions");
     expect(level(CH + 1)).toBe("all");
+
+    setServerNotificationDefault("mentions");
+    setChannelNotificationDefault(CH, "all");
+    expect(level(CH)).toBe("all");
+    expect(level(CH + 1)).toBe("mentions");
   });
 
   it("what a channel follows when the member chose nothing excludes the member's channel level", () => {
-    setChannelNotificationDefault(CH, "all");
+    setGlobalNotificationLevel("all");
+    setServerNotificationDefault("all");
+    setChannelNotificationDefault(CH, "mentions");
     setChannelNotificationLevel(CH, "nothing");
-    expect(defaultNotificationLevelForChannel(CH)).toBe("all");
+    expect(defaultNotificationLevelForChannel(CH)).toBe("mentions");
     expect(level()).toBe("nothing");
   });
 

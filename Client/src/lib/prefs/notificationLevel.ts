@@ -26,17 +26,21 @@
  * JSON parse (the badge reads it once per count via `channelLevelResolver`).
  *
  * An admin can also set a default level for the server and for single
- * channels (`notificationDefaults.ts`), for members who have not chosen. The
- * resolution order, first one set wins:
+ * channels (`notificationDefaults.ts`), for members who have not chosen a
+ * level for that server or channel. The resolution order, first one set wins:
  *
  *   1. the member's device level for the channel;
  *   2. the member's device level for the server;
- *   3. the admin's default for the channel;
- *   4. the admin's default for the server;
- *   5. the member's device global level.
+ *   3. the device global level, with the admin's default for the channel (or,
+ *      when the channel has none, for the server) applied to it.
  *
- * With no admin default set (an older server, or none chosen) layers 3 and 4
- * are empty and the order is what it was before they existed.
+ * The global level is the member's own choice too, but the stored value
+ * cannot tell a chosen level from the one `settleNotificationLevelDefault`
+ * recorded at first start. So an admin default may only make layer 3 quieter
+ * than the global level, never louder: a member who chose Nothing or Only
+ * @mentions on this device is never raised to All by a server's default.
+ * With no admin default set (an older server, or none chosen) layer 3 is the
+ * global level, as it was before admin defaults existed.
  *
  * This module only decides *whether* a level permits a notification; the
  * per-channel mute (`channel-mutes.ts`) and the focused-window check stay
@@ -129,16 +133,40 @@ export function clearServerNotificationLevel(): void {
   savePref(serverKey(), null);
 }
 
+/** How much each level lets through, so two levels can be compared. */
+const LOUDNESS: Readonly<Record<NotificationLevel, number>> = { nothing: 0, mentions: 1, all: 2 };
+
+/**
+ * The global level with an admin default applied: the default wins only when
+ * it is quieter, so it can lower the member's level and never raise it.
+ */
+function applyAdminDefault(
+  admin: NotificationLevel | null,
+  global: NotificationLevel,
+): NotificationLevel {
+  return admin !== null && LOUDNESS[admin] < LOUDNESS[global] ? admin : global;
+}
+
+/**
+ * The admin's server default when it decides the server's level for a member
+ * who has not chosen one (it is not louder than the global level), else null.
+ */
+export function serverNotificationDefaultInForce(): NotificationLevel | null {
+  const admin = getServerNotificationDefault();
+  return admin !== null && LOUDNESS[admin] <= LOUDNESS[getGlobalNotificationLevel()] ? admin : null;
+}
+
 /**
  * What a channel resolves to when the member has chosen nothing for it
- * (layers 2 to 5): what "follow the default" means for that channel.
+ * (layers 2 and 3): what "follow the default" means for that channel.
  */
 export function defaultNotificationLevelForChannel(channelId: number): NotificationLevel {
   return (
     getServerNotificationLevel() ??
-    getChannelNotificationDefault(channelId) ??
-    getServerNotificationDefault() ??
-    getGlobalNotificationLevel()
+    applyAdminDefault(
+      getChannelNotificationDefault(channelId) ?? getServerNotificationDefault(),
+      getGlobalNotificationLevel(),
+    )
   );
 }
 
@@ -208,9 +236,7 @@ export function channelLevelResolver(): (channelId: number) => NotificationLevel
   return (channelId) =>
     overrides.get(channelId) ??
     memberServer ??
-    getChannelNotificationDefault(channelId) ??
-    serverDefault ??
-    global;
+    applyAdminDefault(getChannelNotificationDefault(channelId) ?? serverDefault, global);
 }
 
 export interface NotificationSubject {

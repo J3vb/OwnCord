@@ -61,12 +61,19 @@ describe("channel menu - notification settings", () => {
   });
 
   it("labels the default with the admin's channel default, else the admin's server default", () => {
+    setGlobalNotificationLevel("all");
     setServerNotificationDefault("all");
     openMenu(channel());
     expect(q("ctx-notify-default")!.textContent).toBe("Use Server Default (All messages)");
     document.querySelector(".channel-ctx-menu")?.remove();
 
     setChannelNotificationDefault(5, "mentions");
+    openMenu(channel());
+    expect(q("ctx-notify-default")!.textContent).toBe("Use Server Default (Only @mentions)");
+  });
+
+  it("labels the default with the global level when the admin's default is louder", () => {
+    setServerNotificationDefault("all");
     openMenu(channel());
     expect(q("ctx-notify-default")!.textContent).toBe("Use Server Default (Only @mentions)");
   });
