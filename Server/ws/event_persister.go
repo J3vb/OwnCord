@@ -41,6 +41,10 @@ type EventPersister struct {
 	// only after observing stop closed; that close/receive pair is the happens-
 	// before, so no lock. nil means drain fully.
 	stopCtxDone <-chan struct{}
+	// stopping ends when Stop is called. A flush already running then, while
+	// the owner is still live, gets persisterFinalFlushTimeout more.
+	stopping     context.Context
+	markStopping context.CancelFunc
 
 	persisted atomic.Uint64
 	dropped   atomic.Uint64
@@ -67,14 +71,17 @@ func NewEventPersister(s EventStore, queueSize, batchSize int, flushEvery time.D
 	if flushEvery <= 0 {
 		flushEvery = 100 * time.Millisecond
 	}
+	stopping, markStopping := context.WithCancel(context.Background())
 	return &EventPersister{
-		store:      s,
-		queue:      make(chan pendingEvent, queueSize),
-		batchSize:  batchSize,
-		flushEvery: flushEvery,
-		stop:       make(chan struct{}),
-		done:       make(chan struct{}),
-		flushReq:   make(chan chan struct{}),
+		stopping:     stopping,
+		markStopping: markStopping,
+		store:        s,
+		queue:        make(chan pendingEvent, queueSize),
+		batchSize:    batchSize,
+		flushEvery:   flushEvery,
+		stop:         make(chan struct{}),
+		done:         make(chan struct{}),
+		flushReq:     make(chan chan struct{}),
 	}
 }
 
@@ -160,6 +167,7 @@ func (p *EventPersister) Stop(ctx context.Context) {
 		// close, so no data race.
 		p.stopCtxDone = ctx.Done()
 		close(p.stop)
+		p.markStopping()
 	})
 	if !p.started.Load() {
 		// run() never launched, so done will never close.
@@ -272,17 +280,19 @@ func (p *EventPersister) run(ctx context.Context) {
 	}
 	// flush writes the batch while the loop runs. A cancelled context makes the
 	// store reject the statement, so it writes on the owner's context without
-	// its cancellation: a flush running, or starting because select picked
-	// another ready case, when the owner ends gets persisterFinalFlushTimeout more.
+	// its cancellation. A flush running, or starting because select picked
+	// another ready case, when the owner ends or Stop is called gets
+	// persisterFinalFlushTimeout more, so a stalled store cannot hold Stop.
 	flush := func() {
-		fctx, release := syncutil.GraceContext(ctx, persisterFinalFlushTimeout)
+		fctx, release := syncutil.GraceContext(ctx, persisterFinalFlushTimeout, p.stopping, persisterFinalFlushTimeout)
 		defer release()
 		flushWith(fctx)
 	}
 	// stopDrain writes what is still queued once Stop is called, bounded by the
 	// Stop context: once it fires, do one final flush and exit. The persister
 	// stops while its owner is still live, so the drain has its own deadline: a
-	// stalled store cannot hold shutdown longer than persisterFinalFlushTimeout.
+	// stalled store cannot hold the drain longer than persisterFinalFlushTimeout
+	// (after any in-loop flush that was running, which flush bounds the same way).
 	// run finishes any in-flight flush before closing p.done, so Stop's caller
 	// never closes the store under a live flusher.
 	stopDrain := func() {

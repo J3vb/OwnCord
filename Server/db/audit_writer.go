@@ -49,6 +49,10 @@ type AuditWriter struct {
 	// stopCtxDone is the Done channel of Stop's context, read by run only after
 	// observing stop closed (happens-before without a lock). Nil drains fully.
 	stopCtxDone <-chan struct{}
+	// stopSignal ends when Stop is called. A flush already running then, while
+	// the owner is still live, gets strandedWriteTimeout more.
+	stopSignal   context.Context
+	markStopping context.CancelFunc
 
 	persisted atomic.Uint64
 	dropped   atomic.Uint64
@@ -74,14 +78,17 @@ func NewAuditWriter(s AuditStore, queueSize, batchSize int, flushEvery time.Dura
 	if flushEvery <= 0 {
 		flushEvery = 100 * time.Millisecond
 	}
+	stopping, markStopping := context.WithCancel(context.Background())
 	return &AuditWriter{
-		store:      s,
-		queue:      make(chan AuditEntry, queueSize),
-		batchSize:  batchSize,
-		flushEvery: flushEvery,
-		stop:       make(chan struct{}),
-		done:       make(chan struct{}),
-		flushReq:   make(chan chan struct{}),
+		stopSignal:   stopping,
+		markStopping: markStopping,
+		store:        s,
+		queue:        make(chan AuditEntry, queueSize),
+		batchSize:    batchSize,
+		flushEvery:   flushEvery,
+		stop:         make(chan struct{}),
+		done:         make(chan struct{}),
+		flushReq:     make(chan chan struct{}),
 	}
 }
 
@@ -170,6 +177,7 @@ func (w *AuditWriter) Stop(ctx context.Context) {
 		// Published before close(w.stop) so run()'s read after observing the close is race-free.
 		w.stopCtxDone = ctx.Done()
 		close(w.stop)
+		w.markStopping()
 	})
 	if !w.started.Load() {
 		return
@@ -317,17 +325,19 @@ func (w *AuditWriter) run(ctx context.Context) {
 	}
 	// flush writes the batch while the loop runs. A cancelled context makes the
 	// store reject the statement, so it writes on the owner's context without
-	// its cancellation: a flush running, or starting because select picked
-	// another ready case, when the owner ends gets strandedWriteTimeout more.
+	// its cancellation. A flush running, or starting because select picked
+	// another ready case, when the owner ends or Stop is called gets
+	// strandedWriteTimeout more, so a stalled store cannot hold Stop.
 	flush := func() {
-		fctx, release := syncutil.GraceContext(ctx, strandedWriteTimeout)
+		fctx, release := syncutil.GraceContext(ctx, strandedWriteTimeout, w.stopSignal, strandedWriteTimeout)
 		defer release()
 		flushWith(fctx)
 	}
 	// stopDrain writes what is left once Stop is called, bounded by
 	// w.stopCtxDone: once it fires, flush once and exit. The writer stops while
 	// its owner is still live, so the drain has its own deadline: a stalled
-	// store cannot hold shutdown longer than strandedWriteTimeout. Any in-flight
+	// store cannot hold the drain longer than strandedWriteTimeout (after any
+	// in-loop flush that was running, which flush bounds the same way). Any in-flight
 	// flush finishes before w.done closes, so Stop's caller never closes the
 	// store under it.
 	stopDrain := func() {

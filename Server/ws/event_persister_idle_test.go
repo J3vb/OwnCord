@@ -134,12 +134,40 @@ func TestEventPersister_OwnerCancelWritesEventsBeforeTheTimer(t *testing.T) {
 }
 
 // stalledEventStore never finishes a write: it returns only when its context
-// ends.
-type stalledEventStore struct{ EventStore }
+// ends. entered, when set, is closed the first time a write starts.
+type stalledEventStore struct {
+	EventStore
+	entered chan struct{}
+	once    *sync.Once
+}
 
-func (stalledEventStore) PersistEvents(ctx context.Context, _ []db.PersistedEvent) (int, error) {
+func (s stalledEventStore) PersistEvents(ctx context.Context, _ []db.PersistedEvent) (int, error) {
+	if s.entered != nil {
+		s.once.Do(func() { close(s.entered) })
+	}
 	<-ctx.Done()
 	return 0, ctx.Err()
+}
+
+// TestEventPersister_StopDuringAStalledTimedFlushEndsWithALiveOwner stops the
+// persister while its timed flush is already stuck in the store and the owner
+// is still live: that flush must end within persisterFinalFlushTimeout of Stop.
+func TestEventPersister_StopDuringAStalledTimedFlushEndsWithALiveOwner(t *testing.T) {
+	t.Parallel()
+	store := stalledEventStore{entered: make(chan struct{}), once: &sync.Once{}}
+	p := NewEventPersister(store, 64, 50, time.Millisecond)
+	p.Start(t.Context())
+	p.Enqueue(1, "broadcast", 0, []byte(`{}`))
+	select {
+	case <-store.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the timed flush never reached the store")
+	}
+	start := time.Now()
+	p.Stop(context.Background())
+	if took := time.Since(start); took > persisterFinalFlushTimeout+3*time.Second {
+		t.Fatalf("Stop during a stalled timed flush took %v with the owner live, want about %v", took, persisterFinalFlushTimeout)
+	}
 }
 
 // TestEventPersister_StopOnAStalledStoreEndsWithALiveOwner pins the stop
