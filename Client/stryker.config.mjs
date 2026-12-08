@@ -131,6 +131,7 @@ const MOVED_NOT_MUTATED = [
   "src/features/messaging/composer/inputDraft.ts",
   "src/features/messaging/composer/inputDrop.ts",
   "src/features/messaging/composer/inputEvents.ts",
+  "src/features/messaging/composer/inputGifChip.ts",
   "src/features/messaging/composer/inputPopups.ts",
   "src/features/messaging/composer/inputSend.ts",
   "src/features/messaging/composer/inputShared.ts",

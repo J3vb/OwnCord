@@ -8,6 +8,7 @@ import type {
 } from "../../../features/messaging/MessageInput";
 import { getChannelMessages } from "@stores/messages.store";
 import { loadSavedDraft, saveDraft, type SavedDraft } from "@lib/prefs/savedDrafts";
+import { isBlankDraft } from "../../../features/messaging/channelTeardown";
 import { DRAFT_SAVE_DELAY_MS } from "./channelShared";
 import type { ChannelState, ChannelApi } from "./channelState";
 
@@ -34,7 +35,7 @@ export function createChannelDrafts(st: ChannelState, cc: ChannelApi) {
   function scheduleDraftSave(): void {
     if (st.draftSaveTimer !== null) clearTimeout(st.draftSaveTimer);
     const draft = st.messageInput?.peekDraft();
-    if (draft !== undefined && draft.content === "" && draft.replyTo === null) {
+    if (draft !== undefined && isBlankDraft(draft)) {
       saveMountedDraft();
       return;
     }
@@ -55,11 +56,7 @@ export function createChannelDrafts(st: ChannelState, cc: ChannelApi) {
     const gone =
       target !== null &&
       getChannelMessages(channelId).some((m) => m.id === target.messageId && m.deleted);
-    input.restoreDraft({
-      content: saved.content,
-      replyTo: gone ? null : target,
-      attachments: [],
-    });
+    input.restoreDraft({ ...saved, replyTo: gone ? null : target, attachments: [] });
   }
 
   /** 2A-3: give files a send did not carry back to the composer of the
@@ -84,13 +81,13 @@ export function createChannelDrafts(st: ChannelState, cc: ChannelApi) {
     }
     const stashed = st.draftByChannel.get(sentTo);
     st.draftByChannel.set(sentTo, {
+      ...stashed,
       content: stashed?.content ?? "",
       replyTo: stashed?.replyTo ?? reply,
       attachments: [
         ...(stashed?.attachments ?? []),
         ...files.map((f) => ({ ...f, uploadedAt: 0, unsent: true })),
       ],
-      ...(stashed?.uploads === undefined ? {} : { uploads: stashed.uploads }),
     });
   }
 

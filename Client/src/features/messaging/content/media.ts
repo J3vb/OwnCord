@@ -371,6 +371,26 @@ export function isLoneImageEmbed(content: string): boolean {
   return urls.length === 1 && urls[0] === trimmed;
 }
 
+/** A message's text above a last line that is one inline image or GIF link,
+ *  such as a GIF picked beside typed text. The image stands in for that line,
+ *  so the row hides it and shows `head` as the text. Null for anything else,
+ *  a message that is only the link included (see isLoneImageEmbed). */
+export function splitTrailingImageEmbed(
+  content: string,
+): { readonly head: string; readonly url: string } | null {
+  const trimmed = content.trimEnd();
+  const cut = trimmed.lastIndexOf("\n");
+  if (cut === -1) return null;
+  const url = trimmed.slice(cut + 1).trim();
+  const head = trimmed.slice(0, cut);
+  if (head.trim() === "" || !isLoneImageEmbed(url)) return null;
+  // The same address, once more higher up, would be shown or hidden with it;
+  // past the embed limit no embed would stand in for the hidden line.
+  const urls = extractUrls(trimmed);
+  if (urls.filter((u) => u === url).length !== 1) return null;
+  return new Set(urls).size <= MAX_EMBEDS_PER_MESSAGE ? { head, url } : null;
+}
+
 /** One URL's embed (YouTube player, inline image, link card), or null when
  *  it gets none. Concealed until the viewer consented to it. */
 function renderUrlEmbed(url: string): HTMLElement | null {

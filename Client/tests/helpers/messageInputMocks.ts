@@ -8,7 +8,7 @@ export let lastEmojiPickerOptions: {
 
 /** Captured GIF picker callbacks so tests can simulate selection. */
 export type CapturedGifPickerOptions = {
-  onSelect: (url: string) => void;
+  onSelect: (url: string, previewUrl: string) => void;
   onClose: () => void;
   onUnavailable?: (reason: string) => void;
 };

@@ -172,6 +172,8 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
     s("images.inline.desc"),
     s("images.animateGifs.label"),
     s("images.animateGifs.desc"),
+    s("images.sendGifs.label"),
+    s("images.sendGifs.desc"),
     s("images.animateEmoji.label"),
     s("images.animateEmoji.desc"),
     externalConsentText("reset.label"),

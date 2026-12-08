@@ -150,6 +150,7 @@ const SETTINGS_ALLOWLIST = [
   "showEmbeds",
   "inlineMedia",
   "animateGifs",
+  "sendGifsImmediately",
   "desktopNotifications",
   "flashTaskbar",
   "suppressEveryone",

@@ -13,6 +13,7 @@ import type {
   ReplyTarget,
   ComposerDraft,
   DraftUpload,
+  DraftGif,
 } from "../MessageInput";
 
 export interface InputState {
@@ -102,6 +103,12 @@ export interface InputState {
     /** A draft moved into this file, returned to the composer if the upload fails. */
     draftText?: string;
   }[];
+  /** The GIF picked into the composer, sent with the next message. Not an
+   *  attachment: it travels as its address in the text and is outside the
+   *  attachment limit. */
+  pendingGif: DraftGif | null;
+  /** The preview chip showing `pendingGif` in the preview bar. */
+  gifChipEl: HTMLDivElement | null;
   /** Uploads getDraft() handed to the draft; destroy() leaves them running. */
   readonly handedOff: Set<DraftUpload>;
   /** References to picker close functions, set by mount() for destroy() to call. */
@@ -201,7 +208,10 @@ export interface InputApi {
     handle: DraftUpload,
   ): Promise<void>;
   openFilePicker(): void;
-  peekDraft(): { content: string; replyTo: ReplyTarget | null };
+  peekDraft(): { content: string; replyTo: ReplyTarget | null; gif?: DraftGif };
+  setPickedGif(gif: DraftGif): void;
+  clearPickedGif(): void;
+  refreshGifPreview(): void;
   getDraft(): ComposerDraft;
   restoreDraft(draft: ComposerDraft): void;
   addUnsentChip(att: SentAttachment): boolean;

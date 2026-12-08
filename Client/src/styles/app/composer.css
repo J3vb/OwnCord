@@ -65,6 +65,54 @@
 .attachment-preview-remove:hover {
   background: var(--scrim-hover);
 }
+/* The GIF waiting to be sent: its picture reopens the picker, the tag names it. */
+.gif-chip {
+  min-width: 80px;
+  min-height: 80px;
+}
+.gif-chip .attachment-preview-img {
+  min-width: 80px;
+  min-height: 80px;
+}
+.gif-chip-open {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.gif-chip-tag {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  background: var(--bg-overlay);
+  color: var(--on-fill);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  letter-spacing: 0.5px;
+  pointer-events: none;
+}
+/* A phone's thumb needs 44px: the button grows, the round fill stays 24px. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  .gif-chip-remove {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 0;
+    background: none;
+  }
+  .gif-chip-remove svg {
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    padding: 5px;
+    border-radius: var(--radius-circle);
+    background: var(--bg-overlay);
+  }
+}
 .attachment-preview-spoiler {
   position: absolute;
   top: 2px;
