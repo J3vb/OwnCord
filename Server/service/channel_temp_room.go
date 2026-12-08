@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db"
@@ -106,15 +107,16 @@ func (s *ChannelService) freeTempRoomName(ctx context.Context, displayName strin
 	if err != nil {
 		return "", fmt.Errorf("%w: failed to list channels: %w", ErrInternal, err)
 	}
-	taken := make(map[string]struct{})
+	var taken []string
 	for i := range channels {
 		if channels[i].Type == "voice" && channels[i].CategoryID == categoryID {
-			taken[strings.ToLower(channels[i].Name)] = struct{}{}
+			taken = append(taken, channels[i].Name)
 		}
 	}
 	name := base
 	for n := 2; n < 100; n++ {
-		if _, ok := taken[strings.ToLower(name)]; !ok {
+		// The same comparison requireChannelNameFree makes, so a name picked here is one a rename could take.
+		if !slices.ContainsFunc(taken, func(t string) bool { return sameChannelName(t, name) }) {
 			return name, nil
 		}
 		name = fmt.Sprintf("%s %d", base, n)
@@ -259,22 +261,37 @@ func (s *ChannelService) requireRoomView(ctx context.Context, actorID, channelID
 	return nil
 }
 
+// tempRoomName is the cleaned new name for the room, or nil when it equals the current one.
+// A member writes this name, so it follows the rules of the other text members show each other
+// (display name, custom status, group DM name), not the admin channel-name cleaner.
+func (s *ChannelService) tempRoomName(ctx context.Context, ch *db.Channel, raw string) (*string, error) {
+	cleaned, err := cleanVisibleBounded(raw, MaxChannelNameLen, "name")
+	if err != nil {
+		// The reason alone, sentinel kept out of the text as the channel-name errors do.
+		reason := strings.TrimPrefix(err.Error(), ErrBadRequest.Error()+": ")
+		return nil, fmt.Errorf("%s%.0w", reason, ErrBadRequest)
+	}
+	if cleaned == "" {
+		return nil, fmt.Errorf("name is required%.0w", ErrBadRequest)
+	}
+	if cleaned == ch.Name {
+		return nil, nil
+	}
+	if !strings.EqualFold(cleaned, ch.Name) {
+		if err := s.requireChannelNameFree(ctx, cleaned, ch.Type, ch.CategoryID, ch.ID); err != nil {
+			return nil, err
+		}
+	}
+	return &cleaned, nil
+}
+
 // tempRoomEditValues is the settings edit changes, checked: a cleaned name free in its
 // category, and a limit within 0..maxVoiceLimit. A setting the edit leaves out, or sets to
 // its current value, is nil, so the write leaves it as the row holds it.
 func (s *ChannelService) tempRoomEditValues(ctx context.Context, ch *db.Channel, edit TempRoomEdit) (name *string, maxUsers *int, err error) {
 	if edit.Name != nil {
-		meta, mErr := cleanChannelMeta(*edit.Name, "", "")
-		if mErr != nil {
-			return nil, nil, mErr
-		}
-		if meta.Name != ch.Name {
-			if !strings.EqualFold(meta.Name, ch.Name) {
-				if fErr := s.requireChannelNameFree(ctx, meta.Name, ch.Type, ch.CategoryID, ch.ID); fErr != nil {
-					return nil, nil, fErr
-				}
-			}
-			name = &meta.Name
+		if name, err = s.tempRoomName(ctx, ch, *edit.Name); err != nil {
+			return nil, nil, err
 		}
 	}
 	if edit.VoiceMaxUsers != nil {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
@@ -224,11 +225,17 @@ func (s *ChannelService) requireChannelNameFree(ctx context.Context, name, chTyp
 	}
 	for i := range channels {
 		c := &channels[i]
-		if c.ID != selfID && c.Type == chType && c.CategoryID == categoryID && strings.EqualFold(c.Name, name) {
+		if c.ID != selfID && c.Type == chType && c.CategoryID == categoryID && sameChannelName(c.Name, name) {
 			return fmt.Errorf("a %s channel named %q already exists in this category%.0w", chType, c.Name, ErrConflict)
 		}
 	}
 	return nil
+}
+
+// sameChannelName reports whether two channel names count as the same in a category: compared as seen
+// (auth.VisibleNameKey), ignoring case, so a name that differs only by characters nobody can see is taken.
+func sameChannelName(a, b string) bool {
+	return strings.EqualFold(auth.VisibleNameKey(a), auth.VisibleNameKey(b))
 }
 
 // channelWriteError turns a failed channel write into the caller's error, nil when it

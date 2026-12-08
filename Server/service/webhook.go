@@ -153,6 +153,9 @@ func webhookStoreError(err error, op string) error {
 		return fmt.Errorf("%w: the picture must be an image you just uploaded", ErrBadRequest)
 	case errors.Is(err, db.ErrWebhookLimit):
 		return fmt.Errorf("%w: the server already has %d webhooks", ErrConflict, db.MaxWebhooks)
+	case errors.Is(err, db.ErrWebhookNameTaken):
+		return fmt.Errorf("%w: an account already uses the name %q, which webhooks need for their messages; rename that account, then try again",
+			ErrConflict, db.WebhookAccountName)
 	}
 	return fmt.Errorf("%w: %s: %w", ErrInternal, op, err)
 }

@@ -57,7 +57,7 @@ database (changes 096 to 102) and the protocol, so read **Upgrading** first.
 
 **Accounts & admin**
 
-- Incoming webhooks: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an `@everyone` switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. The database gains two tables (migration 100). See `docs/webhooks.md`.
+- Incoming webhooks: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an `@everyone` switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. The database gains two tables (migration 100). With the optional WAF on, webhook message bodies are not scanned, like chat messages; the address and headers still are. See `docs/webhooks.md`.
 - Default notification level, set by the admin. Admins can choose All messages or Only `@mentions` for the whole server (Settings, Default notifications) and for single channels (the channel's edit dialog). Members' apps use it for anyone who has not chosen a level for that channel or server, and the choice follows a change straight away. A default can make a member's app quieter than its own notification setting, never louder. Phone push is unchanged, and the database gains one column (migration 101).
 
 **Desktop app**
@@ -105,6 +105,7 @@ database (changes 096 to 102) and the protocol, so read **Upgrading** first.
 - The retired `push.dispatch_enabled` setting is gone. A value left in the config file or the stored settings is ignored with a warning; phone pushes are switched with `push.enabled`, as before.
 - Windows programs (`.exe`, `.dll`) could never be uploaded, even with the extension taken off the blocked list — the owner can now allow them by removing `exe` or `dll` from the blocked file types (an empty list allows them too). Still blocked by default; a program renamed to another extension is still refused.
 - Successful file and picture downloads and the built-in voice server's routine room listings are now logged at debug, not info; failures still show.
+- A channel name that differs from another channel's name in the same category only by characters that cannot be seen now counts as the same name.
 
 **Speed**
 

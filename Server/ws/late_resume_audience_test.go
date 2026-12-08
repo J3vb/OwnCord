@@ -208,7 +208,7 @@ func TestRecipientsFrame_ProducersCarryAMark(t *testing.T) {
 	leave := buildVoiceLeave(f.chID, f.users[0])
 
 	producers := map[string]func(){
-		"broadcastChannelScoped":        func() { h.broadcastChannelScoped(ctx, f.chID, renameFrame(), "channel_update") },
+		"broadcastChannelScoped":        func() { h.broadcastChannelScoped(ctx, f.chID, renameFrame()) },
 		"broadcastVoiceEvent":           func() { h.broadcastVoiceEvent(ctx, f.chID, f.users[0], leave) },
 		"broadcastVoiceEventWithLeaver": func() { h.broadcastVoiceEventWithLeaver(ctx, f.chID, leave, f.users[0]) },
 	}

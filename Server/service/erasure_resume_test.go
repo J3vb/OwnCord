@@ -395,6 +395,76 @@ func TestErasureService_AnnouncesWhatTheErasureRemoved(t *testing.T) {
 	}
 }
 
+// eraseWithRecordingHub erases uid through a runner with a recording hub and returns the hub.
+func eraseWithRecordingHub(ctx context.Context, t *testing.T, database *db.DB, dir string, uid int64) *recordingErasureHub {
+	t.Helper()
+	hub := &recordingErasureHub{}
+	svc := NewErasureService(database)
+	svc.SetFiles(newTestStorage(t, dir))
+	svc.SetHub(hub)
+	mustDo(t, "Erase", svc.Erase(ctx, uid))
+	return hub
+}
+
+// A voice channel status line the subject set is cleared by the erasure, and the channel's
+// viewers are sent the cleared session (rev raised) so it leaves their channel list without a
+// reconnect. Another member keeps the channel occupied, so ready would otherwise still list it.
+func TestErasureService_AnnouncesTheClearedVoiceStatus(t *testing.T) {
+	t.Parallel()
+	database := newTestDB(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	uid, _ := seedErasureMember(ctx, t, database, dir)
+	other, err := database.CreateUser(ctx, "erasure-voice-bystander", "hash", 4)
+	mustDo(t, "CreateUser", err)
+	vc, err := database.CreateChannel(ctx, "erasure-voice", "voice", "", "", 0)
+	mustDo(t, "CreateChannel", err)
+	for _, u := range []int64{uid, other} {
+		_, err := database.ExecContext(ctx, `INSERT INTO voice_states (user_id, channel_id, joined_at) VALUES (?, ?, datetime('now'))`, u, vc)
+		mustDo(t, "seed voice state", err)
+	}
+	set, err := database.SetVoiceChannelStatus(ctx, uid, vc, "subject status")
+	mustDo(t, "SetVoiceChannelStatus", err)
+	hub := eraseWithRecordingHub(ctx, t, database, dir, uid)
+
+	if len(hub.voiceSessions) != 1 {
+		t.Fatalf("voice session notices = %+v, want one", hub.voiceSessions)
+	}
+	got := hub.voiceSessions[0]
+	if got.ChannelID != vc || got.Status != "" || got.StatusBy != nil || got.Rev <= set.Rev {
+		t.Errorf("notice = %+v, want channel %d cleared with rev above %d", got, vc, set.Rev)
+	}
+	sessions, err := database.GetOccupiedVoiceChannelSessions(ctx)
+	mustDo(t, "GetOccupiedVoiceChannelSessions", err)
+	if len(sessions) != 1 || sessions[0].Status != "" || sessions[0].Rev != got.Rev {
+		t.Errorf("occupied sessions after erasure = %+v, want the cleared one", sessions)
+	}
+}
+
+// A join-to-create room the subject owned is renamed and loses its owner, and the channel's viewers are sent
+// its channel_update, while a bystander is still in it.
+func TestErasureService_AnnouncesTheRenamedTempRoom(t *testing.T) {
+	t.Parallel()
+	database := newTestDB(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	uid, _ := seedErasureMember(ctx, t, database, dir)
+	res, err := database.ExecContext(ctx, `INSERT INTO channels (name, type, temp_room, temp_owner_id) VALUES ('erasure-member''s room', 'voice', 1, ?)`, uid)
+	mustDo(t, "seed temp room", err)
+	room, err := res.LastInsertId()
+	mustDo(t, "LastInsertId", err)
+	hub := eraseWithRecordingHub(ctx, t, database, dir, uid)
+
+	if len(hub.channelUpdates) != 1 || hub.channelUpdates[0] != room {
+		t.Errorf("channel updates = %v, want [%d]", hub.channelUpdates, room)
+	}
+	ch, err := database.GetChannel(ctx, room)
+	mustDo(t, "GetChannel", err)
+	if ch == nil || ch.Name != db.ErasedTempRoomName || ch.TempOwnerID != 0 || !ch.TempRoom {
+		t.Errorf("room after erasure = %+v, want a temp room named %q with no owner", ch, db.ErasedTempRoomName)
+	}
+}
+
 // A job resumed by the maintenance loop (after a crash or a failed stage) has no lock-stage
 // snapshot: it still closes the DM, and sends no message ids it does not have.
 func TestErasureService_ResumedJobStillClosesTheDM(t *testing.T) {

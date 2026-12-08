@@ -531,6 +531,18 @@ type recordingErasureHub struct {
 	// bulkDeleted and dmCloses are the post-commit notices, kept apart from calls.
 	bulkDeleted map[int64][]int64
 	dmCloses    []string
+	// voiceSessions are the voice_channel_session notices, in order.
+	voiceSessions []db.VoiceChannelSession
+	// channelUpdates are the channel ids sent a channel_update, in order.
+	channelUpdates []int64
+}
+
+func (h *recordingErasureHub) BroadcastVoiceChannelSession(_ context.Context, sess db.VoiceChannelSession) {
+	h.voiceSessions = append(h.voiceSessions, sess)
+}
+
+func (h *recordingErasureHub) BroadcastChannelUpdateByID(_ context.Context, channelID int64) {
+	h.channelUpdates = append(h.channelUpdates, channelID)
 }
 
 func (h *recordingErasureHub) BroadcastChatBulkDeleted(channelID int64, ids []int64) {

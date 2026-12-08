@@ -63,12 +63,12 @@ func (h *Hub) BroadcastToAll(msg []byte) {
 	h.enqueue(broadcastMsg{channelID: 0, msg: msg}, "global message")
 }
 
-// broadcastChannelScoped enqueues msg for the clients whose role may READ channelID,
-// tagged with it so replay filters too (EventsSinceFiltered replays channelID 0
-// unconditionally). kind only labels the drop warning.
-func (h *Hub) broadcastChannelScoped(ctx context.Context, channelID int64, msg []byte, kind string) {
+// broadcastChannelScoped enqueues a channel_update msg for the clients whose role may READ
+// channelID, tagged with it so replay filters too (EventsSinceFiltered replays channelID 0
+// unconditionally).
+func (h *Hub) broadcastChannelScoped(ctx context.Context, channelID int64, msg []byte) {
 	mark := h.audienceMark()
-	h.broadcastChannelScopedTo(channelID, msg, h.channelReadAudience(ctx, channelID), mark, kind)
+	h.broadcastChannelScopedTo(channelID, msg, h.channelReadAudience(ctx, channelID), mark, "channel_update")
 }
 
 // broadcastChannelScopedTo takes a pre-resolved audience so callers fanning out
@@ -110,7 +110,7 @@ func (h *Hub) BroadcastChannelCreate(ch *db.Channel) {
 // one shared sequenced frame.
 func (h *Hub) BroadcastChannelUpdate(ch *db.Channel) {
 	ctx := context.Background()
-	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)), "channel_update")
+	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)))
 }
 
 // BroadcastChannelDelete sends channel_delete to all clients, deliberately
@@ -163,6 +163,31 @@ func (h *Hub) BroadcastEmojiUpdate(list []*db.Emoji) {
 func (h *Hub) BroadcastChatBulkDeleted(channelID int64, messageIDs []int64) {
 	h.BroadcastToChannel(channelID, buildChatBulkDeleted(channelID, messageIDs))
 	h.noteIfThread(channelID)
+}
+
+// BroadcastVoiceChannelSession sends sess as a voice_channel_session to the clients that may read
+// its channel and those in it, as a status change does. Account erasure uses it for a status line
+// it cleared; sessions exist only for server voice channels, so no DM narrowing applies.
+func (h *Hub) BroadcastVoiceChannelSession(ctx context.Context, sess db.VoiceChannelSession) {
+	h.broadcastVoiceEvent(ctx, sess.ChannelID, 0, buildVoiceChannelSession(sess))
+}
+
+// BroadcastChannelUpdateByID reads channelID and sends its channel_update as BroadcastChannelUpdate does.
+// Account erasure uses it for a join-to-create room it renamed. A channel that is gone (the room emptied and
+// was deleted meanwhile) sends nothing: its channel_delete already went out.
+func (h *Hub) BroadcastChannelUpdateByID(ctx context.Context, channelID int64) {
+	if h.readers.Visibility == nil {
+		return
+	}
+	ch, err := h.readers.Visibility.GetChannel(ctx, channelID)
+	if err != nil {
+		slog.Warn("hub: BroadcastChannelUpdateByID GetChannel failed", "channel_id", channelID, "err", err)
+		return
+	}
+	if ch == nil {
+		return
+	}
+	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)))
 }
 
 // CloseDMForUser tells userID's sockets that channelID left their DM list. dm_channel_close is
