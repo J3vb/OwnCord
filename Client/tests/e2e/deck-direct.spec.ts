@@ -140,4 +140,17 @@ test.describe("Command Deck Direct folder", () => {
     await expect(sidebar).not.toHaveClass(/drawer-open/);
     await expect(button).toBeFocused();
   });
+
+  test("at 780 px Enter on the focused Direct button opens the drawer and focuses the header", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 780, height: 600 } });
+    const sidebar = page.locator("#unified-sidebar");
+    await expect(sidebar).toHaveAttribute("inert", "");
+    const button = page.getByTestId("deck-direct");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(sidebar).toHaveClass(/drawer-open/);
+    await expect(head(page)).toBeFocused();
+  });
 });
