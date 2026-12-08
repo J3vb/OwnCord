@@ -21,12 +21,15 @@ export interface SavedCredential {
 /**
  * The answer to `resume` for a host with a saved sign-in: the token to sign in
  * with; `sign_in_needed` when the host's server no longer accepts it;
+ * `sign_in_unreadable` when the saved sign-in can no longer be read on this
+ * device (the server was not asked, so the session may still be valid);
  * `certificate_unverified` when that server's certificate has to be confirmed
  * first; or `refused` while another server's session is active.
  */
 export type SavedSessionResume =
   | { readonly outcome: "resumed"; readonly username: string; readonly token: string }
   | { readonly outcome: "sign_in_needed" }
+  | { readonly outcome: "sign_in_unreadable" }
   | { readonly outcome: "certificate_unverified" }
   | { readonly outcome: "refused" };
 

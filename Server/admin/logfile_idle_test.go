@@ -96,6 +96,18 @@ func TestLogFile_LineQueuedAsLoopGoesIdleIsSaved(t *testing.T) {
 	waitSavedLines(t, dir, 2)
 }
 
+// TestLogFile_StopReportsLinesDroppedSinceTheLastFlush drops lines while no
+// timed flush is pending: stopping the writer must still report them.
+func TestLogFile_StopReportsLinesDroppedSinceTheLastFlush(t *testing.T) {
+	t.Parallel()
+	lf := startTestLogFile(t, t.TempDir(), time.Hour, nil)
+	lf.dropped.Add(3)
+	lf.Stop(context.Background())
+	if n := lf.dropped.Load(); n != 0 {
+		t.Fatalf("%d dropped lines left unreported after Stop, want 0", n)
+	}
+}
+
 // TestLogFile_ConcurrentEnqueuesAllSaved races producers against the flush timer
 // arming and lapsing: every line must reach disk without Stop.
 func TestLogFile_ConcurrentEnqueuesAllSaved(t *testing.T) {

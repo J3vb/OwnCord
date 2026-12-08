@@ -30,6 +30,10 @@ pub enum SavedSessionResume {
     Resumed { username: String, token: String },
     /// The server no longer accepts the stored token: show the sign-in form.
     SignInNeeded,
+    /// The stored sign-in can never be read again (the phone's key store lost
+    /// its key): show the sign-in form. The server was not asked, so nothing
+    /// is known about the session itself.
+    SignInUnreadable,
     /// The server's certificate is not confirmed, so it was not asked. The
     /// tunnel has raised the certificate prompt.
     CertificateUnverified,
@@ -46,6 +50,7 @@ impl std::fmt::Debug for SavedSessionResume {
                 .field("token", &"[REDACTED]")
                 .finish(),
             Self::SignInNeeded => f.write_str("SignInNeeded"),
+            Self::SignInUnreadable => f.write_str("SignInUnreadable"),
             Self::CertificateUnverified => f.write_str("CertificateUnverified"),
             Self::Refused => f.write_str("Refused"),
         }
@@ -77,7 +82,7 @@ pub async fn resume_saved_session(
     let blob = match stored {
         StoredSignIn::Blob(blob) => blob,
         StoredSignIn::Nothing => return Ok(None),
-        StoredSignIn::KeyLost => return Ok(Some(SavedSessionResume::SignInNeeded)),
+        StoredSignIn::KeyLost => return Ok(Some(SavedSessionResume::SignInUnreadable)),
     };
     let cred = parse_credential_blob(&blob)?;
 
@@ -278,6 +283,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&SavedSessionResume::SignInNeeded).unwrap(),
             r#"{"outcome":"sign_in_needed"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&SavedSessionResume::SignInUnreadable).unwrap(),
+            r#"{"outcome":"sign_in_unreadable"}"#
+        );
+        assert_eq!(
+            format!("{:?}", SavedSessionResume::SignInUnreadable),
+            "SignInUnreadable"
         );
         assert_eq!(
             serde_json::to_string(&SavedSessionResume::CertificateUnverified).unwrap(),
@@ -508,6 +521,11 @@ mod tests {
         assert!(body.contains("#[tauri::command(async)]\npub async fn resume_saved_session("));
         assert_eq!(body.matches("secret_store::").count(), 1);
         assert!(body.contains("run_store_op(move || stored_sign_in(secret_store::get("));
+        // A sign-in that can no longer be read is its own answer, never the
+        // server's refusal: the page must not treat the session as ended.
+        assert!(body.contains(
+            "StoredSignIn::KeyLost => return Ok(Some(SavedSessionResume::SignInUnreadable)),"
+        ));
     }
 
     /// A loopback server that answers one request with `reply` and closes.
