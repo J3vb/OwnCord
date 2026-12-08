@@ -63,12 +63,12 @@ func (h *Hub) BroadcastToAll(msg []byte) {
 	h.enqueue(broadcastMsg{channelID: 0, msg: msg}, "global message")
 }
 
-// broadcastChannelScoped enqueues msg for the clients whose role may READ channelID,
-// tagged with it so replay filters too (EventsSinceFiltered replays channelID 0
-// unconditionally). kind only labels the drop warning.
-func (h *Hub) broadcastChannelScoped(ctx context.Context, channelID int64, msg []byte, kind string) {
+// broadcastChannelScoped enqueues a channel_update msg for the clients whose role may READ
+// channelID, tagged with it so replay filters too (EventsSinceFiltered replays channelID 0
+// unconditionally).
+func (h *Hub) broadcastChannelScoped(ctx context.Context, channelID int64, msg []byte) {
 	mark := h.audienceMark()
-	h.broadcastChannelScopedTo(channelID, msg, h.channelReadAudience(ctx, channelID), mark, kind)
+	h.broadcastChannelScopedTo(channelID, msg, h.channelReadAudience(ctx, channelID), mark, "channel_update")
 }
 
 // broadcastChannelScopedTo takes a pre-resolved audience so callers fanning out
@@ -110,7 +110,7 @@ func (h *Hub) BroadcastChannelCreate(ch *db.Channel) {
 // one shared sequenced frame.
 func (h *Hub) BroadcastChannelUpdate(ch *db.Channel) {
 	ctx := context.Background()
-	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)), "channel_update")
+	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)))
 }
 
 // BroadcastChannelDelete sends channel_delete to all clients, deliberately
@@ -187,7 +187,7 @@ func (h *Hub) BroadcastChannelUpdateByID(ctx context.Context, channelID int64) {
 	if ch == nil {
 		return
 	}
-	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)), "channel_update")
+	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)))
 }
 
 // CloseDMForUser tells userID's sockets that channelID left their DM list. dm_channel_close is

@@ -259,30 +259,38 @@ func (s *ChannelService) requireRoomView(ctx context.Context, actorID, channelID
 	return nil
 }
 
+// tempRoomName is the cleaned new name for the room, or nil when it equals the current one.
+// A member writes this name, so it follows the rules of the other text members show each other
+// (display name, custom status, group DM name), not the admin channel-name cleaner.
+func (s *ChannelService) tempRoomName(ctx context.Context, ch *db.Channel, raw string) (*string, error) {
+	cleaned, err := cleanVisibleBounded(raw, MaxChannelNameLen, "name")
+	if err != nil {
+		if !errors.Is(err, ErrBadRequest) {
+			err = fmt.Errorf("%w: %w", ErrBadRequest, err)
+		}
+		return nil, err
+	}
+	if cleaned == "" {
+		return nil, fmt.Errorf("name is required%.0w", ErrBadRequest)
+	}
+	if cleaned == ch.Name {
+		return nil, nil
+	}
+	if !strings.EqualFold(cleaned, ch.Name) {
+		if err := s.requireChannelNameFree(ctx, cleaned, ch.Type, ch.CategoryID, ch.ID); err != nil {
+			return nil, err
+		}
+	}
+	return &cleaned, nil
+}
+
 // tempRoomEditValues is the settings edit changes, checked: a cleaned name free in its
 // category, and a limit within 0..maxVoiceLimit. A setting the edit leaves out, or sets to
 // its current value, is nil, so the write leaves it as the row holds it.
 func (s *ChannelService) tempRoomEditValues(ctx context.Context, ch *db.Channel, edit TempRoomEdit) (name *string, maxUsers *int, err error) {
 	if edit.Name != nil {
-		// A member writes this name, so it follows the rules of the other text members show each other
-		// (display name, custom status, group DM name), not the admin channel-name cleaner.
-		cleaned, cErr := cleanVisibleBounded(*edit.Name, MaxChannelNameLen, "name")
-		if cErr != nil {
-			if !errors.Is(cErr, ErrBadRequest) {
-				cErr = fmt.Errorf("%w: %w", ErrBadRequest, cErr)
-			}
-			return nil, nil, cErr
-		}
-		if cleaned == "" {
-			return nil, nil, fmt.Errorf("name is required%.0w", ErrBadRequest)
-		}
-		if cleaned != ch.Name {
-			if !strings.EqualFold(cleaned, ch.Name) {
-				if fErr := s.requireChannelNameFree(ctx, cleaned, ch.Type, ch.CategoryID, ch.ID); fErr != nil {
-					return nil, nil, fErr
-				}
-			}
-			name = &cleaned
+		if name, err = s.tempRoomName(ctx, ch, *edit.Name); err != nil {
+			return nil, nil, err
 		}
 	}
 	if edit.VoiceMaxUsers != nil {
