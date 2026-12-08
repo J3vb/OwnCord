@@ -121,7 +121,7 @@ describe("VoiceAudioTab UI structure", () => {
     try {
       const slider = el.querySelector<HTMLInputElement>('input[aria-label="Voice buffer"]')!;
       expect(slider.disabled).toBe(true);
-      expect([slider.min, slider.max, slider.step, slider.value]).toEqual(["0", "300", "1", "200"]);
+      expect([slider.min, slider.max, slider.step, slider.value]).toEqual(["0", "300", "1", "100"]);
       el.querySelector<HTMLElement>(
         "[role='switch'][aria-label='Enhanced noise suppression']",
       )!.click();

@@ -18,6 +18,10 @@ import { isAndroidApp } from "@lib/hostOs";
 
 /** How far one arrow key press moves the player. */
 const KEY_STEP_PX = 24;
+/** A press that travels less than this is a click (back to the stream), not
+ *  a drag; a finger shakes more than a mouse. */
+const CLICK_SLOP_PX = 5;
+const TOUCH_SLOP_PX = 10;
 /** The first placement: bottom right, clear of the composer's buttons. */
 const EDGE_GAP_PX = 16;
 const BOTTOM_GAP_PX = 96;
@@ -26,7 +30,7 @@ export interface MiniPlayerOptions {
   /** The streamer's name. */
   readonly name: string;
   readonly video: HTMLVideoElement;
-  /** Back to the full stream view (its control, or a double-click). */
+  /** Back to the full stream view (a click on it, its control, or Enter). */
   readonly onReturn: () => void;
   /** Into the pop-out window instead. */
   readonly onPopout: () => void;
@@ -115,6 +119,12 @@ function firstBottom(safe: SafeArea): number {
   return Math.min(fallback, composer.top - EDGE_GAP_PX);
 }
 
+/** The pointer has left the press point by more than a click's slop. */
+function travelled(e: PointerEvent, from: { x: number; y: number }): boolean {
+  const slop = e.pointerType === "touch" ? TOUCH_SLOP_PX : CLICK_SLOP_PX;
+  return Math.hypot(e.clientX - from.x, e.clientY - from.y) >= slop;
+}
+
 export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
   const listeners = new Disposable();
   const { signal } = listeners;
@@ -172,16 +182,25 @@ export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
       firstBottom(safe) - root.offsetHeight,
     );
 
-  // Drag from anywhere but a control. Pointer capture keeps the drag when
-  // the pointer outruns the player.
-  let drag: { dx: number; dy: number; id: number } | null = null;
+  // Drag from anywhere but a control; a press that stays put is a click,
+  // which returns to the stream. Pointer capture keeps the drag when the
+  // pointer outruns the player.
+  let drag: { dx: number; dy: number; x: number; y: number; id: number; moved: boolean } | null =
+    null;
   root.addEventListener(
     "pointerdown",
     (e) => {
       if (e.button !== 0 || (e.target as Element).closest("button") !== null) return;
       e.preventDefault();
       root.focus();
-      drag = { dx: e.clientX - root.offsetLeft, dy: e.clientY - root.offsetTop, id: e.pointerId };
+      drag = {
+        dx: e.clientX - root.offsetLeft,
+        dy: e.clientY - root.offsetTop,
+        x: e.clientX,
+        y: e.clientY,
+        id: e.pointerId,
+        moved: false,
+      };
       root.setPointerCapture?.(e.pointerId);
       root.classList.add("stream-mini--dragging");
     },
@@ -191,24 +210,28 @@ export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
     "pointermove",
     (e) => {
       if (drag === null || e.pointerId !== drag.id) return;
+      // Once past the slop it stays a drag for the rest of the press.
+      if (!drag.moved && !travelled(e, drag)) return;
+      drag.moved = true;
       place(e.clientX - drag.dx, e.clientY - drag.dy);
     },
     { signal },
   );
-  const endDrag = (e: PointerEvent): void => {
-    if (drag === null || e.pointerId !== drag.id) return;
+  const endDrag = (e: PointerEvent): boolean => {
+    if (drag === null || e.pointerId !== drag.id) return false;
+    const click = !drag.moved && !travelled(e, drag);
     drag = null;
     root.classList.remove("stream-mini--dragging");
+    return click;
   };
-  root.addEventListener("pointerup", endDrag, { signal });
-  root.addEventListener("pointercancel", endDrag, { signal });
   root.addEventListener(
-    "dblclick",
+    "pointerup",
     (e) => {
-      if ((e.target as Element).closest("button") === null) opts.onReturn();
+      if (endDrag(e)) opts.onReturn();
     },
     { signal },
   );
+  root.addEventListener("pointercancel", endDrag, { signal });
   // The keyboard way to move it (dragging is never the only way), and Enter
   // back to the full view.
   root.addEventListener(

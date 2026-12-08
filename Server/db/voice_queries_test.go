@@ -96,6 +96,13 @@ CREATE TABLE IF NOT EXISTS voice_states (
     joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_voice_states_channel ON voice_states(channel_id);
+CREATE TABLE IF NOT EXISTS voice_channel_sessions (
+    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+    started_at TEXT    NOT NULL,
+    status     TEXT    NOT NULL DEFAULT '',
+    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    rev        INTEGER NOT NULL DEFAULT 1
+);
 `)},
 	}
 	mustDo(t, "MigrateFS", db.MigrateFS(database, migrFS))

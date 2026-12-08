@@ -103,9 +103,16 @@ anything an operator must do first.)
 
 ### Added
 
+- **Voice channels show how long they have been in use and a status line.** A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
 - **Streamer mode (desktop and browser).** Settings > Streamer mode hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications as "New message" only. It can turn itself on while you share your screen or while OBS, Streamlabs or XSplit runs, and has an optional keybind.
 - Pin a channel or DM to the top of your sidebar and see it on all your devices.
 - **A picked GIF waits in the message box before it is sent.** You can remove it, swap it by picking another, or add text and send both as one message. Settings > Text & Images > Send GIFs right away brings back sending on pick.
+
+### Changed
+
+- **Voice: less delay while you talk.** The voice gate still holds your first word back a moment so its start is not cut off, but after your first short pause in a quiet room your voice now goes out without that delay (about 45 ms less by default, about 100 ms less with Enhanced noise suppression). In a noisy room it may keep the delay, as before.
+- **Voice: the Voice buffer for Enhanced noise suppression now starts at 100 ms instead of 200 ms**, so your first word arrives about 100 ms sooner. A value you set yourself is kept.
+- **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
 
 ### Fixed
 

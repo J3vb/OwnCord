@@ -213,6 +213,7 @@
               "rev": 0
             },
             "threads": [],
+            "voice_channel_sessions": [],
             "voice_states": []
           },
           "type": "ready"
@@ -528,6 +529,7 @@
               "rev": 0
             },
             "threads": [],
+            "voice_channel_sessions": [],
             "voice_states": []
           },
           "type": "ready"

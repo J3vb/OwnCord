@@ -77,6 +77,29 @@ type voiceLeavePayload struct {
 	UserID    int64 `json:"user_id"`
 }
 
+// voiceChannelSessionPayload is a voice channel's running session: since when someone has been in it
+// (started_at_ms, unix ms) and its status line ("" for none, status_by 0 then). rev rises on every change;
+// a client keeps the frame with the highest rev for the channel.
+type voiceChannelSessionPayload struct {
+	ChannelID   int64  `json:"channel_id"`
+	StartedAtMS int64  `json:"started_at_ms"`
+	Status      string `json:"status"`
+	StatusBy    int64  `json:"status_by"`
+	Rev         int64  `json:"rev"`
+}
+
+func voiceChannelSessionOf(s db.VoiceChannelSession) voiceChannelSessionPayload {
+	p := voiceChannelSessionPayload{ChannelID: s.ChannelID, StartedAtMS: s.StartedAtMS, Status: s.Status, Rev: s.Rev}
+	if s.Status != "" && s.StatusBy != nil {
+		p.StatusBy = *s.StatusBy
+	}
+	return p
+}
+
+func buildVoiceChannelSession(s db.VoiceChannelSession) []byte {
+	return buildJSON(wsMsg{Type: MsgTypeVoiceChannelSession, Payload: voiceChannelSessionOf(s)})
+}
+
 func buildVoiceState(state db.VoiceState) []byte {
 	return buildJSON(wsMsg{
 		Type: MsgTypeVoiceState,
