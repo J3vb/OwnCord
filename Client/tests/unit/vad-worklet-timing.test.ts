@@ -330,6 +330,51 @@ describe("vad-worklet.js VadProcessor timing (128-sample render quanta @48kHz)",
       expect(pauses(proc).every((m) => m.quietS < 0.06)).toBe(true);
     });
 
+    it("counts only audio well under the close level, not soft speech the gate holds through", () => {
+      const proc = freshUngatedProcessor();
+      // Default threshold 0.05: the close level is ~0.025, a pause needs under ~0.0177.
+      for (let i = 0; i < 150; i++) proc.process([[frame(0.02)]]);
+      expect(pauses(proc)).toEqual([]);
+      for (let i = 0; i < 60; i++) proc.process([[frame(0.015)]]);
+      expect(pauses(proc).length).toBeGreaterThan(0);
+    });
+
+    it("does not count a quiet stretch the speech model still calls voice", () => {
+      const VadProcessor = loadVadProcessor();
+      const proc = new VadProcessor();
+      proc.port.postMessage = vi.fn();
+      proc.port.onmessage({ data: { type: "config", threshold: 0.05, speechGate: true } });
+      for (let i = 0; i < 300; i++) proc.process([[frame(LOUD)], [frame(0.9)]]);
+      postMessageMock(proc).mockClear();
+      for (let i = 0; i < 150; i++) proc.process([[frame(SILENT)], [frame(0.9)]]);
+      expect(pauses(proc)).toEqual([]);
+      for (let i = 0; i < 60; i++) proc.process([[frame(SILENT)], [frame(0.1)]]);
+      expect(pauses(proc).length).toBeGreaterThan(0);
+    });
+
+    it("does not count a quiet stretch while Silero last called it voice", () => {
+      const proc = freshUngatedProcessor();
+      const port = {
+        onmessage: null as ((e: { data: unknown }) => void) | null,
+        postMessage: vi.fn(),
+        close() {},
+      };
+      proc.port.onmessage({ data: { type: "silero", port } });
+      proc.port.onmessage({ data: { type: "sileroReady" } });
+      // No scores come back in this test, so sampling would close the gate on a
+      // stalled detector; the port alone makes the voiced check apply.
+      proc._sileroReady = false;
+      // A voiced score that does not close the gate: the attack count stays up.
+      proc._gated = false;
+      proc._speechFrames = 1;
+      postMessageMock(proc).mockClear();
+      for (let i = 0; i < 150; i++) proc.process([[frame(SILENT)]]);
+      expect(pauses(proc)).toEqual([]);
+      proc._speechFrames = 0;
+      for (let i = 0; i < 60; i++) proc.process([[frame(SILENT)]]);
+      expect(pauses(proc).length).toBeGreaterThan(0);
+    });
+
     it("never reports while the gate is closed", () => {
       const proc = freshUngatedProcessor();
       callsUntilMessageOfType(proc, SILENT, "gate", 300);

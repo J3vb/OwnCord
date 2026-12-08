@@ -228,8 +228,8 @@ describe("createMicProcessor", () => {
       expect(processor.caughtUp).toBe(true);
       const [value, at] = delaySets(delay).at(-1)!;
       // The jump waits for the duck, and keeps only the time since the quiet was measured.
-      expect(at).toBeCloseTo(10.004);
-      expect(value).toBeCloseTo(0.004 + 0.003);
+      expect(at).toBeCloseTo(10.004, 5);
+      expect(value).toBeCloseTo(0.004 + 0.003, 5);
       expect(value).toBeLessThan(full);
       const targets = output.gain.setTargetAtTime.mock.calls.slice(-2) as number[][];
       expect(targets.map(([v, t]) => [v, t])).toEqual([
@@ -266,45 +266,64 @@ describe("createMicProcessor", () => {
       expect(delay.delayTime.value).toBe(0);
     });
 
-    it("puts the whole lookahead back from silence when the gate opens again", async () => {
-      const { processor, delay, output, ctx } = await talking(true);
+    it("puts the whole lookahead back when the gate closes, behind a quick fade", async () => {
+      const { processor, delay, output } = await talking(true);
       processor.catchUp(10, 1);
       processor.setGate("vad", true);
-      // Closing leaves the delay as it is: the output is going silent anyway.
-      expect(processor.caughtUp).toBe(true);
-      ctx.currentTime = 10.02;
-      processor.setGate("vad", false);
 
       expect(processor.caughtUp).toBe(false);
-      expect(delaySets(delay).at(-1)).toEqual([0.1, 10.02]);
-      expect(delay.delayTime.value).toBe(0.1);
-      // The gain starts from zero at that instant, then opens at the fast rate.
-      expect(output.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 10.02);
-      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10.02, 0.005);
+      // The output fades out first; the delay line moves once it is silent.
+      const [value, at] = delaySets(delay).at(-1)!;
+      expect(value).toBe(0.1);
+      expect(at).toBeCloseTo(10.004, 5);
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 10, 0.001);
     });
 
-    it("an opening right after the close still restores before the gain rises", async () => {
+    it("an opening after the move back is the same as one that never caught up", async () => {
+      const { processor, delay, output, ctx } = await talking();
+      processor.catchUp(10, 1);
+      processor.setGate("vad", true);
+      const delayCalls = delaySets(delay).length;
+      ctx.currentTime = 10.01;
+      processor.setGate("vad", false);
+      expect(delaySets(delay)).toHaveLength(delayCalls);
+      expect(processor.caughtUp).toBe(false);
+      expect(delay.delayTime.value).toBe(GATE_LOOKAHEAD_S);
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10.01, 0.005);
+    });
+
+    it("an opening before the move back lands cancels it and carries on caught up", async () => {
       const { processor, delay, output } = await talking();
       processor.catchUp(10, 1);
+      const keep = delaySets(delay).at(-1)![0];
       processor.setGate("vad", true);
       processor.setGate("vad", false);
-      expect(delay.delayTime.value).toBe(GATE_LOOKAHEAD_S);
-      const order = [
-        delay.delayTime.setValueAtTime.mock.invocationCallOrder.at(-1)!,
-        output.gain.setValueAtTime.mock.invocationCallOrder.at(-1)!,
-        output.gain.setTargetAtTime.mock.invocationCallOrder.at(-1)!,
-      ];
-      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      expect(processor.caughtUp).toBe(true);
+      expect(delaySets(delay).at(-1)).toEqual([keep, 10]);
+      expect(delay.delayTime.cancelScheduledValues).toHaveBeenLastCalledWith(10);
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10, 0.005);
+      // Its next close still moves the delay back.
+      processor.setGate("vad", true);
+      expect(processor.caughtUp).toBe(false);
+      expect(delaySets(delay).at(-1)![0]).toBe(GATE_LOOKAHEAD_S);
     });
 
-    it("a settings change during the talk lands as set and ends the catch-up", async () => {
-      const { processor, delay } = await talking(true);
+    it("a settings change during the talk lands as set, ducked, and ends the catch-up", async () => {
+      const { processor, delay, output } = await talking(true);
       processor.catchUp(10, 1);
+      const before = output.gain.setTargetAtTime.mock.calls.length;
       processor.setSileroBufferMs(250);
       expect(processor.caughtUp).toBe(false);
-      expect(delay.delayTime.value).toBe(0.25);
-      // Its scheduled skip is cancelled with it.
+      const [value, at] = delaySets(delay).at(-1)!;
+      expect(value).toBe(0.25);
+      expect(at).toBeCloseTo(10.004, 5);
+      // Its scheduled skip is cancelled with it, and the voice comes back up after the jump.
       expect(delay.delayTime.cancelScheduledValues).toHaveBeenLastCalledWith(10);
+      const targets = output.gain.setTargetAtTime.mock.calls.slice(before) as number[][];
+      expect(targets.map(([v, t]) => [v, t])).toEqual([
+        [0, 10],
+        [1, 10.004],
+      ]);
 
       processor.catchUp(10, 1);
       processor.setLookahead(0);
@@ -315,13 +334,20 @@ describe("createMicProcessor", () => {
       expect(delay.delayTime.value).toBe(0);
     });
 
+    it("a settings change while silent moves the delay at once, as before", async () => {
+      const { processor, delay } = await talking(true);
+      processor.setGate("vad", true);
+      processor.setSileroBufferMs(250);
+      expect(delaySets(delay).at(-1)).toEqual([0.25, 10]);
+    });
+
     it("an opening that follows no catch-up changes nothing about how it opened before", async () => {
       const { processor, delay, output } = await talking();
       const delayCalls = delaySets(delay).length;
       processor.setGate("vad", true);
       processor.setGate("vad", false);
       expect(delaySets(delay)).toHaveLength(delayCalls);
-      expect(output.gain.setValueAtTime).not.toHaveBeenCalledWith(0, expect.anything());
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10, 0.005);
     });
   });
 

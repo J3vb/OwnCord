@@ -104,6 +104,11 @@ anything an operator must do first.)
 
 - Pin a channel or DM to the top of your sidebar and see it on all your devices.
 
+### Changed
+
+- **Voice: less delay while you talk.** The voice gate still holds your first word back a moment so its start is not cut off, but after your first short pause in a quiet room your voice now goes out without that delay (about 45 ms less by default, about 100 ms less with Enhanced noise suppression). In a noisy room it may keep the delay, as before.
+- **Voice: the Voice buffer for Enhanced noise suppression now starts at 100 ms instead of 200 ms**, so your first word arrives about 100 ms sooner. A value you set yourself is kept.
+
 ### Fixed
 
 - **Android: after the phone's key store was reset, every message sent showed "Could not save this pending message for recovery after restart".** The unreadable saved copy is now cleared and new messages save again.

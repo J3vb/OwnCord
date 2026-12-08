@@ -57,8 +57,13 @@ const SILERO_MAX_PENDING = 3;
 
 // While the gate is open, a pause is reported every ~50 ms it lasts, so the
 // main thread can drop the gate's lookahead delay once the pause is long
-// enough to skip that much quiet.
+// enough to skip that much quiet. A pause is stricter than the gate's own
+// quiet: 3 dB under the close level (the automatic level sits at least 10 dB
+// over the room's floor, so a quiet room still reaches it), and no speech
+// verdict from either model where one runs, so soft speech the gate holds
+// open through does not count.
 const PAUSE_REPORT_FRAMES = 19;
+const PAUSE_RATIO = 10 ** (-(HYSTERESIS_DB + 3) / 20);
 const SILERO_SPEECH_PROBABILITY = 0.35;
 
 class VadProcessor extends AudioWorkletProcessor {
@@ -255,7 +260,7 @@ class VadProcessor extends AudioWorkletProcessor {
       this._reportLevel(rms);
     }
 
-    if (!starting) this._trackPause(rms, samples.length);
+    if (!starting) this._trackPause(rms, samples.length, probability);
 
     if (this._sileroPort !== null) {
       if (this._sileroReady && this._threshold > 0)
@@ -293,8 +298,11 @@ class VadProcessor extends AudioWorkletProcessor {
     return true;
   }
 
-  _trackPause(rms, length) {
-    if (this._gated || this._threshold === 0 || rms >= this._threshold * CLOSE_RATIO) {
+  _trackPause(rms, length, probability) {
+    const voiced =
+      (this._sileroPort !== null && this._speechFrames > 0) ||
+      (this._speechGate && probability >= SPEECH_PROBABILITY);
+    if (this._gated || this._threshold === 0 || voiced || rms >= this._threshold * PAUSE_RATIO) {
       this._pauseFrames = 0;
       return;
     }
