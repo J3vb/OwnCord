@@ -96,6 +96,7 @@ export const settingsNotificationsEntries = {
   "notifications.serverLevel.label": "This server",
   "notifications.serverLevel.desc": "Override the level for the server you are connected to",
   "notifications.serverLevel.follow": "Follow global setting",
+  "notifications.serverLevel.followServer": "Use server default ({level})",
   "notifications.muted.title": "Muted channels",
   "notifications.muted.desc":
     "Muted channels never notify you, but messages that mention you still do.",
@@ -233,6 +234,7 @@ export const settingsNotificationsEntries = {
   "keybinds.action.toggleCamera": "Toggle camera",
   "keybinds.action.toggleScreenshare": "Toggle screen share",
   "keybinds.action.disconnect": "Disconnect from voice",
+  "keybinds.action.toggleStreamerMode": "Toggle streamer mode",
   "keybinds.action.uploadFile": "Upload file",
   "keybinds.action.editLastMessage": "Edit last message",
   "keybinds.action.bold": "Bold",

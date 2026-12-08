@@ -299,6 +299,10 @@ export const shards = {
     "src/lib/voice/audioVolumePrefs.ts",
   ],
   "audio-media-13": [
+    "src/features/channels/voiceSessionRow.ts",
+    "src/features/channels/voiceStatusEditor.ts",
+    "src/features/channels/voiceStatusSend.ts",
+    "src/features/channels/voiceTimer.ts",
     "src/features/voice-messages/player.ts",
     "src/lib/ui/inputMode.ts",
     "src/lib/ui/touchInput.ts",
@@ -319,6 +323,8 @@ export const shards = {
   ],
   "transport-auth-2": [
     "src/features/channels/wsGameActivity.ts",
+    "src/features/channels/wsNotificationDefaults.ts",
+    "src/features/channels/wsAuthOkPolicies.ts",
     "src/lib/apiAccount.ts",
     "src/features/connection/connectionDiagnostics.ts",
     "src/features/connection/diagnosticsClients.ts",
@@ -404,6 +410,7 @@ export const shards = {
     "src/app/dispatcher.ts",
     "src/lib/net/ws/wsInbound.ts",
     "src/lib/prefs/gameActivityPrefs.ts",
+    "src/lib/prefs/notificationDefaults.ts",
     "src/lib/wsConfig.ts",
   ],
   "transport-auth-11": [
@@ -440,6 +447,7 @@ export const shards = {
     "src/features/forums/postRowParts.ts",
     "src/features/forums/view.ts",
     "src/features/messaging/importedAuthor.ts",
+    "src/features/messaging/webhookAuthor.ts",
     "src/lib/voice/voiceDeafened.ts",
   ],
   "lib-rest-5": [
@@ -551,6 +559,7 @@ export const shards = {
   ],
   "lib-rest-17": [
     "src/features/custom-themes/themeBackground.ts",
+    "src/features/voice/channelSessions.ts",
     "src/features/messaging/composer/outgoingText.ts",
     "src/features/voice/wsHandlers.ts",
     "src/lib/notificationDelivery.ts",
@@ -897,6 +906,7 @@ export const shards = {
     "src/stores/channelModel.ts",
     "src/stores/voice.store.ts",
     "src/stores/voicePttLive.ts",
+    "src/stores/voiceSessions.store.ts",
   ],
   "stores-10": [
     "src/features/messaging/historyFetch.ts",
@@ -1013,6 +1023,10 @@ export const shards = {
     "src/features/navigation/contentView.ts",
     "src/features/safety/Notices.ts",
     "src/features/settings/soundPreviewButton.ts",
+    "src/features/settings/StreamerModeTab.ts",
+    "src/features/streamer-mode/streamerAuto.ts",
+    "src/features/streamer-mode/streamerToggle.ts",
+    "src/lib/prefs/streamerMode.ts",
   ],
   "safety-moderation-17": [
     "src/features/message-requests/view.ts",

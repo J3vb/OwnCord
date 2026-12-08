@@ -99,6 +99,9 @@ type AdminChannelCreate struct {
 	Category string
 	Topic    string
 	Position int
+	// DefaultNotificationLevel is the level members' apps use when the member chose none: "all",
+	// "mentions", or "" to follow the server default.
+	DefaultNotificationLevel string
 }
 
 // AdminListChannels lists guild channels only (ListChannels leaves DM rows out, so ids and group names never
@@ -131,6 +134,11 @@ func (s *ChannelService) AdminCreateChannel(ctx context.Context, actorID int64, 
 	if err != nil {
 		return nil, nil, err
 	}
+	level, err := NormalizeDefaultNotificationLevel("default_notification_level", req.DefaultNotificationLevel)
+	if err != nil {
+		return nil, nil, err
+	}
+	req.DefaultNotificationLevel = level
 	var legacy *string
 	if req.CategoryID == 0 {
 		legacy = &req.Category
@@ -163,7 +171,7 @@ func (s *ChannelService) AdminCreateChannel(ctx context.Context, actorID int64, 
 	s.invalidatePermEffect(s.templateEffect(tail, ch.CategoryID))
 	slog.Info("channel created", "actor_id", actorID, "channel", meta.Name, "type", req.Type)
 	db.WriteAudit(tail, s.st, actorID, "channel_create", "channel", id,
-		fmt.Sprintf("created #%s (%s)", meta.Name, req.Type))
+		fmt.Sprintf("created #%s (%s)%s", meta.Name, req.Type, notificationAuditSuffix("", req.DefaultNotificationLevel)))
 	return ch, s.auditCreatedCategory(tail, actorID, createdCat), nil
 }
 
@@ -171,14 +179,14 @@ func (s *ChannelService) AdminCreateChannel(ctx context.Context, actorID int64, 
 // CategoryStore.CreateChannelIn so resolve-or-create and insert share one transaction.
 // created is the id of a category the write made (0 if none).
 func (s *ChannelService) createChannelRow(ctx context.Context, meta ChannelMeta, req AdminChannelCreate, target categoryTarget) (id, created int64, err error) {
-	if target.id == 0 && target.name == nil {
+	if req.DefaultNotificationLevel == "" && target.id == 0 && target.name == nil {
 		id, err = s.st.AdminCreateChannel(ctx, meta.Name, req.Type, "", meta.Topic, req.Position)
 		if err != nil {
 			return 0, 0, fmt.Errorf("%w: failed to create channel: %w", ErrInternal, err)
 		}
 		return id, 0, nil
 	}
-	if target.name != nil && *target.name == "" {
+	if req.DefaultNotificationLevel == "" && target.name != nil && *target.name == "" {
 		id, err = s.st.AdminCreateChannel(ctx, meta.Name, req.Type, "", meta.Topic, req.Position)
 		if err != nil {
 			return 0, 0, fmt.Errorf("%w: failed to create channel: %w", ErrInternal, err)
@@ -189,7 +197,8 @@ func (s *ChannelService) createChannelRow(ctx context.Context, meta ChannelMeta,
 	if err != nil {
 		return 0, 0, err
 	}
-	nc := db.NewChannel{Name: meta.Name, Type: req.Type, Topic: meta.Topic, Position: req.Position, CreatedCategory: &created}
+	nc := db.NewChannel{Name: meta.Name, Type: req.Type, Topic: meta.Topic, Position: req.Position, CreatedCategory: &created,
+		DefaultNotificationLevel: req.DefaultNotificationLevel}
 	if target.name != nil {
 		nc.CategoryName = *target.name
 	} else {
@@ -262,6 +271,8 @@ type AdminChannelUpdate struct {
 	NSFW          bool
 	VoiceMaxUsers int
 	VoiceMaxVideo int
+	// DefaultNotificationLevel is "all", "mentions", or "" to follow the server default.
+	DefaultNotificationLevel string
 	// SyncPermissions replaces the channel's overrides with the template of its resulting
 	// category and marks it synced, in the update's transaction. Needs an existing category
 	// (ErrBadRequest) and ActorRole; ErrForbidden when the actor could not have written the
@@ -297,6 +308,10 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 	if err != nil {
 		return nil, nil, err
 	}
+	level, err := NormalizeDefaultNotificationLevel("default_notification_level", req.DefaultNotificationLevel)
+	if err != nil {
+		return nil, nil, err
+	}
 	if !target.fresh && (!strings.EqualFold(meta.Name, existing.Name) || target.id != existing.CategoryID) {
 		if err := s.requireChannelNameFree(ctx, meta.Name, existing.Type, target.id, existing.ID); err != nil {
 			return nil, nil, err
@@ -307,20 +322,21 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 	var refused error
 	var syncPlan db.ChannelSyncPlan
 	update := db.ChannelUpdate{
-		Password:         pwChange,
-		Name:             meta.Name,
-		Topic:            meta.Topic,
-		CategoryID:       target.id,
-		CategoryName:     target.name,
-		CategoryIfExists: req.KeepCategory && req.Category == nil,
-		CreatedCategory:  &createdCat,
-		SlowMode:         req.SlowMode,
-		Position:         req.Position,
-		Archived:         req.Archived,
-		NSFW:             req.NSFW,
-		VoiceMaxUsers:    req.VoiceMaxUsers,
-		VoiceMaxVideo:    req.VoiceMaxVideo,
-		SyncPlan:         &syncPlan,
+		Password:                 pwChange,
+		Name:                     meta.Name,
+		Topic:                    meta.Topic,
+		CategoryID:               target.id,
+		CategoryName:             target.name,
+		CategoryIfExists:         req.KeepCategory && req.Category == nil,
+		CreatedCategory:          &createdCat,
+		SlowMode:                 req.SlowMode,
+		Position:                 req.Position,
+		Archived:                 req.Archived,
+		NSFW:                     req.NSFW,
+		VoiceMaxUsers:            req.VoiceMaxUsers,
+		VoiceMaxVideo:            req.VoiceMaxVideo,
+		DefaultNotificationLevel: level,
+		SyncPlan:                 &syncPlan,
 		// The request was built from existing: fields it leaves as they were there
 		// keep whatever a concurrent edit stored since.
 		Base:   existing,
@@ -350,7 +366,7 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 	slog.Info("channel updated", "actor_id", actorID, "channel_id", existing.ID, "name", name, "nsfw", nsfw)
 	db.WriteAudit(tail, s.st, actorID, "channel_update", "channel", existing.ID,
 		fmt.Sprintf("updated #%s%s%s", name, nsfwAuditSuffix(existing.NSFW, nsfw),
-			passwordAuditSuffix(existing.JoinLocked, pwChange)))
+			passwordAuditSuffix(existing.JoinLocked, pwChange)+notificationAuditSuffix(existing.DefaultNotificationLevel, writtenNotificationLevel(updated, level))))
 
 	if getErr != nil || updated == nil {
 		return nil, nil, fmt.Errorf("%w: failed to fetch updated channel: %w", ErrInternal, getErr)
@@ -390,16 +406,17 @@ func (s *ChannelService) AdminDeleteChannel(ctx context.Context, actorID int64, 
 func (s *ChannelService) deleteChannelOrdered(ctx context.Context, existing *db.Channel, evictVoice func(channelID int64)) (archivedRow *db.Channel, err error) {
 	if !existing.Archived {
 		if err := s.st.AdminUpdateChannel(ctx, existing.ID, db.ChannelUpdate{
-			Name:             existing.Name,
-			Topic:            existing.Topic,
-			CategoryID:       existing.CategoryID,
-			CategoryIfExists: true,
-			SlowMode:         existing.SlowMode,
-			Position:         existing.Position,
-			Archived:         true,
-			NSFW:             existing.NSFW,
-			VoiceMaxUsers:    existing.VoiceMaxUsers,
-			VoiceMaxVideo:    existing.VoiceMaxVideo,
+			Name:                     existing.Name,
+			Topic:                    existing.Topic,
+			CategoryID:               existing.CategoryID,
+			CategoryIfExists:         true,
+			SlowMode:                 existing.SlowMode,
+			Position:                 existing.Position,
+			Archived:                 true,
+			NSFW:                     existing.NSFW,
+			VoiceMaxUsers:            existing.VoiceMaxUsers,
+			VoiceMaxVideo:            existing.VoiceMaxVideo,
+			DefaultNotificationLevel: existing.DefaultNotificationLevel,
 		}); err != nil {
 			return nil, fmt.Errorf("%w: failed to delete channel: %w", ErrInternal, err)
 		}

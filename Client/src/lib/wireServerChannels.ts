@@ -1,6 +1,12 @@
 // Server to client WebSocket payloads: typing, presence, channels, voice and direct messages.
 
-import type { ChannelType, ForumSettings, UserStatus, VoiceQuality } from "./wireCommon";
+import type {
+  AdminNotificationLevelWire,
+  ChannelType,
+  ForumSettings,
+  UserStatus,
+  VoiceQuality,
+} from "./wireCommon";
 
 /** The game a member is playing, as it rides `presence` and `activity_update`. */
 export interface GameActivity {
@@ -102,6 +108,8 @@ export interface ChannelCreatePayload extends ChannelTempVoiceFields {
   /** Composer affordances — see ReadyChannel. Absent means unchanged. */
   readonly can_attach?: boolean;
   readonly can_bypass_slow_mode?: boolean;
+  /** See ReadyChannel.default_notification_level. */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
 
 export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
@@ -133,6 +141,12 @@ export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
   readonly password_protected?: boolean;
   /** See ReadyChannel.afk — absent means unchanged. */
   readonly afk?: boolean;
+  /**
+   * See ReadyChannel.default_notification_level. Unlike the fields above,
+   * absent here means the channel now follows the server default: the server
+   * sends the whole channel on an update and leaves the field out when unset.
+   */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
 
 /** nsfw_ack — the caller acknowledged or revoked a labelled channel on another device. */
@@ -157,6 +171,18 @@ export interface VoiceStatePayload {
    *  older server's payload still parses. */
   readonly server_muted?: boolean;
   readonly server_deafened?: boolean;
+}
+
+/** Server -> Client: a server voice channel's running session. `started_at_ms`
+ *  is when someone joined it while empty (server clock), `status` the line
+ *  anyone in it set ("" for none, `status_by` 0 then). `rev` rises on every
+ *  change; keep the highest per channel. */
+export interface VoiceChannelSessionPayload {
+  readonly channel_id: number;
+  readonly started_at_ms: number;
+  readonly status: string;
+  readonly status_by: number;
+  readonly rev: number;
 }
 
 /** Server -> Client: the server moved this client to another voice channel,
@@ -219,6 +245,15 @@ export interface GameActivityPolicyPayload {
  */
 export interface VideoBitrateCapPayload {
   readonly max_video_bitrate: number;
+}
+
+/**
+ * `notification_default` — an admin saved the server's default notification
+ * level: "all", "mentions", or "" when none is set. Unsequenced and not
+ * replayed; `auth_ok` carries the same value on every connect and resume.
+ */
+export interface NotificationDefaultPayload {
+  readonly level: "" | AdminNotificationLevelWire;
 }
 
 // -----------------------------------------------------------------------------

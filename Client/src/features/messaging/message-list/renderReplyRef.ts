@@ -6,10 +6,12 @@ import { createElement, setText, appendChildren } from "@lib/dom";
 import { stickerReplyPreview, stickerReplyText } from "./sticker";
 import { type Message } from "@stores/messages.store";
 import { messagingText } from "../../../i18n/messaging";
-import type { ImportedAuthor } from "../../../lib/types";
+import type { ImportedAuthor, WebhookAuthor } from "../../../lib/types";
 import { resolveAuthor, userRoleColorVar } from "../formatting";
 import { createAvatarElement, pickAvatarColor } from "../../profiles/avatar";
 import { importedAuthorKey } from "../importedAuthor";
+import { webhookAuthorKey } from "../webhookAuthor";
+import { createWebhookAvatar, createWebhookName, createWebhookTag } from "./webhookAuthor";
 import { createImportedAvatar, createImportedName, createImportedTag } from "./importedAuthor";
 import { resolveDisplayName } from "@lib/ui/avatar";
 import { markdownToPlainText } from "@lib/text/markdown";
@@ -51,14 +53,32 @@ function createReplyBar(
   return bar;
 }
 
-/** The quoted author and text, for an imported author or an account. */
+/** The author a reply quote names when it is not an account. */
+interface QuotedExternal {
+  readonly imported?: ImportedAuthor | undefined;
+  readonly webhook?: WebhookAuthor | undefined;
+}
+
+/** The quoted author and text, for an imported author, a webhook or an account. */
 function fillReplyQuote(
   bar: HTMLElement,
-  imported: ImportedAuthor | undefined,
+  external: QuotedExternal,
   user: Message["user"],
   preview: string,
 ): void {
   const text = createElement("span", { class: "rr-text" }, preview);
+  const { imported, webhook } = external;
+  if (webhook !== undefined) {
+    bar.dataset["authorKey"] = webhookAuthorKey(webhook);
+    appendChildren(
+      bar,
+      createWebhookAvatar(webhook, "rr-avatar"),
+      createWebhookName(webhook, "rr-author"),
+      createWebhookTag(),
+      text,
+    );
+    return;
+  }
   if (imported !== undefined) {
     bar.dataset["authorKey"] = importedAuthorKey(imported);
     appendChildren(
@@ -99,7 +119,7 @@ function fillLoadedReply(bar: HTMLElement, ref: Message): void {
   // text; show a placeholder rather than an empty preview (F24).
   fillReplyQuote(
     bar,
-    ref.importedAuthor,
+    { imported: ref.importedAuthor, webhook: ref.webhookAuthor },
     ref.user,
     plain === "" ? messagingText("reply.attachment") : plain,
   );
@@ -116,7 +136,7 @@ function fillSnippetReply(
     markdownToPlainText(referenced.content, messagingText("spoiler.revealed"));
   fillReplyQuote(
     bar,
-    referenced.imported_author,
+    { imported: referenced.imported_author, webhook: referenced.webhook_author },
     user,
     snippet === "" ? messagingText("reply.attachment") : snippet,
   );

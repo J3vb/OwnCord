@@ -44,7 +44,7 @@ class PushHubAndServiceTest {
     return payload.getString("message")
   }
 
-  private fun endpoint(keys: PublicKeySet?) = PushEndpoint("https://push.example/up/abc", keys)
+  private fun endpoint(keys: PublicKeySet?) = PushEndpoint("https://push.example/up/abc", keys, temporary = false)
 
   @Test
   fun aSecondRegistrationForTheSameServerSupersedesTheFirst() {

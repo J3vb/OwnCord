@@ -18,6 +18,7 @@ import {
 import { createOcLogo } from "../ocLogo";
 import { SAVED_PASSWORD_PLACEHOLDER } from "./loginShared";
 import type { LoginFormState, LoginFormInternals } from "./loginState";
+import { markSensitive } from "@lib/prefs/streamerMode";
 
 /** The logo block: the OC neon glow monogram, product name and subtitle. */
 function buildFormLogo(): HTMLDivElement {
@@ -97,7 +98,7 @@ export function createLoginFormDom(st: LoginFormState, lf: LoginFormInternals) {
       "text",
       connectText("login.hostPlaceholder"),
     );
-    st.hostInput = qs("input", hostGroup)!;
+    st.hostInput = markSensitive(qs("input", hostGroup)!);
     if (__OWNCORD_WEB__ && st.fixedHost !== undefined) {
       st.hostInput.value = st.fixedHost;
       hostGroup.classList.add("form-group--hidden");

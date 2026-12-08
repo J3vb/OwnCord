@@ -8,6 +8,7 @@ import { buildNotificationsTab } from "./NotificationsTab";
 import { buildTextImagesTab } from "./TextImagesTab";
 import { buildAccessibilityTab } from "./AccessibilityTab";
 import { buildKeybindsTab } from "./KeybindsTab";
+import { buildStreamerModeTab } from "./StreamerModeTab";
 import { buildAdvancedTab } from "./AdvancedTab";
 import type { SettingsOverlayOptions } from "./settingsOverlayOptions";
 import type { TabName } from "./settingsTabs";
@@ -79,6 +80,7 @@ export function createTabBuilders(deps: TabBuilderDeps): Readonly<Record<TabName
     Accessibility: (signal) => buildAccessibilityTab(signal),
     "Voice & Video": deps.buildVoiceTab,
     Keybinds: (signal) => buildKeybindsTab(signal),
+    "Streamer mode": (signal) => buildStreamerModeTab(signal),
     Advanced: (signal) => buildAdvancedTab(signal),
     Logs: deps.buildLogsTab,
     About: (signal) => buildAboutPlaceholder(signal, deps.markSearchHits),

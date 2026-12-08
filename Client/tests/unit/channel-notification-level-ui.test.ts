@@ -9,6 +9,11 @@ import {
   setGlobalNotificationLevel,
   setServerNotificationLevel,
 } from "@lib/prefs/notificationLevel";
+import {
+  resetServerNotificationDefaults,
+  setChannelNotificationDefault,
+  setServerNotificationDefault,
+} from "@lib/prefs/notificationDefaults";
 import { channelsStore } from "@stores/channels.store";
 import { cascadedDeclaration } from "../helpers/app-css";
 import type { Channel } from "@stores/channels.store";
@@ -30,6 +35,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetServerNotificationDefaults();
   setChannelMutesHost(null);
   localStorage.clear();
 });
@@ -52,6 +58,17 @@ describe("channel menu - notification settings", () => {
     setServerNotificationLevel("nothing");
     openMenu(channel());
     expect(q("ctx-notify-default")!.textContent).toBe("Use Server Default (Nothing)");
+  });
+
+  it("labels the default with the admin's channel default, else the admin's server default", () => {
+    setServerNotificationDefault("all");
+    openMenu(channel());
+    expect(q("ctx-notify-default")!.textContent).toBe("Use Server Default (All messages)");
+    document.querySelector(".channel-ctx-menu")?.remove();
+
+    setChannelNotificationDefault(5, "mentions");
+    openMenu(channel());
+    expect(q("ctx-notify-default")!.textContent).toBe("Use Server Default (Only @mentions)");
   });
 
   it("rows are radios and only the current choice is checked", () => {

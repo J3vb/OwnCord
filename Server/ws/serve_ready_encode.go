@@ -62,8 +62,11 @@ type readyTail struct {
 	SidebarPins *readySidebarPinsPayload `json:"sidebar_pins,omitempty"`
 	// Threads is the viewer's followed open threads, present whenever the server has the thread
 	// service (a pointer so an empty list encodes as []). Sorts between "server_name" and "voice_states".
-	Threads     *[]readyThreadPayload `json:"threads,omitempty"`
-	VoiceStates []db.VoiceState       `json:"voice_states"`
+	Threads *[]readyThreadPayload `json:"threads,omitempty"`
+	// VoiceChannelSessions is each occupied server voice channel the viewer can see: its running time and
+	// status line. Sorts between "threads" and "voice_states".
+	VoiceChannelSessions []voiceChannelSessionPayload `json:"voice_channel_sessions"`
+	VoiceStates          []db.VoiceState              `json:"voice_states"`
 }
 
 type readySidebarPinsPayload struct {

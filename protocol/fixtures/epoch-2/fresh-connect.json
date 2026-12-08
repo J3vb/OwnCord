@@ -22,6 +22,9 @@
               "enabled": true
             },
             "motd": "Welcome!",
+            "notification_default": {
+              "level": ""
+            },
             "replay_source": "none",
             "server_name": "OwnCord Server",
             "upload_policy": {
@@ -219,6 +222,7 @@
               "rev": 0
             },
             "threads": [],
+            "voice_channel_sessions": [],
             "voice_states": []
           },
           "type": "ready"
@@ -343,6 +347,9 @@
               "enabled": true
             },
             "motd": "Welcome!",
+            "notification_default": {
+              "level": ""
+            },
             "replay_source": "none",
             "server_name": "OwnCord Server",
             "upload_policy": {
@@ -540,6 +547,7 @@
               "rev": 0
             },
             "threads": [],
+            "voice_channel_sessions": [],
             "voice_states": []
           },
           "type": "ready"

@@ -18,7 +18,6 @@ import { claimPollRequest, isPollRequest } from "../../src/features/messaging/po
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";
 import { createMockWsClient } from "../helpers/mock-ws";
-import type { WsClient } from "../../src/lib/ws";
 import type { ApiClient } from "../../src/lib/api";
 import { withThreadsStore } from "../../src/stores/threadsLoader";
 import { acceptSharesFor, sendShareTo } from "../../src/features/share/shareInbox";
@@ -87,6 +86,7 @@ import { promptForChannelPassword } from "../../src/features/voice/passwordPromp
 import { messagesStore } from "../../src/stores/messages.store";
 import { channelsStore } from "../../src/stores/channels.store";
 import { blocksStore, setUserBlockedByMe } from "../../src/stores/blocks.store";
+import { voiceSessionsStore, applyVoiceChannelSession } from "../../src/stores/voiceSessions.store";
 import { applySidebarPins, sidebarPinsStore } from "../../src/stores/sidebarPins.store";
 import {
   collapseCategories,
@@ -99,7 +99,6 @@ import {
 import { membersStore, setMembers, setTyping } from "../../src/stores/members.store";
 import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/memberListModel";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
-import type { DmChannel } from "../../src/stores/dm.store";
 import { safetyStore, setReadyNotices } from "../../src/features/safety/store";
 import { memberTimeoutsStore, setMemberTimeouts } from "../../src/features/moderation/store";
 // Loaded for its registrations: the two notification resets.
@@ -115,6 +114,12 @@ import { isVoiceMovePending, noteVoiceMoved } from "../../src/features/voice/mov
 import { isVoiceLeaveOwed, noteVoiceLeave } from "../../src/features/voice/leaveOwed";
 import { noteJoinSent, takeJoinRefusal } from "../../src/features/voice/joinRequest";
 import { noteWatchSent, takeWatchRefusal } from "../../src/lib/voice/watchRequest";
+import {
+  getChannelNotificationDefault,
+  getServerNotificationDefault,
+  setChannelNotificationDefault,
+  setServerNotificationDefault,
+} from "../../src/lib/prefs/notificationDefaults";
 import { applyVideoBitrateCap, videoBitrateCap } from "../../src/features/voice/videoBitrateCap";
 import { getChannelMutesHost, setChannelMutesHost } from "../../src/lib/prefs/channelMutes";
 import {
@@ -165,7 +170,7 @@ const dm = makeDm({
   lastMessage: "hi",
   unreadCount: 3,
   mentionCount: 1,
-}) as DmChannel;
+});
 
 let answerLookup: (thread: ThreadInfo) => void = () => {};
 let lookupResult: Promise<ThreadLookup> = Promise.resolve({ kind: "unknown" });
@@ -256,6 +261,18 @@ const PROBES: readonly Probe[] = [
     name: "channels:store",
     mutate: () => channelsStore.setState((s) => ({ ...s, activeChannelId: 42 })),
     isInitial: () => channelsStore.getState().activeChannelId === null,
+  },
+  {
+    name: "voiceSessions:store",
+    mutate: () =>
+      applyVoiceChannelSession({
+        channel_id: 7,
+        started_at_ms: 1,
+        status: "s",
+        status_by: 2,
+        rev: 1,
+      }),
+    isInitial: () => voiceSessionsStore.getState().size === 0,
   },
   {
     name: "blocks:store",
@@ -599,6 +616,15 @@ const PROBES: readonly Probe[] = [
     isInitial: () => videoBitrateCap() === 0,
   },
   {
+    name: "notificationDefaults:holder",
+    mutate: () => {
+      setServerNotificationDefault("all");
+      setChannelNotificationDefault(4, "mentions");
+    },
+    isInitial: () =>
+      getServerNotificationDefault() === null && getChannelNotificationDefault(4) === null,
+  },
+  {
     name: "voice:passwordPrompt",
     mutate: async () => {
       const priorStatus = uiStore.getState().connectionStatus;
@@ -751,7 +777,7 @@ const PROBES: readonly Probe[] = [
       const priorStatus = uiStore.getState().connectionStatus;
       setConnectionStatus("disconnected");
       createThreadSender({
-        ws: createMockWsClient() as unknown as WsClient,
+        ws: createMockWsClient(),
         api: { getConfig: () => ({ host: "h" }) } as unknown as ApiClient,
         threadId: 9_002,
         signal: new AbortController().signal,

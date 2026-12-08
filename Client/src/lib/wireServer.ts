@@ -12,9 +12,11 @@ import type { ReadyThread } from "./wireServerThreads";
 import type {
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  NotificationDefaultPayload,
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
+  VoiceChannelSessionPayload,
   SidebarPinsPayload,
 } from "./wireServerChannels";
 
@@ -43,6 +45,8 @@ export interface AuthOkPayload {
   readonly game_activity_policy?: GameActivityPolicyPayload;
   /** The video upload cap per person, sent on every connect and resume; absent on older servers. */
   readonly video_bitrate_cap?: VideoBitrateCapPayload;
+  /** The admin's server default notification level, sent on every connect and resume; absent on older servers. */
+  readonly notification_default?: NotificationDefaultPayload;
 }
 
 /** auth_ok's upload_policy. The server's upload route stays authoritative. */
@@ -172,6 +176,8 @@ export interface ReadyPayload {
   readonly categories?: readonly ChannelCategory[];
   readonly members: readonly ReadyMember[];
   readonly voice_states: readonly ReadyVoiceState[];
+  /** The occupied server voice channels' sessions. Absent from older servers. */
+  readonly voice_channel_sessions?: readonly VoiceChannelSessionPayload[];
   readonly roles: readonly ReadyRole[];
   readonly dm_channels?: readonly DmChannelPayload[];
   /** The caller's unacknowledged warnings. Absent from older servers. */
@@ -275,6 +281,7 @@ export interface ModQueuePayload {
 
 export type {
   ImportedAuthor,
+  WebhookAuthor,
   ReferencedMessage,
   CallInfo,
   GroupEventInfo,
@@ -323,6 +330,7 @@ export type {
   NsfwAckPayload,
   ChannelDeletePayload,
   VoiceStatePayload,
+  VoiceChannelSessionPayload,
   VoiceMovedPayload,
   VoiceDisconnectedPayload,
   VoiceLeavePayload,
@@ -331,6 +339,7 @@ export type {
   VoiceTokenPayload,
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  NotificationDefaultPayload,
   DmRecipient,
   DmChannelPayload,
   GameActivity,

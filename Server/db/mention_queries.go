@@ -27,7 +27,7 @@ const maxMentionsPerMessage = 20
 // the separator first.
 const notBannedClause = `(banned = 0 OR (ban_expires IS NOT NULL AND replace(ban_expires, ' ', 'T') <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))`
 
-const notSystemClause = `registration_status <> 'system'`
+const notSystemClause = `registration_status NOT IN ('system', 'webhook')`
 
 // MentionTarget is a candidate recipient of a mention fan-out: user id, the presence
 // status @here filters on, and held roles so the caller can apply the ADMINISTRATOR

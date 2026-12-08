@@ -56,6 +56,8 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			// A resume gets no ready and game_activity_policy is unsequenced, so every auth_ok restores it.
 			"game_activity_policy": gameActivityPolicyPayload{Enabled: h.settings.gameActivity.on.Load()},
 			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: h.videoBitrateCap()},
+			// Unsequenced like the two above, so every auth_ok (connect and resume) restores it.
+			"notification_default": notificationDefaultPayload{Level: h.settings.notificationDefault.get()},
 		},
 	})
 }
@@ -299,6 +301,33 @@ func (h *Hub) readyVoiceStates(ctx context.Context, database ReadySnapshotReader
 	return voiceStates, nil
 }
 
+// readyVoiceSessions is ready's voice_channel_sessions: the occupied server voice channels among
+// visibleChannels. A failed read sends none (the timer and status line are cosmetic and the next
+// voice_channel_session or ready brings them back) rather than failing the whole snapshot.
+func readyVoiceSessions(ctx context.Context, database ReadySnapshotReader, visibleChannels []db.Channel) []voiceChannelSessionPayload {
+	out := []voiceChannelSessionPayload{}
+	sessions, err := database.GetOccupiedVoiceChannelSessions(ctx)
+	if err != nil {
+		slog.Warn("ws buildReady GetOccupiedVoiceChannelSessions", "err", err)
+		return out
+	}
+	if len(sessions) == 0 {
+		return out
+	}
+	voiceChannels := make(map[int64]struct{}, len(visibleChannels))
+	for i := range visibleChannels {
+		if visibleChannels[i].Type == "voice" {
+			voiceChannels[visibleChannels[i].ID] = struct{}{}
+		}
+	}
+	for i := range sessions {
+		if _, ok := voiceChannels[sessions[i].ChannelID]; ok {
+			out = append(out, voiceChannelSessionOf(sessions[i]))
+		}
+	}
+	return out
+}
+
 // readyNSFWAcknowledgements resolves userID's acknowledgement for every labelled channel in
 // visibleChannels from one read, skipped when none is labelled. A failed read reports all
 // as unacknowledged.
@@ -383,6 +412,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 	if err != nil {
 		return nil, err
 	}
+	voiceSessions := readyVoiceSessions(ctx, database, visibleChannels)
 	serverName, motd := h.getCachedSettings(ctx)
 
 	notices, err := readyNotices(ctx, database, userID)
@@ -416,6 +446,8 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 			SidebarPins:  sidebarPins,
 			Threads:      threads,
 			VoiceStates:  voiceStates,
+
+			VoiceChannelSessions: voiceSessions,
 		},
 		roster:       roster,
 		viewerID:     userID,

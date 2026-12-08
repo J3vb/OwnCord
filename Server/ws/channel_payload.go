@@ -62,30 +62,34 @@ type channelPayload struct {
 	// Forum carries a forum channel's settings and tags (type 'forum' only),
 	// identical for every recipient.
 	Forum *db.ChannelForum `json:"forum,omitempty"`
+	// DefaultNotificationLevel is the admin's default for this channel ("all" or "mentions"); omitted when the
+	// channel follows the server default. Identical for every recipient.
+	DefaultNotificationLevel string `json:"default_notification_level,omitempty"`
 }
 
 // channelPayloadFrom is the one constructor for the channel_create and
 // channel_update wire shape, so the two events cannot disagree.
 func channelPayloadFrom(ch *db.Channel, private bool) channelPayload {
 	return channelPayload{
-		ID:               ch.ID,
-		Name:             ch.Name,
-		Type:             ch.Type,
-		Category:         ch.Category,
-		CategoryID:       ch.CategoryID,
-		CategoryPosition: ch.CategoryPosition,
-		Topic:            ch.Topic,
-		Position:         ch.Position,
-		SlowMode:         ch.SlowMode,
-		NSFW:             ch.NSFW,
-		AFK:              ch.AFK,
-		JoinLocked:       ch.JoinLocked,
-		JoinToCreate:     ch.JoinToCreate,
-		TempRoom:         ch.TempRoom,
-		TempOwnerID:      ch.TempOwnerID,
-		Private:          private,
-		VoiceMaxUsers:    ch.VoiceMaxUsers,
-		VoiceMaxVideo:    ch.VoiceMaxVideo,
-		Forum:            ch.Forum,
+		ID:                       ch.ID,
+		Name:                     ch.Name,
+		Type:                     ch.Type,
+		Category:                 ch.Category,
+		CategoryID:               ch.CategoryID,
+		CategoryPosition:         ch.CategoryPosition,
+		Topic:                    ch.Topic,
+		Position:                 ch.Position,
+		SlowMode:                 ch.SlowMode,
+		NSFW:                     ch.NSFW,
+		AFK:                      ch.AFK,
+		JoinLocked:               ch.JoinLocked,
+		JoinToCreate:             ch.JoinToCreate,
+		TempRoom:                 ch.TempRoom,
+		TempOwnerID:              ch.TempOwnerID,
+		Private:                  private,
+		VoiceMaxUsers:            ch.VoiceMaxUsers,
+		VoiceMaxVideo:            ch.VoiceMaxVideo,
+		Forum:                    ch.Forum,
+		DefaultNotificationLevel: ch.DefaultNotificationLevel,
 	}
 }

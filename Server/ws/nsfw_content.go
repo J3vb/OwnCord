@@ -98,6 +98,7 @@ var contentBearingKinds = map[string]bool{
 	MsgTypeVoiceLeaveBC:        false,
 	MsgTypeVoiceMoved:          false,
 	MsgTypeVoiceDisconnected:   false,
+	MsgTypeVoiceChannelSession: false, // a voice channel's status line, shown on the channel row like its name
 	MsgTypeMemberJoin:          false,
 	MsgTypeMemberUpdate:        false,
 	MsgTypeMemberUpdateBatch:   false,
@@ -109,6 +110,7 @@ var contentBearingKinds = map[string]bool{
 	MsgTypeUploadPolicy:        false,
 	MsgTypeGameActivityPolicy:  false,
 	MsgTypeVideoBitrateCap:     false,
+	MsgTypeNotificationDefault: false,
 	MsgTypeServerRestart:       false,
 	MsgTypeError:               false,
 	MsgTypePong:                false,

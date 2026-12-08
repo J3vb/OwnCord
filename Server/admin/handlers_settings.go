@@ -141,6 +141,12 @@ type videoBitrateCapApplier interface {
 	ApplyVideoBitrateCap(savedKbps int)
 }
 
+// notificationDefaultApplier is the hub capability that follows the saved server default notification level
+// and sends notification_default (pinned by hub_wiring_test.go).
+type notificationDefaultApplier interface {
+	ApplyNotificationDefault(saved string)
+}
+
 // settingsCacheExpirer is the hub capability that drops its cached copy of the settings auth_ok and ready
 // carry, so the next sign-in reads a saved value (pinned by hub_wiring_test.go).
 type settingsCacheExpirer interface {
@@ -168,6 +174,14 @@ func applyLiveSettings(hub HubBroadcaster, updates, all map[string]string) {
 				value = stored
 			}
 			a.ApplyGameActivityPolicy(service.GameActivityEnabled(value))
+		}
+	}
+	if value, changing := updates[service.DefaultNotificationLevelKey]; changing {
+		if a, ok := hub.(notificationDefaultApplier); ok {
+			if stored, read := all[service.DefaultNotificationLevelKey]; read {
+				value = stored
+			}
+			a.ApplyNotificationDefault(service.DefaultNotificationLevel(value))
 		}
 	}
 	if value, changing := updates[service.VoiceMaxVideoKbpsKey]; changing {

@@ -298,7 +298,7 @@ export function getOrCreateIdentityKeyPair(host: string, userId: number): Promis
   return pending;
 }
 
-/** Test-only: drop the per-host+user keypair memo so each case starts clean. */
+/** @internal Tests only: drop the per-host+user keypair memo so each case starts clean. */
 export function resetIdentityKeyPairCache(): void {
   identityKeyPairCache.clear();
 }

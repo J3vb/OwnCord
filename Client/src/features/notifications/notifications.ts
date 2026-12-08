@@ -20,6 +20,8 @@ import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { cleanupNotificationAudio, playNotificationSound } from "@lib/media/notificationSound";
 import { soundSwitchOn } from "@lib/prefs/soundPrefs";
 import { resolveAuthor } from "../messaging/formatting";
+import { webhookName } from "../messaging/webhookAuthor";
+import { messagingText } from "../../i18n/messaging";
 import { resolveDisplayName } from "@lib/ui/avatar";
 import { connectText } from "../../i18n/connect";
 import { isAndroidHost } from "@lib/hostPlatform";
@@ -227,6 +229,20 @@ function isIgnoredAuthor(authorId: number | undefined): boolean {
   return blocksStore.getState().blockedByMe.has(authorId);
 }
 
+/**
+ * Who the popup says wrote the message. A webhook message is owned by one
+ * hidden account, so it is named by its byline, as the message row names it.
+ * An imported message never arrives as a live `chat_message` (the server sends
+ * `imported_author` only on history and search rows), so there is no byline
+ * to read here.
+ */
+function incomingAuthorName(payload: ChatMessagePayload): string {
+  if (payload.webhook_author !== undefined) {
+    return webhookName(payload.webhook_author) || messagingText("webhook.unknownName");
+  }
+  return resolveDisplayName(resolveAuthor(payload.user));
+}
+
 /** The popup title of a chat message: who spoke, and where. */
 function incomingTitle(
   payload: ChatMessagePayload,
@@ -238,7 +254,7 @@ function incomingTitle(
   // whatever was frozen into the payload; resolveDisplayName falls back to
   // the username when no nickname is set). Without this the notification
   // names the sender differently from the message row it points at.
-  const author = resolveDisplayName(resolveAuthor(payload.user));
+  const author = incomingAuthorName(payload);
   const key = mentioned ? "notifications.mentioned" : "notifications.inChannel";
   return sanitizeNotif(connectText(key, { author, channel: channelLabel }), 80);
 }

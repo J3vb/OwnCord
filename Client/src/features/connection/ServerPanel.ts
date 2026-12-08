@@ -15,6 +15,7 @@ import {
   openAddServerModal,
   type HealthRowElements,
 } from "./serverPanelParts";
+import { markSensitive } from "@lib/prefs/streamerMode";
 
 const log = createLogger("server-panel");
 
@@ -227,7 +228,7 @@ export function createServerPanel(
       const info = createElement("div", { class: "srv-info" });
       const name = createElement("div", { class: "srv-name" }, profile.name);
       const meta = createElement("div", { class: "srv-meta" });
-      const host = createElement("span", { class: "srv-host" }, profile.host);
+      const host = markSensitive(createElement("span", { class: "srv-host" }, profile.host));
       const latency = createElement("span", { class: "srv-latency" });
       const onlineUsersEl = createElement("span", { class: "srv-online-users" });
       // Advisory epoch badge: text + modifier class set by

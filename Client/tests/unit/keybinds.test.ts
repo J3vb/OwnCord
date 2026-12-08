@@ -54,7 +54,7 @@ describe("defaults", () => {
       const combo = defaults[id];
       if (combo !== null) expect(keybindConflict(combo, id, defaults, 0)).toBeNull();
     }
-    expect(REBINDABLE_ACTIONS).toHaveLength(7);
+    expect(REBINDABLE_ACTIONS).toHaveLength(8);
   });
 
   it("follows the mute and deafen prefs", () => {

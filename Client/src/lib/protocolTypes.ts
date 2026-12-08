@@ -53,6 +53,7 @@ export const ServerMessageType = {
   VOICE_LEAVE: "voice_leave", // broadcast (same string as client msg)
   VOICE_MOVED: "voice_moved",
   VOICE_DISCONNECTED: "voice_disconnected",
+  VOICE_CHANNEL_SESSION: "voice_channel_session", // a voice channel's running session: since when it has been occupied and its status line; rev orders them
   MEMBER_JOIN: "member_join",
   MEMBER_UPDATE: "member_update",
   MEMBER_UPDATE_BATCH: "member_update_batch", // a role rename or reorder: member_update for up to 64 members in one sequenced global frame
@@ -64,6 +65,7 @@ export const ServerMessageType = {
   UPLOAD_POLICY: "upload_policy", // the upload file-type lists after the owner saves them in the admin panel
   GAME_ACTIVITY_POLICY: "game_activity_policy", // WP 8.3e-2: whether game activity is shown on this server, unsequenced, after an admin saves the switch; auth_ok carries it on every connect and resume
   VIDEO_BITRATE_CAP: "video_bitrate_cap", // the per-person video upload cap in bits/s (0 = none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+  NOTIFICATION_DEFAULT: "notification_default", // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
   SERVER_RESTART: "server_restart",
   MOD_QUEUE: "mod_queue", // B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only
   MOD_ACTION: "mod_action", // B5-9: a warning or timeout applied to the live target, targeted and unsequenced -- not replayed
@@ -130,6 +132,7 @@ export const ClientMessageType = {
   VOICE_MOD_DEAFEN: "voice_mod_deafen",
   VOICE_MOD_MOVE: "voice_mod_move",
   VOICE_MOD_KICK: "voice_mod_kick",
+  VOICE_STATUS_SET: "voice_status_set", // set or clear (empty) the status line of the voice channel the sender is in
   PING: "ping",
   VOICE_TOKEN_REFRESH: "voice_token_refresh",
   VOICE_E2EE_ANNOUNCE: "voice_e2ee_announce",

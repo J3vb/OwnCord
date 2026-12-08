@@ -69,6 +69,8 @@ export interface ChannelSidebarOptions {
   readonly onOpenCall: () => void;
   /** Voice moderation wiring; the moderation menu section is hidden without it. */
   readonly onVoiceModerate?: VoiceModerationCallbacks;
+  /** Sends a voice channel's status line ("" clears it); without it no line is editable. */
+  readonly onSetVoiceStatus?: (channelId: number, status: string) => void;
   /**
    * Called when the user clicks the "+" on a category header (or the empty-state
    * button). `category` is the group's category: its id (0 on a server that sends

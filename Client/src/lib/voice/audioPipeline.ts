@@ -408,6 +408,9 @@ export class AudioPipeline {
         onRms: (rms) => {
           this._lastVadRms = rms;
         },
+        onPause: (at, quietS) => {
+          if (this.processor === processor) processor.catchUp(at, quietS);
+        },
         onStarted: (usingWorklet) => {
           this._vadUsingWorklet = usingWorklet;
         },

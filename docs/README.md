@@ -32,6 +32,7 @@ Knowing the kind tells you how far to trust a page:
 | Know who can read what              | [trust-model.md](trust-model.md)                            |
 | Know how much one server can hold   | [capacity.md](capacity.md)                                  |
 | Moderate a server                   | [moderation.md](moderation.md)                              |
+| Post into a channel from other apps | [webhooks.md](webhooks.md)                                  |
 | Know what works with assistive tech | [accessibility.md](accessibility.md)                        |
 
 ## Guides
@@ -45,6 +46,7 @@ Knowing the kind tells you how far to trust a page:
 | [android.md](android.md)                               | Install the Android app, keep it updated, and set up notifications through UnifiedPush.                                                                                   |
 | [known-limitations.md](known-limitations.md)           | What OwnCord does not do, and a short FAQ.                                                                                                                                |
 | [moderation.md](moderation.md)                         | For owners, admins and moderators: roles, reports, actions, appeals and who can join.                                                                                     |
+| [webhooks.md](webhooks.md)                             | Let other programs post into a channel: create a webhook, curl, Unraid, Uptime Kuma, Home Assistant, GitLab.                                                              |
 | [accessibility.md](accessibility.md)                   | Keyboard, screen reader, text size, contrast and motion support, and the known gaps.                                                                                      |
 | [STATUS.md](STATUS.md)                                 | The current release, nightly test health and the roadmap.                                                                                                                 |
 | [contributing.md](contributing.md)                     | From a fresh clone to a merged pull request: setup, the main commands, branches, commits and tests.                                                                       |

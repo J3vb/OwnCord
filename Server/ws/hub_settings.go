@@ -143,6 +143,8 @@ type hubSettings struct {
 	uploadPolicyMu syncutil.Ranked[lockRankSerialiser]
 	gameActivity   gameActivityState
 	videoCap       videoCapState
+	// notificationDefault is the admin's server default notification level, ordered by uploadPolicyMu.
+	notificationDefault notificationDefaultState
 	// linkPreviews is whether the unfurl workers run; set once at start, read lock-free by ready.
 	linkPreviews atomic.Bool
 }

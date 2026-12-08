@@ -321,9 +321,9 @@ describe("KeybindsTab", () => {
   it("renders Push to talk keybind row", () => {
     const el = buildTab();
     const rows = el.querySelectorAll(".keybind-row");
-    // 1 PTT + 10 Navigation + 5 Communication (mute, deafen, camera, screen
-    // share, disconnect) + 2 Global + 7 Messages = 25
-    expect(rows.length).toBe(25);
+    // 1 PTT + 10 Navigation + 6 Communication (mute, deafen, camera, screen
+    // share, disconnect, streamer mode) + 2 Global + 7 Messages = 26
+    expect(rows.length).toBe(26);
     const pttLabel = rows[0]!.querySelector(".setting-label");
     expect(pttLabel!.textContent).toBe("Push to talk");
   });

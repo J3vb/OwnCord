@@ -82,6 +82,8 @@ type Services struct {
 	Threads        *ThreadService
 	ThreadArchiver *ThreadArchiver
 	Welcome        *WelcomeService
+	// Webhooks owns incoming webhooks; nil when the Store cannot hold them (a test double).
+	Webhooks *WebhookService
 }
 
 // New creates all domain services wired together.
@@ -139,13 +141,10 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	threadArchiver := NewThreadArchiver(st)
 	threads.SetArchiveWake(threadArchiver.Wake)
 	emoji := NewEmojiService(st, permSvc)
-	var stickers *StickerService
-	if ss, ok := st.(StickerStore); ok {
-		stickers = NewStickerService(ss, emoji)
-	}
 	return &Services{
+		Webhooks:        newWebhooksIfStored(st, messages),
 		Welcome:         welcome,
-		Stickers:        stickers,
+		Stickers:        newStickersIfStored(st, emoji),
 		UserNotes:       userNotes,
 		SidebarPins:     sidebarPins,
 		Privacy:         privacy,
@@ -180,4 +179,22 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 		NSFW:            NewNSFWService(st, permSvc),
 		GIFFavorites:    NewGIFFavoriteService(st),
 	}
+}
+
+// newStickersIfStored is the sticker service, or nil when the Store cannot hold stickers (a test double).
+func newStickersIfStored(st any, emoji *EmojiService) *StickerService {
+	ss, ok := st.(StickerStore)
+	if !ok {
+		return nil
+	}
+	return NewStickerService(ss, emoji)
+}
+
+// newWebhooksIfStored is the webhook service, or nil when the Store cannot hold webhooks (a test double).
+func newWebhooksIfStored(st any, messages *MessageService) *WebhookService {
+	ws, ok := st.(WebhookStore)
+	if !ok {
+		return nil
+	}
+	return NewWebhookService(ws, messages)
 }

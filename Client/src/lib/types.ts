@@ -22,6 +22,7 @@ import type {
   ForwardInfo,
   GroupEventInfo,
   ImportedAuthor,
+  WebhookAuthor,
   LinkPreviewCard,
   PollInfo,
   ReferencedMessage,
@@ -61,6 +62,7 @@ export type {
   AppealStatusPayload,
   ChannelActivityEntry,
   ImportedAuthor,
+  WebhookAuthor,
   ReferencedMessage,
   CallInfo,
   GroupEventInfo,
@@ -94,6 +96,7 @@ export type {
   ChannelCreatePayload,
   ChannelUpdatePayload,
   VoiceStatePayload,
+  VoiceChannelSessionPayload,
   VoiceLeavePayload,
   VoiceConfigPayload,
   VoiceSpeakersPayload,
@@ -275,6 +278,8 @@ export interface MessageResponse {
   readonly timestamp: string;
   /** Present on an imported message; `user` is then the hidden import account. */
   readonly imported_author?: ImportedAuthor;
+  /** Present on a webhook message; `user` is then the hidden webhook account. */
+  readonly webhook_author?: WebhookAuthor;
   /** Server-resolved mentioned user IDs. Absent from older servers. */
   readonly mentions?: readonly number[];
   /** See ChatMessagePayload.mention_roles. */

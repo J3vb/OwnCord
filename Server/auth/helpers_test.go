@@ -336,6 +336,8 @@ func TestValidateUsername_ReservedDeletedNamespace(t *testing.T) {
 		"[Deleted-1]",         // mixed case
 		"[deleted-42-a3f19c]", // the collision-fallback form
 		"[deleted-]",          // the namespace, not just the numeric form
+		"[webhook]",           // the hidden account that owns webhook messages
+		"[Webhook-2]",         // case and suffix variants of that namespace
 	}
 	for _, name := range reserved {
 		if err := auth.ValidateUsername(name); err == nil {

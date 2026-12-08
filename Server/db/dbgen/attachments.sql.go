@@ -56,6 +56,12 @@ WHERE message_id IN (SELECT m.id FROM messages m WHERE m.deleted = 1)
   AND NOT EXISTS (
     SELECT 1 FROM users u WHERE u.banner_id = attachments.id
   )
+  AND NOT EXISTS (
+    SELECT 1 FROM webhooks w WHERE w.avatar_id = attachments.id
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM message_webhook_authors a WHERE a.avatar_id = attachments.id
+  )
 RETURNING stored_as
 `
 
@@ -123,6 +129,12 @@ WHERE message_id IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM users u WHERE u.banner_id = attachments.id
   )
+  AND NOT EXISTS (
+    SELECT 1 FROM webhooks w WHERE w.avatar_id = attachments.id
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM message_webhook_authors a WHERE a.avatar_id = attachments.id
+  )
 RETURNING stored_as
 `
 
@@ -134,7 +146,8 @@ RETURNING stored_as
 // (migration 027). Excluding them here is what stops the sweep from destroying
 // every avatar in the instance. idx_users_avatar makes the lookup cheap. A
 // group DM icon (channels.dm_icon, migration 066) and a profile banner
-// (users.banner_id, migration 069) are kept the same way.
+// (users.banner_id, migration 069) and a webhook picture (webhooks.avatar_id and
+// message_webhook_authors.avatar_id, migration 100) are kept the same way.
 func (q *Queries) DeleteUnlinkedOrphanedAttachments(ctx context.Context, uploadedAt string) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, deleteUnlinkedOrphanedAttachments, uploadedAt)
 	if err != nil {
@@ -170,6 +183,12 @@ WHERE id = ? AND uploader_id = ? AND message_id IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM users u WHERE u.banner_id = attachments.id
   )
+  AND NOT EXISTS (
+    SELECT 1 FROM webhooks w WHERE w.avatar_id = attachments.id
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM message_webhook_authors a WHERE a.avatar_id = attachments.id
+  )
 RETURNING stored_as
 `
 
@@ -180,7 +199,7 @@ type DiscardUnlinkedAttachmentParams struct {
 
 // The uploader withdraws a file it staged and never sent. A live avatar is an
 // unlinked row too, so it is kept, as in the orphan sweep. So is a live group
-// DM icon and a live profile banner (users.banner_id).
+// DM icon, a live profile banner (users.banner_id) and a webhook picture.
 func (q *Queries) DiscardUnlinkedAttachment(ctx context.Context, arg DiscardUnlinkedAttachmentParams) (string, error) {
 	row := q.db.QueryRowContext(ctx, discardUnlinkedAttachment, arg.ID, arg.UploaderID)
 	var stored_as string

@@ -24,7 +24,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
        c.join_to_create,
        c.temp_room,
-       COALESCE(c.temp_owner_id, 0) AS temp_owner_id
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id
@@ -59,7 +60,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
        c.join_to_create,
        c.temp_room,
-       COALESCE(c.temp_owner_id, 0) AS temp_owner_id
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.id = ? AND c.import_pending = 0;
@@ -86,7 +88,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
        c.join_to_create,
        c.temp_room,
-       COALESCE(c.temp_owner_id, 0) AS temp_owner_id
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.afk = 1 AND c.import_pending = 0;
@@ -133,7 +136,7 @@ UPDATE channels SET name = COALESCE(sqlc.narg(name), name),
 WHERE id = sqlc.arg(id) AND temp_room = 1 AND archived = 0;
 
 -- name: CreateChannel :execresult
-INSERT INTO channels (name, type, category_id, topic, position) VALUES (?, ?, ?, ?, ?);
+INSERT INTO channels (name, type, category_id, topic, position, default_notification_level) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: UpdateChannel :exec
 UPDATE channels SET name = ?, topic = ?, slow_mode = ? WHERE id = ?;
@@ -150,7 +153,7 @@ DELETE FROM channels WHERE id = ?;
 -- name: AdminUpdateChannel :exec
 UPDATE channels
 SET name = ?, topic = ?, category_id = ?, slow_mode = ?, position = ?, archived = ?,
-    nsfw = ?, voice_max_users = ?, voice_max_video = ?
+    nsfw = ?, voice_max_users = ?, voice_max_video = ?, default_notification_level = ?
 WHERE id = ?;
 
 -- name: UpsertChannelPermission :exec

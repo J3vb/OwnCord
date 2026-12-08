@@ -133,6 +133,23 @@ CREATE TABLE IF NOT EXISTS message_import_authors (
     name            TEXT NOT NULL,
     color           TEXT
 );
+CREATE TABLE IF NOT EXISTS webhooks (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id     INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    name           TEXT    NOT NULL,
+    avatar_id      TEXT,
+    token_hash     BLOB    NOT NULL,
+    allow_everyone INTEGER NOT NULL DEFAULT 0,
+    created_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now')),
+    last_used_at   TEXT
+);
+CREATE TABLE IF NOT EXISTS message_webhook_authors (
+    message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    webhook_id INTEGER REFERENCES webhooks(id) ON DELETE SET NULL,
+    name       TEXT    NOT NULL,
+    avatar_id  TEXT
+);
 CREATE TABLE IF NOT EXISTS message_mentions (
     message_id        INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     mentioned_user_id INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,

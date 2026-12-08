@@ -37,6 +37,8 @@ type mockHub struct {
 	gameActivityPolicies []bool
 	// videoBitrateCaps records every ApplyVideoBitrateCap call.
 	videoBitrateCaps []int
+	// notificationDefaults records every ApplyNotificationDefault call.
+	notificationDefaults []string
 }
 
 type bulkDeleteCall struct {
@@ -155,6 +157,10 @@ func (m *mockHub) BroadcastUploadPolicy() {
 
 func (m *mockHub) ApplyGameActivityPolicy(saved bool) {
 	m.gameActivityPolicies = append(m.gameActivityPolicies, saved)
+}
+
+func (m *mockHub) ApplyNotificationDefault(saved string) {
+	m.notificationDefaults = append(m.notificationDefaults, saved)
 }
 
 func (m *mockHub) ApplyVideoBitrateCap(savedKbps int) {

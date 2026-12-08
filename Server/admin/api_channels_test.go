@@ -125,6 +125,16 @@ func TestAdminAPI_DeleteChannel_CleansVoiceBeforeDBDelete(t *testing.T) {
 		)`); err != nil {
 		t.Fatalf("create voice_states: %v", err)
 	}
+	if _, err := database.ExecContext(context.Background(), `
+		CREATE TABLE voice_channel_sessions (
+			channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+			started_at TEXT    NOT NULL,
+			status     TEXT    NOT NULL DEFAULT '',
+			status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			rev        INTEGER NOT NULL DEFAULT 1
+		)`); err != nil {
+		t.Fatalf("create voice_channel_sessions: %v", err)
+	}
 
 	chID, _ := database.AdminCreateChannel(context.Background(), "del-voice", "voice", "", "", 0)
 	uid := mustCreateUser(t, database, "del-voice-user", "hash", 1)

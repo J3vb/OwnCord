@@ -16,6 +16,7 @@ import { membersStore, type Member, type MembersState } from "@stores/members.st
 import { sidebarPinsStore, type SidebarPinsState } from "@stores/sidebarPins.store";
 import { uiStore, type UiState } from "@stores/ui.store";
 import { voiceStore } from "@stores/voice.store";
+import { voiceSessionsStore, type VoiceSessionsState } from "@stores/voiceSessions.store";
 import type { PeerVerification, VoiceState } from "@stores/voice.store";
 import { safetyStore, type SafetyState } from "../safety/store";
 import type { ChannelListInputs } from "./channelRowModel";
@@ -38,14 +39,18 @@ function projectVoiceInputs(
   ui: UiState,
   safety: SafetyState,
   localMute: object,
+  sessions: VoiceSessionsState,
 ): VoiceRowInputs {
   const voiceMembers = new Map<number, Member>();
+  const addMember = (uid: number): void => {
+    const member = members.members.get(uid);
+    if (member !== undefined) voiceMembers.set(uid, member);
+  };
   for (const users of voice.voiceUsers.values()) {
-    for (const uid of users.keys()) {
-      const member = members.members.get(uid);
-      if (member !== undefined) voiceMembers.set(uid, member);
-    }
+    for (const uid of users.keys()) addMember(uid);
   }
+  // Whoever set a channel's status line names it in its tooltip.
+  for (const s of sessions.values()) if (s.statusBy !== 0) addMember(s.statusBy);
   const movable: number[] = [];
   for (const ch of channels.channels.values()) {
     if (ch.type === "voice" && ch.canMoveVoice === true) {
@@ -64,6 +69,7 @@ function projectVoiceInputs(
     timeout: safety.timeout,
     movable: movable.toSorted((a, b) => a - b),
     localMute,
+    sessions,
     ...(voice.musicSharers === undefined ? {} : { musicSharers: voice.musicSharers }),
     ...(voice.listeningTo == null ? {} : { listeningTo: voice.listeningTo }),
   };
@@ -97,7 +103,8 @@ function sameCallInputs(a: VoiceRowInputs, b: VoiceRowInputs): boolean {
     a.selfId !== b.selfId ||
     a.connectionStatus !== b.connectionStatus ||
     a.timeout !== b.timeout ||
-    a.localMute !== b.localMute
+    a.localMute !== b.localMute ||
+    a.sessions !== b.sessions
   );
 }
 
@@ -134,10 +141,11 @@ function projectSidebarInputs(
   mute: object,
   hideMuted: boolean,
   followed: FollowedThreadsView,
+  sessions: VoiceSessionsState,
   pins: SidebarPinsState,
 ): SidebarInputs {
   return {
-    voice: projectVoiceInputs(voice, members, auth, channels, ui, safety, localMute),
+    voice: projectVoiceInputs(voice, members, auth, channels, ui, safety, localMute, sessions),
     list: {
       channels: channels.channels,
       activeChannelId: channels.activeChannelId,
@@ -220,6 +228,7 @@ export function selectSidebarInputs(
       muteSource,
       hideMutedSource,
       followedThreadsStore,
+      voiceSessionsStore,
       sidebarPinsStore,
     ],
     projectSidebarInputs,

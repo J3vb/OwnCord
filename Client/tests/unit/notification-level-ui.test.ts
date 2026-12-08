@@ -2,7 +2,7 @@
  * U1(b): the Notifications tab gains a "Notification level" control
  * (All / Mentions only / Nothing), global, defaulting to Mentions only.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const { mockNotifier } = vi.hoisted(() => ({
   mockNotifier: {
@@ -22,6 +22,10 @@ import {
   getGlobalNotificationLevel,
   setGlobalNotificationLevel,
 } from "@lib/prefs/notificationLevel";
+import {
+  resetServerNotificationDefaults,
+  setServerNotificationDefault,
+} from "@lib/prefs/notificationDefaults";
 
 const { build } = useNotificationsTabHost();
 
@@ -75,5 +79,35 @@ describe("NotificationsTab — incoming call sound", () => {
 
     expect(localStorage.getItem("owncord:settings:callSounds")).toBe("false");
     expect(localStorage.getItem("owncord:settings:notificationSounds")).toBeNull();
+  });
+});
+
+describe("NotificationsTab - the server row follows the admin's default", () => {
+  const followOption = (tab: HTMLElement): HTMLOptionElement =>
+    tab.querySelector<HTMLSelectElement>("[data-testid='server-notification-level']")!.options[0]!;
+
+  beforeEach(() => {
+    setChannelMutesHost("admin-default.example");
+  });
+
+  afterEach(() => {
+    resetServerNotificationDefaults();
+    setChannelMutesHost(null);
+  });
+
+  it("says follow global while the admin set no default", () => {
+    expect(followOption(build()).textContent).toBe("Follow global setting");
+  });
+
+  it("names the admin's default, and relabels at once when it changes while open", () => {
+    setServerNotificationDefault("mentions");
+    const tab = build();
+    expect(followOption(tab).textContent).toBe("Use server default (Only @mentions)");
+
+    setServerNotificationDefault("all");
+    expect(followOption(tab).textContent).toBe("Use server default (All messages)");
+
+    setServerNotificationDefault("");
+    expect(followOption(tab).textContent).toBe("Follow global setting");
   });
 });
