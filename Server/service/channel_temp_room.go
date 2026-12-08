@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db"
@@ -106,15 +107,16 @@ func (s *ChannelService) freeTempRoomName(ctx context.Context, displayName strin
 	if err != nil {
 		return "", fmt.Errorf("%w: failed to list channels: %w", ErrInternal, err)
 	}
-	taken := make(map[string]struct{})
+	var taken []string
 	for i := range channels {
 		if channels[i].Type == "voice" && channels[i].CategoryID == categoryID {
-			taken[strings.ToLower(channels[i].Name)] = struct{}{}
+			taken = append(taken, channels[i].Name)
 		}
 	}
 	name := base
 	for n := 2; n < 100; n++ {
-		if _, ok := taken[strings.ToLower(name)]; !ok {
+		// The same comparison requireChannelNameFree makes, so a name picked here is one a rename could take.
+		if !slices.ContainsFunc(taken, func(t string) bool { return sameChannelName(t, name) }) {
 			return name, nil
 		}
 		name = fmt.Sprintf("%s %d", base, n)
@@ -265,10 +267,9 @@ func (s *ChannelService) requireRoomView(ctx context.Context, actorID, channelID
 func (s *ChannelService) tempRoomName(ctx context.Context, ch *db.Channel, raw string) (*string, error) {
 	cleaned, err := cleanVisibleBounded(raw, MaxChannelNameLen, "name")
 	if err != nil {
-		if !errors.Is(err, ErrBadRequest) {
-			err = fmt.Errorf("%w: %w", ErrBadRequest, err)
-		}
-		return nil, err
+		// The reason alone, sentinel kept out of the text as the channel-name errors do.
+		reason := strings.TrimPrefix(err.Error(), ErrBadRequest.Error()+": ")
+		return nil, fmt.Errorf("%s%.0w", reason, ErrBadRequest)
 	}
 	if cleaned == "" {
 		return nil, fmt.Errorf("name is required%.0w", ErrBadRequest)

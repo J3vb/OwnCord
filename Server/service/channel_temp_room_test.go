@@ -108,6 +108,26 @@ func TestOpenTempRoom_ConcurrentOpensMakeOneRoom(t *testing.T) {
 	}
 }
 
+// The room's own name is picked with the comparison a rename is checked with: a channel whose name differs
+// from "alice's room" only by an invisible character takes that name, and the room gets the next number,
+// which a rename back to it then accepts as the room's own.
+func TestOpenTempRoom_NameSkipsAnInvisibleVariant(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTempRoomFixture(t)
+	_, _, err := f.svc.AdminCreateChannel(ctx, f.actor, AdminChannelCreate{Name: "ALICE\u200b's room", Type: "voice", CategoryID: f.hub.CategoryID}, nil)
+	mustDo(t, "AdminCreateChannel", err)
+	room, _, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub)
+	mustDo(t, "OpenTempRoom", err)
+	if room.Name != "alice's room 2" {
+		t.Fatalf("name = %q, want %q", room.Name, "alice's room 2")
+	}
+	taken := "alice's room"
+	if _, err := f.svc.EditTempRoom(ctx, f.owner.ID, room.ID, TempRoomEdit{Name: &taken}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("rename to the taken name: err = %v, want ErrConflict", err)
+	}
+}
+
 // A taken name gets a number, and the server's room limit refuses the next room.
 func TestOpenTempRoom_NumbersTakenNamesAndStopsAtTheLimit(t *testing.T) {
 	t.Parallel()
@@ -264,8 +284,13 @@ func TestEditTempRoom_NameFollowsTheVisibleTextRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			name := tc.in
-			if _, err := f.svc.EditTempRoom(ctx, f.owner.ID, room.ID, TempRoomEdit{Name: &name}); !errors.Is(err, tc.want) {
-				t.Errorf("EditTempRoom(%q) = %v, want %v", tc.in, err, tc.want)
+			_, err := f.svc.EditTempRoom(ctx, f.owner.ID, room.ID, TempRoomEdit{Name: &name})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("EditTempRoom(%q) = %v, want %v", tc.in, err, tc.want)
+			}
+			// The reason alone reaches the client, without the sentinel's text in front.
+			if msg := err.Error(); strings.HasPrefix(msg, ErrBadRequest.Error()) || strings.HasPrefix(msg, ErrConflict.Error()) {
+				t.Errorf("message = %q, want the reason alone", msg)
 			}
 		})
 	}

@@ -155,21 +155,63 @@ func CollapseSpaces(s string) string {
 	return b.String()
 }
 
-// VisibleNameKey is the form two names are compared in for "already taken": what
-// ValidateVisibleText refuses as invisible (format characters, blank fillers,
-// variation selectors) and control characters are dropped, and spaces are
+// VisibleNameKey is the form two names are compared in for "already taken":
+// control characters, line breaks, blank fillers and the format characters and
+// variation selectors that change nothing on screen are dropped, and spaces are
 // collapsed as CollapseSpaces does. A name that differs from another only by
 // characters nobody can see then compares equal (with strings.EqualFold).
+// What does change the rendering stays: a ZWJ joining two symbols into one
+// emoji, FE0E/FE0F after a variation base or in a keycap (the same positions
+// ValidateVisibleText accepts), and a ZWNJ or ZWJ between two letters of a
+// script that shapes with them (Persian, Devanagari and the like).
 func VisibleNameKey(s string) string {
+	runes := []rune(s)
 	var b strings.Builder
 	b.Grow(len(s))
-	for _, r := range s {
-		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || isBlankFiller(r) || isAnyVariationSelector(r) {
+	for i, r := range runes {
+		if !visibleInName(runes, i) {
 			continue
 		}
 		b.WriteRune(r)
 	}
 	return CollapseSpaces(b.String())
+}
+
+// visibleInName reports whether runes[i] counts toward VisibleNameKey.
+func visibleInName(runes []rune, i int) bool {
+	r := runes[i]
+	switch {
+	case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp), isBlankFiller(r):
+		return false
+	case isAnyVariationSelector(r):
+		return (isVariationSelector(r) && i > 0 && isVariationBase(runes[i-1])) || isKeycapSelector(runes, i)
+	case unicode.In(r, unicode.Cf):
+		if r == zwj && zwjJoinsSymbols(runes, i) {
+			return true
+		}
+		return (r == zwj || r == zwnj) && joinerShapesScript(runes, i)
+	}
+	return true
+}
+
+const zwnj = '\u200c'
+
+// joinerShapesScript reports whether the ZWNJ or ZWJ at runes[i] sits between two letters or marks of a
+// script other than Latin or Common, where it changes how the letters join. Inherited combining marks
+// before it are skipped back to their base letter.
+func joinerShapesScript(runes []rune, i int) bool {
+	j := i - 1
+	for j >= 0 && unicode.Is(unicode.Inherited, runes[j]) {
+		j--
+	}
+	if j < 0 || i+1 >= len(runes) {
+		return false
+	}
+	return isShapedScriptLetter(runes[j]) && isShapedScriptLetter(runes[i+1])
+}
+
+func isShapedScriptLetter(r rune) bool {
+	return unicode.In(r, unicode.L, unicode.M) && !unicode.In(r, unicode.Latin, unicode.Common, unicode.Inherited)
 }
 
 // ValidateNewUsername is the strict check for a name being chosen: register,
