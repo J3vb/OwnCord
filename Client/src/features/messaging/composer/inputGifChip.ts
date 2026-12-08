@@ -15,13 +15,13 @@ import {
 import { fetchExternalImage, recoverEvictedImage } from "../content/attachments";
 import { showStillFrame } from "../emojiStill";
 import type { DraftGif } from "../MessageInput";
-import type { InputState } from "./inputState";
+import type { InputApi, InputState } from "./inputState";
 
 /** Keys that take the GIF out while its remove button has focus. */
 // i18n-exempt: key names, not UI text
 const REMOVE_KEYS: ReadonlySet<string> = new Set(["Enter", "Delete", "Backspace"]);
 
-export function createInputGifChip(st: InputState) {
+export function createInputGifChip(st: InputState, api: InputApi) {
   /** The decoded preview of the chip showing now, kept to re-paint on a pref change. */
   let shown: {
     readonly img: HTMLImageElement;
@@ -41,7 +41,16 @@ export function createInputGifChip(st: InputState) {
   function refreshGifPreview(): void {
     if (shown !== null && shown.src === null) loadPreview(shown.img, shown.previewUrl);
   }
-  onPrefChange([EXTERNAL_CONSENT_PREF], refreshGifPreview, st.signal);
+
+  /** A consent change can withdraw the picture as well as allow it: drop
+   *  the shown one and load again under the new choice. */
+  function reloadGifPreview(): void {
+    if (shown === null) return;
+    shown.img.removeAttribute("src");
+    shown.img.closest(".gif-chip")?.classList.remove("loaded");
+    loadPreview(shown.img, shown.previewUrl);
+  }
+  onPrefChange([EXTERNAL_CONSENT_PREF], reloadGifPreview, st.signal);
 
   function loadPreview(img: HTMLImageElement, previewUrl: string): void {
     const mine = { img, previewUrl, src: null as string | null };
@@ -126,6 +135,7 @@ export function createInputGifChip(st: InputState) {
     st.gifChipEl = chip;
     bar.classList.add("visible");
     bar.prepend(chip);
+    api.updateCounter();
     st.options.onDraftChange?.();
   }
 
@@ -138,6 +148,7 @@ export function createInputGifChip(st: InputState) {
     if (bar !== null && st.pendingAttachments.length === 0 && bar.childElementCount === 0) {
       bar.classList.remove("visible");
     }
+    api.updateCounter();
     st.options.onDraftChange?.();
   }
 

@@ -322,7 +322,7 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     createInputSend(st, api),
     createInputAttachments(st, api),
     createInputDraft(st, api),
-    createInputGifChip(st),
+    createInputGifChip(st, api),
   );
 
   function mount(container: Element): void {

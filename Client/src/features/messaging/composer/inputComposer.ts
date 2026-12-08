@@ -111,7 +111,10 @@ export function createInputComposer(st: InputState, api: InputApi) {
     if (st.charCounter === null || st.textarea === null) return;
     const outgoing = composeOutgoing(st.textarea.value, st.pickedMentions);
     // A bare /me or /spoiler sends nothing; the counter shows what is typed.
-    const sent = "empty" in outgoing ? st.textarea.value.trim() : outgoing.content;
+    const typed = "empty" in outgoing ? st.textarea.value.trim() : outgoing.content;
+    // A picked GIF goes out as its address on a line of its own.
+    const gif = st.pendingGif?.url;
+    const sent = gif === undefined ? typed : typed === "" ? gif : `${typed}\n${gif}`;
     const left = MAX_MESSAGE_LEN - [...sent].length;
     const show = left <= COUNTER_FROM_REMAINING;
     st.charCounter.hidden = !show;

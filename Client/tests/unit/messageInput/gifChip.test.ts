@@ -159,6 +159,20 @@ describe("a GIF waiting in the composer", () => {
     comp.destroy?.();
   });
 
+  it("the character counter counts the picked GIF and drops it again on remove", async () => {
+    const { comp } = mountMessageInput(container);
+    textarea().value = "x".repeat(3990);
+    textarea().dispatchEvent(new Event("input"));
+    const counter = container.querySelector(".char-counter") as HTMLElement;
+    expect(counter.textContent).toBe("10");
+    await pick();
+    expect(counter.textContent).toBe(String(10 - 1 - GIF.length));
+    expect(counter.classList.contains("over")).toBe(true);
+    (container.querySelector("[data-testid='gif-chip-remove']") as HTMLElement).click();
+    expect(counter.textContent).toBe("10");
+    comp.destroy?.();
+  });
+
   it("the GIF rides the draft through getDraft and restoreDraft", async () => {
     const first = mountMessageInput(container);
     await pick();
