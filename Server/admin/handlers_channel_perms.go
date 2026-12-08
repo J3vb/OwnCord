@@ -16,13 +16,6 @@ import (
 // Thin adapters over service.ChannelService, which owns the escalation guard (clearing a deny is a grant),
 // hierarchy rules, mask clamping, writes, audit rows, cache invalidation and visibility refresh.
 
-// getPermChannel resolves the channel through the one guild-channel policy
-// (ChannelService.ResolveGuildChannel): a DM id answers exactly like a missing id, so this surface never
-// confirms which ids are private conversations. Returns nil when a response is already written.
-func getPermChannel(channels *service.ChannelService, w http.ResponseWriter, r *http.Request) *db.Channel {
-	return resolveGuildChannel(channels, w, r)
-}
-
 // writeOverrideErr maps override-mutation errors; unlike writeChannelErr it passes the service's NotFound
 // text through, since "role not found" and "user not found" differ.
 func writeOverrideErr(w http.ResponseWriter, err error) {
@@ -42,7 +35,7 @@ type channelPermissionsResponse struct {
 
 func handleGetChannelPermissions(channels *service.ChannelService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ch := getPermChannel(channels, w, r)
+		ch := resolveGuildChannel(channels, w, r)
 		if ch == nil {
 			return
 		}
@@ -74,7 +67,7 @@ type putChannelPermissionRequest struct {
 // param and the actor's role. body says whether a JSON body is decoded into req; ok=false means a response
 // was written.
 func overrideMutationSetup(channels *service.ChannelService, w http.ResponseWriter, r *http.Request, param, invalidMsg string, req *putChannelPermissionRequest) (ch *db.Channel, targetID int64, actorRole *db.Role, ok bool) {
-	ch = getPermChannel(channels, w, r)
+	ch = resolveGuildChannel(channels, w, r)
 	if ch == nil {
 		return nil, 0, nil, false
 	}
@@ -96,6 +89,29 @@ func overrideMutationSetup(channels *service.ChannelService, w http.ResponseWrit
 	return ch, targetID, actorRole, true
 }
 
+// roleOverrideBody and userOverrideBody are the reply to a role or per-user override write, on a channel or
+// a category template.
+func roleOverrideBody(res service.OverrideResult) db.ChannelRoleOverride {
+	return db.ChannelRoleOverride{
+		RoleID:      res.Role.ID,
+		RoleName:    res.Role.Name,
+		Position:    res.Role.Position,
+		Permissions: res.Role.Permissions,
+		Allow:       res.Allow,
+		Deny:        res.Deny,
+	}
+}
+
+func userOverrideBody(res service.OverrideResult) db.ChannelUserOverride {
+	return db.ChannelUserOverride{
+		UserID:   res.User.ID,
+		Username: res.User.Username,
+		RoleID:   res.User.RoleID,
+		Allow:    res.Allow,
+		Deny:     res.Deny,
+	}
+}
+
 func handlePutChannelPermission(channels *service.ChannelService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req putChannelPermissionRequest
@@ -109,14 +125,7 @@ func handlePutChannelPermission(channels *service.ChannelService) http.HandlerFu
 			writeOverrideErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, db.ChannelRoleOverride{
-			RoleID:      res.Role.ID,
-			RoleName:    res.Role.Name,
-			Position:    res.Role.Position,
-			Permissions: res.Role.Permissions,
-			Allow:       res.Allow,
-			Deny:        res.Deny,
-		})
+		writeJSON(w, http.StatusOK, roleOverrideBody(res))
 	}
 }
 
@@ -155,13 +164,7 @@ func handlePutChannelUserPermission(channels *service.ChannelService) http.Handl
 			writeOverrideErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, db.ChannelUserOverride{
-			UserID:   res.User.ID,
-			Username: res.User.Username,
-			RoleID:   res.User.RoleID,
-			Allow:    res.Allow,
-			Deny:     res.Deny,
-		})
+		writeJSON(w, http.StatusOK, userOverrideBody(res))
 	}
 }
 

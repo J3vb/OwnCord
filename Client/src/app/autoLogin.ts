@@ -244,6 +244,12 @@ export function createAutoLogin(
         unregisterPushForHost(profile.host);
         connectPage.showError(connectText("error.unauthorized"));
         return;
+      case "sign_in_unreadable":
+        // Only this device lost the saved sign-in; the server still holds the
+        // session, so its push registrations stay until the user signs in again.
+        log.info("Saved sign-in could not be read", { host: profile.host });
+        connectPage.showError(connectText("error.savedSignInUnreadable"));
+        return;
       case "certificate_unverified":
         // The certificate prompt is up; accepting it carries on (certAccepted).
         certHeldResume = { profile, attempt };

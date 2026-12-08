@@ -90,14 +90,7 @@ func handlePutCategoryPermission(channels *service.ChannelService) http.HandlerF
 			writeCategoryPermErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, db.ChannelRoleOverride{
-			RoleID:      res.Role.ID,
-			RoleName:    res.Role.Name,
-			Position:    res.Role.Position,
-			Permissions: res.Role.Permissions,
-			Allow:       res.Allow,
-			Deny:        res.Deny,
-		})
+		writeJSON(w, http.StatusOK, roleOverrideBody(res.OverrideResult))
 	}
 }
 
@@ -128,13 +121,7 @@ func handlePutCategoryUserPermission(channels *service.ChannelService) http.Hand
 			writeCategoryPermErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, db.ChannelUserOverride{
-			UserID:   res.User.ID,
-			Username: res.User.Username,
-			RoleID:   res.User.RoleID,
-			Allow:    res.Allow,
-			Deny:     res.Deny,
-		})
+		writeJSON(w, http.StatusOK, userOverrideBody(res.OverrideResult))
 	}
 }
 
@@ -158,7 +145,7 @@ func handleDeleteCategoryUserPermission(channels *service.ChannelService) http.H
 // have written the rows it would remove or write.
 func handleSyncChannelPermissions(channels *service.ChannelService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ch := getPermChannel(channels, w, r)
+		ch := resolveGuildChannel(channels, w, r)
 		if ch == nil {
 			return
 		}

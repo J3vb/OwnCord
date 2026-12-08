@@ -199,6 +199,10 @@ const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 // Resolves the first rendered match, the same rule the Playwright side uses.
 const FIND = `(css, text) => [...document.querySelectorAll(css)].find((el) =>
   el.getClientRects().length > 0 && (!text || (el.textContent ?? "").includes(text))) ?? null`;
+// Whether FIND matches, as a boolean: returning the element itself makes
+// WebDriver build a handle for it, which fails ("stale element reference")
+// when a re-render replaces the node in between, as a sent message does.
+const RENDERED = `(css, text) => (${FIND})(css, text) !== null`;
 
 async function launchLinux(binary: string, options: LaunchOptions): Promise<ArtifactDriver> {
   const home = process.env.HOME ?? "";
@@ -264,7 +268,7 @@ async function launchLinux(binary: string, options: LaunchOptions): Promise<Arti
       args,
     });
   const rendered = async (css: string) =>
-    (await evaluate<unknown>(FIND, css, "").catch(() => null)) !== null;
+    (await evaluate<boolean>(RENDERED, css, "").catch(() => false)) === true;
   const layout = options.screenLayout ?? "classic";
   if (!options.preserveProfile && layout !== "fresh") {
     try {
@@ -426,7 +430,7 @@ export async function waitForUpdaterRestart(timeout = 60_000) {
 /** Waits until `css` (optionally containing `text`) is rendered. */
 export async function waitFor(app: ArtifactDriver, css: string, text = "", timeout = 30_000) {
   await expect
-    .poll(async () => (await app.evaluate<unknown>(FIND, css, text)) !== null, {
+    .poll(async () => (await app.evaluate<boolean>(RENDERED, css, text)) === true, {
       timeout,
       message: `waiting for ${css}${text ? ` containing "${text}"` : ""}`,
     })
@@ -442,13 +446,25 @@ export const cameraSupport = (app: ArtifactDriver) =>
     `() => window.__TAURI_INTERNALS__.invoke("native_voice_camera_support")`,
   );
 
+/** The connect page's notice that the server refused this client's protocol epoch. */
+export const EPOCH_REFUSED = ".incompatible-notice.visible";
+
 /**
  * Signs in from the connect page. Launch with `pins` for the host: the shipped
  * app confirms a new pin in a native OS dialog this driver cannot answer, so an
  * unpinned host would hang here. The trust-button branch stays for an older
  * installed version that predates the dialog and pins on the modal alone.
+ *
+ * `until: "refused"` is for a client on an older protocol epoch than the
+ * server: the sign-in must end on the refusal notice, not in the app.
  */
-export async function artifactLogin(app: ArtifactDriver, host: string, user: string, pass: string) {
+export async function artifactLogin(
+  app: ArtifactDriver,
+  host: string,
+  user: string,
+  pass: string,
+  until: "in" | "refused" = "in",
+) {
   await waitFor(app, "#host", "", 60_000);
   await app.fill("#host", host);
   await app.fill("#username", user);
@@ -457,6 +473,7 @@ export async function artifactLogin(app: ArtifactDriver, host: string, user: str
   const state = async () =>
     app.evaluate<string>(`() =>
       document.querySelector("[data-testid='app-layout']") ? "in" :
+      document.querySelector(${JSON.stringify(EPOCH_REFUSED)}) ? "refused" :
       document.querySelector(".modal-overlay.visible .btn-danger") ? "trust" : "wait"`);
   await expect.poll(state, { timeout: 30_000 }).not.toBe("wait");
   if ((await state()) === "trust") {
@@ -464,7 +481,7 @@ export async function artifactLogin(app: ArtifactDriver, host: string, user: str
     await expect
       .poll(() => app.evaluate<boolean>(`() => !document.querySelector(".modal-overlay.visible")`))
       .toBe(true);
-    if ((await state()) !== "in") await app.click("button.btn-primary[type='submit']");
+    if ((await state()) !== until) await app.click("button.btn-primary[type='submit']");
   }
-  await waitFor(app, "[data-testid='app-layout']", "", 45_000);
+  await expect.poll(state, { timeout: 45_000 }).toBe(until);
 }

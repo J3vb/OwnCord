@@ -52,7 +52,8 @@ ci:
   rerun_transient: 1
 
 # Checklists the reviewer applies to changed files under each path. They target
-# the finding classes that kept surviving review; AGENTS.md has the full rules.
+# the finding classes that kept surviving review; the CLAUDE.md files have the
+# full rules.
 # Like test.instructions, path_instructions is read only from origin/main, so it
 # takes effect once this file reaches main with the next release.
 review:
