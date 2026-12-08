@@ -56,6 +56,13 @@ pub(crate) fn fingerprint_hex(cert_der: &[u8]) -> String {
 // Identical across every verifier; single-homed here so the three proxies don't
 // each re-implement it.
 
+/// rustls 0.23.48 deprecated `ring::default_provider` in favour of aws-lc-rs,
+/// which this build does not use; ring stays the provider until that move.
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 pub(crate) fn verify_tls12(
     message: &[u8],
     cert: &rustls::pki_types::CertificateDer<'_>,
@@ -65,7 +72,7 @@ pub(crate) fn verify_tls12(
         message,
         cert,
         dss,
-        &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        &ring_provider().signature_verification_algorithms,
     )
 }
 
@@ -78,12 +85,12 @@ pub(crate) fn verify_tls13(
         message,
         cert,
         dss,
-        &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+        &ring_provider().signature_verification_algorithms,
     )
 }
 
 pub(crate) fn default_verify_schemes() -> Vec<rustls::SignatureScheme> {
-    rustls::crypto::ring::default_provider()
+    ring_provider()
         .signature_verification_algorithms
         .supported_schemes()
 }
@@ -104,7 +111,7 @@ fn web_pki_verifier() -> Option<Arc<dyn rustls::client::danger::ServerCertVerifi
             roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
             rustls::client::WebPkiServerVerifier::builder_with_provider(
                 Arc::new(roots),
-                Arc::new(rustls::crypto::ring::default_provider()),
+                Arc::new(ring_provider()),
             )
             .build()
             .ok()
@@ -122,9 +129,7 @@ fn web_pki_verifier() -> Option<Arc<dyn rustls::client::danger::ServerCertVerifi
 /// do. The pinned server never reaches this verifier.
 fn unpinned_host_verifier() -> Option<Arc<dyn rustls::client::danger::ServerCertVerifier>> {
     #[cfg(not(target_os = "android"))]
-    match rustls_platform_verifier::Verifier::new(
-        Arc::new(rustls::crypto::ring::default_provider()),
-    ) {
+    match rustls_platform_verifier::Verifier::new(Arc::new(ring_provider())) {
         Ok(system) => return Some(Arc::new(system)),
         Err(e) => log::warn!("[tofu] system trust store unavailable, using bundled roots: {e}"),
     }
