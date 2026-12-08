@@ -93,12 +93,26 @@ test("makes relative links absolute against the tag and leaves others alone", ()
   );
 });
 
-test("fails closed without the section or its highlights", () => {
-  assert.equal(pageNotes(CHANGELOG, "v9.2.0", { repoUrl: REPO }).ok, false);
-  const noHighlights = CHANGELOG.replace("### Highlights\n\n- Something big.\n", "");
-  const result = pageNotes(noHighlights, "v9.1.0", { repoUrl: REPO });
+test("fails closed without the tag's section", () => {
+  const result = pageNotes(CHANGELOG, "v9.2.0", { repoUrl: REPO });
   assert.equal(result.ok, false);
-  assert.match(result.error, /Highlights/);
+  assert.match(result.error, /v9\.2\.0/);
+});
+
+test("a fix-only release without Highlights still gets a page", () => {
+  const fixOnly = CHANGELOG.replace("### Highlights\n\n- Something big.\n\n", "");
+  const { ok, text } = pageNotes(fixOnly, "v9.1.0", { repoUrl: REPO });
+  assert.equal(ok, true);
+  assert.ok(!text.includes("### Highlights"));
+  for (const kept of [
+    "Intro with",
+    "### Upgrading from 9.0",
+    "### Known issues",
+    "### Everything else",
+  ]) {
+    assert.ok(text.includes(kept), `${kept} missing`);
+  }
+  assert.ok(!text.includes("A fixed thing"));
 });
 
 test("heading anchors match GitHub's", () => {

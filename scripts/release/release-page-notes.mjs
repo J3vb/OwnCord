@@ -11,8 +11,9 @@
 // CHANGELOG.md, one click away. Relative links are made absolute against the
 // tag, since they resolve against the repository and 404 on a release page.
 //
-// Fails closed: a section without Highlights publishes nothing, for the reason
-// release.yml gives for an empty body.
+// Fails closed when the tag has no section. Highlights is optional: a fix-only
+// release (see the template in CHANGELOG.md) shows its intro, upgrade steps and
+// Known issues. verify-release-notes.mjs has already required Known issues.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -64,9 +65,6 @@ export function pageNotes(markdown, tag, { repoUrl }) {
   const section = releaseSection(markdown, tag);
   if (section === null) return { ok: false, error: `CHANGELOG.md has no '## ${tag}' section` };
   const { intro, parts } = splitSubsections(section);
-  if (!parts.some((p) => /^Highlights$/i.test(p.title))) {
-    return { ok: false, error: `the ${tag} section of CHANGELOG.md has no '### Highlights' list` };
-  }
   const headingLine = markdown
     .split(/\r?\n/)
     .find((l) => l === `## ${tag}` || l.startsWith(`## ${tag} `));
