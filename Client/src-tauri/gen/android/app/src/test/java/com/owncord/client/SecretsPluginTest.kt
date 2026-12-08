@@ -185,13 +185,14 @@ class SecretsPluginTest {
   }
 
   @Test
-  fun aSecretMovedToAnotherAccountDoesNotOpen() {
+  fun aSecretMovedToAnotherAccountIsRefusedWithTheSameMismatchAsAReplacedKey() {
     assertTrue(set("identity:a.example", "secret of a").first)
     val sealed = stored().getString("identity:a.example", null)
     stored().edit().putString("identity:b.example", sealed).commit()
 
-    // GCM cannot tell another account's value from another key's: either way
-    // it never opens here.
+    // GCM cannot tell another account's value from another key's, so a moved
+    // (or damaged) value reads with the same refusal as a replaced key, even
+    // though the key store was not reset. Either way it never opens here.
     val (resolved, payload) = get("identity:b.example")
     assertFalse(resolved)
     assertEquals(SecretsPlugin.KEY_MISMATCH, payload.getString("message"))
