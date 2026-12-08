@@ -103,6 +103,7 @@ anything an operator must do first.)
 ### Changed
 
 - **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
+
 ### Fixed
 
 - **Android: after the phone's key store was reset, every message sent showed "Could not save this pending message for recovery after restart".** The unreadable saved copy is now cleared and new messages save again.
