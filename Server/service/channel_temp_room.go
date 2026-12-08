@@ -22,7 +22,7 @@ const tempRoomNameSuffix = "'s room"
 type TempRoomStore interface {
 	OpenTempRoom(ctx context.Context, r db.NewTempRoom) (int64, bool, error)
 	SetChannelJoinToCreate(ctx context.Context, channelID int64, on bool) error
-	UpdateTempRoom(ctx context.Context, channelID int64, name string, maxUsers int) error
+	UpdateTempRoom(ctx context.Context, channelID int64, name *string, maxUsers *int) error
 	ListTempRooms(ctx context.Context) ([]db.TempRoomRef, error)
 }
 
@@ -197,7 +197,7 @@ func (s *ChannelService) EditTempRoom(ctx context.Context, actorID, channelID in
 	if err != nil {
 		return nil, err
 	}
-	if name == ch.Name && maxUsers == ch.VoiceMaxUsers {
+	if name == nil && maxUsers == nil {
 		return ch, nil
 	}
 	if err := s.temp.UpdateTempRoom(ctx, channelID, name, maxUsers); err != nil {
@@ -259,27 +259,32 @@ func (s *ChannelService) requireRoomView(ctx context.Context, actorID, channelID
 	return nil
 }
 
-// tempRoomEditValues is the room's name and user limit after edit, checked: a cleaned name
-// free in its category, and a limit within 0..maxVoiceLimit.
-func (s *ChannelService) tempRoomEditValues(ctx context.Context, ch *db.Channel, edit TempRoomEdit) (name string, maxUsers int, err error) {
-	name, maxUsers = ch.Name, ch.VoiceMaxUsers
+// tempRoomEditValues is the settings edit changes, checked: a cleaned name free in its
+// category, and a limit within 0..maxVoiceLimit. A setting the edit leaves out, or sets to
+// its current value, is nil, so the write leaves it as the row holds it.
+func (s *ChannelService) tempRoomEditValues(ctx context.Context, ch *db.Channel, edit TempRoomEdit) (name *string, maxUsers *int, err error) {
 	if edit.Name != nil {
 		meta, mErr := cleanChannelMeta(*edit.Name, "", "")
 		if mErr != nil {
-			return "", 0, mErr
+			return nil, nil, mErr
 		}
-		if !strings.EqualFold(meta.Name, ch.Name) {
-			if fErr := s.requireChannelNameFree(ctx, meta.Name, ch.Type, ch.CategoryID, ch.ID); fErr != nil {
-				return "", 0, fErr
+		if meta.Name != ch.Name {
+			if !strings.EqualFold(meta.Name, ch.Name) {
+				if fErr := s.requireChannelNameFree(ctx, meta.Name, ch.Type, ch.CategoryID, ch.ID); fErr != nil {
+					return nil, nil, fErr
+				}
 			}
+			name = &meta.Name
 		}
-		name = meta.Name
 	}
 	if edit.VoiceMaxUsers != nil {
-		if *edit.VoiceMaxUsers < 0 || *edit.VoiceMaxUsers > maxVoiceLimit {
-			return "", 0, fmt.Errorf("voice_max_users must be between 0 and %d%.0w", maxVoiceLimit, ErrBadRequest)
+		v := *edit.VoiceMaxUsers
+		if v < 0 || v > maxVoiceLimit {
+			return nil, nil, fmt.Errorf("voice_max_users must be between 0 and %d%.0w", maxVoiceLimit, ErrBadRequest)
 		}
-		maxUsers = *edit.VoiceMaxUsers
+		if v != ch.VoiceMaxUsers {
+			maxUsers = &v
+		}
 	}
 	return name, maxUsers, nil
 }

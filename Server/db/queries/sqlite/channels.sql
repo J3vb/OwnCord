@@ -128,7 +128,8 @@ UPDATE channels SET join_to_create = sqlc.arg(join_to_create)
 WHERE id = sqlc.arg(id) AND type = 'voice' AND temp_room = 0 AND afk = 0;
 
 -- name: UpdateTempRoom :execrows
-UPDATE channels SET name = sqlc.arg(name), voice_max_users = sqlc.arg(voice_max_users)
+UPDATE channels SET name = COALESCE(sqlc.narg(name), name),
+    voice_max_users = COALESCE(sqlc.narg(voice_max_users), voice_max_users)
 WHERE id = sqlc.arg(id) AND temp_room = 1 AND archived = 0;
 
 -- name: CreateChannel :execresult

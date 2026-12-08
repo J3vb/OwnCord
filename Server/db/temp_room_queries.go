@@ -136,10 +136,16 @@ func (d *DB) SetChannelJoinToCreate(ctx context.Context, channelID int64, on boo
 	return nil
 }
 
-// UpdateTempRoom writes the two settings a room's owner may change. A channel that is
-// not a live temporary room is ErrNotFound.
-func (d *DB) UpdateTempRoom(ctx context.Context, channelID int64, name string, maxUsers int) error {
-	n, err := d.q.UpdateTempRoom(ctx, dbgen.UpdateTempRoomParams{Name: name, VoiceMaxUsers: int64(maxUsers), ID: channelID})
+// UpdateTempRoom writes the settings a room's owner changed; a nil one keeps the row's
+// value, so two edits of different settings never undo each other. A channel that is not
+// a live temporary room is ErrNotFound.
+func (d *DB) UpdateTempRoom(ctx context.Context, channelID int64, name *string, maxUsers *int) error {
+	var limit *int64
+	if maxUsers != nil {
+		v := int64(*maxUsers)
+		limit = &v
+	}
+	n, err := d.q.UpdateTempRoom(ctx, dbgen.UpdateTempRoomParams{Name: name, VoiceMaxUsers: limit, ID: channelID})
 	if err != nil {
 		return fmt.Errorf("UpdateTempRoom: %w", err)
 	}

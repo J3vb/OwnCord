@@ -911,14 +911,15 @@ func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) er
 }
 
 const updateTempRoom = `-- name: UpdateTempRoom :execrows
-UPDATE channels SET name = ?1, voice_max_users = ?2
+UPDATE channels SET name = COALESCE(?1, name),
+    voice_max_users = COALESCE(?2, voice_max_users)
 WHERE id = ?3 AND temp_room = 1 AND archived = 0
 `
 
 type UpdateTempRoomParams struct {
-	Name          string `json:"name"`
-	VoiceMaxUsers int64  `json:"voiceMaxUsers"`
-	ID            int64  `json:"id"`
+	Name          *string `json:"name"`
+	VoiceMaxUsers *int64  `json:"voiceMaxUsers"`
+	ID            int64   `json:"id"`
 }
 
 func (q *Queries) UpdateTempRoom(ctx context.Context, arg UpdateTempRoomParams) (int64, error) {

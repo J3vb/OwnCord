@@ -106,7 +106,7 @@ func TestOpenTempRoom_Refusals(t *testing.T) {
 	if err != nil || len(refs) != 1 || !refs[0].Archived {
 		t.Fatalf("ListTempRooms = %+v err=%v, want the archived room", refs, err)
 	}
-	if err := database.UpdateTempRoom(ctx, room, "renamed", 4); !errors.Is(err, db.ErrNotFound) {
+	if err := database.UpdateTempRoom(ctx, room, new("renamed"), new(4)); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("UpdateTempRoom on archived room: err=%v, want ErrNotFound", err)
 	}
 }
@@ -122,7 +122,7 @@ func TestSetChannelJoinToCreateAndUpdateTempRoom(t *testing.T) {
 	if err := database.SetChannelJoinToCreate(ctx, text, true); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("text channel: err=%v, want ErrNotFound", err)
 	}
-	if err := database.UpdateTempRoom(ctx, hub, "nope", 2); !errors.Is(err, db.ErrNotFound) {
+	if err := database.UpdateTempRoom(ctx, hub, new("nope"), new(2)); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("UpdateTempRoom on a hub: err=%v, want ErrNotFound", err)
 	}
 
@@ -133,12 +133,23 @@ func TestSetChannelJoinToCreateAndUpdateTempRoom(t *testing.T) {
 	if err := database.SetChannelJoinToCreate(ctx, room, true); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("temp room as hub: err=%v, want ErrNotFound", err)
 	}
-	if err := database.UpdateTempRoom(ctx, room, "renamed", 4); err != nil {
+	if err := database.UpdateTempRoom(ctx, room, new("renamed"), new(4)); err != nil {
 		t.Fatal(err)
 	}
 	ch, err := database.GetChannel(ctx, room)
 	if err != nil || ch.Name != "renamed" || ch.VoiceMaxUsers != 4 {
 		t.Fatalf("after update: %+v err=%v", ch, err)
+	}
+	// Edits of different settings, each made from the same earlier read, keep each other.
+	if err := database.UpdateTempRoom(ctx, room, nil, new(7)); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.UpdateTempRoom(ctx, room, new("again"), nil); err != nil {
+		t.Fatal(err)
+	}
+	ch, err = database.GetChannel(ctx, room)
+	if err != nil || ch.Name != "again" || ch.VoiceMaxUsers != 7 {
+		t.Fatalf("after two partial updates: name=%q limit=%d err=%v, want again/7", ch.Name, ch.VoiceMaxUsers, err)
 	}
 
 	if err := database.SetChannelJoinToCreate(ctx, hub, false); err != nil {
