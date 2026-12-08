@@ -1020,3 +1020,17 @@ describe("a saved sign-in the server refuses", () => {
     expect(hoisted.unregisterPush).toHaveBeenCalledWith("alpha.example");
   });
 });
+
+describe("a saved sign-in this device can no longer read", () => {
+  it("asks to sign in again and keeps that server's push registrations", async () => {
+    hoisted.resumeSavedSession.mockResolvedValue({ outcome: "sign_in_unreadable" });
+    startup();
+    loadGate.resolve();
+    await flush();
+    expect(hoisted.startSession).not.toHaveBeenCalled();
+    expect(page.showError).toHaveBeenCalledTimes(1);
+    expect(page.showError).toHaveBeenCalledWith(connectText("error.savedSignInUnreadable"));
+    expect(page.showError).not.toHaveBeenCalledWith(connectText("error.unauthorized"));
+    expect(hoisted.unregisterPush).not.toHaveBeenCalled();
+  });
+});

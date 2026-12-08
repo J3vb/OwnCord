@@ -112,3 +112,73 @@ func TestAuditWriter_OwnerCancelWritesEntriesBeforeTheTimer(t *testing.T) {
 		t.Fatalf("persisted %d of 5 entries at shutdown", len(entries))
 	}
 }
+
+// stalledAuditStore never finishes a write: it returns only when its context
+// ends. entered, when set, is closed the first time a write starts.
+type stalledAuditStore struct {
+	entered chan struct{}
+	once    *sync.Once
+}
+
+func (s stalledAuditStore) PersistAudits(ctx context.Context, _ []db.AuditEntry) (int, error) {
+	if s.entered != nil {
+		s.once.Do(func() { close(s.entered) })
+	}
+	<-ctx.Done()
+	return 0, ctx.Err()
+}
+
+// TestAuditWriter_StopDuringAStalledTimedFlushEndsWithALiveOwner stops the
+// writer while its timed flush is already stuck in the store and the owner is
+// still live: that flush must end within about the 2 s stranded-write bound.
+func TestAuditWriter_StopDuringAStalledTimedFlushEndsWithALiveOwner(t *testing.T) {
+	t.Parallel()
+	store := stalledAuditStore{entered: make(chan struct{}), once: &sync.Once{}}
+	w := db.NewAuditWriter(store, 64, 50, time.Millisecond)
+	w.Start(t.Context())
+	w.Enqueue(1, "shutdown_probe", "user", 2, "")
+	select {
+	case <-store.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the timed flush never reached the store")
+	}
+	start := time.Now()
+	w.Stop(context.Background())
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("Stop during a stalled timed flush took %v with the owner live, want about 2s", took)
+	}
+}
+
+// TestAuditWriter_StopOnAStalledStoreEndsWithALiveOwner pins the stop drain's
+// own deadline: the writer stops before its owner ends, so a store that never
+// answers must not hold Stop much past the 2 s stranded-write bound.
+func TestAuditWriter_StopOnAStalledStoreEndsWithALiveOwner(t *testing.T) {
+	t.Parallel()
+	w := db.NewAuditWriter(stalledAuditStore{}, 64, 50, time.Hour)
+	w.Start(t.Context())
+	w.Enqueue(1, "shutdown_probe", "user", 2, "")
+	start := time.Now()
+	w.Stop(context.Background())
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("Stop on a stalled store took %v with the owner live, want about 2s", took)
+	}
+}
+
+// TestAuditWriter_OwnerCancelThenStopWritesFullBatches queues more than one
+// batch, cancels the owner and stops: whichever branch the loop takes, every
+// entry is written on a store that refuses a done context.
+func TestAuditWriter_OwnerCancelThenStopWritesFullBatches(t *testing.T) {
+	t.Parallel()
+	store := &fakeAuditStore{}
+	w := db.NewAuditWriter(ctxAuditStore{store}, 64, 2, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Start(ctx)
+	for i := range 7 {
+		w.Enqueue(int64(i), "shutdown_probe", "user", 2, "")
+	}
+	cancel()
+	w.Stop(context.Background())
+	if _, entries := store.snapshot(); len(entries) != 7 {
+		t.Fatalf("persisted %d of 7 entries at shutdown", len(entries))
+	}
+}

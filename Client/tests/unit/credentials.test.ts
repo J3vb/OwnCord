@@ -304,7 +304,7 @@ describe("resumeSavedSession", () => {
     expect(invoke).toHaveBeenCalledWith("resume_saved_session", { host: "h.example" });
   });
 
-  it.each(["sign_in_needed", "certificate_unverified", "refused"] as const)(
+  it.each(["sign_in_needed", "sign_in_unreadable", "certificate_unverified", "refused"] as const)(
     "returns a %s answer with nothing else on it",
     async (outcome) => {
       invoke.mockResolvedValue({ outcome, username: "alice", token: "must-not-pass" });

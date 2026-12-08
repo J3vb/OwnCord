@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/syncutil"
 	"github.com/J3vb/OwnCord/Server/telemetry"
 )
 
@@ -40,6 +41,10 @@ type EventPersister struct {
 	// only after observing stop closed; that close/receive pair is the happens-
 	// before, so no lock. nil means drain fully.
 	stopCtxDone <-chan struct{}
+	// stopping ends when Stop is called. A flush already running then, while
+	// the owner is still live, gets persisterFinalFlushTimeout more.
+	stopping     context.Context
+	markStopping context.CancelFunc
 
 	persisted atomic.Uint64
 	dropped   atomic.Uint64
@@ -66,14 +71,17 @@ func NewEventPersister(s EventStore, queueSize, batchSize int, flushEvery time.D
 	if flushEvery <= 0 {
 		flushEvery = 100 * time.Millisecond
 	}
+	stopping, markStopping := context.WithCancel(context.Background())
 	return &EventPersister{
-		store:      s,
-		queue:      make(chan pendingEvent, queueSize),
-		batchSize:  batchSize,
-		flushEvery: flushEvery,
-		stop:       make(chan struct{}),
-		done:       make(chan struct{}),
-		flushReq:   make(chan chan struct{}),
+		stopping:     stopping,
+		markStopping: markStopping,
+		store:        s,
+		queue:        make(chan pendingEvent, queueSize),
+		batchSize:    batchSize,
+		flushEvery:   flushEvery,
+		stop:         make(chan struct{}),
+		done:         make(chan struct{}),
+		flushReq:     make(chan chan struct{}),
 	}
 }
 
@@ -159,6 +167,7 @@ func (p *EventPersister) Stop(ctx context.Context) {
 		// close, so no data race.
 		p.stopCtxDone = ctx.Done()
 		close(p.stop)
+		p.markStopping()
 	})
 	if !p.started.Load() {
 		// run() never launched, so done will never close.
@@ -208,6 +217,34 @@ func (p *EventPersister) Stats() (persisted, dropped, flushes, errs uint64) {
 
 const persisterFinalFlushTimeout = 2 * time.Second
 
+// writeBatch writes batch on fctx, reusing rows, and returns rows for the next
+// flush. One transaction per flush; PersistEvents retries per-row on tx
+// failure so one bad event does not drop the batch.
+func (p *EventPersister) writeBatch(fctx context.Context, metrics *telemetry.AppMetrics, batch []pendingEvent, rows []db.PersistedEvent) []db.PersistedEvent {
+	p.flushes.Add(1)
+	rows = rows[:0]
+	for _, evt := range batch {
+		rows = append(rows, db.PersistedEvent{
+			Seq:       evt.seq,
+			EventType: evt.eventType,
+			ChannelID: evt.channelID,
+			Payload:   evt.payload,
+		})
+	}
+	persisted, err := p.store.PersistEvents(fctx, rows)
+	if persisted > 0 {
+		p.persisted.Add(uint64(persisted))
+		metrics.WSEventsPersisted.Add(fctx, int64(persisted))
+	}
+	if failed := len(batch) - persisted; failed > 0 {
+		p.errors.Add(uint64(failed)) //nolint:gosec // failed is non-negative
+		metrics.WSEventsPersistErrors.Add(fctx, int64(failed))
+		slog.Warn("event persister: flush lost events",
+			"failed", failed, "batch", len(batch), "err", err)
+	}
+	return rows
+}
+
 func (p *EventPersister) run(ctx context.Context) {
 	defer close(p.done)
 	// The flush timer runs only while a batch waits: the first queued event arms
@@ -222,80 +259,74 @@ func (p *EventPersister) run(ctx context.Context) {
 
 	// Enqueue only bumps the p.dropped atomic (under seqMu, no context); this
 	// loop syncs the OTel counter from it.
+	// It also runs on the way out, after the owner context may have ended, so
+	// it records on a context that outlives that cancellation.
 	var droppedReported uint64
 	syncDropped := func() {
 		if d := p.dropped.Load(); d > droppedReported {
-			metrics.WSEventsDropped.Add(ctx, int64(d-droppedReported)) //nolint:gosec // monotonic counter delta
+			metrics.WSEventsDropped.Add(context.WithoutCancel(ctx), int64(d-droppedReported)) //nolint:gosec // monotonic counter delta
 			droppedReported = d
 		}
 	}
 
 	batch := make([]pendingEvent, 0, p.batchSize)
 	rows := make([]db.PersistedEvent, 0, p.batchSize)
-	// flushWith writes the batch on fctx. The final flush after the owner context
-	// ends uses a detached, bounded one because a cancelled context makes the
-	// store reject the statement.
 	flushWith := func(fctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		p.flushes.Add(1)
-		rows = rows[:0]
-		for _, evt := range batch {
-			rows = append(rows, db.PersistedEvent{
-				Seq:       evt.seq,
-				EventType: evt.eventType,
-				ChannelID: evt.channelID,
-				Payload:   evt.payload,
-			})
-		}
-		// One transaction per flush; PersistEvents retries per-row on tx failure
-		// so one bad event does not drop the batch.
-		persisted, err := p.store.PersistEvents(fctx, rows)
-		if persisted > 0 {
-			p.persisted.Add(uint64(persisted))
-			metrics.WSEventsPersisted.Add(fctx, int64(persisted))
-		}
-		if failed := len(batch) - persisted; failed > 0 {
-			p.errors.Add(uint64(failed)) //nolint:gosec // failed is non-negative
-			metrics.WSEventsPersistErrors.Add(fctx, int64(failed))
-			slog.Warn("event persister: flush lost events",
-				"failed", failed, "batch", len(batch), "err", err)
-		}
+		rows = p.writeBatch(fctx, metrics, batch, rows)
 		batch = batch[:0]
 	}
-	flush := func() { flushWith(ctx) }
+	// flush writes the batch while the loop runs. A cancelled context makes the
+	// store reject the statement, so it writes on the owner's context without
+	// its cancellation. A flush running, or starting because select picked
+	// another ready case, when the owner ends or Stop is called gets
+	// persisterFinalFlushTimeout more, so a stalled store cannot hold Stop.
+	flush := func() {
+		fctx, release := syncutil.GraceContext(ctx, persisterFinalFlushTimeout, p.stopping, persisterFinalFlushTimeout)
+		defer release()
+		flushWith(fctx)
+	}
+	// stopDrain writes what is still queued once Stop is called, bounded by the
+	// Stop context: once it fires, do one final flush and exit. The persister
+	// stops while its owner is still live, so the drain has its own deadline: a
+	// stalled store cannot hold the drain longer than persisterFinalFlushTimeout
+	// (after any in-loop flush that was running, which flush bounds the same way).
+	// run finishes any in-flight flush before closing p.done, so Stop's caller
+	// never closes the store under a live flusher.
+	stopDrain := func() {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persisterFinalFlushTimeout)
+		defer cancel()
+		for {
+			select {
+			case evt := <-p.queue:
+				batch = append(batch, evt)
+				if len(batch) >= p.batchSize {
+					flushWith(dctx)
+				}
+			case <-p.stopCtxDone:
+				flushWith(dctx)
+				return
+			default:
+				flushWith(dctx)
+				return
+			}
+		}
+	}
 
 	for {
 		select {
 		case <-p.stop:
-			// Drain what is still queued before exiting, bounded by the Stop
-			// context: once it fires, do one final flush and exit. run finishes
-			// any in-flight flush before closing p.done, so Stop's caller never
-			// closes the store under a live flusher.
-			for {
-				select {
-				case evt := <-p.queue:
-					batch = append(batch, evt)
-					if len(batch) >= p.batchSize {
-						flush()
-					}
-				case <-p.stopCtxDone:
-					flush()
-					return
-				default:
-					flush()
-					return
-				}
-			}
+			stopDrain()
+			syncDropped()
+			return
 		case <-ctx.Done():
-			// The owner went away with events still queued: write them on a
-			// context that outlives the cancellation, bounded so shutdown stays
-			// short.
-			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persisterFinalFlushTimeout)
+			// The owner went away with events still queued: write them, within
+			// flush's grace.
 			batch = p.drainQueued(batch)
-			flushWith(fctx)
-			cancel()
+			flush()
+			syncDropped()
 			return
 		case evt := <-p.queue:
 			batch = append(batch, evt)
