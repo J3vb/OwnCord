@@ -1,4 +1,4 @@
--- Migration 099: an admin default notification level per channel.
+-- Migration 101: an admin default notification level per channel.
 --
 -- NULL means the channel follows the server default (the settings row
 -- default_notification_level, absent when the admin set none). 'all' and

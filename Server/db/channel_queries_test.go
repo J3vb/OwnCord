@@ -349,7 +349,7 @@ func TestSetChannelVoiceMaxUsers_Unlimited(t *testing.T) {
 	}
 }
 
-// ─── default_notification_level (migration 099) ──────────────────────────────
+// ─── default_notification_level (migration 101) ──────────────────────────────
 
 func TestChannel_DefaultNotificationLevel_RoundTripAndConstraint(t *testing.T) {
 	t.Parallel()

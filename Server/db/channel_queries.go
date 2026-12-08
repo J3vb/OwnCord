@@ -37,7 +37,7 @@ type channelFields struct {
 	// JoinLocked is whether the channel has a password (migration 086); the hash stays in
 	// the database.
 	JoinLocked int64
-	// DefaultNotificationLevel is "" when the channel follows the server default (migration 099).
+	// DefaultNotificationLevel is "" when the channel follows the server default (migration 101).
 	DefaultNotificationLevel string
 }
 

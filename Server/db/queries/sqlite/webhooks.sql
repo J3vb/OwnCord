@@ -1,4 +1,4 @@
--- Incoming webhooks (migration 098). See db/webhooks.go.
+-- Incoming webhooks (migration 100). See db/webhooks.go.
 
 -- name: ListWebhooks :many
 SELECT w.id, w.channel_id, COALESCE(c.name, '') AS channel_name, w.name, w.avatar_id,

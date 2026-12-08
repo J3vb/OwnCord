@@ -1,4 +1,4 @@
--- Rollback of 098: remove the webhook tables.
+-- Rollback of 100: remove the webhook tables.
 --
 -- Cost: every webhook and every webhook message's byline (name and picture) is
 -- lost. The messages stay, owned by the hidden webhook account, which keeps its
@@ -11,4 +11,4 @@ DROP TABLE IF EXISTS message_webhook_authors;
 DROP INDEX IF EXISTS idx_webhooks_avatar;
 DROP INDEX IF EXISTS idx_webhooks_channel;
 DROP TABLE IF EXISTS webhooks;
-DELETE FROM schema_versions WHERE version = '098_webhooks.sql';
+DELETE FROM schema_versions WHERE version = '100_webhooks.sql';

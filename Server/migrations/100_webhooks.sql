@@ -1,4 +1,4 @@
--- Migration 098: incoming webhooks.
+-- Migration 100: incoming webhooks.
 --
 -- A webhook posts messages into one text channel for whatever calls its URL.
 -- Only a hash of the secret token is stored. avatar_id names an uploaded

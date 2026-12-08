@@ -57,7 +57,7 @@ WHERE a.id = ?;
 -- every avatar in the instance. idx_users_avatar makes the lookup cheap. A
 -- group DM icon (channels.dm_icon, migration 066) and a profile banner
 -- (users.banner_id, migration 069) and a webhook picture (webhooks.avatar_id and
--- message_webhook_authors.avatar_id, migration 098) are kept the same way.
+-- message_webhook_authors.avatar_id, migration 100) are kept the same way.
 DELETE FROM attachments
 WHERE message_id IS NULL
   AND uploaded_at < ?
