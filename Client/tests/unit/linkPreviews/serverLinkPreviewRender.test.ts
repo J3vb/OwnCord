@@ -399,4 +399,11 @@ describe("splitTrailingImageEmbed", () => {
   it("leaves a message that repeats the address above alone", () => {
     expect(splitTrailingImageEmbed(`${gif}\nagain\n${gif}`)).toBeNull();
   });
+
+  it("leaves the link shown when it falls past the embed limit", () => {
+    const links = [1, 2, 3, 4, 5].map((n) => `https://example.com/${n}`).join(" ");
+    expect(splitTrailingImageEmbed(`${links}\n${gif}`)).toBeNull();
+    const four = [1, 2, 3, 4].map((n) => `https://example.com/${n}`).join(" ");
+    expect(splitTrailingImageEmbed(`${four}\n${gif}`)).toEqual({ head: four, url: gif });
+  });
 });

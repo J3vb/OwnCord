@@ -384,8 +384,11 @@ export function splitTrailingImageEmbed(
   const url = trimmed.slice(cut + 1).trim();
   const head = trimmed.slice(0, cut);
   if (head.trim() === "" || !isLoneImageEmbed(url)) return null;
-  // The same address, once more higher up, would be shown or hidden with it.
-  return extractUrls(trimmed).filter((u) => u === url).length === 1 ? { head, url } : null;
+  // The same address, once more higher up, would be shown or hidden with it;
+  // past the embed limit no embed would stand in for the hidden line.
+  const urls = extractUrls(trimmed);
+  if (urls.filter((u) => u === url).length !== 1) return null;
+  return new Set(urls).size <= MAX_EMBEDS_PER_MESSAGE ? { head, url } : null;
 }
 
 /** One URL's embed (YouTube player, inline image, link card), or null when

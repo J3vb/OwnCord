@@ -105,6 +105,7 @@ anything an operator must do first.)
 
 - **Streamer mode (desktop and browser).** Settings > Streamer mode hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications as "New message" only. It can turn itself on while you share your screen or while OBS, Streamlabs or XSplit runs, and has an optional keybind.
 - Pin a channel or DM to the top of your sidebar and see it on all your devices.
+- **A picked GIF waits in the message box before it is sent.** You can remove it, swap it by picking another, or add text and send both as one message. Settings > Text & Images > Send GIFs right away brings back sending on pick.
 
 ### Fixed
 

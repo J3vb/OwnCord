@@ -211,6 +211,7 @@ export interface InputApi {
   peekDraft(): { content: string; replyTo: ReplyTarget | null; gif?: DraftGif };
   setPickedGif(gif: DraftGif): void;
   clearPickedGif(): void;
+  refreshGifPreview(): void;
   getDraft(): ComposerDraft;
   restoreDraft(draft: ComposerDraft): void;
   addUnsentChip(att: SentAttachment): boolean;

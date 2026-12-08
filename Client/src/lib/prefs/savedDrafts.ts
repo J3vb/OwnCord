@@ -47,10 +47,19 @@ function isReplyTarget(v: unknown): v is ReplyTarget {
   );
 }
 
+function isHttpsUrl(v: unknown): boolean {
+  if (typeof v !== "string") return false;
+  try {
+    return new URL(v).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function isDraftGif(v: unknown): v is DraftGif {
   if (typeof v !== "object" || v === null) return false;
   const g = v as Record<string, unknown>;
-  return typeof g.url === "string" && g.url !== "" && typeof g.previewUrl === "string";
+  return isHttpsUrl(g.url) && isHttpsUrl(g.previewUrl);
 }
 
 function isStoredDraft(v: unknown): v is StoredDraft {

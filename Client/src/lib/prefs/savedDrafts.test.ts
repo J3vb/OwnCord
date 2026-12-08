@@ -207,8 +207,19 @@ describe("saved drafts with a picked GIF", () => {
         "10": { content: "x", gif: { url: 3, previewUrl: "p" }, savedAt },
         "11": { content: "x", gif: "https://x/a.gif", savedAt },
         "12": { content: "x", gif: { url: "", previewUrl: "p" }, savedAt },
+        "13": {
+          content: "x",
+          gif: { url: "javascript:x", previewUrl: "https://a/p.gif" },
+          savedAt,
+        },
+        "14": {
+          content: "x",
+          gif: { url: "https://a/b.gif", previewUrl: "http://a/p.gif" },
+          savedAt,
+        },
       }),
     );
-    for (const channel of [10, 11, 12]) expect(loadSavedDraft("a.example", 1, channel)).toBeNull();
+    for (const channel of [10, 11, 12, 13, 14])
+      expect(loadSavedDraft("a.example", 1, channel)).toBeNull();
   });
 });

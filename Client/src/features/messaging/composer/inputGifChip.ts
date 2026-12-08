@@ -7,7 +7,11 @@ import { createElement } from "@lib/dom";
 import { createIcon } from "@lib/icons";
 import { loadPref, onPrefChange } from "@lib/prefs/preferences";
 import { messagingText } from "../../../i18n/messaging";
-import { admitDerived, GIF_PICKER_ITEM } from "../../content-consent/external";
+import {
+  admitDerived,
+  EXTERNAL_CONSENT_PREF,
+  GIF_PICKER_ITEM,
+} from "../../content-consent/external";
 import { fetchExternalImage, recoverEvictedImage } from "../content/attachments";
 import { showStillFrame } from "../emojiStill";
 import type { DraftGif } from "../MessageInput";
@@ -19,7 +23,11 @@ const REMOVE_KEYS: ReadonlySet<string> = new Set(["Enter", "Delete", "Backspace"
 
 export function createInputGifChip(st: InputState) {
   /** The decoded preview of the chip showing now, kept to re-paint on a pref change. */
-  let shown: { readonly img: HTMLImageElement; src: string | null } | null = null;
+  let shown: {
+    readonly img: HTMLImageElement;
+    readonly previewUrl: string;
+    src: string | null;
+  } | null = null;
 
   function paint(): void {
     if (shown === null || shown.src === null) return;
@@ -29,8 +37,14 @@ export function createInputGifChip(st: InputState) {
   }
   onPrefChange(["animateGifs"], paint, st.signal);
 
+  /** A chip restored without consent loads once the viewer gives it. */
+  function refreshGifPreview(): void {
+    if (shown !== null && shown.src === null) loadPreview(shown.img, shown.previewUrl);
+  }
+  onPrefChange([EXTERNAL_CONSENT_PREF], refreshGifPreview, st.signal);
+
   function loadPreview(img: HTMLImageElement, previewUrl: string): void {
-    const mine = { img, src: null as string | null };
+    const mine = { img, previewUrl, src: null as string | null };
     shown = mine;
     // The picker held this thumbnail under the viewer's consent already.
     admitDerived(GIF_PICKER_ITEM, `url:${previewUrl}`);
@@ -38,6 +52,7 @@ export function createInputGifChip(st: InputState) {
     void fetchExternalImage({ url: previewUrl }).then((src) => {
       if (src === null || st.signal.aborted || shown !== mine) return;
       mine.src = src;
+      img.closest(".gif-chip")?.classList.add("loaded");
       paint();
     });
   }
@@ -126,5 +141,5 @@ export function createInputGifChip(st: InputState) {
     st.options.onDraftChange?.();
   }
 
-  return { setPickedGif, clearPickedGif };
+  return { setPickedGif, clearPickedGif, refreshGifPreview };
 }

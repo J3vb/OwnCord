@@ -71,6 +71,8 @@ export function wireExpressionPopup(st: InputState, api: InputApi, buttons: Popu
     sheet?.close();
     closing.element.remove();
     closing.destroy();
+    // The picker may have just been given consent to load GIFs.
+    api.refreshGifPreview();
     if (!returnFocus) return;
     const btn = tabButton(tab);
     // A button the user hid in settings (or the phone row left out) cannot
