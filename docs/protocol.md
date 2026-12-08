@@ -2871,10 +2871,13 @@ Sent to every connected client after an admin with `MANAGE_SERVER` saves the
 `level` is `"all"` or `"mentions"`, or `""` when the admin set no default. It is
 the server layer of the level a member's app uses when the member has not chosen
 one. The app resolves, first one set wins: the member's own level for the
-channel, the member's own level for the server, the admin's default for the
-channel (`default_notification_level` on the channel object, see
-[`channel_update`](#channel_update-server---client-broadcast)), this server
-default, then the member's device-wide level. Phone push is not affected: it
+channel, the member's own level for the server, then the member's device-wide
+level with the admin's default for the channel (`default_notification_level` on
+the channel object, see
+[`channel_update`](#channel_update-server---client-broadcast)) or else this
+server default applied to it. An admin default only takes effect when it is
+quieter than the device-wide level: it can lower a member's app from All to
+mentions, never raise it. Phone push is not affected: it
 already carries mentions and direct messages only. A client that does not know
 the frame ignores it.
 

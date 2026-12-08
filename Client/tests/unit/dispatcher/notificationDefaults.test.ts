@@ -46,7 +46,8 @@ describe("admin default notification levels through the dispatcher", () => {
   beforeEach(() => {
     localStorage.clear();
     setChannelMutesHost("dispatch.example");
-    setGlobalNotificationLevel("mentions");
+    // All, so a default of Only @mentions (which can lower it) shows through.
+    setGlobalNotificationLevel("all");
   });
 
   afterEach(() => {
@@ -56,14 +57,14 @@ describe("admin default notification levels through the dispatcher", () => {
   });
 
   it("an admin changing the default while members are online reaches the resolver without a reconnect", () => {
-    authOk({ notification_default: { level: "mentions" } });
+    authOk({ notification_default: { level: "all" } });
     mock.dispatch("ready", readyEvent({ channels: [readyChannel({ id: 1 })] }));
-    expect(channelNotificationLevel(1)).toBe("mentions");
-
-    mock.dispatch("notification_default", { level: "all" });
-    expect(getServerNotificationDefault()).toBe("all");
     expect(channelNotificationLevel(1)).toBe("all");
-    expect(channelLevelResolver()(1)).toBe("all");
+
+    mock.dispatch("notification_default", { level: "mentions" });
+    expect(getServerNotificationDefault()).toBe("mentions");
+    expect(channelNotificationLevel(1)).toBe("mentions");
+    expect(channelLevelResolver()(1)).toBe("mentions");
 
     mock.dispatch("notification_default", { level: "" });
     expect(getServerNotificationDefault()).toBeNull();
@@ -74,16 +75,16 @@ describe("admin default notification levels through the dispatcher", () => {
 
   it("a channel update sets and clears that channel's default live", () => {
     mock.dispatch("ready", readyEvent({ channels: [readyChannel({ id: 1 })] }));
-    expect(channelNotificationLevel(1)).toBe("mentions");
-
-    mock.dispatch("channel_update", { id: 1, default_notification_level: "all" });
-    expect(getChannelNotificationDefault(1)).toBe("all");
     expect(channelNotificationLevel(1)).toBe("all");
+
+    mock.dispatch("channel_update", { id: 1, default_notification_level: "mentions" });
+    expect(getChannelNotificationDefault(1)).toBe("mentions");
+    expect(channelNotificationLevel(1)).toBe("mentions");
 
     // The server leaves the field out when the channel follows the server again.
     mock.dispatch("channel_update", { id: 1, name: "general" });
     expect(getChannelNotificationDefault(1)).toBeNull();
-    expect(channelNotificationLevel(1)).toBe("mentions");
+    expect(channelNotificationLevel(1)).toBe("all");
   });
 
   it("a created channel carries its default, and a deleted one forgets it", () => {

@@ -7298,7 +7298,8 @@ else is `400 INVALID_INPUT`. It rides `ready`, `channel_create` and
 `channel_update` as `default_notification_level`, omitted while empty, and a
 change is added to the `channel_update` audit detail, for example
 `updated #foo, notification default mentions`. A member's own choice for the
-channel or the server always wins over it.
+channel or the server always wins over it, and it never makes a member's app
+louder than the member's device-wide level (it can only lower it).
 
 `nsfw` is a bool; the server stores, broadcasts and audits it, and enforces it
 on every content path (see "NSFW Acknowledgement"). The
