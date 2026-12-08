@@ -371,6 +371,16 @@ func (e threadFollowEvt) deliveryClass() deliveryClass { return classTypingDM }
 func (e threadFollowEvt) TargetUserID() int64          { return e.targetUserID }
 func (e threadFollowEvt) Payload() []byte              { return e.payload }
 
+type sidebarPinsEvt struct {
+	targetUserID int64
+	payload      []byte
+}
+
+func (e sidebarPinsEvt) EventType() string            { return MsgTypeSidebarPinsUpdate }
+func (e sidebarPinsEvt) deliveryClass() deliveryClass { return classUserTargeted }
+func (e sidebarPinsEvt) TargetUserID() int64          { return e.targetUserID }
+func (e sidebarPinsEvt) Payload() []byte              { return e.payload }
+
 type DMChannelOpenEvent struct {
 	targetUserID int64
 	payload      []byte

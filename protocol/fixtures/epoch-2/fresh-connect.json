@@ -62,6 +62,7 @@
               "listening_activity": true,
               "message_retry_floor_ms": 0,
               "message_retry_window_seconds": 86400,
+              "sidebar_pins": true,
               "thread_follows": true,
               "threads": true
             },
@@ -213,6 +214,10 @@
             ],
             "server_name": "OwnCord Server",
             "server_time_ms": "<clock:number>",
+            "sidebar_pins": {
+              "channel_ids": [],
+              "rev": 0
+            },
             "threads": [],
             "voice_states": []
           },
@@ -378,6 +383,7 @@
               "listening_activity": true,
               "message_retry_floor_ms": 0,
               "message_retry_window_seconds": 86400,
+              "sidebar_pins": true,
               "thread_follows": true,
               "threads": true
             },
@@ -529,6 +535,10 @@
             ],
             "server_name": "OwnCord Server",
             "server_time_ms": "<clock:number>",
+            "sidebar_pins": {
+              "channel_ids": [],
+              "rev": 0
+            },
             "threads": [],
             "voice_states": []
           },

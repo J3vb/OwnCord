@@ -1,4 +1,4 @@
--- Rollback of migration 098: drop join-to-create voice channels.
+-- Rollback of migration 102: drop join-to-create voice channels.
 --
 -- Cost: every join-to-create channel becomes an ordinary voice channel, and
 -- every temporary voice room stays as an ordinary voice channel that nobody
@@ -12,4 +12,4 @@ ALTER TABLE channels DROP COLUMN temp_owner_id;
 ALTER TABLE channels DROP COLUMN temp_room;
 ALTER TABLE channels DROP COLUMN join_to_create;
 
-DELETE FROM schema_versions WHERE version = '098_temp_voice_rooms.sql';
+DELETE FROM schema_versions WHERE version = '102_temp_voice_rooms.sql';

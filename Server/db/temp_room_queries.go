@@ -9,7 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
 
-// TempVoice holds a voice channel's join-to-create state (migration 098). A hub
+// TempVoice holds a voice channel's join-to-create state (migration 102). A hub
 // (JoinToCreate) is never joined: joining it makes the member a TempRoom of their
 // own, which the server deletes once it stays empty. TempOwnerID is 0 when the
 // owner's account is gone.

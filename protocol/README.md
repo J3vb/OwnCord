@@ -202,7 +202,7 @@ permanent branches behind, using the `protocol-change` skill and
    `message_deduplication`, `multi_role`, `polls`, `profile_banners`,
    `read_pointer`, `stickers`, `user_notes`, `voice_messages` and
    `voice_speaking`. Keep the flags that follow a runtime switch (`forums`,
-   `threads`, `thread_follows`, `game_activity`, `listening_activity`,
+   `threads`, `thread_follows`, `sidebar_pins`, `game_activity`, `listening_activity`,
    `link_previews`) and the retry timings.
 5. **Optional fields an old server omits.** Make the client require them and
    delete its fallbacks: `role_ids` on members

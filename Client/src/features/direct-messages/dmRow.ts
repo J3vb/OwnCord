@@ -90,6 +90,19 @@ function buildCallGlyph(convo: DmConversation): HTMLElement {
   return glyph;
 }
 
+/** The pin mark on a pinned conversation. It has a name so it is not shape alone. */
+export function buildPinGlyph(channelId: number): HTMLElement {
+  const glyph = createElement("span", {
+    class: "dm-pinned",
+    role: "img",
+    "aria-label": requestsText("dm.pinnedMark"),
+    title: requestsText("dm.pinnedMark"),
+    "data-testid": `dm-pinned-${channelId}`,
+  });
+  glyph.appendChild(createIcon("pin", 12));
+  return glyph;
+}
+
 /** Close / leave button (hidden by default, shown on hover via CSS). */
 function buildCloseButton(
   convo: DmConversation,
@@ -237,6 +250,7 @@ export function renderDmItem(
 
   if (convo.isGroup === true) item.appendChild(buildMemberCount(convo));
   if (convo.inCall === true) item.appendChild(buildCallGlyph(convo));
+  if (convo.pinned === true) item.appendChild(buildPinGlyph(convo.channelId));
   item.appendChild(buildCloseButton(convo, options, signal, confirmLeave));
   const marker = buildUnreadMarker(convo);
   if (marker !== null) item.appendChild(marker);
@@ -270,6 +284,7 @@ function stateParts(convo: DmConversation): (string | number)[] {
     convo.unreadCount ?? 0,
     convo.mentionCount ?? 0,
     convo.inCall === true ? "c" : "",
+    convo.pinned === true ? "pin" : "",
     convo.lastMessage,
     formatDmRowTime(convo.timestamp),
   ];

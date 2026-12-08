@@ -5,6 +5,7 @@
 // torn-down connection never leaves one pointed at a dead socket. A feature
 // that needs a new slot adds a hook here, not to MainPage.
 import { setMarkReadSender } from "@stores/readState";
+import { bindSidebarPinSocket, setSidebarPinSender } from "@stores/sidebarPins.store";
 import { setMarkUnreadSender } from "../../features/messaging/message-list/markUnread";
 import { setActivePresenceSender } from "../../features/presence/presence";
 import { setScreenSourcePicker } from "../../features/voice/native/screenPickerSlot";
@@ -37,6 +38,11 @@ export const sessionHooks: readonly SessionHook[] = [
         });
       }),
     uninstall: () => setMarkReadSender(null),
+  },
+  {
+    name: "sidebarPinSender",
+    install: ({ ws }) => bindSidebarPinSocket(ws),
+    uninstall: () => setSidebarPinSender(null),
   },
   {
     name: "markUnreadSender",

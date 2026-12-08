@@ -13,6 +13,7 @@ import { authStore, type AuthState } from "@stores/auth.store";
 import { channelsStore, type ChannelsState } from "@stores/channels.store";
 import { followedThreadsStore, type FollowedThreadsView } from "@stores/followedThreads.store";
 import { membersStore, type Member, type MembersState } from "@stores/members.store";
+import { sidebarPinsStore, type SidebarPinsState } from "@stores/sidebarPins.store";
 import { uiStore, type UiState } from "@stores/ui.store";
 import { voiceStore } from "@stores/voice.store";
 import type { PeerVerification, VoiceState } from "@stores/voice.store";
@@ -133,6 +134,7 @@ function projectSidebarInputs(
   mute: object,
   hideMuted: boolean,
   followed: FollowedThreadsView,
+  pins: SidebarPinsState,
 ): SidebarInputs {
   return {
     voice: projectVoiceInputs(voice, members, auth, channels, ui, safety, localMute),
@@ -148,6 +150,7 @@ function projectSidebarInputs(
       mute,
       threads: followed.byParent,
       focusedThreadId: followed.focusedId,
+      pinned: pins.ids,
     },
     serverName: auth.serverName,
   };
@@ -166,7 +169,8 @@ export function sameListInputs(a: ChannelListInputs, b: ChannelListInputs): bool
     a.hideMuted === b.hideMuted &&
     a.mute === b.mute &&
     a.threads === b.threads &&
-    a.focusedThreadId === b.focusedThreadId
+    a.focusedThreadId === b.focusedThreadId &&
+    a.pinned === b.pinned
   );
 }
 
@@ -216,6 +220,7 @@ export function selectSidebarInputs(
       muteSource,
       hideMutedSource,
       followedThreadsStore,
+      sidebarPinsStore,
     ],
     projectSidebarInputs,
     onChange,

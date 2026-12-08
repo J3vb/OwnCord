@@ -841,6 +841,8 @@ export const shards = {
     "src/stores/channels.store.ts",
     "src/stores/followedThreads.store.ts",
     "src/stores/gifFavorites.store.ts",
+    "src/stores/sidebarPins.store.ts",
+    "src/features/direct-messages/pinnedFirst.ts",
     "src/stores/voicePttClose.ts",
   ],
   "stores-4": [

@@ -17,7 +17,7 @@ const MaxTempRooms = 50
 // tempRoomNameSuffix ends a new room's name: "<display name>'s room".
 const tempRoomNameSuffix = "'s room"
 
-// TempRoomStore is the persistence slice behind join-to-create voice channels (migration 098),
+// TempRoomStore is the persistence slice behind join-to-create voice channels (migration 102),
 // asserted like AFKStore so the ratcheted Store does not grow.
 type TempRoomStore interface {
 	OpenTempRoom(ctx context.Context, r db.NewTempRoom) (int64, bool, error)

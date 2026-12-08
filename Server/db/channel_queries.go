@@ -37,7 +37,7 @@ type channelFields struct {
 	// JoinLocked is whether the channel has a password (migration 086); the hash stays in
 	// the database.
 	JoinLocked int64
-	// JoinToCreate, TempRoom and TempOwnerID are the join-to-create columns (migration 098).
+	// JoinToCreate, TempRoom and TempOwnerID are the join-to-create columns (migration 102).
 	JoinToCreate int64
 	TempRoom     int64
 	TempOwnerID  int64

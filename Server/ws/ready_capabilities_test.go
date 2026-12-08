@@ -11,7 +11,7 @@ import (
 // carries a timing, so the set is exact.
 func TestReadyCapabilities_OnlySwitchesAndTimings(t *testing.T) {
 	t.Parallel()
-	raw, err := json.Marshal(readyCapabilities(0, false, false, false))
+	raw, err := json.Marshal(readyCapabilities(0, false, false, false, false))
 	if err != nil {
 		t.Fatalf("marshal capabilities: %v", err)
 	}
@@ -21,7 +21,7 @@ func TestReadyCapabilities_OnlySwitchesAndTimings(t *testing.T) {
 	}
 	want := []string{
 		"forums", "game_activity", "link_previews", "listening_activity",
-		"message_retry_floor_ms", "message_retry_window_seconds", "thread_follows", "threads",
+		"message_retry_floor_ms", "message_retry_window_seconds", "sidebar_pins", "thread_follows", "threads",
 	}
 	got := slices.Sorted(maps.Keys(caps))
 	if !slices.Equal(got, want) {
@@ -33,7 +33,7 @@ func TestReadyCapabilities_OnlySwitchesAndTimings(t *testing.T) {
 func TestReadyCapabilities_LinkPreviewsFollowTheSwitch(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{true, false} {
-		raw, err := json.Marshal(readyCapabilities(0, false, false, on))
+		raw, err := json.Marshal(readyCapabilities(0, false, false, on, false))
 		if err != nil {
 			t.Fatalf("marshal capabilities: %v", err)
 		}

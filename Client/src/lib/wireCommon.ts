@@ -228,7 +228,7 @@ export interface ReadyChannel {
    */
   readonly afk?: boolean;
   /**
-   * Whether this voice channel is a "Join to create" hub (migration 098):
+   * Whether this voice channel is a "Join to create" hub (migration 102):
    * joining it opens the member's own temporary room and moves them there.
    * Absent from older servers, which is read as false.
    */

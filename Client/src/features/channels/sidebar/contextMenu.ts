@@ -32,6 +32,7 @@ import {
   openMenuOnKeyboard,
   openMenuShell,
 } from "@lib/ui/contextMenu";
+import { isPinned, setSidebarPin, sidebarPinsSupported } from "@stores/sidebarPins.store";
 import { menuItemAdder, type AddMenuItem } from "./menuItemAdder";
 import {
   NOTIFICATION_LEVELS,
@@ -251,6 +252,19 @@ function appendReadItems(addItem: AddMenuItem, channel: Channel, show: ChannelMe
       "check-check",
     );
   }
+}
+
+/** Pin to Top / Unpin, read live: the capability and the pin can change while a row lives. */
+function appendPinItem(addItem: AddMenuItem, channel: Channel): void {
+  if (!sidebarPinsSupported()) return;
+  const pinned = isPinned(channel.id);
+  addItem(
+    shellText(pinned ? "channel.unpin" : "channel.pin"),
+    "context-menu-item",
+    "ctx-pin-channel",
+    () => setSidebarPin(channel.id, !pinned),
+    pinned ? "pin-off" : "pin",
+  );
 }
 
 /** Copy Link, Invite People, Move Up/Down and Copy Channel ID: the entries after mute. */
@@ -476,6 +490,7 @@ export function attachChannelContextMenu(
       build: (menu, closeMenu) => {
         const addItem = menuItemAdder(menu, closeMenu, lifetimeSignal);
         appendReadItems(addItem, channel, show);
+        appendPinItem(addItem, channel);
         if (show.mute) appendMuteItems(menu, addItem, closeMenu, channel, lifetimeSignal);
         appendShareItems(addItem, channel, show, handlers);
         appendManageItems(menu, addItem, closeMenu, channel, show, handlers, lifetimeSignal);
@@ -487,7 +502,7 @@ export function attachChannelContextMenu(
     "contextmenu",
     (e) => {
       // Developer Mode adds Copy Channel ID, so even a bare row has a menu then.
-      if (!hasEntries && !isDeveloperMode()) return;
+      if (!hasEntries && !isDeveloperMode() && !sidebarPinsSupported()) return;
       e.preventDefault();
       e.stopPropagation();
       openMenu(e.clientX, e.clientY);
@@ -496,5 +511,10 @@ export function attachChannelContextMenu(
   );
 
   // Keyboard entry point (A11Y-01): Shift+F10 / Menu key on the focused row.
-  openMenuOnKeyboard(el, openMenu, signal, () => hasEntries || isDeveloperMode());
+  openMenuOnKeyboard(
+    el,
+    openMenu,
+    signal,
+    () => hasEntries || isDeveloperMode() || sidebarPinsSupported(),
+  );
 }

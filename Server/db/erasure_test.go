@@ -94,6 +94,11 @@ func seedEraseSubject(t *testing.T, database *db.DB) eraseSubject {
 	exec(`INSERT INTO channels (name, type, parent_channel_id) VALUES ('erase thread', 'thread', ?)`, chID)
 	exec(`INSERT INTO thread_members (thread_id, user_id) SELECT id, ? FROM channels WHERE name = 'erase thread'`, uid)
 	exec(`INSERT INTO thread_members (thread_id, user_id) SELECT id, ? FROM channels WHERE name = 'erase thread'`, other)
+	// Sidebar pins (migration 098, classes 18f and 18g): the subject's rows are erased, another user's survive.
+	exec(`INSERT INTO sidebar_pins (user_id, channel_id) VALUES (?, ?)`, uid, chID)
+	exec(`INSERT INTO sidebar_pins (user_id, channel_id) VALUES (?, ?)`, other, chID)
+	exec(`INSERT INTO sidebar_pin_revs (user_id, rev) VALUES (?, 1)`, uid)
+	exec(`INSERT INTO sidebar_pin_revs (user_id, rev) VALUES (?, 1)`, other)
 	// Voice channel password grants (migration 086, class 18e): the subject's
 	// row is erased, another user's on the same channel survives.
 	exec(`INSERT INTO channel_password_grants (channel_id, user_id, password_version) VALUES (?, ?, 0)`, chID, uid)
@@ -420,6 +425,12 @@ func eraseEveryInventoryClassIsZero(t *testing.T) {
 	}
 	if n := count(`SELECT COUNT(*) FROM thread_members`); n != 1 {
 		t.Errorf("thread follows left = %d, want 1 (the other user's)", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM sidebar_pins`); n != 1 {
+		t.Errorf("sidebar pins left = %d, want 1 (the other user's)", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM sidebar_pin_revs`); n != 1 {
+		t.Errorf("sidebar pin revs left = %d, want 1 (the other user's)", n)
 	}
 	if n := count(`SELECT COUNT(*) FROM channel_password_grants`); n != 1 {
 		t.Errorf("channel password grants left = %d, want 1 (the other user's)", n)

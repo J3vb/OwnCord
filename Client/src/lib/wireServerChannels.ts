@@ -280,3 +280,22 @@ export interface DmChannelPayload {
    */
   readonly last_read_message_id?: number;
 }
+
+/**
+ * The viewer's pinned channels and DMs: the whole list, oldest pin first, and
+ * the revision of the list. A higher `rev` supersedes a lower one. Carried by
+ * `sidebar_pins_update` and as `ready.sidebar_pins`.
+ */
+export interface SidebarPinsPayload {
+  readonly channel_ids: readonly number[];
+  readonly rev: number;
+}
+
+/**
+ * sidebar_pin_ok: the pin state the server now holds for one channel, with the whole list and rev
+ * it left, so the requesting socket is current even if the `sidebar_pins_update` is lost.
+ */
+export interface SidebarPinOkPayload extends SidebarPinsPayload {
+  readonly channel_id: number;
+  readonly pinned: boolean;
+}

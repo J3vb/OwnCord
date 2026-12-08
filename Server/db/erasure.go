@@ -141,6 +141,8 @@ var erasureStatements = []struct {
 	{"channel_user_overrides", `DELETE FROM channel_user_overrides WHERE user_id = ?`},
 	{"category_user_overrides", `DELETE FROM category_user_overrides WHERE user_id = ?`},
 	{"thread_members", `DELETE FROM thread_members WHERE user_id = ?`},
+	{"sidebar_pins", `DELETE FROM sidebar_pins WHERE user_id = ?`},
+	{"sidebar_pin_revs", `DELETE FROM sidebar_pin_revs WHERE user_id = ?`},
 	// Voice channel password grants (class 18e); explicit even though the
 	// users delete cascades them.
 	{"channel_password_grants", `DELETE FROM channel_password_grants WHERE user_id = ?`},

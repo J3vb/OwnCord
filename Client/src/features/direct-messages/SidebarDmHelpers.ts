@@ -17,6 +17,7 @@ import {
   dmChannelFromPayload,
 } from "@stores/dm.store";
 import type { DmChannel, DmUser } from "@stores/dm.store";
+import { isPinned, pinnedIds } from "@stores/sidebarPins.store";
 import { membersStore } from "@stores/members.store";
 import { voiceStore } from "@stores/voice.store";
 import { getChannelMute, isChannelMuted } from "@lib/prefs/channelMutes";
@@ -26,6 +27,7 @@ import { RestErrorCode } from "@lib/protocolTypes";
 import { blockedPreviewText } from "./blockedPreviewText";
 import { dmPreviewPlainText } from "./dmPreviewPlainText";
 import { dmSearchText } from "./dmSearch";
+import { pinnedFirst } from "./pinnedFirst";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -204,6 +206,11 @@ function dmActivityFields(dm: DmChannel): Pick<DmConversation, "activity" | "act
   return shown === null ? {} : { activity: shown.text, activityIcon: shown.icon };
 }
 
+/** The DMs in list order: the pinned ones first, in pin order, then the store's order. */
+export function pinnedDms(channels: readonly DmChannel[]): DmChannel[] {
+  return pinnedFirst(channels, (dm) => dm.channelId, pinnedIds());
+}
+
 /** One DM as a list row draws it; `activeChannelId` marks the open one. */
 export function dmConversationOf(dm: DmChannel, activeChannelId: number | null): DmConversation {
   return {
@@ -230,12 +237,13 @@ export function dmConversationOf(dm: DmChannel, activeChannelId: number | null):
     mentionCount: dm.mentionCount,
     muted: isChannelMuted(dm.channelId),
     ...timedMute(dm.channelId),
+    ...(isPinned(dm.channelId) && { pinned: true }),
     active: dm.channelId === activeChannelId,
   };
 }
 
 export function buildDmConversations(activeChannelId: number | null): readonly DmConversation[] {
-  return dmStore.getState().channels.map((dm) => dmConversationOf(dm, activeChannelId));
+  return pinnedDms(dmStore.getState().channels).map((dm) => dmConversationOf(dm, activeChannelId));
 }
 
 /** The DM rows, each marked when someone is in that DM's call. */
