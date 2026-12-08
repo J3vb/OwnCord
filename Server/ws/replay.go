@@ -292,6 +292,16 @@ func (h *Hub) reconnectWriteReplay(
 		}
 		written++
 	}
+	// A pin change made while this client was away is not in the replay (it is not sequenced), so the current
+	// list goes out now, after the replayed frames. The client keeps the higher rev.
+	if frame := h.sidebarPinsResumeFrame(ctx, c.userID); frame != nil {
+		if err := handshakeWrite(ctx, conn, c.stampCseq(frame)); err != nil {
+			slog.Warn("ws: failed to send sidebar pins (reconnect)", "user_id", c.userID, "err", err)
+			h.unregisterFailedHandshake(ctx, c)
+			_ = conn.Close(websocket.StatusInternalError, "handshake failed")
+			return false
+		}
+	}
 	slog.Info("ws replay completed", "user_id", c.userID, "events_replayed", written, "from_seq", lastSeq, "source", replaySource)
 	return true
 }

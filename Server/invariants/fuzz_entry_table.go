@@ -44,6 +44,7 @@ var FuzzEntryPoints = map[string]FuzzEntry{
 	"ws.parseThreadUpdate":          {Source: "WebSocket command payloads", Targets: []string{"ws.FuzzCommandPayloads"}},
 	"ws.parseThreadDelete":          {Source: "WebSocket command payloads", Targets: []string{"ws.FuzzCommandPayloads"}},
 	"ws.parseThreadFocus":           {Source: "WebSocket command payloads", Targets: []string{"ws.FuzzCommandPayloads"}},
+	"ws.parseSidebarPin":            {Source: "WebSocket command payloads", Targets: []string{"ws.FuzzCommandPayloads"}},
 	"ws.parseThreadFollow":          {Source: "WebSocket command payloads", Targets: []string{"ws.FuzzCommandPayloads"}},
 	"ws.parseForumPostCreate":       {Source: "WebSocket command payloads", Targets: []string{"ws.FuzzCommandPayloads"}},
 	"ws.parseChannelFocus":          {Source: "WebSocket command payloads", Targets: []string{"ws.FuzzCommandPayloads"}},

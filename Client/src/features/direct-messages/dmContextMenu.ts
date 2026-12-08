@@ -11,6 +11,7 @@ import { requestsText } from "../../i18n/requests";
 import { shellText } from "../../i18n/shell";
 import { muteChoices, mutedUntilLabel } from "../channels/muteMenu";
 import { blocksStore } from "@stores/blocks.store";
+import { isPinned, setSidebarPin, sidebarPinsSupported } from "@stores/sidebarPins.store";
 import { callUnavailableReason } from "../profiles/openUserProfilePopup";
 import { copyWithToast, isDeveloperMode } from "../developer-mode/developerTools";
 
@@ -116,6 +117,19 @@ function pushMarkRead(m: RowMenu): void {
       onClick: () => markRead(id),
     });
   }
+}
+
+/** Pin Conversation / Unpin Conversation, read live when the menu opens. */
+function pushPin(m: RowMenu): void {
+  if (!sidebarPinsSupported()) return;
+  const { id, items } = m;
+  const pinned = isPinned(id);
+  items.push({
+    label: requestsText(pinned ? "dm.unpin" : "dm.pin"),
+    testId: `dm-pin-${id}`,
+    icon: pinned ? "pin-off" : "pin",
+    onClick: () => setSidebarPin(id, !pinned),
+  });
 }
 
 function pushProfile(m: RowMenu): void {
@@ -258,6 +272,7 @@ export function openDmContextMenu(req: DmContextMenuRequest): void {
   const items: ContextMenuItem[] = [];
   const m: RowMenu = { convo, actions, id: convo.channelId, items };
   pushMarkRead(m);
+  pushPin(m);
   pushProfile(m);
   pushCall(m);
   pushMute(m);

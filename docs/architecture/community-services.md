@@ -528,6 +528,8 @@ no inventory — nothing machine-checks them, which is C-09's whole point.
 
 **Amended 2026-11-25 (backup scope):** migration `095_backup_scope.sql` adds one settings row, `backup_scope`, which says whether automatic backups also keep a full archive. It is server configuration, not community content, so it adds no class here. A full archive copies every class above that lives in the data folder, so each keeps the lifecycle it has in the live server and the archive ages out by the backup retention.
 
+**Amended 2026-12-06 (sidebar pins):** migration `098_sidebar_pins.sql` adds `sidebar_pins` and `sidebar_pin_revs`, a private per-user list of the channels and DMs a user keeps at the top of their own sidebar, and its change counter. Only the owner reads or writes it, it is never permission, and every list handed to a client is filtered to what the user can still read. It is removed with the user or the channel (erasure class 18f and 18g in `data-lifecycle.md`), so it adds no community service and no data class here.
+
 **No new persistent _server-side_ data class at B5-1 and B5-5.** B5-1 and B5-5 harden paths;
 they store nothing, which is why decision 3 matters — a server-side unfurl
 cache would have created one. **S2-f is the counter-example on the other side

@@ -425,6 +425,13 @@
   font-size: var(--font-size-xxs);
   color: var(--text-micro);
 }
+/* A pinned DM's pin mark, in the Deck folder, the Classic preview and the full list. */
+.dm-pinned {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--text-muted);
+}
 /* Mention badge — red. A server channel has no plain-unread count: unread is the
    bold name and the pill (`.unread`), and numbers are for mentions and DMs. */
 .channel-item .mention-badge {
