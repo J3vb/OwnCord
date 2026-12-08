@@ -176,6 +176,7 @@ func TestVisibleNameKey_DropsWhatCannotBeSeen(t *testing.T) {
 		{"  Voice\u00a0\u00a0room ", "Voice room"},
 		{"Gen\neral", "General"},
 		{"caf\u00e9", "caf\u00e9"},
+		{"cafe\u0301", "caf\u00e9"},
 		{"a\u200db", "ab"},
 		{"Gen\u200ceral", "General"},
 		{"\U0001F600\uFE0F", "\U0001F600\uFE0F"},

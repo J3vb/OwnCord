@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
@@ -211,24 +212,75 @@ const ErasedTempRoomName = "Voice room"
 // room; it is still deleted once empty. Runs before that delete so temp_owner_id still matches. Returns the
 // rooms' ids for the post-commit channel_update.
 func erasureReleaseTempRooms(ctx context.Context, tx *sql.Tx, userID int64) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx,
-		`UPDATE channels SET name = ?2, temp_owner_id = NULL WHERE temp_owner_id = ?1 RETURNING id`, userID, ErasedTempRoomName)
+	type room struct {
+		id       int64
+		category sql.NullInt64
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, category_id FROM channels WHERE temp_owner_id = ?`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("EraseAccount temp rooms: %w", err)
 	}
-	defer rows.Close()
-	var ids []int64
+	var rooms []room
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var r room
+		if err := rows.Scan(&r.id, &r.category); err != nil {
+			_ = rows.Close()
 			return nil, fmt.Errorf("EraseAccount temp rooms scan: %w", err)
 		}
-		ids = append(ids, id)
+		rooms = append(rooms, r)
 	}
 	if err := rows.Err(); err != nil {
+		_ = rows.Close()
 		return nil, fmt.Errorf("EraseAccount temp rooms rows: %w", err)
 	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("EraseAccount temp rooms close: %w", err)
+	}
+	ids := make([]int64, 0, len(rooms))
+	for _, r := range rooms {
+		name, err := erasedTempRoomName(ctx, tx, r.id, r.category)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE channels SET name = ?, temp_owner_id = NULL WHERE id = ?`, name, r.id); err != nil {
+			return nil, fmt.Errorf("EraseAccount temp room %d: %w", r.id, err)
+		}
+		ids = append(ids, r.id)
+	}
 	return ids, nil
+}
+
+// erasedTempRoomName is ErasedTempRoomName, or "Voice room 2", "Voice room 3" and on when a voice channel in
+// the room's category already has that name, so the sidebar never shows two channels it cannot tell apart.
+func erasedTempRoomName(ctx context.Context, tx *sql.Tx, roomID int64, category sql.NullInt64) (string, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT name FROM channels WHERE type = 'voice' AND category_id IS ? AND id != ?`, category, roomID)
+	if err != nil {
+		return "", fmt.Errorf("EraseAccount temp room names: %w", err)
+	}
+	defer rows.Close()
+	taken := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return "", fmt.Errorf("EraseAccount temp room names scan: %w", err)
+		}
+		taken[strings.ToLower(strings.TrimSpace(n))] = true
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("EraseAccount temp room names rows: %w", err)
+	}
+	for n := 1; n < 1000; n++ {
+		name := ErasedTempRoomName
+		if n > 1 {
+			name = fmt.Sprintf("%s %d", ErasedTempRoomName, n)
+		}
+		if !taken[strings.ToLower(name)] {
+			return name, nil
+		}
+	}
+	return fmt.Sprintf("%s %d", ErasedTempRoomName, roomID), nil
 }
 
 func uniqueNames(names []string) []string {

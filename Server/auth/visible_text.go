@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // maxCombiningRun is the most combining marks accepted in a row. Two covers
@@ -159,13 +161,15 @@ func CollapseSpaces(s string) string {
 // control characters, line breaks, blank fillers and the format characters and
 // variation selectors that change nothing on screen are dropped, and spaces are
 // collapsed as CollapseSpaces does. A name that differs from another only by
-// characters nobody can see then compares equal (with strings.EqualFold).
+// characters nobody can see, or only by how the same letters are encoded
+// (precomposed or with a combining mark, compared in NFC), then compares equal
+// (with strings.EqualFold).
 // What does change the rendering stays: a ZWJ joining two symbols into one
 // emoji, FE0E/FE0F after a variation base or in a keycap (the same positions
 // ValidateVisibleText accepts), and a ZWNJ or ZWJ between two letters of a
 // script that shapes with them (Persian, Devanagari and the like).
 func VisibleNameKey(s string) string {
-	runes := []rune(s)
+	runes := []rune(norm.NFC.String(s))
 	var b strings.Builder
 	b.Grow(len(s))
 	for i, r := range runes {

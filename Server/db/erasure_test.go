@@ -118,6 +118,8 @@ func seedEraseSubject(t *testing.T, database *db.DB) eraseSubject {
 	// loses its owner; another member's room stays as it is.
 	exec(`INSERT INTO channels (name, type, temp_room, temp_owner_id) VALUES ('Subject_User''s room', 'voice', 1, ?)`, uid)
 	exec(`INSERT INTO channels (name, type, temp_room, temp_owner_id) VALUES ('other-user''s room', 'voice', 1, ?)`, other)
+	// A voice channel already called what the subject's room becomes, so the erased name takes the next free one.
+	exec(`INSERT INTO channels (name, type) VALUES (?, 'voice')`, db.ErasedTempRoomName)
 	exec(`INSERT INTO channel_retention (channel_id, days, updated_by) VALUES (?, 30, ?)`, chID, uid)
 	// Message requests and trusted senders (migration 046, B5-6, classes 14c
 	// and 14d): one row of each naming the subject, plus one of each between
@@ -346,8 +348,8 @@ func eraseEveryInventoryClassIsZero(t *testing.T) {
 	if n := count(`SELECT COUNT(*) FROM voice_channel_sessions WHERE status = 'other status line' AND status_by = ?`, sub.other); n != 1 {
 		t.Errorf("another user's voice channel status line = %d rows, want 1 kept", n)
 	}
-	if n := count(`SELECT COUNT(*) FROM channels WHERE temp_room = 1 AND temp_owner_id IS NULL AND name = ?`, db.ErasedTempRoomName); n != 1 {
-		t.Errorf("the subject's join-to-create room: want renamed to %q with no owner", db.ErasedTempRoomName)
+	if n := count(`SELECT COUNT(*) FROM channels WHERE temp_room = 1 AND temp_owner_id IS NULL AND name = ?`, db.ErasedTempRoomName+" 2"); n != 1 {
+		t.Errorf("the subject's join-to-create room: want renamed to %q with no owner (the plain name is taken)", db.ErasedTempRoomName+" 2")
 	}
 	if n := count(`SELECT COUNT(*) FROM channels WHERE name LIKE 'Subject_User%'`); n != 0 {
 		t.Errorf("channels still named after the subject = %d, want 0", n)
