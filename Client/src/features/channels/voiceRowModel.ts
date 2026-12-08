@@ -167,6 +167,11 @@ export function voiceUserModel(
   };
 }
 
+function tempVoiceKind(channel: Channel): VoiceChannelChromeModel["tempVoice"] {
+  if (channel.joinToCreate === true) return "hub";
+  return channel.tempRoom === true ? "room" : null;
+}
+
 /** The timer and status line of an occupied channel; an empty one draws neither
  *  (a stale session never shows before the next one's frame). Only the channel
  *  you are in offers to set a status: the server takes it only from there. */
@@ -226,6 +231,7 @@ export function voiceChannelChrome(
     private: channel.isPrivate,
     passwordProtected: channel.passwordProtected === true,
     afk: channel.afk === true,
+    tempVoice: tempVoiceKind(channel),
     joined,
     frozenReason,
     timeoutReason,

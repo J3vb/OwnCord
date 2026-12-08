@@ -22,6 +22,7 @@ import { assertEveryFieldDraws } from "../helpers/rowModelProperty";
 const VOICE_CHROME_PATCH_FIELDS = [
   "passwordProtected",
   "afk",
+  "tempVoice",
   "joined",
   "live",
   "frozenReason",
@@ -38,6 +39,7 @@ const capacity = fc.record({ label: text, title: text });
 const patchable = fc.record({
   passwordProtected: fc.boolean(),
   afk: fc.boolean(),
+  tempVoice: fc.constantFrom("hub" as const, "room" as const, null),
   joined: fc.boolean(),
   frozenReason: fc.option(text, { nil: null }),
   timeoutReason: fc.option(text, { nil: null }),
@@ -70,6 +72,8 @@ function mutateChrome(model: VoiceChannelChromeModel, field: string): VoiceChann
       return { ...model, passwordProtected: !model.passwordProtected };
     case "afk":
       return { ...model, afk: !model.afk };
+    case "tempVoice":
+      return { ...model, tempVoice: model.tempVoice === "hub" ? "room" : "hub" };
     case "joined":
       return { ...model, joined: !model.joined };
     case "live":
@@ -144,6 +148,7 @@ describe("voice channel row view", () => {
       "live",
       "mentionCount",
       "passwordProtected",
+      "tempVoice",
       "timeoutReason",
     ]);
   });

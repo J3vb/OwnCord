@@ -29,4 +29,7 @@ type hubVoice struct {
 	keyHolders  map[int64]int64
 
 	lkProcess *livekitproc.Process
+
+	// tempRooms is the temporary voice room sweep's state (voice_temp_room.go).
+	tempRooms tempRoomSweepState
 }

@@ -436,6 +436,97 @@ describe("mountDeckFrame", () => {
     cleanup(result);
   });
 
+  /** A matchMedia whose answer the test flips; `set` sends a change to the live listeners. */
+  function stubDrawerMedia(matches: boolean): {
+    set: (next: boolean) => void;
+    listeners: () => number;
+  } {
+    let current = matches;
+    const live = new Set<() => void>();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        get matches() {
+          return current;
+        },
+        addEventListener: (_t: string, fn: () => void, opts?: { signal?: AbortSignal }) => {
+          live.add(fn);
+          opts?.signal?.addEventListener("abort", () => live.delete(fn), { once: true });
+        },
+        removeEventListener: (_t: string, fn: () => void) => live.delete(fn),
+      })),
+    );
+    return {
+      set: (next) => {
+        current = next;
+        for (const fn of live) fn();
+      },
+      listeners: () => live.size,
+    };
+  }
+
+  it("asks for the drawer's width and the phone layout", () => {
+    stubDrawerMedia(true);
+    const result = mountArea(container);
+    const teardown = mountDeckFrame(deckInput(result))!;
+    const queries = vi.mocked(window.matchMedia).mock.calls.map((c) => c[0]);
+    expect(queries).toContain(
+      "(max-width: 800px), (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px)",
+    );
+    teardown();
+    cleanup(result);
+  });
+
+  it("leaves the Direct button out of a wide window, where the Direct folder is on screen", () => {
+    stubDrawerMedia(false);
+    const result = mountArea(container);
+    const teardown = mountDeckFrame(deckInput(result))!;
+    const top = root.firstElementChild as HTMLElement;
+    expect(top.querySelector(".deck-direct")).toBeNull();
+    expect(top.classList.contains("has-deck-direct")).toBe(false);
+    expect(createDirectButton).toHaveBeenCalled();
+    teardown();
+    cleanup(result);
+  });
+
+  it("adds and drops the Direct button as the window crosses the drawer width, always last", () => {
+    const media = stubDrawerMedia(false);
+    const result = mountArea(container);
+    const teardown = mountDeckFrame(deckInput(result))!;
+    const top = root.firstElementChild as HTMLElement;
+    media.set(true);
+    expect(top.lastElementChild?.getAttribute("data-testid")).toBe("deck-direct");
+    expect(top.querySelectorAll(":scope > .deck-direct")).toHaveLength(1);
+    expect(top.classList.contains("has-deck-direct")).toBe(true);
+    media.set(false);
+    expect(top.querySelector(".deck-direct")).toBeNull();
+    expect(top.classList.contains("has-deck-direct")).toBe(false);
+    media.set(true);
+    expect(top.querySelectorAll(":scope > .deck-direct")).toHaveLength(1);
+    teardown();
+    cleanup(result);
+  });
+
+  it("a teardown while the Direct button is out stops the width listener and its badge", () => {
+    const media = stubDrawerMedia(false);
+    const result = mountArea(container);
+    const teardown = mountDeckFrame(deckInput(result))!;
+    const button = vi.mocked(createDirectButton).mock.results.at(-1)!.value as HTMLElement;
+    const badge = button.querySelector<HTMLElement>(".deck-direct-badge")!;
+    expect(media.listeners()).toBe(1);
+    teardown();
+    expect(media.listeners()).toBe(0);
+    const user = { id: 7, username: "u7", avatar: "", status: "online" as const };
+    setDmChannels([
+      makeDm({ channelId: 7, recipient: user, participants: [user], unreadCount: 3 }),
+    ]);
+    dmStore.flush();
+    expect(badge.textContent).toBe("");
+    setDmChannels([]);
+    dmStore.flush();
+    cleanup(result);
+  });
+
   it("with serverTabs, calls mountServerTabs with the top bar and its owner, and the teardown removes the tabs", async () => {
     vi.mocked(mountServerTabs).mockClear();
     const result = mountArea(container);

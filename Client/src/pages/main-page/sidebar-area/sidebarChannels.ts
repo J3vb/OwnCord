@@ -7,6 +7,7 @@ import { errorText } from "@lib/api";
 import { createChannelSidebar, sendVoiceStatus } from "../../../features/channels/ChannelSidebar";
 import { createDmFolder } from "../../../features/direct-messages/dmFolder";
 import { openEditChannelModal } from "../../../features/channels/editChannelModal";
+import { openEditRoomModal } from "../../../features/channels/editRoomModal";
 import { rollBackRejectedReorders } from "../../../features/channels/channelReorderRollback";
 import { withThreadsStore } from "@stores/threadsLoader";
 import {
@@ -105,6 +106,7 @@ export function mountChannelSidebar(sc: SidebarScope): void {
       onDeleteCategory: sc.categoryDialogs.remove,
       onMoveCategory: sc.categoryDialogs.move,
       onEditChannel: (channel) => openEditChannelModal(sc, channel),
+      onEditRoom: (channel) => openEditRoomModal(sc, channel),
       onDeleteChannel: (channel) => {
         if (sc.activeModal !== null) return;
         const modal = createDeleteChannelModal({

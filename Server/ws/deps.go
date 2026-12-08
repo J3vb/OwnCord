@@ -270,3 +270,10 @@ func (h *Hub) canSeeLoadedChannel(ctx context.Context, userID int64, ch *db.Chan
 	}
 	return permissions.CanViewChannel(sub) == nil
 }
+
+// tempRoomService is the slice of service.ChannelService behind join-to-create; nil in bare test hubs.
+type tempRoomService interface {
+	OpenTempRoom(ctx context.Context, owner *db.User, hub *db.Channel) (*db.Channel, bool, error)
+	ListTempRooms(ctx context.Context) ([]db.TempRoomRef, error)
+	DeleteTempRoom(ctx context.Context, channelID int64, evictVoice func(channelID int64)) (bool, *db.Channel, error)
+}

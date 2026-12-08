@@ -64,6 +64,13 @@ here, and a row goes with its user, role or message by cascade.
 `068_channel_afk.sql` adds `channels.afk`, the flag on the server's one AFK voice
 channel (WP 6.10a). It is a setting an administrator writes, holds no user content
 and is removed with its channel, so it adds no data class here.
+**Amended 2026-12-06 (join to create):** `102_temp_voice_rooms.sql` adds
+`channels.join_to_create`, `channels.temp_room` and `channels.temp_owner_id`. The first
+is a setting an administrator writes, like `afk`. A temporary room is an ordinary voice
+channel row that the server deletes once it has been empty for 30 seconds; its default
+name carries its owner's display name and `temp_owner_id` names the owner (set to NULL
+when the account is removed). Both go with the room, which holds no messages of its
+own beyond the voice channel's, so it adds no data class here.
 **Amended 2026-10-20 (profile notes and banners):** `069_profile_notes_banners.sql`
 adds `user_notes`, `users.banner_id` and `users.banner_color` (WP 6.11). A note is
 private to the user who wrote it: no other user, administrator or moderator route

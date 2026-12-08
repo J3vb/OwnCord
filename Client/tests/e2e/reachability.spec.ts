@@ -146,12 +146,9 @@ for (const layout of ["classic", "deck"] as const) {
         await expect(page.getByTestId("server-menu-notifications")).toBeVisible();
       });
 
-      test("the Direct button is reached and Enter moves focus to the Direct folder header", async ({
-        page,
-      }) => {
-        await expectReached(page.getByTestId("deck-direct"));
-        await page.keyboard.press("Enter");
-        await expect(page.locator(".server-tree-direct-head")).toBeFocused();
+      test("the Direct folder header shows, so the bar has no Direct button", async ({ page }) => {
+        await expect(page.locator(".server-tree-direct-head")).toBeVisible();
+        await expect(page.getByTestId("deck-direct")).toHaveCount(0);
       });
     }
 

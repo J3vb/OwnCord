@@ -39,6 +39,7 @@ import { buildCategorySelect, categoryOptionValue } from "./channelCategorySelec
 import {
   buildSlowModeField,
   buildTrackedFields,
+  buildJoinToCreateField,
   buildVoiceLimitField,
   collectChanges,
   followChannel,
@@ -71,6 +72,11 @@ export interface EditChannelModalOptions {
   /** Whether the voice channel currently has a password. The password itself is never known here. */
   readonly channelPasswordProtected?: boolean;
   /**
+   * The voice channel's "Join to create" flag; absent hides the checkbox (a
+   * temporary room or the AFK channel, which cannot be one).
+   */
+  readonly channelJoinToCreate?: boolean | undefined;
+  /**
    * Writes a forum's tags and settings (PUT .../forum). Its presence, a forum
    * channel, the forums capability and MANAGE_CHANNELS together show the
    * "Forum settings" section, which saves on its own button.
@@ -94,6 +100,7 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
     channelVoiceMaxUsers,
     channelVoiceMaxVideo,
     channelPasswordProtected,
+    channelJoinToCreate,
     onSave,
     onSaveForum,
     onClose,
@@ -228,6 +235,7 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
     // offering them would imply an enforcement that does not happen.
     let maxUsersInput: HTMLInputElement | null = null;
     let maxVideoInput: HTMLInputElement | null = null;
+    let joinToCreateInput: HTMLInputElement | null = null;
     if (isVoice) {
       const voiceSection = createElement("div", {
         class: "form-section",
@@ -253,6 +261,11 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
       maxUsersInput = users.input;
       maxVideoInput = video.input;
       appendChildren(voiceSection, voiceHeading, users.group, video.group, password.group);
+      if (channelJoinToCreate !== undefined) {
+        const hub = buildJoinToCreateField(channelJoinToCreate);
+        joinToCreateInput = hub.input;
+        voiceSection.appendChild(hub.group);
+      }
       body.appendChild(voiceSection);
       password.render();
     }
@@ -265,6 +278,7 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
       nsfwInput,
       maxUsersInput,
       maxVideoInput,
+      joinToCreateInput,
     });
     disposable.onStoreChange<ChannelsState, Channel | undefined>(
       channelsStore,

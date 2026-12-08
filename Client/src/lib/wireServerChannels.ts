@@ -53,7 +53,14 @@ export interface PresencePayload {
   readonly mobile?: boolean;
 }
 
-export interface ChannelCreatePayload {
+/** See ReadyChannel.join_to_create, temp_room, temp_owner_id — absent means unchanged. */
+export interface ChannelTempVoiceFields {
+  readonly join_to_create?: boolean;
+  readonly temp_room?: boolean;
+  readonly temp_owner_id?: number;
+}
+
+export interface ChannelCreatePayload extends ChannelTempVoiceFields {
   readonly id: number;
   readonly name: string;
   readonly type: ChannelType;
@@ -105,7 +112,7 @@ export interface ChannelCreatePayload {
   readonly default_notification_level?: AdminNotificationLevelWire;
 }
 
-export interface ChannelUpdatePayload {
+export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
   readonly id: number;
   readonly name?: string;
   readonly topic?: string;
@@ -179,11 +186,12 @@ export interface VoiceChannelSessionPayload {
 }
 
 /** Server -> Client: the server moved this client to another voice channel,
- *  by a moderator (no `reason`) or the AFK sweep (`reason: "afk"`). */
+ *  by a moderator (no `reason`), the AFK sweep (`reason: "afk"`), or a join of a
+ *  "Join to create" channel, which opened the member's own room (`reason: "temp_room"`). */
 export interface VoiceMovedPayload {
   readonly to_channel_id: number;
-  readonly reason?: "afk";
-  /** The moderator who made the move; absent for the AFK sweep and on older servers. */
+  readonly reason?: "afk" | "temp_room";
+  /** The moderator who made the move; absent for the AFK sweep, a room move and on older servers. */
   readonly by_user_id?: number;
 }
 

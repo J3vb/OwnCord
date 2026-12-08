@@ -59,7 +59,7 @@ async function renderChannels(){
       const id=ch.id||ch.ID;const name=ch.name||ch.Name||'';const type=ch.type||ch.Type||'text';
       const archived=ch.archived||ch.Archived||false;
       html+='<tr data-channel="'+esc(id)+'"><td><div class="ch-name"><span class="ch-type" title="'+esc(CH_TYPE_NAME[type]||type)+'">'+chIcon(type)+'<span class="sr-only">'+esc(CH_TYPE_NAME[type]||type)+'</span></span><strong>'+esc(name)+'</strong>'
-        +(archived?'<span class="badge badge-muted">Archived</span>':'')+(ch.afk?'<span class="badge badge-accent">AFK</span>':'')
+        +(archived?'<span class="badge badge-muted">Archived</span>':'')+(ch.afk?'<span class="badge badge-accent">AFK</span>':'')+(ch.join_to_create?'<span class="badge badge-accent">Join to create</span>':'')+(ch.temp_room?'<span class="badge badge-muted">Temporary room</span>':'')
         +(ch.permissions_synced?'<span class="badge badge-green">Synced with category</span>':'')
         +(ch.category_id&&!ch.permissions_synced?'<button class="btn btn-ghost btn-sm" aria-label="Sync #'+esc(name)+' with its category" data-action="syncChannelPerms" data-args="'+actArgs(id,name)+'">Sync now</button>':'')+'</div></td>';
       const lockBtn=type==='dm'?'':'<button class="act-btn" title="Who can see this" aria-label="Who can see #'+esc(name)+'" data-action="openChannelPermsModal" data-args="'+actArgs(id,name)+'">'+I.lock+'</button>';
@@ -158,6 +158,10 @@ function openChannelEditModal(id){
   const type=ch.type||ch.Type||'text';
   const maxUsers=ch.voice_max_users||ch.VoiceMaxUsers||0;
   const maxVideo=ch.voice_max_video||ch.VoiceMaxVideo||0;
+  /* A temporary room or the AFK channel cannot be a "Join to create" channel, so neither gets the switch. */
+  const hub=!!ch.join_to_create;
+  const hubRow=type!=='voice'||ch.temp_room||ch.afk?'':
+     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="chEditHub-name">Join to create</div><div class="setting-desc">Joining this channel opens the member\'s own temporary room next to it. The room is deleted once it has been empty for 30 seconds.</div></div><div class="setting-ctrl"><button class="toggle '+(hub?'on':'')+'" id="chEditHub" data-orig="'+(hub?'1':'0')+'" role="switch" aria-checked="'+(hub?'true':'false')+'" aria-labelledby="chEditHub-name" data-action="toggleSwitch"></button></div></div>';
   const voiceRows=type!=='voice'?'':
      '<div class="form-group"><label class="form-label" for="chEditMaxUsers">User limit (0 = unlimited)</label><input class="form-input" id="chEditMaxUsers" type="number" min="0" max="99" value="'+esc(maxUsers)+'"></div>'
     +'<div class="form-group"><label class="form-label" for="chEditMaxVideo">Video limit (0 = unlimited)</label><input class="form-input" id="chEditMaxVideo" type="number" min="0" max="99" value="'+esc(maxVideo)+'"></div>';
@@ -172,6 +176,7 @@ function openChannelEditModal(id){
     +'<div class="form-group"><label class="form-label" for="chEditSlow">Slow mode (seconds, 0 = off)</label><input class="form-input" id="chEditSlow" type="number" min="0" value="'+esc(slow)+'"></div>'
     +'<div class="form-group"><label class="form-label" for="chEditNotif">Notifications default</label><select class="filter-select" id="chEditNotif">'+notifOpts+'</select><div style="font-size:11px;color:var(--text-muted);margin-top:4px">What members\' apps notify for here when the member has not chosen a level. A member\'s own choice always wins.</div></div>'
     +voiceRows
+    +hubRow
     +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="chEditArchived-name">Archived</div><div class="setting-desc">Hide the channel without deleting its messages</div></div><div class="setting-ctrl"><button class="toggle '+(archived?'on':'')+'" id="chEditArchived" role="switch" aria-checked="'+(archived?'true':'false')+'" aria-labelledby="chEditArchived-name" data-action="toggleSwitch"></button></div></div>'
     +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="chEditNsfw-name">Age-restricted (NSFW)</div><div class="setting-desc">Clients show a one-time warning and mark the channel. The server does not filter or restrict anything.</div></div><div class="setting-ctrl"><button class="toggle '+(nsfw?'on':'')+'" id="chEditNsfw" role="switch" aria-checked="'+(nsfw?'true':'false')+'" aria-labelledby="chEditNsfw-name" data-action="toggleSwitch"></button></div></div>'
     +forumRows
@@ -237,7 +242,15 @@ async function saveChannelEdit(id){
   const maxVideoEl=document.getElementById('chEditMaxVideo');
   if(maxUsersEl instanceof HTMLInputElement){body.voice_max_users=parseInt(maxUsersEl.value,10)||0}
   if(maxVideoEl instanceof HTMLInputElement){body.voice_max_video=parseInt(maxVideoEl.value,10)||0}
-  try{await api('PATCH','/channels/'+id,body);closeModal();showToast('Channel updated');renderContent()}catch(e){showToast(e.message,'error')}
+  /* The "Join to create" switch has its own call, sent only when it moved. */
+  const hubEl=document.getElementById('chEditHub');
+  const hubNow=hubEl?hubEl.classList.contains('on'):null;
+  const hubMoved=hubEl!==null&&hubNow!==(hubEl.dataset.orig==='1');
+  try{
+    await api('PATCH','/channels/'+id,body);
+    if(hubMoved)await api('PUT','/channels/'+id+'/join-to-create',{enabled:hubNow});
+    closeModal();showToast('Channel updated');renderContent();
+  }catch(e){showToast(e.message,'error')}
 }
 
 /* ═══ Forum settings (WP 6.9d) ═══ */

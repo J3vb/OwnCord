@@ -139,6 +139,7 @@ type Channel struct {
 	Forum  *ChannelForum `json:"forum,omitempty"` // forum rows only (migration 075)
 	// ChannelPassword carries password_protected; the hash is never part of this struct.
 	ChannelPassword
+	TempVoice
 	// ChannelNotifications carries default_notification_level (omitted when the channel follows the server).
 	ChannelNotifications
 }

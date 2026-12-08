@@ -187,6 +187,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	if svc != nil {
 		chatDeps.MessageSvc = svc.Messages
 		presenceDeps.ChannelSvc = svc.Channels
+		h.seams.tempRooms = svc.Channels
 		presenceDeps.MessageSvc = svc.Messages
 		reactionDeps.MessageSvc = svc.Messages
 		callDeps.DMSvc = svc.DMs

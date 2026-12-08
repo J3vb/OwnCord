@@ -4,6 +4,10 @@ import { vi } from "vitest";
 export function usePhone(on = true): void {
   vi.stubGlobal(
     "matchMedia",
-    vi.fn((q: string) => ({ matches: on && q.includes("pointer: coarse") })),
+    vi.fn((q: string) => ({
+      matches: on && q.includes("pointer: coarse"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
   );
 }

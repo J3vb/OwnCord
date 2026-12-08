@@ -180,12 +180,18 @@ func (s *channelOverrides) templateEffect(ctx context.Context, categoryID int64)
 	if err != nil {
 		return PermEffect{Applied: true, AffectedAll: true}
 	}
-	var roleIDs, userIDs []int64
+	return s.overrideRowsEffect(ctx, roles, users)
+}
+
+// overrideRowsEffect is effectOfRows over every role row that sets a bit and every member row.
+func (s *channelOverrides) overrideRowsEffect(ctx context.Context, roles []db.ChannelRoleOverride, users []db.ChannelUserOverride) PermEffect {
+	var roleIDs []int64
 	for _, r := range roles {
 		if r.Allow|r.Deny != 0 {
 			roleIDs = append(roleIDs, r.RoleID)
 		}
 	}
+	userIDs := make([]int64, 0, len(users))
 	for _, u := range users {
 		userIDs = append(userIDs, u.UserID)
 	}
