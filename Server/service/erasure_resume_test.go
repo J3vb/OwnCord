@@ -395,6 +395,17 @@ func TestErasureService_AnnouncesWhatTheErasureRemoved(t *testing.T) {
 	}
 }
 
+// eraseWithRecordingHub erases uid through a runner with a recording hub and returns the hub.
+func eraseWithRecordingHub(ctx context.Context, t *testing.T, database *db.DB, dir string, uid int64) *recordingErasureHub {
+	t.Helper()
+	hub := &recordingErasureHub{}
+	svc := NewErasureService(database)
+	svc.SetFiles(newTestStorage(t, dir))
+	svc.SetHub(hub)
+	mustDo(t, "Erase", svc.Erase(ctx, uid))
+	return hub
+}
+
 // A voice channel status line the subject set is cleared by the erasure, and the channel's
 // viewers are sent the cleared session (rev raised) so it leaves their channel list without a
 // reconnect. Another member keeps the channel occupied, so ready would otherwise still list it.
@@ -414,12 +425,7 @@ func TestErasureService_AnnouncesTheClearedVoiceStatus(t *testing.T) {
 	}
 	set, err := database.SetVoiceChannelStatus(ctx, uid, vc, "subject status")
 	mustDo(t, "SetVoiceChannelStatus", err)
-	hub := &recordingErasureHub{}
-	svc := NewErasureService(database)
-	svc.SetFiles(newTestStorage(t, dir))
-	svc.SetHub(hub)
-
-	mustDo(t, "Erase", svc.Erase(ctx, uid))
+	hub := eraseWithRecordingHub(ctx, t, database, dir, uid)
 
 	if len(hub.voiceSessions) != 1 {
 		t.Fatalf("voice session notices = %+v, want one", hub.voiceSessions)
@@ -447,12 +453,7 @@ func TestErasureService_AnnouncesTheRenamedTempRoom(t *testing.T) {
 	mustDo(t, "seed temp room", err)
 	room, err := res.LastInsertId()
 	mustDo(t, "LastInsertId", err)
-	hub := &recordingErasureHub{}
-	svc := NewErasureService(database)
-	svc.SetFiles(newTestStorage(t, dir))
-	svc.SetHub(hub)
-
-	mustDo(t, "Erase", svc.Erase(ctx, uid))
+	hub := eraseWithRecordingHub(ctx, t, database, dir, uid)
 
 	if len(hub.channelUpdates) != 1 || hub.channelUpdates[0] != room {
 		t.Errorf("channel updates = %v, want [%d]", hub.channelUpdates, room)

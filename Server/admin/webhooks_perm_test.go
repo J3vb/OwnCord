@@ -12,12 +12,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
-// The webhook management routes sit behind MANAGE_SERVER, not just the admin perimeter: a webhook speaks in a
-// channel for whatever holds its URL. A moderator who passes the perimeter is refused on every one of the five,
-// and a MANAGE_SERVER holder's list never carries a token, which only create and rotate answer with.
-func TestWebhookRoutes_RequireManageServer(t *testing.T) {
+// newWebhookAdminFixture is the admin API with a webhook service and one text channel to point webhooks at.
+func newWebhookAdminFixture(ctx context.Context, t *testing.T) (*db.DB, *service.Services, http.Handler, int64) {
+	t.Helper()
 	database := openAdminTestDB(t)
-	ctx := context.Background()
 	svc := newTestServices(database)
 	svc.Webhooks = service.NewWebhookService(database, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
@@ -25,6 +23,15 @@ func TestWebhookRoutes_RequireManageServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateChannel: %v", err)
 	}
+	return database, svc, handler, chID
+}
+
+// The webhook management routes sit behind MANAGE_SERVER, not just the admin perimeter: a webhook speaks in a
+// channel for whatever holds its URL. A moderator who passes the perimeter is refused on every one of the five,
+// and a MANAGE_SERVER holder's list never carries a token, which only create and rotate answer with.
+func TestWebhookRoutes_RequireManageServer(t *testing.T) {
+	ctx := context.Background()
+	database, svc, handler, chID := newWebhookAdminFixture(ctx, t)
 	_, managerToken := createRoleUser(t, database, 23, "Server Manager", permissions.ManageServer, 45, "hookmanager")
 	_, modToken := createRoleUser(t, database, 22, "Kicker", permissions.KickMembers, 40, "hookkicker")
 
@@ -81,15 +88,8 @@ func TestWebhookRoutes_RequireManageServer(t *testing.T) {
 
 // An account holding the name webhooks need makes create a 409 that says so.
 func TestWebhookRoutes_CreateWhenTheWebhookNameIsTakenIsConflict(t *testing.T) {
-	database := openAdminTestDB(t)
 	ctx := context.Background()
-	svc := newTestServices(database)
-	svc.Webhooks = service.NewWebhookService(database, nil)
-	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
-	chID, err := database.CreateChannel(ctx, "hook-target", "text", "", "", 0)
-	if err != nil {
-		t.Fatalf("CreateChannel: %v", err)
-	}
+	database, _, handler, chID := newWebhookAdminFixture(ctx, t)
 	mustCreateUser(t, database, db.WebhookAccountName, "$2a$12$placeholder", 3)
 	_, managerToken := createRoleUser(t, database, 23, "Server Manager", permissions.ManageServer, 45, "hookmanager")
 

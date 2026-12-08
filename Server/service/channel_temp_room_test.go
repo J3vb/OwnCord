@@ -108,6 +108,20 @@ func TestOpenTempRoom_ConcurrentOpensMakeOneRoom(t *testing.T) {
 	}
 }
 
+// openRoomBesideTakenName makes a voice channel named taken in the hub's category, opens the owner's room,
+// and requires the room to have been numbered past it.
+func openRoomBesideTakenName(ctx context.Context, t *testing.T, f tempRoomFixture, taken string) *db.Channel {
+	t.Helper()
+	_, _, err := f.svc.AdminCreateChannel(ctx, f.actor, AdminChannelCreate{Name: taken, Type: "voice", CategoryID: f.hub.CategoryID}, nil)
+	mustDo(t, "AdminCreateChannel", err)
+	room, _, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub)
+	mustDo(t, "OpenTempRoom", err)
+	if room.Name != "alice's room 2" {
+		t.Fatalf("name = %q, want %q", room.Name, "alice's room 2")
+	}
+	return room
+}
+
 // The room's own name is picked with the comparison a rename is checked with: a channel whose name differs
 // from "alice's room" only by an invisible character takes that name, and the room gets the next number,
 // which a rename back to it then accepts as the room's own.
@@ -115,13 +129,7 @@ func TestOpenTempRoom_NameSkipsAnInvisibleVariant(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newTempRoomFixture(t)
-	_, _, err := f.svc.AdminCreateChannel(ctx, f.actor, AdminChannelCreate{Name: "ALICE\u200b's room", Type: "voice", CategoryID: f.hub.CategoryID}, nil)
-	mustDo(t, "AdminCreateChannel", err)
-	room, _, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub)
-	mustDo(t, "OpenTempRoom", err)
-	if room.Name != "alice's room 2" {
-		t.Fatalf("name = %q, want %q", room.Name, "alice's room 2")
-	}
+	room := openRoomBesideTakenName(ctx, t, f, "ALICE\u200b's room")
 	taken := "alice's room"
 	if _, err := f.svc.EditTempRoom(ctx, f.owner.ID, room.ID, TempRoomEdit{Name: &taken}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("rename to the taken name: err = %v, want ErrConflict", err)
@@ -133,13 +141,7 @@ func TestOpenTempRoom_NumbersTakenNamesAndStopsAtTheLimit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newTempRoomFixture(t)
-	_, _, err := f.svc.AdminCreateChannel(ctx, f.actor, AdminChannelCreate{Name: "alice's room", Type: "voice", CategoryID: f.hub.CategoryID}, nil)
-	mustDo(t, "AdminCreateChannel", err)
-	room, _, err := f.svc.OpenTempRoom(ctx, f.owner, f.hub)
-	mustDo(t, "OpenTempRoom", err)
-	if room.Name != "alice's room 2" {
-		t.Fatalf("name = %q, want %q", room.Name, "alice's room 2")
-	}
+	openRoomBesideTakenName(ctx, t, f, "alice's room")
 
 	for i := range MaxTempRooms - 1 {
 		uid, err := f.database.CreateUser(ctx, "member"+string(rune('a'+i%26))+string(rune('a'+i/26)), "hash", 4)
