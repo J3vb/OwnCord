@@ -41,6 +41,13 @@ async function plainBody(rawContent: string, attachmentCount: number): Promise<s
   return sanitizeNotif(text, 100);
 }
 
+function maskedText(): { title: string; body: string } {
+  return {
+    title: connectText("notifications.streamerTitle"),
+    body: connectText("notifications.streamerBody"),
+  };
+}
+
 /**
  * What the popup shows. In streamer mode, read at the moment it is shown, it
  * names neither the sender nor the channel and leaves the message out: a
@@ -51,13 +58,10 @@ async function shownText(
   rawContent: string,
   attachmentCount: number,
 ): Promise<{ title: string; body: string }> {
-  if (isStreamerModeActive()) {
-    return {
-      title: connectText("notifications.streamerTitle"),
-      body: connectText("notifications.streamerBody"),
-    };
-  }
-  return { title, body: await plainBody(rawContent, attachmentCount) };
+  if (isStreamerModeActive()) return maskedText();
+  const body = await plainBody(rawContent, attachmentCount);
+  // Streamer mode may have come on while the body was being built.
+  return isStreamerModeActive() ? maskedText() : { title, body };
 }
 
 /** The server the client is signed into now, as a notification target names it. */
