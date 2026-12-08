@@ -10,12 +10,12 @@ describe("TextImagesTab", () => {
     localStorage.clear();
   });
 
-  it("renders 5 media toggles and 5 chat bar toggles (no dead showSpoilers)", () => {
+  it("renders 6 media toggles and 5 chat bar toggles (no dead showSpoilers)", () => {
     const section = buildTextImagesTab(ac.signal);
     container.appendChild(section);
 
     const toggles = container.querySelectorAll(".toggle");
-    expect(toggles.length).toBe(10);
+    expect(toggles.length).toBe(11);
 
     const labels = container.querySelectorAll(".setting-label");
     const labelTexts = Array.from(labels).map((l) => l.textContent);
@@ -24,6 +24,7 @@ describe("TextImagesTab", () => {
     expect(labelTexts).toContain("Show embeds");
     expect(labelTexts).toContain("Inline attachment preview");
     expect(labelTexts).toContain("Animate GIFs");
+    expect(labelTexts).toContain("Send GIFs right away");
     expect(labelTexts).toContain("Animate emoji");
     expect(labelTexts).toContain("Show emoji button");
     expect(labelTexts).toContain("Show Sticker in the + menu");
@@ -44,6 +45,17 @@ describe("TextImagesTab", () => {
     expect(localStorage.getItem("owncord:settings:animateEmoji")).toBe("false");
     toggle.click();
     expect(localStorage.getItem("owncord:settings:animateEmoji")).toBe("true");
+  });
+
+  it("Send GIFs right away is off by default and writes its pref when switched", () => {
+    const section = buildTextImagesTab(ac.signal);
+    container.appendChild(section);
+    const toggle = container.querySelector<HTMLElement>(
+      '.toggle[aria-label="Send GIFs right away"]',
+    )!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    toggle.click();
+    expect(localStorage.getItem("owncord:settings:sendGifsImmediately")).toBe("true");
   });
 
   it("chat bar toggles are on by default and write their pref when switched", () => {

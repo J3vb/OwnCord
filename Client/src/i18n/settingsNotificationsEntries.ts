@@ -124,6 +124,9 @@ export const settingsNotificationsEntries = {
   "images.animateGifs.label": "Animate GIFs",
   "images.animateGifs.desc":
     "Play GIF and sticker animations automatically. When disabled, they show as static images",
+  "images.sendGifs.label": "Send GIFs right away",
+  "images.sendGifs.desc":
+    "Send a GIF as soon as you pick it. When disabled, it waits in the message box so you can add text first",
 
   "images.animateEmoji.label": "Animate emoji",
   "images.animateEmoji.desc":

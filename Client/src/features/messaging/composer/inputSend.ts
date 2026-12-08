@@ -19,6 +19,13 @@ import {
 import type { InputState, InputApi } from "./inputState";
 import type { SentAttachment, QueuedAttachment } from "../MessageInput";
 
+/** The picked GIF's address follows the text on its own line; alone it is the
+ *  whole message, as a pick sent at once always was. */
+function withPickedGif(text: string, gifUrl: string | undefined): string {
+  if (gifUrl === undefined) return text;
+  return text === "" ? gifUrl : `${text}\n${gifUrl}`;
+}
+
 export function createInputSend(st: InputState, api: InputApi) {
   function clearPendingAttachments(): void {
     for (const att of st.pendingAttachments) {
@@ -190,7 +197,7 @@ export function createInputSend(st: InputState, api: InputApi) {
       showUploadError(messagingText("slash.needsText", { name: outgoing.name }));
       return;
     }
-    const content = outgoing.content;
+    const content = withPickedGif(outgoing.content, st.pendingGif?.url);
     const hasAttachments = st.pendingAttachments.length > 0;
     if (content.length === 0 && !hasAttachments) return;
     if (refuseTooLong(content, st.textarea)) return;
@@ -219,6 +226,7 @@ export function createInputSend(st: InputState, api: InputApi) {
     );
     api.clearReply();
     clearPendingAttachments();
+    api.clearPickedGif();
 
     st.textarea.value = "";
     st.pickedMentions = [];

@@ -7,7 +7,13 @@ import { attachmentTtlMs } from "../attachmentTtl";
 import { messagingText } from "../../../i18n/messaging";
 import { MAX_ATTACHMENTS } from "./inputShared";
 import type { InputState, InputApi } from "./inputState";
-import type { SentAttachment, ReplyTarget, ComposerDraft, DraftUpload } from "../MessageInput";
+import type {
+  SentAttachment,
+  ReplyTarget,
+  ComposerDraft,
+  DraftUpload,
+  DraftGif,
+} from "../MessageInput";
 
 export function createInputDraft(st: InputState, api: InputApi) {
   /** Capture the unsent state for a channel switch. Settled attachments carry
@@ -15,8 +21,12 @@ export function createInputDraft(st: InputState, api: InputApi) {
    *  destroy() then leaves it running for the composer that restores it.
    *  The caller owns those uploads: store the draft or destroy each owner.
    */
-  function peekDraft(): { content: string; replyTo: ReplyTarget | null } {
-    return { content: st.textarea?.value ?? "", replyTo: st.state.replyTo };
+  function peekDraft(): { content: string; replyTo: ReplyTarget | null; gif?: DraftGif } {
+    return {
+      content: st.textarea?.value ?? "",
+      replyTo: st.state.replyTo,
+      ...(st.pendingGif === null ? {} : { gif: st.pendingGif }),
+    };
   }
 
   function getDraft(): ComposerDraft {
@@ -30,6 +40,7 @@ export function createInputDraft(st: InputState, api: InputApi) {
       content: st.textarea?.value ?? "",
       replyTo: st.state.replyTo,
       ...(st.pickedMentions.length === 0 ? {} : { picks: [...st.pickedMentions] }),
+      ...(st.pendingGif === null ? {} : { gif: st.pendingGif }),
       attachments: st.pendingAttachments.flatMap((a) =>
         a.uploadedAt === undefined
           ? []
@@ -106,6 +117,7 @@ export function createInputDraft(st: InputState, api: InputApi) {
       api.autoResize();
     }
     st.pickedMentions = [...(draft.picks ?? [])];
+    if (draft.gif !== undefined) api.setPickedGif(draft.gif);
     if (draft.replyTo !== null) {
       const { messageId, username, ...opts } = draft.replyTo;
       api.setReplyTo(messageId, username, opts);

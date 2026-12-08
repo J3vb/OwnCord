@@ -41,6 +41,12 @@ export function buildTextImagesTab(signal: AbortSignal): HTMLDivElement {
       fallback: true,
     },
     {
+      key: "sendGifsImmediately",
+      label: t("images.sendGifs.label"),
+      desc: t("images.sendGifs.desc"),
+      fallback: false,
+    },
+    {
       key: "animateEmoji",
       label: t("images.animateEmoji.label"),
       desc: t("images.animateEmoji.desc"),
