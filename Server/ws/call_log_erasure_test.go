@@ -12,8 +12,9 @@ import (
 // The ring buffer's check and the events table's predicate are one rule over
 // two stores: they must agree on every frame, including a call log row, which
 // names its participants under call.participants, and a group add or remove
-// row, which names its target under group_event.target_user_id, and a
-// member_update_batch, which names each member under members[].user_id.
+// row, which names its target under group_event.target_user_id, a
+// member_update_batch, which names each member under members[].user_id, and a
+// join-to-create room's channel_update, which names its owner under temp_owner_id.
 func TestEventNamesUser_RingAndSQLPredicateAgree(t *testing.T) {
 	database := openMigratedDB(t)
 	ctx := context.Background()
@@ -33,6 +34,9 @@ func TestEventNamesUser_RingAndSQLPredicateAgree(t *testing.T) {
 		{"empty participants", `{"seq":5,"type":"chat_edited","payload":{"message_id":5,"call":{"participants":[]}}}`, false},
 		{"no call block", `{"seq":6,"type":"chat_edited","payload":{"message_id":5,"call":null}}`, false},
 		{"member batch names a member", fmt.Sprintf(`{"seq":10,"type":"member_update_batch","payload":{"members":[{"user_id":%d,"role":"r"},{"user_id":%d,"role":"r","role_ids":[2]}]}}`, other, uid), true},
+		{"room update names its temp owner", fmt.Sprintf(`{"seq":12,"type":"channel_update","payload":{"id":3,"name":"room","temp_room":true,"temp_owner_id":%d}}`, uid), true},
+		{"room update with another owner", fmt.Sprintf(`{"seq":13,"type":"channel_update","payload":{"id":3,"name":"room","temp_room":true,"temp_owner_id":%d}}`, other), false},
+		{"channel update with no owner", `{"seq":14,"type":"channel_update","payload":{"id":3,"name":"room","temp_room":false,"temp_owner_id":0}}`, false},
 		{"member batch without the user", fmt.Sprintf(`{"seq":11,"type":"member_update_batch","payload":{"members":[{"user_id":%d,"role":"r"}]}}`, other), false},
 	}
 	for i, f := range frames {

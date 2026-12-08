@@ -34,6 +34,8 @@ type ErasureHub interface {
 	// BroadcastVoiceChannelSession sends a voice channel session whose status line the
 	// erasure cleared to the clients that may see the channel.
 	BroadcastVoiceChannelSession(ctx context.Context, sess db.VoiceChannelSession)
+	// BroadcastChannelUpdateByID sends the channel_update of a join-to-create room the erasure renamed.
+	BroadcastChannelUpdateByID(ctx context.Context, channelID int64)
 	PurgeUserFromReplay(ctx context.Context, userID int64) error
 	// PurgeErasedMessagesFromReplay drops the frames about the messages the erasure deleted:
 	// an edit frame names its message, not its author.
@@ -300,8 +302,8 @@ func (s *ErasureService) finishErasure(ctx context.Context, userID int64, job *d
 
 // announceErasure tells connected clients what the committed erasure removed, with the frames
 // that already mean it: chat_bulk_deleted for the subject's newest messages, dm_channel_close
-// for a 1:1 DM whose other side is left, and voice_channel_session for a voice channel whose
-// status line the subject set. Best effort: a client that misses them (offline, or the job
+// for a 1:1 DM whose other side is left, voice_channel_session for a voice channel whose
+// status line the subject set, and channel_update for a join-to-create room they owned. Best effort: a client that misses them (offline, or the job
 // resumed after a restart) reads the settled state on its next connect.
 func (s *ErasureService) announceErasure(ctx context.Context, job *db.ErasureJob) {
 	for channelID, ids := range job.RecentMessages {
@@ -314,6 +316,9 @@ func (s *ErasureService) announceErasure(ctx context.Context, job *db.ErasureJob
 	}
 	for _, sess := range job.ClearedVoiceStatuses {
 		s.hub.BroadcastVoiceChannelSession(ctx, sess)
+	}
+	for _, id := range job.RenamedTempRooms {
+		s.hub.BroadcastChannelUpdateByID(ctx, id)
 	}
 }
 

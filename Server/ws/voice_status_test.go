@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -106,6 +107,33 @@ func TestVoiceStatus_HubBroadcastsAClearedSession(t *testing.T) {
 	}
 	if p["channel_id"].(float64) != float64(chID) || p["status"] != "" || p["rev"].(float64) != 7 {
 		t.Fatalf("payload = %v", p)
+	}
+}
+
+// The erasure runner's notice for a join-to-create room it renamed reaches the channel's viewers as a
+// channel_update read from the row as it now stands.
+func TestHub_BroadcastChannelUpdateByIDSendsTheStoredRow(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-renamed-room")
+	viewer := seedVoiceOwner(t, database, "renamed-viewer")
+	_, sendV := connectClient(t, hub, viewer, chID, 64)
+	drainChan(sendV)
+	if _, err := database.ExecContext(context.Background(), `UPDATE channels SET name = 'Voice room' WHERE id = ?`, chID); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+
+	hub.BroadcastChannelUpdateByID(context.Background(), chID)
+	p := receiveMsgOfType(sendV, "channel_update", waitTimeout)
+	if p == nil {
+		t.Fatal("the viewer got no channel_update for the renamed room")
+	}
+	if p["id"].(float64) != float64(chID) || p["name"] != "Voice room" {
+		t.Fatalf("payload = %v", p)
+	}
+	// A channel that is gone sends nothing.
+	hub.BroadcastChannelUpdateByID(context.Background(), chID+1000)
+	if p := receiveMsgOfType(sendV, "channel_update", 100*time.Millisecond); p != nil {
+		t.Fatalf("a missing channel sent %v", p)
 	}
 }
 

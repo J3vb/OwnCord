@@ -114,6 +114,10 @@ func seedEraseSubject(t *testing.T, database *db.DB) eraseSubject {
 	if _, err := database.SetVoiceChannelStatus(ctx, other, otherVoice, "other status line"); err != nil {
 		t.Fatalf("seed other voice channel status: %v", err)
 	}
+	// Join-to-create rooms (migration 102, class 19b): the subject's room, named after them, is renamed and
+	// loses its owner; another member's room stays as it is.
+	exec(`INSERT INTO channels (name, type, temp_room, temp_owner_id) VALUES ('Subject_User''s room', 'voice', 1, ?)`, uid)
+	exec(`INSERT INTO channels (name, type, temp_room, temp_owner_id) VALUES ('other-user''s room', 'voice', 1, ?)`, other)
 	exec(`INSERT INTO channel_retention (channel_id, days, updated_by) VALUES (?, 30, ?)`, chID, uid)
 	// Message requests and trusted senders (migration 046, B5-6, classes 14c
 	// and 14d): one row of each naming the subject, plus one of each between
@@ -134,6 +138,8 @@ func seedEraseSubject(t *testing.T, database *db.DB) eraseSubject {
 	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (1, 'typing', ?, ?)`, fmt.Sprintf(`{"seq":1,"type":"typing","payload":{"user_id":%d}}`, uid), chID)
 	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (2, 'chat_message', ?, ?)`, fmt.Sprintf(`{"seq":2,"type":"chat_message","payload":{"user":{"id":%d}}}`, uid), chID)
 	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (3, 'typing', ?, ?)`, fmt.Sprintf(`{"seq":3,"type":"typing","payload":{"user_id":%d}}`, other), chID)
+	// A channel_update for the subject's room names them only as its temp owner.
+	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (4, 'channel_update', ?, ?)`, fmt.Sprintf(`{"seq":4,"type":"channel_update","payload":{"id":%d,"name":"Subject_User's room","temp_room":true,"temp_owner_id":%d}}`, chID, uid), chID)
 	// B5-8 report classes (migration 048): a report about the subject by
 	// another user (22a), a report by the subject about another user (22b),
 	// evidence and a note authored by the subject (22c/22d), and an
@@ -339,6 +345,18 @@ func eraseEveryInventoryClassIsZero(t *testing.T) {
 	}
 	if n := count(`SELECT COUNT(*) FROM voice_channel_sessions WHERE status = 'other status line' AND status_by = ?`, sub.other); n != 1 {
 		t.Errorf("another user's voice channel status line = %d rows, want 1 kept", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM channels WHERE temp_room = 1 AND temp_owner_id IS NULL AND name = ?`, db.ErasedTempRoomName); n != 1 {
+		t.Errorf("the subject's join-to-create room: want renamed to %q with no owner", db.ErasedTempRoomName)
+	}
+	if n := count(`SELECT COUNT(*) FROM channels WHERE name LIKE 'Subject_User%'`); n != 0 {
+		t.Errorf("channels still named after the subject = %d, want 0", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM channels WHERE name = 'other-user''s room' AND temp_owner_id = ?`, sub.other); n != 1 {
+		t.Errorf("another member's room = %d rows, want 1 kept", n)
+	}
+	if len(job.RenamedTempRooms) != 1 {
+		t.Errorf("job renamed temp rooms = %v, want the subject's one", job.RenamedTempRooms)
 	}
 	if len(job.ClearedVoiceStatuses) != 1 || job.ClearedVoiceStatuses[0].ChannelID != sub.channel ||
 		job.ClearedVoiceStatuses[0].Status != "" || job.ClearedVoiceStatuses[0].StatusBy != nil || job.ClearedVoiceStatuses[0].Rev != 2 {

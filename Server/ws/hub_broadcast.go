@@ -172,6 +172,24 @@ func (h *Hub) BroadcastVoiceChannelSession(ctx context.Context, sess db.VoiceCha
 	h.broadcastVoiceEvent(ctx, sess.ChannelID, 0, buildVoiceChannelSession(sess))
 }
 
+// BroadcastChannelUpdateByID reads channelID and sends its channel_update as BroadcastChannelUpdate does.
+// Account erasure uses it for a join-to-create room it renamed. A channel that is gone (the room emptied and
+// was deleted meanwhile) sends nothing: its channel_delete already went out.
+func (h *Hub) BroadcastChannelUpdateByID(ctx context.Context, channelID int64) {
+	if h.readers.Visibility == nil {
+		return
+	}
+	ch, err := h.readers.Visibility.GetChannel(ctx, channelID)
+	if err != nil {
+		slog.Warn("hub: BroadcastChannelUpdateByID GetChannel failed", "channel_id", channelID, "err", err)
+		return
+	}
+	if ch == nil {
+		return
+	}
+	h.broadcastChannelScoped(ctx, ch.ID, buildChannelUpdate(ch, h.channelIsPrivate(ctx, ch.ID, ch.Type)), "channel_update")
+}
+
 // CloseDMForUser tells userID's sockets that channelID left their DM list. dm_channel_close is
 // unsequenced, so the visibility watermark moves first: a socket warm-reconnecting between the two
 // must already see it, since seq replay can never redeliver the frame.

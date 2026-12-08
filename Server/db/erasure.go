@@ -35,6 +35,9 @@ type ErasureJob struct {
 	// ClearedVoiceStatuses are the voice channel sessions whose status line the subject had
 	// set, as the finish stage cleared them. Not stored either.
 	ClearedVoiceStatuses []VoiceChannelSession
+	// RenamedTempRooms are the join-to-create rooms the subject owned, renamed by the finish
+	// stage. Not stored either.
+	RenamedTempRooms []int64
 }
 
 const (
@@ -136,7 +139,8 @@ var erasureStatements = []struct {
 	{"recovery_assists issuer", `UPDATE recovery_assists SET issued_by = 0 WHERE issued_by = ?`},
 	{"voice_states", `DELETE FROM voice_states WHERE user_id = ?`},
 	// The voice channel status line the subject set (class 19a) is cleared by
-	// erasureClearVoiceStatuses, which returns the sessions for the post-commit broadcast.
+	// erasureClearVoiceStatuses, and the join-to-create room they own (class 19b) renamed by
+	// erasureReleaseTempRooms; both return what changed for the post-commit broadcast.
 	// Retention policy setter: no FK, so the id would outlive the erasure; the
 	// policy stays.
 	{"channel_retention setter", `UPDATE channel_retention SET updated_by = 0 WHERE updated_by = ?`},
@@ -178,8 +182,8 @@ var erasureStatements = []struct {
 // `{"seq":...,"type":...,"payload":{...}}` (ws.wrapWithSeq), so every lookup
 // goes through $.payload: user_id on state frames, user.id on message frames,
 // mentions, call.participants, group_event.target_user_id, from_user_id,
-// presence_batch updates[].user_id, member_update_batch members[].user_id and
-// thread.owner_id on thread frames.
+// presence_batch updates[].user_id, member_update_batch members[].user_id,
+// thread.owner_id on thread frames and temp_owner_id on channel frames.
 // ws.eventNamesUser is the same rule over the ring buffer's bytes; the two
 // must stay in step.
 const EventNamesUserPredicate = `(json_extract(payload, '$.payload.user_id') = ?1
@@ -190,6 +194,7 @@ const EventNamesUserPredicate = `(json_extract(payload, '$.payload.user_id') = ?
 	 OR EXISTS (SELECT 1 FROM json_each(payload, '$.payload.call.participants') WHERE json_each.value = ?1)
 	 OR json_extract(payload, '$.payload.group_event.target_user_id') = ?1
 	 OR json_extract(payload, '$.payload.thread.owner_id') = ?1
+	 OR json_extract(payload, '$.payload.temp_owner_id') = ?1
 	 OR EXISTS (SELECT 1 FROM json_each(payload, '$.payload.updates') WHERE json_extract(json_each.value, '$.user_id') = ?1)
 	 OR EXISTS (SELECT 1 FROM json_each(payload, '$.payload.members') WHERE json_extract(json_each.value, '$.user_id') = ?1))`
 

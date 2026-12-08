@@ -435,6 +435,35 @@ func TestErasureService_AnnouncesTheClearedVoiceStatus(t *testing.T) {
 	}
 }
 
+// A join-to-create room the subject owned is renamed and loses its owner, and the channel's viewers are sent
+// its channel_update, while a bystander is still in it.
+func TestErasureService_AnnouncesTheRenamedTempRoom(t *testing.T) {
+	t.Parallel()
+	database := newTestDB(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	uid, _ := seedErasureMember(ctx, t, database, dir)
+	res, err := database.ExecContext(ctx, `INSERT INTO channels (name, type, temp_room, temp_owner_id) VALUES ('erasure-member''s room', 'voice', 1, ?)`, uid)
+	mustDo(t, "seed temp room", err)
+	room, err := res.LastInsertId()
+	mustDo(t, "LastInsertId", err)
+	hub := &recordingErasureHub{}
+	svc := NewErasureService(database)
+	svc.SetFiles(newTestStorage(t, dir))
+	svc.SetHub(hub)
+
+	mustDo(t, "Erase", svc.Erase(ctx, uid))
+
+	if len(hub.channelUpdates) != 1 || hub.channelUpdates[0] != room {
+		t.Errorf("channel updates = %v, want [%d]", hub.channelUpdates, room)
+	}
+	ch, err := database.GetChannel(ctx, room)
+	mustDo(t, "GetChannel", err)
+	if ch == nil || ch.Name != db.ErasedTempRoomName || ch.TempOwnerID != 0 || !ch.TempRoom {
+		t.Errorf("room after erasure = %+v, want a temp room named %q with no owner", ch, db.ErasedTempRoomName)
+	}
+}
+
 // A job resumed by the maintenance loop (after a crash or a failed stage) has no lock-stage
 // snapshot: it still closes the DM, and sends no message ids it does not have.
 func TestErasureService_ResumedJobStillClosesTheDM(t *testing.T) {

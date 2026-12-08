@@ -97,7 +97,7 @@ func eraseFinishTx(ctx context.Context, conn *sql.Conn, userID int64, subjectTok
 	}
 	return &ErasureJob{
 		ID: queued.ID, UserID: userID, State: ErasureStateDBDone, Files: files,
-		ClosedDMs: erased.closedDMs, ClearedVoiceStatuses: erased.voiceStatuses,
+		ClosedDMs: erased.closedDMs, ClearedVoiceStatuses: erased.voiceStatuses, RenamedTempRooms: erased.tempRooms,
 	}, nil
 }
 
@@ -110,6 +110,8 @@ type erasedRows struct {
 	// voiceStatuses are the voice channel sessions whose status line the subject had set, as
 	// cleared.
 	voiceStatuses []VoiceChannelSession
+	// tempRooms are the join-to-create rooms the subject owned, renamed.
+	tempRooms []int64
 }
 
 func eraseSubjectRows(ctx context.Context, tx *sql.Tx, userID int64, username, subjectToken string, jobID int64) (erasedRows, error) {
@@ -135,6 +137,10 @@ func eraseSubjectRows(ctx context.Context, tx *sql.Tx, userID int64, username, s
 		return erasedRows{}, err
 	}
 	voiceStatuses, err := erasureClearVoiceStatuses(ctx, tx, userID)
+	if err != nil {
+		return erasedRows{}, err
+	}
+	tempRooms, err := erasureReleaseTempRooms(ctx, tx, userID)
 	if err != nil {
 		return erasedRows{}, err
 	}
@@ -167,7 +173,7 @@ func eraseSubjectRows(ctx context.Context, tx *sql.Tx, userID int64, username, s
 	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, userID); err != nil {
 		return erasedRows{}, fmt.Errorf("EraseAccount users: %w", err)
 	}
-	return erasedRows{files: files, closedDMs: closed, voiceStatuses: voiceStatuses}, nil
+	return erasedRows{files: files, closedDMs: closed, voiceStatuses: voiceStatuses, tempRooms: tempRooms}, nil
 }
 
 // erasureClearVoiceStatuses clears the status line of every voice channel session the subject
@@ -194,6 +200,35 @@ func erasureClearVoiceStatuses(ctx context.Context, tx *sql.Tx, userID int64) ([
 		return nil, fmt.Errorf("EraseAccount voice channel status rows: %w", err)
 	}
 	return out, nil
+}
+
+// ErasedTempRoomName is what a join-to-create room the erased subject owned is renamed to: its name was made
+// from their display name or typed by them.
+const ErasedTempRoomName = "Voice room"
+
+// erasureReleaseTempRooms renames the join-to-create room the subject owns and cuts the owner link (class
+// 19b). The users delete would only SET NULL temp_owner_id and keep the name while others are still in the
+// room; it is still deleted once empty. Runs before that delete so temp_owner_id still matches. Returns the
+// rooms' ids for the post-commit channel_update.
+func erasureReleaseTempRooms(ctx context.Context, tx *sql.Tx, userID int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx,
+		`UPDATE channels SET name = ?2, temp_owner_id = NULL WHERE temp_owner_id = ?1 RETURNING id`, userID, ErasedTempRoomName)
+	if err != nil {
+		return nil, fmt.Errorf("EraseAccount temp rooms: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("EraseAccount temp rooms scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("EraseAccount temp rooms rows: %w", err)
+	}
+	return ids, nil
 }
 
 func uniqueNames(names []string) []string {
