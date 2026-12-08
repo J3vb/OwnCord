@@ -11,8 +11,23 @@ import { uiStore } from "@stores/ui.store";
 import type { SettingsOverlayOptions } from "./SettingsOverlay";
 import { accountText as t } from "../../i18n/account";
 import { createLogger } from "@lib/logger";
+import { markSensitive } from "@lib/prefs/streamerMode";
 
 const log = createLogger("AccountTab");
+
+/** "<ip> · Last used <time>", with the address in its own span so streamer
+ *  mode can cover it while the rest stays readable. The catalog keeps the
+ *  sentence whole; a marker stands in for the address to find its place. */
+function sessionDetail(ip: string, lastUsed: string): HTMLDivElement {
+  const marker = "\uE000";
+  const detail = createElement("div", { class: "session-detail" });
+  const text = t("devices.detail", { ip: marker, time: formatMessageTimestamp(lastUsed) });
+  const [before = "", after = ""] = text.split(marker);
+  const address = createElement("span", {}, ip === "" ? t("devices.unknownIp") : ip);
+  if (ip !== "") markSensitive(address);
+  detail.append(before, address, after);
+  return detail;
+}
 
 export function buildSessionRow(
   s: SessionInfo,
@@ -35,14 +50,7 @@ export function buildSessionRow(
   if (s.is_current) {
     name.appendChild(createElement("span", { class: "session-current" }, t("devices.thisDevice")));
   }
-  const detail = createElement(
-    "div",
-    { class: "session-detail" },
-    t("devices.detail", {
-      ip: s.ip === "" ? t("devices.unknownIp") : s.ip,
-      time: formatMessageTimestamp(s.last_used),
-    }),
-  );
+  const detail = sessionDetail(s.ip, s.last_used);
   appendChildren(info, name, detail);
   row.appendChild(info);
 

@@ -296,6 +296,10 @@ export const shards = {
     "src/lib/voice/audioVolumePrefs.ts",
   ],
   "audio-media-13": [
+    "src/features/channels/voiceSessionRow.ts",
+    "src/features/channels/voiceStatusEditor.ts",
+    "src/features/channels/voiceStatusSend.ts",
+    "src/features/channels/voiceTimer.ts",
     "src/features/voice-messages/player.ts",
     "src/lib/ui/inputMode.ts",
     "src/lib/ui/touchInput.ts",
@@ -552,6 +556,7 @@ export const shards = {
   ],
   "lib-rest-17": [
     "src/features/custom-themes/themeBackground.ts",
+    "src/features/voice/channelSessions.ts",
     "src/features/messaging/composer/outgoingText.ts",
     "src/features/voice/wsHandlers.ts",
     "src/lib/notificationDelivery.ts",
@@ -842,6 +847,8 @@ export const shards = {
     "src/stores/channels.store.ts",
     "src/stores/followedThreads.store.ts",
     "src/stores/gifFavorites.store.ts",
+    "src/stores/sidebarPins.store.ts",
+    "src/features/direct-messages/pinnedFirst.ts",
     "src/stores/voicePttClose.ts",
   ],
   "stores-4": [
@@ -896,6 +903,7 @@ export const shards = {
     "src/stores/channelModel.ts",
     "src/stores/voice.store.ts",
     "src/stores/voicePttLive.ts",
+    "src/stores/voiceSessions.store.ts",
   ],
   "stores-10": [
     "src/features/messaging/historyFetch.ts",
@@ -1012,6 +1020,10 @@ export const shards = {
     "src/features/navigation/contentView.ts",
     "src/features/safety/Notices.ts",
     "src/features/settings/soundPreviewButton.ts",
+    "src/features/settings/StreamerModeTab.ts",
+    "src/features/streamer-mode/streamerAuto.ts",
+    "src/features/streamer-mode/streamerToggle.ts",
+    "src/lib/prefs/streamerMode.ts",
   ],
   "safety-moderation-17": [
     "src/features/message-requests/view.ts",

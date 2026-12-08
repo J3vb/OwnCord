@@ -101,4 +101,9 @@ export const UNBOUND_BY_DEFAULT_ROWS: readonly {
     rebindable: "toggleScreenshare",
   },
   { group: "communication", action: "keybinds.action.disconnect", rebindable: "disconnect" },
+  {
+    group: "communication",
+    action: "keybinds.action.toggleStreamerMode",
+    rebindable: "toggleStreamerMode",
+  },
 ];

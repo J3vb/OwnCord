@@ -13,6 +13,7 @@ import type { Compatibility, HealthStatus } from "@lib/presence/profiles";
 import { isValidHost } from "@lib/net/hostValidation";
 import { canonicalServerHost, setAddressInputHints } from "@lib/net/hostNormalize";
 import { connectText } from "../../i18n/connect";
+import { markSensitive } from "@lib/prefs/streamerMode";
 
 /** The status elements of one server row. */
 export interface HealthRowElements {
@@ -175,7 +176,7 @@ export function openAddServerModal(opts: AddServerModalOptions): void {
     type: "text",
     placeholder: "example.com:8443", // i18n-exempt: example host:port, the same in every language
   });
-  setAddressInputHints(hostAddrInput);
+  setAddressInputHints(markSensitive(hostAddrInput));
   appendChildren(hostGroup, hostLabel, hostAddrInput);
 
   appendChildren(body, nameGroup, hostGroup);

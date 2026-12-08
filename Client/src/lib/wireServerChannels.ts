@@ -166,6 +166,18 @@ export interface VoiceStatePayload {
   readonly server_deafened?: boolean;
 }
 
+/** Server -> Client: a server voice channel's running session. `started_at_ms`
+ *  is when someone joined it while empty (server clock), `status` the line
+ *  anyone in it set ("" for none, `status_by` 0 then). `rev` rises on every
+ *  change; keep the highest per channel. */
+export interface VoiceChannelSessionPayload {
+  readonly channel_id: number;
+  readonly started_at_ms: number;
+  readonly status: string;
+  readonly status_by: number;
+  readonly rev: number;
+}
+
 /** Server -> Client: the server moved this client to another voice channel,
  *  by a moderator (no `reason`) or the AFK sweep (`reason: "afk"`). */
 export interface VoiceMovedPayload {
@@ -294,4 +306,23 @@ export interface DmChannelPayload {
    * GET /dms entries carry it; dm_channel_open frames omit it.
    */
   readonly last_read_message_id?: number;
+}
+
+/**
+ * The viewer's pinned channels and DMs: the whole list, oldest pin first, and
+ * the revision of the list. A higher `rev` supersedes a lower one. Carried by
+ * `sidebar_pins_update` and as `ready.sidebar_pins`.
+ */
+export interface SidebarPinsPayload {
+  readonly channel_ids: readonly number[];
+  readonly rev: number;
+}
+
+/**
+ * sidebar_pin_ok: the pin state the server now holds for one channel, with the whole list and rev
+ * it left, so the requesting socket is current even if the `sidebar_pins_update` is lost.
+ */
+export interface SidebarPinOkPayload extends SidebarPinsPayload {
+  readonly channel_id: number;
+  readonly pinned: boolean;
 }

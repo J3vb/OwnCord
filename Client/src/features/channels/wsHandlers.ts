@@ -34,6 +34,7 @@ import {
   isHeldUnread,
   writeReadPointer,
 } from "@stores/readState";
+import { applySidebarPins } from "../../stores/sidebarPins.store";
 import { hasReceivedReady } from "../../lib/net/serverCapabilities";
 import { showToast } from "../../lib/ui/toast";
 import { notifyChannelActivity } from "../notifications/notifications";
@@ -402,6 +403,17 @@ export function handleUserUpdate(payload: Payload<"user_update">): void {
   }
 }
 
+/** sidebar_pins_update: the whole pinned list; the store drops one older than it holds. */
+export function handleSidebarPinsUpdate(payload: Payload<"sidebar_pins_update">): void {
+  applySidebarPins(payload.channel_ids, payload.rev);
+}
+
+/** sidebar_pin_ok carries the list the change left; it goes through the same rev check as the update. */
+export function handleSidebarPinOk(payload: Payload<"sidebar_pin_ok">): void {
+  log.debug("Sidebar pin acknowledged", { channelId: payload.channel_id, pinned: payload.pinned });
+  applySidebarPins(payload.channel_ids, payload.rev);
+}
+
 // Channels, members, presence, emoji and the read pointer.
 export const wsRoutes: readonly WsRoute[] = [
   route(S.PRESENCE, () => handlePresence),
@@ -424,4 +436,6 @@ export const wsRoutes: readonly WsRoute[] = [
   route(S.GAME_ACTIVITY_POLICY, () => handleGameActivityPolicy),
   route(S.NOTIFICATION_DEFAULT, () => handleNotificationDefault),
   route(S.USER_UPDATE, () => handleUserUpdate),
+  route(S.SIDEBAR_PINS_UPDATE, () => handleSidebarPinsUpdate),
+  route(S.SIDEBAR_PIN_OK, () => handleSidebarPinOk),
 ];

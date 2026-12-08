@@ -28,6 +28,8 @@ export const ServerMessageType = {
   THREAD_CREATE_OK: "thread_create_ok",
   THREAD_UPDATE_OK: "thread_update_ok",
   THREAD_FOLLOW_OK: "thread_follow_ok",
+  SIDEBAR_PIN_OK: "sidebar_pin_ok",
+  SIDEBAR_PINS_UPDATE: "sidebar_pins_update", // your pinned channel list changed {channel_ids, rev}; whole list, the higher rev wins (ready.sidebar_pins carries the same)
   THREAD_FOLLOW_UPDATE: "thread_follow_update", // WP 6.9c: your follow of a thread changed {thread_id, following, thread?}; unsequenced, low queue, never authoritative (ready.threads is)
   FORUM_POST_CREATE_OK: "forum_post_create_ok", // WP 6.9d: the post exists; {thread, message_id, client_message_id, deduplicated}, to the sender only
   THREAD_CHANGED: "thread_changed", // WP 6.9c: a thread was created, renamed, archived, locked or took a message; absolute ThreadInfo, sequenced on the parent channel, at most one per thread per 2 s
@@ -51,6 +53,7 @@ export const ServerMessageType = {
   VOICE_LEAVE: "voice_leave", // broadcast (same string as client msg)
   VOICE_MOVED: "voice_moved",
   VOICE_DISCONNECTED: "voice_disconnected",
+  VOICE_CHANNEL_SESSION: "voice_channel_session", // a voice channel's running session: since when it has been occupied and its status line; rev orders them
   MEMBER_JOIN: "member_join",
   MEMBER_UPDATE: "member_update",
   MEMBER_UPDATE_BATCH: "member_update_batch", // a role rename or reorder: member_update for up to 64 members in one sequenced global frame
@@ -107,6 +110,7 @@ export const ClientMessageType = {
   THREAD_FOCUS: "thread_focus", // the second subscription slot: the thread open beside the focused channel, or null to close it (WP 6.9c)
   FORUM_POST_CREATE: "forum_post_create", // create a forum post and its opening message in one step, idempotent on client_message_id (WP 6.9d)
   THREAD_FOLLOW: "thread_follow", // follow or unfollow a thread {thread_id, follow}; idempotent (WP 6.9c)
+  SIDEBAR_PIN: "sidebar_pin", // pin or unpin a channel or DM at the top of your own sidebar {channel_id, pinned}; idempotent, synced to your other devices
   CHAT_EDIT: "chat_edit",
   CHAT_DELETE: "chat_delete",
   REACTION_ADD: "reaction_add",
@@ -128,6 +132,7 @@ export const ClientMessageType = {
   VOICE_MOD_DEAFEN: "voice_mod_deafen",
   VOICE_MOD_MOVE: "voice_mod_move",
   VOICE_MOD_KICK: "voice_mod_kick",
+  VOICE_STATUS_SET: "voice_status_set", // set or clear (empty) the status line of the voice channel the sender is in
   PING: "ping",
   VOICE_TOKEN_REFRESH: "voice_token_refresh",
   VOICE_E2EE_ANNOUNCE: "voice_e2ee_announce",

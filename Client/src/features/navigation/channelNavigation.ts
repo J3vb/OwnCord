@@ -8,8 +8,11 @@ import {
   setActiveChannel,
   clearUnread,
   channelsStore,
-  getChannelsByCategory,
+  categoryGroups,
 } from "@stores/channels.store";
+import { withPinnedGroup } from "@stores/channelGroups";
+import { pinnedIds } from "@stores/sidebarPins.store";
+import { pinnedFirst } from "../direct-messages/pinnedFirst";
 import { addDmToChannelsStore, clearDmUnread, dmStore, dmDisplayName } from "@stores/dm.store";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { isCategoryCollapsed, setActiveDmUser, uiStore } from "@stores/ui.store";
@@ -222,12 +225,19 @@ export function findChannelByName(name: string): { id: number; name: string } | 
  */
 function navigableChannelIds(unreadOnly: boolean): number[] {
   if (uiStore.getState().sidebarMode === "dms") {
-    return dmStore.getState().channels.map((c) => c.channelId);
+    return pinnedFirst(dmStore.getState().channels, (c) => c.channelId, pinnedIds()).map(
+      (c) => c.channelId,
+    );
   }
   const ids: number[] = [];
   // The active channel always stays in, so a step starts from where you are.
   const active = channelsStore.getState().activeChannelId;
-  for (const [category, channels] of getChannelsByCategory(visibleCategories())) {
+  // The Pinned group leads, exactly as the sidebar draws it.
+  const groups = withPinnedGroup(
+    categoryGroups(channelsStore.getState().channels, visibleCategories()),
+    pinnedIds(),
+  );
+  for (const { key: category, channels } of groups) {
     if (!unreadOnly && category !== null && isCategoryCollapsed(category)) continue;
     for (const ch of channels) {
       if (ch.type === "voice" || hiddenByMute(ch, active)) continue;

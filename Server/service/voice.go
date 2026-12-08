@@ -37,6 +37,8 @@ type voiceStore interface {
 	// TimeoutVoiceMuter.MuteForTimeout).
 	MuteForTimeoutSession(ctx context.Context, userID, channelID, actionID int64, joinedAt string, supersededIDs []int64) (matched, transitioned bool, err error)
 	ClearServerMuteOwnedBy(ctx context.Context, userID int64, actionIDs []int64) (channelID int64, joinedAt string, matched bool, err error)
+	SetVoiceChannelStatus(ctx context.Context, userID, channelID int64, status string) (*db.VoiceChannelSession, error)
+	GetVoiceChannelSession(ctx context.Context, channelID int64) (*db.VoiceChannelSession, error)
 }
 
 // VoiceService owns the voice_states table: who is in which voice channel, since when, and the self- and

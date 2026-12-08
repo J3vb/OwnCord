@@ -22,6 +22,8 @@ import type {
   VideoBitrateCapPayload,
   NotificationDefaultPayload,
   MemberTimeoutsPayload,
+  SidebarPinOkPayload,
+  SidebarPinsPayload,
   MentionCountPayload,
   ModActionPayload,
   ModQueuePayload,
@@ -44,6 +46,7 @@ import type {
   VoiceLeavePayload,
   VoiceMovedPayload,
   VoiceStatePayload,
+  VoiceChannelSessionPayload,
   VoiceTokenPayload,
 } from "./wireServer";
 import type {
@@ -77,6 +80,7 @@ import type {
   VoiceModMutePayload,
   VoiceMutePayload,
   VoiceScreensharePayload,
+  VoiceStatusSetPayload,
 } from "./wireClient";
 import type {
   CallSignalPayload,
@@ -120,6 +124,8 @@ export type ServerMessage =
   | (WsEnvelope<ThreadDeletedPayload> & { readonly type: "thread_deleted" })
   | (WsEnvelope<ThreadFollowPayload> & { readonly type: "thread_follow_ok" })
   | (WsEnvelope<ThreadFollowPayload> & { readonly type: "thread_follow_update" })
+  | (WsEnvelope<SidebarPinOkPayload> & { readonly type: "sidebar_pin_ok" })
+  | (WsEnvelope<SidebarPinsPayload> & { readonly type: "sidebar_pins_update" })
   | (WsEnvelope<ChatEditedPayload> & { readonly type: "chat_edited" })
   | (WsEnvelope<ChatDeletedPayload> & { readonly type: "chat_deleted" })
   | (WsEnvelope<ChatBulkDeletedPayload> & { readonly type: "chat_bulk_deleted" })
@@ -139,6 +145,7 @@ export type ServerMessage =
   | (WsEnvelope<ChannelDeletePayload> & { readonly type: "channel_delete" })
   | (WsEnvelope<NsfwAckPayload> & { readonly type: "nsfw_ack" })
   | (WsEnvelope<VoiceStatePayload> & { readonly type: "voice_state" })
+  | (WsEnvelope<VoiceChannelSessionPayload> & { readonly type: "voice_channel_session" })
   | (WsEnvelope<VoiceLeavePayload> & { readonly type: "voice_leave" })
   | (WsEnvelope<VoiceConfigPayload> & { readonly type: "voice_config" })
   | (WsEnvelope<VoiceTokenPayload> & { readonly type: "voice_token" })
@@ -194,6 +201,9 @@ export type ClientMessage =
   | (WsEnvelope<{ readonly thread_id: number; readonly follow: boolean }> & {
       readonly type: "thread_follow";
     })
+  | (WsEnvelope<{ readonly channel_id: number; readonly pinned: boolean }> & {
+      readonly type: "sidebar_pin";
+    })
   | (WsEnvelope<ChatEditPayload> & { readonly type: "chat_edit" })
   | (WsEnvelope<ChatDeletePayload> & { readonly type: "chat_delete" })
   | (WsEnvelope<ReactionAddPayload> & { readonly type: "reaction_add" })
@@ -215,6 +225,7 @@ export type ClientMessage =
   | (WsEnvelope<VoiceModDeafenPayload> & { readonly type: "voice_mod_deafen" })
   | (WsEnvelope<VoiceModMovePayload> & { readonly type: "voice_mod_move" })
   | (WsEnvelope<VoiceModKickPayload> & { readonly type: "voice_mod_kick" })
+  | (WsEnvelope<VoiceStatusSetPayload> & { readonly type: "voice_status_set" })
   | (WsEnvelope<Record<string, never>> & { readonly type: "voice_token_refresh" })
   | (WsEnvelope<{
       public_key: string;

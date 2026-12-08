@@ -4,7 +4,7 @@
 import type { ChannelType } from "@lib/types";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { errorText } from "@lib/api";
-import { createChannelSidebar } from "../../../features/channels/ChannelSidebar";
+import { createChannelSidebar, sendVoiceStatus } from "../../../features/channels/ChannelSidebar";
 import { createDmFolder } from "../../../features/direct-messages/dmFolder";
 import { openEditChannelModal } from "../../../features/channels/editChannelModal";
 import { rollBackRejectedReorders } from "../../../features/channels/channelReorderRollback";
@@ -69,9 +69,7 @@ export function mountChannelSidebar(sc: SidebarScope): void {
       });
   };
 
-  // ---------------------------------------------------------------------------
   // Channel sidebar builder (channels mode)
-  // ---------------------------------------------------------------------------
 
   sc.buildChannelSidebar = function buildChannelSidebar(): MountableComponent {
     const sidebarVoice = createSidebarVoiceCallbacks(sc.ws);
@@ -82,6 +80,7 @@ export function mountChannelSidebar(sc: SidebarScope): void {
       onVoiceJoin: sidebarVoice.onVoiceJoin,
       onOpenCall: () => sc.opts.onOpenCall?.(),
       onVoiceModerate: createVoiceModerationCallbacks(sc.ws),
+      onSetVoiceStatus: (channelId, status) => sendVoiceStatus(sc.ws, channelId, status),
       onWatchStream: sc.opts.onWatchStream,
       onOpenThread: requestOpenThread,
       onOpenThreadList: requestOpenThreadList,

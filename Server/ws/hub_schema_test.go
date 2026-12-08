@@ -298,6 +298,13 @@ CREATE TABLE IF NOT EXISTS voice_states (
     server_deafened INTEGER NOT NULL DEFAULT 0,
     joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS voice_channel_sessions (
+    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+    started_at TEXT    NOT NULL,
+    status     TEXT    NOT NULL DEFAULT '',
+    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    rev        INTEGER NOT NULL DEFAULT 1
+);
 
 CREATE TABLE IF NOT EXISTS user_blocks (
     blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

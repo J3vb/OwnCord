@@ -619,6 +619,17 @@ type Setting struct {
 	Value string `json:"value"`
 }
 
+type SidebarPin struct {
+	UserID    int64  `json:"userId"`
+	ChannelID int64  `json:"channelId"`
+	CreatedAt string `json:"createdAt"`
+}
+
+type SidebarPinRev struct {
+	UserID int64 `json:"userId"`
+	Rev    int64 `json:"rev"`
+}
+
 type Sticker struct {
 	ID         int64   `json:"id"`
 	Name       string  `json:"name"`
@@ -713,6 +724,14 @@ type UserStorage struct {
 	UserID    int64  `json:"userId"`
 	BytesUsed int64  `json:"bytesUsed"`
 	QuotaMb   *int64 `json:"quotaMb"`
+}
+
+type VoiceChannelSession struct {
+	ChannelID int64  `json:"channelId"`
+	StartedAt string `json:"startedAt"`
+	Status    string `json:"status"`
+	StatusBy  *int64 `json:"statusBy"`
+	Rev       int64  `json:"rev"`
 }
 
 type VoiceState struct {

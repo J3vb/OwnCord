@@ -210,6 +210,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 
 	registerChatHandlers(reg, chatDeps)
 	h.wireThreads(reg, svc)
+	h.wireSidebarPins(reg, svc)
 	h.seams.focusDeps = presenceDeps
 	registerPresenceHandlers(reg, presenceDeps)
 	registerReactionHandlers(reg, reactionDeps)

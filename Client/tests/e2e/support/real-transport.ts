@@ -308,6 +308,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
         // The "Add a game" picker's program list: nothing is running here.
         case "list_running_programs":
           return [];
+        // Streamer mode's OBS check: no streaming program runs here.
+        case "streaming_app_running":
+          return false;
         // Windows per-app share audio (6.7): no WASAPI host here, so the
         // share picker offers no "Share the app's sound" switch.
         case "app_audio_available":

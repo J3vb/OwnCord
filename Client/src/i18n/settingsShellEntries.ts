@@ -9,6 +9,7 @@ export const settingsShellEntries = {
   "tabs.accessibility": "Accessibility",
   "tabs.voice": "Voice & video",
   "tabs.keybinds": "Keybinds",
+  "tabs.streamerMode": "Streamer mode",
   "tabs.advanced": "Advanced",
   "tabs.logs": "Diagnostics & logs",
   "tabs.about": "About",
@@ -194,4 +195,19 @@ export const settingsShellEntries = {
   "appearance.customThemes.background.unreadable": "Could not read that picture.",
   "appearance.customThemes.background.notExported":
     "Export and Copy only carry the CSS, not the background picture.",
+  "streamer.group.main": "Streamer mode",
+  "streamer.enabled.label": "Streamer mode",
+  "streamer.enabled.desc":
+    "Hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications without the sender or the text.",
+  "streamer.status.off": "Off now.",
+  "streamer.status.on": "On now.",
+  "streamer.status.auto":
+    "On now, turned on automatically. It turns off again when the reason ends.",
+  "streamer.group.auto": "Turn on automatically",
+  "streamer.autoShare.label": "While I share my screen",
+  "streamer.autoShare.desc":
+    "On from the moment you share your screen in a call until the share ends.",
+  "streamer.autoObs.label": "While OBS is running",
+  "streamer.autoObs.desc":
+    "On while OBS Studio, Streamlabs or XSplit is open on this computer. OwnCord checks every 15 seconds and only looks at program names.",
 } as const;

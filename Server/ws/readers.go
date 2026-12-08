@@ -52,6 +52,7 @@ type ReadySnapshotReader interface {
 	GetUserDMChannels(ctx context.Context, userID int64) ([]db.DMChannelInfo, error)
 	GetChannelUnreadCounts(ctx context.Context, userID int64) (map[int64]db.ChannelUnread, error)
 	GetAllVoiceStates(ctx context.Context) ([]db.VoiceState, error)
+	GetOccupiedVoiceChannelSessions(ctx context.Context) ([]db.VoiceChannelSession, error)
 	ListUnacknowledgedWarnings(ctx context.Context, userID int64) ([]db.ModerationNotice, error)
 	// MessageDeliveryFloorMS is ready's message_retry_floor_ms: the timestamp below which a
 	// redelivered message is too old to dedupe against.
@@ -146,6 +147,9 @@ type VoiceStore interface {
 	RestoreModFlags(ctx context.Context, userID, channelID int64, muted, deafened bool, serverMutedBy *int64) *db.VoiceState
 	RollbackServerDeafen(ctx context.Context, targetID, authorizedChannelID int64, requestedDeafen bool)
 	WriteModAudit(ctx context.Context, actorID int64, action string, targetID int64, detail string)
+
+	SetChannelStatus(ctx context.Context, userID, channelID int64, raw string) (*db.VoiceChannelSession, error)
+	ChannelSession(ctx context.Context, channelID int64) (*db.VoiceChannelSession, error)
 }
 
 // PresenceStamper is the pair of writes a session makes about itself: the status it comes

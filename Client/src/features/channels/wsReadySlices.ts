@@ -16,6 +16,7 @@ import { setStickers, stickersStore } from "../../stores/stickers.store";
 import { uiStore } from "../../stores/ui.store";
 import { loadLastChannel } from "../../lib/prefs/lastChannel";
 import { forgetPendingMarkUnread, isChannelAway, markChannelReadSeen } from "@stores/readState";
+import { applyReadySidebarPins } from "../../stores/sidebarPins.store";
 import { applyReadyCapabilities } from "../../lib/net/serverCapabilities";
 import { applyServerTime } from "../../lib/net/serverClock";
 import { showToast } from "../../lib/ui/toast";
@@ -33,6 +34,9 @@ export function applyReadyChannels(payload: Payload<"ready">): void {
   setCategories(payload.categories ?? []);
   setRoles(payload.roles ?? []);
   setMembers(payload.members);
+  // A new connection: the list restarts from the server's, and an older server
+  // (no capability) leaves pins off.
+  applyReadySidebarPins(payload.sidebar_pins, payload.capabilities?.sidebar_pins === true);
 }
 
 /**

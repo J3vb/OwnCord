@@ -205,7 +205,7 @@ type ListWebhooksRow struct {
 	LastUsedAt    *string `json:"lastUsedAt"`
 }
 
-// Incoming webhooks (migration 098). See db/webhooks.go.
+// Incoming webhooks (migration 100). See db/webhooks.go.
 func (q *Queries) ListWebhooks(ctx context.Context) ([]ListWebhooksRow, error) {
 	rows, err := q.db.QueryContext(ctx, listWebhooks)
 	if err != nil {

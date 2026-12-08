@@ -33,12 +33,13 @@ The rules:
    need them. A PR number is fine where it genuinely helps someone dig.
 7. **Counts belong in a summary line, not per item.** "62 fixes" once at the
    top beats a number attached to every bullet.
-8. **Write the release section for end users, not contributors.** `release.yml`
-   copies the tag's section verbatim onto the GitHub release page, so it opens
+8. **Write the release section for end users, not contributors.** It opens
    with a one-paragraph intro and then **Highlights**, **Added**, **Changed**,
    **Fixed** and **Known issues** in plain language — what a user gets, not a
    wall of PR numbers. Internal, CI and test-only changes go in a short **Under
-   the hood** list at the end.
+   the hood** list at the end. The GitHub release page shows only the intro,
+   any **Upgrading…** steps, **Highlights** and **Known issues**, word for
+   word, with a link to the rest here, so those parts must stand on their own.
 
 Anything a user cannot observe — repository layout, CI gates, generated-code
 ownership, dependency automation — gets **at most a short block at the end**,
@@ -104,6 +105,13 @@ anything an operator must do first.)
 
 - **Incoming webhooks**: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an @everyone switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. The database gains two tables (migration 100). See `docs/webhooks.md`.
 - **Default notification level, set by the admin.** Admins can choose All messages or Only @mentions for the whole server (Settings, Default notifications) and for single channels (the channel's edit dialog). Members' apps use it for anyone who has not chosen a level for that channel or server, and the choice follows a change straight away. A member's own choice always wins, phone push is unchanged, and the database gains one column (migration 101).
+- **Voice channels show how long they have been in use and a status line.** A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
+- **Streamer mode (desktop and browser).** Settings > Streamer mode hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications as "New message" only. It can turn itself on while you share your screen or while OBS, Streamlabs or XSplit runs, and has an optional keybind.
+- Pin a channel or DM to the top of your sidebar and see it on all your devices.
+
+### Changed
+
+- **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
 
 ### Fixed
 

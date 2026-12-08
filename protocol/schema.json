@@ -55,6 +55,12 @@
       "ts": "THREAD_FOLLOW",
       "note": "follow or unfollow a thread {thread_id, follow}; idempotent (WP 6.9c)"
     },
+    {
+      "wire": "sidebar_pin",
+      "go": "MsgTypeSidebarPin",
+      "ts": "SIDEBAR_PIN",
+      "note": "pin or unpin a channel or DM at the top of your own sidebar {channel_id, pinned}; idempotent, synced to your other devices"
+    },
     { "wire": "chat_edit", "go": "MsgTypeChatEdit", "ts": "CHAT_EDIT" },
     { "wire": "chat_delete", "go": "MsgTypeChatDelete", "ts": "CHAT_DELETE" },
     { "wire": "reaction_add", "go": "MsgTypeReactionAdd", "ts": "REACTION_ADD" },
@@ -76,6 +82,12 @@
     { "wire": "voice_mod_deafen", "go": "MsgTypeVoiceModDeafen", "ts": "VOICE_MOD_DEAFEN" },
     { "wire": "voice_mod_move", "go": "MsgTypeVoiceModMove", "ts": "VOICE_MOD_MOVE" },
     { "wire": "voice_mod_kick", "go": "MsgTypeVoiceModKick", "ts": "VOICE_MOD_KICK" },
+    {
+      "wire": "voice_status_set",
+      "go": "MsgTypeVoiceStatusSet",
+      "ts": "VOICE_STATUS_SET",
+      "note": "set or clear (empty) the status line of the voice channel the sender is in"
+    },
     { "wire": "ping", "go": "MsgTypePing", "ts": "PING" },
     {
       "wire": "voice_token_refresh",
@@ -113,6 +125,13 @@
     { "wire": "thread_create_ok", "go": "MsgTypeThreadCreateOK", "ts": "THREAD_CREATE_OK" },
     { "wire": "thread_update_ok", "go": "MsgTypeThreadUpdateOK", "ts": "THREAD_UPDATE_OK" },
     { "wire": "thread_follow_ok", "go": "MsgTypeThreadFollowOK", "ts": "THREAD_FOLLOW_OK" },
+    { "wire": "sidebar_pin_ok", "go": "MsgTypeSidebarPinOK", "ts": "SIDEBAR_PIN_OK" },
+    {
+      "wire": "sidebar_pins_update",
+      "go": "MsgTypeSidebarPinsUpdate",
+      "ts": "SIDEBAR_PINS_UPDATE",
+      "note": "your pinned channel list changed {channel_ids, rev}; whole list, the higher rev wins (ready.sidebar_pins carries the same)"
+    },
     {
       "wire": "thread_follow_update",
       "go": "MsgTypeThreadFollowUpdate",
@@ -181,6 +200,12 @@
     },
     { "wire": "voice_moved", "go": "MsgTypeVoiceMoved", "ts": "VOICE_MOVED" },
     { "wire": "voice_disconnected", "go": "MsgTypeVoiceDisconnected", "ts": "VOICE_DISCONNECTED" },
+    {
+      "wire": "voice_channel_session",
+      "go": "MsgTypeVoiceChannelSession",
+      "ts": "VOICE_CHANNEL_SESSION",
+      "note": "a voice channel's running session: since when it has been occupied and its status line; rev orders them"
+    },
     { "wire": "member_join", "go": "MsgTypeMemberJoin", "ts": "MEMBER_JOIN" },
     { "wire": "member_update", "go": "MsgTypeMemberUpdate", "ts": "MEMBER_UPDATE" },
     {

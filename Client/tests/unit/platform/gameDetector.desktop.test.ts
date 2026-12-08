@@ -110,4 +110,13 @@ describe("gameDetector (desktop)", () => {
     invoke.mockResolvedValue({ not: "an array" });
     await expect(gameDetector.listRunningPrograms()).resolves.toEqual([]);
   });
+  it("asks the host whether a streaming program runs, and reads any failure as no", async () => {
+    invoke.mockResolvedValue(true);
+    await expect(gameDetector.streamingAppRunning()).resolves.toBe(true);
+    expect(invoke).toHaveBeenCalledWith("streaming_app_running");
+    invoke.mockResolvedValue("yes");
+    await expect(gameDetector.streamingAppRunning()).resolves.toBe(false);
+    invoke.mockRejectedValue(new Error("no host"));
+    await expect(gameDetector.streamingAppRunning()).resolves.toBe(false);
+  });
 });
