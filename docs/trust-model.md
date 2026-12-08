@@ -33,6 +33,13 @@ What the server never stores in plain form:
 
 Message text never goes into the log or the audit log.
 
+An admin can create an incoming webhook for a text channel. Anything that holds
+its secret address can post messages in that channel under the webhook's name,
+marked as a bot, without signing in. That address is the only credential: the
+server keeps just a hash of it, shows it once, and kills the old one the moment
+an admin rotates or deletes the webhook. A webhook cannot read anything, and
+it can notify everyone only when the admin switched that on.
+
 ## Voice, video and screen share
 
 Calls are **end-to-end encrypted**. The key is made on a participant's computer

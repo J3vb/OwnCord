@@ -218,6 +218,7 @@ const MOVED_NOT_MUTATED = [
   "src/features/messaging/message-list/sticker.ts",
   "src/features/messaging/message-list/threadChip.ts",
   "src/features/messaging/message-list/virtualItems.ts",
+  "src/features/messaging/message-list/webhookAuthor.ts",
   "src/features/messaging/message-list/welcomeRows.ts",
   "src/features/messaging/messageListOptions.ts",
   "src/features/messaging/outboundSend.ts",

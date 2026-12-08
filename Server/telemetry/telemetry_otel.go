@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/redact"
 
 	promclient "github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -70,7 +71,7 @@ func Init(ctx context.Context, cfg config.TelemetryConfig) (ShutdownFunc, error)
 
 	provider := &otelProvider{cfg: cfg, serviceName: svcName}
 
-	tpOpts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
+	tpOpts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res), sdktrace.WithSpanProcessor(pathRedactor{})}
 	if cfg.Exporter == "otlp" {
 		endpoint := cfg.OTLPEndpoint
 		if endpoint == "" {
@@ -136,6 +137,40 @@ func Init(ctx context.Context, cfg config.TelemetryConfig) (ShutdownFunc, error)
 		return rerr
 	}, nil
 }
+
+// redactedSpanAttrs are the span attributes that can carry a request path or URL.
+var redactedSpanAttrs = map[attribute.Key]struct{}{
+	"url.path":    {},
+	"url.full":    {},
+	"http.target": {},
+	"http.url":    {},
+}
+
+// pathRedactor masks the credential segment of a webhook post path on every span as it starts, before any
+// exporter sees it. It is registered ahead of the exporting processor.
+type pathRedactor struct{}
+
+func (pathRedactor) OnStart(_ context.Context, s sdktrace.ReadWriteSpan) {
+	var fixed []attribute.KeyValue
+	for _, kv := range s.Attributes() {
+		if _, ok := redactedSpanAttrs[kv.Key]; !ok || kv.Value.Type() != attribute.STRING {
+			continue
+		}
+		if v := kv.Value.AsString(); redact.WebhookToken(v) != v {
+			fixed = append(fixed, attribute.String(string(kv.Key), redact.WebhookToken(v)))
+		}
+	}
+	if len(fixed) > 0 {
+		s.SetAttributes(fixed...)
+	}
+	if name := s.Name(); redact.WebhookToken(name) != name {
+		s.SetName(redact.WebhookToken(name))
+	}
+}
+
+func (pathRedactor) OnEnd(sdktrace.ReadOnlySpan)      {}
+func (pathRedactor) Shutdown(context.Context) error   { return nil }
+func (pathRedactor) ForceFlush(context.Context) error { return nil }
 
 // Tracer returns an otel-backed tracer for the given instrumentation scope.
 func (p *otelProvider) Tracer(name string) Tracer {

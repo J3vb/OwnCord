@@ -234,6 +234,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	h.settings.cache.Refresh(context.Background())
 	h.initGameActivityPolicy()
 	h.initVideoBitrateCap()
+	h.initNotificationDefault()
 	return h, nil
 }
 

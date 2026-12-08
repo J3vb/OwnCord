@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
@@ -161,7 +162,13 @@ func (d *DB) IsAvatarFileURL(ctx context.Context, url string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("IsAvatarFileURL: %w", err)
 	}
-	return n > 0, nil
+	if n > 0 {
+		return true, nil
+	}
+	if id, ok := strings.CutPrefix(url, "/api/v1/files/"); ok {
+		return d.IsWebhookAvatarFile(ctx, id)
+	}
+	return false, nil
 }
 
 // UpdateUserPassword sets a new password hash for the given user.

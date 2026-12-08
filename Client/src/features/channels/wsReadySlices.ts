@@ -23,10 +23,12 @@ import { showToast } from "../../lib/ui/toast";
 import { connectText } from "../../i18n/connect";
 import type { DispatchApi, Payload } from "../connection/dispatchContext";
 import { log } from "../connection/dispatchContext";
+import { applyReadyNotificationDefaults } from "./wsNotificationDefaults";
 
 /** The channel/role/member snapshot of `ready`. */
 export function applyReadyChannels(payload: Payload<"ready">): void {
   setChannels(payload.channels);
+  applyReadyNotificationDefaults(payload);
   // Managers only; absent for everyone else and for older servers, which leaves
   // the list empty so the groups come from the channels alone.
   setCategories(payload.categories ?? []);

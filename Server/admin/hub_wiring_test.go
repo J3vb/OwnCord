@@ -37,6 +37,9 @@ var _ uploadPolicyBroadcaster = (*ws.Hub)(nil)
 // hub method would leave a switched-off game activity showing on open clients.
 var _ gameActivityPolicyApplier = (*ws.Hub)(nil)
 
+// The server default notification level reaches the hub the same way.
+var _ notificationDefaultApplier = (*ws.Hub)(nil)
+
 // The video cap reaches the hub the same way.
 var _ videoBitrateCapApplier = (*ws.Hub)(nil)
 

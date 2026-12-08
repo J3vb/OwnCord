@@ -3,8 +3,8 @@
  * tracked frames, send timers and reply targets.
  */
 import type { ReplyTarget } from "../../../features/messaging/MessageInput";
-import type { ImportedAuthor } from "@lib/types";
 import { importedName } from "../../../features/messaging/importedAuthor";
+import { webhookName } from "../../../features/messaging/webhookAuthor";
 import {
   restoreFailedEdits,
   trackEntry,
@@ -12,7 +12,7 @@ import {
   userIsBusyElsewhere as busyElsewhere,
   type TrackedEdit,
 } from "../../../features/messaging/trackedActions";
-import type { ChannelState, ChannelApi } from "./channelState";
+import type { ChannelState, ChannelApi, ReplyTargetSource } from "./channelState";
 
 export function createChannelSends(st: ChannelState, _cc: ChannelApi) {
   const recordSlowModeSend = (id: number, seconds: number, sentAt = Date.now()): void => {
@@ -65,23 +65,20 @@ export function createChannelSends(st: ChannelState, _cc: ChannelApi) {
   }
 
   /** 3A-12: the reply bar shows the display name, and no @ON/@OFF on your own message. */
-  function replyTargetOf(msg: {
-    readonly id: number;
-    readonly user: {
-      readonly id: number;
-      readonly username: string;
-      readonly display_name?: string | null;
-    };
-    readonly importedAuthor?: ImportedAuthor;
-  }): ReplyTarget {
+  function replyTargetOf(msg: ReplyTargetSource): ReplyTarget {
     return {
       messageId: msg.id,
       username:
-        msg.importedAuthor !== undefined
-          ? importedName(msg.importedAuthor)
-          : msg.user.display_name || msg.user.username,
-      // An imported author has no one to ping, so the toggle is hidden as for your own message.
-      self: msg.importedAuthor !== undefined || msg.user.id === st.getCurrentUserId(),
+        msg.webhookAuthor !== undefined
+          ? webhookName(msg.webhookAuthor)
+          : msg.importedAuthor !== undefined
+            ? importedName(msg.importedAuthor)
+            : msg.user.display_name || msg.user.username,
+      // An imported author or a webhook has no one to ping, so the toggle is hidden as for your own message.
+      self:
+        msg.importedAuthor !== undefined ||
+        msg.webhookAuthor !== undefined ||
+        msg.user.id === st.getCurrentUserId(),
     };
   }
 

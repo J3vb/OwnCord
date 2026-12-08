@@ -103,6 +103,8 @@ anything an operator must do first.)
 
 ### Added
 
+- **Incoming webhooks**: an admin can create a webhook for a text channel in the admin panel (Integrations, Webhooks), with a name, an optional picture and an @everyone switch (off by default). Other programs post to its secret address (Discord-style JSON, Slack-style `text`, or plain text) and the message appears under the webhook's name with a BOT tag. The address is shown once; rotate it if it leaks. The database gains two tables (migration 100). See `docs/webhooks.md`.
+- **Default notification level, set by the admin.** Admins can choose All messages or Only @mentions for the whole server (Settings, Default notifications) and for single channels (the channel's edit dialog). Members' apps use it for anyone who has not chosen a level for that channel or server, and the choice follows a change straight away. A member's own choice always wins, phone push is unchanged, and the database gains one column (migration 101).
 - **Voice channels show how long they have been in use and a status line.** A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
 - **Streamer mode (desktop and browser).** Settings > Streamer mode hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications as "New message" only. It can turn itself on while you share your screen or while OBS, Streamlabs or XSplit runs, and has an optional keybind.
 - Pin a channel or DM to the top of your sidebar and see it on all your devices.

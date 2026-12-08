@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 270 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 277 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -142,6 +142,11 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | PUT     | `/admin/api/users/{id}/roles/{roleId}`                               |
 | DELETE  | `/admin/api/users/{id}/sessions`                                     |
 | PATCH   | `/admin/api/users/{id}/upload-limit`                                 |
+| GET     | `/admin/api/webhooks`                                                |
+| POST    | `/admin/api/webhooks`                                                |
+| DELETE  | `/admin/api/webhooks/{id}`                                           |
+| PATCH   | `/admin/api/webhooks/{id}`                                           |
+| POST    | `/admin/api/webhooks/{id}/rotate`                                    |
 | GET     | `/api/v1/admin/plugins/`                                             |
 | POST    | `/api/v1/admin/plugins/install`                                      |
 | DELETE  | `/api/v1/admin/plugins/{id}`                                         |
@@ -289,7 +294,9 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | POST    | `/api/v1/users/me/totp/recovery-codes`                               |
 | GET     | `/api/v1/users/me/uploads`                                           |
 | DELETE  | `/api/v1/users/me/uploads/{id}`                                      |
+| POST    | `/api/v1/webhooks/{id}/{token}`                                      |
 | GET     | `/api/v1/ws`                                                         |
+| POST    | `/api/webhooks/{id}/{token}`                                         |
 | GET     | `/assets/*`                                                          |
 | GET     | `/health`                                                            |
 | CONNECT | `/livekit/*`                                                         |
@@ -1415,22 +1422,23 @@ List all channels the authenticated user has `READ_MESSAGES` permission for. DM 
 ]
 ```
 
-| Field                | Type   | Description                                                                                                               |
-| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `id`                 | int64  | Channel ID                                                                                                                |
-| `name`               | string | Channel name                                                                                                              |
-| `type`               | string | `text`, `voice`, or `announcement` (announcement channels are read like text but only `MANAGE_MESSAGES` holders can post) |
-| `topic`              | string | Channel topic/description                                                                                                 |
-| `category`           | string | Name of the channel's category, `""` when none                                                                            |
-| `category_id`        | int64  | The category's id, `0` when none (WP 6.5a)                                                                                |
-| `category_position`  | int    | The category's position in the category order, `0` when none                                                              |
-| `position`           | int    | Sort order within category                                                                                                |
-| `slow_mode`          | int    | Slow-mode delay in seconds (0 = disabled)                                                                                 |
-| `archived`           | bool   | Whether the channel is archived                                                                                           |
-| `nsfw`               | bool   | Age-restriction label, enforced server-side (B5-7): its content needs the caller's own acknowledgement (see below)        |
-| `voice_max_users`    | int    | Voice capacity, 0 = unlimited. Enforced on join (`CHANNEL_FULL`)                                                          |
-| `voice_max_video`    | int    | Simultaneous cameras/screen shares, 0 = unlimited. Enforced on publish (`VIDEO_LIMIT`)                                    |
-| `password_protected` | bool   | `true` for a voice channel that has a password (checked on `voice_join`). The password and its hash are never returned    |
+| Field                        | Type   | Description                                                                                                               |
+| ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `id`                         | int64  | Channel ID                                                                                                                |
+| `name`                       | string | Channel name                                                                                                              |
+| `type`                       | string | `text`, `voice`, or `announcement` (announcement channels are read like text but only `MANAGE_MESSAGES` holders can post) |
+| `topic`                      | string | Channel topic/description                                                                                                 |
+| `category`                   | string | Name of the channel's category, `""` when none                                                                            |
+| `category_id`                | int64  | The category's id, `0` when none (WP 6.5a)                                                                                |
+| `category_position`          | int    | The category's position in the category order, `0` when none                                                              |
+| `position`                   | int    | Sort order within category                                                                                                |
+| `slow_mode`                  | int    | Slow-mode delay in seconds (0 = disabled)                                                                                 |
+| `archived`                   | bool   | Whether the channel is archived                                                                                           |
+| `nsfw`                       | bool   | Age-restriction label, enforced server-side (B5-7): its content needs the caller's own acknowledgement (see below)        |
+| `voice_max_users`            | int    | Voice capacity, 0 = unlimited. Enforced on join (`CHANNEL_FULL`)                                                          |
+| `voice_max_video`            | int    | Simultaneous cameras/screen shares, 0 = unlimited. Enforced on publish (`VIDEO_LIMIT`)                                    |
+| `password_protected`         | bool   | `true` for a voice channel that has a password (checked on `voice_join`). The password and its hash are never returned    |
+| `default_notification_level` | string | `all` or `mentions`; omitted while the channel follows the server default                                                 |
 
 #### The `nsfw` flag
 
@@ -1530,6 +1538,11 @@ links and no card yet is queued for the server to preview, so a later read of it
 `message_link_previews` frame (see [protocol.md](protocol.md)), brings the cards. The
 send and edit payloads (`chat_message`, `chat_edited`) carry none: the server builds
 them after the message is delivered.
+
+A message posted by an incoming webhook carries
+`"webhook_author": {"webhook_id", "name", "avatar_id"}` (`webhook_id` and
+`avatar_id` omitted when absent) on the same shapes, and is omitted for an
+ordinary message. See [protocol.md](protocol.md).
 
 A message imported from a Discord export also carries
 `"imported_author": {"name", "color"}` (`color` omitted when the export had none)
@@ -1940,6 +1953,49 @@ when there are no more results. It is always `null` for `sort=relevance` when `q
 | 404    | `NOT_FOUND`                     | `channel_id` names no channel                                                                                                                                                                                                                                                     |
 
 ---
+
+## Incoming Webhooks
+
+### POST /api/webhooks/{id}/{token}
+
+Also served at `/api/v1/webhooks/{id}/{token}`. No session: the id and token in the
+path are the credential. The token is shown once when an admin creates or rotates
+the webhook. See [webhooks.md](webhooks.md) for how to use it from other programs.
+
+Body, either JSON or `text/plain` (the whole body is the message):
+
+```json
+{ "content": "text", "username": "optional name for this message", "embeds": [] }
+```
+
+`text` is accepted as an alias of `content`. `embeds` use Discord's shape (`title`,
+`description`, `url`, `fields`, `footer`, `author`, `timestamp`; at most 10 embeds
+and 25 fields each) and become markdown text. Picture URLs, `allowed_mentions` and
+anything else are ignored. `@everyone` and `@here` notify only when the webhook allows them.
+
+| Status | Meaning                                                                                             |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| 204    | Posted (default).                                                                                   |
+| 200    | Posted, with `?wait=true`: `{id, channel_id, webhook_id, username, avatar_id, content, timestamp}`. |
+| 400    | Empty or invalid body, or the channel cannot take webhook messages.                                 |
+| 404    | Unknown webhook or wrong token (the same answer for both).                                          |
+| 413    | Body over 64 KiB.                                                                                   |
+| 429    | More than 30 posts a minute; `Retry-After` gives the wait in seconds.                               |
+
+### Admin routes
+
+Under `/admin/api/webhooks`, for members with MANAGE_SERVER; each change is audited
+(`webhook_create`, `webhook_update`, `webhook_rotate`, `webhook_delete`).
+
+| Method and path              | What it does                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /webhooks`              | `{webhooks, channels}`: the webhooks (never a token) and the channels one can post into.                                        |
+| `POST /webhooks`             | `{channel_id, name, avatar_id?, allow_everyone?}` creates one; answers `{webhook, url_path}`, the only time the token is shown. |
+| `PATCH /webhooks/{id}`       | Changes the name, channel, picture (`avatar_id`, empty removes it) or `allow_everyone`.                                         |
+| `POST /webhooks/{id}/rotate` | Makes a new token and kills the old one at once; answers `{webhook, url_path}`.                                                 |
+| `DELETE /webhooks/{id}`      | Deletes the webhook; its past messages stay, under the name they had.                                                           |
+
+The picture is uploaded first through `POST /api/v1/uploads` and named by its id.
 
 ## GIFs
 
@@ -5972,7 +6028,7 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `backup_disk_ack`, `retention_days`,
 `upload_blocked_extensions`, `upload_allowed_extensions`, `afk_timeout_seconds`,
 `voice_owner_movable`, `game_activity_enabled`, `welcome_channel_id`,
-`voice_max_video_kbps`, `server_upload_mbps`.
+`voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6032,6 +6088,15 @@ running hub, which sends the
 [`video_bitrate_cap`](protocol.md#video_bitrate_cap-server---client-broadcast)
 frame to every connected client, so streams already live follow it; an
 unreadable row at start-up counts as no limit.
+
+`default_notification_level` is the server default notification level members'
+apps use when the member has chosen none: `all` or `mentions`, or blank (also the
+state while no row exists) for no default; anything else is refused with `400`.
+`MANAGE_SERVER` may change it. A save hands the value to the running hub, which
+sends the
+[`notification_default`](protocol.md#notification_default-server---client-broadcast)
+frame to every connected client, so open apps follow it without reconnecting.
+The change is audited as `setting_change`.
 
 `server_upload_mbps` is the server's own upload speed in Mbit/s, typed by the
 admin: `0` (or no row) for not set, otherwise `1` to `100000`; anything else is
@@ -7176,10 +7241,11 @@ The full role list after the reorder, position descending.
 
 ## Channel Management (admin)
 
-`POST /admin/api/channels` takes `{name, type, category_id, category, topic, position}`;
+`POST /admin/api/channels` takes `{name, type, category_id, category, topic, position,
+default_notification_level}`;
 `PATCH /admin/api/channels/{id}` takes `{name, topic, category_id, category, slow_mode,
-position, archived, nsfw, voice_max_users, voice_max_video, password}` and seeds every
-omitted field from the current row, so a partial body is safe.
+position, archived, nsfw, voice_max_users, voice_max_video, default_notification_level,
+password}` and seeds every omitted field from the current row, so a partial body is safe.
 
 The numeric fields are bounds-checked before anything is written, and an
 out-of-range value is refused with `400 INVALID_INPUT` rather than clamped —
@@ -7191,6 +7257,15 @@ refused body writes nothing at all:
 | `slow_mode`       | 0…21600 | Cooldown in seconds; 0 = off (6-hour ceiling, as Discord) |
 | `voice_max_users` | 0…99    | Voice capacity; 0 = unlimited                             |
 | `voice_max_video` | 0…99    | Simultaneous cameras/screen shares; 0 = unlimited         |
+
+`default_notification_level` (string) is the channel's default notification level
+for members who chose none: `all`, `mentions`, or `""` for none (the channel then
+follows the server default, the `default_notification_level` setting). Anything
+else is `400 INVALID_INPUT`. It rides `ready`, `channel_create` and
+`channel_update` as `default_notification_level`, omitted while empty, and a
+change is added to the `channel_update` audit detail, for example
+`updated #foo, notification default mentions`. A member's own choice for the
+channel or the server always wins over it.
 
 `nsfw` is a bool; the server stores, broadcasts and audits it, and enforces it
 on every content path (see "NSFW Acknowledgement"). The

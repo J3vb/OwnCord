@@ -59,6 +59,7 @@ import {
 import { endPoll, votePoll } from "../messaging/pollSend";
 import { createThreadSendQueue } from "./threadSendQueue";
 import { importedName } from "../messaging/importedAuthor";
+import { webhookName } from "../messaging/webhookAuthor";
 import type { MessageController } from "../messaging/MessageController";
 import { messagingText } from "../../i18n/messaging";
 import { shellText } from "../../i18n/shell";
@@ -320,11 +321,16 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
         if (msg === undefined) return;
         messageInput?.setReplyTo(
           msg.id,
-          msg.importedAuthor !== undefined
-            ? importedName(msg.importedAuthor)
-            : msg.user.display_name || msg.user.username,
+          msg.webhookAuthor !== undefined
+            ? webhookName(msg.webhookAuthor)
+            : msg.importedAuthor !== undefined
+              ? importedName(msg.importedAuthor)
+              : msg.user.display_name || msg.user.username,
           {
-            self: msg.importedAuthor !== undefined || msg.user.id === currentUserId(),
+            self:
+              msg.importedAuthor !== undefined ||
+              msg.webhookAuthor !== undefined ||
+              msg.user.id === currentUserId(),
           },
         );
       },

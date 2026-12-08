@@ -161,6 +161,8 @@ func linkAttachmentsToMessage(ctx context.Context, exec attachmentLinker, messag
 		   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar = '/api/v1/files/' || attachments.id)
 		   AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.dm_icon = attachments.id)
 		   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.banner_id = attachments.id)
+		   AND NOT EXISTS (SELECT 1 FROM webhooks w WHERE w.avatar_id = attachments.id)
+		   AND NOT EXISTS (SELECT 1 FROM message_webhook_authors mwa WHERE mwa.avatar_id = attachments.id)
 		 RETURNING id`,
 		strings.Join(placeholders, ","),
 	)

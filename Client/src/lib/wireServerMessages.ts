@@ -13,6 +13,18 @@ export interface ImportedAuthor {
   readonly color?: string;
 }
 
+/**
+ * Who posted a webhook message. Every webhook message is owned by one hidden
+ * account, so this replaces `user` wherever a name is shown. `webhook_id` is
+ * absent once the webhook is deleted; `avatar_id` names an uploaded picture
+ * (an attachment id) and is absent when the webhook has none.
+ */
+export interface WebhookAuthor {
+  readonly webhook_id?: number;
+  readonly name: string;
+  readonly avatar_id?: string;
+}
+
 /** Reply parent snippet. A deleted parent is redacted to `{id, deleted: true}`. */
 export interface ReferencedMessage {
   readonly id: number;
@@ -22,6 +34,8 @@ export interface ReferencedMessage {
   readonly has_attachments: boolean;
   /** Present when the parent is an imported message. */
   readonly imported_author?: ImportedAuthor;
+  /** Present when the parent is a webhook message. */
+  readonly webhook_author?: WebhookAuthor;
 }
 
 /**
@@ -207,6 +221,8 @@ export interface ChatMessagePayload {
   readonly sticker?: MessageStickerInfo;
   /** Present on a thread's starter message only. */
   readonly thread?: ThreadInfo;
+  /** Present on a webhook message only; `user` is then the hidden webhook account. */
+  readonly webhook_author?: WebhookAuthor;
 }
 
 export interface ChatSendOkPayload {

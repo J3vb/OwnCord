@@ -66,7 +66,7 @@ export function createListRows(st: ListState, api: ListApi) {
         resyncMentions(el);
       }
       // An imported author is not a member: no rename or role change reaches it.
-      if (msg.importedAuthor !== undefined) continue;
+      if (msg.importedAuthor !== undefined || msg.webhookAuthor !== undefined) continue;
       const roleColor = userRoleColorVar(msg.user.id);
       const author = resolveAuthor(msg.user);
       const key = authorAvatarKey(author, roleColor);
@@ -104,7 +104,13 @@ export function createListRows(st: ListState, api: ListApi) {
     for (const bar of row.querySelectorAll<HTMLElement>(".msg-reply-ref")) {
       const replyTo = Number(bar.dataset["replyTo"] ?? "0");
       const parent = st.replyParents.find((m) => m.id === replyTo);
-      if (parent === undefined || parent.deleted || parent.importedAuthor !== undefined) continue;
+      if (
+        parent === undefined ||
+        parent.deleted ||
+        parent.importedAuthor !== undefined ||
+        parent.webhookAuthor !== undefined
+      )
+        continue;
       if (bar.classList.contains("msg-reply-ref--blocked")) continue;
       const roleColor = userRoleColorVar(parent.user.id);
       const author = resolveAuthor(parent.user);

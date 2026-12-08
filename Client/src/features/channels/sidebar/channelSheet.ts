@@ -21,7 +21,7 @@ import {
 } from "@lib/prefs/channelMutes";
 import {
   NOTIFICATION_LEVELS,
-  effectiveNotificationLevel,
+  defaultNotificationLevelForChannel,
   getChannelNotificationLevel,
   setChannelNotificationLevel,
   type NotificationLevel,
@@ -118,7 +118,7 @@ function muteSheetItems(channel: Channel): SheetTop {
     submenu: [
       levelRow(
         shellText("channel.notify.default", {
-          level: shellText(LEVEL_KEYS[effectiveNotificationLevel()]),
+          level: shellText(LEVEL_KEYS[defaultNotificationLevelForChannel(channel.id)]),
         }),
         null,
         "ctx-notify-default",

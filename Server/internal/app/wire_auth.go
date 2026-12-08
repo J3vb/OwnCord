@@ -49,6 +49,9 @@ func wireAuth(svc *service.Services, authSvc *service.AuthService, store *storag
 	authSvc.UseWelcome(svc.Welcome)
 	if hub != nil {
 		svc.Welcome.SetNotifier(hub)
+		if svc.Webhooks != nil {
+			svc.Webhooks.SetNotifier(hub)
+		}
 	}
 	// A missing svc.Erasure is logged, not left for AuthService's private runner to swallow.
 	if svc.Erasure != nil {

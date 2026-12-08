@@ -65,7 +65,9 @@ type RemovedAttachment struct {
 // in one text; a is the attachments alias.
 const attachmentNotInUse = `NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar = '/api/v1/files/' || a.id)
 		   AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.dm_icon = a.id)
-		   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.banner_id = a.id)`
+		   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.banner_id = a.id)
+		   AND NOT EXISTS (SELECT 1 FROM webhooks w WHERE w.avatar_id = a.id)
+		   AND NOT EXISTS (SELECT 1 FROM message_webhook_authors mwa WHERE mwa.avatar_id = a.id)`
 
 // ListOwnUploads returns up to q.Limit of the user's attachment rows, newest or
 // largest first (then id), linked to a live message or not.

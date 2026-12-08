@@ -348,3 +348,54 @@ func TestSetChannelVoiceMaxUsers_Unlimited(t *testing.T) {
 		t.Errorf("VoiceMaxUsers = %d, want 0 (unlimited)", ch.VoiceMaxUsers)
 	}
 }
+
+// ─── default_notification_level (migration 101) ──────────────────────────────
+
+func TestChannel_DefaultNotificationLevel_RoundTripAndConstraint(t *testing.T) {
+	t.Parallel()
+	database := openMigratedMemory(t)
+	ctx := context.Background()
+
+	id, err := database.CreateChannelIn(ctx, db.NewChannel{Name: "news", Type: "text", DefaultNotificationLevel: db.NotificationLevelMentions})
+	mustDo(t, "CreateChannelIn", err)
+	plain := mustCreateChannel(t, database, "plain", "text", "", "", 1)
+
+	if got := mustGetChannel(t, database, id).DefaultNotificationLevel; got != "mentions" {
+		t.Errorf("created default = %q, want mentions", got)
+	}
+	if got := mustGetChannel(t, database, plain).DefaultNotificationLevel; got != "" {
+		t.Errorf("a channel created with none reads %q", got)
+	}
+	listed, err := database.ListChannels(ctx)
+	mustDo(t, "ListChannels", err)
+	levels := map[int64]string{}
+	for _, c := range listed {
+		levels[c.ID] = c.DefaultNotificationLevel
+	}
+	if levels[id] != "mentions" || levels[plain] != "" {
+		t.Errorf("ListChannels levels = %v", levels)
+	}
+
+	mustDo(t, "AdminUpdateChannel", database.AdminUpdateChannel(ctx, plain, db.ChannelUpdate{Name: "plain", DefaultNotificationLevel: "all"}))
+	if got := mustGetChannel(t, database, plain).DefaultNotificationLevel; got != "all" {
+		t.Errorf("updated default = %q, want all", got)
+	}
+	mustDo(t, "AdminUpdateChannel clear", database.AdminUpdateChannel(ctx, plain, db.ChannelUpdate{Name: "plain"}))
+	if got := mustGetChannel(t, database, plain).DefaultNotificationLevel; got != "" {
+		t.Errorf("cleared default = %q, want none", got)
+	}
+
+	// The column refuses anything but NULL, all and mentions, whatever wrote it.
+	if _, err := database.ExecContext(ctx, `UPDATE channels SET default_notification_level = 'nothing' WHERE id = ?`, id); err == nil {
+		t.Error("the CHECK accepted nothing as a default level")
+	}
+}
+
+func TestValidNotificationLevel(t *testing.T) {
+	t.Parallel()
+	for level, want := range map[string]bool{"all": true, "mentions": true, "": false, "nothing": false, "ALL": false} {
+		if got := db.ValidNotificationLevel(level); got != want {
+			t.Errorf("ValidNotificationLevel(%q) = %v, want %v", level, got, want)
+		}
+	}
+}

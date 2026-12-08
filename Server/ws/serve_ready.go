@@ -56,6 +56,8 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			// A resume gets no ready and game_activity_policy is unsequenced, so every auth_ok restores it.
 			"game_activity_policy": gameActivityPolicyPayload{Enabled: h.settings.gameActivity.on.Load()},
 			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: h.videoBitrateCap()},
+			// Unsequenced like the two above, so every auth_ok (connect and resume) restores it.
+			"notification_default": notificationDefaultPayload{Level: h.settings.notificationDefault.get()},
 		},
 	})
 }
