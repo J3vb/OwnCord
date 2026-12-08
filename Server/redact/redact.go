@@ -8,14 +8,17 @@ import (
 	"strings"
 )
 
+// idSegment is the webhook id segment: it ends at a slash, spelled plainly or as %2F.
+const idSegment = `(?:[^/\s"'?%]|%[013-9a-fA-F][0-9a-fA-F]|%2[0-9a-eA-E])*`
+
 // webhookTokenInPath matches the credential segment of an incoming-webhook post path, under either prefix.
-var webhookTokenInPath = regexp.MustCompile(`(/api/(?:v1/)?webhooks/[^/\s"'?]*/)[^/\s"'?]+`)
+var webhookTokenInPath = regexp.MustCompile(`(/api/(?:v1/)?webhooks/` + idSegment + `/)[^/\s"'?]+`)
 
 // escapedWebhookPath matches the same route shape when any character of the fixed part is percent-encoded
 // (the router does not route such a path, but the WAF sees and logs it). Everything after the id segment is
 // the credential's side of the path, so it is all replaced.
 var escapedWebhookPath = regexp.MustCompile(
-	`(` + tolerant("/api/") + `(?:` + tolerant("v1/") + `)?` + tolerant("webhooks/") + `[^/\s"'?]*(?:/|%2[fF]))[^\s"'?]+`)
+	`(` + tolerant("/api/") + `(?:` + tolerant("v1/") + `)?` + tolerant("webhooks/") + idSegment + `(?:/|%2[fF]))[^\s"'?]+`)
 
 // tolerant returns a pattern for lit in which each character may also be spelled as a %XX escape.
 func tolerant(lit string) string {

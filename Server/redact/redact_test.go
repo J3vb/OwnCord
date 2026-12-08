@@ -21,6 +21,9 @@ func TestWebhookToken(t *testing.T) {
 		"/api/%77ebhooks/7":                        "/api/%77ebhooks/7",
 		"/API/webhooks/7/secret":                   "/API/webhooks/7/secret",
 		"/api/%63hannels/7/secret":                 "/api/%63hannels/7/secret",
+		"/api/webhooks/7%2Fsecret/x":               "/api/webhooks/7%2F***",
+		"/api%2Fwebhooks%2f7%2Fsecret%2Fextra":     "/api%2Fwebhooks%2f7%2F***",
+		"/api/%77ebhooks/7%2Fsecret%2Fx":           "/api/%77ebhooks/7%2F***",
 	}
 	for in, want := range cases {
 		if got := WebhookToken(in); got != want {
