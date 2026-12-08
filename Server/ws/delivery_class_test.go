@@ -55,6 +55,7 @@ func deliveryClassCases() []deliveryClassCase {
 		{"PresenceSelfEvent", PresenceSelfEvent{targetUserID: 2, payload: p}, classPresenceSelf, true,
 			map[int64]string{2: "normal"}},
 		{"VoiceStateEvent", VoiceStateEvent{voiceChannelID: 7, userID: 4, payload: p}, classVoiceVisibility, false, nil},
+		{"VoiceChannelSessionEvent", VoiceChannelSessionEvent{voiceChannelID: 7, userID: 4, payload: p}, classVoiceVisibility, false, nil},
 		{"VoiceE2EEAnnounceEvent", VoiceE2EEAnnounceEvent{voiceChannelID: 7, excludeUserID: 5, payload: p}, classVoiceChannel, true,
 			map[int64]string{4: "normal"}},
 		{"VoiceE2EEOfferGuardedEvent", VoiceE2EEOfferGuardedEvent{voiceChannelID: 7, senderUserID: 4, targetUserID: 4, payload: p}, classVoiceChannelGuarded, true,

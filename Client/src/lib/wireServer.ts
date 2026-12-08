@@ -15,6 +15,7 @@ import type {
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
+  VoiceChannelSessionPayload,
   SidebarPinsPayload,
 } from "./wireServerChannels";
 
@@ -172,6 +173,8 @@ export interface ReadyPayload {
   readonly categories?: readonly ChannelCategory[];
   readonly members: readonly ReadyMember[];
   readonly voice_states: readonly ReadyVoiceState[];
+  /** The occupied server voice channels' sessions. Absent from older servers. */
+  readonly voice_channel_sessions?: readonly VoiceChannelSessionPayload[];
   readonly roles: readonly ReadyRole[];
   readonly dm_channels?: readonly DmChannelPayload[];
   /** The caller's unacknowledged warnings. Absent from older servers. */
@@ -323,6 +326,7 @@ export type {
   NsfwAckPayload,
   ChannelDeletePayload,
   VoiceStatePayload,
+  VoiceChannelSessionPayload,
   VoiceMovedPayload,
   VoiceDisconnectedPayload,
   VoiceLeavePayload,

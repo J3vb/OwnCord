@@ -30,6 +30,7 @@ import { createVoiceRows } from "./voiceSidebarRows";
 
 export type { ChannelSidebarOptions, VoiceModerationCallbacks } from "./channelSidebarTypes";
 export { buildVoiceModOptions } from "./voiceModOptions";
+export { sendVoiceStatus } from "./voiceStatusSend";
 
 export function createChannelSidebar(options: ChannelSidebarOptions): MountableComponent {
   const disposable = new Disposable();

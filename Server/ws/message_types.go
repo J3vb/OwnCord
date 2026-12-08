@@ -46,6 +46,7 @@ const (
 	MsgTypeVoiceModDeafen    = "voice_mod_deafen"
 	MsgTypeVoiceModMove      = "voice_mod_move"
 	MsgTypeVoiceModKick      = "voice_mod_kick"
+	MsgTypeVoiceStatusSet    = "voice_status_set" // set or clear (empty) the status line of the voice channel the sender is in
 	MsgTypePing              = "ping"
 	MsgTypeVoiceTokenRefresh = "voice_token_refresh" //nolint:gosec // G101: false positive — message type constant, not a credential
 	MsgTypeVoiceE2EEAnnounce = "voice_e2ee_announce"
@@ -96,6 +97,7 @@ const (
 	MsgTypeVoiceLeaveBC        = "voice_leave" // broadcast (same string as client msg)
 	MsgTypeVoiceMoved          = "voice_moved"
 	MsgTypeVoiceDisconnected   = "voice_disconnected"
+	MsgTypeVoiceChannelSession = "voice_channel_session" // a voice channel's running session: since when it has been occupied and its status line; rev orders them
 	MsgTypeMemberJoin          = "member_join"
 	MsgTypeMemberUpdate        = "member_update"
 	MsgTypeMemberUpdateBatch   = "member_update_batch" // a role rename or reorder: member_update for up to 64 members in one sequenced global frame

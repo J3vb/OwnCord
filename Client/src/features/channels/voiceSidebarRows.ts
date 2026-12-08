@@ -38,6 +38,8 @@ import {
   type VoiceUserRowModel,
 } from "./voiceUserRow.view";
 import { voiceChannelClick } from "./voiceChannelClick";
+import { bindVoiceStatusLine } from "./voiceSessionRow";
+import { createVoiceTimerTicker } from "./voiceTimer";
 import {
   channelVoiceUsers,
   voiceChannelChrome,
@@ -66,7 +68,7 @@ export interface VoiceFocus {
 /** The callbacks the voice rows act through. */
 export type VoiceRowOptions = Pick<
   ChannelSidebarOptions,
-  "onVoiceJoin" | "onOpenCall" | "onVoiceModerate" | "onWatchStream" | "tree"
+  "onVoiceJoin" | "onOpenCall" | "onVoiceModerate" | "onWatchStream" | "tree" | "onSetVoiceStatus"
 >;
 
 export interface VoiceRows {
@@ -155,6 +157,7 @@ export function createVoiceRows(
   const voiceWrappers = new Map<number, { el: Element; channel: Channel }>();
   /** The chrome model each voice wrapper was last drawn or patched to. */
   const chromeByEl = new WeakMap<Element, VoiceChannelChromeModel>();
+  const timers = createVoiceTimerTicker(voiceWrappers, lifetimeSignal);
   const voiceCtx: VoiceUserContext = {
     avatarColor: pickAvatarColor,
     // Muted for this client only (the volume menu's Mute, a tile mute, or an
@@ -380,6 +383,7 @@ export function createVoiceRows(
     if (prev !== undefined && !sameModel(prev, chrome)) patchVoiceChannelChrome(el, chrome);
     chromeByEl.set(el, chrome);
     voiceWrappers.set(ch.id, { el, channel: ch });
+    if (chrome.timerStartedAtMs !== undefined) timers.ensure();
 
     const users = channelVoiceUsers(inputs, ch.id);
     let list = el.querySelector<HTMLElement>(":scope > .voice-users-list");
@@ -411,6 +415,11 @@ export function createVoiceRows(
       voiceCtx.tree === true,
     );
     if (onVoiceModerate !== undefined) markVoiceDropTarget(wrapper, channel.id);
+    bindVoiceStatusLine(wrapper, channel.id, {
+      chrome: () => chromeByEl.get(wrapper),
+      onSave: options.onSetVoiceStatus,
+      signal,
+    });
     wrapper
       .querySelector(":scope > .channel-item")
       ?.addEventListener(

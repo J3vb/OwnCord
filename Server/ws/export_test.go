@@ -306,19 +306,20 @@ func (h *Hub) LegacyReadyForTest(database ReadySnapshotReader, userID int64, rol
 		members = append(members, m)
 	}
 	payload := map[string]any{
-		"activities":      f.head.Activities,
-		"listening":       f.head.Listening,
-		"capabilities":    f.head.Capabilities,
-		"channels":        f.head.Channels,
-		"member_timeouts": f.head.MemberTimeouts,
-		"members":         members,
-		"voice_states":    f.tail.VoiceStates,
-		"roles":           f.tail.Roles,
-		"dm_channels":     f.head.DMChannels,
-		"server_name":     f.tail.ServerName,
-		"server_time_ms":  f.tail.ServerTimeMS,
-		"motd":            f.tail.MOTD,
-		"notices":         f.tail.Notices,
+		"activities":             f.head.Activities,
+		"listening":              f.head.Listening,
+		"capabilities":           f.head.Capabilities,
+		"channels":               f.head.Channels,
+		"member_timeouts":        f.head.MemberTimeouts,
+		"members":                members,
+		"voice_states":           f.tail.VoiceStates,
+		"voice_channel_sessions": f.tail.VoiceChannelSessions,
+		"roles":                  f.tail.Roles,
+		"dm_channels":            f.head.DMChannels,
+		"server_name":            f.tail.ServerName,
+		"server_time_ms":         f.tail.ServerTimeMS,
+		"motd":                   f.tail.MOTD,
+		"notices":                f.tail.Notices,
 	}
 	if f.head.Categories != nil {
 		payload["categories"] = f.head.Categories

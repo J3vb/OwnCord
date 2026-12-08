@@ -332,6 +332,20 @@ func (e VoiceStateEvent) VisibleChannelID() int64      { return e.voiceChannelID
 func (e VoiceStateEvent) UserID() int64                { return e.userID }
 func (e VoiceStateEvent) Payload() []byte              { return e.payload }
 
+// VoiceChannelSessionEvent is a voice_channel_session fanned out like a voice_state: to clients whose role
+// may READ the channel, plus its participants.
+type VoiceChannelSessionEvent struct {
+	voiceChannelID int64
+	userID         int64
+	payload        []byte
+}
+
+func (e VoiceChannelSessionEvent) EventType() string            { return MsgTypeVoiceChannelSession }
+func (e VoiceChannelSessionEvent) deliveryClass() deliveryClass { return classVoiceVisibility }
+func (e VoiceChannelSessionEvent) VisibleChannelID() int64      { return e.voiceChannelID }
+func (e VoiceChannelSessionEvent) UserID() int64                { return e.userID }
+func (e VoiceChannelSessionEvent) Payload() []byte              { return e.payload }
+
 type VoiceE2EEAnnounceEvent struct {
 	voiceChannelID int64
 	excludeUserID  int64
