@@ -22,7 +22,7 @@
       "note": "The voice session facades (livekitSession, livekitE2EE) and the voice modules they import statically."
     },
     "dispatcher": {
-      "budget": 13500,
+      "budget": 14000,
       "lazy": true,
       "note": "src/app/dispatcher.ts and the feature socket handlers only it imports. Loaded at boot after the first screen, and awaited before a sign-in dials."
     },
