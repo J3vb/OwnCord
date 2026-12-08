@@ -22,6 +22,7 @@ func fullV2Registry() *HandlerRegistry {
 	registerVoiceControlsV2(r, VoiceDeps{})
 	registerCallHandlers(r, CallDeps{})
 	registerThreadHandlers(r, ThreadDeps{})
+	registerSidebarPinHandlers(r, SidebarPinDeps{})
 	return r
 }
 
@@ -152,7 +153,7 @@ func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
 		"thread_delete",
 		"thread_focus",
 		"forum_post_create",
-		"thread_follow",
+		"thread_follow", "sidebar_pin",
 	}
 
 	registered := r.RegisteredV2Types()
@@ -247,6 +248,7 @@ func TestAllV2Types_SmokeDispatch(t *testing.T) {
 		MsgTypeThreadFocus:       ThreadFocusCmd{userID: 1, ThreadID: 1},
 		MsgTypeForumPostCreate:   ForumPostCreateCmd{userID: 1, ChannelID: 1, Name: "p"},
 		MsgTypeThreadFollow:      ThreadFollowCmd{userID: 1, ThreadID: 1, Follow: true},
+		MsgTypeSidebarPin:        SidebarPinCmd{userID: 1, ChannelID: 1, Pinned: true},
 	}
 
 	for _, typ := range r.RegisteredV2Types() {

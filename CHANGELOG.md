@@ -100,6 +100,10 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- Pin a channel or DM to the top of your sidebar and see it on all your devices.
+
 ### Fixed
 
 - **Android: after the phone's key store was reset, every message sent showed "Could not save this pending message for recovery after restart".** The unreadable saved copy is now cleared and new messages save again.

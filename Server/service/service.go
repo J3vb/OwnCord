@@ -67,7 +67,9 @@ type Services struct {
 	NSFW         *NSFWService
 	GIFFavorites *GIFFavoriteService
 	UserNotes    *UserNoteService
-	Privacy      *PrivacyService
+	// SidebarPins keeps each user's pinned channels; nil when the Store does not serve them.
+	SidebarPins *SidebarPinService
+	Privacy     *PrivacyService
 	// PushDispatch is Web Push dispatch, built only when push.enabled is true;
 	// on Services so the metrics route can read its counters.
 	PushDispatch *PushDispatcher
@@ -125,6 +127,10 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	if ns, ok := st.(UserNoteStore); ok {
 		userNotes = NewUserNoteService(ns)
 	}
+	var sidebarPins *SidebarPinService
+	if ps, ok := st.(SidebarPinStore); ok {
+		sidebarPins = NewSidebarPinService(ps, permSvc)
+	}
 	var privacy *PrivacyService
 	if ps, ok := st.(PrivacyStore); ok {
 		privacy = NewPrivacyService(ps)
@@ -141,6 +147,7 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 		Welcome:         welcome,
 		Stickers:        stickers,
 		UserNotes:       userNotes,
+		SidebarPins:     sidebarPins,
 		Privacy:         privacy,
 		CallLog:         callLog,
 		Erasure:         erasure,
