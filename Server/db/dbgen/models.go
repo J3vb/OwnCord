@@ -110,6 +110,9 @@ type Channel struct {
 	PasswordVersion                int64   `json:"passwordVersion"`
 	ImportPending                  int64   `json:"importPending"`
 	DefaultNotificationLevel       *string `json:"defaultNotificationLevel"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    *int64  `json:"tempOwnerId"`
 }
 
 type ChannelCategory struct {

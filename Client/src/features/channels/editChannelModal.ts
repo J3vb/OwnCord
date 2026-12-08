@@ -19,6 +19,7 @@ type EditModalFields = Pick<
   | "channelVoiceMaxUsers"
   | "channelVoiceMaxVideo"
   | "channelPasswordProtected"
+  | "channelJoinToCreate"
 >;
 
 /**
@@ -56,6 +57,11 @@ function editModalLimits(
     channelVoiceMaxUsers: stored?.voiceMaxUsers ?? 0,
     channelVoiceMaxVideo: stored?.voiceMaxVideo ?? 0,
     channelPasswordProtected: stored?.passwordProtected ?? false,
+    // A temporary room or the AFK channel cannot be a hub: no checkbox.
+    channelJoinToCreate:
+      stored === undefined || stored.tempRoom === true || stored.afk === true
+        ? undefined
+        : stored.joinToCreate === true,
   };
 }
 
@@ -77,7 +83,10 @@ export function openEditChannelModal(sc: SidebarScope, channel: Channel): void {
         },
         onSave: async (data) => {
           try {
-            await sc.api.adminUpdateChannel(channel.id, data);
+            // The flag has its own call; the rest is one PATCH, skipped when empty.
+            const { join_to_create: hub, ...patch } = data;
+            if (Object.keys(patch).length > 0) await sc.api.adminUpdateChannel(channel.id, patch);
+            if (hub !== undefined) await sc.api.adminSetJoinToCreate(channel.id, hub);
             modal.destroy?.();
             sc.activeModal = null;
           } catch (err) {

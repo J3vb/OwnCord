@@ -142,11 +142,11 @@ func drainMoved(c *Client) []movedFrame {
 	}
 }
 
-func (r *afkRig) rowChannel(m *vmMember) int64 {
-	r.t.Helper()
-	row, err := r.db.GetVoiceState(context.Background(), m.userID)
+func (h *vmHarness) rowChannel(m *vmMember) int64 {
+	h.t.Helper()
+	row, err := h.db.GetVoiceState(context.Background(), m.userID)
 	if err != nil {
-		r.t.Fatal(err)
+		h.t.Fatal(err)
 	}
 	if row == nil {
 		return 0

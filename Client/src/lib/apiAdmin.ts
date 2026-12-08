@@ -87,6 +87,25 @@ export function createAdminApi(t: ApiTransport) {
       return t.channelRequest("ChannelResponse", "PUT", `/${id}/forum`, data, signal);
     },
 
+    /**
+     * Flag a voice channel "Join to create" (or clear it): joining it then
+     * opens the member's own temporary room. 400 on a text channel, a
+     * temporary room or the AFK channel. Broadcasts `channel_update`.
+     */
+    adminSetJoinToCreate(
+      id: number,
+      enabled: boolean,
+      signal?: AbortSignal,
+    ): Promise<ChannelResponse> {
+      return t.channelRequest(
+        "ChannelResponse",
+        "PUT",
+        `/${id}/join-to-create`,
+        { enabled },
+        signal,
+      );
+    },
+
     adminDeleteChannel(id: number, signal?: AbortSignal): Promise<void> {
       return t.channelRequest("NoBody", "DELETE", `/${id}`, undefined, signal);
     },

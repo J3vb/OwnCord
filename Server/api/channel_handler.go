@@ -55,6 +55,8 @@ func MountChannelRoutes(r chi.Router, svc *service.Services, limiter *auth.RateL
 		r.With(compressJSON).Get("/{id}/pins", handleGetPins(svc))
 		r.Post("/{id}/pins/{messageId}", handleSetPinned(svc, broadcaster, true))
 		r.Delete("/{id}/pins/{messageId}", handleSetPinned(svc, broadcaster, false))
+		r.With(perUserActionLimit(limiter, "temp_room_edit", "too many room changes, please slow down")).
+			Patch("/{id}/room", handlePatchTempRoom(svc, broadcaster))
 	})
 	r.With(
 		AuthMiddleware(svc.Sessions),
@@ -84,12 +86,7 @@ func handleListChannels(svc *service.Services) http.HandlerFunc {
 // oldest-first page after `after`.
 func handleGetMessages(svc *service.Services) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		channelID, ok := parseIDParam(w, r, "id")
-		if !ok {
-			return
-		}
-
-		user, ok := requireUser(w, r)
+		channelID, user, ok := channelAndUser(w, r)
 		if !ok {
 			return
 		}
@@ -230,12 +227,7 @@ type purgeResponse struct {
 
 func handlePurgeMessages(svc *service.Services, broadcaster PurgeBroadcaster) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		channelID, ok := parseIDParam(w, r, "id")
-		if !ok {
-			return
-		}
-
-		user, ok := requireUser(w, r)
+		channelID, user, ok := channelAndUser(w, r)
 		if !ok {
 			return
 		}
@@ -347,12 +339,7 @@ func handleSearch(svc *service.Services) http.HandlerFunc {
 
 func handleGetPins(svc *service.Services) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		channelID, ok := parseIDParam(w, r, "id")
-		if !ok {
-			return
-		}
-
-		user, ok := requireUser(w, r)
+		channelID, user, ok := channelAndUser(w, r)
 		if !ok {
 			return
 		}
@@ -412,6 +399,12 @@ func handleSetPinned(svc *service.Services, broadcaster PurgeBroadcaster, pinned
 	}
 }
 
+// channelUpdateBroadcaster is implemented by the hub; asserted, not added to PurgeBroadcaster, so its test
+// doubles stay unchanged.
+type channelUpdateBroadcaster interface {
+	BroadcastChannelUpdate(ch *db.Channel)
+}
+
 func writeServiceError(ctx context.Context, w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, service.ErrRateLimited):
@@ -459,6 +452,20 @@ func parseLimitParam(w http.ResponseWriter, r *http.Request) (int, bool) {
 		return 0, false
 	}
 	return min(v, maxMessageLimit), true
+}
+
+// channelAndUser reads the {id} path parameter and the signed-in user, answering the request itself when
+// either is missing.
+func channelAndUser(w http.ResponseWriter, r *http.Request) (int64, *db.User, bool) {
+	channelID, ok := parseIDParam(w, r, "id")
+	if !ok {
+		return 0, nil, false
+	}
+	user, ok := requireUser(w, r)
+	if !ok {
+		return 0, nil, false
+	}
+	return channelID, user, true
 }
 
 func parseIDParam(w http.ResponseWriter, r *http.Request, param string) (int64, bool) {

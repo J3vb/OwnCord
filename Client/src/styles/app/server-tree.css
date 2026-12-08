@@ -270,6 +270,7 @@ html.layout-deck .server-tree .ch-live {
   font-weight: 700;
 }
 html.layout-deck .server-tree .ch-afk + .ch-live,
+html.layout-deck .server-tree .ch-temp + .ch-live,
 html.layout-deck .server-tree .ch-live + .ch-capacity {
   margin-left: 6px;
 }

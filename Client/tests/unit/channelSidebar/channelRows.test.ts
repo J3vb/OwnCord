@@ -252,6 +252,46 @@ describe("ChannelSidebar channel feature flags", () => {
     });
   });
 
+  describe("Join to create markers", () => {
+    const temp = (id: number): Element | null =>
+      container.querySelector(`[data-testid='channel-temp-${id}']`);
+
+    it("marks the hub and a temporary room, and nothing else", () => {
+      setChannels([
+        { ...readyChannel(5, "Join to talk", 0, "voice"), category: "Voice", join_to_create: true },
+        {
+          ...readyChannel(6, "Ann's room", 1, "voice"),
+          category: "Voice",
+          temp_room: true,
+          temp_owner_id: 3,
+        },
+        { ...readyChannel(7, "lounge", 2, "voice"), category: "Voice" },
+      ]);
+      sidebar.mount(container);
+
+      expect(temp(5)?.textContent).toBe("Create");
+      expect(temp(5)?.querySelector("svg")?.getAttribute("data-icon")).toBe("plus");
+      expect(temp(6)?.textContent).toBe("Temp");
+      expect(temp(6)?.querySelector("svg")?.getAttribute("data-icon")).toBe("clock");
+      expect(temp(7)).toBeNull();
+    });
+
+    it("follows the flag in place when an admin turns it on and off", () => {
+      setChannels([{ ...readyChannel(5, "lounge", 0, "voice"), category: "Voice" }]);
+      sidebar.mount(container);
+      const wrapper = container.querySelector("[data-testid='channel-5']")!.parentElement;
+
+      updateChannel({ id: 5, join_to_create: true });
+      channelsStore.flush();
+      expect(temp(5)?.textContent).toBe("Create");
+      expect(container.querySelector("[data-testid='channel-5']")!.parentElement).toBe(wrapper);
+
+      updateChannel({ id: 5, join_to_create: false });
+      channelsStore.flush();
+      expect(temp(5)).toBeNull();
+    });
+  });
+
   describe("AFK channel marker", () => {
     const afkTestId = "[data-testid='channel-afk-5']";
 

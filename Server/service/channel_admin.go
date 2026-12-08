@@ -389,6 +389,21 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 // evictVoice is the hub's CleanupVoiceForChannel (nil in hub-less tests). If the delete
 // fails after the archive committed, the archived row is returned with the error.
 func (s *ChannelService) AdminDeleteChannel(ctx context.Context, actorID int64, existing *db.Channel, evictVoice func(channelID int64)) (archivedRow *db.Channel, err error) {
+	archivedRow, err = s.deleteChannelOrdered(ctx, existing, evictVoice)
+	if err != nil {
+		return archivedRow, err
+	}
+	delCtx := context.WithoutCancel(ctx)
+	slog.Warn("channel deleted", "actor_id", actorID, "channel_id", existing.ID, "name", existing.Name)
+	db.WriteAudit(delCtx, s.st, actorID, "channel_delete", "channel", existing.ID,
+		fmt.Sprintf("deleted #%s", existing.Name))
+	return nil, nil
+}
+
+// deleteChannelOrdered archives existing, runs evictVoice, then deletes the row on an
+// uncancellable tail (AdminDeleteChannel explains the order). If the delete fails after
+// the archive committed, the archived row is returned with the error.
+func (s *ChannelService) deleteChannelOrdered(ctx context.Context, existing *db.Channel, evictVoice func(channelID int64)) (archivedRow *db.Channel, err error) {
 	if !existing.Archived {
 		if err := s.st.AdminUpdateChannel(ctx, existing.ID, db.ChannelUpdate{
 			Name:                     existing.Name,
@@ -420,9 +435,6 @@ func (s *ChannelService) AdminDeleteChannel(ctx context.Context, actorID int64, 
 		}
 		return nil, fmt.Errorf("%w: failed to delete channel: %w", ErrInternal, err)
 	}
-	slog.Warn("channel deleted", "actor_id", actorID, "channel_id", existing.ID, "name", existing.Name)
-	db.WriteAudit(delCtx, s.st, actorID, "channel_delete", "channel", existing.ID,
-		fmt.Sprintf("deleted #%s", existing.Name))
 	return nil, nil
 }
 

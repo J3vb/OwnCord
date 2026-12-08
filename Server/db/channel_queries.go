@@ -10,7 +10,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
 
-// channelFields carries the 23 columns shared by GetChannelRow, ListChannelsRow
+// channelFields carries the 25 columns shared by GetChannelRow, ListChannelsRow
 // and GetAFKChannelRow, whose generated row types are structurally identical.
 type channelFields struct {
 	ID                             int64
@@ -37,6 +37,10 @@ type channelFields struct {
 	// JoinLocked is whether the channel has a password (migration 086); the hash stays in
 	// the database.
 	JoinLocked int64
+	// JoinToCreate, TempRoom and TempOwnerID are the join-to-create columns (migration 102).
+	JoinToCreate int64
+	TempRoom     int64
+	TempOwnerID  int64
 	// DefaultNotificationLevel is "" when the channel follows the server default (migration 101).
 	DefaultNotificationLevel string
 }
@@ -66,6 +70,9 @@ func channelFromFields(f channelFields) Channel {
 		},
 		Forum:                    forumFromFields(f),
 		JoinLocked:               f.JoinLocked != 0,
+		JoinToCreate:             f.JoinToCreate != 0,
+		TempRoom:                 f.TempRoom != 0,
+		TempOwnerID:              f.TempOwnerID,
 		DefaultNotificationLevel: f.DefaultNotificationLevel,
 	}
 }

@@ -24,12 +24,9 @@ func (s *channelOverrides) requireOverrideView(ctx context.Context, actorID int6
 	if permissions.CanEditAnyChannelOverrides(actorRole.Permissions, actorRole.ID, actorRole.Position) {
 		return nil
 	}
-	if s.perms == nil {
-		return fmt.Errorf("%w: permission service unavailable", ErrInternal)
-	}
-	sub, err := s.perms.Subject(ctx, actorID, channelID)
+	sub, err := s.accessSubject(ctx, actorID, channelID)
 	if err != nil {
-		return fmt.Errorf("%w: failed to resolve channel access: %w", ErrInternal, err)
+		return err
 	}
 	if err := permissions.CanEditChannelOverrides(sub, actorRole.ID, actorRole.Position); err != nil {
 		return fmt.Errorf("%s%.0w", errOverrideNoView, ErrForbidden)
@@ -70,4 +67,16 @@ func (s *channelOverrides) categoryViewGate(ctx context.Context, cp CategoryPerm
 		_, ok := checked[channelID]
 		return ok
 	}, nil
+}
+
+// accessSubject resolves the actor's permission subject on channelID, as an internal error when it cannot.
+func (s *channelOverrides) accessSubject(ctx context.Context, actorID, channelID int64) (permissions.Subject, error) {
+	if s.perms == nil {
+		return permissions.Subject{}, fmt.Errorf("%w: permission service unavailable", ErrInternal)
+	}
+	sub, err := s.perms.Subject(ctx, actorID, channelID)
+	if err != nil {
+		return permissions.Subject{}, fmt.Errorf("%w: failed to resolve channel access: %w", ErrInternal, err)
+	}
+	return sub, nil
 }

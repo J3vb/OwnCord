@@ -26,6 +26,12 @@ type channelPayload struct {
 	// JoinLocked is whether a voice channel has a password; not a per-viewer
 	// flag, a client tries the join and reacts to PASSWORD_REQUIRED.
 	JoinLocked bool `json:"password_protected"`
+	// JoinToCreate marks a voice channel whose join opens the member's own temporary room;
+	// TempRoom marks such a room and TempOwnerID its owner (0 when none). Identical for every
+	// recipient.
+	JoinToCreate bool  `json:"join_to_create"`
+	TempRoom     bool  `json:"temp_room"`
+	TempOwnerID  int64 `json:"temp_owner_id"`
 	// Private is the channel-level lock flag (see permissions.IsChannelPrivate);
 	// identical for every recipient so the shared frame stays shared.
 	Private bool `json:"private"`
@@ -77,6 +83,9 @@ func channelPayloadFrom(ch *db.Channel, private bool) channelPayload {
 		NSFW:                     ch.NSFW,
 		AFK:                      ch.AFK,
 		JoinLocked:               ch.JoinLocked,
+		JoinToCreate:             ch.JoinToCreate,
+		TempRoom:                 ch.TempRoom,
+		TempOwnerID:              ch.TempOwnerID,
 		Private:                  private,
 		VoiceMaxUsers:            ch.VoiceMaxUsers,
 		VoiceMaxVideo:            ch.VoiceMaxVideo,

@@ -25,6 +25,8 @@ type hubSeams struct {
 	// trustedProxyNets is server.trusted_proxies parsed once, so a reverse-proxy deployment records
 	// the client, not the proxy hop. Empty means RemoteAddr is used.
 	trustedProxyNets []*net.IPNet
+	// tempRooms opens and deletes join-to-create voice rooms; nil in bare test hubs.
+	tempRooms tempRoomService
 }
 
 // hubEventTier groups event persistence and cold-replay state. It holds atomics:

@@ -65,6 +65,9 @@ const storedChannel = (overrides: Partial<Channel>) => ({
   canPin: false,
   nsfwAcknowledged: false,
   afk: false,
+  joinToCreate: false,
+  tempRoom: false,
+  tempOwnerId: 0,
   ...overrides,
 });
 

@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 277 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 280 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -74,6 +74,7 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | GET     | `/admin/api/channels/{id}/access/explain`                            |
 | POST    | `/admin/api/channels/{id}/access/preview`                            |
 | PUT     | `/admin/api/channels/{id}/forum`                                     |
+| PUT     | `/admin/api/channels/{id}/join-to-create`                            |
 | GET     | `/admin/api/channels/{id}/permissions`                               |
 | POST    | `/admin/api/channels/{id}/permissions/sync`                          |
 | DELETE  | `/admin/api/channels/{id}/permissions/{roleId}`                      |
@@ -178,6 +179,7 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | GET     | `/api/v1/channels/{id}/pins`                                         |
 | DELETE  | `/api/v1/channels/{id}/pins/{messageId}`                             |
 | POST    | `/api/v1/channels/{id}/pins/{messageId}`                             |
+| PATCH   | `/api/v1/channels/{id}/room`                                         |
 | GET     | `/api/v1/channels/{id}/threads`                                      |
 | GET     | `/api/v1/client-update/{target}/{current_version}`                   |
 | GET     | `/api/v1/diagnostics/connectivity`                                   |
@@ -235,6 +237,7 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | DELETE  | `/api/v1/moderation/channels/{id}`                                   |
 | PATCH   | `/api/v1/moderation/channels/{id}`                                   |
 | PUT     | `/api/v1/moderation/channels/{id}/forum`                             |
+| PUT     | `/api/v1/moderation/channels/{id}/join-to-create`                    |
 | GET     | `/api/v1/moderation/members/`                                        |
 | PATCH   | `/api/v1/moderation/members/{id}`                                    |
 | DELETE  | `/api/v1/moderation/members/{id}/roles/{roleId}`                     |
@@ -1849,6 +1852,36 @@ Unpin a message from a channel.
 **Permission:** `READ_MESSAGES` and `MANAGE_MESSAGES` on the channel; in a DM, a participant who is not blocked and not timed out
 
 #### Response 204 No Content
+
+### PATCH /api/v1/channels/{id}/room
+
+Rename a temporary voice room or set its user limit. Only the room's owner
+(`temp_owner_id`) may; members with `MANAGE_CHANNELS` edit it like any channel
+through the admin routes instead. A field left out keeps its value. Connected
+clients learn the change through `channel_update`.
+
+**Auth:** Required
+**Permission:** the room's owner
+
+```json
+{ "name": "Helldivers", "voice_max_users": 4 }
+```
+
+`name` follows the channel name rules (1 to 100 characters after cleaning, free in
+its category among voice channels); `voice_max_users` is 0 (no limit) to 99.
+
+#### Response 200 OK
+
+The channel object, as `GET /api/v1/channels` lists it.
+
+#### Errors
+
+| Status | Code           | Cause                                                                                         |
+| ------ | -------------- | --------------------------------------------------------------------------------------------- |
+| 400    | `BAD_REQUEST`  | A name or limit outside the rules                                                             |
+| 404    | `NOT_FOUND`    | No such channel, not a temporary room, or the caller is not its owner or can no longer see it |
+| 409    | `CONFLICT`     | Another voice channel in the category has the name                                            |
+| 429    | `RATE_LIMITED` | Too many room changes from this account; `Retry-After` gives the wait                         |
 
 ---
 
@@ -7303,6 +7336,33 @@ works on create and `PATCH`: it is matched to a category by name ignoring case,
 a name that matches none creates the category, and an empty string means none.
 `category_id` wins when both are sent, and a `PATCH` that names neither leaves
 the category alone.
+
+### PUT /admin/api/channels/{id}/join-to-create
+
+Make a voice channel a join-to-create channel, or an ordinary one again. A
+member who joins a join-to-create channel gets a temporary voice room of their
+own next to it instead (see `voice_moved` in `docs/protocol.md`). Audited as
+`join_to_create_change`; a `channel_update` is broadcast when the flag moves.
+Also served as `PUT /api/v1/moderation/channels/{id}/join-to-create`.
+
+**Auth:** `MANAGE_CHANNELS`
+
+```json
+{ "enabled": true }
+```
+
+`enabled` must be present.
+
+#### Response 200 OK
+
+The channel object.
+
+#### Errors
+
+| Status | Code          | Cause                                                                     |
+| ------ | ------------- | ------------------------------------------------------------------------- |
+| 400    | `BAD_REQUEST` | `enabled` missing; not a voice channel; the AFK channel; a temporary room |
+| 404    | `NOT_FOUND`   | No such channel (a DM id answers the same)                                |
 
 ### PUT /admin/api/channels/{id}/forum
 
