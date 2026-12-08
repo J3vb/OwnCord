@@ -33,12 +33,13 @@ The rules:
    need them. A PR number is fine where it genuinely helps someone dig.
 7. **Counts belong in a summary line, not per item.** "62 fixes" once at the
    top beats a number attached to every bullet.
-8. **Write the release section for end users, not contributors.** `release.yml`
-   copies the tag's section verbatim onto the GitHub release page, so it opens
+8. **Write the release section for end users, not contributors.** It opens
    with a one-paragraph intro and then **Highlights**, **Added**, **Changed**,
    **Fixed** and **Known issues** in plain language — what a user gets, not a
    wall of PR numbers. Internal, CI and test-only changes go in a short **Under
-   the hood** list at the end.
+   the hood** list at the end. The GitHub release page shows only the intro,
+   any **Upgrading…** steps, **Highlights** and **Known issues**, word for
+   word, with a link to the rest here, so those parts must stand on their own.
 
 Anything a user cannot observe — repository layout, CI gates, generated-code
 ownership, dependency automation — gets **at most a short block at the end**,
@@ -102,12 +103,14 @@ anything an operator must do first.)
 
 ### Added
 
+- **Streamer mode (desktop and browser).** Settings > Streamer mode hides server addresses, invite links, IP addresses, 2FA keys and recovery codes, and shows message notifications as "New message" only. It can turn itself on while you share your screen or while OBS, Streamlabs or XSplit runs, and has an optional keybind.
 - Pin a channel or DM to the top of your sidebar and see it on all your devices.
 
 ### Changed
 
 - **Voice: less delay while you talk.** The voice gate still holds your first word back a moment so its start is not cut off, but after your first short pause in a quiet room your voice now goes out without that delay (about 45 ms less by default, about 100 ms less with Enhanced noise suppression). In a noisy room it may keep the delay, as before.
 - **Voice: the Voice buffer for Enhanced noise suppression now starts at 100 ms instead of 200 ms**, so your first word arrives about 100 ms sooner. A value you set yourself is kept.
+- **A click on the stream mini-player takes you back to the call.** It opens the voice channel's own view, focused on the stream you were watching; dragging it still just moves it.
 
 ### Fixed
 

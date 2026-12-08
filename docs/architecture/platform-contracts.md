@@ -103,8 +103,8 @@ platform invoke bindings, including all conditional platform/feature handlers:
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
 | Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
-| Distinct `invoke` command names called from `Client/src/`  | 138   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 138   |
+| Distinct `invoke` command names called from `Client/src/`  | 139   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 139   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -324,6 +324,7 @@ stop_app_audio
 stop_livekit_proxy
 stop_music_audio
 store_identity_pin
+streaming_app_running
 system_idle_follow
 system_idle_ms
 system_region_locale
@@ -346,7 +347,10 @@ game" and hides the setting. WP 8.3d gives it a second command,
 picker; the list is shown only in that local picker and never stored or sent),
 and an optional `{ manual, hidden }` argument to `detect_game`. A `detect_game`
 that starts while another scan runs rejects with `"busy"`, which the binding
-answers as `"busy"` so the caller keeps the game it showed. `detect_media`
+answers as `"busy"` so the caller keeps the game it showed. Streamer mode adds
+`streaming_app_running` behind the same contract: a yes or no for OBS
+Studio, Streamlabs or XSplit, from the same process list, polled by
+`features/streamer-mode/streamerAuto.ts` while its setting is on. `detect_media`
 (WP 8.10b, the Rust reader of the song playing in the OS media session: GSMTC
 on Windows, MPRIS on Linux, nothing playing elsewhere; it takes `{ hidden }`
 and answers a tagged `{ state: "playing", title, artist, player, playerId,
@@ -483,7 +487,7 @@ native surface itself lives only in `platform/desktop/`.
 | Dev tools         | `main.ts`, `settings/AdvancedTab.ts`                                                                             | `api/core` (`open_devtools`)                                                                                                                          | unsupported — the browser has its own devtools already      |
 | System idle       | `pages/MainPage.ts` (for `lib/presence/autoIdle.ts`)                                                             | `api/core` (`system_idle_ms`; on Android also `system_idle_follow` and the `owncord-idle` plugin's `look` event)                                      | unsupported — answers `null`; in-page activity decides      |
 | System region     | `main.ts` (for `lib/text/timeFormat.ts`)                                                                         | `api/core` (`system_region_locale`)                                                                                                                   | unsupported — answers `null`; dates use the page language   |
-| Game activity     | `pages/MainPage.ts` (for `lib/presence/gameActivity.ts`), `settings/GameActivityRows.ts`                         | `api/core` (`detect_game`, `list_running_programs`)                                                                                                   | unsupported — answers `null`; the setting is hidden         |
+| Game activity     | `pages/MainPage.ts` (for `lib/presence/gameActivity.ts`), `settings/GameActivityRows.ts`                         | `api/core` (`detect_game`, `list_running_programs`, `streaming_app_running`)                                                                          | unsupported — answers `null`; the setting is hidden         |
 
 **Media devices are not on this map, deliberately.** No generic `@tauri-apps`
 surface exists for them: the cross-platform media-device call sites

@@ -71,4 +71,12 @@ export const gameDetector: GameDetector = {
       return [];
     }
   },
+  async streamingAppRunning(): Promise<boolean> {
+    try {
+      return (await invoke<unknown>("streaming_app_running")) === true;
+    } catch {
+      // No answer is "not running": streamer mode keeps its own state.
+      return false;
+    }
+  },
 };

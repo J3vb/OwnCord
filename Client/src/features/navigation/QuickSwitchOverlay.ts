@@ -11,6 +11,7 @@ import { createElement, appendChildren, setText } from "@lib/dom";
 import { closeOnBackdropClick } from "@lib/ui/modalFactory";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { shellText } from "../../i18n/shell";
+import { markSensitive } from "@lib/prefs/streamerMode";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -84,10 +85,12 @@ export function createQuickSwitchOverlay(options: QuickSwitchOverlayOptions): Mo
 
       const info = createElement("div", { class: "quick-switch-info" });
       const nameEl = createElement("div", { class: "quick-switch-name" }, profile.name);
-      const hostEl = createElement(
-        "div",
-        { class: "quick-switch-host" },
-        isCurrent ? shellText("quickSwitch.hostConnected", { host: profile.host }) : profile.host,
+      const hostEl = markSensitive(
+        createElement(
+          "div",
+          { class: "quick-switch-host" },
+          isCurrent ? shellText("quickSwitch.hostConnected", { host: profile.host }) : profile.host,
+        ),
       );
       appendChildren(info, nameEl, hostEl);
 

@@ -182,6 +182,9 @@ describe("settings search", () => {
       settingsText("notifications.push.off"),
       settingsText("accessibility.syncOsMotion.asking"),
       settingsText("accessibility.syncOsMotion.notAsking"),
+      settingsText("streamer.status.off"),
+      settingsText("streamer.status.on"),
+      settingsText("streamer.status.auto"),
       settingsText("keybinds.pttModeOff"),
       settingsText("voiceAudio.videoCodecIntel"),
       gameActivityText("settings.serverOff"),
@@ -199,7 +202,11 @@ describe("settings search", () => {
     // Keybinds tab and the rows that only a desktop has.
     describe.each([
       ["desktop app", hostDesktopApp, names.filter((n) => n !== "Safety")],
-      ["Android app", hostAndroidApp, names.filter((n) => n !== "Safety" && n !== "Keybinds")],
+      [
+        "Android app",
+        hostAndroidApp,
+        names.filter((n) => n !== "Safety" && n !== "Keybinds" && n !== "Streamer mode"),
+      ],
     ] as const)("on the %s", (_host, setHost, tabNames) => {
       beforeEach(setHost);
       afterEach(clearHost);
@@ -450,6 +457,7 @@ describe("settings search", () => {
       "settings-tab-text-images": "Text & Images",
       "settings-tab-notifications": "Notifications",
       "settings-tab-keybinds": "Keybinds",
+      "settings-tab-streamer-mode": "Streamer mode",
       "settings-tab-advanced": "Advanced",
       "settings-tab-logs": "Logs",
       "settings-tab-about": "About",
@@ -491,7 +499,7 @@ describe("settings search", () => {
       expect(empty.textContent).toBe("No results");
       type("");
       expect(empty.hidden).toBe(true);
-      expect(visibleNames()).toHaveLength(10);
+      expect(visibleNames()).toHaveLength(11);
       expect(cats().every((c) => !c.hidden)).toBe(true);
     });
 
@@ -506,7 +514,7 @@ describe("settings search", () => {
     it("treats surrounding spaces as nothing", () => {
       mountOverlay();
       type("   ");
-      expect(visibleNames()).toHaveLength(10);
+      expect(visibleNames()).toHaveLength(11);
     });
   });
 
@@ -602,7 +610,7 @@ describe("settings search", () => {
       type("zoom");
       overlay!.close();
       expect(box().value).toBe("");
-      expect(visibleNames()).toHaveLength(10);
+      expect(visibleNames()).toHaveLength(11);
     });
   });
 
@@ -664,7 +672,7 @@ describe("settings search", () => {
       const account = tabs().find((t) => labelFor(t) === "Account")!;
       expect(account.hidden).toBe(false);
       expect(account.getAttribute("tabindex")).toBe("0");
-      expect(visibleNames()).toHaveLength(10);
+      expect(visibleNames()).toHaveLength(11);
     });
 
     it("a requested tab that the query hid is reachable once settings reopens", () => {
@@ -704,7 +712,7 @@ describe("settings search", () => {
       const first = press(box(), { key: "Escape" });
       expect(first.defaultPrevented).toBe(true);
       expect(box().value).toBe("");
-      expect(visibleNames()).toHaveLength(10);
+      expect(visibleNames()).toHaveLength(11);
       expect(options.onClose).not.toHaveBeenCalled();
       press(box(), { key: "Escape" });
       expect(options.onClose).toHaveBeenCalledTimes(1);

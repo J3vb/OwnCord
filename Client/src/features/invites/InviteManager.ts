@@ -10,6 +10,7 @@ import { errorText } from "@lib/api";
 import { closeOnBackdropClick, createModal, type ModalInstance } from "@lib/ui/modalFactory";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { shellText } from "../../i18n/shell";
+import { isStreamerModeActive, markSensitive, onStreamerModeChange } from "@lib/prefs/streamerMode";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -123,6 +124,13 @@ function inviteMeta(invite: InviteItem, withCreator: boolean, className: string)
   return meta;
 }
 
+/** Set or clear `el`'s hover title: the full link, left out in streamer mode,
+ *  where the tooltip would show on stream. */
+function paintLinkTitle(el: HTMLElement, link: string): void {
+  if (isStreamerModeActive()) el.removeAttribute("title");
+  else el.title = link;
+}
+
 function shortCode(code: string): string {
   return code.length > SHORT_CODE_CHARS ? `…${code.slice(-SHORT_CODE_CHARS)}` : code;
 }
@@ -187,6 +195,21 @@ export function createInviteManager(options: InviteManagerOptions): MountableCom
 
   const linkOf = (code: string): string => options.formatLink?.(code) ?? code;
 
+  // Elements that carry a link as their hover title, kept in step with
+  // streamer mode while the manager is open, not only when a row is built.
+  const titled = new Map<HTMLElement, string>();
+  function withLinkTitle<T extends HTMLElement>(el: T, link: string): T {
+    titled.set(el, link);
+    paintLinkTitle(el, link);
+    return el;
+  }
+  onStreamerModeChange(() => {
+    for (const [el, link] of titled) {
+      if (el.isConnected) paintLinkTitle(el, link);
+      else titled.delete(el);
+    }
+  }, disposable.signal);
+
   function copyButton(code: string, className: string, label: string): HTMLButtonElement {
     const { btn } = iconButton(className, "copy", label);
     btn.addEventListener("click", () => options.onCopyLink(code), { signal: disposable.signal });
@@ -204,8 +227,10 @@ export function createInviteManager(options: InviteManagerOptions): MountableCom
     if (featured === undefined) return;
     const row = createElement("div", { class: "invite-manager__featured-row" });
     const full = linkOf(featured.code);
-    const box = createElement("div", { class: "invite-manager__link-box", title: full });
-    const link = createElement("span", { class: "invite-manager__featured-link" }, full);
+    const box = withLinkTitle(createElement("div", { class: "invite-manager__link-box" }), full);
+    const link = markSensitive(
+      createElement("span", { class: "invite-manager__featured-link" }, full),
+    );
     appendChildren(box, createIcon("link", 16), link);
     appendChildren(
       row,
@@ -285,10 +310,11 @@ export function createInviteManager(options: InviteManagerOptions): MountableCom
     const row = createElement("div", { class: "invite-item" });
     const info = createElement("div", { class: "invite-item__info" });
     const codeId = `invite-code-${invite.id}`;
-    const code = createElement(
-      "span",
-      { class: "invite-item__code", id: codeId, title: linkOf(invite.code) },
-      shortCode(invite.code),
+    const code = markSensitive(
+      withLinkTitle(
+        createElement("span", { class: "invite-item__code", id: codeId }, shortCode(invite.code)),
+        linkOf(invite.code),
+      ),
     );
     const meta = inviteMeta(invite, true, "invite-item__meta");
     appendChildren(info, code, meta);

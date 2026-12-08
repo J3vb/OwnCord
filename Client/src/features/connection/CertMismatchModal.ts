@@ -7,6 +7,15 @@
 import type { MountableComponent } from "@lib/text/safeRender";
 import { connectText } from "../../i18n/connect";
 import { buildRow, createTrustPrompt } from "./trustPrompt";
+import { markSensitive } from "@lib/prefs/streamerMode";
+
+/** The Host row; its value is hidden in streamer mode. */
+function hostRow(host: string): HTMLDivElement {
+  const row = buildRow(connectText("cert.host"), host, false);
+  const value = row.querySelector(".cert-value");
+  if (value !== null) markSensitive(value);
+  return row;
+}
 
 export interface CertMismatchModalOptions {
   readonly host: string;
@@ -25,7 +34,7 @@ export function createCertMismatchModal(options: CertMismatchModalOptions): Moun
     heading: connectText("cert.mismatch.heading"),
     lines: [{ className: "cert-desc", text: connectText("cert.mismatch.description") }],
     rows: [
-      buildRow(connectText("cert.host"), options.host, false),
+      hostRow(options.host),
       buildRow(connectText("cert.mismatch.previous"), options.storedFingerprint, true),
       buildRow(connectText("cert.mismatch.current"), options.newFingerprint, true),
     ],
@@ -60,7 +69,7 @@ export function createCertFirstUseModal(options: CertFirstUseModalOptions): Moun
     heading: connectText("cert.firstUse.heading"),
     lines: [{ className: "cert-desc", text: connectText("cert.firstUse.description") }],
     rows: [
-      buildRow(connectText("cert.host"), options.host, false),
+      hostRow(options.host),
       buildRow(connectText("cert.firstUse.fingerprint"), options.fingerprint, true),
     ],
     rejectText: connectText("common.cancel"),

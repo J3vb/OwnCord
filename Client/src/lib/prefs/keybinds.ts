@@ -33,6 +33,7 @@ export type RebindableId =
   | "toggleCamera"
   | "toggleScreenshare"
   | "disconnect"
+  | "toggleStreamerMode"
   | "search"
   | "uploadFile"
   | "emojiPicker"
@@ -73,6 +74,7 @@ export const REBINDABLE_ACTIONS: readonly {
   { id: "toggleCamera", scope: "voice", defaultCombo: ctrlShift(VK.V) },
   { id: "toggleScreenshare", scope: "voice", defaultCombo: null },
   { id: "disconnect", scope: "voice", defaultCombo: null },
+  { id: "toggleStreamerMode", scope: "app", defaultCombo: null },
   { id: "search", scope: "app", defaultCombo: ctrl(VK.F) },
   { id: "uploadFile", scope: "app", defaultCombo: ctrlShift(VK.U) },
   { id: "emojiPicker", scope: "app", defaultCombo: ctrl(VK.E) },
