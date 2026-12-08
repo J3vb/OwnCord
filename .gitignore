@@ -11,9 +11,6 @@ Server/.env
 !.claude/workflows/
 !.claude/rules/
 !.claude/settings.json
-!.claude/ecc-tools.json
-!.claude/identity.json
-!.claude/homunculus/
 !.claude/agents/
 # ECC's /plan writes step plans here. They are reviewable artifacts that belong
 # in the PR, not machine-local state. Prettier reads this file, so plans under

@@ -99,8 +99,10 @@ class SecretsPlugin internal constructor(
       }
       // A stored value without its key is unreadable, never "nothing stored".
       // Both refusals below mean the value can never be opened again (the
-      // Keystore has no such key, or a new key replaced it): the app may then
-      // write over it. Any other failure may pass, and is not that.
+      // Keystore has no such key, or the value fails its GCM check: a new key
+      // replaced the old one, or the value itself was damaged or moved, which
+      // GCM cannot tell apart): the app may then write over it. Any other
+      // failure may pass, and is not that.
       val key = when (val found = keys.lookup()) {
         is KeyLookup.Found -> found.key
         KeyLookup.Missing -> {

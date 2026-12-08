@@ -9,16 +9,15 @@ description: Change OwnCord's SQLite schema or queries — add a migration, edit
 
 1. Add the migration to `Server/migrations/` and/or edit
    `Server/db/queries/sqlite/*.sql`.
-2. Regenerate: `make sqlc-generate` from `Server/`.
-3. Commit the regenerated `Server/db/dbgen/` alongside your inputs. CI runs
-   `make sqlc-verify` and fails on drift.
+2. Regenerate from `Server/` with the binary `sqlc.version` pins:
 
-`sqlc.version` pins the binary (currently v1.30.0). If `make` is not on PATH:
+   ```bash
+   go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(cat sqlc.version)
+   $(go env GOPATH)/bin/sqlc generate
+   ```
 
-```bash
-go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(cat sqlc.version)
-$(go env GOPATH)/bin/sqlc generate
-```
+3. Commit the regenerated `Server/db/dbgen/` alongside your inputs. CI fails
+   on drift, and the `ci-check` skill's verify script runs the same check.
 
 ## Traps
 
