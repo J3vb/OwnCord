@@ -220,8 +220,10 @@ jobs:
       # release is the previous one (skipping this tag's own release on a
       # re-pushed tag, as upgrade-rehearsal.yml does). A target the previous
       # release did not ship leaves the directory empty and the update spec
-      # skips with that reason.
+      # skips with that reason. The wire epoch that release speaks tells the
+      # update spec whether this server refuses its client at the handshake.
       - name: Download the previous release's installer
+        id: previous
         if: ${{ inputs.release-artifacts }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -249,6 +251,11 @@ jobs:
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$PATTERN" --dir ../artifacts/previous
           fi
           ls -l ../artifacts/previous
+          epoch=$(gh api "repos/$GITHUB_REPOSITORY/contents/protocol/schema.json?ref=$tag" \
+            -H "Accept: application/vnd.github.raw" \
+            | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).protocol_epoch))')
+          echo "$tag speaks protocol epoch $epoch"
+          echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
 
       - name: Install, boot, connect, decoded media and recovery (Windows)
         if: runner.os == 'Windows'
@@ -280,6 +287,7 @@ jobs:
         env:
           OWNCORD_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/current
           OWNCORD_PREVIOUS_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/previous
+          OWNCORD_PREVIOUS_EPOCH: ${{ steps.previous.outputs.epoch }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/artifact-update
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: test-results/artifact-update-junit.xml
         run: node tests/e2e/scripts/run-native-updater.mjs artifact-update --config tests/e2e/config/playwright.config.artifact.ts --project artifact-update --output test-results/artifact-update
@@ -290,6 +298,7 @@ jobs:
         env:
           OWNCORD_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/current
           OWNCORD_PREVIOUS_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/previous
+          OWNCORD_PREVIOUS_EPOCH: ${{ steps.previous.outputs.epoch }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/artifact-update
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: test-results/artifact-update-junit.xml
         run: |

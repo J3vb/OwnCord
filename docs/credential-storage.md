@@ -451,14 +451,22 @@ stored". The log line reads `credential store: Android Keystore`.
 A key the Keystore lost (an OEM or Keystore reset), or a newer key made after
 that, can never open the values sealed before. `SecretsPlugin` refuses those
 reads with `secret key missing` or `secret key mismatch`, and only those
-become an error starting `Android Keystore key lost:`. "Missing" is reported
+become an error starting `Android Keystore key lost:`. `secret key mismatch` is
+any value that fails its AES-GCM check, so it also covers a value that was
+damaged in the preferences file or copied under another account's name: GCM
+cannot tell those from a replaced key. Each of them can never be opened, so
+the handling below loses nothing that was still readable, but the error does
+not prove the key store itself was reset. "Missing" is reported
 only when the Keystore proves there is no such key (Android 12 and later); a
 Keystore that fails or cannot tell gives an ordinary read error, and no new key
 is made while sealed values are stored
 (`secret_store::is_permanent_key_loss`). With that error, and no other, the
-saved sign-in reads as "sign in again" and the new sign-in is saved over it,
-and the voice identity key is made again (with a notice; peers see a changed
-key). Any other read failure still fails closed. Keystore values are not in
+saved sign-in reads as "sign in again" (`resume_saved_session` answers
+`sign_in_unreadable`, so the page says the saved sign-in could not be read and
+keeps the server's push registrations, unlike a session the server refused)
+and the new sign-in is saved over it, saved pending messages read as none
+saved and the unreadable entry is deleted, and the voice identity key is made
+again (with a notice; peers see a changed key). Any other read failure still fails closed. Keystore values are not in
 cloud backup or device transfer (`data_extraction_rules.xml`), so a restore
 to a new phone starts empty instead.
 

@@ -208,9 +208,7 @@ func (lf *LogFile) run(ctx context.Context) {
 			}
 		case <-flushC:
 			lf.flush()
-			if n := lf.dropped.Swap(0); n > 0 {
-				slog.Warn("log history: lines dropped because the disk writer fell behind", "count", n)
-			}
+			lf.reportDropped()
 			if lf.ticked != nil {
 				lf.ticked()
 			}
@@ -218,16 +216,38 @@ func (lf *LogFile) run(ctx context.Context) {
 		case <-sweep.C:
 			lf.sweep()
 		case <-ctx.Done():
-			for {
-				select {
-				case entry := <-lf.queue:
-					lf.write(entry)
-				default:
-					return
-				}
+			lf.drainQueue()
+			// Lines dropped since the last timed flush are reported too, and the
+			// report itself is written if it reached this queue.
+			if lf.reportDropped() {
+				lf.drainQueue()
 			}
+			return
 		}
 	}
+}
+
+// drainQueue writes every queued entry without blocking.
+func (lf *LogFile) drainQueue() {
+	for {
+		select {
+		case entry := <-lf.queue:
+			lf.write(entry)
+		default:
+			return
+		}
+	}
+}
+
+// reportDropped logs and resets the count of lines dropped because the queue
+// was full, and reports whether there were any.
+func (lf *LogFile) reportDropped() bool {
+	n := lf.dropped.Swap(0)
+	if n <= 0 {
+		return false
+	}
+	slog.Warn("log history: lines dropped because the disk writer fell behind", "count", n)
+	return true
 }
 
 func (lf *LogFile) write(entry LogEntry) {
