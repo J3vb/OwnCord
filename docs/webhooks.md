@@ -27,6 +27,10 @@ https://chat.example.com/api/webhooks/<id>/<token>
 `/api/v1/webhooks/<id>/<token>` works too. A wrong token and an unknown webhook
 both answer `404`.
 
+The token is part of the address, so a reverse proxy's access log records it
+with every post. Keep those logs private, and rotate the webhook's token if
+they leak.
+
 ## Send a message
 
 Plain text:
