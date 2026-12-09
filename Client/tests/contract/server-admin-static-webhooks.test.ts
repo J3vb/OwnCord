@@ -3,8 +3,9 @@
 // docs/contributing.md#testing for the membership rule.
 //
 // The Webhooks page: the list (no token ever listed), create with the address
-// shown once, input checks that run before any request, and the server's own
-// error text shown as sent.
+// shown once, input checks that run before any request, the server's own
+// error text shown as sent, edits that keep an archived channel, and rotate or
+// delete running once per click burst.
 import { describe, it, expect, afterEach } from "vitest";
 import { JSDOM } from "jsdom";
 import {
@@ -19,7 +20,8 @@ window.__test = {
   get state(){return state},
   get nav(){return NAV},
   renderWebhooks, openCreateWebhook, createWebhook, webhookNameProblem,
-  webhookPictureProblem, confirmDeleteWebhook
+  webhookPictureProblem, confirmDeleteWebhook, openEditWebhook, saveWebhook,
+  rotateWebhook, deleteWebhook
 };
 </script>`;
 const HTML = adminHtmlWithBridge(BRIDGE);
@@ -38,6 +40,10 @@ interface Bridge {
   webhookNameProblem: (n: string) => string;
   webhookPictureProblem: (f: { type: string } | null) => string;
   confirmDeleteWebhook: (id: number, name: string) => void;
+  openEditWebhook: (id: number) => void;
+  saveWebhook: (id: number) => Promise<void>;
+  rotateWebhook: (id: number, name: string) => Promise<void>;
+  deleteWebhook: (id: number) => Promise<void>;
 }
 
 const LIST = {
@@ -174,5 +180,43 @@ describe("Server/admin/static — Webhooks", () => {
     calls.length = 0;
     await bridge.createWebhook();
     expect(calls).toEqual([]);
+  });
+  it("editing a webhook whose channel is archived keeps it there and sends no channel", async () => {
+    const archived = {
+      webhooks: [{ ...LIST.webhooks[0], channel_id: 7, channel_name: "old-ops" }],
+      channels: LIST.channels,
+    };
+    const calls: Call[] = [];
+    const booted = await boot(calls, (method) =>
+      method === "PATCH" ? { json: archived.webhooks[0] } : { json: archived },
+    );
+    dom = booted.dom;
+    const { bridge, doc } = booted;
+    doc.getElementById("content")!.innerHTML = await bridge.renderWebhooks();
+    bridge.openEditWebhook(1);
+    const select = doc.getElementById("whChannel") as HTMLSelectElement;
+    expect(select.value).toBe("7");
+    expect(select.selectedOptions[0]?.textContent).toContain("old-ops");
+    (doc.getElementById("whName") as HTMLInputElement).value = "Renamed";
+    calls.length = 0;
+    await bridge.saveWebhook(1);
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch?.body).toMatchObject({ name: "Renamed" });
+    expect(patch?.body).not.toHaveProperty("channel_id");
+  });
+
+  it("a double click on Rotate or Delete sends one request each", async () => {
+    const calls: Call[] = [];
+    const booted = await boot(calls, (method) =>
+      method === "POST" ? { json: { url_path: "/api/webhooks/1/NEW" } } : { json: LIST },
+    );
+    dom = booted.dom;
+    const { bridge, doc } = booted;
+    doc.getElementById("content")!.innerHTML = await bridge.renderWebhooks();
+    calls.length = 0;
+    await Promise.all([bridge.rotateWebhook(1, "Deploys"), bridge.rotateWebhook(1, "Deploys")]);
+    await Promise.all([bridge.deleteWebhook(1), bridge.deleteWebhook(1)]);
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
   });
 });

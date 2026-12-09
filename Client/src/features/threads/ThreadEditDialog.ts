@@ -81,7 +81,9 @@ export function openThreadEditDialog(options: ThreadEditDialogOptions): void {
   }
   form.append(periodField, periodSelect);
 
-  const picked = new Set<number>(thread.post?.tag_ids ?? []);
+  // A tag an admin removed from the forum may still be listed on the post; the server refuses it.
+  const current = new Set(forumTags.map((tag) => tag.id));
+  const picked = new Set<number>((thread.post?.tag_ids ?? []).filter((id) => current.has(id)));
   const errorEl = createElement("p", {
     class: "create-thread-error",
     role: "alert",

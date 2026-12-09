@@ -4,7 +4,8 @@
 /* An invite chip in a message shows the server it points at; the chip's DOM
    is pinned by the content parser, so it is matched here, not tagged. */
 .streamer-mode [data-sensitive]:not(input, textarea),
-.streamer-mode .message-link-chip[data-invite-code][data-raw*="?host="] .mlc-channel {
+.streamer-mode .message-link-chip[data-invite-code][data-raw*="?host="] .mlc-channel,
+.streamer-mode .message-link-chip[data-invite-code][data-raw*="&host="] .mlc-channel {
   color: transparent !important;
   background: var(--bg-tertiary, #2b2d31) !important;
   border-radius: 4px;

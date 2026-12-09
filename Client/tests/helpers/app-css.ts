@@ -53,9 +53,10 @@ export function selectorText(selector: Selector): string {
         case "pseudo-element":
           return `::${c.kind}`;
         case "attribute":
-          // Presence and exact match only; other operators fall to the default.
+          // Presence, exact and substring match only; other operators fall to the default.
           if (!c.operation) return `[${c.name}]`;
           if (c.operation.operator === "equal") return `[${c.name}="${c.operation.value}"]`;
+          if (c.operation.operator === "substring") return `[${c.name}*="${c.operation.value}"]`;
           return `<${c.type}>`;
         default:
           // Not needed by any test; never equal to a real selector string.

@@ -139,6 +139,23 @@ describe("thread settings", () => {
     });
   });
 
+  it("leave out a tag the forum no longer has, so a tag change is not refused", async () => {
+    setChannel({ id: PARENT, type: "forum", forum: FORUM });
+    upsertThread(
+      makeThread({ id: THREAD, owner_id: ME, post: { tag_ids: [5, 99], first_message: null } }),
+    );
+    mountHeader();
+    byId("thread-edit")!.click();
+    await vi.waitFor(() => expect(byId("forum-post-tags")).not.toBeNull());
+    byId("forum-post-tag-6")!.click();
+    byId<HTMLButtonElement>("thread-edit-save")!.click();
+    await flush();
+    expect(sent().find((m) => m.type === "thread_update")?.payload).toEqual({
+      thread_id: THREAD,
+      tag_ids: [5, 6],
+    });
+  });
+
   it("stay open with a message when the socket is down", async () => {
     setChannel({ id: PARENT });
     upsertThread(makeThread({ id: THREAD, owner_id: ME }));

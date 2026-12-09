@@ -18,6 +18,7 @@ import {
   OBS_POLL_MS,
   startStreamerAuto,
 } from "../../src/features/streamer-mode/streamerAuto";
+import { cascadedDeclaration } from "../helpers/app-css";
 import { resetVoiceStore, setLocalScreenshare } from "../../src/stores/voice.store";
 
 const html = (): DOMTokenList => document.documentElement.classList;
@@ -192,6 +193,14 @@ describe("streamer mode", () => {
     await vi.advanceTimersByTimeAsync(OBS_POLL_MS * 3);
     expect(check.mock.calls.length).toBe(calls);
   });
+
+  it.each(["?host=", "&host="])(
+    "covers an invite chip's server name wherever the link puts %s",
+    (param) => {
+      const selector = `.streamer-mode .message-link-chip[data-invite-code][data-raw*="${param}"] .mlc-channel`;
+      expect(cascadedDeclaration(selector, "color")?.important).toBe(true);
+    },
+  );
 
   it("marks an element with the attribute the CSS covers", () => {
     const span = markSensitive(document.createElement("span"));

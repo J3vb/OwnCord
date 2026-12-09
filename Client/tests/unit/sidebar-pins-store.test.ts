@@ -66,6 +66,12 @@ describe("sidebar pins store", () => {
     expect(pinnedIds()).toEqual([]);
   });
 
+  it("a ready that leaves the pins out (the server could not read them) keeps the list held", () => {
+    applyReadySidebarPins({ channel_ids: [4, 1], rev: 6 }, true);
+    applyReadySidebarPins(undefined, true);
+    expect(sidebarPinsStore.getState()).toMatchObject({ ids: [4, 1], rev: 6, supported: true });
+  });
+
   it("a session reset clears it", () => {
     applyReadySidebarPins({ channel_ids: [1], rev: 6 }, true);
     resetSidebarPins();

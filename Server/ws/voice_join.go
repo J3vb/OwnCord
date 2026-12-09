@@ -368,6 +368,11 @@ func (h *Hub) voiceJoinOpenTempRoom(fctx context.Context, c *Client, hub *db.Cha
 		// Before voice_moved on the owner's own queue, so their channel list knows the room first.
 		h.BroadcastChannelCreate(room) //nolint:contextcheck // the broadcast is queued on the hub, past the frame's deadline by design
 	}
+	// The server chose this room for the member, so a moderator's rejoin block on it (they were
+	// moved out of it into the hub) must not refuse the follow-up join.
+	if h.voiceHub.rejoinBlocks.Blocked(c.userID, room.ID) {
+		h.voiceHub.rejoinBlocks.Clear(c.userID)
+	}
 	if !c.trySendMsg(buildVoiceMoved(room.ID, voiceMovedReasonTempRoom, 0)) {
 		slog.Info("ws voice_join: member was reconnecting, voice room left for the sweep", "user_id", c.userID, "channel_id", room.ID)
 		return

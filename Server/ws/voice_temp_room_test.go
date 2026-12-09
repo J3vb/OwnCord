@@ -33,6 +33,8 @@ func newTempRoomRig(t *testing.T, n int) *tempRoomRig {
 	if err := h.db.SetChannelJoinToCreate(context.Background(), r.hubCh, true); err != nil {
 		t.Fatal(err)
 	}
+	// The hub's first sweep, with no rooms yet: rooms the tests open are not restart survivors.
+	r.hub.sweepTempRooms(context.Background())
 	return r
 }
 
@@ -318,5 +320,67 @@ func TestTempRoom_FullHubStillOpensRoomOnSwitch(t *testing.T) {
 	}
 	if room == r.hubCh || room == other {
 		t.Fatalf("alice was moved to ch%d, want a new room", room)
+	}
+}
+
+// Rooms that survive a restart are kept through the boot grace, so members coming back
+// after an update find their room; after it, an empty one goes after the usual grace.
+func TestTempRoom_RestartKeepsRoomsThroughTheBootGrace(t *testing.T) {
+	r := newTempRoomRig(t, 2)
+	alice, bob := r.members[0], r.members[1]
+	r.connect(alice)
+	r.connect(bob)
+	room, _ := r.joinHub(alice)
+	other, _ := r.joinHub(bob)
+
+	// A restart: the sweep's memory starts over and the rooms are empty.
+	r.hub.voiceHub.tempRooms.emptySince = nil
+	t0 := time.Now().Add(time.Hour)
+	r.sweepAt(t0)
+	r.sweepAt(t0.Add(2 * tempRoomEmptyGrace))
+	if !r.roomExists(room) || !r.roomExists(other) {
+		t.Fatal("a room from before the restart was deleted inside the boot grace")
+	}
+
+	// Bob comes back and leaves again: his room is an ordinary room from then on.
+	if !r.join(bob, other) {
+		t.Fatal("bob could not rejoin his room")
+	}
+	r.sweepAt(t0.Add(3 * tempRoomEmptyGrace))
+	r.leave(bob)
+	r.sweepAt(t0.Add(4 * tempRoomEmptyGrace))
+	r.sweepAt(t0.Add(5*tempRoomEmptyGrace + time.Second))
+	if r.roomExists(other) {
+		t.Fatal("a rejoined and left room outlived the usual grace")
+	}
+	if !r.roomExists(room) {
+		t.Fatal("alice's room was deleted inside the boot grace")
+	}
+
+	r.sweepAt(t0.Add(tempRoomBootGrace))
+	r.sweepAt(t0.Add(tempRoomBootGrace + tempRoomEmptyGrace + time.Second))
+	if r.roomExists(room) {
+		t.Fatal("an unclaimed room from before the restart outlived the boot grace")
+	}
+}
+
+// A member a moderator moved out of their own room into the hub is handed that room back,
+// and the move's rejoin block does not refuse the join that follows.
+func TestTempRoom_MovedIntoHubGetsOwnRoomBack(t *testing.T) {
+	r := newTempRoomRig(t, 1)
+	alice := r.members[0]
+	r.connect(alice)
+	room, _ := r.joinHub(alice)
+	if !r.join(alice, room) {
+		t.Fatal("alice could not join her room")
+	}
+	r.leave(alice)
+	r.hub.BlockVoiceRejoin(alice.userID, room)
+
+	if again, _ := r.joinHub(alice); again != room {
+		t.Fatalf("hub join moved alice to ch%d, want her room ch%d", again, room)
+	}
+	if !r.join(alice, room) {
+		t.Fatal("the rejoin block refused the room the server handed back")
 	}
 }
