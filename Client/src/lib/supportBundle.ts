@@ -163,6 +163,7 @@ const SETTINGS_ALLOWLIST = [
   "autoGainControl",
   "enhancedNoiseSuppression",
   "softSpeech",
+  "rememberMutedStreams",
   "sileroBufferMs",
   "inputVolume",
   "outputVolume",

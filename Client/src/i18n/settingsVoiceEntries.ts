@@ -111,6 +111,8 @@ export const settingsVoiceEntries = {
   "voiceAudio.enhanced.label": "Enhanced noise suppression",
   "voiceAudio.enhanced.desc":
     "ML-powered noise removal (RNNoise) — filters keyboard, pets, and other non-voice sounds",
+  "voiceAudio.rememberMutedStreams": "Remember muted streams",
+  "voiceAudio.rememberMutedStreamsDesc": "Keep a stream muted the next time that person shares",
   "voiceAudio.softSpeech.label": "Let more soft speech through",
   "voiceAudio.softSpeech.desc":
     'Used with Enhanced noise suppression in Voice activity. A soft "hmm" or "yes" gets through more often. Turn it off if coughs or other short sounds get through too much.',

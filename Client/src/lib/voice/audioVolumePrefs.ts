@@ -49,6 +49,20 @@ export function userMusicMuteKey(userId: number): string {
   return currentHost === null ? key : `${key}:${currentHost}`;
 }
 
+/** Setting that keeps a stream muted the next time its sharer shares. */
+export const REMEMBER_MUTED_STREAMS_PREF = "rememberMutedStreams";
+
+export function rememberMutedStreams(): boolean {
+  return loadPref<boolean>(REMEMBER_MUTED_STREAMS_PREF, false) === true;
+}
+
+/** The remembered stream mute of a user, scoped to the server. */
+export function userStreamMuteKey(userId: number): string {
+  const key = `userStreamMute_${userId}`;
+  // i18n-exempt: localStorage key, not display text
+  return currentHost === null ? key : `${key}:${currentHost}`;
+}
+
 export function announceLocalMute(userId: number): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(USER_LOCAL_MUTE_CHANGED, { detail: { userId } }));
