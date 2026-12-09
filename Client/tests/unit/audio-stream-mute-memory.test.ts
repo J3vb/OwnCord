@@ -68,8 +68,18 @@ describe("remember muted streams", () => {
     prefs.set("rememberMutedStreams", true);
     expect(elements.getScreenshareAudioMuted(7)).toBe(true);
     prefs.set("rememberMutedStreams", false);
+    elements.cleanupAllAudioElementsFull();
     expect(elements.getScreenshareAudioMuted(7)).toBe(false);
     expect(elements.getScreenshareGain(7)).toBe(1);
+  });
+
+  it("keeps a restored mute for the session when the setting turns off", () => {
+    prefs.set("rememberMutedStreams", true);
+    prefs.set(userStreamMuteKey(7), true);
+    expect(elements.getScreenshareAudioMuted(7)).toBe(true);
+    prefs.set("rememberMutedStreams", false);
+    expect(elements.getScreenshareAudioMuted(7)).toBe(true);
+    expect(elements.getScreenshareGain(7)).toBe(0);
   });
 
   it("keeps the same user id on two servers apart", () => {

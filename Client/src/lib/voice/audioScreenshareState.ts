@@ -92,8 +92,9 @@ export abstract class ScreenshareAudioState {
   protected abstract syncScreenshareDelivery(userId?: number, deafened?: boolean): void;
 
   muteScreenshareAudio(userId: number, muted: boolean): void {
+    const changed = this.getScreenshareAudioMuted(userId) !== muted;
     this.screenshareAudioMutedByUser.set(userId, muted);
-    if (rememberMutedStreams()) savePref(userStreamMuteKey(userId), muted);
+    if (changed && rememberMutedStreams()) savePref(userStreamMuteKey(userId), muted);
     this.screenshareGainListener?.();
     this.syncScreenshareDelivery(userId);
     const audioEls = this.screenshareAudioElements.get(userId);
@@ -107,6 +108,11 @@ export abstract class ScreenshareAudioState {
   getScreenshareAudioMuted(userId: number): boolean {
     const inMemory = this.screenshareAudioMutedByUser.get(userId);
     if (inMemory !== undefined) return inMemory;
-    return rememberMutedStreams() && loadPref<boolean>(userStreamMuteKey(userId), false) === true;
+    const remembered =
+      rememberMutedStreams() && loadPref<boolean>(userStreamMuteKey(userId), false) === true;
+    // Held for the session so turning the setting off mid-call cannot leave
+    // the element muted while the tile reads unmuted.
+    if (remembered) this.screenshareAudioMutedByUser.set(userId, true);
+    return remembered;
   }
 }
