@@ -125,6 +125,8 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
     s("voiceAudio.autoSensitivity"),
     ...desktopOnly(s("voiceAudio.outputDevice")),
     s("voiceAudio.outputVolume"),
+    s("voiceAudio.rememberMutedStreams"),
+    s("voiceAudio.rememberMutedStreamsDesc"),
     s("voiceAudio.videoDevice"),
     s("voiceAudio.autoPlayCameras"),
     s("voiceAudio.autoPlayCamerasDesc"),
