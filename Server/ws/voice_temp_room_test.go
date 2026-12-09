@@ -364,6 +364,26 @@ func TestTempRoom_RestartKeepsRoomsThroughTheBootGrace(t *testing.T) {
 	}
 }
 
+// A room whose delete stopped after its archive before the restart gets no boot grace: nobody
+// can rejoin it, and its owner's hub joins are refused until it is gone.
+func TestTempRoom_RestartDoesNotHoldAnArchivedRoom(t *testing.T) {
+	r := newTempRoomRig(t, 1)
+	alice := r.members[0]
+	r.connect(alice)
+	room, _ := r.joinHub(alice)
+	if _, err := r.db.ExecContext(context.Background(), `UPDATE channels SET archived = 1 WHERE id = ?`, room); err != nil {
+		t.Fatal(err)
+	}
+
+	r.hub.voiceHub.tempRooms.emptySince = nil
+	t0 := time.Now().Add(time.Hour)
+	r.sweepAt(t0)
+	r.sweepAt(t0.Add(tempRoomEmptyGrace + time.Second))
+	if r.roomExists(room) {
+		t.Fatal("an archived room from before the restart was kept through the boot grace")
+	}
+}
+
 // A member a moderator moved out of their own room into the hub is handed that room back,
 // and the move's rejoin block does not refuse the join that follows.
 func TestTempRoom_MovedIntoHubGetsOwnRoomBack(t *testing.T) {

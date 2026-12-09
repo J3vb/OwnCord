@@ -97,7 +97,10 @@ func (h *Hub) sweepTempRooms(ctx context.Context) {
 		st.emptySince = make(map[int64]time.Time)
 		st.bootRooms = make(map[int64]struct{}, len(rooms))
 		for _, room := range rooms {
-			st.bootRooms[room.ID] = struct{}{}
+			// An archived room is on its way out and nobody can rejoin it, so it gets no grace.
+			if !room.Archived {
+				st.bootRooms[room.ID] = struct{}{}
+			}
 		}
 		st.bootUntil = now.Add(tempRoomBootGrace)
 	}
