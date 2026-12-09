@@ -20,6 +20,7 @@ import { createInputComposer } from "./composer/inputComposer";
 import { createInputSend } from "./composer/inputSend";
 import { createInputAttachments } from "./composer/inputAttachments";
 import { createInputDraft } from "./composer/inputDraft";
+import { createInputGifChip } from "./composer/inputGifChip";
 import { wireCaretEvents, wireFileDrop, wireTextareaInput } from "./composer/inputEvents";
 import { wireExpressionPopup } from "./composer/inputPopups";
 import { loadComposerDeck } from "./composer/composerDeckLoad";
@@ -128,6 +129,13 @@ export interface ReplyTarget {
   readonly self?: boolean;
 }
 
+/** A GIF picked into the composer and not yet sent: the address the message
+ *  carries and the thumbnail the preview chip shows. */
+export interface DraftGif {
+  readonly url: string;
+  readonly previewUrl: string;
+}
+
 /** A channel's unsent composer state, captured before a channel switch and
  *  restored when the user returns. Uploads settled before the switch
  *  keep their server id; an upload still in flight rides along in `uploads`. */
@@ -136,6 +144,8 @@ export interface ComposerDraft {
   readonly replyTo: ReplyTarget | null;
   /** Users and roles picked from the mention popup. */
   readonly picks?: readonly PickedMention[];
+  /** The GIF waiting in the preview bar; one per message. */
+  readonly gif?: DraftGif;
   readonly attachments: readonly {
     readonly id: string;
     readonly filename: string;
@@ -195,7 +205,11 @@ export type MessageInputComponent = MountableComponent & {
   /** Restore a previously captured draft into this (fresh) composer. */
   restoreDraft(draft: ComposerDraft): void;
   /** The draft's text and reply, with none of getDraft()'s upload hand-off. */
-  peekDraft(): { readonly content: string; readonly replyTo: ReplyTarget | null };
+  peekDraft(): {
+    readonly content: string;
+    readonly replyTo: ReplyTarget | null;
+    readonly gif?: DraftGif;
+  };
   /**
    * Put back files a send did not carry, as chips in their error state, and
    * the send's reply target when the composer has no reply of its own.
@@ -205,7 +219,7 @@ export type MessageInputComponent = MountableComponent & {
     reason: "skipped" | "unavailable",
     replyTo?: ComposerDraft["replyTo"],
   ): void;
-  /** True when the composer holds no text, reply or attachment. */
+  /** True when the composer holds no text, reply, GIF or attachment. */
   isIdle(): boolean;
   /**
    * Disable the composer with a visible reason (permission / connection), or
@@ -292,6 +306,8 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     channelStart: -1,
     slashPopup: null,
     pendingAttachments: [],
+    pendingGif: null,
+    gifChipEl: null,
     handedOff: new Set<DraftUpload>(),
     cleanupPickers: null,
     resizeFrame: null,
@@ -306,6 +322,7 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     createInputSend(st, api),
     createInputAttachments(st, api),
     createInputDraft(st, api),
+    createInputGifChip(st, api),
   );
 
   function mount(container: Element): void {
@@ -416,6 +433,8 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     // Image previews now use data: URLs (via readFileAsDataUrl) which don't
     // require revocation — just clear the array and let GC reclaim them.
     st.pendingAttachments.length = 0;
+    st.pendingGif = null;
+    st.gifChipEl = null;
     st.slowModeNoteEl = null;
     st.root?.remove();
     st.root = null;

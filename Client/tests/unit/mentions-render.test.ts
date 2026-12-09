@@ -16,6 +16,7 @@ import {
 import { renderMentionSegment } from "../../src/features/messaging/content/contentMentions";
 import { setChannelMutesHost } from "../../src/lib/prefs/channelMutes";
 import { setInviteJoinHandler } from "../../src/lib/nav/inviteNavigation";
+import { setStreamerModeAuto } from "../../src/lib/prefs/streamerMode";
 import { renderMessage } from "../../src/features/messaging/message-list/renderers";
 import {
   highlightsCurrentUser,
@@ -444,6 +445,19 @@ describe("invite link chip (P29)", () => {
     );
     expect(chip?.querySelector(".mlc-channel")?.textContent).toBe("there.example");
     expect(chip?.querySelector(".mlc-action")?.textContent).toBe("Join");
+  });
+
+  it("leaves the server out of the tooltip in streamer mode", () => {
+    const chip = render("owncord://invite/abc123?host=there.example").querySelector<HTMLElement>(
+      ".message-link-chip",
+    );
+    expect(chip?.title).toBe("Join there.example");
+    setStreamerModeAuto(true);
+    chip?.dispatchEvent(new Event("pointerenter"));
+    expect(chip?.title).toBe("Join");
+    setStreamerModeAuto(false);
+    chip?.dispatchEvent(new Event("focus"));
+    expect(chip?.title).toBe("Join there.example");
   });
 
   it("says this server when the link names no host", () => {

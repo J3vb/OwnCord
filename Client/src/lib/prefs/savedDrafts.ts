@@ -1,12 +1,12 @@
 /**
- * Composer drafts kept across a restart: the text and the reply target per
+ * Composer drafts kept across a restart: the text, the reply target and a picked GIF per
  * channel, never attachments. Channel and message ids are per server and the
  * same machine may sign in as several people, so the key carries both the
  * server host and the user id. Reads are advisory: a corrupt or foreign entry
  * is ignored rather than guessed at.
  */
 
-import type { ReplyTarget } from "../../features/messaging/MessageInput";
+import type { DraftGif, ReplyTarget } from "../../features/messaging/MessageInput";
 import { loadStoredJson, removeStored, saveStoredJson } from "./preferences";
 
 const KEY_PREFIX = "owncord:drafts:";
@@ -21,11 +21,14 @@ const MAX_SAVED_LENGTH = 8000;
 export interface SavedDraft {
   readonly content: string;
   readonly replyTo: ReplyTarget | null;
+  /** The GIF picked and not yet sent. Absent in entries saved before GIFs waited in the composer. */
+  readonly gif?: DraftGif;
 }
 
 interface StoredDraft {
   readonly content: string;
   readonly replyTo?: ReplyTarget;
+  readonly gif?: DraftGif;
   readonly savedAt: number;
 }
 
@@ -44,13 +47,29 @@ function isReplyTarget(v: unknown): v is ReplyTarget {
   );
 }
 
+function isHttpsUrl(v: unknown): boolean {
+  if (typeof v !== "string") return false;
+  try {
+    return new URL(v).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isDraftGif(v: unknown): v is DraftGif {
+  if (typeof v !== "object" || v === null) return false;
+  const g = v as Record<string, unknown>;
+  return isHttpsUrl(g.url) && isHttpsUrl(g.previewUrl);
+}
+
 function isStoredDraft(v: unknown): v is StoredDraft {
   if (typeof v !== "object" || v === null) return false;
   const d = v as Record<string, unknown>;
   return (
     typeof d.content === "string" &&
     typeof d.savedAt === "number" &&
-    (d.replyTo === undefined || isReplyTarget(d.replyTo))
+    (d.replyTo === undefined || isReplyTarget(d.replyTo)) &&
+    (d.gif === undefined || isDraftGif(d.gif))
   );
 }
 
@@ -84,7 +103,11 @@ function writeAll(key: string, drafts: Map<string, StoredDraft>): void {
 export function loadSavedDraft(host: string, userId: number, channelId: number): SavedDraft | null {
   const draft = readAll(keyFor(host, userId), Date.now()).get(String(channelId));
   if (draft === undefined) return null;
-  return { content: draft.content, replyTo: draft.replyTo ?? null };
+  return {
+    content: draft.content,
+    replyTo: draft.replyTo ?? null,
+    ...(draft.gif === undefined ? {} : { gif: draft.gif }),
+  };
 }
 
 /** Save a channel's draft; an empty or oversized one removes it. */
@@ -101,11 +124,13 @@ export function saveDraft(
   // Re-inserted, so the map's order stays oldest first for the trim below.
   drafts.delete(channel);
   const keep =
-    (draft.content !== "" || draft.replyTo !== null) && draft.content.length <= MAX_SAVED_LENGTH;
+    (draft.content !== "" || draft.replyTo !== null || draft.gif !== undefined) &&
+    draft.content.length <= MAX_SAVED_LENGTH;
   if (keep) {
     drafts.set(channel, {
       content: draft.content,
       ...(draft.replyTo === null ? {} : { replyTo: draft.replyTo }),
+      ...(draft.gif === undefined ? {} : { gif: draft.gif }),
       savedAt: now,
     });
   }

@@ -10,11 +10,12 @@ import type { DmChannel } from "@stores/dm.store";
 import { voiceStore } from "@stores/voice.store";
 import { CHANNEL_MUTE_CHANGED, getChannelMute, isChannelMuted } from "@lib/prefs/channelMutes";
 import { voiceText } from "../../i18n/voice";
+import { isPinned, sidebarPinsStore } from "@stores/sidebarPins.store";
 import { dmConversationOf, dmPreviewText, isDmInCall } from "./SidebarDmHelpers";
 import { watchBlockedPreviews } from "./blockedPreviewText";
 import type { DmConversation } from "./dmConversation";
 import { buildAvatar } from "./dmAvatars";
-import { buildMemberCount } from "./dmRow";
+import { buildMemberCount, buildPinGlyph } from "./dmRow";
 import { rowActivity } from "../members/listeningLine";
 import { createIcon } from "@lib/icons";
 import { openMenuOnKeyboard } from "@lib/ui/contextMenu";
@@ -43,6 +44,7 @@ export function dmRowSignature(dm: DmChannel): string {
     dm.isGroup ? "" : (rowActivity(dm.recipient.activity, dm.recipient.listening)?.text ?? ""),
     isChannelMuted(dm.channelId) ? "m" : "",
     isDmInCall(dm.channelId) ? "c" : "",
+    isPinned(dm.channelId) ? "pin" : "",
     dm.mentionCount,
     dm.unreadCount,
     dmPreviewText(dm),
@@ -204,6 +206,7 @@ export function buildDmRow(
   const parts: Element[] = [statusDot, body, time];
   // A live call is visible without opening the DM, as in the full list.
   if (isDmInCall(dm.channelId)) parts.push(buildInCallGlyph(dm.channelId));
+  if (isPinned(dm.channelId)) parts.push(buildPinGlyph(dm.channelId));
   const badge = buildCountBadge({ ...dm, muted });
   if (badge !== null) parts.push(badge);
   appendChildren(dmItem, ...parts);
@@ -239,6 +242,7 @@ export interface DmFolderRowModel extends RowModel {
   readonly unreadCount: number;
   readonly mentionCount: number;
   readonly inCall: boolean;
+  readonly pinned: boolean;
   readonly active: boolean;
   /** The last message's words; only the row's tooltip. */
   readonly preview: string;
@@ -261,6 +265,7 @@ export function dmFolderRowModel(dm: DmChannel, activeChannelId: number | null):
     unreadCount: dm.unreadCount,
     mentionCount: dm.mentionCount,
     inCall: isDmInCall(dm.channelId),
+    pinned: convo.pinned === true,
     active: convo.active === true,
     preview: convo.lastMessage,
   };
@@ -324,6 +329,7 @@ export function buildDmFolderRow(
   row.appendChild(createElement("span", { class: "ch-name" }, model.name));
   if (model.isGroup) row.appendChild(buildMemberCount(convo));
   if (model.inCall) row.appendChild(buildInCallGlyph(model.channelId));
+  if (model.pinned) row.appendChild(buildPinGlyph(model.channelId));
   const badge = buildCountBadge(model);
   if (badge !== null) row.appendChild(badge);
   wireDmRow(row, model.channelId, null, signal, ctx);
@@ -383,6 +389,13 @@ export function watchDmListInputs(
   unsubs.push(
     dmStore.subscribeSelector(
       (s) => s.channels,
+      () => redraw(),
+    ),
+  );
+  // A pin or unpin, here or on another device, reorders and marks the rows.
+  unsubs.push(
+    sidebarPinsStore.subscribeSelector(
+      (s) => s.ids,
       () => redraw(),
     ),
   );

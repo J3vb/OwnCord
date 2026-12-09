@@ -228,6 +228,16 @@ export interface ReadyChannel {
    */
   readonly afk?: boolean;
   /**
+   * Whether this voice channel is a "Join to create" hub (migration 102):
+   * joining it opens the member's own temporary room and moves them there.
+   * Absent from older servers, which is read as false.
+   */
+  readonly join_to_create?: boolean;
+  /** Whether this voice channel is a temporary room the server deletes once empty. */
+  readonly temp_room?: boolean;
+  /** The member who owns this temporary room (0 or absent = none). */
+  readonly temp_owner_id?: number;
+  /**
    * Whether the channel is private: @everyone cannot see it (a permission
    * override hides it), worked out per channel, not per viewer. Sent on every
    * guild channel, never on DMs; absent from older servers, which is read as
@@ -252,7 +262,16 @@ export interface ReadyChannel {
    * servers, which read as unprotected. The password itself is never sent.
    */
   readonly password_protected?: boolean;
+  /**
+   * The admin's default notification level for this channel, for members who
+   * have chosen none. Absent means the channel follows the server default,
+   * and on every channel of an older server.
+   */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
+
+/** The two levels an admin can set as a default. */
+export type AdminNotificationLevelWire = "all" | "mentions";
 
 /** Member object in the ready payload. */
 export interface ReadyMember {

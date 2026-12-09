@@ -139,6 +139,9 @@ type Channel struct {
 	Forum  *ChannelForum `json:"forum,omitempty"` // forum rows only (migration 075)
 	// ChannelPassword carries password_protected; the hash is never part of this struct.
 	ChannelPassword
+	TempVoice
+	// ChannelNotifications carries default_notification_level (omitted when the channel follows the server).
+	ChannelNotifications
 }
 
 // Message represents a row in the messages table.
@@ -186,6 +189,7 @@ type MessageSearchResult struct {
 	MentionsEveryone bool                `json:"mentions_everyone"`
 	Sticker          *MessageStickerInfo `json:"sticker,omitempty"`
 	ImportedBy
+	WebhookBy
 	SearchThreadRef
 }
 
@@ -236,6 +240,7 @@ type MessageAPIResponse struct {
 	Thread            *ThreadInfo         `json:"thread,omitempty"`
 	Sticker           *MessageStickerInfo `json:"sticker,omitempty"`
 	ImportedBy
+	WebhookBy
 }
 
 // GroupEventInfo is the group_event block of a group DM row: add/remove carry
@@ -264,6 +269,7 @@ type ReferencedMessage struct {
 	Deleted        bool        `json:"deleted"`
 	HasAttachments bool        `json:"has_attachments"`
 	ImportedBy
+	WebhookBy
 	// IsSystem marks a server-written row (call log, group event, welcome row). Server-side only: a
 	// reply to one is refused.
 	IsSystem bool `json:"-"`
@@ -352,10 +358,15 @@ const (
 	RegistrationDenied  = "denied"
 	// RegistrationSystem marks the hidden account that owns imported messages.
 	RegistrationSystem = "system"
+	// RegistrationWebhook marks the hidden account that owns webhook messages.
+	RegistrationWebhook = "webhook"
 )
 
 // PendingApproval reports an approval-mode application no admin has decided.
 func (u *User) PendingApproval() bool { return u.RegistrationStatus == RegistrationPending }
 
-// IsSystemAccount reports the hidden import account.
-func (u *User) IsSystemAccount() bool { return u.RegistrationStatus == RegistrationSystem }
+// IsSystemAccount reports a hidden account (the import account or the webhook account), which nobody can
+// sign in to.
+func (u *User) IsSystemAccount() bool {
+	return u.RegistrationStatus == RegistrationSystem || u.RegistrationStatus == RegistrationWebhook
+}

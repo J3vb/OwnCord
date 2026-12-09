@@ -360,7 +360,7 @@ export function mountVideo(st: PageState, pg: PageApi, ms: MountScope): void {
     // The mini-player's way back to the full stream view.
     focusFallback: () => void ms.focusReachable(),
     onReturnToStream: (tileId) => {
-      st.videoModeCtrl?.showVideoGrid();
+      st.callChat?.openVoiceCall();
       st.videoModeCtrl?.setFocus(tileId);
     },
     tileMenu: ms.tileMenu,

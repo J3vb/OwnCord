@@ -64,6 +64,13 @@ here, and a row goes with its user, role or message by cascade.
 `068_channel_afk.sql` adds `channels.afk`, the flag on the server's one AFK voice
 channel (WP 6.10a). It is a setting an administrator writes, holds no user content
 and is removed with its channel, so it adds no data class here.
+**Amended 2026-12-06 (join to create):** `102_temp_voice_rooms.sql` adds
+`channels.join_to_create`, `channels.temp_room` and `channels.temp_owner_id`. The first
+is a setting an administrator writes, like `afk`. A temporary room is an ordinary voice
+channel row that the server deletes once it has been empty for 30 seconds; its default
+name carries its owner's display name and `temp_owner_id` names the owner (set to NULL
+when the account is removed). Both go with the room, which holds no messages of its
+own beyond the voice channel's, so it adds no data class here.
 **Amended 2026-10-20 (profile notes and banners):** `069_profile_notes_banners.sql`
 adds `user_notes`, `users.banner_id` and `users.banner_color` (WP 6.11). A note is
 private to the user who wrote it: no other user, administrator or moderator route
@@ -143,7 +150,27 @@ eight indexes on `channels`, `message_requests`, `read_states`, `dm_open_state`,
 no data of their own, so no table, column or data class. **Amended 2026-12-05 (guild
 channel list):** `096_channels_guild_index.sql` adds the partial index `idx_channels_guild`
 on `channels`; like 089, 090 and 092 it stores no data of its own, so no table, column
-or data class. Other historical
+or data class. **Amended 2026-12-06 (voice channel status):**
+`099_voice_channel_sessions.sql` adds `voice_channel_sessions`, one row per server voice
+channel: when its current session started and the short status line someone in it set.
+The line is shown to everyone who can see the channel, like its name, and is replaced
+by the next join into the emptied channel. `status_by` is set to NULL when that member's
+account goes, and the row is removed with its channel. It is ordinary channel state
+restored with a backup, so it adds no data class here. **Amended 2026-12-06 (incoming webhooks):**
+`100_webhooks.sql` adds `webhooks` and `message_webhook_authors`. A webhook is admin
+configuration: a name, a channel, an optional picture (an attachment), a SHA-256 hash of
+its token (never the token) and the id of the admin who made it; it is deleted with its
+channel, and a backup carries it, so a restore brings back working addresses. A webhook's
+posts are ordinary messages of one hidden `users` row (`registration_status = 'webhook'`,
+no role, session or token, outside every member listing), so erasure, retention and backup
+treat them as any message in a channel. `message_webhook_authors` is a side row of such a
+message like `message_import_authors`: the name and picture shown, no user id; it goes with
+its message by cascade, and its `webhook_id` is cleared when the webhook is deleted. No new
+member data class. **Amended 2026-12-06 (default notification level):**
+`101_channel_default_notifications.sql` adds `channels.default_notification_level`, the
+admin's default for that channel (NULL, `all` or `mentions`), beside the server-wide
+`default_notification_level` row in `settings`. Both are admin configuration that a backup
+carries and that goes with its channel; no member data class. Other historical
 status statements retain their `cbebd37c` baseline.
 **Amended 2026-10-21 (polls):** `073_polls.sql` adds `polls`, `poll_answers` and
 `poll_votes` (WP 6.9b). A poll is an ordinary message of its author whose text is a
@@ -527,6 +554,8 @@ no inventory — nothing machine-checks them, which is C-09's whole point.
 **Amended 2026-11-13 (server-side previews):** migration `094_link_previews.sql` adds two server-side classes, S2-g and S2-h, which supersede decision 3's "previews stay client-fetched" now that the unfurl worker has landed. The worker fetches a link from the server once after a message is sent, through the same fetch policies as other server-side fetches; the cards reach readers in message history and in a `message_link_previews` event.
 
 **Amended 2026-11-25 (backup scope):** migration `095_backup_scope.sql` adds one settings row, `backup_scope`, which says whether automatic backups also keep a full archive. It is server configuration, not community content, so it adds no class here. A full archive copies every class above that lives in the data folder, so each keeps the lifecycle it has in the live server and the archive ages out by the backup retention.
+
+**Amended 2026-12-06 (sidebar pins):** migration `098_sidebar_pins.sql` adds `sidebar_pins` and `sidebar_pin_revs`, a private per-user list of the channels and DMs a user keeps at the top of their own sidebar, and its change counter. Only the owner reads or writes it, it is never permission, and every list handed to a client is filtered to what the user can still read. It is removed with the user or the channel (erasure class 18f and 18g in `data-lifecycle.md`), so it adds no community service and no data class here.
 
 **No new persistent _server-side_ data class at B5-1 and B5-5.** B5-1 and B5-5 harden paths;
 they store nothing, which is why decision 3 matters — a server-side unfurl

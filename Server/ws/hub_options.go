@@ -187,6 +187,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	if svc != nil {
 		chatDeps.MessageSvc = svc.Messages
 		presenceDeps.ChannelSvc = svc.Channels
+		h.seams.tempRooms = svc.Channels
 		presenceDeps.MessageSvc = svc.Messages
 		reactionDeps.MessageSvc = svc.Messages
 		callDeps.DMSvc = svc.DMs
@@ -210,6 +211,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 
 	registerChatHandlers(reg, chatDeps)
 	h.wireThreads(reg, svc)
+	h.wireSidebarPins(reg, svc)
 	h.seams.focusDeps = presenceDeps
 	registerPresenceHandlers(reg, presenceDeps)
 	registerReactionHandlers(reg, reactionDeps)
@@ -233,6 +235,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	h.settings.cache.Refresh(context.Background())
 	h.initGameActivityPolicy()
 	h.initVideoBitrateCap()
+	h.initNotificationDefault()
 	return h, nil
 }
 

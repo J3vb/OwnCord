@@ -37,6 +37,10 @@ export interface VadDetectorHandlers {
   onRms?(rms: number): void;
   /** Which path is running once it has started. */
   onStarted?(usingWorklet: boolean): void;
+  /** The open gate's input has stayed under the close level for `quietS`
+   *  seconds, up to context time `at`. Reported every ~50 ms of a pause, by
+   *  the worklet only. */
+  onPause?(at: number, quietS: number): void;
   /** The automatic threshold moved (only while running "auto"). */
   onThreshold?(threshold: number): void;
 }
@@ -176,6 +180,8 @@ export function startVadDetector(
       workletNode.port.onmessage = (event: MessageEvent) => {
         if (event.data.type === "gate") reportGate(event.data.gated as boolean);
         else if (event.data.type === "rms") onLevel(event.data.value as number);
+        else if (event.data.type === "pause")
+          handlers.onPause?.(event.data.at as number, event.data.quietS as number);
       };
       handlers.onStarted?.(true);
       log.info("VAD AudioWorklet started", { threshold });

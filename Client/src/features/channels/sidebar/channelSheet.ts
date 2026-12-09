@@ -21,11 +21,12 @@ import {
 } from "@lib/prefs/channelMutes";
 import {
   NOTIFICATION_LEVELS,
-  effectiveNotificationLevel,
+  defaultNotificationLevelForChannel,
   getChannelNotificationLevel,
   setChannelNotificationLevel,
   type NotificationLevel,
 } from "@lib/prefs/notificationLevel";
+import { isPinned, setSidebarPin, sidebarPinsSupported } from "@stores/sidebarPins.store";
 import type { ContextMenuItem, ContextMenuSeparator } from "@lib/ui/contextMenu";
 import { appendPurgeSection } from "./purgePrompt";
 import { copyWithToast, isDeveloperMode } from "../../developer-mode/developerTools";
@@ -52,6 +53,7 @@ export interface ChannelSheetRequest {
     readonly invite: boolean;
     readonly move: boolean;
     readonly edit: boolean;
+    readonly editRoom: boolean;
     readonly delete: boolean;
     readonly purge: boolean;
   };
@@ -59,6 +61,7 @@ export interface ChannelSheetRequest {
   readonly onDelete?: (channel: Channel) => void;
   readonly onPurge?: (channel: Channel, count: number) => Promise<void>;
   readonly onInvite?: (channel: Channel) => void;
+  readonly onEditRoom?: (channel: Channel) => void;
   /** The channel's category, for Move Up and Move Down. */
   readonly channels?: readonly Channel[];
   readonly onReorder?: (reorders: readonly ChannelReorderData[]) => void;
@@ -117,7 +120,7 @@ function muteSheetItems(channel: Channel): SheetTop {
     submenu: [
       levelRow(
         shellText("channel.notify.default", {
-          level: shellText(LEVEL_KEYS[effectiveNotificationLevel()]),
+          level: shellText(LEVEL_KEYS[defaultNotificationLevelForChannel(channel.id)]),
         }),
         null,
         "ctx-notify-default",
@@ -181,6 +184,16 @@ function topSheetItems(req: ChannelSheetRequest): SheetTop {
     });
   }
 
+  if (sidebarPinsSupported()) {
+    const pinned = isPinned(channel.id);
+    top.push({
+      label: shellText(pinned ? "channel.unpin" : "channel.pin"),
+      testId: "ctx-pin-channel",
+      icon: pinned ? "pin-off" : "pin",
+      onClick: () => setSidebarPin(channel.id, !pinned),
+    });
+  }
+
   if (show.mute) top.push(...muteSheetItems(channel));
 
   if (show.copyLink) {
@@ -223,10 +236,19 @@ function topSheetItems(req: ChannelSheetRequest): SheetTop {
   return top;
 }
 
-/** Edit and Delete, below the separator. */
+/** Edit Room, Edit and Delete, below the separator. */
 function manageSheetItems(req: ChannelSheetRequest): SheetTop {
   const { channel, show } = req;
   const manage: SheetTop = [];
+  const onEditRoom = req.onEditRoom;
+  if (show.editRoom && onEditRoom !== undefined) {
+    manage.push({
+      label: shellText("channel.editRoom"),
+      testId: "ctx-edit-room",
+      icon: "pencil",
+      onClick: () => onEditRoom(channel),
+    });
+  }
   const onEdit = req.onEdit;
   if (show.edit && onEdit !== undefined) {
     manage.push({

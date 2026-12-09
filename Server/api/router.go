@@ -185,7 +185,7 @@ func recoverer(next http.Handler) http.Handler {
 				}
 				attrs := []any{
 					"method", r.Method,
-					"path", truncateForLog(r.URL.Path, maxLoggedPathLen),
+					"path", logPath(r.URL.Path),
 					"panic", rec,
 					"stack", stackutil.Capture(),
 				}
@@ -201,7 +201,7 @@ func recoverer(next http.Handler) http.Handler {
 				// recovered.
 				if stackutil.Recovered(rec) {
 					slog.Error("http handler: hardware fault, exiting for supervisor restart",
-						"method", r.Method, "path", truncateForLog(r.URL.Path, maxLoggedPathLen))
+						"method", r.Method, "path", logPath(r.URL.Path))
 					stackutil.Fatal()
 				}
 				w.WriteHeader(http.StatusInternalServerError)
@@ -236,7 +236,7 @@ func requestLogger(proxyNets []*net.IPNet, slow *metrics.SlowRoutes) func(http.H
 			reqID := middleware.GetReqID(r.Context())
 			attrs := []any{
 				"method", r.Method,
-				"path", truncateForLog(path, maxLoggedPathLen),
+				"path", logPath(path),
 				"status", status,
 				"duration_ms", elapsed.Milliseconds(),
 				"bytes", ww.BytesWritten(),

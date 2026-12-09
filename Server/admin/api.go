@@ -77,6 +77,7 @@ func mountChannelActionRoutes(r chi.Router, base string, channels *service.Chann
 		r.Patch(base+"/{id}", handlePatchChannel(channels, hub))
 		r.Delete(base+"/{id}", handleDeleteChannel(channels, hub))
 		r.Put(base+"/{id}/forum", handlePutForumSettings(channels, hub))
+		r.Put(base+"/{id}/join-to-create", handlePutJoinToCreate(channels, hub))
 	})
 }
 
@@ -275,6 +276,7 @@ func NewAdminAPI(database *db.DB, version string, hub HubBroadcaster, u *updater
 
 		mountChannelActionRoutes(r, "/channels", channels, hub)
 		mountDiscordImportRoutes(r, newDiscordImportAPI(svc.Retention, setupOpts))
+		mountWebhookRoutes(r, svc.Webhooks, channels)
 		r.Group(func(r chi.Router) {
 			r.Use(requirePerm(permissions.ManageChannels))
 			r.Get("/channels", handleListChannels(channels))
@@ -339,6 +341,19 @@ func mountDiscordImportRoutes(r chi.Router, imp *discordImportAPI) {
 		r.Post("/discord-imports/upload", imp.handleUpload)
 		r.Get("/discord-imports/{id}", imp.handleStatus)
 		r.Post("/discord-imports/{id}/cancel", imp.handleCancel)
+	})
+}
+
+// mountWebhookRoutes registers incoming-webhook management behind MANAGE_SERVER: a webhook speaks in a channel
+// on behalf of whatever holds its URL, so it is server management like the emoji and sticker sets.
+func mountWebhookRoutes(r chi.Router, webhooks *service.WebhookService, channels *service.ChannelService) {
+	r.Group(func(r chi.Router) {
+		r.Use(requirePerm(permissions.ManageServer))
+		r.Get("/webhooks", handleListWebhooks(webhooks, channels))
+		r.Post("/webhooks", handleCreateWebhook(webhooks))
+		r.Patch("/webhooks/{id}", handlePatchWebhook(webhooks))
+		r.Post("/webhooks/{id}/rotate", handleRotateWebhook(webhooks))
+		r.Delete("/webhooks/{id}", handleDeleteWebhook(webhooks))
 	})
 }
 

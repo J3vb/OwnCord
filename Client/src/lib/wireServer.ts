@@ -12,9 +12,12 @@ import type { ReadyThread } from "./wireServerThreads";
 import type {
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  NotificationDefaultPayload,
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
+  VoiceChannelSessionPayload,
+  SidebarPinsPayload,
 } from "./wireServerChannels";
 
 // -----------------------------------------------------------------------------
@@ -42,6 +45,8 @@ export interface AuthOkPayload {
   readonly game_activity_policy?: GameActivityPolicyPayload;
   /** The video upload cap per person, sent on every connect and resume; absent on older servers. */
   readonly video_bitrate_cap?: VideoBitrateCapPayload;
+  /** The admin's server default notification level, sent on every connect and resume; absent on older servers. */
+  readonly notification_default?: NotificationDefaultPayload;
 }
 
 /** auth_ok's upload_policy. The server's upload route stays authoritative. */
@@ -121,6 +126,12 @@ export interface ReadyPayload {
      */
     readonly thread_follows?: boolean;
     /**
+     * The server understands `sidebar_pin`, sends `sidebar_pins_update` and
+     * lists the viewer's pins in `ready.sidebar_pins`. Absent means an older
+     * server: no Pin entry in the channel and DM menus.
+     */
+    readonly sidebar_pins?: boolean;
+    /**
      * The server understands `activity_update` and carries a member's game as
      * `activity` on `presence` and `presence_batch` and as `ready.activities`.
      * Absent means an older server: nothing is sent, no game shown.
@@ -153,6 +164,11 @@ export interface ReadyPayload {
    */
   readonly threads?: readonly ReadyThread[];
   /**
+   * The viewer's pinned channels and DMs, oldest pin first. Present whenever
+   * the server advertises `sidebar_pins`; authoritative for the list.
+   */
+  readonly sidebar_pins?: SidebarPinsPayload;
+  /**
    * The full category list, present only for a viewer holding MANAGE_CHANNELS.
    * Absent for everyone else and for older servers, which derive
    * their groups from the channels alone.
@@ -160,6 +176,8 @@ export interface ReadyPayload {
   readonly categories?: readonly ChannelCategory[];
   readonly members: readonly ReadyMember[];
   readonly voice_states: readonly ReadyVoiceState[];
+  /** The occupied server voice channels' sessions. Absent from older servers. */
+  readonly voice_channel_sessions?: readonly VoiceChannelSessionPayload[];
   readonly roles: readonly ReadyRole[];
   readonly dm_channels?: readonly DmChannelPayload[];
   /** The caller's unacknowledged warnings. Absent from older servers. */
@@ -263,6 +281,7 @@ export interface ModQueuePayload {
 
 export type {
   ImportedAuthor,
+  WebhookAuthor,
   ReferencedMessage,
   CallInfo,
   GroupEventInfo,
@@ -311,6 +330,7 @@ export type {
   NsfwAckPayload,
   ChannelDeletePayload,
   VoiceStatePayload,
+  VoiceChannelSessionPayload,
   VoiceMovedPayload,
   VoiceDisconnectedPayload,
   VoiceLeavePayload,
@@ -319,8 +339,11 @@ export type {
   VoiceTokenPayload,
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  NotificationDefaultPayload,
   DmRecipient,
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
+  SidebarPinsPayload,
+  SidebarPinOkPayload,
 } from "./wireServerChannels";

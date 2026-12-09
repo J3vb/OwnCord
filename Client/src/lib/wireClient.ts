@@ -207,6 +207,13 @@ export interface VoiceJoinPayload {
 /** Client → Server: leave current voice channel (no payload needed). */
 export type VoiceLeaveClientPayload = Record<string, never>;
 
+/** Client -> Server: set (or, empty, clear) the status line of the voice
+ *  channel this connection is in; channel_id must name that channel. */
+export interface VoiceStatusSetPayload {
+  readonly channel_id: number;
+  readonly status: string;
+}
+
 export interface VoiceMutePayload {
   readonly muted: boolean;
 }

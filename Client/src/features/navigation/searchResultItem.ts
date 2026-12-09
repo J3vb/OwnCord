@@ -8,6 +8,7 @@ import { blocksStore } from "@stores/blocks.store";
 import { parseTimestamp, resolveAuthor } from "../messaging/formatting";
 import { resolveDisplayName } from "@lib/ui/avatar";
 import { createImportedName, createImportedTag } from "../messaging/message-list/importedAuthor";
+import { createWebhookName, createWebhookTag } from "../messaging/message-list/webhookAuthor";
 import { formatDate } from "../../i18n/format";
 import { messagingText } from "../../i18n/messaging";
 
@@ -58,7 +59,15 @@ export function buildResultItem(
   const header = createElement("div", { class: "search-result-header" });
   const channel = createElement("span", { class: "search-result-channel" });
   setText(channel, resultChannelLabel(r));
-  if (r.imported_author !== undefined) {
+  if (r.webhook_author !== undefined) {
+    // No account behind it: the webhook's name and tag, and no @handle.
+    appendChildren(
+      header,
+      channel,
+      createWebhookName(r.webhook_author, "search-result-author"),
+      createWebhookTag(),
+    );
+  } else if (r.imported_author !== undefined) {
     // No account behind it: the Discord name and tag, and no @handle.
     appendChildren(
       header,

@@ -127,6 +127,19 @@ func buildGameActivityPolicy(enabled bool) []byte {
 	})
 }
 
+// notificationDefaultPayload is notification_default's payload and auth_ok's key: the admin's server default
+// notification level, "all" or "mentions"; "" means the admin set none.
+type notificationDefaultPayload struct {
+	Level string `json:"level"`
+}
+
+func buildNotificationDefault(level string) []byte {
+	return buildJSON(wsMsg{
+		Type:    MsgTypeNotificationDefault,
+		Payload: notificationDefaultPayload{Level: level},
+	})
+}
+
 // videoBitrateCapPayload is video_bitrate_cap's payload and auth_ok's key: per-person video
 // upload cap in bits per second (camera and screen together); 0 means no cap.
 type videoBitrateCapPayload struct {

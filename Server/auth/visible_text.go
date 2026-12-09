@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // maxCombiningRun is the most combining marks accepted in a row. Two covers
@@ -153,6 +155,61 @@ func CollapseSpaces(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// VisibleNameKey is the NFC form two names are compared in for "already taken",
+// with what changes nothing on screen dropped (control characters, line breaks,
+// blank fillers, idle format characters and variation selectors) and spaces
+// collapsed. What changes the rendering stays: an emoji ZWJ, FE0E/FE0F where
+// ValidateVisibleText accepts them, and a joiner inside a shaping script.
+func VisibleNameKey(s string) string {
+	runes := []rune(norm.NFC.String(s))
+	var b strings.Builder
+	b.Grow(len(s))
+	for i, r := range runes {
+		if !visibleInName(runes, i) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return CollapseSpaces(b.String())
+}
+
+// visibleInName reports whether runes[i] counts toward VisibleNameKey.
+func visibleInName(runes []rune, i int) bool {
+	r := runes[i]
+	switch {
+	case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp), isBlankFiller(r):
+		return false
+	case isAnyVariationSelector(r):
+		return (isVariationSelector(r) && i > 0 && isVariationBase(runes[i-1])) || isKeycapSelector(runes, i)
+	case unicode.In(r, unicode.Cf):
+		if r == zwj && zwjJoinsSymbols(runes, i) {
+			return true
+		}
+		return (r == zwj || r == zwnj) && joinerShapesScript(runes, i)
+	}
+	return true
+}
+
+const zwnj = '\u200c'
+
+// joinerShapesScript reports whether the ZWNJ or ZWJ at runes[i] sits between two letters or marks of a
+// script other than Latin or Common, where it changes how the letters join. Inherited combining marks
+// before it are skipped back to their base letter.
+func joinerShapesScript(runes []rune, i int) bool {
+	j := i - 1
+	for j >= 0 && unicode.Is(unicode.Inherited, runes[j]) {
+		j--
+	}
+	if j < 0 || i+1 >= len(runes) {
+		return false
+	}
+	return isShapedScriptLetter(runes[j]) && isShapedScriptLetter(runes[i+1])
+}
+
+func isShapedScriptLetter(r rune) bool {
+	return unicode.In(r, unicode.L, unicode.M) && !unicode.In(r, unicode.Latin, unicode.Common, unicode.Inherited)
 }
 
 // ValidateNewUsername is the strict check for a name being chosen: register,

@@ -63,12 +63,15 @@ beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
 
 3. **Write the release notes under the tag heading in `CHANGELOG.md`.**
    `release.yml` finds the `## vX.Y.Z` heading (a title may follow the
-   tag) and copies everything up to the next `## ` heading. If that section is
+   tag) and reads everything up to the next `## ` heading. If that section is
    missing or empty, it stops the publish. Normally you rename
    `## Unreleased` to the tag, then start a fresh `## Unreleased` above it.
 
-   **This section becomes the GitHub release page, word for word.** Nothing
-   rewrites it, so write it for end users:
+   **Part of this section becomes the GitHub release page, word for word:**
+   the intro paragraph, any `### Upgrading…` steps, `### Highlights` and
+   `### Known issues`, then a link to the full entry in `CHANGELOG.md`
+   (`scripts/release/release-page-notes.mjs`; a section without Highlights
+   stops the publish). Nothing rewrites it, so write it for end users:
    - one short paragraph saying what this release gives them;
    - then **Highlights**, **Added**, **Changed**, **Fixed** and
      **Known issues**, in plain language, without walls of PR numbers;

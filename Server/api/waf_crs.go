@@ -78,6 +78,14 @@ func newCRSWAF(paranoiaLevel int, block bool, onMatch func(types.MatchedRule)) (
 				SecRule REQUEST_METHOD "@streq POST" "id:1007,phase:1,pass,nolog,chain"
 					SecRule REQUEST_URI "@rx ^/api/v1/batch([?]|$)" "ctl:requestBodyAccess=Off"
 
+				# A webhook post (POST /api/webhooks/{id}/{token}, also under /api/v1) is chat text, like a
+				# WebSocket message, which this engine never sees: code snippets and shell lines false-positive
+				# the CRS and their excerpts would land in the log. Only the body is skipped, mirroring inline
+				# rule 900012; the URI and headers are still scored and the route keeps its per-IP limiter.
+				# 920420 goes too: the route also takes text/plain, which the CRS content-type policy refuses.
+				SecRule REQUEST_METHOD "@streq POST" "id:1008,phase:1,pass,nolog,chain"
+					SecRule REQUEST_URI "@rx ^/api(/v1)?/webhooks/[0-9]+/[^/?]+([?]|$)" "ctl:requestBodyAccess=Off,ctl:ruleRemoveById=920420"
+
 				Include @owasp_crs/*.conf
 
 				# Engine mode: DetectionOnly logs matches without interrupting;
@@ -108,16 +116,16 @@ func newCRSWAF(paranoiaLevel int, block bool, onMatch func(types.MatchedRule)) (
 // does not parse is cut at the first '?'.
 func logURIPath(raw string) string {
 	if u, err := url.ParseRequestURI(raw); err == nil {
-		return u.EscapedPath()
+		return redactWebhookToken(u.EscapedPath())
 	}
 	path, _, _ := strings.Cut(raw, "?")
-	return path
+	return redactWebhookToken(path)
 }
 
 var linkQueryValue = regexp.MustCompile(`(?i)(link=)[^&\s"']+`)
 
 func scrubLogQuery(s string) string {
-	return linkQueryValue.ReplaceAllString(s, "${1}[removed]")
+	return redactWebhookToken(linkQueryValue.ReplaceAllString(s, "${1}[removed]"))
 }
 
 // logCRSMatch is the per-rule CRS match logger, used in block mode (blocked

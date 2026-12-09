@@ -22,6 +22,7 @@ import { formatBadgeCount } from "../messaging/formatting";
 import { showContextMenu } from "@lib/ui/contextMenu";
 import { dmUnreadCount, totalDmUnread } from "@lib/dmUnread";
 import { dmStore, type DmChannel } from "@stores/dm.store";
+import { pinnedDms } from "./SidebarDmHelpers";
 import { channelsStore } from "@stores/channels.store";
 import { voiceStore } from "@stores/voice.store";
 import {
@@ -151,7 +152,7 @@ export function createDmFolder(opts: DmFolderOptions): TreeSection {
   }
 
   function render(): void {
-    const channels = dmStore.getState().channels;
+    const channels = pinnedDms(dmStore.getState().channels);
     const activeId = channelsStore.getState().activeChannelId;
     const collapsed = isCategoryCollapsed(DM_SECTION_COLLAPSED_KEY);
     paintHeader(channels, collapsed);

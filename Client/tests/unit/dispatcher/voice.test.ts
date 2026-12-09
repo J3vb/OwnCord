@@ -323,6 +323,26 @@ describe("WS Dispatcher", () => {
     expect(takeVoiceMoved(7)).toBe(true);
   });
 
+  it("joins the own room of a Join to create channel without tearing a live call down", async () => {
+    setMeUser();
+    patchVoice({ currentChannelId: 3, voiceStatus: "connected" });
+
+    mock.dispatch("voice_moved", { to_channel_id: 8, reason: "temp_room" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mockLeaveVoice).not.toHaveBeenCalled();
+    // A switch: the live call stays until the room accepts the join.
+    expect(voiceStore.getState().currentChannelId).toBe(3);
+    expect(voiceStore.getState().switchingTo).toBe(8);
+    expect(mock.ws.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "voice_join",
+        payload: { channel_id: 8, user_initiated: false },
+      }),
+    );
+    expect(takeVoiceMoved(8)).toBe(false);
+  });
+
   it("wires voice_disconnected to clearing the local voice session", async () => {
     setMeUser();
     patchVoice({ currentChannelId: 3 });

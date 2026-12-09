@@ -71,7 +71,14 @@ var SubjectInventory = []InventoryClass{
 	{"18c category user overrides", `SELECT COUNT(*) FROM category_user_overrides WHERE user_id = ?`, inventoryByUID},
 	{"18d thread follows", `SELECT COUNT(*) FROM thread_members WHERE user_id = ?`, inventoryByUID},
 	{"18e channel password grants", `SELECT COUNT(*) FROM channel_password_grants WHERE user_id = ?`, inventoryByUID},
+	{"18f sidebar pins", `SELECT COUNT(*) FROM sidebar_pins WHERE user_id = ?`, inventoryByUID},
+	{"18g sidebar pin revs", `SELECT COUNT(*) FROM sidebar_pin_revs WHERE user_id = ?`, inventoryByUID},
 	{"19 voice state", `SELECT COUNT(*) FROM voice_states WHERE user_id = ?`, inventoryByUID},
+	// 19a: the users delete only SET NULLs status_by, so the erasure clears the line itself; the
+	// erasure test also checks the text is gone.
+	{"19a voice channel status set", `SELECT COUNT(*) FROM voice_channel_sessions WHERE status_by = ?`, inventoryByUID},
+	// 19b: as 19a, the users delete only SET NULLs temp_owner_id; the erasure test also checks the name.
+	{"19b join-to-create rooms owned", `SELECT COUNT(*) FROM channels WHERE temp_owner_id = ?`, inventoryByUID},
 	{"20 replay events", `SELECT COUNT(*) FROM events WHERE ` + EventNamesUserPredicate, inventoryByUID},
 	{"20a channel retention updated_by", `SELECT COUNT(*) FROM channel_retention WHERE updated_by = ?`, inventoryByUID},
 	{"21 audit rows", `SELECT COUNT(*) FROM audit_log WHERE actor_id = ? OR (target_type = 'user' AND target_id = ?)`, inventoryBothIDs},

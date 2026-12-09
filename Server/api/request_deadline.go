@@ -151,7 +151,7 @@ func (w *deadlineWriter) WriteHeader(code int) {
 	if requestDeadlineRewritable(code) && errors.Is(w.ctx.Err(), context.DeadlineExceeded) {
 		w.rewritten = true
 		slog.WarnContext(w.ctx, "request deadline exceeded; answering 503 instead of the handler's failure",
-			"method", w.method, "path", truncateForLog(w.path, maxLoggedPathLen), "handler_status", code)
+			"method", w.method, "path", logPath(w.path), "handler_status", code)
 		h := w.Header()
 		// Drop only what described the handler's own body; outer security headers and the request id stay.
 		for _, k := range []string{"Content-Length", "Content-Encoding", "Content-Disposition", "ETag", "Last-Modified", "Location", "Set-Cookie"} {

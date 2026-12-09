@@ -173,3 +173,53 @@ describe("saved drafts racing on one channel", () => {
     expect(stored["10"]!.savedAt).toBeGreaterThan(stored["11"]!.savedAt);
   });
 });
+
+describe("saved drafts with a picked GIF", () => {
+  const KEY = "owncord:drafts:a.example:1";
+  const gif = {
+    url: "https://media.klipy.com/full/a.gif",
+    previewUrl: "https://media.klipy.com/p/a.gif",
+  };
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it("round-trips a GIF with text", () => {
+    saveDraft("a.example", 1, 10, { content: "hi", replyTo: null, gif });
+    expect(loadSavedDraft("a.example", 1, 10)).toEqual({ content: "hi", replyTo: null, gif });
+  });
+
+  it("keeps a draft that is only a GIF", () => {
+    saveDraft("a.example", 1, 10, { content: "", replyTo: null, gif });
+    expect(loadSavedDraft("a.example", 1, 10)?.gif).toEqual(gif);
+  });
+
+  it("loads an entry saved before GIFs were kept, with no gif", () => {
+    localStorage.setItem(KEY, JSON.stringify({ "10": { content: "old", savedAt: Date.now() } }));
+    expect(loadSavedDraft("a.example", 1, 10)).toEqual({ content: "old", replyTo: null });
+  });
+
+  it("ignores an entry whose gif is malformed", () => {
+    const savedAt = Date.now();
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        "10": { content: "x", gif: { url: 3, previewUrl: "p" }, savedAt },
+        "11": { content: "x", gif: "https://x/a.gif", savedAt },
+        "12": { content: "x", gif: { url: "", previewUrl: "p" }, savedAt },
+        "13": {
+          content: "x",
+          gif: { url: "javascript:x", previewUrl: "https://a/p.gif" },
+          savedAt,
+        },
+        "14": {
+          content: "x",
+          gif: { url: "https://a/b.gif", previewUrl: "http://a/p.gif" },
+          savedAt,
+        },
+      }),
+    );
+    for (const channel of [10, 11, 12, 13, 14])
+      expect(loadSavedDraft("a.example", 1, channel)).toBeNull();
+  });
+});

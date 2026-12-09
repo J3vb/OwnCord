@@ -360,6 +360,14 @@ describe("REST client requests", () => {
       path: "/users/me/sessions",
     },
     {
+      name: "editTempRoom",
+      reply: "ChannelResponse",
+      call: (a) => a.editTempRoom(5, { name: "den", voice_max_users: 4 }),
+      method: "PATCH",
+      path: "/channels/5/room",
+      body: { name: "den", voice_max_users: 4 },
+    },
+    {
       name: "getMessages (no options)",
       reply: "MessagesResponse",
       call: (a) => a.getMessages(5),
@@ -696,6 +704,14 @@ describe("REST client requests", () => {
         require_tag: true,
         default_auto_archive_minutes: 1440,
       },
+    },
+    {
+      name: "adminSetJoinToCreate",
+      reply: "ChannelResponse",
+      call: (a) => a.adminSetJoinToCreate(4, true),
+      method: "PUT",
+      path: "/moderation/channels/4/join-to-create",
+      body: { enabled: true },
     },
     {
       name: "adminDeleteChannel",

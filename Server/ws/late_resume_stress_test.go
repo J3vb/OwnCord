@@ -101,7 +101,7 @@ func TestRecipientsFrame_ResumeLoopNeverMissesOrDuplicates(t *testing.T) {
 		wg.Go(func() {
 			defer producing.Add(-1)
 			for i := range nFrames / 2 {
-				h.broadcastChannelScoped(ctx, f.chID, renameFrame(), "channel_update")
+				h.broadcastChannelScoped(ctx, f.chID, renameFrame())
 				if i%3 == 0 {
 					h.BroadcastToAll([]byte(`{"type":"roles_update","payload":{}}`))
 				}

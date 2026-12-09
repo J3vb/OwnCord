@@ -22,6 +22,9 @@
               "enabled": true
             },
             "motd": "Welcome!",
+            "notification_default": {
+              "level": ""
+            },
             "replay_source": "none",
             "server_name": "OwnCord Server",
             "upload_policy": {
@@ -62,6 +65,7 @@
               "listening_activity": true,
               "message_retry_floor_ms": 0,
               "message_retry_window_seconds": 86400,
+              "sidebar_pins": true,
               "thread_follows": true,
               "threads": true
             },
@@ -80,6 +84,7 @@
                 "category_id": "<id:number>",
                 "category_position": 0,
                 "id": "<id:number>",
+                "join_to_create": false,
                 "last_message_id": "<id:number>",
                 "last_read_message_id": "<id:number>",
                 "mention_count": 0,
@@ -90,6 +95,8 @@
                 "position": 0,
                 "private": false,
                 "slow_mode": 0,
+                "temp_owner_id": "<id:number>",
+                "temp_room": false,
                 "topic": "",
                 "type": "text",
                 "unread_count": 0,
@@ -110,6 +117,7 @@
                 "category_id": "<id:number>",
                 "category_position": 0,
                 "id": "<id:number>",
+                "join_to_create": false,
                 "last_message_id": "<id:number>",
                 "last_read_message_id": "<id:number>",
                 "mention_count": 0,
@@ -120,6 +128,8 @@
                 "position": 1,
                 "private": false,
                 "slow_mode": 0,
+                "temp_owner_id": "<id:number>",
+                "temp_room": false,
                 "topic": "",
                 "type": "voice",
                 "unread_count": 0,
@@ -207,7 +217,12 @@
             ],
             "server_name": "OwnCord Server",
             "server_time_ms": "<clock:number>",
+            "sidebar_pins": {
+              "channel_ids": [],
+              "rev": 0
+            },
             "threads": [],
+            "voice_channel_sessions": [],
             "voice_states": []
           },
           "type": "ready"
@@ -332,6 +347,9 @@
               "enabled": true
             },
             "motd": "Welcome!",
+            "notification_default": {
+              "level": ""
+            },
             "replay_source": "none",
             "server_name": "OwnCord Server",
             "upload_policy": {
@@ -372,6 +390,7 @@
               "listening_activity": true,
               "message_retry_floor_ms": 0,
               "message_retry_window_seconds": 86400,
+              "sidebar_pins": true,
               "thread_follows": true,
               "threads": true
             },
@@ -390,6 +409,7 @@
                 "category_id": "<id:number>",
                 "category_position": 0,
                 "id": "<id:number>",
+                "join_to_create": false,
                 "last_message_id": "<id:number>",
                 "last_read_message_id": "<id:number>",
                 "mention_count": 0,
@@ -400,6 +420,8 @@
                 "position": 0,
                 "private": false,
                 "slow_mode": 0,
+                "temp_owner_id": "<id:number>",
+                "temp_room": false,
                 "topic": "",
                 "type": "text",
                 "unread_count": 0,
@@ -420,6 +442,7 @@
                 "category_id": "<id:number>",
                 "category_position": 0,
                 "id": "<id:number>",
+                "join_to_create": false,
                 "last_message_id": "<id:number>",
                 "last_read_message_id": "<id:number>",
                 "mention_count": 0,
@@ -430,6 +453,8 @@
                 "position": 1,
                 "private": false,
                 "slow_mode": 0,
+                "temp_owner_id": "<id:number>",
+                "temp_room": false,
                 "topic": "",
                 "type": "voice",
                 "unread_count": 0,
@@ -517,7 +542,12 @@
             ],
             "server_name": "OwnCord Server",
             "server_time_ms": "<clock:number>",
+            "sidebar_pins": {
+              "channel_ids": [],
+              "rev": 0
+            },
             "threads": [],
+            "voice_channel_sessions": [],
             "voice_states": []
           },
           "type": "ready"

@@ -538,9 +538,12 @@ async function bootGif(
 }
 
 test.describe("GIF picker", () => {
-  test("opens trending from the server's GIF proxy and sends the selected GIF", async ({
+  test("with Send GIFs right away on, opens trending and sends the selected GIF at once", async ({
     page,
   }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("owncord:settings:sendGifsImmediately", "true"),
+    );
     await bootGif(page, gifRoutes({ results: [GIF_TINY_TRENDING, gifResult("2", "Happy dog")] }), {
       image: { [`url:${GIF_TINY_URL}`]: PNG_BYTES },
     });

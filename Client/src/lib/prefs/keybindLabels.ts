@@ -15,6 +15,7 @@ const ACTION_LABEL_KEYS: Readonly<Record<ActionId, SettingsTextKey>> = {
   toggleCamera: "keybinds.action.toggleCamera",
   toggleScreenshare: "keybinds.action.toggleScreenshare",
   disconnect: "keybinds.action.disconnect",
+  toggleStreamerMode: "keybinds.action.toggleStreamerMode",
   search: "keybinds.action.searchMessages",
   uploadFile: "keybinds.action.uploadFile",
   emojiPicker: "keybinds.action.emojiPicker",

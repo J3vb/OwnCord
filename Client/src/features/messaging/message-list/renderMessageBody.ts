@@ -18,10 +18,11 @@ import { formatClockTime } from "../formatting";
 import { resolveAuthor } from "../formatting";
 import { createAvatarElement, pickAvatarColor } from "../../profiles/avatar";
 import { createImportedAvatar, createImportedName, createImportedTag } from "./importedAuthor";
+import { createWebhookAvatar, createWebhookName, createWebhookTag } from "./webhookAuthor";
 import { resolveDisplayName } from "@lib/ui/avatar";
 import { renderMessageContent } from "../content/contentParser";
 import { readableRoleColor } from "@lib/prefs/themes";
-import { isLoneImageEmbed, renderUrlEmbeds } from "../content/media";
+import { isLoneImageEmbed, renderUrlEmbeds, splitTrailingImageEmbed } from "../content/media";
 import { serverCardsFor } from "../content/serverPreviews";
 import {
   isGalleryImage,
@@ -161,6 +162,8 @@ export function renderRowAvatar(
   author: ReturnType<typeof resolveAuthor>,
 ): HTMLDivElement {
   const imported = msg.importedAuthor;
+  // A webhook has no account to open either: its picture is not a control.
+  if (msg.webhookAuthor !== undefined) return createWebhookAvatar(msg.webhookAuthor, "msg-avatar");
   // An imported author has no account to open, so its avatar carries no user id.
   if (imported !== undefined) return createImportedAvatar(imported, "msg-avatar");
   return createAvatarElement(author, {
@@ -189,6 +192,9 @@ function renderAuthorName(
   roleColor: string,
 ): HTMLElement {
   const imported = msg.importedAuthor;
+  if (msg.webhookAuthor !== undefined) {
+    return createWebhookName(msg.webhookAuthor, "msg-author msg-author--imported");
+  }
   if (imported !== undefined) {
     return createImportedName(imported, "msg-author msg-author--imported");
   }
@@ -231,7 +237,8 @@ export function renderMessageHeader(
     formatClockTime(msg.timestamp),
   );
   appendChildren(header, compactTime, authorEl);
-  if (msg.importedAuthor !== undefined) header.appendChild(createImportedTag());
+  if (msg.webhookAuthor !== undefined) header.appendChild(createWebhookTag());
+  else if (msg.importedAuthor !== undefined) header.appendChild(createImportedTag());
   header.appendChild(time);
   return header;
 }
@@ -248,7 +255,7 @@ function appendReactionsIfAny(
 }
 
 /** Put the parsed text into `box`, wrapped where it needs a hook or is hidden. */
-function appendTextBody(box: HTMLElement, msg: Message, body: Node): void {
+function appendTextBody(box: HTMLElement, msg: Message, body: Node, tail?: Node): void {
   if (msg.status === "uploading" && msg.correlationId !== null) {
     // A queued row's Cancel describes itself by this text (3A-9).
     const wrap = createElement("div", { id: `msg-body-${msg.correlationId}` });
@@ -261,7 +268,17 @@ function appendTextBody(box: HTMLElement, msg: Message, body: Node): void {
     wrap.hidden = true;
     wrap.appendChild(body);
     box.appendChild(wrap);
-  } else if (!isVoiceOnly(msg)) box.appendChild(body);
+  } else if (!isVoiceOnly(msg)) {
+    box.appendChild(body);
+    if (tail !== undefined) {
+      // The trailing image link: the embed stands in for it, and the text
+      // comes back if the embed goes.
+      const wrap = createElement("div", { "data-lone-image-text": "" });
+      wrap.hidden = true;
+      wrap.appendChild(tail);
+      box.appendChild(wrap);
+    }
+  }
 }
 
 /** An ordinary message's text, files and embeds, thread chip and reactions. */
@@ -277,10 +294,22 @@ function appendStandardBody(
   // unconfirmed-optimistic sentinel shared by every pending row, so it is not
   // a unique identity — those parse uncached.
   const cacheKey = msg.id === 0 ? undefined : `${msg.id}\u0000${msg.editedAt ?? ""}`;
-  const body = renderMessageContent(msg.content, mentionInfoOf(msg), cacheKey);
+  // Text above a trailing image link is parsed on its own, so the link line
+  // can stand aside for its embed.
+  const trailing = msg.status === "uploading" ? null : splitTrailingImageEmbed(msg.content);
+  const info = mentionInfoOf(msg);
+  const body =
+    trailing === null
+      ? renderMessageContent(msg.content, info, cacheKey)
+      : renderMessageContent(
+          trailing.head,
+          info,
+          cacheKey === undefined ? undefined : `${cacheKey}\u0000head`,
+        );
+  const tail = trailing === null ? undefined : renderMessageContent(trailing.url, info);
   // A forward's text, files and embeds sit inside its "Forwarded" frame.
   const box = msg.forward === undefined ? el : startForwardBlock();
-  appendTextBody(box, msg, body);
+  appendTextBody(box, msg, body, tail);
   if (msg.editedAt !== null) {
     box.appendChild(
       createElement(

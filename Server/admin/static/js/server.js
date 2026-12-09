@@ -16,6 +16,9 @@ const OWNER_MOVABLE_KEY='voice_owner_movable';
    reads as on, as the server does (service.GameActivityEnabled). Manage Server
    may change it; it is not owner-only. */
 const GAME_ACTIVITY_KEY='game_activity_enabled';
+/* The level members' apps use when the member chose none: '' (no default), 'all' or 'mentions'. */
+const NOTIF_DEFAULT_KEY='default_notification_level';
+const NOTIF_DEFAULTS=[['','No default'],['all','All messages'],['mentions','Only @mentions']];
 /* The text channel that greets each new member; empty is off (WP 8.6). */
 const WELCOME_KEY='welcome_channel_id';
 /* The video upload cap per person, camera and screen share together, in
@@ -59,7 +62,7 @@ function updateVideoHint(){
   el.textContent=up&&cap?videoViewerHint(/** @type {HTMLInputElement} */(up).value,/** @type {HTMLSelectElement} */(cap).value):'';
 }
 function videoCapChanged(){updateVideoHint();markSettingsChanged()}
-const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,...EXT_KEYS];
+const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS];
 /* An extension list as the server stores it: lower case, no dots, deduped,
    comma-separated; so a respelled but equal list is not a change. */
 function extListNorm(v){return[...new Set(String(v||'').split(/[\s,]+/).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))].join(',')}
@@ -174,6 +177,8 @@ async function renderSettings(){
   const gameActivityOn=settingNorm(GAME_ACTIVITY_KEY,v(GAME_ACTIVITY_KEY))==='true';
   html+=settingsCard('Member activity (games and music)',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+GAME_ACTIVITY_KEY+'-name">Show what members are playing and listening to</div><div class="setting-desc" id="s-'+GAME_ACTIVITY_KEY+'-desc">This covers games and music. Turn it off and no one sees what anyone is playing or listening to on this server. Games and songs already shown are cleared at once, and members\' apps stop sending them</div></div><div class="setting-ctrl"><button class="toggle '+(gameActivityOn?'on':'')+'" id="s-'+GAME_ACTIVITY_KEY+'" role="switch" aria-checked="'+gameActivityOn+'" aria-labelledby="s-'+GAME_ACTIVITY_KEY+'-name" aria-describedby="s-'+GAME_ACTIVITY_KEY+'-desc" data-action="toggleSetting"></button></div></div>');
+  html+=settingsCard('Default notifications',
+    settingsRow(NOTIF_DEFAULT_KEY,'Default notification level','What members\' apps notify for when the member has not chosen a level for the server or a channel. A channel can set its own default in its settings. It can make members\' apps quieter, never louder than the level set in the app: Only @mentions quiets apps set to All messages, and All messages changes nothing for apps set to Only @mentions or Nothing (new installs start at Only @mentions). Phone push is not affected',afkSelect('s-'+NOTIF_DEFAULT_KEY,NOTIF_DEFAULTS,settingNorm(NOTIF_DEFAULT_KEY,v(NOTIF_DEFAULT_KEY)),' aria-describedby="s-'+NOTIF_DEFAULT_KEY+'-desc" data-change-action="markSettingsChanged"')));
   html+=await welcomeCard(v(WELCOME_KEY));
   const owner=isOwner();
   const extInput=k=>'<input class="form-input" id="s-'+k+'" value="'+esc(v(k).split(',').filter(Boolean).join(', '))+'" aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged"'+(owner?'':' disabled')+'>';

@@ -109,6 +109,10 @@ type Channel struct {
 	PasswordHash                   *string `json:"passwordHash"`
 	PasswordVersion                int64   `json:"passwordVersion"`
 	ImportPending                  int64   `json:"importPending"`
+	DefaultNotificationLevel       *string `json:"defaultNotificationLevel"`
+	JoinToCreate                   int64   `json:"joinToCreate"`
+	TempRoom                       int64   `json:"tempRoom"`
+	TempOwnerID                    *int64  `json:"tempOwnerId"`
 }
 
 type ChannelCategory struct {
@@ -388,6 +392,13 @@ type MessageUnfurl struct {
 	ContentVersion string `json:"contentVersion"`
 }
 
+type MessageWebhookAuthor struct {
+	MessageID int64   `json:"messageId"`
+	WebhookID *int64  `json:"webhookId"`
+	Name      string  `json:"name"`
+	AvatarID  *string `json:"avatarId"`
+}
+
 type MessagesFt struct {
 	Content string `json:"content"`
 }
@@ -611,6 +622,17 @@ type Setting struct {
 	Value string `json:"value"`
 }
 
+type SidebarPin struct {
+	UserID    int64  `json:"userId"`
+	ChannelID int64  `json:"channelId"`
+	CreatedAt string `json:"createdAt"`
+}
+
+type SidebarPinRev struct {
+	UserID int64 `json:"userId"`
+	Rev    int64 `json:"rev"`
+}
+
 type Sticker struct {
 	ID         int64   `json:"id"`
 	Name       string  `json:"name"`
@@ -707,6 +729,14 @@ type UserStorage struct {
 	QuotaMb   *int64 `json:"quotaMb"`
 }
 
+type VoiceChannelSession struct {
+	ChannelID int64  `json:"channelId"`
+	StartedAt string `json:"startedAt"`
+	Status    string `json:"status"`
+	StatusBy  *int64 `json:"statusBy"`
+	Rev       int64  `json:"rev"`
+}
+
 type VoiceState struct {
 	UserID         int64  `json:"userId"`
 	ChannelID      int64  `json:"channelId"`
@@ -719,4 +749,16 @@ type VoiceState struct {
 	ServerMuted    int64  `json:"serverMuted"`
 	ServerDeafened int64  `json:"serverDeafened"`
 	ServerMutedBy  *int64 `json:"serverMutedBy"`
+}
+
+type Webhook struct {
+	ID            int64   `json:"id"`
+	ChannelID     int64   `json:"channelId"`
+	Name          string  `json:"name"`
+	AvatarID      *string `json:"avatarId"`
+	TokenHash     []byte  `json:"tokenHash"`
+	AllowEveryone int64   `json:"allowEveryone"`
+	CreatedBy     *int64  `json:"createdBy"`
+	CreatedAt     string  `json:"createdAt"`
+	LastUsedAt    *string `json:"lastUsedAt"`
 }

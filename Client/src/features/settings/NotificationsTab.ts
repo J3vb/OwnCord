@@ -23,11 +23,13 @@ import {
   NOTIFICATION_LEVELS,
   getGlobalNotificationLevel,
   getServerNotificationLevel,
+  serverNotificationDefaultInForce,
   setGlobalNotificationLevel,
   setServerNotificationLevel,
   clearServerNotificationLevel,
   type NotificationLevel,
 } from "@lib/prefs/notificationLevel";
+import { onServerNotificationDefaultsChange } from "@lib/prefs/notificationDefaults";
 import { desktop } from "../../platform/desktop";
 import { settingsText as t } from "../../i18n/settings";
 import { buildChoiceRow } from "./settingRow";
@@ -38,8 +40,19 @@ import {
   buildMutedChannelsSection,
 } from "./NotificationsLists";
 
+/**
+ * "Follow" names the admin's server default while it decides the level, else
+ * the global setting: a default louder than the global level does not apply.
+ */
+function followLabel(): string {
+  const admin = serverNotificationDefaultInForce();
+  return admin === null
+    ? t("notifications.serverLevel.follow")
+    : t("notifications.serverLevel.followServer", { level: LEVEL_LABELS[admin]() });
+}
+
 /** The notification level row: All / Mentions only / Nothing, as one segmented choice. */
-function buildLevelRow(signal: AbortSignal): HTMLDivElement {
+function buildLevelRow(signal: AbortSignal, onSaved: () => void): HTMLDivElement {
   return buildChoiceRow<NotificationLevel>({
     signal,
     label: t("notifications.level.label"),
@@ -47,7 +60,10 @@ function buildLevelRow(signal: AbortSignal): HTMLDivElement {
     testId: "notification-level",
     options: NOTIFICATION_LEVELS.map((level) => [level, LEVEL_LABELS[level]()]),
     current: getGlobalNotificationLevel,
-    save: setGlobalNotificationLevel,
+    save: (level) => {
+      setGlobalNotificationLevel(level);
+      onSaved();
+    },
   }).row;
 }
 
@@ -58,7 +74,9 @@ function buildLevelRow(signal: AbortSignal): HTMLDivElement {
  * other server. Stored against the host (see @lib/prefs/notificationLevel), so the
  * choice returns when you switch back.
  */
-function buildServerLevelRow(signal: AbortSignal): HTMLDivElement | null {
+function buildServerLevelRow(
+  signal: AbortSignal,
+): { readonly row: HTMLDivElement; readonly relabel: () => void } | null {
   if (getChannelMutesHost() === null) return null;
   const row = createElement("div", {
     class: "setting-row",
@@ -76,14 +94,18 @@ function buildServerLevelRow(signal: AbortSignal): HTMLDivElement | null {
     "aria-label": t("notifications.serverLevel.label"),
     "data-testid": "server-notification-level",
   });
-  const options: ReadonlyArray<{ value: string; label: string }> = [
-    { value: "", label: t("notifications.serverLevel.follow") },
-    ...NOTIFICATION_LEVELS.map((level) => ({ value: level, label: LEVEL_LABELS[level]() })),
-  ];
-  for (const { value, label } of options) {
-    select.appendChild(createElement("option", { value }, label));
+  const followOption = createElement("option", { value: "" }, followLabel());
+  select.appendChild(followOption);
+  for (const level of NOTIFICATION_LEVELS) {
+    select.appendChild(createElement("option", { value: level }, LEVEL_LABELS[level]()));
   }
   select.value = getServerNotificationLevel() ?? "";
+  // An admin changing the default while this tab is open relabels the option
+  // at once; so does a change of the global level (the caller's relabel).
+  const relabel = (): void => setText(followOption, followLabel());
+  const stopFollowing = onServerNotificationDefaultsChange(relabel);
+  if (signal.aborted) stopFollowing();
+  else signal.addEventListener("abort", stopFollowing, { once: true });
   select.addEventListener(
     "change",
     () => {
@@ -94,7 +116,7 @@ function buildServerLevelRow(signal: AbortSignal): HTMLDivElement | null {
   );
 
   appendChildren(row, info, select);
-  return row;
+  return { row, relabel };
 }
 
 /** Label and description of each per-sound switch. */
@@ -266,9 +288,9 @@ export function buildNotificationsTab(signal: AbortSignal): HTMLDivElement {
   alerts.card.appendChild(permissionRow);
   appendPushRow(permissionRow, signal);
 
-  alerts.card.appendChild(buildLevelRow(signal));
-  const serverLevelRow = buildServerLevelRow(signal);
-  if (serverLevelRow !== null) alerts.card.appendChild(serverLevelRow);
+  const serverLevel = buildServerLevelRow(signal);
+  alerts.card.appendChild(buildLevelRow(signal, () => serverLevel?.relabel()));
+  if (serverLevel !== null) alerts.card.appendChild(serverLevel.row);
 
   const toggles: ReadonlyArray<{ key: string; label: string; desc: string; fallback: boolean }> = [
     {

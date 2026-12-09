@@ -51,6 +51,7 @@ var unusedExportInterfaceMethods = map[string]bool{
 	"Lock": true, "Unlock": true, "RLock": true, "RUnlock": true,
 	"Open": true, "Stat": true, "ReadDir": true, "Sys": true, "Name": true,
 	"Size": true, "Mode": true, "ModTime": true, "IsDir": true,
+	"OnStart": true, "OnEnd": true, "ForceFlush": true,
 }
 
 // unusedExportInterfacePrefixes are method-name prefixes whose methods are

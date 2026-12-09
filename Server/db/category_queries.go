@@ -177,6 +177,8 @@ type NewChannel struct {
 	// created because CategoryName matched none. The caller owes that creation an
 	// audit row and a manager broadcast, since it bypassed the category routes.
 	CreatedCategory *int64
+	// DefaultNotificationLevel is "all", "mentions" or "" (follow the server default).
+	DefaultNotificationLevel string
 }
 
 // CreateChannelIn inserts a channel and returns its id; category resolution and the
@@ -191,11 +193,12 @@ func (d *DB) CreateChannelIn(ctx context.Context, c NewChannel) (int64, error) {
 		}
 		createdID = created
 		res, err := q.CreateChannel(ctx, dbgen.CreateChannelParams{
-			Name:       c.Name,
-			Type:       c.Type,
-			CategoryID: catID,
-			Topic:      strToNullPtr(c.Topic),
-			Position:   int64(c.Position),
+			Name:                     c.Name,
+			Type:                     c.Type,
+			CategoryID:               catID,
+			Topic:                    strToNullPtr(c.Topic),
+			Position:                 int64(c.Position),
+			DefaultNotificationLevel: strToNullPtr(c.DefaultNotificationLevel),
 		})
 		if err != nil {
 			return err

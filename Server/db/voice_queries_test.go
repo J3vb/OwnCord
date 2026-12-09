@@ -57,9 +57,13 @@ CREATE TABLE IF NOT EXISTS channels (
     thread_last_activity_at TEXT,
     forum_require_tag INTEGER NOT NULL DEFAULT 0,
     forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
+    default_notification_level TEXT,
     import_pending INTEGER NOT NULL DEFAULT 0,
     password_hash TEXT,
     password_version INTEGER NOT NULL DEFAULT 0,
+    join_to_create INTEGER NOT NULL DEFAULT 0,
+    temp_room INTEGER NOT NULL DEFAULT 0,
+    temp_owner_id INTEGER,
     is_group         INTEGER NOT NULL DEFAULT 0
 );
 `)
@@ -96,6 +100,13 @@ CREATE TABLE IF NOT EXISTS voice_states (
     joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_voice_states_channel ON voice_states(channel_id);
+CREATE TABLE IF NOT EXISTS voice_channel_sessions (
+    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+    started_at TEXT    NOT NULL,
+    status     TEXT    NOT NULL DEFAULT '',
+    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    rev        INTEGER NOT NULL DEFAULT 1
+);
 `)},
 	}
 	mustDo(t, "MigrateFS", db.MigrateFS(database, migrFS))

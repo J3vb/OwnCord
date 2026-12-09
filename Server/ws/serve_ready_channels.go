@@ -34,7 +34,12 @@ func readyChannelPayloads(visibleChannels []db.Channel, grants permissions.Membe
 			"afk": visibleChannels[i].AFK,
 			// Whether a voice channel has a password; the same for every viewer.
 			"password_protected": visibleChannels[i].JoinLocked,
-			"private":            privacy.PrivateOf(&visibleChannels[i]), // 3D-6, channel-level
+			// Join-to-create: joining a hub opens the member's own temporary room, which its owner
+			// may rename and limit.
+			"join_to_create": visibleChannels[i].JoinToCreate,
+			"temp_room":      visibleChannels[i].TempRoom,
+			"temp_owner_id":  visibleChannels[i].TempOwnerID,
+			"private":        privacy.PrivateOf(&visibleChannels[i]), // 3D-6, channel-level
 			// Whether THIS caller acknowledged the label. Always present, like nsfw: false for an
 			// unlabelled channel (two meanings for "absent" is what the other NSFW fields avoid).
 			"nsfw_acknowledged": ackMap[visibleChannels[i].ID],
@@ -50,6 +55,10 @@ func readyChannelPayloads(visibleChannels []db.Channel, grants permissions.Membe
 		if visibleChannels[i].Forum != nil {
 			// The forum's settings and tags. can_send means "may create posts"; a forum has no unread state.
 			entry["forum"] = visibleChannels[i].Forum
+		}
+		// The admin's default notification level; absent while the channel follows the server default.
+		if level := visibleChannels[i].DefaultNotificationLevel; level != "" {
+			entry["default_notification_level"] = level
 		}
 		if carriesChatState(visibleChannels[i].Type) {
 			if u, ok := unreadMap[visibleChannels[i].ID]; ok {

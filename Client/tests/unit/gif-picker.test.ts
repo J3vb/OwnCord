@@ -408,7 +408,7 @@ describe("GifPicker", () => {
       const firstItem = picker.element.querySelector(".gp-item") as HTMLElement;
       firstItem.click();
 
-      expect(onSelect).toHaveBeenCalledWith(TRENDING_GIFS[0]!.fullUrl);
+      expect(onSelect).toHaveBeenCalledWith(TRENDING_GIFS[0]!.fullUrl, TRENDING_GIFS[0]!.url);
       picker.destroy();
     });
 
@@ -437,7 +437,7 @@ describe("GifPicker", () => {
       TRENDING_GIFS.forEach((gif, i) => {
         onSelect.mockClear();
         items[i]!.click();
-        expect(onSelect).toHaveBeenCalledWith(gif.fullUrl);
+        expect(onSelect).toHaveBeenCalledWith(gif.fullUrl, gif.url);
       });
       picker.destroy();
     });
@@ -839,7 +839,7 @@ describe("GifPicker", () => {
       firstItem.focus();
       firstItem.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 
-      expect(onSelect).toHaveBeenCalledWith(TRENDING_GIFS[0]!.fullUrl);
+      expect(onSelect).toHaveBeenCalledWith(TRENDING_GIFS[0]!.fullUrl, TRENDING_GIFS[0]!.url);
       expect(onClose).toHaveBeenCalledOnce();
       picker.destroy();
     });
@@ -1228,7 +1228,7 @@ describe("GifPicker", () => {
       const items = picker.element.querySelectorAll<HTMLElement>(".gp-item");
       expect(Array.from(items).map((i) => i.dataset.fullUrl)).toEqual(favs.map((f) => f.url));
       items[1]!.click();
-      expect(onSelect).toHaveBeenCalledWith(favs[1]!.url);
+      expect(onSelect).toHaveBeenCalledWith(favs[1]!.url, favs[1]!.preview_url);
       picker.destroy();
     });
 

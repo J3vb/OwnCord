@@ -161,6 +161,14 @@ export function isSameDay(a: string, b: string): boolean {
   );
 }
 
+/** Webhook posts share the hidden account's id, so they are told apart by name (one hook may post under several names) and by which webhook it was. */
+function sameWebhookAuthor(prev: Message, curr: Message): boolean {
+  return (
+    prev.webhookAuthor?.name === curr.webhookAuthor?.name &&
+    prev.webhookAuthor?.webhook_id === curr.webhookAuthor?.webhook_id
+  );
+}
+
 export function shouldGroup(prev: Message, curr: Message): boolean {
   // A server row (call log, group event) is its own block: it never joins a run, and nothing joins it.
   if (isServerRowKind(prev.kind) || isServerRowKind(curr.kind)) return false;
@@ -168,6 +176,7 @@ export function shouldGroup(prev: Message, curr: Message): boolean {
   // Every imported message shares the hidden account's id, so the Discord name
   // is what tells two authors apart.
   if (prev.importedAuthor?.name !== curr.importedAuthor?.name) return false;
+  if (!sameWebhookAuthor(prev, curr)) return false;
   if (prev.deleted || curr.deleted) return false;
   // A reply carries its quoted-parent header, so it starts a new block.
   if (curr.replyTo !== null) return false;

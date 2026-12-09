@@ -95,7 +95,7 @@ func normalizeMaxUploadBytes(v string) (string, error) {
 }
 
 // normalizeValueSetting validates the settings whose limits the wizard shares (plus voice_owner_movable,
-// game_activity_enabled and the video cap); ok=false for any other key.
+// game_activity_enabled, the video cap and the default notification level); ok=false for any other key.
 func normalizeValueSetting(key, value string) (normalized string, ok bool, err error) {
 	switch key {
 	case "server_name":
@@ -112,6 +112,8 @@ func normalizeValueSetting(key, value string) (normalized string, ok bool, err e
 		normalized, err = normalizeVoiceMaxVideoKbps(key, value)
 	case ServerUploadMbpsKey:
 		normalized, err = normalizeServerUploadMbps(key, value)
+	case DefaultNotificationLevelKey:
+		normalized, err = NormalizeDefaultNotificationLevel(key, value)
 	case VoiceOwnerMovableKey, GameActivityEnabledKey:
 		var parsed bool
 		if parsed, err = parseSettingsPatchBool(value); err != nil {

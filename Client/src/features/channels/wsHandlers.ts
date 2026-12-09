@@ -34,6 +34,7 @@ import {
   isHeldUnread,
   writeReadPointer,
 } from "@stores/readState";
+import { applySidebarPins } from "../../stores/sidebarPins.store";
 import { hasReceivedReady } from "../../lib/net/serverCapabilities";
 import { showToast } from "../../lib/ui/toast";
 import { notifyChannelActivity } from "../notifications/notifications";
@@ -49,6 +50,11 @@ import { WsErrorCode, ServerMessageType as S } from "@lib/protocolTypes";
 
 import { handleGameActivityPolicy, handlePresence, handlePresenceBatch } from "./wsGameActivity";
 import {
+  applyChannelNotificationDefault,
+  forgetChannelNotificationDefault,
+  handleNotificationDefault,
+} from "./wsNotificationDefaults";
+import {
   deferMentionAlert,
   matchMentionEntry,
   threadNotifyContext,
@@ -63,7 +69,8 @@ export {
   applyReadyEmoji,
   applyReadyStickers,
 } from "./wsReadySlices";
-export { applyReadyGameActivities, applyAuthOkGameActivityPolicy } from "./wsGameActivity";
+export { applyReadyGameActivities } from "./wsGameActivity";
+export { applyAuthOkChannelPolicies } from "./wsAuthOkPolicies";
 export { resetChannelActivity } from "./wsMentionAlerts";
 
 /**
@@ -127,10 +134,12 @@ export function handleMarkUnreadError(payload: Payload<"error">, id: string | un
 
 export function handleChannelCreate(payload: Payload<"channel_create">): void {
   addChannel(payload);
+  applyChannelNotificationDefault(payload);
 }
 
 export function handleChannelUpdate(payload: Payload<"channel_update">): void {
   updateChannel(payload);
+  applyChannelNotificationDefault(payload);
 }
 
 /** The manager's category list changed: replace what we hold. */
@@ -263,6 +272,7 @@ export function handleChannelDelete(payload: Payload<"channel_delete">): void {
   // If the deleted channel is the active one, redirect to the first text channel.
   const activeId = channelsStore.select((s) => s.activeChannelId);
   removeChannel(payload.id);
+  forgetChannelNotificationDefault(payload.id);
   if (payload.id === activeId) {
     const firstText = firstTextInSidebarOrder(channelsStore.getState().channels);
     setActiveChannel(firstText?.id ?? null);
@@ -393,6 +403,17 @@ export function handleUserUpdate(payload: Payload<"user_update">): void {
   }
 }
 
+/** sidebar_pins_update: the whole pinned list; the store drops one older than it holds. */
+export function handleSidebarPinsUpdate(payload: Payload<"sidebar_pins_update">): void {
+  applySidebarPins(payload.channel_ids, payload.rev);
+}
+
+/** sidebar_pin_ok carries the list the change left; it goes through the same rev check as the update. */
+export function handleSidebarPinOk(payload: Payload<"sidebar_pin_ok">): void {
+  log.debug("Sidebar pin acknowledged", { channelId: payload.channel_id, pinned: payload.pinned });
+  applySidebarPins(payload.channel_ids, payload.rev);
+}
+
 // Channels, members, presence, emoji and the read pointer.
 export const wsRoutes: readonly WsRoute[] = [
   route(S.PRESENCE, () => handlePresence),
@@ -413,5 +434,8 @@ export const wsRoutes: readonly WsRoute[] = [
   route(S.EMOJI_UPDATE, () => handleEmojiUpdate),
   route(S.STICKER_UPDATE, () => handleStickerUpdate),
   route(S.GAME_ACTIVITY_POLICY, () => handleGameActivityPolicy),
+  route(S.NOTIFICATION_DEFAULT, () => handleNotificationDefault),
   route(S.USER_UPDATE, () => handleUserUpdate),
+  route(S.SIDEBAR_PINS_UPDATE, () => handleSidebarPinsUpdate),
+  route(S.SIDEBAR_PIN_OK, () => handleSidebarPinOk),
 ];

@@ -27,6 +27,7 @@ import {
   setJoinAnswerWait,
 } from "./joinRequest";
 import { joinAnswerWaitFor } from "./wsErrors";
+import { sendUserJoin } from "./joinClick";
 import {
   noteVoiceMoved,
   noteAfkMove,
@@ -37,6 +38,7 @@ import {
   callEndedByServerRecently,
 } from "./moveHint";
 import { settleVoiceLeave } from "./leaveOwed";
+import { handleVoiceChannelSession, pruneEmptyVoiceSessions } from "./channelSessions";
 import { channelsStore } from "../../stores/channels.store";
 import { membersStore, memberDisplayName } from "../../stores/members.store";
 import { livekitSession, cancelVoiceRejoin, log, route } from "../connection/dispatchContext";
@@ -108,6 +110,18 @@ function announceModeratorMove(byUserId: number, toChannelId: number): void {
   );
 }
 
+/**
+ * Not a move: the server answered a join of a "Join to create" channel with the
+ * member's own room. Joining it is the user's own join, so a live call is kept
+ * until the room accepts them, and a refusal leaves it as it was.
+ */
+function joinOwnRoom(ws: DispatchWs, roomId: number, clock: ReconnectClock): void {
+  log.info("Joining own voice room", { roomId });
+  cancelVoiceRejoin(clock);
+  clearAfkMove();
+  sendUserJoin(ws, roomId, undefined, false);
+}
+
 // A moderator moved this client: tear the media session down and re-join the
 // destination through the ordinary join path (the server already removed us
 // from the old room and broadcast voice_leave).
@@ -144,6 +158,10 @@ export function handleVoiceMoved(
     return;
   }
   clearCallEndedByServer();
+  if (payload.reason === "temp_room") {
+    joinOwnRoom(ws, payload.to_channel_id, clock);
+    return;
+  }
   log.info("Moved to another voice channel by a moderator", {
     toChannelId: payload.to_channel_id,
   });
@@ -387,10 +405,17 @@ const voiceTokenRoute: WsRoute = {
 
 // Voice state, moves, tokens and the client-side E2EE key exchange.
 export const wsRoutes: readonly WsRoute[] = [
-  route(S.VOICE_STATE, (c) => (p) => handleVoiceState(c.ws, p)),
+  route(S.VOICE_STATE, (c) => (p) => {
+    handleVoiceState(c.ws, p);
+    pruneEmptyVoiceSessions();
+  }),
   route(S.VOICE_MOVED, (c) => (p) => handleVoiceMoved(c.ws, p, c.clock)),
   route(S.VOICE_DISCONNECTED, (c) => (p) => handleVoiceDisconnected(p, c.clock)),
-  route(S.VOICE_LEAVE, (c) => (p) => handleVoiceLeave(p, c.clock)),
+  route(S.VOICE_LEAVE, (c) => (p) => {
+    handleVoiceLeave(p, c.clock);
+    pruneEmptyVoiceSessions();
+  }),
+  route(S.VOICE_CHANNEL_SESSION, () => handleVoiceChannelSession),
   route(S.VOICE_CONFIG, () => handleVoiceConfig),
   route(S.VIDEO_BITRATE_CAP, () => handleVideoBitrateCap),
   voiceTokenRoute,

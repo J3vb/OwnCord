@@ -57,8 +57,10 @@
   flex-shrink: 0;
 }
 
-/* The moon and "AFK" on the server's AFK voice channel. */
-.channel-item .ch-afk {
+/* The moon and "AFK" on the server's AFK voice channel, and the mark on a
+   "Join to create" channel or a temporary room. */
+.channel-item .ch-afk,
+.channel-item .ch-temp {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -69,6 +71,68 @@
   flex-shrink: 0;
 }
 
-.channel-item .ch-afk + .ch-capacity {
+.channel-item .ch-afk + .ch-capacity,
+.channel-item .ch-temp + .ch-capacity {
   margin-left: 6px;
+}
+
+/* How long the voice channel has been in use, at the row's end like Discord.
+   Read text, so the qualified --text-positive rather than the --green fill. */
+.channel-item .ch-timer {
+  margin-left: auto;
+  font-size: var(--font-size-xxs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-positive);
+  flex-shrink: 0;
+}
+.channel-item .ch-afk + .ch-timer,
+.channel-item .ch-live + .ch-timer,
+.channel-item .ch-capacity + .ch-timer {
+  margin-left: 6px;
+}
+
+/* The status line people in a voice channel set, under its row. */
+.ch-voice-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px 4px 36px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-align: left;
+}
+button.ch-voice-status {
+  cursor: pointer;
+}
+button.ch-voice-status:hover {
+  color: var(--text-normal);
+}
+.ch-voice-status.prompt {
+  font-style: italic;
+}
+.ch-voice-status-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.ch-voice-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-voice-status-input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-normal);
+  font: inherit;
+  font-size: var(--font-size-xs);
 }

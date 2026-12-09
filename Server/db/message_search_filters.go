@@ -129,7 +129,11 @@ func (d *DB) enrichSearchResults(ctx context.Context, results []MessageSearchRes
 	if err != nil {
 		return nil, err
 	}
-	return d.attachSearchImportedAuthors(ctx, results)
+	results, err = d.attachSearchImportedAuthors(ctx, results)
+	if err != nil {
+		return nil, err
+	}
+	return d.attachSearchWebhookAuthors(ctx, results)
 }
 
 // searchFilters renders the channel, author, date, has:, mentions: and pinned:

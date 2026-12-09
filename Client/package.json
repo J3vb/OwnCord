@@ -53,6 +53,7 @@
     "test:e2e:fullstack": "npm run test:e2e:build-server && npm run build && playwright test --config tests/e2e/config/playwright.config.fullstack.ts",
     "test:e2e:soak": "npm run test:e2e:build-server && npm run build && playwright test --config tests/e2e/config/playwright.config.soak.ts",
     "test:e2e:media-cost": "npm run test:e2e:build-server && npm run build && playwright test --config tests/e2e/config/playwright.config.media-cost.ts",
+    "test:e2e:voice-latency": "npm run test:e2e:build-server && npm run build && playwright test --config tests/e2e/config/playwright.config.voice-latency.ts",
     "test:e2e:stream-perf": "npm run test:e2e:build-server && npm run build && playwright test --config tests/e2e/config/playwright.config.perf.ts stream-performance",
     "test:e2e:chat-perf": "npm run test:e2e:build-server && npm run build && playwright test --config tests/e2e/config/playwright.config.perf.ts non-media-performance",
     "perf:analyze": "node scripts/analyze-perf.mjs"
@@ -74,13 +75,13 @@
     "eslint": "^10.16.0",
     "fast-check": "^4.11.0",
     "jsdom": "^30.1.3",
-    "knip": "^6.49.0",
+    "knip": "^6.51.1",
     "lightningcss": "^1.33.0",
-    "oxlint": "^1.95.0",
+    "oxlint": "^1.96.0",
     "patch-package": "8.0.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vitest": "^5.0.5"
   },
   "dependencies": {

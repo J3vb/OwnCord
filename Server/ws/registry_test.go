@@ -22,6 +22,7 @@ func fullV2Registry() *HandlerRegistry {
 	registerVoiceControlsV2(r, VoiceDeps{})
 	registerCallHandlers(r, CallDeps{})
 	registerThreadHandlers(r, ThreadDeps{})
+	registerSidebarPinHandlers(r, SidebarPinDeps{})
 	return r
 }
 
@@ -140,6 +141,7 @@ func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
 		"voice_mod_deafen",
 		"voice_mod_move",
 		"voice_mod_kick",
+		"voice_status_set",
 		"voice_e2ee_announce",
 		"voice_e2ee_offer",
 		"voice_watch",
@@ -152,7 +154,7 @@ func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
 		"thread_delete",
 		"thread_focus",
 		"forum_post_create",
-		"thread_follow",
+		"thread_follow", "sidebar_pin",
 	}
 
 	registered := r.RegisteredV2Types()
@@ -234,6 +236,7 @@ func TestAllV2Types_SmokeDispatch(t *testing.T) {
 		MsgTypeVoiceModDeafen:    VoiceModDeafenCmd{userID: 1, ChannelID: 1, TargetID: 2},
 		MsgTypeVoiceModMove:      VoiceModMoveCmd{userID: 1, TargetID: 2, ToChannelID: 2},
 		MsgTypeVoiceModKick:      VoiceModKickCmd{userID: 1, TargetID: 2},
+		MsgTypeVoiceStatusSet:    VoiceStatusSetCmd{userID: 1, ChannelID: 2, Status: "x"},
 		MsgTypeVoiceE2EEAnnounce: VoiceE2EEAnnounceCmd{userID: 1},
 		MsgTypeVoiceE2EEOffer:    VoiceE2EEOfferCmd{userID: 1},
 		MsgTypeVoiceWatch:        VoiceWatchCmd{userID: 1},
@@ -247,6 +250,7 @@ func TestAllV2Types_SmokeDispatch(t *testing.T) {
 		MsgTypeThreadFocus:       ThreadFocusCmd{userID: 1, ThreadID: 1},
 		MsgTypeForumPostCreate:   ForumPostCreateCmd{userID: 1, ChannelID: 1, Name: "p"},
 		MsgTypeThreadFollow:      ThreadFollowCmd{userID: 1, ThreadID: 1, Follow: true},
+		MsgTypeSidebarPin:        SidebarPinCmd{userID: 1, ChannelID: 1, Pinned: true},
 	}
 
 	for _, typ := range r.RegisteredV2Types() {

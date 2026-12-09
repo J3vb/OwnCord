@@ -69,6 +69,8 @@ export interface ChannelSidebarOptions {
   readonly onOpenCall: () => void;
   /** Voice moderation wiring; the moderation menu section is hidden without it. */
   readonly onVoiceModerate?: VoiceModerationCallbacks;
+  /** Sends a voice channel's status line ("" clears it); without it no line is editable. */
+  readonly onSetVoiceStatus?: (channelId: number, status: string) => void;
   /**
    * Called when the user clicks the "+" on a category header (or the empty-state
    * button). `category` is the group's category: its id (0 on a server that sends
@@ -83,6 +85,8 @@ export interface ChannelSidebarOptions {
   readonly onMoveCategory?: (category: CategoryRef, direction: -1 | 1) => void;
   /** Called when the user right-clicks a channel and selects Edit. */
   readonly onEditChannel?: (channel: Channel) => void;
+  /** The owner of a temporary voice room picked Edit Room from its menu. */
+  readonly onEditRoom?: (channel: Channel) => void;
   /** Called when the user right-clicks a channel and selects Delete. */
   readonly onDeleteChannel?: (channel: Channel) => void;
   /** Called when the user drags a channel to a new position. */

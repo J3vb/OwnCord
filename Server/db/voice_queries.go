@@ -24,14 +24,28 @@ func newVoiceJoinToken() string {
 
 // JoinVoiceChannel inserts or replaces the user's voice state, resetting muted,
 // deafened and speaking. joined_at doubles as an opaque join-instance token so stale
-// cleanup can target one session.
+// cleanup can target one session. A join into an empty channel first starts the
+// channel's session (voice_channel_sessions) under the same token.
 func (d *DB) JoinVoiceChannel(ctx context.Context, userID, channelID int64) error {
-	if err := d.q.JoinVoiceChannel(ctx, dbgen.JoinVoiceChannelParams{
+	token := newVoiceJoinToken()
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("JoinVoiceChannel begin: %w", err)
+	}
+	defer tx.Rollback()
+	q := d.q.WithTx(tx)
+	if err := startVoiceChannelSessionIfEmpty(ctx, q, channelID, token); err != nil {
+		return fmt.Errorf("JoinVoiceChannel: %w", err)
+	}
+	if err := q.JoinVoiceChannel(ctx, dbgen.JoinVoiceChannelParams{
 		UserID:    userID,
 		ChannelID: channelID,
-		JoinedAt:  newVoiceJoinToken(),
+		JoinedAt:  token,
 	}); err != nil {
 		return fmt.Errorf("JoinVoiceChannel: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("JoinVoiceChannel commit: %w", err)
 	}
 	return nil
 }
@@ -39,10 +53,20 @@ func (d *DB) JoinVoiceChannel(ctx context.Context, userID, channelID int64) erro
 // JoinVoiceChannelIfCapacity inserts a voice state only if the channel has fewer
 // than maxUsers participants, atomically; it returns ErrChannelFull at capacity.
 func (d *DB) JoinVoiceChannelIfCapacity(ctx context.Context, userID, channelID int64, maxUsers int) error {
-	res, err := d.q.JoinVoiceChannelIfCapacity(ctx, dbgen.JoinVoiceChannelIfCapacityParams{
+	token := newVoiceJoinToken()
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("JoinVoiceChannelIfCapacity begin: %w", err)
+	}
+	defer tx.Rollback()
+	q := d.q.WithTx(tx)
+	if err := startVoiceChannelSessionIfEmpty(ctx, q, channelID, token); err != nil {
+		return fmt.Errorf("JoinVoiceChannelIfCapacity: %w", err)
+	}
+	res, err := q.JoinVoiceChannelIfCapacity(ctx, dbgen.JoinVoiceChannelIfCapacityParams{
 		UserID:      userID,
 		ChannelID:   channelID,
-		JoinedAt:    newVoiceJoinToken(),
+		JoinedAt:    token,
 		ChannelID_2: channelID,
 		UserID_2:    userID,
 		ChannelID_3: int64(maxUsers),
@@ -53,6 +77,9 @@ func (d *DB) JoinVoiceChannelIfCapacity(ctx context.Context, userID, channelID i
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return ErrChannelFull
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("JoinVoiceChannelIfCapacity commit: %w", err)
 	}
 	return nil
 }

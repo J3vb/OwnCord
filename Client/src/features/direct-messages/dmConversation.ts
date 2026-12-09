@@ -54,6 +54,8 @@ export interface DmConversation {
   readonly active?: boolean;
   /** Someone is in this DM's call: the row shows a phone glyph. */
   readonly inCall?: boolean;
+  /** Pinned to the top of the viewer's lists: the row shows a pin mark. */
+  readonly pinned?: boolean;
 }
 
 export interface DmSidebarOptions {

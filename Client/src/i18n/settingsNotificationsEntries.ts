@@ -89,13 +89,15 @@ export const settingsNotificationsEntries = {
   "notifications.sound.ptt.desc": "A quiet tick when your talk key opens and closes your mic",
   "notifications.sound.preview": "Play {sound}",
   "notifications.level.label": "Notification level",
-  "notifications.level.desc": "Default for every server. A server can override it below.",
+  "notifications.level.desc":
+    "Default for every server. A server can override it below. A server admin's default can make it quieter, never louder.",
   "notifications.level.all": "All messages",
   "notifications.level.mentions": "Only @mentions",
   "notifications.level.nothing": "Nothing",
   "notifications.serverLevel.label": "This server",
   "notifications.serverLevel.desc": "Override the level for the server you are connected to",
   "notifications.serverLevel.follow": "Follow global setting",
+  "notifications.serverLevel.followServer": "Use server default ({level})",
   "notifications.muted.title": "Muted channels",
   "notifications.muted.desc":
     "Muted channels never notify you, but messages that mention you still do.",
@@ -123,6 +125,9 @@ export const settingsNotificationsEntries = {
   "images.animateGifs.label": "Animate GIFs",
   "images.animateGifs.desc":
     "Play GIF and sticker animations automatically. When disabled, they show as static images",
+  "images.sendGifs.label": "Send GIFs right away",
+  "images.sendGifs.desc":
+    "Send a GIF as soon as you pick it. When disabled, it waits in the message box so you can add text first",
 
   "images.animateEmoji.label": "Animate emoji",
   "images.animateEmoji.desc":
@@ -233,6 +238,7 @@ export const settingsNotificationsEntries = {
   "keybinds.action.toggleCamera": "Toggle camera",
   "keybinds.action.toggleScreenshare": "Toggle screen share",
   "keybinds.action.disconnect": "Disconnect from voice",
+  "keybinds.action.toggleStreamerMode": "Toggle streamer mode",
   "keybinds.action.uploadFile": "Upload file",
   "keybinds.action.editLastMessage": "Edit last message",
   "keybinds.action.bold": "Bold",

@@ -53,6 +53,24 @@ host like the mutes. The level is checked first, so Nothing silences even a
 mention, which a mute never does. A new install starts at Mentions only; an
 install with earlier OwnCord state keeps All.
 
+An admin can set a **default level** for the server (Settings › Default
+notifications in the admin panel, the `default_notification_level` setting) and
+for single channels (the channel's edit dialog, "Notifications default"), for
+members who have not chosen. The app resolves a channel's level in this order,
+and the first one set wins: the member's own level for the channel, the member's
+own level for the server, then the member's device-wide level with the admin's
+default for the channel (else the admin's server default) applied to it. The
+device-wide level is the member's choice too, and the stored value cannot tell
+a chosen level from the first-start default, so an admin default may only make
+it quieter, never louder: All messages changes nothing for a member at Only
+@mentions or Nothing. "Use server default" in the channel menu reads as the
+level that results, and the Settings server row names the admin's default only
+while it is not louder than the device-wide level. The admin layers arrive in
+`auth_ok`, `ready` and the `notification_default`, `channel_create` and
+`channel_update` frames, are kept by `lib/prefs/notificationDefaults.ts`
+(emptied on every session reset) and follow a change at once, with no
+reconnect. Phone push is not affected.
+
 ### 1.1b Forum board (Command Deck)
 
 A forum channel lists its posts in one of four layouts (Cards, List, List and

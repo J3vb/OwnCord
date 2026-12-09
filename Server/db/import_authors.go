@@ -37,48 +37,66 @@ func (d *DB) importedAuthors(ctx context.Context, ids []int64) (map[int64]*Impor
 }
 
 func (d *DB) attachImportedAuthors(ctx context.Context, msgs []MessageAPIResponse) error {
+	return overlayMessages(ctx, msgs, d.importedAuthors, func(m *MessageAPIResponse, a *ImportedAuthor) { m.ImportedAuthor = a })
+}
+
+func (d *DB) attachSearchImportedAuthors(ctx context.Context, results []MessageSearchResult) ([]MessageSearchResult, error) {
+	return overlaySearch(ctx, results, d.importedAuthors, func(m *MessageSearchResult, a *ImportedAuthor) { m.ImportedAuthor = a })
+}
+
+func (d *DB) attachReferencedImportedAuthors(ctx context.Context, refs map[int64]*ReferencedMessage) error {
+	return overlayRefs(ctx, refs, d.importedAuthors, func(m *ReferencedMessage, a *ImportedAuthor) { m.ImportedAuthor = a })
+}
+
+// authorLookup reads one kind of author overlay for a batch of message ids; ids without one are absent.
+type authorLookup[A any] func(ctx context.Context, ids []int64) (map[int64]*A, error)
+
+// overlayMessages sets each message's overlay author from one batched lookup.
+func overlayMessages[A any](ctx context.Context, msgs []MessageAPIResponse, lookup authorLookup[A], set func(*MessageAPIResponse, *A)) error {
 	ids := make([]int64, len(msgs))
 	for i := range msgs {
 		ids[i] = msgs[i].ID
 	}
-	authors, err := d.importedAuthors(ctx, ids)
+	authors, err := lookup(ctx, ids)
 	if err != nil {
 		return err
 	}
 	for i := range msgs {
-		msgs[i].ImportedAuthor = authors[msgs[i].ID]
+		set(&msgs[i], authors[msgs[i].ID])
 	}
 	return nil
 }
 
-func (d *DB) attachSearchImportedAuthors(ctx context.Context, results []MessageSearchResult) ([]MessageSearchResult, error) {
+// overlaySearch is overlayMessages for search results.
+func overlaySearch[A any](ctx context.Context, results []MessageSearchResult, lookup authorLookup[A], set func(*MessageSearchResult, *A)) ([]MessageSearchResult, error) {
 	ids := make([]int64, len(results))
 	for i := range results {
 		ids[i] = results[i].MessageID
 	}
-	authors, err := d.importedAuthors(ctx, ids)
+	authors, err := lookup(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	for i := range results {
-		results[i].ImportedAuthor = authors[results[i].MessageID]
+		set(&results[i], authors[results[i].MessageID])
 	}
 	return results, nil
 }
 
-func (d *DB) attachReferencedImportedAuthors(ctx context.Context, refs map[int64]*ReferencedMessage) error {
+// overlayRefs is overlayMessages for referenced (replied-to) messages; a deleted one is not looked up.
+func overlayRefs[A any](ctx context.Context, refs map[int64]*ReferencedMessage, lookup authorLookup[A], set func(*ReferencedMessage, *A)) error {
 	ids := make([]int64, 0, len(refs))
 	for id, r := range refs {
 		if !r.Deleted {
 			ids = append(ids, id)
 		}
 	}
-	authors, err := d.importedAuthors(ctx, ids)
+	authors, err := lookup(ctx, ids)
 	if err != nil {
 		return err
 	}
 	for id, a := range authors {
-		refs[id].ImportedAuthor = a
+		set(refs[id], a)
 	}
 	return nil
 }

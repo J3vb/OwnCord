@@ -1,6 +1,12 @@
 // Server to client WebSocket payloads: typing, presence, channels, voice and direct messages.
 
-import type { ChannelType, ForumSettings, UserStatus, VoiceQuality } from "./wireCommon";
+import type {
+  AdminNotificationLevelWire,
+  ChannelType,
+  ForumSettings,
+  UserStatus,
+  VoiceQuality,
+} from "./wireCommon";
 
 /** The game a member is playing, as it rides `presence` and `activity_update`. */
 export interface GameActivity {
@@ -47,7 +53,14 @@ export interface PresencePayload {
   readonly mobile?: boolean;
 }
 
-export interface ChannelCreatePayload {
+/** See ReadyChannel.join_to_create, temp_room, temp_owner_id — absent means unchanged. */
+export interface ChannelTempVoiceFields {
+  readonly join_to_create?: boolean;
+  readonly temp_room?: boolean;
+  readonly temp_owner_id?: number;
+}
+
+export interface ChannelCreatePayload extends ChannelTempVoiceFields {
   readonly id: number;
   readonly name: string;
   readonly type: ChannelType;
@@ -95,9 +108,11 @@ export interface ChannelCreatePayload {
   /** Composer affordances — see ReadyChannel. Absent means unchanged. */
   readonly can_attach?: boolean;
   readonly can_bypass_slow_mode?: boolean;
+  /** See ReadyChannel.default_notification_level. */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
 
-export interface ChannelUpdatePayload {
+export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
   readonly id: number;
   readonly name?: string;
   readonly topic?: string;
@@ -126,6 +141,12 @@ export interface ChannelUpdatePayload {
   readonly password_protected?: boolean;
   /** See ReadyChannel.afk — absent means unchanged. */
   readonly afk?: boolean;
+  /**
+   * See ReadyChannel.default_notification_level. Unlike the fields above,
+   * absent here means the channel now follows the server default: the server
+   * sends the whole channel on an update and leaves the field out when unset.
+   */
+  readonly default_notification_level?: AdminNotificationLevelWire;
 }
 
 /** nsfw_ack — the caller acknowledged or revoked a labelled channel on another device. */
@@ -152,12 +173,25 @@ export interface VoiceStatePayload {
   readonly server_deafened?: boolean;
 }
 
+/** Server -> Client: a server voice channel's running session. `started_at_ms`
+ *  is when someone joined it while empty (server clock), `status` the line
+ *  anyone in it set ("" for none, `status_by` 0 then). `rev` rises on every
+ *  change; keep the highest per channel. */
+export interface VoiceChannelSessionPayload {
+  readonly channel_id: number;
+  readonly started_at_ms: number;
+  readonly status: string;
+  readonly status_by: number;
+  readonly rev: number;
+}
+
 /** Server -> Client: the server moved this client to another voice channel,
- *  by a moderator (no `reason`) or the AFK sweep (`reason: "afk"`). */
+ *  by a moderator (no `reason`), the AFK sweep (`reason: "afk"`), or a join of a
+ *  "Join to create" channel, which opened the member's own room (`reason: "temp_room"`). */
 export interface VoiceMovedPayload {
   readonly to_channel_id: number;
-  readonly reason?: "afk";
-  /** The moderator who made the move; absent for the AFK sweep and on older servers. */
+  readonly reason?: "afk" | "temp_room";
+  /** The moderator who made the move; absent for the AFK sweep, a room move and on older servers. */
   readonly by_user_id?: number;
 }
 
@@ -211,6 +245,15 @@ export interface GameActivityPolicyPayload {
  */
 export interface VideoBitrateCapPayload {
   readonly max_video_bitrate: number;
+}
+
+/**
+ * `notification_default` — an admin saved the server's default notification
+ * level: "all", "mentions", or "" when none is set. Unsequenced and not
+ * replayed; `auth_ok` carries the same value on every connect and resume.
+ */
+export interface NotificationDefaultPayload {
+  readonly level: "" | AdminNotificationLevelWire;
 }
 
 // -----------------------------------------------------------------------------
@@ -271,4 +314,23 @@ export interface DmChannelPayload {
    * GET /dms entries carry it; dm_channel_open frames omit it.
    */
   readonly last_read_message_id?: number;
+}
+
+/**
+ * The viewer's pinned channels and DMs: the whole list, oldest pin first, and
+ * the revision of the list. A higher `rev` supersedes a lower one. Carried by
+ * `sidebar_pins_update` and as `ready.sidebar_pins`.
+ */
+export interface SidebarPinsPayload {
+  readonly channel_ids: readonly number[];
+  readonly rev: number;
+}
+
+/**
+ * sidebar_pin_ok: the pin state the server now holds for one channel, with the whole list and rev
+ * it left, so the requesting socket is current even if the `sidebar_pins_update` is lost.
+ */
+export interface SidebarPinOkPayload extends SidebarPinsPayload {
+  readonly channel_id: number;
+  readonly pinned: boolean;
 }

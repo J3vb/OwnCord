@@ -14,6 +14,7 @@ import {
   useMessageInputContainer,
   pasteFile,
 } from "../../helpers/messageInputHarness";
+import { savePref } from "../../../src/lib/prefs/preferences";
 import { useMountContainer } from "../../helpers/mountContainer";
 
 vi.mock("../../../src/features/messaging/EmojiPicker", () => mocks.emojiPickerMock());
@@ -125,67 +126,78 @@ describe("MessageInput", () => {
     comp.destroy?.();
   });
 
-  it("selecting a GIF sends it as a message immediately", async () => {
-    const { opts, comp } = mountMessageInput(container);
+  describe("with Send GIFs right away on", () => {
+    beforeEach(() => savePref("sendGifsImmediately", true));
+    afterEach(() => localStorage.removeItem("owncord:settings:sendGifsImmediately"));
 
-    const gifBtn = container.querySelector(".gif-btn") as HTMLElement;
-    gifBtn.click();
-    await vi.dynamicImportSettled();
+    it("selecting a GIF sends it as a message immediately", async () => {
+      const { opts, comp } = mountMessageInput(container);
 
-    expect(lastGifPickerOptions).not.toBeNull();
-    lastGifPickerOptions!.onSelect("https://media.klipy.com/example.gif");
+      const gifBtn = container.querySelector(".gif-btn") as HTMLElement;
+      gifBtn.click();
+      await vi.dynamicImportSettled();
 
-    expect(opts.onSend).toHaveBeenCalledWith(
-      "https://media.klipy.com/example.gif",
-      null,
-      [],
-      [],
-      false,
-    );
+      expect(lastGifPickerOptions).not.toBeNull();
+      lastGifPickerOptions!.onSelect(
+        "https://media.klipy.com/example.gif",
+        "https://media.klipy.com/example-preview.gif",
+      );
 
-    comp.destroy?.();
-  });
+      expect(opts.onSend).toHaveBeenCalledWith(
+        "https://media.klipy.com/example.gif",
+        null,
+        [],
+        [],
+        false,
+      );
+      expect(container.querySelector(".gif-chip")).toBeNull();
 
-  it("selecting a GIF under a slow-mode send gate is refused with the reason", async () => {
-    const { opts, comp } = mountMessageInput(container);
+      comp.destroy?.();
+    });
 
-    comp.setSendGate("Slow mode — 5s");
-    (container.querySelector(".gif-btn") as HTMLElement).click();
-    await vi.dynamicImportSettled();
-    expect(lastGifPickerOptions).not.toBeNull();
-    lastGifPickerOptions!.onSelect("https://media.klipy.com/example.gif");
+    it("selecting a GIF under a slow-mode send gate is refused with the reason", async () => {
+      const { opts, comp } = mountMessageInput(container);
 
-    expect(opts.onSend).not.toHaveBeenCalled();
-    expect(container.querySelector(".attachment-upload-error")!.textContent).toBe("Slow mode — 5s");
+      comp.setSendGate("Slow mode — 5s");
+      (container.querySelector(".gif-btn") as HTMLElement).click();
+      await vi.dynamicImportSettled();
+      expect(lastGifPickerOptions).not.toBeNull();
+      lastGifPickerOptions!.onSelect("https://media.klipy.com/example.gif", "https://p/x.gif");
 
-    comp.destroy?.();
-  });
+      expect(opts.onSend).not.toHaveBeenCalled();
+      expect(container.querySelector(".attachment-upload-error")!.textContent).toBe(
+        "Slow mode — 5s",
+      );
 
-  it("selecting a GIF sends it without discarding a typed draft", async () => {
-    const { opts, comp } = mountMessageInput(container);
+      comp.destroy?.();
+    });
 
-    const textarea = container.querySelector(".msg-textarea") as HTMLTextAreaElement;
-    textarea.value = "wait for it...";
+    it("selecting a GIF sends it without discarding a typed draft", async () => {
+      const { opts, comp } = mountMessageInput(container);
 
-    const gifBtn = container.querySelector(".gif-btn") as HTMLElement;
-    gifBtn.click();
-    await vi.dynamicImportSettled();
-    expect(lastGifPickerOptions).not.toBeNull();
-    lastGifPickerOptions!.onSelect("https://media.klipy.com/example.gif");
+      const textarea = container.querySelector(".msg-textarea") as HTMLTextAreaElement;
+      textarea.value = "wait for it...";
 
-    // The GIF is sent as its own message...
-    expect(opts.onSend).toHaveBeenCalledWith(
-      "https://media.klipy.com/example.gif",
-      null,
-      [],
-      [],
-      false,
-    );
-    // ...and the user's typed draft survives, instead of being overwritten
-    // and thrown away.
-    expect(textarea.value).toBe("wait for it...");
+      const gifBtn = container.querySelector(".gif-btn") as HTMLElement;
+      gifBtn.click();
+      await vi.dynamicImportSettled();
+      expect(lastGifPickerOptions).not.toBeNull();
+      lastGifPickerOptions!.onSelect("https://media.klipy.com/example.gif", "https://p/x.gif");
 
-    comp.destroy?.();
+      // The GIF is sent as its own message...
+      expect(opts.onSend).toHaveBeenCalledWith(
+        "https://media.klipy.com/example.gif",
+        null,
+        [],
+        [],
+        false,
+      );
+      // ...and the user's typed draft survives, instead of being overwritten
+      // and thrown away.
+      expect(textarea.value).toBe("wait for it...");
+
+      comp.destroy?.();
+    });
   });
 
   it("opening GIF picker closes emoji picker", async () => {

@@ -141,6 +141,41 @@ describe("renderers", () => {
       }
     });
 
+    it("shows the text above a trailing GIF link and hides only that last line", () => {
+      const url = "https://static.klipy.com/ii/abc/cat.gif";
+      const el = render(`look at this\n${url}`);
+      expect(el.querySelector(".msg-image")).not.toBeNull();
+      const hidden = el.querySelector<HTMLElement>("[data-lone-image-text]");
+      expect(hidden?.hidden).toBe(true);
+      expect(hidden?.querySelector(`a[href="${url}"]`)).not.toBeNull();
+      const visible = [...el.querySelectorAll<HTMLElement>(".msg-text")].filter(
+        (n) => n.closest("[data-lone-image-text]") === null,
+      );
+      expect(visible.map((n) => n.textContent).join("")).toBe("look at this");
+    });
+
+    it("brings the trailing link back when the embed goes away", async () => {
+      const url = "https://static.klipy.com/ii/abc/cat.gif";
+      const el = render(`look\n${url}`);
+      await brokerImages(1);
+      try {
+        consent.allowed = false;
+        savePref("inlineMedia", false);
+        const hidden = el.querySelector<HTMLElement>("[data-lone-image-text]");
+        expect(hidden?.hidden).toBe(false);
+      } finally {
+        consent.allowed = true;
+        savePref("inlineMedia", true);
+      }
+    });
+
+    it("keeps a link that is not the last line visible", () => {
+      const url = "https://static.klipy.com/ii/abc/cat.gif";
+      const el = render(`${url}\nlook`);
+      expect(el.querySelector("[data-lone-image-text]")).toBeNull();
+      expect(el.querySelector(`a.msg-link[href="${url}"]`)).not.toBeNull();
+    });
+
     it("keeps the link text when the image link comes with other words", () => {
       const url = "https://example.com/cat.gif";
       const el = render(`look ${url}`);

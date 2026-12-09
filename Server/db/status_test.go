@@ -147,9 +147,15 @@ func TestUpdateUserCustomStatus_RoundTripAndClear(t *testing.T) {
 	}
 }
 
+// webhookAvatarSchema is the part of the webhook tables IsAvatarFileURL reads.
+var webhookAvatarSchema = []byte(`
+CREATE TABLE IF NOT EXISTS webhooks (id INTEGER PRIMARY KEY, avatar_id TEXT);
+CREATE TABLE IF NOT EXISTS message_webhook_authors (message_id INTEGER PRIMARY KEY, avatar_id TEXT);
+`)
+
 func TestIsAvatarFileURL(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := newSchemaTestDB(t, append(append([]byte{}, testSchema...), webhookAvatarSchema...))
 	ctx := context.Background()
 	id := mustCreateUser(t, database, "pfp", "hash", 4)
 

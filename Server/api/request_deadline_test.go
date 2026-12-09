@@ -165,6 +165,13 @@ func TestRequestDeadline_ResponseControllerReachesConnection(t *testing.T) {
 // "METHOD /pattern" as chi.Walk reports them, or "* /prefix/*" for a mounted
 // handler that answers every method (postureKey).
 var deadlineBound = []string{
+	"GET /admin/api/webhooks",
+	"POST /admin/api/webhooks",
+	"PATCH /admin/api/webhooks/{id}",
+	"DELETE /admin/api/webhooks/{id}",
+	"POST /admin/api/webhooks/{id}/rotate",
+	"POST /api/webhooks/{id}/{token}",
+	"POST /api/v1/webhooks/{id}/{token}",
 	"POST /api/v1/batch",
 	"GET /admin/api/channels/categories",
 	"POST /admin/api/channels/categories",
@@ -313,6 +320,7 @@ var deadlineBound = []string{
 	"PUT /admin/api/server-icon",
 	"PATCH /admin/api/users/{id}",
 	"PATCH /admin/api/users/{id}/upload-limit",
+	"PATCH /api/v1/channels/{id}/room",
 	"PATCH /api/v1/dms/{channelId}",
 	"PATCH /api/v1/moderation/channels/{id}",
 	"PATCH /api/v1/moderation/members/{id}",
@@ -373,6 +381,7 @@ var deadlineBound = []string{
 	"POST /api/v1/users/me/totp/recovery-codes",
 	"PUT /admin/api/afk-channel",
 	"PUT /admin/api/channels/{id}/forum",
+	"PUT /admin/api/channels/{id}/join-to-create",
 	"PUT /admin/api/channels/{id}/permissions/{roleId}",
 	"PUT /admin/api/channels/{id}/retention",
 	"PUT /admin/api/channels/{id}/user-permissions/{userId}",
@@ -382,6 +391,7 @@ var deadlineBound = []string{
 	"PUT /api/v1/dms/{channelId}/owner",
 	"PUT /api/v1/gif/favorites",
 	"PUT /api/v1/moderation/channels/{id}/forum",
+	"PUT /api/v1/moderation/channels/{id}/join-to-create",
 	"PUT /api/v1/moderation/members/{id}/roles/{roleId}",
 	"PUT /api/v1/moderation/users/{id}/nickname",
 	"PUT /api/v1/users/me/notes/{userId}",

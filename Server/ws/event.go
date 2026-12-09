@@ -332,6 +332,20 @@ func (e VoiceStateEvent) VisibleChannelID() int64      { return e.voiceChannelID
 func (e VoiceStateEvent) UserID() int64                { return e.userID }
 func (e VoiceStateEvent) Payload() []byte              { return e.payload }
 
+// VoiceChannelSessionEvent is a voice_channel_session fanned out like a voice_state: to clients whose role
+// may READ the channel, plus its participants.
+type VoiceChannelSessionEvent struct {
+	voiceChannelID int64
+	userID         int64
+	payload        []byte
+}
+
+func (e VoiceChannelSessionEvent) EventType() string            { return MsgTypeVoiceChannelSession }
+func (e VoiceChannelSessionEvent) deliveryClass() deliveryClass { return classVoiceVisibility }
+func (e VoiceChannelSessionEvent) VisibleChannelID() int64      { return e.voiceChannelID }
+func (e VoiceChannelSessionEvent) UserID() int64                { return e.userID }
+func (e VoiceChannelSessionEvent) Payload() []byte              { return e.payload }
+
 type VoiceE2EEAnnounceEvent struct {
 	voiceChannelID int64
 	excludeUserID  int64
@@ -370,6 +384,16 @@ func (e threadFollowEvt) EventType() string            { return MsgTypeThreadFol
 func (e threadFollowEvt) deliveryClass() deliveryClass { return classTypingDM }
 func (e threadFollowEvt) TargetUserID() int64          { return e.targetUserID }
 func (e threadFollowEvt) Payload() []byte              { return e.payload }
+
+type sidebarPinsEvt struct {
+	targetUserID int64
+	payload      []byte
+}
+
+func (e sidebarPinsEvt) EventType() string            { return MsgTypeSidebarPinsUpdate }
+func (e sidebarPinsEvt) deliveryClass() deliveryClass { return classUserTargeted }
+func (e sidebarPinsEvt) TargetUserID() int64          { return e.targetUserID }
+func (e sidebarPinsEvt) Payload() []byte              { return e.payload }
 
 type DMChannelOpenEvent struct {
 	targetUserID int64

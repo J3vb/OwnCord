@@ -166,3 +166,45 @@ func TestCollapseSpaces(t *testing.T) {
 		})
 	}
 }
+
+func TestVisibleNameKey_DropsWhatCannotBeSeen(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"General", "General"},
+		{"Gen\u200beral", "General"},
+		{"\u202eGeneral", "General"},
+		{"Gen\u3164eral", "General"},
+		{"  Voice\u00a0\u00a0room ", "Voice room"},
+		{"Gen\neral", "General"},
+		{"caf\u00e9", "caf\u00e9"},
+		{"cafe\u0301", "caf\u00e9"},
+		{"\u200c\u0915\u0937", "\u0915\u0937"},
+		{"\u0915\u0937\u200d", "\u0915\u0937"},
+		{"\u0915\u0300\u200d\u0937", "\u0915\u0300\u200d\u0937"},
+		{"a\u200db", "ab"},
+		{"Gen\u200ceral", "General"},
+		{"\U0001F600\uFE0F", "\U0001F600\uFE0F"},
+		{"a\uFE0Fb", "ab"},
+	} {
+		if got := auth.VisibleNameKey(tc.in); got != tc.want {
+			t.Errorf("VisibleNameKey(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Characters that change what a name looks like keep two names apart: an emoji ZWJ sequence, an emoji or
+// keycap variation selector, and a joiner inside a script that shapes with it.
+func TestVisibleNameKey_KeepsWhatChangesTheRendering(t *testing.T) {
+	for _, tc := range []struct{ name, a, b string }{
+		{"family emoji", "\U0001F468\u200d\U0001F469\u200d\U0001F467 family", "\U0001F468\U0001F469\U0001F467 family"},
+		{"pride flag", "\U0001F3F3\uFE0F\u200d\U0001F308 pride", "\U0001F3F3\U0001F308 pride"},
+		{"text presentation", "\u2764\uFE0E love", "\u2764 love"},
+		{"emoji presentation", "\u2764\uFE0F love", "\u2764 love"},
+		{"keycap", "1\uFE0F\u20e3 room", "1\u20e3 room"},
+		{"persian zwnj", "\u0646\u0627\u0645\u0647\u200c\u0647\u0627", "\u0646\u0627\u0645\u0647\u0647\u0627"},
+		{"devanagari zwj", "\u0915\u094d\u200d\u0937", "\u0915\u094d\u0937"},
+	} {
+		if ka, kb := auth.VisibleNameKey(tc.a), auth.VisibleNameKey(tc.b); strings.EqualFold(ka, kb) {
+			t.Errorf("%s: %q and %q share the key %q", tc.name, tc.a, tc.b, ka)
+		}
+	}
+}

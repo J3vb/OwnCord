@@ -115,6 +115,12 @@ func wafInlineEngine(paranoiaLevel int) (coraza.WAF, error) {
 				# path trips the rule set; each entry is inspected as a real URI when it re-enters the router.
 				SecRule REQUEST_METHOD "@streq POST" "id:900009,phase:1,pass,nolog,chain"
 					SecRule REQUEST_URI "@rx ^/api/v1/batch([?]|$)" "ctl:requestBodyAccess=Off"
+
+				# A webhook post is chat text, like a WebSocket message, which no rule here sees either: code
+				# snippets and shell lines in it are ordinary content. Only the body is skipped; the URI,
+				# the headers and the route's per-IP limiter still apply.
+				SecRule REQUEST_METHOD "@streq POST" "id:900012,phase:1,pass,nolog,chain"
+					SecRule REQUEST_URI "@rx ^/api(/v1)?/webhooks/[0-9]+/[^/?]+([?]|$)" "ctl:requestBodyAccess=Off"
 			`, wafRequestBodyLimit, paranoiaLevel)),
 	)
 }

@@ -43,7 +43,7 @@ const log = createLogger("micProcessor");
 export const GATE_LOOKAHEAD_S = 0.05;
 export const SILERO_BUFFER_PREF = "sileroBufferMs";
 export const SILERO_BUFFER_MAX_MS = 300;
-const SILERO_BUFFER_DEFAULT_MS = 200;
+const SILERO_BUFFER_DEFAULT_MS = 100;
 
 function clampSileroBufferMs(ms: number): number {
   if (!Number.isFinite(ms)) return SILERO_BUFFER_DEFAULT_MS;
@@ -61,6 +61,16 @@ export const SOFT_SPEECH_PREF = "softSpeech";
 export function softSpeechEnabled(): boolean {
   return loadPref(SOFT_SPEECH_PREF, true);
 }
+/** The lookahead is only needed while the gate opens. Once a pause inside
+ *  the talk has run this much longer than the lookahead, the lookahead's
+ *  worth of that quiet is skipped and the voice runs without the delay until
+ *  the gate next opens. The margin keeps the tail of the last word. */
+export const CATCH_UP_MARGIN_S = 0.1;
+/** The output dips this long around the skip, so the jump in the delay line
+ *  makes no click. */
+const CATCH_UP_DUCK_S = 0.004;
+/** Delay kept after the skip, over the time the pause report took to arrive. */
+const CATCH_UP_SAFETY_S = 0.003;
 /** Gain smoothing: opening has to finish inside the lookahead. */
 const GATE_OPEN_TIME_CONSTANT_S = 0.005;
 const GAIN_TIME_CONSTANT_S = 0.015;
@@ -121,6 +131,12 @@ export interface MicProcessor extends TrackProcessor<Track.Kind.Audio, AudioProc
   isGateClosed(source: GateSource): boolean;
   setLookahead(seconds: number): void;
   setSileroBufferMs(ms: number): void;
+  /** The open voice gate's input has stayed quiet for `quietS` seconds up to
+   *  `at` on the graph's clock: drop the lookahead delay if that pause covers
+   *  it with room to spare. The gate's next close restores it. */
+  catchUp(at: number, quietS: number): void;
+  /** Whether the lookahead has been dropped since the gate last opened. */
+  readonly caughtUp: boolean;
   /** Suspend (true) or resume (false) the whole graph: RNNoise, the detector
    *  and its speech worker. Only for a stopped capture, whose output is
    *  silence. */
@@ -146,6 +162,10 @@ export function createMicProcessor(): MicProcessor {
   let baseLookahead = 0;
   let sileroLookahead = sileroBufferMs() / 1000;
   let sileroActive = false;
+  let caughtUp = false;
+  // The short delay a catch-up left, and when a close's move back lands.
+  let caughtUpDelay = 0;
+  let restoreAt = 0;
   let rnnoise: RNNoiseNode | null = null;
   let loadingRnnoise: Promise<void> | null = null;
   /** The last setEnhanced request: a load that settles late applies it. */
@@ -172,9 +192,39 @@ export function createMicProcessor(): MicProcessor {
     if (open && releasing) gain.gain.setTargetAtTime(0, pttClosesAt, GAIN_TIME_CONSTANT_S);
   }
 
-  function applyLookahead(): void {
+  function lookahead(): number {
+    return baseLookahead > 0 && sileroActive ? sileroLookahead : baseLookahead;
+  }
+
+  function setDelay(seconds: number, at: number): void {
     if (delay === null) return;
-    delay.delayTime.value = baseLookahead > 0 && sileroActive ? sileroLookahead : baseLookahead;
+    delay.delayTime.cancelScheduledValues(ctx.currentTime);
+    delay.delayTime.setValueAtTime(seconds, at);
+  }
+
+  /** Move the delay line to `seconds` behind a short dip of the output, so
+   *  the jump makes no click (while talking it still replays or skips the
+   *  difference), and leave the output at `after` (1 open, 0 closed).
+   *  Returns when the jump lands. */
+  function duckedJump(seconds: number, after: 0 | 1): number {
+    const now = ctx.currentTime;
+    const jumpAt = now + CATCH_UP_DUCK_S;
+    if (gain === null) return jumpAt;
+    setDelay(seconds, jumpAt);
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0, now, CATCH_UP_DUCK_S / 4);
+    if (after === 1) gain.gain.setTargetAtTime(1, jumpAt, CATCH_UP_DUCK_S / 4);
+    return jumpAt;
+  }
+
+  /** A settings change always lands as set: it ends a catch-up. Coming out
+   *  of one while the voice is audible, the jump back is ducked. */
+  function applyLookahead(): void {
+    const audible = caughtUp && !closed.vad && !closed.ptt;
+    caughtUp = false;
+    restoreAt = 0;
+    if (audible) duckedJump(lookahead(), 1);
+    else setDelay(lookahead(), ctx.currentTime);
   }
 
   function resetEntryRoute(): void {
@@ -302,6 +352,7 @@ export function createMicProcessor(): MicProcessor {
       analyser.smoothingTimeConstant = 0.3;
       delay = ctx.createDelay(SILERO_BUFFER_MAX_MS / 1000);
       delay.delayTime.value = 0;
+      caughtUp = false;
       gain = ctx.createGain();
       gain.gain.setValueAtTime(closed.vad || closed.ptt ? 0 : 1, ctx.currentTime);
       dest = ctx.createMediaStreamDestination();
@@ -361,8 +412,40 @@ export function createMicProcessor(): MicProcessor {
       // scheduled on it would wait until it starts: close at once instead.
       if (gate === "ptt")
         pttClosesAt = isClosed && ctx.state === "running" ? ctx.currentTime + closeAfterS : 0;
+      // A close after a catch-up puts the whole lookahead back at once,
+      // behind a quick fade, so a word right after it opens the gate exactly
+      // as it always did. The audio it replays is the quiet that closed it.
+      if (gate === "vad" && isClosed && caughtUp) {
+        caughtUp = false;
+        restoreAt = duckedJump(lookahead(), 0);
+        return;
+      }
+      // An opening before that move lands keeps the voice on the short delay.
+      if (gate === "vad" && !isClosed && restoreAt > ctx.currentTime) {
+        setDelay(caughtUpDelay, ctx.currentTime);
+        caughtUp = true;
+      }
+      if (gate === "vad") restoreAt = 0;
       // Closing is gentle; opening has to finish inside the lookahead.
       applyGain(isClosed ? GAIN_TIME_CONSTANT_S : GATE_OPEN_TIME_CONSTANT_S);
+    },
+
+    get caughtUp() {
+      return caughtUp;
+    },
+
+    catchUp(at: number, quietS: number): void {
+      if (gain === null || caughtUp || closed.vad || closed.ptt) return;
+      const full = lookahead();
+      if (full === 0 || quietS < full + CATCH_UP_MARGIN_S) return;
+      const now = ctx.currentTime;
+      const jumpAt = now + CATCH_UP_DUCK_S;
+      // Only quiet up to `at` is known: keep everything after it.
+      const keep = Math.max(0, jumpAt - at) + CATCH_UP_SAFETY_S;
+      if (keep >= full) return;
+      caughtUp = true;
+      caughtUpDelay = keep;
+      duckedJump(keep, 1);
     },
 
     isGateClosed(gate: GateSource): boolean {

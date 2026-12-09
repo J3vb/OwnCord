@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loggerMock } from "../helpers/loggerMock";
 import { Track } from "livekit-client";
-import { createMicProcessor, GATE_LOOKAHEAD_S } from "../../src/lib/voice/micProcessor";
+import {
+  CATCH_UP_MARGIN_S,
+  createMicProcessor,
+  GATE_LOOKAHEAD_S,
+} from "../../src/lib/voice/micProcessor";
 import {
   FakeAudioContext,
   FakeAudioWorkletNode,
@@ -50,7 +54,8 @@ describe("createMicProcessor", () => {
     expect(ctx.node("delay").maxDelay).toBe(0.3);
     processor.setLookahead(GATE_LOOKAHEAD_S);
     processor.setSileroActive(true);
-    expect(ctx.node("delay").delayTime.value).toBe(0.2);
+    // The Voice buffer's default.
+    expect(ctx.node("delay").delayTime.value).toBe(0.1);
     processor.setLookahead(0);
     expect(ctx.node("delay").delayTime.value).toBe(0);
     processor.setLookahead(GATE_LOOKAHEAD_S);
@@ -198,6 +203,151 @@ describe("createMicProcessor", () => {
       expect(output.gain.value).toBe(1);
       ctx.currentTime = 0.5;
       expect(output.gain.value).toBe(0);
+    });
+  });
+
+  describe("catching up after the gate opens", () => {
+    /** A running gate with the voice gate's lookahead, open, at context time 10 s. */
+    async function talking(silero = false) {
+      const s = await started();
+      s.ctx.currentTime = 10;
+      s.processor.setLookahead(GATE_LOOKAHEAD_S);
+      s.processor.setSileroActive(silero);
+      s.processor.setGate("vad", true);
+      s.processor.setGate("vad", false);
+      return { ...s, delay: s.ctx.node("delay") };
+    }
+    const delaySets = (delay: ReturnType<FakeAudioContext["node"]>) =>
+      delay.delayTime.setValueAtTime.mock.calls as [number, number][];
+
+    it("skips the lookahead in a pause long enough to cover it, ducking around the jump", async () => {
+      const { processor, delay, output } = await talking();
+      const full = GATE_LOOKAHEAD_S;
+      processor.catchUp(10, full + CATCH_UP_MARGIN_S);
+
+      expect(processor.caughtUp).toBe(true);
+      const [value, at] = delaySets(delay).at(-1)!;
+      // The jump waits for the duck, and keeps only the time since the quiet was measured.
+      expect(at).toBeCloseTo(10.004, 5);
+      expect(value).toBeCloseTo(0.004 + 0.003, 5);
+      expect(value).toBeLessThan(full);
+      const targets = output.gain.setTargetAtTime.mock.calls.slice(-2) as number[][];
+      expect(targets.map(([v, t]) => [v, t])).toEqual([
+        [0, 10],
+        [1, 10.004],
+      ]);
+    });
+
+    it("keeps the lookahead for a pause shorter than it plus the margin, or a stale report", async () => {
+      const { processor, delay } = await talking(true);
+      const full = 0.1;
+      const before = delaySets(delay).length;
+      processor.catchUp(10, full + CATCH_UP_MARGIN_S - 0.01);
+      expect(processor.caughtUp).toBe(false);
+      // A report older than the lookahead: skipping would drop audio after it.
+      processor.catchUp(10 - full, full + CATCH_UP_MARGIN_S + 0.2);
+      expect(processor.caughtUp).toBe(false);
+      expect(delaySets(delay)).toHaveLength(before);
+    });
+
+    it("does nothing while a gate is closed, or with no lookahead", async () => {
+      const { processor, delay } = await talking();
+      processor.setGate("vad", true);
+      processor.catchUp(10, 1);
+      expect(processor.caughtUp).toBe(false);
+      processor.setGate("vad", false);
+      processor.setGate("ptt", true);
+      processor.catchUp(10, 1);
+      expect(processor.caughtUp).toBe(false);
+      processor.setGate("ptt", false);
+      processor.setLookahead(0);
+      processor.catchUp(10, 1);
+      expect(processor.caughtUp).toBe(false);
+      expect(delay.delayTime.value).toBe(0);
+    });
+
+    it("puts the whole lookahead back when the gate closes, behind a quick fade", async () => {
+      const { processor, delay, output } = await talking(true);
+      processor.catchUp(10, 1);
+      processor.setGate("vad", true);
+
+      expect(processor.caughtUp).toBe(false);
+      // The output fades out first; the delay line moves once it is silent.
+      const [value, at] = delaySets(delay).at(-1)!;
+      expect(value).toBe(0.1);
+      expect(at).toBeCloseTo(10.004, 5);
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 10, 0.001);
+    });
+
+    it("an opening after the move back is the same as one that never caught up", async () => {
+      const { processor, delay, output, ctx } = await talking();
+      processor.catchUp(10, 1);
+      processor.setGate("vad", true);
+      const delayCalls = delaySets(delay).length;
+      ctx.currentTime = 10.01;
+      processor.setGate("vad", false);
+      expect(delaySets(delay)).toHaveLength(delayCalls);
+      expect(processor.caughtUp).toBe(false);
+      expect(delay.delayTime.value).toBe(GATE_LOOKAHEAD_S);
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10.01, 0.005);
+    });
+
+    it("an opening before the move back lands cancels it and carries on caught up", async () => {
+      const { processor, delay, output } = await talking();
+      processor.catchUp(10, 1);
+      const keep = delaySets(delay).at(-1)![0];
+      processor.setGate("vad", true);
+      processor.setGate("vad", false);
+      expect(processor.caughtUp).toBe(true);
+      expect(delaySets(delay).at(-1)).toEqual([keep, 10]);
+      expect(delay.delayTime.cancelScheduledValues).toHaveBeenLastCalledWith(10);
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10, 0.005);
+      // Its next close still moves the delay back.
+      processor.setGate("vad", true);
+      expect(processor.caughtUp).toBe(false);
+      expect(delaySets(delay).at(-1)![0]).toBe(GATE_LOOKAHEAD_S);
+    });
+
+    it("a settings change during the talk lands as set, ducked, and ends the catch-up", async () => {
+      const { processor, delay, output } = await talking(true);
+      processor.catchUp(10, 1);
+      const before = output.gain.setTargetAtTime.mock.calls.length;
+      processor.setSileroBufferMs(250);
+      expect(processor.caughtUp).toBe(false);
+      const [value, at] = delaySets(delay).at(-1)!;
+      expect(value).toBe(0.25);
+      expect(at).toBeCloseTo(10.004, 5);
+      // Its scheduled skip is cancelled with it, and the voice comes back up after the jump.
+      expect(delay.delayTime.cancelScheduledValues).toHaveBeenLastCalledWith(10);
+      const targets = output.gain.setTargetAtTime.mock.calls.slice(before) as number[][];
+      expect(targets.map(([v, t]) => [v, t])).toEqual([
+        [0, 10],
+        [1, 10.004],
+      ]);
+
+      processor.catchUp(10, 1);
+      processor.setLookahead(0);
+      expect(processor.caughtUp).toBe(false);
+      expect(delay.delayTime.value).toBe(0);
+      processor.setGate("vad", true);
+      processor.setGate("vad", false);
+      expect(delay.delayTime.value).toBe(0);
+    });
+
+    it("a settings change while silent moves the delay at once, as before", async () => {
+      const { processor, delay } = await talking(true);
+      processor.setGate("vad", true);
+      processor.setSileroBufferMs(250);
+      expect(delaySets(delay).at(-1)).toEqual([0.25, 10]);
+    });
+
+    it("an opening that follows no catch-up changes nothing about how it opened before", async () => {
+      const { processor, delay, output } = await talking();
+      const delayCalls = delaySets(delay).length;
+      processor.setGate("vad", true);
+      processor.setGate("vad", false);
+      expect(delaySets(delay)).toHaveLength(delayCalls);
+      expect(output.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10, 0.005);
     });
   });
 

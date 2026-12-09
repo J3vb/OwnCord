@@ -75,6 +75,8 @@ type createChannelRequest struct {
 	Category   string `json:"category"`
 	Topic      string `json:"topic"`
 	Position   int    `json:"position"`
+	// DefaultNotificationLevel is "all", "mentions" or empty (follow the server default).
+	DefaultNotificationLevel string `json:"default_notification_level"`
 }
 
 // createChannelPostCommitHook runs synchronously after the create commit, before the re-read and hub fan-out,
@@ -93,12 +95,13 @@ func handleCreateChannel(channels *service.ChannelService, hub HubBroadcaster) h
 		}
 
 		ch, newCats, err := channels.AdminCreateChannel(r.Context(), actorFromContext(r), service.AdminChannelCreate{
-			Name:       req.Name,
-			Type:       req.Type,
-			CategoryID: req.CategoryID,
-			Category:   req.Category,
-			Topic:      req.Topic,
-			Position:   req.Position,
+			Name:                     req.Name,
+			Type:                     req.Type,
+			CategoryID:               req.CategoryID,
+			Category:                 req.Category,
+			Topic:                    req.Topic,
+			Position:                 req.Position,
+			DefaultNotificationLevel: req.DefaultNotificationLevel,
 		}, createChannelPostCommitHook)
 		if err != nil {
 			writeChannelErr(w, err)
@@ -132,6 +135,8 @@ type updateChannelRequest struct {
 	// Voice capacity limits enforced on voice join by the ws layer; 0 = unlimited.
 	VoiceMaxUsers int `json:"voice_max_users"`
 	VoiceMaxVideo int `json:"voice_max_video"`
+	// DefaultNotificationLevel is "all", "mentions" or empty (follow the server default); absent keeps it.
+	DefaultNotificationLevel string `json:"default_notification_level"`
 	// SyncPermissions replaces the channel's overrides with its category's template and marks it synced; without
 	// it, moving to another category keeps its overrides and unsyncs it.
 	SyncPermissions bool `json:"sync_permissions"`
@@ -152,14 +157,15 @@ func handlePatchChannel(channels *service.ChannelService, hub HubBroadcaster) ht
 
 		// Start from existing values so a partial body is safe.
 		req := updateChannelRequest{
-			Name:          existing.Name,
-			Topic:         existing.Topic,
-			SlowMode:      existing.SlowMode,
-			Position:      existing.Position,
-			Archived:      existing.Archived,
-			NSFW:          existing.NSFW,
-			VoiceMaxUsers: existing.VoiceMaxUsers,
-			VoiceMaxVideo: existing.VoiceMaxVideo,
+			Name:                     existing.Name,
+			Topic:                    existing.Topic,
+			SlowMode:                 existing.SlowMode,
+			Position:                 existing.Position,
+			Archived:                 existing.Archived,
+			NSFW:                     existing.NSFW,
+			VoiceMaxUsers:            existing.VoiceMaxUsers,
+			VoiceMaxVideo:            existing.VoiceMaxVideo,
+			DefaultNotificationLevel: existing.DefaultNotificationLevel,
 		}
 		if !decodeJSON(w, r, &req) {
 			return
@@ -177,17 +183,18 @@ func handlePatchChannel(channels *service.ChannelService, hub HubBroadcaster) ht
 		// The write fills this in with the row it replaced; it starts as the snapshot.
 		before := *existing
 		updated, newCats, err := channels.AdminUpdateChannel(r.Context(), actorFromContext(r), existing, service.AdminChannelUpdate{
-			Name:          req.Name,
-			Topic:         req.Topic,
-			CategoryID:    categoryID,
-			Category:      legacyName,
-			KeepCategory:  keepCategory,
-			SlowMode:      req.SlowMode,
-			Position:      req.Position,
-			Archived:      req.Archived,
-			NSFW:          req.NSFW,
-			VoiceMaxUsers: req.VoiceMaxUsers,
-			VoiceMaxVideo: req.VoiceMaxVideo,
+			Name:                     req.Name,
+			Topic:                    req.Topic,
+			CategoryID:               categoryID,
+			Category:                 legacyName,
+			KeepCategory:             keepCategory,
+			SlowMode:                 req.SlowMode,
+			Position:                 req.Position,
+			Archived:                 req.Archived,
+			NSFW:                     req.NSFW,
+			VoiceMaxUsers:            req.VoiceMaxUsers,
+			VoiceMaxVideo:            req.VoiceMaxVideo,
+			DefaultNotificationLevel: req.DefaultNotificationLevel,
 
 			SyncPermissions: req.SyncPermissions,
 			ActorRole:       actorRoleFromContext(r),

@@ -29,6 +29,8 @@ function createGate() {
   const events: unknown[] = [];
   let Constructor: (new () => WorkletHarness) | undefined;
   runInNewContext(readFileSync(workletPath, "utf8"), {
+    sampleRate: 48000,
+    currentTime: 0,
     AudioWorkletProcessor: class {
       port = { postMessage: (message: unknown) => events.push(message) };
     },

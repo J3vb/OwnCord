@@ -36,6 +36,12 @@ describe("44 px touch targets on the phone layout", () => {
     expect(declared(phoneRule(".reaction-chip.add-reaction"), "min-width")).toContain(FORTY_FOUR);
   });
 
+  it("the GIF chip's remove button is 44 px square", () => {
+    const rule = phoneRule(".gif-chip-remove");
+    expect(declared(rule, "width")).toContain(FORTY_FOUR);
+    expect(declared(rule, "height")).toContain(FORTY_FOUR);
+  });
+
   it("rows of both context menu families are 44 px tall", () => {
     expect(declared(phoneRule(".context-menu-item"), "min-height")).toContain(FORTY_FOUR);
     expect(declared(phoneRule(".context-menu__item"), "min-height")).toContain(FORTY_FOUR);

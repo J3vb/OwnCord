@@ -3,6 +3,7 @@
 import { Disposable } from "@lib/disposable";
 import { isAndroidHost } from "@lib/hostPlatform";
 import { applyStoredAppearance } from "@lib/prefs/appearance";
+import { startStreamerMode } from "@lib/prefs/streamerMode";
 import {
   forgetAndroidInputDevice,
   migrateAutoInputSensitivity,
@@ -21,6 +22,7 @@ import {
   installCustomThemeEscape,
 } from "../features/custom-themes/customTheme";
 import { startZoom } from "../features/zoom/zoomKeys";
+import { startStreamerAuto } from "../features/streamer-mode/streamerAuto";
 import { desktop } from "../platform/desktop";
 import { installDeepLinks } from "./deepLinks";
 
@@ -51,6 +53,21 @@ export const beforeRenderSteps: readonly StartupStep[] = [
       );
       // Ctrl+Shift+Backspace turns a custom CSS theme off, even one that hides the settings.
       installCustomThemeEscape(new Disposable().signal);
+    },
+  },
+  {
+    // Streamer mode before the first render, so a stored "on" never shows an
+    // address for a frame; then its automatic half (screen share, OBS), which
+    // the phone app has no use for.
+    name: "streamerMode",
+    run: () => {
+      const signal = new Disposable().signal;
+      startStreamerMode(signal);
+      if (isAndroidHost()) return;
+      startStreamerAuto(signal, {
+        canDetectObs: desktop.gameDetector.available,
+        streamingAppRunning: () => desktop.gameDetector.streamingAppRunning(),
+      });
     },
   },
   {

@@ -21,7 +21,11 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id
@@ -53,7 +57,11 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.id = ? AND c.import_pending = 0;
@@ -77,7 +85,11 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.thread_locked,
        c.forum_require_tag,
        c.forum_default_auto_archive_minutes,
-       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked
+       CAST(c.password_hash IS NOT NULL AS INTEGER) AS join_locked,
+       c.join_to_create,
+       c.temp_room,
+       COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
+       COALESCE(c.default_notification_level, '') AS default_notification_level
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.afk = 1 AND c.import_pending = 0;
@@ -86,10 +98,45 @@ LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.afk = 1 AND c.i
 UPDATE channels SET afk = 0 WHERE afk = 1;
 
 -- name: SetChannelAFK :execrows
-UPDATE channels SET afk = 1 WHERE id = ? AND type = 'voice' AND archived = 0;
+UPDATE channels SET afk = 1 WHERE id = ? AND type = 'voice' AND archived = 0 AND temp_room = 0 AND join_to_create = 0;
+
+-- name: CreateTempRoom :execresult
+-- A temporary voice room starts at its hub's position (it sorts after the hub
+-- by id) in the hub's category.
+INSERT INTO channels (name, type, category_id, position, temp_room, temp_owner_id, voice_max_video, permissions_synced)
+VALUES (sqlc.arg(name), 'voice', sqlc.arg(category_id), sqlc.arg(position), 1, sqlc.arg(owner_id),
+        sqlc.arg(voice_max_video), sqlc.arg(permissions_synced));
+
+-- name: CopyChannelRoleOverrides :exec
+INSERT INTO channel_overrides (channel_id, role_id, allow, deny)
+SELECT sqlc.arg(to_channel_id), co.role_id, co.allow, co.deny
+FROM channel_overrides co WHERE co.channel_id = sqlc.arg(from_channel_id);
+
+-- name: CopyChannelUserOverrides :exec
+INSERT INTO channel_user_overrides (channel_id, user_id, allow, deny)
+SELECT sqlc.arg(to_channel_id), cu.user_id, cu.allow, cu.deny
+FROM channel_user_overrides cu WHERE cu.channel_id = sqlc.arg(from_channel_id);
+
+-- name: GetTempRoomByOwner :one
+SELECT id, archived FROM channels WHERE temp_owner_id = ?;
+
+-- name: CountTempRooms :one
+SELECT COUNT(*) FROM channels WHERE temp_room = 1;
+
+-- name: ListTempRooms :many
+SELECT id, COALESCE(temp_owner_id, 0) AS owner_id, archived FROM channels WHERE temp_room = 1 ORDER BY id ASC;
+
+-- name: SetChannelJoinToCreate :execrows
+UPDATE channels SET join_to_create = sqlc.arg(join_to_create)
+WHERE id = sqlc.arg(id) AND type = 'voice' AND temp_room = 0 AND afk = 0;
+
+-- name: UpdateTempRoom :execrows
+UPDATE channels SET name = COALESCE(sqlc.narg(name), name),
+    voice_max_users = COALESCE(sqlc.narg(voice_max_users), voice_max_users)
+WHERE id = sqlc.arg(id) AND temp_room = 1 AND archived = 0;
 
 -- name: CreateChannel :execresult
-INSERT INTO channels (name, type, category_id, topic, position) VALUES (?, ?, ?, ?, ?);
+INSERT INTO channels (name, type, category_id, topic, position, default_notification_level) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: UpdateChannel :exec
 UPDATE channels SET name = ?, topic = ?, slow_mode = ? WHERE id = ?;
@@ -106,7 +153,7 @@ DELETE FROM channels WHERE id = ?;
 -- name: AdminUpdateChannel :exec
 UPDATE channels
 SET name = ?, topic = ?, category_id = ?, slow_mode = ?, position = ?, archived = ?,
-    nsfw = ?, voice_max_users = ?, voice_max_video = ?
+    nsfw = ?, voice_max_users = ?, voice_max_video = ?, default_notification_level = ?
 WHERE id = ?;
 
 -- name: UpsertChannelPermission :exec
