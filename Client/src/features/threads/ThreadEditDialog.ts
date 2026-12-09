@@ -81,7 +81,13 @@ export function openThreadEditDialog(options: ThreadEditDialogOptions): void {
   }
   form.append(periodField, periodSelect);
 
-  const picked = new Set<number>(thread.post?.tag_ids ?? []);
+  // A tag an admin removed from the forum may still be listed on the post; the server refuses it,
+  // so the dialog starts from, and compares against, the tags the forum still has.
+  const current = new Set(forumTags.map((tag) => tag.id));
+  const held = (thread.post?.tag_ids ?? []).filter((id) => current.has(id));
+  const base: ThreadInfo =
+    thread.post === undefined ? thread : { ...thread, post: { ...thread.post, tag_ids: held } };
+  const picked = new Set<number>(held);
   const errorEl = createElement("p", {
     class: "create-thread-error",
     role: "alert",
@@ -102,9 +108,10 @@ export function openThreadEditDialog(options: ThreadEditDialogOptions): void {
   );
   footer.append(cancel, save);
 
-  /** A required forum tag cannot be cleared: Save waits for a pick. */
+  /** A required forum tag cannot be cleared: Save waits for a pick. A post left with no current
+   *  tag can still change its idle period. */
   const paintSave = (): void => {
-    save.disabled = isPost && requireTag && picked.size === 0;
+    save.disabled = isPost && requireTag && picked.size === 0 && held.length > 0;
   };
   if (isPost) {
     const section = buildTagSection({
@@ -163,7 +170,7 @@ export function openThreadEditDialog(options: ThreadEditDialogOptions): void {
       if (save.disabled || requestId !== null) return;
       errorEl.hidden = true;
       const minutes = Number(periodSelect.value) as ThreadAutoArchiveMinutes;
-      const changes = threadEditChanges(thread, {
+      const changes = threadEditChanges(base, {
         minutes,
         tagIds: isPost ? [...picked] : null,
       });

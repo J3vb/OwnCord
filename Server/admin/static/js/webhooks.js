@@ -36,8 +36,14 @@ async function uploadWebhookPicture(file){
   return String(data.id);
 }
 
-function webhookChannelOptions(channels,selected){
-  return channels.map(function(c){
+/* An edited webhook whose channel is no longer offered (archived) keeps it as the selected choice, so a
+   plain rename does not move the webhook into the first listed channel. */
+function webhookChannelOptions(channels,selected,w){
+  let html='';
+  if(w&&!channels.some(function(c){return c.id===w.channel_id})){
+    html+='<option value="'+esc(String(w.channel_id))+'" selected>#'+esc(w.channel_name||String(w.channel_id))+' (archived)</option>';
+  }
+  return html+channels.map(function(c){
     return'<option value="'+esc(String(c.id))+'"'+(c.id===selected?' selected':'')+'>#'+esc(c.name)+'</option>';
   }).join('');
 }
@@ -46,7 +52,7 @@ function webhookChannelOptions(channels,selected){
 function webhookFormFields(channels,w){
   const sel=w?w.channel_id:(channels[0]?channels[0].id:0);
   let html='<label class="form-label" for="whName">Name</label><input type="text" id="whName" class="form-input" maxlength="'+WEBHOOK_NAME_MAX+'" value="'+esc(w?w.name:'')+'">';
-  html+='<label class="form-label" for="whChannel" style="margin-top:12px">Channel</label><select id="whChannel" class="filter-select">'+webhookChannelOptions(channels,sel)+'</select>';
+  html+='<label class="form-label" for="whChannel" style="margin-top:12px">Channel</label><select id="whChannel" class="filter-select">'+webhookChannelOptions(channels,sel,w)+'</select>';
   html+='<label class="form-label" style="margin-top:12px">Picture (optional)</label>'+pickFile('whPicture','image/png,image/jpeg,image/webp,image/gif','Webhook picture');
   if(w&&w.avatar_id)html+='<label class="check-row" style="margin-top:8px"><input type="checkbox" id="whRemovePicture"> Remove the current picture</label>';
   html+='<label class="check-row" style="margin-top:12px"><input type="checkbox" id="whEveryone"'+(w&&w.allow_everyone?' checked':'')+'> Allow @everyone and @here</label>';
@@ -137,7 +143,9 @@ async function runSaveWebhook(id){
   const problem=webhookNameProblem(v.name)||webhookPictureProblem(v.file)||(v.channelId?'':'Choose a channel');
   if(problem){showToast(problem,'error');return}
   try{
-    const body={channel_id:v.channelId,name:v.name,allow_everyone:v.everyone};
+    const current=(state.webhookList||[]).find(function(x){return x.id===id});
+    const body={name:v.name,allow_everyone:v.everyone};
+    if(!current||current.channel_id!==v.channelId)body.channel_id=v.channelId;
     if(v.file)body.avatar_id=await uploadWebhookPicture(v.file);
     else if(v.removePicture)body.avatar_id='';
     await api('PATCH','/webhooks/'+id,body);
@@ -150,7 +158,8 @@ async function runSaveWebhook(id){
 function confirmRotateWebhook(id,name){
   openModal('<div class="modal-header"><h3>Rotate token</h3><button class="modal-close" aria-label="Close dialog" data-action="closeModal">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted)">Give <strong style="color:var(--text-normal)">'+esc(name)+'</strong> a new token? The current address stops working at once, so update whatever posts to it.</p></div><div class="modal-footer"><button class="btn btn-ghost" data-action="closeModal">Cancel</button><button class="btn btn-danger" data-action="rotateWebhook" data-args="'+actArgs(id,name)+'">Rotate</button></div>');
 }
-async function rotateWebhook(id,name){
+async function rotateWebhook(id,name){return once('rotateWebhook',function(){return runRotateWebhook(id,name)})}
+async function runRotateWebhook(id,name){
   try{
     const d=await api('POST','/webhooks/'+id+'/rotate');
     showWebhookSecretModal('Token rotated',name,d.url_path);
@@ -160,7 +169,8 @@ async function rotateWebhook(id,name){
 function confirmDeleteWebhook(id,name){
   openModal('<div class="modal-header"><h3>Delete webhook</h3><button class="modal-close" aria-label="Close dialog" data-action="closeModal">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted)">Delete <strong style="color:var(--text-normal)">'+esc(name)+'</strong>? Its address stops working at once. Messages it already posted stay in the channel. This cannot be undone.</p></div><div class="modal-footer"><button class="btn btn-ghost" data-action="closeModal">Cancel</button><button class="btn btn-danger" data-action="deleteWebhook" data-args="'+actArgs(id)+'">Delete</button></div>');
 }
-async function deleteWebhook(id){
+async function deleteWebhook(id){return once('deleteWebhook',function(){return runDeleteWebhook(id)})}
+async function runDeleteWebhook(id){
   try{
     await api('DELETE','/webhooks/'+id);
     closeModal();

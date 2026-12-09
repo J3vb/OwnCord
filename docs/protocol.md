@@ -791,7 +791,7 @@ to reconstruct them:
 occupied server voice channel the viewer can see (always present, `[]` for
 none).
 
-**sidebar_pins:** The channels and DMs the viewer pinned to the top of their own sidebar, as `{ "channel_ids": [12, 40], "rev": 7 }`: the whole list, oldest pin first, at most 50, always an array (`[]` when nothing is pinned). It lists only channels the viewer can still read; a pin for a channel they lost stays stored and returns with the access. The key is present whenever the server advertises `sidebar_pins`. `rev` counts the viewer's real changes, so a client holding a higher `rev` than a frame carries ignores that frame. See `sidebar_pin`.
+**sidebar_pins:** The channels and DMs the viewer pinned to the top of their own sidebar, as `{ "channel_ids": [12, 40], "rev": 7 }`: the whole list, oldest pin first, at most 50, always an array (`[]` when nothing is pinned). It lists only channels the viewer can still read; a pin for a channel they lost stays stored and returns with the access. The key is present whenever the server advertises `sidebar_pins`, except when the server could not read the pins for this `ready`: it then leaves the key out and the client keeps the list it already held. `rev` counts the viewer's real changes, so a client holding a higher `rev` than a frame carries ignores that frame. See `sidebar_pin`.
 
 **voice_states[]:** All users currently in any voice channel: `channel_id`, `user_id`, `username`, `muted`, `deafened`, `server_muted`, `server_deafened`, `camera`, `screenshare`
 
