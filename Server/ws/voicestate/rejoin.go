@@ -45,6 +45,19 @@ func (s *RejoinBlocks) Blocked(userID, channelID int64) bool {
 	return e.channelID == channelID
 }
 
+// ClearIfBlocked forgets userID's removal only when it is still in force and from channelID,
+// in one step, so a newer removal recorded in between survives. It reports whether it cleared.
+func (s *RejoinBlocks) ClearIfBlocked(userID, channelID int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.entries[userID]
+	if !ok || e.channelID != channelID {
+		return false
+	}
+	delete(s.entries, userID)
+	return time.Now().Before(e.until)
+}
+
 // Clear forgets userID's removal (the user chose to join again).
 func (s *RejoinBlocks) Clear(userID int64) {
 	s.mu.Lock()

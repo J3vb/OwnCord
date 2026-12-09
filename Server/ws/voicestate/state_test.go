@@ -53,3 +53,24 @@ func TestReconcileMisses(t *testing.T) {
 		t.Fatalf("cleared identity kept its count: %d", n)
 	}
 }
+
+// ClearIfBlocked removes only a block from the named channel, so a newer removal from another
+// channel survives the hand-off's clear.
+func TestRejoinBlocks_ClearIfBlockedKeepsANewerBlock(t *testing.T) {
+	var s RejoinBlocks
+	s.Block(1, 10, time.Now().Add(time.Minute))
+	s.Block(1, 11, time.Now().Add(time.Minute))
+	if s.ClearIfBlocked(1, 10) {
+		t.Fatal("cleared a block that a newer removal had replaced")
+	}
+	if !s.Blocked(1, 11) {
+		t.Fatal("the newer block was lost")
+	}
+	if !s.ClearIfBlocked(1, 11) || s.Blocked(1, 11) {
+		t.Fatal("the matching block was not cleared")
+	}
+	s.Block(2, 10, time.Now().Add(-time.Second))
+	if s.ClearIfBlocked(2, 10) {
+		t.Fatal("an expired block reported as cleared")
+	}
+}
