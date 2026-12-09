@@ -20,6 +20,10 @@ const (
 	tempRoomEmptyGrace = 30 * time.Second
 	// tempRoomSweepEvery is the temporary room sweep's default tick.
 	tempRoomSweepEvery = 10 * time.Second
+	// tempRoomBootGrace keeps the rooms that survive a restart until their members have had
+	// time to come back: as long as the longest window in which a client rejoins its call
+	// after a server restart (an update or a restore).
+	tempRoomBootGrace = 10 * time.Minute
 )
 
 // tempRoomNow is the sweep's clock; a var so tests can move it.
@@ -31,7 +35,11 @@ var tempRoomNow = time.Now
 // written from the read pumps too.
 type tempRoomSweepState struct {
 	emptySince map[int64]time.Time
-	handoffs   sync.Map // owner user id -> time.Time of the latest hub join
+	// bootRooms are the rooms the first sweep found, which the restart emptied; each is kept
+	// until bootUntil unless someone joins it first.
+	bootRooms map[int64]struct{}
+	bootUntil time.Time
+	handoffs  sync.Map // owner user id -> time.Time of the latest hub join
 	// every is the sweep's tick, read once when the hub starts; zero means tempRoomSweepEvery.
 	every time.Duration
 }
@@ -84,10 +92,18 @@ func (h *Hub) sweepTempRooms(ctx context.Context) {
 		return
 	}
 	st := &h.voiceHub.tempRooms
+	now := tempRoomNow()
 	if st.emptySince == nil {
 		st.emptySince = make(map[int64]time.Time)
+		st.bootRooms = make(map[int64]struct{}, len(rooms))
+		for _, room := range rooms {
+			// An archived room is on its way out and nobody can rejoin it, so it gets no grace.
+			if !room.Archived {
+				st.bootRooms[room.ID] = struct{}{}
+			}
+		}
+		st.bootUntil = now.Add(tempRoomBootGrace)
 	}
-	now := tempRoomNow()
 	st.pruneHandoffs(now)
 	live := make(map[int64]struct{}, len(rooms))
 	for _, room := range rooms {
@@ -110,18 +126,28 @@ func (h *Hub) sweepTempRooms(ctx context.Context) {
 			delete(st.emptySince, id)
 		}
 	}
+	for id := range st.bootRooms {
+		if _, ok := live[id]; !ok || !now.Before(st.bootUntil) {
+			delete(st.bootRooms, id)
+		}
+	}
 }
 
 // tempRoomDue reports whether room has stayed empty for the grace, starting the count the
 // first time it is seen empty. An occupied room, or one whose owner was just handed it,
-// starts over.
+// starts over. A room that was there at boot only starts its count once the boot grace
+// ends, unless someone joined it since.
 func (h *Hub) tempRoomDue(ctx context.Context, st *tempRoomSweepState, roomID, ownerID int64, now time.Time) bool {
 	count, err := h.voice.CountInChannel(ctx, roomID)
 	if err != nil {
 		slog.Warn("voice room sweep: count failed", "channel_id", roomID, "err", err)
 		return false
 	}
-	if count > 0 || (ownerID != 0 && st.handedOffSince(ownerID, now)) {
+	if count > 0 {
+		delete(st.bootRooms, roomID)
+	}
+	_, atBoot := st.bootRooms[roomID]
+	if count > 0 || (ownerID != 0 && st.handedOffSince(ownerID, now)) || (atBoot && now.Before(st.bootUntil)) {
 		delete(st.emptySince, roomID)
 		return false
 	}

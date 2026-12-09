@@ -51,17 +51,18 @@ export function applySidebarPins(ids: readonly number[], rev: number): void {
 /**
  * Apply the pins slice of `ready`: a new connection, so it replaces whatever is
  * held and restarts the revision. A server without the capability leaves the
- * feature off and the list empty.
+ * feature off and the list empty. A server with it that leaves the slice out
+ * could not read the pins this time, so the list already held stays.
  */
 export function applyReadySidebarPins(
   pins: { readonly channel_ids: readonly number[]; readonly rev: number } | undefined,
   supported: boolean,
 ): void {
-  sidebarPinsStore.setState(() =>
-    supported && pins !== undefined
-      ? { ids: [...pins.channel_ids], rev: pins.rev, supported }
-      : { ids: [], rev: 0, supported },
-  );
+  sidebarPinsStore.setState((prev) => {
+    if (!supported) return { ids: [], rev: 0, supported };
+    if (pins === undefined) return { ...prev, supported };
+    return { ids: [...pins.channel_ids], rev: pins.rev, supported };
+  });
 }
 
 /** Forget the previous server's pins and capability. */

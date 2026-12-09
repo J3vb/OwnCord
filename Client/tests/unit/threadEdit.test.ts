@@ -139,6 +139,42 @@ describe("thread settings", () => {
     });
   });
 
+  it("leave out a tag the forum no longer has, so a tag change is not refused", async () => {
+    setChannel({ id: PARENT, type: "forum", forum: FORUM });
+    upsertThread(
+      makeThread({ id: THREAD, owner_id: ME, post: { tag_ids: [5, 99], first_message: null } }),
+    );
+    mountHeader();
+    byId("thread-edit")!.click();
+    await vi.waitFor(() => expect(byId("forum-post-tags")).not.toBeNull());
+    byId("forum-post-tag-6")!.click();
+    byId<HTMLButtonElement>("thread-edit-save")!.click();
+    await flush();
+    expect(sent().find((m) => m.type === "thread_update")?.payload).toEqual({
+      thread_id: THREAD,
+      tag_ids: [5, 6],
+    });
+  });
+
+  it("change only the idle period of a post whose only tag the forum removed", async () => {
+    setChannel({ id: PARENT, type: "forum", forum: FORUM });
+    upsertThread(
+      makeThread({ id: THREAD, owner_id: ME, post: { tag_ids: [99], first_message: null } }),
+    );
+    mountHeader();
+    byId("thread-edit")!.click();
+    await vi.waitFor(() => expect(byId("forum-post-tags")).not.toBeNull());
+    byId<HTMLSelectElement>("thread-edit-period")!.value = "60";
+    const save = byId<HTMLButtonElement>("thread-edit-save")!;
+    expect(save.disabled).toBe(false);
+    save.click();
+    await flush();
+    expect(sent().find((m) => m.type === "thread_update")?.payload).toEqual({
+      thread_id: THREAD,
+      auto_archive_minutes: 60,
+    });
+  });
+
   it("stay open with a message when the socket is down", async () => {
     setChannel({ id: PARENT });
     upsertThread(makeThread({ id: THREAD, owner_id: ME }));
