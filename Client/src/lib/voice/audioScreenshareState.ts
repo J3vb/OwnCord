@@ -2,6 +2,9 @@
 // per-user maps, the master output multiplier and the methods that only read
 // or write them. Split from audioElements.ts, which extends this class.
 
+import { loadPref, savePref } from "@lib/prefs/preferences";
+import { rememberMutedStreams, userStreamMuteKey } from "./audioVolumePrefs";
+
 export abstract class ScreenshareAudioState {
   /** Whether the user is deafened (read from the voice store by the subclass,
    *  which keeps this module off the store graph). */
@@ -90,6 +93,7 @@ export abstract class ScreenshareAudioState {
 
   muteScreenshareAudio(userId: number, muted: boolean): void {
     this.screenshareAudioMutedByUser.set(userId, muted);
+    if (rememberMutedStreams()) savePref(userStreamMuteKey(userId), muted);
     this.screenshareGainListener?.();
     this.syncScreenshareDelivery(userId);
     const audioEls = this.screenshareAudioElements.get(userId);
@@ -97,9 +101,12 @@ export abstract class ScreenshareAudioState {
     for (const el of audioEls) el.muted = muted || this.isLocalDeafened();
   }
 
-  /** The tile's own stream mute. Not the element's muted flag: deafen mutes
+  /** The tile's own stream mute, or the remembered one when the setting is on
+   *  and this session has not set it. Not the element's muted flag: deafen mutes
    *  the element too, and must not read back as the user's choice. */
   getScreenshareAudioMuted(userId: number): boolean {
-    return this.screenshareAudioMutedByUser.get(userId) ?? false;
+    const inMemory = this.screenshareAudioMutedByUser.get(userId);
+    if (inMemory !== undefined) return inMemory;
+    return rememberMutedStreams() && loadPref<boolean>(userStreamMuteKey(userId), false) === true;
   }
 }

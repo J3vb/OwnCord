@@ -52,6 +52,7 @@ database (changes 096 to 102) and the protocol, so read **Upgrading** first.
 
 **Voice & video**
 
+- Remember muted streams. A new setting in Settings > Voice & Audio keeps a stream muted the next time that person shares; it is off by default.
 - Join to create voice channels. An admin can turn a voice channel into a "Join to create" channel (channel settings in the app or the admin panel). Joining it opens your own room next to it, named after you, with the same permissions; you can rename it and set its user limit. A room is deleted 30 seconds after it empties, and a server holds at most 50 at once. This adds database change 102.
 - Voice channels show how long they have been in use and a status line. A timer at the end of an occupied voice channel counts from when the first person joined it, and anyone in the channel can set a short line under it (like "Helldivers, join!"). Both go away when the channel empties. This changes the database (change 099); a server needs this version for either to show.
 

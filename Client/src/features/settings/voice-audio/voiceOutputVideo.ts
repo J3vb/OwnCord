@@ -3,6 +3,8 @@
  * card's quality, frame rate, camera, auto-play, preview and codec controls.
  */
 import { createElement, appendChildren, setText } from "@lib/dom";
+import { REMEMBER_MUTED_STREAMS_PREF, rememberMutedStreams } from "@lib/voice/audioVolumePrefs";
+import { buildSettingRow } from "../settingRow";
 import { loadPref, savePref, createToggle } from "../helpers";
 import { SHARE_FPS_OPTIONS, offeredShareFps } from "@lib/voice/shareFps";
 import { AUTO_PLAY_CAMERAS_PREF, autoPlayCameras } from "../../voice/autoPlayCameras";
@@ -128,6 +130,19 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
   appendChildren(sc.outputVolumeRow, sc.outputVolumeSlider, sc.outputVolumeLabel);
 
   sc.speakersCard.appendChild(sc.outputVolumeRow);
+
+  const rememberLabel = t("voiceAudio.rememberMutedStreams");
+  const rememberRow = buildSettingRow({
+    label: rememberLabel,
+    desc: t("voiceAudio.rememberMutedStreamsDesc"),
+    control: createToggle(rememberMutedStreams(), {
+      signal: sc.signal,
+      label: rememberLabel,
+      onChange: (nowOn) => savePref(REMEMBER_MUTED_STREAMS_PREF, nowOn),
+    }),
+  });
+  rememberRow.dataset["testid"] = "remember-muted-streams";
+  sc.speakersCard.appendChild(rememberRow);
 
   // Camera and screen share quality selectors: separate prefs, because a
   // screen share is mostly text and a camera is mostly motion.

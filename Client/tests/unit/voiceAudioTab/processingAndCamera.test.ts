@@ -42,7 +42,7 @@ describe("VoiceAudioTab UI structure", () => {
     const { ac, el } = mountTab();
 
     const settingRows = el.querySelectorAll(
-      ".setting-row:not([data-testid='voice-buffer']):not([data-testid='auto-sensitivity']):not([data-testid='mic-test']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer'])",
+      ".setting-row:not([data-testid='voice-buffer']):not([data-testid='auto-sensitivity']):not([data-testid='mic-test']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer']):not([data-testid='remember-muted-streams'])",
     );
     // 5 toggles: echo cancellation, noise suppression, auto gain control,
     // enhanced NS and its soft speech switch
@@ -154,6 +154,18 @@ describe("VoiceAudioTab UI structure", () => {
     ac.abort();
   });
 
+  it("Remember muted streams is off by default and saves its choice", () => {
+    stubNavigator();
+    const { ac, el } = mountTab();
+
+    const toggle = el.querySelector<HTMLElement>("[data-testid='remember-muted-streams'] .toggle")!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).toBe("Remember muted streams");
+    toggle.click();
+    expect(localStorage.getItem("owncord:settings:rememberMutedStreams")).toBe("true");
+    ac.abort();
+  });
+
   it("Mirror my camera preview is off by default and flips the preview at once", () => {
     stubNavigator();
     const { ac, el } = mountTab();
@@ -176,7 +188,7 @@ describe("VoiceAudioTab UI structure", () => {
 
     // Toggles are divs with class "toggle" (not buttons)
     const toggleDiv = el.querySelector(
-      ".setting-row:not([data-testid='auto-sensitivity']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer']) .toggle",
+      ".setting-row:not([data-testid='auto-sensitivity']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer']):not([data-testid='remember-muted-streams']) .toggle",
     ) as HTMLElement;
     expect(toggleDiv).not.toBeNull();
     toggleDiv.click();
