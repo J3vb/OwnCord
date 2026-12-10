@@ -39,7 +39,7 @@ func run(ctx context.Context, cfg probeConfig) (res result, err error) {
 	// The SDK may deliver callbacks on more than one goroutine.
 	var once sync.Once
 
-	cb := &lksdk.RoomCallback{ParticipantCallback: lksdk.ParticipantCallback{
+	cb := &lksdk.RoomCallback{
 		OnTrackSubscribed: func(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
 			if rp.Identity() != talkerIdentity {
 				return
@@ -49,7 +49,7 @@ func run(ctx context.Context, cfg probeConfig) (res result, err error) {
 				close(subscribed)
 			})
 		},
-	}}
+	}
 
 	info := func(identity string) lksdk.ConnectInfo {
 		return lksdk.ConnectInfo{APIKey: cfg.apiKey, APISecret: cfg.apiSecret, RoomName: cfg.room, ParticipantIdentity: identity}

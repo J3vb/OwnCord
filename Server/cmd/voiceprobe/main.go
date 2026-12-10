@@ -50,6 +50,11 @@ var (
 )
 
 func main() {
+	os.Exit(realMain())
+}
+
+// realMain returns the exit code, so every deferred cleanup runs first.
+func realMain() int {
 	url := flag.String("url", "ws://127.0.0.1:7880", "LiveKit signalling URL")
 	room := flag.String("room", "", "room to join (the load test's room)")
 	duration := flag.Duration("duration", 60*time.Second, "how long to send once the listener is subscribed")
@@ -58,12 +63,12 @@ func main() {
 
 	if *room == "" {
 		fmt.Fprintln(os.Stderr, "voiceprobe: -room is required")
-		os.Exit(2)
+		return 2
 	}
 	key, secret := os.Getenv("LIVEKIT_API_KEY"), os.Getenv("LIVEKIT_API_SECRET")
 	if key == "" || secret == "" {
 		fmt.Fprintln(os.Stderr, "voiceprobe: LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set")
-		os.Exit(2)
+		return 2
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -79,8 +84,8 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "voiceprobe: %v\n", err)
-		stop()
-		os.Exit(1)
+		return 1
 	}
 	fmt.Println(res.String())
+	return 0
 }
