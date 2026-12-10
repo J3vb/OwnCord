@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
 )
@@ -114,9 +113,9 @@ func TestListThreadsBy_RowsCarryCountsAcrossTiesNullActivityTagsAndArchive(t *te
 }
 
 // The first page of a big forum costs the page, not the forum: asking for 10
-// rows must be far cheaper than asking for all of them, because the message
-// counts are only worked out for the rows shown. Compared against the same
-// query's own full run so the check does not depend on the machine's speed.
+// rows must read far fewer database pages than asking for all of them, because
+// the message counts are only worked out for the rows shown. Pages read, not
+// wall-clock time, so a busy CI machine cannot fail it.
 func TestListThreadsBy_PageCostDoesNotGrowWithForumSize(t *testing.T) {
 	if testing.Short() {
 		t.Skip("seeds 16k messages")
@@ -133,22 +132,21 @@ func TestListThreadsBy_PageCostDoesNotGrowWithForumSize(t *testing.T) {
 		SELECT c.id, ?, 'x', '2026-01-01 00:00:00' FROM channels c, n
 		WHERE c.type = 'thread' AND c.parent_channel_id = ?`, perThread, f.user, f.forum)
 
-	median := func(limit int) time.Duration {
-		runs := make([]time.Duration, 0, 5)
-		for range 5 {
-			start := time.Now()
+	reads := func(limit int) int {
+		var got int
+		n, err := f.db.PageReads(ctx, func() error {
 			rows, err := f.db.ListThreadsBy(ctx, f.forum, false, db.ThreadListOptions{}, db.ThreadCursor{}, limit)
-			if err != nil || len(rows) == 0 {
-				t.Fatalf("limit %d: %d rows, %v", limit, len(rows), err)
-			}
-			runs = append(runs, time.Since(start))
+			got = len(rows)
+			return err
+		})
+		if err != nil || got == 0 {
+			t.Fatalf("limit %d: %d rows, %v", limit, got, err)
 		}
-		slices.Sort(runs)
-		return runs[len(runs)/2]
+		return n
 	}
-	page, full := median(10), median(threads+10)
-	t.Logf("page of 10: %v, whole forum: %v", page, full)
+	page, full := reads(10), reads(threads+10)
+	t.Logf("pages read: page of 10 %d, whole forum %d", page, full)
 	if page*4 > full {
-		t.Errorf("a 10-row page took %v against %v for all %d threads: the counts are worked out for rows that are not shown", page, full, threads)
+		t.Errorf("a 10-row page read %d pages against %d for all %d threads: the counts are worked out for rows that are not shown", page, full, threads)
 	}
 }
