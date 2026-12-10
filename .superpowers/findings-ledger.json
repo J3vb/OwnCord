@@ -1,5 +1,5 @@
 {
-  "nextId": 664,
+  "nextId": 665,
   "findings": [
     {
       "id": "OC-0001",
@@ -11410,13 +11410,14 @@
       "evidence": "Run 39069195764, job 117503072275 (dev 59197a25, 2026-10-17): herd drops 1,000, readies 1,000, all ready 29,523 ms; ws_ready_time p50 / p95 / p99 9,049 / 13,918 / 15,071 ms; auth_ok 1,544 / 3,091 / 4,091 ms; ws_connect_time p95 7,535 ms; server CPU 0.22 avg / 0.47 peak, k6 0.91 / 2.02 of 2. Published in docs/capacity.md, Scale profile > Measured.",
       "suggestedFix": "Do not loosen the budget. Establish first where the time goes (connect, auth_ok or ready build) with the generator off the critical path, then decide whether the work is in the server (ready payload cost, upgrade admission) or in a lighter driver; both are the owner's and the next work package's call.",
       "confidence": "high",
-      "status": "declined",
+      "status": "refuted",
       "found": "2026-10-17",
       "hunt": "roadmap-wp-4.2-2026-10-17",
       "lens": "perf",
       "finder": "wp-4.2-scale-run",
-      "note": "Roadmap Phase 4, WP 4.2.",
-      "rationale": "Owner decision 2026-11-21: the per-dial herd budgets cannot be measured on the current rig, where k6 saturates its 2 CPUs in the herd window (re-run 44902649604: all 1,000 ready in 25,769 ms, dial to ready p95 9,761 ms, k6 peak 2.03 of 2, server 0.25). A larger load generator is not planned; the budgets stay as they are."
+      "note": "Roadmap Phase 4, WP 4.2. Reopened 2026-12-10 by the owner's scale goal and answered with the Go driver.",
+      "rationale": "Measured true with a load generator off the critical path. The Go scale driver (Server/cmd/loadscale, #3823) on dev 46472161: run 48613801089 (1,000) dial to ready p95 / p99 29 / 45 ms, connect p95 18 ms, all 1,000 ready 15,995 ms after the herd began; run 48613805988 (2,000) 126 / 174 ms, connect p95 78 ms, all 2,000 ready in 16,100 ms (the herd spreads its drops over 15 s). Server CPU in the herd 0.28 and 0.57 of 2 on average. The 2026-10-17 and 2026-11-21 misses were k6 saturating its 2 CPUs (peak 2.02-2.03) while the server sat at 0.22-0.25. No budget was changed. Published in docs/architecture/capacity-measurements.md, Go driver on dev.",
+      "refutedDate": "2026-12-10"
     },
     {
       "id": "OC-0492",
@@ -11429,13 +11430,19 @@
       "evidence": "Run 39069193852, job 117503067669 (scale_connections=2000, dev 59197a25, 2026-10-17): 18 of 220 threshold expressions failed including the population gate; steady population min 1,917, ack p50 / p95 / p99 55.5 / 11,153 / 25,921 ms, delivery 62 / 8,756 / 21,285 ms; CPU server / k6 avg and peak: steady 0.50 / 0.67 and 1.42 / 2.03, burst 0.82 / 0.87 and 1.99 / 2.05 (generator-limited), herd 0.50 / 0.90 and 1.98 / 2.05 (generator-limited). topic_sheds_total 0, obs_ws_conn_rejects 0, queue disconnects 0. Published in docs/capacity.md, Scale profile > Measured.",
       "suggestedFix": "Do not make a 2,000 claim and do not change a budget. Establish whether the generator or the server is the limit before any 2,000 result is published: per the generator notes in docs/capacity.md (decision D6) a larger runner or a lighter driver is the owner's call, and the same constrained-server recipe must be kept.",
       "confidence": "medium",
-      "status": "declined",
+      "status": "fixed",
       "found": "2026-10-17",
       "hunt": "roadmap-wp-4.2-2026-10-17",
       "lens": "perf",
       "finder": "wp-4.2-scale-run",
-      "note": "Roadmap Phase 4, WP 4.2.",
-      "rationale": "Owner decision 2026-11-21: a valid 2,000 run needs a load generator larger than the 2 CPUs the runner leaves k6; that rig is not planned. No 2,000 result is claimed and the 2,000 tier stays an estimate (4 vCPU / 8 GB) in docs/capacity.md."
+      "note": "Roadmap Phase 4, WP 4.2. Reopened 2026-12-10 by the owner's scale goal.",
+      "rationale": "The cause was the generator: with the Go driver in place of k6 on the same 2-CPU leg, the 2,000 run is valid and meets every budget, so a 2,000 result on 2 vCPU / 4 GB is now published.",
+      "fixedDate": "2026-12-10",
+      "fix": {
+        "commit": "4647216191f60760b0b6d7b9a9693963fe4cd62e",
+        "test": "load-baseline run 48613805988 (profile=scale, scale_connections=2000, dev 46472161): every threshold held including obs_population{phase:steady} min 2,000; steady ack / delivery p95 14 / 16 ms; driver peak 1.14 of its 2 CPUs, no window generator-limited",
+        "revertProof": "the 2026-10-17 k6 run 39069193852: steady population min 1,917 of 2,000 with k6 at 2.03 of 2 CPUs"
+      }
     },
     {
       "id": "OC-0493",
@@ -15366,6 +15373,24 @@
         "test": "Client/tests/unit/message-controller-revisit.test.ts and Client/tests/unit/dispatcher/readyResync.test.ts (a reader scrolled up keeps their rows when the refetch does not reach them; a reader at the bottom and a jump to present still get the tail), Client/tests/e2e/message-list-scale.spec.ts (a reload keeps the reader's row)",
         "revertProof": "fail (the gap and revisit cases drop the reader's rows without the fix)"
       }
+    },
+    {
+      "id": "OC-0664",
+      "title": "At 2,000 online on 2 vCPU the 500-login burst finishes close to its 70 s budget, and one run had logins give up",
+      "file": "Server/auth/admission.go",
+      "line": 69,
+      "severity": "low",
+      "why": "Affected property: every login of the scale profile's 500-login burst in 10 s gets a token within 70 s (0 give-ups). The window is bound by password hashing (server 1.5-1.6 of 2 cores on average), so the last logins finish near the budget: on dev 46472161 the slowest took 63.0 s at 1,000 and 57.6 s at 2,000 with 0 give-ups, but a run of the same server code from the driver's branch the same day had 39 of 500 give up at 2,000 (max 73 s) and 2 of 500 at 1,000. The admission queue serves waiters with no fairness across retries, so whether a login that started early finishes in time is partly luck.",
+      "repro": "`gh workflow run load-baseline.yml -f profile=scale -f scale_connections=2000 --ref dev` a few times and read login_burst_giveups and login_burst_time from the summary JSON in the job log.",
+      "evidence": "Run 48605083399 (2,000, branch of #3823, server code equal to dev): 39 give-ups, login_burst_time max 73 s. Run 48605077076 (1,000): 2 give-ups. Runs 48613801089 / 48613805988 (dev 46472161): 0 give-ups, max 63,024 / 57,615 ms, auth_time p95 10,456 / 10,465 ms.",
+      "suggestedFix": "Do not loosen the budget. A fair sign-in queue that serves logins in arrival order across retries, so the oldest waiting login finishes first; the 4 vCPU tier as the hardware answer.",
+      "confidence": "medium",
+      "status": "open",
+      "found": "2026-12-10",
+      "hunt": "scale-go-driver-2026-12-10",
+      "lens": "perf",
+      "finder": "sc-1-scale-run",
+      "note": "Post-3.0.0 roadmap, SC-1; SC-3 is the follow-up."
     }
   ]
 }

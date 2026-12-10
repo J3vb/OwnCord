@@ -9,11 +9,12 @@ the method, the commands and every run in full.
 
 ## The short answer
 
-| People online at once  | Hardware            | Status                                            |
-| ---------------------- | ------------------- | ------------------------------------------------- |
-| Up to 100, 25 in voice | 2 vCPU / 4 GB / SSD | Measured, every target met with room              |
-| About 1,000            | 2 vCPU / 4 GB / SSD | Measured: chat is fine, big login rushes are slow |
-| About 2,000            | 4 vCPU / 8 GB / SSD | Estimate, not measured yet                        |
+| People online at once  | Hardware            | Status                                                  |
+| ---------------------- | ------------------- | ------------------------------------------------------- |
+| Up to 100, 25 in voice | 2 vCPU / 4 GB / SSD | Measured, every target met with room                    |
+| About 1,000            | 2 vCPU / 4 GB / SSD | Measured, every target met; big login rushes are slow   |
+| About 2,000            | 2 vCPU / 4 GB / SSD | Measured, every target met; login rushes near the limit |
+| 2,000 with big rushes  | 4 vCPU / 8 GB / SSD | Estimate: more room for sign-in rushes                  |
 
 Buy more CPU, not more memory. Memory is not the limit at any of these sizes.
 
@@ -62,28 +63,26 @@ stolen password files are hard to crack.
 
 ## Sizing for 1,000–2,000 online
 
-**1,000 online, on 2 vCPU / 4 GB, measured:**
+**1,000 and 2,000 online, on 2 vCPU / 4 GB, measured (2026-12-10):**
 
-- Normal chat is fast: a message reaches everyone in about 14 ms, and the
-  server uses less than a tenth of its CPU.
+- Normal chat is fast: at 2,000 online a message reaches everyone in about
+  16 ms, and the server uses less than a fifth of its CPU.
 - A burst of four times the normal chat rate is still well inside every limit.
 - **A rush of 500 sign-ins in 10 seconds is slow, but everyone gets in.**
   Checking a password is expensive on purpose, and 2 vCPU check about 8 a
   second, so the last of the 500 is in after about a minute. The app keeps
-  retrying while the server is busy, so nobody has to try again by hand.
-- **When all 1,000 reconnect at once** (for example after a restart), everyone
-  is back within 30 seconds, but each person waits longer than the 5-second
-  goal. How much of that is the test machine itself is not known: it ran out
-  of CPU during the reconnect.
+  retrying while the server is busy, so nobody has to try again by hand. At
+  2,000 online this is close to the 70-second limit: one test run had 39 of
+  500 give up.
+- **When everyone reconnects at once** (for example after a restart), each
+  person is back within a fraction of a second, at 1,000 and at 2,000.
 
-**2,000 online is an estimate.** The one run at 2,000 did not count: the test
-machine itself ran out of CPU before the server did. Until a valid run exists,
-plan on **4 vCPU / 8 GB** for 2,000. That roughly doubles how fast sign-ins and
-message delivery can go, which are the two limits on 2 vCPU.
+**For 2,000 with big sign-in rushes, plan on 4 vCPU / 8 GB.** That roughly
+doubles how fast sign-ins go, the one limit that runs close at 2,000.
 
 **How far it stretches.** In a stress test where everyone chats nonstop, one
 2 vCPU server held every limit up to 300 people, and missed the sign-in limit
-at 400. Real communities chat far less than that, which is why 1,000 works.
+at 400. Real communities chat far less than that, which is why 2,000 works.
 
 Above 2,000, the database (SQLite writes one thing at a time) and sending each
 message to everyone are the next limits.

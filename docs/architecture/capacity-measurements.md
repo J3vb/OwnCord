@@ -13,7 +13,8 @@ If you only want a sizing answer, read [The profile](#the-profile),
 [Reference hardware](#reference-hardware) and
 [Sizing for 1,000–2,000 online](#sizing-for-10002000-online). The rest of the
 page is the method and the measured results. The scale profile has been
-measured at [1,000 and 2,000 online](#measured): 1,000 is valid, 2,000 is not.
+measured at [1,000 and 2,000 online](#measured). Since 2026-12-10 both are
+valid runs with the Go load driver, and both met every budget.
 
 > **The hardware and the commands in this document were published before the
 > first qualifying run.** That order is deliberate, and the commit history
@@ -99,29 +100,34 @@ The profile above is the **published floor**: the cheapest box an owner is
 likely to buy, qualified at 2 vCPU / 4 GB for 100 connections. The scaling
 target is larger. What is measured, on the 2 vCPU / 4 GB reference cgroup:
 
-- **1,000 online** at the [scale traffic model](#traffic-model) holds every
-  steady-chat and 4x-burst budget with wide room (acknowledgement p95 12 ms,
-  delivery p95 14 ms, the server at 0.14 of its 2 cores). A **500-login burst
-  in 10 s** and a **full reconnect herd** do not meet their budgets at 1,000:
-  105 of 500 logins gave up, and dial → `ready` p95 was 13.9 s against 5 s,
-  though all 1,000 were `ready` again within the 30 s budget.
-- **2,000 online has no valid run yet**, so it stays an estimate. The one run
-  failed its validity gate and says nothing about the server or the ceiling.
+- **1,000 and 2,000 online** at the [scale traffic model](#traffic-model) meet
+  every budget (dev, 2026-12-10, Go driver). At 2,000, `steady` acknowledgement
+  / delivery p95 was 14 / 16 ms with the server at 0.36 of its 2 cores, and
+  the 4x `burst` 17 / 18 ms at 0.57.
+- The **full reconnect herd** meets its per-dial budgets at both sizes: dial →
+  `ready` p95 126 ms at 2,000, and everyone `ready` again 16.1 s after the herd
+  began (the herd is spread over 15 s). The earlier 9-14 s misses were the k6
+  generator, not the server.
+- The **500-login burst in 10 s** is the one tight spot. Every login got a token
+  (500 of 500, 0 give-ups) and the slowest took 57.6 s at 2,000, inside the 70 s
+  budget, but the window is bound by password hashing (server 1.59 of 2 cores
+  on average) and sits close to its edge: a branch run of the same code on the
+  same day had 39 of 500 give up at 2,000.
 - The [ceiling search](#ceiling-search) held every budget up to **300
   stress-shape connections**, and step 400 broke the login budget.
 
 The figures are in [Scale profile > Measured](#measured).
 
-| Tier  | Hardware            | Carries                                                                                                                                                                                   | Why this one                                                                                                   |
-| ----- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Base  | 2 vCPU / 4 GB / SSD | measured: the published profile, and steady chat, a 4x burst and the 500-login burst (in about a minute) at 1,000 online; the herd's per-dial wait misses, see [Scale profile](#measured) | Steady state at realistic chat rates fits on 2 vCPU with room; login throughput (bcrypt) is the measured limit |
-| 2,000 | 4 vCPU / 8 GB / SSD | estimate, not measured: about 2,000 online                                                                                                                                                | Roughly doubles bcrypt login throughput and fan-out CPU headroom, which are the two 2-vCPU ceilings            |
+| Tier  | Hardware            | Carries                                                                                                                                                                                        | Why this one                                                                                                |
+| ----- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Base  | 2 vCPU / 4 GB / SSD | measured: the published profile, and every scale budget at 1,000 and at 2,000 online, including the reconnect herd and the 500-login burst (in about a minute), see [Scale profile](#measured) | Chat and reconnects at 2,000 use well under half of 2 vCPU; login throughput (bcrypt) is the measured limit |
+| 2,000 | 4 vCPU / 8 GB / SSD | estimate, not measured: 2,000 online with room for large sign-in rushes                                                                                                                        | Roughly doubles bcrypt login throughput, the one 2-vCPU limit that runs close to its budget at 2,000        |
 
 Memory is not expected to be the constraint at either tier: the estimate is
 about 266 MB resident for 2,000 idle connections, 324 MB at 100 messages/s and
 443 MB at 200 messages/s, with 3 goroutines per connection; no published run
-backs these figures yet. Buy the **4 vCPU tier for 2,000** for the CPU, not
-the RAM. Beyond 2,000, CPU fan-out is expected to be the next wall rather than
+backs these figures yet. 2 vCPU carries 2,000 online; buy the **4 vCPU tier for
+2,000** when large sign-in rushes are expected, for the CPU, not the RAM. Beyond 2,000, CPU fan-out is expected to be the next wall rather than
 SQLite. Server-wide sustained message rate is bounded by SQLite's single
 writer; that limit will be revisited as the scaling runs are published.
 
@@ -1002,7 +1008,81 @@ fan-out may matter more.
 
 ### Measured
 
-Two runs, both dispatched on `dev` on 2026-10-17 from the same commit with
+#### Go driver on dev, 1,000 and 2,000 connections (valid, 2026-12-10)
+
+```
+commit:          46472161  (dev, the merge of the Go load driver)
+date (UTC):      2026-12-10
+workflow runs:   48613801089 (job 149393035059, scale_connections=1000)
+                 48613805988 (job 149393050679, scale_connections=2000)
+                 (.github/workflows/load-baseline.yml, profile=scale)
+runner:          ubuntu-latest, 4 CPU / 16 GB host; the same recipe
+cgroup:          2 CPUs pinned to 0-1, 4 GB, no swap
+livekit-server:  1.13.11
+load generator:  Server/cmd/loadscale pinned to CPUs 2-3 with taskset (GOMAXPROCS 2)
+population:      N + 501 users seeded; 20 channels; 500 logins
+```
+
+The first runs with the Go driver, which replaced k6 for this profile because
+k6 used up its 2 CPUs in the herd at 1,000 and in every window at 2,000. Both
+runs passed every threshold, including the validity gates (`steady` population
+min 1,000 and 2,000; `obs_ws_conn_rejects` 0; `topic_sheds_total` 0). No
+window was `GENERATOR-LIMITED`: the driver peaked at 1.14 of its 2 CPUs, in
+the 2,000 run's herd.
+
+Latency in ms, p95 / p99. CPU is cores of 2, average / peak.
+
+**1,000 connections**
+
+| Window                  | Ack p95 / p99 | Delivery p95 / p99 | `ready` p95 / p99 | Population min | Server CPU  | Driver CPU  |
+| ----------------------- | ------------- | ------------------ | ----------------- | -------------- | ----------- | ----------- |
+| `ramp`                  | 8 / 20        | 12 / 21            | 16 / 29           | n/a            | 0.21 / 0.39 | 0.13 / 0.25 |
+| `steady`                | 5 / 13        | 6 / 14             | n/a               | 1,000          | 0.17 / 0.19 | 0.10 / 0.11 |
+| `burst`                 | 11 / 18       | 12 / 19            | n/a               | 1,000          | 0.28 / 0.30 | 0.16 / 0.17 |
+| `login`                 | 109 / 141     | 143 / 180          | n/a               | 1,000          | 1.51 / 2.05 | 0.12 / 0.16 |
+| `herd`                  | 9 / 21        | 9 / 21             | 29 / 45           | 932            | 0.28 / 0.89 | 0.17 / 0.58 |
+| `ramp-down` (not gated) | 2 / 9         | 3 / 21             | n/a               | n/a            | 0.12 / 0.20 | 0.08 / 0.14 |
+
+**2,000 connections**
+
+| Window                  | Ack p95 / p99 | Delivery p95 / p99 | `ready` p95 / p99 | Population min | Server CPU  | Driver CPU  |
+| ----------------------- | ------------- | ------------------ | ----------------- | -------------- | ----------- | ----------- |
+| `ramp`                  | 35 / 57       | 38 / 59            | 35 / 59           | n/a            | 0.43 / 0.78 | 0.28 / 0.50 |
+| `steady`                | 14 / 25       | 16 / 27            | n/a               | 2,000          | 0.36 / 0.40 | 0.24 / 0.25 |
+| `burst`                 | 17 / 27       | 18 / 29            | n/a               | 2,000          | 0.57 / 0.64 | 0.37 / 0.39 |
+| `login`                 | 153 / 208     | 193 / 256          | n/a               | 2,000          | 1.59 / 2.03 | 0.26 / 0.38 |
+| `herd`                  | 25 / 61       | 26 / 63            | 126 / 174         | 1,862          | 0.57 / 1.75 | 0.38 / 1.14 |
+| `ramp-down` (not gated) | 9 / 32        | 15 / 45            | n/a               | n/a            | 0.20 / 0.34 | 0.17 / 0.29 |
+
+| Scenario    | Measure                                | 1,000                       | 2,000                       | Budget     | Met? |
+| ----------- | -------------------------------------- | --------------------------- | --------------------------- | ---------- | ---- |
+| herd        | Every connection `ready` again         | 1,000 in 15,995 ms          | 2,000 in 16,100 ms          | ≤ 30 s     | Yes  |
+| herd        | Dial → `ready` p95                     | 29 ms                       | 126 ms                      | ≤ 5 s      | Yes  |
+| herd        | WebSocket connect p95                  | 18 ms                       | 78 ms                       | < 2 s      | Yes  |
+| login burst | Give-ups; `login_burst_ok`             | 0; 500 of 500               | 0; 500 of 500               | 0; ≥ 500   | Yes  |
+| login burst | First attempt → token, p50 / p95 / max | 26,253 / 56,203 / 63,024 ms | 25,875 / 53,477 / 57,615 ms | max ≤ 70 s | Yes  |
+| `login`     | REST login (`auth_time`) p95 / p99     | 10,456 / 10,601 ms          | 10,465 / 10,637 ms          | reported   | n/a  |
+
+`ws_message_success` was 8,528 of 8,528 at 1,000 and 17,245 of 17,245 at 2,000.
+The herd drops every connection over 15 s, so "everyone ready again" at about
+16 s means each one was back within a fraction of a second of its own drop.
+
+**Reading.** At 2,000 online on 2 vCPU, chat, bursts and a full reconnect use
+well under half of the server's CPU and every latency budget holds with wide
+room. The old herd misses (dial → `ready` p95 9.3-13.9 s at 1,000) came from
+k6, which peaked at 2.02 of its 2 CPUs while the server sat at 0.21-0.25; with
+the Go driver the same window is 29 ms. The login burst is the only window that
+uses the whole server (1.5-1.6 of 2 cores, bound by password hashing) and the
+only one near its budget. A run of the same server code from the driver's
+branch earlier that day (48605083399, 2,000) had 39 of 500 logins give up with
+a max of 73 s; the dev run above had none. Both runs are published; the burst
+is close to its 70 s edge at 2,000 on 2 vCPU, and a fairer sign-in queue is
+the next server work for it.
+
+#### Earlier runs with k6 (2026-10-17 to 2026-11-21)
+
+The runs below used k6 as the generator. Two runs, both dispatched on `dev` on
+2026-10-17 from the same commit with
 `profile=scale`, one at 1,000 connections and one at 2,000. Both ended red:
 k6 crossed thresholds, which is expected for a first run and is published as
 measured. Every later step (metrics snapshot, topic-limiter assert, CPU slice,
@@ -1118,6 +1198,8 @@ everyone has a token within 70 s. The herd's per-dial budgets (OC-0491) and a
 valid 2,000 run (OC-0492) need a load generator larger than the 2 CPUs this
 runner leaves it; that rig is not planned, so both findings are declined, and
 the herd budgets and the 2,000 estimate stay as they are.
+Superseded on 2026-12-10: the Go driver gave both, see
+[Go driver on dev](#go-driver-on-dev-1000-and-2000-connections-valid-2026-12-10).
 
 #### Scale profile at 2,000 connections (NOT a valid measurement)
 
