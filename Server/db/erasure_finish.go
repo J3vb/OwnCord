@@ -120,6 +120,10 @@ func eraseSubjectRows(ctx context.Context, tx *sql.Tx, userID int64, username, s
 	if err != nil {
 		return erasedRows{}, err
 	}
+	// Again here, for a picture linked to a webhook after the drain ran.
+	if err := erasureKeepWebhookPictures(ctx, tx, userID); err != nil {
+		return erasedRows{}, err
+	}
 	files, err := erasureCollectFiles(ctx, tx, userID)
 	if err != nil {
 		return erasedRows{}, err

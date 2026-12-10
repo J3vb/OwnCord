@@ -110,3 +110,30 @@ func (q *Queries) ListSidebarPinChannelIDs(ctx context.Context, userID int64) ([
 	}
 	return items, nil
 }
+
+const listSidebarPinUsers = `-- name: ListSidebarPinUsers :many
+SELECT user_id FROM sidebar_pins WHERE channel_id = ?1 ORDER BY user_id
+`
+
+func (q *Queries) ListSidebarPinUsers(ctx context.Context, channelID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listSidebarPinUsers, channelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

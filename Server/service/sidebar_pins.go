@@ -31,6 +31,7 @@ type SidebarPinStore interface {
 	GetChannel(ctx context.Context, id int64) (*db.Channel, error)
 	SetSidebarPin(ctx context.Context, userID, channelID int64, pinned bool) (db.SidebarPins, bool, error)
 	ListSidebarPins(ctx context.Context, userID int64) (db.SidebarPins, error)
+	SidebarPinUsers(ctx context.Context, channelID int64) ([]int64, error)
 	DeleteSidebarPins(ctx context.Context, userID int64, channelIDs []int64) error
 }
 
@@ -158,6 +159,30 @@ func (s *SidebarPinService) SetPin(ctx context.Context, userID, channelID int64,
 		return slices.Clone(res.ChannelIDs), res.Rev, nil
 	}
 	return ids, res.Rev, nil
+}
+
+// PinsAny reports whether any of channelIDs is among userID's stored pins, readable or not: a channel
+// that comes back into view may be one the user pinned before losing it.
+func (s *SidebarPinService) PinsAny(ctx context.Context, userID int64, channelIDs []int64) (bool, error) {
+	res, err := s.st.ListSidebarPins(ctx, userID)
+	if err != nil {
+		return false, fmt.Errorf("%w: list sidebar pins: %w", ErrInternal, err)
+	}
+	for _, id := range channelIDs {
+		if slices.Contains(res.ChannelIDs, id) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// PinnedBy returns the users who pinned channelID, readable or not.
+func (s *SidebarPinService) PinnedBy(ctx context.Context, channelID int64) ([]int64, error) {
+	ids, err := s.st.SidebarPinUsers(ctx, channelID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: sidebar pin users: %w", ErrInternal, err)
+	}
+	return ids, nil
 }
 
 // ListPins returns userID's pins they can still read, oldest first, with the rev. A non-nil readable is the

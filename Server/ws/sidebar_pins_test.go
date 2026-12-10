@@ -256,3 +256,66 @@ func TestReconnect_PushesTheCurrentSidebarPins(t *testing.T) {
 		t.Fatalf("resume pins = %+v, want [%d] at rev 1", got, f.textID)
 	}
 }
+
+// A pinned channel that leaves view and comes back while the user stays connected brings its pin back on
+// every device: each override change re-sends the list, filtered by the new verdict, at the unchanged rev.
+func TestRefreshChannelVisibility_ResendsThePinsOfAChannelThatComesBack(t *testing.T) {
+	f := newActivityFixture(t)
+	ctx := context.Background()
+	me := f.user(t, "me", permissions.MemberRoleID)
+	bystander := f.user(t, "bystander", permissions.MemberRoleID)
+	if res := f.pin(me.ID, f.textID, true); res.Error != nil {
+		t.Fatalf("pin = %+v", res)
+	}
+	mine := f.connect(me, 0)
+	theirs := f.connect(bystander, 0)
+	ch, err := f.db.GetChannel(ctx, f.textID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.db.UpsertChannelUserOverride(ctx, f.textID, me.ID, 0, permissions.ReadMessages); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Permissions.InvalidateAll()
+	f.hub.RefreshChannelVisibility(ch)
+	if got := pinsUpdates(mine); len(got) != 1 || len(got[0].ChannelIDs) != 0 || got[0].Rev != 1 {
+		t.Fatalf("after losing the channel: updates = %+v, want one empty list at rev 1", got)
+	}
+
+	if err := f.db.DeleteChannelUserOverride(ctx, f.textID, me.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Permissions.InvalidateAll()
+	f.hub.RefreshChannelVisibility(ch)
+	if got := pinsUpdates(mine); len(got) != 1 || !slices.Equal(got[0].ChannelIDs, []int64{f.textID}) || got[0].Rev != 1 {
+		t.Fatalf("after getting it back: updates = %+v, want [%d] at rev 1", got, f.textID)
+	}
+	if got := pinsUpdates(theirs); len(got) != 0 {
+		t.Fatalf("a user who never pinned it received %+v", got)
+	}
+}
+
+// A role refresh that takes away a channel the user has open revokes it before the round's frames go out;
+// the pin list is still resent without it, so no device keeps showing a pin on a channel it lost.
+func TestRoleRefresh_ResendsPinsForARevokedOpenChannel(t *testing.T) {
+	f := newActivityFixture(t)
+	ctx := context.Background()
+	me := f.user(t, "me", permissions.MemberRoleID)
+	if res := f.pin(me.ID, f.textID, true); res.Error != nil {
+		t.Fatalf("pin = %+v", res)
+	}
+	mine := f.connect(me, f.textID)
+	f.hub.clients[me.ID][0].user = me
+	drainChan(mine, 50*time.Millisecond)
+
+	if err := f.db.UpsertChannelUserOverride(ctx, f.textID, me.ID, 0, permissions.ReadMessages); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Permissions.InvalidateAll()
+	f.hub.EnqueueRoleRefresh(RoleRefresh{Visibility: []int64{me.ID}})
+	f.hub.flushRoleRefresh(ctx)
+	if got := pinsUpdates(mine); len(got) != 1 || len(got[0].ChannelIDs) != 0 || got[0].Rev != 1 {
+		t.Fatalf("after losing the open channel: updates = %+v, want one empty list at rev 1", got)
+	}
+}

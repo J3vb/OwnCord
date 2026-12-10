@@ -870,9 +870,15 @@ by dispatch.
   this script hold about 2.0 GB resident on a 16 GB runner. The open question
   is whether two generator cores can drive 2,000 connections at this mix, and
   the first run answers it.
-- **If `steady` is generator-limited, the fix is the runner, not the
-  harness.** The options are a larger GitHub runner or a lighter driver (P2-T8
-  used a Node driver). Choosing between them is the owner's call (decision D6).
+- **The driver is Go since 2026-12-10.** k6 spent its two CPUs before the
+  server did at 2,000 connections (the 2026-10-17 run below), so the owner
+  chose a lighter driver on the same free runner. `scale` and `scale-pgo` run
+  `Server/cmd/loadscale`: one goroutine per connection, the same windows,
+  traffic model, gates and `k6-summary.json` shape as the k6 scale profile, and
+  the same `K6_*` settings. `scale-k6` keeps the k6 driver so the two can be
+  compared on one commit, and `scale-role-flip` stays on k6, the only driver
+  with the role-change scenario. The sampler and the `GENERATOR-LIMITED` mark
+  apply to either driver.
 
 ### Reproducing it by hand
 
@@ -887,10 +893,12 @@ docker run -d --name owncord-sut ... \
 # own X-Forwarded-For and their tokens kept in user order — the workflow's
 # "Seed owner, channels, invite and users" step, scale branch
 
-cd Server/scripts/k6 && mkdir -p reports
-K6_PROFILE=scale K6_WS_URL=wss://127.0.0.1:8443/api/v1/ws K6_HTTP_URL=https://127.0.0.1:8443 \
+(cd Server && go build -o "$WORK/loadscale" ./cmd/loadscale)
+cd Server/scripts/k6
+K6_WS_URL=wss://127.0.0.1:8443/api/v1/ws K6_HTTP_URL=https://127.0.0.1:8443 \
 K6_PEAK_VUS=2000 K6_SCALE_CHANNELS="$CHANNEL_IDS" K6_SCALE_TOKENS="$WORK/tokens.txt" \
-  taskset -c 2,3 k6 run --insecure-skip-tls-verify ws-load.js
+  taskset -c 2,3 "$WORK/loadscale" -insecure-skip-tls-verify -summary reports/k6-summary.json
+# or the k6 driver: K6_PROFILE=scale ... taskset -c 2,3 k6 run --insecure-skip-tls-verify ws-load.js
 ```
 
 ### Role changes

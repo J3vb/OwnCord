@@ -80,6 +80,7 @@
 //	9     voiceGraceState.mu         voice_grace.go:54        leaf
 //	9     voicestate.ReconcileMisses.mu voicestate/reconcile.go:12 leaf
 //	9     voicestate.RejoinBlocks.mu voicestate/rejoin.go:20  leaf
+//	9     voicestate.AnnouncedSessions.mu voicestate/announced.go:12 leaf
 //	9     removedIdentities.mu       voice_removed_watch.go:48 leaf
 //	9     liveKitHealthCache.mu      livekit_health.go:21     leaf
 //	9     voiceResumeChecks.mu       voice_resume_check.go:57 leaf

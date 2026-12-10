@@ -144,6 +144,9 @@ func eraseLockTx(ctx context.Context, conn *sql.Conn, userID int64, guard bool) 
 			return nil, fmt.Errorf("EraseAccount %s: %w", s.label, err)
 		}
 	}
+	if err := erasureKeepWebhookPictures(ctx, tx, userID); err != nil {
+		return nil, err
+	}
 	recent, err := recentMessagesByChannel(ctx, tx, userID)
 	if err != nil {
 		return nil, err
