@@ -55,9 +55,10 @@ func (s *session) timers(ctx context.Context) {
 				}
 			}})
 	}
-	// Presence only on a status flip, once per 10 min, each user on its own
-	// slot of that period.
-	list = append(list, &timer{next: u.phased("presence", presenceMS, now), period: presenceMS, fire: func() {
+	// Leave with a close frame a second before the ramp-down slot, rather
+	// than have the deadline drop the connection. Presence only on a status
+	// flip, once per 10 min, each user on its own slot of that period.
+	list = append(list, &timer{next: max(now+1, u.leaveMS()-1000), fire: s.close}, &timer{next: u.phased("presence", presenceMS, now), period: presenceMS, fire: func() {
 		if s.isAuthed() {
 			if u.presence == "idle" {
 				u.presence = "online"
@@ -88,6 +89,7 @@ func runTimers(ctx context.Context, list []*timer, now func() int64) {
 			list = append(list[:first], list[first+1:]...)
 			continue
 		}
-		t.next += t.period
+		// A stalled tick is skipped rather than replayed, as setInterval does.
+		t.next = max(t.next+t.period, now()+1)
 	}
 }

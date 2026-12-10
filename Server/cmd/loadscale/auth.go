@@ -142,7 +142,10 @@ func (r *run) loginBurst(ctx context.Context) {
 			}
 			start := time.Now()
 			if r.authenticate(ctx, r.p.loginUser(i), true) == "" {
-				r.m.add("login_burst_giveups", nil, 1)
+				// A sign-in the run's end cut off is not one the app gave up on.
+				if ctx.Err() == nil {
+					r.m.add("login_burst_giveups", nil, 1)
+				}
 				return
 			}
 			r.m.add("login_burst_time", nil, float64(time.Since(start).Microseconds())/1000)
