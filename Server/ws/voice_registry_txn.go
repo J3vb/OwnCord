@@ -6,7 +6,8 @@ package ws
 // deletes a voice_states row, or touches a membership's VoiceTopic subscription (pinned by
 // the invariants package, voice-membership-writes). Lock order and what may run under the
 // lock: voice_registry.go. Flag rows, broadcasts, key-holder election, permission checks and
-// SFU RPCs stay with callers.
+// SFU RPCs stay with callers; the one broadcast here is the session announce after a delete
+// that removed the join which started a channel's session.
 
 import (
 	"context"
@@ -139,6 +140,12 @@ func (r *voiceRegistry) deleteJoinRow(ctx context.Context, h *Hub, userID, chID 
 	deleted, err := h.voice.LeaveIfMatch(ctx, userID, chID, joinedAt)
 	if err != nil {
 		return false, fmt.Errorf("delete voice row: %w", err)
+	}
+	if deleted {
+		// Post-commit, so it must not inherit a deadline the delete may have used up.
+		tail, done := h.sweepTailCtx(ctx)
+		h.announceSessionOfLeavingStarter(tail, chID, joinedAt)
+		done()
 	}
 	return deleted, nil
 }

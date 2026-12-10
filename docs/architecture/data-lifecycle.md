@@ -187,8 +187,10 @@ the same account.
    the messages) — HP-4
    decision 1);
 7. `emoji.uploaded_by` and `stickers.uploaded_by` — server-wide assets — move to the oldest remaining
-   admin-class account, else to the oldest remaining account, else the rows
-   are deleted and their files join the job;
+   admin-class account, else to the oldest remaining account (never the hidden import or webhook
+   account), else the rows are deleted and their files join the job. A webhook picture the subject
+   uploaded (`webhooks.avatar_id`, `message_webhook_authors.avatar_id`) passes to the same account,
+   at the lock stage and again before the files are collected, so the attachment deletes leave it;
 8. close the survivor's side of 1:1 DMs and hard-delete DM channels left with
    no participants, unlinking a departed member's attachments first so the
    orphan sweep can reclaim their files (see O3);

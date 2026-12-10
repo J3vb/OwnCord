@@ -2326,7 +2326,7 @@ A client applies the last frame it received for a thread. Two devices racing a f
 
 ### sidebar_pins_update (Server -> Client, targeted)
 
-`{ "channel_ids": [12, 40], "rev": 7 }`. The caller's whole pin list after a change, oldest pin first, sent to every socket of that one user and to nobody else. Unsequenced and not replayed, but sent on the high-priority queue like `dm_channel_open`. After a successful resume (`auth` with `last_seq`) the server also sends the current list once, after the replayed frames (nothing when the user never pinned), so a change made while the client was away is not missed; `ready.sidebar_pins` is authoritative after a full reconnect. `channel_ids` is always an array and lists only channels the user can still read; the one exception is a server that fails to re-check access right after a change it already stored, which then sends the stored list unfiltered (the user's own pins) rather than an error. `rev` rises by one with each real change, in the same transaction as the write, so the higher `rev` wins: a client applies a frame only when its `rev` is greater than the one it holds, and an out-of-order frame can never undo a newer pin. A repeat `sidebar_pin` sends the current list at the unchanged `rev`.
+`{ "channel_ids": [12, 40], "rev": 7 }`. The caller's whole pin list after a change, oldest pin first, sent to every socket of that one user and to nobody else. Unsequenced and not replayed, but sent on the high-priority queue like `dm_channel_open`. After a successful resume (`auth` with `last_seq`) the server also sends the current list once, after the replayed frames (nothing when the user never pinned), so a change made while the client was away is not missed; `ready.sidebar_pins` is authoritative after a full reconnect. It is also sent, at the unchanged `rev`, to a connected user with pins whenever a channel's overrides, their roles or a group DM they joined change what they can read, so a pin on a channel that comes back into view shows again without a reconnect. `channel_ids` is always an array and lists only channels the user can still read; the one exception is a server that fails to re-check access right after a change it already stored, which then sends the stored list unfiltered (the user's own pins) rather than an error. `rev` rises by one with each real change, in the same transaction as the write, so the higher `rev` wins: a client ignores a frame whose `rev` is lower than the one it holds, so an out-of-order frame can never undo a newer pin, and takes a frame at an equal `rev` whose list differs (the same pins, filtered by a new access verdict). A repeat `sidebar_pin` sends the current list at the unchanged `rev`.
 
 ### thread_changed (Server -> Client, broadcast)
 
@@ -3330,7 +3330,9 @@ neither; the next join after the channel was empty starts a fresh session
 with no status. DM calls have no session.
 
 Sent, to the same audience as `voice_state`, when a join starts a session
-(or joins one whose starting join failed or left), and on every accepted
+(or joins one whose starting join failed or left), when the join that
+started a session leaves before it was announced while others are still in
+it, and on every accepted
 `voice_status_set`. Nothing is sent when a channel
 empties: a client drops a channel's session when its last participant
 leaves (and ignores a later frame of it whose `rev` is not higher), and `ready.voice_channel_sessions` only lists occupied channels.

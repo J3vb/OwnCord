@@ -23,3 +23,6 @@ RETURNING rev;
 
 -- name: GetSidebarPinRev :one
 SELECT COALESCE((SELECT rev FROM sidebar_pin_revs WHERE user_id = sqlc.arg(user_id)), 0) AS rev;
+
+-- name: ListSidebarPinUsers :many
+SELECT user_id FROM sidebar_pins WHERE channel_id = sqlc.arg(channel_id) ORDER BY user_id;

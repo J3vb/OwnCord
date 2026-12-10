@@ -169,6 +169,7 @@ func (h *Hub) BroadcastChatBulkDeleted(channelID int64, messageIDs []int64) {
 // its channel and those in it, as a status change does. Account erasure uses it for a status line
 // it cleared; sessions exist only for server voice channels, so no DM narrowing applies.
 func (h *Hub) BroadcastVoiceChannelSession(ctx context.Context, sess db.VoiceChannelSession) {
+	h.voiceHub.announced.Note(sess.ChannelID, sess.StartedAt)
 	h.broadcastVoiceEvent(ctx, sess.ChannelID, 0, buildVoiceChannelSession(sess))
 }
 

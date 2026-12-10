@@ -165,6 +165,7 @@ func (h *Hub) refreshUsersWith(ctx context.Context, ids []int64, done func(int64
 					(*g)(us.uid)
 				}
 				h.sendRoleRefreshFrames(ctx, us.uid, us.frames)
+				h.ResendSidebarPinsIfPinned(ctx, us.uid, roleFrameChannels(us.frames)...)
 				settle(us.uid)
 			})
 		}
@@ -331,6 +332,15 @@ func (h *Hub) roleRefreshVerdicts(ctx context.Context, uid int64, rc *roleChanne
 		frames = append(frames, roleFrame{channelID: chID, msg: buildChannelCreateFor(ch, h.channelIsPrivate(ctx, chID, ch.Type), affordancesFor(sub))})
 	}
 	return frames, allowed, true
+}
+
+// roleFrameChannels are the channels a user's role refresh frames add or remove.
+func roleFrameChannels(frames []roleFrame) []int64 {
+	ids := make([]int64, 0, len(frames))
+	for _, f := range frames {
+		ids = append(ids, f.channelID)
+	}
+	return ids
 }
 
 // sendRoleRefreshFrames queues frames in chunks to each of uid's connections, waiting
