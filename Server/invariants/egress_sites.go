@@ -105,6 +105,12 @@ var EgressAllow = map[string]EgressEntry{
 	"cmd/smoke/drills_ws.go": {"loopback", "the /api/v1/ws that upgrades on the same address (defaultBaseURL, https://127.0.0.1:8443)", "someone invoking cmd/smoke",
 		"the drills' WebSocket dial; the destination is a server this harness launched moments earlier on loopback, and this binary is a CI harness that ships in no release",
 		[]string{"dialWS"}},
+	// The scale profile's load driver: the same shape as the smoke rows, but
+	// the destination is whatever server its invoker names (the load workflow
+	// names the one it booted on loopback).
+	"cmd/loadscale/net.go": {"manual", "the server under test named by K6_HTTP_URL and K6_WS_URL (https://127.0.0.1:8443 in load-baseline.yml)", "someone invoking cmd/loadscale",
+		"the load driver's sign-ins, metrics polls and WebSocket dials; this binary is a CI load harness that ships in no release",
+		[]string{"newClients", "(*clients).dialWS", "(*clients).do"}},
 	"telemetry/telemetry_otel.go": {"config", "telemetry.otlp_endpoint", "-tags otel build with telemetry.enabled and exporter: otlp",
 		"OpenTelemetry export; absent from the default build",
 		[]string{"(file scope)"}},
