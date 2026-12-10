@@ -13,7 +13,8 @@ If you only want a sizing answer, read [The profile](#the-profile),
 [Reference hardware](#reference-hardware) and
 [Sizing for 1,000–2,000 online](#sizing-for-10002000-online). The rest of the
 page is the method and the measured results. The scale profile has been
-measured at [1,000 and 2,000 online](#measured): 1,000 is valid, 2,000 is not.
+measured at [1,000 and 2,000 online](#measured). Since 2026-12-10 both are
+valid runs with the Go load driver, and both met every budget.
 
 > **The hardware and the commands in this document were published before the
 > first qualifying run.** That order is deliberate, and the commit history
@@ -99,29 +100,34 @@ The profile above is the **published floor**: the cheapest box an owner is
 likely to buy, qualified at 2 vCPU / 4 GB for 100 connections. The scaling
 target is larger. What is measured, on the 2 vCPU / 4 GB reference cgroup:
 
-- **1,000 online** at the [scale traffic model](#traffic-model) holds every
-  steady-chat and 4x-burst budget with wide room (acknowledgement p95 12 ms,
-  delivery p95 14 ms, the server at 0.14 of its 2 cores). A **500-login burst
-  in 10 s** and a **full reconnect herd** do not meet their budgets at 1,000:
-  105 of 500 logins gave up, and dial → `ready` p95 was 13.9 s against 5 s,
-  though all 1,000 were `ready` again within the 30 s budget.
-- **2,000 online has no valid run yet**, so it stays an estimate. The one run
-  failed its validity gate and says nothing about the server or the ceiling.
+- **1,000 and 2,000 online** at the [scale traffic model](#traffic-model) meet
+  every budget (dev, 2026-12-10, Go driver). At 2,000, `steady` acknowledgement
+  / delivery p95 was 14 / 16 ms with the server at 0.36 of its 2 cores, and
+  the 4x `burst` 17 / 18 ms at 0.57.
+- The **full reconnect herd** meets its per-dial budgets at both sizes: dial →
+  `ready` p95 126 ms at 2,000, and everyone `ready` again 16.1 s after the herd
+  began (the herd is spread over 15 s). The earlier 9-14 s misses were the k6
+  generator, not the server.
+- The **500-login burst in 10 s** is the one tight spot. Every login got a token
+  (500 of 500, 0 give-ups) and the slowest took 57.6 s at 2,000, inside the 70 s
+  budget, but the window is bound by password hashing (server 1.59 of 2 cores
+  on average) and sits close to its edge: a branch run of the same code on the
+  same day had 39 of 500 give up at 2,000.
 - The [ceiling search](#ceiling-search) held every budget up to **300
   stress-shape connections**, and step 400 broke the login budget.
 
 The figures are in [Scale profile > Measured](#measured).
 
-| Tier  | Hardware            | Carries                                                                                                                                                                                   | Why this one                                                                                                   |
-| ----- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Base  | 2 vCPU / 4 GB / SSD | measured: the published profile, and steady chat, a 4x burst and the 500-login burst (in about a minute) at 1,000 online; the herd's per-dial wait misses, see [Scale profile](#measured) | Steady state at realistic chat rates fits on 2 vCPU with room; login throughput (bcrypt) is the measured limit |
-| 2,000 | 4 vCPU / 8 GB / SSD | estimate, not measured: about 2,000 online                                                                                                                                                | Roughly doubles bcrypt login throughput and fan-out CPU headroom, which are the two 2-vCPU ceilings            |
+| Tier  | Hardware            | Carries                                                                                                                                                                                        | Why this one                                                                                                |
+| ----- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Base  | 2 vCPU / 4 GB / SSD | measured: the published profile, and every scale budget at 1,000 and at 2,000 online, including the reconnect herd and the 500-login burst (in about a minute), see [Scale profile](#measured) | Chat and reconnects at 2,000 use well under half of 2 vCPU; login throughput (bcrypt) is the measured limit |
+| 2,000 | 4 vCPU / 8 GB / SSD | estimate, not measured: 2,000 online with room for large sign-in rushes                                                                                                                        | Roughly doubles bcrypt login throughput, the one 2-vCPU limit that runs close to its budget at 2,000        |
 
 Memory is not expected to be the constraint at either tier: the estimate is
 about 266 MB resident for 2,000 idle connections, 324 MB at 100 messages/s and
 443 MB at 200 messages/s, with 3 goroutines per connection; no published run
-backs these figures yet. Buy the **4 vCPU tier for 2,000** for the CPU, not
-the RAM. Beyond 2,000, CPU fan-out is expected to be the next wall rather than
+backs these figures yet. 2 vCPU carries 2,000 online; buy the **4 vCPU tier for
+2,000** when large sign-in rushes are expected, for the CPU, not the RAM. Beyond 2,000, CPU fan-out is expected to be the next wall rather than
 SQLite. Server-wide sustained message rate is bounded by SQLite's single
 writer; that limit will be revisited as the scaling runs are published.
 
@@ -870,9 +876,15 @@ by dispatch.
   this script hold about 2.0 GB resident on a 16 GB runner. The open question
   is whether two generator cores can drive 2,000 connections at this mix, and
   the first run answers it.
-- **If `steady` is generator-limited, the fix is the runner, not the
-  harness.** The options are a larger GitHub runner or a lighter driver (P2-T8
-  used a Node driver). Choosing between them is the owner's call (decision D6).
+- **The driver is Go since 2026-12-10.** k6 spent its two CPUs before the
+  server did at 2,000 connections (the 2026-10-17 run below), so the owner
+  chose a lighter driver on the same free runner. `scale` and `scale-pgo` run
+  `Server/cmd/loadscale`: one goroutine per connection, the same windows,
+  traffic model, gates and `k6-summary.json` shape as the k6 scale profile, and
+  the same `K6_*` settings. `scale-k6` keeps the k6 driver so the two can be
+  compared on one commit, and `scale-role-flip` stays on k6, the only driver
+  with the role-change scenario. The sampler and the `GENERATOR-LIMITED` mark
+  apply to either driver.
 
 ### Reproducing it by hand
 
@@ -887,10 +899,12 @@ docker run -d --name owncord-sut ... \
 # own X-Forwarded-For and their tokens kept in user order — the workflow's
 # "Seed owner, channels, invite and users" step, scale branch
 
-cd Server/scripts/k6 && mkdir -p reports
-K6_PROFILE=scale K6_WS_URL=wss://127.0.0.1:8443/api/v1/ws K6_HTTP_URL=https://127.0.0.1:8443 \
+(cd Server && go build -o "$WORK/loadscale" ./cmd/loadscale)
+cd Server/scripts/k6
+K6_WS_URL=wss://127.0.0.1:8443/api/v1/ws K6_HTTP_URL=https://127.0.0.1:8443 \
 K6_PEAK_VUS=2000 K6_SCALE_CHANNELS="$CHANNEL_IDS" K6_SCALE_TOKENS="$WORK/tokens.txt" \
-  taskset -c 2,3 k6 run --insecure-skip-tls-verify ws-load.js
+  taskset -c 2,3 "$WORK/loadscale" -insecure-skip-tls-verify -summary reports/k6-summary.json
+# or the k6 driver: K6_PROFILE=scale ... taskset -c 2,3 k6 run --insecure-skip-tls-verify ws-load.js
 ```
 
 ### Role changes
@@ -994,7 +1008,82 @@ fan-out may matter more.
 
 ### Measured
 
-Two runs, both dispatched on `dev` on 2026-10-17 from the same commit with
+#### Go driver on dev, 1,000 and 2,000 connections (valid, 2026-12-10)
+
+```
+commit:          46472161  (dev, the merge of the Go load driver)
+date (UTC):      2026-12-10
+workflow runs:   48613801089 (job 149393035059, scale_connections=1000)
+                 48613805988 (job 149393050679, scale_connections=2000)
+                 (.github/workflows/load-baseline.yml, profile=scale)
+runner:          ubuntu-latest, 4 CPU / 16 GB host; the same recipe
+cgroup:          2 CPUs pinned to 0-1, 4 GB, no swap
+livekit-server:  1.13.11
+load generator:  Server/cmd/loadscale pinned to CPUs 2-3 with taskset (GOMAXPROCS 2)
+population:      N + 501 users seeded; 20 channels; 500 logins
+```
+
+The first runs with the Go driver, which replaced k6 for this profile because
+k6 used up its 2 CPUs in the herd at 1,000 and in every window at 2,000. Both
+runs passed every threshold, including the validity gates (`steady` population
+min 1,000 and 2,000; `obs_ws_conn_rejects` 0; `topic_sheds_total` 0). No
+window was `GENERATOR-LIMITED`: the driver peaked at 1.14 of its 2 CPUs, in
+the 2,000 run's herd.
+
+Latency in ms, p95 / p99. CPU is cores of 2, average / peak.
+
+**1,000 connections**
+
+| Window                  | Ack p95 / p99 | Delivery p95 / p99 | `ready` p95 / p99 | Population min | Server CPU  | Driver CPU  |
+| ----------------------- | ------------- | ------------------ | ----------------- | -------------- | ----------- | ----------- |
+| `ramp`                  | 8 / 20        | 12 / 21            | 16 / 29           | n/a            | 0.21 / 0.39 | 0.13 / 0.25 |
+| `steady`                | 5 / 13        | 6 / 14             | n/a               | 1,000          | 0.17 / 0.19 | 0.10 / 0.11 |
+| `burst`                 | 11 / 18       | 12 / 19            | n/a               | 1,000          | 0.28 / 0.30 | 0.16 / 0.17 |
+| `login`                 | 109 / 141     | 143 / 180          | n/a               | 1,000          | 1.51 / 2.05 | 0.12 / 0.16 |
+| `herd`                  | 9 / 21        | 9 / 21             | 29 / 45           | 932            | 0.28 / 0.89 | 0.17 / 0.58 |
+| `ramp-down` (not gated) | 2 / 9         | 3 / 21             | n/a               | n/a            | 0.12 / 0.20 | 0.08 / 0.14 |
+
+**2,000 connections**
+
+| Window                  | Ack p95 / p99 | Delivery p95 / p99 | `ready` p95 / p99 | Population min | Server CPU  | Driver CPU  |
+| ----------------------- | ------------- | ------------------ | ----------------- | -------------- | ----------- | ----------- |
+| `ramp`                  | 35 / 57       | 38 / 59            | 35 / 59           | n/a            | 0.43 / 0.78 | 0.28 / 0.50 |
+| `steady`                | 14 / 25       | 16 / 27            | n/a               | 2,000          | 0.36 / 0.40 | 0.24 / 0.25 |
+| `burst`                 | 17 / 27       | 18 / 29            | n/a               | 2,000          | 0.57 / 0.64 | 0.37 / 0.39 |
+| `login`                 | 153 / 208     | 193 / 256          | n/a               | 2,000          | 1.59 / 2.03 | 0.26 / 0.38 |
+| `herd`                  | 25 / 61       | 26 / 63            | 126 / 174         | 1,862          | 0.57 / 1.75 | 0.38 / 1.14 |
+| `ramp-down` (not gated) | 9 / 32        | 15 / 45            | n/a               | n/a            | 0.20 / 0.34 | 0.17 / 0.29 |
+
+| Scenario    | Measure                                | 1,000                       | 2,000                       | Budget     | Met? |
+| ----------- | -------------------------------------- | --------------------------- | --------------------------- | ---------- | ---- |
+| herd        | Every connection `ready` again         | 1,000 in 15,995 ms          | 2,000 in 16,100 ms          | ≤ 30 s     | Yes  |
+| herd        | Dial → `ready` p95                     | 29 ms                       | 126 ms                      | ≤ 5 s      | Yes  |
+| herd        | WebSocket connect p95                  | 18 ms                       | 78 ms                       | < 2 s      | Yes  |
+| login burst | Give-ups; `login_burst_ok`             | 0; 500 of 500               | 0; 500 of 500               | 0; ≥ 500   | Yes  |
+| login burst | First attempt → token, p50 / p95 / max | 26,253 / 56,203 / 63,024 ms | 25,875 / 53,477 / 57,615 ms | max ≤ 70 s | Yes  |
+| `login`     | REST login (`auth_time`) p95 / p99     | 10,456 / 10,601 ms          | 10,465 / 10,637 ms          | reported   | n/a  |
+
+`ws_message_success` was 8,528 of 8,528 at 1,000 and 17,245 of 17,245 at 2,000.
+The herd drops every connection over 15 s, so "everyone ready again" at about
+16 s is mostly the spread of the drops. Per connection the run reports dial →
+`ready` p95 / p99 (above), not the maximum from a drop to the next `ready`.
+
+**Reading.** At 2,000 online on 2 vCPU, chat, bursts and a full reconnect use
+well under half of the server's CPU and every latency budget holds with wide
+room. The old herd misses (dial → `ready` p95 9.3-13.9 s at 1,000) came from
+k6, which peaked at 2.02 of its 2 CPUs while the server sat at 0.21-0.25; with
+the Go driver the same window is 29 ms. The login burst is the only window that
+uses the whole server (1.5-1.6 of 2 cores, bound by password hashing) and the
+only one near its budget. A run of the same server code from the driver's
+branch earlier that day (48605083399, 2,000) had 39 of 500 logins give up with
+a max of 73 s; the dev run above had none. Both runs are published; the burst
+is close to its 70 s edge at 2,000 on 2 vCPU, and a fairer sign-in queue is
+the next server work for it.
+
+#### Earlier runs with k6 (2026-10-17 to 2026-11-21)
+
+The runs below used k6 as the generator. Two runs, both dispatched on `dev` on
+2026-10-17 from the same commit with
 `profile=scale`, one at 1,000 connections and one at 2,000. Both ended red:
 k6 crossed thresholds, which is expected for a first run and is published as
 measured. Every later step (metrics snapshot, topic-limiter assert, CPU slice,
@@ -1110,6 +1199,8 @@ everyone has a token within 70 s. The herd's per-dial budgets (OC-0491) and a
 valid 2,000 run (OC-0492) need a load generator larger than the 2 CPUs this
 runner leaves it; that rig is not planned, so both findings are declined, and
 the herd budgets and the 2,000 estimate stay as they are.
+Superseded on 2026-12-10: the Go driver gave both, see
+[Go driver on dev](#go-driver-on-dev-1000-and-2000-connections-valid-2026-12-10).
 
 #### Scale profile at 2,000 connections (NOT a valid measurement)
 
@@ -2091,3 +2182,103 @@ Writer wait at step 500 (seconds waited / waits): on 324 s / 15,444 and 1,396 s 
 **Recommendation to the owner.** Keep the table for now; remove nothing. The removal rule set for this work package needs one of two facts: the table serves under 1% of resumes and under 10% of ring misses, or switching it off gains a ceiling step. The runs above show neither: there were no resumes to count, and no step gained. The second fact would need a quieter measurement than a shared runner gives. The first needs production data.
 
 **Next step, and what it needs.** Save `GET /api/v1/metrics` once a day for at least seven days on a build that includes WP 4.6a, before any restart, and record the daily growth of `reconnect_tier_buffer`, `reconnect_tier_db`, `reconnect_tier_full` and `reconnect_ring_misses`. The table's hit rate is `reconnect_tier_db / reconnect_ring_misses`. If that is under 10% and `reconnect_tier_db` is under 1% of all resumes, remove the table's reads and writes; otherwise keep it. `reconnect_tier_db` and `reconnect_tier_full` are readable on any build today.
+
+## Voice scale
+
+`load-baseline.yml` with `profile: voice-scale` measures big voice rooms on
+the constrained leg. It runs one job per scenario, in parallel, so each
+scenario starts with a fresh server and SFU:
+
+```bash
+gh workflow run load-baseline.yml --ref dev -f profile=voice-scale
+```
+
+### What a scenario runs
+
+- **The media:** `Server/scripts/voice-load.sh` runs one `lk load-test` per
+  room (`ROOMS`), with audio publishers, video publishers and subscribers per
+  room, and the layout the scenario needs. It asserts every room's Total row
+  on its own: a summed total would let one empty room hide behind full ones.
+- **The control plane:** k6 runs its capacity scenario with as many users as
+  the room holds (at least 100 connections). They all join one voice channel
+  through `voice_join`, so voice tokens and the `voice_state` fan-out carry
+  the room size. Text is quiet (one message per user per minute). k6 ramps in
+  over 120 s, and the lk cohort starts after that, so the steady window holds
+  no sign-in cost. The lk run length is derived per scenario so it ends 15 s
+  inside k6's 240 s sustain.
+- **Split from 200 people:** lk and k6 together fill the two generator CPUs
+  from a room of 200, so `room-200`, `room-400`, `room-500` and `rooms-20x15`
+  carry the media only (k6 holds 100 quiet users outside voice), and
+  `control-500` carries the control plane only: 500 users joined to one voice
+  channel and no lk cohort. Its OwnCord CPU is the container's cgroup CPU over
+  k6's sustain (the SFU idles), beside k6's own CPU.
+- **The relay delay:** `Server/cmd/voiceprobe` joins room 1 as one more
+  talker and one more listener. It stamps the send time into every 20 ms
+  Opus-sized packet and reads it back, so the delay is the SFU's own
+  forwarding plus the loopback hop. It is not mouth-to-ear: no sound card,
+  encoder, jitter buffer or network is in the path. lk's subscribers in room 1
+  also receive the probe's track, so room 1 must show exactly one extra track
+  per subscriber, and never "at least".
+- **Resources:** every 2 s, `/proc` gives livekit-server and chatserver CPU
+  and RSS, and `/proc/stat` gives the busy time of the generator CPUs (2-3:
+  lk, k6, the probe). Averages and peaks cover the steady window only. A
+  window whose generator CPUs averaged 90% busy or more is
+  **generator-limited**: it shows what the generator could offer, not what the
+  server can carry. In that window the probe shares the saturated cores, so
+  its delay is not the SFU's either.
+
+| Scenario    | Rooms | Talking | Video                                  | Listening | Layout  | k6 in voice |
+| ----------- | ----- | ------- | -------------------------------------- | --------- | ------- | ----------- |
+| room-N      | 1     | 10      | -                                      | N - 10    | 5x5     | N up to 100 |
+| rooms-20x15 | 20    | 3       | -                                      | 12        | 5x5     | -           |
+| share-200   | 1     | 3       | 1 share, full-quality layer            | 197       | speaker | 200         |
+| cameras-50  | 1     | 5       | 5 cameras, medium layer (same testers) | 45        | 3x3     | 50          |
+| control-500 | -     | -       | -                                      | -         | -       | 500         |
+
+### Results (2026-12-10, run 48619402926)
+
+CPU is in cores of the 2-core budget, as average / peak over the steady window.
+"lk received" is the sum of lk's Total-row bitrates: each subscription is
+averaged over its own lifetime, so it is not a steady-window figure.
+
+| Scenario    | SFU CPU     | SFU RSS | OwnCord CPU | OwnCord RSS | lk received | Relay delay p50 / p95 / p99 | Probe loss | voice_join p95 | Generator CPUs busy | Valid             |
+| ----------- | ----------- | ------- | ----------- | ----------- | ----------- | --------------------------- | ---------- | -------------- | ------------------- | ----------------- |
+| room-25     | 0.19 / 0.24 | 158 MB  | 0.07 / 0.08 | 311 MB      | 3.5 Mbit/s  | 0.38 / 0.75 / 2.45 ms       | 0%         | 3 ms           | 0.43                | yes               |
+| room-50     | 0.37 / 0.52 | 282 MB  | 0.08 / 0.10 | 313 MB      | 9.2 Mbit/s  | 0.41 / 1.13 / 3.02 ms       | 0%         | 4 ms           | 0.63                | yes               |
+| room-100    | 0.74 / 0.87 | 522 MB  | 0.08 / 0.12 | 184 MB      | 20.3 Mbit/s | 0.99 / 3.09 / 5.75 ms       | 0%         | 6 ms           | 1.08                | yes               |
+| room-200    | 1.52 / 1.82 | 1043 MB | 0.09 / 0.11 | 331 MB      | 41.8 Mbit/s | 3.21 / 28.99 / 93.35 ms     | 0%         | -              | 1.80                | generator-limited |
+| room-400    | 1.86 / 1.91 | 1987 MB | 0.09 / 0.13 | 313 MB      | 47.2 Mbit/s | 1418 / 1479 / 1532 ms       | 44.6%      | -              | 1.99                | SFU full          |
+| room-500    | 1.88 / 1.92 | 2337 MB | 0.07 / 0.09 | 314 MB      | 55.9 Mbit/s | 1410 / 1464 / 1506 ms       | 44.6%      | -              | 1.99                | SFU full          |
+| rooms-20x15 | 1.01 / 1.13 | 812 MB  | 0.09 / 0.12 | 333 MB      | 14.6 Mbit/s | 0.49 / 3.10 / 7.66 ms       | 0%         | -              | 1.70                | yes               |
+| share-200   | 0.61 / 0.75 | 714 MB  | 0.13 / 0.20 | 230 MB      | 283 Mbit/s  | 0.88 / 2.98 / 4.68 ms       | 0%         | 7 ms           | 1.08                | yes               |
+| cameras-50  | 0.30 / 0.43 | 354 MB  | 0.05 / 0.09 | 332 MB      | 144 Mbit/s  | 0.27 / 0.92 / 1.72 ms       | 0%         | 2 ms           | 0.42                | yes               |
+| control-500 | -           | -       | 0.41 / 0.44 | -           | -           | -                           | -          | 21 ms          | 0.82 (k6)           | yes               |
+
+lk's own loss stayed at or under 0.13% in every row. The earlier run with k6
+and lk on the same generator CPUs (run 48616287429) agrees on the SFU: room-200
+at 1.50 / 1.70 cores and 988 MB.
+
+**What the runs say.**
+
+- **One room of 100 fits** in the reference budget: well under half the SFU's
+  two cores, about 500 MB, and the relay adds under 6 ms at p99. Between runs
+  the SFU's CPU at 100 varied from 0.44 to 0.74 cores.
+- **At 200 the SFU uses 1.5 of the 2 cores** and the relay delay climbs (p99
+  93 ms). The generator was at 90% busy, so the real load would be at least
+  this. The practical ceiling of the reference hardware for one room with 10
+  talking is about 200.
+- **At 400 and 500 the SFU is full** (1.9 of 2 cores): the probe lost 45% of
+  its packets and the rest arrived 1.4 s late. The generator was full too, so
+  part of that delay is the probe's own cores; the SFU's own figure is the
+  clear signal.
+- **The SFU's memory grows about 5 MB per participant** (522 MB at 100,
+  1,043 MB at 200, 1,987 MB at 400, 2,337 MB at 500).
+- **Many small rooms are cheaper than one big room:** 300 participants in 20
+  rooms of 15 used 1.0 core, because each talker is forwarded to 14 people
+  rather than 199.
+- **Screen sharing is bound by upload, not CPU.** One share to 200 watchers is
+  283 Mbit/s of lk-received video at lk's simulated bitrate (about 1.4 Mbit/s
+  per watcher). OwnCord's default High share is 6 Mbit/s (9 at 60 fps), so a
+  real share to 200 watchers would need about 1.2 Gbit/s of upload.
+- **OwnCord's own voice path is cheap:** 500 users joined to one voice channel
+  cost 0.41 cores, with `voice_join` at p95 21 ms.

@@ -16,6 +16,7 @@ var (
 	channelVisibilityPerClientBudget = 2 * time.Millisecond
 	channelVisibilityMaxBudget       = 30 * time.Second
 	visibilityTimeoutSettleBudget    = time.Second
+	sidebarPinsResendBudget          = 5 * time.Second
 )
 
 func channelVisibilityBudget(clients int) time.Duration {
@@ -35,6 +36,33 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 	// The publish grants of members who stay in the call follow the walk, outside its fanout
 	// bracket and budget: LiveKit calls must not hold reconnects on a full ready.
 	h.reapplyVoicePermissions(context.Background(), h.refreshChannelVisibilityWalk(ch), ch.ID)
+	h.resendPinsAfterVisibilityChange(ch.ID)
+}
+
+// resendPinsAfterVisibilityChange gives each connected user who pinned channelID their pin list again,
+// now filtered by the new verdict at a raised rev, so the pin comes back with the channel (or leaves with it)
+// on every device and the newest list wins over an older one queued after it. One indexed read finds the
+// pinners; a user it does not reach keeps their list until the next ready.
+func (h *Hub) resendPinsAfterVisibilityChange(channelID int64) {
+	if h.sidebarPins == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sidebarPinsResendBudget)
+	defer cancel()
+	users, err := h.sidebarPins.PinnedBy(ctx, channelID)
+	if err != nil {
+		slog.Warn("hub: sidebar pin users after a visibility change", "channel_id", channelID, "err", err)
+		return
+	}
+	for _, uid := range users {
+		if ctx.Err() != nil {
+			return
+		}
+		if !h.isConnected(uid) {
+			continue
+		}
+		h.sendRefreshedSidebarPins(ctx, uid)
+	}
 }
 
 // refreshChannelVisibilityWalk is RefreshChannelVisibility's walk; it returns the users in the

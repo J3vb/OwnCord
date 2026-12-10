@@ -47,6 +47,27 @@ type dmVoiceRosterSender interface {
 
 var _ dmVoiceRosterSender = (*ws.Hub)(nil)
 
+// sidebarPinsRefresher gives a user their pin list again when a channel they may have pinned comes back
+// into view. Reached by type assertion like groupEventSink.
+type sidebarPinsRefresher interface {
+	ResendSidebarPinsIfPinned(ctx context.Context, userID int64, channelIDs ...int64)
+}
+
+var _ sidebarPinsRefresher = (*ws.Hub)(nil)
+
+// resendAddedSidebarPins gives a member re-added to a group they had pinned before leaving it the pin
+// back on every device.
+func resendAddedSidebarPins(ctx context.Context, broadcaster DMBroadcaster, channelID int64, added []int64) {
+	rs, ok := broadcaster.(sidebarPinsRefresher)
+	if !ok {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	for _, uid := range added {
+		rs.ResendSidebarPinsIfPinned(ctx, uid, channelID)
+	}
+}
+
 // sendAddedVoiceRoster hands each added member the call's voice states; it runs after fanOutGroupChange so
 // dm_channel_open comes first.
 func sendAddedVoiceRoster(ctx context.Context, broadcaster DMBroadcaster, channelID int64, added []int64) {
@@ -169,6 +190,7 @@ func handleAddGroupMembers(svc *service.Services, broadcaster DMBroadcaster, lim
 		}
 		fanOutGroupChange(r.Context(), svc, broadcaster, channelID, change.Audience, change.Rows)
 		sendAddedVoiceRoster(r.Context(), broadcaster, channelID, change.Added)
+		resendAddedSidebarPins(r.Context(), broadcaster, channelID, change.Added)
 		writeGroupSummary(w, r, svc, userID, channelID)
 	}
 }

@@ -370,16 +370,7 @@ func erasureDeleteLockouts(ctx context.Context, tx *sql.Tx, userID int64, userna
 // erasureReassignAssets moves the subject's emoji to the oldest admin-class account,
 // else the oldest account; with nobody left they are deleted and their files returned.
 func erasureReassignAssets(ctx context.Context, tx *sql.Tx, userID int64) ([]string, error) {
-	var heir int64
-	err := tx.QueryRowContext(ctx,
-		`SELECT u.id FROM users u
-		  WHERE u.id != ?
-		  ORDER BY CASE WHEN EXISTS (
-		      SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-		       WHERE ur.user_id = u.id AND (r.id IN (?, ?) OR (r.permissions & ?) != 0)) THEN 0 ELSE 1 END, u.id
-		  LIMIT 1`,
-		userID, permissions.OwnerRoleID, permissions.AdminRoleID, permissions.Administrator,
-	).Scan(&heir)
+	heir, err := erasureHeir(ctx, tx, userID)
 	switch {
 	case err == nil:
 		if _, err := tx.ExecContext(ctx, `UPDATE emoji SET uploaded_by = ? WHERE uploaded_by = ?`, heir, userID); err != nil {
@@ -400,7 +391,7 @@ func erasureReassignAssets(ctx context.Context, tx *sql.Tx, userID int64) ([]str
 		}
 		return files, nil
 	default:
-		return nil, fmt.Errorf("EraseAccount asset heir: %w", err)
+		return nil, err
 	}
 }
 

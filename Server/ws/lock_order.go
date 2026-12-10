@@ -40,7 +40,8 @@
 //	3 S   activityState.flushMu      channel_activity.go:86   DB reads under activityFlushTimeout, then
 //	                                                          activityState.mu, then Hub.mu, PubSub.mu and
 //	                                                          Client.mu one at a time
-//	3 S   roleRefreshState.flushMu   role_refresh.go:71       DB reads, then roleRefreshState.mu, then Hub.mu,
+//	3 S   roleRefreshState.flushMu   role_refresh.go:71       DB reads and the sidebar pin rev write (in joined
+//	                                                          send goroutines), then roleRefreshState.mu, then Hub.mu,
 //	                                                          PubSub.mu, timeoutViewState.mu and Client.mu one
 //	                                                          at a time (role_refresh.go:24-30); the round's
 //	                                                          voice eviction runs after flushMu is released
@@ -80,6 +81,7 @@
 //	9     voiceGraceState.mu         voice_grace.go:54        leaf
 //	9     voicestate.ReconcileMisses.mu voicestate/reconcile.go:12 leaf
 //	9     voicestate.RejoinBlocks.mu voicestate/rejoin.go:20  leaf
+//	9     voicestate.AnnouncedSessions.mu voicestate/announced.go:12 leaf
 //	9     removedIdentities.mu       voice_removed_watch.go:48 leaf
 //	9     liveKitHealthCache.mu      livekit_health.go:21     leaf
 //	9     voiceResumeChecks.mu       voice_resume_check.go:57 leaf

@@ -910,3 +910,9 @@ func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
 	defer c.voice.voiceMu.Unlock()
 	c.voice.e2ee = a.clone()
 }
+
+// ForgetAnnouncedVoiceSessionForTest makes channelID's running session look never announced, as when
+// its starting join was abandoned before it could announce it.
+func ForgetAnnouncedVoiceSessionForTest(h *Hub, channelID int64) {
+	h.voiceHub.announced.Forget(channelID)
+}

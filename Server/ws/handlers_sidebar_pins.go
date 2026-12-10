@@ -73,3 +73,34 @@ func (h *Hub) sidebarPinsResumeFrame(ctx context.Context, userID int64) []byte {
 	}
 	return buildSidebarPinsUpdate(ids, rev)
 }
+
+// ResendSidebarPinsIfPinned sends userID's sockets their current pin list when any of channelIDs is among
+// their stored pins. A list goes out filtered to what the user can read, and nothing announces a change in
+// that, so a pin on a channel that comes back into view (or leaves it) would otherwise stay wrong until the
+// next ready. Each resend raises the rev before it reads, so of two resends close together the later list
+// carries the higher rev and wins on the client whichever frame is queued last.
+func (h *Hub) ResendSidebarPinsIfPinned(ctx context.Context, userID int64, channelIDs ...int64) {
+	if h.sidebarPins == nil || len(channelIDs) == 0 || !h.isConnected(userID) {
+		return
+	}
+	pinned, err := h.sidebarPins.PinsAny(ctx, userID, channelIDs)
+	if err != nil {
+		slog.Warn("ws: sidebar pins check after a visibility change failed", "user_id", userID, "err", err)
+		return
+	}
+	if !pinned {
+		return
+	}
+	h.sendRefreshedSidebarPins(ctx, userID)
+}
+
+// sendRefreshedSidebarPins raises userID's pin rev, then sends their sockets the list filtered by what they
+// can read now. A failed read sends nothing: the client keeps its list until the next resend or ready.
+func (h *Hub) sendRefreshedSidebarPins(ctx context.Context, userID int64) {
+	ids, rev, err := h.sidebarPins.RefreshPins(ctx, userID)
+	if err != nil {
+		slog.Warn("ws: sidebar pins resend after a visibility change failed", "user_id", userID, "err", err)
+		return
+	}
+	h.SendToUserHigh(userID, buildSidebarPinsUpdate(ids, rev))
+}

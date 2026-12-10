@@ -114,6 +114,31 @@ func TestDeleteSidebarPins_DropsRowsWithoutBumpingTheRev(t *testing.T) {
 	}
 }
 
+func TestBumpSidebarPins_RaisesTheRevAndKeepsThePins(t *testing.T) {
+	t.Parallel()
+	database := openMigratedMemory(t)
+	ctx := context.Background()
+	uid := seedUser(t, database, "bumper")
+	a, b := pinChannel(t, database, "bump-a"), pinChannel(t, database, "bump-b")
+	for _, id := range []int64{a, b} {
+		if _, _, err := database.SetSidebarPin(ctx, uid, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := database.BumpSidebarPins(ctx, uid)
+	if err != nil || !slices.Equal(got.ChannelIDs, []int64{a, b}) || got.Rev != 3 {
+		t.Fatalf("bump = %#v, %v; want [%d %d] at rev 3", got, err, a, b)
+	}
+	listed, err := database.ListSidebarPins(ctx, uid)
+	if err != nil || listed.Rev != 3 {
+		t.Fatalf("after bump: listed %#v, %v; want rev 3 stored", listed, err)
+	}
+	// The next real change keeps counting from the bumped rev.
+	if res, _, err := database.SetSidebarPin(ctx, uid, a, false); err != nil || res.Rev != 4 {
+		t.Fatalf("unpin after bump = %#v, %v; want rev 4", res, err)
+	}
+}
+
 func TestSidebarPins_GoWithTheChannelAndTheUser(t *testing.T) {
 	t.Parallel()
 	database := openMigratedMemory(t)

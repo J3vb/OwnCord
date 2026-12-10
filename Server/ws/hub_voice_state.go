@@ -14,6 +14,9 @@ type hubVoice struct {
 
 	rejoinBlocks voicestate.RejoinBlocks // voice_rejoin_block.go
 
+	// announced is the voice channel sessions already announced (voice_join_steps.go).
+	announced voicestate.AnnouncedSessions
+
 	// defaultQuality is the operator-configured voice.quality used by voiceJoinComplete, always a
 	// voiceQualities key (NewHub normalizes). Startup-only, so no mutex.
 	defaultQuality string
