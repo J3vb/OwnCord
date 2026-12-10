@@ -125,6 +125,9 @@ func (h *Hub) closeUsers(ids []int64, done func(int64)) {
 type userSend struct {
 	uid    int64
 	frames []roleFrame
+	// changed is every channel the round added or removed for uid, including the removals
+	// already sent as revocations and so no longer in frames.
+	changed []int64
 }
 
 // refreshUsersWith refreshes ids over the round's snapshot in two passes. The first
@@ -144,12 +147,12 @@ func (h *Hub) refreshUsersWith(ctx context.Context, ids []int64, done func(int64
 		if ctx.Err() != nil {
 			return
 		}
-		frames, ok := h.prepareUserVisibility(ctx, uid, rc)
+		frames, changed, ok := h.prepareUserVisibility(ctx, uid, rc)
 		if !ok {
 			settle(uid)
 			continue
 		}
-		sends = append(sends, userSend{uid: uid, frames: frames})
+		sends = append(sends, userSend{uid: uid, frames: frames, changed: changed})
 	}
 	// A slow client costs a drain wait; users go in groups, joined before the next starts, so
 	// a round costs about one wait per group.
@@ -165,7 +168,7 @@ func (h *Hub) refreshUsersWith(ctx context.Context, ids []int64, done func(int64
 					(*g)(us.uid)
 				}
 				h.sendRoleRefreshFrames(ctx, us.uid, us.frames)
-				h.ResendSidebarPinsIfPinned(ctx, us.uid, roleFrameChannels(us.frames)...)
+				h.ResendSidebarPinsIfPinned(ctx, us.uid, us.changed...)
 				settle(us.uid)
 			})
 		}
@@ -224,12 +227,12 @@ func (h *Hub) heldChannelIDs(userIDs []int64) []int64 {
 }
 
 // prepareUserVisibility is a user's first-pass step: resolve verdicts and release held
-// topics so lost content stops before anything is sent. Returns the sidebar frames, false
-// when there is nothing to send (not connected, closed because permissions could not be
-// resolved, or gone during the step).
-func (h *Hub) prepareUserVisibility(ctx context.Context, uid int64, rc *roleChannels) ([]roleFrame, bool) {
+// topics so lost content stops before anything is sent. Returns the sidebar frames still to
+// send, every channel the verdicts added or removed, and false when there is nothing to send
+// (not connected, closed because permissions could not be resolved, or gone during the step).
+func (h *Hub) prepareUserVisibility(ctx context.Context, uid int64, rc *roleChannels) ([]roleFrame, []int64, bool) {
 	if conns := h.clientsOf(uid); len(conns) == 0 || conns[0].user == nil {
-		return nil, false
+		return nil, nil, false
 	}
 	frames, allowed, ok := h.roleRefreshVerdicts(ctx, uid, rc)
 	if !ok {
@@ -239,22 +242,23 @@ func (h *Hub) prepareUserVisibility(ctx context.Context, uid int64, rc *roleChan
 				h.kickClient(c)
 			}
 		}
-		return nil, false
+		return nil, nil, false
 	}
 	rctx, cancel := context.WithTimeout(ctx, roleRefreshUserBudget)
 	revoked, live := h.revokeTopicsNotIn(rctx, uid, allowed, rc.known)
 	cancel()
 	if !live {
-		return nil, false
+		return nil, nil, false
 	}
 	if g := h.roleRefresh.userGate.Load(); g != nil {
 		(*g)(uid)
 	}
+	changed := roleFrameChannels(frames)
 	frames = slices.DeleteFunc(frames, func(f roleFrame) bool {
 		_, done := revoked[f.channelID]
 		return done && f.remove
 	})
-	return frames, true
+	return frames, changed, true
 }
 
 // heldDMs is the DMs uid holds a topic on, all allowed (a role change never revokes a DM);

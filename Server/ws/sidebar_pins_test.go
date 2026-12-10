@@ -295,3 +295,27 @@ func TestRefreshChannelVisibility_ResendsThePinsOfAChannelThatComesBack(t *testi
 		t.Fatalf("a user who never pinned it received %+v", got)
 	}
 }
+
+// A role refresh that takes away a channel the user has open revokes it before the round's frames go out;
+// the pin list is still resent without it, so no device keeps showing a pin on a channel it lost.
+func TestRoleRefresh_ResendsPinsForARevokedOpenChannel(t *testing.T) {
+	f := newActivityFixture(t)
+	ctx := context.Background()
+	me := f.user(t, "me", permissions.MemberRoleID)
+	if res := f.pin(me.ID, f.textID, true); res.Error != nil {
+		t.Fatalf("pin = %+v", res)
+	}
+	mine := f.connect(me, f.textID)
+	f.hub.clients[me.ID][0].user = me
+	drainChan(mine, 50*time.Millisecond)
+
+	if err := f.db.UpsertChannelUserOverride(ctx, f.textID, me.ID, 0, permissions.ReadMessages); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Permissions.InvalidateAll()
+	f.hub.EnqueueRoleRefresh(RoleRefresh{Visibility: []int64{me.ID}})
+	f.hub.flushRoleRefresh(ctx)
+	if got := pinsUpdates(mine); len(got) != 1 || len(got[0].ChannelIDs) != 0 || got[0].Rev != 1 {
+		t.Fatalf("after losing the open channel: updates = %+v, want one empty list at rev 1", got)
+	}
+}
