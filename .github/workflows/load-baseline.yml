@@ -99,6 +99,23 @@
 #     artifact. pprof costs a little CPU, so a scale-pgo run is a profile
 #     source, never a published capacity number.
 #
+#   voice-scale — big voice rooms: one constrained job PER SCENARIO, in
+#     parallel, so every scenario gets a fresh server and SFU. Rooms of 25, 50,
+#     100, 200, 400 and 500 with 10 people talking; 20 rooms of 15 at once;
+#     one full-quality screen share to 200 watchers; five cameras in a room of
+#     50. The lk cohort carries the media (voice-load.sh: several rooms, video,
+#     the server's and the generators' CPU and memory over the steady window,
+#     and cmd/voiceprobe's relay delay), while k6 joins the same number of
+#     OwnCord users to one voice channel through voice_join, so the control
+#     plane (voice tokens, voice_state fan-out) carries the room size too. k6
+#     ramps in first (120 s, bcrypt-paced) and the lk cohort starts after it,
+#     so the steady window holds no sign-in cost. Text is quiet (one message
+#     per user per minute): the voice path is what is measured.
+#     From 200 people and for the 20 rooms, lk and k6 together fill the two
+#     generator CPUs, so those scenarios carry the media only (k6 holds 100
+#     quiet users), and control-500 measures OwnCord's side alone: 500 users
+#     joined to one voice channel and no media.
+#
 # The restart, ceiling-search and scale profiles set no voice channel: their voice leg
 # is off, both in the script (no K6_VOICE_VUS) and in the server load, because
 # neither measures the media path.
@@ -126,6 +143,7 @@ on:
           - scale-role-flip
           - scale-pgo
           - scale-k6
+          - voice-scale
       users:
         description: "Registered users to seed (BPR-030 says 250)"
         required: false
@@ -183,7 +201,7 @@ env:
 
 jobs:
   baseline:
-    name: ${{ inputs.profile || 'capacity' }} (${{ matrix.leg }}${{ matrix.tls == 'off' && ', tls off' || '' }})
+    name: ${{ inputs.profile || 'capacity' }} (${{ matrix.leg }}${{ matrix.tls == 'off' && ', tls off' || '' }}${{ matrix.scenario != '-' && format(', {0}', matrix.scenario) || '' }})
     # A scheduled run has no inputs, so every `inputs.X` below carries the
     # same default the dispatch input declares. `|| 'x'` is the whole of the
     # scheduled-vs-dispatched logic.
@@ -226,6 +244,7 @@ jobs:
       SCALE_ROLE_FLIP_EVERY: ${{ inputs.profile == 'scale-role-flip' && '30' || '' }}
       VOICE: ${{ inputs.voice || '25' }}
       EVENT_PERSISTENCE: ${{ inputs.event_persistence || 'on' }}
+      VOICE_SCENARIO: ${{ matrix.scenario }}
     strategy:
       fail-fast: false
       matrix:
@@ -240,6 +259,9 @@ jobs:
         # as before: it is a labelled headroom check, not a second measurement.
         leg: ${{ fromJSON((inputs.profile || 'capacity') == 'capacity' && '["constrained", "ceiling"]' || '["constrained"]') }}
         tls: ${{ fromJSON((inputs.profile || 'capacity') == 'operational' && '["self_signed", "off"]' || '["self_signed"]') }}
+        # voice-scale's scenarios, one job each; "-" everywhere else. The
+        # derive step turns a name into room counts.
+        scenario: ${{ fromJSON(inputs.profile == 'voice-scale' && '["room-25", "room-50", "room-100", "room-200", "room-400", "room-500", "rooms-20x15", "share-200", "cameras-50", "control-500"]' || '["-"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -372,12 +394,85 @@ jobs:
             seed_users="$SEED_USERS_INPUT"
           fi
 
+          # voice-scale: a scenario name becomes the lk cohort's shape and
+          # the k6 population. ROOM_SIZE is everyone in one room; k6 joins that
+          # many OwnCord users to the voice channel and holds at least 100
+          # connections, as the capacity profile does.
+          # VS_MEDIA=0 runs no lk cohort; VS_CONTROL=0 keeps k6 at 100 quiet
+          # users outside voice, so the generator CPUs drive the media alone.
+          vs_rooms=1 vs_audio=0 vs_video=0 vs_subs=0 vs_layout=5x5 vs_voice=0
+          vs_media=1 vs_control=1
+          if [ "$PROFILE" = "voice-scale" ]; then
+            case "$VOICE_SCENARIO" in
+            room-*)
+              size=${VOICE_SCENARIO#room-}
+              vs_audio=10
+              vs_subs=$((size - 10))
+              vs_voice=$size
+              if [ "$size" -ge 200 ]; then
+                vs_control=0
+              fi
+              ;;
+            rooms-20x15)
+              vs_rooms=20 vs_audio=3 vs_subs=12 vs_control=0
+              ;;
+            control-500)
+              vs_media=0 vs_voice=500
+              ;;
+            share-200)
+              # speaker layout: the full-quality layer, as a watcher in full
+              # screen gets it. 1 + 3 tracks stays inside that layout's ~6.
+              # lk runs max(audio, video) publishing testers: 3 + 197 = 200.
+              vs_video=1 vs_audio=3 vs_subs=197 vs_layout=speaker vs_voice=200
+              ;;
+            cameras-50)
+              # 3x3 asks for the MEDIUM layer (4x4 and 5x5 take the lowest)
+              # and fits the 5 publishing testers plus the probe. Five
+              # testers publish camera and mic both: 5 + 45 = 50.
+              vs_video=5 vs_audio=5 vs_subs=45 vs_layout=3x3 vs_voice=50
+              ;;
+            *)
+              echo "::error::unknown voice-scale scenario '$VOICE_SCENARIO'"
+              exit 1
+              ;;
+            esac
+            # Everyone in every room is online; at least the capacity
+            # profile's 100.
+            vs_pubs=$((vs_audio > vs_video ? vs_audio : vs_video))
+            vs_online=$((vs_rooms * (vs_pubs + vs_subs)))
+            if [ "$vs_media" = 0 ]; then
+              vs_online=$vs_voice
+            fi
+            if [ "$vs_control" = 0 ]; then
+              vs_online=0 vs_voice=0
+            fi
+            vs_connections=$((vs_online > 100 ? vs_online : 100))
+            seed_users=$((vs_connections + 1 > 250 ? vs_connections + 1 : 250))
+            {
+              echo "VS_ROOMS=$vs_rooms"
+              echo "VS_AUDIO=$vs_audio"
+              echo "VS_VIDEO=$vs_video"
+              echo "VS_SUBS=$vs_subs"
+              echo "VS_LAYOUT=$vs_layout"
+              echo "VS_VOICE=$vs_voice"
+              echo "VS_CONNECTIONS=$vs_connections"
+              echo "VS_MEDIA=$vs_media"
+              # lk's connect ramp at voice-load.sh's join pace, then a
+              # steady run that ends 15 s inside k6's 240 s sustain (lk
+              # starts at 120 s, at the end of k6's ramp), so k6's ramp-down
+              # never lands in the window.
+              vs_nps=$((10 / vs_rooms > 0 ? 10 / vs_rooms : 1))
+              vs_ramp=$(((vs_pubs + vs_subs + vs_nps - 1) / vs_nps))
+              echo "VS_DURATION=$((225 - vs_ramp))s"
+            } >>"$GITHUB_ENV"
+          fi
+
           # Only capacity and operational have a voice leg. restart and
           # ceiling-search measure the connection path; leaving the channel
           # unset makes ws-load.js set K6_VOICE_VUS to 0 and drop every voice
           # threshold, so a disabled leg neither fails nor passes vacuously.
           case "$PROFILE" in
-          capacity | operational) voice_leg=1 ;;
+          capacity | operational | voice-scale) voice_leg=1 ;;
           *)
             voice_leg=0
             ;;
@@ -696,10 +791,17 @@ jobs:
             echo "registered $USERS users and kept $(wc -l <"$WORK/tokens.txt") session tokens"
             exit 0
           fi
+          # The per-IP registration limit is 3/min x the auth multiplier (300/min
+          # here), so a population above 300 waits out the window on a 429
+          # rather than failing the seeding (voice-scale's rooms of 400 and 500).
           for i in $(seq 1 "${USERS:-250}"); do
-            code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auth/register" \
-              -H 'Content-Type: application/json' \
-              -d "{\"username\":\"loadtest$i\",\"password\":\"LoadTest123!\",\"invite_code\":\"$INVITE\"}")
+            for _ in $(seq 1 40); do
+              code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auth/register" \
+                -H 'Content-Type: application/json' \
+                -d "{\"username\":\"loadtest$i\",\"password\":\"LoadTest123!\",\"invite_code\":\"$INVITE\"}")
+              [ "$code" = 429 ] || break
+              sleep 3
+            done
             case "$code" in
             200 | 201) ;;
             *)
@@ -718,6 +820,13 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: go build -o "$WORK/loadscale" ./cmd/loadscale
+
+      - name: Build the voice relay probe
+        if: env.PROFILE == 'voice-scale'
+        working-directory: Server
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o "$WORK/voiceprobe" ./cmd/voiceprobe
 
       - name: Install k6
         if: env.DRIVER == 'k6'
@@ -744,7 +853,8 @@ jobs:
       - name: Run the ${{ env.PROFILE }} profile
         id: profile
         env:
-          K6_PROFILE: ${{ env.PROFILE }}
+          # voice-scale drives k6's capacity scenario at the room's size.
+          K6_PROFILE: ${{ env.PROFILE == 'voice-scale' && 'capacity' || env.PROFILE }}
           K6_WS_URL: ${{ env.SUT_WS_URL }}
           K6_HTTP_URL: ${{ env.SUT_HTTP_URL }}
           K6_CHANNEL_ID: ${{ env.CHANNEL_ID }}
@@ -752,11 +862,12 @@ jobs:
           # K6_VOICE_VUS to 0 and registers no voice threshold, so a disabled
           # leg neither fails nor passes vacuously.
           K6_VOICE_CHANNEL_ID: ${{ env.VOICE_LEG == '1' && env.VOICE_ID || '' }}
-          K6_VOICE_VUS: ${{ env.VOICE }}
+          K6_VOICE_VUS: ${{ env.PROFILE == 'voice-scale' && env.VS_VOICE || env.VOICE }}
           K6_VOICE_CHURN_PHASE: ${{ inputs.churn_phase || 'spread' }}
-          K6_PEAK_VUS: ${{ env.CONNECTIONS }}
-          K6_RAMP: 60s
-          K6_SUSTAIN: 180s
+          K6_PEAK_VUS: ${{ env.PROFILE == 'voice-scale' && env.VS_CONNECTIONS || env.CONNECTIONS }}
+          K6_RAMP: ${{ env.PROFILE == 'voice-scale' && '120s' || '60s' }}
+          K6_SUSTAIN: ${{ env.PROFILE == 'voice-scale' && '240s' || '180s' }}
+          K6_SEND_INTERVAL_MS: ${{ env.PROFILE == 'voice-scale' && '60000' || '2000' }}
           K6_CEILING_MAX: ${{ env.CEILING_MAX }}
           K6_CEILING_CHANNELS: ${{ env.TEXT_CHANNEL_IDS }}
           K6_SCALE_CHANNELS: ${{ env.TEXT_CHANNEL_IDS }}
@@ -798,6 +909,20 @@ jobs:
           # The lk cohort is capacity's alone; VOICE_LEG also covers the
           # operational k6 voice churn, which is why it is not the gate here.
           voice_pid=""
+          if [ "$PROFILE" = "voice-scale" ] && [ "$VS_MEDIA" = "1" ]; then
+            # After k6's 120 s ramp, so the steady window holds no sign-ins,
+            # and VS_DURATION ends it inside k6's 240 s sustain.
+            (
+              sleep 120
+              ROOMS="$VS_ROOMS" PUBLISHERS="$VS_AUDIO" VIDEO_PUBLISHERS="$VS_VIDEO" \
+              SUBSCRIBERS="$VS_SUBS" LAYOUT="$VS_LAYOUT" PROBE="$WORK/voiceprobe" \
+              DURATION="$VS_DURATION" LIVEKIT_VERSION="$LIVEKIT_VERSION" \
+              LIVEKIT_URL=http://127.0.0.1:7880 GEN_CPUS=2,3 \
+              REPORT="$WORK/voice-load.txt" \
+                exec taskset -c 2,3 bash Server/scripts/voice-load.sh
+            ) &
+            voice_pid=$!
+          fi
           if [ "$PROFILE" = "capacity" ]; then
             PUBLISHERS="${VOICE}" SUBSCRIBERS="${VOICE}" \
             DURATION=260s LIVEKIT_VERSION="$LIVEKIT_VERSION" \
@@ -909,8 +1034,22 @@ jobs:
           fi
 
           if [ "$voice_rc" -ne 0 ]; then
-            echo "::error::the 25-participant voice leg did not meet its assertions — see the voice-load report"
+            echo "::error::the voice leg did not meet its assertions — see the voice-load report"
             exit 1
+          fi
+          if [ "$k6_rc" -eq 99 ] && [ "$PROFILE" = "voice-scale" ]; then
+            # The capacity latency budgets were set for 100 connections; past
+            # that a missed percentile is a measured number for this room
+            # size. A missed count gate (who authed, went ready, joined voice,
+            # got a token, dropped) means the population was incomplete, so it
+            # still fails.
+            missed=$(jq -r '[.metrics | to_entries[] | .key as $m | (.value.thresholds // {}) | to_entries[] | select(.value.ok == false) | "\($m): \(.key)"] | .[]' "$WORK/k6-summary.json" 2>/dev/null || echo "unreadable k6 summary")
+            if [ -z "$missed" ] || grep -qv ': p(' <<<"$missed"; then
+              echo "::error::k6 missed a count gate, so the run's population was incomplete: $(tr '\n' ';' <<<"$missed")"
+              exit 1
+            fi
+            echo "::warning::k6 missed a capacity latency budget at this room size, published as a number: $(tr '\n' ';' <<<"$missed")"
+            k6_rc=0
           fi
           if [ "$k6_rc" -eq 99 ]; then
             echo "::error::a threshold was missed on the constrained leg — a latency budget, or one of the count / max==0 sanity gates. Publish the measured number and open a findings-ledger entry; do NOT re-run this on a bigger box."
@@ -922,6 +1061,62 @@ jobs:
         if: always()
         run: |
           curl -sk "$HTTP_BASE/api/v1/metrics" | tee "$WORK/metrics-after.json" || true
+
+      # voice-scale: one table row per scenario in the job summary and the
+      # log, so the numbers are readable without downloading the artifact.
+      - name: Voice scale summary
+        if: always() && env.PROFILE == 'voice-scale'
+        run: |
+          header="| scenario | SFU cores avg/peak | SFU mem | OwnCord cores avg/peak | OwnCord mem | lk received | relay delay p50/p95/p99 | probe loss | voice_join p95 | generator CPUs busy (of 2) | generator-limited |"
+          join_p95=$(jq -r '.metrics.voice_join_time.values["p(95)"] // .metrics.voice_join_time["p(95)"] // "-"' "$WORK/k6-summary.json" 2>/dev/null || echo -)
+          if [ "$VS_MEDIA" = "0" ]; then
+            # No media: the container's CPU is OwnCord's (the SFU idles), read
+            # from the 5 s cgroup samples over k6's sustain (130 s to 355 s
+            # after the first sample), beside k6's own CPU.
+            read -r own_avg own_peak gen_avg < <(awk '
+              { t = $1; u = ""; k = ""
+                for (i = 2; i <= NF; i++) {
+                  if ($i == "usage_usec") u = $(i + 1)
+                  if ($i ~ /^k6_ticks=/) { k = $i; sub(/^k6_ticks=/, "", k) }
+                }
+                if (t0 == "") t0 = t
+                if (t - t0 < 130 || t - t0 > 355 || u == "" || k == "") next
+                if (pt != "") {
+                  c = (u - pu) / 1e6 / (t - pt)
+                  if (c > peak) peak = c
+                }
+                if (ft == "") { ft = t; fu = u; fk = k }
+                pt = t; pu = u; lk = k
+              }
+              END {
+                if (pt == "" || pt == ft) { print "- - -"; exit }
+                printf "%.2f %.2f %.2f\n", (pu - fu) / 1e6 / (pt - ft), peak, (lk - fk) / 100 / (pt - ft)
+              }' "$WORK/cpu.stat.log")
+            limited=no
+            if awk -v g="$gen_avg" 'BEGIN { exit !(g + 0 >= 1.8) }'; then
+              limited=yes
+            fi
+            {
+              echo "$header"
+              echo "|---|---|---|---|---|---|---|---|---|---|---|"
+              echo "| $VOICE_SCENARIO | - | - | $own_avg / $own_peak | - | - | - | - | ${join_p95} ms | $gen_avg | $limited |"
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          report="$WORK/voice-load.txt"
+          if [ ! -f "$report" ]; then
+            echo "::warning::no voice-load report"
+            exit 0
+          fi
+          kv() { grep -o "$1=[^ ]*" "$report" | tail -1 | cut -d= -f2; }
+          limited=$(sed -n 's/^generator_limited: //p' "$report")
+          received=$(sed -n 's/^lk_received_mbps_total: //p' "$report")
+          row="| $VOICE_SCENARIO | $(kv sfu_cores_avg) / $(kv sfu_cores_peak) | $(kv sfu_rss_peak_mb) MB | $(kv owncord_cores_avg) / $(kv owncord_cores_peak) | $(kv owncord_rss_peak_mb) MB | ${received} Mbit/s | $(kv p50_ms) / $(kv p95_ms) / $(kv p99_ms) ms | $(kv lost_pct)% | ${join_p95} ms | $(kv gen_cpus_busy_avg) | ${limited} |"
+          {
+            echo "$header"
+            echo "|---|---|---|---|---|---|---|---|---|---|---|"
+            echo "$row"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Stop server
         if: always()
@@ -1072,10 +1267,12 @@ jobs:
         with:
           # capacity keeps B6-9's exact artifact name, so the published runs
           # stay findable; the other profiles name themselves.
-          name: ${{ env.PROFILE == 'capacity' && format('capacity-{0}', matrix.leg) || format('capacity-{0}-{1}{2}{3}{4}{5}', env.PROFILE, matrix.leg, matrix.tls == 'off' && '-off' || '', env.SCALE_ROLE_FLIP_EVERY != '' && '-role-flip' || '', env.CPU_PROFILE == '1' && '-pgo' || '', inputs.profile == 'scale-k6' && '-k6' || '') }}
+          name: ${{ env.PROFILE == 'capacity' && format('capacity-{0}', matrix.leg) || format('capacity-{0}-{1}{2}{3}{4}{5}{6}', env.PROFILE, matrix.leg, matrix.tls == 'off' && '-off' || '', env.SCALE_ROLE_FLIP_EVERY != '' && '-role-flip' || '', env.CPU_PROFILE == '1' && '-pgo' || '', inputs.profile == 'scale-k6' && '-k6' || '', matrix.scenario != '-' && format('-{0}', matrix.scenario) || '') }}
           path: |
             ${{ runner.temp }}/loadtest/k6-summary.json
             ${{ runner.temp }}/loadtest/voice-load.txt
+            ${{ runner.temp }}/loadtest/voice-load-room-*.txt
+            ${{ runner.temp }}/loadtest/voice-load-samples.txt
             ${{ runner.temp }}/loadtest/limits.txt
             ${{ runner.temp }}/loadtest/metrics-after.json
             ${{ runner.temp }}/loadtest/server.log

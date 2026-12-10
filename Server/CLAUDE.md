@@ -17,7 +17,8 @@ coraza WAF, prometheus.
   deliberately, per its README), `dbinventory/` (the `db`-importer table for
   `docs/architecture/server-boundaries.md`), `notices/` (the admin panel's
   gitignored third-party notices, run by release.yml and the Dockerfile before
-  `go build`). `scripts/` holds shell/JS tooling only.
+  `go build`), `loadscale/` and `voiceprobe/` (load-baseline.yml's scale
+  driver and voice relay-delay probe). `scripts/` holds shell/JS tooling only.
 - `admin/` web admin panel · `updater/` self-update + signature verification ·
   `plugin/` WASM plugin runtime (`-tags wazero`) · `telemetry/` OTel (`-tags otel`)
 - `safefetch/` is the one bounded boundary for fetching content the server did
