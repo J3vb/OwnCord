@@ -23,8 +23,8 @@
 #   LAYOUT           lk subscriber layout            (default 5x5; see below)
 #   PROBE            path to a built cmd/voiceprobe; when set, it measures the
 #                    relay delay in room 1 during the steady window
-#   GEN_CORES        CPUs the generators are pinned to (default 2), for the
-#                    generator-limited mark
+#   GEN_CPUS         the CPU list the generators (lk, the probe, k6) are
+#                    pinned to (default 2,3), for the generator-limited mark
 #   DURATION         steady-state duration           (default 60s)
 #   LOSS_BUDGET      max packet loss percent, inclusive (default 1)
 #   LIVEKIT_VERSION  SFU version recorded in the report (default 1.13.11)
@@ -38,6 +38,21 @@
 # measure. Measured 2026-09-12 with lk 2.18.6 against livekit-server 1.13.5:
 # `--layout speaker` gave 150/625 at 2.9mbps, `--layout 5x5` gave 625/625 at
 # 12.0mbps. 5x5 is the smallest offered layout that covers 25 subscriptions.
+# LAYOUT=speaker is only for a screen-share watcher run: there the point IS
+# the full-quality layer of one video, and the publisher counts stay inside
+# the ~6 participants that layout subscribes to, which the track assertion
+# checks.
+#
+# RESOURCES. While lk runs, a sampler reads the CPU and memory of
+# livekit-server and chatserver from /proc every 2 s, and the report gives
+# their average and peak over the steady window only, so the connect ramp
+# does not dilute them. The generator figure is the busy time of the
+# GEN_CPUS cores themselves (/proc/stat), so k6 and the sampler sharing them
+# count too. A steady window in which those cores averaged 90% or more busy
+# is marked GENERATOR-LIMITED: its numbers say what the generator could
+# offer, not what the server can carry (the scale profile's rule,
+# docs/capacity.md). The relay probe runs on those cores as well, so a
+# generator-limited row's delay figures are not the SFU's either.
 #
 # WHY THE OUTPUT IS PARSED AT ALL. `lk load-test` exits 0 whatever its tables
 # say: a clean run, a fully lossy room and a room nobody subscribed to are all
@@ -58,7 +73,7 @@ SUBSCRIBERS="${SUBSCRIBERS:-25}"
 ROOMS="${ROOMS:-1}"
 LAYOUT="${LAYOUT:-5x5}"
 PROBE="${PROBE:-}"
-GEN_CORES="${GEN_CORES:-2}"
+GEN_CPUS="${GEN_CPUS:-2,3}"
 DURATION="${DURATION:-60s}"
 LOSS_BUDGET="${LOSS_BUDGET:-1}"
 LIVEKIT_VERSION="${LIVEKIT_VERSION:-1.13.11}" # ws.DefaultLiveKitVersion
@@ -98,10 +113,13 @@ parse_total() {
 		'
 }
 
-# assert_total <report> <expected_tracks> — the four assertions that give the
-# run teeth. Every one of them passes on a broken room if left out.
+# assert_total <report> <expected_tracks> [extra] — the four assertions that
+# give the run teeth. Every one of them passes on a broken room if left out.
+# extra is how many more tracks than lk asked for must arrive: lk's own
+# expectation leaves the probe's track out, while its subscribers do receive
+# it.
 assert_total() {
-	local report=$1 want_tracks=$2 line got want loss errs
+	local report=$1 want_tracks=$2 extra=${3:-0} line got want loss errs
 	if ! line=$(parse_total "$report"); then
 		fail "no Total row in the subscriber summary — the run produced no measurement"
 	fi
@@ -112,10 +130,8 @@ assert_total() {
 	#    streams and measuring 150 of them.
 	[ "$want" = "$want_tracks" ] ||
 		fail "expected $want_tracks subscribed tracks, table says $want — check --layout and the publisher count"
-	# More than asked is fine: the probe's own track is subscribed by every
-	# lk subscriber in its room and lk counts it as received.
-	[ "$got" -ge "$want" ] ||
-		fail "only $got of $want tracks were received — the SFU did not carry the load it was asked to"
+	[ "$got" = "$((want + extra))" ] ||
+		fail "$got tracks were received where $want + $extra were expected — the SFU did not carry the load it was asked to"
 
 	# 2. No subscriber errored. The Total row's Error column is a count.
 	[ "$errs" = "0" ] ||
@@ -128,15 +144,22 @@ assert_total() {
 	echo "voice-load: ${got}/${want} tracks, ${loss}% loss, ${errs} errors — within budget"
 }
 
-# assert_rooms <dir> <rooms> <expected_tracks_per_room> — every room's report
-# is asserted on its own. A summed total would let one empty room hide behind
-# nineteen full ones.
+# assert_rooms <dir> <rooms> <expected_tracks_per_room> <room1_extra> — every
+# room's report is asserted on its own. A summed total would let one empty
+# room hide behind nineteen full ones. room1_extra is the probe's track: every
+# lk subscriber in room 1 subscribes to it too, so room 1 must show exactly
+# that many more, never "at least" — a talker that failed to publish would
+# otherwise be hidden by the probe's track.
 assert_rooms() {
-	local dir=$1 rooms=$2 want=$3 i
+	local dir=$1 rooms=$2 want=$3 extra=$4 i
 	for i in $(seq 1 "$rooms"); do
 		[ -f "$dir/room-$i.txt" ] || fail "room $i left no report"
 		echo "room $i:"
-		assert_total "$dir/room-$i.txt" "$want"
+		if [ "$i" -eq 1 ]; then
+			assert_total "$dir/room-$i.txt" "$want" "$extra"
+		else
+			assert_total "$dir/room-$i.txt" "$want"
+		fi
 	done
 }
 
@@ -160,19 +183,29 @@ rss_kb_of() {
 	echo "$sum"
 }
 
+# busy_ticks_of_cpus <list> — non-idle jiffies summed over the listed cores
+# (user nice system irq softirq steal; idle and iowait left out).
+busy_ticks_of_cpus() {
+	awk -v list="$1" '
+		BEGIN { n = split(list, c, ","); for (i = 1; i <= n; i++) want["cpu" c[i]] = 1 }
+		$1 in want { t += $2 + $3 + $4 + $7 + $8 + $9 }
+		END { print t + 0 }
+	' /proc/stat
+}
+
 # sample_loop <out> <stop-flag> — one line every 2 s until the flag exists:
-# "<t> <sfu_ticks> <sfu_rss_kb> <own_ticks> <own_rss_kb> <gen_ticks>"
-# with a trailing generator rss column kept for the log. pgrep runs every
-# sample because lk processes and the probe come and go.
+# "<t_s> <sfu_ticks> <sfu_rss_kb> <own_ticks> <own_rss_kb> <gen_busy_ticks>"
+# t_s is seconds since the loop started, to the millisecond, so an interval
+# is its real length and not a whole-second rounding of it. pgrep runs every
+# sample because a restarted process gets a new pid.
 sample_loop() {
-	local out=$1 flag=$2 t0
-	t0=$(date +%s)
+	local out=$1 flag=$2 t0=$EPOCHREALTIME
 	while [ ! -f "$flag" ]; do
 		# shellcheck disable=SC2046 # one pid per word is the point
-		printf '%s %s %s %s %s %s %s\n' "$(($(date +%s) - t0))" \
+		printf '%s %s %s %s %s %s\n' "$(awk -v a="$EPOCHREALTIME" -v b="$t0" 'BEGIN { printf "%.3f", a - b }')" \
 			"$(ticks_of $(pgrep -x livekit-server))" "$(rss_kb_of $(pgrep -x livekit-server))" \
 			"$(ticks_of $(pgrep -x chatserver))" "$(rss_kb_of $(pgrep -x chatserver))" \
-			"$(ticks_of $(pgrep -x lk) $(pgrep -x voiceprobe))" "$(rss_kb_of $(pgrep -x lk))" >>"$out"
+			"$(busy_ticks_of_cpus "$GEN_CPUS")" >>"$out"
 		sleep 2
 	done
 }
@@ -196,7 +229,7 @@ steady_stats() {
 		}
 		function avg(k) { return n[k] ? sum[k] / n[k] : 0 }
 		END {
-			printf "sfu_cores_avg=%.2f sfu_cores_peak=%.2f sfu_rss_peak_mb=%d owncord_cores_avg=%.2f owncord_cores_peak=%.2f owncord_rss_peak_mb=%d gen_cores_avg=%.2f gen_cores_peak=%.2f",
+			printf "sfu_cores_avg=%.2f sfu_cores_peak=%.2f sfu_rss_peak_mb=%d owncord_cores_avg=%.2f owncord_cores_peak=%.2f owncord_rss_peak_mb=%d gen_cpus_busy_avg=%.2f gen_cpus_busy_peak=%.2f",
 				avg("sfu"), peak["sfu"], rs, avg("own"), peak["own"], ro, avg("gen"), peak["gen"]
 		}
 	' "$1"
@@ -252,9 +285,8 @@ selftest() {
 	rejects "$dir/lossy.txt" 2 &&
 		fail "selftest: 1.9% loss was rejected against a 2% budget"
 
-	fixture "650/625" "0 (0%)" "0" >"$dir/probe-extra.txt"
-	rejects "$dir/probe-extra.txt" 1 &&
-		fail "selftest: the probe's extra track (650/625) was rejected"
+	fixture "650/625" "0 (0%)" "0" >"$dir/probe-room.txt"
+	fixture "625/625" "0 (0%)" "0" >"$dir/probe-room-short.txt"
 
 	# Several rooms: every room is asserted, so one room with no summary fails
 	# the run instead of shrinking its total.
@@ -263,21 +295,32 @@ selftest() {
 	cp "$dir/clean.txt" "$dir/rooms-ok/room-2.txt"
 	cp "$dir/clean.txt" "$dir/rooms-one-bad/room-1.txt"
 	cp "$dir/nosummary.txt" "$dir/rooms-one-bad/room-2.txt"
-	(LOSS_BUDGET=1 assert_rooms "$dir/rooms-ok" 2 625) >/dev/null 2>&1 ||
+	(LOSS_BUDGET=1 assert_rooms "$dir/rooms-ok" 2 625 0) >/dev/null 2>&1 ||
 		fail "selftest: two clean rooms were rejected"
-	(LOSS_BUDGET=1 assert_rooms "$dir/rooms-one-bad" 2 625) >/dev/null 2>&1 &&
+	(LOSS_BUDGET=1 assert_rooms "$dir/rooms-one-bad" 2 625 0) >/dev/null 2>&1 &&
 		fail "selftest: a room with no summary was accepted among clean ones"
-	(LOSS_BUDGET=1 assert_rooms "$dir/rooms-ok" 3 625) >/dev/null 2>&1 &&
+	(LOSS_BUDGET=1 assert_rooms "$dir/rooms-ok" 3 625 0) >/dev/null 2>&1 &&
 		fail "selftest: a missing third room report was accepted"
 
+	# The probe's room: lk expects 25 x 25 and receives 25 x (25 + the
+	# probe's track), exactly. One talker missing would read 625/625 there,
+	# and must not pass.
+	mkdir -p "$dir/probe-ok" "$dir/probe-short"
+	cp "$dir/probe-room.txt" "$dir/probe-ok/room-1.txt"
+	cp "$dir/probe-room-short.txt" "$dir/probe-short/room-1.txt"
+	(LOSS_BUDGET=1 assert_rooms "$dir/probe-ok" 1 625 25) >/dev/null 2>&1 ||
+		fail "selftest: room 1 with the probe's track (650/625) was rejected"
+	(LOSS_BUDGET=1 assert_rooms "$dir/probe-short" 1 625 25) >/dev/null 2>&1 &&
+		fail "selftest: room 1 without the probe's track (a missing talker) was accepted"
+
 	# The steady-window statistics: ticks to cores, ramp samples left out.
-	printf '%s\n' "0 0 1000 0 0 0 0" "2 200 1000 0 0 0 0" \
-		"4 400 2000 0 0 100 0" "6 600 3000 0 0 500 0" >"$dir/samples.txt"
+	printf '%s\n' "0.000 0 1000 0 0 0" "2.000 200 1000 0 0 0" \
+		"4.000 400 2000 0 0 100" "6.000 600 3000 0 0 500" >"$dir/samples.txt"
 	line=$(steady_stats "$dir/samples.txt" 3 100 100)
-	[ "$line" = "sfu_cores_avg=1.00 sfu_cores_peak=1.00 sfu_rss_peak_mb=2 owncord_cores_avg=0.00 owncord_cores_peak=0.00 owncord_rss_peak_mb=0 gen_cores_avg=1.25 gen_cores_peak=2.00" ] ||
+	[ "$line" = "sfu_cores_avg=1.00 sfu_cores_peak=1.00 sfu_rss_peak_mb=2 owncord_cores_avg=0.00 owncord_cores_peak=0.00 owncord_rss_peak_mb=0 gen_cpus_busy_avg=1.25 gen_cpus_busy_peak=2.00" ] ||
 		fail "selftest: steady_stats gave: $line"
 
-	echo "voice-load: selftest passed (11 assertions)"
+	echo "voice-load: selftest passed (12 assertions)"
 }
 
 if [ "${1:-}" = "--selftest" ]; then
@@ -308,14 +351,23 @@ curl -fsS -o /dev/null --max-time 10 "$probe" ||
 
 mkdir -p "$(dirname "$REPORT")"
 work=$(mktemp -d)
-# shellcheck disable=SC2064 # expand work now, not at trap time
-trap "rm -rf '$work'" EXIT
+sampler=""
+cleanup() {
+	if [ -n "$sampler" ]; then
+		kill "$sampler" 2>/dev/null || true
+	fi
+	rm -rf "$work"
+}
+trap cleanup EXIT
 
 # Every subscriber subscribes to every publisher's track, so a room carries
 # publishers x subscribers streams. That product is what a room of this size
 # actually costs the SFU.
 expected_tracks=$(((PUBLISHERS + VIDEO_PUBLISHERS) * SUBSCRIBERS))
-per_room=$((PUBLISHERS + VIDEO_PUBLISHERS + SUBSCRIBERS))
+# lk starts max(audio, video) publishing testers, a tester below both counts
+# publishing both, then the subscribers.
+per_room=$((PUBLISHERS > VIDEO_PUBLISHERS ? PUBLISHERS : VIDEO_PUBLISHERS))
+per_room=$((per_room + SUBSCRIBERS))
 
 # lk's own cap is 10 joins a second. Several rooms share it, so the whole run
 # joins at about the same pace however it is split.
@@ -381,13 +433,16 @@ done
 # The probe joins room 1 as one more talker and one more listener once the
 # room is up, and sends for the steady window.
 probe_line=""
+probe_rc=0
 if [ -n "$PROBE" ]; then
 	sleep "$steady_from"
 	probe_url="${LIVEKIT_URL/#http:/ws:}"
 	probe_url="${probe_url/#https:/wss:}"
 	probe_line=$("$PROBE" -url "$probe_url" -room "$ROOM-1" \
-		-duration "$((steady_to - steady_from - 5))s" 2>&1 | grep '^voiceprobe:' ||
-		echo "voiceprobe: failed — no measurement")
+		-duration "$((steady_to - steady_from - 5))s" 2>"$work/probe.err") || probe_rc=$?
+	if [ "$probe_rc" -ne 0 ]; then
+		probe_line="voiceprobe: failed ($(tail -1 "$work/probe.err"))"
+	fi
 fi
 
 lk_rc=0
@@ -397,10 +452,11 @@ done
 elapsed=$((SECONDS - started))
 touch "$work/.done"
 wait "$sampler" || true
+sampler=""
 
 for i in $(seq 1 "$ROOMS"); do
-	if [ "$ROOMS" -eq 1 ] || [ "$i" -eq 1 ]; then
-		cat "$work/room-$i.txt" >>"$REPORT"
+	if [ "$i" -eq 1 ]; then
+		tee -a "$REPORT" <"$work/room-$i.txt"
 	fi
 	cp "$work/room-$i.txt" "$(dirname "$REPORT")/voice-load-room-$i.txt"
 done
@@ -419,13 +475,16 @@ if [ "$connect_wall" -lt 0 ]; then
 fi
 
 stats=$(steady_stats "$work/samples.txt" "$steady_from" "$steady_to" "$(getconf CLK_TCK)")
-gen_avg=$(printf '%s\n' "$stats" | sed -n 's/.*gen_cores_avg=\([0-9.]*\).*/\1/p')
+gen_avg=$(printf '%s\n' "$stats" | sed -n 's/.*gen_cpus_busy_avg=\([0-9.]*\).*/\1/p')
+gen_cores=$(printf '%s\n' "$GEN_CPUS" | awk -F, '{ print NF }')
 generator_limited=no
-if awk -v g="$gen_avg" -v c="$GEN_CORES" 'BEGIN { exit !(g >= 0.9 * c) }'; then
+if awk -v g="$gen_avg" -v c="$gen_cores" 'BEGIN { exit !(g >= 0.9 * c) }'; then
 	generator_limited=yes
 fi
-# lk's Total row bitrate per room, summed: what the SFU sent out.
-egress_mbps=$(for i in $(seq 1 "$ROOMS"); do
+# lk's Total row bitrate per room, summed: what lk's subscribers received.
+# Each subscription is averaged over its own lifetime, so this is not a
+# steady-window figure, and room 1's includes the probe's track.
+lk_received_mbps=$(for i in $(seq 1 "$ROOMS"); do
 	sed -n '/^Subscriber summaries:/,$p' "$work/room-$i.txt" | sed "s/${SEP}/|/g" |
 		awk -F'|' '$2 ~ /^[[:space:]]*Total[[:space:]]*$/ { print $4 }'
 done | awk '{
@@ -438,7 +497,7 @@ done | awk '{
 	echo
 	echo "wall_seconds: $elapsed"
 	echo "connect_teardown_wall_seconds: $connect_wall  # ramp-inclusive, not a percentile"
-	echo "egress_mbps_total: $egress_mbps"
+	echo "lk_received_mbps_total: $lk_received_mbps"
 	echo "steady: $stats"
 	echo "generator_limited: $generator_limited"
 	if [ -n "$probe_line" ]; then
@@ -447,10 +506,22 @@ done | awk '{
 } | tee -a "$REPORT"
 
 if [ "$generator_limited" = yes ]; then
-	echo "::warning::voice-load: the generators averaged $gen_avg of $GEN_CORES cores in the steady window — GENERATOR-LIMITED, publish it as such"
+	echo "::warning::voice-load: the generator CPUs ($GEN_CPUS) averaged $gen_avg of $gen_cores busy in the steady window — GENERATOR-LIMITED, publish it as such"
+fi
+# A sampler that found no SFU measured nothing, whatever lk says.
+sfu_rss=$(printf '%s\n' "$stats" | sed -n 's/.*sfu_rss_peak_mb=\([0-9]*\).*/\1/p')
+if [ "${sfu_rss:-0}" -eq 0 ]; then
+	fail "no livekit-server process was sampled — the CPU and memory figures are empty"
+fi
+if [ "$probe_rc" -ne 0 ]; then
+	fail "the relay probe did not measure: $probe_line"
 fi
 if [ "$lk_rc" -ne 0 ]; then
 	fail "an lk load-test process exited non-zero — see $(dirname "$REPORT")/voice-load-room-*.txt"
 fi
-assert_rooms "$work" "$ROOMS" "$expected_tracks"
+probe_extra=0
+if [ -n "$PROBE" ]; then
+	probe_extra=$SUBSCRIBERS
+fi
+assert_rooms "$work" "$ROOMS" "$expected_tracks" "$probe_extra"
 echo "voice-load: report written to $REPORT"
