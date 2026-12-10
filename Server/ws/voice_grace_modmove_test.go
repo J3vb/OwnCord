@@ -140,6 +140,14 @@ func TestVoiceMembership_ParkedMoveDroppedByFreshConnect(t *testing.T) {
 		t.Fatalf("move missed the parked call")
 	}
 	h.connect(alice)
+	// connect returns once the hub lists the connection, before registerNow reaches the step that drops the
+	// parked move, so wait for that step: a send before it is still the parked session's.
+	g := &h.hub.voiceHub.reg.voiceGrace
+	waitFor(t, "the fresh connect to drop the parked move", func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.modMoves[alice.userID] == nil
+	})
 	if h.hub.SendToVoiceDevice(alice.userID, buildVoiceMoved(chB, "", 1)) {
 		t.Fatalf("voice_moved was delivered after a fresh connect")
 	}
