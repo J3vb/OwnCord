@@ -73,6 +73,9 @@ func execute(ctx context.Context, p *plan, c *clients, summaryPath string) int {
 		fmt.Fprintln(os.Stderr, "loadscale:", err)
 		return 1
 	}
+	// The whole summary goes to stdout too, as k6's handleSummary does, so a
+	// run's log carries every figure even when its artifact cannot be fetched.
+	fmt.Println(string(raw))
 	printWindows(doc)
 	if len(failed) > 0 {
 		for _, f := range failed {
