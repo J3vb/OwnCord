@@ -177,20 +177,12 @@ export const shards = {
   ],
   "livekit-22": [
     "src/features/messaging/inlineEdit.ts",
-    "src/features/voice/mobileRoutes.ts",
     "src/features/voice/videoGrid/gridSizing.ts",
     "src/features/voice/videoOnScreen.ts",
-    "src/features/voice/widget/deckPopover.ts",
-    "src/features/voice/widget/liveShare.ts",
-    "src/features/voice/widget/moderationText.ts",
     "src/features/voice/widget/pingHistory.ts",
-    "src/features/voice/widget/statsHost.ts",
-    "src/lib/ui/deckMode.ts",
-    "src/lib/ui/deckPlacement.ts",
     "src/lib/voice/audioMusicState.ts",
   ],
   "livekit-23": [
-    "src/features/server-rail/serverIcons.ts",
     "src/features/voice/e2eeHost.ts",
     "src/features/voice/joinHost.ts",
     "src/features/voice/native/screenTrack.ts",
@@ -199,10 +191,8 @@ export const shards = {
     "src/features/voice/voiceWidget/qualitySegment.ts",
     "src/features/voice/voiceWidget/shareSource.ts",
     "src/lib/voice/shareTrackInfo.ts",
-    "src/features/voice/widget/streamCardHost.ts",
     "src/features/voice/shareHostLinks.ts",
     "src/features/voice/videoGrid/tileArrange.ts",
-    "src/features/voice/videoRepublish.ts",
     "src/lib/voice/audioRoomCapabilities.ts",
     "src/lib/voice/livekitUrlResolver.ts",
     "src/lib/voice/livekitAddress.ts",
@@ -683,8 +673,6 @@ export const shards = {
     "src/lib/ui/phoneLayout.ts",
   ],
   "lib-rest-30": [
-    "src/features/custom-themes/themeBackgroundEditor.ts",
-    "src/features/deck/deckTopBar.ts",
     "src/features/direct-messages/directButton.ts",
     "src/features/forums/newPostParts.ts",
     "src/features/server-rail/mountServerTabs.ts",
@@ -692,7 +680,6 @@ export const shards = {
     "src/features/server-rail/tabFit.ts",
     "src/lib/text/timeFormat.ts",
     "src/lib/ui/toast.ts",
-    "src/lib/voice/voiceJoinTrace.ts",
   ],
   "lib-rest-31": [
     "src/features/channels/viewChannel.ts",
@@ -834,6 +821,39 @@ export const shards = {
     "src/lib/net/sharedGets.ts",
     "src/stores/messagePageFailures.ts",
   ],
+  // lib-rest-30 reached 85 of the 90-minute job ceiling on 2026-12-09; its three
+  // largest files by mutant count move here.
+  "lib-rest-53": [
+    "src/features/custom-themes/themeBackgroundEditor.ts",
+    "src/features/deck/deckTopBar.ts",
+    "src/lib/voice/voiceJoinTrace.ts",
+  ],
+  // stores-9 reached 84 of the 90-minute job ceiling on 2026-12-09; the voice
+  // store files move here.
+  "stores-11": [
+    "src/features/voice/grantSync.ts",
+    "src/stores/voice.store.ts",
+    "src/stores/voicePttLive.ts",
+    "src/stores/voiceSessions.store.ts",
+  ],
+  // livekit-22 reached 82 of the 90-minute job ceiling on 2026-12-09, after
+  // livekit-24 already took three files from it; the deck widget files move here.
+  "livekit-25": [
+    "src/features/voice/mobileRoutes.ts",
+    "src/features/voice/widget/deckPopover.ts",
+    "src/features/voice/widget/liveShare.ts",
+    "src/features/voice/widget/moderationText.ts",
+    "src/features/voice/widget/statsHost.ts",
+    "src/lib/ui/deckMode.ts",
+    "src/lib/ui/deckPlacement.ts",
+  ],
+  // livekit-23 reached 82 of the 90-minute job ceiling on 2026-12-09; three of
+  // its largest files by mutant count move here.
+  "livekit-26": [
+    "src/features/server-rail/serverIcons.ts",
+    "src/features/voice/widget/streamCardHost.ts",
+    "src/features/voice/videoRepublish.ts",
+  ],
   "stores-1": [
     "src/features/forums/ForumSettingsSection.ts",
     "src/features/messaging/messageModel.ts",
@@ -902,12 +922,8 @@ export const shards = {
     "src/features/messaging/reactionState.ts",
     "src/features/messaging/sendQueueLoader.ts",
     "src/features/voice/e2eePinOutcome.ts",
-    "src/features/voice/grantSync.ts",
     "src/features/voice/publishGrant.ts",
     "src/stores/channelModel.ts",
-    "src/stores/voice.store.ts",
-    "src/stores/voicePttLive.ts",
-    "src/stores/voiceSessions.store.ts",
   ],
   "stores-10": [
     "src/features/messaging/historyFetch.ts",
