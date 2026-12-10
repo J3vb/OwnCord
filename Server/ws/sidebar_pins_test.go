@@ -258,7 +258,8 @@ func TestReconnect_PushesTheCurrentSidebarPins(t *testing.T) {
 }
 
 // A pinned channel that leaves view and comes back while the user stays connected brings its pin back on
-// every device: each override change re-sends the list, filtered by the new verdict, at the unchanged rev.
+// every device: each override change re-sends the list, filtered by the new verdict, at a rev of its own, so
+// the later list wins on a client even if the two frames arrive the other way round.
 func TestRefreshChannelVisibility_ResendsThePinsOfAChannelThatComesBack(t *testing.T) {
 	f := newActivityFixture(t)
 	ctx := context.Background()
@@ -279,8 +280,8 @@ func TestRefreshChannelVisibility_ResendsThePinsOfAChannelThatComesBack(t *testi
 	}
 	f.svc.Permissions.InvalidateAll()
 	f.hub.RefreshChannelVisibility(ch)
-	if got := pinsUpdates(mine); len(got) != 1 || len(got[0].ChannelIDs) != 0 || got[0].Rev != 1 {
-		t.Fatalf("after losing the channel: updates = %+v, want one empty list at rev 1", got)
+	if got := pinsUpdates(mine); len(got) != 1 || len(got[0].ChannelIDs) != 0 || got[0].Rev != 2 {
+		t.Fatalf("after losing the channel: updates = %+v, want one empty list at rev 2", got)
 	}
 
 	if err := f.db.DeleteChannelUserOverride(ctx, f.textID, me.ID); err != nil {
@@ -288,8 +289,8 @@ func TestRefreshChannelVisibility_ResendsThePinsOfAChannelThatComesBack(t *testi
 	}
 	f.svc.Permissions.InvalidateAll()
 	f.hub.RefreshChannelVisibility(ch)
-	if got := pinsUpdates(mine); len(got) != 1 || !slices.Equal(got[0].ChannelIDs, []int64{f.textID}) || got[0].Rev != 1 {
-		t.Fatalf("after getting it back: updates = %+v, want [%d] at rev 1", got, f.textID)
+	if got := pinsUpdates(mine); len(got) != 1 || !slices.Equal(got[0].ChannelIDs, []int64{f.textID}) || got[0].Rev != 3 {
+		t.Fatalf("after getting it back: updates = %+v, want [%d] at rev 3", got, f.textID)
 	}
 	if got := pinsUpdates(theirs); len(got) != 0 {
 		t.Fatalf("a user who never pinned it received %+v", got)
@@ -315,7 +316,7 @@ func TestRoleRefresh_ResendsPinsForARevokedOpenChannel(t *testing.T) {
 	f.svc.Permissions.InvalidateAll()
 	f.hub.EnqueueRoleRefresh(RoleRefresh{Visibility: []int64{me.ID}})
 	f.hub.flushRoleRefresh(ctx)
-	if got := pinsUpdates(mine); len(got) != 1 || len(got[0].ChannelIDs) != 0 || got[0].Rev != 1 {
-		t.Fatalf("after losing the open channel: updates = %+v, want one empty list at rev 1", got)
+	if got := pinsUpdates(mine); len(got) != 1 || len(got[0].ChannelIDs) != 0 || got[0].Rev != 2 {
+		t.Fatalf("after losing the open channel: updates = %+v, want one empty list at rev 2", got)
 	}
 }

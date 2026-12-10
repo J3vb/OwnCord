@@ -126,6 +126,29 @@ func (d *DB) ListSidebarPins(ctx context.Context, userID int64) (SidebarPins, er
 	return out, nil
 }
 
+// BumpSidebarPins raises userID's rev without changing a pin and returns the list at the new rev, both in one
+// writer transaction. A caller that resends the list because what the user can read changed bumps first, so
+// each resend carries its own rev and a client keeps the newest one whatever order the frames arrive in.
+func (d *DB) BumpSidebarPins(ctx context.Context, userID int64) (SidebarPins, error) {
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return SidebarPins{}, fmt.Errorf("BumpSidebarPins begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := d.q.WithTx(tx)
+	if _, err := q.BumpSidebarPinRev(ctx, userID); err != nil {
+		return SidebarPins{}, fmt.Errorf("BumpSidebarPins bump rev: %w", err)
+	}
+	out, err := readSidebarPins(ctx, q, userID)
+	if err != nil {
+		return SidebarPins{}, fmt.Errorf("BumpSidebarPins: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return SidebarPins{}, fmt.Errorf("BumpSidebarPins commit: %w", err)
+	}
+	return out, nil
+}
+
 // SidebarPinUsers returns the users who pinned channelID, whether or not they can still read it.
 func (d *DB) SidebarPinUsers(ctx context.Context, channelID int64) ([]int64, error) {
 	ids, err := d.q.ListSidebarPinUsers(ctx, channelID)

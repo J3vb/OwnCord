@@ -321,3 +321,80 @@ func TestSidebarPins_FilterFailureAfterTheWriteReturnsTheStoredList(t *testing.T
 		t.Fatalf("stored = %v, want the pin kept", raw.ChannelIDs)
 	}
 }
+
+// A refresh after an access change raises the rev and filters with the verdict at that moment, so of two
+// refreshes around a change the later one carries the newer list at the higher rev.
+func TestSidebarPins_RefreshPinsRaisesTheRevAndFiltersWithTheCurrentVerdict(t *testing.T) {
+	t.Parallel()
+	f := newSidebarPinFixture(t)
+	ctx := context.Background()
+	a, b := f.channel(t, 20), f.channel(t, 21)
+	f.set(t, thrOwner, a, true)
+	f.set(t, thrOwner, b, true)
+
+	seedChannelUserOverride(t, f.database, thrOwner, a, 0, permissions.ReadMessages)
+	f.perms.InvalidateAll()
+	lost, lostRev, err := f.pins.RefreshPins(ctx, thrOwner)
+	if err != nil || !slices.Equal(lost, []int64{b}) || lostRev != 3 {
+		t.Fatalf("refresh after losing a = %v rev %d, %v; want [%d] rev 3", lost, lostRev, err, b)
+	}
+
+	if err := f.database.DeleteChannelUserOverride(ctx, a, thrOwner); err != nil {
+		t.Fatal(err)
+	}
+	f.perms.InvalidateAll()
+	back, backRev, err := f.pins.RefreshPins(ctx, thrOwner)
+	if err != nil || !slices.Equal(back, []int64{a, b}) || backRev != 4 {
+		t.Fatalf("refresh after getting a back = %v rev %d, %v; want [%d %d] rev 4", back, backRev, err, a, b)
+	}
+}
+
+// Edge case: refreshes race the user's own pin changes. Every reply is at a rev no other reply shares, so a
+// client ordering by rev never has to choose between two different lists at one rev.
+func TestSidebarPins_RefreshPinsRacingSetPinNeverShareARev(t *testing.T) {
+	t.Parallel()
+	f := newSidebarPinFixture(t)
+	const per = 6
+	chans := make([]int64, per)
+	for i := range chans {
+		chans[i] = f.channel(t, int64(300+i))
+	}
+	f.set(t, thrOwner, chans[0], true)
+	var mu sync.Mutex
+	seen := map[int64]int{}
+	record := func(rev int64) {
+		mu.Lock()
+		seen[rev]++
+		mu.Unlock()
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for _, ch := range chans[1:] {
+			_, rev, err := f.pins.SetPin(context.Background(), thrOwner, ch, true)
+			if err != nil {
+				t.Errorf("SetPin(%d): %v", ch, err)
+				return
+			}
+			record(rev)
+		}
+	})
+	wg.Go(func() {
+		for range per {
+			_, rev, err := f.pins.RefreshPins(context.Background(), thrOwner)
+			if err != nil {
+				t.Errorf("RefreshPins: %v", err)
+				return
+			}
+			record(rev)
+		}
+	})
+	wg.Wait()
+	for rev, n := range seen {
+		if n != 1 {
+			t.Errorf("rev %d answered %d times, want once", rev, n)
+		}
+	}
+	if _, rev, err := f.pins.ListPins(context.Background(), thrOwner, nil); err != nil || rev != 1+2*per-1 {
+		t.Fatalf("final rev %d, %v; want %d", rev, err, 1+2*per-1)
+	}
+}
