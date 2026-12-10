@@ -441,7 +441,9 @@ if [ -n "$PROBE" ]; then
 	probe_line=$("$PROBE" -url "$probe_url" -room "$ROOM-1" \
 		-duration "$((steady_to - steady_from - 5))s" 2>"$work/probe.err") || probe_rc=$?
 	if [ "$probe_rc" -ne 0 ]; then
-		probe_line="voiceprobe: failed ($(tail -1 "$work/probe.err"))"
+		# The SDK logs to stderr too; the probe's own reason is its last
+		# "voiceprobe:" line.
+		probe_line="voiceprobe: failed ($(grep '^voiceprobe:' "$work/probe.err" | tail -1 || tail -1 "$work/probe.err"))"
 	fi
 fi
 

@@ -2099,3 +2099,94 @@ Writer wait at step 500 (seconds waited / waits): on 324 s / 15,444 and 1,396 s 
 **Recommendation to the owner.** Keep the table for now; remove nothing. The removal rule set for this work package needs one of two facts: the table serves under 1% of resumes and under 10% of ring misses, or switching it off gains a ceiling step. The runs above show neither: there were no resumes to count, and no step gained. The second fact would need a quieter measurement than a shared runner gives. The first needs production data.
 
 **Next step, and what it needs.** Save `GET /api/v1/metrics` once a day for at least seven days on a build that includes WP 4.6a, before any restart, and record the daily growth of `reconnect_tier_buffer`, `reconnect_tier_db`, `reconnect_tier_full` and `reconnect_ring_misses`. The table's hit rate is `reconnect_tier_db / reconnect_ring_misses`. If that is under 10% and `reconnect_tier_db` is under 1% of all resumes, remove the table's reads and writes; otherwise keep it. `reconnect_tier_db` and `reconnect_tier_full` are readable on any build today.
+
+## Voice scale
+
+`load-baseline.yml` with `profile: voice-scale` measures big voice rooms on
+the constrained leg. It runs one job per scenario, in parallel, so each
+scenario starts with a fresh server and SFU:
+
+```bash
+gh workflow run load-baseline.yml --ref dev -f profile=voice-scale
+```
+
+### What a scenario runs
+
+- **The media:** `Server/scripts/voice-load.sh` runs one `lk load-test` per
+  room (`ROOMS`), with audio publishers, video publishers and subscribers per
+  room, and the layout the scenario needs. It asserts every room's Total row
+  on its own: a summed total would let one empty room hide behind full ones.
+- **The control plane:** k6 runs its capacity scenario with as many users as
+  the room holds (at least 100 connections). They all join one voice channel
+  through `voice_join`, so voice tokens and the `voice_state` fan-out carry
+  the room size. Text is quiet (one message per user per minute). k6 ramps in
+  over 120 s, and the lk cohort starts after that, so the steady window holds
+  no sign-in cost. The lk run length is derived per scenario so it ends 15 s
+  inside k6's 240 s sustain.
+- **The relay delay:** `Server/cmd/voiceprobe` joins room 1 as one more
+  talker and one more listener. It stamps the send time into every 20 ms
+  Opus-sized packet and reads it back, so the delay is the SFU's own
+  forwarding plus the loopback hop. It is not mouth-to-ear: no sound card,
+  encoder, jitter buffer or network is in the path. lk's subscribers in room 1
+  also receive the probe's track, so room 1 must show exactly one extra track
+  per subscriber, and never "at least".
+- **Resources:** every 2 s, `/proc` gives livekit-server and chatserver CPU
+  and RSS, and `/proc/stat` gives the busy time of the generator CPUs (2-3:
+  lk, k6, the probe). Averages and peaks cover the steady window only. A
+  window whose generator CPUs averaged 90% busy or more is
+  **generator-limited**: it shows what the generator could offer, not what the
+  server can carry. In that window the probe shares the saturated cores, so
+  its delay is not the SFU's either.
+
+| Scenario    | Rooms | Talking | Video                                  | Listening | Layout  |
+| ----------- | ----- | ------- | -------------------------------------- | --------- | ------- |
+| room-N      | 1     | 10      | -                                      | N - 10    | 5x5     |
+| rooms-20x15 | 20    | 3       | -                                      | 12        | 5x5     |
+| share-200   | 1     | 3       | 1 share, full-quality layer            | 197       | speaker |
+| cameras-50  | 1     | 5       | 5 cameras, medium layer (same testers) | 45        | 3x3     |
+
+### Results (2026-12-10, run 48616287429)
+
+CPU is in cores of the 2-core budget, as average / peak over the steady window.
+"lk received" is the sum of lk's Total-row bitrates: each subscription is
+averaged over its own lifetime, so it is not a steady-window figure.
+
+| Scenario    | SFU CPU     | SFU RSS | OwnCord CPU | OwnCord RSS | lk received | Relay delay p50 / p95 / p99 | voice_join p95 | Generator CPUs busy | Valid             |
+| ----------- | ----------- | ------- | ----------- | ----------- | ----------- | --------------------------- | -------------- | ------------------- | ----------------- |
+| room-25     | 0.17 / 0.20 | 158 MB  | 0.06 / 0.07 | 331 MB      | 3.5 Mbit/s  | 0.17 / 0.35 / 0.92 ms       | 4 ms           | 0.33                | yes               |
+| room-50     | 0.30 / 0.36 | 276 MB  | 0.06 / 0.07 | 335 MB      | 9.2 Mbit/s  | 0.35 / 1.00 / 2.78 ms       | 2 ms           | 0.51                | yes               |
+| room-100    | 0.44 / 0.55 | 503 MB  | 0.04 / 0.07 | 266 MB      | 20.3 Mbit/s | 0.39 / 1.59 / 2.45 ms       | 4 ms           | 0.73                | yes               |
+| room-200    | 1.50 / 1.70 | 988 MB  | 0.26 / 0.45 | 108 MB      | 41.8 Mbit/s | 6.20 / 62.93 / 216.17 ms    | 11 ms          | 1.93                | generator-limited |
+| room-400    | 1.55 / 1.74 | 2001 MB | 0.39 / 0.88 | 150 MB      | 33.1 Mbit/s | probe failed                | 30 ms          | 2.00                | generator-limited |
+| room-500    | 1.46 / 1.56 | 2547 MB | 0.49 / 0.56 | 161 MB      | 36.4 Mbit/s | probe failed                | 10 ms          | 2.00                | generator-limited |
+| rooms-20x15 | 0.76 / 0.85 | 819 MB  | 0.44 / 0.52 | 129 MB      | 14.6 Mbit/s | 0.57 / 4.76 / 10.41 ms      | 3.5 ms         | 2.00                | generator-limited |
+| share-200   | 0.91 / 1.08 | 780 MB  | 0.21 / 0.29 | 230 MB      | 283 Mbit/s  | 1.64 / 7.90 / 14.24 ms      | 10 ms          | 1.45                | yes               |
+| cameras-50  | 0.32 / 0.37 | 354 MB  | 0.04 / 0.06 | 312 MB      | 143 Mbit/s  | 0.35 / 1.33 / 2.30 ms       | 3 ms           | 0.52                | yes               |
+
+Every valid row had 0% lost packets in lk's summary (cameras-50: 0.04%) and
+0% in the probe. The first dispatch of the same commit (run 48613989366, before
+the generator figure counted k6) gave room-200 at 1.37 / 1.66 SFU cores and
+1,041 MB, which agrees.
+
+**What the runs say.**
+
+- **One room of 100 fits easily** in the reference budget: under a quarter of
+  the SFU's two cores, about 500 MB, and the relay adds under 3 ms at p99.
+- **The SFU's memory grows about 5 MB per participant** (503 MB at 100,
+  988 MB at 200, 2,001 MB at 400, 2,547 MB at 500). At 500, the SFU alone uses
+  more than half the 4 GB container.
+- **At 200 the SFU is already near the 2-core budget** (1.5 cores on average,
+  while the generator could not keep up, so the real load would be at least
+  this). The reference hardware's practical ceiling for one room is therefore
+  between 100 and 200 people with 10 talking. This needs a cleaner run to pin
+  down.
+- **Rooms of 200 and up, and 20 rooms at once, cannot be measured cleanly on a
+  4-CPU GitHub runner.** Two cores cannot simulate that many WebRTC
+  participants. A larger runner for the generators is the same question as the
+  4 vCPU tier in the scale profile.
+- **Screen sharing is bound by upload, not CPU.** One share to 200 watchers is
+  283 Mbit/s of lk-received video at lk's simulated bitrate (about 1.4 Mbit/s
+  per watcher). OwnCord's default High share is 6 Mbit/s (9 at 60 fps), so a
+  real share to 200 watchers would need about 1.2 Gbit/s of upload.
+- **OwnCord's own voice path is cheap.** `voice_join` stays at p95 30 ms or
+  less at every size, and OwnCord's CPU stays under half a core.

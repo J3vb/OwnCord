@@ -112,6 +112,41 @@ The full tables, run by run, are in
 [Scale profile](architecture/capacity-measurements.md#scale-profile) on the
 measurements page.
 
+## Big voice rooms
+
+Voice was measured on the same 2 vCPU / 4 GB budget, in rooms from 25 to 500
+people with 10 of them talking at once. The voice relay (LiveKit) and
+OwnCord run inside the budget; the simulated people run outside it.
+
+| Room                           | Relay CPU (of 2 cores) | Relay memory | OwnCord CPU | Delay the relay adds, 99 of 100 packets | Status                       |
+| ------------------------------ | ---------------------- | ------------ | ----------- | --------------------------------------- | ---------------------------- |
+| 25 people                      | 0.17                   | 158 MB       | 0.06        | under 1 ms                              | Measured                     |
+| 50 people                      | 0.30                   | 276 MB       | 0.06        | 3 ms                                    | Measured                     |
+| 100 people                     | 0.44                   | 503 MB       | 0.04        | 2 ms                                    | Measured                     |
+| 200 people                     | about 1.5              | about 1 GB   | 0.26        | -                                       | Load generator ran out first |
+| 400 people                     | 1.5 or more            | about 2 GB   | 0.39        | -                                       | Load generator ran out first |
+| 500 people                     | 1.5 or more            | about 2.5 GB | 0.49        | -                                       | Load generator ran out first |
+| One screen share, 200 watching | 0.91                   | 780 MB       | 0.21        | 14 ms                                   | Measured                     |
+| Five cameras in a room of 50   | 0.32                   | 354 MB       | 0.04        | 2 ms                                    | Measured                     |
+
+What it means for an owner:
+
+- **Up to 100 in one room is easy** on the smallest server: under a quarter of
+  the CPU, no lost packets, and the relay adds about a millisecond.
+- **Around 200 in one room the 2 vCPU budget is close to full**, and the
+  relay's memory grows about 5 MB per person. Above that, use more cores and
+  memory. The numbers for 200 and up are the lower bound: the test machine
+  could not simulate that many people at full speed, so the real load would
+  be at least this.
+- **Screen sharing is limited by upload, not CPU.** One full-quality share to
+  200 watchers needed about 280 Mbit/s out of the server in this test. A real
+  share at OwnCord's default quality is several times heavier per watcher.
+  Watchers only cost bandwidth after they click Watch.
+
+The full run, the method and the scenarios that could not be measured cleanly
+are in [Voice scale](architecture/capacity-measurements.md#voice-scale) on
+the measurements page.
+
 ## Limits you can set
 
 The settings that cap connections, uploads and disk use, and what happens
