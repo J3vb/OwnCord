@@ -8,7 +8,7 @@
 //
 // Usage (the workflow sets the K6_* variables, the same names k6 reads):
 //
-//	go run ./cmd/loadscale -summary reports/k6-summary.json
+//	go run ./cmd/loadscale -insecure-skip-tls-verify -summary reports/k6-summary.json
 //
 // Exit status: 0 when every gate held, 99 when one did not (k6's code for a
 // missed threshold), 1 when the run could not start.
@@ -40,6 +40,7 @@ type generatorStats struct {
 
 func main() {
 	summaryPath := flag.String("summary", "reports/k6-summary.json", "where to write the k6-shaped summary")
+	insecure := flag.Bool("insecure-skip-tls-verify", false, "accept the server's certificate unchecked (a self-signed server under test), as k6's flag of the same name")
 	flag.Parse()
 	p, err := loadPlan(os.Getenv)
 	if err != nil {
@@ -47,7 +48,7 @@ func main() {
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := execute(ctx, p, newClients(), *summaryPath)
+	code := execute(ctx, p, newClients(*insecure), *summaryPath)
 	stop()
 	os.Exit(code)
 }

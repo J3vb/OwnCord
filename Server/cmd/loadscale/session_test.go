@@ -103,7 +103,7 @@ func testRun(t *testing.T, srv *httptest.Server, startMS int64) *run {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &run{p: p, c: newClients(), m: newRegistry(), startMS: startMS}
+	return &run{p: p, c: newClients(true), m: newRegistry(), startMS: startMS}
 }
 
 func count(r *run, key string) float64 {

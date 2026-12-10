@@ -32,8 +32,11 @@ type clients struct {
 	ws   *http.Client
 }
 
-func newClients() *clients {
-	tlsConf := &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- the server under test serves a self-signed certificate
+// newClients builds the HTTP and WebSocket clients. insecureSkipTLSVerify is
+// k6's --insecure-skip-tls-verify, and off unless the invoker asks: the load
+// workflow's server serves a self-signed certificate.
+func newClients(insecureSkipTLSVerify bool) *clients {
+	tlsConf := &tls.Config{InsecureSkipVerify: insecureSkipTLSVerify} // #nosec G402 -- opt-in, for a self-signed server under test
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	return &clients{
 		http: &http.Client{

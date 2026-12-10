@@ -862,7 +862,7 @@ jobs:
           # variables and writes the same summary file, and exits 99 on a
           # missed threshold as k6 does.
           if [ "$DRIVER" = "loadscale" ]; then
-            (cd Server/scripts/k6 && exec taskset -c 2,3 "$WORK/loadscale" -summary reports/k6-summary.json) &
+            (cd Server/scripts/k6 && exec taskset -c 2,3 "$WORK/loadscale" -insecure-skip-tls-verify -summary reports/k6-summary.json) &
           else
             (cd Server/scripts/k6 && exec taskset -c 2,3 k6 run --insecure-skip-tls-verify ws-load.js) &
           fi

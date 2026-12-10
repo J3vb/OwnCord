@@ -897,7 +897,7 @@ docker run -d --name owncord-sut ... \
 cd Server/scripts/k6
 K6_WS_URL=wss://127.0.0.1:8443/api/v1/ws K6_HTTP_URL=https://127.0.0.1:8443 \
 K6_PEAK_VUS=2000 K6_SCALE_CHANNELS="$CHANNEL_IDS" K6_SCALE_TOKENS="$WORK/tokens.txt" \
-  taskset -c 2,3 "$WORK/loadscale" -summary reports/k6-summary.json
+  taskset -c 2,3 "$WORK/loadscale" -insecure-skip-tls-verify -summary reports/k6-summary.json
 # or the k6 driver: K6_PROFILE=scale ... taskset -c 2,3 k6 run --insecure-skip-tls-verify ws-load.js
 ```
 
