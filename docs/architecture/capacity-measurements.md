@@ -1065,7 +1065,8 @@ Latency in ms, p95 / p99. CPU is cores of 2, average / peak.
 
 `ws_message_success` was 8,528 of 8,528 at 1,000 and 17,245 of 17,245 at 2,000.
 The herd drops every connection over 15 s, so "everyone ready again" at about
-16 s means each one was back within a fraction of a second of its own drop.
+16 s is mostly the spread of the drops. Per connection the run reports dial →
+`ready` p95 / p99 (above), not the maximum from a drop to the next `ready`.
 
 **Reading.** At 2,000 online on 2 vCPU, chat, bursts and a full reconnect use
 well under half of the server's CPU and every latency budget holds with wide

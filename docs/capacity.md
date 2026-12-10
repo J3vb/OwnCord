@@ -74,8 +74,9 @@ stolen password files are hard to crack.
   retrying while the server is busy, so nobody has to try again by hand. At
   2,000 online this is close to the 70-second limit: one test run had 39 of
   500 give up.
-- **When everyone reconnects at once** (for example after a restart), each
-  person is back within a fraction of a second, at 1,000 and at 2,000.
+- **When everyone reconnects at once** (for example after a restart), 99 in
+  100 people are back within 0.2 seconds of reconnecting, at 1,000 and at
+  2,000.
 
 **For 2,000 with big sign-in rushes, plan on 4 vCPU / 8 GB.** That roughly
 doubles how fast sign-ins go, the one limit that runs close at 2,000.
