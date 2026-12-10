@@ -77,22 +77,22 @@ func TestHandleLogStream_EntryWrittenDuringBackfillIsDelivered(t *testing.T) {
 		t.Fatalf("issue ticket: %v", err)
 	}
 
-	// The timeout is the failure path only: with the gap open the third entry
+	// The timeout is the failure path only: with the gap open the entry
 	// never arrives, so nothing would ever cancel the stream.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	req := httptest.NewRequest(http.MethodGet, "/logs/stream?ticket="+ticket, nil).WithContext(ctx)
-	writer := &sseProbe{
-		header: make(http.Header),
-		onData: func(n int) {
-			if n == 1 {
-				logBuf.Write(LogEntry{Timestamp: "2026-08-07T10:00:02Z", Level: "warn", Message: "written-during-backfill", Source: "test"})
-			}
-			if n >= 3 {
-				cancel()
-			}
-		},
+	// The whole backfill arrives in one chunked write, so the first onData call is the backfill and the
+	// entry written there comes back as a later live frame; the stream is cancelled as soon as it has.
+	writer := &sseProbe{header: make(http.Header)}
+	writer.onData = func(n int) {
+		if n == 1 {
+			logBuf.Write(LogEntry{Timestamp: "2026-08-07T10:00:02Z", Level: "warn", Message: "written-during-backfill", Source: "test"})
+		}
+		if strings.Contains(writer.buffer.String(), "written-during-backfill") {
+			cancel()
+		}
 	}
 
 	handleLogStream(database, logBuf).ServeHTTP(writer, req)
