@@ -1038,9 +1038,17 @@ jobs:
             exit 1
           fi
           if [ "$k6_rc" -eq 99 ] && [ "$PROFILE" = "voice-scale" ]; then
-            # The capacity budgets were set for 100 connections; past that a
-            # miss is a measured number for this room size, not a defect.
-            echo "::warning::k6 missed a capacity-profile budget at this room size — publish the number, see the k6 summary"
+            # The capacity latency budgets were set for 100 connections; past
+            # that a missed percentile is a measured number for this room
+            # size. A missed count gate (who authed, went ready, joined voice,
+            # got a token, dropped) means the population was incomplete, so it
+            # still fails.
+            missed=$(jq -r '[.metrics | to_entries[] | .key as $m | (.value.thresholds // {}) | to_entries[] | select(.value.ok == false) | "\($m): \(.key)"] | .[]' "$WORK/k6-summary.json" 2>/dev/null || echo "unreadable k6 summary")
+            if [ -z "$missed" ] || grep -qv ': p(' <<<"$missed"; then
+              echo "::error::k6 missed a count gate, so the run's population was incomplete: $(tr '\n' ';' <<<"$missed")"
+              exit 1
+            fi
+            echo "::warning::k6 missed a capacity latency budget at this room size, published as a number: $(tr '\n' ';' <<<"$missed")"
             k6_rc=0
           fi
           if [ "$k6_rc" -eq 99 ]; then
