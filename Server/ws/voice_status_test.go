@@ -278,3 +278,75 @@ func TestVoiceStatus_JoinAnnouncesASessionNobodyHoldsTheStartOf(t *testing.T) {
 		t.Fatalf("payload = %v, want the orphaned session at rev 2", p)
 	}
 }
+
+// Two first joins can race so that the second reads the roster while the first is still in it, and the
+// first is then rolled back or superseded before it announces the session: nobody has. The starting
+// join's row going away while others remain announces it then; a session that already went out is not
+// repeated, and an emptied channel announces nothing.
+func TestVoiceStatus_StarterLeavingAnnouncesASessionNobodyAnnounced(t *testing.T) {
+	hub, database := newVoiceHub(t)
+	chID := seedVoiceChan(t, database, "vc-starter-left")
+	alice := seedVoiceOwner(t, database, "sl-alice")
+	bob := seedVoiceOwner(t, database, "sl-bob")
+	ca, sendA := connectClient(t, hub, alice, chID, 64)
+	cb, sendB := connectClient(t, hub, bob, chID, 64)
+	settle := func() {
+		t.Helper()
+		time.Sleep(50 * time.Millisecond)
+		drainChan(sendA)
+		drainChan(sendB)
+	}
+	leave := func(c *ws.Client, watcher <-chan []byte) {
+		t.Helper()
+		hub.HandleMessageForTest(c, voiceLeaveMsg())
+		if receiveMsgOfType(watcher, "voice_leave", waitTimeout) == nil {
+			t.Fatal("no voice_leave for the leaver")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Announced as usual: the starter leaving repeats nothing.
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	hub.HandleMessageForTest(cb, voiceJoinMsg(chID))
+	if receiveMsgOfType(sendA, "voice_state", waitTimeout) == nil {
+		t.Fatal("alice got no voice_state")
+	}
+	settle()
+	leave(ca, sendA)
+	if got := sessionFrames(t, sendB); len(got) != 0 {
+		t.Fatalf("an announced session was announced again: %v", got)
+	}
+	leave(cb, sendA)
+	settle()
+
+	// Never announced: the starter leaving with bob still in announces it, once.
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	hub.HandleMessageForTest(cb, voiceJoinMsg(chID))
+	if receiveMsgOfType(sendA, "voice_state", waitTimeout) == nil {
+		t.Fatal("alice got no voice_state")
+	}
+	settle()
+	ws.ForgetAnnouncedVoiceSessionForTest(hub, chID)
+	hub.HandleMessageForTest(ca, voiceLeaveMsg())
+	p := receiveMsgOfType(sendB, "voice_channel_session", waitTimeout)
+	if p == nil {
+		t.Fatal("the starter leaving with bob still in did not announce the session")
+	}
+	if p["rev"].(float64) != 2 || p["channel_id"].(float64) != float64(chID) {
+		t.Fatalf("payload = %v, want the second session at rev 2", p)
+	}
+	leave(cb, sendA)
+	settle()
+
+	// Never announced, but nobody is left: nothing goes out.
+	hub.HandleMessageForTest(ca, voiceJoinMsg(chID))
+	if receiveMsgOfType(sendB, "voice_state", waitTimeout) == nil {
+		t.Fatal("bob got no voice_state for alice")
+	}
+	settle()
+	ws.ForgetAnnouncedVoiceSessionForTest(hub, chID)
+	leave(ca, sendB)
+	if got := sessionFrames(t, sendB); len(got) != 0 {
+		t.Fatalf("an emptied channel announced its session: %v", got)
+	}
+}

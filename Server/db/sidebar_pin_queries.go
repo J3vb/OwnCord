@@ -126,6 +126,15 @@ func (d *DB) ListSidebarPins(ctx context.Context, userID int64) (SidebarPins, er
 	return out, nil
 }
 
+// SidebarPinUsers returns the users who pinned channelID, whether or not they can still read it.
+func (d *DB) SidebarPinUsers(ctx context.Context, channelID int64) ([]int64, error) {
+	ids, err := d.q.ListSidebarPinUsers(ctx, channelID)
+	if err != nil {
+		return nil, fmt.Errorf("SidebarPinUsers: %w", err)
+	}
+	return ids, nil
+}
+
 // DeleteSidebarPins removes userID's pins on channelIDs in one transaction, without a rev bump: the caller
 // only drops pins the user cannot see, so the list a client holds does not change.
 func (d *DB) DeleteSidebarPins(ctx context.Context, userID int64, channelIDs []int64) error {

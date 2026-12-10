@@ -403,6 +403,9 @@ var cleanupVoiceRaceClearHook func(*Client)
 func (h *Hub) CleanupVoiceForChannel(channelID int64) {
 	// Must complete even if the triggering request goes away.
 	ctx := context.Background()
+	// A channel going away keeps no announced-session entry; a revived one announces afresh.
+	// Deferred so the row deletes below still see this session as announced.
+	defer h.voiceHub.announced.Forget(channelID)
 	states, err := h.voice.ChannelStates(ctx, channelID)
 	if err != nil {
 		slog.Error("CleanupVoiceForChannel ChannelStates", "err", err, "channel_id", channelID)

@@ -95,7 +95,12 @@ func windowStep(label, table, key, predicate string) drainStep {
 
 // drainUploadedAttachments removes attachments the subject uploaded (the avatar
 // is one) and returns their stored names; those on their messages go with drainMessages.
+// Webhook pictures pass to the heir first, each chunk, as the lock step did, so one
+// linked to a webhook since then is kept too.
 func drainUploadedAttachments(ctx context.Context, tx *sql.Tx, userID, _ int64) (drainResult, error) {
+	if err := erasureKeepWebhookPictures(ctx, tx, userID); err != nil {
+		return drainResult{}, err
+	}
 	rows, err := tx.QueryContext(ctx,
 		`DELETE FROM attachments WHERE id IN (SELECT id FROM attachments WHERE uploader_id = ?1 LIMIT ?2) RETURNING stored_as`,
 		userID, erasureChunk)

@@ -251,6 +251,7 @@ func (h *Hub) sendVoiceSessionIfStarted(ctx context.Context, ch *db.Channel, use
 	if sess == nil || (sess.StartedAt != joinToken && startHeld(members, sess.StartedAt)) {
 		return
 	}
+	h.voiceHub.announced.Note(ch.ID, sess.StartedAt)
 	h.sendVoiceEventSync(ctx, ch.ID, userID, buildVoiceChannelSession(*sess))
 }
 
@@ -262,4 +263,32 @@ func startHeld(members []db.VoiceState, startedAt string) bool {
 		}
 	}
 	return false
+}
+
+// announceSessionOfLeavingStarter covers the one join that sendVoiceSessionIfStarted cannot see: the join
+// that started channelID's session is rolled back or superseded before it announced it, after a second
+// joiner read the roster while it was still there, so nobody announced the session. When that join's row
+// goes, the session is broadcast here while anyone is still in the channel, unless it already went out.
+func (h *Hub) announceSessionOfLeavingStarter(ctx context.Context, channelID int64, joinToken string) {
+	sess, err := h.voice.ChannelSession(ctx, channelID)
+	if err != nil {
+		slog.Warn("ws voice leave: read channel session", "err", err, "channel_id", channelID)
+		return
+	}
+	if sess == nil || sess.StartedAt != joinToken {
+		return
+	}
+	members, err := h.voice.ChannelStates(ctx, channelID)
+	if err != nil {
+		slog.Warn("ws voice leave: read channel roster", "err", err, "channel_id", channelID)
+		return
+	}
+	if len(members) == 0 {
+		h.voiceHub.announced.Forget(channelID)
+		return
+	}
+	if !h.voiceHub.announced.Claim(channelID, sess.StartedAt) {
+		return
+	}
+	h.broadcastVoiceEvent(ctx, channelID, 0, buildVoiceChannelSession(*sess))
 }
