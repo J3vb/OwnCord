@@ -31,6 +31,7 @@ type SidebarPinStore interface {
 	GetChannel(ctx context.Context, id int64) (*db.Channel, error)
 	SetSidebarPin(ctx context.Context, userID, channelID int64, pinned bool) (db.SidebarPins, bool, error)
 	ListSidebarPins(ctx context.Context, userID int64) (db.SidebarPins, error)
+	BumpSidebarPins(ctx context.Context, userID int64) (db.SidebarPins, error)
 	SidebarPinUsers(ctx context.Context, channelID int64) ([]int64, error)
 	DeleteSidebarPins(ctx context.Context, userID int64, channelIDs []int64) error
 }
@@ -174,6 +175,25 @@ func (s *SidebarPinService) PinsAny(ctx context.Context, userID int64, channelID
 		}
 	}
 	return false, nil
+}
+
+// RefreshPins raises userID's rev and returns their readable pins at the new rev. It is for a resend after a
+// change in what the user can read: two such resends close together may filter the list differently, and the
+// bump gives the later one the higher rev, so a client keeps it even when the earlier frame arrives last. The
+// access check runs after the bump, and every access change triggers its own resend, so the list at the
+// highest rev was filtered after the last change that triggered one.
+func (s *SidebarPinService) RefreshPins(ctx context.Context, userID int64) ([]int64, int64, error) {
+	tail, cancel := context.WithTimeout(context.WithoutCancel(ctx), sidebarPinWriteTimeout)
+	defer cancel()
+	res, err := s.st.BumpSidebarPins(tail, userID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%w: bump sidebar pins: %w", ErrInternal, err)
+	}
+	ids, err := s.readable(tail, userID, res.ChannelIDs, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	return ids, res.Rev, nil
 }
 
 // PinnedBy returns the users who pinned channelID, readable or not.

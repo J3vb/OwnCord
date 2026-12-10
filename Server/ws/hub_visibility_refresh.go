@@ -40,8 +40,9 @@ func (h *Hub) RefreshChannelVisibility(ch *db.Channel) {
 }
 
 // resendPinsAfterVisibilityChange gives each connected user who pinned channelID their pin list again,
-// now filtered by the new verdict, so the pin comes back with the channel (or leaves with it) on every
-// device. One indexed read finds the pinners; a user it does not reach keeps their list until the next ready.
+// now filtered by the new verdict at a raised rev, so the pin comes back with the channel (or leaves with it)
+// on every device and the newest list wins over an older one queued after it. One indexed read finds the
+// pinners; a user it does not reach keeps their list until the next ready.
 func (h *Hub) resendPinsAfterVisibilityChange(channelID int64) {
 	if h.sidebarPins == nil {
 		return
@@ -60,9 +61,7 @@ func (h *Hub) resendPinsAfterVisibilityChange(channelID int64) {
 		if !h.isConnected(uid) {
 			continue
 		}
-		if frame := h.sidebarPinsResumeFrame(ctx, uid); frame != nil {
-			h.SendToUserHigh(uid, frame)
-		}
+		h.sendRefreshedSidebarPins(ctx, uid)
 	}
 }
 
