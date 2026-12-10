@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -350,7 +351,8 @@ func TestSidebarPins_RefreshPinsRaisesTheRevAndFiltersWithTheCurrentVerdict(t *t
 }
 
 // Edge case: refreshes race the user's own pin changes. Every reply is at a rev no other reply shares, so a
-// client ordering by rev never has to choose between two different lists at one rev.
+// client ordering by rev never has to choose between two different lists at one rev, and since only pins run,
+// a higher rev never holds fewer pins (a list read outside its bump's transaction could).
 func TestSidebarPins_RefreshPinsRacingSetPinNeverShareARev(t *testing.T) {
 	t.Parallel()
 	f := newSidebarPinFixture(t)
@@ -362,36 +364,44 @@ func TestSidebarPins_RefreshPinsRacingSetPinNeverShareARev(t *testing.T) {
 	f.set(t, thrOwner, chans[0], true)
 	var mu sync.Mutex
 	seen := map[int64]int{}
-	record := func(rev int64) {
+	sizes := map[int64]int{}
+	record := func(ids []int64, rev int64) {
 		mu.Lock()
 		seen[rev]++
+		sizes[rev] = len(ids)
 		mu.Unlock()
 	}
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for _, ch := range chans[1:] {
-			_, rev, err := f.pins.SetPin(context.Background(), thrOwner, ch, true)
+			ids, rev, err := f.pins.SetPin(context.Background(), thrOwner, ch, true)
 			if err != nil {
 				t.Errorf("SetPin(%d): %v", ch, err)
 				return
 			}
-			record(rev)
+			record(ids, rev)
 		}
 	})
 	wg.Go(func() {
 		for range per {
-			_, rev, err := f.pins.RefreshPins(context.Background(), thrOwner)
+			ids, rev, err := f.pins.RefreshPins(context.Background(), thrOwner)
 			if err != nil {
 				t.Errorf("RefreshPins: %v", err)
 				return
 			}
-			record(rev)
+			record(ids, rev)
 		}
 	})
 	wg.Wait()
 	for rev, n := range seen {
 		if n != 1 {
 			t.Errorf("rev %d answered %d times, want once", rev, n)
+		}
+	}
+	revs := slices.Sorted(maps.Keys(sizes))
+	for i := 1; i < len(revs); i++ {
+		if sizes[revs[i]] < sizes[revs[i-1]] {
+			t.Errorf("rev %d holds %d pins, fewer than rev %d's %d", revs[i], sizes[revs[i]], revs[i-1], sizes[revs[i-1]])
 		}
 	}
 	if _, rev, err := f.pins.ListPins(context.Background(), thrOwner, nil); err != nil || rev != 1+2*per-1 {
