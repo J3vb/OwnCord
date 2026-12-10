@@ -754,10 +754,17 @@ jobs:
             echo "registered $USERS users and kept $(wc -l <"$WORK/tokens.txt") session tokens"
             exit 0
           fi
+          # The per-IP registration limit is 3/min x the auth multiplier (300/min
+          # here), so a population above 300 waits out the window on a 429
+          # rather than failing the seeding (voice-scale's rooms of 400 and 500).
           for i in $(seq 1 "${USERS:-250}"); do
-            code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auth/register" \
-              -H 'Content-Type: application/json' \
-              -d "{\"username\":\"loadtest$i\",\"password\":\"LoadTest123!\",\"invite_code\":\"$INVITE\"}")
+            for _ in $(seq 1 40); do
+              code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/auth/register" \
+                -H 'Content-Type: application/json' \
+                -d "{\"username\":\"loadtest$i\",\"password\":\"LoadTest123!\",\"invite_code\":\"$INVITE\"}")
+              [ "$code" = 429 ] || break
+              sleep 3
+            done
             case "$code" in
             200 | 201) ;;
             *)
