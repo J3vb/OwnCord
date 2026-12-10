@@ -111,6 +111,10 @@
 #     ramps in first (120 s, bcrypt-paced) and the lk cohort starts after it,
 #     so the steady window holds no sign-in cost. Text is quiet (one message
 #     per user per minute): the voice path is what is measured.
+#     From 200 people and for the 20 rooms, lk and k6 together fill the two
+#     generator CPUs, so those scenarios carry the media only (k6 holds 100
+#     quiet users), and control-500 measures OwnCord's side alone: 500 users
+#     joined to one voice channel and no media.
 #
 # The restart, ceiling-search and scale profiles set no voice channel: their voice leg
 # is off, both in the script (no K6_VOICE_VUS) and in the server load, because
@@ -257,7 +261,7 @@ jobs:
         tls: ${{ fromJSON((inputs.profile || 'capacity') == 'operational' && '["self_signed", "off"]' || '["self_signed"]') }}
         # voice-scale's scenarios, one job each; "-" everywhere else. The
         # derive step turns a name into room counts.
-        scenario: ${{ fromJSON(inputs.profile == 'voice-scale' && '["room-25", "room-50", "room-100", "room-200", "room-400", "room-500", "rooms-20x15", "share-200", "cameras-50"]' || '["-"]') }}
+        scenario: ${{ fromJSON(inputs.profile == 'voice-scale' && '["room-25", "room-50", "room-100", "room-200", "room-400", "room-500", "rooms-20x15", "share-200", "cameras-50", "control-500"]' || '["-"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -394,7 +398,10 @@ jobs:
           # the k6 population. ROOM_SIZE is everyone in one room; k6 joins that
           # many OwnCord users to the voice channel and holds at least 100
           # connections, as the capacity profile does.
+          # VS_MEDIA=0 runs no lk cohort; VS_CONTROL=0 keeps k6 at 100 quiet
+          # users outside voice, so the generator CPUs drive the media alone.
           vs_rooms=1 vs_audio=0 vs_video=0 vs_subs=0 vs_layout=5x5 vs_voice=0
+          vs_media=1 vs_control=1
           if [ "$PROFILE" = "voice-scale" ]; then
             case "$VOICE_SCENARIO" in
             room-*)
@@ -402,11 +409,15 @@ jobs:
               vs_audio=10
               vs_subs=$((size - 10))
               vs_voice=$size
+              if [ "$size" -ge 200 ]; then
+                vs_control=0
+              fi
               ;;
             rooms-20x15)
-              # Twenty rooms in the SFU; OwnCord's control plane holds one of
-              # them, because k6 drives a single voice channel.
-              vs_rooms=20 vs_audio=3 vs_subs=12 vs_voice=15
+              vs_rooms=20 vs_audio=3 vs_subs=12 vs_control=0
+              ;;
+            control-500)
+              vs_media=0 vs_voice=500
               ;;
             share-200)
               # speaker layout: the full-quality layer, as a watcher in full
@@ -429,6 +440,12 @@ jobs:
             # profile's 100.
             vs_pubs=$((vs_audio > vs_video ? vs_audio : vs_video))
             vs_online=$((vs_rooms * (vs_pubs + vs_subs)))
+            if [ "$vs_media" = 0 ]; then
+              vs_online=$vs_voice
+            fi
+            if [ "$vs_control" = 0 ]; then
+              vs_online=0 vs_voice=0
+            fi
             vs_connections=$((vs_online > 100 ? vs_online : 100))
             seed_users=$((vs_connections + 1 > 250 ? vs_connections + 1 : 250))
             {
@@ -439,6 +456,7 @@ jobs:
               echo "VS_LAYOUT=$vs_layout"
               echo "VS_VOICE=$vs_voice"
               echo "VS_CONNECTIONS=$vs_connections"
+              echo "VS_MEDIA=$vs_media"
               # lk's connect ramp at voice-load.sh's join pace, then a
               # steady run that ends 15 s inside k6's 240 s sustain (lk
               # starts at 120 s, at the end of k6's ramp), so k6's ramp-down
@@ -891,7 +909,7 @@ jobs:
           # The lk cohort is capacity's alone; VOICE_LEG also covers the
           # operational k6 voice churn, which is why it is not the gate here.
           voice_pid=""
-          if [ "$PROFILE" = "voice-scale" ]; then
+          if [ "$PROFILE" = "voice-scale" ] && [ "$VS_MEDIA" = "1" ]; then
             # After k6's 120 s ramp, so the steady window holds no sign-ins,
             # and VS_DURATION ends it inside k6's 240 s sustain.
             (
@@ -1041,18 +1059,53 @@ jobs:
       - name: Voice scale summary
         if: always() && env.PROFILE == 'voice-scale'
         run: |
+          header="| scenario | SFU cores avg/peak | SFU mem | OwnCord cores avg/peak | OwnCord mem | lk received | relay delay p50/p95/p99 | probe loss | voice_join p95 | generator CPUs busy (of 2) | generator-limited |"
+          join_p95=$(jq -r '.metrics.voice_join_time.values["p(95)"] // .metrics.voice_join_time["p(95)"] // "-"' "$WORK/k6-summary.json" 2>/dev/null || echo -)
+          if [ "$VS_MEDIA" = "0" ]; then
+            # No media: the container's CPU is OwnCord's (the SFU idles), read
+            # from the 5 s cgroup samples over k6's sustain (130 s to 355 s
+            # after the first sample), beside k6's own CPU.
+            read -r own_avg own_peak gen_avg < <(awk '
+              { t = $1; u = ""; k = ""
+                for (i = 2; i <= NF; i++) {
+                  if ($i == "usage_usec") u = $(i + 1)
+                  if ($i ~ /^k6_ticks=/) { k = $i; sub(/^k6_ticks=/, "", k) }
+                }
+                if (t0 == "") t0 = t
+                if (t - t0 < 130 || t - t0 > 355 || u == "" || k == "") next
+                if (pt != "") {
+                  c = (u - pu) / 1e6 / (t - pt)
+                  if (c > peak) peak = c
+                }
+                if (ft == "") { ft = t; fu = u; fk = k }
+                pt = t; pu = u; lk = k
+              }
+              END {
+                if (pt == "" || pt == ft) { print "- - -"; exit }
+                printf "%.2f %.2f %.2f\n", (pu - fu) / 1e6 / (pt - ft), peak, (lk - fk) / 100 / (pt - ft)
+              }' "$WORK/cpu.stat.log")
+            limited=no
+            if awk -v g="$gen_avg" 'BEGIN { exit !(g + 0 >= 1.8) }'; then
+              limited=yes
+            fi
+            {
+              echo "$header"
+              echo "|---|---|---|---|---|---|---|---|---|---|---|"
+              echo "| $VOICE_SCENARIO | - | - | $own_avg / $own_peak | - | - | - | - | ${join_p95} ms | $gen_avg | $limited |"
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           report="$WORK/voice-load.txt"
           if [ ! -f "$report" ]; then
             echo "::warning::no voice-load report"
             exit 0
           fi
           kv() { grep -o "$1=[^ ]*" "$report" | tail -1 | cut -d= -f2; }
-          join_p95=$(jq -r '.metrics.voice_join_time.values["p(95)"] // .metrics.voice_join_time["p(95)"] // "-"' "$WORK/k6-summary.json" 2>/dev/null || echo -)
           limited=$(sed -n 's/^generator_limited: //p' "$report")
           received=$(sed -n 's/^lk_received_mbps_total: //p' "$report")
           row="| $VOICE_SCENARIO | $(kv sfu_cores_avg) / $(kv sfu_cores_peak) | $(kv sfu_rss_peak_mb) MB | $(kv owncord_cores_avg) / $(kv owncord_cores_peak) | $(kv owncord_rss_peak_mb) MB | ${received} Mbit/s | $(kv p50_ms) / $(kv p95_ms) / $(kv p99_ms) ms | $(kv lost_pct)% | ${join_p95} ms | $(kv gen_cpus_busy_avg) | ${limited} |"
           {
-            echo "| scenario | SFU cores avg/peak | SFU mem | OwnCord cores avg/peak | OwnCord mem | lk received | relay delay p50/p95/p99 | probe loss | voice_join p95 | generator CPUs busy (of 2) | generator-limited |"
+            echo "$header"
             echo "|---|---|---|---|---|---|---|---|---|---|---|"
             echo "$row"
           } | tee -a "$GITHUB_STEP_SUMMARY"
