@@ -133,6 +133,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
+          check-latest: true
           cache-dependency-path: Server/go.sum
 
       - name: Resolve the release to upgrade from
@@ -345,6 +346,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
+          check-latest: true
           cache-dependency-path: Server/go.sum
 
       # Releases before 2.10.0 no longer carry downloadable assets, so the old
