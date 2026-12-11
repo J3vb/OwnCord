@@ -730,7 +730,7 @@ func TestAdmissionBudget_DisplacedKeylessWaiterKeepsNothing(t *testing.T) {
 	if retry := <-done; retry < time.Second {
 		t.Fatalf("displaced keyless waiter: retry = %v, want refused with a hint of at least 1s", retry)
 	}
-	if got := b.ArrivalsForTest(); got != 0 {
-		t.Fatalf("remembered arrivals = %d, want 0 (the older retry is queued, the keyless waiter has no key)", got)
+	if got := b.ArrivalsForTest(); got != 1 {
+		t.Fatalf("remembered arrivals = %d, want only the queued older retry's", got)
 	}
 }
