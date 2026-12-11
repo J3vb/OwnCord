@@ -98,11 +98,10 @@ export const connectText = defineCatalog("connect", {
   "servers.add.duplicateHost": "This server is already in your list.",
 
   "incompatible.clientOlder":
-    "{host}: this client speaks protocol epoch {clientEpoch} but the server needs {serverEpoch}; update the client.",
+    "{host} runs a newer version of OwnCord than this app. Update this app to connect.",
   "incompatible.serverOlder":
-    "{host}: this client speaks protocol epoch {clientEpoch} but the server only speaks {serverEpoch}; update the server.",
-  "incompatible.unknown":
-    "{host}: this client cannot speak to this server — the protocol epochs differ.",
+    "{host} runs an older version of OwnCord than this app. Ask the server owner to update it.",
+  "incompatible.unknown": "{host} runs a different version of OwnCord, so this app can't connect.",
   "incompatible.updateClient": "Update client",
   "incompatible.leave": "Choose another server",
 

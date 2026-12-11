@@ -103,6 +103,7 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **The sign-in screen showed a version mismatch twice, in developer wording.** It now shows one card that says in plain words which side is out of date, with its Update and Choose another server buttons.
 - **Linux: screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect.
 
 ### Known issues

@@ -159,18 +159,13 @@ export function createConnectPage(
     { readonly compatibility: Compatibility; readonly serverEpoch: number | null }
   >();
 
-  // The banner text of the last transient error, and of the one a protocol
-  // refusal raised: leaving the notice clears only the latter.
+  // The banner text of the last transient error: a protocol refusal's card
+  // replaces it, so the refusal is not shown twice.
   let lastTransientError: string | null = null;
-  let refusalError: string | null = null;
 
   const incompatibleNotice = createIncompatibleNotice({
     onUpdate: (host) => callbacks.onUpdateClient?.(host),
-    onLeave: () => {
-      incompatibleNotice.hide();
-      loginForm.clearError(refusalError);
-      refusalError = null;
-    },
+    onLeave: () => incompatibleNotice.hide(),
   });
 
   function selectHost(host: string): void {
@@ -393,7 +388,7 @@ export function createConnectPage(
       }
     },
     showIncompatible(host: string, serverEpoch: number | null, clientEpoch = PROTOCOL_EPOCH): void {
-      refusalError = lastTransientError;
+      loginForm.clearError(lastTransientError);
       incompatibleNotice.show(host, serverEpoch, clientEpoch);
     },
     getRememberPassword: () => loginForm.getRememberPassword(),

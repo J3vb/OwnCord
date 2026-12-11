@@ -27,16 +27,15 @@ export interface IncompatibleNotice {
 }
 
 /**
- * The server's own wording is the source of truth (`Server/ws/messages.go`):
- * "this client speaks protocol epoch N but the server needs M; update the
- * client" / "…update the server". Do not invent a second phrasing.
+ * Plain wording: which side is older and what to do. The epoch numbers stay
+ * in the log (the server's own refusal text), not on screen.
  */
 function requirementText(host: string, serverEpoch: number | null, clientEpoch: number): string {
   if (serverEpoch !== null && serverEpoch > clientEpoch) {
-    return connectText("incompatible.clientOlder", { host, clientEpoch, serverEpoch });
+    return connectText("incompatible.clientOlder", { host });
   }
   if (serverEpoch !== null) {
-    return connectText("incompatible.serverOlder", { host, clientEpoch, serverEpoch });
+    return connectText("incompatible.serverOlder", { host });
   }
   return connectText("incompatible.unknown", { host });
 }
