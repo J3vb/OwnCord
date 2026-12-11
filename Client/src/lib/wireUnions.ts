@@ -104,6 +104,7 @@ import type {
   VoiceE2EEOfferPayload,
   VoiceSpeakingPayload,
   VoiceWatchingPayload,
+  VoiceRosterPayload,
 } from "./wireVoiceDm";
 
 // -----------------------------------------------------------------------------
@@ -154,6 +155,7 @@ export type ServerMessage =
   | (WsEnvelope<VoiceE2EEAnnouncePayload> & { readonly type: "voice_e2ee_announce" })
   | (WsEnvelope<VoiceE2EEOfferPayload> & { readonly type: "voice_e2ee_offer" })
   | (WsEnvelope<VoiceWatchingPayload> & { readonly type: "voice_watching" })
+  | (WsEnvelope<VoiceRosterPayload> & { readonly type: "voice_roster" })
   | (WsEnvelope<VoiceSpeakingPayload> & { readonly type: "voice_speaking" })
   | (WsEnvelope<MemberJoinPayload> & { readonly type: "member_join" })
   | (WsEnvelope<MemberUpdatePayload> & { readonly type: "member_update" })

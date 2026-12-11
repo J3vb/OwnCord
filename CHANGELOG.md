@@ -105,6 +105,7 @@ anything an operator must do first.)
 
 - **The sign-in screen showed a version mismatch twice, in developer wording.** It now shows one card that says in plain words which side is out of date, with its Update and Choose another server buttons.
 - **Linux: screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect.
+- **Joining a voice channel with a few hundred people in it disconnected you, over and over.** The people already in the channel now arrive in one message instead of one each. Needs the updated app; an older app still has the problem in very big channels.
 
 ### Known issues
 

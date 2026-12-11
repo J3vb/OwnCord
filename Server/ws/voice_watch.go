@@ -63,15 +63,27 @@ func handleVoiceWatchV2(_ context.Context, cmd Command, info ClientInfo, deps an
 // joiner and a resumed socket get it here, beside sendVoicePeerKeys. Peers are looked up
 // under h.mu.RLock; the sends happen outside it.
 func (h *Hub) sendVoicePeerWatching(c *Client, channelID int64) {
-	for _, uid := range h.voiceChannelPeerUserIDs(channelID, c.userID) {
+	for _, w := range h.voicePeerWatching(channelID, c.userID) {
+		c.sendMsg(buildVoiceWatching(w.UserID, w.UserIDs, w.MusicID))
+	}
+}
+
+// voicePeerWatching is the watch state of every other member of channelID that watches or listens to something.
+func (h *Hub) voicePeerWatching(channelID, selfID int64) []voiceWatchingBroadcast {
+	watching := []voiceWatchingBroadcast{}
+	for _, uid := range h.voiceChannelPeerUserIDs(channelID, selfID) {
 		peer := h.voiceClient(uid)
 		if peer == nil {
 			continue
 		}
 		if ids, musicID := peer.voice.watchStateIfChannel(channelID); len(ids) > 0 || musicID > 0 {
-			c.sendMsg(buildVoiceWatching(uid, ids, musicID))
+			if ids == nil {
+				ids = []int64{}
+			}
+			watching = append(watching, voiceWatchingBroadcast{UserID: uid, UserIDs: ids, MusicID: musicID})
 		}
 	}
+	return watching
 }
 
 type voiceWatchingBroadcast struct {

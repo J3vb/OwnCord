@@ -9,6 +9,9 @@ const (
 	// featureMobile marks the Android app (a phone browser counts as desktop); it
 	// only decides the phone icon on the user's status (mergeLivePresence).
 	featureMobile = "mobile"
+	// featureVoiceRoster marks a client that reads voice_roster: a joiner or resumed socket then gets the
+	// other members of its voice channel in one frame instead of one frame each (voice_roster.go).
+	featureVoiceRoster = "voice_roster"
 
 	// maxAuthFeatures and maxAuthFeatureLen bound what the parser reads, so a
 	// hostile list costs nothing.
@@ -17,7 +20,8 @@ const (
 )
 
 type clientFeatures struct {
-	mobile bool
+	mobile      bool
+	voiceRoster bool
 }
 
 func parseClientFeatures(raw []string) clientFeatures {
@@ -29,8 +33,11 @@ func parseClientFeatures(raw []string) clientFeatures {
 		if len(name) > maxAuthFeatureLen {
 			continue
 		}
-		if name == featureMobile {
+		switch name {
+		case featureMobile:
 			f.mobile = true
+		case featureVoiceRoster:
+			f.voiceRoster = true
 		}
 	}
 	return f

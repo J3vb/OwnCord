@@ -10,6 +10,7 @@ import type {
   UserWithRole,
 } from "./wireCommon";
 import type { DmChannelPayload, GameActivity, ListeningActivity } from "./wireServer";
+import type { VoiceStatePayload } from "./wireServerChannels";
 
 // ── Voice E2EE (client-side ECDH key exchange) ─────────────────────────────
 
@@ -51,6 +52,17 @@ export interface VoiceWatchingPayload {
   /** The sharer whose music the member listens to; 0 or absent = nobody (an
    *  older server never sends it). */
   readonly music_id?: number;
+}
+
+/** Server→Client: the other members of the caller's voice channel in one
+ *  frame, on a voice join or a resume, for a client that declares the
+ *  `voice_roster` feature. Each list holds what the frame of that type would
+ *  carry, applied in this order; `states` is empty on a resume. */
+export interface VoiceRosterPayload {
+  readonly channel_id: number;
+  readonly states: readonly VoiceStatePayload[];
+  readonly keys: readonly VoiceE2EEAnnouncePayload[];
+  readonly watching: readonly VoiceWatchingPayload[];
 }
 
 /** Server→Client: the speaking ring a member of the voice channel reports for

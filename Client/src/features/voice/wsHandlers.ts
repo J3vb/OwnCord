@@ -351,6 +351,24 @@ export function handleVoiceWatching(payload: Payload<"voice_watching">): void {
   );
 }
 
+const list = <T>(value: unknown): readonly T[] => (Array.isArray(value) ? (value as T[]) : []);
+
+/** The other members of the voice channel in one frame (a join or a resume):
+ *  applied exactly as the voice_state, voice_e2ee_announce and voice_watching
+ *  frames it replaces, in that order. The wire is untrusted: a list that is
+ *  not an array reads as empty. */
+export function handleVoiceRoster(ws: DispatchWs, payload: Payload<"voice_roster">): void {
+  const states = list<Payload<"voice_state">>(payload.states);
+  for (const state of states) handleVoiceState(ws, state);
+  if (states.length > 0) pruneEmptyVoiceSessions();
+  for (const key of list<Payload<"voice_e2ee_announce">>(payload.keys)) {
+    handleVoiceE2eeAnnounce(key);
+  }
+  for (const watching of list<Payload<"voice_watching">>(payload.watching)) {
+    handleVoiceWatching(watching);
+  }
+}
+
 /** The speaking ring a member of our channel reports for itself. The wire is
  *  untrusted: anything but a boolean counts as "no verdict", and the session
  *  ignores a user who is not in our room. */
@@ -422,5 +440,6 @@ export const wsRoutes: readonly WsRoute[] = [
   route(S.VOICE_E2EE_ANNOUNCE, () => handleVoiceE2eeAnnounce),
   route(S.VOICE_E2EE_OFFER, () => handleVoiceE2eeOffer),
   route(S.VOICE_WATCHING, () => handleVoiceWatching),
+  route(S.VOICE_ROSTER, (c) => (p) => handleVoiceRoster(c.ws, p)),
   route(S.VOICE_SPEAKING, () => handleVoiceSpeaking),
 ];

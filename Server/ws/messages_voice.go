@@ -101,21 +101,33 @@ func buildVoiceChannelSession(s db.VoiceChannelSession) []byte {
 }
 
 func buildVoiceState(state db.VoiceState) []byte {
-	return buildJSON(wsMsg{
-		Type: MsgTypeVoiceState,
-		Payload: voiceStatePayload{
-			ChannelID:   state.ChannelID,
-			UserID:      state.UserID,
-			Username:    state.Username,
-			Muted:       state.Muted,
-			Deafened:    state.Deafened,
-			Camera:      state.Camera,
-			Screenshare: state.Screenshare,
+	return buildJSON(wsMsg{Type: MsgTypeVoiceState, Payload: voiceStatePayloadOf(state)})
+}
 
-			ServerMuted:    state.ServerMuted,
-			ServerDeafened: state.ServerDeafened,
-		},
-	})
+// voiceStatePayloadsExcept is states as voice_state payloads, leaving out selfID's own row.
+func voiceStatePayloadsExcept(states []db.VoiceState, selfID int64) []voiceStatePayload {
+	out := make([]voiceStatePayload, 0, len(states))
+	for _, vs := range states {
+		if vs.UserID != selfID {
+			out = append(out, voiceStatePayloadOf(vs))
+		}
+	}
+	return out
+}
+
+func voiceStatePayloadOf(state db.VoiceState) voiceStatePayload {
+	return voiceStatePayload{
+		ChannelID:   state.ChannelID,
+		UserID:      state.UserID,
+		Username:    state.Username,
+		Muted:       state.Muted,
+		Deafened:    state.Deafened,
+		Camera:      state.Camera,
+		Screenshare: state.Screenshare,
+
+		ServerMuted:    state.ServerMuted,
+		ServerDeafened: state.ServerDeafened,
+	}
 }
 
 // buildVoiceMoved constructs voice_moved. reason is "" for a moderator move and "afk" for the sweep; byUserID
@@ -163,18 +175,19 @@ func buildVoiceToken(channelID int64, token string, proxyPath string, directURL 
 }
 
 func buildVoiceE2EEAnnounce(userID int64, a e2eeAnnounce) []byte {
-	return buildJSON(wsMsg{
-		Type: MsgTypeVoiceE2EEAnnounceBC,
-		Payload: voiceE2EEAnnounceBroadcast{
-			UserID:            userID,
-			PublicKey:         a.key,
-			Signature:         a.sig,
-			VideoDecode:       a.videoDecode,
-			IdentityPublicKey: a.identityKey,
-			KeySlots:          a.keySlots,
-			BoundOffers:       a.boundOffers,
-		},
-	})
+	return buildJSON(wsMsg{Type: MsgTypeVoiceE2EEAnnounceBC, Payload: voiceE2EEAnnounceOf(userID, a)})
+}
+
+func voiceE2EEAnnounceOf(userID int64, a e2eeAnnounce) voiceE2EEAnnounceBroadcast {
+	return voiceE2EEAnnounceBroadcast{
+		UserID:            userID,
+		PublicKey:         a.key,
+		Signature:         a.sig,
+		VideoDecode:       a.videoDecode,
+		IdentityPublicKey: a.identityKey,
+		KeySlots:          a.keySlots,
+		BoundOffers:       a.boundOffers,
+	}
 }
 
 func buildVoiceE2EEOffer(fromUserID int64, encryptedKey, iv string) []byte {
