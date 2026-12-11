@@ -147,9 +147,9 @@ func (j *JoinAlarm) Record(ctx context.Context) {
 
 // tally adds one join at now and reports whether that raises an alarm.
 func (j *JoinAlarm) tally(cfg joinAlarmConfig) (JoinAlarmEvent, bool) {
-	now := j.now()
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	now := j.now() // read under the lock, so joins stay oldest-first for the prune below
 	cut := 0
 	for cut < len(j.joins) && now.Sub(j.joins[cut]) >= cfg.window {
 		cut++
