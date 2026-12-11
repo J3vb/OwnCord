@@ -76,6 +76,9 @@ impl Republished for RepublishView<'_> {
     fn spawn_unpublish(&self, sid: TrackSid) {
         self.1.push(format!("unpublish {sid}"));
     }
+    fn watch_stereo(&self) {
+        self.1.push(format!("watch stereo {}", self.0.sid));
+    }
     // The real one disables the track and unpublishes it; that is SDK work,
     // so the fake only records the request.
     async fn withdraw(&self) {
@@ -551,4 +554,63 @@ async fn a_republish_continuing_a_live_slot_adopts_the_new_sid() {
     let live = slot.as_ref().expect("the share stays published");
     assert_eq!(live.live, sid("TR_scr2"));
     assert_eq!(live.issued, "TR_scr1");
+}
+
+#[tokio::test]
+async fn a_republished_stereo_slot_is_watched_and_a_video_slot_is_not() {
+    let calls = Calls::default();
+    let published = slots();
+    *lock(&published[1]) = Some(VideoPublication::of_capture(sid("TR_scr1"), Some(3)));
+    *lock(&published[2]) = Some(VideoPublication::of_capture(sid("TR_aud1"), Some(3)));
+    forward(
+        vec![
+            republish("TR_scr1", "TR_scr2", TrackSource::Screenshare, true, &calls),
+            republish(
+                "TR_aud1",
+                "TR_aud2",
+                TrackSource::ScreenshareAudio,
+                true,
+                &calls,
+            ),
+        ],
+        published.clone(),
+        MicWithdrawn::default(),
+    )
+    .await;
+    assert_eq!(calls.all(), vec!["watch stereo TR_aud2"]);
+    assert_eq!(
+        lock(&published[2]).as_ref().map(|p| p.live.clone()),
+        Some(sid("TR_aud2"))
+    );
+}
+
+#[tokio::test]
+async fn an_orphan_or_unencrypted_audio_republish_starts_no_watch() {
+    let calls = Calls::default();
+    forward(
+        vec![
+            republish(
+                "TR_gone",
+                "TR_new",
+                TrackSource::ScreenshareAudio,
+                true,
+                &calls,
+            ),
+            republish(
+                "TR_old",
+                "TR_plain",
+                TrackSource::ScreenshareAudio,
+                false,
+                &calls,
+            ),
+        ],
+        slots(),
+        MicWithdrawn::default(),
+    )
+    .await;
+    assert!(
+        calls.all().iter().all(|c| !c.starts_with("watch stereo")),
+        "{:?}",
+        calls.all()
+    );
 }

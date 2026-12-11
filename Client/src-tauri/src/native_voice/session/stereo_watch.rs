@@ -13,13 +13,19 @@ use super::*;
 
 /// How often the watch reads the sender's negotiated codec.
 pub(super) const STEREO_CHECK_EVERY: Duration = Duration::from_millis(500);
-/// How many readings the watch takes before it ends.
+/// How many readings the watch takes once the codec shows (an answer was
+/// applied), skipped ones included.
 pub(super) const STEREO_CHECKS: u32 = 10;
+/// The most readings the watch waits for the codec to show at all: the first
+/// publish on a connection waits for ICE and DTLS, over TURN too.
+pub(super) const STEREO_WAIT_CHECKS: u32 = 60;
 /// The most extra negotiations one watch asks for.
 pub(super) const STEREO_RENEGOTIATIONS: u32 = 3;
 /// Readings skipped after a negotiation is asked for, so its answer can land
 /// before the codec is judged again.
 const STEREO_SETTLE_CHECKS: u32 = 2;
+/// How long one stats read may take: a stuck signaling thread can hang it.
+const STATS_READ_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// One reading of a published track's negotiated opus codec.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,10 +54,13 @@ pub(super) fn reading_of_fmtp(fmtp: &str) -> StereoReading {
     }
 }
 
-/// Take up to [`STEREO_CHECKS`] readings, `every` apart, and ask for one more
-/// negotiation (at most [`STEREO_RENEGOTIATIONS`]) whenever one reads mono. A
-/// stereo reading does not end the watch: an answer built during the move can
-/// still arrive after it. Ends at once when the publication is gone.
+/// Take readings `every` apart: up to [`STEREO_WAIT_CHECKS`] until the codec
+/// shows, then [`STEREO_CHECKS`] more, and ask for one more negotiation (at
+/// most [`STEREO_RENEGOTIATIONS`]) whenever one reads mono. A stereo reading
+/// does not end the watch: an answer built while the track's first packets
+/// arrive can still land after it. A negotiation asked for at the last
+/// reading gets one reading of its own after it settles. Ends at once when the
+/// publication is gone.
 pub(super) async fn keep_stereo<R, F, N>(
     mut read: R,
     mut renegotiate: N,
@@ -66,16 +75,21 @@ where
         last: StereoReading::NotYet,
         renegotiations: 0,
     };
-    let mut settle = 0;
-    for _ in 0..STEREO_CHECKS {
+    let (mut counted, mut waited, mut settle) = (0, 0, 0);
+    while counted < STEREO_CHECKS && waited < STEREO_WAIT_CHECKS {
         tokio::time::sleep(every).await;
         if settle > 0 {
             settle -= 1;
+            counted += 1;
             continue;
         }
         outcome.last = read().await;
         match outcome.last {
             StereoReading::Gone => return outcome,
+            StereoReading::NotYet if counted == 0 => {
+                waited += 1;
+                continue;
+            }
             StereoReading::Mono if outcome.renegotiations < STEREO_RENEGOTIATIONS => {
                 outcome.renegotiations += 1;
                 settle = STEREO_SETTLE_CHECKS;
@@ -83,6 +97,11 @@ where
             }
             _ => {}
         }
+        counted += 1;
+    }
+    if settle > 0 {
+        tokio::time::sleep(every * settle).await;
+        outcome.last = read().await;
     }
     outcome
 }
@@ -95,7 +114,7 @@ async fn stereo_reading(participant: &LocalParticipant, sid: &TrackSid) -> Stere
     let Some(LocalTrack::Audio(track)) = publication.track() else {
         return StereoReading::Gone;
     };
-    let Ok(stats) = track.get_stats().await else {
+    let Ok(Ok(stats)) = tokio::time::timeout(STATS_READ_TIMEOUT, track.get_stats()).await else {
         return StereoReading::NotYet;
     };
     stats
@@ -110,8 +129,9 @@ async fn stereo_reading(participant: &LocalParticipant, sid: &TrackSid) -> Stere
 }
 
 /// Start the watch for stereo audio publication `sid`. It holds only the
-/// participant handle, ends within [`STEREO_CHECKS`] readings, and at once
-/// when the publication is unpublished or replaced.
+/// participant handle, ends within [`STEREO_WAIT_CHECKS`] plus
+/// [`STEREO_CHECKS`] readings, and at once when the publication is unpublished
+/// or replaced.
 pub(super) fn watch_stereo(participant: LocalParticipant, sid: TrackSid, what: &'static str) {
     tokio::spawn(async move {
         let (p, s) = (&participant, &sid);
@@ -190,7 +210,8 @@ mod tests {
         let (outcome, seen) = run(&[StereoReading::NotYet]).await;
         assert_eq!(outcome.renegotiations, 0);
         assert_eq!(outcome.last, StereoReading::Stereo);
-        assert_eq!(seen.len(), STEREO_CHECKS as usize);
+        // The reading before the codec showed does not count.
+        assert_eq!(seen.len(), STEREO_CHECKS as usize + 1);
     }
 
     #[tokio::test(start_paused = true)]
@@ -225,5 +246,42 @@ mod tests {
         let start = tokio::time::Instant::now();
         run(&[]).await;
         assert_eq!(start.elapsed(), STEREO_CHECK_EVERY * STEREO_CHECKS);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_window_starts_once_the_codec_shows() {
+        // A slow first connection: no codec for 20 readings, then a mono
+        // answer that the window must still see.
+        let mut script = vec![StereoReading::NotYet; 20];
+        script.push(StereoReading::Mono);
+        let (outcome, seen) = run(&script).await;
+        assert_eq!(outcome.renegotiations, 1);
+        assert_eq!(outcome.last, StereoReading::Stereo);
+        assert_eq!(seen.len(), 20 + STEREO_CHECKS as usize - 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_codec_that_never_shows_ends_the_watch() {
+        let start = tokio::time::Instant::now();
+        let (outcome, seen) = run(&[StereoReading::NotYet; 100]).await;
+        assert_eq!(outcome.last, StereoReading::NotYet);
+        assert_eq!(outcome.renegotiations, 0);
+        assert_eq!(seen.len(), STEREO_WAIT_CHECKS as usize);
+        assert_eq!(start.elapsed(), STEREO_CHECK_EVERY * STEREO_WAIT_CHECKS);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_renegotiation_at_the_last_reading_is_read_again() {
+        let mut script = vec![StereoReading::Stereo; STEREO_CHECKS as usize - 1];
+        script.push(StereoReading::Mono);
+        let (outcome, seen) = run(&script).await;
+        assert_eq!(outcome.renegotiations, 1);
+        assert_eq!(
+            outcome.last,
+            StereoReading::Stereo,
+            "the answer it asked for"
+        );
+        assert_eq!(seen.len(), STEREO_CHECKS as usize + 1);
+        assert_eq!(seen.last(), Some(&1));
     }
 }
