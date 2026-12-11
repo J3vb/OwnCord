@@ -5,17 +5,19 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/httperr"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
 
-// lockdownWritesPerMinute bounds lockdown on/off per user.
+// lockdownWritesPerMinute bounds lockdown on and off together, per client address.
 const lockdownWritesPerMinute = 10
 
 type setLockdownRequest struct {
 	// Minutes is one of service.LockdownMinuteChoices; 0 lasts until turned off.
-	Minutes int    `json:"minutes"`
+	// A pointer so a missing field is refused instead of reading as 0.
+	Minutes *int   `json:"minutes"`
 	Reason  string `json:"reason"`
 }
 
@@ -54,7 +56,11 @@ func handleSetLockdown(lockdown *service.LockdownService) http.HandlerFunc {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		state, err := lockdown.Set(r.Context(), user.ID, req.Minutes, req.Reason)
+		if req.Minutes == nil {
+			writeErr(w, http.StatusBadRequest, httperr.CodeBadRequest, "minutes is required")
+			return
+		}
+		state, err := lockdown.Set(r.Context(), user.ID, *req.Minutes, req.Reason)
 		if err != nil {
 			writeServiceError(r.Context(), w, err)
 			return

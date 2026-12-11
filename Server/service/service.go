@@ -103,7 +103,6 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	lockdown := NewLockdownService(st)
 	joinAlarm := NewJoinAlarm(st, lockdown)
 	lockdown.OnManualOff(joinAlarm.Reset)
-	users.joins = joinAlarm
 	moderation.users = users
 	blocks := NewBlockService(st)
 	messages := NewMessageService(st, permSvc, limiter)

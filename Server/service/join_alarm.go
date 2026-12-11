@@ -13,7 +13,8 @@ import (
 	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
-// The join alarm counts new accounts (a sign-up that gets a session, an approved application) in a sliding
+// The join alarm counts new accounts (a sign-up that gets a session, an application recorded in approval
+// mode; an admin's own approvals do not count) in a sliding
 // window held in memory, and tells online staff once when the count reaches the line. A restart forgets the
 // window, which at worst delays one alarm.
 
@@ -28,6 +29,9 @@ const (
 	JoinAlarmMaxCount       = 1000
 	JoinAlarmMaxMinutes     = 60
 )
+
+// joinAlarmRecordTimeout bounds the work Record does on the sign-up's request after the account committed.
+const joinAlarmRecordTimeout = 5 * time.Second
 
 // JoinAlarmEvent is one raised alarm: Count accounts joined within Minutes. Lockdown is true when the alarm
 // switched an automatic lockdown on.
@@ -116,7 +120,8 @@ func (j *JoinAlarm) Record(ctx context.Context) {
 	if j == nil {
 		return
 	}
-	ctx = context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), joinAlarmRecordTimeout)
+	defer cancel()
 	cfg := j.config(ctx)
 	if cfg.count == 0 {
 		return

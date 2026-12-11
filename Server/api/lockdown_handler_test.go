@@ -59,6 +59,13 @@ func TestLockdownRoutes_BadLengthIsRefused(t *testing.T) {
 	token := loginAndGetToken(t, router, database, "serveradmin", 2)
 	rr := putJSON(t, router, "/api/v1/server/lockdown", token, map[string]any{"minutes": 7})
 	expectStatus(t, rr, http.StatusBadRequest)
+	// A missing length is refused, not read as "until turned off".
+	rr = putJSON(t, router, "/api/v1/server/lockdown", token, map[string]any{"reason": "raid"})
+	expectStatus(t, rr, http.StatusBadRequest)
+	rr = getWithToken(t, router, "/api/v1/server/lockdown", token)
+	if got := decodeBody[service.LockdownState](t, rr); got.Active {
+		t.Fatalf("state after refused PUTs = %+v, want off", got)
+	}
 }
 
 func TestLockdownRoutes_MemberIsForbidden(t *testing.T) {

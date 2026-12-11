@@ -127,6 +127,7 @@ var contentBearingKinds = map[string]bool{
 	MsgTypeCommandReply:        false, // ephemeral, direct to the invoking client
 	MsgTypeNSFWAck:             false, // the gate's own signal, not gated content
 	MsgTypeModQueue:            false, // a report's public id and state only; never message content
+	MsgTypeJoinAlarm:           false, // a count and a window length only; names no account
 	MsgTypeModAction:           false, // a warning/timeout notice to its own subject; never message content
 	MsgTypeMemberTimeouts:      false, // active-timeout ids and expiries to moderators and the target; never message content
 	MsgTypeChannelCategories:   false, // category ids, names and positions to MANAGE_CHANNELS holders only; never message content

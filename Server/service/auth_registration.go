@@ -169,6 +169,7 @@ func (s *AuthService) Register(ctx context.Context, in RegisterInput) (*AuthResu
 		slog.Info("registration application recorded", "username", in.Username, "user_id", uid, "ip", in.IP)
 		db.WriteAudit(context.WithoutCancel(ctx), s.st, uid, "user_register", "user", uid,
 			"application recorded, awaiting approval")
+		s.joins.Record(ctx)
 		return &AuthResult{PendingApproval: true}, nil
 	}
 

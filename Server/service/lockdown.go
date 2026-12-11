@@ -156,11 +156,16 @@ func (s *LockdownService) Set(ctx context.Context, actorID int64, minutes int, r
 	}
 	slog.Info("lockdown on", "actor_id", actorID, "minutes", minutes)
 	db.WriteAudit(context.WithoutCancel(ctx), s.st, actorID, "lockdown_on", "setting", 0, "lockdown on, "+length)
-	return s.readBack(ctx)
+	state := LockdownState{Active: true, Reason: reason}
+	if minutes > 0 {
+		state.Until = until
+	}
+	return state, nil
 }
 
-// Clear turns lockdown off. Turning off a lockdown that is not on writes nothing. Afterwards the join alarm
-// starts a fresh window and cannot lock the server again by itself for one window length.
+// Clear turns lockdown off. Turning off a lockdown that is not on writes nothing and holds nothing back.
+// After turning one off, the join alarm starts a fresh window and cannot lock the server again by itself
+// for one window length (held in memory, so a restart drops the hold).
 func (s *LockdownService) Clear(ctx context.Context, actorID int64) (LockdownState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -206,12 +211,4 @@ func (s *LockdownService) AutoLock(ctx context.Context) (bool, error) {
 	slog.Info("lockdown on", "actor_id", 0, "minutes", int(autoLockdownLength/time.Minute))
 	db.WriteAudit(context.WithoutCancel(ctx), s.st, 0, "lockdown_on", "setting", 0, "lockdown on, automatic, "+autoLockdownLength.String())
 	return true, nil
-}
-
-func (s *LockdownService) readBack(ctx context.Context) (LockdownState, error) {
-	state, err := s.State(ctx)
-	if err != nil {
-		return LockdownState{}, fmt.Errorf("%w: lockdown read-back: %w", ErrInternal, err)
-	}
-	return state, nil
 }

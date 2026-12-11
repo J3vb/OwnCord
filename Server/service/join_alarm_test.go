@@ -165,3 +165,37 @@ func TestJoinAlarm_SettingsValidation(t *testing.T) {
 		t.Fatalf("stored = %v", got)
 	}
 }
+
+// In approval mode the applications count toward the alarm; an admin working through the queue does not.
+func TestJoinAlarm_ApprovalModeCountsApplicationsNotApprovals(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := newTestDB(t)
+	mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{
+		registrationModeKey: string(RegistrationApproval), JoinAlarmCountKey: "2", JoinAlarmAutoLockdownKey: "true",
+	}))
+	svcs := New(database, nil)
+	var events []JoinAlarmEvent
+	svcs.JoinAlarm.SetNotifier(func(_ context.Context, ev JoinAlarmEvent) { events = append(events, ev) })
+
+	ids := make([]int64, 0, 3)
+	for _, name := range []string{"queued1", "queued2", "queued3"} {
+		uid, err := database.CreatePendingUser(ctx, name, "hash", 4, 100)
+		mustDo(t, "CreatePendingUser", err)
+		ids = append(ids, uid)
+	}
+	for _, uid := range ids {
+		mustDo(t, "ApproveRegistration", svcs.Users.ApproveRegistration(ctx, 1, uid))
+	}
+	if len(events) != 0 {
+		t.Fatalf("approvals raised %d alarms, want none", len(events))
+	}
+
+	auth := newRegistrationService(t, RegistrationApproval)
+	auth.UseJoinAlarm(svcs.JoinAlarm)
+	mustDo(t, "apply 1", registerFrom(auth, "applicant1", "203.0.113.30"))
+	mustDo(t, "apply 2", registerFrom(auth, "applicant2", "203.0.113.31"))
+	if len(events) != 1 || !events[0].Lockdown {
+		t.Fatalf("events = %+v, want one alarm that locked down", events)
+	}
+}
