@@ -11,6 +11,7 @@ import {
   setActiveTimeout,
   setReadyNotices,
 } from "./store";
+import { setNewMemberWait } from "./newMemberWait";
 import { WsErrorCode, ServerMessageType as S } from "@lib/protocolTypes";
 import { uiStore } from "@stores/ui.store";
 import { route } from "../connection/dispatchContext";
@@ -26,6 +27,8 @@ function refresh(api: SafetyApi): void {
 /** Every ready (first connect and each reconnect): notices, then the authoritative history. */
 export function applyReadySafety(api: SafetyApi, payload: Payload<"ready">): void {
   setReadyNotices(payload.notices ?? []);
+  // After the server clock (applyReadyReadPointer): the wait is read on it.
+  setNewMemberWait(payload.new_member_wait_until);
   refresh(api);
 }
 

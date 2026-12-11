@@ -10,7 +10,7 @@
 
 import type { ConnectionState, WsClient } from "@lib/ws";
 import { toConnectionStatus, setActiveChannelProvider } from "@lib/ws";
-import { getActivePresenceSender } from "../features/presence/presence";
+import { getActivePresenceSender, STATUS_ROLLBACK_CODES } from "../features/presence/presence";
 import { handleActivityRefusal } from "@lib/presence/gameActivityBridge";
 import { setConnectionStatus } from "@stores/ui.store";
 import { channelsStore } from "@stores/channels.store";
@@ -86,7 +86,6 @@ import {
   applyReadyMemberTimeouts,
   wsRoutes as moderationRoutes,
 } from "../features/moderation/wsHandlers";
-import { WsErrorCode } from "@lib/protocolTypes";
 
 /** Every feature's own events. Each event appears in exactly one table. */
 export const featureRoutes: readonly WsRoute[] = [
@@ -277,13 +276,8 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
       // it takes the same rollback; the toast below carries the server's text.
       // A REQUEST_TIMEOUT (the server's per-frame deadline) means the
       // frame was not applied, which leaves the same unaccepted value behind.
-      if (
-        payload.code === WsErrorCode.TIMED_OUT ||
-        payload.code === WsErrorCode.BAD_REQUEST ||
-        payload.code === WsErrorCode.REQUEST_TIMEOUT
-      ) {
-        getActivePresenceSender()?.rollbackRefused(id);
-      }
+      // The new-member wait refuses what a timeout refuses (STATUS_ROLLBACK_CODES).
+      if (STATUS_ROLLBACK_CODES.has(payload.code)) getActivePresenceSender()?.rollbackRefused(id);
       // Never consumes the frame: the refused send/reaction/join still rolls back below.
       handleTimedOutRefusal(api, payload);
       // A refused Mark Unread restores the pointer and says so.

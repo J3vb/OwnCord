@@ -33,6 +33,7 @@ import { uiStore } from "@stores/ui.store";
 import type { Message } from "@stores/messages.store";
 import type { MessageRenderOptions } from "./renderers";
 import { pollCardText } from "../../../i18n/pollCard";
+import { connectText } from "../../../i18n/connect";
 import {
   answerPercent,
   canEndPoll,
@@ -104,6 +105,8 @@ function errorText(code: string): string {
       return pollCardText("error.FORBIDDEN");
     case WsErrorCode.TIMED_OUT:
       return pollCardText("error.TIMED_OUT");
+    case WsErrorCode.NEW_MEMBER_WAIT:
+      return connectText("error.newMemberWait");
     case "OFFLINE":
       return pollCardText("error.OFFLINE");
     case "NETWORK":

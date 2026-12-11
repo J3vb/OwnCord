@@ -100,7 +100,13 @@ import { membersStore, setMembers, setTyping } from "../../src/stores/members.st
 import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/memberListModel";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
 import { safetyStore, setReadyNotices } from "../../src/features/safety/store";
-import { memberTimeoutsStore, setMemberTimeouts } from "../../src/features/moderation/store";
+import {
+  joinAlarmStore,
+  memberTimeoutsStore,
+  raiseJoinAlarm,
+  setMemberTimeouts,
+} from "../../src/features/moderation/store";
+import { newMemberWaitStore, setNewMemberWait } from "../../src/features/safety/newMemberWait";
 // Loaded for its registrations: the two notification resets.
 import "../../src/features/notifications/notifications";
 import {
@@ -720,6 +726,17 @@ const PROBES: readonly Probe[] = [
     name: "moderation:timeouts",
     mutate: () => setMemberTimeouts([{ user_id: 7, expires_at: "2099-01-01T00:00:00Z" }]),
     isInitial: () => memberTimeoutsStore.getState() === null,
+  },
+  {
+    name: "moderation:joinAlarm",
+    mutate: () => raiseJoinAlarm({ count: 12, minutes: 5, lockdown: false }),
+    isInitial: () => joinAlarmStore.getState() === null,
+  },
+  {
+    name: "safety:newMemberWait",
+    // The reset also stops the countdown's ticker.
+    mutate: () => setNewMemberWait(new Date(Date.now() + 300_000).toISOString()),
+    isInitial: () => newMemberWaitStore.getState() === null,
   },
   {
     name: "serverClock:offset",

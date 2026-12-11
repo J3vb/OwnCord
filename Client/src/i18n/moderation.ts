@@ -3,6 +3,18 @@ import { defineCatalog } from "./format";
 /** The Moderation Center queue, report evidence, review workflow,
  *  warning and timeout actions, removal, kick and ban, and appeal review. */
 export const moderationText = defineCatalog("moderation", {
+  "joinAlarm.label": "Join alarm",
+  "joinAlarm.title": {
+    one: "{count} new member joined in {window}",
+    other: "{count} new members joined in {window}",
+  },
+  "joinAlarm.window": { one: "{count} minute", other: "{count} minutes" },
+  "joinAlarm.lockdownOn": "Lockdown is on: sign-ups and invite codes are paused.",
+  "joinAlarm.lockDown": "Lock down for 1 hour",
+  "joinAlarm.lockingDown": "Locking down…",
+  "joinAlarm.lockFailed": "Lockdown wasn't turned on. Try again.",
+  "joinAlarm.review": "Review new members",
+  "joinAlarm.dismiss": "Dismiss",
   intro:
     "Reports sent to this server's moderators. Reports about you are never shown here, and reports you sent show no internal notes.",
   "filter.label": "Show",

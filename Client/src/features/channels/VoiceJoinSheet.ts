@@ -17,6 +17,7 @@ import { membersStore } from "@stores/members.store";
 import { uiStore } from "@stores/ui.store";
 import { voiceStore } from "@stores/voice.store";
 import { safetyStore } from "../safety/store";
+import { newMemberWaitActionText, newMemberWaitStore } from "../safety/newMemberWait";
 import { safetyText } from "../../i18n/safety";
 import { formatUntil } from "../safety/timeText";
 import { shellText } from "../../i18n/shell";
@@ -45,7 +46,7 @@ function joinBlockedReason(): string | null {
   }
   const timeout = safetyStore.getState().timeout;
   return timeout === null
-    ? null
+    ? newMemberWaitActionText("voice")
     : safetyText("timeout.voice", { time: formatUntil(timeout.expiresAt) });
 }
 
@@ -171,6 +172,7 @@ export function openVoiceJoinSheet(options: VoiceJoinSheetOptions): void {
     channelsStore.subscribeSelector((s) => s.channels, render),
     uiStore.subscribeSelector((s) => s.connectionStatus, render),
     safetyStore.subscribeSelector((s) => s.timeout, render),
+    newMemberWaitStore.subscribeSelector((s) => s === null, render),
   ];
   sheet.signal.addEventListener("abort", () => unsubs.forEach((off) => off()), { once: true });
   render();

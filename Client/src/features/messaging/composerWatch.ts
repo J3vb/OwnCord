@@ -8,6 +8,7 @@ import { composerPlaceholder } from "./composerPlaceholder";
 import { messagingText } from "../../i18n/messaging";
 import { bypassesSlowMode } from "@stores/permissions";
 import type { MessageInputComponent } from "./MessageInput";
+import { newMemberWaitStore } from "../safety/newMemberWait";
 
 /** The idle hint for a channel or DM as the stores name it now; null when neither knows it. */
 function idleHintFor(channelId: number, channelType: string | undefined): string | null {
@@ -49,7 +50,8 @@ export function attachGateText(channelId: number): string | null {
 
 /**
  * Call `onChange` when a role or override edit flips the user's slow-mode exemption or Attach
- * Files in this channel; the role list changing moves the fallback for an older server.
+ * Files in this channel; the role list changing moves the fallback for an older server. Also
+ * each tick of the new-member wait, whose countdown the composer shows.
  */
 function watchComposerVerdicts(channelId: number, onChange: () => void): Array<() => void> {
   return [
@@ -58,6 +60,8 @@ function watchComposerVerdicts(channelId: number, onChange: () => void): Array<(
       return `${String(ch?.canBypassSlowMode)}|${String(ch?.canAttach)}`;
     }, onChange),
     channelsStore.subscribeSelector((s) => s.roles, onChange),
+    // The new-member wait's countdown ticks once a second while it runs.
+    newMemberWaitStore.subscribe(onChange),
   ];
 }
 

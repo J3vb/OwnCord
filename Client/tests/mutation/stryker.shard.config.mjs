@@ -938,8 +938,10 @@ export const shards = {
   ],
   "safety-moderation-1": [
     "src/features/message-requests/api.ts",
+    "src/features/moderation/joinAlarmBanner.ts",
     "src/features/moderation/store.ts",
     "src/features/reports/myReports.ts",
+    "src/features/safety/newMemberWait.ts",
     "src/lib/voice/voiceEventLog.ts",
   ],
   "safety-moderation-2": [

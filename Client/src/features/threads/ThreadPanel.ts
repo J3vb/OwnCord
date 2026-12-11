@@ -37,8 +37,7 @@ import {
 import { getThread, threadsStore } from "@stores/threads.store";
 import { createConfirmModal } from "../dialogs/confirmModal";
 import { safetyStore } from "../safety/store";
-import { safetyText } from "../../i18n/safety";
-import { formatUntil } from "../safety/timeText";
+import { newMemberWaitStore, restrictionComposerText } from "../safety/newMemberWait";
 import { threadComposerReason } from "./threadCommands";
 import { createMessageList, type MessageListComponent } from "../messaging/MessageList";
 import { createMessageInput, type MessageInputComponent } from "../messaging/MessageInput";
@@ -168,11 +167,10 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     const status = uiStore.getState().connectionStatus;
     if (status === "reconnecting") return shellText("channel.reconnecting");
     if (status === "disconnected") return shellText("channel.notConnected");
-    const timeout = safetyStore.getState().timeout;
-    if (timeout !== null) {
-      return safetyText("timeout.composer", { time: formatUntil(timeout.expiresAt) });
-    }
     const t = thread();
+    // A timeout, or the new-member wait (folded into the parent's can_send).
+    const held = restrictionComposerText(t?.parent_id ?? 0);
+    if (held !== null) return held;
     if (t === undefined) return null;
     const parent = channelsStore.getState().channels.get(t.parent_id);
     if (parent !== undefined && !parent.canSend) return messagingText("composer.noPermission");
@@ -456,6 +454,7 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     );
     disposable.onStoreChange(uiStore, (s) => s.connectionStatus, paintComposer);
     disposable.onStoreChange(safetyStore, (s) => s.timeout, paintComposer);
+    disposable.onStoreChange(newMemberWaitStore, (s) => s?.secondsLeft, paintComposer);
   }
 
   function destroy(): void {

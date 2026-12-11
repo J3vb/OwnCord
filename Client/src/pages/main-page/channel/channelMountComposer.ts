@@ -24,8 +24,7 @@ import { uiStore } from "@stores/ui.store";
 import { safetyStore } from "../../../features/safety/store";
 import { messagingText } from "../../../i18n/messaging";
 import { shellText } from "../../../i18n/shell";
-import { safetyText } from "../../../i18n/safety";
-import { formatUntil } from "../../../features/safety/timeText";
+import { restrictionComposerText } from "../../../features/safety/newMemberWait";
 import { WsErrorCode } from "@lib/protocolTypes";
 import { log } from "./channelShared";
 import {
@@ -173,9 +172,8 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
     const status = uiStore.getState().connectionStatus;
     if (status === "reconnecting") return shellText("channel.reconnecting");
     if (status === "disconnected") return shellText("channel.notConnected");
-    const timeout = safetyStore.getState().timeout;
-    if (timeout !== null)
-      return safetyText("timeout.composer", { time: formatUntil(timeout.expiresAt) });
+    const held = restrictionComposerText(ms.channelId);
+    if (held !== null) return held;
     if (ms.dmRecipientId !== null) {
       const blockReason = dmComposerBlockReason(blocksStore.getState(), ms.dmRecipientId);
       if (blockReason !== null) return blockReason;

@@ -199,6 +199,10 @@ object PushAlerts {
       PushAttention.onMessage(context, instance)
       return
     }
+    if (kind == PushPayload.JOIN_ALARM) {
+      PushJoinAlarm.onMessage(context, instance)
+      return
+    }
     if (kind != PushPayload.ACTIVITY) return
     if (PushOnPage.of(appOnScreen(), PushHub.live, instance)) return
     val id = PushStore.id(context, instance) ?: return
@@ -290,6 +294,48 @@ object PushAttention {
   fun clear(context: Context, instance: String) {
     context.getSystemService(NotificationManager::class.java).cancel(instance, ID)
   }
+}
+
+// The server telling its staff that many new members joined at once (the join
+// alarm). The push names nobody, so the words are fixed. It has its own
+// channel and is shown only while the page is not on screen for that server:
+// there the page's own banner carries it. A tap opens the app.
+object PushJoinAlarm {
+  private const val CHANNEL = "join_alarm"
+  private const val TITLE = "Many new members joined"
+  private const val BODY = "Open the app to review them or lock the server down."
+  // Beside the attention notice, one per server (tagged with the instance).
+  private const val ID = 4301
+
+  fun onMessage(context: Context, instance: String) {
+    if (PushStore.id(context, instance) == null) return
+    if (PushOnPage.of(PushAlerts.appOnScreen(), PushHub.live, instance)) return
+    val manager = context.getSystemService(NotificationManager::class.java)
+    if (manager.getNotificationChannel(CHANNEL) == null) {
+      val channel = NotificationChannel(CHANNEL, "Join alarm", NotificationManager.IMPORTANCE_DEFAULT).apply {
+        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+      }
+      manager.createNotificationChannel(channel)
+    }
+    val notification = Notification.Builder(context, CHANNEL)
+      .setSmallIcon(R.drawable.ic_message_notification)
+      .setContentTitle(TITLE)
+      .setContentText(BODY)
+      .setCategory(Notification.CATEGORY_STATUS)
+      .setVisibility(Notification.VISIBILITY_PRIVATE)
+      .setAutoCancel(true)
+      .setContentIntent(PushAlerts.open(context, instance, requestCode(instance)))
+      .build()
+    manager.notify(instance, ID, notification)
+  }
+
+  fun clear(context: Context, instance: String) {
+    context.getSystemService(NotificationManager::class.java).cancel(instance, ID)
+  }
+
+  // The tap's request code, hashed from a kind-prefixed key rather than the
+  // bare instance (the attention notice's), so the two kinds do not share it.
+  fun requestCode(instance: String): Int = "join_alarm:$instance".hashCode()
 }
 
 // A DM call's ring from push, shown with no page running: the same incoming

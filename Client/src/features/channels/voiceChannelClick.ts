@@ -8,6 +8,7 @@ import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import { uiStore } from "@stores/ui.store";
 import { voiceStore } from "@stores/voice.store";
 import { safetyStore } from "../safety/store";
+import { refuseJoinDuringWait } from "../safety/newMemberWait";
 
 /** What the click acts through, supplied by the sidebar. */
 export interface VoiceChannelClickDeps {
@@ -26,6 +27,7 @@ export function voiceChannelClick(
   const joined = voiceStore.getState().currentChannelId === channelId;
   if (uiStore.getState().connectionStatus !== "connected") return;
   if (!joined && safetyStore.getState().timeout !== null) return;
+  if (!joined && refuseJoinDuringWait()) return;
   if (joined) {
     // A repeat click while this join is still in progress (a double-click,
     // or retrying a slow "securing") must not cancel it: toggling here

@@ -22,6 +22,7 @@ import type { Channel } from "@stores/channels.store";
 import { voiceStore } from "@stores/voice.store";
 import type { VoiceUser } from "@stores/voice.store";
 import { safetyStore } from "../safety/store";
+import { refuseJoinDuringWait } from "../safety/newMemberWait";
 import { attachVoiceUserDrag, markVoiceDropTarget } from "../voice/dragMove";
 import { openPeerShield } from "../voice/peerVerification";
 import { joinRetryInMs } from "@lib/voice/joinBackoff";
@@ -195,7 +196,7 @@ export function createVoiceRows(
     }
     // Watching a stream needs a live LiveKit room -- join first.
     if (voiceStore.getState().currentChannelId !== channelId) {
-      if (safetyStore.getState().timeout !== null) return;
+      if (safetyStore.getState().timeout !== null || refuseJoinDuringWait()) return;
       if (isPhoneLayout()) {
         openJoinSheet(channelId, row, () => joinAndWatch(channelId, user));
         return;

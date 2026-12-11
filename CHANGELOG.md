@@ -113,6 +113,7 @@ anything an operator must do first.)
 - **Moderators are told when many people join at once.** By default 10 new accounts in 5 minutes; admins can change the numbers, turn it off, or let it switch a one-hour lockdown on by itself (off by default).
 - **New accounts wait a few minutes before posting.** In open sign-up mode, a new member who holds only the default role waits 5 minutes before they can post, react, upload, start a DM or join voice. Admins can set the wait (up to a day) or turn it off, in any mode.
 - **A mention budget per member.** By default 30 mentions a minute, with `@everyone` counting 10. A message over it is not sent; doing it again within 10 minutes brings an automatic 10-minute timeout. Moderators are exempt; admins can change the number or turn it off.
+- **The app and the admin panel show all of this.** Moderators get a banner when the join alarm goes off, with Lock down, Review new members and Dismiss (and a phone notification on Android); a new member sees a countdown in the message box; the admin panel's Settings page has the lockdown switch and the new settings.
 
 ### Fixed
 

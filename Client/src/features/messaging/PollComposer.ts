@@ -34,6 +34,7 @@ import {
 } from "./pollModel";
 import { createPoll, type PollWs } from "./pollSend";
 import { pollComposerText } from "../../i18n/pollComposer";
+import { connectText } from "../../i18n/connect";
 import { shellText } from "../../i18n/shell";
 import { WsErrorCode } from "@lib/protocolTypes";
 
@@ -69,6 +70,8 @@ function createErrorText(code: string): string {
       return pollComposerText("createError.SLOW_MODE");
     case WsErrorCode.TIMED_OUT:
       return pollComposerText("createError.TIMED_OUT");
+    case WsErrorCode.NEW_MEMBER_WAIT:
+      return connectText("error.newMemberWait");
     case "OFFLINE":
       return pollComposerText("createError.OFFLINE");
     case "NETWORK":

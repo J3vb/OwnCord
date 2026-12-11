@@ -67,6 +67,7 @@ export const MUSIC_ACTIVITY_POLL_MS = 10_000;
 const RETRYABLE_REFUSALS: ReadonlySet<string> = new Set([
   WsErrorCode.RATE_LIMITED,
   WsErrorCode.TIMED_OUT,
+  WsErrorCode.NEW_MEMBER_WAIT,
   WsErrorCode.REQUEST_TIMEOUT,
   // The switch is off but this client missed the off frame: the next poll asks
   // again, so the song shows once the switch is back on. It is not taken as
