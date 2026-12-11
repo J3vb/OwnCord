@@ -863,6 +863,10 @@ five seconds from when it first shows and, when it reads mono, asks for one
 more negotiation (the vendored `renegotiate_publisher`), at most three times.
 The track is then published, so the next answer finds it and carries
 `stereo=1`.
+The webview path (Windows and the browser) runs the same watch in
+`features/voice/stereoWatch.ts`: `roomLifecycle.ts` starts it on every
+`LocalTrackPublished`, which also covers livekit-client's own reconnect
+republish, and it renegotiates through the room engine's `negotiate()`.
 
 **Not exercised here.** No sound server exists in CI, so the webview side is
 proved with fakes (the track, the room routing, the picker) and the capture by

@@ -346,9 +346,9 @@ describe("RoomLifecycle on the Linux native backend", () => {
     expect(nativeRoom.applyScreenshareVolumes).toHaveBeenCalledTimes(1);
     expect(vi.mocked(WebRoom).mock.calls.length).toBe(webRoomsBefore);
     expect(workers).toHaveLength(0);
-    // The same fifteen handlers the web room gets (RoomEvent is stubbed empty
+    // The same sixteen handlers the web room gets (RoomEvent is stubbed empty
     // here, so count the registrations rather than name them).
-    expect(nativeRoom.on).toHaveBeenCalledTimes(15);
+    expect(nativeRoom.on).toHaveBeenCalledTimes(16);
     expect(attach).toHaveBeenCalledWith(nativeRoom);
     vi.doUnmock("../../lib/hostOs");
     vi.doUnmock("./native/nativeRoom");
