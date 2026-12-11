@@ -96,15 +96,15 @@ The sequence number system enables reconnection with state recovery.
 
 ### Which Messages Get seq
 
-| Category           | Has seq? | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Channel broadcasts | Yes      | `chat_message`, `chat_edited`, `chat_deleted`, `chat_bulk_deleted`, `chat_pinned`, `reaction_update`, `poll_update`, `message_link_previews`                                                                                                                                                                                                                                                                                               |
-| Global broadcasts  | Yes      | `presence`, `presence_batch` (see below), `member_join`, `member_update`, `member_update_batch`, `member_ban`, `roles_update`, `emoji_update`, `sticker_update`, `voice_state` (broadcast form; see below), `voice_leave`, `channel_update`, `channel_delete`, `server_restart`                                                                                                                                                            |
-| Ephemeral          | No       | `typing`, `upload_policy` (see below), `game_activity_policy` (see below), `video_bitrate_cap` (see below), `notification_default` (see below), a full `presence_batch` snapshot (see below), `mod_queue`, `mod_action`, `member_timeouts` (see below), `channel_categories` (see below), `appeal_status`, `mention_count`, `read_state`, `channel_activity`, `thread_follow_update`, `channel_create` (targeted per recipient; see below) |
-| DM chat events     | Yes      | DM `chat_message`, `chat_edited`, `chat_deleted`, `reaction_update`, `poll_update`, `message_link_previews` — sequenced and replayable exactly like channel broadcasts, delivered only to the DM's participants                                                                                                                                                                                                                            |
-| DM lifecycle       | No       | `dm_channel_open`, `dm_channel_close`, `dm_request` (B5-6)                                                                                                                                                                                                                                                                                                                                                                                 |
-| Call signalling    | No       | `call_incoming`, `call_declined`                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Direct responses   | No       | `auth_ok`, `auth_error`, `chat_send_ok`, `chat_forward_ok`, `poll_create_ok`, `poll_vote_ok`, `poll_end_ok`, `error`, `voice_config`, `voice_token`, `pong`                                                                                                                                                                                                                                                                                |
+| Category           | Has seq? | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel broadcasts | Yes      | `chat_message`, `chat_edited`, `chat_deleted`, `chat_bulk_deleted`, `chat_pinned`, `reaction_update`, `poll_update`, `message_link_previews`                                                                                                                                                                                                                                                                                                             |
+| Global broadcasts  | Yes      | `presence`, `presence_batch` (see below), `member_join`, `member_update`, `member_update_batch`, `member_ban`, `roles_update`, `emoji_update`, `sticker_update`, `voice_state` (broadcast form; see below), `voice_leave`, `channel_update`, `channel_delete`, `server_restart`                                                                                                                                                                          |
+| Ephemeral          | No       | `typing`, `upload_policy` (see below), `game_activity_policy` (see below), `video_bitrate_cap` (see below), `notification_default` (see below), a full `presence_batch` snapshot (see below), `mod_queue`, `join_alarm`, `mod_action`, `member_timeouts` (see below), `channel_categories` (see below), `appeal_status`, `mention_count`, `read_state`, `channel_activity`, `thread_follow_update`, `channel_create` (targeted per recipient; see below) |
+| DM chat events     | Yes      | DM `chat_message`, `chat_edited`, `chat_deleted`, `reaction_update`, `poll_update`, `message_link_previews` — sequenced and replayable exactly like channel broadcasts, delivered only to the DM's participants                                                                                                                                                                                                                                          |
+| DM lifecycle       | No       | `dm_channel_open`, `dm_channel_close`, `dm_request` (B5-6)                                                                                                                                                                                                                                                                                                                                                                                               |
+| Call signalling    | No       | `call_incoming`, `call_declined`                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Direct responses   | No       | `auth_ok`, `auth_error`, `chat_send_ok`, `chat_forward_ok`, `poll_create_ok`, `poll_vote_ok`, `poll_end_ok`, `error`, `voice_config`, `voice_token`, `pong`                                                                                                                                                                                                                                                                                              |
 
 **Presence is sequenced, but droppable.** Connect and disconnect presence
 arrives as `presence_batch` (one frame per coalescing window), a status change
@@ -3003,6 +3003,27 @@ no oracle to protect against for them. `state` here is one of `open`,
 this frame too, so a connected moderator's queue view drops the row
 immediately rather than only on their next `GET`.
 
+### join_alarm (Server -> Client)
+
+Many new accounts joined within the join alarm's window (the `join_alarm_count`
+and `join_alarm_minutes` settings, default 10 in 5 minutes). Delivered ONLY to
+connected holders of `MODERATE_MEMBERS` (or `ADMINISTRATOR`), at most once per
+window. Unsequenced and never replayed: it is about the next few minutes. Staff
+with push set up also get a `{"t":"join_alarm"}` push that names nothing.
+
+```json
+{
+  "type": "join_alarm",
+  "payload": { "count": 12, "minutes": 5, "lockdown": false }
+}
+```
+
+`count` new accounts joined within `minutes`; `lockdown` is true when the
+alarm switched the automatic one-hour lockdown on (the
+`join_alarm_auto_lockdown` setting). The payload names no account. A client
+offers to turn lockdown on with `PUT /api/v1/server/lockdown` and to review the
+newest members.
+
 ---
 
 ## Moderator Actions
@@ -4562,6 +4583,7 @@ tables below add per-type behavioral notes.
 | `voice_speaking`        | No       | Voice channel (excl. sender)                                                                           |
 | `server_restart`        | Yes      | All clients                                                                                            |
 | `mod_queue`             | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders only                                              |
+| `join_alarm`            | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders only                                              |
 | `mod_action`            | No       | Direct to the live target only                                                                         |
 | `member_timeouts`       | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders (full list) and each timed-out member (own entry) |
 | `channel_categories`    | No       | Connected `MANAGE_CHANNELS`/`ADMINISTRATOR` holders only (full list, judged at send time)              |

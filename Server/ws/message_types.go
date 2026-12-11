@@ -112,6 +112,7 @@ const (
 	MsgTypeVoiceRoomWarning    = "voice_room_warning"   // a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed
 	MsgTypeNotificationDefault = "notification_default" // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
 	MsgTypeServerRestart       = "server_restart"
+	MsgTypeJoinAlarm           = "join_alarm"         // Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced
 	MsgTypeModQueue            = "mod_queue"          // B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only
 	MsgTypeModAction           = "mod_action"         // B5-9: a warning or timeout applied to the live target, targeted and unsequenced -- not replayed
 	MsgTypeMemberTimeouts      = "member_timeouts"    // WP 3C-7c: the active-timeout list, to connected MODERATE_MEMBERS/Administrator holders (everyone) and each timed-out member (own entry only); targeted, unsequenced, never replayed -- replaces the viewer's list wholesale

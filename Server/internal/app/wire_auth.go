@@ -47,6 +47,7 @@ func wireAuth(svc *service.Services, authSvc *service.AuthService, store *storag
 		}
 	}
 	authSvc.UseWelcome(svc.Welcome)
+	authSvc.UseJoinAlarm(svc.JoinAlarm)
 	if hub != nil {
 		svc.Welcome.SetNotifier(hub)
 		if svc.Webhooks != nil {

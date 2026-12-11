@@ -67,6 +67,9 @@ var allowedSettingKeys = map[string]struct{}{
 	VoiceRoomMaxUsersKey:        {},
 	ServerUploadMbpsKey:         {},
 	DefaultNotificationLevelKey: {},
+	JoinAlarmCountKey:           {},
+	JoinAlarmMinutesKey:         {},
+	JoinAlarmAutoLockdownKey:    {},
 }
 
 // VoiceOwnerMovableKey says whether MOVE_MEMBERS holders may move the owner ("true"/"false"); missing means true.
@@ -122,9 +125,11 @@ var inertSettingKeys = map[string]struct{}{
 }
 
 // dedicatedSettingKeys have their own route, so the settings PATCH refuses them: the server icon is a file
-// plus the hash of it, set with PUT /admin/api/server-icon.
+// plus the hash of it, set with PUT /admin/api/server-icon; the lockdown rows with /api/v1/server/lockdown.
 var dedicatedSettingKeys = map[string]string{
-	ServerIconKey: "the server icon upload",
+	ServerIconKey:        "the server icon upload",
+	db.LockdownUntilKey:  "the lockdown switch",
+	db.LockdownReasonKey: "the lockdown switch",
 }
 
 // ownerOnlySettingKeys decide the owner-only backup policy: readable (GET /settings is MANAGE_SERVER) but a

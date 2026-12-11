@@ -124,6 +124,8 @@ type AuthService struct {
 	// erasure runs DeleteAccount's erasure; UseErasure swaps in the shared runner.
 	erasure *ErasureService
 	welcome *WelcomeService
+	// joins counts each new account for the join alarm; nil counts nothing.
+	joins *JoinAlarm
 }
 
 // NewAuthService wires the auth slice. limiter holds the lockouts; totpKey is the AES-256
@@ -154,6 +156,11 @@ func (s *AuthService) UseErasure(e *ErasureService) {
 	if e != nil {
 		s.erasure = e
 	}
+}
+
+// UseJoinAlarm makes Register count each new account toward the join alarm; nil counts nothing.
+func (s *AuthService) UseJoinAlarm(j *JoinAlarm) {
+	s.joins = j
 }
 
 // UseWelcome makes Register greet each new member through w; nil greets nobody.

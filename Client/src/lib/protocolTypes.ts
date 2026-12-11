@@ -68,6 +68,7 @@ export const ServerMessageType = {
   VOICE_ROOM_WARNING: "voice_room_warning", // a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed
   NOTIFICATION_DEFAULT: "notification_default", // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
   SERVER_RESTART: "server_restart",
+  JOIN_ALARM: "join_alarm", // Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced
   MOD_QUEUE: "mod_queue", // B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only
   MOD_ACTION: "mod_action", // B5-9: a warning or timeout applied to the live target, targeted and unsequenced -- not replayed
   MEMBER_TIMEOUTS: "member_timeouts", // WP 3C-7c: the active-timeout list, to connected MODERATE_MEMBERS/Administrator holders (everyone) and each timed-out member (own entry only); targeted, unsequenced, never replayed -- replaces the viewer's list wholesale
@@ -258,6 +259,8 @@ export const RestErrorCode = {
   // no session could be started; sign in with the new password instead of
   // retrying the recovery.
   RECOVERED_SIGN_IN_REQUIRED: "RECOVERED_SIGN_IN_REQUIRED",
+  // A lockdown is on: no new accounts and no invite codes until it ends.
+  REGISTRATION_PAUSED: "REGISTRATION_PAUSED",
   RESTART_PENDING: "RESTART_PENDING",
   REVERSAL_FAILED: "REVERSAL_FAILED",
   ROLE_CONFLICT: "ROLE_CONFLICT",
