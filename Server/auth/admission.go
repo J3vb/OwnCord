@@ -20,11 +20,8 @@ import (
 // The size counts concurrent computations, not requests per second, so a burst
 // of password attempts cannot grow the CPU-bound backlog without bound.
 //
-// The queue is fair across retries: an Acquire that names who is asking (a key)
-// and is refused leaves its first arrival time behind, and the same key coming
-// back takes its place in line by that time, ahead of anyone who arrived later.
-// So in a sign-in rush the oldest login is served first, rather than whichever
-// retry lands when a slot frees.
+// The queue is fair across retries: a refused key's retry queues by its first
+// arrival, so in a sign-in rush the oldest login is served first.
 type AdmissionBudget struct {
 	size     int
 	queueCap int
@@ -47,14 +44,11 @@ const (
 	minDefaultAdmissionBudget = 4
 	// maxAdmissionBudget is where a budget stops bounding anything.
 	maxAdmissionBudget = 4096
-	// AdmissionWait is how long an Acquire caller waits in the queue before it is
-	// refused. Longer than the app's shortest busy retry (15 s) would leave the
-	// queue full while refused logins wait, but the desktop app's saved-password
-	// sign-in gives up after 20 s in all, so the queue stops at 15 s.
+	// AdmissionWait is how long an Acquire caller waits before it is refused: the
+	// app's shortest busy retry, so the queue does not run dry between retries, and
+	// under the 20 s the desktop app's saved-password sign-in waits in all.
 	AdmissionWait = 15 * time.Second
-	// arrivalTTL is how long a refused caller's first arrival is kept for its
-	// retry: past the app's 70 s busy-retry budget, so a login that is still
-	// retrying keeps its place.
+	// arrivalTTL keeps a refused caller's first arrival past the app's 70 s retry budget.
 	arrivalTTL = 2 * time.Minute
 	// arrivalsPerQueueSlot bounds the remembered arrivals at this many per queue place.
 	arrivalsPerQueueSlot = 4
@@ -174,9 +168,8 @@ func (b *AdmissionBudget) arrivalLocked(key string, now time.Time) time.Time {
 	return now
 }
 
-// placeLocked finds where a caller that arrived at arrived joins the queue: ahead
-// is how many waiters arrived no later, at the waiter it goes in front of (nil
-// for the back). New callers go to the back at once; a retry walks forward.
+// placeLocked is where a caller that arrived at arrived joins: ahead waiters
+// arrived no later, and it goes in front of at (nil for the back).
 func (b *AdmissionBudget) placeLocked(arrived time.Time) (ahead int, at *list.Element) {
 	ahead = b.waiters.Len()
 	for e := b.waiters.Back(); e != nil; e = e.Prev() {
@@ -189,9 +182,8 @@ func (b *AdmissionBudget) placeLocked(arrived time.Time) (ahead int, at *list.El
 	return ahead, at
 }
 
-// rememberLocked keeps key's first arrival for its retry. The earliest arrival
-// stands. When the map is full it first drops expired entries; if it is still
-// full the caller is not remembered and its retry queues as a newcomer.
+// rememberLocked keeps key's earliest arrival for its retry. A full map drops
+// expired entries; if still full, the retry queues as a newcomer.
 func (b *AdmissionBudget) rememberLocked(key string, arrived, now time.Time) {
 	if key == "" {
 		return
