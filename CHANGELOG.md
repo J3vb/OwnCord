@@ -106,6 +106,7 @@ anything an operator must do first.)
 - **Screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect. This covers Windows, Linux and the browser.
 - **The sign-in screen showed a version mismatch twice, in developer wording.** It now shows one card that says in plain words which side is out of date, with its Update and Choose another server buttons.
 - **Linux: screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect.
+- **In a big sign-in rush, a few people could give up waiting while later arrivals got in.** The server now serves sign-ins in the order people first tried, also across the app's automatic retries, and keeps the queue busy between them. Server-only, no app update needed.
 - **Joining a voice channel with a few hundred people in it disconnected you, over and over.** The people already in the channel now arrive in a few messages instead of one each. Needs the updated app; an older app still has the problem in very big channels.
 
 ### Known issues

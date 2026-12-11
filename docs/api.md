@@ -638,7 +638,7 @@ If the account has TOTP enabled:
 | 401    | `UNAUTHORIZED`   | Wrong username or password                                                                                             |
 | 403    | `FORBIDDEN`      | Account is banned/suspended; the body also carries `appeal_contact` when the owner set one (see below)                 |
 | 429    | `RATE_LIMITED`   | IP locked out after 10 consecutive failures (15 min cooldown)                                                          |
-| 429    | `AUTH_BUSY`      | Too many logins in progress: the queue for password checks is full, or the login waited 10 s in it (`Retry-After` set) |
+| 429    | `AUTH_BUSY`      | Too many logins in progress: the queue for password checks is full, or the login waited 15 s in it (`Retry-After` set) |
 | 500    | `INTERNAL_ERROR` | Session creation failure                                                                                               |
 
 The banned-account `403` body is `{"error": "FORBIDDEN", "message": "your account has been suspended"}` plus

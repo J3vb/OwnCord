@@ -604,3 +604,101 @@ func TestAdmissionBudget_CancelledRetryPassesTheSlotOn(t *testing.T) {
 		t.Fatalf("in flight = %d, queued = %d, want 0 and 0", b.InFlight(), b.QueuedForTest())
 	}
 }
+
+// A waiter an older retry pushes past its deadline is refused at once, not
+// after waiting its deadline out, and keeps its arrival for its own retry.
+func TestAdmissionBudget_DisplacedWaiterIsRefusedAtOnce(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	defer held[0]()
+	b.SetAvgHoldForTest(time.Second)
+	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "old"); ok {
+		t.Fatal("admitted with every slot held")
+	}
+
+	// One hold ahead is 1 s, two are 2 s: "new" fits a 1.5 s deadline alone,
+	// and not once "old" goes in front of it.
+	type result struct {
+		retry  time.Duration
+		ok     bool
+		waited time.Duration
+	}
+	newDone := make(chan result, 1)
+	go func() {
+		start := time.Now()
+		_, retry, ok := b.Acquire(context.Background(), 1500*time.Millisecond, "new")
+		newDone <- result{retry, ok, time.Since(start)}
+	}()
+	waitQueued(t, b, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel()
+	wg.Go(func() { b.Acquire(ctx, time.Hour, "old") })
+
+	r := <-newDone
+	if r.ok {
+		t.Fatal("the displaced waiter was admitted")
+	}
+	if r.waited > time.Second {
+		t.Fatalf("the displaced waiter was refused after %v, want at once", r.waited)
+	}
+	if r.retry < time.Second {
+		t.Fatalf("retry hint = %v, want at least 1s", r.retry)
+	}
+	if b.QueuedForTest() != 1 {
+		t.Fatalf("queued = %d, want only the older retry", b.QueuedForTest())
+	}
+	if b.ArrivalAgeForTest("new") == 0 {
+		t.Fatal("the displaced waiter's arrival was not remembered")
+	}
+}
+
+// At the queue cap an older retry takes the newest waiter's place instead of
+// being refused while a newer login sits queued.
+func TestAdmissionBudget_FullQueueMakesRoomForAnOlderRetry(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	defer held[0]()
+	b.SetAvgHoldForTest(time.Millisecond)
+	if _, _, ok := b.Acquire(context.Background(), 0, "old"); ok {
+		t.Fatal("admitted with every slot held")
+	}
+	b.AgeArrivalForTest("old", time.Second)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel()
+	qcap := b.QueueCapForTest()
+	refused := make(chan string, qcap)
+	for i := range qcap {
+		key := "n" + strconv.Itoa(i)
+		wg.Go(func() {
+			if _, _, ok := b.Acquire(ctx, time.Hour, key); !ok && ctx.Err() == nil {
+				refused <- key
+			}
+		})
+		waitQueued(t, b, i+1)
+	}
+	oldDone := make(chan bool, 1)
+	wg.Go(func() {
+		_, _, ok := b.Acquire(ctx, time.Hour, "old")
+		oldDone <- ok || ctx.Err() == nil
+	})
+	select {
+	case key := <-refused:
+		if want := "n" + strconv.Itoa(qcap-1); key != want {
+			t.Fatalf("%s was refused to make room, want the newest, %s", key, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no waiter made room for the older retry")
+	}
+	waitQueued(t, b, qcap)
+	select {
+	case <-oldDone:
+		t.Fatal("the older retry was refused at a full queue")
+	default:
+	}
+}

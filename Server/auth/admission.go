@@ -50,8 +50,10 @@ const (
 	AdmissionWait = 15 * time.Second
 	// arrivalTTL keeps a refused caller's first arrival past the app's 70 s retry budget.
 	arrivalTTL = 2 * time.Minute
-	// arrivalsPerQueueSlot bounds the remembered arrivals at this many per queue place.
+	// arrivalsPerQueueSlot bounds the remembered arrivals at this many per queue
+	// place, and maxArrivals at most this many in all.
 	arrivalsPerQueueSlot = 4
+	maxArrivals          = 8192
 	// queueSlotsPerSecond caps the queue at four waiters per slot per second of
 	// AdmissionWait, only an upper bound: Acquire refuses earlier, from the
 	// measured hold time, when its estimated wait exceeds maxWait.
@@ -78,15 +80,18 @@ func NewAdmissionBudget(size int) *AdmissionBudget {
 		size:       size,
 		queueCap:   queueCap,
 		arrivals:   make(map[string]time.Time),
-		arrivalCap: arrivalsPerQueueSlot * queueCap,
+		arrivalCap: min(arrivalsPerQueueSlot*queueCap, maxArrivals),
 		avgHold:    initialAvgHold,
 	}
 }
 
 // admissionWaiter is one queued Acquire caller.
 type admissionWaiter struct {
-	ready   chan struct{} // closed when handed a slot
-	arrived time.Time     // first arrival, which orders the queue
+	ready       chan struct{} // closed when handed a slot
+	bumped      chan struct{} // closed when an earlier arrival pushed it past its deadline
+	bumpedAhead int           // waiters in front of it when bumped, for its retry hint
+	arrived     time.Time     // first arrival, which orders the queue
+	deadline    time.Time
 }
 
 // TryAcquire takes one slot without waiting. ok is false when the budget is
@@ -122,18 +127,28 @@ func (b *AdmissionBudget) Acquire(ctx context.Context, maxWait time.Duration, ke
 	}
 	arrived := b.arrivalLocked(key, now)
 	ahead, at := b.placeLocked(arrived)
-	if b.waiters.Len() >= b.queueCap || b.waitAtLocked(ahead) > maxWait {
+	full := b.waiters.Len() >= b.queueCap
+	if (full && at == nil) || b.waitAtLocked(ahead) > maxWait {
 		b.rememberLocked(key, arrived, now)
 		retryAfter = b.retryAfterLocked(ahead)
 		b.mu.Unlock()
 		return func() {}, retryAfter, false
 	}
-	w := &admissionWaiter{ready: make(chan struct{}), arrived: arrived}
+	w := &admissionWaiter{ready: make(chan struct{}), bumped: make(chan struct{}), arrived: arrived, deadline: now.Add(maxWait)}
 	var elem *list.Element
 	if at == nil {
 		elem = b.waiters.PushBack(w)
 	} else {
-		elem = b.waiters.InsertBefore(w, at)
+		if full {
+			b.bumpLocked(b.waiters.Back(), b.waiters.Len()-1)
+			if _, at = b.placeLocked(arrived); at == nil {
+				elem = b.waiters.PushBack(w)
+			}
+		}
+		if elem == nil {
+			elem = b.waiters.InsertBefore(w, at)
+		}
+		b.bumpLateLocked(elem, now)
 	}
 	b.mu.Unlock()
 
@@ -145,6 +160,12 @@ func (b *AdmissionBudget) Acquire(ctx context.Context, maxWait time.Duration, ke
 		delete(b.arrivals, key)
 		b.mu.Unlock()
 		return b.admitted(), 0, true
+	case <-w.bumped:
+		b.mu.Lock()
+		b.rememberLocked(key, arrived, now)
+		retryAfter = b.retryAfterLocked(w.bumpedAhead)
+		b.mu.Unlock()
+		return func() {}, retryAfter, false
 	case <-ctx.Done():
 	case <-timer.C:
 	}
@@ -155,6 +176,27 @@ func (b *AdmissionBudget) Acquire(ctx context.Context, maxWait time.Duration, ke
 	retryAfter = b.retryAfterLocked(b.waiters.Len())
 	b.mu.Unlock()
 	return func() {}, retryAfter, false
+}
+
+// bumpLateLocked refuses, at once, each waiter behind elem that an earlier
+// arrival has pushed past its deadline, rather than letting it wait that out.
+func (b *AdmissionBudget) bumpLateLocked(elem *list.Element, now time.Time) {
+	i := b.waiters.Len() - 1
+	for e := b.waiters.Back(); e != nil && e != elem; i-- {
+		prev := e.Prev()
+		if now.Add(b.waitAtLocked(i)).After(e.Value.(*admissionWaiter).deadline) {
+			b.bumpLocked(e, i)
+		}
+		e = prev
+	}
+}
+
+// bumpLocked takes the waiter at e, ahead others in front of it, out of the queue
+// and refuses it; the waiter remembers its arrival for its retry.
+func (b *AdmissionBudget) bumpLocked(e *list.Element, ahead int) {
+	w := b.waiters.Remove(e).(*admissionWaiter)
+	w.bumpedAhead = ahead
+	close(w.bumped)
 }
 
 // arrivalLocked is key's remembered first arrival, or now for a new caller.
