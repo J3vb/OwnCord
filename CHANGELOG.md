@@ -103,6 +103,7 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **Screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect. This covers Windows, Linux and the browser.
 - **The sign-in screen showed a version mismatch twice, in developer wording.** It now shows one card that says in plain words which side is out of date, with its Update and Choose another server buttons.
 - **Linux: screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect.
 
@@ -113,7 +114,6 @@ anything an operator must do first.)
 - **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
 - **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
-- **Screen share sound from the Windows app is now and then sent in mono instead of stereo.** It still plays.
 - **On Android, after unlocking the phone, the message box does not get the keyboard back by itself.** Tap it once.
 
 ## v3.0.0

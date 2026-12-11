@@ -203,6 +203,7 @@ export const shards = {
     "src/features/voice/lockedPhone.ts",
     "src/features/voice/lockedCallSource.ts",
     "src/features/voice/lockedCallCover.ts",
+    "src/features/voice/stereoWatch.ts",
   ],
   "audio-media-1": ["src/lib/ui/qrCode.ts", "src/lib/ui/pageZoomRatio.ts"],
   "audio-media-2": [

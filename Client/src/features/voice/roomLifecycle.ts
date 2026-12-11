@@ -42,6 +42,7 @@ import { isLinuxDesktop } from "@lib/hostOs";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 import { syncPublishGrants } from "./mediaControl";
 import { noteVoiceLeave } from "./leaveOwed";
+import { watchStereo } from "./stereoWatch";
 
 // Same logger tag as before the extraction, so the lifecycle log lines are unchanged.
 const log = createLogger("livekitSession");
@@ -320,6 +321,9 @@ export class RoomLifecycle {
       this._eventHandlers.handleAudioPlaybackChanged,
     );
     onRoom(newRoom, RoomEvent.LocalTrackPublished, this._eventHandlers.handleLocalTrackPublished);
+    onRoom(newRoom, RoomEvent.LocalTrackPublished, (publication) =>
+      watchStereo(newRoom, publication),
+    );
     onRoom(newRoom, RoomEvent.ParticipantPermissionsChanged, (_previous, participant) => {
       if (participant === newRoom.localParticipant && this._room === newRoom) {
         syncPublishGrants(newRoom);
