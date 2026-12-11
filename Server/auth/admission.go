@@ -65,7 +65,7 @@ const (
 // DefaultAdmissionBudget is the size a zero or negative configuration value
 // means: twice the core count, never below four.
 func DefaultAdmissionBudget() int {
-	return max(2*runtime.NumCPU(), minDefaultAdmissionBudget)
+	return max(runtime.NumCPU(), 2) // EXPERIMENT: revert
 }
 
 // NewAdmissionBudget returns a budget of size concurrent computations. Zero
