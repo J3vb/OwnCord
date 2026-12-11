@@ -17,6 +17,7 @@ import {
 } from "./joinAlarmBanner";
 import { dismissJoinAlarm, joinAlarmStore } from "./store";
 import { handleJoinAlarm } from "./wsHandlers";
+import { channelsStore } from "@stores/channels.store";
 
 const alarm = (count: number, minutes: number, lockdown = false): Payload<"join_alarm"> => ({
   count,
@@ -72,7 +73,9 @@ describe("the join alarm banner", () => {
     handleJoinAlarm(alarm(30, 1, true));
     await settle();
     expect(q("join-alarm").textContent).toContain("30 new members joined in 1 minute");
-    expect(q("join-alarm").textContent).toContain("Lockdown is on for 1 hour");
+    expect(q("join-alarm").textContent).toContain(
+      "Lockdown is on: sign-ups and invite codes are paused.",
+    );
     expect(q("join-alarm-lockdown").hidden).toBe(true);
   });
 
@@ -83,6 +86,19 @@ describe("the join alarm banner", () => {
     await settle();
     expect(q("join-alarm-lockdown").hidden).toBe(true);
     expect(q("join-alarm-review").hidden).toBe(false);
+  });
+
+  it("shows or hides Lock down when the viewer's roles change", async () => {
+    perms.manageServer = false;
+    const { q } = mount();
+    handleJoinAlarm(alarm(12, 5));
+    await settle();
+    expect(q("join-alarm-lockdown").hidden).toBe(true);
+    perms.manageServer = true;
+    const admin = { id: 9, name: "Admin", color: null, permissions: 0x2000000, position: 9 };
+    channelsStore.setState((prev) => ({ ...prev, roles: [...prev.roles, admin] }));
+    await settle();
+    expect(q("join-alarm-lockdown").hidden).toBe(false);
   });
 
   it("Lock down asks for one hour, then shows the lockdown as on", async () => {

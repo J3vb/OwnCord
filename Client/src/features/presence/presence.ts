@@ -333,8 +333,6 @@ export function setActivePresenceSender(sender: PresenceSender | null): void {
   activeSender = sender;
 }
 
-/** The current session's `PresenceSender`, or `null` when no session is
- *  mounted (before login, or after logout/disconnect). */
 /**
  * The refusals of a presence frame that leave its optimistic custom status
  * unaccepted, so the dispatcher rolls it back: a timeout or the new-member
@@ -348,6 +346,8 @@ export const STATUS_ROLLBACK_CODES: ReadonlySet<string> = new Set([
   WsErrorCode.REQUEST_TIMEOUT,
 ]);
 
+/** The current session's `PresenceSender`, or `null` when no session is
+ *  mounted (before login, or after logout/disconnect). */
 export function getActivePresenceSender(): PresenceSender | null {
   return activeSender;
 }

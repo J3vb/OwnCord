@@ -324,7 +324,7 @@ object PushJoinAlarm {
       .setCategory(Notification.CATEGORY_STATUS)
       .setVisibility(Notification.VISIBILITY_PRIVATE)
       .setAutoCancel(true)
-      .setContentIntent(PushAlerts.open(context, instance, instance.hashCode() + 1))
+      .setContentIntent(PushAlerts.open(context, instance, requestCode(instance)))
       .build()
     manager.notify(instance, ID, notification)
   }
@@ -332,6 +332,10 @@ object PushJoinAlarm {
   fun clear(context: Context, instance: String) {
     context.getSystemService(NotificationManager::class.java).cancel(instance, ID)
   }
+
+  // The tap's request code, hashed from a kind-prefixed key rather than the
+  // bare instance (the attention notice's), so the two kinds do not share it.
+  fun requestCode(instance: String): Int = "join_alarm:$instance".hashCode()
 }
 
 // A DM call's ring from push, shown with no page running: the same incoming

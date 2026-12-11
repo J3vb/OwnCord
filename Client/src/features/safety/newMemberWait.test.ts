@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@lib/ui/toast", () => ({ showToast: vi.fn() }));
+
+import { showToast } from "@lib/ui/toast";
+import { handleChannelCreate } from "../channels/wsHandlers";
 import { applyServerTime } from "../../lib/net/serverClock";
 import { channelsStore } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";
@@ -9,6 +13,8 @@ import {
   newMemberWaitActionText,
   newMemberWaitComposerText,
   newMemberWaitStore,
+  noteChannelCanSend,
+  refuseJoinDuringWait,
   resetNewMemberWait,
   restrictionComposerText,
   setNewMemberWait,
@@ -39,6 +45,7 @@ describe("the new-member wait", () => {
     resetSafetyStore();
     channelsStore.setState((prev) => ({ ...prev, channels: new Map() }));
     vi.useRealTimers();
+    vi.clearAllMocks();
   });
 
   it("counts down from ready's end time and clears itself when it passes", () => {
@@ -102,6 +109,33 @@ describe("the new-member wait", () => {
     setNewMemberWait(at(300_000));
     expect(newMemberWaitActionText("voice")).toMatch(/^New members can join voice at /);
     expect(newMemberWaitActionText("react")).toMatch(/^New members can add reactions at /);
+  });
+
+  it("ends early when a channel frame opens posting, and only then", () => {
+    setNewMemberWait(at(300_000));
+    noteChannelCanSend(false);
+    expect(inNewMemberWait()).toBe(true);
+    handleChannelCreate({
+      id: 7,
+      name: "general",
+      type: "text",
+      category: null,
+      position: 0,
+      can_send: true,
+    } as unknown as Payload<"channel_create">);
+    expect(inNewMemberWait()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a voice join refused by the wait says why", () => {
+    expect(refuseJoinDuringWait()).toBe(false);
+    expect(showToast).not.toHaveBeenCalled();
+    setNewMemberWait(at(300_000));
+    expect(refuseJoinDuringWait()).toBe(true);
+    expect(showToast).toHaveBeenCalledWith(
+      expect.stringMatching(/^New members can join voice at /),
+      "info",
+    );
   });
 
   it("formats a countdown in minutes, and hours past one", () => {

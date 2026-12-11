@@ -15,6 +15,7 @@ import { serverNow } from "@lib/net/serverClock";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { formatDate } from "../../i18n/format";
 import { safetyText } from "../../i18n/safety";
+import { showToast } from "@lib/ui/toast";
 import { safetyStore } from "./store";
 import { formatUntil } from "./timeText";
 
@@ -107,6 +108,27 @@ export function newMemberWaitEndText(action: "voice" | "react", endsAt: number):
 export function newMemberWaitActionText(action: "voice" | "react"): string | null {
   const wait = newMemberWaitStore.getState();
   return wait === null ? null : newMemberWaitEndText(action, wait.endsAt);
+}
+
+/**
+ * The server re-sends the channel frames with can_send true when the wait
+ * ends or is turned off early (a role granted, the setting set to 0); during
+ * the wait every channel's is false. So a channel frame that opens posting
+ * ends the wait here too, before the end time ready gave.
+ */
+export function noteChannelCanSend(canSend: boolean): void {
+  if (canSend && newMemberWaitStore.getState() !== null) resetNewMemberWait();
+}
+
+/**
+ * A voice join the wait refuses: say why (the row is disabled too, but a tap
+ * must never be a silent no-op). True when it was refused.
+ */
+export function refuseJoinDuringWait(): boolean {
+  const text = newMemberWaitActionText("voice");
+  if (text === null) return false;
+  showToast(text, "info");
+  return true;
 }
 
 export function resetNewMemberWait(): void {

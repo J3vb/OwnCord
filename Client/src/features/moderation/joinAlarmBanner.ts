@@ -14,6 +14,8 @@ import { Disposable } from "@lib/disposable";
 import { showToast } from "@lib/ui/toast";
 import { Permission } from "@lib/types";
 import { currentUserHasPermission } from "@stores/permissions";
+import { authStore } from "@stores/auth.store";
+import { channelsStore } from "@stores/channels.store";
 import { moderationText as t } from "../../i18n/moderation";
 import { shellText } from "../../i18n/shell";
 import { dismissJoinAlarm, joinAlarmStore, noteJoinAlarmLockdown, type JoinAlarm } from "./store";
@@ -122,6 +124,11 @@ export function startJoinAlarmBanner(root: HTMLElement, api: JoinAlarmApi): () =
       render(alarm, fresh);
     }),
   );
+  // Lock down follows the viewer's permissions: a ready, a roles_update or
+  // a change to their own roles can grant or take Manage Server.
+  const rerender = (): void => render(joinAlarmStore.getState(), false);
+  life.onStoreChange(authStore, (s) => s.user, rerender);
+  life.onStoreChange(channelsStore, (s) => s.roles, rerender);
   life.addCleanup(() => el.remove());
   render(joinAlarmStore.getState(), false);
   return () => life.destroy();

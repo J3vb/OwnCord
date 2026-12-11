@@ -2,6 +2,7 @@ package com.owncord.client
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +50,12 @@ class PushSlotsTest {
   fun readsTheJoinAlarmPush() {
     assertEquals(PushPayload.JOIN_ALARM, PushPayload.kindOf("""{"t":"join_alarm"}"""))
     assertNull(PushPayload.channelOf("""{"t":"join_alarm"}"""))
+  }
+
+  @Test
+  fun aJoinAlarmTapHasItsOwnRequestCode() {
+    val instance = "chat.example#7"
+    assertNotEquals(instance.hashCode(), PushJoinAlarm.requestCode(instance))
   }
 
   @Test

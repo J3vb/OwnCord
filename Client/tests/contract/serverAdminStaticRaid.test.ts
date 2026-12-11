@@ -116,7 +116,8 @@ describe("Server/admin/static — New members and raids card", () => {
   it("shows the defaults and saves nothing while nothing changed", async () => {
     const calls: FetchCall[] = [];
     const b = await boot(calls, responder({}));
-    expect(input(b.doc, "s-join_alarm_count").placeholder).toBe("10");
+    expect(input(b.doc, "s-join_alarm_count").value).toBe("10");
+    expect(input(b.doc, "s-mention_spam_limit").value).toBe("30");
     expect(input(b.doc, "s-new_member_wait_minutes").placeholder).toBe("Automatic");
     expect(b.doc.getElementById("s-join_alarm_auto_lockdown")?.getAttribute("aria-checked")).toBe(
       "false",
@@ -142,6 +143,21 @@ describe("Server/admin/static — New members and raids card", () => {
       mention_spam_limit: "1000",
     });
   });
+
+  it.each(["s-join_alarm_count", "s-join_alarm_minutes", "s-mention_spam_limit"])(
+    "refuses a cleared %s with a message instead of saving the default",
+    async (id) => {
+      const calls: FetchCall[] = [];
+      const b = await boot(calls, responder({ settings: { join_alarm_count: "25" } }));
+      input(b.doc, id).value = "";
+      await save(b);
+      expect(patches(calls)).toEqual([]);
+      const msg = b.doc.getElementById("raidSettingsError");
+      expect(msg?.hidden).toBe(false);
+      expect(msg?.textContent).toMatch(/: use /);
+      expect(input(b.doc, id).getAttribute("aria-invalid")).toBe("true");
+    },
+  );
 
   it.each([
     ["s-join_alarm_count", "1"],

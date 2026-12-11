@@ -9,7 +9,7 @@ export const moderationText = defineCatalog("moderation", {
     other: "{count} new members joined in {window}",
   },
   "joinAlarm.window": { one: "{count} minute", other: "{count} minutes" },
-  "joinAlarm.lockdownOn": "Lockdown is on for 1 hour: sign-ups and invite codes are paused.",
+  "joinAlarm.lockdownOn": "Lockdown is on: sign-ups and invite codes are paused.",
   "joinAlarm.lockDown": "Lock down for 1 hour",
   "joinAlarm.lockingDown": "Locking down…",
   "joinAlarm.lockFailed": "Lockdown wasn't turned on. Try again.",

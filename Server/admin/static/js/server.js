@@ -109,6 +109,12 @@ function raidNorm(k,v){
   return String(v==null?'':v).trim()||RAID_NUMBERS[k].def;
 }
 /* The first raid value in `body` the server would refuse, as a sentence, with its key; null when all pass. */
+/* A raid number as typed, never filled with the default: a cleared required
+   field or a number input the browser could not read (it reads as '') must
+   be refused with a message, not saved as the default or as automatic. */
+function raidFieldValue(el,raw){
+  return el instanceof HTMLInputElement&&el.validity&&el.validity.badInput?'invalid':raw.trim();
+}
 function raidSettingsProblem(body){
   for(const k of Object.keys(RAID_NUMBERS)){
     if(!(k in body))continue;
@@ -131,7 +137,7 @@ function settingsFormValues(keys){
     const raw=/** @type {HTMLInputElement} */(el).value;
     // A typed upload speed or room limit goes to the server as typed, so a bad edit is refused instead of
     // saved as 0 (for the room limit, an emptied field would otherwise lift it).
-    out[k]=el.classList.contains('toggle')?(el.classList.contains('on')?'true':'false'):k===UPLOAD_MBPS_KEY?(raw.trim()||'0'):k===ROOM_MAX_KEY?raw.trim():settingNorm(k,raw);
+    out[k]=el.classList.contains('toggle')?(el.classList.contains('on')?'true':'false'):k===UPLOAD_MBPS_KEY?(raw.trim()||'0'):k===ROOM_MAX_KEY?raw.trim():Object.hasOwn(RAID_NUMBERS,k)?raidFieldValue(el,raw):settingNorm(k,raw);
   });
   return out;
 }
@@ -382,7 +388,7 @@ async function stopLockdown(){return once('lockdown',async()=>{
 })}
 function raidNumberRow(k,name,desc,v){
   const r=RAID_NUMBERS[k];
-  return settingsRow(k,name,desc,'<input class="form-input" type="number" min="'+r.min+'" max="'+r.max+'" step="1" inputmode="numeric" id="s-'+k+'" value="'+esc(String(v(k)||'').trim())+'" placeholder="'+esc(r.def||'Automatic')+'" aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged">');
+  return settingsRow(k,name,desc,'<input class="form-input" type="number" min="'+r.min+'" max="'+r.max+'" step="1" inputmode="numeric" id="s-'+k+'" value="'+esc(r.def?raidNorm(k,v(k)):String(v(k)||'').trim())+'"'+(r.def?' required':' placeholder="Automatic"')+' aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged">');
 }
 async function raidCard(v){
   let ld=null,ldErr='';
@@ -397,6 +403,7 @@ async function raidCard(v){
     +'<div class="btn-row"><button class="btn btn-accent" id="lockdownOnBtn" data-action="startLockdown">'+(ld&&ld.active?'Replace lockdown':'Turn on lockdown')+'</button>'
     +'<button class="btn btn-ghost" id="lockdownOffBtn" data-action="stopLockdown"'+(ld&&ld.active?'':' hidden')+'>Turn off</button></div></div></div>'
     +'<h4 class="setting-sub">Join alarm</h4>'
+    +'<div class="callout-warning" id="raidSettingsError" role="alert" hidden></div>'
     +raidNumberRow('join_alarm_count','New accounts that raise the alarm','Moderators are told when this many accounts join within the time below. 0 turns the alarm off; otherwise 2 to 1000',v)
     +raidNumberRow('join_alarm_minutes','Within (minutes)','The window the accounts are counted in, 1 to 60 minutes',v)
     +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+AUTO_LOCKDOWN_KEY+'-name">Lock down by itself</div><div class="setting-desc" id="s-'+AUTO_LOCKDOWN_KEY+'-desc">When the alarm goes off, also pause new members for one hour. After you turn a lockdown off, the alarm waits one window before it can do this again</div></div><div class="setting-ctrl"><button class="toggle '+(auto?'on':'')+'" id="s-'+AUTO_LOCKDOWN_KEY+'" role="switch" aria-checked="'+auto+'" aria-labelledby="s-'+AUTO_LOCKDOWN_KEY+'-name" aria-describedby="s-'+AUTO_LOCKDOWN_KEY+'-desc" data-action="toggleSetting"></button></div></div>'
@@ -493,11 +500,13 @@ async function saveSettings(){
   const bad=raidSettingsProblem(body);
   if(bad){
     showToast(bad.text,'error');
+    const msg=document.getElementById('raidSettingsError');if(msg){msg.textContent=bad.text;msg.hidden=false}
     const el=document.getElementById('s-'+bad.key);if(el){el.setAttribute('aria-invalid','true');el.focus()}
     if(btn instanceof HTMLButtonElement)btn.disabled=false;
     return;
   }
   RAID_KEYS.forEach(k=>{const el=document.getElementById('s-'+k);if(el)el.removeAttribute('aria-invalid')});
+  const raidMsg=document.getElementById('raidSettingsError');if(raidMsg){raidMsg.textContent='';raidMsg.hidden=true}
   try{
     state._settings={...state._settings,...await api('PATCH','/settings',body)};
     if('server_name' in body&&state.me){state.me.server_name=body.server_name;renderTopbar()}

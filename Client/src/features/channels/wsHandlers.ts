@@ -37,6 +37,7 @@ import {
 import { applySidebarPins } from "../../stores/sidebarPins.store";
 import { hasReceivedReady } from "../../lib/net/serverCapabilities";
 import { showToast } from "../../lib/ui/toast";
+import { noteChannelCanSend } from "../safety/newMemberWait";
 import { notifyChannelActivity } from "../notifications/notifications";
 import {
   loadedThreadsStore,
@@ -135,6 +136,8 @@ export function handleMarkUnreadError(payload: Payload<"error">, id: string | un
 export function handleChannelCreate(payload: Payload<"channel_create">): void {
   addChannel(payload);
   applyChannelNotificationDefault(payload);
+  // The re-sent frames at the end of the new-member wait open posting.
+  noteChannelCanSend(payload.can_send);
 }
 
 export function handleChannelUpdate(payload: Payload<"channel_update">): void {
