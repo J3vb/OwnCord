@@ -19,6 +19,8 @@ type registrationQueueStore interface {
 type registrationQueue struct {
 	st      registrationQueueStore
 	welcome *WelcomeService
+	// joins counts each approved application toward the join alarm; nil counts nothing.
+	joins *JoinAlarm
 }
 
 // ListPendingRegistrations is the approval queue, oldest first.
@@ -41,6 +43,7 @@ func (s *registrationQueue) ApproveRegistration(ctx context.Context, actorID, us
 	}
 	db.WriteAudit(context.WithoutCancel(ctx), s.st, actorID, "registration_approve", "user", userID, "application approved")
 	slog.Info("registration approved", "actor_id", actorID, "user_id", userID)
+	s.joins.Record(ctx)
 	s.welcome.Greet(ctx, userID)
 	return nil
 }

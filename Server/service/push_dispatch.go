@@ -90,6 +90,8 @@ type pushDispatchStore interface {
 	// GetOwnerUser and GetRoleByID pick the owner an attention push goes to.
 	GetOwnerUser(ctx context.Context) (*db.User, error)
 	GetRoleByID(ctx context.Context, id int64) (*db.Role, error)
+	// ListModeratorIDs picks the staff a join alarm push goes to.
+	ListModeratorIDs(ctx context.Context, limit int) ([]int64, error)
 }
 
 // PushDispatcher is the composition root's PushNotifier: audience, coalescing, encryption, sending, retries,

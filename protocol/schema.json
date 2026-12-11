@@ -245,6 +245,12 @@
     },
     { "wire": "server_restart", "go": "MsgTypeServerRestart", "ts": "SERVER_RESTART" },
     {
+      "wire": "join_alarm",
+      "go": "MsgTypeJoinAlarm",
+      "ts": "JOIN_ALARM",
+      "note": "Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced"
+    },
+    {
       "wire": "mod_queue",
       "go": "MsgTypeModQueue",
       "ts": "MOD_QUEUE",
@@ -539,6 +545,12 @@
         "go": "CodeRecoveredSignInRequired",
         "ts": "RECOVERED_SIGN_IN_REQUIRED",
         "note": "Account recovery set the new password and spent the recovery secret, but no session could be started; sign in with the new password instead of retrying the recovery."
+      },
+      {
+        "wire": "REGISTRATION_PAUSED",
+        "go": "CodeRegistrationPaused",
+        "ts": "REGISTRATION_PAUSED",
+        "note": "A lockdown is on: no new accounts and no invite codes until it ends."
       },
       { "wire": "RESTART_PENDING", "go": "CodeRestartPending", "ts": "RESTART_PENDING" },
       { "wire": "REVERSAL_FAILED", "go": "CodeReversalFailed", "ts": "REVERSAL_FAILED" },

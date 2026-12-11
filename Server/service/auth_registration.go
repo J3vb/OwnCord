@@ -24,6 +24,9 @@ func (s *AuthService) RegistrationPolicy(ctx context.Context) error {
 	if mode == RegistrationClosed {
 		return ErrRegistrationClosed
 	}
+	if err := lockdownGate(ctx, s.st); err != nil {
+		return err
+	}
 
 	require2FA, err := s.require2FAEnabled(ctx)
 	if err != nil {
@@ -52,9 +55,14 @@ func (s *AuthService) admitRegistration(ctx context.Context, in RegisterInput) (
 		slog.Error("register: reading registration_mode failed", "err", err)
 		return "", noRefund, ErrRegistrationPolicyUnavailable
 	}
-	switch mode {
-	case RegistrationClosed:
+	if mode == RegistrationClosed {
 		return "", noRefund, ErrRegistrationClosed
+	}
+	// The cheap refusal; the account insert checks again in its own transaction.
+	if err := lockdownGate(ctx, s.st); err != nil {
+		return "", noRefund, err
+	}
+	switch mode {
 	case RegistrationInvite:
 		if strings.TrimSpace(in.InviteCode) == "" {
 			slog.WarnContext(ctx, "registration refused", "cause", "invite required",
@@ -62,7 +70,7 @@ func (s *AuthService) admitRegistration(ctx context.Context, in RegisterInput) (
 			return "", noRefund, ErrRegistrationRejected
 		}
 		return mode, noRefund, nil
-	case RegistrationApproval, RegistrationOpen:
+	case RegistrationClosed, RegistrationApproval, RegistrationOpen:
 	}
 	if mode == RegistrationApproval {
 		pending, err := s.st.CountPendingUsers(ctx)
@@ -138,6 +146,10 @@ func (s *AuthService) Register(ctx context.Context, in RegisterInput) (*AuthResu
 		switch {
 		case errors.Is(err, ErrRegistrationQueueFull):
 			return nil, ErrRegistrationQueueFull
+		case errors.Is(err, db.ErrRegistrationPaused):
+			slog.WarnContext(ctx, "registration refused", "cause", "lockdown",
+				"ip", in.IP, "username", in.Username)
+			return nil, ErrRegistrationPaused
 		case db.IsUniqueConstraintError(err):
 			slog.WarnContext(ctx, "registration refused", "cause", "username taken",
 				"ip", in.IP, "username", in.Username)
@@ -163,6 +175,7 @@ func (s *AuthService) Register(ctx context.Context, in RegisterInput) (*AuthResu
 	slog.Info("user registered", "username", in.Username, "user_id", uid, "ip", in.IP, "mode", string(mode))
 	db.WriteAudit(context.WithoutCancel(ctx), s.st, uid, "user_register", "user", uid,
 		"new account created ("+string(mode)+" registration)")
+	s.joins.Record(ctx)
 	// The account is committed: read it back before the greeting (which can wait seconds) and
 	// off the request deadline, so a slow request still reports the sign-up it completed.
 	readCtx, cancel := postCommitContext(ctx)

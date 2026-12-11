@@ -36,7 +36,7 @@ const (
 	// interface and the methods no service calls left Store. A password
 	// sign-in storing its session only while the checked credentials still
 	// hold (CreateSessionForCredentials) adds one: 295 to 296.
-	storeMethodBaseline = 298
+	storeMethodBaseline = 299
 
 	// modelsJSONTagBaseline is the number of struct fields in db/models.go
 	// whose tag carries a json: key, json:"-" included.
@@ -83,7 +83,7 @@ const (
 	// storeFullSurfaceBaseline is the compiler's own method count for Store,
 	// promoted methods from the cross-package embeds included. It closes the
 	// gap the source count leaves for growth inside a cross-package embed.
-	storeFullSurfaceBaseline = 309
+	storeFullSurfaceBaseline = 310
 )
 
 // storeCrossPackageEmbeds names every interface embedded in Store that is
