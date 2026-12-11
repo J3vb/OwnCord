@@ -803,6 +803,7 @@ export const shards = {
     "src/features/voice/videoGrid/callStrip.ts",
     "src/features/voice/videoGrid/callStripModel.ts",
     "src/features/voice/videoGrid/deckSpace.ts",
+    "src/features/voice/videoGrid/popoutProbe.ts",
   ],
   "lib-rest-50": [
     "src/features/voice/videoGrid/deckDock.ts",

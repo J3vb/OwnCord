@@ -9,6 +9,7 @@ import { loadPref, savePref } from "@lib/prefs/preferences";
 import { voiceText } from "../../../i18n/voice";
 import { canPublishScreen } from "@lib/hostOs";
 import { openPopoutWindow } from "../popout";
+import { recordCallPopout, watchPopoutPresses } from "./popoutProbe";
 import { createRouteSlot } from "../routeSlot";
 import { voiceStore } from "@stores/voice.store";
 import {
@@ -343,16 +344,20 @@ export function createGridCallBar(st: GridState, api: GridApi) {
         d.addEventListener("fullscreenchange", api.onFullscreenChange, { signal });
         d.addEventListener("keydown", api.onTheatreKey, { signal });
         d.addEventListener("visibilitychange", api.syncViews, { signal });
+        watchPopoutPresses(st, d, signal);
+        recordCallPopout("drawn");
         api.observeGrid();
         for (const entry of st.cells.values()) entry.video.play()?.catch(() => {});
       },
       onClosed: (byUser) => bringCallBack(byUser),
     });
     if (st.callPop === null) {
+      recordCallPopout("refused");
       log.warn("Call pop out window refused");
       showToast(voiceText("tile.popoutFailed"), "error");
       return;
     }
+    recordCallPopout("opened");
     redrawCallBars();
     st.callbacks.onCallPopout?.(true, false);
     api.relayout();
@@ -371,6 +376,7 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     viewMenu.closeViewMenu();
     const restore = byUser || st.popRestore;
     st.popRestore = true;
+    recordCallPopout("closed", restore, byUser);
     api.dropFullscreen();
     st.callPop = null;
     if (st.root !== null) st.callHome?.appendChild(st.root);

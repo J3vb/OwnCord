@@ -190,6 +190,20 @@ disconnects. A device change compares the capture's label as well as its id,
 so a new default device counts and the same device picked by id does not; the
 label is never recorded.
 
+The call's Pop out / Bring back button records `voice.call_popout_press` from
+capture listeners on the document it is drawn in (the app's, or the call
+window's, wired again on each draw), so a press is seen even when the button's
+own listener is not. `clicked` means a click reached the button; `covered` means
+the press fell inside the button's box but landed on another element, named by
+`target` (its first class, else its tag); `no_click` means the press reached the
+button but no click followed within a second (a click on a button a redraw
+replaced still counts as `clicked`). The state is read at the press.
+`voice.call_popout` records each time the call's window opens, is refused,
+draws the call into its page (again when the page loads) or closes, so a
+`clicked` with no `voice.call_popout` after it means the button's own handler
+did not run, and no press at all after a `drawn` means the window got no
+input. A keyboard press has no pointerdown and records only `clicked`.
+
 The log starts lazily after the first render (`appEvents.ts`). Events an owner
 records before then wait in `eventSink.ts` (at most 200), so `ws.ts` and the
 other startup-path owners only load that small file.
@@ -296,14 +310,16 @@ twice across two starts.
 
 ### `voice`
 
-| Code                 | Label                   | Fields                                                                                                                                                                                                                                                                                                               | Emitted by                                |
-| -------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `voice.joined`       | Joined a voice channel  | `channel` (pseudonym)<br>`native` (bool)<br>`after_ms` (ms)                                                                                                                                                                                                                                                          | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.left`         | Left the voice channel  | `channel` (pseudonym)                                                                                                                                                                                                                                                                                                | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.reconnecting` | Voice is reconnecting   | `attempt` (int)<br>`kind` (signal / media / full)                                                                                                                                                                                                                                                                    | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.reconnected`  | Voice reconnected       | `after_ms` (ms)                                                                                                                                                                                                                                                                                                      | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.disconnected` | Voice disconnected      | `reason` (unknown_reason / client_initiated / duplicate_identity / server_shutdown / participant_removed / room_deleted / state_mismatch / join_failure / migration / signal_close / room_closed / user_unavailable / user_rejected / sip_trunk_failure / connection_timeout / media_failure)<br>`unexpected` (bool) | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.encryption`   | Call encryption changed | `state` (on / off / error)                                                                                                                                                                                                                                                                                           | `src/features/voice/roomEventHandlers.ts` |
+| Code                      | Label                                       | Fields                                                                                                                                                                                                                                                                                                               | Emitted by                                    |
+| ------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `voice.joined`            | Joined a voice channel                      | `channel` (pseudonym)<br>`native` (bool)<br>`after_ms` (ms)                                                                                                                                                                                                                                                          | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.left`              | Left the voice channel                      | `channel` (pseudonym)                                                                                                                                                                                                                                                                                                | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.call_popout`       | Call pop-out window opened, drawn or closed | `action` (opened / refused / drawn / closed)<br>`restore` (bool)<br>`by_user` (bool)                                                                                                                                                                                                                                 | `src/features/voice/videoGrid/popoutProbe.ts` |
+| `voice.call_popout_press` | Call pop-out button pressed                 | `result` (clicked / covered / no_click)<br>`popped` (bool)<br>`window_closed` (bool)<br>`in_popout` (bool)<br>`app_hidden` (bool)<br>`target` (token)                                                                                                                                                                | `src/features/voice/videoGrid/popoutProbe.ts` |
+| `voice.reconnecting`      | Voice is reconnecting                       | `attempt` (int)<br>`kind` (signal / media / full)                                                                                                                                                                                                                                                                    | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.reconnected`       | Voice reconnected                           | `after_ms` (ms)                                                                                                                                                                                                                                                                                                      | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.disconnected`      | Voice disconnected                          | `reason` (unknown_reason / client_initiated / duplicate_identity / server_shutdown / participant_removed / room_deleted / state_mismatch / join_failure / migration / signal_close / room_closed / user_unavailable / user_rejected / sip_trunk_failure / connection_timeout / media_failure)<br>`unexpected` (bool) | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.encryption`        | Call encryption changed                     | `state` (on / off / error)                                                                                                                                                                                                                                                                                           | `src/features/voice/roomEventHandlers.ts`     |
 
 ### `ice`
 

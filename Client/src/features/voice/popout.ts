@@ -95,6 +95,8 @@ export interface PopoutWindow extends Popout {
   readonly label: string;
   /** Bring the window to the front. */
   focus(): void;
+  /** The window is gone (the system closed it, or close() ran). */
+  isClosed(): boolean;
 }
 
 /** Open a pop-out window with the app's theme and styles and move `content`
@@ -232,6 +234,9 @@ export function openPopoutWindow(opts: PopoutWindowOptions): PopoutWindow | null
     label,
     focus(): void {
       win.focus();
+    },
+    isClosed(): boolean {
+      return win.closed;
     },
     close(): void {
       if (!win.closed) win.close();
