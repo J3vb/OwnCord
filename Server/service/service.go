@@ -148,9 +148,7 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	threads.SetArchiveWake(threadArchiver.Wake)
 	emoji := NewEmojiService(st, permSvc)
 	settings := NewSettingsService(st)
-	settings.onNewMemberWait = permSvc.ForgetNewMemberWait
-	messages.mentionBudget = &mentionBudget{st: st, perms: permSvc, limiter: limiter, strike: moderation.autoMentionTimeout}
-	settings.onMentionLimit = messages.mentionBudget.forget
+	wireSpamGuards(st, limiter, permSvc, messages, moderation, settings)
 	return &Services{
 		Lockdown:        lockdown,
 		JoinAlarm:       joinAlarm,
@@ -209,4 +207,12 @@ func newWebhooksIfStored(st any, messages *MessageService) *WebhookService {
 		return nil
 	}
 	return NewWebhookService(ws, messages)
+}
+
+// wireSpamGuards gives the message service its mention budget and the settings service the cache drops for
+// the new-member wait and the budget.
+func wireSpamGuards(st settingGetter, limiter *auth.RateLimiter, permSvc *PermissionService, messages *MessageService, moderation *ModerationService, settings *SettingsService) {
+	settings.onNewMemberWait = permSvc.ForgetNewMemberWait
+	messages.mentionBudget = &mentionBudget{st: st, perms: permSvc, limiter: limiter, strike: moderation.autoMentionTimeout}
+	settings.onMentionLimit = messages.mentionBudget.forget
 }
