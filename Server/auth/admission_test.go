@@ -471,7 +471,7 @@ func TestAdmissionBudget_EarlierArrivalWinsARaceOfRetries(t *testing.T) {
 
 	order := make(chan string, 2)
 	var wg sync.WaitGroup
-	for _, key := range []string{"second", "first"} {
+	for i, key := range []string{"second", "first"} {
 		wg.Go(func() {
 			release, _, ok := b.Acquire(context.Background(), time.Hour, key)
 			order <- key
@@ -479,7 +479,7 @@ func TestAdmissionBudget_EarlierArrivalWinsARaceOfRetries(t *testing.T) {
 				release()
 			}
 		})
-		waitQueued(t, b, 1+int(map[string]int{"second": 0, "first": 1}[key]))
+		waitQueued(t, b, i+1)
 	}
 	held[0]()
 	if got := <-order; got != "first" {
