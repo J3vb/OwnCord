@@ -240,7 +240,7 @@ func TestPatchChannel_RejectsOutOfRangeValues(t *testing.T) {
 	}{
 		{"slow mode above the 6-hour ceiling", map[string]any{"slow_mode": 21601}},
 		{"negative slow mode", map[string]any{"slow_mode": -1}},
-		{"user limit above 99", map[string]any{"voice_max_users": 100}},
+		{"user limit above 1000", map[string]any{"voice_max_users": 1001}},
 		{"negative user limit", map[string]any{"voice_max_users": -1}},
 		{"video limit above 99", map[string]any{"voice_max_video": 100}},
 		{"negative video limit", map[string]any{"voice_max_video": -5}},
@@ -298,15 +298,15 @@ func TestPatchChannel_RejectsEmptyName(t *testing.T) {
 }
 
 // The boundary values themselves are legal — an off-by-one in validate() that
-// refused 21600 or 99 would silently cap what the clients offer.
+// refused 21600, 1000 or 99 would silently cap what the clients offer.
 func TestPatchChannel_AcceptsBoundaryValues(t *testing.T) {
 	handler, token, _ := newChannelTestAPI(t)
 	id := newChannel(t, handler, token, "lounge", "voice")
 
 	got := patchChannelFlags(t, handler, token, id, map[string]any{
-		"slow_mode": 21600, "voice_max_users": 99, "voice_max_video": 99,
+		"slow_mode": 21600, "voice_max_users": 1000, "voice_max_video": 99,
 	})
-	want := channelFlags{SlowMode: 21600, VoiceMaxUsers: 99, VoiceMaxVideo: 99}
+	want := channelFlags{SlowMode: 21600, VoiceMaxUsers: 1000, VoiceMaxVideo: 99}
 	if got != want {
 		t.Errorf("flags = %+v, want %+v", got, want)
 	}
@@ -319,7 +319,7 @@ func TestPatchChannel_RejectedPatchWritesNothing(t *testing.T) {
 	id := newChannel(t, handler, token, "lounge", "voice")
 
 	w := doRequest(t, handler, http.MethodPatch, fmt.Sprintf("/channels/%d", id), token, map[string]any{
-		"name": "renamed", "nsfw": true, "voice_max_users": 500,
+		"name": "renamed", "nsfw": true, "voice_max_users": 1001,
 	})
 	requireStatus(t, w, http.StatusBadRequest)
 

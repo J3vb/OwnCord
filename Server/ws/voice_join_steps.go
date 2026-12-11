@@ -206,7 +206,7 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 
 	// voice.quality config is the only source; there is no per-channel override.
 	quality := h.voiceHub.defaultQuality
-	maxUsers := ch.VoiceMaxUsers
+	maxUsers, roomMax := h.voiceChannelLimit(ctx, ch.Type, ch.VoiceMaxUsers)
 	bitrate := qualityBitrate(quality)
 	c.sendMsg(buildVoiceConfig(channelID, quality, bitrate, maxUsers))
 
@@ -225,6 +225,10 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 		"channel_users", len(existing),
 		"channel_max", maxUsers,
 	)
+	if ch.Type == "voice" {
+		users := len(existing)
+		txn.afterEnd = append(txn.afterEnd, func() { h.maybeWarnVoiceRoom(ctx, channelID, users, maxUsers, roomMax) })
+	}
 	return true, false
 }
 

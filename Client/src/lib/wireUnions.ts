@@ -20,6 +20,7 @@ import type {
   GameActivityPolicyPayload,
   MessageLinkPreviewsPayload,
   VideoBitrateCapPayload,
+  VoiceRoomWarningPayload,
   NotificationDefaultPayload,
   MemberTimeoutsPayload,
   SidebarPinOkPayload,
@@ -175,6 +176,7 @@ export type ServerMessage =
   | (WsEnvelope<UploadPolicyPayload> & { readonly type: "upload_policy" })
   | (WsEnvelope<GameActivityPolicyPayload> & { readonly type: "game_activity_policy" })
   | (WsEnvelope<VideoBitrateCapPayload> & { readonly type: "video_bitrate_cap" })
+  | (WsEnvelope<VoiceRoomWarningPayload> & { readonly type: "voice_room_warning" })
   | (WsEnvelope<NotificationDefaultPayload> & { readonly type: "notification_default" })
   | (WsEnvelope<DmChannelOpenPayload> & { readonly type: "dm_channel_open" })
   | (WsEnvelope<DmChannelClosePayload> & { readonly type: "dm_channel_close" })

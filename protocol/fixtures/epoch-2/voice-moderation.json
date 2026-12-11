@@ -64,7 +64,7 @@
           "payload": {
             "bitrate": 64000,
             "channel_id": 2,
-            "max_users": 0,
+            "max_users": 200,
             "quality": "medium"
           },
           "type": "voice_config"
@@ -341,7 +341,7 @@
           "payload": {
             "bitrate": 64000,
             "channel_id": 2,
-            "max_users": 0,
+            "max_users": 200,
             "quality": "medium"
           },
           "type": "voice_config"

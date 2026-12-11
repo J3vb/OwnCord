@@ -8,7 +8,8 @@ import type { Channel } from "@stores/channels.store";
 import { shellText } from "../../i18n/shell";
 import { categoryFields, categoryOptionValue, setCategoryValue } from "./channelCategorySelect";
 import {
-  MAX_VOICE_LIMIT,
+  MAX_VOICE_USERS,
+  MAX_VOICE_VIDEO,
   SLOW_MODE_PRESETS,
   clampSlowMode,
   clampVoiceLimit,
@@ -50,14 +51,16 @@ export interface EditChannelData {
 export type EditChannelPatch = { -readonly [K in keyof EditChannelData]: EditChannelData[K] };
 
 const slowOf = (ch: Channel): string => String(clampSlowMode(ch.slowMode ?? 0));
-const limitOf = (value: number | undefined): string => String(clampVoiceLimit(value ?? 0));
+const limitOf = (value: number | undefined, ceiling: number): string =>
+  String(clampVoiceLimit(value ?? 0, ceiling));
 
-/** A labelled number input constrained to 0…MAX_VOICE_LIMIT. */
+/** A labelled number input constrained to 0…ceiling (a user limit unless told otherwise). */
 export function buildVoiceLimitField(
   labelText: string,
   hintText: string,
   testId: string,
   value: number,
+  ceiling: number = MAX_VOICE_USERS,
 ): { group: HTMLDivElement; input: HTMLInputElement } {
   const group = createElement("div", { class: "form-group" });
   const label = createElement("label", { class: "form-label", for: testId }, labelText);
@@ -66,10 +69,10 @@ export function buildVoiceLimitField(
     class: "form-input",
     type: "number",
     min: "0",
-    max: String(MAX_VOICE_LIMIT),
+    max: String(ceiling),
     "data-testid": testId,
   });
-  input.value = String(clampVoiceLimit(value));
+  input.value = String(clampVoiceLimit(value, ceiling));
   const hint = createElement("div", { class: "form-hint" }, hintText);
   appendChildren(group, label, input, hint);
   return { group, input };
@@ -224,16 +227,16 @@ export function buildTrackedFields(controls: EditChannelControls): TrackedField[
     fields.push(
       textField(
         users,
-        (ch) => limitOf(ch.voiceMaxUsers),
+        (ch) => limitOf(ch.voiceMaxUsers, MAX_VOICE_USERS),
         (d) => {
           d.voice_max_users = clampVoiceLimit(Number.parseInt(users.value, 10));
         },
       ),
       textField(
         video,
-        (ch) => limitOf(ch.voiceMaxVideo),
+        (ch) => limitOf(ch.voiceMaxVideo, MAX_VOICE_VIDEO),
         (d) => {
-          d.voice_max_video = clampVoiceLimit(Number.parseInt(video.value, 10));
+          d.voice_max_video = clampVoiceLimit(Number.parseInt(video.value, 10), MAX_VOICE_VIDEO);
         },
       ),
     );

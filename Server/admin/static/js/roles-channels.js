@@ -163,7 +163,7 @@ function openChannelEditModal(id){
   const hubRow=type!=='voice'||ch.temp_room||ch.afk?'':
      '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="chEditHub-name">Join to create</div><div class="setting-desc">Joining this channel opens the member\'s own temporary room next to it. The room is deleted once it has been empty for 30 seconds.</div></div><div class="setting-ctrl"><button class="toggle '+(hub?'on':'')+'" id="chEditHub" data-orig="'+(hub?'1':'0')+'" role="switch" aria-checked="'+(hub?'true':'false')+'" aria-labelledby="chEditHub-name" data-action="toggleSwitch"></button></div></div>';
   const voiceRows=type!=='voice'?'':
-     '<div class="form-group"><label class="form-label" for="chEditMaxUsers">User limit (0 = unlimited)</label><input class="form-input" id="chEditMaxUsers" type="number" min="0" max="99" value="'+esc(maxUsers)+'"></div>'
+     '<div class="form-group"><label class="form-label" for="chEditMaxUsers">User limit (0 = the server\'s largest voice room)</label><input class="form-input" id="chEditMaxUsers" type="number" min="0" max="1000" value="'+esc(maxUsers)+'"></div>'
     +'<div class="form-group"><label class="form-label" for="chEditMaxVideo">Video limit (0 = unlimited)</label><input class="form-input" id="chEditMaxVideo" type="number" min="0" max="99" value="'+esc(maxVideo)+'"></div>';
   const notif=ch.default_notification_level||'';
   const notifOpts=[['','Follow server default'],['all','All messages'],['mentions','Only @mentions']].map(([val,label])=>'<option value="'+val+'"'+(val===notif?' selected':'')+'>'+label+'</option>').join('');

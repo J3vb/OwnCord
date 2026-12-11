@@ -110,6 +110,8 @@ func normalizeValueSetting(key, value string) (normalized string, ok bool, err e
 		normalized, err = normalizeMaxUploadBytes(value)
 	case VoiceMaxVideoKbpsKey:
 		normalized, err = normalizeVoiceMaxVideoKbps(key, value)
+	case VoiceRoomMaxUsersKey:
+		normalized, err = normalizeVoiceRoomMaxUsers(key, value)
 	case ServerUploadMbpsKey:
 		normalized, err = normalizeServerUploadMbps(key, value)
 	case DefaultNotificationLevelKey:

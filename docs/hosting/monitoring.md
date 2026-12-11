@@ -119,6 +119,7 @@ appeared.
 | `upload.user_quota_mb`                | no limit | A user's upload is refused once they are over it. |
 | `server.min_free_disk_mb`             | 256      | Uploads are refused. Chat keeps working.          |
 | `security.auth_rate_limit_multiplier` | 1.0      | Sign-ins are refused for a while.                 |
+| Largest voice room (admin panel)      | 200      | Joins are refused until someone leaves.           |
 
 Raise `security.auth_rate_limit_multiplier` when many members share one
 internet connection, such as a school or office. The defaults expect about one

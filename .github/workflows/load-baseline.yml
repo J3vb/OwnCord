@@ -760,6 +760,17 @@ jobs:
           fi
           echo "CHANNEL_ID=$CHANNEL_ID" >>"$GITHUB_ENV"
           echo "VOICE_ID=$VOICE_ID" >>"$GITHUB_ENV"
+          # voice-scale measures rooms past the default room limit (200), so it
+          # lifts the limit; every other profile keeps the shipped default.
+          if [ "$PROFILE" = "voice-scale" ]; then
+            code=$(curl -sk -o /dev/null -w '%{http_code}' -X PATCH "$BASE/admin/api/settings" \
+              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              -d '{"voice_room_max_users":"0"}')
+            if [ "$code" != 200 ]; then
+              echo "::error::lifting the voice room limit failed with $code"
+              exit 1
+            fi
+          fi
 
           # The ceiling search's and the scale profile's cohorts are spread
           # over TEXT_CHANNELS text channels (OC-0447); the one above is the

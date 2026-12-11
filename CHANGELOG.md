@@ -101,6 +101,15 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- **A limit on how big one voice room gets, 200 by default.** A 2 vCPU server carries 200 people in one room; past that sound starts to break up. Change it in the admin panel under Settings, Voice, "Largest voice room" (0 = no limit, up to 1,000). A channel's own user limit can only make a room smaller; voice moderators can still join a full room.
+- **Administrators get a warning in the app when a voice room reaches 80% of that limit** (160 people by default), at most once per room every 30 minutes. Needs the updated app.
+
+### Changed
+
+- **Voice channels without their own user limit now stop at 200 people** after the update. Raise or remove the limit in the admin panel if your server is big enough. A channel's own user limit can now go up to 1,000 (was 99).
+
 ### Fixed
 
 - **Screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect. This covers Windows, Linux and the browser.
