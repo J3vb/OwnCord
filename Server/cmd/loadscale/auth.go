@@ -88,9 +88,7 @@ func (r *run) authenticate(ctx context.Context, vu int, appRetry bool) string {
 			_ = json.Unmarshal(res.body, &e)
 			if e.Error == "AUTH_BUSY" {
 				r.m.add("auth_admission_refused", r.phaseNow(), 1)
-				if appRetry {
-					r.burst.add("busy", time.Now())
-				}
+				r.noteBurst(appRetry, "busy")
 			} else {
 				r.m.add("auth_rate_limited", r.phaseNow(), 1)
 			}
@@ -122,13 +120,18 @@ func (r *run) authenticate(ctx context.Context, vu int, appRetry bool) string {
 				return ""
 			}
 			r.m.add("auth_time", r.phaseNow(), float64(time.Since(start).Microseconds())/1000)
-			if appRetry {
-				r.burst.add("ok", time.Now())
-			}
+			r.noteBurst(appRetry, "ok")
 			return ok.Token
 		}
 	}
 	return ""
+}
+
+// noteBurst books a login-burst reply on the timeline; cohort logins are not on it.
+func (r *run) noteBurst(burst bool, kind string) {
+	if burst {
+		r.burst.add(kind, time.Now())
+	}
 }
 
 // loginBurst is K fresh password logins at the login window's start, each
