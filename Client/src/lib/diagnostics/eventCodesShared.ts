@@ -59,6 +59,7 @@ export const VOICE_LOG = "src/lib/voice/voiceEventLog.ts";
 export const WATCHDOG = "src/lib/voice/cameraStallWatchdog.ts";
 export const DIAGNOSTICS = "src/features/voice/livekitDiagnostics.ts";
 export const SCREEN_CHANGE = "src/features/voice/screenshareChange.ts";
+export const CALL_POPOUT = "src/features/voice/videoGrid/popoutProbe.ts";
 
 export const CAMERA_STATS = {
   frames_sent: INT,

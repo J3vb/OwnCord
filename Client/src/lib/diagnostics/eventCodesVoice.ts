@@ -14,6 +14,7 @@ import {
   ROOM_EVENTS,
   VOICE_LOG,
   DIAGNOSTICS,
+  CALL_POPOUT,
 } from "./eventCodesShared";
 
 export const VOICE_NET_EVENT_CODES = {
@@ -28,6 +29,29 @@ export const VOICE_NET_EVENT_CODES = {
     owners: [VOICE_LOG],
     dataClasses: [19],
     fields: { channel: { type: "pseudonym" } },
+  },
+  "voice.call_popout": {
+    label: "Call pop-out window opened or closed", // i18n-exempt: support bundle text, never shown in the app
+    owners: [CALL_POPOUT],
+    dataClasses: [],
+    fields: {
+      action: { type: "enum", values: ["opened", "refused", "closed"] },
+      restore: BOOL,
+      by_user: BOOL,
+    },
+  },
+  "voice.call_popout_press": {
+    label: "Call pop-out button pressed", // i18n-exempt: support bundle text, never shown in the app
+    owners: [CALL_POPOUT],
+    dataClasses: [],
+    fields: {
+      result: { type: "enum", values: ["clicked", "covered", "no_click"] },
+      popped: BOOL,
+      window_closed: BOOL,
+      in_popout: BOOL,
+      app_hidden: BOOL,
+      target: TOKEN,
+    },
   },
   "voice.reconnecting": {
     label: "Voice is reconnecting", // i18n-exempt: support bundle text, never shown in the app
