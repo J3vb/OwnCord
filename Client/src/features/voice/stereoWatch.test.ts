@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectConsole } from "../../../tests/helpers/console";
 import { Track, type LocalTrackPublication } from "livekit-client";
 import {
   keepStereo,
@@ -130,7 +131,7 @@ function setup(source: Track.Source, fmtp: { line: string }) {
   });
   const trackPublications = new Map<string, unknown>([["TR_1", publication]]);
   const room = {
-    state: "connected",
+    state: "connected" as string,
     localParticipant: { trackPublications, engine: { negotiate } },
   } satisfies StereoRoom & { localParticipant: { engine: unknown } };
   return { room, publication, negotiate, getRTCStatsReport, trackPublications };
@@ -186,6 +187,54 @@ describe("watchStereo", () => {
     await vi.advanceTimersByTimeAsync(STEREO_CHECK_MS * STEREO_WAIT_CHECKS);
     expect(getRTCStatsReport.mock.calls.length).toBe(reads);
     expect(negotiate).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ends when the room disconnects", async () => {
+    vi.useFakeTimers();
+    const { room, publication, getRTCStatsReport, negotiate } = setup(
+      Track.Source.ScreenShareAudio,
+      { line: "minptime=10;stereo=1" },
+    );
+    watchStereo(room, publication);
+    await vi.advanceTimersByTimeAsync(STEREO_CHECK_MS * 2);
+    room.state = "disconnected";
+    const reads = getRTCStatsReport.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(STEREO_CHECK_MS * STEREO_WAIT_CHECKS);
+    expect(getRTCStatsReport.mock.calls.length).toBe(reads);
+    expect(negotiate).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not renegotiate while the connection resumes", async () => {
+    vi.useFakeTimers();
+    const { room, publication, getRTCStatsReport, negotiate } = setup(
+      Track.Source.ScreenShareAudio,
+      { line: "minptime=10" },
+    );
+    room.state = "reconnecting";
+    watchStereo(room, publication);
+    await vi.advanceTimersByTimeAsync(STEREO_CHECK_MS * 4);
+    expect(getRTCStatsReport).not.toHaveBeenCalled();
+    expect(negotiate).not.toHaveBeenCalled();
+    room.state = "connected";
+    await vi.advanceTimersByTimeAsync(STEREO_CHECK_MS);
+    expect(negotiate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps watching when a renegotiation fails", async () => {
+    vi.useFakeTimers();
+    const { room, publication, negotiate } = setup(Track.Source.ScreenShareAudio, {
+      line: "minptime=10",
+    });
+    negotiate.mockImplementation(() => Promise.reject(new Error("signal closed")));
+    watchStereo(room, publication);
+    await vi.advanceTimersByTimeAsync(STEREO_CHECK_MS * (STEREO_WAIT_CHECKS + STEREO_CHECKS));
+    expect(negotiate).toHaveBeenCalledTimes(STEREO_RENEGOTIATIONS);
+    for (let i = 0; i < STEREO_RENEGOTIATIONS; i++) {
+      expectConsole("warn", "Renegotiation for stereo failed");
+    }
+    expectConsole("warn", "Share audio still mono");
     expect(vi.getTimerCount()).toBe(0);
   });
 });

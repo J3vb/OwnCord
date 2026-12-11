@@ -107,6 +107,9 @@ async function readPublication(
   ) {
     return "gone";
   }
+  // While the SDK resumes a connection, an extra negotiation would race its
+  // ICE restart and could turn the resume into a full reconnect. Wait it out.
+  if (room.state !== "connected") return "not-yet";
   const report = await track.getRTCStatsReport().catch(() => undefined);
   if (report === undefined) return "not-yet";
   let reading: StereoReading = "not-yet";
