@@ -12,7 +12,7 @@ _Last updated 2026-12-05._
 
 ## Current release
 
-**v3.0.0**, published 2026-12-05. The first stable release, and still a hobby
+**v3.0.0**, published 2026-12-11. The first stable release, and still a hobby
 project with no support promise: Windows and Linux desktop (x64 and ARM64), plus
 a sideloaded Android app (arm64). From 3.0.0 on, the previous release's app
 keeps working with a newer server; 2.12 and older upgrade together with their
@@ -26,7 +26,7 @@ Newest first, one line each. The full notes are the matching section of
 <!-- prettier-ignore -->
 | Version | Date | What it brought |
 | --- | --- | --- |
-| v3.0.0 | 2026-12-05 | The first stable release: one protocol version for app and server, owner recovery and full-archive restore from the command line, a bind address and connection cap, Let's Encrypt tested through renewals, Android call screens over the lock screen, less memory and idle CPU, and the fixes of a security review, adversarial bug hunts, a Linux parity review, a user-journey audit and a performance pass. |
+| v3.0.0 | 2026-12-11 | The first stable release: one protocol version for app and server, owner recovery and full-archive restore from the command line, a bind address and connection cap, Let's Encrypt tested through renewals, Android call screens over the lock screen, less memory and idle CPU, and the fixes of a security review, adversarial bug hunts, a Linux parity review, a user-journey audit and a performance pass. |
 | v2.12.0 | 2026-12-01 | Command Deck on every desktop screen (Settings window, People list, grouped search, menus with keys, sign-in page, forum table), the denser Log chat look, a new call view with a Stage layout, and fixes for sign-in, voice access and trusted keys. |
 | v2.11.0 | 2026-11-28 | Command Deck, OwnCord's own layout, on every device with Classic one setting away, the Gunmetal theme, automatic backups of everything (uploads, keys and settings), music you choose to listen to, a speaking ring others see as the speaker does, and the fixes of a Windows and a Linux bug hunt, a full security review and a controls review. |
 | v2.10.0 | 2026-11-17 | A new look for Settings, dialogs, menus and avatars, new app sounds with a Classic style, Android message and call notifications through UnifiedPush, music sharing in voice, link previews built by the server, theme background pictures, a server icon, emoji drawn as images, soft speech through Enhanced Noise Suppression, and search in threads and forum posts. |
