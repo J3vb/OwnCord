@@ -31,11 +31,11 @@ export const VOICE_NET_EVENT_CODES = {
     fields: { channel: { type: "pseudonym" } },
   },
   "voice.call_popout": {
-    label: "Call pop-out window opened or closed", // i18n-exempt: support bundle text, never shown in the app
+    label: "Call pop-out window opened, drawn or closed", // i18n-exempt: support bundle text, never shown in the app
     owners: [CALL_POPOUT],
     dataClasses: [],
     fields: {
-      action: { type: "enum", values: ["opened", "refused", "closed"] },
+      action: { type: "enum", values: ["opened", "refused", "drawn", "closed"] },
       restore: BOOL,
       by_user: BOOL,
     },

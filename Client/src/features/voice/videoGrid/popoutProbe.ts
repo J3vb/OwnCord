@@ -35,20 +35,34 @@ function inside(btn: HTMLElement, x: number, y: number): boolean {
   return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
-function recordPress(
-  st: GridState,
-  doc: Document,
-  result: PressResult,
-  target: EventTarget | null,
-): void {
-  recordEvent("voice.call_popout_press", {
-    result,
+type PressState = {
+  popped: boolean;
+  window_closed: boolean;
+  in_popout: boolean;
+  app_hidden: boolean;
+  target: string;
+};
+
+/** The call's state as a press finds it. */
+function pressState(st: GridState, doc: Document, target: EventTarget | null): PressState {
+  return {
     popped: st.callPop !== null,
     window_closed: st.callPop?.isClosed() ?? false,
     in_popout: doc !== document,
     app_hidden: document.hidden,
     target: targetToken(target),
-  });
+  };
+}
+
+function recordPress(result: PressResult, state: PressState): void {
+  recordEvent("voice.call_popout_press", { result, ...state });
+}
+
+/** A click on a pop button in `doc`: the one drawn now, or one a redraw
+ *  replaced between the press and the click. */
+function onPopButton(doc: Document, target: EventTarget | null): boolean {
+  const el = target as Partial<Element> | null;
+  return el?.ownerDocument === doc && el.closest?.(POP_SELECTOR) != null;
 }
 
 /** Watch presses on the pop button in `doc` (the app's document, or the call
@@ -67,8 +81,9 @@ export function watchPopoutPresses(st: GridState, doc: Document, signal: AbortSi
       const btn = popButton(st, doc);
       if (btn === null || !inside(btn, e.clientX, e.clientY)) return;
       const target = e.target;
+      const state = pressState(st, doc, target);
       if (!btn.contains(target as Node | null)) {
-        recordPress(st, doc, "covered", target);
+        recordPress("covered", state);
         return;
       }
       stopWaiting();
@@ -76,7 +91,9 @@ export function watchPopoutPresses(st: GridState, doc: Document, signal: AbortSi
         signal,
         () => {
           cancelWait = null;
-          recordPress(st, doc, "no_click", target);
+          // The window loaded its page again since: this document is gone.
+          if (popButton(st, doc) === null) return;
+          recordPress("no_click", state);
         },
         POPOUT_CLICK_WAIT_MS,
       );
@@ -86,19 +103,19 @@ export function watchPopoutPresses(st: GridState, doc: Document, signal: AbortSi
   doc.addEventListener(
     "click",
     (e) => {
-      const btn = popButton(st, doc);
-      if (btn === null || !btn.contains(e.target as Node | null)) return;
+      if (!onPopButton(doc, e.target)) return;
       stopWaiting();
-      recordPress(st, doc, "clicked", e.target);
+      recordPress("clicked", pressState(st, doc, e.target));
     },
     { capture: true, signal },
   );
 }
 
-/** The call's window opened, was refused, or closed (`restore`: the call
- *  view came back to the app window; `byUser`: the system closed it). */
+/** The call's window opened, was refused, drew the call into its page (again
+ *  when it loads), or closed (`restore`: the call view came back to the app
+ *  window; `byUser`: the system closed it). */
 export function recordCallPopout(
-  action: "opened" | "refused" | "closed",
+  action: "opened" | "refused" | "drawn" | "closed",
   restore = false,
   byUser = false,
 ): void {

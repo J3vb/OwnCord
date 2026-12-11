@@ -345,6 +345,7 @@ export function createGridCallBar(st: GridState, api: GridApi) {
         d.addEventListener("keydown", api.onTheatreKey, { signal });
         d.addEventListener("visibilitychange", api.syncViews, { signal });
         watchPopoutPresses(st, d, signal);
+        recordCallPopout("drawn");
         api.observeGrid();
         for (const entry of st.cells.values()) entry.video.play()?.catch(() => {});
       },

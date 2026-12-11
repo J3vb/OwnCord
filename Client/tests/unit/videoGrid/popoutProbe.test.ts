@@ -21,6 +21,20 @@ const BOX = { left: 900, top: 8, right: 1000, bottom: 38, width: 100, height: 30
 
 type Logged = { code: string; fields: Record<string, unknown> };
 
+const popButton = (doc: Document = document) =>
+  doc.querySelector<HTMLButtonElement>(".video-grid__strip [data-grid-control='popout']")!;
+
+/** The button's box on screen (jsdom lays nothing out). */
+function placeButton(btn: HTMLElement): void {
+  btn.getBoundingClientRect = () => ({ ...BOX, toJSON: () => BOX }) as DOMRect;
+}
+
+function pressAt(target: Element, x = 950, y = 20): void {
+  target.dispatchEvent(
+    new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: x, clientY: y }),
+  );
+}
+
 describe("the call pop-out button's support-bundle events", () => {
   let container: HTMLDivElement;
   let grid: VideoGridComponent;
@@ -33,20 +47,7 @@ describe("the call pop-out button's support-bundle events", () => {
     grid = g;
   });
 
-  const popButton = (doc: Document = document) =>
-    doc.querySelector<HTMLButtonElement>(".video-grid__strip [data-grid-control='popout']")!;
   const popoutEvents = () => events.filter((e) => e.code.startsWith("voice.call_popout"));
-
-  /** The button's box on screen (jsdom lays nothing out). */
-  function placeButton(btn: HTMLElement): void {
-    btn.getBoundingClientRect = () => ({ ...BOX, toJSON: () => BOX }) as DOMRect;
-  }
-
-  function pressAt(target: Element, x = 950, y = 20): void {
-    target.dispatchEvent(
-      new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: x, clientY: y }),
-    );
-  }
 
   beforeEach(() => {
     localStorage.clear();
@@ -87,10 +88,13 @@ describe("the call pop-out button's support-bundle events", () => {
         code: "voice.call_popout_press",
         fields: expect.objectContaining({ result: "clicked", popped: false, in_popout: false }),
       },
+      { code: "voice.call_popout", fields: { action: "drawn", restore: false, by_user: false } },
       {
         code: "voice.call_popout",
         fields: { action: "opened", restore: false, by_user: false },
       },
+      // The window loaded its page: the call is drawn into it again.
+      { code: "voice.call_popout", fields: { action: "drawn", restore: false, by_user: false } },
       {
         code: "voice.call_popout_press",
         fields: expect.objectContaining({
@@ -147,8 +151,47 @@ describe("the call pop-out button's support-bundle events", () => {
     vi.advanceTimersByTime(POPOUT_CLICK_WAIT_MS);
     expect(popoutEvents().map((e) => [e.code, e.fields["result"] ?? e.fields["action"]])).toEqual([
       ["voice.call_popout_press", "clicked"],
+      ["voice.call_popout", "drawn"],
       ["voice.call_popout", "opened"],
     ]);
+  });
+
+  it("counts a click on a button a redraw replaced after the press", () => {
+    placeButton(popButton());
+    const pressed = popButton();
+    pressAt(pressed);
+    const twin = pressed.cloneNode(true) as HTMLButtonElement;
+    pressed.replaceWith(twin);
+    twin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    vi.advanceTimersByTime(POPOUT_CLICK_WAIT_MS);
+    expect(popoutEvents().map((e) => e.fields["result"])).toEqual(["clicked"]);
+  });
+
+  it("drops a press left waiting when the window loads its page again", () => {
+    popButton().click();
+    events = [];
+    placeButton(popButton(popup.doc));
+    pressAt(popButton(popup.doc));
+    popup.reload();
+    vi.advanceTimersByTime(POPOUT_CLICK_WAIT_MS);
+    expect(popoutEvents().map((e) => e.fields["action"] ?? e.fields["result"])).toEqual(["drawn"]);
+  });
+
+  it("never blocks the press or the click it records", () => {
+    placeButton(popButton());
+    const down = new MouseEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 950,
+      clientY: 20,
+    });
+    popButton().dispatchEvent(down);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    popButton().dispatchEvent(click);
+    expect([down.defaultPrevented, click.defaultPrevented]).toEqual([false, false]);
+    // The click still did its job.
+    expect(popup.doc.querySelector("[data-testid='video-grid']")).not.toBeNull();
   });
 
   it("records the user closing the window", () => {
