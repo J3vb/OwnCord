@@ -121,7 +121,7 @@ func (s *AuthService) Register(ctx context.Context, in RegisterInput) (*AuthResu
 
 	// Hash before consuming the invite so a hashing failure does not burn it. Full-cost
 	// bcrypt takes an admission slot like a compare; a refusal burns nothing.
-	release, err := s.acquireAdmission(ctx, admissionKey("register", in.IP, db.LowerASCII(in.Username)))
+	release, err := s.acquireAdmission(ctx, admissionKey("register", in.IP, db.LowerASCII(in.Username)), s.admissionWait)
 	if err != nil {
 		return nil, err
 	}

@@ -19,8 +19,8 @@ func (e *authBusyError) RetryAfter() time.Duration { return e.retryAfter }
 
 // acquireAdmission queues for an admission slot. key names who is asking, so a
 // refused caller's retry keeps its place in line; empty queues as a newcomer.
-func (s *AuthService) acquireAdmission(ctx context.Context, key string) (release func(), err error) {
-	release, retryAfter, ok := s.limiter.Admission().Acquire(ctx, s.admissionWait, key)
+func (s *AuthService) acquireAdmission(ctx context.Context, key string, wait time.Duration) (release func(), err error) {
+	release, retryAfter, ok := s.limiter.Admission().Acquire(ctx, wait, key)
 	if !ok {
 		return release, &authBusyError{retryAfter}
 	}

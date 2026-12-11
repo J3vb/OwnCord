@@ -48,6 +48,9 @@ const (
 	// app's shortest busy retry, so the queue does not run dry between retries, and
 	// under the 20 s the desktop app's saved-password sign-in waits in all.
 	AdmissionWait = 15 * time.Second
+	// MaxLoginWait is the longest a sign-in that says it can wait is queued:
+	// inside the app's 70 s busy budget, so one request can carry a whole rush.
+	MaxLoginWait = 60 * time.Second
 	// arrivalTTL keeps a refused caller's first arrival past the app's 70 s retry budget.
 	arrivalTTL = 2 * time.Minute
 	// arrivalsPerQueueSlot bounds the remembered arrivals at this many per queue
@@ -75,7 +78,7 @@ func NewAdmissionBudget(size int) *AdmissionBudget {
 		size = DefaultAdmissionBudget()
 	}
 	size = min(size, maxAdmissionBudget)
-	queueCap := queueSlotsPerSecond * size * int(AdmissionWait/time.Second)
+	queueCap := queueSlotsPerSecond * size * int(MaxLoginWait/time.Second)
 	return &AdmissionBudget{
 		size:       size,
 		queueCap:   queueCap,

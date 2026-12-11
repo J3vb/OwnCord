@@ -79,7 +79,7 @@ type httpReply struct {
 	retryAfter string
 }
 
-func (c *clients) do(ctx context.Context, method, url, forwardedFor string, body any) httpReply {
+func (c *clients) do(ctx context.Context, method, url, forwardedFor string, body any, headers ...[2]string) httpReply {
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -97,6 +97,9 @@ func (c *clients) do(ctx context.Context, method, url, forwardedFor string, body
 	}
 	if forwardedFor != "" {
 		req.Header.Set("X-Forwarded-For", forwardedFor)
+	}
+	for _, h := range headers {
+		req.Header.Set(h[0], h[1])
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
