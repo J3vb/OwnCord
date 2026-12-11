@@ -838,13 +838,6 @@ check about 8 a second and 500 logins need about a minute however they are
 queued. The 600 / 1,000 ms budget still holds for every other window; in a rush
 the user-facing budget is the login burst's: 0 give-ups and a token within 70 s.
 
-The queue holds a login up to 15 s, just under the app's shortest busy retry,
-so it does not run dry while refused logins wait. It is fair across retries: a
-refused login's first arrival is remembered by address and account for two
-minutes, and its retry queues ahead of every login that arrived after it, so
-the oldest sign-in in a rush finishes first instead of whichever retry lands
-when a slot frees (SC-3, 2026-12-11).
-
 **Validity gates.** A run that fails one of these did not measure what it
 claims:
 

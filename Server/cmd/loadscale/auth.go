@@ -75,7 +75,7 @@ func (r *run) authenticate(ctx context.Context, vu int, appRetry bool) string {
 	body := map[string]string{"username": r.p.username(vu), "password": r.p.password}
 	for attempt := 0; appRetry || attempt < loginAttempts; attempt++ {
 		start := time.Now()
-		res := r.c.do(ctx, http.MethodPost, r.p.httpURL+"/api/v1/auth/login", scaleAddress(vu), body, loginWait(appRetry)...)
+		res := r.c.do(ctx, http.MethodPost, r.p.httpURL+"/api/v1/auth/login", scaleAddress(vu), body)
 		if ctx.Err() != nil {
 			return ""
 		}
@@ -125,19 +125,6 @@ func (r *run) authenticate(ctx context.Context, vu int, appRetry bool) string {
 		}
 	}
 	return ""
-}
-
-// appLoginWait is the queue wait the app asks for on a sign-in, kept under
-// httpTimeout so the reply always arrives inside one request.
-const appLoginWait = "55"
-
-// loginWait is the app's sign-in wait header for a burst login; cohort logins
-// keep the server's default.
-func loginWait(burst bool) [][2]string {
-	if !burst {
-		return nil
-	}
-	return [][2]string{{"X-OwnCord-Login-Wait", appLoginWait}}
 }
 
 // noteBurst books a login-burst reply on the timeline; cohort logins are not on it.

@@ -49,9 +49,6 @@ type LoginInput struct {
 	Password string
 	Device   string
 	IP       string
-	// QueueWait is how long the caller will wait in the sign-in queue; zero or
-	// less than the default means the default, and auth.MaxLoginWait caps it.
-	QueueWait time.Duration
 }
 
 // AuthResult is a successful register, login or second-factor step: either a session
@@ -264,7 +261,7 @@ func (s *AuthService) authenticate(ctx context.Context, in LoginInput) (*db.User
 	// Take an admission slot before reserving the attempt, so an over-budget request is
 	// refused without charging budgets or running bcrypt. The account is read once admitted,
 	// so a change made during the wait is what the compare sees.
-	release, err := s.acquireAdmission(ctx, admissionKey("login", in.IP, unameKey), min(max(in.QueueWait, s.admissionWait), auth.MaxLoginWait))
+	release, err := s.acquireAdmission(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +376,7 @@ func (s *AuthService) storeUpgradedHash(ctx context.Context, user *db.User, newH
 	if fresh == nil || fresh.PasswordHash == user.PasswordHash {
 		return nil
 	}
-	release, err := s.acquireAdmission(ctx, "", s.admissionWait)
+	release, err := s.acquireAdmission(ctx)
 	if err != nil {
 		return err
 	}

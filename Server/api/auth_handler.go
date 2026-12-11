@@ -178,13 +178,11 @@ func handleLogin(svc AuthService, trustedProxies []string) http.HandlerFunc {
 			return
 		}
 
-		wait := loginQueueWait(w, r)
 		res, err := svc.Login(r.Context(), service.LoginInput{
-			Username:  req.Username,
-			Password:  req.Password,
-			Device:    truncateDevice(r.Header.Get("User-Agent")),
-			IP:        clientip.Resolve(r, proxyNets),
-			QueueWait: wait,
+			Username: req.Username,
+			Password: req.Password,
+			Device:   truncateDevice(r.Header.Get("User-Agent")),
+			IP:       clientip.Resolve(r, proxyNets),
 		})
 		if err != nil {
 			writeSignInError(r.Context(), w, svc, err)
@@ -193,28 +191,6 @@ func handleLogin(svc AuthService, trustedProxies []string) http.HandlerFunc {
 		writeJSON(w, http.StatusOK, authResponse(res))
 	}
 }
-
-// loginWaitHeader is how many seconds a sign-in may wait in the queue: an app
-// that sends it waits in one request instead of retrying a busy refusal.
-const loginWaitHeader = "X-OwnCord-Login-Wait"
-
-// loginQueueWait reads loginWaitHeader, capped at auth.MaxLoginWait, and moves
-// the connection's write deadline past a wait longer than the server's default.
-func loginQueueWait(w http.ResponseWriter, r *http.Request) time.Duration {
-	secs, err := strconv.Atoi(r.Header.Get(loginWaitHeader))
-	if err != nil || secs <= 0 {
-		return 0
-	}
-	wait := min(time.Duration(secs)*time.Second, auth.MaxLoginWait)
-	if wait > auth.AdmissionWait {
-		// No-op over a writer without a connection; the default deadline then stands.
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(wait + loginWriteMargin))
-	}
-	return wait
-}
-
-// loginWriteMargin covers the hash and the reply after the longest queue wait.
-const loginWriteMargin = 15 * time.Second
 
 // loginReadRequest decodes and validates the login body, writing the rejection itself.
 func loginReadRequest(w http.ResponseWriter, r *http.Request) (loginRequest, bool) {
