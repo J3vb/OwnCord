@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/db"
 )
 
 // recordingMessageNotifier is recordingWebhookNotifier plus the edits and deletes a webhook raised.
@@ -206,5 +208,45 @@ func TestWebhookMessage_StoreFailureIsInternal(t *testing.T) {
 	}
 	if _, err := f.svc.Info(ctx, f.id, f.tok); !errors.Is(err, ErrInternal) {
 		t.Errorf("Info = %v, want ErrInternal", err)
+	}
+}
+
+// Only messages in the webhook's current channel, while that channel takes webhook posts, can be read, edited
+// or deleted: a moved webhook leaves its old messages behind, and an archived channel's history stays put.
+func TestWebhookMessage_OnlyInTheCurrentWritableChannel(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, change := range map[string]func(f *webhookFixture){
+		"channel archived": func(f *webhookFixture) {
+			if _, err := f.db.ExecContext(ctx, `UPDATE channels SET archived = 1 WHERE id = 10`); err != nil {
+				t.Fatalf("archive: %v", err)
+			}
+		},
+		"webhook moved": func(f *webhookFixture) {
+			seedChannel(t, f.db, &db.Channel{ID: 11, Name: "other", Type: "text"})
+			to := int64(11)
+			if _, err := f.svc.Update(ctx, 1, f.id, WebhookUpdate{ChannelID: &to}); err != nil {
+				t.Fatalf("move: %v", err)
+			}
+		},
+	} {
+		f := newWebhookFixture(t, false)
+		posted, err := f.svc.Post(ctx, f.id, f.tok, WebhookPostInput{Content: "kept"})
+		if err != nil {
+			t.Fatalf("%s: Post: %v", name, err)
+		}
+		change(f)
+		if _, err := f.svc.GetMessage(ctx, f.id, f.tok, posted.MessageID); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: GetMessage = %v, want ErrNotFound", name, err)
+		}
+		if _, err := f.svc.EditMessage(ctx, f.id, f.tok, posted.MessageID, WebhookPostInput{Content: "changed"}); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: EditMessage = %v, want ErrNotFound", name, err)
+		}
+		if err := f.svc.DeleteMessage(ctx, f.id, f.tok, posted.MessageID); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: DeleteMessage = %v, want ErrNotFound", name, err)
+		}
+		if m, err := f.db.GetMessage(ctx, posted.MessageID); err != nil || m.Deleted || m.Content != "kept" || m.EditedAt != nil {
+			t.Errorf("%s: message changed: %+v, %v", name, m, err)
+		}
 	}
 }

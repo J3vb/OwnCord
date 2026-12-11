@@ -104,7 +104,8 @@ them:
 
 An edit replaces the whole text with what the new `content` and `embeds` make,
 so send both if the message had both. A webhook can only see, edit and delete
-its own messages; anything else answers `404`. Edits and deletes count toward
+its own messages, and only while they are in the channel it posts to now and that
+channel is not archived; anything else answers `404`. Edits and deletes count toward
 the 30 a minute.
 
 ## Limits and answers

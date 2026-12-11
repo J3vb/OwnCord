@@ -22,17 +22,20 @@ type WebhookMessage struct {
 	MentionsEveryone bool
 }
 
-// webhookMessageSelect reads a live message by id that the given webhook posted; no row when it is another
-// author's, deleted, or the webhook's byline was cleared.
+// webhookMessageSelect reads a live message by id that the given webhook posted in the given channel; no row
+// when it is another author's, deleted, in another channel, or the webhook's byline was cleared.
 const webhookMessageSelect = `SELECT m.id, m.channel_id, a.webhook_id, a.name, a.avatar_id, m.content, m.timestamp,
         m.edited_at, m.mentions_everyone
  FROM messages m JOIN message_webhook_authors a ON a.message_id = m.id
- WHERE m.id = ? AND a.webhook_id = ? AND m.deleted = 0`
+ WHERE m.id = ? AND a.webhook_id = ? AND m.channel_id = ? AND m.deleted = 0`
 
-func webhookMessageTx(ctx context.Context, tx *sql.Tx, webhookID, msgID int64) (*WebhookMessage, error) {
+// webhookMessageTx reads a live message the target webhook posted. Only a message in the webhook's current
+// channel, while that channel can still take webhook messages, is reachable: a webhook moved elsewhere leaves
+// its old messages behind, and an archived channel's history stays as it is.
+func webhookMessageTx(ctx context.Context, tx *sql.Tx, target *WebhookTarget, msgID int64) (*WebhookMessage, error) {
 	var m WebhookMessage
 	var everyone int64
-	err := tx.QueryRowContext(ctx, webhookMessageSelect, msgID, webhookID).Scan(
+	err := tx.QueryRowContext(ctx, webhookMessageSelect, msgID, target.ID, target.ChannelID).Scan(
 		&m.ID, &m.ChannelID, &m.WebhookID, &m.Name, &m.AvatarID, &m.Content, &m.Timestamp, &m.EditedAt, &everyone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -40,22 +43,31 @@ func webhookMessageTx(ctx context.Context, tx *sql.Tx, webhookID, msgID int64) (
 	if err != nil {
 		return nil, fmt.Errorf("webhook message lookup: %w", err)
 	}
+	ok, err := webhookChannelOK(ctx, tx, m.ChannelID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNotFound
+	}
 	m.MentionsEveryone = everyone != 0
 	return &m, nil
 }
 
-// GetWebhookMessage checks the token and returns a live message the webhook posted. ErrNotFound for an unknown
-// webhook, a wrong token, and a message that is missing, deleted or not this webhook's alike.
+// GetWebhookMessage checks the token and returns a live message the webhook posted in its current channel.
+// ErrNotFound for an unknown webhook, a wrong token, and a message that is missing, deleted, not this
+// webhook's, or no longer reachable (see webhookMessageTx) alike.
 func (d *DB) GetWebhookMessage(ctx context.Context, webhookID int64, tokenHash []byte, msgID int64) (*WebhookMessage, error) {
 	tx, err := d.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("GetWebhookMessage begin: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // read-only
-	if _, err := webhookTargetTx(ctx, tx, webhookID, tokenHash); err != nil {
+	target, err := webhookTargetTx(ctx, tx, webhookID, tokenHash)
+	if err != nil {
 		return nil, err
 	}
-	return webhookMessageTx(ctx, tx, webhookID, msgID)
+	return webhookMessageTx(ctx, tx, target, msgID)
 }
 
 // WebhookEditParams is one edit of a webhook message. The mentions replace the stored ones.
@@ -83,7 +95,7 @@ func (d *DB) EditWebhookMessage(ctx context.Context, p WebhookEditParams) (*Webh
 	if err != nil {
 		return nil, err
 	}
-	if _, err := webhookMessageTx(ctx, tx, p.WebhookID, p.MessageID); err != nil {
+	if _, err := webhookMessageTx(ctx, tx, target, p.MessageID); err != nil {
 		return nil, err
 	}
 	q := d.q.WithTx(tx)
@@ -105,7 +117,7 @@ func (d *DB) EditWebhookMessage(ctx context.Context, p WebhookEditParams) (*Webh
 	if err := insertAllMentionRows(ctx, tx, p.MessageID, p.MentionedUserIDs, 0, p.MentionedRoleIDs, true); err != nil {
 		return nil, err
 	}
-	m, err := webhookMessageTx(ctx, tx, p.WebhookID, p.MessageID)
+	m, err := webhookMessageTx(ctx, tx, target, p.MessageID)
 	if err != nil {
 		return nil, err
 	}
@@ -123,10 +135,11 @@ func (d *DB) DeleteWebhookMessage(ctx context.Context, webhookID int64, tokenHas
 		return fmt.Errorf("DeleteWebhookMessage begin: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
-	if _, err := webhookTargetTx(ctx, tx, webhookID, tokenHash); err != nil {
+	target, err := webhookTargetTx(ctx, tx, webhookID, tokenHash)
+	if err != nil {
 		return err
 	}
-	if _, err := webhookMessageTx(ctx, tx, webhookID, msgID); err != nil {
+	if _, err := webhookMessageTx(ctx, tx, target, msgID); err != nil {
 		return err
 	}
 	res, err := d.q.WithTx(tx).SoftDeleteMessage(ctx, msgID)

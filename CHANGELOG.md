@@ -105,6 +105,7 @@ anything an operator must do first.)
 
 - **A limit on how big one voice room gets, 200 by default.** A 2 vCPU server carries 200 people in one room; past that sound starts to break up. Change it in the admin panel under Settings, Voice, "Largest voice room" (0 = no limit, up to 1,000). A channel's own user limit can only make a room smaller; voice moderators can still join a full room.
 - **Administrators get a warning in the app when a voice room reaches 80% of that limit** (160 people by default), at most once per room every 30 minutes. Needs the updated app.
+- **Webhooks work with more tools that post to Discord or Slack.** They now take form and file posts (files are listed, not attached), Slack's format at the address plus `/slack`, and GitHub's own events at the address plus `/github`. A sender can also check its address and edit or delete messages it posted. With the optional WAF on, the bodies of these routes are not scanned, like other webhook posts. See `docs/webhooks.md`.
 
 ### Changed
 

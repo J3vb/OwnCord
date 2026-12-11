@@ -170,14 +170,16 @@ func (b webhookBody) discordInput() (service.WebhookPostInput, error) {
 
 // slackInput reads a body as Slack's format.
 func (b webhookBody) slackInput() (service.WebhookPostInput, error) {
-	if len(b.json) == 0 {
-		return service.WebhookPostInput{Content: b.plain, Username: b.username}, nil
+	in := service.WebhookPostInput{Content: b.plain, Username: b.username}
+	if len(b.json) > 0 {
+		var p service.SlackWebhookPayload
+		if err := json.Unmarshal(b.json, &p); err != nil {
+			return service.WebhookPostInput{}, &errWebhookBody{"the body must be JSON"}
+		}
+		in = p.Input()
 	}
-	var p service.SlackWebhookPayload
-	if err := json.Unmarshal(b.json, &p); err != nil {
-		return service.WebhookPostInput{}, &errWebhookBody{"the body must be JSON"}
-	}
-	return p.Input(), nil
+	in.Content = withSkippedFiles(in.Content, b.skipped)
+	return in, nil
 }
 
 // withSkippedFiles adds a small line naming the files a post carried that were not attached.
