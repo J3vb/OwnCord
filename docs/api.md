@@ -357,9 +357,11 @@ renamed once shipped, because clients compare it. The common ones:
 | `INVALID_CREDENTIALS`            | 401         | Login/register with bad username/password/invite (generic to prevent enumeration)                                                                                                                                                                                                                                                                                                                                                                                          |
 | `FORBIDDEN`                      | 403         | Insufficient permissions, banned account, or admin IP restriction                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `TIMED_OUT`                      | 403         | The caller has an active moderator timeout and the action is one it refuses (B5-9) — see `POST /api/v1/moderation/users/{id}/timeout` for the full list                                                                                                                                                                                                                                                                                                                    |
+| `NEW_MEMBER_WAIT`                | 403         | A new account in its first minutes (the `new_member_wait_minutes` setting) tried an action a timeout refuses; it may act once the wait ends                                                                                                                                                                                                                                                                                                                                |
 | `TRANSFER_TIMED_OUT`             | 408         | The upload sent no byte for 30 s or ran past its transfer lifetime (`upload.transfer_lifetime_seconds` in server-info); nothing was stored                                                                                                                                                                                                                                                                                                                                 |
 | `NOT_FOUND`                      | 404         | Resource (channel, message, user, invite, file, backup) not found                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `RATE_LIMITED`                   | 429         | Too many requests; `Retry-After` header gives the seconds left until a retry is allowed                                                                                                                                                                                                                                                                                                                                                                                    |
+| `MENTION_LIMIT`                  | 429         | A message would take the sender past their mention budget (the `mention_spam_limit` setting); it was not sent                                                                                                                                                                                                                                                                                                                                                              |
 | `AUTH_BUSY`                      | 429         | The bounded queue for password checks is full, or the request gave up waiting in it; nothing was checked or counted. Login, register and verify-totp set `Retry-After`                                                                                                                                                                                                                                                                                                     |
 | `REGISTRATION_PAUSED`            | 403         | A lockdown is on: `POST /api/v1/auth/register` refuses every new account and invite code until it ends (see [Server Lockdown](#server-lockdown))                                                                                                                                                                                                                                                                                                                           |
 | `LOGIN_SESSION_REQUIRED`         | 403         | An account-security route (password, two-factor, recovery codes or kit, sessions, account deletion, publishing a device key, changing the sign-in name) was called with an API token; sign in and use the login session                                                                                                                                                                                                                                                    |
@@ -6115,7 +6117,8 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `upload_blocked_extensions`, `upload_allowed_extensions`, `afk_timeout_seconds`,
 `voice_owner_movable`, `game_activity_enabled`, `welcome_channel_id`,
 `voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`,
-`join_alarm_count`, `join_alarm_minutes`, `join_alarm_auto_lockdown`.
+`join_alarm_count`, `join_alarm_minutes`, `join_alarm_auto_lockdown`,
+`new_member_wait_minutes`, `mention_spam_limit`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6193,6 +6196,21 @@ The change is audited as `setting_change`.
 change them; anything out of range is refused with `400`. The
 `lockdown_until` and `lockdown_reason` rows are refused here: they are set with
 `/api/v1/server/lockdown`.
+
+`new_member_wait_minutes` (blank = automatic, `0` = off, or up to `1440`) is how
+long a new account waits before it may post, react, upload, start a DM or join
+voice. Automatic means 5 minutes while `registration_mode` is `open` and off in
+every other mode. Only a member who holds nothing but the default role waits;
+any other role, and Administrator, skips it. A refused action answers
+`403 NEW_MEMBER_WAIT` (WebSocket `NEW_MEMBER_WAIT`), and `ready` carries
+`new_member_wait_until` while the wait runs. A save applies at once.
+
+`mention_spam_limit` (`0` = off, up to `1000`; default 30) is how many mentions
+a member may send per minute. A user or role mention counts 1, `@everyone` or
+`@here` counts 10. A message over the budget is refused with `429 MENTION_LIMIT`
+and costs nothing; a second refusal within 10 minutes also times the sender out
+for 10 minutes (a `timeout` moderation action with no actor and the reason
+"Too many mentions"). Members who can moderate are exempt.
 
 `server_upload_mbps` is the server's own upload speed in Mbit/s, typed by the
 admin: `0` (or no row) for not set, otherwise `1` to `100000`; anything else is

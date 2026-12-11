@@ -23,6 +23,8 @@ type moderationCoreStore interface {
 	GetChannel(ctx context.Context, id int64) (*db.Channel, error)
 	GetUserByID(ctx context.Context, id int64) (*db.User, error)
 	UpdateUserRole(ctx context.Context, userID, roleID int64) error
+	// AutoTimeoutUser writes the server's own timeout for repeated mention spam.
+	AutoTimeoutUser(ctx context.Context, targetID int64, reason string, expiresAt time.Time) (int64, error)
 	GetRoleByID(ctx context.Context, id int64) (*db.Role, error)
 	GetMemberRoles(ctx context.Context, userID int64) (*db.MemberRoles, error)
 	GetVoiceState(ctx context.Context, userID int64) (*db.VoiceState, error)

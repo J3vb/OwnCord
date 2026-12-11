@@ -105,6 +105,8 @@ anything an operator must do first.)
 
 - **Admins can pause new members with a lockdown.** For 30 minutes up to 24 hours, or until turned off: sign-ups and invite codes stop, the sign-up mode stays as it was, and it ends by itself. Needs `MANAGE_SERVER`.
 - **Moderators are told when many people join at once.** By default 10 new accounts in 5 minutes; admins can change the numbers, turn it off, or let it switch a one-hour lockdown on by itself (off by default).
+- **New accounts wait a few minutes before posting.** In open sign-up mode, a new member who holds only the default role waits 5 minutes before they can post, react, upload, start a DM or join voice. Admins can set the wait (up to a day) or turn it off, in any mode.
+- **A mention budget per member.** By default 30 mentions a minute, with `@everyone` counting 10. A message over it is not sent; doing it again within 10 minutes brings an automatic 10-minute timeout. Moderators are exempt; admins can change the number or turn it off.
 
 ### Fixed
 

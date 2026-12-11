@@ -263,7 +263,7 @@ func (s *ThreadService) threadActor(ctx context.Context, ts ThreadStore, userID,
 		return nil, false, false, fmt.Errorf("%w: thread not found", ErrNotFound)
 	}
 	if sub.TimedOut {
-		return nil, false, false, denial(permissions.ErrTimedOut)
+		return nil, false, false, denial(sub.TimeoutErr())
 	}
 	isOwner = info.OwnerID != nil && *info.OwnerID == userID
 	return info, isOwner, sub.Has(permissions.ManageMessages), nil

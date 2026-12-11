@@ -509,6 +509,12 @@
         "ts": "LOGIN_SESSION_REQUIRED",
         "note": "An account-security route (password, two-factor, recovery, sessions, account deletion, device key) was called with an API token; it takes a login session."
       },
+      {
+        "wire": "MENTION_LIMIT",
+        "go": "CodeMentionLimit",
+        "ts": "MENTION_LIMIT",
+        "note": "The sender used up their mention budget (pings across recent messages); wait a moment."
+      },
       { "wire": "MISSING_ASSETS", "go": "CodeMissingAssets", "ts": "MISSING_ASSETS" },
       { "wire": "NOT_FOUND", "go": "CodeNotFound", "ts": "NOT_FOUND" },
       { "wire": "NOT_NSFW", "go": "CodeNotNSFW", "ts": "NOT_NSFW" },
@@ -517,6 +523,12 @@
         "wire": "NSFW_ACKNOWLEDGEMENT_REQUIRED",
         "go": "CodeNSFWAcknowledgementRequired",
         "ts": "NSFW_ACKNOWLEDGEMENT_REQUIRED"
+      },
+      {
+        "wire": "NEW_MEMBER_WAIT",
+        "go": "CodeNewMemberWait",
+        "ts": "NEW_MEMBER_WAIT",
+        "note": "The account is inside the server's new-member wait; it can read but not post yet."
       },
       { "wire": "PAYLOAD_TOO_LARGE", "go": "CodePayloadTooLarge", "ts": "PAYLOAD_TOO_LARGE" },
       {
@@ -696,6 +708,18 @@
         "go": "ErrCodeTimedOut",
         "ts": "TIMED_OUT",
         "note": "Returned for a send, edit, reaction, voice join, call ring or custom status refused by an active moderator timeout (B5-9)."
+      },
+      {
+        "wire": "NEW_MEMBER_WAIT",
+        "go": "ErrCodeNewMemberWait",
+        "ts": "NEW_MEMBER_WAIT",
+        "note": "The account is inside the server's new-member wait; it can read but not post yet."
+      },
+      {
+        "wire": "MENTION_LIMIT",
+        "go": "ErrCodeMentionLimit",
+        "ts": "MENTION_LIMIT",
+        "note": "The sender used up their mention budget (pings across recent messages); wait a moment."
       },
       {
         "wire": "CALL_REQUIRES_ACCEPTANCE",

@@ -76,6 +76,10 @@ func (s *MessageService) SendMessage(ctx context.Context, p SendMessageParams) (
 	// taking a content slot.
 	mentions := s.loadRoleHolders(ctx, s.resolveMentions(ctx, content, p.UserID, p.ChannelID, isDM).
 		withReplyPing(replyPingTarget(p, replyRef)), p.ChannelID)
+	if err := s.mentionBudget.charge(ctx, p.UserID, mentions); err != nil {
+		refundSlow()
+		return nil, err
+	}
 
 	msg, attachments, skipped, duplicate, err := s.persistOrRefund(ctx, p, content, mentions, delivery, refundSlow)
 	if err != nil {

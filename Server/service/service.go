@@ -147,6 +147,10 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	threadArchiver := NewThreadArchiver(st)
 	threads.SetArchiveWake(threadArchiver.Wake)
 	emoji := NewEmojiService(st, permSvc)
+	settings := NewSettingsService(st)
+	settings.onNewMemberWait = permSvc.ForgetNewMemberWait
+	messages.mentionBudget = &mentionBudget{st: st, perms: permSvc, limiter: limiter, strike: moderation.autoMentionTimeout}
+	settings.onMentionLimit = messages.mentionBudget.forget
 	return &Services{
 		Lockdown:        lockdown,
 		JoinAlarm:       joinAlarm,
@@ -173,7 +177,7 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 		Moderation:      moderation,
 		Roles:           NewRoleService(st, permSvc),
 		Emoji:           emoji,
-		Settings:        NewSettingsService(st),
+		Settings:        settings,
 		Uploads:         uploads,
 		Voice:           voice,
 		ChannelPrivacy:  NewChannelPrivacyService(st),

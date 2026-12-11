@@ -37,6 +37,11 @@ type SettingsService struct {
 	iconMu     syncutil.Mutex
 	iconRename func(oldpath, newpath string) error
 	iconSnap   *iconSnapshot // guarded by iconMu
+	// onNewMemberWait is told after a save that can change the new-member wait (its own key or the
+	// registration mode); set once in New.
+	onNewMemberWait func()
+	// onMentionLimit is told after a save of the mention budget; set once in New.
+	onMentionLimit func()
 }
 
 // NewSettingsService creates a SettingsService.
@@ -69,6 +74,8 @@ var allowedSettingKeys = map[string]struct{}{
 	JoinAlarmCountKey:           {},
 	JoinAlarmMinutesKey:         {},
 	JoinAlarmAutoLockdownKey:    {},
+	NewMemberWaitKey:            {},
+	MentionSpamLimitKey:         {},
 }
 
 // VoiceOwnerMovableKey says whether MOVE_MEMBERS holders may move the owner ("true"/"false"); missing means true.
@@ -254,6 +261,14 @@ func (s *SettingsService) Patch(ctx context.Context, actorID int64, updates map[
 
 	if err := s.st.ApplySettings(ctx, normalized); err != nil {
 		return nil, fmt.Errorf("Patch: %w", err)
+	}
+	_, waitChanged := normalized[NewMemberWaitKey]
+	_, modeChanged := normalized[registrationModeKey]
+	if (waitChanged || modeChanged) && s.onNewMemberWait != nil {
+		s.onNewMemberWait()
+	}
+	if _, ok := normalized[MentionSpamLimitKey]; ok && s.onMentionLimit != nil {
+		s.onMentionLimit()
 	}
 	for key := range normalized {
 		slog.Info("setting changed", "actor_id", actorID, "key", key)

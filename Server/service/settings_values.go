@@ -114,6 +114,10 @@ func normalizeValueSetting(key, value string) (normalized string, ok bool, err e
 		normalized, err = normalizeServerUploadMbps(key, value)
 	case DefaultNotificationLevelKey:
 		normalized, err = NormalizeDefaultNotificationLevel(key, value)
+	case MentionSpamLimitKey:
+		normalized, err = normalizeMentionSpamLimit(key, value)
+	case NewMemberWaitKey:
+		normalized, err = normalizeNewMemberWait(key, value)
 	case JoinAlarmCountKey, JoinAlarmMinutesKey, JoinAlarmAutoLockdownKey:
 		normalized, err = normalizeJoinAlarmSetting(key, value)
 	case VoiceOwnerMovableKey, GameActivityEnabledKey:
