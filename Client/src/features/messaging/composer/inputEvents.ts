@@ -166,3 +166,21 @@ export function wireCaretEvents(
     { signal: st.signal },
   );
 }
+
+/** A press on Send keeps focus in the box. On a phone a blur closes the
+ *  keyboard and unfolds the bars around the composer, so the button moves out
+ *  from under the finger and the tap's click never lands; the keyboard stays
+ *  open between messages, as in other chat apps. */
+export function wireSendKeepsFocus(
+  st: InputState,
+  textarea: HTMLTextAreaElement,
+  sendBtn: HTMLButtonElement,
+): void {
+  sendBtn.addEventListener(
+    "mousedown",
+    (e: MouseEvent) => {
+      if (document.activeElement === textarea) e.preventDefault();
+    },
+    { signal: st.signal },
+  );
+}

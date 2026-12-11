@@ -49,9 +49,9 @@
 # Re-run it deliberately before a release, or after changes to the hub, the
 # write path or the replay budget.
 #
-# FIVE PROFILES (B6-10, P5-S01), one cgroup recipe. `inputs.profile` selects the
-# scenario set inside Server/scripts/k6/ws-load.js; the legs and the extra
-# environment follow from it:
+# FIVE PROFILES (B6-10, P5-S01), one cgroup recipe. The profile (`inputs.profile`,
+# or the cron line via the pick job) selects the scenario set inside
+# Server/scripts/k6/ws-load.js; the legs and the extra environment follow from it:
 #
 #   capacity (default) — the B6-9 run, unchanged. Both legs. 25 k6 voice VUs
 #     AND the lk SFU cohort, one text channel, no extra server env.
@@ -124,9 +124,14 @@ name: Load Baseline
 on:
   # RE-05's weekly regression watch. A schedule only ever runs from the default
   # branch, so this file does nothing until it reaches main and then measures
-  # main's commit every week.
+  # main's commit every week. Three Sunday runs, an hour apart so their
+  # runners don't overlap much: capacity, scale at 1,000 connections (the Go
+  # driver), and voice-scale. The `pick` job maps each cron line to its
+  # profile; a new line here needs a matching branch there.
   schedule:
     - cron: "0 6 * * 0"
+    - cron: "0 7 * * 0"
+    - cron: "0 9 * * 0"
   workflow_dispatch:
     inputs:
       profile:
@@ -200,11 +205,46 @@ env:
   LK_CLI_VERSION: "2.18.6"
 
 jobs:
+  # The run's profile and scale size, in one place. A dispatch passes its
+  # inputs through; a scheduled run has no inputs, so its cron line decides.
+  # A job output rather than a long expression repeated in every field below:
+  # job-level `env` is not available to `name`, `timeout-minutes` or
+  # `strategy`, but `needs` is.
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      profile: ${{ steps.pick.outputs.profile }}
+      scale_connections: ${{ steps.pick.outputs.scale_connections }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          PROFILE_INPUT: ${{ inputs.profile }}
+          SCALE_CONNECTIONS_INPUT: ${{ inputs.scale_connections }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            case "$CRON" in
+              "0 6 * * 0") profile=capacity scale=2000 ;;
+              "0 7 * * 0") profile=scale scale=1000 ;;
+              "0 9 * * 0") profile=voice-scale scale=2000 ;;
+              *) echo "::error::cron '$CRON' has no profile in the pick job"; exit 1 ;;
+            esac
+          else
+            profile="${PROFILE_INPUT:-capacity}"
+            scale="${SCALE_CONNECTIONS_INPUT:-2000}"
+          fi
+          echo "profile=$profile scale_connections=$scale"
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
+          echo "scale_connections=$scale" >> "$GITHUB_OUTPUT"
+
   baseline:
-    name: ${{ inputs.profile || 'capacity' }} (${{ matrix.leg }}${{ matrix.tls == 'off' && ', tls off' || '' }}${{ matrix.scenario != '-' && format(', {0}', matrix.scenario) || '' }})
+    needs: pick
+    name: ${{ needs.pick.outputs.profile }} (${{ matrix.leg }}${{ matrix.tls == 'off' && ', tls off' || '' }}${{ matrix.scenario != '-' && format(', {0}', matrix.scenario) || '' }})
     # A scheduled run has no inputs, so every `inputs.X` below carries the
-    # same default the dispatch input declares. `|| 'x'` is the whole of the
-    # scheduled-vs-dispatched logic.
+    # same default the dispatch input declares. The profile and the scale
+    # size come from the pick job, which also knows the schedule.
     runs-on: ubuntu-latest
     # 45 min covers every profile whose k6 run is ~4.5 min (60 s ramp + 180 s
     # sustain + 20 s drain) on top of the build, boot and seeding. The ceiling
@@ -215,7 +255,7 @@ jobs:
     # promised rather than a timeout in the middle of a probe.
     # scale seeds scale_connections + 501 users at cost 12 (~10 min on two
     # cores) and runs ~11 min of load after its generator starts.
-    timeout-minutes: ${{ (inputs.profile || 'capacity') == 'ceiling-search' && 75 || (startsWith(inputs.profile || 'capacity', 'scale') && 90 || 45) }}
+    timeout-minutes: ${{ needs.pick.outputs.profile == 'ceiling-search' && 75 || (startsWith(needs.pick.outputs.profile, 'scale') && 90 || 45) }}
     # Per-run parameters, so the profile logic is one derive step rather than
     # an `if:` on a dozen steps. These sit at job scope, not workflow scope:
     # `matrix` is not an available context in the workflow-level `env:` block.
@@ -226,22 +266,22 @@ jobs:
       # scenario on: a profile choice rather than an eleventh input, because
       # actionlint caps workflow_dispatch at ten. scale-k6 is the scale profile
       # on the old k6 driver, kept so the two drivers can be compared.
-      PROFILE: ${{ (inputs.profile == 'scale-role-flip' || inputs.profile == 'scale-pgo' || inputs.profile == 'scale-k6') && 'scale' || inputs.profile || 'capacity' }}
+      PROFILE: ${{ (needs.pick.outputs.profile == 'scale-role-flip' || needs.pick.outputs.profile == 'scale-pgo' || needs.pick.outputs.profile == 'scale-k6') && 'scale' || needs.pick.outputs.profile }}
       # The load generator. scale and scale-pgo run Server/cmd/loadscale, a Go
       # driver with the same windows, traffic and gates as the k6 scale
       # profile: k6 spent its two CPUs before the server did at 2,000
       # connections, so its 2,000 run measured the generator. Every other
       # profile, and the role-flip scenario that only ws-load.js has, stays on k6.
-      DRIVER: ${{ (inputs.profile == 'scale' || inputs.profile == 'scale-pgo') && 'loadscale' || 'k6' }}
-      CPU_PROFILE: ${{ inputs.profile == 'scale-pgo' && '1' || '' }}
+      DRIVER: ${{ (needs.pick.outputs.profile == 'scale' || needs.pick.outputs.profile == 'scale-pgo') && 'loadscale' || 'k6' }}
+      CPU_PROFILE: ${{ needs.pick.outputs.profile == 'scale-pgo' && '1' || '' }}
       TLS_MODE: ${{ matrix.tls }}
       CEILING_MAX: ${{ inputs.ceiling_max || '500' }}
       SEED_USERS_INPUT: ${{ inputs.users || '250' }}
-      CONNECTIONS: ${{ startsWith(inputs.profile || 'capacity', 'scale') && (inputs.scale_connections || '2000') || inputs.connections || '100' }}
+      CONNECTIONS: ${{ startsWith(needs.pick.outputs.profile, 'scale') && needs.pick.outputs.scale_connections || inputs.connections || '100' }}
       SCALE_ACTIVE: ${{ inputs.scale_active || '0.1' }}
       SCALE_BURST_SEND_MS: ${{ inputs.scale_burst_send_ms || '2000' }}
       SCALE_HERD_SPREAD_S: "15"
-      SCALE_ROLE_FLIP_EVERY: ${{ inputs.profile == 'scale-role-flip' && '30' || '' }}
+      SCALE_ROLE_FLIP_EVERY: ${{ needs.pick.outputs.profile == 'scale-role-flip' && '30' || '' }}
       VOICE: ${{ inputs.voice || '25' }}
       EVENT_PERSISTENCE: ${{ inputs.event_persistence || 'on' }}
       VOICE_SCENARIO: ${{ matrix.scenario }}
@@ -257,11 +297,11 @@ jobs:
         # is pinned at self_signed — the shipped default — so the scheme
         # expressions below stay total. The ceiling leg runs only for capacity,
         # as before: it is a labelled headroom check, not a second measurement.
-        leg: ${{ fromJSON((inputs.profile || 'capacity') == 'capacity' && '["constrained", "ceiling"]' || '["constrained"]') }}
-        tls: ${{ fromJSON((inputs.profile || 'capacity') == 'operational' && '["self_signed", "off"]' || '["self_signed"]') }}
+        leg: ${{ fromJSON(needs.pick.outputs.profile == 'capacity' && '["constrained", "ceiling"]' || '["constrained"]') }}
+        tls: ${{ fromJSON(needs.pick.outputs.profile == 'operational' && '["self_signed", "off"]' || '["self_signed"]') }}
         # voice-scale's scenarios, one job each; "-" everywhere else. The
         # derive step turns a name into room counts.
-        scenario: ${{ fromJSON(inputs.profile == 'voice-scale' && '["room-25", "room-50", "room-100", "room-200", "room-400", "room-500", "rooms-20x15", "share-200", "cameras-50", "control-500"]' || '["-"]') }}
+        scenario: ${{ fromJSON(needs.pick.outputs.profile == 'voice-scale' && '["room-25", "room-50", "room-100", "room-200", "room-400", "room-500", "rooms-20x15", "share-200", "cameras-50", "control-500"]' || '["-"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1268,7 +1308,7 @@ jobs:
         with:
           # capacity keeps B6-9's exact artifact name, so the published runs
           # stay findable; the other profiles name themselves.
-          name: ${{ env.PROFILE == 'capacity' && format('capacity-{0}', matrix.leg) || format('capacity-{0}-{1}{2}{3}{4}{5}{6}', env.PROFILE, matrix.leg, matrix.tls == 'off' && '-off' || '', env.SCALE_ROLE_FLIP_EVERY != '' && '-role-flip' || '', env.CPU_PROFILE == '1' && '-pgo' || '', inputs.profile == 'scale-k6' && '-k6' || '', matrix.scenario != '-' && format('-{0}', matrix.scenario) || '') }}
+          name: ${{ env.PROFILE == 'capacity' && format('capacity-{0}', matrix.leg) || format('capacity-{0}-{1}{2}{3}{4}{5}{6}', env.PROFILE, matrix.leg, matrix.tls == 'off' && '-off' || '', env.SCALE_ROLE_FLIP_EVERY != '' && '-role-flip' || '', env.CPU_PROFILE == '1' && '-pgo' || '', needs.pick.outputs.profile == 'scale-k6' && '-k6' || '', matrix.scenario != '-' && format('-{0}', matrix.scenario) || '') }}
           path: |
             ${{ runner.temp }}/loadtest/k6-summary.json
             ${{ runner.temp }}/loadtest/voice-load.txt

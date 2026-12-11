@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 280 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 283 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -263,6 +263,9 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | GET     | `/api/v1/search`                                                     |
 | GET     | `/api/v1/server-icon`                                                |
 | GET     | `/api/v1/server-info`                                                |
+| DELETE  | `/api/v1/server/lockdown/`                                           |
+| GET     | `/api/v1/server/lockdown/`                                           |
+| PUT     | `/api/v1/server/lockdown/`                                           |
 | GET     | `/api/v1/stickers/`                                                  |
 | POST    | `/api/v1/stickers/`                                                  |
 | DELETE  | `/api/v1/stickers/{id}`                                              |
@@ -358,6 +361,7 @@ renamed once shipped, because clients compare it. The common ones:
 | `NOT_FOUND`                      | 404         | Resource (channel, message, user, invite, file, backup) not found                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `RATE_LIMITED`                   | 429         | Too many requests; `Retry-After` header gives the seconds left until a retry is allowed                                                                                                                                                                                                                                                                                                                                                                                    |
 | `AUTH_BUSY`                      | 429         | The bounded queue for password checks is full, or the request gave up waiting in it; nothing was checked or counted. Login, register and verify-totp set `Retry-After`                                                                                                                                                                                                                                                                                                     |
+| `REGISTRATION_PAUSED`            | 403         | A lockdown is on: `POST /api/v1/auth/register` refuses every new account and invite code until it ends (see [Server Lockdown](#server-lockdown))                                                                                                                                                                                                                                                                                                                           |
 | `LOGIN_SESSION_REQUIRED`         | 403         | An account-security route (password, two-factor, recovery codes or kit, sessions, account deletion, publishing a device key, changing the sign-in name) was called with an API token; sign in and use the login session                                                                                                                                                                                                                                                    |
 | `INVALID_INPUT` / `BAD_REQUEST`  | 400         | Missing required fields, invalid query params, a non-positive or non-numeric id in a path (emoji and sticker image routes answer 404 instead), or a file over the upload size limit. A JSON body that does not decode (an empty one included where the body is required) is always `400 INVALID_INPUT` "malformed request body" on the `/api/v1` routes and `400 BAD_REQUEST` "malformed request body" under `/admin/api` and `/api/v1/moderation/members` and `/channels` |
 | `PAYLOAD_TOO_LARGE`              | 413         | A JSON body past its route's size cap (every route that reads JSON, `/admin/api` included), or an upload body padded past its cap, the plugin-install upload included                                                                                                                                                                                                                                                                                                      |
@@ -516,6 +520,7 @@ application is anonymised and locked, and its username is released.
 | 400    | `INVALID_INPUT`       | Missing username or password, or weak password                                                                          |
 | 400    | `INVALID_CREDENTIALS` | In `invite` mode: missing or bad invite code, expired/revoked invite; any mode: duplicate username                      |
 | 403    | `FORBIDDEN`           | Registration is closed or unavailable while server-wide 2FA is required                                                 |
+| 403    | `REGISTRATION_PAUSED` | A lockdown is on: no new account in any mode, and the invite is not used                                                |
 | 429    | `RATE_LIMITED`        | Exceeded 3 registrations/minute from this IP; in `approval`/`open` mode, 5 per address per day or a full approval queue |
 | 429    | `AUTH_BUSY`           | The password-hashing queue is full (`Retry-After` set)                                                                  |
 | 500    | `INTERNAL_ERROR`      | Hashing failure, session creation failure, or DB error                                                                  |
@@ -3069,6 +3074,54 @@ List who redeemed an invite, newest first (at most 200 rows). An unknown code is
 ```
 
 `user_id` is `null` (and `username` empty) once the redeemer's account has been erased. Uses from before migration 055 have no row, so the list can be shorter than the invite's `uses`.
+
+---
+
+## Server Lockdown
+
+A lockdown stops new people getting in without changing `registration_mode`: while it is on,
+`POST /api/v1/auth/register` answers `403 REGISTRATION_PAUSED` in every mode and invite codes are
+not used. Existing members are not touched, and the first-run setup and owner recovery still work.
+It ends by itself at its end time; turning it off puts the server back exactly as it was. Every on
+and off writes an audit row (`lockdown_on`, `lockdown_off`). The admin settings PATCH refuses the
+`lockdown_until` and `lockdown_reason` rows; these routes are the only way to write them.
+
+The join alarm (settings `join_alarm_count`, default 10, `0` = off; `join_alarm_minutes`, default
+5; `join_alarm_auto_lockdown`, default `false`) can also switch a one-hour lockdown on by itself
+when that option is on. After an admin turns lockdown off, the alarm cannot switch it on again for
+one alarm window.
+
+**Auth:** Session, `MANAGE_SERVER`
+**Rate limit:** on and off share 10 requests/minute per IP
+
+### GET /api/v1/server/lockdown
+
+```json
+{ "active": true, "until": "2026-12-11T19:30:00Z", "reason": "Raid in progress" }
+```
+
+| Field    | Type    | Meaning                                                                   |
+| -------- | ------- | ------------------------------------------------------------------------- |
+| `active` | boolean | Whether new accounts are refused right now                                |
+| `until`  | string  | RFC 3339 end time; left out when off or when it lasts until turned off    |
+| `reason` | string  | The admin's short note, or the automatic one; left out when there is none |
+
+### PUT /api/v1/server/lockdown
+
+Turn lockdown on, replacing one already on. Answers the new state as above.
+
+```json
+{ "minutes": 60, "reason": "Raid in progress" }
+```
+
+| Field     | Type    | Required | Notes                                                                                       |
+| --------- | ------- | -------- | ------------------------------------------------------------------------------------------- |
+| `minutes` | integer | Yes      | `30`, `60`, `360` or `1440`; `0` lasts until turned off. Anything else is `400 BAD_REQUEST` |
+| `reason`  | string  | No       | One line of visible text, at most 128 characters                                            |
+
+### DELETE /api/v1/server/lockdown
+
+Turn lockdown off. Answers `{"active": false}`; turning off a lockdown that is not on changes nothing.
 
 ---
 
@@ -6061,7 +6114,8 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `backup_disk_ack`, `retention_days`,
 `upload_blocked_extensions`, `upload_allowed_extensions`, `afk_timeout_seconds`,
 `voice_owner_movable`, `game_activity_enabled`, `welcome_channel_id`,
-`voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`.
+`voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`,
+`join_alarm_count`, `join_alarm_minutes`, `join_alarm_auto_lockdown`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6130,6 +6184,15 @@ sends the
 [`notification_default`](protocol.md#notification_default-server---client-broadcast)
 frame to every connected client, so open apps follow it without reconnecting.
 The change is audited as `setting_change`.
+
+`join_alarm_count` (`0` = off, or `2` to `1000`; default 10), `join_alarm_minutes`
+(`1` to `60`; default 5) and `join_alarm_auto_lockdown` (boolean, stored
+`true`/`false`; default off) set the join alarm (see
+[Server Lockdown](#server-lockdown) and
+[`join_alarm`](protocol.md#join_alarm-server---client)). `MANAGE_SERVER` may
+change them; anything out of range is refused with `400`. The
+`lockdown_until` and `lockdown_reason` rows are refused here: they are set with
+`/api/v1/server/lockdown`.
 
 `server_upload_mbps` is the server's own upload speed in Mbit/s, typed by the
 admin: `0` (or no row) for not set, otherwise `1` to `100000`; anything else is

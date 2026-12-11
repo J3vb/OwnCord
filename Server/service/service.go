@@ -84,6 +84,9 @@ type Services struct {
 	Welcome        *WelcomeService
 	// Webhooks owns incoming webhooks; nil when the Store cannot hold them (a test double).
 	Webhooks *WebhookService
+	// Lockdown pauses new accounts and invites; JoinAlarm tells staff when many accounts arrive at once.
+	Lockdown  *LockdownService
+	JoinAlarm *JoinAlarm
 }
 
 // New creates all domain services wired together.
@@ -97,6 +100,9 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	users := NewUserService(st)
 	welcome := NewWelcomeService(st)
 	users.welcome = welcome
+	lockdown := NewLockdownService(st)
+	joinAlarm := NewJoinAlarm(st, lockdown)
+	lockdown.OnManualOff(joinAlarm.Reset)
 	moderation.users = users
 	blocks := NewBlockService(st)
 	messages := NewMessageService(st, permSvc, limiter)
@@ -142,6 +148,8 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	threads.SetArchiveWake(threadArchiver.Wake)
 	emoji := NewEmojiService(st, permSvc)
 	return &Services{
+		Lockdown:        lockdown,
+		JoinAlarm:       joinAlarm,
 		Webhooks:        newWebhooksIfStored(st, messages),
 		Welcome:         welcome,
 		Stickers:        newStickersIfStored(st, emoji),
