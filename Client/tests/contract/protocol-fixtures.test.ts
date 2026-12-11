@@ -405,7 +405,7 @@ describe("contract: wire fixtures through the client dispatcher", () => {
     expect(voiceStore.getState().voiceConfigs.get(2)).toMatchObject({
       quality: "medium",
       bitrate: 64000,
-      max_users: 200,
+      max_users: 0,
     });
   });
 

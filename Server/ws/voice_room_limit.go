@@ -14,6 +14,9 @@ import (
 // hovering around the mark does not repeat it on every join.
 const voiceRoomWarnCooldown = 30 * time.Minute
 
+// voiceRoomWarnTimeout bounds the role lookups that pick who gets a voice_room_warning.
+const voiceRoomWarnTimeout = 5 * time.Second
+
 // voiceRoomWarnings remembers when each room last warned: channel id -> time.Time.
 type voiceRoomWarnings struct {
 	last sync.Map

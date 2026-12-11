@@ -3229,10 +3229,9 @@ restricted by the user's permissions.
 ```
 
 `quality` is the server's `voice.quality` setting; there is no per-channel
-override. `max_users` is the limit the join was held to: for a server voice
-channel the smaller of its `voice_max_users` and the server-wide
-`voice_room_max_users`, `0` when neither sets one; for a DM or group call its
-own value only.
+override. `max_users` is the channel's own `voice_max_users` (`0` = none);
+the server-wide `voice_room_max_users` applies on top of it and is not sent
+here.
 
 Quality presets:
 
