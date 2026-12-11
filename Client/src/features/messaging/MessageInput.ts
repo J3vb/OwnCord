@@ -21,7 +21,12 @@ import { createInputSend } from "./composer/inputSend";
 import { createInputAttachments } from "./composer/inputAttachments";
 import { createInputDraft } from "./composer/inputDraft";
 import { createInputGifChip } from "./composer/inputGifChip";
-import { wireCaretEvents, wireFileDrop, wireTextareaInput } from "./composer/inputEvents";
+import {
+  wireCaretEvents,
+  wireFileDrop,
+  wireSendKeepsFocus,
+  wireTextareaInput,
+} from "./composer/inputEvents";
 import { wireExpressionPopup } from "./composer/inputPopups";
 import { loadComposerDeck } from "./composer/composerDeckLoad";
 import {
@@ -347,6 +352,7 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
     if (st.options.onUploadFile !== undefined) wireFileDrop(st, api, container);
     wireCaretEvents(st, api, textarea);
     sendBtn.addEventListener("click", api.handleSend, { signal: st.signal });
+    wireSendKeepsFocus(st, textarea, sendBtn);
     wireExpressionPopup(st, api, buttons);
 
     st.charCounter = createElement("span", {
