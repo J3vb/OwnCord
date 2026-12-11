@@ -142,9 +142,7 @@ func TestWebhookPost_EmbedsBecomeText(t *testing.T) {
 		Title: "Build", URL: "https://ci.example/1", Description: "passed",
 		Fields: []WebhookEmbedField{{Name: "branch", Value: "dev"}},
 	}
-	e.Footer = &struct {
-		Text string `json:"text"`
-	}{Text: "ci"}
+	e.Footer = &WebhookEmbedFooter{Text: "ci"}
 	res, err := f.svc.Post(context.Background(), f.id, f.tok, WebhookPostInput{Content: "intro", Embeds: []WebhookEmbed{e}})
 	if err != nil {
 		t.Fatalf("Post: %v", err)

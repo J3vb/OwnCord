@@ -116,11 +116,12 @@ func wafInlineEngine(paranoiaLevel int) (coraza.WAF, error) {
 				SecRule REQUEST_METHOD "@streq POST" "id:900009,phase:1,pass,nolog,chain"
 					SecRule REQUEST_URI "@rx ^/api/v1/batch([?]|$)" "ctl:requestBodyAccess=Off"
 
-				# A webhook post is chat text, like a WebSocket message, which no rule here sees either: code
-				# snippets and shell lines in it are ordinary content. Only the body is skipped; the URI,
-				# the headers and the route's per-IP limiter still apply.
-				SecRule REQUEST_METHOD "@streq POST" "id:900012,phase:1,pass,nolog,chain"
-					SecRule REQUEST_URI "@rx ^/api(/v1)?/webhooks/[0-9]+/[^/?]+([?]|$)" "ctl:requestBodyAccess=Off"
+				# A webhook post or message edit is chat text, like a WebSocket message, which no rule here
+				# sees either: code snippets and shell lines in it are ordinary content. That covers the post
+				# route, its /slack and /github variants and the edit of a posted message. Only the body is
+				# skipped; the URI, the headers and the route's per-IP limiter still apply.
+				SecRule REQUEST_METHOD "@rx ^(POST|PATCH)$" "id:900012,phase:1,pass,nolog,chain"
+					SecRule REQUEST_URI "@rx ^/api(/v1)?/webhooks/[0-9]+/[^/?]+(/slack|/github|/messages/[0-9]+)?([?]|$)" "ctl:requestBodyAccess=Off"
 			`, wafRequestBodyLimit, paranoiaLevel)),
 	)
 }

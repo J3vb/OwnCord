@@ -9,6 +9,8 @@ func TestWebhookToken(t *testing.T) {
 		"/api/v1/webhooks/12/secret":               "/api/v1/webhooks/12/***",
 		"https://h/api/v1/webhooks/12/secret?wait": "https://h/api/v1/webhooks/12/***?wait",
 		"/api/v1/channels/3":                       "/api/v1/channels/3",
+		"/api/webhooks/12/secret/github":           "/api/webhooks/12/***/github",
+		"/api/v1/webhooks/12/secret/messages/5":    "/api/v1/webhooks/12/***/messages/5",
 		"/api/%77ebhooks/7/secret":                 "/api/%77ebhooks/7/***",
 		"/%61pi/webhooks/7/secret":                 "/%61pi/webhooks/7/***",
 		"/api/%76%31/webhooks/7/secret":            "/api/%76%31/webhooks/7/***",

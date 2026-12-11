@@ -218,12 +218,8 @@ func TestWebhookEmbeds_Rendering(t *testing.T) {
 		Title: "T", URL: "javascript:alert(1)", Description: " d ",
 		Fields: append([]WebhookEmbedField{{}}, fields...), Timestamp: "2026-01-01",
 	}
-	e.Author = &struct {
-		Name string `json:"name"`
-	}{Name: " Ann "}
-	e.Footer = &struct {
-		Text string `json:"text"`
-	}{Text: "foot"}
+	e.Author = &WebhookEmbedAuthor{Name: " Ann "}
+	e.Footer = &WebhookEmbedFooter{Text: "foot"}
 	got := embedMarkdown(&e)
 	if strings.Contains(got, "javascript") || !strings.Contains(got, "**T**") || !strings.HasPrefix(got, "*Ann*\n") {
 		t.Errorf("embed = %q; want a plain title, no unsafe link", got)

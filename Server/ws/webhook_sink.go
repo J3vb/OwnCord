@@ -39,4 +39,25 @@ func (h *Hub) WebhookMessage(ctx context.Context, res *service.WebhookPostResult
 	})
 }
 
-var _ service.WebhookNotifier = (*Hub)(nil)
+// WebhookMessageEdited delivers the edit of a webhook message as a sequenced chat_edited to its channel's
+// readers, as an author's own edit is.
+func (h *Hub) WebhookMessageEdited(ctx context.Context, res *service.EditMessageResult) {
+	if res == nil {
+		return
+	}
+	h.EmitEvents(ctx, chatEditedEvents(res))
+}
+
+// WebhookMessageDeleted delivers the delete of a webhook message as a sequenced chat_deleted to its channel's
+// readers.
+func (h *Hub) WebhookMessageDeleted(ctx context.Context, res *service.DeleteMessageResult) {
+	if res == nil {
+		return
+	}
+	h.EmitEvents(ctx, chatDeletedEvents(res))
+}
+
+var (
+	_ service.WebhookNotifier        = (*Hub)(nil)
+	_ service.WebhookMessageNotifier = (*Hub)(nil)
+)

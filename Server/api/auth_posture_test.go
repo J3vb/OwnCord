@@ -47,8 +47,20 @@ var publicSurface = map[string]string{
 
 	"GET /api/v1/client-update/{target}/{current_version}": "the desktop updater's manifest; unauthenticated, per-IP rate-limited, signature checked client-side",
 
-	"POST /api/webhooks/{id}/{token}":    "an incoming webhook post; the unguessable id and token pair in the path is the credential, checked against a stored hash, and a bad pair is a uniform 404, per-IP rate-limited before the handler reads the body (TestWebhook*, docs/trust-model.md)",
-	"POST /api/v1/webhooks/{id}/{token}": "the same post under the versioned prefix",
+	"POST /api/webhooks/{id}/{token}":                     "an incoming webhook post; the unguessable id and token pair in the path is the credential, checked against a stored hash, and a bad pair is a uniform 404, per-IP rate-limited before the handler reads the body (TestWebhook*, docs/trust-model.md)",
+	"POST /api/v1/webhooks/{id}/{token}":                  "the same post under the versioned prefix",
+	"GET /api/webhooks/{id}/{token}":                      "the webhook's own address read back to the caller holding its token; same id and token check and uniform 404 as the post, no post limit spent",
+	"GET /api/v1/webhooks/{id}/{token}":                   "the same route under the versioned prefix",
+	"POST /api/webhooks/{id}/{token}/slack":               "the post in Slack's format; same credential, 404 and limits as the post",
+	"POST /api/v1/webhooks/{id}/{token}/slack":            "the same route under the versioned prefix",
+	"POST /api/webhooks/{id}/{token}/github":              "the post as a GitHub event; same credential, 404 and limits as the post",
+	"POST /api/v1/webhooks/{id}/{token}/github":           "the same route under the versioned prefix",
+	"GET /api/webhooks/{id}/{token}/messages/{msg}":       "a message this webhook posted in its current channel; same credential, any other message is the same 404",
+	"GET /api/v1/webhooks/{id}/{token}/messages/{msg}":    "the same route under the versioned prefix",
+	"PATCH /api/webhooks/{id}/{token}/messages/{msg}":     "edits a message this webhook posted; token and ownership re-checked in the write, shares the post limit",
+	"PATCH /api/v1/webhooks/{id}/{token}/messages/{msg}":  "the same route under the versioned prefix",
+	"DELETE /api/webhooks/{id}/{token}/messages/{msg}":    "deletes a message this webhook posted; token and ownership re-checked in the write, shares the post limit",
+	"DELETE /api/v1/webhooks/{id}/{token}/messages/{msg}": "the same route under the versioned prefix",
 
 	"GET /api/v1/ws": "in-band handshake authentication: the first frame carries the token and an anonymous socket is closed — TestProtocolFixtures/auth-failure pins the close",
 
