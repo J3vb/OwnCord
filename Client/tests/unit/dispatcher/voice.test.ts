@@ -425,6 +425,32 @@ describe("WS Dispatcher", () => {
     off();
   });
 
+  it("shows voice_room_warning as a long warning toast naming the room", () => {
+    mock.dispatch(
+      "ready",
+      readyEvent({
+        channels: [readyChannel({ id: 7, name: "Town Hall", type: "voice", category: "" })],
+        voice_states: [],
+        dm_channels: [],
+      }),
+    );
+    mockShowToast.mockClear();
+    mock.dispatch("voice_room_warning", { channel_id: 7, users: 160, limit: 200, measured: 200 });
+    expect(mockShowToast).toHaveBeenCalledWith(
+      "Town Hall has 160 people in voice. Its limit is 200; you can change it in the admin panel.",
+      "warning",
+      15_000,
+    );
+
+    mockShowToast.mockClear();
+    mock.dispatch("voice_room_warning", { channel_id: 99, users: 170, limit: 0, measured: 200 });
+    expect(mockShowToast).toHaveBeenCalledWith(
+      "A voice room has 170 people in voice. Rooms above 200 were not tested on a small server.",
+      "warning",
+      15_000,
+    );
+  });
+
   it("wires voice_token to handleVoiceToken", async () => {
     const { handleVoiceToken } = await import("../../../src/features/voice/livekitSession");
 

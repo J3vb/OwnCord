@@ -64,6 +64,7 @@ var allowedSettingKeys = map[string]struct{}{
 	GameActivityEnabledKey:      {},
 	WelcomeChannelKey:           {},
 	VoiceMaxVideoKbpsKey:        {},
+	VoiceRoomMaxUsersKey:        {},
 	ServerUploadMbpsKey:         {},
 	DefaultNotificationLevelKey: {},
 	JoinAlarmCountKey:           {},

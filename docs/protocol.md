@@ -2823,6 +2823,28 @@ it again in the admin panel recovers. A client that connects at the moment of th
 asking once per poll; the server refuses each set with
 `GAME_ACTIVITY_DISABLED`, so nothing is shown.
 
+### voice_room_warning (Server -> Client, direct)
+
+Sent to each online client of a user holding `ADMINISTRATOR` (the owner holds
+it) when a join brings a server voice channel to 80% of the server-wide
+`voice_room_max_users` limit, rounded up, or of 200 when that setting is `0`.
+A room whose own `voice_max_users` is below that mark never sends it. At most
+one per room per 30 minutes; the server logs it too
+(`voice_room_nearing_limit`). Unsequenced and never replayed: a client that
+was offline does not get it later.
+
+```json
+{
+  "type": "voice_room_warning",
+  "payload": { "channel_id": 10, "users": 160, "limit": 200, "measured": 200 }
+}
+```
+
+`users` is the room's size after the join, `limit` its effective limit (`0`
+when `voice_room_max_users` is `0`, even if the channel has its own) and `measured` the room size measured as safe on a 2 vCPU server
+([capacity](capacity.md#big-voice-rooms)). The app shows it as a warning toast.
+An older client ignores the frame.
+
 ### video_bitrate_cap (Server -> Client, broadcast)
 
 Sent to every connected client after an admin with `MANAGE_SERVER` saves the
@@ -3150,10 +3172,16 @@ the password (the server stores the grant before it sends `voice_moved`), and
 rejoin with no password gets in on the stored grant, and sees `PASSWORD_REQUIRED`
 only if the password changed meanwhile. Older servers ignore `password`.
 
-A channel with `voice_max_users` set refuses a join with `CHANNEL_FULL` once it
-holds that many users, except for a caller with `can_moderate_voice` in that
-channel (`permissions.AuthorizeVoiceModerator`): a voice moderator joins a full
-channel. Older servers apply the cap to everyone.
+A voice channel refuses a join with `CHANNEL_FULL` once it holds its limit:
+the smaller of its own `voice_max_users` and the server-wide largest-room
+setting `voice_room_max_users` (default 200, `0` = none; admin panel, Settings,
+Voice), where `0` on either side sets no limit from that side. A caller with
+`can_moderate_voice` in that channel (`permissions.AuthorizeVoiceModerator`)
+joins a full channel anyway. Older servers apply the cap to everyone and have
+no server-wide limit. A moderator move and the AFK move check the same limit.
+When a join brings a room to 80% of the server-wide limit (of 200 when there is
+none), online administrators get a
+[`voice_room_warning`](#voice_room_warning-server---client-direct).
 
 On success, server sends:
 
@@ -3222,7 +3250,9 @@ restricted by the user's permissions.
 ```
 
 `quality` is the server's `voice.quality` setting; there is no per-channel
-override.
+override. `max_users` is the channel's own `voice_max_users` (`0` = none);
+the server-wide `voice_room_max_users` applies on top of it and is not sent
+here.
 
 Quality presets:
 
@@ -4527,6 +4557,7 @@ tables below add per-type behavioral notes.
 | `voice_moved`           | No       | Direct to moved user                                                                                   |
 | `voice_disconnected`    | No       | Direct to disconnected user                                                                            |
 | `voice_config`          | No       | Direct to joiner                                                                                       |
+| `voice_room_warning`    | No       | Direct to online administrators                                                                        |
 | `voice_token`           | No       | Direct to joiner                                                                                       |
 | `member_join`           | Yes      | All clients                                                                                            |
 | `member_update`         | Yes      | All clients                                                                                            |

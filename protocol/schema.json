@@ -238,6 +238,12 @@
       "note": "the per-person video upload cap in bits/s (0 = none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume"
     },
     {
+      "wire": "voice_room_warning",
+      "go": "MsgTypeVoiceRoomWarning",
+      "ts": "VOICE_ROOM_WARNING",
+      "note": "a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed"
+    },
+    {
       "wire": "notification_default",
       "go": "MsgTypeNotificationDefault",
       "ts": "NOTIFICATION_DEFAULT",

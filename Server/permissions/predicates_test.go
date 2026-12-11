@@ -576,6 +576,26 @@ func TestAdministratorTierPredicates(t *testing.T) {
 	}
 }
 
+// TestCanReceiveVoiceRoomWarnings: only Administrator (which the owner holds) is told a voice room
+// nears its limit; MANAGE_SERVER or MOVE_MEMBERS alone does not see every channel the notice names.
+func TestCanReceiveVoiceRoomWarnings(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		perms int64
+		want  bool
+	}{
+		{"administrator", Administrator, true},
+		{"owner mask", AllPerms, true},
+		{"manage server alone", ManageServer, false},
+		{"move and mute members", MoveMembers | MuteMembers, false},
+		{"zero perms", 0, false},
+	} {
+		if got := CanReceiveVoiceRoomWarnings(c.perms); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // TestCanChangeOwnerOnlyGrant: only the owner changes an owner-tier bit; an
 // Administrator, a MANAGE_ROLES holder and a holder of the bit do not.
 func TestCanChangeOwnerOnlyGrant(t *testing.T) {

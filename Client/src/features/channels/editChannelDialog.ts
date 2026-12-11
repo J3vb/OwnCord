@@ -35,6 +35,7 @@ import {
   MAX_CHANNEL_NAME_LENGTH,
   MAX_CHANNEL_TOPIC_LENGTH,
 } from "./channelTypes";
+import { MAX_VOICE_VIDEO } from "./editChannelLimits";
 import { buildCategorySelect, categoryOptionValue } from "./channelCategorySelect";
 import {
   buildSlowModeField,
@@ -257,6 +258,7 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
         shellText("channelForm.videoLimitHint"),
         "edit-channel-max-video-input",
         channelVoiceMaxVideo ?? 0,
+        MAX_VOICE_VIDEO,
       );
       maxUsersInput = users.input;
       maxVideoInput = video.input;

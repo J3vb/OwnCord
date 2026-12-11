@@ -8,10 +8,12 @@ import (
 )
 
 // Bounds for numeric channel settings: SQLite would store a slow mode of six years or a
-// user limit of -3. Values match what clients offer (0 = unlimited in both voice cases).
+// user limit of -3. Values match what clients offer (0 = unlimited in both voice cases). A user limit
+// may go up to VoiceRoomMaxUsersCeiling; the server-wide room limit still caps it (EffectiveVoiceMaxUsers).
 const (
 	maxSlowModeSeconds = 21600
-	maxVoiceLimit      = 99
+	maxVoiceLimit      = VoiceRoomMaxUsersCeiling
+	maxVoiceVideoLimit = 99
 )
 
 func nsfwAuditSuffix(before, after bool) string {
@@ -74,8 +76,8 @@ func validateChannelBounds(req AdminChannelUpdate) error {
 		return fmt.Errorf("slow_mode must be between 0 and %d seconds%.0w", maxSlowModeSeconds, ErrBadRequest)
 	case req.VoiceMaxUsers < 0 || req.VoiceMaxUsers > maxVoiceLimit:
 		return fmt.Errorf("voice_max_users must be between 0 and %d%.0w", maxVoiceLimit, ErrBadRequest)
-	case req.VoiceMaxVideo < 0 || req.VoiceMaxVideo > maxVoiceLimit:
-		return fmt.Errorf("voice_max_video must be between 0 and %d%.0w", maxVoiceLimit, ErrBadRequest)
+	case req.VoiceMaxVideo < 0 || req.VoiceMaxVideo > maxVoiceVideoLimit:
+		return fmt.Errorf("voice_max_video must be between 0 and %d%.0w", maxVoiceVideoLimit, ErrBadRequest)
 	}
 	return nil
 }

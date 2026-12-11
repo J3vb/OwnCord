@@ -103,6 +103,12 @@ anything an operator must do first.)
 
 ### Added
 
+- **A limit on how big one voice room gets, 200 by default.** A 2 vCPU server carries 200 people in one room; past that sound starts to break up. Change it in the admin panel under Settings, Voice, "Largest voice room" (0 = no limit, up to 1,000). A channel's own user limit can only make a room smaller; voice moderators can still join a full room.
+- **Administrators get a warning in the app when a voice room reaches 80% of that limit** (160 people by default), at most once per room every 30 minutes. Needs the updated app.
+
+### Changed
+
+- **Voice channels without their own user limit now stop at 200 people** after the update. Raise or remove the limit in the admin panel if your server is big enough. A channel's own user limit can now go up to 1,000 (was 99).
 - **Admins can pause new members with a lockdown.** For 30 minutes up to 24 hours, or until turned off: sign-ups and invite codes stop, the sign-up mode stays as it was, and it ends by itself. Needs `MANAGE_SERVER`.
 - **Moderators are told when many people join at once.** By default 10 new accounts in 5 minutes; admins can change the numbers, turn it off, or let it switch a one-hour lockdown on by itself (off by default).
 

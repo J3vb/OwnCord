@@ -248,6 +248,21 @@ export interface VideoBitrateCapPayload {
 }
 
 /**
+ * `voice_room_warning` — a voice room reached 80% of its size limit. Sent only
+ * to online administrators, at most once per room per 30 minutes.
+ * `limit` is the room's limit after the server-wide one, 0 when the server
+ * sets none;
+ * `measured` is the room size measured on a 2 vCPU server. Unsequenced and
+ * never replayed.
+ */
+export interface VoiceRoomWarningPayload {
+  readonly channel_id: number;
+  readonly users: number;
+  readonly limit: number;
+  readonly measured: number;
+}
+
+/**
  * `notification_default` — an admin saved the server's default notification
  * level: "all", "mentions", or "" when none is set. Unsequenced and not
  * replayed; `auth_ok` carries the same value on every connect and resume.

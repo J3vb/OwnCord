@@ -62,19 +62,48 @@ function updateVideoHint(){
   el.textContent=up&&cap?videoViewerHint(/** @type {HTMLInputElement} */(up).value,/** @type {HTMLSelectElement} */(cap).value):'';
 }
 function videoCapChanged(){updateVideoHint();markSettingsChanged()}
-const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS];
+/* The most people one voice room may hold; 0 is no limit, unset is the
+   measured default (service.VoiceRoomMaxUsersKey). A channel's own user limit
+   can only lower it. The numbers are docs/capacity.md's: a 2 vCPU server
+   carries 200 in one room with no loss and its voice server is full at about
+   400. Administrators get a notice in the app at 80% of it. */
+const ROOM_MAX_KEY='voice_room_max_users';
+const ROOM_MAX_DEFAULT='200';
+const ROOM_MEASURED=200;
+const ROOM_FULL=400;
+const ROOM_MAX_CEILING=1000;
+/* A stored value as the field shows it; unset is the default the server applies. */
+function roomMaxNorm(v){const t=String(v==null?'':v).trim();return t===''?ROOM_MAX_DEFAULT:t}
+/* The guide under the field: what was measured and when the notice comes. */
+function roomMaxHint(v){
+  const t=String(v==null?'':v).trim();
+  if(!/^\d{1,4}$/.test(t)||t==='1'||Number(t)>ROOM_MAX_CEILING)return'Enter 0 for no limit, or a number from 2 to '+ROOM_MAX_CEILING+'.';
+  const n=Number(t);
+  const measured='Measured: a 2 vCPU server carries '+ROOM_MEASURED+' people in one room with no loss; its voice server is full at about '+ROOM_FULL+', where sound breaks up.';
+  if(n===0)return'Warning: no limit. '+measured+' Administrators still get a notice in the app at '+Math.ceil(ROOM_MEASURED*0.8)+' people.';
+  const warnAt=Math.max(Math.ceil(n*0.8),2);
+  if(n>ROOM_MEASURED)return'Warning: above what was measured. '+measured+' Only go higher on a bigger server. Administrators get a notice in the app at '+warnAt+' people.';
+  return measured+' Administrators get a notice in the app at '+warnAt+' people.';
+}
+function updateRoomMaxHint(){
+  const el=document.getElementById('roomMaxHint'),input=document.getElementById('s-'+ROOM_MAX_KEY);
+  if(el&&input)el.textContent=roomMaxHint(/** @type {HTMLInputElement} */(input).value);
+}
+function roomMaxChanged(){updateRoomMaxHint();markSettingsChanged()}
+const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS];
 /* An extension list as the server stores it: lower case, no dots, deduped,
    comma-separated; so a respelled but equal list is not a change. */
 function extListNorm(v){return[...new Set(String(v||'').split(/[\s,]+/).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))].join(',')}
-function settingNorm(k,v){return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
+function settingNorm(k,v){return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
 function settingsFormValues(keys){
   const out={};
   keys.forEach(k=>{
     const el=document.getElementById('s-'+k);if(!el)return;
     if(el instanceof HTMLFieldSetElement){const r=el.querySelector('input:checked');out[k]=r instanceof HTMLInputElement?r.value:'';return}
     const raw=/** @type {HTMLInputElement} */(el).value;
-    // A typed upload speed goes to the server as typed, so a bad edit is refused instead of saved as 0.
-    out[k]=el.classList.contains('toggle')?(el.classList.contains('on')?'true':'false'):k===UPLOAD_MBPS_KEY?(raw.trim()||'0'):settingNorm(k,raw);
+    // A typed upload speed or room limit goes to the server as typed, so a bad edit is refused instead of
+    // saved as 0 (for the room limit, an emptied field would otherwise lift it).
+    out[k]=el.classList.contains('toggle')?(el.classList.contains('on')?'true':'false'):k===UPLOAD_MBPS_KEY?(raw.trim()||'0'):k===ROOM_MAX_KEY?raw.trim():settingNorm(k,raw);
   });
   return out;
 }
@@ -173,7 +202,7 @@ async function renderSettings(){
   html+=settingsCard('Access & registration',regModeCards(v('registration_mode')||'invite'));
   html+=settingsCard('Security',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-require_2fa-name">Require two-factor authentication</div><div class="setting-desc" id="s-require_2fa-desc">Every member must turn on 2FA before they can use the server</div></div><div class="setting-ctrl"><button class="toggle '+(on?'on':'')+'" id="s-require_2fa" role="switch" aria-checked="'+on+'" aria-labelledby="s-require_2fa-name" aria-describedby="s-require_2fa-desc" data-action="toggleSetting"></button></div></div>');
-  html+=await voiceCard(v('afk_timeout_seconds')||AFK_TIMEOUT_DEFAULT,isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY));
+  html+=await voiceCard(v('afk_timeout_seconds')||AFK_TIMEOUT_DEFAULT,isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)));
   const gameActivityOn=settingNorm(GAME_ACTIVITY_KEY,v(GAME_ACTIVITY_KEY))==='true';
   html+=settingsCard('Member activity (games and music)',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+GAME_ACTIVITY_KEY+'-name">Show what members are playing and listening to</div><div class="setting-desc" id="s-'+GAME_ACTIVITY_KEY+'-desc">This covers games and music. Turn it off and no one sees what anyone is playing or listening to on this server. Games and songs already shown are cleared at once, and members\' apps stop sending them</div></div><div class="setting-ctrl"><button class="toggle '+(gameActivityOn?'on':'')+'" id="s-'+GAME_ACTIVITY_KEY+'" role="switch" aria-checked="'+gameActivityOn+'" aria-labelledby="s-'+GAME_ACTIVITY_KEY+'-name" aria-describedby="s-'+GAME_ACTIVITY_KEY+'-desc" data-action="toggleSetting"></button></div></div>');
@@ -229,7 +258,7 @@ async function renderSettings(){
 function afkSelect(id,opts,cur,attrs){
   return'<select class="filter-select" id="'+id+'"'+attrs+'>'+opts.map(([val,label])=>'<option value="'+esc(val)+'"'+(val===cur?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
 }
-async function voiceCard(timeout,movable,videoCap,uploadRaw){
+async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax){
   let channels=null,chErr='';
   try{const r=await api('GET','/channels');if(Array.isArray(r))channels=r}catch(e){chErr=e.message||''}
   const voice=(channels||[]).filter(c=>c.type==='voice');
@@ -251,6 +280,10 @@ async function voiceCard(timeout,movable,videoCap,uploadRaw){
     +'<div id="afkWarnings" aria-live="polite">'+warnings+'</div>'
     +settingsRow('afk_timeout_seconds','Move after','How long a member must stay idle, on top of the 10 minutes the app waits before marking them idle',timeoutSel)
     +moving
+    +'<h4 class="setting-sub">Room size</h4>'
+    +settingsRow(ROOM_MAX_KEY,'Largest voice room','The most people one voice channel may hold at once. 0 is no limit. A channel\'s own user limit can only make it smaller. Voice moderators can still join a full room',
+      '<input class="form-input" type="number" min="0" max="'+ROOM_MAX_CEILING+'" step="1" inputmode="numeric" id="s-'+ROOM_MAX_KEY+'" value="'+esc(roomMax)+'" aria-describedby="s-'+ROOM_MAX_KEY+'-desc roomMaxHint" data-input-action="roomMaxChanged">')
+    +'<div class="setting-desc" id="roomMaxHint" role="status" aria-live="polite">'+esc(roomMaxHint(roomMax))+'</div>'
     +'<h4 class="setting-sub">Video</h4>'
     +settingsRow(VIDEO_CAP_KEY,'Max video upload per person','The most one person may send for camera and screen share together. Lower it when your server\'s upload line is limited: every viewer of a stream gets their own copy from the server. Members\' apps follow it at once, with no rejoin: each viewer receives at most this much from one person (camera and share together)',afkSelect('s-'+VIDEO_CAP_KEY,videoCapOptions(videoCap),videoCap,' aria-describedby="s-'+VIDEO_CAP_KEY+'-desc" data-change-action="videoCapChanged"'))
     +'<div class="setting-desc" id="videoCapHint" role="status" aria-live="polite">'+esc(videoViewerHint(uploadRaw,videoCap))+'</div>'
@@ -938,7 +971,7 @@ async function confirmApplyUpdate(){
 }
 
 Object.assign(ACTIONS,{showPendingMembers,applyRetention,toggleRetentionEdit,applyUpdate,checkRestoreConfirm,clearChannelRetention,confirmApplyUpdate,
-  chooseBackupEverything,confirmBackupOtherDisk,downloadStoredArchive,confirmDeleteBackup,confirmRestore,createBackup,downloadArchive,downloadBackup,discardSettings,markBackupPolicyChanged,markSettingsChanged,videoCapChanged,
+  chooseBackupEverything,confirmBackupOtherDisk,downloadStoredArchive,confirmDeleteBackup,confirmRestore,createBackup,downloadArchive,downloadBackup,discardSettings,markBackupPolicyChanged,markSettingsChanged,videoCapChanged,roomMaxChanged,
   openApplyRetention,openChannelRetention,openDeleteBackupModal,openRestoreModal,saveBackupPolicy,saveChannelRetention,
   saveSettings,saveAfkChannel,syncUpdateConfirm,uploadServerIcon,removeServerIcon,
   reloadPage(){location.reload()},

@@ -109,6 +109,7 @@ const (
 	MsgTypeUploadPolicy        = "upload_policy"        // the upload file-type lists after the owner saves them in the admin panel
 	MsgTypeGameActivityPolicy  = "game_activity_policy" // WP 8.3e-2: whether game activity is shown on this server, unsequenced, after an admin saves the switch; auth_ok carries it on every connect and resume
 	MsgTypeVideoBitrateCap     = "video_bitrate_cap"    // the per-person video upload cap in bits/s (0 = none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+	MsgTypeVoiceRoomWarning    = "voice_room_warning"   // a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed
 	MsgTypeNotificationDefault = "notification_default" // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
 	MsgTypeServerRestart       = "server_restart"
 	MsgTypeJoinAlarm           = "join_alarm"         // Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced

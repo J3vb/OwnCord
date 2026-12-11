@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/service"
 )
 
 // bigVoiceRoom seeds n members into one voice channel, each connected with a stored E2EE key and every
@@ -17,6 +18,10 @@ func bigVoiceRoom(t *testing.T, n int, features clientFeatures) (*Hub, *Client, 
 	database := newHarvestVoiceDB(t)
 	chID := mustCreateVoiceChannel(t, database, "big-room")
 	ctx := context.Background()
+	// The room is bigger than the server-wide default room limit, so lift it.
+	if err := database.SetSetting(ctx, service.VoiceRoomMaxUsersKey, "0"); err != nil {
+		t.Fatalf("lift the room limit: %v", err)
+	}
 	h := newTestHubWith(t, HubOptions{DB: database, LiveKit: healthyTestLiveKit(t)})
 	var firstID int64
 	for i := range n {

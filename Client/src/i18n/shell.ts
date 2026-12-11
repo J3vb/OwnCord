@@ -191,7 +191,8 @@ export const shellText = defineCatalog("shell", {
   "channelForm.joinToCreateHint":
     "Joining this channel opens the member's own temporary room next to it. The room is deleted once it has been empty for 30 seconds.",
   "channelForm.userLimit": "User Limit",
-  "channelForm.userLimitHint": "How many members may be connected at once. 0 = unlimited.",
+  "channelForm.userLimitHint":
+    "How many members may be connected at once. 0 = only the server's largest-room limit.",
   "channelForm.videoLimit": "Video Limit",
   "channelForm.videoLimitHint":
     "How many may have a camera or screen share on at once. 0 = unlimited.",

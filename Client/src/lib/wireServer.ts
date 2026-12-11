@@ -339,6 +339,7 @@ export type {
   VoiceTokenPayload,
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  VoiceRoomWarningPayload,
   NotificationDefaultPayload,
   DmRecipient,
   DmChannelPayload,
