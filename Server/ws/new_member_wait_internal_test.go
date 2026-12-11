@@ -62,3 +62,40 @@ func TestNewMemberWait_EndTimerPushesCanSend(t *testing.T) {
 		t.Fatal("can_send = false after the wait's end timer fired, want true")
 	}
 }
+
+// Turning the wait on while a young member is connected arms the end timer from the refresh, and re-arming
+// for the same end keeps one timer per member.
+func TestNewMemberWait_RefreshArmsOneTimerPerMember(t *testing.T) {
+	t.Parallel()
+	h, svc, send, chID, userID := newMemberWaitHubFixture(t)
+	if _, err := svc.Settings.Patch(context.Background(), 1, map[string]string{service.NewMemberWaitKey: "0"}); err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+	if _, err := svc.Settings.Patch(context.Background(), 1, map[string]string{service.NewMemberWaitKey: "30"}); err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if v, ok := h.waitTimers.Load(userID); ok {
+			if left := time.Until(v.(*waitTimer).until); left < 29*time.Minute {
+				t.Fatalf("timer ends in %v, want about 30 minutes", left)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no wait timer armed after the wait was turned on")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if waitCanSend(t, send, chID, 3*time.Second) {
+		// The first frame may predate the second save; the last one must lock the composer.
+		if waitCanSend(t, send, chID, 3*time.Second) {
+			t.Fatal("can_send = true after the wait was turned on, want false")
+		}
+	}
+	first, _ := h.waitTimers.Load(userID)
+	h.RefreshUserChannels(userID)
+	if again, _ := h.waitTimers.Load(userID); again != first {
+		t.Fatal("a refresh for the same wait end replaced the timer")
+	}
+}
