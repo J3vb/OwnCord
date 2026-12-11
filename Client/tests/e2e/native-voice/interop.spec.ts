@@ -1209,6 +1209,14 @@ test("a native share's audio reaches the browser as stereo with the channels apa
       timeout: 60_000,
     })
     .toBeGreaterThan(0);
+  // The peer reports its publish once the sender's codec reads stereo, or
+  // after ten seconds of trying: an answer that raced the track's first
+  // packets is renegotiated first, and the channels below are read after it.
+  await expect
+    .poll(() => events.some((e) => e.type === "screenAudio" && e.phase === "published"), {
+      timeout: 20_000,
+    })
+    .toBe(true);
   await page.waitForTimeout(2_000);
 
   const reading = await page.evaluate(async () => {

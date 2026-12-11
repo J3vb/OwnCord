@@ -48,6 +48,7 @@ impl NativeSession {
             return (retired, Err(e));
         }
         let sid = publication.sid();
+        stereo_watch::watch_stereo(participant, sid.clone(), "music");
         *lock(&self.music_audio) = Some(VideoPublication::new(sid.clone()));
         self.music_feed = Some(feed);
         (retired, Ok(sid.to_string()))

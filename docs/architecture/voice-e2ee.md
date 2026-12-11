@@ -853,6 +853,17 @@ encoder. OwnCord builds against a vendored livekit
 channels (`screen_audio_source()`). `session/tests.rs` locks the flag. The
 music share uses the same options.
 
+**An answer that races the first packets.** livekit-server looks a track up
+among the published and then the pending tracks under separate locks, so an
+answer built just as the share's audio starts flowing can find neither and
+leave `stereo=1` out (about one share in a hundred in CI). After both publishes,
+and after a full reconnect republishes them (`session/events.rs`),
+`session/stereo_watch.rs` reads the sender's negotiated codec every 500 ms for
+five seconds from when it first shows and, when it reads mono, asks for one
+more negotiation (the vendored `renegotiate_publisher`), at most three times.
+The track is then published, so the next answer finds it and carries
+`stereo=1`.
+
 **Not exercised here.** No sound server exists in CI, so the webview side is
 proved with fakes (the track, the room routing, the picker) and the capture by
 the fake-server tests in LP-8a. **Known limits:** ALSA-only, JACK-only and

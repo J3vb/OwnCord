@@ -178,6 +178,7 @@ impl NativeSession {
             return Err(e);
         }
         let sid = publication.sid();
+        stereo_watch::watch_stereo(participant, sid.clone(), "screen audio");
         *lock(&self.screen_audio) = Some(VideoPublication::of_capture(sid.clone(), Some(capture)));
         self.share_audio = feed;
         Ok(sid.to_string())
