@@ -246,6 +246,7 @@ describe("Server/admin/static — Settings page", () => {
     expect(headings).toEqual([
       "General",
       "Access & registration",
+      "New members and raids",
       "Security",
       "Voice",
       "Member activity (games and music)",

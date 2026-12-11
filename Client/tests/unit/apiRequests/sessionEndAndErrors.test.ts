@@ -338,6 +338,9 @@ describe("error mapping", () => {
       ["LAST_ROLE", "x", "error.lastRole"],
       ["PUSH_DISABLED", "x", "error.pushDisabled"],
       ["LOGIN_SESSION_REQUIRED", "x", "error.loginSessionRequired"],
+      ["NEW_MEMBER_WAIT", "x", "error.newMemberWait"],
+      ["MENTION_LIMIT", "x", "error.mentionLimit"],
+      ["REGISTRATION_PAUSED", "x", "error.registrationPaused"],
     ] as const)("%s maps to %s copy", (code, message, key) => {
       expect(serverErrorCopy(code, message)).toBe(connectText(key));
     });
@@ -362,6 +365,9 @@ describe("error mapping", () => {
         "LAST_ROLE",
         "PUSH_DISABLED",
         "LOGIN_SESSION_REQUIRED",
+        "NEW_MEMBER_WAIT",
+        "MENTION_LIMIT",
+        "REGISTRATION_PAUSED",
       ];
       const copies = codes.map((c) => serverErrorCopy(c, "x"));
       expect(copies.every((c) => typeof c === "string" && c.length > 0)).toBe(true);

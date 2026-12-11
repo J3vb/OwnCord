@@ -26,6 +26,7 @@ import {
 } from "./threadCommands";
 import { createRequestModal, showDialogError, waitForReply } from "@lib/ui/requestDialog";
 import { threadsText } from "../../i18n/threads";
+import { connectText } from "../../i18n/connect";
 import { WsErrorCode } from "@lib/protocolTypes";
 
 /** How long to wait for the server's answer before saying so. */
@@ -57,6 +58,10 @@ export function createErrorText(code: string): string {
       return threadsText("create.error.BAD_REQUEST");
     case WsErrorCode.TIMED_OUT:
       return threadsText("create.error.TIMED_OUT");
+    case WsErrorCode.NEW_MEMBER_WAIT:
+      return connectText("error.newMemberWait");
+    case WsErrorCode.MENTION_LIMIT:
+      return connectText("error.mentionLimit");
     case "UNCONFIRMED":
       return threadsText("create.error.UNCONFIRMED");
     case "OFFLINE":

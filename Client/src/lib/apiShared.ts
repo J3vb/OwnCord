@@ -187,6 +187,11 @@ const FIXED_ERROR_COPY = new Map<string, Parameters<typeof connectText>[0]>([
   [RestErrorCode.LAST_ROLE, "error.lastRole"],
   [RestErrorCode.PUSH_DISABLED, "error.pushDisabled"],
   [RestErrorCode.LOGIN_SESSION_REQUIRED, "error.loginSessionRequired"],
+  // The same codes on the WebSocket and REST: the new-member wait, the mention
+  // budget, and sign-up refused during a lockdown.
+  [RestErrorCode.NEW_MEMBER_WAIT, "error.newMemberWait"],
+  [RestErrorCode.MENTION_LIMIT, "error.mentionLimit"],
+  [RestErrorCode.REGISTRATION_PAUSED, "error.registrationPaused"],
 ]);
 
 const PERMISSION_REFUSAL =

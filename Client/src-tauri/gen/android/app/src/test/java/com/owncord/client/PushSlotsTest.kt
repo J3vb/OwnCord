@@ -46,6 +46,12 @@ class PushSlotsTest {
   }
 
   @Test
+  fun readsTheJoinAlarmPush() {
+    assertEquals(PushPayload.JOIN_ALARM, PushPayload.kindOf("""{"t":"join_alarm"}"""))
+    assertNull(PushPayload.channelOf("""{"t":"join_alarm"}"""))
+  }
+
+  @Test
   fun readsTheDmARingIsFor() {
     assertEquals(PushPayload.RING, PushPayload.kindOf("""{"t":"ring","c":42}"""))
     assertEquals(42L, PushPayload.channelOf("""{"t":"ring","c":42}"""))

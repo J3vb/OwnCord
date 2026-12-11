@@ -291,6 +291,7 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
   private fun drop(instance: String) {
     PushAlerts.clear(context, instance)
     PushAttention.clear(context, instance)
+    PushJoinAlarm.clear(context, instance)
     PushStore.forget(context, instance)
     try {
       UnifiedPush.unregister(context, instance)

@@ -194,6 +194,11 @@ describe("WS Dispatcher", () => {
       "you are timed out",
     ],
     [
+      "rolls back the optimistic presence status on a NEW_MEMBER_WAIT refusal",
+      "NEW_MEMBER_WAIT",
+      "new members wait a few minutes",
+    ],
+    [
       "rolls back the optimistic presence status on a REQUEST_TIMEOUT refusal",
       "REQUEST_TIMEOUT",
       "the server is busy",

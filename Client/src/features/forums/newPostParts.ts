@@ -7,6 +7,7 @@ import type { Disposable } from "@lib/disposable";
 import { createElement, setText } from "@lib/dom";
 import { WsErrorCode } from "@lib/protocolTypes";
 import { forumsText } from "../../i18n/forums";
+import { connectText } from "../../i18n/connect";
 import { MAX_MESSAGE_LEN } from "../messaging/messageLimits";
 import { fieldGroup } from "./postTagPicker";
 
@@ -25,6 +26,10 @@ export function postErrorText(code: string): string {
       return forumsText("error.BAD_REQUEST");
     case WsErrorCode.TIMED_OUT:
       return forumsText("error.TIMED_OUT");
+    case WsErrorCode.NEW_MEMBER_WAIT:
+      return connectText("error.newMemberWait");
+    case WsErrorCode.MENTION_LIMIT:
+      return connectText("error.mentionLimit");
     case WsErrorCode.CONFLICT:
       return forumsText("error.CONFLICT");
     case "UNCONFIRMED":

@@ -21,6 +21,7 @@ import { resolveDisplayName } from "../../lib/ui/avatar";
 import { shellText } from "../../i18n/shell";
 import { safetyText } from "../../i18n/safety";
 import { formatUntil } from "../safety/timeText";
+import { newMemberWaitEndText } from "../safety/newMemberWait";
 import { rowActivity } from "../members/listeningLine";
 import { ownIdentityTitle, verifyPresentation } from "../voice/peerVerification";
 import type { VoiceChannelChromeModel, VoiceStatusModel } from "./voiceRow.view";
@@ -44,6 +45,8 @@ export interface VoiceRowInputs {
   readonly selfId: number | null;
   readonly connectionStatus: UiState["connectionStatus"];
   readonly timeout: SafetyState["timeout"];
+  /** When the viewer's new-member wait ends (server clock), or absent/null when none runs. */
+  readonly newMemberWaitEndsAt?: number | null;
   /** Sorted ids of the voice channels whose `canMoveVoice` is true: the rows a drag may move from. */
   readonly movable: readonly number[];
   /** Members sharing music (you included), or absent when none does. */
@@ -202,6 +205,15 @@ function sessionChrome(
   return out;
 }
 
+/** Why the viewer's own restriction refuses a join: a timeout, else the new-member wait. */
+function joinRestrictionText(inputs: VoiceRowInputs): string | null {
+  if (inputs.timeout !== null) {
+    return safetyText("timeout.voice", { time: formatUntil(inputs.timeout.expiresAt) });
+  }
+  const waitEnd = inputs.newMemberWaitEndsAt ?? null;
+  return waitEnd === null ? null : newMemberWaitEndText("voice", waitEnd);
+}
+
 /** A voice channel's own row model, from the snapshot. */
 export function voiceChannelChrome(
   channel: Channel,
@@ -209,11 +221,8 @@ export function voiceChannelChrome(
   tree = false,
 ): VoiceChannelChromeModel {
   const joined = inputs.currentChannelId === channel.id;
-  // A timeout refuses a join (TIMED_OUT) but never a leave.
-  const timeoutReason =
-    joined || inputs.timeout === null
-      ? null
-      : safetyText("timeout.voice", { time: formatUntil(inputs.timeout.expiresAt) });
+  // A timeout refuses a join (TIMED_OUT) but never a leave; so does the new-member wait.
+  const timeoutReason = joined ? null : joinRestrictionText(inputs);
   // Frozen while the socket is not live, else while timed out.
   let frozenReason = timeoutReason;
   if (inputs.connectionStatus !== "connected") {

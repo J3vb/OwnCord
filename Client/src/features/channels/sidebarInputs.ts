@@ -19,6 +19,7 @@ import { voiceStore } from "@stores/voice.store";
 import { voiceSessionsStore, type VoiceSessionsState } from "@stores/voiceSessions.store";
 import type { PeerVerification, VoiceState } from "@stores/voice.store";
 import { safetyStore, type SafetyState } from "../safety/store";
+import { newMemberWaitStore, type NewMemberWait } from "../safety/newMemberWait";
 import type { ChannelListInputs } from "./channelRowModel";
 import type { VoiceRowInputs } from "./voiceRowModel";
 
@@ -40,6 +41,7 @@ function projectVoiceInputs(
   safety: SafetyState,
   localMute: object,
   sessions: VoiceSessionsState,
+  newMemberWaitEndsAt: number | null,
 ): VoiceRowInputs {
   const voiceMembers = new Map<number, Member>();
   const addMember = (uid: number): void => {
@@ -67,6 +69,7 @@ function projectVoiceInputs(
     selfId: auth.user?.id ?? null,
     connectionStatus: ui.connectionStatus,
     timeout: safety.timeout,
+    newMemberWaitEndsAt,
     movable: movable.toSorted((a, b) => a - b),
     localMute,
     sessions,
@@ -103,6 +106,7 @@ function sameCallInputs(a: VoiceRowInputs, b: VoiceRowInputs): boolean {
     a.selfId !== b.selfId ||
     a.connectionStatus !== b.connectionStatus ||
     a.timeout !== b.timeout ||
+    a.newMemberWaitEndsAt !== b.newMemberWaitEndsAt ||
     a.localMute !== b.localMute ||
     a.sessions !== b.sessions
   );
@@ -143,9 +147,20 @@ function projectSidebarInputs(
   followed: FollowedThreadsView,
   sessions: VoiceSessionsState,
   pins: SidebarPinsState,
+  wait: NewMemberWait | null,
 ): SidebarInputs {
   return {
-    voice: projectVoiceInputs(voice, members, auth, channels, ui, safety, localMute, sessions),
+    voice: projectVoiceInputs(
+      voice,
+      members,
+      auth,
+      channels,
+      ui,
+      safety,
+      localMute,
+      sessions,
+      wait?.endsAt ?? null,
+    ),
     list: {
       channels: channels.channels,
       activeChannelId: channels.activeChannelId,
@@ -230,6 +245,7 @@ export function selectSidebarInputs(
       followedThreadsStore,
       voiceSessionsStore,
       sidebarPinsStore,
+      newMemberWaitStore,
     ],
     projectSidebarInputs,
     onChange,

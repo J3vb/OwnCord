@@ -193,6 +193,11 @@ export interface ReadyPayload {
    * does not lock it out of sending. Absent from older servers.
    */
   readonly server_time_ms?: number;
+  /**
+   * When the viewer's new-member wait ends (RFC 3339). Present only while it
+   * runs; until then every action a timeout refuses answers NEW_MEMBER_WAIT.
+   */
+  readonly new_member_wait_until?: string;
 }
 
 /** One active timeout: who, and until when (RFC 3339). Never the reason or actor. */
@@ -277,6 +282,17 @@ export interface ModQueuePayload {
   readonly report_id?: string;
   readonly appeal_id?: string;
   readonly state: string;
+}
+
+/**
+ * join_alarm: `count` new accounts joined within `minutes`, to
+ * MODERATE_MEMBERS holders only, unsequenced and never replayed. `lockdown`
+ * is true when the alarm switched the automatic lockdown on. Names no account.
+ */
+export interface JoinAlarmPayload {
+  readonly count: number;
+  readonly minutes: number;
+  readonly lockdown: boolean;
 }
 
 export type {

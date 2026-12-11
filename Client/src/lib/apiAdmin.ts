@@ -220,6 +220,14 @@ export function createAdminApi(t: ApiTransport) {
     },
 
     /**
+     * Turn the server lockdown on for `minutes` (30, 60, 360 or 1440; 0 lasts
+     * until turned off), replacing one already on. MANAGE_SERVER.
+     */
+    startLockdown(minutes: number, signal?: AbortSignal): Promise<void> {
+      return t.request("NoBody", "PUT", "/server/lockdown", { minutes }, signal);
+    },
+
+    /**
      * The admin user page, which carries the ban state the roster cannot: a
      * banned member is removed from the roster entirely (MEMBER_BAN), so this
      * is the only way back to them. The server pages it (limit caps at 500,

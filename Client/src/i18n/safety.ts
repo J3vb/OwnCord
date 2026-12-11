@@ -17,6 +17,9 @@ export const safetyText = defineCatalog("safety", {
   "timeout.composer": "You can't send messages until {time}",
   "timeout.react": "You can't add reactions until {time}",
   "timeout.voice": "You can't join voice until {time}",
+  "newMemberWait.composer": "New members can post in {time}",
+  "newMemberWait.react": "New members can add reactions at {time}",
+  "newMemberWait.voice": "New members can join voice at {time}",
   "tab.standingOk": "Your account is in good standing.",
   "tab.activeRestrictions": {
     one: "{count} active restriction",

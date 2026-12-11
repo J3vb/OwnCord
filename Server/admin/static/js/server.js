@@ -90,11 +90,39 @@ function updateRoomMaxHint(){
   if(el&&input)el.textContent=roomMaxHint(/** @type {HTMLInputElement} */(input).value);
 }
 function roomMaxChanged(){updateRoomMaxHint();markSettingsChanged()}
-const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS];
+/* New members and raids: the join alarm, the new-member wait and the mention
+   budget ride the save bar; the lockdown has its own endpoint and applies at
+   once. Each number's range is the server's (service settings validation), so
+   a value it would refuse is caught here first and says why. */
+const AUTO_LOCKDOWN_KEY='join_alarm_auto_lockdown';
+const RAID_NUMBERS={
+  join_alarm_count:{def:'10',min:0,max:1000,skip:1,label:'New accounts that raise the alarm',rule:'0 (off) or 2 to 1000'},
+  join_alarm_minutes:{def:'5',min:1,max:60,label:'Within',rule:'1 to 60 minutes'},
+  new_member_wait_minutes:{def:'',min:0,max:1440,label:'New-member wait',rule:'empty (automatic), 0 (off) or up to 1440 minutes'},
+  mention_spam_limit:{def:'30',min:0,max:1000,label:'Mentions per minute',rule:'0 (off) or up to 1000'},
+};
+const RAID_KEYS=[...Object.keys(RAID_NUMBERS),AUTO_LOCKDOWN_KEY];
+const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
+/* A raid setting as the server reads it: unset is its default, a toggle is true/false. */
+function raidNorm(k,v){
+  if(k===AUTO_LOCKDOWN_KEY)return(v==='true'||v==='1')?'true':'false';
+  return String(v==null?'':v).trim()||RAID_NUMBERS[k].def;
+}
+/* The first raid value in `body` the server would refuse, as a sentence, with its key; null when all pass. */
+function raidSettingsProblem(body){
+  for(const k of Object.keys(RAID_NUMBERS)){
+    if(!(k in body))continue;
+    const r=RAID_NUMBERS[k],raw=String(body[k]);
+    if(raw===''&&r.def==='')continue;
+    const n=/^\d{1,5}$/.test(raw)?Number(raw):NaN;
+    if(!(n>=r.min&&n<=r.max)||(r.skip&&n===1))return{key:k,text:r.label+': use '+r.rule+'.'};
+  }
+  return null;
+}
 /* An extension list as the server stores it: lower case, no dots, deduped,
    comma-separated; so a respelled but equal list is not a change. */
 function extListNorm(v){return[...new Set(String(v||'').split(/[\s,]+/).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))].join(',')}
-function settingNorm(k,v){return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
+function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
 function settingsFormValues(keys){
   const out={};
   keys.forEach(k=>{
@@ -200,6 +228,7 @@ async function renderSettings(){
     +settingsRow('appeal_contact','Appeal contact','Shown to a banned member when they try to sign in, so they know how to reach you. Leave empty to show nothing. Up to 200 characters.','<input class="form-input" id="s-appeal_contact" value="'+esc(v('appeal_contact'))+'" aria-describedby="s-appeal_contact-desc" data-input-action="markSettingsChanged">')
     +serverIconRow(v('server_icon')));
   html+=settingsCard('Access & registration',regModeCards(v('registration_mode')||'invite'));
+  html+=await raidCard(v);
   html+=settingsCard('Security',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-require_2fa-name">Require two-factor authentication</div><div class="setting-desc" id="s-require_2fa-desc">Every member must turn on 2FA before they can use the server</div></div><div class="setting-ctrl"><button class="toggle '+(on?'on':'')+'" id="s-require_2fa" role="switch" aria-checked="'+on+'" aria-labelledby="s-require_2fa-name" aria-describedby="s-require_2fa-desc" data-action="toggleSetting"></button></div></div>');
   html+=await voiceCard(v('afk_timeout_seconds')||AFK_TIMEOUT_DEFAULT,isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)));
@@ -305,6 +334,76 @@ async function welcomeCard(current){
   const opts=[['','Off']].concat(text.map(c=>[String(c.id),c.name+(c.archived?' (archived)':'')]));
   return settingsCard('Welcome messages',settingsRow(WELCOME_KEY,'Welcome channel',hint,afkSelect('s-'+WELCOME_KEY,opts,current,' aria-describedby="s-'+WELCOME_KEY+'-desc" data-change-action="markSettingsChanged"')));
 }
+/* New members and raids. The lockdown part reads GET /api/v1/server/lockdown
+   (Manage Server, as this page is) and saves on its own buttons; the rest are
+   ordinary settings on the save bar. */
+const LOCKDOWN_DURATIONS=[['30','30 minutes'],['60','1 hour'],['360','6 hours'],['1440','24 hours'],['0','Until turned off']];
+const LOCKDOWN_REASON_MAX=128;
+async function lockdownApi(method,body){
+  const init={method,headers:{'Authorization':'Bearer '+state.token}};
+  if(body!==undefined){init.headers['Content-Type']='application/json';init.body=JSON.stringify(body)}
+  const res=await fetch('/api/v1/server/lockdown',init);
+  if(res.status===401){handleSessionExpired();throw new Error('Your session expired — sign in again.')}
+  const text=await res.text();
+  let data=null;
+  if(text){try{data=JSON.parse(text)}catch(e){data=null}}
+  if(!res.ok)throw new Error((data&&(data.message||data.error))||text.trim()||res.statusText);
+  return data||{active:false};
+}
+function lockdownStateText(ld){
+  if(!ld||!ld.active)return'Off. People can join as the sign-up mode allows.';
+  const d=ld.until?utcDate(ld.until):null;
+  const when=d&&!isNaN(d.getTime())?'On until '+d.toLocaleString():'On until turned off';
+  return when+'. Sign-ups and invite codes are paused.'+(ld.reason?' Reason: '+ld.reason:'');
+}
+function showLockdownState(ld){
+  const st=document.getElementById('lockdownState');if(st){st.textContent=lockdownStateText(ld);st.style.color=''}
+  const off=document.getElementById('lockdownOffBtn');if(off)off.hidden=!(ld&&ld.active);
+  const on=document.getElementById('lockdownOnBtn');if(on)on.textContent=ld&&ld.active?'Replace lockdown':'Turn on lockdown';
+}
+function lockdownFailed(e){
+  const st=document.getElementById('lockdownState');
+  if(st){st.textContent='Not changed: '+e.message;st.style.color='var(--text-danger)'}
+}
+async function startLockdown(){return once('lockdown',async()=>{
+  const sel=document.getElementById('lockdownMinutes');
+  const input=document.getElementById('lockdownReason');
+  if(!(sel instanceof HTMLSelectElement)||!(input instanceof HTMLInputElement))return;
+  const reason=input.value.replace(/\s+/g,' ').trim();
+  if([...reason].length>LOCKDOWN_REASON_MAX){lockdownFailed(new Error('The reason can be at most '+LOCKDOWN_REASON_MAX+' characters.'));return}
+  const body={minutes:parseInt(sel.value,10)};
+  if(reason)body.reason=reason;
+  try{showLockdownState(await lockdownApi('PUT',body));showToast('Lockdown on')}
+  catch(e){lockdownFailed(e)}
+})}
+async function stopLockdown(){return once('lockdown',async()=>{
+  try{showLockdownState(await lockdownApi('DELETE'));showToast('Lockdown off')}
+  catch(e){lockdownFailed(e)}
+})}
+function raidNumberRow(k,name,desc,v){
+  const r=RAID_NUMBERS[k];
+  return settingsRow(k,name,desc,'<input class="form-input" type="number" min="'+r.min+'" max="'+r.max+'" step="1" inputmode="numeric" id="s-'+k+'" value="'+esc(String(v(k)||'').trim())+'" placeholder="'+esc(r.def||'Automatic')+'" aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged">');
+}
+async function raidCard(v){
+  let ld=null,ldErr='';
+  try{ld=await lockdownApi('GET')}catch(e){ldErr=e.message||'Could not read the lockdown.'}
+  const auto=raidNorm(AUTO_LOCKDOWN_KEY,v(AUTO_LOCKDOWN_KEY))==='true';
+  return settingsCard('New members and raids',
+    '<h4 class="setting-sub">Lockdown</h4>'
+    +'<div class="setting-row"><div class="setting-info"><label class="setting-name" for="lockdownMinutes">Pause new members</label><div class="setting-desc" id="lockdownDesc">Stops sign-ups and invite codes in every sign-up mode without changing it. Members already here are not affected. It ends by itself. Applies as soon as you choose, without Save</div>'
+    +'<div class="setting-desc" id="lockdownState" role="status"'+(ldErr?' style="color:var(--text-danger)"':'')+'>'+esc(ldErr?'Not read: '+ldErr:lockdownStateText(ld))+'</div></div>'
+    +'<div class="setting-ctrl afk-ctrl">'+afkSelect('lockdownMinutes',LOCKDOWN_DURATIONS,'60',' aria-describedby="lockdownDesc"')
+    +'<label class="sr-only" for="lockdownReason">Lockdown reason (optional)</label><input class="form-input" id="lockdownReason" maxlength="'+LOCKDOWN_REASON_MAX+'" placeholder="Reason (optional)">'
+    +'<div class="btn-row"><button class="btn btn-accent" id="lockdownOnBtn" data-action="startLockdown">'+(ld&&ld.active?'Replace lockdown':'Turn on lockdown')+'</button>'
+    +'<button class="btn btn-ghost" id="lockdownOffBtn" data-action="stopLockdown"'+(ld&&ld.active?'':' hidden')+'>Turn off</button></div></div></div>'
+    +'<h4 class="setting-sub">Join alarm</h4>'
+    +raidNumberRow('join_alarm_count','New accounts that raise the alarm','Moderators are told when this many accounts join within the time below. 0 turns the alarm off; otherwise 2 to 1000',v)
+    +raidNumberRow('join_alarm_minutes','Within (minutes)','The window the accounts are counted in, 1 to 60 minutes',v)
+    +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+AUTO_LOCKDOWN_KEY+'-name">Lock down by itself</div><div class="setting-desc" id="s-'+AUTO_LOCKDOWN_KEY+'-desc">When the alarm goes off, also pause new members for one hour. After you turn a lockdown off, the alarm waits one window before it can do this again</div></div><div class="setting-ctrl"><button class="toggle '+(auto?'on':'')+'" id="s-'+AUTO_LOCKDOWN_KEY+'" role="switch" aria-checked="'+auto+'" aria-labelledby="s-'+AUTO_LOCKDOWN_KEY+'-name" aria-describedby="s-'+AUTO_LOCKDOWN_KEY+'-desc" data-action="toggleSetting"></button></div></div>'
+    +'<h4 class="setting-sub">New members</h4>'
+    +raidNumberRow('new_member_wait_minutes','New-member wait (minutes)','How long a new account that holds only the default role waits before it can post, react, upload, start a DM or join voice. Empty is automatic: 5 minutes in open sign-up mode, off in the others. 0 turns it off; at most 1440',v)
+    +raidNumberRow('mention_spam_limit','Mentions per minute','How many mentions a member may send in a minute; @everyone and @here count 10. A message over it is not sent, and a second one within 10 minutes times the sender out for 10 minutes. Moderators are exempt. 0 turns it off; at most 1000',v));
+}
 async function afkWarningsHtml(ch){
   if(!ch)return'';
   const out=[];
@@ -391,6 +490,14 @@ async function saveSettings(){
   if(btn instanceof HTMLButtonElement){if(btn.disabled)return;btn.disabled=true}
   const body=settingsDiff(settingsFormValues(SETTINGS_KEYS));
   if(!Object.keys(body).length){setSettingsChanged(false);showToast('Settings saved');return}
+  const bad=raidSettingsProblem(body);
+  if(bad){
+    showToast(bad.text,'error');
+    const el=document.getElementById('s-'+bad.key);if(el){el.setAttribute('aria-invalid','true');el.focus()}
+    if(btn instanceof HTMLButtonElement)btn.disabled=false;
+    return;
+  }
+  RAID_KEYS.forEach(k=>{const el=document.getElementById('s-'+k);if(el)el.removeAttribute('aria-invalid')});
   try{
     state._settings={...state._settings,...await api('PATCH','/settings',body)};
     if('server_name' in body&&state.me){state.me.server_name=body.server_name;renderTopbar()}
@@ -973,6 +1080,6 @@ async function confirmApplyUpdate(){
 Object.assign(ACTIONS,{showPendingMembers,applyRetention,toggleRetentionEdit,applyUpdate,checkRestoreConfirm,clearChannelRetention,confirmApplyUpdate,
   chooseBackupEverything,confirmBackupOtherDisk,downloadStoredArchive,confirmDeleteBackup,confirmRestore,createBackup,downloadArchive,downloadBackup,discardSettings,markBackupPolicyChanged,markSettingsChanged,videoCapChanged,roomMaxChanged,
   openApplyRetention,openChannelRetention,openDeleteBackupModal,openRestoreModal,saveBackupPolicy,saveChannelRetention,
-  saveSettings,saveAfkChannel,syncUpdateConfirm,uploadServerIcon,removeServerIcon,
+  saveSettings,saveAfkChannel,syncUpdateConfirm,uploadServerIcon,removeServerIcon,startLockdown,stopLockdown,
   reloadPage(){location.reload()},
   toggleSetting(){toggleSwitch(this);markSettingsChanged()}});

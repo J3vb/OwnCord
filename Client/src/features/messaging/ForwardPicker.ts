@@ -36,6 +36,7 @@ import {
 } from "./forwardSend";
 import { MAX_MESSAGE_LEN } from "./messageLimits";
 import { forwardText } from "../../i18n/forward";
+import { connectText } from "../../i18n/connect";
 import { shellText } from "../../i18n/shell";
 import { WsErrorCode } from "@lib/protocolTypes";
 
@@ -66,6 +67,8 @@ function reasonText(code: string | null): string {
       return forwardText("reason.SLOW_MODE");
     case WsErrorCode.TIMED_OUT:
       return forwardText("reason.TIMED_OUT");
+    case WsErrorCode.NEW_MEMBER_WAIT:
+      return connectText("error.newMemberWait");
     case WsErrorCode.ATTACHMENTS_UNAVAILABLE:
       return forwardText("reason.ATTACHMENTS_UNAVAILABLE");
     case WsErrorCode.REQUEST_TIMEOUT:

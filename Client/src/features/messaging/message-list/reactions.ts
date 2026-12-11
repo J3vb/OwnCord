@@ -11,6 +11,7 @@ import { uiStore } from "@stores/ui.store";
 import { safetyStore } from "../../safety/store";
 import { safetyText } from "../../../i18n/safety";
 import { formatUntil } from "../../safety/timeText";
+import { newMemberWaitActionText } from "../../safety/newMemberWait";
 import { shellText } from "../../../i18n/shell";
 import type { MessageListOptions } from "../MessageList";
 import { attachReactionTooltip } from "./reactionTooltip";
@@ -29,6 +30,8 @@ export function reactionLockReason(canReact?: boolean): string | null {
   const timeout = safetyStore.getState().timeout;
   if (timeout !== null)
     return safetyText("timeout.react", { time: formatUntil(timeout.expiresAt) });
+  const waiting = newMemberWaitActionText("react");
+  if (waiting !== null) return waiting;
   // Only an explicit false locks; absent (an older server) leaves reacting on.
   return canReact === false ? messagingText("reaction.channelLocked") : null;
 }

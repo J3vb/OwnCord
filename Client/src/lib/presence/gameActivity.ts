@@ -66,6 +66,7 @@ export const GAME_ACTIVITY_POLL_MS = 15_000;
 const RETRYABLE_REFUSALS: ReadonlySet<string> = new Set([
   WsErrorCode.RATE_LIMITED,
   WsErrorCode.TIMED_OUT,
+  WsErrorCode.NEW_MEMBER_WAIT,
   WsErrorCode.REQUEST_TIMEOUT,
   // The switch is off but this client missed the off frame: the
   // next poll asks again, so the game shows once the switch is back on. It is

@@ -28,6 +28,7 @@ import type {
   MentionCountPayload,
   ModActionPayload,
   ModQueuePayload,
+  JoinAlarmPayload,
   NsfwAckPayload,
   PollCreateOkPayload,
   PollEndOkPayload,
@@ -169,6 +170,7 @@ export type ServerMessage =
   | (WsEnvelope<ReadStatePayload> & { readonly type: "read_state" })
   | (WsEnvelope<ChannelActivityPayload> & { readonly type: "channel_activity" })
   | (WsEnvelope<ModQueuePayload> & { readonly type: "mod_queue" })
+  | (WsEnvelope<JoinAlarmPayload> & { readonly type: "join_alarm" })
   | (WsEnvelope<MemberTimeoutsPayload> & { readonly type: "member_timeouts" })
   | (WsEnvelope<RolesUpdatePayload> & { readonly type: "roles_update" })
   | (WsEnvelope<EmojiUpdatePayload> & { readonly type: "emoji_update" })
