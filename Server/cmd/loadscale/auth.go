@@ -27,6 +27,8 @@ type run struct {
 	c       *clients
 	m       *registry
 	startMS int64
+	// burst is the login burst's timeline, nil outside it.
+	burst *loginTimeline
 }
 
 func (r *run) nowMS() int64 { return time.Now().UnixMilli() }
@@ -86,6 +88,9 @@ func (r *run) authenticate(ctx context.Context, vu int, appRetry bool) string {
 			_ = json.Unmarshal(res.body, &e)
 			if e.Error == "AUTH_BUSY" {
 				r.m.add("auth_admission_refused", r.phaseNow(), 1)
+				if appRetry {
+					r.burst.add("busy", time.Now())
+				}
 			} else {
 				r.m.add("auth_rate_limited", r.phaseNow(), 1)
 			}
@@ -117,6 +122,9 @@ func (r *run) authenticate(ctx context.Context, vu int, appRetry bool) string {
 				return ""
 			}
 			r.m.add("auth_time", r.phaseNow(), float64(time.Since(start).Microseconds())/1000)
+			if appRetry {
+				r.burst.add("ok", time.Now())
+			}
 			return ok.Token
 		}
 	}
@@ -133,6 +141,7 @@ func (r *run) loginBurst(ctx context.Context) {
 	if !sleepCtx(ctx, time.Until(time.UnixMilli(r.startMS+int64(r.p.loginAtS())*1000))) {
 		return
 	}
+	r.burst.begin()
 	var wg sync.WaitGroup
 	for i := range r.p.logins {
 		wg.Go(func() {
@@ -145,6 +154,7 @@ func (r *run) loginBurst(ctx context.Context) {
 				// A sign-in the run's end cut off is not one the app gave up on.
 				if ctx.Err() == nil {
 					r.m.add("login_burst_giveups", nil, 1)
+					r.burst.add("giveup", start)
 				}
 				return
 			}
