@@ -8,8 +8,25 @@
 
 # OwnCord
 
+**Your own Discord-style chat server: one small program, end-to-end encrypted
+calls, and no ads, no paywall and no ID checks.**
+
 OwnCord is a self-hosted chat app I build for me and my friends. It has text
 channels, voice and video, and a server you own.
+
+## Why OwnCord
+
+- **Calls only your friends can hear.** Voice, video and screen share are
+  end-to-end encrypted, so not even the server owner can listen in. Text is
+  stored on your server, which you control
+  ([what the owner can read](docs/security.md#what-you-the-owner-can-read)).
+- **Light to run.** One Go program with a SQLite file, plus LiveKit for voice,
+  which the server can download and run for you. A 2 vCPU / 4 GB machine
+  carries about 2,000 people online ([capacity](docs/capacity.md)).
+- **Nothing to pay, nobody to ask.** No ads, no paid tier, no age or ID
+  checks, and phone notifications without Google services.
+- **Easy to move in.** It looks and feels like what your friends already use,
+  and the admin panel imports a Discord channel export with its history.
 
 > **Stable, and still a hobby project.**
 > I build this for fun and run it for a small group of friends. It is not a
@@ -104,6 +121,8 @@ Security is reviewed in regular passes. Each review is a dated audit, listed in
 - **Several servers.** Server tabs across the top in Command Deck, or a server rail with Home for your direct messages in Classic.
 - **Bring your Discord history.** The admin panel imports a Discord channel
   export, with the original authors on each message.
+- **Webhooks.** Incoming webhooks take Discord's message format (and Slack's
+  `text`), so a tool that posts to a Discord webhook can post here instead.
 - **Files and links.** Uploads with inline images and video, a Media panel per
   channel and a My uploads page. Link previews are built by your server, so
   your members' computers never contact the linked site.
