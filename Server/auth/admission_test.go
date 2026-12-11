@@ -425,6 +425,7 @@ func TestAdmissionBudget_RetryKeepsItsPlaceAheadOfNewerWaiters(t *testing.T) {
 	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "early"); ok {
 		t.Fatal("the early login was admitted with every slot held")
 	}
+	b.AgeArrivalForTest("early", time.Second)
 	if b.ArrivalsForTest() != 1 {
 		t.Fatalf("remembered arrivals = %d, want 1", b.ArrivalsForTest())
 	}
@@ -466,8 +467,10 @@ func TestAdmissionBudget_EarlierArrivalWinsARaceOfRetries(t *testing.T) {
 		if _, _, ok := b.Acquire(context.Background(), time.Millisecond, key); ok {
 			t.Fatalf("%s admitted with every slot held", key)
 		}
-		time.Sleep(2 * time.Millisecond)
 	}
+	// Clock ticks are coarse on some systems: set the arrivals apart explicitly.
+	b.AgeArrivalForTest("first", 2*time.Second)
+	b.AgeArrivalForTest("second", time.Second)
 
 	order := make(chan string, 2)
 	var wg sync.WaitGroup
@@ -574,6 +577,7 @@ func TestAdmissionBudget_CancelledRetryPassesTheSlotOn(t *testing.T) {
 	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "early"); ok {
 		t.Fatal("admitted with every slot held")
 	}
+	b.AgeArrivalForTest("early", time.Second)
 	admitted := make(chan bool, 1)
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -615,6 +619,7 @@ func TestAdmissionBudget_DisplacedWaiterIsRefusedAtOnce(t *testing.T) {
 	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "old"); ok {
 		t.Fatal("admitted with every slot held")
 	}
+	b.AgeArrivalForTest("old", time.Second)
 
 	// One hold ahead is 1 s, two are 2 s: "new" fits a 1.5 s deadline alone,
 	// and not once "old" goes in front of it.
@@ -713,6 +718,7 @@ func TestAdmissionBudget_DisplacedKeylessWaiterKeepsNothing(t *testing.T) {
 	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "old"); ok {
 		t.Fatal("admitted with every slot held")
 	}
+	b.AgeArrivalForTest("old", time.Second)
 	done := make(chan time.Duration, 1)
 	go func() {
 		_, retry, ok := b.Acquire(context.Background(), 1500*time.Millisecond, "")
