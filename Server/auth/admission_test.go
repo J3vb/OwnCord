@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -160,7 +161,7 @@ func waitQueued(t *testing.T, b *auth.AdmissionBudget, n int) {
 // With a free slot and nobody queued, Acquire admits at once, like TryAcquire.
 func TestAdmissionBudget_AcquireWithAFreeSlotAdmitsAtOnce(t *testing.T) {
 	b := auth.NewAdmissionBudget(1)
-	release, retry, ok := b.Acquire(context.Background(), time.Second)
+	release, retry, ok := b.Acquire(context.Background(), time.Second, "")
 	if !ok || retry != 0 {
 		t.Fatalf("Acquire on a free budget = ok %v, retry %v; want admitted with no retry hint", ok, retry)
 	}
@@ -192,7 +193,7 @@ func TestAdmissionBudget_AcquireAdmitsEveryWaiterInFIFOOrder(t *testing.T) {
 	admitted := make(chan admission, callers)
 	for i := range callers {
 		go func() {
-			release, _, ok := b.Acquire(context.Background(), 10*time.Second)
+			release, _, ok := b.Acquire(context.Background(), 10*time.Second, "")
 			if !ok {
 				t.Errorf("caller %d refused", i)
 				admitted <- admission{i, func() {}}
@@ -243,7 +244,7 @@ func TestAdmissionBudget_CancelledWaiterLeavesWithoutASlot(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		_, retry, ok := b.Acquire(ctx, 10*time.Second)
+		_, retry, ok := b.Acquire(ctx, 10*time.Second, "")
 		done <- result{retry, ok}
 	}()
 	waitQueued(t, b, 1)
@@ -279,7 +280,7 @@ func TestAdmissionBudget_WaiterPastItsDeadlineIsRefused(t *testing.T) {
 	// The deadline sits just past the estimated wait, so the caller queues
 	// and is refused only when it runs out.
 	b.SetAvgHoldForTest(10 * time.Millisecond)
-	if _, retry, ok := b.Acquire(context.Background(), 30*time.Millisecond); ok || retry <= 0 {
+	if _, retry, ok := b.Acquire(context.Background(), 30*time.Millisecond, ""); ok || retry <= 0 {
 		t.Fatalf("Acquire past its deadline = (ok %v, retry %v), want refused with a positive hint", ok, retry)
 	}
 	if b.QueuedForTest() != 0 || b.InFlight() != 1 {
@@ -301,12 +302,12 @@ func TestAdmissionBudget_FullQueueRefusesAtOnceWithARetryHint(t *testing.T) {
 	}
 	// Deadlines far past the estimated wait, so only the cap can refuse.
 	for range qcap {
-		wg.Go(func() { b.Acquire(ctx, time.Hour) })
+		wg.Go(func() { b.Acquire(ctx, time.Hour, "") })
 	}
 	waitQueued(t, b, qcap)
 
 	start := time.Now()
-	_, retry, ok := b.Acquire(context.Background(), time.Hour)
+	_, retry, ok := b.Acquire(context.Background(), time.Hour, "")
 	if ok {
 		t.Fatal("a full queue admitted one more")
 	}
@@ -346,11 +347,11 @@ func TestAdmissionBudget_UnservableWaitRefusesAtOnce(t *testing.T) {
 	// 6 s holds on 2 slots: the first waiter faces 3 s, inside a 5 s
 	// deadline; the next, with one waiter ahead, faces 6 s, past it.
 	b.SetAvgHoldForTest(6 * time.Second)
-	wg.Go(func() { b.Acquire(ctx, 5*time.Second) })
+	wg.Go(func() { b.Acquire(ctx, 5*time.Second, "") })
 	waitQueued(t, b, 1)
 
 	start := time.Now()
-	_, retry, ok := b.Acquire(context.Background(), 5*time.Second)
+	_, retry, ok := b.Acquire(context.Background(), 5*time.Second, "")
 	if ok {
 		t.Fatal("a caller the budget cannot serve inside its wait was admitted")
 	}
@@ -397,4 +398,209 @@ func TestAdmissionBudget_AbandonedHandoffIsNotAnAdmission(t *testing.T) {
 		t.Fatal("the abandoned slot did not come back to the budget")
 	}
 	again()
+}
+
+// holdAll takes every slot of b and returns their releases.
+func holdAll(t *testing.T, b *auth.AdmissionBudget) []func() {
+	t.Helper()
+	held := make([]func(), b.Size())
+	for i := range held {
+		release, ok := b.TryAcquire()
+		if !ok {
+			t.Fatalf("could not take slot %d", i)
+		}
+		held[i] = release
+	}
+	return held
+}
+
+// A refused login that retries takes its place by first arrival: it goes in
+// front of a newer login already waiting, which moves back but stays queued.
+func TestAdmissionBudget_RetryKeepsItsPlaceAheadOfNewerWaiters(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+
+	// The early login is refused (its deadline is shorter than one hold).
+	b.SetAvgHoldForTest(time.Second)
+	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "early"); ok {
+		t.Fatal("the early login was admitted with every slot held")
+	}
+	if b.ArrivalsForTest() != 1 {
+		t.Fatalf("remembered arrivals = %d, want 1", b.ArrivalsForTest())
+	}
+
+	order := make(chan string, 2)
+	acquire := func(key string) {
+		release, _, ok := b.Acquire(context.Background(), time.Hour, key)
+		if !ok {
+			t.Errorf("%s refused", key)
+			order <- key
+			return
+		}
+		order <- key
+		release()
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { acquire("late") })
+	waitQueued(t, b, 1)
+	wg.Go(func() { acquire("early") })
+	waitQueued(t, b, 2)
+
+	held[0]()
+	if first, second := <-order, <-order; first != "early" || second != "late" {
+		t.Fatalf("admitted %s then %s, want the earlier arrival first", first, second)
+	}
+	wg.Wait()
+	if b.ArrivalsForTest() != 0 {
+		t.Fatalf("remembered arrivals = %d after both were admitted, want 0", b.ArrivalsForTest())
+	}
+}
+
+// Two retries racing for one freed slot: the earlier first arrival wins, in
+// whichever order they reach the queue.
+func TestAdmissionBudget_EarlierArrivalWinsARaceOfRetries(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	b.SetAvgHoldForTest(time.Second)
+	for _, key := range []string{"first", "second"} {
+		if _, _, ok := b.Acquire(context.Background(), time.Millisecond, key); ok {
+			t.Fatalf("%s admitted with every slot held", key)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	order := make(chan string, 2)
+	var wg sync.WaitGroup
+	for _, key := range []string{"second", "first"} {
+		wg.Go(func() {
+			release, _, ok := b.Acquire(context.Background(), time.Hour, key)
+			order <- key
+			if ok {
+				release()
+			}
+		})
+		waitQueued(t, b, 1+int(map[string]int{"second": 0, "first": 1}[key]))
+	}
+	held[0]()
+	if got := <-order; got != "first" {
+		t.Fatalf("the freed slot went to %s, want the earlier arrival", got)
+	}
+	<-order
+	wg.Wait()
+}
+
+// A retry that is refused again keeps its first arrival, not the later one.
+func TestAdmissionBudget_RefusedRetryKeepsItsFirstArrival(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	defer held[0]()
+	b.SetAvgHoldForTest(time.Second)
+	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "k"); ok {
+		t.Fatal("admitted with every slot held")
+	}
+	b.AgeArrivalForTest("k", time.Minute)
+	_, retry, ok := b.Acquire(context.Background(), time.Millisecond, "k")
+	if ok || retry < time.Second {
+		t.Fatalf("Acquire = (ok %v, retry %v), want refused with a hint of at least 1s", ok, retry)
+	}
+	if age := b.ArrivalAgeForTest("k"); age < time.Minute {
+		t.Fatalf("remembered arrival is %v old, want the first one (a minute or more)", age)
+	}
+}
+
+// An arrival older than the retry window is forgotten: the caller queues as a
+// newcomer, behind someone who arrived since.
+func TestAdmissionBudget_ExpiredArrivalQueuesAsANewcomer(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	b.SetAvgHoldForTest(time.Second)
+	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "stale"); ok {
+		t.Fatal("admitted with every slot held")
+	}
+	b.AgeArrivalForTest("stale", time.Hour)
+
+	order := make(chan string, 2)
+	var wg sync.WaitGroup
+	for i, key := range []string{"fresh", "stale"} {
+		wg.Go(func() {
+			release, _, ok := b.Acquire(context.Background(), time.Hour, key)
+			order <- key
+			if ok {
+				release()
+			}
+		})
+		waitQueued(t, b, i+1)
+	}
+	held[0]()
+	if got := <-order; got != "fresh" {
+		t.Fatalf("the slot went to %s, want the newcomer that is really older", got)
+	}
+	<-order
+	wg.Wait()
+}
+
+// The remembered arrivals never pass their cap: once full, expired entries
+// go first, and a caller that still does not fit is simply not remembered.
+func TestAdmissionBudget_RememberedArrivalsAreBounded(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	defer held[0]()
+	b.SetAvgHoldForTest(time.Second)
+	limit := b.ArrivalCapForTest()
+	refuse := func(key string) {
+		if _, _, ok := b.Acquire(context.Background(), time.Millisecond, key); ok {
+			t.Fatalf("%s admitted with every slot held", key)
+		}
+	}
+	for i := range limit + 5 {
+		refuse("k" + strconv.Itoa(i))
+	}
+	if got := b.ArrivalsForTest(); got != limit {
+		t.Fatalf("remembered arrivals = %d, want the cap %d", got, limit)
+	}
+	b.AgeArrivalForTest("k0", time.Hour)
+	refuse("after-expiry")
+	if got := b.ArrivalsForTest(); got != limit {
+		t.Fatalf("remembered arrivals = %d after an expired one made room, want %d", got, limit)
+	}
+}
+
+// A login waiter cancelled mid-queue (the user gives up, the connection drops)
+// leaves the line, and the next waiter gets the freed slot.
+func TestAdmissionBudget_CancelledRetryPassesTheSlotOn(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	b.SetAvgHoldForTest(time.Second)
+	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "early"); ok {
+		t.Fatal("admitted with every slot held")
+	}
+	admitted := make(chan bool, 1)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		release, _, ok := b.Acquire(context.Background(), time.Hour, "late")
+		admitted <- ok
+		if ok {
+			release()
+		}
+	})
+	waitQueued(t, b, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	early := make(chan bool, 1)
+	wg.Go(func() {
+		_, _, ok := b.Acquire(ctx, time.Hour, "early")
+		early <- ok
+	})
+	waitQueued(t, b, 2)
+	cancel()
+	if <-early {
+		t.Fatal("a cancelled retry was admitted")
+	}
+	held[0]()
+	if !<-admitted {
+		t.Fatal("the waiter behind the cancelled retry was refused")
+	}
+	wg.Wait()
+	if b.InFlight() != 0 || b.QueuedForTest() != 0 {
+		t.Fatalf("in flight = %d, queued = %d, want 0 and 0", b.InFlight(), b.QueuedForTest())
+	}
 }

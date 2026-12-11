@@ -57,6 +57,37 @@ func (b *AdmissionBudget) QueuedForTest() int {
 
 func (b *AdmissionBudget) QueueCapForTest() int { return b.queueCap }
 
+// ArrivalsForTest is how many refused callers' first arrivals are remembered,
+// and ArrivalCapForTest the most that may be. Exported for auth_test only.
+func (b *AdmissionBudget) ArrivalsForTest() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.arrivals)
+}
+
+func (b *AdmissionBudget) ArrivalCapForTest() int { return b.arrivalCap }
+
+// ArrivalAgeForTest is how long ago key's remembered first arrival was, or 0.
+// Exported for auth_test only.
+func (b *AdmissionBudget) ArrivalAgeForTest(key string) time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if first, ok := b.arrivals[key]; ok {
+		return time.Since(first)
+	}
+	return 0
+}
+
+// AgeArrivalForTest moves key's remembered arrival back by d, standing in for
+// time passing. Exported for auth_test only.
+func (b *AdmissionBudget) AgeArrivalForTest(key string, d time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if first, ok := b.arrivals[key]; ok {
+		b.arrivals[key] = first.Add(-d)
+	}
+}
+
 // SetAvgHoldForTest sets the measured slot hold time behind the wait
 // estimate, standing in for a run of slow compares. Exported for auth_test only.
 func (b *AdmissionBudget) SetAvgHoldForTest(d time.Duration) {
@@ -76,14 +107,14 @@ func (b *AdmissionBudget) AvgHoldForTest() time.Duration {
 // into on demand: a waiter queues, release hands it the slot, and the waiter
 // gives up in that same instant. Exported for auth_test only.
 func (b *AdmissionBudget) AbandonHandedSlotForTest(release func()) {
-	ready := make(chan struct{})
+	w := &admissionWaiter{ready: make(chan struct{}), arrived: time.Now()}
 	b.mu.Lock()
-	elem := b.waiters.PushBack(ready)
+	elem := b.waiters.PushBack(w)
 	b.mu.Unlock()
 	release()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.abandonLocked(ready, elem)
+	b.abandonLocked(w.ready, elem)
 }
 
 // ProductionBcryptCostForTest is bcryptCost as the package initialised it,

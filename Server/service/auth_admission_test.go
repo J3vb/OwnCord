@@ -328,3 +328,22 @@ func TestLogin_QueuedHonoursAccountChangesMadeDuringTheWait(t *testing.T) {
 		})
 	}
 }
+
+// The queue key for fairness across retries names the kind, the address and
+// the account, so a retry matches only its own first attempt.
+func TestAdmissionKey_SeparatesKindAddressAndAccount(t *testing.T) {
+	t.Parallel()
+	base := admissionKey("login", "203.0.113.7", "alice")
+	if base != admissionKey("login", "203.0.113.7", "alice") {
+		t.Fatal("the same login gave two keys")
+	}
+	for name, other := range map[string]string{
+		"kind":    admissionKey("register", "203.0.113.7", "alice"),
+		"address": admissionKey("login", "203.0.113.8", "alice"),
+		"account": admissionKey("login", "203.0.113.7", "bob"),
+	} {
+		if other == base {
+			t.Errorf("a different %s gave the same key %q", name, base)
+		}
+	}
+}

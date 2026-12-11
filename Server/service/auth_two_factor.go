@@ -271,7 +271,7 @@ func (s *AuthService) VerifyTOTP(ctx context.Context, partialToken, code string)
 	}
 	release := func() {}
 	if isRecovery {
-		if release, err = s.acquireAdmission(ctx); err != nil {
+		if release, err = s.acquireAdmission(ctx, ""); err != nil {
 			return nil, err
 		}
 		defer release()

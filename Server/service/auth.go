@@ -261,7 +261,7 @@ func (s *AuthService) authenticate(ctx context.Context, in LoginInput) (*db.User
 	// Take an admission slot before reserving the attempt, so an over-budget request is
 	// refused without charging budgets or running bcrypt. The account is read once admitted,
 	// so a change made during the wait is what the compare sees.
-	release, err := s.acquireAdmission(ctx)
+	release, err := s.acquireAdmission(ctx, admissionKey("login", in.IP, unameKey))
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +376,7 @@ func (s *AuthService) storeUpgradedHash(ctx context.Context, user *db.User, newH
 	if fresh == nil || fresh.PasswordHash == user.PasswordHash {
 		return nil
 	}
-	release, err := s.acquireAdmission(ctx)
+	release, err := s.acquireAdmission(ctx, "")
 	if err != nil {
 		return err
 	}

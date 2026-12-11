@@ -133,7 +133,7 @@ func (s *SetupService) Bootstrap(ctx context.Context, in BootstrapInput) (*Boots
 
 func (s *SetupService) hashPassword(ctx context.Context, password string) (string, error) {
 	if s.limiter != nil {
-		release, retryAfter, ok := s.limiter.Admission().Acquire(ctx, auth.AdmissionWait)
+		release, retryAfter, ok := s.limiter.Admission().Acquire(ctx, auth.AdmissionWait, "")
 		defer release()
 		if !ok {
 			return "", &authBusyError{retryAfter}
