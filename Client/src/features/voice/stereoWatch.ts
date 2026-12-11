@@ -143,6 +143,7 @@ export function watchStereo(room: StereoRoom, publication: LocalTrackPublication
   void keepStereo(
     () => readPublication(room, publication),
     () => {
+      if (room.state !== "connected") return;
       negotiate.call(engine).catch((err: unknown) => {
         log.warn("Renegotiation for stereo failed", err);
       });
