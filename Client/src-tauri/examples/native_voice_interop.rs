@@ -485,19 +485,22 @@ mod linux {
 
     /// The publisher-side opus codec of the share audio `sid`: the SFU's
     /// answer carries `stereo=1` only when the track was published as stereo
-    /// (LP-8d). The sender's stats appear once the transport is up, so retry
-    /// for a few seconds; a miss reports 0 channels and the reason as the fmtp
-    /// line, which the test then fails on with that text.
+    /// (LP-8d). The sender's stats appear once the transport is up, and an
+    /// answer that raced the track's first packets is renegotiated by the
+    /// session's stereo watch, so retry for up to ten seconds until the line
+    /// reads stereo. A miss reports the last line read (or 0 channels and the
+    /// reason), which the test then fails on with that text.
     async fn screen_audio_codec(session: &NativeSession, sid: &str) -> (u32, String) {
-        let mut last = String::new();
+        let mut last = (0, String::new());
         for _ in 0..50 {
             match session.screen_audio_codec(sid).await {
-                Ok(codec) => return codec,
-                Err(e) => last = e,
+                Ok(codec) if codec.1.split(';').any(|p| p.trim() == "stereo=1") => return codec,
+                Ok(codec) => last = codec,
+                Err(e) => last = (0, e),
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        (0, last)
+        last
     }
 
     /// Publish running capture `capture`'s video. `width` and `height` are

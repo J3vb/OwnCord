@@ -40,6 +40,7 @@ mod music;
 mod publish_options;
 mod screen_share;
 mod signal_transport;
+mod stereo_watch;
 mod video_bitrate;
 
 use audio_line::off_runtime;

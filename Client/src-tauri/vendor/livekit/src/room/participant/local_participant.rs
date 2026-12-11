@@ -870,6 +870,13 @@ impl LocalParticipant {
         self.inner.info.read().speaking
     }
 
+    // OWNCORD-PATCH (renegotiate): not in upstream livekit 0.10.0. See OWNCORD-PATCH.md.
+    /// Ask for one more publisher offer and answer, as a published track change
+    /// would. Nothing about the tracks changes; the SFU answers afresh.
+    pub fn renegotiate_publisher(&self) {
+        self.inner.rtc_engine.publisher_negotiation_needed();
+    }
+
     pub fn track_publications(&self) -> HashMap<TrackSid, LocalTrackPublication> {
         self.inner
             .track_publications
