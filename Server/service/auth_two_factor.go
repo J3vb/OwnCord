@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -271,7 +272,7 @@ func (s *AuthService) VerifyTOTP(ctx context.Context, partialToken, code string)
 	}
 	release := func() {}
 	if isRecovery {
-		if release, err = s.acquireAdmission(ctx, ""); err != nil {
+		if release, err = s.acquireAdmission(ctx, "recovery:"+strconv.FormatInt(user.ID, 10)); err != nil {
 			return nil, err
 		}
 		defer release()

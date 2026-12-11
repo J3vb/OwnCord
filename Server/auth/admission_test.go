@@ -702,3 +702,35 @@ func TestAdmissionBudget_FullQueueMakesRoomForAnOlderRetry(t *testing.T) {
 	default:
 	}
 }
+
+// A keyless waiter an older retry displaces is refused with a hint and leaves
+// nothing behind: it has no place to keep and rejoins as a newcomer.
+func TestAdmissionBudget_DisplacedKeylessWaiterKeepsNothing(t *testing.T) {
+	b := auth.NewAdmissionBudget(1)
+	held := holdAll(t, b)
+	defer held[0]()
+	b.SetAvgHoldForTest(time.Second)
+	if _, _, ok := b.Acquire(context.Background(), time.Millisecond, "old"); ok {
+		t.Fatal("admitted with every slot held")
+	}
+	done := make(chan time.Duration, 1)
+	go func() {
+		_, retry, ok := b.Acquire(context.Background(), 1500*time.Millisecond, "")
+		if ok {
+			retry = -1
+		}
+		done <- retry
+	}()
+	waitQueued(t, b, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel()
+	wg.Go(func() { b.Acquire(ctx, time.Hour, "old") })
+	if retry := <-done; retry < time.Second {
+		t.Fatalf("displaced keyless waiter: retry = %v, want refused with a hint of at least 1s", retry)
+	}
+	if got := b.ArrivalsForTest(); got != 0 {
+		t.Fatalf("remembered arrivals = %d, want 0 (the older retry is queued, the keyless waiter has no key)", got)
+	}
+}
