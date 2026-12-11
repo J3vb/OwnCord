@@ -101,6 +101,11 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- **Admins can pause new members with a lockdown.** For 30 minutes up to 24 hours, or until turned off: sign-ups and invite codes stop, the sign-up mode stays as it was, and it ends by itself. Needs `MANAGE_SERVER`.
+- **Moderators are told when many people join at once.** By default 10 new accounts in 5 minutes; admins can change the numbers, turn it off, or let it switch a one-hour lockdown on by itself (off by default).
+
 ### Fixed
 
 - **Screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect. This covers Windows, Linux and the browser.

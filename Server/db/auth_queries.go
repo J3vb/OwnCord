@@ -106,13 +106,17 @@ func (d *DB) CreateOwnerIfEmpty(ctx context.Context, username, passwordHash stri
 
 // CreateUserWithInvite consumes an invite, creates the user and inserts the first
 // session in one transaction, so a failure leaves no half-registered account and does
-// not burn the invite. sessionTokenHash must already be hashed.
+// not burn the invite. sessionTokenHash must already be hashed. ErrRegistrationPaused
+// while a lockdown is on, with the invite untouched.
 func (d *DB) CreateUserWithInvite(ctx context.Context, username, passwordHash string, roleID int, inviteCode, sessionTokenHash, device, ip string) (int64, error) {
 	tx, err := d.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("CreateUserWithInvite begin: %w", err)
 	}
 	defer tx.Rollback()
+	if err := lockdownGateTx(ctx, d.q.WithTx(tx)); err != nil {
+		return 0, fmt.Errorf("CreateUserWithInvite: %w", err)
+	}
 
 	result, err := tx.Exec(
 		`UPDATE invites SET use_count = use_count + 1
@@ -161,13 +165,16 @@ func (d *DB) CreateUserWithInvite(ctx context.Context, username, passwordHash st
 }
 
 // CreateUserWithSession creates the account and first session in one transaction;
-// sessionTokenHash must be hashed.
+// sessionTokenHash must be hashed. ErrRegistrationPaused while a lockdown is on.
 func (d *DB) CreateUserWithSession(ctx context.Context, username, passwordHash string, roleID int, sessionTokenHash, device, ip string) (int64, error) {
 	tx, err := d.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("CreateUserWithSession begin: %w", err)
 	}
 	defer tx.Rollback()
+	if err := lockdownGateTx(ctx, d.q.WithTx(tx)); err != nil {
+		return 0, fmt.Errorf("CreateUserWithSession: %w", err)
+	}
 
 	result, err := tx.Exec(
 		`INSERT INTO users (username, password, role_id) VALUES (?, ?, ?)`,
