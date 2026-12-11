@@ -304,7 +304,7 @@
       "wire": "voice_roster",
       "go": "MsgTypeVoiceRoster",
       "ts": "VOICE_ROSTER",
-      "note": "the other members' voice_state, voice_e2ee_announce and voice_watching in one frame, for a client that declares the voice_roster feature; unsequenced"
+      "note": "the other members' voice_state, voice_e2ee_announce and voice_watching in frames of up to 200 entries, for a client that declares the voice_roster feature; unsequenced"
     },
     { "wire": "voice_speaking", "go": "MsgTypeVoiceSpeaking", "ts": "VOICE_SPEAKING" },
     {

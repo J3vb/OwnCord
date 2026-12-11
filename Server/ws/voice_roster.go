@@ -12,8 +12,8 @@ type voiceRosterPayload struct {
 }
 
 // voiceRosterChunk caps the entries of one voice_roster frame, counted over its three lists. An entry is at
-// most about 1 KB, so a frame stays far under the client's 1 MiB frame limit, and even a room of thousands
-// takes only a few dozen frames of the joiner's send queue.
+// most about 1 KB, so a frame stays far under the client's 1 MiB frame limit, and a room of N takes at most
+// 3*N/200 frames of the joiner's send queue (about 60 for 4,000).
 const voiceRosterChunk = 200
 
 // sendVoiceRoster sends c the other members of channelID: states (built by voiceStatePayloadsExcept, so
