@@ -62,7 +62,7 @@ test.describe("Incompatible protocol epoch", () => {
     await page.locator(".server-item").first().click();
 
     await expect(notice(page)).toHaveClass(/visible/);
-    await expect(notice(page)).toContainText("update the client");
+    await expect(notice(page)).toContainText("Update this app to connect");
     await expect(page.locator(".incompatible-notice-update")).toBeVisible();
 
     // Exitable: leave the state and the server list stays usable.
@@ -128,6 +128,6 @@ test.describe("Incompatible protocol epoch", () => {
     );
 
     await expect(notice(page)).toHaveClass(/visible/, { timeout: 10_000 });
-    await expect(notice(page)).toContainText("update the client");
+    await expect(notice(page)).toContainText("Update this app to connect");
   });
 });

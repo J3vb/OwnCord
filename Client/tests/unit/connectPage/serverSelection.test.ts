@@ -507,7 +507,7 @@ describe("ConnectPage", () => {
 
       const notice = container.querySelector(".incompatible-notice")!;
       expect(notice.classList.contains("visible")).toBe(true);
-      expect(notice.textContent).toContain("update the client");
+      expect(notice.textContent).toContain("Update this app to connect");
       expect(container.querySelector(".incompatible-notice-update")).not.toBeNull();
 
       page.destroy?.();
@@ -562,7 +562,7 @@ describe("ConnectPage", () => {
 
       const notice = container.querySelector(".incompatible-notice")!;
       expect(notice.classList.contains("visible")).toBe(true);
-      expect(notice.textContent).toContain("update the server");
+      expect(notice.textContent).toContain("Ask the server owner to update it");
       expect(container.querySelector(".incompatible-notice-update")).toBeNull();
       expect(container.querySelector(".incompatible-notice-leave")).not.toBeNull();
 
@@ -581,7 +581,7 @@ describe("ConnectPage", () => {
       page.destroy?.();
     });
 
-    it("Choose another server clears the protocol-refusal error", async () => {
+    it("the version card replaces the protocol-refusal error", async () => {
       const page = mountPage(container);
 
       setTransientError("Server protocol is newer than this client");
@@ -589,10 +589,10 @@ describe("ConnectPage", () => {
         expect(container.querySelector(".error-banner")!.classList.contains("visible")).toBe(true),
       );
       page.showIncompatible("localhost:8443", 2, 1);
-      expect(container.querySelector(".error-banner")!.classList.contains("visible")).toBe(true);
-
-      qs<HTMLElement>(container, ".incompatible-notice-leave").click();
       expect(container.querySelector(".error-banner")!.classList.contains("visible")).toBe(false);
+      expect(container.querySelector(".incompatible-notice")!.classList.contains("visible")).toBe(
+        true,
+      );
 
       page.destroy?.();
     });
