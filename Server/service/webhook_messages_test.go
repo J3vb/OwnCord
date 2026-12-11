@@ -5,8 +5,6 @@ import (
 	"errors"
 	"sync"
 	"testing"
-
-	"github.com/J3vb/OwnCord/Server/db"
 )
 
 // recordingMessageNotifier is recordingWebhookNotifier plus the edits and deletes a webhook raised.
@@ -223,7 +221,9 @@ func TestWebhookMessage_OnlyInTheCurrentWritableChannel(t *testing.T) {
 			}
 		},
 		"webhook moved": func(f *webhookFixture) {
-			seedChannel(t, f.db, &db.Channel{ID: 11, Name: "other", Type: "text"})
+			if _, err := f.db.ExecContext(ctx, `INSERT INTO channels (id, name, type, position) VALUES (11, 'other', 'text', 1)`); err != nil {
+				t.Fatalf("seed channel: %v", err)
+			}
 			to := int64(11)
 			if _, err := f.svc.Update(ctx, 1, f.id, WebhookUpdate{ChannelID: &to}); err != nil {
 				t.Fatalf("move: %v", err)

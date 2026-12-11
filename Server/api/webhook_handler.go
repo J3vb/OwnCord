@@ -66,6 +66,7 @@ func webhookInput(w http.ResponseWriter, r *http.Request, format webhookFormat) 
 		}
 		in, ok, err := service.GitHubWebhookInput(event, body.json)
 		return in, err == nil && !ok, err
+	case formatDiscord:
 	}
 	in, err = body.discordInput()
 	return in, false, err

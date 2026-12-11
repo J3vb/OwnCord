@@ -183,79 +183,125 @@ func (ev *githubEvent) commentEvent(it *githubItem, kind string) (WebhookEmbed, 
 	}, true
 }
 
+// githubEventEmbeds maps each shown GitHub event to the message it makes; an event not listed is not shown.
+var githubEventEmbeds = map[string]func(ev *githubEvent, event string) (WebhookEmbed, bool){
+	"ping":          (*githubEvent).pingEmbed,
+	"push":          func(ev *githubEvent, _ string) (WebhookEmbed, bool) { return ev.push() },
+	"pull_request":  (*githubEvent).pullRequestEmbed,
+	"issues":        (*githubEvent).issueEmbed,
+	"issue_comment": (*githubEvent).issueCommentEmbed,
+	"pull_request_review_comment": func(ev *githubEvent, _ string) (WebhookEmbed, bool) {
+		return ev.commentEvent(ev.PullRequest, "pull request")
+	},
+	"pull_request_review": (*githubEvent).reviewEmbed,
+	"commit_comment":      (*githubEvent).commitCommentEmbed,
+	"release":             (*githubEvent).releaseEmbed,
+	"create":              (*githubEvent).refEmbed,
+	"delete":              (*githubEvent).refEmbed,
+	"fork":                (*githubEvent).forkEmbed,
+	"watch":               (*githubEvent).starEmbed,
+}
+
 // githubEmbed is the message one GitHub event makes, false for an event or action that is not shown.
 func (ev *githubEvent) githubEmbed(event string) (WebhookEmbed, bool) {
-	repo := ev.repo()
-	switch event {
-	case "ping":
-		return WebhookEmbed{Title: fmt.Sprintf("[%s] Webhook connected", repo), Description: ev.Zen}, true
-	case "push":
-		return ev.push()
-	case "pull_request":
-		if ev.PullRequest != nil {
-			return ev.itemEvent(ev.PullRequest, "pull request")
-		}
-	case "issues":
-		if ev.Issue != nil {
-			return ev.itemEvent(ev.Issue, "issue")
-		}
-	case "issue_comment":
-		if ev.Issue != nil {
-			return ev.commentEvent(ev.Issue, ev.Issue.itemKind())
-		}
-	case "pull_request_review_comment":
-		return ev.commentEvent(ev.PullRequest, "pull request")
-	case "pull_request_review":
-		if ev.Action == "submitted" && ev.Review != nil && ev.PullRequest != nil {
-			state := strings.ReplaceAll(strings.ToLower(ev.Review.State), "_", " ")
-			return WebhookEmbed{
-				Title:       fmt.Sprintf("[%s] Pull request review submitted: #%d %s", repo, ev.PullRequest.Number, ev.PullRequest.Title),
-				URL:         ev.Review.HTMLURL,
-				Description: strings.TrimSpace(upperFirst(state) + "\n" + clip(ev.Review.Body, githubBodyRunes)),
-			}, true
-		}
-	case "commit_comment":
-		if ev.Action == "created" && ev.Comment != nil {
-			return WebhookEmbed{
-				Title:       fmt.Sprintf("[%s] New comment on commit `%s`", repo, shortSHA(ev.Comment.CommitID)),
-				URL:         ev.Comment.HTMLURL,
-				Description: clip(ev.Comment.Body, githubBodyRunes),
-			}, true
-		}
-	case "release":
-		if ev.Action == "published" && ev.Release != nil {
-			name := ev.Release.Name
-			if strings.TrimSpace(name) == "" {
-				name = ev.Release.TagName
-			}
-			return WebhookEmbed{
-				Title:       fmt.Sprintf("[%s] New release published: %s", repo, name),
-				URL:         ev.Release.HTMLURL,
-				Description: clip(ev.Release.Body, githubBodyRunes),
-			}, true
-		}
-	case "create", "delete":
-		if ev.RefType == "branch" || ev.RefType == "tag" {
-			verb := "created"
-			if event == "delete" {
-				verb = "deleted"
-			}
-			return WebhookEmbed{Title: fmt.Sprintf("[%s] %s %s: %s", repo, upperFirst(ev.RefType), verb, ev.Ref)}, true
-		}
-	case "fork":
-		if ev.Forkee != nil {
-			return WebhookEmbed{Title: fmt.Sprintf("[%s] Fork created: %s", repo, ev.Forkee.FullName), URL: ev.Forkee.HTMLURL}, true
-		}
-	case "watch":
-		if ev.Action == "started" {
-			url := ""
-			if ev.Repository != nil {
-				url = ev.Repository.HTMLURL
-			}
-			return WebhookEmbed{Title: fmt.Sprintf("[%s] New star added", repo), URL: url}, true
-		}
+	if f, ok := githubEventEmbeds[event]; ok {
+		return f(ev, event)
 	}
 	return WebhookEmbed{}, false
+}
+
+func (ev *githubEvent) pingEmbed(string) (WebhookEmbed, bool) {
+	return WebhookEmbed{Title: fmt.Sprintf("[%s] Webhook connected", ev.repo()), Description: ev.Zen}, true
+}
+
+func (ev *githubEvent) pullRequestEmbed(string) (WebhookEmbed, bool) {
+	if ev.PullRequest == nil {
+		return WebhookEmbed{}, false
+	}
+	return ev.itemEvent(ev.PullRequest, "pull request")
+}
+
+func (ev *githubEvent) issueEmbed(string) (WebhookEmbed, bool) {
+	if ev.Issue == nil {
+		return WebhookEmbed{}, false
+	}
+	return ev.itemEvent(ev.Issue, "issue")
+}
+
+func (ev *githubEvent) issueCommentEmbed(string) (WebhookEmbed, bool) {
+	if ev.Issue == nil {
+		return WebhookEmbed{}, false
+	}
+	return ev.commentEvent(ev.Issue, ev.Issue.itemKind())
+}
+
+func (ev *githubEvent) reviewEmbed(string) (WebhookEmbed, bool) {
+	if ev.Action != "submitted" || ev.Review == nil || ev.PullRequest == nil {
+		return WebhookEmbed{}, false
+	}
+	state := strings.ReplaceAll(strings.ToLower(ev.Review.State), "_", " ")
+	return WebhookEmbed{
+		Title:       fmt.Sprintf("[%s] Pull request review submitted: #%d %s", ev.repo(), ev.PullRequest.Number, ev.PullRequest.Title),
+		URL:         ev.Review.HTMLURL,
+		Description: strings.TrimSpace(upperFirst(state) + "\n" + clip(ev.Review.Body, githubBodyRunes)),
+	}, true
+}
+
+func (ev *githubEvent) commitCommentEmbed(string) (WebhookEmbed, bool) {
+	if ev.Action != "created" || ev.Comment == nil {
+		return WebhookEmbed{}, false
+	}
+	return WebhookEmbed{
+		Title:       fmt.Sprintf("[%s] New comment on commit %#q", ev.repo(), shortSHA(ev.Comment.CommitID)),
+		URL:         ev.Comment.HTMLURL,
+		Description: clip(ev.Comment.Body, githubBodyRunes),
+	}, true
+}
+
+func (ev *githubEvent) releaseEmbed(string) (WebhookEmbed, bool) {
+	if ev.Action != "published" || ev.Release == nil {
+		return WebhookEmbed{}, false
+	}
+	name := ev.Release.Name
+	if strings.TrimSpace(name) == "" {
+		name = ev.Release.TagName
+	}
+	return WebhookEmbed{
+		Title:       fmt.Sprintf("[%s] New release published: %s", ev.repo(), name),
+		URL:         ev.Release.HTMLURL,
+		Description: clip(ev.Release.Body, githubBodyRunes),
+	}, true
+}
+
+// refEmbed is a branch or tag created or deleted.
+func (ev *githubEvent) refEmbed(event string) (WebhookEmbed, bool) {
+	if ev.RefType != "branch" && ev.RefType != "tag" {
+		return WebhookEmbed{}, false
+	}
+	verb := "created"
+	if event == "delete" {
+		verb = "deleted"
+	}
+	return WebhookEmbed{Title: fmt.Sprintf("[%s] %s %s: %s", ev.repo(), upperFirst(ev.RefType), verb, ev.Ref)}, true
+}
+
+func (ev *githubEvent) forkEmbed(string) (WebhookEmbed, bool) {
+	if ev.Forkee == nil {
+		return WebhookEmbed{}, false
+	}
+	return WebhookEmbed{Title: fmt.Sprintf("[%s] Fork created: %s", ev.repo(), ev.Forkee.FullName), URL: ev.Forkee.HTMLURL}, true
+}
+
+// starEmbed is a new star; GitHub sends a star as a watch event with the action "started".
+func (ev *githubEvent) starEmbed(string) (WebhookEmbed, bool) {
+	if ev.Action != "started" {
+		return WebhookEmbed{}, false
+	}
+	url := ""
+	if ev.Repository != nil {
+		url = ev.Repository.HTMLURL
+	}
+	return WebhookEmbed{Title: fmt.Sprintf("[%s] New star added", ev.repo()), URL: url}, true
 }
 
 // GitHubWebhookInput turns a GitHub event (its X-GitHub-Event name and JSON body) into a post. ok is false for
