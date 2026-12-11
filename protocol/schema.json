@@ -300,6 +300,12 @@
     { "wire": "call_incoming", "go": "MsgTypeCallIncoming", "ts": "CALL_INCOMING" },
     { "wire": "call_declined", "go": "MsgTypeCallDeclined", "ts": "CALL_DECLINED" },
     { "wire": "voice_watching", "go": "MsgTypeVoiceWatching", "ts": "VOICE_WATCHING" },
+    {
+      "wire": "voice_roster",
+      "go": "MsgTypeVoiceRoster",
+      "ts": "VOICE_ROSTER",
+      "note": "the other members' voice_state, voice_e2ee_announce and voice_watching in frames of up to 200 entries, for a client that declares the voice_roster feature; unsequenced"
+    },
     { "wire": "voice_speaking", "go": "MsgTypeVoiceSpeaking", "ts": "VOICE_SPEAKING" },
     {
       "wire": "voice_e2ee_announce",

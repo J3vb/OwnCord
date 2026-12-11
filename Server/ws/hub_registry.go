@@ -165,10 +165,9 @@ func (h *Hub) syncRegisteredVoice(c *Client, inheritedVoiceChID int64) {
 	// socket was down, and voiceJoinComplete's relay runs only on a brand-new join. No-op when c is
 	// not in voice.
 	if voiceChID := c.voice.channel(); voiceChID != 0 {
-		h.sendVoicePeerKeys(c, voiceChID)
 		// Same for who-watches-what (voice_watching, unsequenced). No self re-relay: the resumed
-		// client re-sends its own set.
-		h.sendVoicePeerWatching(c, voiceChID)
+		// client re-sends its own set. No states: the ready snapshot or replay carries them.
+		h.sendVoiceRoster(c, voiceChID, nil)
 		// Re-relay this client's own stored key onto VoiceTopic. voice_e2ee_offer is targeted and
 		// unsequenced, so one dropped while this socket was down has no replay and a rotation
 		// during the outage would strand the client on a dead key. A peer announcing an already-

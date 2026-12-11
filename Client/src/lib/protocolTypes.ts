@@ -83,6 +83,7 @@ export const ServerMessageType = {
   CALL_INCOMING: "call_incoming",
   CALL_DECLINED: "call_declined",
   VOICE_WATCHING: "voice_watching",
+  VOICE_ROSTER: "voice_roster", // the other members' voice_state, voice_e2ee_announce and voice_watching in frames of up to 200 entries, for a client that declares the voice_roster feature; unsequenced
   VOICE_SPEAKING: "voice_speaking",
   VOICE_E2EE_ANNOUNCE: "voice_e2ee_announce", // broadcast (same string as client msg)
   VOICE_E2EE_OFFER: "voice_e2ee_offer", // relay (same string as client msg)

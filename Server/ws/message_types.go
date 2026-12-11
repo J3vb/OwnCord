@@ -127,6 +127,7 @@ const (
 	MsgTypeCallIncoming        = "call_incoming"
 	MsgTypeCallDeclined        = "call_declined"
 	MsgTypeVoiceWatching       = "voice_watching"
+	MsgTypeVoiceRoster         = "voice_roster" // the other members' voice_state, voice_e2ee_announce and voice_watching in frames of up to 200 entries, for a client that declares the voice_roster feature; unsequenced
 	MsgTypeVoiceSpeaking       = "voice_speaking"
 	MsgTypeVoiceE2EEAnnounceBC = "voice_e2ee_announce" // broadcast (same string as client msg)
 	MsgTypeVoiceE2EEOfferRelay = "voice_e2ee_offer"    // relay (same string as client msg)

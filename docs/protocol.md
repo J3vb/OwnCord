@@ -156,7 +156,7 @@ After the WebSocket connection is established, the client sends the first messag
 | `active_channel_id`   | int64    | No       | The channel the client had open when it disconnected. Honoured only on a resume (`last_seq > 0`) and only after the server re-checks read permission; an unknown or unreadable id is ignored. Omit when unknown.                                                                                                          |
 | `wake`                | bool     | No       | `true` marks a dial the client made on its own after its process was suspended (a laptop waking from sleep). Servers that keep one connection per device session accept it like any other dial; the flag is ignored. Older servers refused it with `ANOTHER_DEVICE_ACTIVE` while a different session held the connection. |
 | `epoch`               | int      | No       | The wire epoch this client speaks (`PROTOCOL_EPOCH`, generated from `protocol/schema.json`). Absent means 0. See [Compatibility](#compatibility-protocol-epoch).                                                                                                                                                          |
-| `features`            | string[] | No       | Optional capabilities this client has, declared once per connection (see [Client features](#client-features)). Absent means none. Only `"mobile"` is defined; unknown names are ignored. The list is untrusted input and only ever narrows what the socket is sent.                                                       |
+| `features`            | string[] | No       | Optional capabilities this client has, declared once per connection (see [Client features](#client-features)). Absent means none. `"mobile"` and `"voice_roster"` are defined; unknown names are ignored. The list is untrusted input and only ever narrows what the socket is sent.                                      |
 | `identity_public_key` | string   | No       | This device's voice E2EE identity public key (base64, at most 128 characters, same rules as `identity_public_key` on `PATCH /users/me`). See [Identity key per device](#identity-key-per-device). An invalid or wrongly typed value is ignored and logged; it never fails the handshake.                                  |
 | `full_state`          | bool     | No       | `true` asks a resume (`last_seq > 0`) for the full `ready` instead of a replay. A client sets it after it could not read a sequenced frame, since that frame is already counted into `last_seq`. The dial still counts as a resume of the same session, so a live voice call is kept. Older servers ignore it and replay. |
 
@@ -399,9 +399,10 @@ fresh `auth`, so a client that updates re-declares. Names the server does not
 know are ignored, the list is capped (32 names of at most 32 bytes each), and it
 grants nothing.
 
-| Feature  | Declared by     | Effect                                                                                                                                                                                                                                                                                                                                                                       |
-| -------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mobile` | the Android app | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop. |
+| Feature        | Declared by              | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mobile`       | the Android app          | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop.                                                                        |
+| `voice_roster` | every client after 3.0.0 | Nothing is withheld. On a `voice_join` and on a resume while in voice, the other members' states, E2EE keys and watch sets come in [`voice_roster`](#voice_roster-server---client-direct) frames of up to 200 entries instead of one `voice_state`, `voice_e2ee_announce` and `voice_watching` per member. A client without it still gets the single frames, which in a room of a few hundred can overflow its send queue and close the connection. |
 
 Epoch 1 also defined `forums` and `call_sync`, which withheld forum channels and
 the account's own `call_declined` from a client that could not handle them.
@@ -3140,7 +3141,11 @@ On success, server sends:
 3. `voice_channel_session` broadcast -- only when the joiner found a server
    voice channel empty, so this join starts its session, or when no one in
    the channel still holds the join that started it (see below)
-4. Existing `voice_state` messages -- one per existing participant (to joiner only)
+4. The other participants -- `voice_roster` frames for a client that declared the
+   `voice_roster` [client feature](#client-features); otherwise one
+   `voice_state` per existing participant, then one `voice_e2ee_announce` per
+   participant with a stored key and one `voice_watching` per participant who
+   watches or listens to something (to joiner only)
 5. `voice_config` -- channel audio settings (to joiner only)
 
 All five keep the order above on the joiner's own socket: items 2 and 3 are
@@ -3263,8 +3268,8 @@ and `voice_speaking` (below).
 
 `voice_state` also arrives **unsequenced** in one case: when a client joins a
 voice channel, the states of participants already in the room are relayed to
-it directly, one message per participant (see the `voice_join` reply order
-above) — those relayed copies carry no `seq` and are not replayed on resume.
+it directly, one message per participant, or inside
+`voice_roster` frames (see the `voice_join` reply order above) — those relayed copies carry no `seq` and are not replayed on resume.
 Every other `voice_state` — a join, a leave, a mute/unmute, anything that
 changes an existing participant's state — is the sequenced broadcast form
 shown above.
@@ -3703,6 +3708,48 @@ field.
 {
   "type": "voice_watching",
   "payload": { "user_id": 1, "user_ids": [2, 5], "music_id": 7 }
+}
+```
+
+### voice_roster (Server -> Client, direct)
+
+Sent instead of the per-member re-sends above to a client that declared the
+`voice_roster` [client feature](#client-features): on `voice_join` (item 4
+of its reply order) and on a resume while in voice. Unsequenced, never
+replayed. `states` holds the other members' `voice_state` payloads, `keys`
+their stored `voice_e2ee_announce` payloads and `watching` their
+`voice_watching` payloads; the client applies them in that order, exactly as
+the single frames. The joiner's own entry is never in it. On a resume `states`
+is empty (the ready snapshot or replay carries them). Each list is always an
+array, and no frame is sent when all three are empty. A frame holds at most 200
+entries over its three lists, so a big room comes in several frames, back to
+back; together they keep the order above (every state, then every key, then
+every watch set), and each stays far under the client's 1 MiB frame limit. One
+frame per member used
+to overflow the joiner's send queue in a room of a few hundred and close its
+connection.
+
+```json
+{
+  "type": "voice_roster",
+  "payload": {
+    "channel_id": 10,
+    "states": [
+      {
+        "channel_id": 10,
+        "user_id": 2,
+        "username": "sam",
+        "muted": false,
+        "deafened": false,
+        "camera": false,
+        "screenshare": false,
+        "server_muted": false,
+        "server_deafened": false
+      }
+    ],
+    "keys": [{ "user_id": 2, "public_key": "...", "signature": "..." }],
+    "watching": [{ "user_id": 2, "user_ids": [5] }]
+  }
 }
 ```
 
@@ -4480,6 +4527,7 @@ tables below add per-type behavioral notes.
 | `voice_e2ee_announce`   | No       | Voice channel (excl. sender)                                                                           |
 | `voice_e2ee_offer`      | No       | Direct to target participant                                                                           |
 | `voice_watching`        | No       | Voice channel (excl. sender)                                                                           |
+| `voice_roster`          | No       | Direct to a joiner or a resumed voice member                                                           |
 | `voice_speaking`        | No       | Voice channel (excl. sender)                                                                           |
 | `server_restart`        | Yes      | All clients                                                                                            |
 | `mod_queue`             | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders only                                              |

@@ -199,16 +199,10 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 		return false, true
 	}
 	h.sendVoiceSessionIfStarted(ctx, ch, c.userID, state.JoinedAt, existing)
-	for _, vs := range existing {
-		if vs.UserID == c.userID {
-			continue
-		}
-		c.sendMsg(buildVoiceState(vs))
-	}
-	// Relay every other participant's ECDH key and identity signature; shared with the resume
-	// path (registerNow) because voice_e2ee_announce is unsequenced and no replay tier recovers it.
-	h.sendVoicePeerKeys(c, channelID)
-	h.sendVoicePeerWatching(c, channelID)
+	// Every other participant's state, ECDH key and identity signature, and watch set; the keys and
+	// watch sets are shared with the resume path (registerNow) because they are unsequenced and no
+	// replay tier recovers them.
+	h.sendVoiceRoster(c, channelID, voiceStatePayloadsExcept(existing, c.userID))
 
 	// voice.quality config is the only source; there is no per-channel override.
 	quality := h.voiceHub.defaultQuality

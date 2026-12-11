@@ -363,9 +363,18 @@ func (h *Hub) voiceChannelPeerUserIDs(channelID, excludeUserID int64) []int64 {
 // not in the replay buffer or DB), so a resumed client would otherwise permanently lose
 // peer keys announced while its socket was down.
 func (h *Hub) sendVoicePeerKeys(c *Client, channelID int64) {
-	for _, uid := range h.voiceChannelPeerUserIDs(channelID, c.userID) {
+	for _, k := range h.voicePeerKeys(channelID, c.userID) {
+		c.sendMsg(buildJSON(wsMsg{Type: MsgTypeVoiceE2EEAnnounceBC, Payload: k}))
+	}
+}
+
+// voicePeerKeys is the stored announce of every other member of channelID that has one.
+func (h *Hub) voicePeerKeys(channelID, selfID int64) []voiceE2EEAnnounceBroadcast {
+	keys := []voiceE2EEAnnounceBroadcast{}
+	for _, uid := range h.voiceChannelPeerUserIDs(channelID, selfID) {
 		if a := h.getClientE2EEAnnounce(uid); a.key != "" {
-			c.sendMsg(buildVoiceE2EEAnnounce(uid, a))
+			keys = append(keys, voiceE2EEAnnounceOf(uid, a))
 		}
 	}
+	return keys
 }
