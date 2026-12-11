@@ -78,13 +78,15 @@ func newCRSWAF(paranoiaLevel int, block bool, onMatch func(types.MatchedRule)) (
 				SecRule REQUEST_METHOD "@streq POST" "id:1007,phase:1,pass,nolog,chain"
 					SecRule REQUEST_URI "@rx ^/api/v1/batch([?]|$)" "ctl:requestBodyAccess=Off"
 
-				# A webhook post (POST /api/webhooks/{id}/{token}, also under /api/v1) is chat text, like a
-				# WebSocket message, which this engine never sees: code snippets and shell lines false-positive
-				# the CRS and their excerpts would land in the log. Only the body is skipped, mirroring inline
-				# rule 900012; the URI and headers are still scored and the route keeps its per-IP limiter.
-				# 920420 goes too: the route also takes text/plain, which the CRS content-type policy refuses.
-				SecRule REQUEST_METHOD "@streq POST" "id:1008,phase:1,pass,nolog,chain"
-					SecRule REQUEST_URI "@rx ^/api(/v1)?/webhooks/[0-9]+/[^/?]+([?]|$)" "ctl:requestBodyAccess=Off,ctl:ruleRemoveById=920420"
+				# A webhook post (POST /api/webhooks/{id}/{token}, also under /api/v1, and its /slack and
+				# /github variants) and the edit of a posted message (PATCH .../messages/{id}) are chat text,
+				# like a WebSocket message, which this engine never sees: code snippets and shell lines
+				# false-positive the CRS and their excerpts would land in the log. Only the body is skipped,
+				# mirroring inline rule 900012; the URI and headers are still scored and the route keeps its
+				# per-IP limiter. 920420 goes too: the route also takes text/plain, which the CRS content-type
+				# policy refuses.
+				SecRule REQUEST_METHOD "@rx ^(POST|PATCH)$" "id:1008,phase:1,pass,nolog,chain"
+					SecRule REQUEST_URI "@rx ^/api(/v1)?/webhooks/[0-9]+/[^/?]+(/slack|/github|/messages/[0-9]+)?([?]|$)" "ctl:requestBodyAccess=Off,ctl:ruleRemoveById=920420"
 
 				Include @owasp_crs/*.conf
 

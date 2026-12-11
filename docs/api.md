@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 283 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 295 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -300,9 +300,21 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | POST    | `/api/v1/users/me/totp/recovery-codes`                               |
 | GET     | `/api/v1/users/me/uploads`                                           |
 | DELETE  | `/api/v1/users/me/uploads/{id}`                                      |
+| GET     | `/api/v1/webhooks/{id}/{token}`                                      |
 | POST    | `/api/v1/webhooks/{id}/{token}`                                      |
+| POST    | `/api/v1/webhooks/{id}/{token}/github`                               |
+| DELETE  | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       |
+| GET     | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       |
+| PATCH   | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       |
+| POST    | `/api/v1/webhooks/{id}/{token}/slack`                                |
 | GET     | `/api/v1/ws`                                                         |
+| GET     | `/api/webhooks/{id}/{token}`                                         |
 | POST    | `/api/webhooks/{id}/{token}`                                         |
+| POST    | `/api/webhooks/{id}/{token}/github`                                  |
+| DELETE  | `/api/webhooks/{id}/{token}/messages/{msg}`                          |
+| GET     | `/api/webhooks/{id}/{token}/messages/{msg}`                          |
+| PATCH   | `/api/webhooks/{id}/{token}/messages/{msg}`                          |
+| POST    | `/api/webhooks/{id}/{token}/slack`                                   |
 | GET     | `/assets/*`                                                          |
 | GET     | `/health`                                                            |
 | CONNECT | `/livekit/*`                                                         |

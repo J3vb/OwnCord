@@ -121,8 +121,10 @@ Security is reviewed in regular passes. Each review is a dated audit, listed in
 - **Several servers.** Server tabs across the top in Command Deck, or a server rail with Home for your direct messages in Classic.
 - **Bring your Discord history.** The admin panel imports a Discord channel
   export, with the original authors on each message.
-- **Webhooks.** Incoming webhooks take Discord's message format (and Slack's
-  `text`), so a tool that posts to a Discord webhook can post here instead.
+- **Webhooks.** Incoming webhooks take Discord's format, forms and file posts
+  included, plus Slack's and GitHub's, so a tool that posts to a Discord or
+  Slack webhook can post here instead. Senders can also edit and delete what
+  they posted. See [docs/webhooks.md](docs/webhooks.md).
 - **Files and links.** Uploads with inline images and video, a Media panel per
   channel and a My uploads page. Link previews are built by your server, so
   your members' computers never contact the linked site.

@@ -27,6 +27,9 @@ type WebhookStore interface {
 	DeleteWebhook(ctx context.Context, id int64) error
 	AuthenticateWebhook(ctx context.Context, id int64, tokenHash []byte) (*db.WebhookTarget, error)
 	CreateWebhookMessage(ctx context.Context, p db.WebhookPostParams) (*db.WebhookPost, error)
+	GetWebhookMessage(ctx context.Context, webhookID int64, tokenHash []byte, msgID int64) (*db.WebhookMessage, error)
+	EditWebhookMessage(ctx context.Context, p db.WebhookEditParams) (*db.WebhookMessage, error)
+	DeleteWebhookMessage(ctx context.Context, webhookID int64, tokenHash []byte, msgID int64) error
 	EnsureWebhookAccount(ctx context.Context) (int64, error)
 }
 

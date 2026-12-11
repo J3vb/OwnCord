@@ -14,11 +14,18 @@ import (
 )
 
 // WebhookPostInput is what a caller of a webhook URL sent. Username overrides the display name for this one
-// message; picture URLs are not part of it because they are ignored.
+// message; picture URLs are not part of it because they are ignored. AllowedMentions, when set, can only take
+// pings away.
 type WebhookPostInput struct {
-	Content  string
-	Username string
-	Embeds   []WebhookEmbed
+	Content         string
+	Username        string
+	Embeds          []WebhookEmbed
+	AllowedMentions *WebhookAllowedMentions
+}
+
+// text is the post's message text, cleaned like imported text; "" when nothing is left.
+func (in WebhookPostInput) text() string {
+	return SanitizeImportedContent(webhookText(in.Content, in.Embeds))
 }
 
 // WebhookPostResult is a committed webhook message and what its delivery needs.
@@ -116,7 +123,7 @@ func (s *WebhookService) Post(ctx context.Context, id int64, token string, in We
 				return nil, &RateLimitedError{RetryAfter: wait}
 			}
 		}
-		content = SanitizeImportedContent(webhookText(in.Content, in.Embeds))
+		content = in.text()
 		if strings.TrimSpace(content) == "" {
 			return nil, fmt.Errorf("%w: the message is empty", ErrBadRequest)
 		}
@@ -124,7 +131,7 @@ func (s *WebhookService) Post(ctx context.Context, id int64, token string, in We
 		if err != nil {
 			return nil, err
 		}
-		mentions = s.resolveWebhookMentions(ctx, content, account, target)
+		mentions = s.resolveWebhookMentions(ctx, content, account, target.ChannelID, target.AllowEveryone, in.AllowedMentions)
 
 		post, err = s.st.CreateWebhookMessage(ctx, db.WebhookPostParams{
 			WebhookID: id, TokenHash: hash, ChannelID: target.ChannelID, Name: webhookDisplayName(in.Username), Content: content,
@@ -158,17 +165,18 @@ func (s *WebhookService) Post(ctx context.Context, id int64, token string, in We
 }
 
 // resolveWebhookMentions resolves user and role mentions as for any author; @everyone and @here count only
-// when the webhook allows them.
-func (s *WebhookService) resolveWebhookMentions(ctx context.Context, content string, account int64, target *db.WebhookTarget) mentionSet {
-	set := s.msgs.resolveMentions(ctx, content, account, target.ChannelID, false)
+// when the webhook allows them. allowed, when set, then drops what the caller did not allow.
+func (s *WebhookService) resolveWebhookMentions(ctx context.Context, content string, account, channelID int64, allowEveryone bool, allowed *WebhookAllowedMentions) mentionSet {
+	set := s.msgs.resolveMentions(ctx, content, account, channelID, false)
 	set.Everyone, set.HereOnly = false, false
-	if target.AllowEveryone {
+	if allowEveryone {
 		if parsed := parseMentionTokens(content); parsed.Everyone || parsed.Here {
 			set.Everyone = true
 			set.HereOnly = parsed.Here && !parsed.Everyone
 		}
 	}
-	return s.msgs.loadRoleHolders(ctx, set.withReplyPing(0), target.ChannelID)
+	set = allowed.narrow(set)
+	return s.msgs.loadRoleHolders(ctx, set.withReplyPing(0), channelID)
 }
 
 // afterPost runs what follows a committed post: mention badges, Web Push and the live delivery. The message
