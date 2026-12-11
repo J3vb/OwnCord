@@ -17,9 +17,9 @@
       "note": "The LiveKit client SDK. Not in the startup closure; it arrives with the voice session, screen share and Settings voice chunks."
     },
     "livekitSession": {
-      "budget": 41000,
+      "budget": 41500,
       "lazy": true,
-      "note": "The voice session facades (livekitSession, livekitE2EE) and the voice modules they import statically."
+      "note": "The voice session facades (livekitSession, livekitE2EE) and the voice modules they import statically. 41000 -> 41500 for the share audio stereo watch (41086 B)."
     },
     "dispatcher": {
       "budget": 14000,
