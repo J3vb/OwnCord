@@ -56,8 +56,7 @@ type Subject struct {
 	// TimedOut is never filled from the permission cache or for an Administrator;
 	// it gates sends, reactions, voice joins and video publishing regardless of channel bits.
 	TimedOut bool
-	// NewMemberUntil is set, with TimedOut, when the only reason for TimedOut is the server's new-member
-	// wait; it is when the wait ends. Zero otherwise.
+	// NewMemberUntil is when the new-member wait ends, set only when that wait alone makes TimedOut true.
 	NewMemberUntil time.Time
 }
 
