@@ -132,16 +132,22 @@ func (r *RateLimiter) Allow(key string, limit int, window time.Duration) bool {
 // key's own leaves the budget untouched. The slot is held from the start, so
 // concurrent attempts never exceed limit. refund is idempotent, a no-op when ok is false.
 func (r *RateLimiter) Reserve(key string, limit int, window time.Duration) (refund func(), ok bool) {
-	stamp, ok := r.record(key, limit, window)
+	return r.ReserveN(key, limit, window, 1)
+}
+
+// ReserveN records n requests at once, or none when they would not all fit under limit: a weighted
+// Reserve, checked and recorded under one lock so concurrent callers cannot overshoot. refund removes all n.
+func (r *RateLimiter) ReserveN(key string, limit int, window time.Duration, n int) (refund func(), ok bool) {
+	stamp, ok := r.recordN(key, limit, window, n)
 	if !ok {
 		return func() {}, false
 	}
 	var once sync.Once
-	return func() { once.Do(func() { r.unrecord(key, stamp) }) }, true
+	return func() { once.Do(func() { r.unrecord(key, stamp, n) }) }, true
 }
 
-// unrecord removes one timestamp equal to stamp from key's window.
-func (r *RateLimiter) unrecord(key string, stamp time.Time) {
+// unrecord removes n timestamps equal to stamp from key's window.
+func (r *RateLimiter) unrecord(key string, stamp time.Time, n int) {
 	s := r.shardFor(key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -149,16 +155,25 @@ func (r *RateLimiter) unrecord(key string, stamp time.Time) {
 	if !ok {
 		return
 	}
-	for i, ts := range e.timestamps {
-		if ts.Equal(stamp) {
-			e.timestamps = append(e.timestamps[:i], e.timestamps[i+1:]...)
-			return
+	kept := e.timestamps[:0]
+	for _, ts := range e.timestamps {
+		if n > 0 && ts.Equal(stamp) {
+			n--
+			continue
 		}
+		kept = append(kept, ts)
 	}
+	e.timestamps = kept
 }
 
 // record is Allow returning the timestamp it recorded.
 func (r *RateLimiter) record(key string, limit int, window time.Duration) (stamp time.Time, ok bool) {
+	stamp, ok = r.recordN(key, limit, window, 1)
+	return stamp, ok
+}
+
+// recordN records n requests sharing one timestamp, or none when count+n would pass limit.
+func (r *RateLimiter) recordN(key string, limit int, window time.Duration, n int) (stamp time.Time, ok bool) {
 	s := r.shardFor(key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -194,11 +209,13 @@ func (r *RateLimiter) record(key string, limit int, window time.Duration) (stamp
 	}
 	e.timestamps = valid
 
-	if len(e.timestamps) >= limit {
+	if n < 1 || len(e.timestamps)+n > limit {
 		return time.Time{}, false
 	}
 
-	e.timestamps = append(e.timestamps, now)
+	for range n {
+		e.timestamps = append(e.timestamps, now)
+	}
 	return now, true
 }
 

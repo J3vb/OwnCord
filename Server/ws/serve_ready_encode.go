@@ -52,11 +52,14 @@ type readyHead struct {
 }
 
 type readyTail struct {
-	MOTD         string               `json:"motd"`
-	Notices      []readyNoticePayload `json:"notices"`
-	Roles        []*db.Role           `json:"roles"`
-	ServerName   string               `json:"server_name"`
-	ServerTimeMS int64                `json:"server_time_ms"` // lets a client with a wrong clock stamp client_message_id
+	MOTD string `json:"motd"`
+	// NewMemberWaitUntil is when the viewer's new-member wait ends (RFC 3339), present only while it runs:
+	// until then every channel's can_send is false. Sorts between "motd" and "notices".
+	NewMemberWaitUntil string               `json:"new_member_wait_until,omitempty"`
+	Notices            []readyNoticePayload `json:"notices"`
+	Roles              []*db.Role           `json:"roles"`
+	ServerName         string               `json:"server_name"`
+	ServerTimeMS       int64                `json:"server_time_ms"` // lets a client with a wrong clock stamp client_message_id
 	// SidebarPins is the viewer's pinned channels, present whenever the server has the pin service. Sorts
 	// between "server_time_ms" and "threads".
 	SidebarPins *readySidebarPinsPayload `json:"sidebar_pins,omitempty"`

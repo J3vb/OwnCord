@@ -23,6 +23,21 @@ func (s *MessageService) persistOrRefund(ctx context.Context, p SendMessageParam
 	return msg, attachments, skipped, duplicate, err
 }
 
+// chargeSend spends the send's slow-mode token and its pings from the mention budget, or refuses it having
+// spent neither. The returned refund gives both back.
+func (s *MessageService) chargeSend(ctx context.Context, p SendMessageParams, ch *db.Channel, mentions mentionSet) (refund func(), err error) {
+	refundSlow, err := s.checkMessageSlowMode(ctx, p, ch)
+	if err != nil {
+		return nil, err
+	}
+	refundMentions, err := s.mentionBudget.charge(ctx, p.UserID, mentions)
+	if err != nil {
+		refundSlow()
+		return nil, err
+	}
+	return bothRefunds(refundSlow, refundMentions), nil
+}
+
 // replySnippet reads the replied-to message for the broadcast, nil when p is not a reply.
 // The send is committed already: a failed read costs only the snippet.
 func (s *MessageService) replySnippet(ctx context.Context, p SendMessageParams, msgID int64) *ReferencedMessage {
@@ -66,16 +81,15 @@ func (s *MessageService) SendMessage(ctx context.Context, p SendMessageParams) (
 	if err != nil {
 		return nil, err
 	}
-	refundSlow, err := s.checkMessageSlowMode(ctx, p, ch)
-	if err != nil {
-		return nil, err
-	}
-
 	// Resolve mentions against the sanitized content before the insert, so the row and its
 	// mention set are written together. A reply_ping adds the replied-to author without
 	// taking a content slot.
 	mentions := s.loadRoleHolders(ctx, s.resolveMentions(ctx, content, p.UserID, p.ChannelID, isDM).
 		withReplyPing(replyPingTarget(p, replyRef)), p.ChannelID)
+	refundSlow, err := s.chargeSend(ctx, p, ch, mentions)
+	if err != nil {
+		return nil, err
+	}
 
 	msg, attachments, skipped, duplicate, err := s.persistOrRefund(ctx, p, content, mentions, delivery, refundSlow)
 	if err != nil {

@@ -37,7 +37,36 @@ type SettingsService struct {
 	iconMu     syncutil.Mutex
 	iconRename func(oldpath, newpath string) error
 	iconSnap   *iconSnapshot // guarded by iconMu
+	// onNewMemberWait is told after a save that can change the new-member wait (its own key or the
+	// registration mode); set once in New.
+	onNewMemberWait func()
+	// onMentionLimit is told after a save of the mention budget; set once in New.
+	onMentionLimit func()
+	// notifier re-sends every connected member's channel affordances after a save that can change the
+	// new-member wait; nil (tests, CLI) skips it.
+	notifier PermissionChangeNotifier
 }
+
+// afterSave drops the caches a saved key feeds and, when the new-member wait may have changed, has the hub
+// re-send connected members' affordances.
+func (s *SettingsService) afterSave(saved map[string]string) {
+	_, waitChanged := saved[NewMemberWaitKey]
+	_, modeChanged := saved[registrationModeKey]
+	if waitChanged || modeChanged {
+		if s.onNewMemberWait != nil {
+			s.onNewMemberWait()
+		}
+		if s.notifier != nil {
+			s.notifier.RoleChanged(RoleFanout{AllConnected: true})
+		}
+	}
+	if _, ok := saved[MentionSpamLimitKey]; ok && s.onMentionLimit != nil {
+		s.onMentionLimit()
+	}
+}
+
+// SetPermissionNotifier installs the live fan-out port. Call before serving; nil is a no-op.
+func (s *SettingsService) SetPermissionNotifier(n PermissionChangeNotifier) { s.notifier = n }
 
 // NewSettingsService creates a SettingsService.
 func NewSettingsService(st settingsStore) *SettingsService {
@@ -70,6 +99,8 @@ var allowedSettingKeys = map[string]struct{}{
 	JoinAlarmCountKey:           {},
 	JoinAlarmMinutesKey:         {},
 	JoinAlarmAutoLockdownKey:    {},
+	NewMemberWaitKey:            {},
+	MentionSpamLimitKey:         {},
 }
 
 // VoiceOwnerMovableKey says whether MOVE_MEMBERS holders may move the owner ("true"/"false"); missing means true.
@@ -256,6 +287,7 @@ func (s *SettingsService) Patch(ctx context.Context, actorID int64, updates map[
 	if err := s.st.ApplySettings(ctx, normalized); err != nil {
 		return nil, fmt.Errorf("Patch: %w", err)
 	}
+	s.afterSave(normalized)
 	for key := range normalized {
 		slog.Info("setting changed", "actor_id", actorID, "key", key)
 		if key == registrationModeKey && previousMode != normalized[key] {

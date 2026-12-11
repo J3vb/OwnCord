@@ -238,11 +238,17 @@ export const RestErrorCode = {
   // account deletion, device key) was called with an API token; it takes a
   // login session.
   LOGIN_SESSION_REQUIRED: "LOGIN_SESSION_REQUIRED",
+  // The sender used up their mention budget (pings across recent messages);
+  // wait a moment.
+  MENTION_LIMIT: "MENTION_LIMIT",
   MISSING_ASSETS: "MISSING_ASSETS",
   NOT_FOUND: "NOT_FOUND",
   NOT_NSFW: "NOT_NSFW",
   NO_UPDATE: "NO_UPDATE",
   NSFW_ACKNOWLEDGEMENT_REQUIRED: "NSFW_ACKNOWLEDGEMENT_REQUIRED",
+  // The account is inside the server's new-member wait; it can read but not
+  // post yet.
+  NEW_MEMBER_WAIT: "NEW_MEMBER_WAIT",
   PAYLOAD_TOO_LARGE: "PAYLOAD_TOO_LARGE",
   PERMISSIONS_CHANGED: "PERMISSIONS_CHANGED",
   PLUGINS_DISABLED: "PLUGINS_DISABLED",
@@ -350,6 +356,12 @@ export const WsErrorCode = {
   // Returned for a send, edit, reaction, voice join, call ring or custom
   // status refused by an active moderator timeout (B5-9).
   TIMED_OUT: "TIMED_OUT",
+  // The account is inside the server's new-member wait; it can read but not
+  // post yet.
+  NEW_MEMBER_WAIT: "NEW_MEMBER_WAIT",
+  // The sender used up their mention budget (pings across recent messages);
+  // wait a moment.
+  MENTION_LIMIT: "MENTION_LIMIT",
   // Answers a 1:1 call_ring whose recipient has not accepted the caller's
   // message request. One code for every untrusted state, so it reveals nothing
   // the caller's own request does not; the ring is never delivered (DM call

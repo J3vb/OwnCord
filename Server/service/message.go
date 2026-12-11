@@ -45,6 +45,9 @@ var (
 	// send, edit, react, join voice, start a DM, create or rename a group DM, ring a DM
 	// call, pin in a DM, or set a custom status.
 	ErrTimedOut = errors.New("timed out")
+	// ErrNewMemberWait is a 403 NEW_MEMBER_WAIT: the actor's account is inside the server's new-member wait.
+	// It matches ErrTimedOut, as it refuses the same writes.
+	ErrNewMemberWait = fmt.Errorf("%w: new members wait a few minutes before posting", ErrTimedOut)
 	// ErrCallNeedsAcceptance refuses a 1:1 call_ring whose recipient has not accepted the
 	// caller (pending, ignored or deleted alike). The ring is never delivered.
 	ErrCallNeedsAcceptance = errors.New("calls work after the other person accepts your message request")
@@ -159,6 +162,8 @@ type MessageService struct {
 	sticker        StickerStore
 	threads        ThreadStore
 	storedMentions StoredMentionStore
+	// mentionBudget bounds pings across a member's sends; nil charges nothing (a bare test service).
+	mentionBudget *mentionBudget
 	// afterRemovalRead is a test seam called after AfterAttachmentRemoved reads the message and before it
 	// deletes.
 	afterRemovalRead func()

@@ -204,6 +204,34 @@ func (d *DB) TimeoutUser(ctx context.Context, targetID, actorID int64, reportID 
 	return id, supersededIDs, nil
 }
 
+// AutoTimeoutUser records a timeout the server issues by itself (actor 0, no rank check): the automatic
+// timeout for repeated mention spam. It supersedes nothing, so it never shortens a moderator's timeout,
+// and it writes nothing (id 0) when the target already has an active timeout, checked in the same
+// transaction so a moderator's timeout landing first is never stacked on.
+func (d *DB) AutoTimeoutUser(ctx context.Context, targetID int64, reason string, expiresAt time.Time) (int64, error) {
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("AutoTimeoutUser begin tx: %w", err)
+	}
+	defer tx.Rollback()
+	active, err := d.q.WithTx(tx).HasActiveTimeout(ctx, targetID)
+	if err != nil {
+		return 0, fmt.Errorf("AutoTimeoutUser active timeout: %w", err)
+	}
+	if active != 0 {
+		return 0, nil
+	}
+	expires := expiresAt.UTC().Format(dbtime.SQLiteLayout)
+	id, err := insertModerationActionRow(ctx, tx, "timeout", targetID, 0, nil, reason, &expires)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("AutoTimeoutUser commit: %w", err)
+	}
+	return id, nil
+}
+
 // transferVoiceMuteOwnership repoints voice_states.server_muted_by from fromIDs
 // onto toID inside tx; hand-rolled because the count is unbounded.
 func transferVoiceMuteOwnership(ctx context.Context, tx *sql.Tx, fromIDs []int64, toID int64) error {

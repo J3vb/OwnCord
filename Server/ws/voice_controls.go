@@ -251,6 +251,8 @@ func refuseVideoPublish(ctx context.Context, d VoiceDeps, userID, voiceChID, per
 	switch err := permissions.CanPublishVideo(sub, perm); {
 	case err == nil:
 		return nil
+	case errors.Is(err, permissions.ErrNewMemberWait):
+		return &Result{Error: ClientError{Code: ErrCodeNewMemberWait, Message: newMemberWaitText}}
 	case errors.Is(err, permissions.ErrTimedOut):
 		return &Result{Error: ClientError{Code: ErrCodeTimedOut, Message: "you are timed out"}}
 	default:

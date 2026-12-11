@@ -3,6 +3,7 @@ package permissions
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 // One predicate per security property, each a pure function over a resolved
@@ -28,6 +29,10 @@ var ErrNSFWUnacknowledged = errors.New("nsfw content not acknowledged")
 // ErrTimedOut is returned for a subject with an active timeout.
 var ErrTimedOut = errors.New("user is timed out")
 
+// ErrNewMemberWait refuses a new account inside the new-member wait; it matches ErrTimedOut, so callers
+// that name the reason check it first.
+var ErrNewMemberWait = fmt.Errorf("%w: new member wait", ErrTimedOut)
+
 // ErrPasswordRequired is returned by CanPassChannelPassword when the channel password is not yet entered.
 var ErrPasswordRequired = errors.New("channel password required")
 
@@ -51,6 +56,16 @@ type Subject struct {
 	// TimedOut is never filled from the permission cache or for an Administrator;
 	// it gates sends, reactions, voice joins and video publishing regardless of channel bits.
 	TimedOut bool
+	// NewMemberUntil is when the new-member wait ends, set only when that wait alone makes TimedOut true.
+	NewMemberUntil time.Time
+}
+
+// TimeoutErr is ErrNewMemberWait during the new-member wait, else ErrTimedOut.
+func (s Subject) TimeoutErr() error {
+	if !s.NewMemberUntil.IsZero() {
+		return ErrNewMemberWait
+	}
+	return ErrTimedOut
 }
 
 // Has reports whether the subject's effective permission holds every bit of
@@ -114,7 +129,7 @@ func CanAdmitSession(s Subject) error { return CanViewChannel(s) }
 // announcements, never into an archive; for a DM, membership and no block.
 func CanSendMessage(s Subject) error {
 	if s.TimedOut {
-		return ErrTimedOut
+		return s.TimeoutErr()
 	}
 	if s.Channel.Type == "dm" {
 		if err := dmMember(s); err != nil {
@@ -167,7 +182,7 @@ func CanType(s Subject) error { return CanSendMessage(s) }
 // CanAddReaction is ADD_REACTIONS with READ_MESSAGES, never while timed out.
 func CanAddReaction(s Subject) error {
 	if s.TimedOut {
-		return ErrTimedOut
+		return s.TimeoutErr()
 	}
 	if s.Channel.Type == "dm" {
 		if err := dmMember(s); err != nil {
@@ -216,7 +231,7 @@ func CanPinMessage(s Subject) error {
 			return ErrBlocked
 		}
 		if s.TimedOut {
-			return ErrTimedOut
+			return s.TimeoutErr()
 		}
 		return nil
 	}
@@ -253,7 +268,7 @@ func CanPassChannelPassword(s Subject, protected, granted bool) error {
 // rejoin). Members already in the room use CanStayInVoice.
 func CanJoinVoice(s Subject) error {
 	if s.TimedOut {
-		return ErrTimedOut
+		return s.TimeoutErr()
 	}
 	if !s.Has(ConnectVoice) {
 		return missing(ConnectVoice)
@@ -283,6 +298,7 @@ func CanJoinVoice(s Subject) error {
 // in the room keeps the seat but publishes no video (CanPublishVideo).
 func CanStayInVoice(s Subject) error {
 	s.TimedOut = false
+	s.NewMemberUntil = time.Time{}
 	return CanJoinVoice(s)
 }
 
@@ -290,7 +306,7 @@ func CanStayInVoice(s Subject) error {
 // member in a voice room: the source's bit, and never while timed out.
 func CanPublishVideo(s Subject, source int64) error {
 	if s.TimedOut {
-		return ErrTimedOut
+		return s.TimeoutErr()
 	}
 	if !s.Has(source) {
 		return missing(source)

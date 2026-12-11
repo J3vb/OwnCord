@@ -4,6 +4,7 @@ package ws
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -40,7 +41,9 @@ type Hub struct {
 	// can tell the connected set changed.
 	connGen  atomic.Uint64
 	audience audienceMemo
-	pubsub   *PubSub // topic-based pub/sub for O(subscribers) broadcast
+	// waitTimers holds each waiting member's one pending new-member-wait refresh (new_member_wait.go).
+	waitTimers sync.Map // int64 -> *waitTimer
+	pubsub     *PubSub  // topic-based pub/sub for O(subscribers) broadcast
 
 	seq         uint64                       // atomic monotonic sequence counter
 	seqMu       syncutil.Ranked[lockRankSeq] // seq assignment + replay + delivery order; order: lock_order.go

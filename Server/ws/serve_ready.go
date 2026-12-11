@@ -425,6 +425,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 	}
 	threads := h.readyThreads(ctx, userID, visibleChannels, ackMap)
 	sidebarPins := h.readySidebarPins(ctx, userID, visibleChannels, dmChannels)
+	h.scheduleNewMemberWaitRefresh(userID, sub.NewMemberUntil)
 	live := h.livePresences()
 	return &readyFields{
 		head: readyHead{
@@ -438,14 +439,15 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 			MemberTimeouts: timeouts.entries,
 		},
 		tail: readyTail{
-			MOTD:         motd,
-			Notices:      notices,
-			Roles:        roles,
-			ServerName:   serverName,
-			ServerTimeMS: time.Now().UnixMilli(),
-			SidebarPins:  sidebarPins,
-			Threads:      threads,
-			VoiceStates:  voiceStates,
+			MOTD:               motd,
+			NewMemberWaitUntil: newMemberWaitUntil(sub),
+			Notices:            notices,
+			Roles:              roles,
+			ServerName:         serverName,
+			ServerTimeMS:       time.Now().UnixMilli(),
+			SidebarPins:        sidebarPins,
+			Threads:            threads,
+			VoiceStates:        voiceStates,
 
 			VoiceChannelSessions: voiceSessions,
 		},

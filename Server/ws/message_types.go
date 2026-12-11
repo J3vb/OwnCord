@@ -213,6 +213,12 @@ const (
 	// Returned for a send, edit, reaction, voice join, call ring or custom status
 	// refused by an active moderator timeout (B5-9).
 	ErrCodeTimedOut = "TIMED_OUT"
+	// The account is inside the server's new-member wait; it can read but not
+	// post yet.
+	ErrCodeNewMemberWait = "NEW_MEMBER_WAIT"
+	// The sender used up their mention budget (pings across recent messages);
+	// wait a moment.
+	ErrCodeMentionLimit = "MENTION_LIMIT"
 	// Answers a 1:1 call_ring whose recipient has not accepted the caller's
 	// message request. One code for every untrusted state, so it reveals nothing
 	// the caller's own request does not; the ring is never delivered (DM call

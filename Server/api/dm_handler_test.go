@@ -24,6 +24,11 @@ var dmTestSchema = []byte(schemaAccounts + schemaMessaging + schemaPolls + `
 -- even in DM-only fixtures — otherwise an ordinary "no such session" lookup
 -- for a garbage/unknown token hits GetActiveAPIToken and fails with a real
 -- "no such table" SQL error instead of the intended not-found sentinel.
+-- The new-member wait reads its setting for a freshly created plain member.
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS api_tokens (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

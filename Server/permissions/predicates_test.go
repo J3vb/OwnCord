@@ -3,6 +3,7 @@ package permissions
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 // Each predicate is one security property. The tables below are the property
@@ -665,5 +666,16 @@ func TestCanPublishVideo(t *testing.T) {
 			{"timed out without the bit is still a timeout", Subject{RolePerms: memberBits &^ source, Channel: voice(false), TimedOut: true}, ErrTimedOut},
 			{"admin publishes", Subject{RolePerms: Administrator, Override: deny(source), Channel: voice(false)}, nil},
 		})
+	}
+}
+
+func TestTimeoutErr_NamesTheNewMemberWait(t *testing.T) {
+	t.Parallel()
+	if err := (Subject{TimedOut: true}).TimeoutErr(); !errors.Is(err, ErrTimedOut) || errors.Is(err, ErrNewMemberWait) {
+		t.Fatalf("plain timeout err = %v, want ErrTimedOut only", err)
+	}
+	wait := Subject{TimedOut: true, NewMemberUntil: time.Now().Add(time.Minute)}
+	if err := wait.TimeoutErr(); !errors.Is(err, ErrNewMemberWait) || !errors.Is(err, ErrTimedOut) {
+		t.Fatalf("wait err = %v, want ErrNewMemberWait (also ErrTimedOut)", err)
 	}
 }
