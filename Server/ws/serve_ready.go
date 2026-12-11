@@ -425,6 +425,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 	}
 	threads := h.readyThreads(ctx, userID, visibleChannels, ackMap)
 	sidebarPins := h.readySidebarPins(ctx, userID, visibleChannels, dmChannels)
+	h.scheduleNewMemberWaitRefresh(userID, sub.NewMemberUntil)
 	live := h.livePresences()
 	return &readyFields{
 		head: readyHead{

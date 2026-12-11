@@ -146,10 +146,12 @@ func (s *MessageService) CreateForumPost(ctx context.Context, p ForumPostParams)
 	}
 	mentions := s.resolveMentions(ctx, content, p.UserID, p.ChannelID, false).withReplyPing(0)
 	mentions = s.loadRoleHolders(ctx, mentions, p.ChannelID)
-	if err := s.mentionBudget.charge(ctx, p.UserID, mentions); err != nil {
+	refundMentions, err := s.mentionBudget.charge(ctx, p.UserID, mentions)
+	if err != nil {
 		refundSlow()
 		return nil, err
 	}
+	refundSlow = bothRefunds(refundSlow, refundMentions)
 	delivery.Content, delivery.ForumPost = content, in
 	delivery.MentionedUserIDs, delivery.MentionsEveryone = mentions.UserIDs, mentions.Everyone
 	delivery.MentionedRoleIDs = mentions.RoleIDs

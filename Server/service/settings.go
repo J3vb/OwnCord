@@ -42,7 +42,13 @@ type SettingsService struct {
 	onNewMemberWait func()
 	// onMentionLimit is told after a save of the mention budget; set once in New.
 	onMentionLimit func()
+	// notifier re-sends every connected member's channel affordances after a save that can change the
+	// new-member wait; nil (tests, CLI) skips it.
+	notifier PermissionChangeNotifier
 }
+
+// SetPermissionNotifier installs the live fan-out port. Call before serving; nil is a no-op.
+func (s *SettingsService) SetPermissionNotifier(n PermissionChangeNotifier) { s.notifier = n }
 
 // NewSettingsService creates a SettingsService.
 func NewSettingsService(st settingsStore) *SettingsService {
@@ -264,8 +270,13 @@ func (s *SettingsService) Patch(ctx context.Context, actorID int64, updates map[
 	}
 	_, waitChanged := normalized[NewMemberWaitKey]
 	_, modeChanged := normalized[registrationModeKey]
-	if (waitChanged || modeChanged) && s.onNewMemberWait != nil {
-		s.onNewMemberWait()
+	if waitChanged || modeChanged {
+		if s.onNewMemberWait != nil {
+			s.onNewMemberWait()
+		}
+		if s.notifier != nil {
+			s.notifier.RoleChanged(RoleFanout{AllConnected: true})
+		}
 	}
 	if _, ok := normalized[MentionSpamLimitKey]; ok && s.onMentionLimit != nil {
 		s.onMentionLimit()

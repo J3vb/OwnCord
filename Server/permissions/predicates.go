@@ -29,9 +29,8 @@ var ErrNSFWUnacknowledged = errors.New("nsfw content not acknowledged")
 // ErrTimedOut is returned for a subject with an active timeout.
 var ErrTimedOut = errors.New("user is timed out")
 
-// ErrNewMemberWait is returned for a new account still inside the server's new-member wait. It matches
-// ErrTimedOut, so every caller that refuses a timeout refuses the wait too; a caller that names the reason
-// checks for it first.
+// ErrNewMemberWait refuses a new account inside the new-member wait; it matches ErrTimedOut, so callers
+// that name the reason check it first.
 var ErrNewMemberWait = fmt.Errorf("%w: new member wait", ErrTimedOut)
 
 // ErrPasswordRequired is returned by CanPassChannelPassword when the channel password is not yet entered.
@@ -62,8 +61,7 @@ type Subject struct {
 	NewMemberUntil time.Time
 }
 
-// TimeoutErr is the refusal for a TimedOut subject: ErrNewMemberWait for the new-member wait, else
-// ErrTimedOut.
+// TimeoutErr is ErrNewMemberWait during the new-member wait, else ErrTimedOut.
 func (s Subject) TimeoutErr() error {
 	if !s.NewMemberUntil.IsZero() {
 		return ErrNewMemberWait

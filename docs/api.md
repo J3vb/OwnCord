@@ -6210,7 +6210,10 @@ a member may send per minute. A user or role mention counts 1, `@everyone` or
 `@here` counts 10. A message over the budget is refused with `429 MENTION_LIMIT`
 and costs nothing; a second refusal within 10 minutes also times the sender out
 for 10 minutes (a `timeout` moderation action with no actor and the reason
-"Too many mentions"). Members who can moderate are exempt.
+"Too many mentions", server-muted in voice like any timeout; skipped when the
+sender is already timed out). A single message with more mentions than the whole
+budget is refused without counting toward that timeout. Members who can moderate
+are exempt.
 
 `server_upload_mbps` is the server's own upload speed in Mbit/s, typed by the
 admin: `0` (or no row) for not set, otherwise `1` to `100000`; anything else is

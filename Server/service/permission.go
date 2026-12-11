@@ -76,7 +76,7 @@ type PermissionService struct {
 	timeoutsReload syncutil.Mutex
 
 	// waitCache is the new-member wait in force (new_member_wait.go); nil means read it.
-	waitCache atomic.Pointer[newMemberWaitEntry]
+	waitCache settingCache[time.Duration]
 
 	// parents maps a channel id to its overrideKey; written once per channel, never changed.
 	parents sync.Map

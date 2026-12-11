@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
@@ -92,4 +93,77 @@ func TestMentionWeight_BroadPingsCountTen(t *testing.T) {
 	if got := mentionWeight(mentionSet{UserIDs: []int64{1, 2}, RoleIDs: []int64{5}, Everyone: true}); got != 13 {
 		t.Fatalf("weight = %d, want 13", got)
 	}
+}
+
+// Parallel sends from one member never spend more than the budget between them.
+func TestMentionBudget_ParallelSendsNeverOvershoot(t *testing.T) {
+	t.Parallel()
+	svc, database := newBudgetFixture(t)
+	const senders = 8
+	errs := make(chan error, senders)
+	for range senders {
+		go func() { errs <- sendPlain(svc, 1, pings(2, 21)) }() // 20 pings each, budget 30
+	}
+	sent := 0
+	for range senders {
+		if err := <-errs; err == nil {
+			sent++
+		} else if !errors.Is(err, ErrMentionLimit) && !errors.Is(err, ErrTimedOut) {
+			t.Fatalf("send err = %v", err)
+		}
+	}
+	if sent != 1 {
+		t.Fatalf("%d sends of 20 pings went through against a budget of 30, want 1", sent)
+	}
+	_ = database
+}
+
+// A message bigger than the whole budget is refused but earns no strike: waiting would never make it fit.
+func TestMentionBudget_OversizedMessageEarnsNoStrike(t *testing.T) {
+	t.Parallel()
+	svc, database := newBudgetFixture(t)
+	_, err := svc.Settings.Patch(context.Background(), 99, map[string]string{MentionSpamLimitKey: "10"})
+	mustDo(t, "Patch", err)
+	for range 3 {
+		if err := sendPlain(svc, 1, pings(2, 21)); !errors.Is(err, ErrMentionLimit) {
+			t.Fatalf("err = %v, want ErrMentionLimit", err)
+		}
+	}
+	if actions := mustListModerationActionsForTarget(t, database, 1); len(actions) != 0 {
+		t.Fatalf("actions = %+v, want none", actions)
+	}
+}
+
+// The automatic timeout is not stacked on a timeout the member already has.
+func TestMentionBudget_StrikeSkipsAnAlreadyTimedOutMember(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	_, database := newBudgetFixture(t)
+	if _, _, err := database.TimeoutUser(ctx, 1, 100, nil, "mod", time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("TimeoutUser: %v", err)
+	}
+	id, err := database.AutoTimeoutUser(ctx, 1, mentionStrikeReason, time.Now().Add(10*time.Minute))
+	mustDo(t, "AutoTimeoutUser", err)
+	if id != 0 {
+		t.Fatalf("AutoTimeoutUser id = %d, want 0 (nothing written)", id)
+	}
+	if actions := mustListModerationActionsForTarget(t, database, 1); len(actions) != 1 {
+		t.Fatalf("actions = %d, want only the moderator's", len(actions))
+	}
+}
+
+// A refused or failed send gives its pings back.
+func TestMentionBudget_DuplicateRetryRefundsThePings(t *testing.T) {
+	t.Parallel()
+	svc, _ := newBudgetFixture(t)
+	p := SendMessageParams{ChannelID: 10, UserID: 1, Username: "u", RoleName: "member", Content: pings(2, 21), ClientMessageID: fmt.Sprintf("%d:0b7c3c5e-6f1a-4d8e-9a3b-2c1d4e5f6a7b", time.Now().UnixMilli())}
+	_, err := svc.Messages.SendMessage(context.Background(), p)
+	mustDo(t, "first send", err)
+	res, err := svc.Messages.SendMessage(context.Background(), p)
+	mustDo(t, "retry", err)
+	if !res.Duplicate {
+		t.Fatal("retry was not a duplicate")
+	}
+	// The retry cost nothing: 10 more pings still fit.
+	mustDo(t, "10 more pings", sendPlain(svc, 1, pings(2, 11)))
 }

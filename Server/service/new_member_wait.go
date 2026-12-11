@@ -13,7 +13,7 @@ import (
 
 // The new-member wait: an account younger than the wait, holding only the default role, cannot post, react,
 // start a DM, upload or join voice. It rides the timeout gate (Subject.TimedOut) with its own reason
-// (Subject.NewMemberUntil), so every path a timeout refuses refuses it too; no moderation record is written.
+// (Subject.NewMemberUntil), so every write gated on a Subject refuses it too; no moderation record is written.
 
 // NewMemberWaitKey holds the wait in minutes: 0 is off, blank or missing is automatic (newMemberWaitOpenDefault
 // while the registration mode is open, off otherwise).
@@ -27,11 +27,6 @@ const newMemberWaitOpenDefault = 5 * time.Minute
 
 // newMemberWaitCacheTTL bounds how long a read of the setting is reused; a settings save drops it at once.
 const newMemberWaitCacheTTL = 30 * time.Second
-
-type newMemberWaitEntry struct {
-	wait   time.Duration
-	readAt time.Time
-}
 
 // effectiveNewMemberWait turns the stored value and the registration mode into the wait in force.
 func effectiveNewMemberWait(stored string, mode RegistrationMode) time.Duration {
@@ -65,10 +60,10 @@ func normalizeNewMemberWait(key, value string) (string, error) {
 
 // newMemberWait is the wait in force, read through a short cache.
 func (s *PermissionService) newMemberWait(ctx context.Context) (time.Duration, error) {
-	now := time.Now()
-	if e := s.waitCache.Load(); e != nil && now.Sub(e.readAt) < newMemberWaitCacheTTL {
-		return e.wait, nil
+	if wait, ok := s.waitCache.get(newMemberWaitCacheTTL); ok {
+		return wait, nil
 	}
+	gen := s.waitCache.begin()
 	stored, err := s.st.GetSetting(ctx, NewMemberWaitKey)
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		return 0, fmt.Errorf("read %s: %w", NewMemberWaitKey, err)
@@ -78,14 +73,14 @@ func (s *PermissionService) newMemberWait(ctx context.Context) (time.Duration, e
 		return 0, fmt.Errorf("read registration mode: %w", err)
 	}
 	wait := effectiveNewMemberWait(stored, mode)
-	s.waitCache.Store(&newMemberWaitEntry{wait: wait, readAt: now})
+	s.waitCache.put(gen, wait)
 	return wait, nil
 }
 
 // ForgetNewMemberWait drops the cached wait after a save of the wait or the registration mode, and drops
-// the permission cache so connected clients are told their new verdicts.
+// the permission cache; the settings save then has the hub re-send connected members' affordances.
 func (s *PermissionService) ForgetNewMemberWait() {
-	s.waitCache.Store(nil)
+	s.waitCache.forget()
 	s.InvalidateAll()
 }
 

@@ -205,14 +205,22 @@ func (d *DB) TimeoutUser(ctx context.Context, targetID, actorID int64, reportID 
 }
 
 // AutoTimeoutUser records a timeout the server issues by itself (actor 0, no rank check): the automatic
-// timeout for repeated mention spam. It supersedes nothing, so it never shortens a moderator's timeout;
-// the caller only issues one to a member with no active timeout.
+// timeout for repeated mention spam. It supersedes nothing, so it never shortens a moderator's timeout,
+// and it writes nothing (id 0) when the target already has an active timeout, checked in the same
+// transaction so a moderator's timeout landing first is never stacked on.
 func (d *DB) AutoTimeoutUser(ctx context.Context, targetID int64, reason string, expiresAt time.Time) (int64, error) {
 	tx, err := d.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("AutoTimeoutUser begin tx: %w", err)
 	}
 	defer tx.Rollback()
+	active, err := d.q.WithTx(tx).HasActiveTimeout(ctx, targetID)
+	if err != nil {
+		return 0, fmt.Errorf("AutoTimeoutUser active timeout: %w", err)
+	}
+	if active != 0 {
+		return 0, nil
+	}
 	expires := expiresAt.UTC().Format(dbtime.SQLiteLayout)
 	id, err := insertModerationActionRow(ctx, tx, "timeout", targetID, 0, nil, reason, &expires)
 	if err != nil {

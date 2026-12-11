@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
@@ -44,17 +43,12 @@ var ErrMentionLimit = fmt.Errorf("%w: %s", ErrRateLimited, MentionLimitText)
 // MentionLimitText is the refusal text for ErrMentionLimit.
 const MentionLimitText = "too many mentions, wait a moment"
 
-type mentionLimitEntry struct {
-	limit  int
-	readAt time.Time
-}
-
 // mentionBudget charges each send's pings against the sender's rolling budget in the shared limiter.
 type mentionBudget struct {
 	st      settingGetter
 	perms   *PermissionService
 	limiter *auth.RateLimiter
-	cache   atomic.Pointer[mentionLimitEntry]
+	cache   settingCache[int]
 	// strike issues the automatic timeout on a second refusal; installed once in New.
 	strike func(ctx context.Context, userID int64)
 }
@@ -70,10 +64,10 @@ func mentionWeight(set mentionSet) int {
 }
 
 func (b *mentionBudget) limit(ctx context.Context) int {
-	now := time.Now()
-	if e := b.cache.Load(); e != nil && now.Sub(e.readAt) < mentionLimitCacheTTL {
-		return e.limit
+	if limit, ok := b.cache.get(mentionLimitCacheTTL); ok {
+		return limit
 	}
+	gen := b.cache.begin()
 	limit := MentionSpamDefaultLimit
 	v, err := b.st.GetSetting(ctx, MentionSpamLimitKey)
 	switch {
@@ -85,48 +79,57 @@ func (b *mentionBudget) limit(ctx context.Context) int {
 		// Keep the default rather than turning the budget off on a read failure.
 		slog.Warn("mention budget: reading the limit failed", "err", err)
 	}
-	b.cache.Store(&mentionLimitEntry{limit: limit, readAt: now})
+	b.cache.put(gen, limit)
 	return limit
 }
 
 // forget drops the cached limit after a settings save.
 func (b *mentionBudget) forget() {
 	if b != nil {
-		b.cache.Store(nil)
+		b.cache.forget()
 	}
 }
 
 // charge spends set's pings from userID's budget, or refuses the send with ErrMentionLimit without
-// spending anything. A nil budget charges nothing.
-func (b *mentionBudget) charge(ctx context.Context, userID int64, set mentionSet) error {
+// spending anything. The returned refund gives the pings back (a send that then fails or turns out to be a
+// retry); it is never nil. A nil budget charges nothing.
+func (b *mentionBudget) charge(ctx context.Context, userID int64, set mentionSet) (refund func(), err error) {
+	noRefund := func() {}
 	if b == nil || b.limiter == nil {
-		return nil
+		return noRefund, nil
 	}
 	weight := mentionWeight(set)
 	if weight == 0 {
-		return nil
+		return noRefund, nil
 	}
 	limit := b.limit(ctx)
 	if limit == 0 {
-		return nil
+		return noRefund, nil
 	}
 	sub, err := b.perms.Subject(ctx, userID, 0)
 	if err != nil {
-		return fmt.Errorf("%w: failed to resolve permissions: %w", ErrInternal, err)
+		return noRefund, fmt.Errorf("%w: failed to resolve permissions: %w", ErrInternal, err)
 	}
 	if permissions.CanModerate(sub) == nil {
-		return nil
+		return noRefund, nil
 	}
-	key := auth.Key("mention_budget", userID)
-	// Check is "count < limit", so this asks whether count+weight <= limit.
-	if weight > limit || !b.limiter.Check(key, limit-weight+1, mentionBudgetWindow) {
+	if weight > limit {
+		// No wait makes this message fit, so it is refused without a strike: a strike is for repeating
+		// a send the budget would have taken later.
+		return noRefund, ErrMentionLimit
+	}
+	// One check-and-record under the limiter's lock, so concurrent sends cannot overshoot together.
+	refund, ok := b.limiter.ReserveN(auth.Key("mention_budget", userID), limit, mentionBudgetWindow, weight)
+	if !ok {
 		b.refused(ctx, userID)
-		return ErrMentionLimit
+		return noRefund, ErrMentionLimit
 	}
-	for range weight {
-		b.limiter.Allow(key, limit, mentionBudgetWindow)
-	}
-	return nil
+	return refund, nil
+}
+
+// bothRefunds runs a and then b.
+func bothRefunds(a, b func()) func() {
+	return func() { a(); b() }
 }
 
 // refused records a strike; the second within mentionStrikeWindow issues the automatic timeout.
@@ -152,11 +155,29 @@ func (s *ModerationService) autoMentionTimeout(ctx context.Context, userID int64
 		slog.Error("mention budget: automatic timeout failed", "err", err, "user_id", userID)
 		return
 	}
+	if id == 0 {
+		return // already timed out
+	}
 	s.refreshTimeoutMirror(ctx)
+	s.autoTimeoutVoiceMute(ctx, userID, id)
 	db.WriteAudit(ctx, s.st, 0, "user_timeout", "user", userID,
 		fmt.Sprintf("automatic timeout, too many mentions, expires %s", expires.UTC().Format(time.RFC3339)))
 	s.notifyModAction(userID, id, "timeout", mentionStrikeReason, &expires)
 	slog.Warn("mention budget: member timed out automatically", "user_id", userID)
+}
+
+// autoTimeoutVoiceMute is the automatic timeout's voice half: a member in voice is server-muted under the
+// timeout's action id, like a moderator's timeout, so the lift and the expiry release it the same way. The
+// server needs no moderator's authority over the channel.
+func (s *ModerationService) autoTimeoutVoiceMute(ctx context.Context, userID, actionID int64) {
+	if s.voiceMuter == nil {
+		return
+	}
+	state, err := s.st.GetVoiceState(ctx, userID)
+	if err != nil || state == nil {
+		return
+	}
+	_, _ = s.voiceMuter.MuteForTimeout(ctx, userID, state.ChannelID, actionID, state.JoinedAt, nil)
 }
 
 // normalizeMentionSpamLimit validates the admin PATCH value.
