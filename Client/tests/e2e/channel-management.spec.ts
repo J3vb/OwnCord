@@ -334,7 +334,7 @@ test.describe("Edit Channel modal", () => {
     await openChannelMenu(page, 10);
     await page.locator("[data-testid='ctx-edit-channel']").click();
 
-    await page.locator("[data-testid='edit-channel-max-users-input']").fill("999");
+    await page.locator("[data-testid='edit-channel-max-users-input']").fill("5000");
     await page.locator("[data-testid='edit-channel-submit']").click();
 
     const call = await waitForCapturedCall(
@@ -343,7 +343,7 @@ test.describe("Edit Channel modal", () => {
         c.cmd === "plugin:http|fetch" && (c.url ?? "").endsWith("/api/v1/moderation/channels/10"),
     );
     const body = JSON.parse(call.body ?? "{}") as Record<string, unknown>;
-    expect(body["voice_max_users"]).toBe(99);
+    expect(body["voice_max_users"]).toBe(1000);
   });
 });
 
