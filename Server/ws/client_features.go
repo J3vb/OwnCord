@@ -10,7 +10,7 @@ const (
 	// only decides the phone icon on the user's status (mergeLivePresence).
 	featureMobile = "mobile"
 	// featureVoiceRoster marks a client that reads voice_roster: a joiner or resumed socket then gets the
-	// other members of its voice channel in one frame instead of one frame each (voice_roster.go).
+	// other members of its voice channel in voice_roster frames instead of one frame each (voice_roster.go).
 	featureVoiceRoster = "voice_roster"
 
 	// maxAuthFeatures and maxAuthFeatureLen bound what the parser reads, so a

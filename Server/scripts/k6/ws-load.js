@@ -163,7 +163,7 @@ const PROFILE = __ENV.K6_PROFILE || "capacity";
 // any other. ws-load.test.mjs keeps it equal to the schema.
 const PROTOCOL_EPOCH = 2;
 // What the desktop client declares in its auth frame: voice_roster brings a
-// voice join's other members in one frame (docs/protocol.md, Client features).
+// voice join's other members in a few frames (docs/protocol.md, Client features).
 const CLIENT_FEATURES = ["voice_roster"];
 if (!["capacity", "operational", "restart", "ceiling-search", "scale"].includes(PROFILE)) {
   throw new Error(

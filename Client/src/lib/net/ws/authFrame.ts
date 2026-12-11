@@ -6,8 +6,8 @@ import { IDENTITY_KEY_WAIT_MS } from "../../wsConfig";
 import type { WsState } from "./wsState";
 
 /** The `features` the auth frame declares. `voice_roster` everywhere: a voice
- *  join or resume gets the other members of the channel in one voice_roster
- *  frame instead of one frame per member. `mobile` in the Android app, and
+ *  join or resume gets the other members of the channel in a few voice_roster
+ *  frames instead of one frame per member. `mobile` in the Android app, and
  *  only there (a phone's browser is a web client and counts as a desktop): it
  *  tells the server to show other members the phone shape on this account's
  *  status. Since protocol epoch 2 every client renders forums and ends its own

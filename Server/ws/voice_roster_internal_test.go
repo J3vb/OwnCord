@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
@@ -72,8 +73,8 @@ func frameTypes(t *testing.T, msgs [][]byte) []string {
 }
 
 // A joiner in a room of 500, everyone holding an E2EE key, used to get 1,000+ frames at once into a
-// 256-slot queue and be disconnected. With voice_roster it gets one frame, before voice_config.
-func TestVoiceJoin_BigRoom_OneRosterFrame(t *testing.T) {
+// 256-slot queue and be disconnected. With voice_roster it gets a few roster frames, before voice_config.
+func TestVoiceJoin_BigRoom_RosterFrames(t *testing.T) {
 	const n = 500
 	h, c, chID := bigVoiceRoom(t, n, clientFeatures{voiceRoster: true})
 
@@ -85,39 +86,95 @@ func TestVoiceJoin_BigRoom_OneRosterFrame(t *testing.T) {
 	if c.isSendClosed() {
 		t.Fatal("joiner's connection was closed")
 	}
-	types := frameTypes(t, msgs)
-	rosterAt, configAt := -1, -1
-	for i, typ := range types {
+	var total voiceRosterPayload
+	rosters, configAt := 0, -1
+	for i, typ := range frameTypes(t, msgs) {
 		switch typ {
 		case MsgTypeVoiceRoster:
-			if rosterAt != -1 {
-				t.Fatal("more than one voice_roster")
+			if configAt != -1 {
+				t.Fatal("voice_roster after voice_config")
 			}
-			rosterAt = i
+			var env struct {
+				Payload voiceRosterPayload `json:"payload"`
+			}
+			if err := json.Unmarshal(msgs[i], &env); err != nil {
+				t.Fatalf("unmarshal roster: %v", err)
+			}
+			if env.Payload.ChannelID != chID {
+				t.Fatalf("roster channel %d, want %d", env.Payload.ChannelID, chID)
+			}
+			rosters++
+			total.States = append(total.States, env.Payload.States...)
+			total.Keys = append(total.Keys, env.Payload.Keys...)
+			total.Watching = append(total.Watching, env.Payload.Watching...)
 		case MsgTypeVoiceConfig:
 			configAt = i
 		case MsgTypeVoiceE2EEAnnounceBC, MsgTypeVoiceWatching:
 			t.Fatalf("got a per-member %s next to the roster", typ)
 		}
 	}
-	if rosterAt == -1 || configAt == -1 || rosterAt > configAt {
-		t.Fatalf("want voice_roster before voice_config, got %v", types)
+	entries := n + n + n/10
+	if want := (entries + voiceRosterChunk - 1) / voiceRosterChunk; rosters != want || configAt == -1 {
+		t.Fatalf("%d voice_roster frames (voice_config at %d), want %d before voice_config", rosters, configAt, want)
 	}
-	var env struct {
-		Payload voiceRosterPayload `json:"payload"`
+	if len(total.States) != n || len(total.Keys) != n || len(total.Watching) != n/10 {
+		t.Fatalf("states=%d keys=%d watching=%d, want %d/%d/%d",
+			len(total.States), len(total.Keys), len(total.Watching), n, n, n/10)
 	}
-	if err := json.Unmarshal(msgs[rosterAt], &env); err != nil {
-		t.Fatalf("unmarshal roster: %v", err)
-	}
-	r := env.Payload
-	if r.ChannelID != chID || len(r.States) != n || len(r.Keys) != n || len(r.Watching) != n/10 {
-		t.Fatalf("roster channel=%d states=%d keys=%d watching=%d, want %d/%d/%d/%d",
-			r.ChannelID, len(r.States), len(r.Keys), len(r.Watching), chID, n, n, n/10)
-	}
-	for _, s := range r.States {
+	for _, s := range total.States {
 		if s.UserID == c.userID {
 			t.Fatal("roster carries the joiner's own state")
 		}
+	}
+}
+
+// Frames keep the lists' order (every state before any key, every key before any watch set) and stay far
+// under the client's 1 MiB frame limit even for a room of 4,000 with full-size keys.
+func TestVoiceRosterFrames_OrderAndSize(t *testing.T) {
+	const n = 4000
+	long := strings.Repeat("A", 120)
+	states := make([]voiceStatePayload, n)
+	keys := make([]voiceE2EEAnnounceBroadcast, n)
+	watching := make([]voiceWatchingBroadcast, n)
+	for i := range n {
+		id := int64(i + 1)
+		states[i] = voiceStatePayload{ChannelID: 9, UserID: id, Username: strings.Repeat("u", 32)}
+		keys[i] = voiceE2EEAnnounceBroadcast{
+			UserID: id, PublicKey: long, Signature: long, IdentityPublicKey: long,
+			VideoDecode: []string{"vp8", "vp9", "h264", "av1"}, KeySlots: true, BoundOffers: true,
+		}
+		watching[i] = voiceWatchingBroadcast{UserID: id, UserIDs: []int64{1, 2, 3, 4, 5}, MusicID: 7}
+	}
+
+	frames := voiceRosterFrames(9, states, keys, watching)
+
+	var order []string
+	for _, p := range frames {
+		if size := len(buildVoiceRoster(p)); size > 512<<10 {
+			t.Fatalf("frame of %d bytes, want at most half the client's 1 MiB limit", size)
+		}
+		if got := len(p.States) + len(p.Keys) + len(p.Watching); got > voiceRosterChunk {
+			t.Fatalf("frame of %d entries, cap %d", got, voiceRosterChunk)
+		}
+		for range p.States {
+			order = append(order, "s")
+		}
+		for range p.Keys {
+			order = append(order, "k")
+		}
+		for range p.Watching {
+			order = append(order, "w")
+		}
+	}
+	want := strings.Repeat("s", n) + strings.Repeat("k", n) + strings.Repeat("w", n)
+	if strings.Join(order, "") != want {
+		t.Fatal("frames do not keep states, then keys, then watch sets in order")
+	}
+	if len(frames) != 3*n/voiceRosterChunk {
+		t.Fatalf("%d frames, want %d", len(frames), 3*n/voiceRosterChunk)
+	}
+	if got := voiceRosterFrames(9, nil, nil, nil); len(got) != 0 {
+		t.Fatalf("%d frames for an empty room, want 0", len(got))
 	}
 }
 

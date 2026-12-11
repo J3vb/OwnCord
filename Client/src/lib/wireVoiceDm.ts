@@ -54,8 +54,8 @@ export interface VoiceWatchingPayload {
   readonly music_id?: number;
 }
 
-/** Server→Client: the other members of the caller's voice channel in one
- *  frame, on a voice join or a resume, for a client that declares the
+/** Server→Client: the other members of the caller's voice channel, up to
+ *  200 entries a frame, on a voice join or a resume, for a client that declares the
  *  `voice_roster` feature. Each list holds what the frame of that type would
  *  carry, applied in this order; `states` is empty on a resume. */
 export interface VoiceRosterPayload {

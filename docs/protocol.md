@@ -399,10 +399,10 @@ fresh `auth`, so a client that updates re-declares. Names the server does not
 know are ignored, the list is capped (32 names of at most 32 bytes each), and it
 grants nothing.
 
-| Feature        | Declared by              | Effect                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mobile`       | the Android app          | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop.                                                      |
-| `voice_roster` | every client after 3.0.0 | Nothing is withheld. On a `voice_join` and on a resume while in voice, the other members' states, E2EE keys and watch sets come in one [`voice_roster`](#voice_roster-server---client-direct) frame instead of one `voice_state`, `voice_e2ee_announce` and `voice_watching` per member. A client without it still gets the single frames, which in a room of a few hundred can overflow its send queue and close the connection. |
+| Feature        | Declared by              | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mobile`       | the Android app          | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop.                                                                        |
+| `voice_roster` | every client after 3.0.0 | Nothing is withheld. On a `voice_join` and on a resume while in voice, the other members' states, E2EE keys and watch sets come in [`voice_roster`](#voice_roster-server---client-direct) frames of up to 200 entries instead of one `voice_state`, `voice_e2ee_announce` and `voice_watching` per member. A client without it still gets the single frames, which in a room of a few hundred can overflow its send queue and close the connection. |
 
 Epoch 1 also defined `forums` and `call_sync`, which withheld forum channels and
 the account's own `call_declined` from a client that could not handle them.
@@ -3141,7 +3141,7 @@ On success, server sends:
 3. `voice_channel_session` broadcast -- only when the joiner found a server
    voice channel empty, so this join starts its session, or when no one in
    the channel still holds the join that started it (see below)
-4. The other participants -- one `voice_roster` for a client that declared the
+4. The other participants -- `voice_roster` frames for a client that declared the
    `voice_roster` [client feature](#client-features); otherwise one
    `voice_state` per existing participant, then one `voice_e2ee_announce` per
    participant with a stored key and one `voice_watching` per participant who
@@ -3268,8 +3268,8 @@ and `voice_speaking` (below).
 
 `voice_state` also arrives **unsequenced** in one case: when a client joins a
 voice channel, the states of participants already in the room are relayed to
-it directly, one message per participant, or all of them inside one
-`voice_roster` (see the `voice_join` reply order above) — those relayed copies carry no `seq` and are not replayed on resume.
+it directly, one message per participant, or inside
+`voice_roster` frames (see the `voice_join` reply order above) — those relayed copies carry no `seq` and are not replayed on resume.
 Every other `voice_state` — a join, a leave, a mute/unmute, anything that
 changes an existing participant's state — is the sequenced broadcast form
 shown above.
@@ -3714,14 +3714,18 @@ field.
 ### voice_roster (Server -> Client, direct)
 
 Sent instead of the per-member re-sends above to a client that declared the
-`voice_roster` [client feature](#client-features): once on `voice_join` (item 4
-of its reply order) and once on a resume while in voice. Unsequenced, never
+`voice_roster` [client feature](#client-features): on `voice_join` (item 4
+of its reply order) and on a resume while in voice. Unsequenced, never
 replayed. `states` holds the other members' `voice_state` payloads, `keys`
 their stored `voice_e2ee_announce` payloads and `watching` their
 `voice_watching` payloads; the client applies them in that order, exactly as
 the single frames. The joiner's own entry is never in it. On a resume `states`
 is empty (the ready snapshot or replay carries them). Each list is always an
-array, and no frame is sent when all three are empty. One frame per member used
+array, and no frame is sent when all three are empty. A frame holds at most 200
+entries over its three lists, so a big room comes in several frames, back to
+back; together they keep the order above (every state, then every key, then
+every watch set), and each stays far under the client's 1 MiB frame limit. One
+frame per member used
 to overflow the joiner's send queue in a room of a few hundred and close its
 connection.
 

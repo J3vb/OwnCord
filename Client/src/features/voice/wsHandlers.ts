@@ -353,7 +353,7 @@ export function handleVoiceWatching(payload: Payload<"voice_watching">): void {
 
 const list = <T>(value: unknown): readonly T[] => (Array.isArray(value) ? (value as T[]) : []);
 
-/** The other members of the voice channel in one frame (a join or a resume):
+/** The other members of the voice channel, up to 200 per frame (a join or a resume):
  *  applied exactly as the voice_state, voice_e2ee_announce and voice_watching
  *  frames it replaces, in that order. The wire is untrusted: a list that is
  *  not an array reads as empty. */
