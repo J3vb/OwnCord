@@ -301,6 +301,7 @@ const CHECK_DOCS = [
   step("node", ["--test", "scripts/release/verify-gate-evidence.test.mjs"], "."),
   step("node", ["--test", "scripts/release/verify-nightly-drills.test.mjs"], "."),
   step("node", ["--test", "scripts/release/verify-release-status.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-client-updater-signatures.test.mjs"], "."),
   step(
     "node",
     [
