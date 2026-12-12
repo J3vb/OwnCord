@@ -9,8 +9,8 @@
 // that is true RUNS it.
 //
 // ─── Why a hand-written classifier rather than a paths-filter action ────────
-// Every gate in this repository is self-tested on every PR (check-doc-counts,
-// check-migrations, npm-audit-gate, verify-gate-evidence), because a gate whose
+// Every gate in this repository is self-tested on every PR (check-migrations,
+// check-doc-citations, npm-audit-gate, verify-gate-evidence), because a gate whose
 // own logic is never exercised rots silently. The selection rules ARE a gate —
 // a wrong `false` here stops tests from running — so they live in a pure
 // function with a unit suite next to them (scripts/ci-select.test.mjs) rather
