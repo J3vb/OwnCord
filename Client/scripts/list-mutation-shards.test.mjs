@@ -7,6 +7,7 @@ import {
   importedFiles,
   isFullNight,
   lastFullNightStart,
+  nightOf,
   planNight,
   selectShards,
 } from "./list-mutation-shards.mjs";
@@ -81,6 +82,12 @@ test("Sunday and Wednesday nights run every shard without reading history", () =
   assert.equal(isFullNight(night(15)), false);
   assert.equal(lastFullNightStart(night(15)).toISOString(), "2026-12-13T21:00:00.000Z");
   assert.equal(lastFullNightStart(night(18)).toISOString(), "2026-12-16T21:00:00.000Z");
+});
+
+test("a run that starts after midnight UTC counts as the night it was queued for", () => {
+  const wednesdayLate = nightOf(new Date("2026-12-17T03:40:00Z"));
+  assert.equal(isFullNight(wednesdayLate), true);
+  assert.equal(nightOf(new Date("2026-12-16T21:17:00Z")).getUTCDate(), 16);
 });
 
 test("a partial night runs the changed shards and one rotating shard, not the full score", () => {

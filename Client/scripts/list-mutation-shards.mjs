@@ -44,6 +44,9 @@ const DAY_MS = 86_400_000;
 // How much history to fetch before the base moment, so a quiet stretch on dev
 // still has a commit before it.
 const HISTORY_DAYS = 7;
+// A scheduled run that starts late, after midnight UTC, still belongs to the
+// night it was queued for (runs from 07:00 UTC on skip the matrix anyway).
+const LATE_START_HOURS = 9;
 
 // Paths (relative to Client/) every shard depends on: a change runs the full set.
 export const GLOBAL_PATHS = [
@@ -77,6 +80,12 @@ export function selectShards(names, requested = "") {
 
 export function isGlobalChange(file) {
   return GLOBAL_PATHS.some((re) => re.test(file));
+}
+
+// nightOf maps a run's start time to the night it belongs to: 21:17 stays on
+// its own date, 03:00 the next morning counts as the night before.
+export function nightOf(start) {
+  return new Date(start.getTime() - LATE_START_HOURS * 3_600_000);
 }
 
 export function isFullNight(now) {
@@ -185,7 +194,14 @@ export function scheduleHistory(now, clientDir) {
         .replace(/\.\d+Z$/, " +0000");
     const head = git(["rev-parse", "HEAD"], clientDir).trim();
     const since = new Date(cutoff.getTime() - HISTORY_DAYS * DAY_MS);
-    git(["fetch", "--quiet", `--shallow-since=${stamp(since)}`, "origin", head], clientDir);
+    const shallow = `--shallow-since=${stamp(since)}`;
+    try {
+      git(["fetch", "--quiet", shallow, "origin", head], clientDir);
+    } catch {
+      // A server that refuses a fetch by commit id still serves dev, which
+      // holds the pinned commit's history.
+      git(["fetch", "--quiet", shallow, "origin", "refs/heads/dev"], clientDir);
+    }
     const base = git(
       ["rev-list", "-1", "--first-parent", `--before=${stamp(cutoff)}`, head],
       clientDir,
@@ -218,7 +234,8 @@ async function main() {
     console.error("the shard config lists no shards");
     process.exit(1);
   }
-  const now = process.env.OC_NIGHT_DATE ? new Date(process.env.OC_NIGHT_DATE) : new Date();
+  const start = process.env.OC_NIGHT_DATE ? new Date(process.env.OC_NIGHT_DATE) : new Date();
+  const now = nightOf(start);
   if (Number.isNaN(now.getTime())) {
     console.error(`OC_NIGHT_DATE is not a date: ${process.env.OC_NIGHT_DATE}`);
     process.exit(1);
