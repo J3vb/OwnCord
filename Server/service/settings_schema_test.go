@@ -230,9 +230,16 @@ func TestSettingsSchema_DefaultsMatchReaders(t *testing.T) {
 		byKey[s.Key] = s
 	}
 	readers := map[string]func(string) string{
-		VoiceOwnerMovableKey:        func(v string) string { return strconv.FormatBool(VoiceOwnerMovable(v)) },
-		GameActivityEnabledKey:      func(v string) string { return strconv.FormatBool(GameActivityEnabled(v)) },
-		VoiceTextChatEnabledKey:     func(v string) string { return strconv.FormatBool(VoiceTextChatEnabled(v)) },
+		VoiceOwnerMovableKey:   func(v string) string { return strconv.FormatBool(VoiceOwnerMovable(v)) },
+		GameActivityEnabledKey: func(v string) string { return strconv.FormatBool(GameActivityEnabled(v)) },
+		VoiceTextChatEnabledKey: func(v string) string {
+			on, _ := VoiceTextChatEnabledFromRead(v, nil)
+			return strconv.FormatBool(on)
+		},
+		VoiceVideoFECEnabledKey: func(v string) string {
+			on, _ := VoiceVideoFECEnabledFromRead(v, nil)
+			return strconv.FormatBool(on)
+		},
 		AFKTimeoutKey:               func(v string) string { return strconv.Itoa(AFKTimeoutSeconds(v)) },
 		VoiceMaxVideoKbpsKey:        func(v string) string { return strconv.Itoa(VoiceMaxVideoBitrate(v)) },
 		DefaultNotificationLevelKey: DefaultNotificationLevel,

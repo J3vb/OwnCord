@@ -32,7 +32,8 @@
               "default_notification_level": "",
               "game_activity_enabled": true,
               "voice_max_video_kbps": 0,
-              "voice_text_chat_enabled": true
+              "voice_text_chat_enabled": true,
+              "voice_video_fec_enabled": true
             },
             "upload_policy": {
               "max_upload_bytes": 0

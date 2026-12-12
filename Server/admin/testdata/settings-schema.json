@@ -209,6 +209,13 @@
       "default": "true",
       "owner_only": false,
       "client": true
+    },
+    {
+      "key": "voice_video_fec_enabled",
+      "kind": "bool",
+      "default": "true",
+      "owner_only": false,
+      "client": true
     }
   ]
 }

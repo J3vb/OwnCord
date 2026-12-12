@@ -6186,7 +6186,8 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `voice_owner_movable`, `game_activity_enabled`, `welcome_channel_id`,
 `voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`,
 `join_alarm_count`, `join_alarm_minutes`, `join_alarm_auto_lockdown`,
-`new_member_wait_minutes`, `mention_spam_limit`, `voice_text_chat_enabled`.
+`new_member_wait_minutes`, `mention_spam_limit`, `voice_text_chat_enabled`,
+`voice_video_fec_enabled`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6274,6 +6275,18 @@ frame (and the older
 [`voice_text_chat`](protocol.md#voice_text_chat-server---client-broadcast)
 frame) to every connected client; an unreadable row counts as on.
 
+`voice_video_fec_enabled` is the server switch for downstream video repair:
+`true` (the default while no row exists) or `false`, also accepted as `1`/`0`,
+stored as `true`/`false`. `MANAGE_SERVER` may change it. While it is on,
+members' apps ask the media server for FlexFEC repair packets, in adaptive mode,
+on every video track they receive, so the server adds them only while that
+viewer's link loses packets. The media server must have
+`rtc.flexfec.downstream_enabled` (the bundled one does; see
+`Server/livekit.yaml.example`). A save sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame, and open apps switch the tracks they are watching at once; an
+unreadable row counts as on.
+
 `join_alarm_count` (`0` = off, or `2` to `1000`; default 10), `join_alarm_minutes`
 (`1` to `60`; default 5) and `join_alarm_auto_lockdown` (boolean, stored
 `true`/`false`; default off) set the join alarm (see
@@ -6353,7 +6366,7 @@ user has TOTP enabled.
 
 <!-- gendocs:settings:start -->
 
-Generated from `service.SettingsSchema` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 26 settings. The default is the stored value in force while no row exists.
+Generated from `service.SettingsSchema` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 27 settings. The default is the stored value in force while no row exists.
 
 | Key                          | Kind    | Default            | Accepts                                | Owner only | Sent to apps |
 | ---------------------------- | ------- | ------------------ | -------------------------------------- | ---------- | ------------ |
@@ -6383,6 +6396,7 @@ Generated from `service.SettingsSchema` by `cd Server && go run -tags otel,wazer
 | `new_member_wait_minutes`    | int     | blank              | blank or 0 to 1440                     | no         | no           |
 | `mention_spam_limit`         | int     | `30`               | 0 to 1000                              | no         | no           |
 | `voice_text_chat_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
+| `voice_video_fec_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
 
 <!-- gendocs:settings:end -->
 

@@ -63,6 +63,7 @@ var settingDefs = []settingDef{
 	{key: NewMemberWaitKey, normalize: normalizeNewMemberWait, facts: intFacts("", 0, NewMemberWaitMaxMinutes).orEmpty()},
 	{key: MentionSpamLimitKey, normalize: normalizeMentionSpamLimit, facts: intFacts(strconv.Itoa(MentionSpamDefaultLimit), 0, MentionSpamMaxLimit)},
 	{key: VoiceTextChatEnabledKey, normalize: normalizeBoolSetting, client: clientValue(VoiceTextChatEnabledFromRead), facts: boolFacts("true")},
+	{key: VoiceVideoFECEnabledKey, normalize: normalizeBoolSetting, client: clientValue(VoiceVideoFECEnabledFromRead), facts: boolFacts("true")},
 
 	// Shown on the settings page but read by nothing: config.yaml owns them.
 	{key: "max_upload_bytes", refusal: "set in config.yaml"},
