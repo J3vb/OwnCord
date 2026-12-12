@@ -3985,6 +3985,12 @@ or the owner or the icon changed). A group's payload carries `owner_id` and `ico
 always the full summary from the receiving member's seat, so a client replaces its
 stored summary wholesale.
 
+Like every targeted frame it reaches all of the receiving user's connections. When
+`POST /api/v1/dms` opens a DM for the caller (a new channel, or one they had closed),
+the caller gets it too, so their other devices list the DM; the connection that made
+the request may see it alongside the REST reply. Opening a DM that is already open
+sends nothing.
+
 The payload is the same shape as one entry of the `ready` payload's
 `dm_channels` and of `GET /api/v1/dms`, so a client has exactly one DM shape to
 parse. It is built **per viewer**: `recipient` and `recipients` are both defined

@@ -125,9 +125,16 @@ func handleCreateDM(svc *service.Services, broadcaster DMBroadcaster) http.Handl
 		// reports opened=false and nothing tells them the DM exists; only creation needs this.
 		// RecipientOpened is false when the recipient does not yet trust the caller (only the caller's side
 		// opens), so the request frame from the first message is their only signal until they accept.
+		// The caller's other connections learn of a DM this call opened for them the same way; the calling
+		// one also has the REST reply. An accepted request already sends the caller its own open below.
+		var targets []int64
 		if result.Created && result.RecipientOpened {
-			broadcastDMOpen(r.Context(), svc, broadcaster, result.Channel.ID, []int64{result.Recipient.ID})
+			targets = append(targets, result.Recipient.ID)
 		}
+		if result.CallerOpened && result.AcceptedRequest == nil {
+			targets = append(targets, user.ID)
+		}
+		broadcastDMOpen(r.Context(), svc, broadcaster, result.Channel.ID, targets)
 
 		if result.AcceptedRequest != nil {
 			notifyDMRequestTransition(r.Context(), svc, broadcaster, user.ID, result.AcceptedRequest, true)
