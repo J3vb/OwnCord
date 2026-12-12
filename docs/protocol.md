@@ -283,7 +283,10 @@ older server) it falls back to that setting's own field below, then to the
 setting's default. Today it carries `default_notification_level`,
 `voice_text_chat_enabled`, `game_activity_enabled`, `voice_max_video_kbps` and
 `voice_video_fec_enabled`; the per-setting fields below repeat the first four
-for older apps.
+for older apps. `voice_video_fec_enabled` has no older field: an `auth_ok`
+without it comes from a server older than the switch, whose media server was
+not set up for repair packets, so the app treats it as off (the server's own
+default is on).
 
 `voice_text_chat.enabled` is the server switch for voice channel text chat, with
 the same shape and the same reason to ride every `auth_ok` as the
@@ -2997,8 +3000,7 @@ The keys and values are those of `auth_ok`'s
 of kbit/s, `0` for no cap; the older frame states it in bits per second), and
 `voice_video_fec_enabled` (a boolean: whether the app asks the media server for
 FlexFEC repair packets, in adaptive mode, on the video it receives; it has no
-older frame, and an app treats a server that omits it as off). A
-client ignores a key it does not know and a value it cannot use. A
+older frame). A client ignores a key it does not know and a value it cannot use. A
 newer setting adds a key here and in `auth_ok`, with no new frame. The server
 also sends each setting's own older frame
 ([`notification_default`](#notification_default-server---client-broadcast),

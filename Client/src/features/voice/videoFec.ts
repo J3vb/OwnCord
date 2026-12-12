@@ -12,7 +12,8 @@ export const FEC_MODE_ADAPTIVE = 1;
 
 let enabled = false;
 
-/** Who wants to hear the switch change. Owners remove their own listener. */
+/** Who wants to hear the switch change. The voice session's listener lives
+ *  as long as the app; other owners remove theirs. */
 const listeners = new Set<() => void>();
 
 /** The mode to ask for on every received video track. Adaptive adds repair

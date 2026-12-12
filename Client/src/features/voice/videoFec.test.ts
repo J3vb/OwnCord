@@ -84,6 +84,25 @@ describe("RemoteTrackPublication.setFECProtection", () => {
     expect(sent[2]?.fec?.mode).toBe(FEC_MODE_OFF);
   });
 
+  it("states the mode again when the same publication is subscribed again", () => {
+    const { pub, sent } = publication(Track.Kind.Video);
+    const fakeTrack = () => ({
+      on: () => undefined,
+      off: () => undefined,
+      detach: () => [],
+      stopMonitor: () => undefined,
+    });
+    const setTrack = (track: unknown) =>
+      (pub as unknown as { setTrack(t: unknown): void }).setTrack(track);
+    setTrack(fakeTrack());
+    pub.setFECProtection(FEC_MODE_ADAPTIVE);
+    expect(sent).toHaveLength(1);
+    setTrack(undefined);
+    setTrack(fakeTrack());
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.fec?.mode).toBe(FEC_MODE_ADAPTIVE);
+  });
+
   it("waits for the subscription, sends nothing before a mode is chosen, and skips audio", () => {
     const { pub, sent } = publication(Track.Kind.Video);
     pub.emitTrackUpdate();

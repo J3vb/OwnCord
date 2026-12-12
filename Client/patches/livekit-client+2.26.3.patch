@@ -1,5 +1,5 @@
 diff --git a/node_modules/livekit-client/dist/livekit-client.esm.mjs b/node_modules/livekit-client/dist/livekit-client.esm.mjs
-index c3d05d7..a2ee7e6 100644
+index c3d05d7..a919d6b 100644
 --- a/node_modules/livekit-client/dist/livekit-client.esm.mjs
 +++ b/node_modules/livekit-client/dist/livekit-client.esm.mjs
 @@ -28976,6 +28976,20 @@ class DeferrableMap extends Map {
@@ -23,7 +23,20 @@ index c3d05d7..a2ee7e6 100644
    /**
     * The maximum video quality that was requested with `setVideoQuality()`.
     * When no quality was requested, it is `VideoQuality.HIGH`. `setVideoDimensions()` clears the
-@@ -29109,6 +29123,12 @@ class DeferrableMap extends Map {
+@@ -29015,6 +29029,12 @@ class DeferrableMap extends Map {
+       track.on(TrackEvent.VisibilityChanged, this.handleVisibilityChange);
+       track.on(TrackEvent.Ended, this.handleEnded);
+       this.emit(TrackEvent.Subscribed, track);
++      // OwnCord patch: a new subscription starts with FEC off on the media
++      // server, and the setters dedupe against what this publication kept
++      // from the last one, so state the chosen mode (and layer) again.
++      if (this.fecMode !== undefined) {
++        this.emitTrackUpdate();
++      }
+     }
+     this.emitPermissionUpdateIfChanged(prevPermission);
+     this.emitSubscriptionUpdateIfChanged(prevStatus);
+@@ -29109,6 +29129,12 @@ class DeferrableMap extends Map {
          // defaults to high quality
          settings.quality = VideoQuality.HIGH;
        }
@@ -36,7 +49,7 @@ index c3d05d7..a2ee7e6 100644
      }
      this.emit(TrackEvent.UpdateSettings, settings);
    }
-@@ -39002,10 +39022,12 @@ class E2EEManager extends eventsExports.EventEmitter {
+@@ -39002,10 +39028,12 @@ class E2EEManager extends eventsExports.EventEmitter {
              }
            } else if (data.participantIdentity) {
              const participant = (_a = this.room) === null || _a === void 0 ? void 0 : _a.getParticipantByIdentity(data.participantIdentity);
@@ -52,7 +65,7 @@ index c3d05d7..a2ee7e6 100644
            }
            break;
          case 'ratchetKey':
-@@ -39217,7 +39239,10 @@ class E2EEManager extends eventsExports.EventEmitter {
+@@ -39217,7 +39245,10 @@ class E2EEManager extends eventsExports.EventEmitter {
          const track = pub.track;
          // A reused receiver keeps the previous track's id until its `TrackSubscribed`, which a
          // resume can delay, runs `handleReceiver`. That call also sends the current state.

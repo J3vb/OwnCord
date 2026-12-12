@@ -200,6 +200,9 @@ In the admin panel › **Settings**:
 - **Max video upload per person** caps what one person sends for camera and
   screen share together. Lower it if your server's upload line is slow: every
   viewer gets their own copy from the server.
+- **Repair lost video packets** (on by default) has the server add repair data
+  to the video a member watches while their connection loses packets, so the
+  picture freezes less. It costs nothing on a clean connection.
 - **Welcome channel** posts a line greeting each new member in that channel.
 
 ### Importing a Discord channel
