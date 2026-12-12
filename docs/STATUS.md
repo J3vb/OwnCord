@@ -52,7 +52,9 @@ Checked against workflow runs on 2026-12-05.
   upgrade rehearsal and the latest Nightly Test Depth run are both green and
   under 72 hours old (`scripts/release/verify-nightly-drills.mjs`). For Nightly
   Test Depth a run started by hand on `dev` counts as well as the scheduled
-  one, since both test the same pinned `dev` revision.
+  one, since both test the same pinned `dev` revision. Its full-surface
+  mutation score must also have run and passed, in a run under 72 hours old
+  that started after the `dev` commit being released.
 - **Upgrade rehearsal and drills** (`upgrade-rehearsal.yml`): the scheduled
   runs on `main` passed every night from 2026-11-29 to 2026-12-04.
 - **Test depth** (`nightly-test-depth.yml`): red every night from 2026-11-22

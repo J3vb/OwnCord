@@ -179,7 +179,15 @@ const CHECK_CLIENT = [
   // D6: the CI job that runs this on every PR (client-check) mirrors ci.yml, so
   // the nightly mutation union check cannot drift unnoticed.
   step("node", ["scripts/check-mutation-shards.mjs"], "Client"),
-  step("node", ["--test", "scripts/aggregate-mutation-shards.test.mjs"], "Client"),
+  step(
+    "node",
+    [
+      "--test",
+      "scripts/aggregate-mutation-shards.test.mjs",
+      "scripts/list-mutation-shards.test.mjs",
+    ],
+    "Client",
+  ),
   // D1: the quarantine list is what keeps a known-flaky required test out of
   // the run. Both halves are self-tested, like the count and migration
   // matchers: the audit, and the pattern the Playwright configs actually apply.
@@ -269,6 +277,17 @@ const CHECK_DOCS = [
   step("node", ["--test", "scripts/checks/osv-pr-diff.test.mjs"], "."),
   step("node", ["--test", "scripts/checks/osv-stale-ignores.test.mjs"], "."),
   step("node", ["--test", "scripts/ci/ci-cost-report.test.mjs"], "."),
+  step(
+    "node",
+    [
+      "--test",
+      "scripts/ci/ci-rerun.test.mjs",
+      "scripts/ci/retry.test.mjs",
+      "scripts/ci/playwright-install.test.mjs",
+      "scripts/ci/robolectric-prefetch.test.mjs",
+    ],
+    ".",
+  ),
   step("node", ["--test", "scripts/ci/fuzz-ci.test.mjs"], "."),
   ...LEDGER_VERIFY,
 ];

@@ -11,6 +11,7 @@ import type { InviteResponse } from "@lib/types";
 import { showToast } from "@lib/ui/toast";
 import { authStore } from "@stores/auth.store";
 import { formatInviteLink } from "@lib/nav/deepLink";
+import { trustedCertForLink } from "@lib/net/trustedCerts";
 import { copyThenToast } from "@lib/ui/clipboard";
 import { shellText } from "../../i18n/shell";
 
@@ -87,6 +88,11 @@ interface InviteLoad {
   readonly screen: typeof import("./InviteManager");
 }
 
+/** The shareable link for `code` on `host`, vouching for the certificate this app trusts there. */
+function inviteLinkFor(code: string, host: string | undefined): string {
+  return formatInviteLink(code, host, trustedCertForLink(host));
+}
+
 const DEFAULT_INVITE_HOURS = 168;
 const FRESH_INVITE_MIN_REMAINING_MS = 24 * 3_600_000;
 
@@ -161,7 +167,7 @@ export function createInviteManagerController(opts: {
         invites,
         featuredCode: data.featuredCode,
         serverName: authStore.getState().serverName ?? null,
-        formatLink: (code: string) => formatInviteLink(code, opts.api.getConfig().host),
+        formatLink: (code: string) => inviteLinkFor(code, opts.api.getConfig().host),
         onCreateInvite: async (params) => {
           const created = await opts.api.createInvite({
             expires_in_hours: params.expiresInHours,
@@ -186,7 +192,7 @@ export function createInviteManagerController(opts: {
         onCopyLink: (code: string) => {
           // No silent success: a copy the user can't see is indistinguishable
           // from a clipboard permission failure.
-          const link = formatInviteLink(code, opts.api.getConfig().host);
+          const link = inviteLinkFor(code, opts.api.getConfig().host);
           copyThenToast(link, shellText("invite.copied"), shellText("invite.copyFailed"));
         },
         onClose: close,

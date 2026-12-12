@@ -193,7 +193,9 @@ The browser suites (`test:browser` and every `test:e2e*`) need Chromium. Run
   runs only when a PR touches that file, its unit test or the Stryker configs.
 - **Nightly:** the full client baseline is the sharded `mutation` job in
   `.github/workflows/nightly-test-depth.yml`. It covers the base config's
-  surface, 179 files today. To run one shard locally:
+  surface, 179 files today. To prove a fix on some shards in CI, dispatch it
+  on `dev` with `-f shards=<name>,<name>` (that run skips the full score). To
+  run one shard locally:
 
   ```bash
   cd Client
