@@ -178,7 +178,7 @@ jobs:
         run: |
           minutes=$(( ($(date +%s) - SHARD_STARTED) / 60 ))
           if [ "$minutes" -gt "$WARN_MINUTES" ]; then
-            msg="Mutation shard $SHARD took $minutes of its 90 minutes (warning above $WARN_MINUTES): split it in Client/tests/mutation/stryker.shard.config.mjs."
+            msg="Mutation shard $SHARD took $minutes of its 90 minutes (warning above $WARN_MINUTES): refresh Client/tests/mutation/shard-costs.json with Client/scripts/update-mutation-costs.mjs or lower its targetMinutes."
             echo "::warning::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi

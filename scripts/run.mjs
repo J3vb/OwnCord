@@ -191,6 +191,7 @@ const CHECK_CLIENT = [
       "--test",
       "scripts/aggregate-mutation-shards.test.mjs",
       "scripts/list-mutation-shards.test.mjs",
+      "scripts/pack-mutation-shards.test.mjs",
     ],
     "Client",
   ),

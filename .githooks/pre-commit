@@ -116,11 +116,11 @@ if printf '%s\n' "$changed" | grep -qE '^Server/.*\.go$|^docs/architecture/serve
     fi
 fi
 
-# Every mutated Client/src file must sit in exactly one shard of
-# Client/tests/mutation/stryker.shard.config.mjs; an added or deleted file breaks the union.
+# The mutation shards are packed from the configured surface (Client/tests/mutation/
+# packShards.mjs); this proves every mutated Client/src file sits in exactly one shard.
 if printf '%s\n' "$changed" | grep -qE '^Client/src/.*\.ts$|^Client/stryker\.(shard\.)?config\.mjs$'; then
     (cd Client && node scripts/check-mutation-shards.mjs) \
-        || fail "the mutation shards no longer match Client/src — update Client/tests/mutation/stryker.shard.config.mjs"
+        || fail "the mutation shards no longer match Client/src — see the output above (area rules: Client/tests/mutation/shardAreas.mjs)"
 fi
 
 # ---------- Formatting (repository-wide) ----------
