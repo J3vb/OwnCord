@@ -94,7 +94,7 @@ func heicTopLevel(r io.ReaderAt, size int64) (meta []byte, err error) {
 		if got < 8 {
 			return nil, refuse("malformed boxes")
 		}
-		if _, err := r.ReadAt(hdr[:got], int64(pos)); err != nil { //nolint:gosec // pos <= size
+		if _, err := r.ReadAt(hdr[:got], int64(pos)); err != nil {
 			return nil, refuse("unreadable header")
 		}
 		boxSize, hdrLen := uint64(binary.BigEndian.Uint32(hdr[:])), uint64(8)
@@ -126,7 +126,7 @@ func heicTopLevel(r io.ReaderAt, size int64) (meta []byte, err error) {
 			}
 			meta = make([]byte, payload)
 			if payload > 0 {
-				if _, err := r.ReadAt(meta, int64(pos+hdrLen)); err != nil { //nolint:gosec // bounded by size
+				if _, err := r.ReadAt(meta, int64(pos+hdrLen)); err != nil {
 					return nil, refuse("unreadable meta")
 				}
 			}

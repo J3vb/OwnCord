@@ -88,7 +88,7 @@ func (d *DB) GetReachableUserIDs(ctx context.Context, ids []int64) ([]int64, err
 	}
 	placeholders, args := inPlaceholders(ids)
 	rows, err := d.reader.QueryContext(ctx,
-		fmt.Sprintf( //nolint:gosec // G201: placeholder interpolation, not user input
+		fmt.Sprintf(
 			`SELECT id FROM users WHERE %s AND %s AND id IN (%s) ORDER BY id`, notBannedClause, notSystemClause, placeholders),
 		args...,
 	)
@@ -117,7 +117,7 @@ func (d *DB) ListUserIDsByRoles(ctx context.Context, roleIDs []int64) ([]int64, 
 	}
 	placeholders, args := inPlaceholders(roleIDs)
 	rows, err := d.reader.QueryContext(ctx,
-		fmt.Sprintf( //nolint:gosec // G201: placeholder interpolation, not user input
+		fmt.Sprintf(
 			`SELECT DISTINCT user_id FROM user_roles WHERE role_id IN (%s) ORDER BY user_id`, placeholders),
 		args...,
 	)

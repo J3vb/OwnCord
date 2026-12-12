@@ -72,7 +72,7 @@ func loadOrGenerateKeyFile(spec keyFileSpec, dataDir string) ([]byte, error) {
 	}
 
 	keyPath := filepath.Join(dataDir, spec.file)
-	data, err := os.ReadFile(keyPath) //nolint:gosec // G304: the path is dataDir/<key file>, not input
+	data, err := os.ReadFile(keyPath)
 	switch {
 	case err == nil:
 		key, decErr := hex.DecodeString(string(data))
@@ -120,7 +120,7 @@ func writeKeyFileAtomic(keyPath string, contents []byte) error {
 	name := filepath.Base(keyPath)
 	tmpPath := keyPath + ".tmp"
 	_ = os.Remove(tmpPath)
-	tmp, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the path is dataDir/<key>.tmp, not input
+	tmp, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("creating %s temp file: %w", name, err)
 	}

@@ -97,7 +97,6 @@ func channelMediaPageSQL(q ChannelMediaQuery, filter string, filterArgs []any) (
 	if q.Oldest {
 		order = " ORDER BY m.id ASC, a.id ASC"
 	}
-	//nolint:gosec // G202: filter and order are fixed fragments with ? placeholders
 	query := `SELECT a.id, a.filename, a.size, a.mime_type, a.width, a.height, a.duration_ms, a.waveform,
 		        m.id, m.timestamp, u.id, u.username, u.avatar
 		 FROM messages m

@@ -34,7 +34,7 @@ func matchLiveOwner(livePath string, f *os.File) error {
 	if own, ok := mine.Sys().(*syscall.Stat_t); ok && own.Uid == live.Uid && own.Gid == live.Gid {
 		return nil
 	}
-	if err := f.Chown(int(live.Uid), int(live.Gid)); err != nil { //nolint:gosec // G115: uid/gid fit in int on every unix Go supports
+	if err := f.Chown(int(live.Uid), int(live.Gid)); err != nil {
 		return fmt.Errorf("matching the live database's owner (run the restore as the server's user): %w", err)
 	}
 	return nil
