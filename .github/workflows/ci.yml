@@ -2653,6 +2653,51 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # Advisory scan of the APK's Gradle dependencies, as this build resolved
+      # them. The project commits no Gradle lock state, so an init script
+      # writes the shipped configuration's versions as a gradle.lockfile for
+      # osv-scanner; it runs after the build because Tauri generates part of
+      # the Gradle project. Same pinned scanner and osv-scanner.toml as the
+      # Supply-chain Scan. On a pull request or a dev push an advisory fails
+      # only when the change touches a Gradle input (scripts/checks/osv-shipped.mjs);
+      # release.yml repeats the scan with the full verdict.
+      - name: Install osv-scanner
+        working-directory: .
+        env:
+          OSV_VERSION: 2.6.0
+          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Resolve the shipped Gradle dependencies
+        working-directory: Client/src-tauri/gen/android
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-configuration-cache -q \
+            -I "$GITHUB_WORKSPACE/scripts/ci/gradle-resolved-lock.gradle" \
+            :app:dependencies --configuration arm64ReleaseRuntimeClasspath --write-locks > /dev/null
+          mkdir -p "$RUNNER_TEMP/gradle-deps"
+          mv app/gradle.lockfile "$RUNNER_TEMP/gradle-deps/gradle.lockfile"
+
+      - name: Scan the shipped Gradle dependencies (osv-scanner)
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref == 'refs/heads/dev') && github.event.before || '' }}
+        run: |
+          lock="$RUNNER_TEMP/gradle-deps/gradle.lockfile"
+          if [ -z "$BASE_SHA" ]; then
+            node scripts/checks/osv-shipped.mjs gradle "$lock"
+          else
+            # A base that cannot be fetched leaves the full verdict.
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || echo "::warning::could not fetch the base commit; applying the full verdict"
+            node scripts/checks/osv-shipped.mjs gradle "$lock" --base "$BASE_SHA"
+          fi
+
   # Workstream 17 asks for a refused unsupported major to be verified, and only
   # a real other-major Node can do it: `npm install --node-version=23` exits 0
   # against `>=24`, because the flag does not feed the root-package engine check.

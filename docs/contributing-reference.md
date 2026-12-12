@@ -260,9 +260,10 @@ there (the manifest, `app/build.gradle.kts`), never regenerate it with
   runs the Kotlin unit tests (Robolectric) once per SDK level listed in
   `app/src/test/resources/robolectric.properties`, on Java 21.
 - **Started on an emulator:** `android-emulator-smoke.yml`, called by Nightly
-  Test Depth, builds the release APK for x86_64, installs it on an x86_64
-  emulator and fails unless the page renders and the app stays up with no
-  crash or ANR (`scripts/ci/android-smoke.mjs`). On a failure the run keeps
+  Test Depth and by `release.yml` (whose `publish` job needs it), builds the
+  release APK for x86_64, installs it on an x86_64 emulator and fails unless
+  the page renders and the app stays up with no crash or ANR
+  (`scripts/ci/android-smoke.mjs`). On a failure the run keeps
   logcat, the UI tree and a screenshot as the `android-emulator-smoke-*`
   artifact.
 - **Local development:** JDK 17, the Android SDK with an NDK, `ANDROID_HOME`
@@ -522,6 +523,10 @@ on 2026-08-05.
   - `govulncheck` for Go, in Server Build & Test.
   - `osv-scanner` over every lockfile and `cargo-deny` for Rust, in the
     Supply-chain Scan job, when a manifest or lockfile changes.
+  - `osv-scanner` over the Gradle dependencies the Android build resolves, in
+    Android APK and the release Android build, and over the server image's
+    contents (the bundled LiveKit binary and the distroless base included),
+    in the weekly scan and the release image smoke.
   - `cargo audit` for Rust, in Tauri Full Build, on PRs into `main`.
   - `knip` refuses unused client dependencies.
 - **Tool versions are pinned too.**

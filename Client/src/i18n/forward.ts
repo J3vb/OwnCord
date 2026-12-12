@@ -26,8 +26,6 @@ export const forwardText = defineCatalog("forward", {
   "reason.FORBIDDEN": "You can't post there",
   "reason.NOT_FOUND": "The message is no longer available",
   "reason.RATE_LIMITED": "Too many forwards, wait a moment",
-  "reason.SLOW_MODE": "Slow mode is on there",
-  "reason.TIMED_OUT": "You're timed out",
   "reason.ATTACHMENTS_UNAVAILABLE": "Its files are no longer available",
   "reason.REQUEST_TIMEOUT": "The server took too long",
   "reason.OFFLINE": "Not connected",

@@ -379,25 +379,24 @@ func journeyChannelCRUD(t *testing.T, r *epochRig) {
 	b.barrier()
 }
 
-// journeyDMOpenClose records a DM appearing in the recipient's sidebar and
-// disappearing from the closer's, through the real REST handlers over the
-// rig's hub. alice creates the DM with bob, who already trusts her, so bob
-// (and only bob) gets dm_channel_open — the creator learns from the REST
-// response. alice then closes it, which sends dm_channel_close to her alone.
-// Both frames are targeted and unsequenced.
+// journeyDMOpenClose records a DM appearing in a sidebar and disappearing from
+// the closer's, through the real REST handlers over the rig's hub. bob creates
+// the DM with alice, who does not trust him yet, so alice hears nothing and
+// bob's connections get dm_channel_open (the caller's other devices learn of
+// it; this one also has the REST reply). bob then closes it, which sends
+// dm_channel_close to him alone. Both frames are targeted and unsequenced. The
+// open bob records names alice as its partner, which the previous release's
+// contract test reads as this journey's first dm_channel_open.
 func journeyDMOpenClose(t *testing.T, r *epochRig) {
-	aliceID, bobID, aliceTok, bobTok := r.seedBaseline(t)
-	if err := r.db.TrustSender(context.Background(), bobID, aliceID, "accepted"); err != nil {
-		t.Fatalf("TrustSender: %v", err)
-	}
+	aliceID, _, aliceTok, bobTok := r.seedBaseline(t)
 	rest := r.mountREST(t)
 
 	a, b := r.recordedPair(t, aliceTok, bobTok)
-	rest.do(t, http.MethodPost, "/api/v1/dms", aliceTok, map[string]any{"recipient_id": bobID}, http.StatusCreated)
+	rest.do(t, http.MethodPost, "/api/v1/dms", bobTok, map[string]any{"recipient_id": aliceID}, http.StatusCreated)
 	b.expect("dm_channel_open")
 
-	rest.do(t, http.MethodDelete, "/api/v1/dms/3", aliceTok, nil, http.StatusNoContent)
-	a.expect("dm_channel_close")
+	rest.do(t, http.MethodDelete, "/api/v1/dms/3", bobTok, nil, http.StatusNoContent)
+	b.expect("dm_channel_close")
 	a.barrier()
 	b.barrier()
 }

@@ -8,10 +8,7 @@ import { channelsStore } from "@stores/channels.store";
 import { authorityChannelId } from "@stores/threads.store";
 import { messagingText } from "../../../i18n/messaging";
 import { uiStore } from "@stores/ui.store";
-import { safetyStore } from "../../safety/store";
-import { safetyText } from "../../../i18n/safety";
-import { formatUntil } from "../../safety/timeText";
-import { newMemberWaitActionText } from "../../safety/newMemberWait";
+import { actionLock } from "../../safety/postingGate";
 import { shellText } from "../../../i18n/shell";
 import type { MessageListOptions } from "../MessageList";
 import { attachReactionTooltip } from "./reactionTooltip";
@@ -27,10 +24,7 @@ export function reactionLockReason(canReact?: boolean): string | null {
   if (status !== "connected") {
     return shellText(status === "reconnecting" ? "channel.reconnecting" : "channel.notConnected");
   }
-  const timeout = safetyStore.getState().timeout;
-  if (timeout !== null)
-    return safetyText("timeout.react", { time: formatUntil(timeout.expiresAt) });
-  const waiting = newMemberWaitActionText("react");
+  const waiting = actionLock("react");
   if (waiting !== null) return waiting;
   // Only an explicit false locks; absent (an older server) leaves reacting on.
   return canReact === false ? messagingText("reaction.channelLocked") : null;

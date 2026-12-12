@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import {
   buildTauriMockScript,
+  healthReply,
   joinVoiceChannelByName,
   mockTauriFullSessionWithMessages,
   navigateToMainPageReady,
@@ -429,7 +430,7 @@ test.describe("connect and shell text", () => {
             {
               pattern: "/api/v1/health",
               status: 200,
-              body: { status: "ok", uptime: 10, online_users: 3 },
+              body: healthReply({ online_users: 3 }),
             },
             {
               pattern: "/api/v1/server-info",

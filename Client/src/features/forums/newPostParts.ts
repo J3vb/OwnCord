@@ -5,40 +5,14 @@
 
 import type { Disposable } from "@lib/disposable";
 import { createElement, setText } from "@lib/dom";
-import { WsErrorCode } from "@lib/protocolTypes";
 import { forumsText } from "../../i18n/forums";
-import { connectText } from "../../i18n/connect";
+import { refusalText } from "../safety/postingGate";
 import { MAX_MESSAGE_LEN } from "../messaging/messageLimits";
 import { fieldGroup } from "./postTagPicker";
 
 /** The dialog's refusal line for a server error code. */
 export function postErrorText(code: string): string {
-  switch (code) {
-    case WsErrorCode.FORBIDDEN:
-      return forumsText("error.FORBIDDEN");
-    case WsErrorCode.NOT_FOUND:
-      return forumsText("error.NOT_FOUND");
-    case WsErrorCode.RATE_LIMITED:
-      return forumsText("error.RATE_LIMITED");
-    case WsErrorCode.SLOW_MODE:
-      return forumsText("error.SLOW_MODE");
-    case WsErrorCode.BAD_REQUEST:
-      return forumsText("error.BAD_REQUEST");
-    case WsErrorCode.TIMED_OUT:
-      return forumsText("error.TIMED_OUT");
-    case WsErrorCode.NEW_MEMBER_WAIT:
-      return connectText("error.newMemberWait");
-    case WsErrorCode.MENTION_LIMIT:
-      return connectText("error.mentionLimit");
-    case WsErrorCode.CONFLICT:
-      return forumsText("error.CONFLICT");
-    case "UNCONFIRMED":
-      return forumsText("error.UNCONFIRMED");
-    case "OFFLINE":
-      return forumsText("error.OFFLINE");
-    default:
-      return forumsText("error.other");
-  }
+  return refusalText(code, "forumPost");
 }
 
 export interface Attachment {
