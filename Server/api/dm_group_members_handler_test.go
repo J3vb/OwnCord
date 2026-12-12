@@ -79,6 +79,16 @@ func (b *recordingBroadcaster) reset() {
 	b.events, b.marks, b.evicts = nil, 0, nil
 }
 
+// requireOnlyOpenThenReset checks that the only event so far is creatorID's dm_channel_open (a
+// 1:1 DM it just created; every earlier call was refused), then clears the log.
+func (b *recordingBroadcaster) requireOnlyOpenThenReset(t *testing.T, creatorID int64) {
+	t.Helper()
+	if got, want := b.kinds(), []string{fmt.Sprintf("open:%d", creatorID)}; !slices.Equal(got, want) {
+		t.Fatalf("events before the 1:1 checks = %v, want %v", got, want)
+	}
+	b.reset()
+}
+
 // kinds lists the logged event kinds with their addressee, e.g. "open:2".
 func (b *recordingBroadcaster) kinds() []string {
 	b.mu.Lock()
@@ -237,11 +247,7 @@ func TestAddMembers_Errors(t *testing.T) {
 	}
 
 	oneToOne := decodeCreateDM(t, dmPost(t, f.router, "/api/v1/dms", f.tokens[0], map[string]any{"recipient_id": 2}))
-	// Everything above was refused and sent nothing; creating the 1:1 DM tells only its creator.
-	if got := f.bc.kinds(); !slices.Equal(got, []string{"open:1"}) {
-		t.Fatalf("events before the 1:1 checks = %v, want only the creator's open", got)
-	}
-	f.bc.reset()
+	f.bc.requireOnlyOpenThenReset(t, 1)
 	rr := dmDo(t, f.router, http.MethodPost, fmt.Sprintf("/api/v1/dms/%d/members", oneToOne), f.tokens[0], map[string]any{"user_ids": []int64{4}})
 	expectStatus(t, rr, http.StatusBadRequest)
 
@@ -356,11 +362,7 @@ func TestRemoveMember_Errors(t *testing.T) {
 		t.Errorf("remove by a non-member = %d, want 404", got)
 	}
 	oneToOne := decodeCreateDM(t, dmPost(t, f.router, "/api/v1/dms", f.tokens[0], map[string]any{"recipient_id": 2}))
-	// Everything above was refused and sent nothing; creating the 1:1 DM tells only its creator.
-	if got := f.bc.kinds(); !slices.Equal(got, []string{"open:1"}) {
-		t.Fatalf("events before the 1:1 checks = %v, want only the creator's open", got)
-	}
-	f.bc.reset()
+	f.bc.requireOnlyOpenThenReset(t, 1)
 	rr := dmDo(t, f.router, http.MethodDelete, fmt.Sprintf("/api/v1/dms/%d/members/2", oneToOne), f.tokens[0], nil)
 	expectStatus(t, rr, http.StatusBadRequest)
 	if len(f.bc.kinds()) != 0 || f.groupRowCount(t) != 0 {

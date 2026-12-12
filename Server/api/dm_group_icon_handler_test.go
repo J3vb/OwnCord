@@ -249,11 +249,7 @@ func TestUploadGroupIcon_RejectsOversizeWrongTypeAndBadTargets(t *testing.T) {
 
 	// A 1:1 DM has no icon.
 	oneToOne := decodeDMInfo(t, dmPost(t, f.router, "/api/v1/dms", f.tokens["alice"], map[string]any{"recipient_id": f.ids["dave"]}))
-	// Everything above was refused and sent nothing; creating the 1:1 DM tells only its creator.
-	if got, want := f.bc.kinds(), []string{fmt.Sprintf("open:%d", f.ids["alice"])}; !slices.Equal(got, want) {
-		t.Fatalf("events before the 1:1 checks = %v, want %v", got, want)
-	}
-	f.bc.reset()
+	f.bc.requireOnlyOpenThenReset(t, f.ids["alice"])
 	path := fmt.Sprintf("/api/v1/dms/%d/icon", oneToOne.ChannelID)
 	if rr := f.uploadTo(t, path, "alice", makePNGBytes(t, 8, 8)); rr.Code != http.StatusBadRequest {
 		t.Errorf("1:1 upload = %d, want 400", rr.Code)
