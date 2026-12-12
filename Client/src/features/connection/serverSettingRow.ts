@@ -8,8 +8,11 @@ export interface ServerSettingDef<T> {
   readonly key: string;
   /** The value when valid, else undefined (a value this app cannot use). */
   readonly parse: (raw: unknown) => T | undefined;
-  /** The value when the server states none or an unusable one. */
-  readonly fallback: T;
+  /**
+   * The value when the server states none or an unusable one. Without one, such
+   * an auth_ok leaves the current value alone.
+   */
+  readonly fallback?: T;
   /** For a server older than server_settings: the value from its own auth_ok field. */
   readonly legacyAuthOk?: (payload: Payload<"auth_ok">) => T | undefined;
   /** Hand the value to the store or holder that owns it. */
@@ -20,7 +23,7 @@ export interface ServerSettingRow {
   readonly key: string;
   /** A server_settings frame named this key: apply the value if usable. */
   readonly fromFrame: (raw: unknown) => void;
-  /** Every connect and resume: apply the stated value, or the fallback. */
+  /** Every connect and resume: apply the stated value, or the fallback if there is one. */
   readonly fromAuthOk: (payload: Payload<"auth_ok">) => void;
 }
 
@@ -37,7 +40,8 @@ export function serverSetting<T>(def: ServerSettingDef<T>): ServerSettingRow {
         all !== undefined && Object.hasOwn(all, def.key)
           ? def.parse(all[def.key])
           : def.legacyAuthOk?.(payload);
-      def.apply(value ?? def.fallback);
+      const next = value ?? def.fallback;
+      if (next !== undefined) def.apply(next);
     },
   };
 }

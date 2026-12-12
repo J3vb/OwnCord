@@ -5,12 +5,8 @@ package admin
 // folds it in.
 func init() {
 	supportEventCodes["settings patch failed"] = "settings_patch_failed"
-	// The hub's game activity switch: the setting could not be
-	// read, at construction (stage=init) or on a save (stage=apply).
-	supportEventCodes["game_activity_policy: reading the setting failed"] = "game_activity_policy_unreadable"
-	// The hub's video upload cap, same stages.
-	supportEventCodes["video_bitrate_cap: reading the setting failed"] = "video_bitrate_cap_unreadable"
-	// One of the hub's client settings (the log names the key), same stages.
+	// One of the hub's client settings (the log names the key): the setting could not be read, at
+	// construction (stage=init) or on a save (stage=apply).
 	supportEventCodes["server_settings: reading a setting failed"] = "server_setting_unreadable"
 	supportEventCodes["voice_text_chat_enabled: reading the setting failed, chat stays on"] = "voice_text_chat_unreadable"
 	// The voice join path's server-wide room limit: unreadable or damaged, so the default applies.

@@ -129,18 +129,6 @@ type uploadPolicyBroadcaster interface {
 	BroadcastUploadPolicy()
 }
 
-// gameActivityPolicyApplier is the hub capability that follows the game activity switch: off clears every
-// shown game and sends game_activity_policy (pinned by hub_wiring_test.go).
-type gameActivityPolicyApplier interface {
-	ApplyGameActivityPolicy(saved bool)
-}
-
-// videoBitrateCapApplier is the hub capability that follows the saved video upload cap and sends
-// video_bitrate_cap (pinned by hub_wiring_test.go).
-type videoBitrateCapApplier interface {
-	ApplyVideoBitrateCap(savedKbps int)
-}
-
 // savedSettingsApplier is the hub capability that follows the client settings a save wrote
 // (service.ClientSettingKeys) and sends server_settings (pinned by hub_wiring_test.go).
 type savedSettingsApplier interface {
@@ -161,31 +149,15 @@ func expireHubSettingsCache(hub HubBroadcaster) {
 	}
 }
 
-// applyLiveSettings hands the hub the saved settings it follows live: game activity off must clear shown
-// games and a new video cap must reach live streams, not wait for the next connect. Every save also expires
+// applyLiveSettings hands the hub the save, which follows the client settings in it live (game activity off
+// clears shown games, a new video cap reaches live streams) rather than at the next connect. Every save also expires
 // the hub's settings cache, whatever keys it touched, so a new server name, motd or upload list reaches the
 // next sign-in; saves are rare and the refresh is a few small reads. all is Patch's result (nil on an early
 // failure); the stored value wins over the requested one.
 func applyLiveSettings(hub HubBroadcaster, updates, all map[string]string) {
 	expireHubSettingsCache(hub)
-	if value, changing := updates[service.GameActivityEnabledKey]; changing {
-		if a, ok := hub.(gameActivityPolicyApplier); ok {
-			if stored, read := all[service.GameActivityEnabledKey]; read {
-				value = stored
-			}
-			a.ApplyGameActivityPolicy(service.GameActivityEnabled(value))
-		}
-	}
 	if a, ok := hub.(savedSettingsApplier); ok {
 		a.ApplySavedSettings(savedValues(updates, all))
-	}
-	if value, changing := updates[service.VoiceMaxVideoKbpsKey]; changing {
-		if a, ok := hub.(videoBitrateCapApplier); ok {
-			if stored, read := all[service.VoiceMaxVideoKbpsKey]; read {
-				value = stored
-			}
-			a.ApplyVideoBitrateCap(service.VoiceMaxVideoBitrate(value) / 1000)
-		}
 	}
 }
 

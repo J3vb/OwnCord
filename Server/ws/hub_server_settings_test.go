@@ -85,7 +85,11 @@ func TestServerSettings_AuthOkCarriesEveryClientSetting(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(env.Payload.Settings)); !slices.Equal(got, slices.Sorted(slices.Values(service.ClientSettingKeys()))) {
 		t.Fatalf("auth_ok server_settings keys = %v, want %v", got, service.ClientSettingKeys())
 	}
-	want := map[string]any{service.DefaultNotificationLevelKey: "", service.VoiceTextChatEnabledKey: true}
+	// JSON numbers decode as float64.
+	want := map[string]any{
+		service.DefaultNotificationLevelKey: "", service.VoiceTextChatEnabledKey: true,
+		service.GameActivityEnabledKey: true, service.VoiceMaxVideoKbpsKey: float64(0),
+	}
 	if !maps.Equal(env.Payload.Settings, want) {
 		t.Fatalf("auth_ok server_settings = %v, want %v", env.Payload.Settings, want)
 	}
@@ -116,8 +120,26 @@ func TestServerSettings_SaveKeepsOtherSettings(t *testing.T) {
 	if err := json.Unmarshal(h.buildAuthOK(ctx, &db.User{ID: 1, Username: "sskeep"}, "member", nil, "buffer"), &env); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{service.DefaultNotificationLevelKey: "all", service.VoiceTextChatEnabledKey: false}
-	if !maps.Equal(env.Payload.Settings, want) || env.Payload.Default.Level != "all" || env.Payload.Chat.Enabled {
+	got := env.Payload.Settings
+	if got[service.DefaultNotificationLevelKey] != "all" || got[service.VoiceTextChatEnabledKey] != false ||
+		env.Payload.Default.Level != "all" || env.Payload.Chat.Enabled {
 		t.Fatalf("auth_ok after two saves = %+v, want both kept", env.Payload)
 	}
+}
+
+// setTestServerSetting sets one client setting in the hub's map directly, as a test seam.
+func setTestServerSetting(h *Hub, key string, value any) {
+	next := maps.Clone(h.settings.server.get())
+	next[key] = value
+	h.settings.server.set(next)
+}
+
+// testVideoBitrateCap is the video cap auth_ok carries, in bits per second.
+func testVideoBitrateCap(h *Hub) int {
+	return settingInt(h.settings.server.get(), service.VoiceMaxVideoKbpsKey) * 1000
+}
+
+// setTestGameActivity sets the game activity switch directly, as a test seam.
+func setTestGameActivity(h *Hub, on bool) {
+	setTestServerSetting(h, service.GameActivityEnabledKey, on)
 }

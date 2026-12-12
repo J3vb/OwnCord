@@ -156,7 +156,7 @@ func clampActivityStart(startedAt int64, now time.Time) int64 {
 func (h *Hub) applyActivity(c *Client, next *gameActivity) {
 	h.presenceFeed.mu.Lock()
 	defer h.presenceFeed.mu.Unlock()
-	if next != nil && !h.settings.gameActivity.on.Load() {
+	if next != nil && !h.gameActivityOn() {
 		return
 	}
 	h.applyActivityLocked(c, next)

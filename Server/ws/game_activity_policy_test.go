@@ -31,7 +31,7 @@ func saveGameActivitySwitch(t *testing.T, h *Hub, database *db.DB, enabled bool)
 	if err := database.SetSetting(context.Background(), service.GameActivityEnabledKey, strconv.FormatBool(enabled)); err != nil {
 		t.Fatalf("SetSetting: %v", err)
 	}
-	h.ApplyGameActivityPolicy(enabled)
+	h.ApplySavedSettings(map[string]string{service.GameActivityEnabledKey: strconv.FormatBool(enabled)})
 	// The sweep's clear rides the async broadcast FIFO: wait for it, or a
 	// test that drains right after races the dispatch goroutine.
 	if err := h.awaitDispatch(context.Background()); err != nil {
@@ -172,7 +172,7 @@ func TestGameActivityPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
 	settle(t, h) // the connect-time presence flush must land before the test reads frames
 	drain(watcher.send)
 
-	h.settings.gameActivity.on.Store(false)
+	setTestServerSetting(h, service.GameActivityEnabledKey, false)
 	h.applyActivity(player, &gameActivity{Name: "Factorio", StartedAt: time.Now().UnixMilli()})
 	if err := h.awaitDispatch(context.Background()); err != nil {
 		t.Fatal(err)
@@ -185,9 +185,9 @@ func TestGameActivityPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
 	}
 
 	// A clear is always applied.
-	h.settings.gameActivity.on.Store(true)
+	setTestServerSetting(h, service.GameActivityEnabledKey, true)
 	h.applyActivity(player, &gameActivity{Name: "Factorio", StartedAt: time.Now().UnixMilli()})
-	h.settings.gameActivity.on.Store(false)
+	setTestServerSetting(h, service.GameActivityEnabledKey, false)
 	if err := h.awaitDispatch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestGameActivityPolicy_OnAgainAcceptsSet(t *testing.T) {
 	sendActivity(t, h, player, "Factorio")
 	saveGameActivitySwitch(t, h, database, false)
 	saveGameActivitySwitch(t, h, database, true)
-	if !h.settings.gameActivity.on.Load() {
+	if !h.gameActivityOn() {
 		t.Fatal("flag still off after switching on")
 	}
 	drain(player.send)
@@ -418,13 +418,13 @@ func TestGameActivityPolicy_InitReadsStoredFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newTestHubWith(t, HubOptions{DB: database})
-	if h.settings.gameActivity.on.Load() {
+	if h.gameActivityOn() {
 		t.Fatal("a stored false did not start the hub off")
 	}
 
 	// No row means on.
 	h2 := newTestHub(t, newTeardownTestDB(t), nil, nil)
-	if !h2.settings.gameActivity.on.Load() {
+	if !h2.gameActivityOn() {
 		t.Fatal("a missing row did not start the hub on")
 	}
 }
@@ -436,11 +436,11 @@ func TestGameActivityPolicy_InitReadErrorFailsClosed(t *testing.T) {
 		DB:       database,
 		Settings: settingsStub{real: service.NewSettingsService(database), err: errors.New("settings read failed")},
 	})
-	if h.settings.gameActivity.on.Load() {
+	if h.gameActivityOn() {
 		t.Fatal("an unreadable setting started the hub on, want fail closed")
 	}
 	out := buf.String()
-	if !bytes.Contains([]byte(out), []byte("game_activity_policy: reading the setting failed")) || !bytes.Contains([]byte(out), []byte("stage=init")) {
+	if !bytes.Contains([]byte(out), []byte("server_settings: reading a setting failed")) || !bytes.Contains([]byte(out), []byte("stage=init")) {
 		t.Fatalf("warn log = %q, want the init warning", out)
 	}
 }
@@ -453,15 +453,15 @@ func TestGameActivityPolicy_ApplyReadErrorUsesSavedValue(t *testing.T) {
 	buf := captureWarns(t)
 	stub.err = errors.New("settings read failed")
 
-	h.ApplyGameActivityPolicy(false)
-	if h.settings.gameActivity.on.Load() {
+	h.ApplySavedSettings(map[string]string{service.GameActivityEnabledKey: strconv.FormatBool(false)})
+	if h.gameActivityOn() {
 		t.Fatal("the saved false was not used after a failed re-read")
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
 		t.Fatalf("warn log = %q, want the apply warning", buf.String())
 	}
-	h.ApplyGameActivityPolicy(true)
-	if !h.settings.gameActivity.on.Load() {
+	h.ApplySavedSettings(map[string]string{service.GameActivityEnabledKey: strconv.FormatBool(true)})
+	if !h.gameActivityOn() {
 		t.Fatal("the saved true was not used after a failed re-read")
 	}
 }
@@ -505,7 +505,7 @@ func TestGameActivityPolicy_ConcurrentSetsAndSwitchOff_NoneSurvive(t *testing.T)
 	}
 	wg.Go(func() {
 		<-start
-		h.ApplyGameActivityPolicy(false)
+		h.ApplySavedSettings(map[string]string{service.GameActivityEnabledKey: strconv.FormatBool(false)})
 	})
 	close(start)
 	wg.Wait()

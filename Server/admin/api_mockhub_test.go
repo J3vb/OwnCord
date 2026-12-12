@@ -33,13 +33,12 @@ type mockHub struct {
 	onVoiceCleanup func(channelID int64)
 	// uploadPolicyBroadcasts counts BroadcastUploadPolicy calls.
 	uploadPolicyBroadcasts int
-	// gameActivityPolicies records every ApplyGameActivityPolicy call.
+	// gameActivityPolicies, videoBitrateCaps (kbit/s), notificationDefaults and voiceTextChats record, read
+	// as the hub reads them, each saved value of those keys handed to ApplySavedSettings. The handler hands
+	// the hub every save; the hub ignores keys that are not client settings (pinned in ws), so these record
+	// only saves that wrote the key.
 	gameActivityPolicies []bool
-	// videoBitrateCaps records every ApplyVideoBitrateCap call.
-	videoBitrateCaps []int
-	// notificationDefaults and voiceTextChats record, read as the hub reads them, each saved value of those
-	// keys handed to ApplySavedSettings. The handler hands the hub every save; the hub ignores keys that are
-	// not client settings (pinned in ws), so these record only saves that wrote the key.
+	videoBitrateCaps     []int
 	notificationDefaults []string
 	voiceTextChats       []bool
 }
@@ -158,21 +157,19 @@ func (m *mockHub) BroadcastUploadPolicy() {
 	m.uploadPolicyBroadcasts++
 }
 
-func (m *mockHub) ApplyGameActivityPolicy(saved bool) {
-	m.gameActivityPolicies = append(m.gameActivityPolicies, saved)
-}
-
 func (m *mockHub) ApplySavedSettings(saved map[string]string) {
+	if v, ok := saved[service.GameActivityEnabledKey]; ok {
+		m.gameActivityPolicies = append(m.gameActivityPolicies, service.GameActivityEnabled(v))
+	}
+	if v, ok := saved[service.VoiceMaxVideoKbpsKey]; ok {
+		m.videoBitrateCaps = append(m.videoBitrateCaps, service.VoiceMaxVideoBitrate(v)/1000)
+	}
 	if v, ok := saved[service.DefaultNotificationLevelKey]; ok {
 		m.notificationDefaults = append(m.notificationDefaults, service.DefaultNotificationLevel(v))
 	}
 	if v, ok := saved[service.VoiceTextChatEnabledKey]; ok {
 		m.voiceTextChats = append(m.voiceTextChats, service.VoiceTextChatEnabled(v))
 	}
-}
-
-func (m *mockHub) ApplyVideoBitrateCap(savedKbps int) {
-	m.videoBitrateCaps = append(m.videoBitrateCaps, savedKbps)
 }
 
 func (m *mockHub) UserCount() int {

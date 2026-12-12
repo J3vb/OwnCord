@@ -2,14 +2,18 @@
 // on each connect and resume; the server_settings frame names the ones an
 // admin save changed. A new setting is a serverSetting() row beside the code
 // that uses it, listed here.
+import { gameActivitySetting } from "../channels/wsGameActivity";
 import { notificationDefaultSetting } from "../channels/wsNotificationDefaults";
 import { voiceTextChatSetting } from "../channels/wsVoiceTextChat";
+import { videoBitrateCapSetting } from "../voice/videoBitrateCap";
 import type { Payload } from "./dispatchContext";
 import type { ServerSettingRow } from "./serverSettingRow";
 
 export const serverSettingRows: readonly ServerSettingRow[] = [
   notificationDefaultSetting,
   voiceTextChatSetting,
+  gameActivitySetting,
+  videoBitrateCapSetting,
 ];
 
 /** `auth_ok`: apply every setting, so a client away during a save follows it. */

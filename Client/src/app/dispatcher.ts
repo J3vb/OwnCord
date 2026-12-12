@@ -36,7 +36,6 @@ import {
   applyReadyReadPointer,
   resetChannelActivity,
   applyReadyGameActivities,
-  applyAuthOkChannelPolicies,
   markReadyActiveChannelRead,
   wsRoutes as channelRoutes,
 } from "../features/channels/wsHandlers";
@@ -155,10 +154,9 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
   unsubs.push(
     on(S.AUTH_OK, (payload) => {
       handleAuthOk(ws, clock, payload);
-      // Every connect and resume restates the server settings and channel
-      // policies; a resume gets no ready, and their frames are not replayed.
+      // Every connect and resume restates the server settings; a resume gets
+      // no ready, and their frames are not replayed.
       applyAuthOkServerSettings(payload);
-      applyAuthOkChannelPolicies(payload);
       refreshSafetyOnResume(api, payload);
       // thread_focus is not carried across a connection: say it again, and
       // refetch the open panel's history (it missed frames while down).

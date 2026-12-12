@@ -57,8 +57,8 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			"replay_source": replaySource,
 			"upload_policy": h.cachedUploadPolicy(ctx),
 			// A resume gets no ready and game_activity_policy is unsequenced, so every auth_ok restores it.
-			"game_activity_policy": gameActivityPolicyPayload{Enabled: h.settings.gameActivity.on.Load()},
-			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: h.videoBitrateCap()},
+			"game_activity_policy": gameActivityPolicyPayload{Enabled: settingBool(settings, service.GameActivityEnabledKey)},
+			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: settingInt(settings, service.VoiceMaxVideoKbpsKey) * 1000},
 			// Every client setting, by key: unsequenced like the two above, so every auth_ok (connect and
 			// resume) restores them.
 			"server_settings": settings,
@@ -437,7 +437,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 	return &readyFields{
 		head: readyHead{
 			Activities:   readyActivities(live, userID),
-			Capabilities: readyCapabilities(retryFloorMS, h.threadHub.svc != nil, h.settings.gameActivity.on.Load(), h.settings.linkPreviews.Load(), h.sidebarPins != nil),
+			Capabilities: readyCapabilities(retryFloorMS, h.threadHub.svc != nil, h.gameActivityOn(), h.settings.linkPreviews.Load(), h.sidebarPins != nil),
 			Categories:   categories,
 			Channels:     channelPayloads,
 			DMChannels:   dmChannels,

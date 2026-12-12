@@ -30,6 +30,8 @@
             "server_name": "OwnCord Server",
             "server_settings": {
               "default_notification_level": "",
+              "game_activity_enabled": true,
+              "voice_max_video_kbps": 0,
               "voice_text_chat_enabled": true
             },
             "upload_policy": {

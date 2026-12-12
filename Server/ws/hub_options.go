@@ -181,7 +181,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 		LiveStatus: h.LiveStatus,
 		LiveMobile: h.LiveMobile,
 	}
-	presenceDeps := PresenceDeps{Limiter: h.limiter, GameActivityEnabled: h.settings.gameActivity.on.Load}
+	presenceDeps := PresenceDeps{Limiter: h.limiter, GameActivityEnabled: h.gameActivityOn}
 	reactionDeps := ReactionDeps{}
 	callDeps := CallDeps{Limiter: h.limiter, Rings: h}
 	if svc != nil {
@@ -240,8 +240,6 @@ func NewHub(opts HubOptions) (*Hub, error) {
 // first auth_ok already carries the stored values.
 func (h *Hub) initStoredSettings() {
 	h.settings.cache.Refresh(context.Background())
-	h.initGameActivityPolicy()
-	h.initVideoBitrateCap()
 	h.initServerSettings()
 }
 

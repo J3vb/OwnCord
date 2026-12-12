@@ -27,7 +27,6 @@
     "src/features/channels/voiceStatusSend.ts": 0.3,
     "src/features/channels/voiceTimer.ts": 1.23,
     "src/features/channels/voiceUserRow.view.ts": 10.54,
-    "src/features/channels/wsAuthOkPolicies.ts": 0.49,
     "src/features/channels/wsGameActivity.ts": 6.23,
     "src/features/channels/wsHandlers.ts": 12.94,
     "src/features/channels/wsMentionAlerts.ts": 3.94,

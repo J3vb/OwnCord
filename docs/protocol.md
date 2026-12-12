@@ -264,7 +264,9 @@ connection or a call parked in the voice grace window.
     "voice_text_chat": { "enabled": true },
     "server_settings": {
       "default_notification_level": "",
-      "voice_text_chat_enabled": true
+      "voice_text_chat_enabled": true,
+      "game_activity_enabled": true,
+      "voice_max_video_kbps": 0
     }
   }
 }
@@ -277,9 +279,9 @@ every `auth_ok` for the same reason as the
 [`server_settings`](#server_settings-server---client-broadcast) frame. A client
 applies the keys it knows and ignores the rest; for a key that is absent (an
 older server) it falls back to that setting's own field below, then to the
-setting's default. Today it carries `default_notification_level` and
-`voice_text_chat_enabled`; the per-setting fields below repeat them for older
-apps.
+setting's default. Today it carries `default_notification_level`,
+`voice_text_chat_enabled`, `game_activity_enabled` and `voice_max_video_kbps`;
+the per-setting fields below repeat them for older apps.
 
 `voice_text_chat.enabled` is the server switch for voice channel text chat, with
 the same shape and the same reason to ride every `auth_ok` as the
@@ -2851,7 +2853,7 @@ the same value as `game_activity_policy` on every connect and resume, so a
 replayed older frame could only overwrite a newer one. A client whose send
 queue is full is disconnected instead, and its next `auth_ok` carries the
 current value. For operators: if the setting cannot be read at server start the
-switch starts off (the server logs `game_activity_policy_unreadable`); saving
+switch starts off (the server logs `server_setting_unreadable` with the key); saving
 it again in the admin panel recovers. A client that connects at the moment of the switch may keep
 asking once per poll; the server refuses each set with
 `GAME_ACTIVITY_DISABLED`, so nothing is shown.
@@ -2909,7 +2911,7 @@ Unfiltered, unsequenced and never replayed, like
 new value before it lists the clients to send to, so a connection registering
 during a save either gets this frame or builds its `auth_ok` with the new value.
 If the setting cannot be read at server start there is no cap (the server logs
-`video_bitrate_cap_unreadable`); saving it again recovers.
+`server_setting_unreadable` with the key); saving it again recovers.
 
 ### notification_default (Server -> Client, broadcast)
 
@@ -2988,13 +2990,18 @@ settings the save wrote, by setting key, with the value the server now uses.
 
 The keys and values are those of `auth_ok`'s
 [`server_settings`](#step-2-success----auth_ok): `default_notification_level`
-(`"all"`, `"mentions"`, or `""` for none) and `voice_text_chat_enabled` (a
-boolean). A client ignores a key it does not know and a value it cannot use. A
+(`"all"`, `"mentions"`, or `""` for none), `voice_text_chat_enabled` and
+`game_activity_enabled` (booleans), and `voice_max_video_kbps` (a whole number
+of kbit/s, `0` for no cap; the older frame states it in bits per second). A
+client ignores a key it does not know and a value it cannot use. A
 newer setting adds a key here and in `auth_ok`, with no new frame. The server
 also sends each setting's own older frame
 ([`notification_default`](#notification_default-server---client-broadcast),
-[`voice_text_chat`](#voice_text_chat-server---client-broadcast)) right after,
-for apps that predate this one.
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast),
+[`game_activity_policy`](#game_activity_policy-server---client-broadcast),
+[`video_bitrate_cap`](#video_bitrate_cap-server---client-broadcast)) right
+after, for apps that predate this one. When a save turns game activity off, the
+hub clears every shown game and song before it sends either frame.
 
 Unfiltered, unsequenced and never replayed: `auth_ok` carries every value on
 each connect and resume, so a replayed older frame could only overwrite a newer

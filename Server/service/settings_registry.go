@@ -44,9 +44,9 @@ var settingDefs = []settingDef{
 	{key: UploadAllowedExtensionsKey, normalize: normalizeExtensionList, ownerOnly: true},
 	{key: AFKTimeoutKey, normalize: normalizeAFKTimeout},
 	{key: VoiceOwnerMovableKey, normalize: normalizeBoolSetting, ownerOnly: true},
-	{key: GameActivityEnabledKey, normalize: normalizeBoolSetting},
+	{key: GameActivityEnabledKey, normalize: normalizeBoolSetting, client: clientValueOK(GameActivityEnabledFromRead)},
 	{key: WelcomeChannelKey},
-	{key: VoiceMaxVideoKbpsKey, normalize: normalizeVoiceMaxVideoKbps},
+	{key: VoiceMaxVideoKbpsKey, normalize: normalizeVoiceMaxVideoKbps, client: clientValueOK(voiceMaxVideoKbpsFromRead)},
 	{key: VoiceRoomMaxUsersKey, normalize: normalizeVoiceRoomMaxUsers},
 	{key: ServerUploadMbpsKey, normalize: normalizeServerUploadMbps},
 	{key: DefaultNotificationLevelKey, normalize: NormalizeDefaultNotificationLevel, client: clientValue(DefaultNotificationLevelFromRead)},
@@ -114,6 +114,26 @@ func clientValue[T any](fromRead func(stored string, readErr error) (T, error)) 
 		v, err := fromRead(stored, readErr)
 		return v, err
 	}
+}
+
+// clientValueOK adapts a read interpreter that reports a failed read with ok=false and its value unset: the
+// row's safe fallback is then the zero value (game activity off, no video cap).
+func clientValueOK[T any](fromRead func(stored string, readErr error) (T, bool, error)) func(string, error) (any, error) {
+	return func(stored string, readErr error) (any, error) {
+		v, ok, err := fromRead(stored, readErr)
+		if !ok {
+			var zero T
+			return zero, err
+		}
+		return v, nil
+	}
+}
+
+// voiceMaxVideoKbpsFromRead is the video cap as clients get it in server_settings: kbit/s as stored, 0 for no
+// cap.
+func voiceMaxVideoKbpsFromRead(stored string, readErr error) (int, bool, error) {
+	bitrate, ok, err := VoiceMaxVideoBitrateFromRead(stored, readErr)
+	return bitrate / 1000, ok, err
 }
 
 // IsOwnerOnlySettingKey reports whether a PATCH touching key must come from the Owner.

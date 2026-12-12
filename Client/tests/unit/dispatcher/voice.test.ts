@@ -425,6 +425,33 @@ describe("WS Dispatcher", () => {
     off();
   });
 
+  it("takes the video cap in kbps from the settings object and the server_settings frame", () => {
+    const user = { id: 1, username: "me", avatar: null, role: "member" };
+    mock.dispatch("auth_ok", {
+      user,
+      server_name: "S",
+      motd: "",
+      replay_source: "none",
+      server_settings: { voice_max_video_kbps: 4000 },
+      video_bitrate_cap: { max_video_bitrate: 6_000_000 },
+    });
+    expect(videoBitrateCap()).toBe(4_000_000);
+    mock.dispatch("server_settings", { settings: { voice_max_video_kbps: 2500 } });
+    expect(videoBitrateCap()).toBe(2_500_000);
+    mock.dispatch("server_settings", { settings: { voice_max_video_kbps: -1 } });
+    expect(videoBitrateCap()).toBe(2_500_000);
+    mock.dispatch("server_settings", { settings: { voice_max_video_kbps: 0 } });
+    expect(videoBitrateCap()).toBe(0);
+    mock.dispatch("auth_ok", {
+      user,
+      server_name: "S",
+      motd: "",
+      replay_source: "buffer",
+      server_settings: { voice_max_video_kbps: 1.5 },
+    });
+    expect(videoBitrateCap()).toBe(0);
+  });
+
   it("shows voice_room_warning as a long warning toast naming the room", () => {
     mock.dispatch(
       "ready",
