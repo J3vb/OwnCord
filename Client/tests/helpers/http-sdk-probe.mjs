@@ -23,10 +23,15 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+// Models tauri-plugin-http 2.10.0's Rust side: fetch_send replaces the
+// request with its response under the same rid, fetch_cancel closes whichever
+// of the two the rid holds, and fetch_read_body closes the rid itself on EOF
+// or a read error (unless a cancel removed it first).
 const calls = [];
-const requestRid = 11;
-const bodyRid = 17;
-const invalidBody = `The resource id ${bodyRid} is invalid.`;
+const rid = 11;
+const invalidRid = `The resource id ${rid} is invalid.`;
+let requestOpen = false;
+let committed = false;
 const headers = deferred();
 const readStarted = deferred();
 const lateRead = deferred();
@@ -50,14 +55,19 @@ globalThis.window = {
       calls.push({ command: command.replace("plugin:http|", ""), rid: args?.rid });
       switch (command) {
         case "plugin:http|fetch":
-          return requestRid;
+          requestOpen = true;
+          return rid;
         case "plugin:http|fetch_send":
           waitingForHeaders = true;
           if (headerScenario) await headers.promise;
           waitingForHeaders = false;
-          bodyExists = true;
+          if (!committed) {
+            if (!requestOpen) throw "Request canceled";
+            requestOpen = false;
+            bodyExists = scenario !== "no-content";
+          }
           return {
-            rid: bodyRid,
+            rid,
             status: scenario === "no-content" ? 204 : 200,
             statusText: scenario === "no-content" ? "No Content" : "OK",
             headers: [["x-sdk-probe", "preserved"]],
@@ -65,26 +75,30 @@ globalThis.window = {
           };
         case "plugin:http|fetch_cancel":
           if (scenario === "headers-cancel-error") throw "IPC request cancellation failed";
-          if (scenario === "headers-abort") headers.reject("Request canceled");
+          if (requestOpen) {
+            requestOpen = false;
+            if (scenario === "headers-abort") headers.reject("Request canceled");
+            return;
+          }
+          if (!bodyExists) throw invalidRid;
+          bodyExists = false;
           return;
         case "plugin:http|fetch_cancel_body":
           if (cleanupError) throw cleanupError;
-          if (!bodyExists) throw invalidBody;
+          if (!bodyExists) throw invalidRid;
           bodyExists = false;
           return;
         case "plugin:http|fetch_read_body": {
+          if (!bodyExists) throw invalidRid;
           readCount++;
           if (readCount === 1) return encode(scenario === "normal-eof" ? '{"id":1}' : '{"id":');
           readStarted.resolve();
           const result = scenario === "normal-eof" ? "eof" : await lateRead.promise;
+          // The read holds its own reference, so it settles even after a cancel
+          // removed the rid; Rust then closes the rid only if it still has it.
+          bodyExists = false;
           if (result === "error") throw "response body read failed";
-          if (result === "eof" || result === "eof-already-closed") {
-            // Rust 2.5.9 closes its response RID on EOF. An in-flight read
-            // retains the response even after cancel_body removes that RID.
-            if (result !== "eof-already-closed" && !bodyExists) throw invalidBody;
-            bodyExists = false;
-            return Uint8Array.of(1);
-          }
+          if (result === "eof" || result === "eof-already-closed") return Uint8Array.of(1);
           return encode("1}");
         }
         default:
@@ -106,6 +120,11 @@ if (scenario === "pre-aborted") {
 } else if (headerScenario) {
   const request = outcome(sdk.fetch("http://fixture.invalid", { signal: abort.signal }));
   while (!waitingForHeaders) await turn();
+  if (scenario === "headers-late") {
+    committed = true;
+    requestOpen = false;
+    bodyExists = true;
+  }
   abort.abort();
   // For headers-late, Rust already committed a response before cancellation,
   // but its fetch_send reply has not reached JavaScript yet.

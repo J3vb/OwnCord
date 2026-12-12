@@ -122,6 +122,7 @@ anything an operator must do first.)
 - **New accounts wait a few minutes before posting.** In open sign-up mode, a new member who holds only the default role waits 5 minutes before they can post, react, upload, start a DM or join voice. Admins can set the wait (up to a day) or turn it off, in any mode.
 - **A mention budget per member.** By default 30 mentions a minute, with `@everyone` counting 10. A message over it is not sent; doing it again within 10 minutes brings an automatic 10-minute timeout. Moderators are exempt; admins can change the number or turn it off.
 - **The app and the admin panel show all of this.** Moderators get a banner when the join alarm goes off, with Lock down, Review new members and Dismiss (and a phone notification on Android); a new member sees a countdown in the message box; the admin panel's Settings page has the lockdown switch and the new settings.
+- **Desktop app moves to Tauri 2.13.** On Linux this brings the newer GTK bindings that Tauri now uses; nothing changes on screen. Under the hood only.
 
 ### Fixed
 

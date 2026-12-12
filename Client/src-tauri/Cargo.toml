@@ -362,7 +362,7 @@ gtk = "0.19"
 # camera stalls while the window is hidden"). Capture runs here instead,
 # independent of window visibility. gstreamer-rs 0.24 targets the GStreamer
 # 1.24 runtime that ships with WebKitGTK on Ubuntu 24.04 (CI's ubuntu-latest);
-# its glib 0.21 is a separate Rust binding version from webkit2gtk's glib 0.18
+# its glib 0.21 is a separate Rust binding version from webkit2gtk's glib 0.22
 # and they never exchange GObject values, so both coexist. (0.23 was rejected:
 # it pulls the unmaintained `paste`, which cargo-deny fails closed on.) Build
 # system deps: libgstreamer1.0-dev and libgstreamer-plugins-base1.0-dev.

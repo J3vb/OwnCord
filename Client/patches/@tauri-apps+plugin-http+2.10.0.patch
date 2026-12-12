@@ -1,5 +1,5 @@
 diff --git a/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs b/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs
-index 0f1f0c2..e95687e 100644
+index 0f1f0c2..cbf19e3 100644
 --- a/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs
 +++ b/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs
 @@ -29,9 +29,13 @@ var core = require('@tauri-apps/api/core');
@@ -26,7 +26,7 @@ index 0f1f0c2..e95687e 100644
      };
      if (signal.aborted) {
          abortRequest();
-@@ -199,49 +203,61 @@ async function fetch(input, init) {
+@@ -199,12 +203,6 @@ async function fetch(input, init) {
              rid
          });
      }
@@ -39,18 +39,7 @@ index 0f1f0c2..e95687e 100644
      finally {
          signal.removeEventListener('abort', abortRequest);
      }
--    // An abort may have happened before the response's stream listener is attached.
-+    const { status, statusText, url, headers: responseHeaders, rid: responseRid } = response;
-+    // OwnCord patch: an abort can arrive while fetch_send returns a newly
-+    // allocated body; release that body, not only the request.
-     if (signal.aborted) {
-         abortRequest();
-+        await core.invoke('plugin:http|fetch_cancel_body', { rid: responseRid }).catch(reportCleanupError);
-         throw new Error(ERROR_REQUEST_CANCELLED);
-     }
--    const { status, statusText, url, headers: responseHeaders, rid: responseRid } = response;
-     // The finalizer and abort listener must not keep the stream alive through its
-     // controller. Older webviews without finalization retain explicit cleanup.
+@@ -219,29 +217,45 @@ async function fetch(input, init) {
      let bodyController;
      const finalizerToken = {};
      let bodyClosed = false;
@@ -99,7 +88,7 @@ index 0f1f0c2..e95687e 100644
              if (bodyClosed)
                  return;
              const dataUint8 = new Uint8Array(data);
-@@ -256,10 +272,11 @@ async function fetch(input, init) {
+@@ -256,10 +270,13 @@ async function fetch(input, init) {
              controller.enqueue(actualData);
          }
          catch (error) {
@@ -108,7 +97,9 @@ index 0f1f0c2..e95687e 100644
                  return;
              controller.error(error);
 -            void dropBody();
-+            await dropBody().catch(reportCleanupError);
++            // OwnCord patch: Rust already closed the resource on a failed read,
++            // so releasing it again would only report a false cleanup error.
++            finishBody();
          }
      };
      const source = {
@@ -122,7 +113,7 @@ index 0f1f0c2..e95687e 100644
      }
  }
 diff --git a/node_modules/@tauri-apps/plugin-http/dist-js/index.js b/node_modules/@tauri-apps/plugin-http/dist-js/index.js
-index 1d37164..f682983 100644
+index 1d37164..426562e 100644
 --- a/node_modules/@tauri-apps/plugin-http/dist-js/index.js
 +++ b/node_modules/@tauri-apps/plugin-http/dist-js/index.js
 @@ -27,9 +27,13 @@ import { invoke } from '@tauri-apps/api/core';
@@ -149,7 +140,7 @@ index 1d37164..f682983 100644
      };
      if (signal.aborted) {
          abortRequest();
-@@ -197,49 +201,61 @@ async function fetch(input, init) {
+@@ -197,12 +201,6 @@ async function fetch(input, init) {
              rid
          });
      }
@@ -162,18 +153,7 @@ index 1d37164..f682983 100644
      finally {
          signal.removeEventListener('abort', abortRequest);
      }
--    // An abort may have happened before the response's stream listener is attached.
-+    const { status, statusText, url, headers: responseHeaders, rid: responseRid } = response;
-+    // OwnCord patch: an abort can arrive while fetch_send returns a newly
-+    // allocated body; release that body, not only the request.
-     if (signal.aborted) {
-         abortRequest();
-+        await invoke('plugin:http|fetch_cancel_body', { rid: responseRid }).catch(reportCleanupError);
-         throw new Error(ERROR_REQUEST_CANCELLED);
-     }
--    const { status, statusText, url, headers: responseHeaders, rid: responseRid } = response;
-     // The finalizer and abort listener must not keep the stream alive through its
-     // controller. Older webviews without finalization retain explicit cleanup.
+@@ -217,29 +215,45 @@ async function fetch(input, init) {
      let bodyController;
      const finalizerToken = {};
      let bodyClosed = false;
@@ -222,7 +202,7 @@ index 1d37164..f682983 100644
              if (bodyClosed)
                  return;
              const dataUint8 = new Uint8Array(data);
-@@ -254,10 +270,11 @@ async function fetch(input, init) {
+@@ -254,10 +268,13 @@ async function fetch(input, init) {
              controller.enqueue(actualData);
          }
          catch (error) {
@@ -231,7 +211,9 @@ index 1d37164..f682983 100644
                  return;
              controller.error(error);
 -            void dropBody();
-+            await dropBody().catch(reportCleanupError);
++            // OwnCord patch: Rust already closed the resource on a failed read,
++            // so releasing it again would only report a false cleanup error.
++            finishBody();
          }
      };
      const source = {

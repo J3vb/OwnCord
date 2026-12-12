@@ -25,7 +25,10 @@ Version 2.7.0 improved this, and 2.10.0 fixed most of the rest upstream
 (listener removal, double cancellation, late body reads). What 2.10.0 still
 does is swallow every failed native cleanup: `fetch_cancel` and the response
 finalizer's `dropBody` end in an empty `.catch`. Against the unmodified 2.10.0
-release 16 of the 34 boundary regressions fail. So the patch stays, ported
+release 16 of the 34 boundary regressions fail. The probe
+(`tests/helpers/http-sdk-probe.mjs`) models 2.10.0's Rust side: the response
+reuses the request's resource id, `fetch_cancel` closes either one, and a
+read that ends or fails closes the id itself. So the patch stays, ported
 onto 2.10.0's entry points, and is much smaller than the 2.7.0 one was.
 
 **What the patch changes.** It edits both published entry points
@@ -33,8 +36,8 @@ onto 2.10.0's entry points, and is much smaller than the 2.7.0 one was.
 
 - reports a failed `fetch_cancel` or body release through `console.error`
   instead of swallowing it;
-- releases the response body that `fetch_send` returns when an abort arrived
-  while it was in flight, not only the request;
+- does not release a body again after a failed read: 2.10.0's Rust side has
+  already closed it, and a second release would only log a false failure;
 - runs one body cancellation per response and hands its failure to the caller;
 - keeps the native rejection of a cancelled send as it is, rather than
   replacing it with a generic "Request cancelled".
