@@ -147,6 +147,12 @@ type notificationDefaultApplier interface {
 	ApplyNotificationDefault(saved string)
 }
 
+// voiceTextChatApplier is the hub capability that follows the saved voice text chat switch and sends
+// voice_text_chat (pinned by hub_wiring_test.go).
+type voiceTextChatApplier interface {
+	ApplyVoiceTextChat(saved bool)
+}
+
 // settingsCacheExpirer is the hub capability that drops its cached copy of the settings auth_ok and ready
 // carry, so the next sign-in reads a saved value (pinned by hub_wiring_test.go).
 type settingsCacheExpirer interface {
@@ -182,6 +188,14 @@ func applyLiveSettings(hub HubBroadcaster, updates, all map[string]string) {
 				value = stored
 			}
 			a.ApplyNotificationDefault(service.DefaultNotificationLevel(value))
+		}
+	}
+	if value, changing := updates[service.VoiceTextChatEnabledKey]; changing {
+		if a, ok := hub.(voiceTextChatApplier); ok {
+			if stored, read := all[service.VoiceTextChatEnabledKey]; read {
+				value = stored
+			}
+			a.ApplyVoiceTextChat(service.VoiceTextChatEnabled(value))
 		}
 	}
 	if value, changing := updates[service.VoiceMaxVideoKbpsKey]; changing {

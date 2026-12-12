@@ -268,10 +268,19 @@ export interface ReadyChannel {
    * and on every channel of an older server.
    */
   readonly default_notification_level?: AdminNotificationLevelWire;
+  /**
+   * A voice channel's own text chat choice. Absent means it follows the
+   * server switch (`auth_ok.voice_text_chat`), and on every channel of an
+   * older server.
+   */
+  readonly text_chat?: TextChatWire;
 }
 
 /** The two levels an admin can set as a default. */
 export type AdminNotificationLevelWire = "all" | "mentions";
+
+/** A voice channel's own text chat choice; absent follows the server switch. */
+export type TextChatWire = "on" | "off";
 
 /** Member object in the ready payload. */
 export interface ReadyMember {

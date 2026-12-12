@@ -145,6 +145,8 @@ type hubSettings struct {
 	videoCap       videoCapState
 	// notificationDefault is the admin's server default notification level, ordered by uploadPolicyMu.
 	notificationDefault notificationDefaultState
+	// voiceTextChat is the server switch for voice channel text chat, ordered by uploadPolicyMu.
+	voiceTextChat atomic.Bool
 	// linkPreviews is whether the unfurl workers run; set once at start, read lock-free by ready.
 	linkPreviews atomic.Bool
 }

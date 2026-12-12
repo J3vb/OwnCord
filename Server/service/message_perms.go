@@ -131,7 +131,8 @@ func (s *MessageService) checkSendPermission(ctx context.Context, userID int64, 
 	if ch.Type == db.ForumTypeName {
 		return fmt.Errorf("%w: a forum holds no messages, post in one of its posts", ErrBadRequest)
 	}
-	return nil
+	// Also after the verdict, for the same reason. History stays readable: only new writes are refused.
+	return s.requireTextChatOpen(ctx, ch)
 }
 
 func (s *MessageService) checkSendVerdict(ctx context.Context, userID int64, ch *db.Channel) error {

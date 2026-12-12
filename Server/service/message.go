@@ -164,6 +164,8 @@ type MessageService struct {
 	storedMentions StoredMentionStore
 	// mentionBudget bounds pings across a member's sends; nil charges nothing (a bare test service).
 	mentionBudget *mentionBudget
+	// voiceTextChat is the server text chat switch for voice channels; nil is on (a bare test service).
+	voiceTextChat *voiceTextChat
 	// afterRemovalRead is a test seam called after AfterAttachmentRemoved reads the message and before it
 	// deletes.
 	afterRemovalRead func()

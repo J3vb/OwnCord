@@ -232,11 +232,18 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	})
 	registerVoiceControlsV2(reg, h.voiceDeps())
 
+	h.initStoredSettings()
+	return h, nil
+}
+
+// initStoredSettings loads the settings the hub serves from memory, so the
+// first auth_ok already carries the stored values.
+func (h *Hub) initStoredSettings() {
 	h.settings.cache.Refresh(context.Background())
 	h.initGameActivityPolicy()
 	h.initVideoBitrateCap()
 	h.initNotificationDefault()
-	return h, nil
+	h.initVoiceTextChat()
 }
 
 func (h *Hub) voiceDeps() VoiceDeps {
