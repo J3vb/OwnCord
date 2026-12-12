@@ -94,6 +94,7 @@ export async function channelsStoreMock() {
     setActiveChannel: mockSetActiveChannel,
     // navigateToChannel (the switcher's pick path) also clears the badge.
     clearUnread: vi.fn(),
+    isTextChatOpen: () => true,
     channelsStore: createStore({
       channels: new Map<number, Record<string, unknown>>([
         [99, { nsfw: true }],
