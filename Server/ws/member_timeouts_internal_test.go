@@ -89,6 +89,7 @@ func entryIDs(es []memberTimeoutEntry) []int64 {
 }
 
 func TestMemberTimeoutsFor_ModeratorAllMemberOwn(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	active := map[int64]time.Time{9: now.Add(time.Hour), 3: now.Add(time.Hour), 5: now.Add(-time.Second)}
 	if got := entryIDs(memberTimeoutsFor(1, true, active, now)); !reflect.DeepEqual(got, []int64{3, 9}) {
@@ -138,6 +139,7 @@ func readyTimeoutsOf(t *testing.T, f *timeoutViewFixture, userID int64) (string,
 }
 
 func TestBuildReady_MemberTimeouts_EmptyArray(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutViewFixture(t)
 	for _, id := range []int64{f.adminID, f.modID, f.targetID} {
 		if raw, _ := readyTimeoutsOf(t, f, id); raw != "[]" {
@@ -154,6 +156,7 @@ func issueTimeout(t *testing.T, f *timeoutViewFixture, target int64) {
 }
 
 func TestBuildReady_MemberTimeouts_ModeratorSeesAll(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutViewFixture(t)
 	issueTimeout(t, f, f.targetID)
 	issueTimeout(t, f, f.byID)
@@ -167,6 +170,7 @@ func TestBuildReady_MemberTimeouts_ModeratorSeesAll(t *testing.T) {
 }
 
 func TestBuildReady_MemberTimeouts_MemberSeesOwnOnly(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutViewFixture(t)
 	issueTimeout(t, f, f.targetID)
 	issueTimeout(t, f, f.byID)
@@ -184,6 +188,7 @@ func TestBuildReady_MemberTimeouts_MemberSeesOwnOnly(t *testing.T) {
 }
 
 func TestBuildReady_MemberTimeouts_AdminSeesAll(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutViewFixture(t)
 	issueTimeout(t, f, f.targetID)
 	if _, es := readyTimeoutsOf(t, f, f.adminID); !reflect.DeepEqual(entryIDs(es), []int64{f.targetID}) {
@@ -192,6 +197,7 @@ func TestBuildReady_MemberTimeouts_AdminSeesAll(t *testing.T) {
 }
 
 func TestNotifyModAction_PublishesToModeratorsAndTargetOnly(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutViewFixture(t)
 	issueTimeout(t, f, f.targetID)
 
@@ -291,6 +297,7 @@ func (c *collector) finish() {
 // Two moderators issue and lift concurrently: whatever the interleaving, the
 // last frame a moderator holds is the newest mirror, and so is the target's.
 func TestMemberTimeouts_ConcurrentIssueLiftConverges(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutViewFixture(t)
 	ctx := context.Background()
 	col := collect(t, f.sends[f.modID])
@@ -340,6 +347,7 @@ func roleChangeFixture(t *testing.T) *timeoutViewFixture {
 }
 
 func TestRoleChange_GrantModerateSendsFullView(t *testing.T) {
+	t.Parallel()
 	f := roleChangeFixture(t)
 	ctx := context.Background()
 	if err := f.database.UpdateUserRole(ctx, f.byID, 3); err != nil {
@@ -362,6 +370,7 @@ func TestRoleChange_GrantModerateSendsFullView(t *testing.T) {
 }
 
 func TestRoleChange_RevokeSendsOwnOnly(t *testing.T) {
+	t.Parallel()
 	f := roleChangeFixture(t)
 	ctx := context.Background()
 	f.hub.ClientForTest(f.modID).timeouts.full.Store(true) // as its ready set it

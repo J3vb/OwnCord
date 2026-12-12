@@ -66,6 +66,7 @@ func callMsg(msgType string, channelID int64) []byte {
 // A chat_send into a group DM must reach every other participant, not just
 // "the recipient" — the single-recipient assumption the DM path started with.
 func TestGroupDM_ChatSendFansOutToAllParticipants(t *testing.T) {
+	t.Parallel()
 	hub, _, alice, bob, carol, chID := newGroupDMTrio(t, "grp-send", "Trio")
 
 	cAlice, _ := connectClient(t, hub, alice, chID, 64)
@@ -85,6 +86,7 @@ func TestGroupDM_ChatSendFansOutToAllParticipants(t *testing.T) {
 // Every recipient's dm_channel_open must describe the group from *their* seat:
 // they never appear in their own recipients list, and the list is the other two.
 func TestGroupDM_ChannelOpenIsPerViewer(t *testing.T) {
+	t.Parallel()
 	hub, database, alice, bob, carol, chID := newGroupDMTrio(t, "grp-open", "Openers")
 
 	// A closed DM is what makes the send re-open it and emit dm_channel_open.
@@ -127,6 +129,7 @@ func TestGroupDM_ChannelOpenIsPerViewer(t *testing.T) {
 // frame must carry the group's owner_id: it is how a client learns the room has
 // owners at all (WP 3B-10a review item).
 func TestGroupDM_ReopenOnSendCarriesOwnerID(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "grp-owner-alice")
 	bob := seedMemberUser(t, database, "grp-owner-bob")
@@ -155,6 +158,7 @@ func TestGroupDM_ReopenOnSendCarriesOwnerID(t *testing.T) {
 // Typing already fanned out over dm_participants; this pins that a group's
 // third member is included and the sender is not.
 func TestGroupDM_TypingReachesAllOthers(t *testing.T) {
+	t.Parallel()
 	hub, _, alice, bob, carol, chID := newGroupDMTrio(t, "grp-type", "Typers")
 
 	cAlice, sendAlice := connectClient(t, hub, alice, chID, 64)
@@ -178,6 +182,7 @@ func TestGroupDM_TypingReachesAllOthers(t *testing.T) {
 // composer gate is a 1:1 rule, and dropping one member's messages for one
 // other member would leave them reading different conversations.
 func TestGroupDM_BlockDoesNotSilenceGroupSend(t *testing.T) {
+	t.Parallel()
 	hub, database, alice, bob, carol, chID := newGroupDMTrio(t, "grp-blk", "Blockers")
 
 	if err := database.BlockUser(context.Background(), bob.ID, alice.ID); err != nil {
@@ -199,6 +204,7 @@ func TestGroupDM_BlockDoesNotSilenceGroupSend(t *testing.T) {
 
 // A 1:1 block must still bite — the group exemption is not a general one.
 func TestOneToOneDM_BlockStillRefusesSend(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "one-blk-alice")
 	bob := seedMemberUser(t, database, "one-blk-bob")
@@ -220,6 +226,7 @@ func TestOneToOneDM_BlockStillRefusesSend(t *testing.T) {
 // ─── call ringing ───────────────────────────────────────────────────────────
 
 func TestCallRing_ForwardsToOtherParticipants(t *testing.T) {
+	t.Parallel()
 	hub, _, alice, bob, carol, chID := newGroupDMTrio(t, "ring", "Ringers")
 
 	sendAlice := make(chan []byte, 64)
@@ -257,6 +264,7 @@ func TestCallRing_ForwardsToOtherParticipants(t *testing.T) {
 }
 
 func TestCallRing_NonParticipantForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ring-perm-alice")
 	bob := seedMemberUser(t, database, "ring-perm-bob")
@@ -277,6 +285,7 @@ func TestCallRing_NonParticipantForbidden(t *testing.T) {
 }
 
 func TestCallDecline_ForwardsToOtherParticipants(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "decline-alice")
 	bob := seedMemberUser(t, database, "decline-bob")
@@ -298,6 +307,7 @@ func TestCallDecline_ForwardsToOtherParticipants(t *testing.T) {
 }
 
 func TestCallDecline_ReachesTheDeclinersOtherDevices(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "decline-dev-alice")
 	bob := seedMemberUser(t, database, "decline-dev-bob")
@@ -342,6 +352,7 @@ func TestCallDecline_ReachesTheDeclinersOtherDevices(t *testing.T) {
 }
 
 func TestCallRing_RateLimited(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ringlimit-alice")
 	bob := seedMemberUser(t, database, "ringlimit-bob")
@@ -362,6 +373,7 @@ func TestCallRing_RateLimited(t *testing.T) {
 }
 
 func TestCallDecline_TwoDifferentCallsWithinOneWindowBothReachTheirCallers(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "declinetwo-alice")
 	carol := seedMemberUser(t, database, "declinetwo-carol")
@@ -388,6 +400,7 @@ func TestCallDecline_TwoDifferentCallsWithinOneWindowBothReachTheirCallers(t *te
 }
 
 func TestCallDecline_RateLimited(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "declinelimit-alice")
 	bob := seedMemberUser(t, database, "declinelimit-bob")
@@ -409,6 +422,7 @@ func TestCallDecline_RateLimited(t *testing.T) {
 // A block must silence the 1:1 ring like every other DM sink: without it a
 // blocked user could still make the blocker's client ring (A-2026-08-03).
 func TestCallRing_BlockedOneToOneForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ring-blk-alice")
 	bob := seedMemberUser(t, database, "ring-blk-bob")
@@ -437,6 +451,7 @@ func TestCallRing_BlockedOneToOneForbidden(t *testing.T) {
 // never rung. The caller is told at once, with one code that names no
 // recipient state, instead of waiting out a 30 s ring nobody can hear.
 func TestCallRing_UntrustedRecipientDoesNotRing(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ring-untrusted-alice")
 	bob := seedMemberUser(t, database, "ring-untrusted-bob")
@@ -464,6 +479,7 @@ func TestCallRing_UntrustedRecipientDoesNotRing(t *testing.T) {
 // A decline is not a ring: the refusal D-03 adds to call_ring must not leak
 // into call_decline, which stays a silent no-target success.
 func TestCallDecline_UntrustedRecipientStaysSilent(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "decl-untrusted-alice")
 	bob := seedMemberUser(t, database, "decl-untrusted-bob")
@@ -485,6 +501,7 @@ func TestCallDecline_UntrustedRecipientStaysSilent(t *testing.T) {
 // The group exemption applies to rings exactly as it does to sends: a block
 // between two members must not silence the room's call signal for everyone.
 func TestCallRing_GroupWithInternalBlockStillRings(t *testing.T) {
+	t.Parallel()
 	hub, database, alice, bob, carol, chID := newGroupDMTrio(t, "ring-gblk", "BlockedRingers")
 
 	if err := database.BlockUser(context.Background(), bob.ID, alice.ID); err != nil {
@@ -513,6 +530,7 @@ func TestCallRing_GroupWithInternalBlockStillRings(t *testing.T) {
 }
 
 func TestCallRing_RejectsNonPositiveChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ringbad-alice")
 
@@ -531,6 +549,7 @@ func TestCallRing_RejectsNonPositiveChannel(t *testing.T) {
 // sidebar, and the dm_channel_open must precede the call_incoming so the client
 // already has the channel when the banner renders.
 func TestCallRing_ReopensClosedDMBeforeIncoming(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ring-reopen-alice")
 	bob := seedMemberUser(t, database, "ring-reopen-bob")
@@ -564,6 +583,7 @@ func TestCallRing_ReopensClosedDMBeforeIncoming(t *testing.T) {
 // An already-open DM must not emit a dm_channel_open per ring (OC-0106): each
 // one forces every other client's reconnect onto a full resync.
 func TestCallRing_OpenDMEmitsNoChannelOpen(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ring-open-alice")
 	bob := seedMemberUser(t, database, "ring-open-bob")
@@ -584,6 +604,7 @@ func TestCallRing_OpenDMEmitsNoChannelOpen(t *testing.T) {
 
 // Untrusted recipients are neither reopened nor rung.
 func TestCallRing_UntrustedRecipientIsNotReopened(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "ring-untrust-reopen-alice")
 	bob := seedMemberUser(t, database, "ring-untrust-reopen-bob")
@@ -605,11 +626,13 @@ func TestCallRing_UntrustedRecipientIsNotReopened(t *testing.T) {
 // D-02 (server half): a ring from someone who is not in that DM's voice
 // channel is refused and nobody is rung.
 func TestCallRing_RefusedWhenCallerNotInCall(t *testing.T) {
+	t.Parallel()
 	for name, voiceCh := range map[string]func(chID int64) int64{
 		"in no voice channel":      func(int64) int64 { return 0 },
 		"in another voice channel": func(chID int64) int64 { return chID + 1000 },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newHandlerHub(t)
 			alice := seedOwnerUser(t, database, "ring-notin-alice")
 			bob := seedMemberUser(t, database, "ring-notin-bob")

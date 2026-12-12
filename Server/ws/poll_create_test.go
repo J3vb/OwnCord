@@ -96,6 +96,7 @@ func (h *forwardHarness) sendPoll(cmid, reqID string, channelID int64, mutate fu
 }
 
 func TestPollCreate_ChannelAndDMFanout(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 
 	// Channel target: bob, who has it focused, gets one sequenced chat_message
@@ -160,6 +161,7 @@ func TestPollCreate_ChannelAndDMFanout(t *testing.T) {
 }
 
 func TestPollCreate_HistoryCarriesTheBlock(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.sendPoll(forwardCMID(), "req-hist", h.dstChan, nil)
 	ok := firstPollFrame(collectPollFrames(h.aliceFrames, 200*time.Millisecond), "poll_create_ok")
@@ -173,6 +175,7 @@ func TestPollCreate_HistoryCarriesTheBlock(t *testing.T) {
 }
 
 func TestPollCreate_RefusalsAnswerErrorFrames(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	for _, tc := range []struct {
 		name   string

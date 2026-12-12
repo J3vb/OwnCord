@@ -37,6 +37,7 @@ func voiceJoinRaw(channelID int64) []byte {
 // VOICE_ERROR ("voice is not configured") instead of FORBIDDEN — which lets
 // the test observe the gate verdict without a real SFU.
 func TestPermCache_RoleChangeInvalidationIsImmediate(t *testing.T) {
+	t.Parallel()
 	hub, database, svc := newHandlerHubWithServices(t)
 
 	user := seedMemberUser(t, database, "cache-demote") // Member: has CONNECT_VOICE
@@ -90,6 +91,7 @@ func (s *countingStore) GetMemberRoles(ctx context.Context, userID int64) (*db.M
 // cache: two consecutive voice_join permission checks for the same user issue
 // exactly one role lookup against the store — the second is a cache hit.
 func TestPermCache_SecondCheckServedFromCache(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	store := &countingStore{Store: database}

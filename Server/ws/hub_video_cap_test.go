@@ -78,6 +78,7 @@ func authOKVideoCap(t *testing.T, h *Hub, u *db.User, replaySource string) int {
 }
 
 func TestVideoBitrateCap_FrameUnsequencedToAll(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	a := connect("vcframea", true)
 	b := connect("vcframeb", true)
@@ -106,6 +107,7 @@ func TestVideoBitrateCap_FrameUnsequencedToAll(t *testing.T) {
 
 // A resume gets no ready, so auth_ok carries the cap on every tier.
 func TestVideoBitrateCap_AuthOkCarriesCap_ConnectAndResume(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	u := &db.User{ID: 1, Username: "vcauth"}
 	for _, source := range []string{"none", "buffer", "db"} {
@@ -126,6 +128,8 @@ func TestVideoBitrateCap_AuthOkCarriesCap_ConnectAndResume(t *testing.T) {
 // One connection registers before the save (it must get the frame) and one right
 // after the save's snapshot, through the hook: it is not sent the frame, so its
 // auth_ok must already read the new value. Each must end on the save.
+//
+//nolint:paralleltest // sets applyVideoCapAfterSnapshotHook
 func TestVideoBitrateCap_SaveRacingConnect_EndsOnLastSave(t *testing.T) {
 	h, database, connect := presenceBatchHub(t)
 	before := connect("vcracebefore", true)
@@ -188,6 +192,8 @@ func TestVideoBitrateCap_SaveRacingConnect_EndsOnLastSave(t *testing.T) {
 
 // Edge case 2: the PATCH committed but the hub's re-read fails. The value the
 // admin just saved is used, and clients are still told.
+//
+//nolint:paralleltest // swaps the default logger
 func TestVideoBitrateCap_ApplyReadErrorUsesSavedValue(t *testing.T) {
 	h, buf := hubWithFailedReread(t, service.VoiceMaxVideoKbpsKey)
 
@@ -201,6 +207,7 @@ func TestVideoBitrateCap_ApplyReadErrorUsesSavedValue(t *testing.T) {
 }
 
 func TestVideoBitrateCap_InitReadsStoredValue(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	if err := database.SetSetting(context.Background(), service.VoiceMaxVideoKbpsKey, "8000"); err != nil {
 		t.Fatal(err)
@@ -219,6 +226,7 @@ func TestVideoBitrateCap_InitReadsStoredValue(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestVideoBitrateCap_InitReadErrorMeansNoCap(t *testing.T) {
 	database := newTeardownTestDB(t)
 	buf := captureWarns(t)

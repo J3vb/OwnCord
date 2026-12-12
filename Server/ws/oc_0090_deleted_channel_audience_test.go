@@ -17,6 +17,7 @@ import (
 // A missing row must resolve to an empty READ audience; the leaver still
 // hears their own teardown via broadcastVoiceEventWithLeaver's union.
 func TestVoiceLeave_DeletedChannel_NotLeakedToNonParticipant(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "delchan-alice")
 	bob := seedMemberUser(t, database, "delchan-bob")

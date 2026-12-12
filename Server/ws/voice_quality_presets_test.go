@@ -11,6 +11,7 @@ import (
 // setup wizard accept exactly service.VoiceQualityPresets, so every preset
 // they store must be one this package maps to a bitrate, and the reverse.
 func TestVoiceQualities_MatchSettingsPresets(t *testing.T) {
+	t.Parallel()
 	presets := service.VoiceQualityPresets()
 	for _, q := range presets {
 		if !validVoiceQuality(q) {

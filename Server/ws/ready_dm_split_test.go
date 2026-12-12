@@ -8,6 +8,7 @@ import (
 
 // ready lists guild channels in channels and every DM, group included, in dm_channels only.
 func TestBuildReady_GuildChannelsAndDMsStaySeparate(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	ctx := context.Background()
 	general := mustCreateChannel(t, database, "general", "text")

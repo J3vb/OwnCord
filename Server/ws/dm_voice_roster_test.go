@@ -66,6 +66,7 @@ func rosterFrames(t *testing.T, ch chan []byte) []rosterFrame {
 }
 
 func TestSendDMVoiceRoster_SequencedStatesToTargetOnly(t *testing.T) {
+	t.Parallel()
 	f := newRosterFixture(t)
 	ctx := context.Background()
 	if err := f.database.JoinVoiceChannel(ctx, f.alice, f.chID); err != nil {
@@ -88,6 +89,7 @@ func TestSendDMVoiceRoster_SequencedStatesToTargetOnly(t *testing.T) {
 }
 
 func TestSendDMVoiceRoster_EmptyRoomSendsNothing(t *testing.T) {
+	t.Parallel()
 	f := newRosterFixture(t)
 	f.h.SendDMVoiceRoster(context.Background(), f.bob, f.chID)
 	if got := rosterFrames(t, f.bobSend); len(got) != 0 {
@@ -96,6 +98,7 @@ func TestSendDMVoiceRoster_EmptyRoomSendsNothing(t *testing.T) {
 }
 
 func TestSendDMVoiceRoster_SkipsTargetsOwnState(t *testing.T) {
+	t.Parallel()
 	f := newRosterFixture(t)
 	ctx := context.Background()
 	if err := f.database.JoinVoiceChannel(ctx, f.bob, f.chID); err != nil {
@@ -114,6 +117,7 @@ func (failingStatesVoice) ChannelStates(context.Context, int64) ([]db.VoiceState
 }
 
 func TestSendDMVoiceRoster_ReadFailureSendsNothing(t *testing.T) {
+	t.Parallel()
 	f := newRosterFixture(t)
 	f.h.voice = failingStatesVoice{VoiceStore: f.h.voice}
 	f.h.SendDMVoiceRoster(context.Background(), f.bob, f.chID)

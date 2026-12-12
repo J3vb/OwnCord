@@ -20,6 +20,7 @@ import (
 // new protocol type lands in the schema and is classified nowhere fails
 // automatically, with no fixture to remember to update.
 func TestNSFW_EveryServerFrameKindIsClassified(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "protocol", "schema.json"))
 	if err != nil {
 		t.Fatalf("read protocol/schema.json: %v", err)
@@ -69,6 +70,8 @@ func TestNSFW_EveryServerFrameKindIsClassified(t *testing.T) {
 // (OC-0449), so the test drives a real labelled channel and a recipient who
 // actually holds an acknowledgement — the only shape that produces a non-nil
 // filter, and therefore the only one that proves anything about it.
+//
+//nolint:paralleltest // sets topicRateWindow
 func TestDeliverBroadcast_NSFWGateStillRateLimited(t *testing.T) {
 	f := newNSFWGateFixture(t)
 	send := registerEmitTestClient(f.hub, f.aliceID, f.labelledID)

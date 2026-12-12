@@ -35,6 +35,7 @@ func assertResyncForcedAfterPass(t *testing.T, h *Hub) {
 	}
 }
 
+//nolint:paralleltest // sets refreshChannelVisibilityRaceHook
 func TestRefreshChannelVisibility_ReconnectDuringFanoutForcesFullResync(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
@@ -70,6 +71,7 @@ func TestRefreshChannelVisibility_ReconnectDuringFanoutForcesFullResync(t *testi
 	assertResyncForcedAfterPass(t, h)
 }
 
+//nolint:paralleltest // sets revokeUnreadableChannelsPreActRaceHook
 func TestRevokeUnreadableChannels_ReconnectDuringPassForcesFullResync(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)

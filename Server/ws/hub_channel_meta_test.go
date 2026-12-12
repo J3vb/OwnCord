@@ -44,6 +44,7 @@ func countChannelMetaFor(msgs [][]byte, channelID int64) int {
 // both live, and the sequenced channel_update on replay (channel_create is a
 // targeted, unsequenced per-recipient frame).
 func TestChannelMetadata_NotDeliveredToRolesDeniedRead(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 
 	pubID := seedTestChannel(t, database, "chmeta-general")

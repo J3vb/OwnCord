@@ -26,6 +26,7 @@ func waitForClients(hub *ws.Hub, n int, deadline time.Duration) bool {
 // TestTyping_ValidTyping_BroadcastsToOthers verifies that a typing_start event
 // is delivered to other channel members but NOT to the sender.
 func TestTyping_ValidTyping_BroadcastsToOthers(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	chID := seedTestChannel(t, database, "typing-chan1")
 
@@ -80,6 +81,7 @@ func TestTyping_ValidTyping_BroadcastsToOthers(t *testing.T) {
 // TestTyping_InvalidChannelID_ReturnsBadRequest verifies that a typing_start
 // with channel_id=0 returns a BAD_REQUEST error.
 func TestTyping_InvalidChannelID_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "typing-owner2")
 
@@ -96,6 +98,7 @@ func TestTyping_InvalidChannelID_ReturnsBadRequest(t *testing.T) {
 // TestTyping_RateLimited_SilentlyDropped verifies that a second typing_start
 // within the rate-limit window is silently dropped (no error sent to client).
 func TestTyping_RateLimited_SilentlyDropped(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	chID := seedTestChannel(t, database, "typing-chan3")
 
@@ -156,6 +159,7 @@ func TestTyping_RateLimited_SilentlyDropped(t *testing.T) {
 // delivers to all channel members except the excluded user.
 // This is exercised indirectly via typing_start (which calls broadcastExcludeLow).
 func TestBroadcastExclude_SendsToOthersNotSelf(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	chID := seedTestChannel(t, database, "excl-chan1")
 
@@ -206,6 +210,7 @@ func TestBroadcastExclude_SendsToOthersNotSelf(t *testing.T) {
 // TestBroadcastExclude_DifferentChannelNotReceived verifies that broadcastExclude
 // does NOT deliver to clients in a different channel.
 func TestBroadcastExclude_DifferentChannelNotReceived(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	chA := seedTestChannel(t, database, "excl-chanA")
 	chB := seedTestChannel(t, database, "excl-chanB")
@@ -245,6 +250,7 @@ func TestBroadcastExclude_DifferentChannelNotReceived(t *testing.T) {
 // TestPresence_InvalidStatus_ReturnsBadRequest verifies that a status value
 // not in the allowed set (online|idle|dnd|offline) is rejected.
 func TestPresence_InvalidStatus_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "presence-bad1")
 
@@ -261,9 +267,11 @@ func TestPresence_InvalidStatus_ReturnsBadRequest(t *testing.T) {
 // TestPresence_ValidStatus_Broadcasts verifies that valid statuses are accepted
 // and broadcast to all connected clients.
 func TestPresence_ValidStatus_Broadcasts(t *testing.T) {
+	t.Parallel()
 	validStatuses := []string{"online", "idle", "dnd", "offline"}
 	for _, status := range validStatuses {
 		t.Run(status, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newHandlerHub(t)
 			user := seedOwnerUser(t, database, "presence-valid-"+status)
 
@@ -296,6 +304,7 @@ func TestPresence_ValidStatus_Broadcasts(t *testing.T) {
 // channel_focus updates the client's tracked channel so subsequent broadcasts
 // to that channel reach the client.
 func TestChannelFocus_ValidFocus_UpdatesChannelID(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "focus-update1")
 	chID := seedTestChannel(t, database, "focus-update-chan")
@@ -333,6 +342,7 @@ func TestChannelFocus_ValidFocus_UpdatesChannelID(t *testing.T) {
 // TestChannelFocus_InvalidChannelID_NoResponse verifies that a channel_focus
 // with channel_id=0 is silently ignored (no crash, no error message).
 func TestChannelFocus_InvalidChannelID_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "focus-invalid1")
 

@@ -23,6 +23,7 @@ func parseCmd(t *testing.T, msgType, payload string) (Command, error) {
 }
 
 func TestParseMarkRead_MessageID(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		payload string
 		want    int64
@@ -48,6 +49,7 @@ func TestParseMarkRead_MessageID(t *testing.T) {
 }
 
 func TestParseChannelFocus_ReadFlag(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		payload    string
 		wantNoRead bool
@@ -71,6 +73,7 @@ func TestParseChannelFocus_ReadFlag(t *testing.T) {
 }
 
 func TestParseMarkUnread(t *testing.T) {
+	t.Parallel()
 	cmd, err := parseCmd(t, MsgTypeMarkUnread, `{"channel_id":3,"message_id":9}`)
 	if err != nil {
 		t.Fatalf("valid mark_unread: %v", err)
@@ -147,6 +150,7 @@ func frameCounts(ch chan []byte) (reads []readStateFrame, mentionTotals []int64)
 }
 
 func TestMarkRead_LegacyNoIDUnchanged(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	bSend := f.connect(b, 0)
@@ -176,6 +180,7 @@ func (f *activityFixture) exec(t *testing.T, q string, args ...any) {
 }
 
 func TestMarkRead_ByIDSendsReadState(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	bSend := f.connect(b, 0)
@@ -201,6 +206,7 @@ func TestMarkRead_ByIDSendsReadState(t *testing.T) {
 }
 
 func TestChannelFocus_ReadFalseNoWrite(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	bSend := f.connect(b, 0)
@@ -229,6 +235,7 @@ func TestChannelFocus_ReadFalseNoWrite(t *testing.T) {
 }
 
 func TestChannelFocus_ReadFalseDeferredWhenRateLimited(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	limiter := auth.NewRateLimiter()
@@ -248,6 +255,7 @@ func TestChannelFocus_ReadFalseDeferredWhenRateLimited(t *testing.T) {
 }
 
 func TestMarkUnread_ForbiddenNotFoundRateLimited(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	bSend := f.connect(b, 0)
@@ -312,6 +320,7 @@ func TestMarkUnread_ForbiddenNotFoundRateLimited(t *testing.T) {
 }
 
 func TestChannelActivity_PartialReadKeepsLaterHints(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	c := f.user(t, "c", permissions.MemberRoleID)
@@ -423,6 +432,7 @@ func TestReadState_OrderedWithMentionWorker(t *testing.T) {
 
 // read_pointer was retired in epoch 2: every server keeps a read pointer.
 func TestReady_ReadPointerCapabilityRetired(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	raw, err := f.hub.readyBytes(f.db, b.ID, nil)
@@ -443,6 +453,7 @@ func TestReady_ReadPointerCapabilityRetired(t *testing.T) {
 }
 
 func TestMarkUnread_DMParticipantOnly(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	a := f.user(t, "dm-a", permissions.MemberRoleID)
 	b := f.user(t, "dm-b", permissions.MemberRoleID)
@@ -487,6 +498,7 @@ func TestMarkUnread_DMParticipantOnly(t *testing.T) {
 
 // dm_privacy and polls were retired in epoch 2; the members' settings still never reach a viewer.
 func TestReady_DMPrivacyCapabilityRetiredAndNoSettingsInPayload(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	a := f.user(t, "priv-a", permissions.MemberRoleID)
 	b := f.user(t, "priv-b", permissions.MemberRoleID)

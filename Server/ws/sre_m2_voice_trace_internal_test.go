@@ -37,6 +37,18 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
+func (b *lockedBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return bytes.Clone(b.buf.Bytes())
+}
+
+func (b *lockedBuffer) Reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf.Reset()
+}
+
 // captureVoiceLog redirects the default logger into a locked buffer for the
 // duration of one test.
 func captureVoiceLog(t *testing.T) *lockedBuffer {
@@ -115,6 +127,8 @@ func voiceLeaveReasons(log string) []string {
 // TestVoiceLeave_EntryPointsLogTheirReason drives each server-side leave path
 // from its real entry point and asserts the single "voice leave" line it
 // produces names that path.
+//
+//nolint:paralleltest // swaps the default logger
 func TestVoiceLeave_EntryPointsLogTheirReason(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -171,6 +185,8 @@ func TestVoiceLeave_EntryPointsLogTheirReason(t *testing.T) {
 // TestHandleVoiceJoin_LogsReqID sends a voice_join frame and asserts the join
 // line carries its envelope id, capped at 64 chars like every req_id log
 // site, so an operator can correlate a token with its arrival.
+//
+//nolint:paralleltest // swaps the default logger
 func TestHandleVoiceJoin_LogsReqID(t *testing.T) {
 	h, _, c, chID := newVoiceTraceHub(t, "join-reqid")
 	reqID := "req-join-" + strings.Repeat("x", 70)

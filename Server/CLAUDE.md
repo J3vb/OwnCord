@@ -68,6 +68,9 @@ coraza WAF, prometheus.
   that true: a handler's post-commit work (audit, mention badges, push, broadcasts)
   must run on `context.WithoutCancel(ctx)`, never on the frame's context, and a new
   handler that pairs a write with a LiveKit or plugin call joins the exempt set.
+- `ws` tests are parallel by default (`paralleltest`, `tparallel`). A test that
+  sets package-level state (a hook, a timeout var, the default logger) or counts
+  goroutines stays serial with `//nolint:paralleltest // <what it touches>`.
 - Prefer the standard library. `syncutil` exists so lock usage is uniform and
   detectable; do not hand-roll around it. `Server/invariants/` enforces this
   at `go test` time; exceptions are greppable via `grep -rn "invariant:allow" Server/`.

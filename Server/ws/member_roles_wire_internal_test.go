@@ -19,6 +19,7 @@ import (
 )
 
 func TestBuildMemberUpdate_CarriesRoleIDs(t *testing.T) {
+	t.Parallel()
 	var env struct {
 		Payload map[string]any `json:"payload"`
 	}
@@ -61,6 +62,7 @@ func TestBuildMemberUpdate_CarriesRoleIDs(t *testing.T) {
 }
 
 func TestBuildMemberJoin_CarriesRoleIDs(t *testing.T) {
+	t.Parallel()
 	raw := buildMemberJoin(&db.User{ID: 2, Username: "bob", Status: db.StatusOnline, CreatedAt: "2026-10-15 13:04:05"}, "member", []int64{3, 4})
 	var env struct {
 		Payload struct {
@@ -83,6 +85,7 @@ func TestBuildMemberJoin_CarriesRoleIDs(t *testing.T) {
 }
 
 func TestBuildRolesUpdate_CarriesHoistMentionable(t *testing.T) {
+	t.Parallel()
 	raw := buildRolesUpdate([]*db.Role{
 		{ID: 5, Name: "Pingable", Position: 50, Hoist: true, Mentionable: true},
 		{ID: 4, Name: "Member", Position: 40, IsDefault: true},
@@ -109,6 +112,7 @@ func TestBuildRolesUpdate_CarriesHoistMentionable(t *testing.T) {
 }
 
 func TestRolesUpdate_CarriesHoistMentionable(t *testing.T) {
+	t.Parallel()
 	// The flags survive the whole path: stored, read back, framed.
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
@@ -139,6 +143,7 @@ func TestRolesUpdate_CarriesHoistMentionable(t *testing.T) {
 // inside the verbatim middle, so the splice must still reassemble exactly what
 // json.Marshal writes.
 func TestMemberRosterSplit_WithRoleIDs(t *testing.T) {
+	t.Parallel()
 	custom := "away \"for lunch\""
 	members := []db.MemberSummary{
 		{ID: 1, Username: "multi", Status: "online", MemberRoleSet: &db.MemberRoleSet{Role: "moderator", RoleIDs: []int64{3, 4}}, CustomStatus: &custom},

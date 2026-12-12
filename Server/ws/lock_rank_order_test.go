@@ -10,6 +10,7 @@ import (
 // documents them, carry strictly increasing ranks. It runs in every build, so
 // a rank renumbered out of order fails without the deadlock tag.
 func TestRank_TableOrder(t *testing.T) {
+	t.Parallel()
 	ranks := []syncutil.LockRank{
 		lockRankVoiceMember{}, lockRankVoiceMod{}, lockRankSerialiser{}, lockRankFeed{},
 		lockRankSeq{}, lockRankHubCache{}, lockRankHub{}, lockRankPubSub{}, lockRankLeaf{},

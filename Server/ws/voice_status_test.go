@@ -33,6 +33,7 @@ func sessionFrames(t *testing.T, ch <-chan []byte) []map[string]any {
 }
 
 func TestVoiceStatus_FirstJoinAnnouncesTheSession_SecondDoesNot(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-session")
 	alice := seedVoiceOwner(t, database, "vs-alice")
@@ -61,6 +62,7 @@ func TestVoiceStatus_FirstJoinAnnouncesTheSession_SecondDoesNot(t *testing.T) {
 }
 
 func TestVoiceStatus_SetBroadcastsAndClears(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-status")
 	alice := seedVoiceOwner(t, database, "st-alice")
@@ -94,6 +96,7 @@ func TestVoiceStatus_SetBroadcastsAndClears(t *testing.T) {
 // The erasure runner's notice for a status line it cleared reaches the channel's viewers as an
 // ordinary voice_channel_session, so the line leaves their list without a reconnect.
 func TestVoiceStatus_HubBroadcastsAClearedSession(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-erased-status")
 	viewer := seedVoiceOwner(t, database, "erased-viewer")
@@ -113,6 +116,7 @@ func TestVoiceStatus_HubBroadcastsAClearedSession(t *testing.T) {
 // The erasure runner's notice for a join-to-create room it renamed reaches the channel's viewers as a
 // channel_update read from the row as it now stands.
 func TestHub_BroadcastChannelUpdateByIDSendsTheStoredRow(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-renamed-room")
 	viewer := seedVoiceOwner(t, database, "renamed-viewer")
@@ -138,6 +142,7 @@ func TestHub_BroadcastChannelUpdateByIDSendsTheStoredRow(t *testing.T) {
 }
 
 func TestVoiceStatus_Refusals(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-refuse")
 	otherID := seedVoiceChan(t, database, "vc-refuse-other")
@@ -171,6 +176,7 @@ func TestVoiceStatus_Refusals(t *testing.T) {
 // Edge case 1 of the plan: two people set the status at the same moment. Broadcasts may arrive in any
 // order, so every client keeps the frame with the highest rev; that frame must match the database.
 func TestVoiceStatus_ConcurrentSetsConvergeOnTheHighestRev(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-race")
 	alice := seedVoiceOwner(t, database, "race-alice")
@@ -216,6 +222,7 @@ func TestVoiceStatus_ConcurrentSetsConvergeOnTheHighestRev(t *testing.T) {
 }
 
 func TestVoiceStatus_ReadyListsOccupiedChannelSessions(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-ready")
 	emptyID := seedVoiceChan(t, database, "vc-ready-empty")
@@ -251,6 +258,7 @@ func TestVoiceStatus_ReadyListsOccupiedChannelSessions(t *testing.T) {
 // A session whose starting join is gone (it failed after the reset, or left before announcing) is announced
 // by the next join, so no viewer is left with an occupied channel and no timer.
 func TestVoiceStatus_JoinAnnouncesASessionNobodyHoldsTheStartOf(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-orphan")
 	alice := seedVoiceOwner(t, database, "or-alice")
@@ -284,6 +292,7 @@ func TestVoiceStatus_JoinAnnouncesASessionNobodyHoldsTheStartOf(t *testing.T) {
 // join's row going away while others remain announces it then; a session that already went out is not
 // repeated, and an emptied channel announces nothing.
 func TestVoiceStatus_StarterLeavingAnnouncesASessionNobodyAnnounced(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chID := seedVoiceChan(t, database, "vc-starter-left")
 	alice := seedVoiceOwner(t, database, "sl-alice")

@@ -35,6 +35,7 @@ func allClientToServerTypes() []string {
 }
 
 func TestCommandConstructorsCoverage(t *testing.T) {
+	t.Parallel()
 	for _, msgType := range allClientToServerTypes() {
 		if _, ok := commandConstructors[msgType]; !ok {
 			t.Errorf("commandConstructors missing entry for %q", msgType)
@@ -43,6 +44,7 @@ func TestCommandConstructorsCoverage(t *testing.T) {
 }
 
 func TestCommandTypeAndUserID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		cmd      Command
@@ -75,6 +77,7 @@ func TestCommandTypeAndUserID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := tt.cmd.Type(); got != tt.wantType {
 				t.Errorf("Type() = %q, want %q", got, tt.wantType)
 			}
@@ -86,6 +89,7 @@ func TestCommandTypeAndUserID(t *testing.T) {
 }
 
 func TestCommandConstructorParseValid(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		msgType string
@@ -322,6 +326,7 @@ func TestCommandConstructorParseValid(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			ctor, ok := commandConstructors[tt.msgType]
 			if !ok {
 				t.Fatalf("no constructor for %q", tt.msgType)
@@ -339,6 +344,7 @@ func TestCommandConstructorParseValid(t *testing.T) {
 }
 
 func TestCommandConstructorRejectsInvalidJSON(t *testing.T) {
+	t.Parallel()
 	// All constructors that parse a payload should reject garbage JSON.
 	typesWithPayload := []string{
 		MsgTypeChatSend,
@@ -363,6 +369,7 @@ func TestCommandConstructorRejectsInvalidJSON(t *testing.T) {
 	badJSON := json.RawMessage(`{not valid json`)
 	for _, msgType := range typesWithPayload {
 		t.Run(msgType, func(t *testing.T) {
+			t.Parallel()
 			ctor := commandConstructors[msgType]
 			_, err := ctor(1, "req-1", badJSON)
 			if err == nil {
@@ -373,6 +380,7 @@ func TestCommandConstructorRejectsInvalidJSON(t *testing.T) {
 }
 
 func TestCommandConstructorNoPayloadTypes(t *testing.T) {
+	t.Parallel()
 	// These types ignore the payload — they should succeed with nil.
 	noPayloadTypes := []string{
 		MsgTypePing,
@@ -381,6 +389,7 @@ func TestCommandConstructorNoPayloadTypes(t *testing.T) {
 	}
 	for _, msgType := range noPayloadTypes {
 		t.Run(msgType, func(t *testing.T) {
+			t.Parallel()
 			ctor := commandConstructors[msgType]
 			cmd, err := ctor(5, "", nil)
 			if err != nil {
@@ -394,6 +403,7 @@ func TestCommandConstructorNoPayloadTypes(t *testing.T) {
 }
 
 func TestCommandChatSendReqID(t *testing.T) {
+	t.Parallel()
 	ctor := commandConstructors[MsgTypeChatSend]
 	cmd, err := ctor(1, "abc-123", json.RawMessage(`{"channel_id": 1, "content": "hi"}`))
 	if err != nil {
@@ -406,6 +416,7 @@ func TestCommandChatSendReqID(t *testing.T) {
 }
 
 func TestCommandChatSendNilReplyTo(t *testing.T) {
+	t.Parallel()
 	ctor := commandConstructors[MsgTypeChatSend]
 	cmd, err := ctor(1, "", json.RawMessage(`{"channel_id": 1, "content": "hi"}`))
 	if err != nil {
@@ -418,6 +429,7 @@ func TestCommandChatSendNilReplyTo(t *testing.T) {
 }
 
 func TestCommandAttachmentsDefensiveCopy(t *testing.T) {
+	t.Parallel()
 	cmd := ChatSendCmd{attachments: []string{"a", "b"}}
 	got := cmd.Attachments()
 	got[0] = "mutated"
@@ -427,6 +439,7 @@ func TestCommandAttachmentsDefensiveCopy(t *testing.T) {
 }
 
 func TestChatSend_ReplyPingParse(t *testing.T) {
+	t.Parallel()
 	ctor := commandConstructors[MsgTypeChatSend]
 	cases := []struct {
 		name     string
@@ -444,6 +457,7 @@ func TestChatSend_ReplyPingParse(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			cmd, err := ctor(1, "", json.RawMessage(tc.payload))
 			if tc.wantErr {
 				if err == nil {

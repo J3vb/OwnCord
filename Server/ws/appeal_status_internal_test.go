@@ -67,6 +67,7 @@ func TestAppeal_StatusFrameReachesAppellantAndDeviceReplacement(t *testing.T) {
 // TestAppeal_StatusFrameNilDecisionNote: a submission-adjacent transition
 // (assigned, withdrawn) carries no decision note yet.
 func TestAppeal_StatusFrameNilDecisionNote(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := registerEmitTestClient(h, 42, 0)
 
@@ -84,6 +85,7 @@ func TestAppeal_StatusFrameNilDecisionNote(t *testing.T) {
 // TestAppeal_StatusFrameNoConnectionIsANoOp: a disconnected appellant simply
 // gets nothing — the state surfaces on their next GET /api/v1/appeals/mine.
 func TestAppeal_StatusFrameNoConnectionIsANoOp(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	h.NotifyAppealStatus(999, "pub-appeal-1", "withdrawn", nil) // no panic, no return value to check
 }
@@ -91,6 +93,7 @@ func TestAppeal_StatusFrameNoConnectionIsANoOp(t *testing.T) {
 // TestBroadcastAppealQueue_NoDBIsANoOp: a hub with no database handle (the
 // same minimal shape newEmitTestHub builds) must not panic.
 func TestBroadcastAppealQueue_NoDBIsANoOp(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	h.BroadcastAppealQueue(context.Background(), 1, "open") // no panic
 }

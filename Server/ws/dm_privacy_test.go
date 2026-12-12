@@ -103,6 +103,7 @@ func dmPrivacyFrames(f *dmPrivacyWS) map[string][]byte {
 // TestDMPrivacy_UntrustedSendRefused_NoFrameToRecipient: a refused first send
 // writes no message and the recipient hears nothing, not even a request.
 func TestDMPrivacy_UntrustedSendRefused_NoFrameToRecipient(t *testing.T) {
+	t.Parallel()
 	f := newDMPrivacyWS(t)
 	f.setAllowDMs(t, f.bob.ID, false)
 
@@ -125,8 +126,10 @@ func TestDMPrivacy_UntrustedSendRefused_NoFrameToRecipient(t *testing.T) {
 // TestDMPrivacy_EditReactPinRingVoiceRefused: every wire sink answers FORBIDDEN
 // (pin is a REST/service sink, covered in service/dm_privacy_test.go).
 func TestDMPrivacy_EditReactPinRingVoiceRefused(t *testing.T) {
+	t.Parallel()
 	for _, sink := range []string{"chat_send", "chat_edit", "reaction_add", "call_ring", "voice_join"} {
 		t.Run(sink, func(t *testing.T) {
+			t.Parallel()
 			f := newDMPrivacyWS(t)
 			f.setAllowDMs(t, f.bob.ID, false)
 			if sink == "call_ring" {
@@ -144,6 +147,7 @@ func TestDMPrivacy_EditReactPinRingVoiceRefused(t *testing.T) {
 	}
 
 	t.Run("voice_token_refresh", func(t *testing.T) {
+		t.Parallel()
 		hub, database := newVoiceHub(t)
 		alice := seedMemberUser(t, database, "dmprivrefresh-alice")
 		bob := seedMemberUser(t, database, "dmprivrefresh-bob")
@@ -167,6 +171,7 @@ func TestDMPrivacy_EditReactPinRingVoiceRefused(t *testing.T) {
 // the same code and text as "blocked by the recipient" and "sender blocked the
 // recipient".
 func TestDMPrivacy_RefusalMatchesBlock(t *testing.T) {
+	t.Parallel()
 	scenarios := []struct {
 		name  string
 		setup func(t *testing.T, f *dmPrivacyWS)
@@ -185,6 +190,7 @@ func TestDMPrivacy_RefusalMatchesBlock(t *testing.T) {
 	}
 	for _, sink := range []string{"chat_send", "chat_edit", "reaction_add", "call_ring", "voice_join"} {
 		t.Run(sink, func(t *testing.T) {
+			t.Parallel()
 			var base string
 			for i, sc := range scenarios {
 				f := newDMPrivacyWS(t)
@@ -217,6 +223,7 @@ func TestDMPrivacy_RefusalMatchesBlock(t *testing.T) {
 // TestDMPrivacy_TrustedSendStillDelivers: the same recipient setting does not
 // stop a trusted counterpart.
 func TestDMPrivacy_TrustedSendStillDelivers(t *testing.T) {
+	t.Parallel()
 	f := newDMPrivacyWS(t)
 	f.setAllowDMs(t, f.bob.ID, false)
 	if err := f.database.TrustSender(context.Background(), f.bob.ID, f.alice.ID, "accepted"); err != nil {
@@ -231,6 +238,7 @@ func TestDMPrivacy_TrustedSendStillDelivers(t *testing.T) {
 // TestDMPrivacy_GroupDMUnaffected: a group member with DMs off still receives
 // and sends in the group.
 func TestDMPrivacy_GroupDMUnaffected(t *testing.T) {
+	t.Parallel()
 	hub, database := newDMPrivacyHub(t)
 	alice := seedMemberUser(t, database, "dmprivgrp-alice")
 	bob := seedMemberUser(t, database, "dmprivgrp-bob")

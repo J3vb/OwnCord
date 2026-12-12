@@ -79,6 +79,7 @@ func chatSendMsg(channelID int64, content string) []byte {
 // valid (non-expired) session stored in the DB, the periodic expiry check does
 // NOT close the connection.
 func TestSessionExpiry_ValidSessionAllowsMessages(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "expiry-user2")
 	chID := seedTestChannel(t, database, "expiry-chan2")
@@ -101,6 +102,7 @@ func TestSessionExpiry_ValidSessionAllowsMessages(t *testing.T) {
 // SessionCheckInterval messages, a client whose session has been deleted from
 // the DB gets kicked.
 func TestSessionExpiry_ExpiredSessionClosesConnection(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "expiry-user3")
 
@@ -150,6 +152,7 @@ func TestSessionExpiry_ExpiredSessionClosesConnection(t *testing.T) {
 // An expired session whose row still exists is disconnected at the next
 // periodic re-check.
 func TestSessionExpiry_ExpiredRowClosesConnection(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "expiry-row-user")
 	c, _ := connectSessionClient(t, hub, database, user, 0, 64)
@@ -172,6 +175,7 @@ func TestSessionExpiry_ExpiredRowClosesConnection(t *testing.T) {
 // without a token hash (legacy / test-only path) does not crash during the
 // periodic check.
 func TestSessionExpiry_MissingTokenHashSkipsCheck(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "expiry-user4")
 	chID := seedTestChannel(t, database, "expiry-chan4")
@@ -198,6 +202,7 @@ func TestSessionExpiry_MissingTokenHashSkipsCheck(t *testing.T) {
 // TestSlowMode_ZeroSlowMode_AllowsRapidMessages verifies that when slow_mode=0,
 // messages are not throttled by slow mode (only the normal rate limiter applies).
 func TestSlowMode_ZeroSlowMode_AllowsRapidMessages(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "slowmode-user1")
 	chID := seedTestChannel(t, database, "no-slowmode-chan") // slow_mode defaults to 0
@@ -219,6 +224,7 @@ func TestSlowMode_ZeroSlowMode_AllowsRapidMessages(t *testing.T) {
 // TestSlowMode_EnforcedAfterFirstMessage verifies that when slow_mode > 0, the
 // second message from the same user within the slow_mode window is rejected.
 func TestSlowMode_EnforcedAfterFirstMessage(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "slowmode-user2")
 	chID := seedChannelWithSlowMode(t, database, "slow-chan", 30) // 30s slow mode
@@ -241,6 +247,7 @@ func TestSlowMode_EnforcedAfterFirstMessage(t *testing.T) {
 // TestSlowMode_DifferentUsersNotBlocked verifies that the slow mode key is
 // per-user-per-channel: user B sending after user A is not blocked.
 func TestSlowMode_DifferentUsersNotBlocked(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	chID := seedChannelWithSlowMode(t, database, "slow-multi-chan", 30)
 
@@ -265,6 +272,7 @@ func TestSlowMode_DifferentUsersNotBlocked(t *testing.T) {
 // TestSlowMode_ModeratorBypassesSlowMode verifies that a user with MANAGE_MESSAGES
 // permission can send multiple messages without hitting slow mode.
 func TestSlowMode_ModeratorBypassesSlowMode(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	chID := seedChannelWithSlowMode(t, database, "slow-mod-chan", 30)
 
@@ -287,6 +295,7 @@ func TestSlowMode_ModeratorBypassesSlowMode(t *testing.T) {
 // scoped per-channel: a user hitting slow mode in channel A is not affected in
 // channel B.
 func TestSlowMode_DifferentChannels_IndependentWindows(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 
 	chA := seedChannelWithSlowMode(t, database, "slow-chan-A", 30)
@@ -349,6 +358,7 @@ func denyAttachOnChannel(t *testing.T, database *db.DB, channelID, roleID int64)
 // TestChatSend_AttachmentsDeniedNoMessageCreated verifies that when ATTACH_FILES
 // is denied, the message is NOT persisted (permission check before CreateMessage).
 func TestChatSend_AttachmentsDeniedNoMessageCreated(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "attach-denied")
 	chID := seedTestChannel(t, database, "attach-chan")
@@ -380,6 +390,7 @@ func TestChatSend_AttachmentsDeniedNoMessageCreated(t *testing.T) {
 // TestSlowMode_ErrorMessageContainsSlowModeDuration verifies the error payload
 // describes the slow mode duration.
 func TestSlowMode_ErrorMessageContainsSlowModeDuration(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	const slowSecs = 15
 	chID := seedChannelWithSlowMode(t, database, "slow-msg-chan", slowSecs)
@@ -417,6 +428,7 @@ func TestSlowMode_ErrorMessageContainsSlowModeDuration(t *testing.T) {
 // TestChatSend_InvalidPayload_ReturnsBadRequest verifies that a non-object
 // payload to chat_send returns BAD_REQUEST.
 func TestChatSend_InvalidPayload_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-inv1")
 	chID := seedTestChannel(t, database, "send-inv-chan1")
@@ -435,6 +447,7 @@ func TestChatSend_InvalidPayload_ReturnsBadRequest(t *testing.T) {
 // TestChatSend_InvalidChannelID_ReturnsBadRequest verifies that channel_id=0
 // returns BAD_REQUEST.
 func TestChatSend_InvalidChannelID_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-inv2")
 
@@ -455,6 +468,7 @@ func TestChatSend_InvalidChannelID_ReturnsBadRequest(t *testing.T) {
 // TestChatSend_ChannelNotFound_ReturnsNotFound verifies that sending to a
 // non-existent channel returns NOT_FOUND.
 func TestChatSend_ChannelNotFound_ReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-inv3")
 
@@ -471,6 +485,7 @@ func TestChatSend_ChannelNotFound_ReturnsNotFound(t *testing.T) {
 // TestChatSend_EmptyContent_ReturnsBadRequest verifies that content that
 // sanitizes to empty is rejected.
 func TestChatSend_EmptyContent_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-empty1")
 	chID := seedTestChannel(t, database, "send-empty-chan")
@@ -489,6 +504,7 @@ func TestChatSend_EmptyContent_ReturnsBadRequest(t *testing.T) {
 // TestChatSend_TooLongContent_ReturnsBadRequest verifies that content exceeding
 // 4000 Unicode code points is rejected.
 func TestChatSend_TooLongContent_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-long1")
 	chID := seedTestChannel(t, database, "send-long-chan")
@@ -511,6 +527,7 @@ func TestChatSend_TooLongContent_ReturnsBadRequest(t *testing.T) {
 // TestChatSend_SuccessWithReplyTo verifies that a message with reply_to is
 // accepted and the broadcast includes it.
 func TestChatSend_SuccessWithReplyTo(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-reply1")
 	chID := seedTestChannel(t, database, "send-reply-chan")
@@ -534,6 +551,7 @@ func TestChatSend_SuccessWithReplyTo(t *testing.T) {
 // TestChatSend_NilUserClientSendsMessage verifies that a client without a user
 // object attached still sends a message (uses empty username/nil avatar).
 func TestChatSend_NilUserClientSendsMessage(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	// Create a client with just an owner userID but no user object,
 	// so c.user == nil. The permission check will fail if no user is set.
@@ -558,6 +576,7 @@ func TestChatSend_NilUserClientSendsMessage(t *testing.T) {
 // TestPresence_RateLimit_ReturnsError verifies that sending more than
 // presenceRateLimit updates within presenceWindow triggers a rate-limit error.
 func TestPresence_RateLimit_ReturnsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "presence-rl1")
 
@@ -654,6 +673,7 @@ func receiveEnvelope(ch <-chan []byte, msgType string, deadline time.Duration) m
 // user who has been banned is kicked after the session-expiry check fires.
 // The ban is detected via the user record (banned=1) during the session check.
 func TestHandleMessage_BannedUser_GetKickedAfterSessionCheck(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "banned-user1")
 	chID := seedTestChannel(t, database, "banned-chan1")
@@ -706,6 +726,7 @@ func TestHandleMessage_BannedUser_GetKickedAfterSessionCheck(t *testing.T) {
 // handleMessageSessionRecheck uses, then feed one more chat_send exactly as
 // readPump would, and confirm it does not get executed.
 func TestHandleMessage_KickedClient_FrameNotDispatched(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "kicked-user1")
 	chID := seedTestChannel(t, database, "kicked-chan1")
@@ -751,6 +772,7 @@ func TestHandleMessage_KickedClient_FrameNotDispatched(t *testing.T) {
 // TestChatSend_BroadcastCarriesReferencedMessage verifies the live chat_message
 // frame of a reply carries the parent's snippet, and null for a plain message.
 func TestChatSend_BroadcastCarriesReferencedMessage(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-refmsg1")
 	chID := seedTestChannel(t, database, "send-refmsg-chan")

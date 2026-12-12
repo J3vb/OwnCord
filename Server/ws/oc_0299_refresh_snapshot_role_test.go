@@ -31,6 +31,7 @@ import (
 const missingRoleID = int64(999999)
 
 func TestRefreshUserSnapshot_FailsClosedWhenNewRoleLookupFails(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 

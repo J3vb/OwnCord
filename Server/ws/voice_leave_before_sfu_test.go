@@ -25,11 +25,11 @@ import (
 	lkproto "github.com/livekit/protocol/livekit"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
+//nolint:paralleltest // swaps the default logger
 func TestVoiceLeaveBeforeSFU_OneRemovalPerJoinLeavePair(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
@@ -61,14 +61,7 @@ func TestVoiceLeaveBeforeSFU_OneRemovalPerJoinLeavePair(t *testing.T) {
 	}))
 	defer lkSrv.Close()
 
-	lk, err := NewLiveKitClient(&config.VoiceConfig{
-		LiveKitAPIKey:    "testkeytestkeytest",
-		LiveKitAPISecret: "testsecrettestsecrettestsecret",
-		LiveKitURL:       "ws://" + lkSrv.Listener.Addr().String(),
-	})
-	if err != nil {
-		t.Fatalf("NewLiveKitClient: %v", err)
-	}
+	lk := liveKitClientAt(t, lkSrv)
 	h := newTestHubWith(t, HubOptions{DB: database, LiveKit: lk})
 	c := NewTestClient(h, uid, make(chan []byte, 256))
 	c.user = &db.User{ID: uid, Username: "pre-sfu-leaver"}

@@ -27,6 +27,7 @@ import (
 )
 
 func TestRegisterNow_ResyncsPeerE2EEKeyOnResume(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	hub := newTestHub(t, database, auth.NewRateLimiter(), nil)
 

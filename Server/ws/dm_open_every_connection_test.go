@@ -40,6 +40,7 @@ func (r *epochRig) dialOtherDevice(t *testing.T, name, token string) *wsConn {
 // A DM the user opens over REST from one device must reach the user's other live connections,
 // both when the channel is new and when it reopens one the user had closed.
 func TestCreateDM_ReachesTheCallersOtherConnections(t *testing.T) {
+	t.Parallel()
 	r := newEpochRig(t, "dm-open-every-connection")
 	aliceID, bobID, aliceTok, bobTok := r.seedBaseline(t)
 	if err := r.db.TrustSender(context.Background(), bobID, aliceID, "accepted"); err != nil {

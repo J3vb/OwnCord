@@ -27,6 +27,7 @@ import (
 // joins against but which nothing earlier in buildReady (ListChannels,
 // ListRoles) touches.
 func TestBuildReady_PropagatesListMembersError(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-err-members")
 	role, err := database.GetRoleByID(context.Background(), user.RoleID)
@@ -45,6 +46,7 @@ func TestBuildReady_PropagatesListMembersError(t *testing.T) {
 // GetChannelUnreadCounts (and, further down the function, GetUserDMChannels)
 // reads -- ListChannels, ListRoles and ListMembers do not.
 func TestBuildReady_PropagatesUnreadCountsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-err-unread")
 	role, err := database.GetRoleByID(context.Background(), user.RoleID)
@@ -62,6 +64,7 @@ func TestBuildReady_PropagatesUnreadCountsError(t *testing.T) {
 // TestBuildReady_PropagatesDMChannelsError drops `dm_open_state`, which only
 // GetUserDMChannels reads -- nothing else in buildReady's call chain does.
 func TestBuildReady_PropagatesDMChannelsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-err-dms")
 	role, err := database.GetRoleByID(context.Background(), user.RoleID)
@@ -81,6 +84,7 @@ func TestBuildReady_PropagatesDMChannelsError(t *testing.T) {
 // the handshake instead of shipping notices: [] as if the user genuinely
 // has no unacknowledged warnings.
 func TestBuildReady_PropagatesNoticesError(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-err-notices")
 	role, err := database.GetRoleByID(context.Background(), user.RoleID)
@@ -99,6 +103,7 @@ func TestBuildReady_PropagatesNoticesError(t *testing.T) {
 // GetAllVoiceStates reads, and proves buildReady fails instead of telling the
 // client nobody is in voice.
 func TestBuildReady_PropagatesVoiceStatesError(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-err-voice")
 	role, err := database.GetRoleByID(context.Background(), user.RoleID)

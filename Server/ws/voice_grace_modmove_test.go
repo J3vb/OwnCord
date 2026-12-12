@@ -53,6 +53,8 @@ func (h *vmHarness) moveParked(m *vmMember, from, to int64, muted bool) (evicted
 // moderator move of a member parked in the grace window is a move, not a
 // kick: the resume inside the window receives voice_moved for the
 // destination, and its re-join there carries the moderator's mute.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_ModeratorMoveOfParkedCallFollowsResume(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -96,6 +98,8 @@ func TestVoiceMembership_ModeratorMoveOfParkedCallFollowsResume(t *testing.T) {
 // TestVoiceMembership_ParkedMoveResumeBeforeSend pins the race where the
 // resume registers between the eviction and the voice_moved send: the frame
 // finds the resumed connection by its stamp instead of being lost.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_ParkedMoveResumeBeforeSend(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -125,6 +129,8 @@ func TestVoiceMembership_ParkedMoveResumeBeforeSend(t *testing.T) {
 // TestVoiceMembership_ParkedMoveDroppedByFreshConnect pins that only a resume
 // collects the move: a fresh connect (a reload) gets no voice_moved and no
 // stash, and a later send reports the member as reconnecting.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_ParkedMoveDroppedByFreshConnect(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -162,6 +168,8 @@ func TestVoiceMembership_ParkedMoveDroppedByFreshConnect(t *testing.T) {
 // TestVoiceMembership_ParkedMoveExpiresWithWindow pins that a kept move does
 // not outlive the grace window, and that clearing the flags (the handler's
 // failure path) forgets it.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_ParkedMoveExpiresWithWindow(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -193,6 +201,8 @@ func TestVoiceMembership_ParkedMoveExpiresWithWindow(t *testing.T) {
 // TestVoiceMembership_ParkedMoveSurvivesFailedResume pins that a resume whose
 // connection dies before the client acts on voice_moved does not use the move
 // up: the next resume of the session inside the window receives it again.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_ParkedMoveSurvivesFailedResume(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)

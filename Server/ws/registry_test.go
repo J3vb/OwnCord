@@ -27,6 +27,7 @@ func fullV2Registry() *HandlerRegistry {
 }
 
 func TestRegisterV2AndDispatchV2(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 
 	handler := func(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
@@ -47,6 +48,7 @@ func TestRegisterV2AndDispatchV2(t *testing.T) {
 }
 
 func TestDispatchV2_UnknownType_ReturnsFalse(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 
 	cmd := &PingCmd{}
@@ -57,6 +59,7 @@ func TestDispatchV2_UnknownType_ReturnsFalse(t *testing.T) {
 }
 
 func TestDispatchV2_PanicIsRecovered(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 	r.RegisterV2("ping", func(_ context.Context, _ Command, _ ClientInfo, _ any) Result {
 		panic("simulated internal panic")
@@ -77,6 +80,7 @@ func TestDispatchV2_PanicIsRecovered(t *testing.T) {
 }
 
 func TestRegisterV2_DuplicateGuard_Panics(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 	handler := func(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
 		return Result{}
@@ -92,6 +96,7 @@ func TestRegisterV2_DuplicateGuard_Panics(t *testing.T) {
 }
 
 func TestRegisteredV2Types(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 	handler := func(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
 		return Result{}
@@ -110,6 +115,7 @@ func TestRegisteredV2Types(t *testing.T) {
 // dispatchable types. After the V1→V2 migration completed, every type — voice
 // join/leave and plugin commands included — is a typed V2 handler.
 func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
+	t.Parallel()
 	r := fullV2Registry()
 
 	expected := []string{
@@ -177,6 +183,7 @@ func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
 // so a V1-style handler (a constructor with no V2 handler, or a handler with no
 // strict parser) can never creep back in.
 func TestMigrationComplete_ConstructorHandlerParity(t *testing.T) {
+	t.Parallel()
 	r := fullV2Registry()
 
 	v2 := make(map[string]bool)
@@ -202,6 +209,7 @@ func TestMigrationComplete_ConstructorHandlerParity(t *testing.T) {
 // dereference is a hardware exception whose frame can land below a small
 // goroutine stack and corrupt the heap (golang/go#81238).
 func TestAllV2Types_SmokeDispatch(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	limiter := auth.NewRateLimiter()
 	r := newTestHub(t, database, limiter, service.New(database, limiter)).seams.registry

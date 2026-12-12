@@ -18,6 +18,7 @@ import (
 // survives — after the transaction the users row is gone and the message
 // insert fails its foreign key; after the broadcast the frame is dropped.
 func TestErasure_MessageOnAuthenticatedSocketDoesNotSurvive(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)

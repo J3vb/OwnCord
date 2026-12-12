@@ -9,6 +9,7 @@ import "testing"
 // channel, its ChannelTopic re-subscribe is a no-op and the user silently
 // stops receiving chat_message until they manually switch channels.
 func TestRegisterNow_ResumeTransfersFocusedChannel(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	old := NewTestClientWithChannel(h, 1, 7, make(chan []byte, 8))
@@ -32,6 +33,7 @@ func TestRegisterNow_ResumeTransfersFocusedChannel(t *testing.T) {
 // READ_MESSAGES was revoked between the drop and the resume, the replacement
 // must not inherit the focused channel (fail closed).
 func TestRegisterNow_ResumeFocusedChannelStaysReadGated(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	old := NewTestClientWithChannel(h, 1, 7, make(chan []byte, 8))
@@ -58,6 +60,7 @@ func TestRegisterNow_ResumeFocusedChannelStaysReadGated(t *testing.T) {
 // (unsubscribeLocked's identity guard) while publishes go to the closed
 // connection. Subscribe must refuse a client whose send is already closed.
 func TestSubscribe_RefusesReplacedClientWithClosedSend(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	old := NewTestClient(h, 1, make(chan []byte, 8))
@@ -80,6 +83,7 @@ func TestSubscribe_RefusesReplacedClientWithClosedSend(t *testing.T) {
 // its channel and sends channel_focus itself — the focused channel must not be
 // inherited server-side, matching the voice-state semantics on this path.
 func TestRegisterNow_FreshConnectDoesNotInheritFocusedChannel(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	old := NewTestClientWithChannel(h, 1, 7, make(chan []byte, 8))
@@ -98,6 +102,7 @@ func TestRegisterNow_FreshConnectDoesNotInheritFocusedChannel(t *testing.T) {
 // added beside the live one, whatever the wake flag the client sent (the auth
 // frame's `wake` is accepted and ignored). The live connection is untouched.
 func TestRegisterNow_AnotherSession_CoexistsAndKeepsLive(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	live := NewTestClient(h, 1, make(chan []byte, 8))
@@ -119,6 +124,7 @@ func TestRegisterNow_AnotherSession_CoexistsAndKeepsLive(t *testing.T) {
 // A reconnect of the SAME session (this device's own stale socket) replaces the
 // dead connection, and only that one.
 func TestRegisterNow_SameSession_ReplacesOnlyItself(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	a := NewTestClient(h, 1, make(chan []byte, 8))
@@ -147,6 +153,7 @@ func TestRegisterNow_SameSession_ReplacesOnlyItself(t *testing.T) {
 // connect: the new device registers and the parked call stays parked for its
 // own device. A resume cannot inherit it.
 func TestRegisterNow_AnotherSessionGraced_StaysParked(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	parked := NewTestClient(h, 1, make(chan []byte, 8))
@@ -174,6 +181,7 @@ func TestRegisterNow_AnotherSessionGraced_StaysParked(t *testing.T) {
 // A fresh connect of another session leaves the parked call parked too
 // (voiceTxn.inherit's discard is the same session's only).
 func TestRegisterNow_FreshConnectAnotherSession_KeepsParkedEntry(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	parked := NewTestClient(h, 1, make(chan []byte, 8))
@@ -192,6 +200,7 @@ func TestRegisterNow_FreshConnectAnotherSession_KeepsParkedEntry(t *testing.T) {
 
 // The same session's own parked call is inherited by its resume, as ever.
 func TestRegisterNow_SameSessionGraced_Inherits(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	parked := NewTestClient(h, 1, make(chan []byte, 8))

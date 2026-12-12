@@ -27,12 +27,14 @@ func runWatch(deps VoiceDeps, uid, chID int64, ids []int64) Result {
 }
 
 func TestVoiceWatchV2_NotInVoice(t *testing.T) {
+	t.Parallel()
 	if got := watchCode(t, runWatch(VoiceDeps{}, 1, 0, []int64{2})); got != ErrCodeVoiceError {
 		t.Errorf("code = %q, want %q", got, ErrCodeVoiceError)
 	}
 }
 
 func TestVoiceWatchV2_TooManyIDs(t *testing.T) {
+	t.Parallel()
 	ids := make([]int64, voiceWatchMaxIDs+1)
 	for i := range ids {
 		ids[i] = int64(i + 2)
@@ -46,6 +48,7 @@ func TestVoiceWatchV2_TooManyIDs(t *testing.T) {
 }
 
 func TestVoiceWatchV2_RateLimited(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{Limiter: auth.NewRateLimiter()}
 	for i := range voiceWatchRateLimit {
 		if r := runWatch(deps, 1, 5, nil); r.Error != nil {
@@ -61,6 +64,7 @@ func TestVoiceWatchV2_RateLimited(t *testing.T) {
 }
 
 func TestVoiceWatchV2_NormalisesSet(t *testing.T) {
+	t.Parallel()
 	r := runWatch(VoiceDeps{}, 3, 9, []int64{8, 3, -1, 0, 5, 8, 2, 5})
 	if r.Error != nil {
 		t.Fatal(r.Error)
@@ -75,6 +79,7 @@ func TestVoiceWatchV2_NormalisesSet(t *testing.T) {
 }
 
 func TestVoiceWatchV2_EmptyListIsValid(t *testing.T) {
+	t.Parallel()
 	r := runWatch(VoiceDeps{}, 1, 4, []int64{})
 	if r.Error != nil || r.SetVoiceWatching == nil || len(r.SetVoiceWatching.ids) != 0 {
 		t.Errorf("empty list: result %+v", r)
@@ -82,6 +87,7 @@ func TestVoiceWatchV2_EmptyListIsValid(t *testing.T) {
 }
 
 func TestBuildVoiceWatching_ShapeNeverNull(t *testing.T) {
+	t.Parallel()
 	for _, ids := range [][]int64{nil, {}} {
 		var env struct {
 			Type    string `json:"type"`
@@ -149,6 +155,7 @@ func applyWatch(h *Hub, c *Client, chID int64, ids []int64) {
 }
 
 func TestVoiceWatch_RelaysToChannelExceptSender(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, aSend := voiceWatchClient(h, 1, 50)
 	_, bSend := voiceWatchClient(h, 2, 50)
@@ -172,6 +179,7 @@ func TestVoiceWatch_RelaysToChannelExceptSender(t *testing.T) {
 }
 
 func TestVoiceWatch_StaleChannelNotStoredOrRelayed(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, _ := voiceWatchClient(h, 1, 50)
 	_, oldSend := voiceWatchClient(h, 2, 50)
@@ -193,6 +201,7 @@ func TestVoiceWatch_StaleChannelNotStoredOrRelayed(t *testing.T) {
 }
 
 func TestSendVoicePeerWatching_OnlyNonEmptyPeers(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	joiner, jSend := voiceWatchClient(h, 1, 50)
 	p2, _ := voiceWatchClient(h, 2, 50)
@@ -211,6 +220,7 @@ func TestSendVoicePeerWatching_OnlyNonEmptyPeers(t *testing.T) {
 }
 
 func TestVoiceJoin_SendsPeerWatching(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "join-watch")
 	chID := mustCreateVoiceChannel(t, database, "voice-join-watch")
@@ -236,6 +246,7 @@ func TestVoiceJoin_SendsPeerWatching(t *testing.T) {
 }
 
 func TestResume_KeepsWatchingAndMusicAndResendsPeers(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	hub := newTestHub(t, database, auth.NewRateLimiter(), nil)
 	const chanID = int64(500)
@@ -287,6 +298,7 @@ func TestResume_KeepsWatchingAndMusicAndResendsPeers(t *testing.T) {
 }
 
 func TestLeave_ClearsWatching(t *testing.T) {
+	t.Parallel()
 	var s voiceSlot
 	s.setState(5, "tok")
 	s.setWatchingIfChannel(5, []int64{2}, 0)
@@ -305,6 +317,7 @@ func TestLeave_ClearsWatching(t *testing.T) {
 }
 
 func TestSetState_ClearsWatching(t *testing.T) {
+	t.Parallel()
 	var s voiceSlot
 	s.setState(5, "tok")
 	s.setWatchingIfChannel(5, []int64{2}, 0)
@@ -315,6 +328,7 @@ func TestSetState_ClearsWatching(t *testing.T) {
 }
 
 func TestWatchStateIfChannel_OnlyForCurrentChannel(t *testing.T) {
+	t.Parallel()
 	var s voiceSlot
 	s.setState(7, "tok")
 	if !s.setWatchingIfChannel(7, []int64{3}, 0) {

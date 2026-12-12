@@ -13,6 +13,7 @@ import (
 // ─── sticker_update ──────────────────────────────────────────────────────────
 
 func TestBroadcastStickerUpdate_CarriesNameEmojiAndURL(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -58,6 +59,7 @@ func TestBroadcastStickerUpdate_CarriesNameEmojiAndURL(t *testing.T) {
 }
 
 func TestBroadcastStickerUpdate_EmptySetIsAnArray(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -122,6 +124,7 @@ func (h *forwardHarness) sendSticker(reqID string, channelID int64, mutate func(
 }
 
 func TestChatSendSticker_FanoutAndErrors(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	st, err := h.database.CreateSticker(context.Background(), "Wave", nil, "uuid-wave", "image/png", h.alice.ID)
 	if err != nil {

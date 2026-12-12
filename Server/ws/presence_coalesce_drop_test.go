@@ -10,6 +10,7 @@ import (
 // connect-time presence for the same user, or the coalescer's later flush
 // (up to 300ms) would overwrite the fresh status with the stale one.
 func TestEmitEvents_DirectPresenceDropsQueuedEntry(t *testing.T) {
+	t.Parallel()
 	h := &Hub{
 		broadcast: make(chan broadcastMsg, 8),
 		pubsub:    NewPubSub(),

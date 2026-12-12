@@ -60,6 +60,7 @@ func (u *stressDevice) take(t *testing.T, raw []byte, live bool, connMax *uint64
 // once, by replay or live, and live seqs only rise. A producer that resolved
 // its audience before reading the mark fails here.
 func TestRecipientsFrame_ResumeLoopNeverMissesOrDuplicates(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	h := f.hub
 	ctx := context.Background()

@@ -42,6 +42,7 @@ const silenceWindow = 150 * time.Millisecond
 // socket sees exactly one dm_request (from the send) and nothing else at all
 // from any of the three.
 func TestMessageRequest_UntrustedRecipientHearsNothingButTheRequest(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newHandlerHubWithServices(t)
 	alice := seedOwnerUser(t, database, "mr-untrusted-alice")
 	bob := seedMemberUser(t, database, "mr-untrusted-bob")
@@ -112,6 +113,7 @@ func TestMessageRequest_UntrustedRecipientHearsNothingButTheRequest(t *testing.T
 // dm_channel_open, and alice's next message reaches bob live as
 // chat_message, exactly like an ordinary trusted DM.
 func TestMessageRequest_AcceptOpensAndDelivers(t *testing.T) {
+	t.Parallel()
 	hub, database, svc := newHandlerHubWithServices(t)
 	alice := seedOwnerUser(t, database, "mr-accept-alice")
 	bob := seedMemberUser(t, database, "mr-accept-bob")
@@ -221,6 +223,7 @@ func senderValueType(v any) string {
 // happens before any decision exists across all four cases, which cannot
 // distinguish the states at all.
 func TestMessageRequest_SenderViewIsByteIdentical(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newHandlerHubWithServices(t)
 	alice := seedOwnerUser(t, database, "mr-identical-alice")
 

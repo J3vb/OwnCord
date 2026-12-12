@@ -14,6 +14,7 @@ import (
 // holds the bit, and a channel the actor cannot see (READ_MESSAGES denied)
 // cannot be moderated either. Administrator keeps its bypass.
 func TestVoiceMod_ChannelOverridesApply(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		actorRole int // 2 Admin: MUTE_MEMBERS without ADMINISTRATOR; 1 Owner: ADMINISTRATOR
@@ -29,6 +30,7 @@ func TestVoiceMod_ChannelOverridesApply(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newVoiceModHub(t)
 			chanID := seedVoiceChan(t, database, "vc-override")
 			actor := seedVoiceUserWithRole(t, database, "mod-override", tc.actorRole)

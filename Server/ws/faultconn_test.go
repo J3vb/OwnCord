@@ -185,6 +185,7 @@ func faultDrain(f *FaultConn) (frames []byte, last FaultStatus) {
 }
 
 func TestFaultConn_IdentityAndDeterminism(t *testing.T) {
+	t.Parallel()
 	in := faultFrames(20)
 	got, st := faultDrain(newFaultConn(1, 0, FaultSchedule{}, in, nil))
 	if st != FaultClosed || len(got) != 20 {
@@ -210,9 +211,11 @@ func TestFaultConn_IdentityAndDeterminism(t *testing.T) {
 }
 
 func TestFaultConn_Schedule(t *testing.T) {
+	t.Parallel()
 	in := faultFrames(20)
 
 	t.Run("drop all", func(t *testing.T) {
+		t.Parallel()
 		f := newFaultConn(1, 0, FaultSchedule{Drop: 1}, in, nil)
 		got, st := faultDrain(f)
 		if len(got) != 0 || st != FaultClosed || f.Dropped != 20 {
@@ -220,6 +223,7 @@ func TestFaultConn_Schedule(t *testing.T) {
 		}
 	})
 	t.Run("drop tail cuts", func(t *testing.T) {
+		t.Parallel()
 		f := newFaultConn(3, 0, FaultSchedule{Drop: 0.15, DropTail: true}, in, nil)
 		got, st := faultDrain(f)
 		if st != FaultCut || f.Dropped != 1 || len(got) >= 20 {
@@ -235,6 +239,7 @@ func TestFaultConn_Schedule(t *testing.T) {
 		}
 	})
 	t.Run("dup", func(t *testing.T) {
+		t.Parallel()
 		f := newFaultConn(1, 0, FaultSchedule{Dup: 1}, in, nil)
 		got, _ := faultDrain(f)
 		if len(got) != 40 || f.Duplicated != 20 {
@@ -247,6 +252,7 @@ func TestFaultConn_Schedule(t *testing.T) {
 		}
 	})
 	t.Run("reorder is a bounded permutation", func(t *testing.T) {
+		t.Parallel()
 		// Half the frames: pushing every frame back keeps their keys sorted
 		// and the order intact — a reorder needs an unpushed neighbour.
 		f := newFaultConn(5, 0, FaultSchedule{Reorder: 0.5, ReorderWindow: 2}, in, nil)
@@ -266,6 +272,7 @@ func TestFaultConn_Schedule(t *testing.T) {
 		}
 	})
 	t.Run("delay lags an open source and flushes on close", func(t *testing.T) {
+		t.Parallel()
 		ch := make(chan []byte, 8)
 		f := newFaultConn(1, 0, FaultSchedule{Delay: 2}, nil, ch)
 		for _, fr := range faultFrames(5) {
@@ -282,6 +289,7 @@ func TestFaultConn_Schedule(t *testing.T) {
 		}
 	})
 	t.Run("cut loses the lag", func(t *testing.T) {
+		t.Parallel()
 		// One frame per Recv so the schedule can be switched between pulls:
 		// frames 0 and 1 arrive intact, frame 2 is the cut. With Delay 2 the
 		// cut satisfies frame 0's lag but not frame 1's — it was in flight.

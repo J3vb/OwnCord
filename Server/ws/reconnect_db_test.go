@@ -42,6 +42,7 @@ func openEventStoreDB(t *testing.T) *db.DB {
 //   - auth_ok is received with replay_source = "db".
 //   - hub.ReconnectTierStats() db counter = 1.
 func TestReconnect_BufferMiss_FallsBackToDBTier(t *testing.T) {
+	t.Parallel()
 	// channelID=0 means "global broadcast" — the DB event store's
 	// GetEventsSinceForChannels returns them regardless of the allowed-channel
 	// filter. role_id=1 intentionally does not exist in the test DB so
@@ -94,6 +95,7 @@ func TestReconnect_BufferMiss_FallsBackToDBTier(t *testing.T) {
 // Setup mirrors TestReconnect_BufferMiss_FallsBackToDBTier, but seeds 100 more
 // events than the cap so the query comes back exactly full.
 func TestReconnect_ColdTierAtRowLimit_ForcesFullReady(t *testing.T) {
+	t.Parallel()
 	// Seed seqs 501..(500+cap+100): the query caps at `cap` rows, so the newest
 	// 100 are dropped — the exact overflow condition.
 	store := openEventStoreDB(t)
@@ -143,6 +145,7 @@ func TestReconnect_ColdTierAtRowLimit_ForcesFullReady(t *testing.T) {
 // persisted row). The replay must deliver 501..710 — the 200 cold rows plus
 // the 10-event buffer tail.
 func TestReconnect_ColdTierMergesRingBufferTail(t *testing.T) {
+	t.Parallel()
 	store := openEventStoreDB(t)
 	persistBroadcasts(t, store, 501, 700)
 	rig := newWSRigWithStore(t, store)

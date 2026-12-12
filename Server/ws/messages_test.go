@@ -10,6 +10,7 @@ import (
 )
 
 func TestBuildServerRestartMsg(t *testing.T) {
+	t.Parallel()
 	msg := buildServerRestartMsg("update", 5, 30)
 	var env struct {
 		Type    string `json:"type"`
@@ -46,6 +47,7 @@ func sampleChannel() *db.Channel {
 }
 
 func TestBuildChannelCreate_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildChannelCreateFor(sampleChannel(), false, channelAffordances{CanSend: true})
 	var env struct {
 		Type string `json:"type"`
@@ -59,6 +61,7 @@ func TestBuildChannelCreate_Type(t *testing.T) {
 }
 
 func TestBuildChannelCreate_Payload(t *testing.T) {
+	t.Parallel()
 	ch := sampleChannel()
 	msg := buildChannelCreateFor(ch, false, channelAffordances{CanSend: true})
 	var env struct {
@@ -90,6 +93,7 @@ func TestBuildChannelCreate_Payload(t *testing.T) {
 }
 
 func TestBuildChannelUpdate_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildChannelUpdate(sampleChannel(), false)
 	var env struct {
 		Type string `json:"type"`
@@ -103,6 +107,7 @@ func TestBuildChannelUpdate_Type(t *testing.T) {
 }
 
 func TestBuildChannelUpdate_Payload(t *testing.T) {
+	t.Parallel()
 	ch := sampleChannel()
 	msg := buildChannelUpdate(ch, false)
 	var env struct {
@@ -121,6 +126,7 @@ func TestBuildChannelUpdate_Payload(t *testing.T) {
 }
 
 func TestBuildChannelDelete_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildChannelDelete(99)
 	var env struct {
 		Type string `json:"type"`
@@ -134,6 +140,7 @@ func TestBuildChannelDelete_Type(t *testing.T) {
 }
 
 func TestBuildChannelDelete_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildChannelDelete(99)
 	var env struct {
 		Payload struct {
@@ -150,6 +157,7 @@ func TestBuildChannelDelete_Payload(t *testing.T) {
 
 // TestBuildChannelCreate_ValidJSON verifies the output is always valid JSON.
 func TestBuildChannelCreate_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := buildChannelCreateFor(sampleChannel(), false, channelAffordances{CanSend: true})
 	if !json.Valid(msg) {
 		t.Errorf("buildChannelCreateFor output is not valid JSON: %s", msg)
@@ -158,6 +166,7 @@ func TestBuildChannelCreate_ValidJSON(t *testing.T) {
 
 // TestBuildChannelUpdate_ValidJSON verifies the output is always valid JSON.
 func TestBuildChannelUpdate_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := buildChannelUpdate(sampleChannel(), false)
 	if !json.Valid(msg) {
 		t.Errorf("buildChannelUpdate output is not valid JSON: %s", msg)
@@ -166,6 +175,7 @@ func TestBuildChannelUpdate_ValidJSON(t *testing.T) {
 
 // TestBuildChannelDelete_ValidJSON verifies the output is always valid JSON.
 func TestBuildChannelDelete_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := buildChannelDelete(1)
 	if !json.Valid(msg) {
 		t.Errorf("buildChannelDelete output is not valid JSON: %s", msg)
@@ -175,6 +185,7 @@ func TestBuildChannelDelete_ValidJSON(t *testing.T) {
 // ─── buildAuthError ───────────────────────────────────────────────────────────
 
 func TestBuildAuthError_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildAuthError("invalid token")
 	var env struct {
 		Type string `json:"type"`
@@ -188,6 +199,7 @@ func TestBuildAuthError_Type(t *testing.T) {
 }
 
 func TestBuildAuthError_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildAuthError("session expired")
 	var env struct {
 		Payload struct {
@@ -203,6 +215,7 @@ func TestBuildAuthError_Payload(t *testing.T) {
 }
 
 func TestBuildAuthError_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := buildAuthError("bad token")
 	if !json.Valid(msg) {
 		t.Errorf("buildAuthError output is not valid JSON: %s", msg)
@@ -212,6 +225,7 @@ func TestBuildAuthError_ValidJSON(t *testing.T) {
 // ─── buildMemberJoin ──────────────────────────────────────────────────────────
 
 func TestBuildMemberJoin_Type(t *testing.T) {
+	t.Parallel()
 	user := &db.User{ID: 1, Username: "alice"}
 	msg := buildMemberJoin(user, "member", nil)
 	var env struct {
@@ -226,6 +240,7 @@ func TestBuildMemberJoin_Type(t *testing.T) {
 }
 
 func TestBuildMemberJoin_Payload(t *testing.T) {
+	t.Parallel()
 	user := &db.User{ID: 42, Username: "alice"}
 	msg := buildMemberJoin(user, "admin", nil)
 	var env struct {
@@ -253,6 +268,7 @@ func TestBuildMemberJoin_Payload(t *testing.T) {
 }
 
 func TestBuildMemberJoin_NilAvatar(t *testing.T) {
+	t.Parallel()
 	user := &db.User{ID: 1, Username: "noavatar", Avatar: nil}
 	msg := buildMemberJoin(user, "member", nil)
 	var env struct {
@@ -271,6 +287,7 @@ func TestBuildMemberJoin_NilAvatar(t *testing.T) {
 }
 
 func TestBuildMemberJoin_NonNilAvatar(t *testing.T) {
+	t.Parallel()
 	avatarURL := "https://example.com/avatar.png"
 	user := &db.User{ID: 1, Username: "withavatar", Avatar: &avatarURL}
 	msg := buildMemberJoin(user, "member", nil)
@@ -294,6 +311,7 @@ func TestBuildMemberJoin_NonNilAvatar(t *testing.T) {
 // BroadcastToAll to every connected client, so it must never leak "invisible"
 // the way the channel-scoped presence path already avoids.
 func TestBuildMemberJoin_StatusField_InvisibleCollapsesToOffline(t *testing.T) {
+	t.Parallel()
 	user := &db.User{ID: 1, Username: "ghost", Status: db.StatusInvisible}
 	msg := buildMemberJoin(user, "member", nil)
 	var env struct {
@@ -312,6 +330,7 @@ func TestBuildMemberJoin_StatusField_InvisibleCollapsesToOffline(t *testing.T) {
 // A non-invisible status (already ConnectStatus-mapped by the caller) passes
 // through unchanged.
 func TestBuildMemberJoin_StatusField_PassesThroughNonInvisible(t *testing.T) {
+	t.Parallel()
 	user := &db.User{ID: 1, Username: "idler", Status: db.StatusIdle}
 	msg := buildMemberJoin(user, "member", nil)
 	var env struct {
@@ -330,6 +349,7 @@ func TestBuildMemberJoin_StatusField_PassesThroughNonInvisible(t *testing.T) {
 // ─── buildMemberUpdate ────────────────────────────────────────────────────────
 
 func TestBuildMemberUpdate_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildMemberUpdate(7, "moderator", nil)
 	var env struct {
 		Type string `json:"type"`
@@ -343,6 +363,7 @@ func TestBuildMemberUpdate_Type(t *testing.T) {
 }
 
 func TestBuildMemberUpdate_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildMemberUpdate(7, "moderator", nil)
 	var env struct {
 		Payload struct {
@@ -364,6 +385,7 @@ func TestBuildMemberUpdate_Payload(t *testing.T) {
 // ─── buildMemberBan ───────────────────────────────────────────────────────────
 
 func TestBuildMemberBan_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildMemberBan(55)
 	var env struct {
 		Type string `json:"type"`
@@ -377,6 +399,7 @@ func TestBuildMemberBan_Type(t *testing.T) {
 }
 
 func TestBuildMemberBan_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildMemberBan(55)
 	var env struct {
 		Payload struct {
@@ -392,6 +415,7 @@ func TestBuildMemberBan_Payload(t *testing.T) {
 }
 
 func TestBuildMemberBan_ValidJSON(t *testing.T) {
+	t.Parallel()
 	if !json.Valid(buildMemberBan(1)) {
 		t.Error("buildMemberBan output is not valid JSON")
 	}
@@ -400,6 +424,7 @@ func TestBuildMemberBan_ValidJSON(t *testing.T) {
 // ─── buildChatEdited ──────────────────────────────────────────────────────────
 
 func TestBuildChatEdited_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildChatEdited(10, 20, "new content", "2024-01-01T00:00:00Z", []int64{7}, nil, true, false)
 	var env struct {
 		Type string `json:"type"`
@@ -413,6 +438,7 @@ func TestBuildChatEdited_Type(t *testing.T) {
 }
 
 func TestBuildChatEdited_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildChatEdited(10, 20, "new content", "2024-01-01T00:00:00Z", []int64{7}, nil, true, true)
 	var env struct {
 		Payload struct {
@@ -455,6 +481,7 @@ func TestBuildChatEdited_Payload(t *testing.T) {
 // ─── buildChatDeleted ─────────────────────────────────────────────────────────
 
 func TestBuildChatDeleted_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildChatDeleted(11, 22)
 	var env struct {
 		Type string `json:"type"`
@@ -468,6 +495,7 @@ func TestBuildChatDeleted_Type(t *testing.T) {
 }
 
 func TestBuildChatDeleted_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildChatDeleted(11, 22)
 	var env struct {
 		Payload struct {
@@ -487,6 +515,7 @@ func TestBuildChatDeleted_Payload(t *testing.T) {
 }
 
 func TestBuildChatDeleted_ValidJSON(t *testing.T) {
+	t.Parallel()
 	if !json.Valid(buildChatDeleted(1, 2)) {
 		t.Error("buildChatDeleted output is not valid JSON")
 	}
@@ -495,6 +524,7 @@ func TestBuildChatDeleted_ValidJSON(t *testing.T) {
 // ─── buildChatBulkDeleted ─────────────────────────────────────────────────────
 
 func TestBuildChatBulkDeleted_TypeAndPayload(t *testing.T) {
+	t.Parallel()
 	msg := buildChatBulkDeleted(22, []int64{11, 10, 9})
 	var env struct {
 		Type    string `json:"type"`
@@ -518,6 +548,7 @@ func TestBuildChatBulkDeleted_TypeAndPayload(t *testing.T) {
 }
 
 func TestBuildChatBulkDeleted_NilIDsEncodesAsEmptyArray(t *testing.T) {
+	t.Parallel()
 	msg := buildChatBulkDeleted(5, nil)
 	if !json.Valid(msg) {
 		t.Fatal("buildChatBulkDeleted output is not valid JSON")
@@ -531,6 +562,7 @@ func TestBuildChatBulkDeleted_NilIDsEncodesAsEmptyArray(t *testing.T) {
 // ─── buildChatPinned ──────────────────────────────────────────────────────────
 
 func TestBuildChatPinned_TypeAndPayload(t *testing.T) {
+	t.Parallel()
 	msg := buildChatPinned(1042, 5, true)
 	var env struct {
 		Type    string `json:"type"`
@@ -554,6 +586,7 @@ func TestBuildChatPinned_TypeAndPayload(t *testing.T) {
 // ─── buildReactionUpdate ──────────────────────────────────────────────────────
 
 func TestBuildReactionUpdate_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildReactionUpdate(1, 2, 3, "👍", "add")
 	var env struct {
 		Type string `json:"type"`
@@ -567,6 +600,7 @@ func TestBuildReactionUpdate_Type(t *testing.T) {
 }
 
 func TestBuildReactionUpdate_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildReactionUpdate(100, 200, 300, "❤️", "remove")
 	var env struct {
 		Payload struct {
@@ -599,6 +633,7 @@ func TestBuildReactionUpdate_Payload(t *testing.T) {
 }
 
 func TestBuildReactionUpdate_ValidJSON(t *testing.T) {
+	t.Parallel()
 	if !json.Valid(buildReactionUpdate(1, 2, 3, "😀", "add")) {
 		t.Error("buildReactionUpdate output is not valid JSON")
 	}
@@ -607,6 +642,7 @@ func TestBuildReactionUpdate_ValidJSON(t *testing.T) {
 // ─── buildTypingMsg ───────────────────────────────────────────────────────────
 
 func TestBuildTypingMsg_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildTypingMsg(5, 10, "alice")
 	var env struct {
 		Type string `json:"type"`
@@ -620,6 +656,7 @@ func TestBuildTypingMsg_Type(t *testing.T) {
 }
 
 func TestBuildTypingMsg_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildTypingMsg(5, 10, "alice")
 	var env struct {
 		Payload struct {
@@ -644,6 +681,7 @@ func TestBuildTypingMsg_Payload(t *testing.T) {
 }
 
 func TestBuildTypingMsg_ValidJSON(t *testing.T) {
+	t.Parallel()
 	if !json.Valid(buildTypingMsg(1, 2, "user")) {
 		t.Error("buildTypingMsg output is not valid JSON")
 	}
@@ -652,6 +690,7 @@ func TestBuildTypingMsg_ValidJSON(t *testing.T) {
 // ─── buildVoiceToken ──────────────────────────────────────────────────────────
 
 func TestBuildVoiceToken_Type(t *testing.T) {
+	t.Parallel()
 	msg := buildVoiceToken(99, "jwt-token", "/livekit", false)
 	var env struct {
 		Type string `json:"type"`
@@ -665,6 +704,7 @@ func TestBuildVoiceToken_Type(t *testing.T) {
 }
 
 func TestBuildVoiceToken_Payload(t *testing.T) {
+	t.Parallel()
 	msg := buildVoiceToken(99, "jwt-token", "/livekit", false)
 	var env struct {
 		Payload struct {
@@ -688,6 +728,7 @@ func TestBuildVoiceToken_Payload(t *testing.T) {
 }
 
 func TestBuildVoiceToken_NoE2EEKey(t *testing.T) {
+	t.Parallel()
 	// E2EE keys are now exchanged client-side via ECDH; voice_token must not
 	// contain an e2ee_key field.
 	msg := buildVoiceToken(1, "t", "/livekit", false)
@@ -702,6 +743,7 @@ func TestBuildVoiceToken_NoE2EEKey(t *testing.T) {
 }
 
 func TestBuildVoiceToken_ValidJSON(t *testing.T) {
+	t.Parallel()
 	if !json.Valid(buildVoiceToken(1, "t", "/livekit", false)) {
 		t.Error("buildVoiceToken output is not valid JSON")
 	}
@@ -710,6 +752,7 @@ func TestBuildVoiceToken_ValidJSON(t *testing.T) {
 // ─── buildVoiceE2EEAnnounce ─────────────────────────────────────────────────
 
 func TestBuildVoiceE2EEAnnounce_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := buildVoiceE2EEAnnounce(42, e2eeAnnounce{key: "dGVzdC1wdWJrZXk="})
 	if !json.Valid(msg) {
 		t.Error("buildVoiceE2EEAnnounce output is not valid JSON")
@@ -738,6 +781,7 @@ func TestBuildVoiceE2EEAnnounce_ValidJSON(t *testing.T) {
 // ─── buildVoiceE2EEOffer ────────────────────────────────────────────────────
 
 func TestBuildVoiceE2EEOffer_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := buildVoiceE2EEOffer(42, "encrypted-blob", "random-iv")
 	if !json.Valid(msg) {
 		t.Error("buildVoiceE2EEOffer output is not valid JSON")
@@ -770,6 +814,7 @@ func TestBuildVoiceE2EEOffer_ValidJSON(t *testing.T) {
 // ─── identity_public_key in member payloads (F3 voice E2EE TOFU) ─────────────
 
 func TestBuildMemberJoin_IncludesIdentityKey(t *testing.T) {
+	t.Parallel()
 	key := "aWRlbnRpdHlrZXk="
 	user := &db.User{ID: 7, Username: "pinned", IdentityPublicKey: &key}
 	msg := buildMemberJoin(user, "member", nil)
@@ -789,6 +834,7 @@ func TestBuildMemberJoin_IncludesIdentityKey(t *testing.T) {
 }
 
 func TestBuildMemberJoin_NoIdentityKey_Omitted(t *testing.T) {
+	t.Parallel()
 	user := &db.User{ID: 8, Username: "legacy"}
 	msg := buildMemberJoin(user, "member", nil)
 	var env struct {
@@ -805,6 +851,7 @@ func TestBuildMemberJoin_NoIdentityKey_Omitted(t *testing.T) {
 }
 
 func TestBuildUserUpdate_IncludesIdentityKey(t *testing.T) {
+	t.Parallel()
 	key := "dXBkYXRlZGtleQ=="
 	msg := buildUserUpdate(UserUpdate{UserID: 9, Username: "rotator", IdentityPublicKey: &key})
 	var env struct {
@@ -852,12 +899,14 @@ func flaggedSampleChannel() *db.Channel {
 // is that channel_create and channel_update can never disagree about which
 // fields a client is told about.
 func TestBuildChannelMessages_CarryFeatureFlags(t *testing.T) {
+	t.Parallel()
 	ch := flaggedSampleChannel()
 	for name, msg := range map[string][]byte{
 		"channel_create": buildChannelCreateFor(ch, false, channelAffordances{CanSend: true}),
 		"channel_update": buildChannelUpdate(ch, false),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			var env struct {
 				Payload channelPayload `json:"payload"`
 			}
@@ -885,6 +934,7 @@ func TestBuildChannelMessages_CarryFeatureFlags(t *testing.T) {
 // the struct field would pass the assertions above and still break every
 // client, so the wire names are pinned explicitly.
 func TestBuildChannelUpdate_FeatureFlagWireNames(t *testing.T) {
+	t.Parallel()
 	var env struct {
 		Payload map[string]any `json:"payload"`
 	}
@@ -902,6 +952,7 @@ func TestBuildChannelUpdate_FeatureFlagWireNames(t *testing.T) {
 // omitting them: a client that reads `nsfw` as undefined would fall back to
 // its own default, and "absent" would then mean two different things.
 func TestBuildChannelUpdate_UnflaggedChannelSendsZeroes(t *testing.T) {
+	t.Parallel()
 	var env struct {
 		Payload map[string]any `json:"payload"`
 	}
@@ -920,6 +971,7 @@ func TestBuildChannelUpdate_UnflaggedChannelSendsZeroes(t *testing.T) {
 // media server's own address, a loopback one included; the field stays, empty, for clients that
 // expect it.
 func TestBuildVoiceToken_NoDirectURL(t *testing.T) {
+	t.Parallel()
 	var env struct {
 		Payload map[string]any `json:"payload"`
 	}

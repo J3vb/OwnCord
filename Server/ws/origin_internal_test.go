@@ -1,7 +1,6 @@
 package ws
 
 import (
-	"bytes"
 	"log/slog"
 	"strings"
 	"testing"
@@ -10,8 +9,10 @@ import (
 // An allowed_origins entry that is a pattern or has no scheme can never match
 // a literal comparison, so construction names each one; "*" and full origins
 // pass silently. Not parallel: it swaps the default logger.
+//
+//nolint:paralleltest // swaps the default logger
 func TestLogOriginPolicy_WarnsForEntriesThatMatchNothing(t *testing.T) {
-	logged := new(bytes.Buffer)
+	logged := new(lockedBuffer)
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelWarn})))
 

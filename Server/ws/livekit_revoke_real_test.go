@@ -28,6 +28,8 @@ func rtcValidate(t *testing.T, token string) int {
 // the removal, while a fresh join of the same member, and a credential issued after a grant change
 // (what the signalling proxy dials with), still connect. Skipped unless OWNCORD_LIVEKIT_TEST_BINARY
 // is set, like the other real-SFU proofs in this package.
+//
+//nolint:paralleltest // starts a LiveKit server on its fixed ports (7880, 7881)
 func TestRealLiveKit_RemovedJoinTokenRefused(t *testing.T) {
 	cfg := startDataProofSFU(t)
 	client := dataProofClient(t, cfg, false)

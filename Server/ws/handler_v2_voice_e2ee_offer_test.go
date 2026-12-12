@@ -21,6 +21,7 @@ func offerDeps(isHolder bool) VoiceDeps {
 }
 
 func TestVoiceE2EEOfferV2_HappyPath(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(true)
 	cmd := VoiceE2EEOfferCmd{
 		userID:       1,
@@ -57,6 +58,7 @@ func TestVoiceE2EEOfferV2_HappyPath(t *testing.T) {
 // limiter is keyed per (sender, target) and must admit an entire rotation
 // burst in a large call — while repeated offers at one victim stay capped.
 func TestVoiceE2EEOfferV2_RotationBurstNotRateLimited(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(true)
 	deps.Limiter = auth.NewRateLimiter()
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}
@@ -100,6 +102,7 @@ func TestVoiceE2EEOfferV2_RotationBurstNotRateLimited(t *testing.T) {
 // process-wide RateLimiter on every frame. Entries live ~20 minutes, so the
 // spray was a memory-exhaustion lever against the whole server.
 func TestVoiceE2EEOfferV2_RejectedOffersAllocateNoLimiterState(t *testing.T) {
+	t.Parallel()
 	limiter := auth.NewRateLimiter()
 
 	// (a) Not in a voice channel at all — the cheapest rejection.
@@ -144,6 +147,7 @@ func TestVoiceE2EEOfferV2_RejectedOffersAllocateNoLimiterState(t *testing.T) {
 }
 
 func TestVoiceE2EEOfferV2_NotInVoiceChannel(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(true)
 	cmd := VoiceE2EEOfferCmd{userID: 1, TargetUserID: 2, EncryptedKey: validEncKey, IV: validIV}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 0}
@@ -154,6 +158,7 @@ func TestVoiceE2EEOfferV2_NotInVoiceChannel(t *testing.T) {
 }
 
 func TestVoiceE2EEOfferV2_EmptyFields(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(true)
 	tests := []struct {
 		name string
@@ -166,6 +171,7 @@ func TestVoiceE2EEOfferV2_EmptyFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			info := ClientInfo{UserID: 1, VoiceChannelID: 100}
 			result := handleVoiceE2EEOfferV2(context.Background(), tt.cmd, info, deps)
 			requireClientErrorCode(t, result.Error, ErrCodeBadPayload, "expected error for empty field")
@@ -174,6 +180,7 @@ func TestVoiceE2EEOfferV2_EmptyFields(t *testing.T) {
 }
 
 func TestVoiceE2EEOfferV2_OversizedFields(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(true)
 	tests := []struct {
 		name string
@@ -185,6 +192,7 @@ func TestVoiceE2EEOfferV2_OversizedFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			info := ClientInfo{UserID: 1, VoiceChannelID: 100}
 			result := handleVoiceE2EEOfferV2(context.Background(), tt.cmd, info, deps)
 			requireClientErrorCode(t, result.Error, ErrCodeBadPayload, "expected error for oversized field")
@@ -193,6 +201,7 @@ func TestVoiceE2EEOfferV2_OversizedFields(t *testing.T) {
 }
 
 func TestVoiceE2EEOfferV2_InvalidBase64(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(true)
 	tests := []struct {
 		name string
@@ -204,6 +213,7 @@ func TestVoiceE2EEOfferV2_InvalidBase64(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			info := ClientInfo{UserID: 1, VoiceChannelID: 100}
 			result := handleVoiceE2EEOfferV2(context.Background(), tt.cmd, info, deps)
 			requireClientErrorCode(t, result.Error, ErrCodeBadPayload, "expected error for invalid base64")
@@ -212,6 +222,7 @@ func TestVoiceE2EEOfferV2_InvalidBase64(t *testing.T) {
 }
 
 func TestVoiceE2EEOfferV2_NotKeyHolder(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(false)
 	cmd := VoiceE2EEOfferCmd{userID: 1, TargetUserID: 2, EncryptedKey: validEncKey, IV: validIV}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}
@@ -222,6 +233,7 @@ func TestVoiceE2EEOfferV2_NotKeyHolder(t *testing.T) {
 }
 
 func TestVoiceE2EEOfferV2_NilKeyHolder_ReturnsInternal(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{KeyHolder: nil}
 	cmd := VoiceE2EEOfferCmd{userID: 1, TargetUserID: 2, EncryptedKey: validEncKey, IV: validIV}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}
@@ -232,6 +244,7 @@ func TestVoiceE2EEOfferV2_NilKeyHolder_ReturnsInternal(t *testing.T) {
 }
 
 func TestVoiceE2EEOfferV2_NoReply(t *testing.T) {
+	t.Parallel()
 	deps := offerDeps(true)
 	cmd := VoiceE2EEOfferCmd{userID: 1, TargetUserID: 2, EncryptedKey: validEncKey, IV: validIV}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}

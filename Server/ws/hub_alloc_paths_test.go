@@ -14,6 +14,7 @@ import (
 // The limiter key is the bucket name every channel frame is charged against, so its text
 // must stay what it was when it was built from ChannelTopic by concatenation.
 func TestTopicLimiterKeyShape(t *testing.T) {
+	t.Parallel()
 	channels := []int64{0, 1, 42, math.MaxInt64, math.MinInt64, -7}
 	senders := []int64{0, 1, 99, 100, math.MaxInt64, math.MinInt64}
 	longest := 0
@@ -52,6 +53,7 @@ func fewestAllocs(f func()) float64 {
 	return fewest
 }
 
+//nolint:paralleltest // counts allocations
 func TestTopicLimiterKeyAllocatesOnce(t *testing.T) {
 	bm := broadcastMsg{channelID: math.MaxInt64, senderID: math.MinInt64}
 	var key string
@@ -100,6 +102,7 @@ func frameShapes() map[string][]byte {
 }
 
 func TestFrameIsContentBearingMatchesTheStringLookup(t *testing.T) {
+	t.Parallel()
 	want := map[string]bool{"seq before type": true}
 	for kind, content := range contentBearingKinds {
 		want["kind "+kind] = content
@@ -128,6 +131,7 @@ func TestFrameIsContentBearingMatchesTheStringLookup(t *testing.T) {
 // eventTypeBytes hands back a view into the frame, so the string form must be a copy that
 // a later write to the frame cannot change.
 func TestExtractEventTypeCopiesOutOfTheFrame(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{"type":"` + MsgTypeChatMessage + `"}`)
 	got := extractEventType(payload)
 	for i := range payload {
@@ -138,6 +142,7 @@ func TestExtractEventTypeCopiesOutOfTheFrame(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // counts allocations
 func TestFrameIsContentBearingDoesNotAllocate(t *testing.T) {
 	for name, payload := range frameShapes() {
 		var got bool
@@ -192,7 +197,9 @@ type wantEntry struct {
 	direct, broad   bool
 }
 
+//nolint:paralleltest,tparallel // subtests read one bare Hub with no locks held
 func TestActivityUserEntriesMatchesTheSeparateBuild(t *testing.T) {
+	t.Parallel()
 	const (
 		reader, author, other, online = int64(10), int64(20), int64(30), int64(40)
 		chID                          = int64(7)

@@ -24,6 +24,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
+//nolint:paralleltest // sets handleReconnectPreSeqMuRaceHook
 func TestReconnect_FullReadyFallbackDoesNotLeakRevokedChannelSubscription(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()

@@ -24,6 +24,7 @@ import (
 // connected MODERATE_MEMBERS/Administrator holders are ever in the
 // audience, and a mod_queue frame reaches exactly them.
 func TestModerationAudience_OnlyBitHoldersOrAdmin(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 	ownerID, err := database.CreateUser(ctx, "mq-owner", "hash", 1) // Owner: Administrator
@@ -79,6 +80,7 @@ func TestModerationAudience_OnlyBitHoldersOrAdmin(t *testing.T) {
 // otherwise pass the CanModerate check the audience is built from. A third
 // bit holder, named by neither role, must still receive the frame.
 func TestModQueue_ExcludesSubjectAndReporterEvenIfTheyHoldTheBit(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 	// All three are Moderator-role (id 3): CanModerate is satisfied by all,

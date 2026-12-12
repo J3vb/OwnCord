@@ -18,6 +18,7 @@ import (
 // pins that the configured quality, plumbed through HubOptions, is the
 // fallback used when a channel has no per-channel override.
 func TestVoiceJoin_UsesConfiguredQualityFallback(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 

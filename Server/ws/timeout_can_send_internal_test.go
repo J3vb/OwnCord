@@ -71,6 +71,7 @@ func waitCanSend(t *testing.T, send chan []byte, chID int64, within time.Duratio
 // Issuing and then lifting a timeout re-sends the target's can_send each
 // time, without a reconnect.
 func TestTimeout_IssueAndLiftPushCanSend(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutCanSendFixture(t)
 	ctx := context.Background()
 
@@ -133,6 +134,8 @@ func TestTimeout_RearmedExpiryPushesCanSend(t *testing.T) {
 // A refresh landing inside reconnectRegister, after its watermark re-check
 // and before registerNow, must wait for the registration rather than find no
 // client and return, which would leave the resumed client on stale can_send.
+//
+//nolint:paralleltest // sets handleReconnectPostCheckPreRegisterRaceHook
 func TestRefreshUserChannels_WaitsForMidHandshakeRegistration(t *testing.T) {
 	database := newTeardownTestDB(t)
 	uid := mustCreateUser(t, database, "refresh-race-user", 4)
@@ -187,6 +190,7 @@ func TestRefreshUserChannels_WaitsForMidHandshakeRegistration(t *testing.T) {
 // refreshed channel_create but leaves can_delete_others and can_pin true,
 // because enforcement lets a timed-out moderator keep both in channels.
 func TestTimeout_RefreshFlipsReactKeepsPinAndDelete(t *testing.T) {
+	t.Parallel()
 	f := newTimeoutCanSendFixture(t)
 	ctx := context.Background()
 	// Promote the target to the Moderator role so pin and delete-others start

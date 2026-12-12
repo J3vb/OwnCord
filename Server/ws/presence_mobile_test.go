@@ -87,6 +87,7 @@ func hasMobile(p map[string]any) bool {
 }
 
 func TestMultiDevice_DesktopIdleWithPhoneActiveShowsPhone(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	desktop := f.dev("session-desktop", f.text)
 	phone := f.dev("session-phone", f.text)
@@ -113,6 +114,7 @@ func TestMultiDevice_DesktopIdleWithPhoneActiveShowsPhone(t *testing.T) {
 }
 
 func TestMultiDevice_DesktopLeavingLeavesThePhone(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	desktop := f.dev("session-desktop", f.text)
 	desktop.c.setLivePresence(db.StatusOnline, nil, "")
@@ -133,6 +135,7 @@ func TestMultiDevice_DesktopLeavingLeavesThePhone(t *testing.T) {
 }
 
 func TestMultiDevice_InvisiblePhoneIsNeverShownToOthers(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	phone := f.dev("session-phone", f.text)
 	phone.c.features = clientFeatures{mobile: true}
@@ -259,8 +262,10 @@ func TestPresentableMembers_Mobile(t *testing.T) {
 // Both devices auto-idle, then the user picks up the phone: its chosen status is
 // stamped on the desktop too, but the desktop is still idle itself.
 func TestMultiDevice_PhonePickedUpAfterBothIdleShowsPhone(t *testing.T) {
+	t.Parallel()
 	for _, chosen := range []string{db.StatusOnline, db.StatusDND} {
 		t.Run(chosen, func(t *testing.T) {
+			t.Parallel()
 			f := newMDFix(t)
 			desktop := f.dev("session-desktop", f.text)
 			phone := f.dev("session-phone", f.text)

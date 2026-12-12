@@ -18,6 +18,8 @@ import (
 // loss onto the full-ready path, whose history refetch recovers the message
 // from the database. Driven end to end: committed rows, EmitEvents through the
 // running dispatch loop, and a real auth-frame resume over ServeWS.
+//
+//nolint:paralleltest // sets topicRateWindow, contentEnqueueWait
 func TestContentFrameLoss_ResumingClientTakesFullReadyAndRecoversMessage(t *testing.T) {
 	type trigger struct {
 		name string
@@ -136,6 +138,7 @@ func waitDispatchDrained(t *testing.T, h *Hub) {
 // forcing every client through a full resync on a metadata burst would be a
 // needless thundering herd.
 func TestTopicShed_MetadataFrameDoesNotForceResync(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := make(chan []byte, 4096)
 	h.clients[1] = []*Client{NewTestClient(h, 1, send)}
@@ -158,6 +161,7 @@ func TestTopicShed_MetadataFrameDoesNotForceResync(t *testing.T) {
 // not yet sequenced — must not settle the drop: that frame is sequenced next,
 // and a client that receives it sits exactly at the loss point.
 func TestQueueContentDrop_ResumeMidDispatchDoesNotSettleDrop(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	for range 2 {
 		h.deliverBroadcast(broadcastMsg{msg: []byte(`{"type":"server_filler"}`)})

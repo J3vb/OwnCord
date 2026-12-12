@@ -11,6 +11,7 @@ import (
 // separately from the hub-wide dispatch-queue drops: operators alert on
 // either, and SRV-03's follow-up recovery starts from this counter (SRE-M1).
 func TestTopicSheds_CountedAboveTheTopicRateLimit(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := make(chan []byte, 4096)
 	h.clients[1] = []*Client{NewTestClient(h, 1, send)}
@@ -39,6 +40,7 @@ func TestTopicSheds_CountedAboveTheTopicRateLimit(t *testing.T) {
 // max-hold gauge (SRE-M1's acceptance): SRV-01's retention purge holds seqMu
 // across a full scan, and this is the figure that promotes it to a fix.
 func TestSeqMuMaxHold_ReadsTheLongestHold(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	h.seqMu.Lock()
@@ -63,6 +65,7 @@ func TestSeqMuMaxHold_ReadsTheLongestHold(t *testing.T) {
 // Time spent waiting for seqMu is not a hold: a short critical section that
 // queued behind a long one must record only its own hold.
 func TestSeqMuMaxHold_ExcludesLockWait(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	h.seqMu.Lock()
@@ -82,6 +85,7 @@ func TestSeqMuMaxHold_ExcludesLockWait(t *testing.T) {
 
 // BroadcastQueueDepth reports the dispatch channel's live depth.
 func TestBroadcastQueueDepth_TracksEnqueuedFrames(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub() // 64-slot broadcast channel
 	if got := h.BroadcastQueueDepth(); got != 0 {
 		t.Fatalf("empty queue depth = %d, want 0", got)
@@ -98,6 +102,7 @@ func TestBroadcastQueueDepth_TracksEnqueuedFrames(t *testing.T) {
 // none, so each phase's count is the number of joins that reached the joiner
 // (SRE-M1's voice_join_ms, the server half of RT-4).
 func TestVoiceJoinMs_RecordsEachPhaseOfACompletedJoin(t *testing.T) {
+	t.Parallel()
 	h, _, c, chID := newVoiceTraceHub(t, "joinms")
 
 	joinVoiceForTrace(t, h, c, chID)

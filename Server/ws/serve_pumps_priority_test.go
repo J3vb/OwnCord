@@ -36,6 +36,7 @@ import (
 // instead of leaking (caught by TestMain's goleak check) or taking that
 // shortcut.
 func TestWritePump_DrainsAllNormalBeforeAnyLow(t *testing.T) {
+	t.Parallel()
 	const n = 200
 
 	c := &Client{

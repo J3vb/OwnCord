@@ -273,6 +273,7 @@ func assertNothingWithheldArrived(t *testing.T, listener *dataProofRoom) {
 	}
 }
 
+//nolint:paralleltest // starts a LiveKit server on its fixed ports (7880, 7881)
 func TestRealLiveKit_DataPublishingGrant(t *testing.T) {
 	cfg := startDataProofSFU(t)
 	open := dataProofClient(t, cfg, false)
@@ -364,6 +365,8 @@ func assertNoAudioFrom(t *testing.T, stage string, listener *dataProofRoom, sile
 // The live update that a timeout or server mute sends must take an already
 // published microphone off the media server, and handing the grant back must
 // let the same connection publish again.
+//
+//nolint:paralleltest // starts a LiveKit server on its fixed ports (7880, 7881)
 func TestRealLiveKit_MicrophoneGrantWithdrawn(t *testing.T) {
 	cfg := startDataProofSFU(t)
 	open := dataProofClient(t, cfg, false)
@@ -402,6 +405,8 @@ func TestRealLiveKit_MicrophoneGrantWithdrawn(t *testing.T) {
 // A credential minted without SPEAK_VOICE but with USE_VIDEO must not be able
 // to publish a microphone, even from a client that ignores the UI and asks
 // the media server directly.
+//
+//nolint:paralleltest // starts a LiveKit server on its fixed ports (7880, 7881)
 func TestRealLiveKit_NoSpeakCannotPublishMicrophone(t *testing.T) {
 	cfg := startDataProofSFU(t)
 	open := dataProofClient(t, cfg, false)

@@ -73,6 +73,7 @@ func validRawB64(data string) string {
 // ─── C-1: TOCTOU race — target channel check must be inside lock ─────────────
 
 func TestE2EE_Offer_TargetChannelCheckAtomicWithLookup(t *testing.T) {
+	t.Parallel()
 	// This test verifies the fix for C-1: the target's voice channel ID
 	// is read while h.mu.RLock is held, so there's no window for the target
 	// to leave between lookup and channel check.
@@ -113,6 +114,7 @@ func TestE2EE_Offer_TargetChannelCheckAtomicWithLookup(t *testing.T) {
 // ─── I-1: Key holder validation — only key holder can send offers ────────────
 
 func TestE2EE_Offer_RejectsNonKeyHolder(t *testing.T) {
+	t.Parallel()
 	// I-1: Only the key holder (lowest user ID in the channel) may send offers.
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-keyholder")
@@ -147,6 +149,7 @@ func TestE2EE_Offer_RejectsNonKeyHolder(t *testing.T) {
 }
 
 func TestE2EE_Offer_KeyHolderCanSend(t *testing.T) {
+	t.Parallel()
 	// I-1: The key holder (lowest user ID) can send offers.
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-keyholder-ok")
@@ -181,6 +184,7 @@ func TestE2EE_Offer_KeyHolderCanSend(t *testing.T) {
 }
 
 func TestE2EE_KeyHolderTransfersOnLeave(t *testing.T) {
+	t.Parallel()
 	// I-1: When key holder leaves, the next lowest user ID becomes key holder.
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-kh-transfer")
@@ -229,6 +233,7 @@ func TestE2EE_KeyHolderTransfersOnLeave(t *testing.T) {
 // ─── I-2: base64 validation — accept both standard and raw base64 ────────────
 
 func TestE2EE_Announce_AcceptsRawBase64(t *testing.T) {
+	t.Parallel()
 	// I-2: URL-safe / raw base64 (no padding) should be accepted.
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-b64")
@@ -252,6 +257,7 @@ func TestE2EE_Announce_AcceptsRawBase64(t *testing.T) {
 }
 
 func TestE2EE_Offer_AcceptsRawBase64(t *testing.T) {
+	t.Parallel()
 	// I-2: Raw base64 in encrypted_key and iv should be accepted.
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-b64-offer")
@@ -297,6 +303,7 @@ func TestE2EE_Offer_AcceptsRawBase64(t *testing.T) {
 // ─── I-6: getClientE2EEPubKey — copy key while lock held ────────────────────
 
 func TestE2EE_GetPubKey_ReturnsKeyAfterAnnounce(t *testing.T) {
+	t.Parallel()
 	// I-6: After announce, getClientE2EEPubKey should return the stored key
 	// by copying the value while h.mu.RLock is held.
 	hub, database := newVoiceHub(t)
@@ -322,6 +329,7 @@ func TestE2EE_GetPubKey_ReturnsKeyAfterAnnounce(t *testing.T) {
 // ─── is_key_holder in voice_token payload ────────────────────────────────────
 
 func TestE2EE_VoiceToken_IncludesIsKeyHolder(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-iskh")
 
@@ -372,6 +380,7 @@ func TestE2EE_VoiceToken_IncludesIsKeyHolder(t *testing.T) {
 // The test ensures the field is guarded properly by testing concurrent access.
 
 func TestE2EE_ConcurrentPubKeyAccess(t *testing.T) {
+	t.Parallel()
 	hub, _ := newVoiceHub(t)
 	sendCh := make(chan []byte, 32)
 	c := ws.NewTestClient(hub, 1, sendCh)
@@ -409,6 +418,7 @@ func validB64SigStr() string {
 }
 
 func TestE2EE_AnnounceSignature_RelayedToPeers(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-sig-relay")
 
@@ -444,6 +454,7 @@ func TestE2EE_AnnounceSignature_RelayedToPeers(t *testing.T) {
 }
 
 func TestE2EE_AnnounceSignature_ReplayedToLateJoiner(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-sig-replay")
 
@@ -473,6 +484,7 @@ func TestE2EE_AnnounceSignature_ReplayedToLateJoiner(t *testing.T) {
 }
 
 func TestE2EE_AnnounceNoSignature_RefusedAndNeverReplayed(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-nosig")
 

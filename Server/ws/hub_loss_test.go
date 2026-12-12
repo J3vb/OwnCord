@@ -20,6 +20,7 @@ func fillBroadcastQueue(h *Hub) {
 }
 
 func TestQueueDrop_ChannelRoute_MarksTopicSubscribers(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	registerEmitTestClient(h, 2, 6)
@@ -39,6 +40,7 @@ func TestQueueDrop_ChannelRoute_MarksTopicSubscribers(t *testing.T) {
 }
 
 func TestQueueDrop_GlobalRoute_MarksAllButExcluded(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	registerEmitTestClient(h, 2, 6)
@@ -55,6 +57,7 @@ func TestQueueDrop_GlobalRoute_MarksAllButExcluded(t *testing.T) {
 }
 
 func TestQueueDrop_RecipientsRoute(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	registerEmitTestClient(h, 2, 5)
@@ -73,6 +76,7 @@ func TestQueueDrop_RecipientsRoute(t *testing.T) {
 // A lost presence batch is repaired by a snapshot (flushPresenceQueue); a
 // gap would send every client to a resume for it.
 func TestQueueDrop_PresenceBatchMarksNobody(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	fillBroadcastQueue(h)
@@ -85,6 +89,7 @@ func TestQueueDrop_PresenceBatchMarksNobody(t *testing.T) {
 }
 
 func TestQueueDrop_RouteOverflowMarksAll(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	registerEmitTestClient(h, 2, 6)
@@ -102,6 +107,7 @@ func TestQueueDrop_RouteOverflowMarksAll(t *testing.T) {
 // A content gate that times out withholds the frame from the channel's
 // subscribers: they are marked, everyone else is not.
 func TestFailedGate_MarksSubscribersOnly(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	v := newGateBlockingVisibility(f.hub.readers.Visibility, f.labelledID)
 	f.hub.readers.Visibility = v
@@ -130,6 +136,7 @@ func TestFailedGate_MarksSubscribersOnly(t *testing.T) {
 // A resume that passed reconnectPrecheck before a loss was marked for its
 // user still takes the full ready at registration.
 func TestMustFullResyncAtRegister_LossMarkedForUser(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	h.seqMu.Lock()
@@ -146,6 +153,7 @@ func TestMustFullResyncAtRegister_LossMarkedForUser(t *testing.T) {
 // A fresh ready covers every loss marked before it is built: no gap right
 // after it. A loss marked after it still gaps.
 func TestTakeOwedResync_ClearsLossPending(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	c := h.clients[1][0]
@@ -167,6 +175,7 @@ func TestTakeOwedResync_ClearsLossPending(t *testing.T) {
 // A presence_update frame refused by the full dispatch queue reached nobody;
 // the next flush marks every client for a presence snapshot.
 func TestPresenceFrameRefused_NextFlushSnapshotsEveryClient(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	registerEmitTestClient(h, 2, 6)

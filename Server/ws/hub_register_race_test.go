@@ -28,6 +28,7 @@ import (
 // what is asserted here, since hub.go alone cannot provide that guarantee —
 // only the seqMu-holding caller can.
 func TestRegisterNow_ReplacementNeverLosesAConcurrentGlobalBroadcast(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	go h.Run()
 	defer h.Stop()

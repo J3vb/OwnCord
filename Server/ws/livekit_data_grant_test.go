@@ -104,6 +104,7 @@ func writeDataGrant(t *testing.T, route string, restrict bool, database *db.DB, 
 // with it on nobody holds it, and room, identity and media sources are the
 // same either way.
 func TestVoiceGrant_DataPublishingFollowsTheSetting(t *testing.T) {
+	t.Parallel()
 	everything := permissions.SpeakVoice | permissions.UseVideo | permissions.ShareScreen
 	for _, tc := range []struct {
 		name        string
@@ -122,6 +123,7 @@ func TestVoiceGrant_DataPublishingFollowsTheSetting(t *testing.T) {
 				continue // the join hook takes the AFK flag from its caller; voice_afk_grant_test.go covers it
 			}
 			t.Run(tc.name+"/"+route, func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				deps, database := tokenRefreshDeps(t)
 				seedVoiceOnlyRole(t, database, voiceOnlyRoleID, permissions.ReadMessages|permissions.ConnectVoice|tc.role)
@@ -165,6 +167,7 @@ func TestVoiceGrant_DataPublishingFollowsTheSetting(t *testing.T) {
 // The setting reaches the grant from the configuration the client is built
 // with, not only from the field the table above sets.
 func TestVoiceGrant_ConfiguredSettingReachesTheSignedToken(t *testing.T) {
+	t.Parallel()
 	for _, restrict := range []bool{false, true} {
 		lk, err := NewLiveKitClient(&config.VoiceConfig{
 			LiveKitAPIKey:          "test-moderation-token-key",

@@ -28,6 +28,7 @@ func noFrame(t *testing.T, ch chan []byte, who string) {
 }
 
 func TestBroadcastChannelCategories_OnlyManagersReceiveIt(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -94,6 +95,7 @@ func buildReadyFor(t *testing.T, hub *ws.Hub, database *db.DB, u *db.User) ([]by
 }
 
 func TestReady_CategoriesOnlyForManagersAndNeverAHiddenName(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	ctx := context.Background()
 
@@ -170,6 +172,7 @@ func TestReady_CategoriesOnlyForManagersAndNeverAHiddenName(t *testing.T) {
 }
 
 func TestReady_ManagerWithNoCategoriesGetsAnEmptyList(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	owner := seedOwnerUser(t, database, "ready-owner-none")
 	_, ready := buildReadyFor(t, hub, database, owner)
@@ -180,6 +183,7 @@ func TestReady_ManagerWithNoCategoriesGetsAnEmptyList(t *testing.T) {
 }
 
 func TestChannelUpdate_CarriesCategoryFields(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
