@@ -64,7 +64,7 @@ those tests, and the native HTTP cancellation scenario, when you upgrade the
 plugin. Remove this patch when an upstream npm release passes both without
 local changes. Update the npm and Rust lockfiles together.
 
-## `livekit-client` 2.24.1
+## `livekit-client` 2.26.3
 
 **The problem.** The E2EE worker acknowledges every `enable` message. The
 manager then looks up the participant by identity to report its encryption
@@ -80,9 +80,10 @@ as before.
 
 Only `dist/livekit-client.esm.mjs` is patched. Vite and vitest resolve the
 package's `import` condition, and the `require` entry is not bundled. The
-package is pinned to 2.24.1 for the same install check described above. 2.23.0
-and 2.24.1 still throw there, so the patch was carried forward unchanged (only
-the line numbers moved).
+package is pinned to 2.26.3 for the same install check described above. 2.23.0,
+2.24.1 and 2.26.3 still throw there, so the patch was carried forward. In 2.26.3
+the status report moved into `reportEncryptionStatus()`, so the guard now wraps
+that call.
 
 Since 2.24.0 the package also exports `livekit-client/core`, which ships its
 own unbundled copy of the E2EE manager. That copy is not patched, so import

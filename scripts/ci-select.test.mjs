@@ -629,7 +629,7 @@ test("the client npm tree and the interop harness run the Rust suite", () => {
     "Client/package.json",
     "Client/package-lock.json",
     "Client/.npmrc",
-    "Client/patches/livekit-client+2.24.1.patch",
+    "Client/patches/livekit-client+2.26.3.patch",
     "Client/tests/e2e/support/process.ts",
     "Client/scripts/check-quarantine.mjs",
     "Client/tests/e2e/quarantine.json",

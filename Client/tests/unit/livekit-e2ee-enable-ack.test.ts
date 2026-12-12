@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExternalE2EEKeyProvider, Room, RoomEvent } from "livekit-client";
 
-// The installed livekit-client, patched in patches/livekit-client+2.24.1.patch.
+// The installed livekit-client, patched in patches/livekit-client+2.26.3.patch.
 // The E2EE worker acknowledges every `enable` it is sent; the manager then looks
 // the participant up by identity. A peer who left between the post and the ack
 // (a quick leave, or the room's own reconnect re-posting for every peer) is no
@@ -34,12 +34,18 @@ describe("livekit E2EE enable acknowledgement", () => {
     expect(() => ack("user-1:departed")).not.toThrow();
   });
 
+  // Since 2.26 the SDK reports the participant's own encryption state (whether its
+  // published tracks are encrypted) rather than the flag in the ack, and only when
+  // it changes. A fresh local participant has published nothing, so it reports false.
   it("still reports the local participant's encryption status", () => {
     const { room, ack } = roomWithWorker();
     room.localParticipant.identity = "user-2:local";
-    const statuses: boolean[] = [];
-    room.on(RoomEvent.ParticipantEncryptionStatusChanged, (enabled) => statuses.push(enabled));
+    const reports: [boolean, unknown][] = [];
+    room.on(RoomEvent.ParticipantEncryptionStatusChanged, (encrypted, participant) =>
+      reports.push([encrypted, participant]),
+    );
     ack("user-2:local");
-    expect(statuses).toEqual([true]);
+    expect(reports).toEqual([[room.localParticipant.isEncrypted, room.localParticipant]]);
+    expect(room.localParticipant.isEncrypted).toBe(false);
   });
 });

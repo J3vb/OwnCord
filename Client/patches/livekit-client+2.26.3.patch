@@ -1,8 +1,8 @@
 diff --git a/node_modules/livekit-client/dist/livekit-client.esm.mjs b/node_modules/livekit-client/dist/livekit-client.esm.mjs
-index e01eb99..1952b9a 100644
+index c3d05d7..b6e447d 100644
 --- a/node_modules/livekit-client/dist/livekit-client.esm.mjs
 +++ b/node_modules/livekit-client/dist/livekit-client.esm.mjs
-@@ -36819,10 +36819,12 @@ class E2EEManager extends eventsExports.EventEmitter {
+@@ -39002,10 +39002,12 @@ class E2EEManager extends eventsExports.EventEmitter {
              }
            } else if (data.participantIdentity) {
              const participant = (_a = this.room) === null || _a === void 0 ? void 0 : _a.getParticipantByIdentity(data.participantIdentity);
@@ -12,9 +12,9 @@ index e01eb99..1952b9a 100644
 +            // this ack; there is then no status to report. Throwing here was
 +            // an uncaught error from the worker's onmessage.
 +            if (participant) {
-+              this.emit(EncryptionEvent.ParticipantEncryptionStatusChanged, data.enabled, participant);
++              this.reportEncryptionStatus(participant);
              }
--            this.emit(EncryptionEvent.ParticipantEncryptionStatusChanged, data.enabled, participant);
+-            this.reportEncryptionStatus(participant);
            }
            break;
          case 'ratchetKey':
