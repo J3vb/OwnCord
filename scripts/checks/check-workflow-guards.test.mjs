@@ -7,7 +7,9 @@ import {
   gstreamerBuildDepsMissing,
   unboundedPlaywrightInstalls,
   signingKeyHolders,
+  signingStepsDoingMore,
 } from "./check-workflow-guards.mjs";
+import { readFileSync } from "node:fs";
 
 const good = [
   "name: X",
@@ -149,6 +151,66 @@ test("the signing key read by bracket or set as an env var from another secret i
     ]),
     ["a.yml", "b.yml"],
   );
+});
+
+// In release.yml a step holding an updater signing key runs only the signer.
+const keyStep = (name, run, secret = "TAURI_SIGNING_PRIVATE_KEY") =>
+  [
+    `      - name: ${name}`,
+    "        env:",
+    `          KEY: \${{ secrets.${secret} }}`,
+    "        run: |",
+    ...run.map((l) => `          ${l}`),
+    "",
+  ].join("\n");
+
+test("a signing step that only signs passes", () => {
+  const src = [
+    "jobs:",
+    "  a:",
+    "    steps:",
+    "      - name: Install npm dependencies",
+    "        run: npm ci",
+    keyStep("Sign", ["# npm ci ran in the step above", 'npx tauri signer sign -p "$P" f']),
+    keyStep(
+      "Sign server",
+      ['npx tauri signer sign -f "$K" f'],
+      "SERVER_UPDATE_SIGNING_PRIVATE_KEY",
+    ),
+  ].join("\n");
+  assert.deepEqual(signingStepsDoingMore(src), []);
+});
+
+test("a signing step that installs, builds or runs another tool is caught", () => {
+  const src = [
+    "jobs:",
+    "  a:",
+    "    steps:",
+    keyStep("Build", ["npm run tauri build -- --bundles deb"]),
+    keyStep(
+      "Install and sign",
+      ["npm ci", "npx tauri signer sign f"],
+      "SERVER_UPDATE_SIGNING_PRIVATE_KEY",
+    ),
+    keyStep("Android", ["npx tauri android build --apk"]),
+    keyStep("Other tool", ["npx some-tool f"]),
+    keyStep("Cargo", ["cargo build --release"]),
+    "      - name: Unrelated",
+    "        run: npm ci",
+  ].join("\n");
+  assert.deepEqual(signingStepsDoingMore(src), [
+    "Build",
+    "Install and sign",
+    "Android",
+    "Other tool",
+    "Cargo",
+  ]);
+});
+
+test("release.yml keeps the updater signing keys out of installs and builds", () => {
+  const src = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
+  assert.ok((src.match(/secrets\.TAURI_SIGNING_PRIVATE_KEY\b/g) ?? []).length >= 5);
+  assert.deepEqual(signingStepsDoingMore(src), []);
 });
 
 // e2e-auto-confirm skips the native cert-pin dialog; only ci.yml's E2E build may enable it.
