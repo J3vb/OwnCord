@@ -9,8 +9,8 @@
 // that is true RUNS it.
 //
 // ─── Why a hand-written classifier rather than a paths-filter action ────────
-// Every gate in this repository is self-tested on every PR (check-doc-counts,
-// check-migrations, npm-audit-gate, verify-gate-evidence), because a gate whose
+// Every gate in this repository is self-tested on every PR (check-migrations,
+// check-doc-citations, npm-audit-gate, verify-gate-evidence), because a gate whose
 // own logic is never exercised rots silently. The selection rules ARE a gate —
 // a wrong `false` here stops tests from running — so they live in a pure
 // function with a unit suite next to them (scripts/ci-select.test.mjs) rather
@@ -52,6 +52,7 @@
 //       docs/architecture/client-diagnostics.md
 //     docs/architecture/platform-contracts.md  tests/unit/platform-contracts-counts.test.ts
 //     Server/admin/static/ (all of it)         tests/contract/server-admin-*.test.ts
+//     Server/invitepage/static/                tests/contract/server-admin-invite-page.test.ts
 //     CHANGELOG.md                             bundled by vite.config.ts (About tab)
 //     protocol/schema.json                     src/lib/protocolTypes.ts is generated from it
 //
@@ -437,7 +438,8 @@ export function classify(paths) {
       // The admin panel (index.html, admin.css, js/) is run by the client's
       // contract specs, so a Server change to it is also a client-unit-test
       // change.
-      if (path.startsWith("Server/admin/static/")) add("client");
+      if (path.startsWith("Server/admin/static/") || path.startsWith("Server/invitepage/static/"))
+        add("client");
       continue;
     }
 

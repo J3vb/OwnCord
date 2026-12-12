@@ -4,10 +4,12 @@
 // the CI steps run.mjs leaves out, and prints one line per stack plus the end
 // of any failure. The full output of every step goes to a log file.
 //
-//   node .claude/skills/ci-check/scripts/verify.mjs [--base <ref>] [--only <stacks>] [--all] [--plan]
+//   node .claude/skills/ci-check/scripts/verify.mjs [--base <ref>] [--only <stacks>] [--all] [--plan] [--strict]
 //
 // Stacks: docs, hygiene, server, client, rust, scans. Exit 0 green, 1 red,
-// 2 setup error. Node standard library only.
+// 2 setup error. A green run that skipped a missing tool says
+// "GREEN (incomplete)" and still exits 0, or 3 under --strict or
+// OWNCORD_STRICT=1, as scripts/run.mjs does. Node standard library only.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -29,13 +31,14 @@ const CI_ONLY = {
 };
 
 function parseArgs(argv) {
-  const opts = { base: "origin/dev", only: null, all: false, plan: false };
+  const opts = { base: "origin/dev", only: null, all: false, plan: false, strict: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--base") opts.base = argv[++i];
     else if (a === "--only") opts.only = (argv[++i] ?? "").split(",").filter(Boolean);
     else if (a === "--all") opts.all = true;
     else if (a === "--plan") opts.plan = true;
+    else if (a === "--strict") opts.strict = true;
     else return null;
   }
   if (!opts.base || (opts.only && opts.only.some((s) => !STACKS.includes(s)))) return null;
@@ -332,12 +335,27 @@ function runStep(s, log) {
 }
 
 const secs = (ms) => `${Math.round(ms / 1000)}s`;
+const STRICT_EXIT = 3;
+
+/** The closing line and exit code. A skipped tool never reads as a plain
+ *  GREEN: callers key on that word. Pure. */
+export function verdict({ failed, stacks, skipped, strict = false }) {
+  if (failed) return { line: `RED   ${failed} of ${stacks} stack(s) failed`, code: 1 };
+  if (skipped.length === 0) return { line: `GREEN ${stacks} stack(s)`, code: 0 };
+  const line = `GREEN (incomplete) ${stacks} stack(s); not run here: ${skipped.join("; ")}`;
+  return strict
+    ? {
+        line: `INCOMPLETE ${stacks} stack(s) passed, but not run here: ${skipped.join("; ")}`,
+        code: STRICT_EXIT,
+      }
+    : { line, code: 0 };
+}
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts) {
     console.error(
-      "usage: verify.mjs [--base <ref>] [--only docs,hygiene,server,client,rust,scans] [--all] [--plan]",
+      "usage: verify.mjs [--base <ref>] [--only docs,hygiene,server,client,rust,scans] [--all] [--plan] [--strict]",
     );
     return 2;
   }
@@ -430,10 +448,14 @@ async function main() {
     .map(([, v]) => v);
   if (ciOnly.length) console.log(`CI-only, not run here: ${ciOnly.join("; ")}`);
   console.log(`log   ${log}`);
-  console.log(
-    failed ? `RED   ${failed} of ${plan.length} stack(s) failed` : `GREEN ${plan.length} stack(s)`,
-  );
-  return failed ? 1 : 0;
+  const end = verdict({
+    failed,
+    stacks: plan.length,
+    skipped: [...skipped],
+    strict: opts.strict || process.env.OWNCORD_STRICT === "1",
+  });
+  console.log(end.line);
+  return end.code;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

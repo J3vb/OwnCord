@@ -73,18 +73,44 @@
 #       scripts/release/verify-gate-evidence.mjs demand it green on the
 #       push-to-main run of a tagged commit.
 #
+#       Reconciled with the live rule 2026-12-12. The live rule had drifted to 18
+#       contexts with strict off; this list is those 18 plus Server Lint &
+#       Invariants, Secret Scan, Client E2E (Deck), Client E2E (web portal),
+#       Android APK and Node policy (refused major), plus the release-only and
+#       CodeQL contexts above. Names were read off the check runs of 30 merged
+#       dev PR heads, every one of which reported each name here (most as
+#       `skipped` when the change selector did not pick the job). Secret Scan
+#       has no `if:` and always runs; the other five are job-level gated on a
+#       capability like Client Unit Tests, so they report `skipped` and pass.
+#
+#       CodeQL is the default-setup aggregate check; the three Analyze jobs are
+#       its per-language runs. Both are pinned: the aggregate can complete
+#       before the Go and JavaScript runs finish, so the Analyze contexts make a
+#       merge wait for them, and the release gate wants all four green.
+#
+#       strict stays false, as live. Every push to dev runs the full suite on
+#       the merged tree (see ci.yml's `on:`), and the release gate reads only
+#       the push-to-main run, so neither leans on PR heads being up to date.
+#       strict: true would make every open PR re-run its whole matrix after
+#       each merge.
+#
 #       Deliberately NOT pinned, and why:
 #         Server Docker Build (verify)  reports "skipping" on a dev PR
 #                                       (if: ref_name=='main' || base_ref=='main')
 #         Tauri Full Build (...)        reports "skipping" on a dev PR, under the
 #                                       UNEXPANDED matrix name -- the job is
 #                                       skipped before matrix expansion
-#         CodeQL                        default-setup aggregate over the three
-#                                       Analyze jobs; pinning those is enough
+#         N-1 client compatibility      protocol-compat.yml is path-filtered, so
+#                                       on most PRs it never reports at all
 #
 #       A required check that never reports blocks every PR forever. Re-read the
-#       list before changing it:
-#           gh pr checks <a recent dev PR>
+#       names before changing the list:
+#           gh api repos/J3vb/OwnCord/commits/<dev PR head sha>/check-runs
+#       scripts/release/verify-gate-evidence.test.mjs fails when a name here is
+#       not a job that ci.yml (or CodeQL default setup) produces.
+#
+# This file is the source of truth for the dev required checks. Editing it
+# changes nothing on GitHub: the owner applies it by running it.
 #
 # To undo:
 #   gh api -X DELETE repos/J3vb/OwnCord/branches/dev/protection
@@ -95,18 +121,21 @@ REPO="${REPO:-J3vb/OwnCord}"
 gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
 {
   "required_status_checks": {
-    "strict": true,
+    "strict": false,
     "contexts": [
       "Server Build & Test (ubuntu-latest)",
       "Server Build & Test (windows-latest)",
+      "Server Lint & Invariants",
       "Server Deadlock & Tag Tests",
       "Server Race Tests (db, service, api)",
       "Server Coverage Floor",
       "Client Static Checks",
       "Client Unit Tests",
+      "Node policy (refused major)",
       "Rust Unit Tests",
       "Repository Hygiene",
       "Docs & Ledger Consistency",
+      "Secret Scan",
       "Client E2E (Playwright)",
       "Client E2E (parity subset, blocking)",
       "Client E2E (Deck)",
@@ -114,6 +143,8 @@ gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
       "Client E2E (real server and media)",
       "Client E2E (Windows native)",
       "Client E2E (web portal)",
+      "Android APK",
+      "CodeQL",
       "Analyze (go)",
       "Analyze (javascript-typescript)",
       "Analyze (actions)",
@@ -142,5 +173,6 @@ gh api "repos/${REPO}/branches/dev/protection" -q '
   "  PR required:      " + ((.required_pull_request_reviews != null)|tostring),
   "  approvals needed: " + (.required_pull_request_reviews.required_approving_review_count|tostring),
   "  applies to admins:" + (.enforce_admins.enabled|tostring),
+  "  strict:           " + (.required_status_checks.strict|tostring),
   "  force pushes:     " + (.allow_force_pushes.enabled|tostring),
   "  required checks:  " + ((.required_status_checks.contexts // []) | length | tostring)'

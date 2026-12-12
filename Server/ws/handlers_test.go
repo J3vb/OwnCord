@@ -195,6 +195,27 @@ func TestSessionExpiry_ExpiredSessionClosesConnection(t *testing.T) {
 	}
 }
 
+// An expired session whose row still exists is disconnected at the next
+// periodic re-check.
+func TestSessionExpiry_ExpiredRowClosesConnection(t *testing.T) {
+	hub, database := newHandlerHub(t)
+	user := seedOwnerUser(t, database, "expiry-row-user")
+	c, _ := connectSessionClient(t, hub, database, user, 0, 64)
+	if _, err := database.ExecContext(context.Background(),
+		`UPDATE sessions SET expires_at = ? WHERE user_id = ?`,
+		time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), user.ID); err != nil {
+		t.Fatalf("expire session: %v", err)
+	}
+
+	for range ws.SessionCheckInterval {
+		hub.HandleMessageForTest(c, []byte(`{"type":"presence_update","payload":{"status":"online"}}`))
+	}
+
+	if hub.ClientForTest(user.ID) == c {
+		t.Error("a client on an expired session was still registered after the re-check")
+	}
+}
+
 // TestSessionExpiry_MissingTokenHashSkipsCheck verifies that a client created
 // without a token hash (legacy / test-only path) does not crash during the
 // periodic check.
