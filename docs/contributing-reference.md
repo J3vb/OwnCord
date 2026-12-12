@@ -207,6 +207,15 @@ The browser suites (`test:browser` and every `test:e2e*`) need Chromium. Run
   STRYKER_SHARD=livekit-3 npx stryker run tests/mutation/stryker.shard.config.mjs
   ```
 
+- **Which shards run.** Full runs (every shard, and the full-surface score the
+  release gate counts) happen on Sunday and Wednesday nights (UTC) and on a manual
+  dispatch with no `shards` input. Other nights run only the shards holding a file
+  changed since the last full night began (a changed test counts for the sources it
+  names or imports) plus one rotating shard, and are not counted by the gate. A
+  change to the lockfile, a Stryker or Vitest config, `tests/helpers/` or
+  `tests/mutation/`, or a history the script cannot read, runs everything.
+  `Client/scripts/list-mutation-shards.mjs` holds the rules. Before a release,
+  dispatch a full run on the exact code.
 - `Client/scripts/check-mutation-shards.mjs` proves the shards together cover
   the whole surface, hold no file twice and stay under a per-shard ceiling. It
   runs in Client Static Checks on every PR.
