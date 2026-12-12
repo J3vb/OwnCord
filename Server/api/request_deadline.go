@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/httperr"
@@ -93,9 +94,24 @@ var requestDeadlineExempt = []requestDeadlineExemption{
 		"admin-initiated account erasure: same as DELETE /api/v1/auth/account"},
 }
 
+// requestDeadlineExemptPrefix holds, per requestDeadlineExempt row, the literal text every match of its
+// pattern starts with, so the lookup runs a regexp only for a path that already shares it. Empty means
+// no pre-check.
+var requestDeadlineExemptPrefix = func() []string {
+	out := make([]string, len(requestDeadlineExempt))
+	for i, e := range requestDeadlineExempt {
+		// Only a ^-anchored pattern's literal prefix is a prefix of the whole path.
+		if strings.HasPrefix(e.path.String(), "^") {
+			out[i], _ = e.path.LiteralPrefix()
+		}
+	}
+	return out
+}()
+
 func requestDeadlineExemptRequest(method, escapedPath string) bool {
-	for _, e := range requestDeadlineExempt {
-		if (e.method == "" || e.method == method) && e.path.MatchString(escapedPath) {
+	for i, e := range requestDeadlineExempt {
+		if (e.method == "" || e.method == method) && strings.HasPrefix(escapedPath, requestDeadlineExemptPrefix[i]) &&
+			e.path.MatchString(escapedPath) {
 			return true
 		}
 	}
