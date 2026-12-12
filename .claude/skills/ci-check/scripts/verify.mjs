@@ -622,14 +622,16 @@ async function main() {
     ...(caps.workflows || caps.deps ? ["scans"] : []),
   ];
   const fastCtx = { exists: (p) => existsSync(join(ROOT, p)), dirHasGo };
-  const plan = stacks.map((name) => ({
-    name,
-    steps: opts.fast
-      ? fastSteps(name, paths, fastCtx)
-      : stepsFor(name, caps, paths).map((s) => ({ ...s, rust: name === "rust" })),
-  }));
+  const plan = stacks
+    .map((name) => ({
+      name,
+      steps: opts.fast
+        ? fastSteps(name, paths, fastCtx)
+        : stepsFor(name, caps, paths).map((s) => ({ ...s, rust: name === "rust" })),
+    }))
+    .filter((st) => !opts.fast || st.steps.length > 0);
   if (opts.fast) header += ", --fast";
-  console.log(`verify: ${header} -> ${stacks.join(", ")}`);
+  console.log(`verify: ${header} -> ${plan.map((st) => st.name).join(", ") || "nothing to run"}`);
   if (opts.fast) console.log(`fast  skipped: ${FAST_SKIPPED}`);
   if (opts.plan) {
     if (mergeBase) console.log("  note: scripts/checks/check-baseline-raises.mjs (warn only)");
