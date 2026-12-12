@@ -86,7 +86,7 @@ import { pathToFileURL } from "node:url";
 /** Every capability the workflow can gate a job on. */
 export const CAPABILITIES = [
   "server", // Server Build & Test (both OS legs), Server Deadlock & Tag Tests, Server Race Tests, Server Coverage Floor
-  "client", // Client Static Checks, Client Unit Tests, Node policy
+  "client", // Client Static Checks, Client Unit Tests (both zones), Node policy
   "rust", // Rust Unit Tests
   "livekitvendor", // the vendored livekit patch tests, a step inside Rust Unit Tests
   "browser", // Client E2E (Playwright) + Client E2E (parity subset) + Client E2E (Deck)
