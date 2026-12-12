@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       allow_red_nightly:
-        description: "Go ahead although the latest nightly upgrade rehearsal is red (emergency only; prints a warning)"
+        description: "Go ahead although a nightly is red or the dependency scan reports advisories (emergency only; prints a warning)"
         required: false
         type: boolean
         default: false
@@ -99,7 +99,9 @@ jobs:
   # dev commit being released. The override is the dry run's
   # allow_red_nightly input or, for a tag push (which has no inputs), the
   # RELEASE_ALLOW_RED_NIGHTLY repository variable; both print a warning. The
-  # decision logic is a script ci.yml self-tests on every PR.
+  # same override also carries a release past the dependency-scan job's
+  # advisories: fixing or ignoring one needs a commit on dev, and that needs a
+  # fresh nightly. The decision logic is a script ci.yml self-tests on every PR.
   nightly-drills:
     name: Latest nightlies must be green
     runs-on: ubuntu-latest
@@ -129,6 +131,8 @@ jobs:
   # the same lockfile list and the same full verdict (not the pull-request
   # diff mode) as ci.yml's supply-chain job and weekly-supply-chain.yml;
   # scripts/checks/check-supply-chain-sync.test.mjs keeps the three in step.
+  # The nightly override (see nightly-drills) turns reported advisories into a
+  # warning; a scanner that cannot be installed or cannot run still fails.
   dependency-scan:
     name: Dependencies carry no known advisories
     runs-on: ubuntu-latest
@@ -152,8 +156,15 @@ jobs:
           chmod +x "$RUNNER_TEMP/osv-scanner"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
+      # Exit 1 is osv-scanner's "vulnerabilities found"; any other non-zero
+      # exit is the scanner failing to scan, which the override does not cover.
+      # The exit code is caught here rather than with continue-on-error, so an
+      # overridden run still shows its warning on the job.
       - name: Scan the dependency manifests (osv-scanner)
+        env:
+          ALLOW_RED_NIGHTLY: ${{ inputs.allow_red_nightly == true || vars.RELEASE_ALLOW_RED_NIGHTLY == 'true' }}
         run: |
+          set +e
           osv-scanner scan source --config osv-scanner.toml \
             -L Server/go.mod \
             -L Client/package-lock.json \
@@ -161,6 +172,17 @@ jobs:
             -L Client/src-tauri/crates/owncord-parse/fuzz/Cargo.lock \
             -L tools/mcp-introspect/package-lock.json \
             -L package-lock.json
+          status=$?
+          set -e
+          if [ "$status" -eq 1 ] && [ "$ALLOW_RED_NIGHTLY" = true ]; then
+            echo "::warning::releasing with known dependency advisories (allow_red_nightly input or RELEASE_ALLOW_RED_NIGHTLY repository variable; remove the variable after this release); the findings are listed above"
+            echo "Released with dependency advisories overridden: osv-scanner reported vulnerabilities and the release override was on." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$status" -eq 1 ]; then
+            echo "::error::osv-scanner reported vulnerabilities (listed above). Bump or baseline them on dev, or for an emergency release set allow_red_nightly (dry run) or the RELEASE_ALLOW_RED_NIGHTLY repository variable (tag push)."
+          fi
+          exit "$status"
 
   # Five betas shipped while the plan index still said the beta launch was next:
   # nothing tied a tag to a status record. docs/STATUS.md is that record, and

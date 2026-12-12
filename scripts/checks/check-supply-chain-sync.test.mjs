@@ -11,8 +11,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -70,7 +72,82 @@ test("the release rescan matches ci.yml's osv-scanner scan", () => {
   assert.equal(ci.pins.length, 2);
   assert.equal(ci.commands.length, 1);
   assert.deepEqual(scanFingerprint(release), { ...ci, toolchain: [] });
-  assert.doesNotMatch(release, /continue-on-error|osv-pr-diff/, "the full verdict, not diff mode");
+  assert.doesNotMatch(
+    release,
+    /^\s+continue-on-error:|osv-pr-diff/m,
+    "the full verdict, not diff mode",
+  );
+});
+
+// The release scan's exit handling, run for real with a stand-in scanner:
+// advisories (exit 1) pass only under the release override, with a warning
+// and a summary line; a scanner that fails to scan fails either way.
+function runReleaseScan(scannerExit, allow) {
+  const job = jobBlock(read(".github/workflows/release.yml"), "dependency-scan");
+  const step = job
+    .split(/^ {6}- /m)
+    .find((s) => s.startsWith("name: Scan the dependency manifests"));
+  assert.ok(step, "the release scan step");
+  const body = step.split(/^ {8}run: \|\n/m)[1];
+  const script = body
+    .split("\n")
+    .filter((l) => l.startsWith("          ") || l === "")
+    .map((l) => l.slice(10))
+    .join("\n");
+  const dir = mkdtempSync(join(tmpdir(), "release-scan-"));
+  try {
+    writeFileSync(join(dir, "osv-scanner"), `#!/bin/sh\necho "scanned $*"\nexit ${scannerExit}\n`, {
+      mode: 0o755,
+    });
+    const summary = join(dir, "summary.md");
+    writeFileSync(summary, "");
+    const r = spawnSync("bash", ["-e", "-c", script], {
+      encoding: "utf8",
+      env: {
+        PATH: `${dir}${delimiter}${process.env.PATH}`,
+        ALLOW_RED_NIGHTLY: String(allow),
+        GITHUB_STEP_SUMMARY: summary,
+      },
+    });
+    return { status: r.status, out: r.stdout + r.stderr, summary: readFileSync(summary, "utf8") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the release scan passes when the scanner finds nothing", () => {
+  for (const allow of [false, true]) {
+    const r = runReleaseScan(0, allow);
+    assert.equal(r.status, 0);
+    assert.match(r.out, /scanned scan source --config osv-scanner\.toml -L Server\/go\.mod/);
+    assert.doesNotMatch(r.out, /::warning::|::error::/);
+    assert.equal(r.summary, "");
+  }
+});
+
+test("advisories fail the release scan unless the override is on", () => {
+  const red = runReleaseScan(1, false);
+  assert.equal(red.status, 1);
+  assert.match(red.out, /::error::osv-scanner reported vulnerabilities/);
+  const overridden = runReleaseScan(1, true);
+  assert.equal(overridden.status, 0);
+  assert.match(overridden.out, /::warning::releasing with known dependency advisories/);
+  assert.match(overridden.summary, /Released with dependency advisories overridden/);
+});
+
+test("a scanner that cannot scan fails even with the override on", () => {
+  for (const code of [127, 128]) {
+    const r = runReleaseScan(code, true);
+    assert.equal(r.status, code);
+    assert.doesNotMatch(r.out, /::warning::/);
+  }
+});
+
+test("the release scan uses the nightly override exactly as nightly-drills does", () => {
+  const src = read(".github/workflows/release.yml");
+  const expr = (job) => jobBlock(src, job).match(/^ {10}ALLOW_RED_NIGHTLY: (.+)$/m)?.[1];
+  assert.ok(expr("nightly-drills"));
+  assert.equal(expr("dependency-scan"), expr("nightly-drills"));
 });
 
 test("every release build waits for the release rescan", () => {

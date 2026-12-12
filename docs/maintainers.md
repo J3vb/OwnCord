@@ -153,6 +153,11 @@ beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
      warning. After a fix for a red rehearsal merges, wait for the next
      nightly rather than using the override; after a fix for a red Nightly
      Test Depth, start a run on `dev`.
+     The same override carries a release past advisories reported by the
+     dependency scan (the "Dependencies carry no known advisories" job): the
+     job passes with a warning and a step-summary line saying the release
+     went out with advisories overridden. A scanner that cannot be installed
+     or cannot run still fails the job.
 
 8. **Approve the two `environment: release` stops.** The
    `release-server-docker` and `publish` jobs each wait for the required
