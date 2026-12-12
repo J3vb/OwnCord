@@ -42,6 +42,8 @@ type SettingsService struct {
 	onNewMemberWait func()
 	// onMentionLimit is told after a save of the mention budget; set once in New.
 	onMentionLimit func()
+	// onVoiceTextChat is told after a save of the voice text chat switch; set once in New.
+	onVoiceTextChat func()
 	// notifier re-sends every connected member's channel affordances after a save that can change the
 	// new-member wait; nil (tests, CLI) skips it.
 	notifier PermissionChangeNotifier
@@ -62,6 +64,9 @@ func (s *SettingsService) afterSave(saved map[string]string) {
 	}
 	if _, ok := saved[MentionSpamLimitKey]; ok && s.onMentionLimit != nil {
 		s.onMentionLimit()
+	}
+	if _, ok := saved[VoiceTextChatEnabledKey]; ok && s.onVoiceTextChat != nil {
+		s.onVoiceTextChat()
 	}
 }
 
@@ -101,6 +106,7 @@ var allowedSettingKeys = map[string]struct{}{
 	JoinAlarmAutoLockdownKey:    {},
 	NewMemberWaitKey:            {},
 	MentionSpamLimitKey:         {},
+	VoiceTextChatEnabledKey:     {},
 }
 
 // VoiceOwnerMovableKey says whether MOVE_MEMBERS holders may move the owner ("true"/"false"); missing means true.

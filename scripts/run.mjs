@@ -232,7 +232,13 @@ const CHECK_RUST = [
 // is a pure function of the ledger; that needs a temp path, so it lives in
 // ci.yml rather than here.
 // `step`, not `optional`: this file is itself Node, so probing for it is theatre.
-const LEDGER_VERIFY = [step("node", [".superpowers/render-ledger.mjs"], ".")];
+// The --base step compares with origin/dev's ledger at the merge base: nothing
+// removed, no id given to a second finding. ci.yml compares with the PR's base.
+const LEDGER_VERIFY = [
+  step("node", [".superpowers/render-ledger.mjs", "--selftest"], "."),
+  step("node", [".superpowers/render-ledger.mjs", "--check", "--base", "origin/dev"], "."),
+  step("node", [".superpowers/render-ledger.mjs"], "."),
+];
 
 // Fast and dependency-free, so it goes first: a dangling citation should not
 // wait behind ten minutes of -race. ci.yml's Docs & Ledger Consistency job runs

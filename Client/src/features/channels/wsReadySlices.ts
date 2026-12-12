@@ -9,6 +9,7 @@ import {
   setActiveChannel,
   firstTextInSidebarOrder,
   readyChannelMap,
+  isTextChatOpen,
 } from "../../stores/channels.store";
 import { setMembers } from "../../stores/members.store";
 import { emojiStore, setCustomEmoji } from "../../stores/emoji.store";
@@ -24,6 +25,7 @@ import { connectText } from "../../i18n/connect";
 import type { DispatchApi, Payload } from "../connection/dispatchContext";
 import { log } from "../connection/dispatchContext";
 import { applyReadyNotificationDefaults } from "./wsNotificationDefaults";
+import { leaveClosedVoiceChat } from "./wsVoiceTextChat";
 
 /** The channel/role/member snapshot of `ready`. */
 export function applyReadyChannels(payload: Payload<"ready">): void {
@@ -68,8 +70,11 @@ export function applyReadyActiveChannel(payload: Payload<"ready">): number | nul
     // nor the fallback clears the badge (clearUnread: false); the channel
     // clears only when actually mounted.
     const remembered = loadLastChannel();
+    // A voice channel whose chat is now off has no chat to land on.
     const rememberedVisible =
-      remembered !== null && payload.channels.some((ch) => ch.id === remembered);
+      remembered !== null &&
+      payload.channels.some((ch) => ch.id === remembered) &&
+      isTextChatOpen(remembered);
     if (rememberedVisible) {
       setActiveChannel(remembered, { clearUnread: false });
     } else {
@@ -87,6 +92,9 @@ export function applyReadyActiveChannel(payload: Payload<"ready">): number | nul
       activeChannelCleared = true;
       // Access went (or the channel did) while offline: the same words as the live path.
       showToast(connectText("app.channelDeleted"), "info");
+    } else if (leaveClosedVoiceChat()) {
+      // Its chat was turned off while this client was offline.
+      activeChannelCleared = true;
     }
   }
   return activeChannelCleared ? null : currentActive;

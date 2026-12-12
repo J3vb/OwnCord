@@ -146,17 +146,7 @@ func pickBannerAddr(addrs []netip.Addr) (string, netclass.Kind) {
 // pickBannerLANAddr returns the private or unique-local address the admin
 // allowlist is most likely to admit, or "" when none.
 func pickBannerLANAddr(addrs []netip.Addr) string {
-	var lan []netip.Addr
-	for _, a := range addrs {
-		if k := netclass.Classify(a); k == netclass.KindPrivate || k == netclass.KindUniqueLocal {
-			lan = append(lan, a)
-		}
-	}
-	if len(lan) == 0 {
-		return ""
-	}
-	best, _ := pickBannerAddr(lan)
-	return best
+	return netclass.BestLAN(addrs)
 }
 
 // bannerLANAdminLine builds the extra "Admin (LAN)" line, or "" when the

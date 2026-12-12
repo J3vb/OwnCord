@@ -10,7 +10,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
 )
 
-// channelFields carries the 25 columns shared by GetChannelRow, ListChannelsRow
+// channelFields carries the 26 columns shared by GetChannelRow, ListChannelsRow
 // and GetAFKChannelRow, whose generated row types are structurally identical.
 type channelFields struct {
 	ID                             int64
@@ -43,6 +43,8 @@ type channelFields struct {
 	TempOwnerID  int64
 	// DefaultNotificationLevel is "" when the channel follows the server default (migration 101).
 	DefaultNotificationLevel string
+	// TextChat is "" when the voice channel follows the server switch (migration 103).
+	TextChat string
 }
 
 func channelFromFields(f channelFields) Channel {
@@ -74,6 +76,7 @@ func channelFromFields(f channelFields) Channel {
 		TempRoom:                 f.TempRoom != 0,
 		TempOwnerID:              f.TempOwnerID,
 		DefaultNotificationLevel: f.DefaultNotificationLevel,
+		TextChat:                 f.TextChat,
 	}
 }
 

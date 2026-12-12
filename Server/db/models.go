@@ -142,6 +142,8 @@ type Channel struct {
 	TempVoice
 	// ChannelNotifications carries default_notification_level (omitted when the channel follows the server).
 	ChannelNotifications
+	// ChannelTextChat carries text_chat (omitted when the voice channel follows the server switch).
+	ChannelTextChat
 }
 
 // Message represents a row in the messages table.

@@ -16,6 +16,10 @@ const OWNER_MOVABLE_KEY='voice_owner_movable';
    reads as on, as the server does (service.GameActivityEnabled). Manage Server
    may change it; it is not owner-only. */
 const GAME_ACTIVITY_KEY='game_activity_enabled';
+/* The text chat of every voice channel that follows the server. Unset reads
+   as on, as the server does (service.VoiceTextChatEnabled). A voice channel
+   can turn its own chat on or off in its settings. */
+const VOICE_TEXT_CHAT_KEY='voice_text_chat_enabled';
 /* The level members' apps use when the member chose none: '' (no default), 'all' or 'mentions'. */
 const NOTIF_DEFAULT_KEY='default_notification_level';
 const NOTIF_DEFAULTS=[['','No default'],['all','All messages'],['mentions','Only @mentions']];
@@ -102,7 +106,7 @@ const RAID_NUMBERS={
   mention_spam_limit:{def:'30',min:0,max:1000,label:'Mentions per minute',rule:'0 (off) or up to 1000'},
 };
 const RAID_KEYS=[...Object.keys(RAID_NUMBERS),AUTO_LOCKDOWN_KEY];
-const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
+const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,VOICE_TEXT_CHAT_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
 /* A raid setting as the server reads it: unset is its default, a toggle is true/false. */
 function raidNorm(k,v){
   if(k===AUTO_LOCKDOWN_KEY)return(v==='true'||v==='1')?'true':'false';
@@ -128,7 +132,7 @@ function raidSettingsProblem(body){
 /* An extension list as the server stores it: lower case, no dots, deduped,
    comma-separated; so a respelled but equal list is not a change. */
 function extListNorm(v){return[...new Set(String(v||'').split(/[\s,]+/).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))].join(',')}
-function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
+function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY||k===VOICE_TEXT_CHAT_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
 function settingsFormValues(keys){
   const out={};
   keys.forEach(k=>{
@@ -238,6 +242,9 @@ async function renderSettings(){
   html+=settingsCard('Security',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-require_2fa-name">Require two-factor authentication</div><div class="setting-desc" id="s-require_2fa-desc">Every member must turn on 2FA before they can use the server</div></div><div class="setting-ctrl"><button class="toggle '+(on?'on':'')+'" id="s-require_2fa" role="switch" aria-checked="'+on+'" aria-labelledby="s-require_2fa-name" aria-describedby="s-require_2fa-desc" data-action="toggleSetting"></button></div></div>');
   html+=await voiceCard(v('afk_timeout_seconds')||AFK_TIMEOUT_DEFAULT,isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)));
+  const voiceTextChatOn=settingNorm(VOICE_TEXT_CHAT_KEY,v(VOICE_TEXT_CHAT_KEY))==='true';
+  html+=settingsCard('Voice channel chat',
+    '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+VOICE_TEXT_CHAT_KEY+'-name">Text chat in voice channels</div><div class="setting-desc" id="s-'+VOICE_TEXT_CHAT_KEY+'-desc">Turn it off and voice channels have no chat: members\' apps hide it and the server refuses new messages there. Old messages are kept and come back when you turn it on again. A voice channel can turn its own chat on or off in its settings</div></div><div class="setting-ctrl"><button class="toggle '+(voiceTextChatOn?'on':'')+'" id="s-'+VOICE_TEXT_CHAT_KEY+'" role="switch" aria-checked="'+voiceTextChatOn+'" aria-labelledby="s-'+VOICE_TEXT_CHAT_KEY+'-name" aria-describedby="s-'+VOICE_TEXT_CHAT_KEY+'-desc" data-action="toggleSetting"></button></div></div>');
   const gameActivityOn=settingNorm(GAME_ACTIVITY_KEY,v(GAME_ACTIVITY_KEY))==='true';
   html+=settingsCard('Member activity (games and music)',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+GAME_ACTIVITY_KEY+'-name">Show what members are playing and listening to</div><div class="setting-desc" id="s-'+GAME_ACTIVITY_KEY+'-desc">This covers games and music. Turn it off and no one sees what anyone is playing or listening to on this server. Games and songs already shown are cleared at once, and members\' apps stop sending them</div></div><div class="setting-ctrl"><button class="toggle '+(gameActivityOn?'on':'')+'" id="s-'+GAME_ACTIVITY_KEY+'" role="switch" aria-checked="'+gameActivityOn+'" aria-labelledby="s-'+GAME_ACTIVITY_KEY+'-name" aria-describedby="s-'+GAME_ACTIVITY_KEY+'-desc" data-action="toggleSetting"></button></div></div>');

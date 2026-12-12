@@ -62,6 +62,8 @@ export function createAdminApi(t: ApiTransport) {
          */
         voice_max_users?: number;
         voice_max_video?: number;
+        /** A voice channel's text chat: "on", "off", or "" to follow the server switch. */
+        text_chat?: "" | "on" | "off";
         /**
          * A voice channel's join password: omitted keeps it, "" removes it,
          * anything else (1 to 64 characters) sets or changes it. Never read
