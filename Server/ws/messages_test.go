@@ -652,7 +652,7 @@ func TestBuildTypingMsg_ValidJSON(t *testing.T) {
 // ─── buildVoiceToken ──────────────────────────────────────────────────────────
 
 func TestBuildVoiceToken_Type(t *testing.T) {
-	msg := buildVoiceToken(99, "jwt-token", "/livekit", "ws://localhost:7880", false)
+	msg := buildVoiceToken(99, "jwt-token", "/livekit", false)
 	var env struct {
 		Type string `json:"type"`
 	}
@@ -665,13 +665,12 @@ func TestBuildVoiceToken_Type(t *testing.T) {
 }
 
 func TestBuildVoiceToken_Payload(t *testing.T) {
-	msg := buildVoiceToken(99, "jwt-token", "/livekit", "ws://localhost:7880", false)
+	msg := buildVoiceToken(99, "jwt-token", "/livekit", false)
 	var env struct {
 		Payload struct {
 			ChannelID int64  `json:"channel_id"`
 			Token     string `json:"token"`
 			URL       string `json:"url"`
-			DirectURL string `json:"direct_url"`
 		} `json:"payload"`
 	}
 	if err := json.Unmarshal(msg, &env); err != nil {
@@ -686,15 +685,12 @@ func TestBuildVoiceToken_Payload(t *testing.T) {
 	if env.Payload.URL != "/livekit" {
 		t.Errorf("payload.url = %q, want /livekit", env.Payload.URL)
 	}
-	if env.Payload.DirectURL != "ws://localhost:7880" {
-		t.Errorf("payload.direct_url = %q, want ws://localhost:7880", env.Payload.DirectURL)
-	}
 }
 
 func TestBuildVoiceToken_NoE2EEKey(t *testing.T) {
 	// E2EE keys are now exchanged client-side via ECDH; voice_token must not
 	// contain an e2ee_key field.
-	msg := buildVoiceToken(1, "t", "/livekit", "ws://a", false)
+	msg := buildVoiceToken(1, "t", "/livekit", false)
 	var body map[string]any
 	if err := json.Unmarshal(msg, &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
@@ -706,7 +702,7 @@ func TestBuildVoiceToken_NoE2EEKey(t *testing.T) {
 }
 
 func TestBuildVoiceToken_ValidJSON(t *testing.T) {
-	if !json.Valid(buildVoiceToken(1, "t", "/livekit", "ws://a", false)) {
+	if !json.Valid(buildVoiceToken(1, "t", "/livekit", false)) {
 		t.Error("buildVoiceToken output is not valid JSON")
 	}
 }
@@ -920,33 +916,17 @@ func TestBuildChannelUpdate_UnflaggedChannelSendsZeroes(t *testing.T) {
 	}
 }
 
-// RT-2: direct_url is the server's own dial address. Under docker-compose that
-// is ws://livekit:7880, which does not resolve on the client's host, so only a
-// loopback URL is sent; anything else is omitted and the client tunnels.
-func TestBuildVoiceToken_DirectURLLoopbackOnly(t *testing.T) {
-	cases := map[string]string{
-		"ws://localhost:7880":         "ws://localhost:7880",
-		"ws://127.0.0.1:7880":         "ws://127.0.0.1:7880",
-		"wss://[::1]:7880":            "wss://[::1]:7880",
-		"ws://livekit:7880":           "",
-		"wss://example.livekit.cloud": "",
-		"ws://10.0.0.5:7880":          "",
-		"":                            "",
+// Every client reaches the media server through the proxy path, so voice_token never names the
+// media server's own address, a loopback one included; the field stays, empty, for clients that
+// expect it.
+func TestBuildVoiceToken_NoDirectURL(t *testing.T) {
+	var env struct {
+		Payload map[string]any `json:"payload"`
 	}
-	for in, want := range cases {
-		var env struct {
-			Payload map[string]any `json:"payload"`
-		}
-		if err := json.Unmarshal(buildVoiceToken(1, "t", "/livekit", in, false), &env); err != nil {
-			t.Fatalf("unmarshal: %v", err)
-		}
-		got, present := env.Payload["direct_url"]
-		if want == "" {
-			if present {
-				t.Errorf("direct_url for %q = %v, want omitted", in, got)
-			}
-		} else if got != want {
-			t.Errorf("direct_url for %q = %v, want %q", in, got, want)
-		}
+	if err := json.Unmarshal(buildVoiceToken(1, "t", "/livekit", false), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got, present := env.Payload["direct_url"]; !present || got != "" {
+		t.Errorf("direct_url = %v (present %v), want an empty string", got, present)
 	}
 }

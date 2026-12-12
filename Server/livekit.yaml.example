@@ -29,6 +29,15 @@ rtc:
   # It only works alongside use_external_ip, which overwrites node_ip.
   # advertise_internal_ip: true
 
+# Turn away someone OwnCord removed from a call (kick, ban, leave): LiveKit
+# refuses the voice pass they had before the removal. OwnCord's passes last
+# 5 minutes, so keep ttl above that. OwnCord writes the same block into the
+# config it generates for its built-in LiveKit. Needs LiveKit 1.14.0 or later:
+# an older release refuses to start with this block.
+token_revocation:
+  enabled: true
+  ttl: 12m
+
 # Optional: have LiveKit post room events to OwnCord so a stale or unexpected
 # participant is removed the moment it joins, rather than at OwnCord's next
 # once-a-minute check. Uncomment only if LiveKit can reach OwnCord at a URL

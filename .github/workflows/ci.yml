@@ -710,8 +710,8 @@ jobs:
         run: |
           set -o pipefail
           found="$(go test -list '^TestRealLiveKit_' ./livekitproc/ ./ws/ | grep -c '^TestRealLiveKit_' || true)"
-          if [ "$found" -ne 5 ]; then
-            echo "::error::expected 5 real-SFU proofs in livekitproc and ws, found $found"
+          if [ "$found" -ne 6 ]; then
+            echo "::error::expected 6 real-SFU proofs in livekitproc and ws, found $found"
             exit 1
           fi
           go test -count=1 -p 1 -v ./livekitproc/ ./ws/ -run '^TestRealLiveKit_' | tee "$RUNNER_TEMP/real-sfu.log"

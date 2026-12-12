@@ -43,8 +43,13 @@ func twirpServer(t *testing.T, status int, reply proto.Message) *ws.LiveKitClien
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 	}))
-	t.Cleanup(srv.Close)
+	return liveKitClientFor(t, srv)
+}
 
+// liveKitClientFor returns a client pointed at srv, closed when the test ends.
+func liveKitClientFor(t *testing.T, srv *httptest.Server) *ws.LiveKitClient {
+	t.Helper()
+	t.Cleanup(srv.Close)
 	client, err := ws.NewLiveKitClient(&config.VoiceConfig{
 		LiveKitAPIKey:    "testkeytestkeytest",
 		LiveKitAPISecret: "testsecrettestsecrettestsecret",
