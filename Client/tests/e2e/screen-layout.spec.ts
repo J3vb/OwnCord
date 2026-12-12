@@ -19,6 +19,7 @@ import {
 } from "./helpers";
 import { seedDeckOnce } from "./support/phone";
 import { setVoiceFlag } from "./support/phoneCall";
+import { requireDevGraph } from "./support/devGraph";
 
 const DEV_KEY = "owncord:settings:developerMode";
 const LAYOUT_KEY = "owncord:settings:screenLayout";
@@ -309,43 +310,44 @@ test.describe("Command Deck status bar", () => {
     await expectBetweenHeaderAndBar(page, page.locator("[data-testid='member-column']"));
   });
 
-  test("listen-only with the stats open at 640x400 and Large Font keeps the composer and user bar in view", async ({
-    page,
-  }) => {
-    await startDeck(page, DESKTOP, { largeFont: true, voice: true });
-    await enterCall(page, ZOOMED);
-    test.skip(!(await setVoiceFlag(page, "setListenOnly")), "needs the dev server's modules");
-    await page.locator("[data-testid='vw-signal']").click();
-    await expect(statusBar(page).locator(".vw-stats.visible")).toBeVisible();
-    await expect(statusBar(page).locator(".vw-grant-mic")).toBeVisible();
+  test(
+    "listen-only with the stats open at 640x400 and Large Font keeps the composer and user bar in view",
+    { tag: "@dev-graph" },
+    async ({ page }) => {
+      await startDeck(page, DESKTOP, { largeFont: true, voice: true });
+      await enterCall(page, ZOOMED);
+      await requireDevGraph(page, await setVoiceFlag(page, "setListenOnly"));
+      await page.locator("[data-testid='vw-signal']").click();
+      await expect(statusBar(page).locator(".vw-stats.visible")).toBeVisible();
+      await expect(statusBar(page).locator(".vw-grant-mic")).toBeVisible();
 
-    await expect(page.locator("[data-testid='message-input']")).toBeInViewport();
-    await expect(page.locator("[data-testid='user-bar']")).toBeInViewport();
-    const bar = await boxOf(page, "deck-status-bar");
-    expect(bar.y + bar.height).toBeLessThanOrEqual(ZOOMED.height);
-    // The bar stops at its 35vh cap and scrolls.
-    expect(bar.height).toBeLessThanOrEqual(ZOOMED.height * 0.35 + 1);
-  });
+      await expect(page.locator("[data-testid='message-input']")).toBeInViewport();
+      await expect(page.locator("[data-testid='user-bar']")).toBeInViewport();
+      const bar = await boxOf(page, "deck-status-bar");
+      expect(bar.y + bar.height).toBeLessThanOrEqual(ZOOMED.height);
+      // The bar stops at its 35vh cap and scrolls.
+      expect(bar.height).toBeLessThanOrEqual(ZOOMED.height * 0.35 + 1);
+    },
+  );
 
-  test("a degraded call at 800 px still shows Unsecured, and a normal one hides Secured", async ({
-    page,
-  }) => {
-    await startDeck(page, DESKTOP, { voice: true });
-    await enterCall(page, { width: 800, height: 700 });
-    const chip = statusBar(page).locator("[data-testid='vw-secured']");
-    // The normal chip is visually hidden at this width but still in the page.
-    const hidden = (await chip.boundingBox())!;
-    expect(hidden.width).toBeLessThanOrEqual(1);
-    await expect(chip).toHaveText("Secured");
+  test(
+    "a degraded call at 800 px still shows Unsecured, and a normal one hides Secured",
+    { tag: "@dev-graph" },
+    async ({ page }) => {
+      await startDeck(page, DESKTOP, { voice: true });
+      await enterCall(page, { width: 800, height: 700 });
+      const chip = statusBar(page).locator("[data-testid='vw-secured']");
+      // The normal chip is visually hidden at this width but still in the page.
+      const hidden = (await chip.boundingBox())!;
+      expect(hidden.width).toBeLessThanOrEqual(1);
+      await expect(chip).toHaveText("Secured");
 
-    test.skip(
-      !(await setVoiceFlag(page, "setEncryptionDegraded")),
-      "needs the dev server's modules",
-    );
-    await expect(chip).toHaveText("Unsecured");
-    await expect(chip).toBeVisible();
-    expect((await chip.boundingBox())!.width).toBeGreaterThan(8);
-  });
+      await requireDevGraph(page, await setVoiceFlag(page, "setEncryptionDegraded"));
+      await expect(chip).toHaveText("Unsecured");
+      await expect(chip).toBeVisible();
+      expect((await chip.boundingBox())!.width).toBeGreaterThan(8);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------

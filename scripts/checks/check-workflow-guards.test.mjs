@@ -3,11 +3,17 @@ import { test } from "node:test";
 import {
   auditWorkflow,
   autoConfirmEnablers,
+  autoConfirmCargoRefs,
+  autoConfirmInBuildConfigs,
   autoConfirmIsDefault,
+  cacheSteps,
   gstreamerBuildDepsMissing,
+  meteredWorkflows,
+  NO_CACHE_WORKFLOWS,
   unboundedPlaywrightInstalls,
   signingKeyHolders,
   signingStepsDoingMore,
+  TAURI_CONFIG,
 } from "./check-workflow-guards.mjs";
 import { readFileSync } from "node:fs";
 
@@ -283,4 +289,134 @@ test("a direct `playwright install --with-deps` or `install-deps` step is caught
       { name: "deps-only.yml", line: 1 },
     ],
   );
+});
+
+// The metered set is read from the workflow files, not from a list.
+test("a workflow that spends is found without being listed", () => {
+  const action =
+    "      - uses: anthropics/claude-code-action@0123456789abcdef0123456789abcdef01234567 # v1";
+  assert.deepEqual(
+    meteredWorkflows([
+      { name: "claude.yml", src: action },
+      { name: "zz.yml", src: "        env:\n          KEY: ${{ secrets.ANTHROPIC_API_KEY }}" },
+      { name: "bracket.yml", src: "          k: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}" },
+      { name: "base.yml", src: "      - uses: anthropics/claude-code-base-action@v1" },
+      { name: "ci.yml", src: "  # anthropics/claude-code-action pins a moving branch\n  j:" },
+      { name: "plain.yml", src: "      - run: npm test" },
+    ]),
+    ["claude.yml", "zz.yml", "bracket.yml", "base.yml"],
+  );
+});
+
+test("the real claude.yml is found as metered and nothing unexpected is", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../../.github/workflows/", import.meta.url);
+  const workflows = readdirSync(dir)
+    .filter((n) => /\.ya?ml$/.test(n))
+    .map((name) => ({ name, src: readFileSync(new URL(name, dir), "utf8") }));
+  assert.deepEqual(meteredWorkflows(workflows), ["claude.yml"]);
+});
+
+const spendingStep =
+  "    steps:\n      - uses: anthropics/claude-code-action@v1\n        with:\n          token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n";
+
+test("a second, ungated job that spends is caught", () => {
+  assert.equal(auditWorkflow(good + "\n" + spendingStep).length, 0, "the gated job may spend");
+  const second = "\n  second:\n    runs-on: ubuntu-latest\n" + spendingStep;
+  assert.ok(missing(good + second).includes("actor allowlist on every spending job"));
+});
+
+test("a spending job whose actor term is outside its if is caught", () => {
+  const second =
+    "\n  second:\n    if: contains(github.event.comment.body, '@claude')\n    env:\n      WHO: ${{ github.actor }}\n" +
+    spendingStep;
+  assert.ok(missing(good + second).includes("actor allowlist on every spending job"));
+});
+
+test("a workflow-level credential needs every job gated", () => {
+  const wide = "env:\n  KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n" + good;
+  assert.equal(auditWorkflow(wide).length, 0);
+  const helper = "\n  helper:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n";
+  assert.ok(missing(wide + helper).includes("actor allowlist on every spending job"));
+});
+
+// Tauri passes a config's build.features to release builds too, and release
+// builds run through Client/package.json's scripts.
+test("e2e-auto-confirm in a Tauri config file or the client package.json is caught", () => {
+  const on = JSON.stringify({ build: { features: ["e2e-auto-confirm"] } });
+  assert.deepEqual(
+    autoConfirmInBuildConfigs([
+      { name: "tauri.conf.json", src: on },
+      { name: "tauri.windows.conf.json", src: on },
+      { name: "tauri.android.conf.json", src: "{}" },
+      { name: "Tauri.toml", src: 'features = ["e2e-auto-confirm"]' },
+      { name: "package.json", src: '{"scripts":{"tauri":"tauri --features e2e-auto-confirm"}}' },
+      { name: "package.json", src: '{"scripts":{"tauri":"tauri"}}' },
+    ]),
+    ["tauri.conf.json", "tauri.windows.conf.json", "Tauri.toml", "package.json"],
+  );
+});
+
+test("every Tauri config file name is in scope", () => {
+  for (const n of [
+    "tauri.conf.json",
+    "tauri.windows.conf.json",
+    "tauri.linux.conf.json5",
+    "Tauri.toml",
+    "Tauri.macos.toml",
+  ]) {
+    assert.ok(TAURI_CONFIG.test(n), n);
+  }
+  for (const n of ["deny.toml", "Cargo.toml", "tauri.conf.json.bak"]) {
+    assert.ok(!TAURI_CONFIG.test(n), n);
+  }
+});
+
+test("a feature that implies e2e-auto-confirm is caught; its own definition is not", () => {
+  const cargo = [
+    "[features]",
+    'default = ["devtools"]',
+    'devtools = ["tauri/devtools", "e2e-auto-confirm"]',
+    "# e2e-auto-confirm: test only",
+    "e2e-auto-confirm = []",
+  ].join("\n");
+  assert.deepEqual(autoConfirmCargoRefs(cargo), [3]);
+  assert.deepEqual(autoConfirmCargoRefs("[features]\ne2e-auto-confirm = []\n"), []);
+});
+
+// The artifact smoke builds a dev revision in the default branch's context and
+// runs inside the release: no step may restore or save a cache.
+test("a cache step in a no-cache workflow is caught", () => {
+  const src = [
+    "    steps:",
+    "      - uses: actions/checkout@abc # v7",
+    "      - uses: actions/setup-node@abc # v7",
+    "        with:",
+    "          node-version: 26",
+    "          package-manager-cache: false",
+    "      - uses: actions/setup-node@abc # v7",
+    "        with:",
+    "          node-version: 26",
+    "      - uses: actions/setup-node@abc # v7",
+    "        with:",
+    "          cache: npm",
+    "          package-manager-cache: false",
+    "      - uses: actions/setup-go@abc # v7",
+    "        with:",
+    "          cache: false",
+    "      - uses: actions/setup-go@abc # v7",
+    "      - uses: actions/cache/restore@abc # v6",
+    "      - name: Rust cache",
+    "        uses: Swatinem/rust-cache@abc # v2",
+    "      - run: echo cache: npm",
+  ].join("\n");
+  assert.deepEqual(cacheSteps(src), [7, 10, 17, 18, 19]);
+});
+
+test("the artifact smoke workflows restore and save no cache", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const name of NO_CACHE_WORKFLOWS) {
+    const src = readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8");
+    assert.deepEqual(cacheSteps(src), [], name);
+  }
 });

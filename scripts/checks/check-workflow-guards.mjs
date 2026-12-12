@@ -18,32 +18,56 @@
 // cost is that these checks are about presence and shape, not semantics — which
 // is the honest limit of what a regression test can claim here.
 //
-// Known limits: text-level, written for one workflow file. It assumes 2-space job
-// indentation and a job-level `if:`, and does not parse YAML edge cases beyond that.
+// Known limits: text-level. It assumes 2-space job indentation and a job-level
+// `if:`, and does not parse YAML edge cases beyond that.
 //
-// Scope: workflows that reference a metered secret. Add one to METERED below
-// when a new workflow starts spending. Separately, every workflow is checked
-// for a reference to the updater signing key, which only release.yml may hold.
+// Scope: every workflow that references a metered credential or the agent
+// action (see SPENDS below), found by reading the files rather than from a
+// list, so a new workflow that spends is checked from its first commit.
+// Separately, every workflow is checked for a reference to the updater signing
+// key, which only release.yml may hold.
 
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-// Workflows whose runs consume a metered credential, and therefore must carry
-// every guard in CHECKS. An unlisted workflow is not checked.
-const METERED = [".github/workflows/claude.yml"];
+// What makes a workflow or a job metered: a model credential (secrets.X,
+// secrets['X'], or an env var of that name) or the agent action itself.
+const SPENDS =
+  /\b(?:ANTHROPIC_[A-Z0-9_]+|CLAUDE_CODE_OAUTH_TOKEN)\b|anthropics\/claude-code(?:-base)?-action\b/;
+
+// YAML comments are not uses. A `#` inside a quoted string is rare enough in
+// these files that the text-level cut is accepted.
+const uncommented = (src) =>
+  src
+    .split("\n")
+    .map((line) => line.replace(/(^|\s)#.*$/, ""))
+    .join("\n");
+
+const spends = (text) => SPENDS.test(uncommented(text));
+
+// The text of each job under `jobs:`, header line included.
+const jobsOf = (src) =>
+  (src.split(/^jobs:\s*$/m)[1] ?? "")
+    .split(/^(?=  (?:[\w-]+|"[^"]+"|'[^']+'):\s*(?:#.*)?$)/m)
+    .filter((job) => /^  \S/.test(job));
+
+// The job's own `if:`, with any block-scalar continuation lines.
+const jobIf = (job) => job.match(/^ {4}if:.*\n(?: {5,}.*\n?)*/m)?.[0] ?? "";
+
+/** Names of the workflows that spend, so must carry every guard in CHECKS. */
+export function meteredWorkflows(workflows) {
+  return workflows.filter(({ src }) => spends(src)).map(({ name }) => name);
+}
 
 // Each check is (name, test, why). `why` is the failure message: it states the
 // invariant a contributor has to restore, not the history behind it.
 // The text of each job under `jobs:` that tests github.actor. Concurrency must
 // live in that block: a workflow-level group, or one on another job, is joined
 // by runs the actor condition skips and can cancel a live run.
-const gatedJobs = (src) =>
-  (src.split(/^jobs:\s*$/m)[1] ?? "")
-    .split(/^(?=  (?:[\w-]+|"[^"]+"|'[^']+'):\s*(?:#.*)?$)/m)
-    .filter((job) => /github\.actor/.test(job.match(/^ {4}if:.*\n(?: {5,}.*\n?)*/m)?.[0] ?? ""));
+const gatedJobs = (src) => jobsOf(src).filter((job) => /github\.actor/.test(jobIf(job)));
 
 // The indented body of a gated job's own `concurrency:` mapping, so a `group` or
 // `cancel-in-progress` key elsewhere in the job (an env, a step) cannot satisfy it.
@@ -76,6 +100,19 @@ export const CHECKS = [
     // trigger text says. A content-only condition is satisfied by anyone.
     test: (src) => /github\.actor/.test(src) && /\bif:/.test(src),
     why: "the job condition must constrain github.actor, not only the trigger text — a content-only condition places no limit on who can start a run",
+  },
+  {
+    name: "actor allowlist on every spending job",
+    // A second job that uses the credential is not covered by the first job's
+    // condition, and the concurrency checks above only see gated jobs.
+    // A workflow-level env hands the credential to every job.
+    test: (src) => {
+      const workflowWide = spends(src.split(/^jobs:\s*$/m)[0]);
+      return jobsOf(src)
+        .filter((job) => workflowWide || spends(job))
+        .every((job) => /github\.actor/.test(jobIf(job)));
+    },
+    why: "every job that uses the metered credential or the agent action (all jobs, when a workflow-level env holds it) must carry its own job-level `if:` that constrains github.actor",
   },
 ];
 
@@ -132,6 +169,57 @@ export function autoConfirmIsDefault(cargoSrc) {
   return /^default\s*=\s*\[[^\]]*e2e-auto-confirm/m.test(cargoSrc);
 }
 
+// Any other Cargo.toml line that names the feature: another feature that
+// implies it would switch it on whenever that feature is on (default included).
+// Only its own definition line may name it.
+export function autoConfirmCargoRefs(cargoSrc) {
+  return cargoSrc
+    .split("\n")
+    .map((text, i) => ({ text: text.replace(/#.*$/, ""), line: i + 1 }))
+    .filter(({ text }) => /e2e-auto-confirm/.test(text) && !/^\s*e2e-auto-confirm\s*=/.test(text))
+    .map(({ line }) => line);
+}
+
+// Tauri passes a config file's build.features to every cargo build it runs,
+// release builds included, and merges the platform files (tauri.<os>.conf.json)
+// into tauri.conf.json; release.yml builds through Client/package.json's
+// `tauri` script. None of these may name the feature: the E2E build passes it
+// on its own command line.
+export const TAURI_CONFIG = /^(?:tauri(?:\.[\w-]+)?\.conf\.json5?|Tauri(?:\.[\w-]+)?\.toml)$/;
+
+export function autoConfirmInBuildConfigs(files) {
+  return files.filter(({ src }) => /e2e-auto-confirm/.test(src)).map(({ name }) => name);
+}
+
+// The desktop artifact smoke runs inside the tag-triggered release and, on the
+// schedule, builds dev in the default branch's context, so neither of its
+// files may restore or save a cache. Text-level, per step: a cache action, or
+// a setup action whose built-in cache is not switched off.
+export const NO_CACHE_WORKFLOWS = ["client-artifact-smoke.yml", "client-artifact-smoke-target.yml"];
+
+export function cacheSteps(src) {
+  const lines = src.split("\n");
+  const starts = lines.flatMap((text, i) => (/^\s*- /.test(text) ? [i] : []));
+  return starts
+    .map((start, k) => ({
+      line: start + 1,
+      text: lines.slice(start, starts[k + 1] ?? lines.length).join("\n"),
+    }))
+    .filter(({ text }) => {
+      const uses = /^\s*-?\s*uses:\s*([^@\s]+)/m.exec(text)?.[1]?.toLowerCase() ?? "";
+      if (/^actions\/cache(?:\/|$)/.test(uses) || uses === "swatinem/rust-cache") return true;
+      if (uses === "actions/setup-node") {
+        return (
+          !/^\s*package-manager-cache:\s*false\s*$/m.test(text) ||
+          /^\s*cache:\s*(?!false\s*$)\S/m.test(text)
+        );
+      }
+      if (uses === "actions/setup-go") return !/^\s*cache:\s*false\s*$/m.test(text);
+      return false;
+    })
+    .map(({ line }) => line);
+}
+
 // The Linux client links gstreamer-rs for native camera capture, whose -sys
 // crates probe pkg-config at build time. An apt install that sets up a Tauri
 // build (it lists libwebkit2gtk-4.1-dev) without these fails the build.
@@ -173,24 +261,17 @@ export function unboundedPlaywrightInstalls(workflows) {
 function main() {
   const failures = [];
 
-  for (const rel of METERED) {
-    const p = join(ROOT, rel);
-    if (!existsSync(p)) {
-      failures.push(
-        `${rel}: listed in METERED but does not exist — fix the list in ${"scripts/checks/check-workflow-guards.mjs"}`,
-      );
-      continue;
-    }
-    const src = readFileSync(p, "utf8");
-    for (const { name, why } of auditWorkflow(src)) {
-      failures.push(`${rel}: missing ${name} — ${why}`);
-    }
-  }
-
   const workflowsDir = join(ROOT, ".github/workflows");
   const workflows = readdirSync(workflowsDir)
     .filter((name) => /\.ya?ml$/.test(name))
     .map((name) => ({ name, src: readFileSync(join(workflowsDir, name), "utf8") }));
+
+  const metered = meteredWorkflows(workflows);
+  for (const { name: file, src } of workflows.filter(({ name }) => metered.includes(name))) {
+    for (const { name, why } of auditWorkflow(src)) {
+      failures.push(`.github/workflows/${file}: missing ${name} — ${why}`);
+    }
+  }
   for (const name of signingKeyHolders(workflows)) {
     failures.push(
       `.github/workflows/${name}: references the updater signing key — only ${SIGNING_KEY_HOLDER} may sign; build unsigned elsewhere`,
@@ -214,15 +295,39 @@ function main() {
       `.github/workflows/${name}: installs Tauri's Linux build deps without ${GSTREAMER_BUILD_DEPS.join(" and ")} — the client's gstreamer-sys build needs them`,
     );
   }
+  for (const { name, src } of workflows.filter(({ name }) => NO_CACHE_WORKFLOWS.includes(name))) {
+    for (const line of cacheSteps(src)) {
+      failures.push(
+        `.github/workflows/${name}:${line}: restores or saves a cache — this workflow runs in the release and builds dev on the default branch's schedule, so it must use none (set package-manager-cache: false / cache: false)`,
+      );
+    }
+  }
   for (const { name, line } of unboundedPlaywrightInstalls(workflows)) {
     failures.push(
       `.github/workflows/${name}:${line}: runs \`playwright install --with-deps\` or \`playwright install-deps\` directly — use \`bash ../scripts/ci/playwright-install.sh\` so the apt phase is bounded and attributed to its own step`,
     );
   }
   const cargo = "Client/src-tauri/Cargo.toml";
-  if (autoConfirmIsDefault(readFileSync(join(ROOT, cargo), "utf8"))) {
+  const cargoSrc = readFileSync(join(ROOT, cargo), "utf8");
+  if (autoConfirmIsDefault(cargoSrc)) {
     failures.push(
       `${cargo}: e2e-auto-confirm is in the default features — shipped builds would skip the cert-pin dialog`,
+    );
+  }
+  for (const line of autoConfirmCargoRefs(cargoSrc)) {
+    failures.push(
+      `${cargo}:${line}: names e2e-auto-confirm outside its own definition — no other feature may imply it`,
+    );
+  }
+  const configs = [
+    ...readdirSync(join(ROOT, "Client/src-tauri"))
+      .filter((name) => TAURI_CONFIG.test(name))
+      .map((name) => `Client/src-tauri/${name}`),
+    "Client/package.json",
+  ].map((name) => ({ name, src: readFileSync(join(ROOT, name), "utf8") }));
+  for (const name of autoConfirmInBuildConfigs(configs)) {
+    failures.push(
+      `${name}: names e2e-auto-confirm — release builds read this file too; only the E2E build's own command line may enable it`,
     );
   }
 
@@ -235,7 +340,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    `${CHECKS.length} guard(s) present in ${METERED.length} metered workflow(s): ${METERED.join(", ")}`,
+    `${CHECKS.length} guard(s) present in ${metered.length} metered workflow(s): ${metered.join(", ")}`,
   );
 }
 

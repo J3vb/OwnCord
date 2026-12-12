@@ -49,7 +49,13 @@ function npmCliPath(command) {
 /** A step that always runs. `label`, when set, replaces the dumped argv in the
  *  printed banner — used by the chunked prettier steps, whose argument list is
  *  thousands of paths. */
-const step = (cmd, args, cwd = ".", label = "") => ({ cmd, args, cwd, label });
+const step = (cmd, args, cwd = ".", label = "", env = undefined) =>
+  env ? { cmd, args, cwd, label, env } : { cmd, args, cwd, label };
+
+// Windows: build.rs embeds the Common Controls manifest in the lib's unit-test
+// executable only with this set (tauri-build gives it to the app binary only).
+// Set for clippy too, so the build script does not rerun between the two.
+const WIN_TEST_MANIFEST = WIN ? { OWNCORD_WINDOWS_TEST_MANIFEST: "1" } : undefined;
 
 /**
  * A step that is skipped, with a printed reason, when `probe` is not on PATH.
@@ -193,6 +199,9 @@ const CHECK_CLIENT = [
   // matchers: the audit, and the pattern the Playwright configs actually apply.
   step("node", ["--test", "scripts/check-quarantine.test.mjs"], "Client"),
   step("node", ["scripts/check-quarantine.mjs"], "Client"),
+  // Every e2e spec must be selected by some Playwright project.
+  step("node", ["--test", "scripts/check-e2e-specs.test.mjs"], "Client"),
+  step("node", ["scripts/check-e2e-specs.mjs"], "Client"),
   step("node", ["--test", "scripts/check-artifact-size.test.mjs"], "Client"),
   step(
     "node",
@@ -211,12 +220,31 @@ const CHECK_CLIENT = [
 // for clippy. They differ deliberately; do not "align" them.
 const CHECK_RUST = [
   step("cargo", ["fmt", "--all", "--", "--check"], "Client/src-tauri"),
-  step("cargo", ["test", "--lib"], "Client/src-tauri"),
+  step("cargo", ["test", "--lib"], "Client/src-tauri", "", WIN_TEST_MANIFEST),
   step("cargo", ["test", "-p", "owncord-parse"], "Client/src-tauri"),
-  step("cargo", ["clippy", "--all-targets", "--", "-D", "warnings"], "Client/src-tauri"),
+  step(
+    "cargo",
+    ["clippy", "--all-targets", "--", "-D", "warnings"],
+    "Client/src-tauri",
+    "",
+    WIN_TEST_MANIFEST,
+  ),
   step(
     "cargo",
     ["clippy", "-p", "owncord-parse", "--all-targets", "--", "-D", "warnings"],
+    "Client/src-tauri",
+  ),
+  step(
+    "cargo",
+    [
+      "check",
+      "--locked",
+      "--bins",
+      "--manifest-path",
+      "crates/owncord-parse/fuzz/Cargo.toml",
+      "--target-dir",
+      "target/fuzz-check",
+    ],
     "Client/src-tauri",
   ),
 ];
@@ -263,6 +291,9 @@ const CHECK_DOCS = [
   step("node", ["scripts/checks/check-comment-ids.mjs"], "."),
   // The vendored LiveKit patch doc lists every OWNCORD-PATCH marker in the crate.
   step("node", ["--test", "scripts/checks/check-vendor-patches.test.mjs"], "."),
+  // Its upstream comparison needs the network and runs in Rust Unit Tests
+  // (CI_ONLY_NODE_STEPS); the self-test runs here.
+  step("node", ["--test", "scripts/checks/check-vendor-upstream.test.mjs"], "."),
   // Offline self-tests of scripts that otherwise run only at night or at tag
   // time, some against the real docs/STATUS.md and CHANGELOG.md.
   step("node", ["--test", "Server/scripts/k6/ws-load.test.mjs"], "."),
@@ -533,6 +564,7 @@ function runTask(name, options = {}) {
       cwd,
       stdio: "inherit",
       shell: false,
+      env: s.env ? { ...process.env, ...s.env } : process.env,
     });
     if (r.error && r.error.code !== "ENOENT") {
       console.error(`\nFAILED: ${attempt} could not be started: ${r.error.code}`);

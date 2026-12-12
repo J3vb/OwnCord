@@ -39,6 +39,19 @@ export const REQUIRED_FIELDS = {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * The furthest `expires` may lie ahead of the day the guard runs. An entry is
+ * looked at again at least this often: renewing it is a new PR with a new
+ * date, which the guard checks the same way.
+ */
+export const MAX_QUARANTINE_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** True when the spec spells `title` as a whole string literal. */
+function namesTitle(src, title) {
+  return ['"', "'", "`"].some((q) => src.includes(`${q}${title}${q}`));
+}
+
+/**
  * RegExp matching every quarantined test, by `file` then `title`. Playwright
  * greps the spec path relative to the config's own folder, so the same spec
  * reads `tests/e2e/native/x.spec.ts` under the root config and
@@ -104,10 +117,11 @@ export function auditQuarantine({ entries, today = new Date(), readFile }) {
       const src = readFile(entry.file);
       if (src === undefined) {
         failures.push(`${at}: ${entry.file} does not exist — remove the entry or fix the path`);
-      } else if (!src.includes(entry.title)) {
+      } else if (!namesTitle(src, entry.title)) {
         failures.push(
           `${at}: ${entry.file} does not contain a test titled ${JSON.stringify(entry.title)} — ` +
-            "the test was renamed or removed, so remove the entry",
+            "the test was renamed or removed, so remove the entry (the title is the whole " +
+            "string the spec passes to test(), not a part of it)",
         );
       }
     }
@@ -117,6 +131,11 @@ export function auditQuarantine({ entries, today = new Date(), readFile }) {
       if (expires < today)
         failures.push(
           `${at}: expired on ${entry.expires} — fix the flake and remove the entry, or renew it with a new reason`,
+        );
+      else if (expires.getTime() - today.getTime() > (MAX_QUARANTINE_DAYS + 1) * DAY_MS)
+        failures.push(
+          `${at}: expires on ${entry.expires}, more than ${MAX_QUARANTINE_DAYS} days ahead — ` +
+            "pick an earlier date; an entry is renewed, with a new reason, when it runs out",
         );
     }
   });

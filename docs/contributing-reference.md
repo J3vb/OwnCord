@@ -368,13 +368,25 @@ push.
 
 **Coverage floors.** Never lower a floor to make a change fit.
 
-- **Client:** `Client/coverage-floor.json` sets the aggregate statement floor,
-  **93%** today. `vitest.config.ts` reads it as its statement threshold, and
-  adds 70% thresholds for branches, functions and lines.
-  `Client/scripts/coverage-floor.sh` checks the same floor in CI.
-- **Server:** `Server/coverage-floor.json` sets an aggregate floor and a floor
-  for each of five core packages (`ws`, `service`, `permissions`, `auth`,
-  `db`). `Server/scripts/coverage-floor.sh` checks them in Server Coverage Floor,
+- **Client:** `Client/coverage-floor.json` holds every client floor: the
+  totals (`aggregate` is statements, **95%** today; branches 90%,
+  functions 93%, lines 96%) and per-glob floors for the voice E2EE,
+  WebSocket, session, credential, identity and permission code, each over the
+  files its glob matches taken together. `vitest.config.ts` turns them all into
+  coverage thresholds through `Client/scripts/coverage-floors.mjs`, which
+  refuses a missing floor or a glob that matches no source file.
+  `Client/scripts/coverage-floor.sh` checks the statements floor again in CI.
+  The totals are whole numbers with 0.2 to 0.8 points of headroom, because
+  PRs merge to `dev` without rebasing on each other and two that each pass
+  alone must not together drop `dev` below a floor. A glob floor is the CI
+  figure truncated to 0.1; one whose figure CI does not print (it spans
+  several files) is an estimate and sits 0.5 lower. A PR that raises a figure
+  may raise its floor.
+- **Server:** `Server/coverage-floor.json` sets an aggregate floor, a floor
+  for each core package (`ws`, `service`, `permissions`, `auth`, `db`, `api`),
+  which the script requires, and floors for further packages such as
+  `clientip`, `origincheck`, `safefetch` and `ws/voicestate`. Ratchet rule:
+  `Server/CLAUDE.md`. `Server/scripts/coverage-floor.sh` checks them in Server Coverage Floor,
   over the merged profile of the two Linux race runs (Server Build & Test
   (ubuntu-latest) and Server Race Tests (db, service, api)). It fails closed: an empty or unreadable profile exits 2
   instead of passing.

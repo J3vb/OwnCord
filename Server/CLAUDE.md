@@ -95,16 +95,21 @@ coraza WAF, prometheus.
 
 ## Coverage floor
 
-`coverage-floor.json` holds the aggregate floor and one floor per core package
-(`ws`, `service`, `permissions`, `auth`, `db`); `db/dbgen` and `cmd/` are
-excluded, spelled without a trailing slash (`cmd`, not `cmd/`). CI checks it in
+`coverage-floor.json` holds the aggregate floor, one floor per core package
+(`ws`, `service`, `permissions`, `auth`, `db`, `api`; the script exits 2 if one
+is missing) and floors for other packages worth pinning (`clientip`,
+`origincheck`, `safefetch`, `ws/voicestate` and more). A key is the exact
+package directory, so `ws` does not cover `ws/voicestate`. `db/dbgen` and
+`cmd/` are excluded, spelled without a trailing slash (`cmd`, not `cmd/`). CI checks it in
 the `Server Coverage Floor` job over the merged profile of the two Linux race
 runs (local commands: the `ci-check` skill's `references/details.md`).
 
 **Ratchet.** A floor is the **lowest Linux figure observed** for that package,
 truncated to 0.1, **minus 0.1 where the package varied between runs** — `ws`
 and the aggregate do vary, because a few `-race` branches in `ws` are
-timing-dependent. A PR that raises a figure raises that floor in the same PR;
+timing-dependent. The script prints only the packages it has floors for; for
+a new one, read `go test -cover`'s figure in the race job logs, which is
+rounded rather than truncated, so take 0.1 off it. A PR that raises a figure raises that floor in the same PR;
 the number in the file is what the branch measured, not a stale one. Nobody
 lowers a floor without a hold-point (HP) entry recording why. The floors track
 Linux only; on Windows the script reports `aggregate` and `ws` under floor, by
