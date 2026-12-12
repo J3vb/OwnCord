@@ -236,7 +236,7 @@ jobs:
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
 
@@ -251,7 +251,7 @@ jobs:
       - name: Lint guardrails (-tags otel,wazero)
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
           skip-save-cache: true
@@ -262,7 +262,7 @@ jobs:
         env:
           GOOS: windows
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
           skip-save-cache: true
@@ -522,7 +522,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            go install golang.org/x/vuln/cmd/govulncheck@v1.8.0 && break
+            go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 && break
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep $((attempt * 10))
           done
@@ -643,7 +643,7 @@ jobs:
         if: matrix.os != 'ubuntu-latest' && env.RUN_SERVER != 'false'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
 
@@ -1178,8 +1178,8 @@ jobs:
       # action by commit SHA.
       - name: Install actionlint
         env:
-          ACTIONLINT_VERSION: 1.7.7
-          ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
           set -euo pipefail
           url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
@@ -1235,8 +1235,8 @@ jobs:
       # commit SHA.
       - name: Install zizmor
         env:
-          ZIZMOR_VERSION: 1.30.1
-          ZIZMOR_SHA256: e65324f4430c2717591937edcec90ccbefaf14c174f8ec9415e03ca875b46e1a
+          ZIZMOR_VERSION: 1.33.1
+          ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
         run: |
           set -euo pipefail
           url="https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
@@ -1346,8 +1346,8 @@ jobs:
 
       - name: Install osv-scanner
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
@@ -1402,8 +1402,8 @@ jobs:
 
       - name: Install cargo-deny
         env:
-          CARGO_DENY_VERSION: 0.20.2
-          CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+          CARGO_DENY_VERSION: 0.22.3
+          CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
         run: |
           set -euo pipefail
           url="https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"

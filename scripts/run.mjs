@@ -159,7 +159,7 @@ const CHECK_SERVER = [
     "golangci-lint",
     ["run", "./..."],
     "Server",
-    "golangci-lint not on PATH — CI pins v2.14.0",
+    "golangci-lint not on PATH — CI pins v2.16.0",
   ),
   ...PROTOCOL_VERIFY,
   ...SQLC_VERIFY,
