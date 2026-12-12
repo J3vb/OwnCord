@@ -47,6 +47,7 @@
 //     docs/api.md                              tests/contract/api-profile-route.test.ts
 //     Server/ws/ready_capabilities.go          tests/contract/ready-capabilities.test.ts
 //     Server/api/batch_handler.go              tests/contract/batch-allow-list.test.ts
+//     Server/api/router_health.go              tests/contract/e2eHandshakeMocks.test.ts
 //     Server/admin/support_event_codes*.go,    src/lib/diagnostics/eventCodes.test.ts
 //       Server/admin/support_redaction.go,
 //       docs/architecture/client-diagnostics.md
@@ -145,6 +146,7 @@ const CLIENT_READS_OUTSIDE = new Set([
   "Server/admin/static/index.html",
   "Server/ws/ready_capabilities.go",
   "Server/api/batch_handler.go",
+  "Server/api/router_health.go",
   "Server/admin/support_redaction.go",
   "docs/architecture/client-diagnostics.md",
   // Built into the About tab and the What's new dialog, and parsed by

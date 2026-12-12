@@ -99,6 +99,14 @@ lists that route, and only that route, with
 `test.use({ replyShapeOptOut: ["METHOD /path"] })`. The filter lives in
 `Client/tests/e2e/support/runtimeErrors.ts`.
 
+The shape check accepts a frame or reply with an optional field missing, as an
+older server sends it. The default sign-in frame (`MOCK_AUTH_OK`) and health
+reply (`healthReply()`) in `Client/tests/e2e/support/handshakeMocks.ts`
+therefore also have a contract test,
+`Client/tests/contract/e2eHandshakeMocks.test.ts`: their field names must equal
+the recorded `fresh-connect` auth_ok and the server's health struct. A case
+about an older server builds its own frame and leaves the defaults alone.
+
 ### Media prerequisites
 
 For media tests, run `node tests/e2e/scripts/install-livekit.mjs`. Then set

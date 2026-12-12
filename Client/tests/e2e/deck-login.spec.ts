@@ -7,7 +7,7 @@
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { buildTauriMockScript, BASE_SESSION_ROUTES } from "./helpers";
+import { buildTauriMockScript, BASE_SESSION_ROUTES, healthReply } from "./helpers";
 import { findUnnamedControls, keyboardReachable, Q1, textContrast } from "./support/accessibility";
 import { undersizedTargets } from "./support/a11yHarness";
 
@@ -36,9 +36,13 @@ async function openBrowser(page: Page): Promise<void> {
         {
           pattern: at(ONLINE, "/api/v1/health"),
           status: 200,
-          body: { status: "ok", online_users: 6 },
+          body: healthReply({ online_users: 6 }),
         },
-        { pattern: at(OFFLINE, "/api/v1/health"), status: 503, body: { status: "degraded" } },
+        {
+          pattern: at(OFFLINE, "/api/v1/health"),
+          status: 503,
+          body: healthReply({ status: "degraded", reason: "database" }),
+        },
         {
           pattern: at(ONLINE, "/api/v1/server-info"),
           status: 200,
