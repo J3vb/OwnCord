@@ -268,8 +268,7 @@ down, a list gets a new entry) fails the **Baseline Raise Label** check until
 the PR carries the label `raise-baseline`. Tightening never needs it.
 
 - **Who may add it:** any contributor or agent working on the PR. The label
-  does not forbid the raise; it makes it visible. A bundle budget may still go
-  up in a 500 B step when a change needs it.
+  does not forbid the raise; it makes it visible.
 - **What else to do:** say in the PR description why each raise is needed. The
   check lists every raise in its summary, with the label or without.
 - **Adding or removing the label** re-runs only that check, not the rest of CI.
@@ -279,6 +278,26 @@ the PR carries the label `raise-baseline`. Tightening never needs it.
   on its own.
 - **Fork PRs:** only someone with triage rights can label them, so a raise from
   a fork waits for a maintainer to add the label.
+
+**Bundle sizes are judged by the PR's own growth.** The Bundle budgets step of
+Client Static Checks builds the client twice, the PR and its base (dev as the
+PR would land on it), and compares each budgeted line of
+`Client/bundle-budgets.json`. Merging dev into your branch does not change the
+verdict, so never push a commit that only raises a bundle number.
+
+- **Growth limit:** a line that grows by more than `growth.limit` (1024 gzip
+  bytes), a new or renamed chunk larger than that, or a lazy chunk that now
+  loads at startup fails the step unless the PR carries `raise-baseline`. The
+  failure names each chunk with its base size, PR size, growth and the limit.
+  Add the label, say in the PR description why the chunk grows, and re-run the
+  failed job; no new push is needed.
+- **Ceilings:** the `budget` numbers are ceilings with about 10 % headroom,
+  reviewed once a month, not raised PR by PR. Over a ceiling fails even with
+  the label, when the PR grows that line; raising a ceiling is itself a
+  loosened baseline and needs the label. A line that dev already has over its
+  ceiling does not fail a PR that does not grow it.
+- **Locally:** `npm run build:budget && npm run check:budgets` (in `Client/`)
+  checks the ceilings and prints the growth against `origin/dev` as a warning.
 
 If a server owner or user would notice your change, add a line to
 `CHANGELOG.md` under `## Unreleased`. Follow that file's "How to write an

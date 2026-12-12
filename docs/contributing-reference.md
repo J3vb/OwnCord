@@ -98,7 +98,7 @@ Run these from `Client/`.
 | `npm run build`              | TypeScript check and Vite production build (alias for `build:desktop`)                                                |
 | `npm run build:desktop`      | TypeScript check and production build of the Tauri target                                                             |
 | `npm run build:budget`       | Scratch `--manifest` build into `dist-budget/` (input to `check:budgets`)                                             |
-| `npm run check:budgets`      | Bundle budget gate: gzip sizes against `bundle-budgets.json`                                                          |
+| `npm run check:budgets`      | Bundle budget gate: gzip ceilings in `bundle-budgets.json`, plus the growth against `origin/dev` as a warning         |
 | `npm run preview`            | Serve the production build with `vite preview`                                                                        |
 | `npm run tauri dev`          | Launch the Tauri app in dev mode                                                                                      |
 | `npm run tauri build`        | Build the release installer (NSIS on Windows, AppImage and deb on Linux)                                              |

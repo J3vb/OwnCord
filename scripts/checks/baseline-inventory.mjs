@@ -366,6 +366,7 @@ function bundleBudgets(d) {
   const out = [
     fact("startup.budget", d.startup?.budget, "max"),
     fact("css.budget", d.css?.budget, "max"),
+    fact("growth.limit", d.growth?.limit, "max"),
   ];
   for (const [name, spec] of Object.entries(d.chunks ?? {})) {
     out.push(fact(`chunks.${name}.budget`, spec.budget, "max"));
