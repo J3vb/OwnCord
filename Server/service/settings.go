@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/J3vb/OwnCord/Server/db"
-	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/J3vb/OwnCord/Server/syncutil"
 )
 
@@ -37,38 +36,49 @@ type SettingsService struct {
 	iconMu     syncutil.Mutex
 	iconRename func(oldpath, newpath string) error
 	iconSnap   *iconSnapshot // guarded by iconMu
-	// onNewMemberWait is told after a save that can change the new-member wait (its own key or the
-	// registration mode); set once in New.
-	onNewMemberWait func()
-	// onMentionLimit is told after a save of the mention budget; set once in New.
-	onMentionLimit func()
-	// onVoiceTextChat is told after a save of the voice text chat switch; set once in New.
-	onVoiceTextChat func()
+	// saveHooks run after a save that wrote any of their keys, each at most once per save, in the order
+	// added; added only while the service is being built (onSaved), never while serving.
+	saveHooks []saveHook
 	// notifier re-sends every connected member's channel affordances after a save that can change the
 	// new-member wait; nil (tests, CLI) skips it.
 	notifier PermissionChangeNotifier
 }
 
-// afterSave drops the caches a saved key feeds and, when the new-member wait may have changed, has the hub
-// re-send connected members' affordances.
+// saveHook is one thing told after a save: a cache to drop or a fan-out to send.
+type saveHook struct {
+	keys []string
+	run  func()
+}
+
+// onSaved adds a hook run after a save that writes any of keys. Call only while building the service.
+func (s *SettingsService) onSaved(run func(), keys ...string) {
+	s.saveHooks = append(s.saveHooks, saveHook{keys: keys, run: run})
+}
+
+// afterSave runs every hook whose keys the save wrote, then, when the new-member wait may have changed, has
+// the hub re-send connected members' affordances: after the hooks, so the wait's cache is already dropped.
 func (s *SettingsService) afterSave(saved map[string]string) {
-	_, waitChanged := saved[NewMemberWaitKey]
-	_, modeChanged := saved[registrationModeKey]
-	if waitChanged || modeChanged {
-		if s.onNewMemberWait != nil {
-			s.onNewMemberWait()
-		}
-		if s.notifier != nil {
-			s.notifier.RoleChanged(RoleFanout{AllConnected: true})
+	for _, h := range s.saveHooks {
+		if savedAny(saved, h.keys) {
+			h.run()
 		}
 	}
-	if _, ok := saved[MentionSpamLimitKey]; ok && s.onMentionLimit != nil {
-		s.onMentionLimit()
-	}
-	if _, ok := saved[VoiceTextChatEnabledKey]; ok && s.onVoiceTextChat != nil {
-		s.onVoiceTextChat()
+	if s.notifier != nil && savedAny(saved, newMemberWaitKeys) {
+		s.notifier.RoleChanged(RoleFanout{AllConnected: true})
 	}
 }
+
+func savedAny(saved map[string]string, keys []string) bool {
+	for _, key := range keys {
+		if _, ok := saved[key]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// newMemberWaitKeys are the saves that can change the new-member wait: its own key or the registration mode.
+var newMemberWaitKeys = []string{NewMemberWaitKey, registrationModeKey}
 
 // SetPermissionNotifier installs the live fan-out port. Call before serving; nil is a no-op.
 func (s *SettingsService) SetPermissionNotifier(n PermissionChangeNotifier) { s.notifier = n }
@@ -76,37 +86,6 @@ func (s *SettingsService) SetPermissionNotifier(n PermissionChangeNotifier) { s.
 // NewSettingsService creates a SettingsService.
 func NewSettingsService(st settingsStore) *SettingsService {
 	return &SettingsService{st: st}
-}
-
-// allowedSettingKeys is the whitelist of keys the admin settings PATCH may write; the policy lives here so no
-// handler grows its own copy.
-var allowedSettingKeys = map[string]struct{}{
-	"server_name":               {},
-	"motd":                      {},
-	AppealContactKey:            {},
-	"require_2fa":               {},
-	"registration_mode":         {},
-	"backup_schedule":           {},
-	"backup_retention":          {},
-	BackupScopeKey:              {},
-	BackupDiskAckKey:            {},
-	db.RetentionDaysKey:         {},
-	UploadBlockedExtensionsKey:  {},
-	UploadAllowedExtensionsKey:  {},
-	AFKTimeoutKey:               {},
-	VoiceOwnerMovableKey:        {},
-	GameActivityEnabledKey:      {},
-	WelcomeChannelKey:           {},
-	VoiceMaxVideoKbpsKey:        {},
-	VoiceRoomMaxUsersKey:        {},
-	ServerUploadMbpsKey:         {},
-	DefaultNotificationLevelKey: {},
-	JoinAlarmCountKey:           {},
-	JoinAlarmMinutesKey:         {},
-	JoinAlarmAutoLockdownKey:    {},
-	NewMemberWaitKey:            {},
-	MentionSpamLimitKey:         {},
-	VoiceTextChatEnabledKey:     {},
 }
 
 // VoiceOwnerMovableKey says whether MOVE_MEMBERS holders may move the owner ("true"/"false"); missing means true.
@@ -155,40 +134,6 @@ const AFKTimeoutDefaultSeconds = 300
 
 var afkTimeoutChoices = []int{60, 300, 900, 1800, 3600}
 
-// inertSettingKeys are shown but read by nothing (config.yaml owns them); a PATCH is refused, not ignored.
-var inertSettingKeys = map[string]struct{}{
-	"max_upload_bytes": {},
-	"voice_quality":    {},
-}
-
-// dedicatedSettingKeys have their own route, so the settings PATCH refuses them: the server icon is a file
-// plus the hash of it, set with PUT /admin/api/server-icon; the lockdown rows with /api/v1/server/lockdown.
-var dedicatedSettingKeys = map[string]string{
-	ServerIconKey:        "the server icon upload",
-	db.LockdownUntilKey:  "the lockdown switch",
-	db.LockdownReasonKey: "the lockdown switch",
-}
-
-// ownerOnlySettingKeys decide the owner-only backup policy: readable (GET /settings is MANAGE_SERVER) but a
-// PATCH touching them must come from the Owner, as they control which backups survive (backup_retention
-// prunes, backup_schedule takes copies). The upload file-type policy and owner moves are owner-only too.
-var ownerOnlySettingKeys = map[string]struct{}{
-	"backup_schedule":          {},
-	"backup_retention":         {},
-	BackupScopeKey:             {},
-	BackupDiskAckKey:           {},
-	UploadBlockedExtensionsKey: {},
-	UploadAllowedExtensionsKey: {},
-	VoiceOwnerMovableKey:       {},
-}
-
-// IsOwnerOnlySettingKey reports whether a key changes the owner-only backup policy, so the PATCH
-// requires the Owner for just those keys.
-func IsOwnerOnlySettingKey(key string) bool {
-	_, ok := ownerOnlySettingKeys[key]
-	return ok
-}
-
 // Backup retention bounds. The minimum is well above 1 so a low value cannot prune the history to the newest
 // file; the maximum mirrors the message-retention ceiling, past which pruneExpiredBackups' -days*24h
 // overflows.
@@ -235,23 +180,9 @@ func (s *SettingsService) Patch(ctx context.Context, actorID int64, updates map[
 	// applied another between the read and the apply.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// Validate all keys before writing anything. %.0w wraps ErrBadRequest without its text: the admin response
-	// bodies are pinned to exactly these messages.
-	for key := range updates {
-		if _, inert := inertSettingKeys[key]; inert {
-			return nil, fmt.Errorf("%s is set in config.yaml, not here%.0w", key, ErrBadRequest)
-		}
-		if route, dedicated := dedicatedSettingKeys[key]; dedicated {
-			return nil, fmt.Errorf("%s is set with %s, not here%.0w", key, route, ErrBadRequest)
-		}
-		if _, ok := allowedSettingKeys[key]; !ok {
-			return nil, fmt.Errorf("unknown setting key: %q%.0w", key, ErrBadRequest)
-		}
-	}
-
 	normalized, err := normalizeSettingUpdates(updates)
 	if err != nil {
-		return nil, fmt.Errorf("%w%.0w", err, ErrBadRequest)
+		return nil, err
 	}
 
 	if value, ok := normalized[WelcomeChannelKey]; ok {
@@ -311,69 +242,6 @@ func (s *SettingsService) Patch(ctx context.Context, actorID int64, updates map[
 	}
 
 	return s.st.GetAllSettings(ctx)
-}
-
-func normalizeSettingUpdates(updates map[string]string) (map[string]string, error) {
-	normalized := make(map[string]string, len(updates))
-	for key, value := range updates {
-		normalized[key] = value
-		if v, ok, err := normalizeValueSetting(key, value); ok {
-			if err != nil {
-				return nil, err
-			}
-			normalized[key] = v
-			continue
-		}
-		switch key {
-		case "require_2fa":
-			parsed, err := parseSettingsPatchBool(value)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", key, err)
-			}
-			if parsed {
-				normalized[key] = "1"
-			} else {
-				normalized[key] = "0"
-			}
-		case registrationModeKey:
-			mode, ok := ParseRegistrationMode(value)
-			if !ok {
-				return nil, fmt.Errorf("%s: must be one of closed, invite, approval, open", key)
-			}
-			normalized[key] = string(mode)
-		case db.RetentionDaysKey:
-			days, err := normalizeRetentionDays(key, value, RetentionMinDays, RetentionMaxDays)
-			if err != nil {
-				return nil, err
-			}
-			normalized[key] = days
-		case "backup_retention":
-			days, err := normalizeRetentionDays(key, value, BackupRetentionMinDays, BackupRetentionMaxDays)
-			if err != nil {
-				return nil, err
-			}
-			normalized[key] = days
-		case UploadBlockedExtensionsKey, UploadAllowedExtensionsKey:
-			list, err := storage.ParseExtensionList(value)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", key, err)
-			}
-			normalized[key] = strings.Join(list, ",")
-		case AFKTimeoutKey:
-			secs, err := normalizeAFKTimeout(key, value)
-			if err != nil {
-				return nil, err
-			}
-			normalized[key] = secs
-		case BackupScopeKey, BackupDiskAckKey, "backup_schedule":
-			v, err := normalizeBackupSetting(key, value)
-			if err != nil {
-				return nil, err
-			}
-			normalized[key] = v
-		}
-	}
-	return normalized, nil
 }
 
 // AFKTimeoutSeconds reads a stored value: the seconds when allowed, AFKTimeoutDefaultSeconds for
