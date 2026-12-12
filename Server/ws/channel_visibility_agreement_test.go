@@ -13,6 +13,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -72,7 +73,7 @@ func sortedKeys(m map[int64]bool) []int64 {
 }
 
 func TestChannelVisibility_RESTWSAgreement(t *testing.T) {
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)
 	svc := service.New(database, limiter)
@@ -171,7 +172,7 @@ func TestChannelVisibility_RESTWSAgreement(t *testing.T) {
 // share a role but carry different channel_user_overrides rows. A per-role memo
 // anywhere in the three paths would show up here as a disagreement.
 func TestChannelVisibility_UserOverrideAgreement(t *testing.T) {
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)
 	svc := service.New(database, limiter)

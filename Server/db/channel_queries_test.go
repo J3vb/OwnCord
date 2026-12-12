@@ -5,25 +5,14 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
-
-// openMigratedMemory opens an in-memory database with the *real* embedded
-// migration set applied. Tests for tables introduced by later migrations
-// (rate_lockouts in 011, user_blocks in 012, events in 014, plugins in 015)
-// use this so they exercise the schema that actually ships rather than the
-// hand-maintained inline subset newSchemaTestDB-family helpers run.
-func openMigratedMemory(t *testing.T) *db.DB {
-	t.Helper()
-	database := openMemory(t)
-	mustDo(t, "Migrate() error", db.Migrate(database))
-	return database
-}
 
 // ─── ListChannels ─────────────────────────────────────────────────────────────
 
 func TestListChannels_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	channels, err := database.ListChannels(context.Background())
 	mustDo(t, "ListChannels() error", err)
@@ -34,7 +23,7 @@ func TestListChannels_Empty(t *testing.T) {
 
 func TestListChannels_ReturnsAll(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	mustCreateChannel(t, database, "general", "text", "", "General chat", 0)
 	mustCreateChannel(t, database, "announcements", "text", "", "", 1)
@@ -50,7 +39,7 @@ func TestListChannels_ReturnsAll(t *testing.T) {
 
 func TestGetChannel_NotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	ch := mustGetChannel(t, database, 9999)
 	if ch != nil {
@@ -60,7 +49,7 @@ func TestGetChannel_NotFound(t *testing.T) {
 
 func TestGetChannel_Found(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	id := mustCreateChannel(t, database, "general", "text", "Public", "hello", 0)
 
@@ -89,7 +78,7 @@ func TestGetChannel_Found(t *testing.T) {
 
 func TestCreateChannel_ReturnsID(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	id := mustCreateChannel(t, database, "test", "text", "", "", 0)
 	if id <= 0 {
@@ -99,7 +88,7 @@ func TestCreateChannel_ReturnsID(t *testing.T) {
 
 func TestCreateChannel_UniqueIDs(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	id1, _ := database.CreateChannel(context.Background(), "ch1", "text", "", "", 0)
 	id2, _ := database.CreateChannel(context.Background(), "ch2", "text", "", "", 1)
@@ -110,7 +99,7 @@ func TestCreateChannel_UniqueIDs(t *testing.T) {
 
 func TestCreateChannel_EmptyCategory(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	id := mustCreateChannel(t, database, "nocategory", "text", "", "", 0)
 	ch, _ := database.GetChannel(context.Background(), id)
@@ -123,7 +112,7 @@ func TestCreateChannel_EmptyCategory(t *testing.T) {
 
 func TestUpdateChannel_ChangesNameAndTopic(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	id, _ := database.CreateChannel(context.Background(), "old", "text", "", "old topic", 0)
 
@@ -143,7 +132,7 @@ func TestUpdateChannel_ChangesNameAndTopic(t *testing.T) {
 
 func TestUpdateChannel_NonExistent(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	// Should not error even for non-existent row (0 rows affected is still ok).
 	err := database.UpdateChannel(context.Background(), 9999, "x", "y", 0)
 	if err != nil {
@@ -155,7 +144,7 @@ func TestUpdateChannel_NonExistent(t *testing.T) {
 
 func TestDeleteChannel_RemovesChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	id, _ := database.CreateChannel(context.Background(), "todelete", "text", "", "", 0)
 
@@ -169,7 +158,7 @@ func TestDeleteChannel_RemovesChannel(t *testing.T) {
 
 func TestDeleteChannel_NonExistent(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	err := database.DeleteChannel(context.Background(), 9999)
 	if err != nil {
 		t.Errorf("DeleteChannel non-existent should not error: %v", err)
@@ -180,7 +169,7 @@ func TestDeleteChannel_NonExistent(t *testing.T) {
 
 func TestGetChannelPermissions_Default(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	chID, _ := database.CreateChannel(context.Background(), "perms", "text", "", "", 0)
 
@@ -194,7 +183,7 @@ func TestGetChannelPermissions_Default(t *testing.T) {
 
 func TestGetChannelPermissions_WithOverride(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	chID, _ := database.CreateChannel(context.Background(), "perms2", "text", "", "", 0)
 	// Insert an override directly.
@@ -220,7 +209,7 @@ func TestGetChannelPermissions_WithOverride(t *testing.T) {
 
 func TestUpsertChannelOverride_InsertAndUpdate(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID, _ := database.CreateChannel(context.Background(), "private", "text", "", "", 0)
 
 	mustDo(t, "UpsertChannelOverride insert", database.UpsertChannelOverride(context.Background(), chID, 4, 0, 0x202))
@@ -241,7 +230,7 @@ func TestUpsertChannelOverride_InsertAndUpdate(t *testing.T) {
 
 func TestDeleteChannelOverride(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID, _ := database.CreateChannel(context.Background(), "private2", "text", "", "", 0)
 
 	mustDo(t, "UpsertChannelOverride", database.UpsertChannelOverride(context.Background(), chID, 4, 0, 0x202))
@@ -260,7 +249,7 @@ func TestDeleteChannelOverride(t *testing.T) {
 
 func TestListChannelRoleOverrides(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID, _ := database.CreateChannel(context.Background(), "private3", "text", "", "", 0)
 
 	mustDo(t, "UpsertChannelOverride", database.UpsertChannelOverride(context.Background(), chID, 4, 0, 0x202))
@@ -295,7 +284,7 @@ func TestListChannelRoleOverrides(t *testing.T) {
 
 func TestSetChannelSlowMode(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID, _ := database.CreateChannel(context.Background(), "slowch", "text", "", "", 0)
 
 	mustDo(t, "SetChannelSlowMode", database.SetChannelSlowMode(context.Background(), chID, 10))
@@ -308,7 +297,7 @@ func TestSetChannelSlowMode(t *testing.T) {
 
 func TestSetChannelSlowMode_Zero(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID, _ := database.CreateChannel(context.Background(), "slowch2", "text", "", "", 0)
 
 	_ = database.SetChannelSlowMode(context.Background(), chID, 30)
@@ -324,7 +313,7 @@ func TestSetChannelSlowMode_Zero(t *testing.T) {
 
 func TestSetChannelVoiceMaxUsers(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID, _ := database.CreateChannel(context.Background(), "voicech", "voice", "", "", 0)
 
 	mustDo(t, "SetChannelVoiceMaxUsers", database.SetChannelVoiceMaxUsers(context.Background(), chID, 25))
@@ -337,7 +326,7 @@ func TestSetChannelVoiceMaxUsers(t *testing.T) {
 
 func TestSetChannelVoiceMaxUsers_Unlimited(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID, _ := database.CreateChannel(context.Background(), "voicech2", "voice", "", "", 0)
 
 	_ = database.SetChannelVoiceMaxUsers(context.Background(), chID, 10)
@@ -353,7 +342,7 @@ func TestSetChannelVoiceMaxUsers_Unlimited(t *testing.T) {
 
 func TestChannel_DefaultNotificationLevel_RoundTripAndConstraint(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	id, err := database.CreateChannelIn(ctx, db.NewChannel{Name: "news", Type: "text", DefaultNotificationLevel: db.NotificationLevelMentions})

@@ -72,6 +72,7 @@ var UnusedExportAllow = map[string]string{
 	"db.(*DB).GetMentionCount":                             "read-back used by db, ws and service tests",
 	"db.(*DB).GetReactions":                                "read-back used by ws and service tests",
 	"db.MigrateFS":                                         "migration runner over a fixture filesystem, used by app tests",
+	"internal/testdb.Open":                                 "migrated in-memory database opener used by other packages' tests",
 	"internal/alphasnap.Copy":                              "alpha snapshot fixture copier used by db and service tests",
 	"service.(*PermissionService).SetInvalidationObserver": "observer hook installed by admin and service tests",
 	"service.(*PushService).SetEndpointResolver":           "resolver seam used by the api push handler test",

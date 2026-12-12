@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 type pinFixture struct {
@@ -18,7 +19,7 @@ type pinFixture struct {
 
 func newPinFixture(t *testing.T) pinFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "alice")
 	bob := seedUser(t, database, "bob")
 	ch := seedChannel(t, database, "general")

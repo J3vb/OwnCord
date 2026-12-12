@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -18,7 +19,7 @@ import (
 // returned before the lookup. MX-10: pathInt64 used to let 0 and negative ids
 // through to the service on all of these routes.
 func TestAdminAPI_PathIDRoutes_RefuseNonPositiveAndNonNumericIDs(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)

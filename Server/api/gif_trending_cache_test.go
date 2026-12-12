@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/api"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // countKlipy is stubKlipy that counts upstream calls.
@@ -31,7 +32,7 @@ func countKlipy(t *testing.T) *atomic.Int32 {
 // window cost one upstream call and get the same page. A different page size
 // is its own entry.
 func TestGIFTrendingIsCachedBriefly(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "giftrend", 4)
 	hits := countKlipy(t)
 	router := buildGIFRouter(database, "server-side-key")
@@ -54,7 +55,7 @@ func TestGIFTrendingIsCachedBriefly(t *testing.T) {
 
 // Search answers are per term and stay live.
 func TestGIFSearchIsNotCached(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifsearch", 4)
 	hits := countKlipy(t)
 	router := buildGIFRouter(database, "server-side-key")
@@ -70,7 +71,7 @@ func TestGIFSearchIsNotCached(t *testing.T) {
 
 // A failed trending call is not kept: the next open asks again.
 func TestGIFTrendingFailureIsNotCached(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "giftrendfail", 4)
 	stubKlipy(t, `{}`, http.StatusInternalServerError)
 	router := buildGIFRouter(database, "server-side-key")

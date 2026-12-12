@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/migrations"
 )
 
@@ -97,7 +98,7 @@ func TestReportSourceNSFW_Backfill(t *testing.T) {
 // filing, set by any later labelling, and never cleared by unlabelling.
 func TestReportSourceNSFW_TriggersAreSticky(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	reporter := mustCreateUser(t, database, "src-reporter", "x", 4)
 	f := &sourceNSFWFixture{t: t, database: database, reporter: reporter}
 	labelled, plain := f.channel(true), f.channel(false)

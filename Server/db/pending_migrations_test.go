@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/migrations"
 )
 
@@ -42,7 +43,7 @@ func TestPendingMigrations(t *testing.T) {
 	})
 
 	t.Run("fully migrated database reports nothing", func(t *testing.T) {
-		database := openMigratedMemory(t)
+		database := testdb.Open(t)
 		pending, err := db.PendingMigrations(database)
 		mustDo(t, "PendingMigrations", err)
 		if len(pending) != 0 {

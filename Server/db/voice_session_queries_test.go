@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func mustSession(t *testing.T, database *db.DB, chID int64) *db.VoiceChannelSession {
@@ -22,7 +23,7 @@ func mustSession(t *testing.T, database *db.DB, chID int64) *db.VoiceChannelSess
 }
 
 func TestVoiceSession_FirstJoinStartsIt_LaterJoinsKeepIt(t *testing.T) {
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a := seedVoiceUser(t, database, "sess-a")
 	b := seedVoiceUser(t, database, "sess-b")
@@ -54,7 +55,7 @@ func TestVoiceSession_FirstJoinStartsIt_LaterJoinsKeepIt(t *testing.T) {
 
 // Edge case 2 of the plan: everyone leaves, someone joins again.
 func TestVoiceSession_EmptiedChannelStartsFreshOnNextJoin(t *testing.T) {
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a := seedVoiceUser(t, database, "fresh-a")
 	b := seedVoiceUser(t, database, "fresh-b")
@@ -90,7 +91,7 @@ func TestVoiceSession_EmptiedChannelStartsFreshOnNextJoin(t *testing.T) {
 }
 
 func TestVoiceSession_SwitchingIntoAnEmptyChannelStartsItsSession(t *testing.T) {
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a := seedVoiceUser(t, database, "switch-a")
 	ch1 := seedVoiceChannel(t, database, "switch-1")
@@ -107,7 +108,7 @@ func TestVoiceSession_SwitchingIntoAnEmptyChannelStartsItsSession(t *testing.T) 
 }
 
 func TestVoiceSession_StatusNeedsMembershipAndRevRises(t *testing.T) {
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a := seedVoiceUser(t, database, "rev-a")
 	outsider := seedVoiceUser(t, database, "rev-out")
@@ -130,7 +131,7 @@ func TestVoiceSession_StatusNeedsMembershipAndRevRises(t *testing.T) {
 }
 
 func TestVoiceSession_StatusOnAChannelWithoutARowStartsAtItsEarliestJoin(t *testing.T) {
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a := seedVoiceUser(t, database, "norow-a")
 	ch := seedVoiceChannel(t, database, "norow-vc")
@@ -148,7 +149,7 @@ func TestVoiceSession_StatusOnAChannelWithoutARowStartsAtItsEarliestJoin(t *test
 }
 
 func TestVoiceJoinTime(t *testing.T) {
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a := seedVoiceUser(t, database, "time-a")
 	ch := seedVoiceChannel(t, database, "time-vc")
@@ -168,7 +169,7 @@ func TestVoiceJoinTime(t *testing.T) {
 }
 
 func TestVoiceSession_OnlyServerVoiceChannelsGetOne(t *testing.T) {
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a := seedVoiceUser(t, database, "sess-dm-a")
 	dm := mustCreateChannel(t, database, "sess-dm", "dm", "", "", 0)

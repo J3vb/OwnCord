@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Small query helpers the larger flows call indirectly; pinned here so their
@@ -11,7 +13,7 @@ import (
 
 func TestDeleteOtherSessions_KeepsTheCurrentOne(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "multi", "hash", 4)
 	keep, err := database.CreateSession(ctx, uid, "tok-keep", "laptop", "10.0.0.1")
@@ -33,7 +35,7 @@ func TestDeleteOtherSessions_KeepsTheCurrentOne(t *testing.T) {
 
 func TestGetRoleForUser_ReadsTheRole(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "member", "hash", 4)
 	role, err := database.GetRoleForUser(ctx, uid)
@@ -47,7 +49,7 @@ func TestGetRoleForUser_ReadsTheRole(t *testing.T) {
 
 func TestDMChannel_ParticipantsAndLookup(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a, _ := database.CreateUser(ctx, "alice", "hash", 4)
 	b, _ := database.CreateUser(ctx, "bob", "hash", 4)
@@ -69,7 +71,7 @@ func TestDMChannel_ParticipantsAndLookup(t *testing.T) {
 
 func TestCountEventsInRange(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	for seq := int64(1); seq <= 3; seq++ {
 		mustDo(t, "PersistEvent", database.PersistEvent(ctx, seq, "chat_message", 1, []byte(`{}`)))

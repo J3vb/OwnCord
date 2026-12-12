@@ -9,6 +9,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -39,7 +40,7 @@ func TestDeleteAccount_ResolvesClientIPThroughTrustedProxy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			database := newMigratedAuthTestDB(t)
+			database := testdb.Open(t)
 			limiter := auth.NewRateLimiter()
 			rec := &deleteIPRecorder{AuthService: service.NewAuthService(database, limiter, testTOTPKey, nil)}
 

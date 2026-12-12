@@ -7,6 +7,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -41,8 +42,8 @@ func TestGetChannelPermissions_ReturnsAllRoles(t *testing.T) {
 	if resp.ChannelID != chID && resp.ChannelID != 1 {
 		t.Errorf("channel_id = %d", resp.ChannelID)
 	}
-	if len(resp.Roles) != 3 {
-		t.Fatalf("expected 3 roles, got %d", len(resp.Roles))
+	if len(resp.Roles) != 4 {
+		t.Fatalf("expected 4 roles, got %d", len(resp.Roles))
 	}
 	if resp.Roles[0].RoleName != "Owner" {
 		t.Errorf("first role = %q, want Owner (position desc)", resp.Roles[0].RoleName)
@@ -85,15 +86,15 @@ func TestPutChannelPermission_PersistsAndPropagates(t *testing.T) {
 
 	// A member of the targeted role, so the narrowed invalidation has someone
 	// to evict. Users of other roles must NOT be evicted.
-	memberID := mustCreateUser(t, database, "role3member", "hash", 3)
+	memberID := mustCreateUser(t, database, "role3member", "hash", 4)
 
 	denyPrivate := permissions.ReadMessages | permissions.ConnectVoice
 	body := map[string]any{"allow": 0, "deny": denyPrivate}
 	w := doRequest(t, handler, http.MethodPut,
-		"/channels/"+itoa(chID)+"/permissions/3", token, body)
+		"/channels/"+itoa(chID)+"/permissions/4", token, body)
 	requireStatus(t, w, http.StatusOK)
 
-	allow, deny := channelPerms(t, database, chID, 3)
+	allow, deny := channelPerms(t, database, chID, 4)
 	if allow != 0 || deny != denyPrivate {
 		t.Errorf("persisted override = (%#x, %#x), want (0, %#x)", allow, deny, denyPrivate)
 	}
@@ -122,10 +123,10 @@ func TestPutChannelPermission_MasksUnknownBits(t *testing.T) {
 	// 0x20000000 (bit 29) is an undefined bit — it must be dropped.
 	body := map[string]any{"allow": 0x20000000 | permissions.SendMessages, "deny": 0x20000000}
 	w := doRequest(t, handler, http.MethodPut,
-		"/channels/"+itoa(chID)+"/permissions/3", token, body)
+		"/channels/"+itoa(chID)+"/permissions/4", token, body)
 	requireStatus(t, w, http.StatusOK)
 
-	allow, deny := channelPerms(t, database, chID, 3)
+	allow, deny := channelPerms(t, database, chID, 4)
 	if allow != permissions.SendMessages {
 		t.Errorf("allow = %#x, want %#x (unknown bits dropped)", allow, permissions.SendMessages)
 	}
@@ -145,7 +146,7 @@ func TestPutChannelPermission_UnknownRole(t *testing.T) {
 }
 
 func TestPutChannelPermission_NonAdminForbidden(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_ = createAdminUser(t, database)
 	memberToken := createMemberUser(t, database)
@@ -153,7 +154,7 @@ func TestPutChannelPermission_NonAdminForbidden(t *testing.T) {
 	chID := mustCreateChannel(t, database, "secret4", "text")
 
 	w := doRequest(t, handler, http.MethodPut,
-		"/channels/"+itoa(chID)+"/permissions/3", memberToken, map[string]any{"allow": 0, "deny": 2})
+		"/channels/"+itoa(chID)+"/permissions/4", memberToken, map[string]any{"allow": 0, "deny": 2})
 	if w.Code != http.StatusForbidden && w.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 403/401; body: %s", w.Code, w.Body.String())
 	}
@@ -163,20 +164,20 @@ func TestPutChannelPermission_NonAdminForbidden(t *testing.T) {
 // permission bit their own role lacks (e.g. MANAGE_SERVER) by writing it into
 // a channel override — the escalation this override endpoint must refuse.
 func TestPutChannelPermission_ModeratorCannotEscalate(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 
 	chID := mustCreateChannel(t, database, "escalate", "text")
 
 	// Target a role below the Moderator's own position (Member, position 40)
 	// so only the escalation guard, not the hierarchy guard, is exercised.
 	w := doRequest(t, handler, http.MethodPut,
-		"/channels/"+itoa(chID)+"/permissions/3", modToken,
+		"/channels/"+itoa(chID)+"/permissions/4", modToken,
 		map[string]any{"allow": permissions.ManageServer, "deny": 0})
 	requireStatus(t, w, http.StatusForbidden)
 
-	allow, deny := channelPerms(t, database, chID, 3)
+	allow, deny := channelPerms(t, database, chID, 4)
 	if allow != 0 || deny != 0 {
 		t.Errorf("forbidden grant persisted: (%#x, %#x)", allow, deny)
 	}
@@ -190,11 +191,11 @@ func TestPutChannelPermission_AdministratorCanGrantAnyBit(t *testing.T) {
 	chID := mustCreateChannel(t, database, "admin-grant", "text")
 
 	w := doRequest(t, handler, http.MethodPut,
-		"/channels/"+itoa(chID)+"/permissions/3", token,
+		"/channels/"+itoa(chID)+"/permissions/4", token,
 		map[string]any{"allow": permissions.ManageServer, "deny": 0})
 	requireStatus(t, w, http.StatusOK)
 
-	allow, _ := channelPerms(t, database, chID, 3)
+	allow, _ := channelPerms(t, database, chID, 4)
 	if allow != permissions.ManageServer {
 		t.Errorf("allow = %#x, want %#x", allow, permissions.ManageServer)
 	}
@@ -204,9 +205,9 @@ func TestPutChannelPermission_AdministratorCanGrantAnyBit(t *testing.T) {
 // above the actor's own position, even when the requested bits are within
 // the actor's own mask — mirroring service.requireBelowActor.
 func TestPutChannelPermission_RefusesEqualOrHigherRole(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 
 	chID := mustCreateChannel(t, database, "hierarchy", "text")
 
@@ -215,7 +216,7 @@ func TestPutChannelPermission_RefusesEqualOrHigherRole(t *testing.T) {
 		roleID string
 	}{
 		{"higher role (Admin, position 80)", "2"},
-		{"own role (Moderator, position 60)", "10"},
+		{"own role (Moderator, position 60)", "3"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -236,13 +237,13 @@ func TestDeleteChannelPermission_ClearsOverride(t *testing.T) {
 	if err := database.UpsertChannelOverride(context.Background(), chID, 3, 0, permissions.ReadMessages); err != nil {
 		t.Fatalf("UpsertChannelOverride: %v", err)
 	}
-	memberID := mustCreateUser(t, database, "role3clear", "hash", 3)
+	memberID := mustCreateUser(t, database, "role3clear", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodDelete,
-		"/channels/"+itoa(chID)+"/permissions/3", token, nil)
+		"/channels/"+itoa(chID)+"/permissions/4", token, nil)
 	requireStatus(t, w, http.StatusNoContent)
 
-	allow, deny := channelPerms(t, database, chID, 3)
+	allow, deny := channelPerms(t, database, chID, 4)
 	if allow != 0 || deny != 0 {
 		t.Errorf("override still present: (%#x, %#x)", allow, deny)
 	}
@@ -259,7 +260,7 @@ func TestDeleteChannelPermission_ClearsOverride(t *testing.T) {
 
 	// Deleting again is idempotent.
 	w = doRequest(t, handler, http.MethodDelete,
-		"/channels/"+itoa(chID)+"/permissions/3", token, nil)
+		"/channels/"+itoa(chID)+"/permissions/4", token, nil)
 	expectStatus(t, w, http.StatusNoContent)
 }
 
@@ -268,9 +269,9 @@ func TestDeleteChannelPermission_ClearsOverride(t *testing.T) {
 // therefore refuse targets at or above the actor's own position, mirroring
 // TestPutChannelPermission_RefusesEqualOrHigherRole (A-2026-08-01).
 func TestDeleteChannelPermission_RefusesEqualOrHigherRole(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 
 	chID := mustCreateChannel(t, database, "hierarchy-del", "text")
 
@@ -279,7 +280,7 @@ func TestDeleteChannelPermission_RefusesEqualOrHigherRole(t *testing.T) {
 		roleID int64
 	}{
 		{"higher role (Admin, position 80)", 2},
-		{"own role (Moderator, position 60)", 10},
+		{"own role (Moderator, position 60)", 3},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -323,7 +324,7 @@ func TestDeleteChannelPermission_UnknownRole(t *testing.T) {
 // handler must apply requireGrantableOverride to the override being REMOVED,
 // not skip it just because the hierarchy guard alone passes.
 func TestDeleteChannelPermission_EscalationGuard(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	// Helper role: low position, base permissions include MANAGE_MESSAGES.
@@ -337,7 +338,7 @@ func TestDeleteChannelPermission_EscalationGuard(t *testing.T) {
 
 	// Actor: MANAGE_CHANNELS holder without MANAGE_MESSAGES or ADMINISTRATOR,
 	// ranked above Helper so only the escalation guard is exercised.
-	_, modToken := createRoleUser(t, database, 10, "Moderator", permissions.ManageChannels, 70, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", permissions.ManageChannels, 70, "moduser")
 
 	chID := mustCreateChannel(t, database, "escalate-del", "text")
 	if err := database.UpsertChannelOverride(context.Background(), chID, 20, 0, permissions.ManageMessages); err != nil {
@@ -360,7 +361,7 @@ func TestDeleteChannelPermission_EscalationGuard(t *testing.T) {
 // deny is a grant. requireGrantableOverride must see the bits being REMOVED
 // by this write, not just the (trivially empty) bits being written.
 func TestPutChannelPermission_ClearByZeroMaskEscalationGuard(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	if _, err := database.ExecContext(context.Background(),
@@ -370,7 +371,7 @@ func TestPutChannelPermission_ClearByZeroMaskEscalationGuard(t *testing.T) {
 	); err != nil {
 		t.Fatalf("seed Helper role: %v", err)
 	}
-	_, modToken := createRoleUser(t, database, 10, "Moderator", permissions.ManageChannels, 70, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", permissions.ManageChannels, 70, "moduser")
 
 	chID := mustCreateChannel(t, database, "escalate-zero", "text")
 	if err := database.UpsertChannelOverride(context.Background(), chID, 20, 0, permissions.ManageMessages); err != nil {

@@ -17,17 +17,13 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"go.uber.org/goleak"
 )
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-func newAPITestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, apiTestSchema)
-}
 
 // ok is a trivial handler that responds 200 OK to confirm the middleware
 // passed the request through.
@@ -45,7 +41,7 @@ func withBearer(req *http.Request, token string) *http.Request {
 
 func TestAuthMiddleware_ValidToken(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	_, token, _ := seedLoginSession(t, database, "alice", 4)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(http.HandlerFunc(ok))
@@ -63,7 +59,7 @@ func TestAuthMiddleware_ValidToken(t *testing.T) {
 // request.
 func TestAuthMiddleware_TouchSessionThrottled(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	_, token, hash := seedLoginSession(t, database, "touchy", 4)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(http.HandlerFunc(ok))
@@ -111,7 +107,7 @@ func TestAuthMiddleware_TouchSessionThrottled(t *testing.T) {
 // request after the throttle interval slides expires_at, and a second request
 // inside the interval writes nothing.
 func TestAuthMiddleware_TouchSlidesExpiry(t *testing.T) {
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	_, token, hash := seedLoginSession(t, database, "slider", 4)
 
 	t0 := time.Now()
@@ -165,7 +161,7 @@ func TestAuthMiddleware_TouchSlidesExpiry(t *testing.T) {
 
 func TestAuthMiddleware_MissingToken(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(http.HandlerFunc(ok))
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -176,7 +172,7 @@ func TestAuthMiddleware_MissingToken(t *testing.T) {
 
 func TestAuthMiddleware_ValidAPIToken(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	uid := mustCreateUser(t, database, "botuser", "hash", 4)
 	token, _ := auth.GenerateToken()
 	if _, err := database.CreateAPIToken(context.Background(), uid, auth.HashToken(token), "ci", nil); err != nil {
@@ -205,7 +201,7 @@ func TestAuthMiddleware_ValidAPIToken(t *testing.T) {
 
 func TestAuthMiddleware_RevokedAPIToken(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	uid := mustCreateUser(t, database, "botuser2", "hash", 4)
 	token, _ := auth.GenerateToken()
 	id, _ := database.CreateAPIToken(context.Background(), uid, auth.HashToken(token), "ci", nil)
@@ -222,7 +218,7 @@ func TestAuthMiddleware_RevokedAPIToken(t *testing.T) {
 
 func TestAuthMiddleware_InvalidToken(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(http.HandlerFunc(ok))
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -234,7 +230,7 @@ func TestAuthMiddleware_InvalidToken(t *testing.T) {
 
 func TestAuthMiddleware_ExpiredSession(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	uid := mustCreateUser(t, database, "bob", "hash", 4)
 	token, _ := auth.GenerateToken()
 	hash := auth.HashToken(token)
@@ -254,7 +250,7 @@ func TestAuthMiddleware_ExpiredSession(t *testing.T) {
 
 func TestAuthMiddleware_MalformedAuthHeader(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(http.HandlerFunc(ok))
 
@@ -280,7 +276,7 @@ func TestAuthMiddleware_MalformedAuthHeader(t *testing.T) {
 // that have no RequirePermission.
 func TestAuthMiddleware_DanglingRoleUnauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 
 	// users.role_id has a FK to roles(id), so the dangling row can only be
 	// created with FK enforcement momentarily off (db.Open pins the pool to a
@@ -322,7 +318,7 @@ func TestAuthMiddleware_DanglingRoleUnauthorized(t *testing.T) {
 // (503) instead of tearing down a perfectly valid session.
 func TestAuthMiddleware_DBErrorIsNotUnauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	_, token, _ := seedLoginSession(t, database, "erin", 4)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(http.HandlerFunc(ok))
@@ -397,7 +393,7 @@ func TestAuthMiddleware_BackgroundWritesAreBounded(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			database := newAPITestDB(t)
+			database := testdb.Open(t)
 			token := tt.seed(t, database)
 			store := &blockingSessionStore{DB: database, ended: make(chan error, 1)}
 			h := api.AuthMiddleware(service.NewSessionService(store))(http.HandlerFunc(ok))
@@ -420,7 +416,7 @@ func TestAuthMiddleware_BackgroundWritesAreBounded(t *testing.T) {
 
 func TestRequirePermission_Allowed(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	_, token, _ := seedLoginSession(t, database, "carol", 4)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(
@@ -433,7 +429,7 @@ func TestRequirePermission_Allowed(t *testing.T) {
 
 func TestRequirePermission_Forbidden(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	_, token, _ := seedLoginSession(t, database, "dave", 4)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(
@@ -446,7 +442,7 @@ func TestRequirePermission_Forbidden(t *testing.T) {
 
 func TestRequirePermission_Administrator_Bypass(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	// Owner role (id=1) has permissions 0x7FFFFFFF which includes ADMINISTRATOR (0x40000000)
 	_, token, _ := seedLoginSession(t, database, "owner", 1)
 
@@ -465,7 +461,7 @@ func TestRequirePermission_Administrator_Bypass(t *testing.T) {
 // Member holds SendMessages, which was enough to make the mask non-zero.
 func TestRequirePermission_MultiBitRequiresAllBits(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	_, token, _ := seedLoginSession(t, database, "multibit", 4)
 
 	h := api.AuthMiddleware(service.NewSessionService(database))(
@@ -689,7 +685,7 @@ func TestRateLimitMiddleware_XRealIPHonouredFromTrustedProxy(t *testing.T) {
 // with no expiry cannot pass the auth middleware.
 func TestAuthMiddleware_BannedUserBlocked(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	uid := mustCreateUser(t, database, "banneduser", "hash", 4)
 	_ = database.BanUser(context.Background(), uid, "rule violation", nil) // permanent ban
 	token, _ := auth.GenerateToken()
@@ -706,7 +702,7 @@ func TestAuthMiddleware_BannedUserBlocked(t *testing.T) {
 // expired in the past can pass the auth middleware.
 func TestAuthMiddleware_ExpiredBanAllowed(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	uid := mustCreateUser(t, database, "expbanned", "hash", 4)
 
 	// Set ban with an expiry time in the past.
@@ -727,7 +723,7 @@ func TestAuthMiddleware_ExpiredBanAllowed(t *testing.T) {
 // temporary ban whose expiry is in the future is still blocked.
 func TestAuthMiddleware_ActiveTemporaryBanBlocked(t *testing.T) {
 	t.Parallel()
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	uid := mustCreateUser(t, database, "tempbanned", "hash", 4)
 
 	// Set ban with an expiry time in the future.
@@ -1162,152 +1158,6 @@ func TestLiveKitHealth_UnhealthyNoError(t *testing.T) {
 	}
 }
 
-// apiTestSchema is the full schema needed for all api tests (middleware,
-// auth handler, and invite handler).
-var apiTestSchema = []byte(schemaAccounts + schemaMessaging + `
-CREATE TABLE IF NOT EXISTS partial_auth_challenges (
-    token_hash TEXT PRIMARY KEY,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    device     TEXT    NOT NULL DEFAULT '',
-    ip_address TEXT    NOT NULL DEFAULT '',
-    failures   INTEGER NOT NULL DEFAULT 0,
-    expires_at TEXT    NOT NULL
-);
-CREATE TABLE IF NOT EXISTS pending_totp_enrollments (
-    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    secret_enc TEXT    NOT NULL,
-    expires_at TEXT    NOT NULL
-);
-CREATE TABLE IF NOT EXISTS totp_used_codes (
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    code_hash  TEXT    NOT NULL,
-    expires_at TEXT    NOT NULL,
-    PRIMARY KEY (user_id, code_hash)
-);
-CREATE TABLE IF NOT EXISTS totp_recovery_codes (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    code_hash  TEXT    NOT NULL,
-    created_at TEXT    NOT NULL,
-    used_at    TEXT
-);
-CREATE TABLE IF NOT EXISTS api_tokens (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash   TEXT    NOT NULL UNIQUE,
-    label        TEXT    NOT NULL DEFAULT '',
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_used_at TEXT,
-    expires_at   TEXT,
-    revoked_at   TEXT
-);
-CREATE TABLE IF NOT EXISTS push_subscriptions (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    endpoint     TEXT    NOT NULL,
-    p256dh       TEXT    NOT NULL,
-    auth         TEXT    NOT NULL,
-    device_name  TEXT    NOT NULL DEFAULT '',
-    vapid_key_id TEXT    NOT NULL,
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_seen_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    session_id   INTEGER REFERENCES sessions(id) ON DELETE CASCADE,
-    api_token_id INTEGER REFERENCES api_tokens(id) ON DELETE CASCADE,
-    UNIQUE (user_id, endpoint)
-);
-CREATE TABLE IF NOT EXISTS invites (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    code        TEXT    NOT NULL UNIQUE,
-    created_by  INTEGER NOT NULL REFERENCES users(id),
-    redeemed_by INTEGER REFERENCES users(id),
-    max_uses    INTEGER,
-    use_count   INTEGER NOT NULL DEFAULT 0,
-    expires_at  TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-    revoked     INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_invites_code ON invites(code);
-CREATE TABLE IF NOT EXISTS invite_redemptions (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    invite_id   INTEGER NOT NULL REFERENCES invites(id) ON DELETE CASCADE,
-    user_id     INTEGER,
-    redeemed_at TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE INDEX IF NOT EXISTS idx_invite_redemptions_invite ON invite_redemptions(invite_id, id);
-CREATE INDEX IF NOT EXISTS idx_invite_redemptions_user   ON invite_redemptions(user_id);
-CREATE TABLE IF NOT EXISTS settings (
-	key   TEXT PRIMARY KEY,
-	value TEXT NOT NULL
-);
-INSERT OR IGNORE INTO settings (key, value) VALUES
-	('require_2fa', 'false'),
-	('registration_mode', 'invite');
-CREATE TABLE IF NOT EXISTS channels (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    name             TEXT    NOT NULL,
-    type             TEXT    NOT NULL DEFAULT 'text',
-    category_id INTEGER REFERENCES channel_categories(id) ON DELETE SET NULL,
-    permissions_synced INTEGER NOT NULL DEFAULT 0,
-    topic            TEXT,
-    position         INTEGER NOT NULL DEFAULT 0,
-    slow_mode        INTEGER NOT NULL DEFAULT 0,
-    archived         INTEGER NOT NULL DEFAULT 0,
-    created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
-    voice_max_users  INTEGER NOT NULL DEFAULT 0,
-    voice_quality    TEXT,
-    mixing_threshold INTEGER,
-    voice_max_video  INTEGER NOT NULL DEFAULT 0,
-    nsfw             INTEGER NOT NULL DEFAULT 0,
-    afk             INTEGER NOT NULL DEFAULT 0,
-    parent_channel_id INTEGER REFERENCES channels(id) ON DELETE CASCADE,
-    thread_starter_message_id INTEGER,
-    thread_owner_id INTEGER,
-    thread_archived INTEGER NOT NULL DEFAULT 0,
-    thread_locked INTEGER NOT NULL DEFAULT 0,
-    thread_auto_archive_minutes INTEGER NOT NULL DEFAULT 1440,
-    thread_last_activity_at TEXT,
-    forum_require_tag INTEGER NOT NULL DEFAULT 0,
-    forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
-    default_notification_level TEXT,
-    text_chat TEXT,
-    import_pending INTEGER NOT NULL DEFAULT 0,
-    password_hash TEXT,
-    password_version INTEGER NOT NULL DEFAULT 0,
-    join_to_create INTEGER NOT NULL DEFAULT 0,
-    temp_room INTEGER NOT NULL DEFAULT 0,
-    temp_owner_id INTEGER,
-    is_group         INTEGER NOT NULL DEFAULT 0,
-    dm_owner_id      INTEGER,
-    dm_icon      TEXT
-);
-CREATE TABLE IF NOT EXISTS reactions (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    emoji      TEXT    NOT NULL,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    UNIQUE(message_id, user_id, emoji)
-);
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL REFERENCES users(id),
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS user_blocks (
-    blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (blocker_id, blocked_id),
-    CHECK (blocker_id != blocked_id)
-);
-`)
-
 // TestRateLimitMiddleware_IPv6SharesSlash64Bucket pins that two addresses in
 // one IPv6 /64 draw from the same per-IP budget: a single host usually holds
 // the whole /64, so keying the full /128 would give it unlimited budget.
@@ -1385,7 +1235,7 @@ func TestAdminIPRestrict_NoForwardedPeerWarningWhenPeerRefused(t *testing.T) {
 // spawns a goroutine is enforced by the invariants request-path-go rule, not
 // by the goleak check here, which cannot prove it.
 func TestAuthMiddleware_BatchedTouchAndDiscardAreQueuedUntilFlush(t *testing.T) {
-	database := newAPITestDB(t)
+	database := testdb.Open(t)
 	batch := service.NewConnWrites(database)
 	sessions := service.NewSessionService(database)
 	sessions.SetConnWrites(batch)

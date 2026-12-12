@@ -6,13 +6,14 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── GetRoleByID tests ────────────────────────────────────────────────────────
 
 func TestGetRoleByID_Found(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	role, err := database.GetRoleByID(context.Background(), 4) // Member — inserted by migration
 	mustDo(t, "GetRoleByID", err)
@@ -29,7 +30,7 @@ func TestGetRoleByID_Found(t *testing.T) {
 
 func TestGetRoleByID_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	role, err := database.GetRoleByID(context.Background(), 9999)
 	mustDo(t, "GetRoleByID(not found)", err)
@@ -40,7 +41,7 @@ func TestGetRoleByID_NotFound(t *testing.T) {
 
 func TestGetRoleByID_OwnerHasAllPermissions(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	role, err := database.GetRoleByID(context.Background(), 1) // Owner
 	mustDo(t, "GetRoleByID Owner", err)
@@ -55,7 +56,7 @@ func TestGetRoleByID_OwnerHasAllPermissions(t *testing.T) {
 
 func TestGetRoleByID_IsDefaultField(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	owner, _ := database.GetRoleByID(context.Background(), 1)
 	member, _ := database.GetRoleByID(context.Background(), 4)
@@ -73,7 +74,7 @@ func TestGetRoleByID_IsDefaultField(t *testing.T) {
 
 func TestListRoles_ReturnsFourDefaultRoles(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	roles, err := database.ListRoles(context.Background())
 	mustDo(t, "ListRoles", err)
@@ -84,7 +85,7 @@ func TestListRoles_ReturnsFourDefaultRoles(t *testing.T) {
 
 func TestListRoles_OrderedByPositionDesc(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	roles, err := database.ListRoles(context.Background())
 	mustDo(t, "ListRoles", err)
@@ -101,7 +102,7 @@ func TestListRoles_OrderedByPositionDesc(t *testing.T) {
 
 func TestListInvites_Empty(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	invites, err := listAllInvites(t, database)
 	mustDo(t, "ListInvites empty", err)
@@ -112,7 +113,7 @@ func TestListInvites_Empty(t *testing.T) {
 
 func TestListInvites_Multiple(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "listowner", "hash", 4)
 
 	_, _ = database.CreateInvite(context.Background(), uid, 1, nil)
@@ -128,7 +129,7 @@ func TestListInvites_Multiple(t *testing.T) {
 
 func TestListInvites_IncludesRevokedInvites(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "revokelistowner", "hash", 4)
 
 	code, _ := database.CreateInvite(context.Background(), uid, 1, nil)

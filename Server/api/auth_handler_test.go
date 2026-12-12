@@ -16,15 +16,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
-
-// newAuthTestDB builds an in-memory DB with the full schema needed for auth tests.
-func newAuthTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, apiTestSchema)
-}
 
 // buildAuthRouter returns a chi router with auth routes mounted on /api/v1/auth.
 func buildAuthRouter(database *db.DB, limiter *auth.RateLimiter) http.Handler {
@@ -293,7 +288,7 @@ func TestLogin_UnknownUser(t *testing.T) {
 
 func TestLogin_LockoutUsesTrustedForwardedIP(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildAuthRouterWithProxies(database, limiter, []string{"127.0.0.0/8"})
 
@@ -978,17 +973,9 @@ func deleteJSONWithToken(t *testing.T, router http.Handler, path, token string, 
 	return doAPIJSON(t, router, http.MethodDelete, path, token, body)
 }
 
-// newMigratedAuthTestDB is newAuthTestDB on the real migration set: the
-// account erasure touches every table, which the reduced apiTestSchema does
-// not carry.
-func newMigratedAuthTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openMigratedDB(t)
-}
-
 func TestDeleteAccount_Success(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildAuthRouter(database, limiter)
 
@@ -1053,7 +1040,7 @@ func TestDeleteAccount_WrongPassword(t *testing.T) {
 
 func TestDeleteAccount_LastAdmin(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildAuthRouter(database, limiter)
 
@@ -1363,7 +1350,7 @@ func containsStr(s, sub string) bool {
 // expiredInviteDB creates a DB with an already-expired invite.
 func expiredInviteDB(t *testing.T) (*db.DB, string) {
 	t.Helper()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	ownerID := mustCreateUser(t, database, "expowner", "hash", 1)
 	past := time.Now().Add(-time.Hour)
 	code, _ := database.CreateInvite(context.Background(), ownerID, 0, &past)
@@ -1394,7 +1381,7 @@ func TestRegister_ExpiredInvite(t *testing.T) {
 // or logged in.
 func TestRegister_UsesTrustedForwardedIP(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildAuthRouterWithProxies(database, limiter, []string{"127.0.0.0/8"})
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func contentOf(id int64) string { return fmt.Sprintf("added %d", id) }
@@ -112,7 +113,7 @@ func TestAddGroupDMMembers_NonMemberAndOneToOneRefused(t *testing.T) {
 // nine wins and the other nineteen get ErrGroupDMFull.
 func TestAddGroupDMMembers_CapCountsInsideTx(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	members := make([]int64, 0, db.MaxGroupDMParticipants-1)
 	for i := range db.MaxGroupDMParticipants - 1 {

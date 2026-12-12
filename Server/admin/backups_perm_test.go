@@ -18,6 +18,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -46,7 +47,7 @@ func newBackupsPermFixture(t *testing.T) backupsPermFixture {
 	if err := os.WriteFile(filepath.Join(dir, backupsPermFile), []byte("backup bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	api := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: dir})
 	holderID, holder := createRoleUser(t, database, 20, "Backup Keepers", permissions.ManageBackups, 50, "backupholder")

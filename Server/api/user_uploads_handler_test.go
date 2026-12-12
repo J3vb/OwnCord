@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
@@ -42,7 +43,7 @@ type uploadsHarness struct {
 
 func newUploadsHarness(t *testing.T) *uploadsHarness {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	files, err := storage.New(t.TempDir(), 10)
 	if err != nil {
 		t.Fatal(err)

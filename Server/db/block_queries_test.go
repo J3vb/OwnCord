@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The user-blocking feature had no coverage at any layer (db, service, REST).
@@ -12,7 +14,7 @@ import (
 
 func TestBlockUser_And_IsBlocked(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedBlockUser(t, database, 1, "alice")
 	seedBlockUser(t, database, 2, "bob")
@@ -41,7 +43,7 @@ func TestBlockUser_And_IsBlocked(t *testing.T) {
 
 func TestBlockUser_Idempotent(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedBlockUser(t, database, 1, "alice")
 	seedBlockUser(t, database, 2, "bob")
@@ -62,7 +64,7 @@ func TestBlockUser_Idempotent(t *testing.T) {
 
 func TestUnblockUser(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedBlockUser(t, database, 1, "alice")
 	seedBlockUser(t, database, 2, "bob")
@@ -79,7 +81,7 @@ func TestUnblockUser(t *testing.T) {
 
 func TestUnblockUser_NotBlockedIsNoOp(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedBlockUser(t, database, 1, "alice")
 	seedBlockUser(t, database, 2, "bob")
@@ -109,7 +111,7 @@ func TestIsEitherBlocked(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			ctx := context.Background()
 			seedBlockUser(t, database, 1, "alice")
 			seedBlockUser(t, database, 2, "bob")
@@ -131,7 +133,7 @@ func TestIsEitherBlocked(t *testing.T) {
 
 func TestListBlockedUsers(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedBlockUser(t, database, 1, "alice")
 	seedBlockUser(t, database, 2, "bob")
@@ -168,7 +170,7 @@ func TestListBlockedUsers(t *testing.T) {
 
 func TestBlockUser_SelfBlockIsSilentlyDropped(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedBlockUser(t, database, 1, "alice")
 

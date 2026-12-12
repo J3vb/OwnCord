@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // countedMention posts a message from author in channel 1 that names the
@@ -40,7 +41,7 @@ func mentionCount(t *testing.T, database *db.DB, userID int64) int {
 // message must not take away the badge an earlier message raised.
 func TestDecrementMentionCounts_EditAddedMentionKeepsOtherBadge(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedMentionFixture(t, database)
 	ctx := context.Background()
 
@@ -66,7 +67,7 @@ func TestDecrementMentionCounts_EditAddedMentionKeepsOtherBadge(t *testing.T) {
 // the message must still take that badge back.
 func TestDecrementMentionCounts_EditRemovedMentionStillReversed(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedMentionFixture(t, database)
 	ctx := context.Background()
 
@@ -88,7 +89,7 @@ func TestDecrementMentionCounts_EditRemovedMentionStillReversed(t *testing.T) {
 // lets the delete take the badge back.
 func TestDecrementMentionCounts_ReversesEveryoneBadge(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedMentionFixture(t, database)
 	ctx := context.Background()
 
@@ -110,7 +111,7 @@ func TestDecrementMentionCounts_ReversesEveryoneBadge(t *testing.T) {
 // same message (a retried purge batch, two removal paths) lowers nothing.
 func TestDecrementMentionCounts_RepeatLowersNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedMentionFixture(t, database)
 	ctx := context.Background()
 
@@ -137,7 +138,7 @@ func TestDecrementMentionCounts_RepeatLowersNothing(t *testing.T) {
 // older than the migration.
 func TestDecrementMentionCounts_BackfilledReceiptNeedsDirectMention(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedMentionFixture(t, database)
 	ctx := context.Background()
 

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestCreateDM_Success_NotifiesRecipient pins OC-0199 for a pair that
@@ -26,7 +28,7 @@ import (
 // (ws) and journeyDMSend (the protocol fixture) do.
 func TestCreateDM_Success_NotifiesRecipient(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -77,7 +79,7 @@ func TestCreateDM_Success_NotifiesRecipient(t *testing.T) {
 // both-sides open is undone for the untrusted recipient.
 func TestCreateDM_Untrusted_DoesNotNotifyRecipientOrOpenTheirSide(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -123,7 +125,7 @@ func (m mockBroadcastMsg) String() string {
 // untrusted recipient hears nothing; opening an already-open DM again tells nobody.
 func TestCreateDM_NotifiesCallerOnlyWhenItOpensTheirSide(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 

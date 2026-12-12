@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/api"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func readWebP(t *testing.T, name string) []byte {
@@ -28,7 +29,7 @@ func readWebP(t *testing.T, name string) []byte {
 // thumbnail inside the box instead of passing its original through, and the
 // upload records its size.
 func TestServeThumb_WebPFitsTheBox(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbwebp", 4)
@@ -73,7 +74,7 @@ func TestServeThumb_WebPFitsTheBox(t *testing.T) {
 // A WebP with transparent pixels keeps them: its thumbnail is a PNG, from
 // the first request and from the kept file.
 func TestServeThumb_TransparentWebPIsAPNG(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbwebpalpha", 4)
 	for _, tc := range []struct {
@@ -108,7 +109,7 @@ func TestServeThumb_TransparentWebPIsAPNG(t *testing.T) {
 // passing through, and nothing is kept for it.
 func TestServeThumb_AnimatedWebPPassesThrough(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbwebpanim", 4)
@@ -148,7 +149,7 @@ func TestServeThumb_WebPBombIsNotDecoded(t *testing.T) {
 	if cfg, format, err := image.DecodeConfig(bytes.NewReader(bomb)); err != nil || format != "webp" || cfg.Width != 16384 || cfg.Height != 16384 {
 		t.Fatalf("bomb header = %dx%d %s (%v), want a 16384x16384 webp", cfg.Width, cfg.Height, format, err)
 	}
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbwebpbomb", 4)
@@ -168,7 +169,7 @@ func TestServeThumb_WebPBombIsNotDecoded(t *testing.T) {
 func TestServeThumb_BusySlotsServeTheOriginalWithoutKeeping(t *testing.T) {
 	hold, restore := api.UseThumbSlotsForTest(1, 20*time.Millisecond)
 	t.Cleanup(restore)
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbbusy", 4)
@@ -197,7 +198,7 @@ func TestServeThumb_BusySlotsServeTheOriginalWithoutKeeping(t *testing.T) {
 func TestServeThumb_BusySlotsAnswerAConvertedPreview503(t *testing.T) {
 	hold, restore := api.UseThumbSlotsForTest(1, 20*time.Millisecond)
 	t.Cleanup(restore)
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbbusytiff", 4)

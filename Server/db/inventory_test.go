@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestTakeInventory_LockoutClassMatchesExactSuffixNotLIKE is OC-0432: class 6
@@ -12,7 +14,7 @@ import (
 // and `%`) must not widen the match onto an unrelated account's lockout key.
 func TestTakeInventory_LockoutClassMatchesExactSuffixNotLIKE(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	// "axb" holds a login lockout. "a_b" is a different account whose

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -45,11 +46,15 @@ func backdate(t *testing.T, path string, age time.Duration) {
 // triggers the next, and retention prunes expired backups while always
 // keeping the newest.
 func TestMaintainBackups_ScheduleAndRetention(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	ctx := context.Background()
 
-	// Settings absent → no-op, no error.
+	// Settings absent → no-op, no error. Migration 001 seeds a daily schedule, so
+	// the rows are removed to reach the unconfigured state.
+	if _, err := database.ExecContext(ctx, `DELETE FROM settings WHERE key LIKE 'backup\_%' ESCAPE '\'`); err != nil {
+		t.Fatalf("clear backup settings: %v", err)
+	}
 	if err := admin.MaintainBackups(ctx, database, service.NewSettingsService(database), dir, ""); err != nil {
 		t.Fatalf("MaintainBackups with no settings: %v", err)
 	}
@@ -113,7 +118,7 @@ func TestMaintainBackups_ScheduleAndRetention(t *testing.T) {
 // TestMaintainBackups_RetentionNeverDeletesNewest locks the safety rule: even
 // when every backup is past retention, the newest survives.
 func TestMaintainBackups_RetentionNeverDeletesNewest(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	ctx := context.Background()
 
@@ -144,7 +149,7 @@ func TestMaintainBackups_RetentionNeverDeletesNewest(t *testing.T) {
 // the pre_restore_* copies written before an admin restore are not retention
 // history and survive pruning even when they are older than the window.
 func TestMaintainBackups_RetentionKeepsPreRestoreCopies(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	ctx := context.Background()
 
@@ -183,7 +188,7 @@ func TestMaintainBackups_RetentionKeepsPreRestoreCopies(t *testing.T) {
 // that was about to happen. Like the pre_restore_ copies it is not retention
 // history and must survive pruning even when older than the window.
 func TestMaintainBackups_RetentionKeepsPreMigrateCopies(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	ctx := context.Background()
 
@@ -226,7 +231,7 @@ func TestMaintainBackups_RetentionKeepsPreMigrateCopies(t *testing.T) {
 // lands in the future and every backup but the newest would be unlinked;
 // it must instead disable pruning, the same as the existing days<=0 case.
 func TestMaintainBackups_OutOfRangeRetentionPrunesNothing(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	ctx := context.Background()
 
@@ -268,7 +273,7 @@ func mustSetSetting(t *testing.T, database interface {
 // shortest schedule interval and leaves a fresh one — a backup that may still
 // be writing it — alone, whatever the schedule.
 func TestMaintainBackups_RemovesStaleBackupTemps(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	mustSetSetting(t, database, "backup_schedule", "off")
 
@@ -477,7 +482,7 @@ func TestBackupHistory_IgnoresSafetyCopies(t *testing.T) {
 	})
 
 	t.Run("schedule", func(t *testing.T) {
-		database := openAdminTestDB(t)
+		database := testdb.Open(t)
 		dir := t.TempDir()
 		mustSetSetting(t, database, "backup_schedule", "daily")
 		write(t, dir, "chatserver_old.db", 30*time.Hour)
@@ -498,7 +503,7 @@ func TestBackupHistory_IgnoresSafetyCopies(t *testing.T) {
 	})
 
 	t.Run("retention keeps the newest history backup", func(t *testing.T) {
-		database := openAdminTestDB(t)
+		database := testdb.Open(t)
 		dir := t.TempDir()
 		mustSetSetting(t, database, "backup_schedule", "off")
 		mustSetSetting(t, database, "backup_retention", "7")

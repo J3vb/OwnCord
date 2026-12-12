@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -24,7 +25,7 @@ import (
 func BenchmarkPatchUserRole_Handler(b *testing.B) {
 	for _, clients := range []int{100, 2000} {
 		b.Run(fmt.Sprintf("clients=%d", clients), func(b *testing.B) {
-			database := openTestDB(b)
+			database := testdb.Open(b)
 			ctx := context.Background()
 			checker := permissions.NewChecker(database)
 			perms := service.NewPermissionService(database, checker)

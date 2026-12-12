@@ -18,6 +18,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -26,7 +27,7 @@ import (
 
 func TestCreateInvite_MalformedJSON(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -39,7 +40,7 @@ func TestCreateInvite_MalformedJSON(t *testing.T) {
 
 func TestCreateInvite_WithExpiration(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -129,7 +130,7 @@ func TestDisableTOTP_MalformedBody(t *testing.T) {
 
 func TestUpdateProfile_MalformedBody(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "profilemalformed", 4)
 
@@ -142,7 +143,7 @@ func TestUpdateProfile_MalformedBody(t *testing.T) {
 
 func TestUpdateProfile_InvalidUsername(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "validuser1", 4)
 
@@ -167,7 +168,7 @@ func TestUpdateProfile_InvalidUsername(t *testing.T) {
 
 func TestUpdateProfile_WithAvatar(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "avataruser", 4)
 
@@ -183,7 +184,7 @@ func TestUpdateProfile_WithAvatar(t *testing.T) {
 
 func TestUpdateProfile_NullAvatar(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "nullavuser", 4)
 
@@ -198,7 +199,7 @@ func TestUpdateProfile_NullAvatar(t *testing.T) {
 
 func TestChangePassword_MalformedBody(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "chpwmalformed", 4)
 
@@ -211,7 +212,7 @@ func TestChangePassword_MalformedBody(t *testing.T) {
 
 func TestChangePassword_MissingOldPassword(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "chpwmissold", 4)
 
@@ -224,7 +225,7 @@ func TestChangePassword_MissingOldPassword(t *testing.T) {
 
 func TestChangePassword_MissingNewPassword(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "chpwmissnew", 4)
 
@@ -239,7 +240,7 @@ func TestChangePassword_MissingNewPassword(t *testing.T) {
 
 func TestRevokeSession_InvalidID(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "revokebadfmt", 4)
 
@@ -249,7 +250,7 @@ func TestRevokeSession_InvalidID(t *testing.T) {
 
 func TestRevokeSession_NegativeID(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "revokenegid", 4)
 
@@ -323,7 +324,7 @@ func TestLiveKitHealth_Degraded_NilError(t *testing.T) {
 
 func TestListSessions_BadToken(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/users/me/sessions", nil)
@@ -336,7 +337,7 @@ func TestListSessions_BadToken(t *testing.T) {
 
 func TestRevokeSession_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	rr := profileDelete(t, router, "/api/v1/users/me/sessions/1", "badtoken")
@@ -347,7 +348,7 @@ func TestRevokeSession_Unauthorized(t *testing.T) {
 
 func TestChangePassword_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	rr := putJSON(t, router, "/api/v1/users/me/password", "badtoken", map[string]string{
@@ -361,7 +362,7 @@ func TestChangePassword_Unauthorized(t *testing.T) {
 
 func TestUpdateProfile_NoToken(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	req := httptest.NewRequest(http.MethodPatch, "/api/v1/users/me",
@@ -376,7 +377,7 @@ func TestUpdateProfile_NoToken(t *testing.T) {
 
 func TestListInvites_MemberForbidden(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -397,7 +398,7 @@ func (b *offlineBroadcaster) SendToUser(_ int64, _ []byte) bool {
 
 func TestCloseDM_BroadcasterUserOffline(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &offlineBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -424,7 +425,7 @@ func TestCloseDM_BroadcasterUserOffline(t *testing.T) {
 
 func TestSearch_EmptyQuery(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchempty", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=", token)
@@ -436,7 +437,7 @@ func TestSearch_EmptyQuery(t *testing.T) {
 
 func TestSearch_SpecialCharacters(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchspecial", 1)
 
 	// These queries may trigger FTS5 syntax errors which isInvalidSearchQueryError handles.
@@ -460,7 +461,7 @@ func TestSearch_SpecialCharacters(t *testing.T) {
 
 func TestListChannels_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/channels", nil)
@@ -473,7 +474,7 @@ func TestListChannels_Unauthorized(t *testing.T) {
 
 func TestGetMessages_InvalidLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "msglimit", 1)
 	chID := mustCreateChannel(t, database, "limit-ch", "text")
 
@@ -496,7 +497,7 @@ func TestGetMessages_InvalidLimit(t *testing.T) {
 
 func TestGetPins_Success(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "pinuser", 1)
 	chID := mustCreateChannel(t, database, "pin-ch", "text")
 
@@ -506,7 +507,7 @@ func TestGetPins_Success(t *testing.T) {
 
 func TestGetPins_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	chID := mustCreateChannel(t, database, "pin-unauth-ch", "text")
 
@@ -520,7 +521,7 @@ func TestGetPins_Unauthorized(t *testing.T) {
 
 func TestSetPinned_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	chID := mustCreateChannel(t, database, "setpin-ch", "text")
 
@@ -550,23 +551,11 @@ func TestWriteJSON_BasicSuccess(t *testing.T) {
 	}
 }
 
-// ─── helpers: buildChannelRouter, chTestCreateToken, chGet ──────────────────
-// These are defined in channel_handler_test.go but we reference them here.
-// They use newChannelTestDB which is also in that file.
-
-// Verify all helper functions are accessible (compile check).
-var (
-	_ = newChannelTestDB
-	_ = buildChannelRouter
-	_ = chTestCreateToken
-	_ = chGet
-)
-
 // ─── handleRevokeInvite: already revoked ────────────────────────────────────
 
 func TestRevokeInvite_AlreadyRevoked(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -594,7 +583,7 @@ func TestRevokeInvite_AlreadyRevoked(t *testing.T) {
 
 func TestListSessions_MultipleSessions(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "multisess", 4)
 
@@ -617,7 +606,7 @@ func TestListSessions_MultipleSessions(t *testing.T) {
 
 func TestListDMs_InvalidToken(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 
 	rr := dmGet(t, router, "/api/v1/dms", "invalid-token-xxx")
@@ -628,7 +617,7 @@ func TestListDMs_InvalidToken(t *testing.T) {
 
 func buildCombinedRouter(t *testing.T) (http.Handler, *auth.RateLimiter, string) {
 	t.Helper()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 
 	r := chi.NewRouter()
@@ -662,7 +651,7 @@ func TestCombinedRouter_ProfileAndInvites(t *testing.T) {
 
 func TestSetPinned_MessageNotFound_Push(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinmissmsg", 1)
 	chID := mustCreateChannel(t, database, "pinmiss-ch", "text")
@@ -673,7 +662,7 @@ func TestSetPinned_MessageNotFound_Push(t *testing.T) {
 
 func TestSetPinned_ChannelNotFound_Push(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinmissch", 1)
 
@@ -683,7 +672,7 @@ func TestSetPinned_ChannelNotFound_Push(t *testing.T) {
 
 func TestSetPinned_InvalidChannelID(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinbadid", 1)
 
@@ -693,7 +682,7 @@ func TestSetPinned_InvalidChannelID(t *testing.T) {
 
 func TestSetPinned_InvalidMessageID(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinbadmsg", 1)
 	chID := mustCreateChannel(t, database, "badmsgid-ch", "text")
@@ -704,7 +693,7 @@ func TestSetPinned_InvalidMessageID(t *testing.T) {
 
 func TestUnpin_Success(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, "unpinner", 1, "unpin-ch", "text")
 	msgID := mustCreateMessage(t, database, chID, user.ID, "to unpin")
 	if _, err := database.SetMessagePinned(context.Background(), db.SetPinnedParams{MessageID: msgID, Pinned: true, UserID: user.ID}); err != nil {
@@ -717,7 +706,7 @@ func TestUnpin_Success(t *testing.T) {
 
 func TestSetPinned_MemberForbidden(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, "pinmember", 4, "pinforbid-ch", "text")
 	msgID := mustCreateMessage(t, database, chID, user.ID, "cant pin")
 
@@ -727,7 +716,7 @@ func TestSetPinned_MemberForbidden(t *testing.T) {
 
 func TestSetPinned_WrongChannel(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinwrongch", 1)
 	user, _ := database.GetUserByUsername(context.Background(), "pinwrongch")
@@ -744,7 +733,7 @@ func TestSetPinned_WrongChannel(t *testing.T) {
 
 func TestSetPinned_DMChannel_ParticipantSuccess(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	tokenAlice := chTestCreateToken(t, database, "dmpin_alice", 4)
 	_ = chTestCreateToken(t, database, "dmpin_bob", 4)
@@ -760,7 +749,7 @@ func TestSetPinned_DMChannel_ParticipantSuccess(t *testing.T) {
 
 func TestSetPinned_DMChannel_NonParticipantForbidden(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	_ = chTestCreateToken(t, database, "dmpinforbid_alice", 4)
 	_ = chTestCreateToken(t, database, "dmpinforbid_bob", 4)
@@ -788,7 +777,7 @@ func TestSearch_WithChannelID_Push(t *testing.T) {
 
 func TestSearch_WithInvalidChannelID(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchbadch", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&channel_id=abc", token)
@@ -797,7 +786,7 @@ func TestSearch_WithInvalidChannelID(t *testing.T) {
 
 func TestSearch_WithNonexistentChannelID(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchmissch", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&channel_id=99999", token)
@@ -806,7 +795,7 @@ func TestSearch_WithNonexistentChannelID(t *testing.T) {
 
 func TestSearch_WithLimit_Push(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchlimit", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&limit=10", token)
@@ -815,7 +804,7 @@ func TestSearch_WithLimit_Push(t *testing.T) {
 
 func TestSearch_WithInvalidLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchbadlimit", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&limit=abc", token)
@@ -824,7 +813,7 @@ func TestSearch_WithInvalidLimit(t *testing.T) {
 
 func TestSearch_WithNegativeLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchneglimit", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&limit=-1", token)
@@ -833,7 +822,7 @@ func TestSearch_WithNegativeLimit(t *testing.T) {
 
 func TestSearch_WithOverMaxLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchmaxlimit", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&limit=999", token)
@@ -842,7 +831,7 @@ func TestSearch_WithOverMaxLimit(t *testing.T) {
 
 func TestSearch_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	rr := chGet(t, router, "/api/v1/search?q=test", "")
@@ -853,7 +842,7 @@ func TestSearch_Unauthorized(t *testing.T) {
 
 func TestGetMessages_ChannelNotFound(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "msgnotfound", 1)
 
 	rr := chGet(t, router, "/api/v1/channels/99999/messages", token)
@@ -862,7 +851,7 @@ func TestGetMessages_ChannelNotFound(t *testing.T) {
 
 func TestGetMessages_InvalidChannelID(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "msgbadid", 1)
 
 	rr := chGet(t, router, "/api/v1/channels/abc/messages", token)
@@ -881,7 +870,7 @@ func TestGetMessages_WithBeforeParam(t *testing.T) {
 
 func TestGetMessages_WithCustomLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "msglimitcust", 1)
 	chID := mustCreateChannel(t, database, "limitch", "text")
 
@@ -893,7 +882,7 @@ func TestGetMessages_WithCustomLimit(t *testing.T) {
 
 func TestListChannels_MemberRole(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "memberchanlist", 4)
 	_, _ = database.CreateChannel(context.Background(), "visible-ch", "text", "", "", 0)
 
@@ -903,7 +892,7 @@ func TestListChannels_MemberRole(t *testing.T) {
 
 func TestListChannels_AdminSeesAll(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "adminchanlist", 2)
 	_, _ = database.CreateChannel(context.Background(), "admin-visible-ch", "text", "", "", 0)
 
@@ -920,7 +909,7 @@ func TestListChannels_AdminSeesAll(t *testing.T) {
 
 func TestGetMessages_DMChannel_NonParticipant(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	_ = chTestCreateToken(t, database, "dmmsg_alice", 4)
 	_ = chTestCreateToken(t, database, "dmmsg_bob", 4)
@@ -936,7 +925,7 @@ func TestGetMessages_DMChannel_NonParticipant(t *testing.T) {
 
 func TestGetMessages_DMChannel_ParticipantSuccess(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	tokenAlice := chTestCreateToken(t, database, "dmmsgok_alice", 4)
 	_ = chTestCreateToken(t, database, "dmmsgok_bob", 4)
@@ -953,7 +942,7 @@ func TestGetMessages_DMChannel_ParticipantSuccess(t *testing.T) {
 
 func TestSearch_DMChannelFilter_NonParticipant(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	_ = chTestCreateToken(t, database, "dmsearch_alice", 4)
 	_ = chTestCreateToken(t, database, "dmsearch_bob", 4)
@@ -969,7 +958,7 @@ func TestSearch_DMChannelFilter_NonParticipant(t *testing.T) {
 
 func TestSearch_NegativeChannelID_Push(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchnegch", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&channel_id=-1", token)
@@ -980,7 +969,7 @@ func TestSearch_NegativeChannelID_Push(t *testing.T) {
 
 func TestSearch_RateLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "searchrl", 1)
 
 	// Make many rapid search requests to trigger rate limiting.

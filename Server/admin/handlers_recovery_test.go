@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -28,12 +29,12 @@ func seedUserInRole(t *testing.T, database *db.DB, name string, roleID int) (int
 
 func TestAdminAPI_RecoveryCredential_OwnerOnlyIssueAndRedeem(t *testing.T) {
 	ctx := context.Background()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	svc := newTestServices(database)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	ownerToken := createAdminUser(t, database)
 	memberToken := createMemberUser(t, database)
-	target, _ := seedUserInRole(t, database, "locked-out", 3)
+	target, _ := seedUserInRole(t, database, "locked-out", 4)
 	if _, err := database.CreateSession(ctx, target, "tok-old-device", "old laptop", "10.0.0.9"); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
@@ -116,14 +117,14 @@ func TestAdminAPI_RecoveryCredential_OwnerOnlyIssueAndRedeem(t *testing.T) {
 // issuance RATE_LIMITED, and stores no credential.
 func TestAdminAPI_RecoveryCredential_AdmissionRefusalIsAuthBusy(t *testing.T) {
 	ctx := context.Background()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	svc := newTestServices(database)
 	limiter := auth.NewRateLimiter()
 	limiter.SetAdmissionBudget(1)
 	svc.Auth = service.NewAuthService(database, limiter, nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
 	ownerToken := createAdminUser(t, database)
-	target, _ := seedUserInRole(t, database, "busy-target", 3)
+	target, _ := seedUserInRole(t, database, "busy-target", 4)
 
 	release, ok := limiter.Admission().TryAcquire()
 	if !ok {

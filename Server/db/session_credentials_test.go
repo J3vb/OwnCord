@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A sign-in's session is written only while the account holds the password hash and
@@ -14,7 +15,7 @@ import (
 func TestCreateSessionForCredentials(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, err := database.CreateUser(ctx, "cred-session", "hash-1", 4)
 	mustDo(t, "CreateUser", err)
 	secret := "sealed-secret"
@@ -53,7 +54,7 @@ func TestCreateSessionForCredentials(t *testing.T) {
 func TestInsertPartialAuthForCredentials(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, err := database.CreateUser(ctx, "cred-challenge", "hash-1", 4)
 	mustDo(t, "CreateUser", err)
 	secret := "sealed-secret"
@@ -90,7 +91,7 @@ func TestInsertPartialAuthForCredentials(t *testing.T) {
 func TestCreateSessionForCredentials_WriteErrors(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, err := database.CreateUser(ctx, "cred-session-err", "hash-1", 4)
 	mustDo(t, "CreateUser", err)
 
@@ -117,7 +118,7 @@ func TestCreateSessionForCredentials_WriteErrors(t *testing.T) {
 func TestInsertPartialAuthForCredentials_WriteErrors(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, err := database.CreateUser(ctx, "cred-challenge-err", "hash-1", 4)
 	mustDo(t, "CreateUser", err)
 	expires := time.Now().Add(time.Minute)
@@ -136,7 +137,7 @@ func TestInsertPartialAuthForCredentials_WriteErrors(t *testing.T) {
 func TestCreateFirstSession_StoredSeen(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, err := database.CreateUser(ctx, "first-session", "hash-1", 4)
 	mustDo(t, "CreateUser", err)
 
@@ -156,7 +157,7 @@ func TestCreateFirstSession_StoredSeen(t *testing.T) {
 func TestDeleteUserPartialAuthChallenges(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, err := database.CreateUser(ctx, "challenges-owner", "hash-1", 4)
 	mustDo(t, "CreateUser", err)
 	other, err := database.CreateUser(ctx, "challenges-other", "hash-2", 4)
@@ -180,7 +181,7 @@ func TestDeleteUserPartialAuthChallenges(t *testing.T) {
 func TestRevokeUserAPITokens_CancelledContext(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, err := database.CreateUser(ctx, "revoke-cancelled", "hash-1", 4)
 	mustDo(t, "CreateUser", err)
 	cancelled, cancel := context.WithCancel(ctx)

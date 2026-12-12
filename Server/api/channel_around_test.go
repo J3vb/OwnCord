@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── GET /api/v1/channels/{id}/messages/around/{messageId} ───────────────────
@@ -70,14 +71,14 @@ func decodeAround(t *testing.T, rr *httptest.ResponseRecorder) aroundResponse {
 
 func TestMessagesAround_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	router := buildChannelRouter(newChannelTestDB(t))
+	router := buildChannelRouter(testdb.Open(t))
 	rr := chGet(t, router, aroundPath(1, 1, ""), "")
 	expectStatus(t, rr, http.StatusUnauthorized)
 }
 
 func TestMessagesAround_InvalidMessageID(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundbadid", 1)
 	chID, _ := seedAroundChannel(t, database, "aroundbadid", 1)
 
@@ -92,7 +93,7 @@ func TestMessagesAround_InvalidMessageID(t *testing.T) {
 
 func TestMessagesAround_InvalidLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundbadlimit", 1)
 	chID, ids := seedAroundChannel(t, database, "aroundbadlimit", 3)
 
@@ -102,7 +103,7 @@ func TestMessagesAround_InvalidLimit(t *testing.T) {
 
 func TestMessagesAround_ChannelNotFound(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundnochan", 1)
 
 	rr := chGet(t, router, aroundPath(9999, 1, ""), token)
@@ -111,7 +112,7 @@ func TestMessagesAround_ChannelNotFound(t *testing.T) {
 
 func TestMessagesAround_MessageInAnotherChannel(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundcross", 1)
 	_, idsA := seedAroundChannel(t, database, "aroundcross", 2)
 	chB, _ := seedAroundChannel(t, database, "aroundcross", 2)
@@ -122,7 +123,7 @@ func TestMessagesAround_MessageInAnotherChannel(t *testing.T) {
 
 func TestMessagesAround_DeletedMessageIsNotFound(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "arounddeleted", 1)
 	user, _ := database.GetUserByUsername(context.Background(), "arounddeleted")
 	chID, ids := seedAroundChannel(t, database, "arounddeleted", 3)
@@ -137,7 +138,7 @@ func TestMessagesAround_DeletedMessageIsNotFound(t *testing.T) {
 
 func TestMessagesAround_CentersTheWindow(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundcenter", 1)
 	chID, ids := seedAroundChannel(t, database, "aroundcenter", 40)
 
@@ -167,7 +168,7 @@ func TestMessagesAround_CentersTheWindow(t *testing.T) {
 
 func TestMessagesAround_NearChannelStart(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundstart", 1)
 	chID, ids := seedAroundChannel(t, database, "aroundstart", 30)
 
@@ -192,7 +193,7 @@ func TestMessagesAround_NearChannelStart(t *testing.T) {
 
 func TestMessagesAround_NearChannelEnd(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundend", 1)
 	chID, ids := seedAroundChannel(t, database, "aroundend", 30)
 
@@ -218,7 +219,7 @@ func TestMessagesAround_NearChannelEnd(t *testing.T) {
 
 func TestMessagesAround_ShortChannelReturnsEverything(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundshort", 1)
 	chID, ids := seedAroundChannel(t, database, "aroundshort", 3)
 
@@ -237,7 +238,7 @@ func TestMessagesAround_ShortChannelReturnsEverything(t *testing.T) {
 
 func TestMessagesAround_SkipsDeletedNeighbours(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundtomb", 1)
 	user, _ := database.GetUserByUsername(context.Background(), "aroundtomb")
 	chID, ids := seedAroundChannel(t, database, "aroundtomb", 5)
@@ -264,7 +265,7 @@ func TestMessagesAround_SkipsDeletedNeighbours(t *testing.T) {
 
 func TestMessagesAround_DMNonParticipantIsNotFound(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	chTestCreateToken(t, database, "arounddm1", 4)
@@ -285,7 +286,7 @@ func TestMessagesAround_DMNonParticipantIsNotFound(t *testing.T) {
 
 func TestMessagesAround_DMParticipantAllowed(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	token1 := chTestCreateToken(t, database, "arounddmok1", 4)
@@ -308,7 +309,7 @@ func TestMessagesAround_DMParticipantAllowed(t *testing.T) {
 
 func TestMessagesAround_NoReadPermissionIsForbidden(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	// Role 4 (Member) with READ_MESSAGES denied on this channel by override.
@@ -332,7 +333,7 @@ func TestMessagesAround_NoReadPermissionIsForbidden(t *testing.T) {
 
 func TestMessagesAround_EnrichesReactionsAndMentions(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "aroundrich", 1)
 	user, _ := database.GetUserByUsername(context.Background(), "aroundrich")
 	chID, ids := seedAroundChannel(t, database, "aroundrich", 3)

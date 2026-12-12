@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func turnDMsOff(t *testing.T, database *db.DB, userID int64) {
@@ -75,7 +76,7 @@ func TestAddGroupDMMembers_UnacceptedRequestRefusedInTx(t *testing.T) {
 
 func TestCreateGroupDMChannel_RefusesUnreachableRecipientInTx(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice")
 	bob := seedUser(t, database, "bob")

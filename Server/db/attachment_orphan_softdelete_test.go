@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // OC-0279: soft-deleting a message (the only kind of delete that exists —
@@ -18,7 +20,7 @@ import (
 func TestDeleteOrphanedAttachments_ReclaimsAttachmentOfSoftDeletedMessage(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	userID := seedUser(t, database, "softdelete-uploader")
 	chID := seedChannel(t, database, "softdelete-channel")
@@ -60,7 +62,7 @@ func TestDeleteOrphanedAttachments_ReclaimsAttachmentOfSoftDeletedMessage(t *tes
 func TestDeleteOrphanedAttachments_DoesNotReclaimAttachmentOfLiveMessage(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	userID := seedUser(t, database, "live-uploader")
 	chID := seedChannel(t, database, "live-channel")
@@ -90,7 +92,7 @@ func TestDeleteOrphanedAttachments_DoesNotReclaimAttachmentOfLiveMessage(t *test
 func TestDeleteOrphanedAttachmentsBefore_EachHalfHasItsOwnCutoff(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "two-cutoffs")
 	chID := seedChannel(t, database, "two-cutoffs-channel")
 	for _, id := range []string{"att-staged", "att-deleted"} {

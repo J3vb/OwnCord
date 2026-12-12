@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // OC-0358: EditMessage's UPDATE was keyed on id alone, so an edit that raced a
@@ -22,7 +23,7 @@ import (
 
 func TestEditMessage_RefusesASoftDeletedRow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "edit-race-owner")
 	chID := seedChannel(t, database, "edit-race-ch")
@@ -58,7 +59,7 @@ func TestEditMessage_RefusesASoftDeletedRow(t *testing.T) {
 // query carrying punctuation therefore matched nothing at all.
 func TestSearchMessages_PunctuationFoldsToASeparator(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "fts-author")
 	chID := seedChannel(t, database, "fts-ch")
@@ -97,7 +98,7 @@ func TestSearchMessages_PunctuationFoldsToASeparator(t *testing.T) {
 // FTS5 operator syntax still has to be inert.
 func TestSearchMessages_OperatorSyntaxStaysInert(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "fts-operator-author")
 	chID := seedChannel(t, database, "fts-operator-ch")

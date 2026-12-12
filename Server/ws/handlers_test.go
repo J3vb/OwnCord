@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -17,72 +18,23 @@ import (
 
 // ─── schema used by handler tests ─────────────────────────────────────────────
 
-// handlerTestSchema extends hubTestSchema with the audit_log table required by
-// some handler paths, and includes voice_states for completeness.
-var handlerTestSchema = append(hubTestSchema, []byte(`
-CREATE TABLE IF NOT EXISTS voice_states (
-    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    muted      INTEGER NOT NULL DEFAULT 0,
-    deafened   INTEGER NOT NULL DEFAULT 0,
-    speaking   INTEGER NOT NULL DEFAULT 0,
-    server_muted    INTEGER NOT NULL DEFAULT 0,
-    server_muted_by INTEGER,
-    server_deafened INTEGER NOT NULL DEFAULT 0,
-    joined_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS voice_channel_sessions (
-    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
-    started_at TEXT    NOT NULL,
-    status     TEXT    NOT NULL DEFAULT '',
-    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    rev        INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_voice_states_channel ON voice_states(channel_id);
-
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL REFERENCES users(id),
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS attachments (
-    id          TEXT    PRIMARY KEY,
-    message_id  INTEGER REFERENCES messages(id) ON DELETE CASCADE,
-    uploader_id INTEGER REFERENCES users(id),
-    filename    TEXT    NOT NULL,
-    stored_as   TEXT    NOT NULL,
-    mime_type   TEXT    NOT NULL,
-    size        INTEGER NOT NULL,
-    uploaded_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    width       INTEGER,
-    height      INTEGER,
-    duration_ms INTEGER,
-    waveform    TEXT
-);
-`)...)
-
-func openHandlerDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, handlerTestSchema)
-}
-
 func newHandlerHub(t *testing.T) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openHandlerDB(t)
+	hub, database, _ := newHandlerHubWithServices(t)
+	return hub, database
+}
+
+// newHandlerHubWithServices is newHandlerHub plus the service bundle the hub
+// was built over, for tests that act through a service directly.
+func newHandlerHubWithServices(t *testing.T) (*ws.Hub, *db.DB, *service.Services) {
+	t.Helper()
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
-	st := database
-	svc := service.New(st, limiter)
+	svc := service.New(database, limiter)
 	hub := newTestHubDeps(t, database, limiter, svc)
 	go hub.Run()
 	t.Cleanup(func() { hub.Stop() })
-	return hub, database
+	return hub, database, svc
 }
 
 // seedModUser inserts a Moderator-role user (roleID=3, permissions=1048575 which

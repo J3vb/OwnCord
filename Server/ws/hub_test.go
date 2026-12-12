@@ -10,20 +10,16 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
 // ─── test helpers ─────────────────────────────────────────────────────────────
 
-func openTestDB(t testing.TB) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, hubTestSchema)
-}
-
 func newTestHub(t testing.TB) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)
 	return hub, database
@@ -507,7 +503,7 @@ func TestHub_HandleMessage_InvalidJSON(t *testing.T) {
 // SendMessage, so without one every send would be a recovered nil dereference
 // and the "error" replies counted below would say nothing about rate limiting.
 func TestHub_ChatSend_RateLimit(t *testing.T) {
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, service.New(database, limiter))
 	go hub.Run()
@@ -683,7 +679,7 @@ func TestNewHub_RequiredCollaborators(t *testing.T) {
 	if _, err := ws.NewHub(ws.HubOptions{}); err == nil {
 		t.Fatal("NewHub without DB must error")
 	}
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	if _, err := ws.NewHub(ws.HubOptions{DB: database}); err == nil {
 		t.Fatal("NewHub without Limiter must error")
 	}
@@ -746,7 +742,7 @@ func completeHubOptions(t *testing.T, database *db.DB) ws.HubOptions {
 // TestNewHub_RejectsNegativeReplayBudget pins the budget check on its own,
 // from a fully valid option set, so nothing upstream can answer for it.
 func TestNewHub_RejectsNegativeReplayBudget(t *testing.T) {
-	database := openTestDB(t)
+	database := testdb.Open(t)
 
 	// The baseline must actually construct, or every case below is vacuous
 	// for the same reason the old one was.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedUser inserts a minimal test user and returns its ID.
@@ -52,7 +53,7 @@ func seedChannelRawSQL(t *testing.T, database *db.DB, name string) int64 {
 
 func TestCreateMessage_ReturnsID(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "alice")
 	chID := seedChannel(t, database, "general")
 
@@ -64,7 +65,7 @@ func TestCreateMessage_ReturnsID(t *testing.T) {
 
 func TestCreateMessage_WithReplyTo(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "alice")
 	chID := seedChannel(t, database, "general")
 
@@ -79,7 +80,7 @@ func TestCreateMessage_WithReplyTo(t *testing.T) {
 
 func TestCreateMessage_ContentPreserved(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "bob")
 	chID := seedChannel(t, database, "ch")
 
@@ -94,7 +95,7 @@ func TestCreateMessage_ContentPreserved(t *testing.T) {
 
 func TestGetMessage_NotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	msg, err := database.GetMessage(context.Background(), 9999)
 	mustDo(t, "GetMessage", err)
@@ -105,7 +106,7 @@ func TestGetMessage_NotFound(t *testing.T) {
 
 func TestGetMessage_Fields(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "carol")
 	chID := seedChannel(t, database, "ch")
 
@@ -137,7 +138,7 @@ func TestGetMessage_Fields(t *testing.T) {
 
 func TestGetMessages_EmptyChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := seedChannel(t, database, "empty")
 
 	msgs, err := database.GetMessages(context.Background(), chID, 0, 50)
@@ -149,7 +150,7 @@ func TestGetMessages_EmptyChannel(t *testing.T) {
 
 func TestGetMessages_ReturnsMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "dave")
 	chID := seedChannel(t, database, "ch")
 
@@ -169,7 +170,7 @@ func TestGetMessages_ReturnsMessages(t *testing.T) {
 
 func TestGetMessages_LimitRespected(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "eve")
 	chID := seedChannel(t, database, "ch")
 
@@ -185,7 +186,7 @@ func TestGetMessages_LimitRespected(t *testing.T) {
 
 func TestGetMessages_BeforePagination(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "frank")
 	chID := seedChannel(t, database, "ch")
 
@@ -204,7 +205,7 @@ func TestGetMessages_BeforePagination(t *testing.T) {
 
 func TestGetMessages_IncludesUsername(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "grace")
 	chID := seedChannel(t, database, "ch")
 
@@ -223,7 +224,7 @@ func TestGetMessages_IncludesUsername(t *testing.T) {
 
 func TestEditMessage_OwnerCanEdit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "henry")
 	chID := seedChannel(t, database, "ch")
 
@@ -250,7 +251,7 @@ func TestEditMessage_OwnerCanEdit(t *testing.T) {
 
 func TestEditMessage_NonOwnerCannotEdit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ownerID := seedUser(t, database, "ivan")
 	otherID := seedUser(t, database, "julia")
 	chID := seedChannel(t, database, "ch")
@@ -265,7 +266,7 @@ func TestEditMessage_NonOwnerCannotEdit(t *testing.T) {
 
 func TestEditMessage_NotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "kim")
 
 	_, err := database.EditMessage(context.Background(), 9999, userID, "x")
@@ -278,7 +279,7 @@ func TestEditMessage_NotFound(t *testing.T) {
 
 func TestDeleteMessage_OwnerCanDelete(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "larry")
 	chID := seedChannel(t, database, "ch")
 
@@ -297,7 +298,7 @@ func TestDeleteMessage_OwnerCanDelete(t *testing.T) {
 
 func TestDeleteMessage_ContentPreservedAfterSoftDelete(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "mia")
 	chID := seedChannel(t, database, "ch")
 
@@ -313,7 +314,7 @@ func TestDeleteMessage_ContentPreservedAfterSoftDelete(t *testing.T) {
 
 func TestDeleteMessage_NonOwnerBlockedWithoutMod(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ownerID := seedUser(t, database, "nate")
 	otherID := seedUser(t, database, "olivia")
 	chID := seedChannel(t, database, "ch")
@@ -328,7 +329,7 @@ func TestDeleteMessage_NonOwnerBlockedWithoutMod(t *testing.T) {
 
 func TestDeleteMessage_ModCanDeleteAny(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ownerID := seedUser(t, database, "pete")
 	modID := seedUser(t, database, "quinn")
 	chID := seedChannel(t, database, "ch")
@@ -345,7 +346,7 @@ func TestDeleteMessage_ModCanDeleteAny(t *testing.T) {
 
 func TestDeleteMessage_NotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "rachel")
 
 	err := database.DeleteMessage(context.Background(), 9999, userID, true)
@@ -360,7 +361,7 @@ func TestDeleteMessage_NotFound(t *testing.T) {
 // the channel id, and the message ids in insertion (oldest-first) order.
 func purgeSeed(t *testing.T, n int) (*db.DB, int64, []int64) {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "purger")
 	chID := seedChannel(t, database, "purge-ch")
 	ids := make([]int64, 0, n)
@@ -497,7 +498,7 @@ func TestPurgeChannelMessages_EmptyChannelAndZeroLimit(t *testing.T) {
 
 func TestAddReaction_Success(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "sam")
 	chID := seedChannel(t, database, "ch")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "hi", nil)
@@ -507,7 +508,7 @@ func TestAddReaction_Success(t *testing.T) {
 
 func TestAddReaction_UniqueConstraint(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "tina")
 	chID := seedChannel(t, database, "ch")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "hi", nil)
@@ -521,7 +522,7 @@ func TestAddReaction_UniqueConstraint(t *testing.T) {
 
 func TestRemoveReaction_Success(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "uma")
 	chID := seedChannel(t, database, "ch")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "hi", nil)
@@ -532,7 +533,7 @@ func TestRemoveReaction_Success(t *testing.T) {
 
 func TestRemoveReaction_NotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "victor")
 	chID := seedChannel(t, database, "ch")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "hi", nil)
@@ -545,7 +546,7 @@ func TestRemoveReaction_NotFound(t *testing.T) {
 
 func TestGetReactions_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "wendy")
 	chID := seedChannel(t, database, "ch")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "hi", nil)
@@ -559,7 +560,7 @@ func TestGetReactions_Empty(t *testing.T) {
 
 func TestGetReactions_Counts(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u1 := seedUser(t, database, "xavier")
 	u2 := seedUser(t, database, "yvonne")
 	chID := seedChannel(t, database, "ch")
@@ -593,7 +594,7 @@ func TestGetReactions_Counts(t *testing.T) {
 
 func TestGetReactionUsers_ReturnsReactorsInReactionOrder(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := seedChannel(t, database, "reactusers")
 	author := seedUser(t, database, "reactauthor")
 	first := seedUser(t, database, "reactfirst")
@@ -621,7 +622,7 @@ func TestGetReactionUsers_ReturnsReactorsInReactionOrder(t *testing.T) {
 
 func TestGetReactionUsers_UnknownEmojiIsEmptyNotError(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := seedChannel(t, database, "reactempty")
 	userID := seedUser(t, database, "reactnone")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "hi", nil)
@@ -635,7 +636,7 @@ func TestGetReactionUsers_UnknownEmojiIsEmptyNotError(t *testing.T) {
 
 func TestGetReactionUsers_ClampsLimitToMax(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := seedChannel(t, database, "reactclamp")
 	author := seedUser(t, database, "clampauthor")
 	msgID, _ := database.CreateMessage(context.Background(), chID, author, "many", nil)
@@ -665,7 +666,7 @@ func TestGetReactionUsers_ClampsLimitToMax(t *testing.T) {
 
 func TestGetReactionUsers_RespectsSmallerLimit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := seedChannel(t, database, "reactsmall")
 	author := seedUser(t, database, "smallauthor")
 	msgID, _ := database.CreateMessage(context.Background(), chID, author, "some", nil)
@@ -691,7 +692,7 @@ func TestGetReactionUsers_RespectsSmallerLimit(t *testing.T) {
 // ("too many SQL variables"). This pins the cap well below that ceiling.
 func TestGetPinnedMessages_Capped(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "pinner")
 	chID := seedChannel(t, database, "pins")
 
@@ -721,7 +722,7 @@ func TestGetPinnedMessages_Capped(t *testing.T) {
 // newer pin at the bottom.
 func TestGetPinnedMessages_OrdersByPinRecency(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "pinorder")
 	chID := seedChannel(t, database, "pinsorder")
 

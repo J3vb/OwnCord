@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedTokenUser creates a user with the given role and returns its ID.
@@ -21,7 +22,7 @@ func seedTokenUser(t *testing.T, database *db.DB, name string, roleID int) int64
 func TestAPIToken_CreateGetRevoke(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedTokenUser(t, database, "owner", 1)
 
 	id, err := database.CreateAPIToken(ctx, uid, "hash_active", "ci-bot", nil)
@@ -58,7 +59,7 @@ func TestAPIToken_CreateGetRevoke(t *testing.T) {
 func TestAPIToken_Expiry(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedTokenUser(t, database, "owner", 1)
 
 	pastT := time.Now().Add(-time.Hour)
@@ -97,7 +98,7 @@ func TestAPIToken_Expiry(t *testing.T) {
 func TestAPIToken_TouchAndList(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedTokenUser(t, database, "owner", 1)
 	if _, err := database.CreateAPIToken(ctx, uid, "hash_touch", "bot", nil); err != nil {
 		t.Fatalf("CreateAPIToken: %v", err)
@@ -122,7 +123,7 @@ func TestAPIToken_TouchAndList(t *testing.T) {
 func TestAPIToken_RevokeByLabel(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedTokenUser(t, database, "owner", 1)
 	if _, err := database.CreateAPIToken(ctx, uid, "hash_lbl", "mcp", nil); err != nil {
 		t.Fatalf("CreateAPIToken: %v", err)
@@ -142,7 +143,7 @@ func TestAPIToken_RevokeByLabel(t *testing.T) {
 func TestGetOwnerUser(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	// No users yet → nil, nil.
 	u, err := database.GetOwnerUser(ctx)
@@ -169,7 +170,7 @@ func TestGetOwnerUser(t *testing.T) {
 func TestGetOwnerUser_SkipsBannedOwner(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	bannedOwnerID := seedTokenUser(t, database, "deleted-owner", 1)
 	adminID := seedTokenUser(t, database, "live-admin", 2)
@@ -208,7 +209,7 @@ func TestGetOwnerUser_LapsedTempBanStaysEligible(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			ownerID := seedTokenUser(t, database, "owner", 1)
 			adminID := seedTokenUser(t, database, "live-admin", 2)
 
@@ -238,7 +239,7 @@ func TestGetOwnerUser_LapsedTempBanStaysEligible(t *testing.T) {
 func TestAPIToken_PerAccountListAndRevoke(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedTokenUser(t, database, "alice-tokens", 1)
 	bob := seedTokenUser(t, database, "bob-tokens", 4)
 

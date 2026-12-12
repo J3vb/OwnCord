@@ -12,12 +12,13 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
 func TestAdminAPI_Retention_PolicyPreviewAndOverrides(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
@@ -124,7 +125,7 @@ func requestAdminRetentionApply(t *testing.T, handler http.Handler, token string
 
 func TestAdminRetentionPreviewPermissionsAndConflicts(t *testing.T) {
 	ctx := context.Background()
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
@@ -203,7 +204,7 @@ func TestAdminRetentionPreviewPermissionsAndConflicts(t *testing.T) {
 // A role holding MANAGE_SERVER but not MANAGE_CHANNELS cannot read /channels,
 // so the retention page lists channels through its own route (codex-oc-1530).
 func TestRetentionChannels_ManageServerOnlyRoleListsChannels(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)

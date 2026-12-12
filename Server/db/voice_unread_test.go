@@ -3,13 +3,15 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // WP 6.1a: a voice channel has a text chat, so its unread and mention state is
 // counted like a text channel's.
 func TestGetChannelUnreadCounts_IncludesVoice(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "voiceunread")
 	voiceID := mustCreateChannel(t, database, "call", "voice", "", "", 0)

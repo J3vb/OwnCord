@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/syncutil"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -20,7 +21,7 @@ import (
 func TestApplyUpdate_DrainDuringCountdownAbortsSwap(t *testing.T) {
 	exePath, newPath, stagedHash := stageFakeUpdate(t)
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	admin.ResetRestartState()
 	admin.ForceRestartState(true) // the handler claims busy before spawning the tail

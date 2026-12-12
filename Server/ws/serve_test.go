@@ -9,58 +9,16 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
 // ─── schema used by serve tests ───────────────────────────────────────────────
 
-// serveTestSchema extends hubTestSchema with voice_states so that
-// readyVoiceStates can be exercised via buildReady.
-var serveTestSchema = append(hubTestSchema, []byte(`
-CREATE TABLE IF NOT EXISTS voice_states (
-    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    channel_id  INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    muted       INTEGER NOT NULL DEFAULT 0,
-    deafened    INTEGER NOT NULL DEFAULT 0,
-    speaking    INTEGER NOT NULL DEFAULT 0,
-    camera      INTEGER NOT NULL DEFAULT 0,
-    screenshare INTEGER NOT NULL DEFAULT 0,
-    server_muted    INTEGER NOT NULL DEFAULT 0,
-    server_muted_by INTEGER,
-    server_deafened INTEGER NOT NULL DEFAULT 0,
-    joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS voice_channel_sessions (
-    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
-    started_at TEXT    NOT NULL,
-    status     TEXT    NOT NULL DEFAULT '',
-    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    rev        INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_voice_states_channel_serve ON voice_states(channel_id);
-
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL REFERENCES users(id),
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-`)...)
-
-func openServeTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, serveTestSchema)
-}
-
 func newServeHub(t *testing.T) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)
 	go hub.Run()
@@ -176,7 +134,7 @@ func TestBuildAuthOK_ValidJSON(t *testing.T) {
 // P1-09: auth_ok's upload_policy advertises upload.max_size_mb in bytes so
 // the composer can refuse an oversize file before uploading it.
 func TestBuildAuthOK_UploadPolicy(t *testing.T) {
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, UploadPolicy: ws.UploadPolicy{MaxUploadBytes: 150 << 20}})
 	go hub.Run()
 	t.Cleanup(func() { hub.Stop() })
@@ -204,7 +162,7 @@ func (f fixedFileTypes) FileTypePolicy(context.Context) (storage.FileTypePolicy,
 // auth_ok carries the upload file-type policy in force, so the composer can
 // refuse a blocked file before uploading it.
 func TestBuildAuthOK_UploadPolicyFileTypes(t *testing.T) {
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{
 		DB:              database,
 		UploadPolicy:    ws.UploadPolicy{MaxUploadBytes: 10 << 20},

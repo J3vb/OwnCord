@@ -15,6 +15,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/go-chi/chi/v5"
@@ -44,7 +45,7 @@ func requireSize(t *testing.T, rr *httptest.ResponseRecorder, w, h int) {
 }
 
 func TestServeThumb_SmallSizesFitTheirBoxAndAreKeptSeparately(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbsmall", 4)
@@ -89,7 +90,7 @@ func TestServeThumb_SmallSizesFitTheirBoxAndAreKeptSeparately(t *testing.T) {
 }
 
 func TestServeThumb_RejectsOtherSizes(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbbadsize", 4)
 	id := uploadForThumb(t, router, token, "a.png", encodePNG(t, solidImage(1000, 1000)))
@@ -104,7 +105,7 @@ func TestServeThumb_RejectsOtherSizes(t *testing.T) {
 }
 
 func TestServeThumb_SmallSizeOfAnAnimatedGIFIsAMarkedStill(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, []string{"https://app.example"})
 	token := uploadCreateToken(t, database, "thumbgif", 4)
@@ -134,7 +135,7 @@ func TestServeThumb_SmallSizeOfAnAnimatedGIFIsAMarkedStill(t *testing.T) {
 }
 
 func TestServeThumb_SmallSizeOfAnUnshrinkableImageIsTheOriginal(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbtxt2", 4)
@@ -174,7 +175,7 @@ func (c *countingStore) SaveThumbSize(uuid string, size int, data []byte) error 
 
 func newCountingRouter(t *testing.T) (http.Handler, *countingStore, string, string) {
 	t.Helper()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := &countingStore{Storage: newUploadTestStorage(t)}
 	r := chi.NewRouter()
 	api.MountUploadRoutes(r, service.NewSessionService(database), store, auth.NewRateLimiter(), nil, testUploadSvc(database))
@@ -223,7 +224,7 @@ func TestServeThumb_OriginalDeletedWhileSavingLeavesNoVariant(t *testing.T) {
 }
 
 func TestAvatarUpload_MakesTheSmallSizesUpFront(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	token := uploadCreateToken(t, database, "pfp_small", 4)
@@ -266,7 +267,7 @@ func (o *openCountingStore) Open(uuid string) (storage.File, error) {
 // The animated answer is decided when the thumbnail is made and kept beside it, so a kept reply (and a
 // revalidation) never reads the original GIF again.
 func TestServeThumb_AnimatedAnswerIsKeptNotRescanned(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := &openCountingStore{Storage: newUploadTestStorage(t)}
 	r := chi.NewRouter()
 	api.MountUploadRoutes(r, service.NewSessionService(database), store, auth.NewRateLimiter(), nil, testUploadSvc(database))
@@ -294,7 +295,7 @@ func TestServeThumb_AnimatedAnswerIsKeptNotRescanned(t *testing.T) {
 
 // A thumbnail kept before records existed is scanned once, and the answer recorded.
 func TestServeThumb_ThumbnailWithoutARecordIsScannedOnce(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := &openCountingStore{Storage: newUploadTestStorage(t)}
 	r := chi.NewRouter()
 	api.MountUploadRoutes(r, service.NewSessionService(database), store, auth.NewRateLimiter(), nil, testUploadSvc(database))

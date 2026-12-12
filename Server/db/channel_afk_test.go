@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestMigration068_AFKUniqueIndex proves the database itself enforces "at most
@@ -14,7 +15,7 @@ import (
 func TestMigration068_AFKUniqueIndex(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	a := mustCreateChannel(t, database, "afk-a", "voice", "", "", 0)
 	b := mustCreateChannel(t, database, "afk-b", "voice", "", "", 1)
@@ -45,7 +46,7 @@ func TestMigration068_AFKUniqueIndex(t *testing.T) {
 func TestDBSetAFKChannel_SwapsAndReportsPrevious(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	a, _ := database.CreateChannel(ctx, "afk-a", "voice", "", "", 0)
 	b, _ := database.CreateChannel(ctx, "afk-b", "voice", "", "", 1)
 
@@ -78,7 +79,7 @@ func TestDBSetAFKChannel_SwapsAndReportsPrevious(t *testing.T) {
 func TestDBSetAFKChannel_GoneTargetKeepsPreviousFlag(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	a, _ := database.CreateChannel(ctx, "afk-a", "voice", "", "", 0)
 	b, _ := database.CreateChannel(ctx, "afk-b", "voice", "", "", 1)
 	if _, err := database.SetAFKChannel(ctx, &a); err != nil {
@@ -102,7 +103,7 @@ func TestDBSetAFKChannel_GoneTargetKeepsPreviousFlag(t *testing.T) {
 func TestMigration068_ArchivingClearsAFK(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	a, _ := database.CreateChannel(ctx, "afk-a", "voice", "", "", 0)
 	if _, err := database.SetAFKChannel(ctx, &a); err != nil {
 		t.Fatal(err)

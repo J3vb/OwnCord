@@ -14,6 +14,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -49,7 +50,7 @@ func hasFrame(frames [][]byte, marker string) bool {
 // frames for the channel they lost never reach their queue, before or after
 // the round is released. The named member also receives the member_update.
 func TestRoleRefresh_NamedUserRevokedWhileRoundHeld(t *testing.T) {
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	mustExec(t, database, `UPDATE roles SET permissions = 0 WHERE id = 4`)
 	chX := seedTestChannel(t, database, "revoke-chan")

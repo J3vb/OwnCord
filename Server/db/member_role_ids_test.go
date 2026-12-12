@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -13,7 +14,7 @@ import (
 // and position moves written through the db layer keep the mirror coherent.
 func TestListMembers_CarriesRoleIDsTopFirst(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	multi := mustCreateUser(t, database, "multi", "hash", int(permissions.MemberRoleID))
 	single := mustCreateUser(t, database, "single", "hash", int(permissions.MemberRoleID))
@@ -38,7 +39,7 @@ func TestListMembers_CarriesRoleIDsTopFirst(t *testing.T) {
 
 func TestRoleFlags_RoundTripAndPositionResync(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	helper := mustCreateRole(t, database, "Helper", nil, permissions.ReadMessages, 50, true, false)
 	if !helper.Hoist || helper.Mentionable {

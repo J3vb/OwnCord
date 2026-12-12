@@ -16,7 +16,7 @@ import (
 // channels they can read, so a hidden or empty category's name never reaches
 // them.
 
-const moderatorRoleID = 3 // holds MANAGE_CHANNELS in the test schema
+const moderatorRoleID = 3 // holds MANAGE_CHANNELS in the seeded roles
 
 func noFrame(t *testing.T, ch chan []byte, who string) {
 	t.Helper()

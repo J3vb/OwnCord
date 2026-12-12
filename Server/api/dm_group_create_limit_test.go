@@ -11,11 +11,12 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func createGroupLimitFixture(t *testing.T) (http.Handler, *auth.RateLimiter, []string) {
 	t.Helper()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildLimitedDMRouter(database, &recordingBroadcaster{}, limiter)
 	tokens := []string{

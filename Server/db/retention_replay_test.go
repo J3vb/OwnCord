@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // persistFrame writes one wrapped broadcast envelope to the events table,
@@ -32,7 +33,7 @@ func countEvents(t *testing.T, database *db.DB, where string, args ...any) int {
 // messages (B4-11, Codex's review of #1521).
 func TestDeleteEventsForMessages_MatchesTheMessageFamily(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	persistFrame(t, database, 1, 7, "chat_message", map[string]any{"id": 100, "channel_id": 7, "content": "old"})
 	persistFrame(t, database, 2, 7, "chat_edited", map[string]any{"message_id": 100, "channel_id": 7, "content": "old, edited"})
@@ -71,7 +72,7 @@ func TestDeleteEventsForMessages_MatchesTheMessageFamily(t *testing.T) {
 // for the resume even once finished with its files gone.
 func TestRetentionRuns_PurgeJournal(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	runID, err := database.StartRetentionRun(ctx)
 	mustDo(t, "StartRetentionRun", err)

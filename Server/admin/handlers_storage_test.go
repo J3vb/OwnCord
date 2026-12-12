@@ -16,6 +16,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
 )
@@ -53,7 +54,7 @@ type storageFixture struct {
 
 func newStorageFixture(t *testing.T, locked string) *storageFixture {
 	t.Helper()
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	dir := t.TempDir()
 	files, err := storage.New(dir, 10)

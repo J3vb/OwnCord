@@ -15,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -106,7 +107,7 @@ func profileDelete(t *testing.T, router http.Handler, path, token string) *httpt
 
 func TestUpdateProfile_Success(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "patchuser", 4)
 
@@ -130,7 +131,7 @@ func TestUpdateProfile_Success(t *testing.T) {
 // URL that is not /api/v1/files/<uuid> must be refused.
 func TestUpdateProfile_RejectsSameHostNonAttachmentAvatar(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{}
 	cfg.TLS.Domain = "example.com"
 	router := buildProfileRouterWithConfig(database, cfg)
@@ -166,7 +167,7 @@ func TestUpdateProfile_RejectsSameHostNonAttachmentAvatar(t *testing.T) {
 // still refused.
 func TestUpdateProfile_RejectsSameHostAvatarDespiteSpoofedHost(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{}
 	cfg.TLS.Domain = "chat.example.com"
 	router := buildProfileRouterWithConfig(database, cfg)
@@ -194,7 +195,7 @@ func TestUpdateProfile_RejectsSameHostAvatarDespiteSpoofedHost(t *testing.T) {
 // https://<domain>:8443/... — the guard must match it.
 func TestUpdateProfile_RejectsSameHostAvatarOnNonDefaultPort(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{}
 	cfg.TLS.Domain = "chat.example.com"
 	cfg.Server.Port = 8443
@@ -219,7 +220,7 @@ func TestUpdateProfile_RejectsSameHostAvatarOnNonDefaultPort(t *testing.T) {
 // the extra candidate that keeps the guard from being inert.
 func TestUpdateProfile_RejectsSameHostAvatarWithoutTLSDomain(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{}
 	cfg.Server.Port = 8443
 	router := buildProfileRouterWithConfig(database, cfg)
@@ -240,7 +241,7 @@ func TestUpdateProfile_RejectsSameHostAvatarWithoutTLSDomain(t *testing.T) {
 
 func TestUpdateProfile_EmptyUsername(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "emptyuser", 4)
 
@@ -262,7 +263,7 @@ func TestUpdateProfile_EmptyUsername(t *testing.T) {
 // the refusal leaves the old name in place and stores no escaped form.
 func TestUpdateProfile_UsernameWithApostropheIsNotEscaped(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "apostropheuser", 4)
 
@@ -292,7 +293,7 @@ func TestUpdateProfile_UsernameWithApostropheIsNotEscaped(t *testing.T) {
 // reject an oversized username on a cheap byte-length check before
 // sanitizing, so the rejection is near-instant regardless of payload size.
 func TestUpdateProfile_OversizedUsernameRejectedBeforeSanitizing(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "patchvictim", 4)
 
@@ -327,7 +328,7 @@ func TestUpdateProfile_OversizedUsernameRejectedBeforeSanitizing(t *testing.T) {
 // check before sanitizing, so the rejection is near-instant regardless of
 // payload size.
 func TestUpdateProfile_OversizedAvatarRejectedBeforeSanitizing(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "avatarvictim", 4)
 
@@ -367,7 +368,7 @@ func TestUpdateProfile_OversizedAvatarRejectedBeforeSanitizing(t *testing.T) {
 // username field above already uses.
 func TestUpdateProfile_RejectsEntityEncodedBidiOverrideInDisplayName(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "dnentity", 4)
 
@@ -398,7 +399,7 @@ func TestUpdateProfile_RejectsEntityEncodedBidiOverrideInDisplayName(t *testing.
 // (and later served to every client) as a broken URL.
 func TestUpdateProfile_AvatarQueryStringIsNotEscaped(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "avatarqsuser", 4)
 
@@ -426,7 +427,7 @@ func TestUpdateProfile_AvatarQueryStringIsNotEscaped(t *testing.T) {
 
 func TestUpdateProfile_UsernameTaken(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	profileCreateToken(t, database, "takenname", 4)
 	token := profileCreateToken(t, database, "wannatake", 4)
@@ -440,7 +441,7 @@ func TestUpdateProfile_UsernameTaken(t *testing.T) {
 
 func TestUpdateProfile_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	rr := patchJSON(t, router, "/api/v1/users/me", "badtoken", map[string]string{
@@ -454,7 +455,7 @@ func TestUpdateProfile_Unauthorized(t *testing.T) {
 
 func TestChangePassword_Success(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "pwuser", 4)
 
@@ -469,7 +470,7 @@ func TestChangePassword_Success(t *testing.T) {
 // BUG-108: Password change must revoke other sessions.
 func TestChangePassword_RevokesOtherSessions(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	// Create user with two sessions.
@@ -506,7 +507,7 @@ func TestChangePassword_RevokesOtherSessions(t *testing.T) {
 
 func TestChangePassword_WrongOldPassword(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "wrongpw", 4)
 
@@ -520,7 +521,7 @@ func TestChangePassword_WrongOldPassword(t *testing.T) {
 
 func TestChangePassword_WeakNewPassword(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "weakpw", 4)
 
@@ -534,7 +535,7 @@ func TestChangePassword_WeakNewPassword(t *testing.T) {
 
 func TestChangePassword_SamePassword(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "samepw", 4)
 
@@ -550,7 +551,7 @@ func TestChangePassword_SamePassword(t *testing.T) {
 
 func TestListSessions_Success(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "sessuser", 4)
 
@@ -579,7 +580,7 @@ func TestListSessions_Success(t *testing.T) {
 
 func TestListSessions_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	rr := getWithToken(t, router, "/api/v1/users/me/sessions", "badtoken")
@@ -591,7 +592,7 @@ func TestListSessions_Unauthorized(t *testing.T) {
 
 func TestRevokeSession_Success(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "revoke", 4)
 
@@ -606,7 +607,7 @@ func TestRevokeSession_Success(t *testing.T) {
 
 func TestRevokeSession_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "revokenf", 4)
 
@@ -617,7 +618,7 @@ func TestRevokeSession_NotFound(t *testing.T) {
 
 func TestRevokeSession_OtherUsersSession(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "revokeother", 4)
 
@@ -632,7 +633,7 @@ func TestRevokeSession_OtherUsersSession(t *testing.T) {
 
 func TestRevokeSession_CurrentSession(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "revokeself", 4)
 
@@ -657,7 +658,7 @@ func TestRevokeSession_CurrentSession(t *testing.T) {
 // creation order.
 func TestRevokeAllSessions_OnlyTheCallersAccount(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	ctx := context.Background()
 
@@ -701,7 +702,7 @@ func TestRevokeAllSessions_OnlyTheCallersAccount(t *testing.T) {
 
 func TestRevokeAllSessions_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	if rr := profileDelete(t, router, "/api/v1/users/me/sessions", "badtoken"); rr.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rr.Code)
@@ -712,7 +713,7 @@ func TestRevokeAllSessions_Unauthorized(t *testing.T) {
 
 func TestUpdateProfile_PublishIdentityKey(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "idkeyuser", 4)
 
@@ -734,7 +735,7 @@ func TestUpdateProfile_PublishIdentityKey(t *testing.T) {
 
 func TestUpdateProfile_IdentityKeyOmitted_Unchanged(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "idkeykeep", 4)
 
@@ -763,7 +764,7 @@ func TestUpdateProfile_IdentityKeyOmitted_Unchanged(t *testing.T) {
 
 func TestUpdateProfile_IdentityKeyInvalid(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	cases := []struct {
@@ -791,7 +792,7 @@ func TestUpdateProfile_IdentityKeyInvalid(t *testing.T) {
 
 func TestListSessions_APITokenPrincipalIsRefused(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 
 	// One login session exists, but the caller authenticates with an API
@@ -818,7 +819,7 @@ func TestListSessions_APITokenPrincipalIsRefused(t *testing.T) {
 
 func TestRateLimit_ProfileUpdatesDoNotConsumePasswordBudget(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "bucketuser", 4)
 
@@ -854,7 +855,7 @@ func TestRateLimit_ProfileUpdatesDoNotConsumePasswordBudget(t *testing.T) {
 // own row, so the device that just signed in never acknowledges itself.
 func TestListSessions_NewLoginIsUnseenUntilAnotherDeviceLists(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	ctx := context.Background()
 	uid, err := database.CreateUser(ctx, "unseenuser", mustHash(t), 4)

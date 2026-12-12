@@ -8,13 +8,14 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // WP 6.9d-a1: PUT /channels/{id}/forum under mountChannelActionRoutes.
 
 func newForumHandlerFixture(t *testing.T) (*categoryFixture, int64) {
 	t.Helper()
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	f := &categoryFixture{
 		t:        t,

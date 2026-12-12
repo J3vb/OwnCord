@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // mentionFixture seeds unread mention badges by hand, the way the deferred
@@ -77,7 +78,7 @@ func lockAndFinish(t *testing.T, database *db.DB, subject int64) {
 // bystander's mention in the same channel keeps counting.
 func TestEraseAccountFinish_ReversesUnreadMentionBadgesFromUndrainedMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	f := mentionFixture{t: t, database: database, channel: seedChannel(t, database, "mentions-erase")}
 	subject := seedUser(t, database, "erased-author")
 	bystander := seedUser(t, database, "bystander-author")
@@ -108,7 +109,7 @@ func TestEraseAccountFinish_ReversesUnreadMentionBadgesFromUndrainedMessages(t *
 // badge lower than its counted receipts stops at zero.
 func TestEraseAccountFinish_MentionReversalSkipsBlockedDeletedAndAlreadyReadMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	f := mentionFixture{t: t, database: database, channel: seedChannel(t, database, "mentions-skip")}
 	subject := seedUser(t, database, "erased-author")
