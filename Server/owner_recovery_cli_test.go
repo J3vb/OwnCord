@@ -52,7 +52,7 @@ func issuedTo(t *testing.T, dbPath, username string) (verifier string, audits in
 	if err != nil {
 		t.Fatalf("OpenShared: %v", err)
 	}
-	defer database.Close() //nolint:errcheck
+	defer database.Close()
 	ctx := context.Background()
 	u, err := database.GetUserByUsername(ctx, username)
 	if err != nil || u == nil {

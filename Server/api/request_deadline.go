@@ -207,7 +207,7 @@ func (w *deadlineWriter) Flush() {
 
 // truncateForLog bounds a client-controlled string before it becomes a log
 // attribute, so it cannot inflate the retained ring-buffer entries.
-func truncateForLog(s string, max int) string { //nolint:unparam // callers share one bound today; kept generic
+func truncateForLog(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}

@@ -137,7 +137,7 @@ func TestAppRun_PortInUse_KeepsOldBinary(t *testing.T) {
 
 	held, err := net.Listen("tcp", ":0")
 	mustDo(t, "hold port", err)
-	defer held.Close() //nolint:errcheck
+	defer held.Close()
 	port := held.Addr().(*net.TCPAddr).Port
 
 	a := bootTestApp(t, fmt.Sprint(port), "")
@@ -225,7 +225,7 @@ func waitForHealth(t *testing.T, port int, runErr <-chan error) {
 	// Startup migrates a fresh DB; under -race on a loaded Windows CI runner that
 	// alone has taken 15s, so the deadline leaves generous headroom.
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
-		resp, healthErr := client.Get(healthURL) //nolint:gosec,noctx // G107: loopback URL built from the test's own port
+		resp, healthErr := client.Get(healthURL)
 		if healthErr == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()

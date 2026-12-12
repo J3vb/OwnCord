@@ -83,6 +83,13 @@
 #       has no `if:` and always runs; the other five are job-level gated on a
 #       capability like Client Unit Tests, so they report `skipped` and pass.
 #
+#       Client Unit Tests (half-hour time zone) added 2026-12-12. The second
+#       pass of the unit suite, at TZ=America/St_Johns, moved out of Client Unit
+#       Tests into this job so the two run side by side. Gated on `client` like
+#       Client Unit Tests, so it reports `skipped` on a dev PR without a client
+#       change. Until the owner re-applies this list, a red time zone pass
+#       shows on the PR but does not block its merge.
+#
 #       CodeQL is the default-setup aggregate check; the three Analyze jobs are
 #       its per-language runs. Both are pinned: the aggregate can complete
 #       before the Go and JavaScript runs finish, so the Analyze contexts make a
@@ -131,6 +138,7 @@ gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
       "Server Coverage Floor",
       "Client Static Checks",
       "Client Unit Tests",
+      "Client Unit Tests (half-hour time zone)",
       "Node policy (refused major)",
       "Rust Unit Tests",
       "Repository Hygiene",

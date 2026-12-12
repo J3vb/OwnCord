@@ -349,7 +349,7 @@ func forwardClose(dst *websocket.Conn, err error) {
 	if !ok || !sendableCloseCode(ce.Code) {
 		return
 	}
-	_ = dst.Close(ce.Code, truncateCloseReason(ce.Reason)) //nolint:errcheck // best-effort; the other leg may already be gone
+	_ = dst.Close(ce.Code, truncateCloseReason(ce.Reason))
 }
 
 // sendableCloseCode reports whether code may appear in a close frame (RFC 6455 section 7.4).

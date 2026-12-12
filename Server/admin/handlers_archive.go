@@ -88,7 +88,7 @@ func serveArchive(w http.ResponseWriter, r *http.Request, database *db.DB, opts 
 		return
 	}
 
-	f, err := os.Open(zipPath) //nolint:gosec // G304: path is our own temp file
+	f, err := os.Open(zipPath)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, httperr.CodeInternalError, "could not build the archive")
 		return
@@ -177,7 +177,7 @@ func buildArchiveWith(ctx context.Context, database *db.DB, opts SetupOptions, p
 	}
 
 	outPath := filepath.Join(work, archiveName)
-	out, err := os.OpenFile(outPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: our own temp path
+	out, err := os.OpenFile(outPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("creating archive: %w", err)
 	}

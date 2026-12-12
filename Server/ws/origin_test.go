@@ -34,10 +34,10 @@ func dialStatus(t *testing.T, url, host, origin string) int {
 	}
 	conn, resp, err := websocket.Dial(testCtx(t, 10*time.Second), url, opts)
 	if resp != nil && resp.Body != nil {
-		defer resp.Body.Close() //nolint:errcheck // best-effort close in test
+		defer resp.Body.Close()
 	}
 	if err == nil {
-		conn.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // best-effort close in test
+		conn.Close(websocket.StatusNormalClosure, "")
 		return http.StatusSwitchingProtocols
 	}
 	if resp == nil {

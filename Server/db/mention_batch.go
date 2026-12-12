@@ -111,17 +111,17 @@ func insertMentionCountChunks(ctx context.Context, tx *sql.Tx, channelID, msgID 
 		for rows.Next() {
 			var uid, count int64
 			if err := rows.Scan(&uid, &count); err != nil {
-				rows.Close() //nolint:errcheck // read path; the scan error is the one that matters
+				rows.Close()
 				return fmt.Errorf("IncrementMentionCounts scan: %w", err)
 			}
 			bumped[uid] = count
 			admitted = append(admitted, uid)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close() //nolint:errcheck // read path; the rows error is the one that matters
+			rows.Close()
 			return fmt.Errorf("IncrementMentionCounts rows: %w", err)
 		}
-		rows.Close() //nolint:errcheck // read path; a close error adds nothing over the committed txn
+		rows.Close()
 		// One writer connection: no statement may run while rows are open, so receipts go in
 		// after the RETURNING set is drained.
 		if err := insertMentionReceipts(ctx, tx, channelID, msgID, admitted); err != nil {

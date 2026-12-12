@@ -324,24 +324,44 @@ export const MOCK_PINNED_MESSAGES = {
   has_more: false,
 };
 
+/** GET /invites, in the server's field names (Server/api/invite_handler.go). */
 export const MOCK_INVITES = [
   {
     id: 1,
     code: "abc123",
-    url: "https://localhost:8443/invite/abc123",
-    use_count: 3,
     max_uses: 10,
+    uses: 3,
     expires_at: "2026-04-15T00:00:00Z",
+    revoked: false,
+    created_at: "2026-03-08T00:00:00Z",
+    creator_username: "admin",
   },
   {
     id: 2,
     code: "xyz789",
-    url: "https://localhost:8443/invite/xyz789",
-    use_count: 0,
     max_uses: 1,
+    uses: 0,
     expires_at: null,
+    revoked: false,
+    created_at: "2026-03-09T00:00:00Z",
+    creator_username: "admin",
   },
 ];
+
+/**
+ * POST /invites: the one invite the server made. Its creator_username is empty,
+ * as the server's create reply leaves it.
+ */
+export const MOCK_CREATED_INVITE = {
+  id: 3,
+  code: "new456",
+  max_uses: null,
+  uses: 0,
+  expires_at: null,
+  revoked: false,
+  created_at: "2026-03-10T00:00:00Z",
+  creator_username: "",
+};
 
 // ---------------------------------------------------------------------------
 // Ready payload builders
@@ -1217,7 +1237,19 @@ export const ROUTE_MESSAGES_EMPTY = {
   status: 200,
   body: { messages: [], has_more: false },
 };
-const ROUTE_INVITES = { pattern: "/api/v1/invites", status: 200, body: MOCK_INVITES };
+/** The invite list and the create call. Opening the invite manager creates an
+ *  invite when the signed-in user has no open-ended one to show. */
+export const INVITE_ROUTES = inviteRoutes(MOCK_INVITES);
+
+/** INVITE_ROUTES with `list` as the GET reply. */
+export function inviteRoutes(
+  list: readonly unknown[],
+): Array<{ pattern: string; method: string; status: number; body: unknown }> {
+  return [
+    { pattern: "/api/v1/invites", method: "GET", status: 200, body: list },
+    { pattern: "/api/v1/invites", method: "POST", status: 201, body: MOCK_CREATED_INVITE },
+  ];
+}
 
 /** The three routes nearly every mocked session needs: health, login and the message history. */
 export const BASE_SESSION_ROUTES = [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES];
@@ -1356,7 +1388,7 @@ export const mockTauriFullSessionWithSessions = mock({
 });
 
 export const mockTauriFullSessionWithMessages = mock({
-  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ROUTE_INVITES],
+  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ...INVITE_ROUTES],
   simulateWsFlow: true,
   readyOverrides: READY_MULTI_ROLE,
 });
@@ -1394,7 +1426,7 @@ export const mockTauriFullSessionWithEcho = mock({
 });
 
 export const mockTauriFullSessionWithMessagesAndEcho = mock({
-  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ROUTE_INVITES],
+  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ...INVITE_ROUTES],
   simulateWsFlow: true,
   echoChatSend: true,
   readyOverrides: READY_MULTI_ROLE,

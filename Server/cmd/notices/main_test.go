@@ -130,7 +130,7 @@ func TestRun_ServerModules(t *testing.T) {
 	if err := run([]string{"-dir", "../..", "-goos", "linux", "-goarch", "amd64", "-out", out}); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(out) //nolint:gosec // G304: the test's own temp file
+	raw, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
 	}

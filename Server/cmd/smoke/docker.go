@@ -95,7 +95,7 @@ func writeMountedConfig(path string) error {
 		"# Server/docker-compose.yml bind-mounts at /app/config.yaml.\n" +
 		"server:\n" +
 		"  name: \"Upgrade Rehearsal\"\n"
-	return os.WriteFile(path, []byte(minimal), 0o644) //nolint:gosec // G306: must be readable by uid 65532 inside the container; no secrets in it
+	return os.WriteFile(path, []byte(minimal), 0o644)
 }
 
 func (t *dockerTarget) configPath() string { return filepath.Join(t.dir, "config.yaml") }
@@ -199,7 +199,7 @@ func (t *dockerTarget) drain() error {
 }
 
 func serving(baseURL string) bool {
-	req, err := http.NewRequest(http.MethodGet, baseURL+"/health", nil) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodGet, baseURL+"/health", nil)
 	if err != nil {
 		return false
 	}
