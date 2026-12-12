@@ -7,8 +7,8 @@
 // ARCH-047: CI cost was quoted from one hand-timed run (docs/archive/plans/
 // ci-cost-2026-09-20.md). This reads every run in the window and its jobs
 // (every attempt, so reruns count), and prints job-minutes per workflow, event
-// and runner OS, the slowest jobs, and how close the Windows native E2E comes
-// to its timeout. Behind a proxy, set NODE_USE_ENV_PROXY=1.
+// and runner OS, the slowest jobs, how close the Windows native E2E comes to
+// its timeout, and which jobs failed first and passed on the re-run. Behind a proxy, set NODE_USE_ENV_PROXY=1.
 //
 // Job-minutes are wall time from a job's start to its end, rounded up per job
 // the way GitHub bills private repositories. A public repository is not billed
@@ -128,6 +128,7 @@ export function summarize(
   return {
     totalMinutes,
     billedMinutes,
+    retried: retriedJobs(runs, jobsByRun),
     byOS,
     workflows: [...workflows.entries()]
       .map(([name, w]) => ({
@@ -175,6 +176,48 @@ export function summarize(
   };
 }
 
+// isoWeek names the UTC Monday that starts the week of a timestamp.
+export function isoWeek(timestamp) {
+  const d = new Date(timestamp);
+  const monday =
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) -
+    ((d.getUTCDay() + 6) % 7) * DAY_MS;
+  return new Date(monday).toISOString().slice(0, 10);
+}
+
+// retriedJobs lists, per week, the jobs that failed on a run's first attempt
+// and passed on a later one. The automatic re-run turns these green, so this
+// is where a flaky job shows up. A job that failed on every attempt is a real
+// failure and is not counted.
+export function retriedJobs(runs, jobsByRun) {
+  const rows = new Map();
+  for (const run of runs) {
+    if ((run.run_attempt ?? 1) < 2) continue;
+    const byName = new Map();
+    for (const job of jobsByRun.get(run.id) ?? []) {
+      const list = byName.get(job.name) ?? [];
+      list.push(job);
+      byName.set(job.name, list);
+    }
+    for (const [name, attempts] of byName) {
+      const first = attempts.find((j) => (j.run_attempt ?? 1) === 1);
+      const last = attempts.reduce((a, b) => ((b.run_attempt ?? 1) > (a.run_attempt ?? 1) ? b : a));
+      if (!first || last === first) continue;
+      if (first.conclusion !== "failure" && first.conclusion !== "timed_out") continue;
+      if (last.conclusion !== "success") continue;
+      const week = isoWeek(run.created_at ?? run.run_started_at);
+      const key = `${week}\u0000${run.name}\u0000${name}`;
+      const row = rows.get(key) ?? { week, workflow: run.name, job: name, count: 0, runs: [] };
+      row.count += 1;
+      row.runs.push(run.id);
+      rows.set(key, row);
+    }
+  }
+  return [...rows.values()].sort(
+    (a, b) => b.week.localeCompare(a.week) || b.count - a.count || a.job.localeCompare(b.job),
+  );
+}
+
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 const fmt1 = (n) => n.toFixed(1);
 
@@ -217,6 +260,19 @@ export function renderMarkdown(report, { repo, since, until }) {
     out.push(
       `| ${j.workflow} / ${j.name} | ${j.os} | ${j.count} | ${j.failed} | ${fmt(j.minutes)} | ${fmt1(j.p50)} | ${fmt1(j.p90)} | ${fmt1(j.max)} |`,
     );
+  out.push(
+    "",
+    "## Failed first, passed on retry",
+    "",
+    "Jobs whose first attempt failed and whose automatic re-run passed, per week (Monday, UTC).",
+    "",
+  );
+  if (report.retried.length === 0) out.push("None in this window.");
+  else {
+    out.push("| Week | Workflow / job | Times | Runs |", "| --- | --- | ---: | --- |");
+    for (const r of report.retried)
+      out.push(`| ${r.week} | ${r.workflow} / ${r.job} | ${r.count} | ${r.runs.join(", ")} |`);
+  }
   if (report.native) {
     const n = report.native;
     out.push("", "## Windows native E2E", "");

@@ -38,14 +38,18 @@
 # can trickle rather than fail (tens of KB/s, so the Timeout keys below never
 # fire), so each attempt is bounded at APT_ATTEMPT_SECS; if the first one times
 # out or fails, the azure mirror is swapped for archive.ubuntu.com and it runs
-# once more. That
-# is the one retry here, because the failure is runner infrastructure (a
-# mirror outage), not a defect in this repository. A failing browser download
-# is a real failure and is not retried.
+# once more. If that fails too, it waits APT_RETRY_WAIT_SECS and tries the
+# archive a last time, bounded at APT_LAST_ATTEMPT_SECS so the three attempts
+# still end inside the step's 12-minute timeout. These are the only retries
+# here, because the failure is runner infrastructure (a mirror outage), not a
+# defect in this repository. A failing browser download is a real failure and
+# is not retried.
 
 set -euo pipefail
 
 APT_ATTEMPT_SECS=240
+APT_RETRY_WAIT_SECS=15
+APT_LAST_ATTEMPT_SECS=150
 
 apt_cache="${OWNCORD_PLAYWRIGHT_APT_CACHE:-}"
 apt_cache_hit="${OWNCORD_PLAYWRIGHT_APT_CACHE_HIT:-}"
@@ -53,7 +57,7 @@ apt_cache_hit="${OWNCORD_PLAYWRIGHT_APT_CACHE_HIT:-}"
 # Run as root under timeout so the kill reaches apt-get itself; npm gets its own
 # cache so nothing root-owned lands in the runner's ~/.npm.
 install_deps() {
-  sudo timeout --kill-after=15 "$APT_ATTEMPT_SECS" \
+  sudo timeout --kill-after=15 "${1:-$APT_ATTEMPT_SECS}" \
     env PATH="$PATH" npm_config_cache=/tmp/owncord-root-npm \
     npx playwright install-deps chromium
 }
@@ -102,7 +106,12 @@ fi
 if [[ "$deps_done" != true ]]; then
   if ! install_deps; then
     use_archive_mirror
-    install_deps
+    if ! install_deps; then
+      echo "apt: install-deps failed on archive.ubuntu.com, last try in ${APT_RETRY_WAIT_SECS}s"
+      sleep "$APT_RETRY_WAIT_SECS"
+      sudo dpkg --configure -a || true
+      install_deps "$APT_LAST_ATTEMPT_SECS"
+    fi
   fi
   if [[ -n "$apt_cache" ]]; then
     sudo rm -rf "$apt_cache/partial" "$apt_cache/lock"
