@@ -223,8 +223,9 @@ jobs:
           go test -count=1 ./cmd/dbinventory/ ./migrations/
           go test -count=1 -run TestBundledChangelog ./admin/
 
-      # Same action, version and inputs as the required server leg's Lint step;
-      # the point is the earlier report, not a second policy.
+      # The one Linux run of the full linter set. Server Build & Test lints on
+      # Windows only: the same action, version and inputs on another ubuntu
+      # runner would lint the same files a second time.
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -618,8 +619,13 @@ jobs:
       # took main red on d352696). `golangci-lint run` rejects a bad config on
       # its own; the schema pass only bought a prettier error message, priced
       # at a third-party site inside the gate.
+      #
+      # Windows only. Linux files are linted by the same action, version and
+      # inputs in Server Lint & Invariants, which runs whenever this leg does;
+      # here the full linter set sees the Windows build (the `_windows.go`
+      # files), which that job's GOOS=windows pass covers for two linters only.
       - name: Lint
-        if: env.RUN_SERVER != 'false'
+        if: matrix.os != 'ubuntu-latest' && env.RUN_SERVER != 'false'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.14.0
