@@ -84,7 +84,7 @@ updates:
   # separate ecosystem from `docker`, so the pinned base-image digests above and
   # the LiveKit tag below are bumped by two different blocks — both are needed,
   # and neither subsumes the other.
-  # deploy/docker/docker-compose.otel.yml's `:latest` sidecars (jaegertracing,
+  # deploy/docker/docker-compose.otel.yml's `:latest` sidecars (jaegertracing/jaeger,
   # prometheus) sit outside this directory and are deliberately left alone: they
   # are dev-only tracing services that never ship, so a floating tag is intended.
   - package-ecosystem: docker-compose
