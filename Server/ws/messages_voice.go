@@ -45,10 +45,12 @@ type voiceConfigPayload struct {
 }
 
 type voiceTokenPayload struct {
-	ChannelID   int64  `json:"channel_id"`
-	Token       string `json:"token"`
-	URL         string `json:"url"`
-	DirectURL   string `json:"direct_url,omitempty"`
+	ChannelID int64  `json:"channel_id"`
+	Token     string `json:"token"`
+	URL       string `json:"url"`
+	// DirectURL is always empty: clients of the same protocol epoch expect the field, and treat an
+	// empty one as absent.
+	DirectURL   string `json:"direct_url"`
 	IsKeyHolder bool   `json:"is_key_holder"`
 }
 
@@ -158,17 +160,17 @@ func buildVoiceConfig(channelID int64, quality string, bitrate int, maxUsers int
 	})
 }
 
-// buildVoiceToken constructs voice_token. url is the proxy path ("/livekit"); direct_url is
-// the raw LiveKit URL for localhost clients, sent only when its host is loopback: anything
-// else (a docker service name, LiveKit Cloud) may not resolve on the client, which tunnels.
-func buildVoiceToken(channelID int64, token string, proxyPath string, directURL string, isKeyHolder bool) []byte { //nolint:unparam // kept configurable for proxy path flexibility
+// buildVoiceToken constructs voice_token. url is the proxy path ("/livekit"), the one way every
+// client reaches the media server: each connection through it is admitted against current state and
+// dialled with a credential issued at that moment (voice_session_admit.go), which the media server's
+// token revocation needs. Servers before 3.1 also filled direct_url for same-machine clients.
+func buildVoiceToken(channelID int64, token string, proxyPath string, isKeyHolder bool) []byte { //nolint:unparam // kept configurable for proxy path flexibility
 	return buildJSON(wsMsg{
 		Type: MsgTypeVoiceToken,
 		Payload: voiceTokenPayload{
 			ChannelID:   channelID,
 			Token:       token,
 			URL:         proxyPath,
-			DirectURL:   loopbackURLOrEmpty(directURL),
 			IsKeyHolder: isKeyHolder,
 		},
 	})

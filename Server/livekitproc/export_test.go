@@ -8,7 +8,7 @@ import (
 
 // GenerateConfigForTest exposes Process.generateConfig for external tests.
 func (p *Process) GenerateConfigForTest() (string, error) {
-	return p.generateConfig()
+	return p.generateConfig(p.acceptsNewKeys())
 }
 
 // HTTPTransportForTest exposes the health-check client's transport so tests can

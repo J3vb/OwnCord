@@ -77,7 +77,7 @@ var liveKitStopGrace = 5 * time.Second
 // generateConfig writes a minimal livekit.yaml. A file lacking the
 // auto-generated marker is user-managed and left alone so operators can set
 // options OwnCord does not model (ips.includes, interfaces, stun_servers).
-func (p *Process) generateConfig() (string, error) {
+func (p *Process) generateConfig(newKeys bool) (string, error) {
 	cfgPath := filepath.Join(p.dataDir, "livekit.yaml")
 
 	if existing, err := os.ReadFile(cfgPath); err == nil {
@@ -132,12 +132,7 @@ rtc:
     low_quality: 500ms
     mid_quality: 1s
     high_quality: 1s
-  # Lets members' apps ask for repair packets on the video they receive
-  # (adaptive: only while their link loses packets). The admin switch
-  # voice_video_fec_enabled decides whether the apps ask.
-  flexfec:
-    downstream_enabled: true
-
+%s
 audio:
   active_level: 60
   min_percentile: 30
@@ -147,9 +142,11 @@ audio:
 keys:
   "%s": "%s"
 
+%s
 logging:
   level: info
-`, bindAddressesBlock(p.cfg.LiveKitURL), rtcPortLines, addrLines, p.cfg.LiveKitAPIKey, p.cfg.LiveKitAPISecret)
+`, bindAddressesBlock(p.cfg.LiveKitURL), rtcPortLines, addrLines, newRTCKeysBlock(newKeys),
+		p.cfg.LiveKitAPIKey, p.cfg.LiveKitAPISecret, newKeysBlock(newKeys))
 
 	if err := os.MkdirAll(p.dataDir, 0o750); err != nil {
 		return "", fmt.Errorf("creating data dir: %w", err)
@@ -237,6 +234,9 @@ func (p *Process) Start() error {
 		return nil
 	}
 
+	// Asked before the lock: an operator's own binary is run once for its version.
+	newKeys := p.acceptsNewKeys()
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -254,7 +254,7 @@ func (p *Process) Start() error {
 		return nil
 	}
 
-	cfgPath, err := p.generateConfig()
+	cfgPath, err := p.generateConfig(newKeys)
 	if err != nil {
 		return fmt.Errorf("generating livekit config: %w", err)
 	}
