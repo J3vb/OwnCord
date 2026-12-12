@@ -71,6 +71,7 @@ coraza WAF, prometheus.
 - `ws` tests are parallel by default (`paralleltest`, `tparallel`). A test that
   sets package-level state (a hook, a timeout var, the default logger) or counts
   goroutines stays serial with `//nolint:paralleltest // <what it touches>`.
+  `invariants/ws_parallel_state.go` fails a parallel test that reaches such a write, through helpers too.
 - Prefer the standard library. `syncutil` exists so lock usage is uniform and
   detectable; do not hand-roll around it. `Server/invariants/` enforces this
   at `go test` time; exceptions are greppable via `grep -rn "invariant:allow" Server/`.
