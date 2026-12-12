@@ -119,7 +119,7 @@ func TestVoiceTextChat_ApplyRereadsStoredValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.ApplySavedSettings(map[string]string{service.VoiceTextChatEnabledKey: "true"})
-	if h.settings.server.boolValue(service.VoiceTextChatEnabledKey) {
+	if settingBool(h.settings.server.get(), service.VoiceTextChatEnabledKey) {
 		t.Fatal("hub kept the handed value over the stored off")
 	}
 }

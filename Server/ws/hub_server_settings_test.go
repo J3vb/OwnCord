@@ -90,3 +90,34 @@ func TestServerSettings_AuthOkCarriesEveryClientSetting(t *testing.T) {
 		t.Fatalf("auth_ok server_settings = %v, want %v", env.Payload.Settings, want)
 	}
 }
+
+// A save of one client setting keeps the others: auth_ok after two saves of different keys carries both, in
+// server_settings and in the older fields.
+func TestServerSettings_SaveKeepsOtherSettings(t *testing.T) {
+	h, database, _ := presenceBatchHub(t)
+	ctx := context.Background()
+	for key, value := range map[string]string{service.DefaultNotificationLevelKey: "all", service.VoiceTextChatEnabledKey: "false"} {
+		if err := database.SetSetting(ctx, key, value); err != nil {
+			t.Fatal(err)
+		}
+		h.ApplySavedSettings(map[string]string{key: value})
+	}
+	var env struct {
+		Payload struct {
+			Settings map[string]any `json:"server_settings"`
+			Default  struct {
+				Level string `json:"level"`
+			} `json:"notification_default"`
+			Chat struct {
+				Enabled bool `json:"enabled"`
+			} `json:"voice_text_chat"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(h.buildAuthOK(ctx, &db.User{ID: 1, Username: "sskeep"}, "member", nil, "buffer"), &env); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{service.DefaultNotificationLevelKey: "all", service.VoiceTextChatEnabledKey: false}
+	if !maps.Equal(env.Payload.Settings, want) || env.Payload.Default.Level != "all" || env.Payload.Chat.Enabled {
+		t.Fatalf("auth_ok after two saves = %+v, want both kept", env.Payload)
+	}
+}

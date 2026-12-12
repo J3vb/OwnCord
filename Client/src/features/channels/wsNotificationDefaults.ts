@@ -16,7 +16,7 @@ import { serverSetting } from "../connection/serverSettingRow";
  */
 export const notificationDefaultSetting = serverSetting<string>({
   key: "default_notification_level",
-  parse: (raw) => (typeof raw === "string" ? raw : undefined),
+  parse: (raw) => (raw === "" || raw === "all" || raw === "mentions" ? raw : undefined),
   fallback: "",
   legacyAuthOk: (payload) => payload.notification_default?.level,
   apply: (level) => {

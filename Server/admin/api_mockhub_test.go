@@ -38,7 +38,8 @@ type mockHub struct {
 	// videoBitrateCaps records every ApplyVideoBitrateCap call.
 	videoBitrateCaps []int
 	// notificationDefaults and voiceTextChats record, read as the hub reads them, each saved value of those
-	// keys handed to ApplySavedSettings.
+	// keys handed to ApplySavedSettings. The handler hands the hub every save; the hub ignores keys that are
+	// not client settings (pinned in ws), so these record only saves that wrote the key.
 	notificationDefaults []string
 	voiceTextChats       []bool
 }

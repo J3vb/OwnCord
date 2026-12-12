@@ -27,14 +27,15 @@ func (s *serverSettingsState) get() map[string]any {
 
 func (s *serverSettingsState) set(values map[string]any) { s.snap.Store(&values) }
 
-// boolValue and stringValue read one value; a key not held (or of another type) is the zero value.
-func (s *serverSettingsState) boolValue(key string) bool {
-	v, _ := s.get()[key].(bool)
+// settingBool and settingString read one value of a loaded map; a key not held (or of another type) is the
+// zero value.
+func settingBool(values map[string]any, key string) bool {
+	v, _ := values[key].(bool)
 	return v
 }
 
-func (s *serverSettingsState) stringValue(key string) string {
-	v, _ := s.get()[key].(string)
+func settingString(values map[string]any, key string) string {
+	v, _ := values[key].(string)
 	return v
 }
 
@@ -76,8 +77,12 @@ func (h *Hub) initServerSettings() {
 // on a queue that drains after its auth_ok. Saves are serialised end to end (uploadPolicyMu, which orders
 // every settings broadcast) and re-read under it, so two close together leave the database's last one.
 // Lock order: uploadPolicyMu, the settings reads, Hub.mu (read), then the client leaves. The reads run
-// against Background with their own bound (HubBroadcaster carries no context).
+// against Background with one shared bound (HubBroadcaster carries no context); a key whose read is cut off
+// by it takes the saved value, as a failed read does. A save of no client setting returns before the lock.
 func (h *Hub) ApplySavedSettings(saved map[string]string) {
+	if !savesClientSetting(saved) {
+		return
+	}
 	h.settings.uploadPolicyMu.Lock()
 	defer h.settings.uploadPolicyMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), serverSettingsReadTimeout)
@@ -107,6 +112,15 @@ func (h *Hub) ApplySavedSettings(saved map[string]string) {
 			c.trySendMsg(f)
 		}
 	}
+}
+
+func savesClientSetting(saved map[string]string) bool {
+	for _, key := range service.ClientSettingKeys() {
+		if _, ok := saved[key]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // serverSettingsPayload is the server_settings frame's payload: the client settings a save changed, by key.

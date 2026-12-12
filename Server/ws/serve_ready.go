@@ -31,6 +31,8 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 		expiresAtVal = expiresAt
 	}
 
+	// One load, so server_settings and the older per-setting fields agree.
+	settings := h.settings.server.get()
 	return buildJSON(map[string]any{
 		"type": MsgTypeAuthOK,
 		"payload": map[string]any{
@@ -59,10 +61,10 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: h.videoBitrateCap()},
 			// Every client setting, by key: unsequenced like the two above, so every auth_ok (connect and
 			// resume) restores them.
-			"server_settings": h.settings.server.get(),
+			"server_settings": settings,
 			// The same values in the shape apps older than server_settings read.
-			"notification_default": notificationDefaultPayload{Level: h.settings.server.stringValue(service.DefaultNotificationLevelKey)},
-			"voice_text_chat":      voiceTextChatPayload{Enabled: h.settings.server.boolValue(service.VoiceTextChatEnabledKey)},
+			"notification_default": notificationDefaultPayload{Level: settingString(settings, service.DefaultNotificationLevelKey)},
+			"voice_text_chat":      voiceTextChatPayload{Enabled: settingBool(settings, service.VoiceTextChatEnabledKey)},
 		},
 	})
 }
