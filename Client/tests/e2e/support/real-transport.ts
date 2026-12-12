@@ -36,10 +36,18 @@ function httpSends(forward: URL, method: string, data: number[] | null): HttpSen
 const selects = (filter: HttpFilter | undefined, sends: HttpSend[]): boolean =>
   filter !== undefined && sends.map(filter).some(Boolean);
 
+/** `pttKeyPolling`: the host reports that it can watch the push-to-talk key, as
+ *  the Windows app's key poller does, and `pressPttKey` sends its edges. */
+type TransportOptions = { pttKeyPolling?: boolean };
+
 /** Test-only replacement for native IPC. HTTP/WS bytes go to the real server;
  * no responses, auth, messages, membership or E2EE offers are fabricated.
  * Windows native tests separately cover the Rust IPC/TLS boundary. */
-export async function installRealTransport(page: Page, server: TestServer) {
+export async function installRealTransport(
+  page: Page,
+  server: TestServer,
+  { pttKeyPolling = false }: TransportOptions = {},
+) {
   const errors: string[] = [];
   const requests = new Map<
     number,
@@ -263,8 +271,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "plugin:fs|read_dir":
         case "plugin:window|available_monitors":
           return [];
-        case "plugin:fs|exists":
         case "ptt_polling_supported":
+          return pttKeyPolling;
+        case "plugin:fs|exists":
         case "voice_shortcuts_supported":
         case "plugin:autostart|is_enabled":
           return false;
@@ -284,6 +293,7 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "plugin:fs|remove":
         case "stop_livekit_proxy":
         case "ptt_set_key":
+        case "ptt_start":
         case "ptt_stop":
         case "voice_shortcuts_start":
         case "voice_shortcuts_set_keys":
@@ -413,6 +423,10 @@ export async function installRealTransport(page: Page, server: TestServer) {
     /** Observe real commands without modifying their contents or fabricating ACKs. */
     observeClientMessages(observer?: (message: TestEnvelope) => void) {
       sendObserver = observer;
+    },
+    /** The native key poller's press (`true`) or release (`false`) event. */
+    pressPttKey(pressed: boolean) {
+      emit("ptt-state", pressed);
     },
     async offline() {
       online = false;
