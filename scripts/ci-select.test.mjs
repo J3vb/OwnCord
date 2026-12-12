@@ -656,6 +656,7 @@ test("server files read by client contract tests run the client unit suite", () 
   for (const p of [
     "Server/ws/ready_capabilities.go",
     "Server/api/batch_handler.go",
+    "Server/api/router_health.go",
     "Server/admin/support_event_codes.go",
     "Server/admin/support_event_codes_new_family.go",
     "Server/admin/support_redaction.go",
@@ -855,6 +856,7 @@ test("every cross-component read in the test trees selects the job that runs the
   for (const known of [
     "client|Server/ws/ready_capabilities.go",
     "client|Server/api/batch_handler.go",
+    "client|Server/api/router_health.go",
     "client|docs/api.md",
     "server|docs/schema.md",
     "server|Client/src/lib/types.ts",

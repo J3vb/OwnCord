@@ -212,9 +212,9 @@ func newWebhooksIfStored(st any, messages *MessageService) *WebhookService {
 // wireSpamGuards gives the message service its mention budget and the settings service the cache drops for
 // the new-member wait and the budget.
 func wireSpamGuards(st settingGetter, limiter *auth.RateLimiter, permSvc *PermissionService, messages *MessageService, moderation *ModerationService, settings *SettingsService) {
-	settings.onNewMemberWait = permSvc.ForgetNewMemberWait
+	settings.onSaved(permSvc.ForgetNewMemberWait, newMemberWaitKeys...)
 	messages.mentionBudget = &mentionBudget{st: st, perms: permSvc, limiter: limiter, strike: moderation.autoMentionTimeout}
-	settings.onMentionLimit = messages.mentionBudget.forget
+	settings.onSaved(messages.mentionBudget.forget, MentionSpamLimitKey)
 	messages.voiceTextChat = &voiceTextChat{st: st}
-	settings.onVoiceTextChat = messages.voiceTextChat.forget
+	settings.onSaved(messages.voiceTextChat.forget, VoiceTextChatEnabledKey)
 }

@@ -9,6 +9,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { MOCK_AUTH_OK, healthReply } from "./support/handshakeMocks";
 
 // ---------------------------------------------------------------------------
 // Mock data — basic
@@ -98,21 +99,7 @@ export const MOCK_READY_PAYLOAD = {
   },
 };
 
-export const MOCK_AUTH_OK = {
-  type: "auth_ok",
-  payload: {
-    user: {
-      id: 1,
-      username: "testuser",
-      avatar: "",
-      role: "admin",
-      status: "online",
-      role_ids: [1],
-    },
-    server_name: "Test Server",
-    motd: "Welcome to the test server",
-  },
-};
+export { MOCK_AUTH_OK, healthReply };
 
 // ---------------------------------------------------------------------------
 // Mock data — rich (for extended tests)
@@ -1217,7 +1204,7 @@ export function buildTauriMockScript(opts: {
 export const ROUTE_HEALTH = {
   pattern: "/api/v1/health",
   status: 200,
-  body: { status: "ok", version: "1.0.0" },
+  body: healthReply(),
 };
 export const ROUTE_LOGIN = {
   pattern: "/api/v1/auth/login",

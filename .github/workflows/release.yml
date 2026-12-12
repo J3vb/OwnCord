@@ -146,8 +146,8 @@ jobs:
 
       - name: Install osv-scanner
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
@@ -987,8 +987,8 @@ jobs:
       - name: Install osv-scanner
         working-directory: .
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
@@ -1167,8 +1167,8 @@ jobs:
       - name: Install osv-scanner
         if: matrix.arch == 'amd64'
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
@@ -1248,6 +1248,22 @@ jobs:
     uses: ./.github/workflows/client-artifact-smoke.yml
     with:
       release-artifacts: true
+    permissions:
+      contents: read
+
+  # Build the release APK for x86_64 from this commit and start it on an
+  # emulator: the main activity and its WebView must come up and stay up with
+  # no crash. `publish` needs this job, so no release ships an Android build
+  # that did not start. It builds from source rather than the signed arm64 APK
+  # above (an x86_64 runner cannot run arm64 at speed), signs with a key it
+  # throws away, and uploads nothing on success. Like the calls above it takes
+  # no `revision`, so it builds the commit this run was started on, the tag's
+  # commit or the dispatched one. Same self-repository note as
+  # upgrade-rehearsal above.
+  android-emulator-smoke:
+    name: Smoke Android on an Emulator # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+    needs: verify-versions
+    uses: ./.github/workflows/android-emulator-smoke.yml
     permissions:
       contents: read
 
@@ -1497,6 +1513,7 @@ jobs:
         release-client-linux-arm64,
         release-client-android,
         client-artifact-smoke,
+        android-emulator-smoke,
         release-server,
         release-server-docker,
       ]

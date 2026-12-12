@@ -17,7 +17,7 @@ export default defineConfig({
   // Known flakes tracked in tests/e2e/quarantine.json are excluded from the
   // required run; `OWNCORD_FLAKES=1` runs them again. Policy and guard:
   // docs/testing-behavior.md, scripts/check-quarantine.mjs.
-  grepInvert: quarantineGrepInvert(),
+  grepInvert: quarantineGrepInvert({ rootDir: "tests/e2e/fullstack" }),
   timeout: 90_000,
   expect: { timeout: 15_000 },
   workers: 1,

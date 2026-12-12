@@ -10,7 +10,9 @@ run-name: Re-run CI run ${{ inputs.run_id }}
 # failing tests to this run's summary, so the first failure stays on record
 # when the re-run passes or is cancelled. A push run on dev whose commit is no
 # longer dev's tip is not re-run: it stays red, and the newer commit's run
-# tests a tree that contains it.
+# tests a tree that contains it. Likewise a pull request run whose commit is no
+# longer the head of an open pull request, since its re-run would cancel the
+# newer commit's run in the pull request's concurrency group.
 
 on:
   workflow_dispatch:
@@ -34,9 +36,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       # actions: re-run the jobs and read their logs; contents: check out the
-      # script and read dev's head commit.
+      # script and read dev's head commit; pull-requests: read a pull request
+      # run's current head.
       actions: write
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

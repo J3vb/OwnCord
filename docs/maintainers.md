@@ -159,6 +159,14 @@ beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
      went out with advisories overridden. A scanner that cannot be installed
      or cannot run still fails the job.
 
+   - Before anything is published, the release's "Smoke Android on an
+     Emulator" job builds the x86_64 release APK from the tagged commit and
+     starts it on an emulator. If it is red for a reason outside the app (the
+     emulator did not boot, a runner fault), use "Re-run failed jobs" on the
+     run; logcat, the UI tree and a screenshot are uploaded as the
+     `android-emulator-smoke-<attempt>` artifact. A crash in the app is a
+     release blocker: fix it on `dev`.
+
 8. **Approve the two `environment: release` stops.** The
    `release-server-docker` and `publish` jobs each wait for the required
    reviewer. Record who approved and when. Nothing is pushed to `ghcr.io` or

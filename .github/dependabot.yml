@@ -55,7 +55,7 @@ updates:
         update-types: ["version-update:semver-major"]
 
   # Server container base images (Server/Dockerfile). The builder's
-  # `golang:1.27-bookworm` tracks the toolchain in Server/go.mod, every
+  # `golang:1.27-trixie` tracks the toolchain in Server/go.mod, every
   # `actions/setup-go` in CI, the golangci-lint pin (a linter built with an
   # older Go refuses the module) and the govulncheck pin (an old one panics on
   # newer Go source), so a minor bump here is a signal to move all five
@@ -84,7 +84,7 @@ updates:
   # separate ecosystem from `docker`, so the pinned base-image digests above and
   # the LiveKit tag below are bumped by two different blocks — both are needed,
   # and neither subsumes the other.
-  # deploy/docker/docker-compose.otel.yml's `:latest` sidecars (jaegertracing,
+  # deploy/docker/docker-compose.otel.yml's `:latest` sidecars (jaegertracing/jaeger,
   # prometheus) sit outside this directory and are deliberately left alone: they
   # are dev-only tracing services that never ship, so a floating tag is intended.
   - package-ecosystem: docker-compose

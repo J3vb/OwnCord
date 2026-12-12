@@ -17,8 +17,18 @@ export interface QuarantineEntry {
   expires: string;
 }
 
+export interface QuarantinePatternOptions {
+  /** The config's top-level testDir relative to Client/, when it sets one. */
+  rootDir?: string;
+}
+
 /** RegExp matching every quarantined test, or undefined for an empty list. */
-export function quarantinePattern(entries: readonly QuarantineEntry[]): RegExp | undefined;
+export function quarantinePattern(
+  entries: readonly QuarantineEntry[],
+  options?: QuarantinePatternOptions,
+): RegExp | undefined;
 
 /** Playwright `grepInvert` value: the entries, or undefined when OWNCORD_FLAKES=1. */
-export function quarantineGrepInvert(env?: { OWNCORD_FLAKES?: string }): RegExp | undefined;
+export function quarantineGrepInvert(
+  options?: QuarantinePatternOptions & { env?: { OWNCORD_FLAKES?: string } },
+): RegExp | undefined;

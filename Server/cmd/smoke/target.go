@@ -232,7 +232,7 @@ func (t *standaloneTarget) cleanup() {
 	if t.running != nil && !t.running.exited {
 		_ = t.running.cmd.Process.Kill()
 		select {
-		case <-t.running.waitErr:
+		case <-t.running.waitErr: //nolint:errcheck // only waiting for the killed process to exit
 		case <-time.After(drainBudget):
 		}
 	}

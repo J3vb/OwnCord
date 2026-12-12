@@ -413,7 +413,7 @@ test("a cache step in a no-cache workflow is caught", () => {
   assert.deepEqual(cacheSteps(src), [7, 10, 17, 18, 19]);
 });
 
-test("the artifact smoke workflows restore and save no cache", async () => {
+test("the release-path smoke workflows restore and save no cache", async () => {
   const { readFileSync } = await import("node:fs");
   for (const name of NO_CACHE_WORKFLOWS) {
     const src = readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8");

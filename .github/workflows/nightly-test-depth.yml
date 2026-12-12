@@ -305,7 +305,7 @@ jobs:
       # cargo-fuzz needs nightly for the sanitizer flags; pinned so a broken
       # nightly cannot turn the job red on its own.
       FUZZ_TOOLCHAIN: nightly-2026-10-20
-      CARGO_FUZZ_VERSION: 0.13.1
+      CARGO_FUZZ_VERSION: 0.13.2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
