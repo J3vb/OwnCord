@@ -28,8 +28,6 @@ vi.mock("../../../src/platform/desktop", () => ({
 const HOST = "chat.example:8443";
 const ICON = { hash: "0123456789abcdef", dataUrl: "data:image/png;base64,AAAA" };
 
-const load = async () => ({ attachTitleBar, installTitleBar });
-
 function asDesktop(os: "Windows NT 10.0" | "X11; Linux x86_64" | "Linux; Android 14"): void {
   (globalThis as Record<string, unknown>)["__TAURI_INTERNALS__"] = {};
   Object.defineProperty(navigator, "userAgent", {
@@ -78,7 +76,6 @@ describe("the app's own title bar", () => {
 
   it("is drawn above #app on Windows when the host says the window is frameless", async () => {
     asDesktop("Windows NT 10.0");
-    const { installTitleBar } = await load();
     await installTitleBar();
     expect(document.body.firstElementChild).toBe(bar());
     expect(bar()?.getAttribute("data-tauri-drag-region")).toBe("deep");
@@ -93,14 +90,14 @@ describe("the app's own title bar", () => {
   it("is not drawn when the host keeps the system frame, nor on Android or the web", async () => {
     info.mockResolvedValue({ frameless: false, tiling: false });
     asDesktop("X11; Linux x86_64");
-    await (await load()).installTitleBar();
+    await installTitleBar();
     expect(bar()).toBeNull();
     info.mockResolvedValue({ frameless: true, tiling: false });
     asDesktop("Linux; Android 14");
-    await (await load()).installTitleBar();
+    await installTitleBar();
     expect(bar()).toBeNull();
     delete (globalThis as Record<string, unknown>)["__TAURI_INTERNALS__"];
-    await (await load()).installTitleBar();
+    await installTitleBar();
     expect(bar()).toBeNull();
     expect(info).toHaveBeenCalledOnce();
     expect(document.documentElement.classList.contains("window-frameless")).toBe(false);
@@ -109,7 +106,7 @@ describe("the app's own title bar", () => {
   it("keeps only Close on a tiling window manager", async () => {
     info.mockResolvedValue({ frameless: true, tiling: true });
     asDesktop("X11; Linux x86_64");
-    await (await load()).installTitleBar();
+    await installTitleBar();
     const ids = Array.from(bar()!.querySelectorAll("button")).map((b) => b.dataset["testid"]);
     expect(ids).toEqual(["window-close"]);
     expect(document.documentElement.classList.contains("window-tiling")).toBe(true);
@@ -119,7 +116,6 @@ describe("the app's own title bar", () => {
     asDesktop("Windows NT 10.0");
     localStorage.setItem("owncord:server-icons", JSON.stringify([{ host: HOST, ...ICON }]));
     authStore.setState((s) => ({ ...s, serverName: "Harbour" }));
-    const { installTitleBar, attachTitleBar } = await load();
     await installTitleBar();
     const detach = keep(attachTitleBar({ serverHost: HOST }));
     expect(bar()?.querySelector<HTMLImageElement>(".title-bar-server-icon")?.src).toBe(
@@ -134,7 +130,6 @@ describe("the app's own title bar", () => {
 
   it("falls back to the app icon for a server with no icon", async () => {
     asDesktop("Windows NT 10.0");
-    const { installTitleBar, attachTitleBar } = await load();
     await installTitleBar();
     keep(attachTitleBar({ serverHost: HOST }));
     expect(bar()?.querySelector(".oc-app-icon")).not.toBeNull();
@@ -142,7 +137,6 @@ describe("the app's own title bar", () => {
 
   it("under Command Deck merges into the top bar and puts everything back when it goes", async () => {
     asDesktop("Windows NT 10.0");
-    const { installTitleBar, attachTitleBar } = await load();
     await installTitleBar();
     const top = deckBar();
     const detach = keep(attachTitleBar({ serverHost: HOST, bar: top }));
@@ -163,7 +157,6 @@ describe("the app's own title bar", () => {
   });
 
   it("attaching before the bar exists does nothing", async () => {
-    const { attachTitleBar } = await load();
     const top = deckBar();
     attachTitleBar({ serverHost: HOST, bar: top })();
     expect(top.children).toHaveLength(1);
