@@ -917,7 +917,8 @@ func TestBuildChannelUpdate_UnflaggedChannelSendsZeroes(t *testing.T) {
 }
 
 // Every client reaches the media server through the proxy path, so voice_token never names the
-// media server's own address, a loopback one included.
+// media server's own address, a loopback one included; the field stays, empty, for clients that
+// expect it.
 func TestBuildVoiceToken_NoDirectURL(t *testing.T) {
 	var env struct {
 		Payload map[string]any `json:"payload"`
@@ -925,7 +926,7 @@ func TestBuildVoiceToken_NoDirectURL(t *testing.T) {
 	if err := json.Unmarshal(buildVoiceToken(1, "t", "/livekit", false), &env); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if got, present := env.Payload["direct_url"]; present {
-		t.Errorf("direct_url = %v, want omitted", got)
+	if got, present := env.Payload["direct_url"]; !present || got != "" {
+		t.Errorf("direct_url = %v (present %v), want an empty string", got, present)
 	}
 }

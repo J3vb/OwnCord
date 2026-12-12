@@ -1336,10 +1336,10 @@ Client                     OwnCord Server              LiveKit Server
   `/validate` forms).
 - **There is no other path.** Every client uses the proxy, also one on the
   same machine as the server, so LiveKit can refuse a removed member's passes
-  ([Kicked users stay out](#kicked-users-stay-out)). Servers before 3.1 also
-  sent a `direct_url` (the loopback LiveKit address) that a client on the same
-  machine connected to straight away; current apps still honour it from such a
-  server.
+  ([Kicked users stay out](#kicked-users-stay-out)). `direct_url` in
+  `voice_token` is always empty. Servers before 3.1 filled it with the loopback
+  LiveKit address, and a client on the same machine connected to that straight
+  away; current apps still honour it from such a server.
 
 ### Webhooks and clean-up
 

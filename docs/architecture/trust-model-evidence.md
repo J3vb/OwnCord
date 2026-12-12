@@ -656,7 +656,7 @@ redirects, content types and concurrency (`Server/safefetch/classify.go`,
 `destination.go`, `body.go`; tests `TestClassifyAddr_*`, `TestFetch_*`).
 
 The **desktop client** reaches, on its own: the server; LiveKit **signalling**
-through the server's `/livekit/*` proxy (current servers send no direct URL), or, from a
+through the server's `/livekit/*` proxy (current servers send an empty direct URL), or, from a
 pre-3.1 server, **directly** to the LiveKit URL it hands out when the server is local and that URL is
 itself loopback `ws:`/`http:`, on every platform (`Client/src/lib/voice/livekitUrlResolver.ts` `resolve`, `direct_url`); LiveKit **media**
 always directly, to the SFU's advertised ICE endpoints on TCP 7881 and UDP

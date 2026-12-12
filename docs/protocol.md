@@ -3318,15 +3318,16 @@ return (`CHANNEL_FULL`, `VOICE_ERROR`, `FORBIDDEN`, `NOT_FOUND`, `BAD_REQUEST`,
     "channel_id": 10,
     "token": "eyJhbGciOiJIUzI1NiIs...",
     "url": "/livekit",
+    "direct_url": "",
     "is_key_holder": false
   }
 }
 ```
 
-`url` is the proxy path every client connects through. Servers before 3.1
-also sent `direct_url`, the server's own `voice.livekit_url`, when its host was
-loopback; current servers never send it, and a client that gets it from an
-older server may still use it.
+`url` is the proxy path every client connects through. `direct_url` is always
+an empty string from 3.1 on; servers before 3.1 filled it with their own
+`voice.livekit_url` when its host was loopback, and a client that gets a
+non-empty one from such a server may still use it.
 
 `is_key_holder` tells the joiner whether they are the channel's E2EE key
 holder (see [Voice End-to-End Encryption](#voice-end-to-end-encryption)).

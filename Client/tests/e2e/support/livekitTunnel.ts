@@ -29,9 +29,14 @@ export async function startLiveKitTunnel(origin: string, token: string): Promise
       rejectUnauthorized: false,
     });
   };
-  const head = (status: number, message: string, raw: string[]) => {
+  // Node has already de-chunked a body it hands over, so a framing header is dropped and the
+  // connection closed after the body instead.
+  const framing = new Set(["transfer-encoding", "content-length", "connection"]);
+  const head = (status: number, message: string, raw: string[], body: boolean) => {
     const lines = [`HTTP/1.1 ${status} ${message}`];
-    for (let i = 0; i < raw.length; i += 2) lines.push(`${raw[i]}: ${raw[i + 1]}`);
+    for (let i = 0; i < raw.length; i += 2)
+      if (!body || !framing.has(raw[i]!.toLowerCase())) lines.push(`${raw[i]}: ${raw[i + 1]}`);
+    if (body) lines.push("Connection: close");
     return `${lines.join("\r\n")}\r\n\r\n`;
   };
   const server = http.createServer((req, res) => {
@@ -52,6 +57,7 @@ export async function startLiveKitTunnel(origin: string, token: string): Promise
     socket.on("close", () => sockets.delete(socket));
   });
   server.on("upgrade", (req, socket: Socket, early: Buffer) => {
+    socket.on("error", () => socket.destroy());
     const upstream = forward(req);
     if (!upstream) {
       socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
@@ -60,7 +66,7 @@ export async function startLiveKitTunnel(origin: string, token: string): Promise
     upstream.on("upgrade", (answer, upSocket: Socket, upEarly: Buffer) => {
       sockets.add(upSocket);
       upSocket.on("close", () => sockets.delete(upSocket));
-      socket.write(head(101, "Switching Protocols", answer.rawHeaders));
+      socket.write(head(101, "Switching Protocols", answer.rawHeaders, false));
       if (upEarly.length > 0) socket.write(upEarly);
       if (early.length > 0) upSocket.write(early);
       upSocket.pipe(socket).on("error", () => upSocket.destroy());
@@ -69,7 +75,9 @@ export async function startLiveKitTunnel(origin: string, token: string): Promise
       socket.on("close", () => upSocket.destroy());
     });
     upstream.on("response", (answer) => {
-      socket.write(head(answer.statusCode ?? 502, answer.statusMessage ?? "", answer.rawHeaders));
+      socket.write(
+        head(answer.statusCode ?? 502, answer.statusMessage ?? "", answer.rawHeaders, true),
+      );
       answer.pipe(socket);
     });
     upstream.on("error", () => socket.destroy());

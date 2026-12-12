@@ -444,7 +444,10 @@ export async function installRealTransport(
       socket?.close();
       socket = undefined;
       await Promise.all(pendingEvents);
-      await (await livekitTunnel)?.close();
+      await livekitTunnel?.then(
+        (tunnel) => tunnel.close(),
+        () => undefined,
+      );
     },
   };
 }

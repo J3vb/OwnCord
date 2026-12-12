@@ -16,6 +16,7 @@
         "frame": {
           "payload": {
             "channel_id": 2,
+            "direct_url": "",
             "is_key_holder": true,
             "token": "<token:string>",
             "url": "/livekit"
@@ -81,6 +82,7 @@
         "frame": {
           "payload": {
             "channel_id": 2,
+            "direct_url": "",
             "is_key_holder": true,
             "token": "<token:string>",
             "url": "/livekit"
