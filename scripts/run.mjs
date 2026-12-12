@@ -202,6 +202,19 @@ const CHECK_RUST = [
     ["clippy", "-p", "owncord-parse", "--all-targets", "--", "-D", "warnings"],
     "Client/src-tauri",
   ),
+  step(
+    "cargo",
+    [
+      "check",
+      "--locked",
+      "--bins",
+      "--manifest-path",
+      "crates/owncord-parse/fuzz/Cargo.toml",
+      "--target-dir",
+      "target/fuzz-check",
+    ],
+    "Client/src-tauri",
+  ),
 ];
 
 // RL-07. FINDINGS.md is not tracked, so there is no committed rendering to
@@ -239,6 +252,8 @@ const CHECK_DOCS = [
   step("node", ["scripts/checks/check-comment-ids.mjs"], "."),
   // The vendored LiveKit patch doc lists every OWNCORD-PATCH marker in the crate.
   step("node", ["--test", "scripts/checks/check-vendor-patches.test.mjs"], "."),
+  // Its upstream comparison needs the network, so only the self-test runs here.
+  step("node", ["--test", "scripts/checks/check-vendor-upstream.test.mjs"], "."),
   ...LEDGER_VERIFY,
 ];
 

@@ -3,10 +3,14 @@ import { test } from "node:test";
 import {
   auditWorkflow,
   autoConfirmEnablers,
+  autoConfirmCargoRefs,
+  autoConfirmInBuildConfigs,
   autoConfirmIsDefault,
   gstreamerBuildDepsMissing,
+  meteredWorkflows,
   unboundedPlaywrightInstalls,
   signingKeyHolders,
+  TAURI_CONFIG,
 } from "./check-workflow-guards.mjs";
 
 const good = [
@@ -221,4 +225,97 @@ test("a direct `playwright install --with-deps` or `install-deps` step is caught
       { name: "deps-only.yml", line: 1 },
     ],
   );
+});
+
+// The metered set is read from the workflow files, not from a list.
+test("a workflow that spends is found without being listed", () => {
+  const action =
+    "      - uses: anthropics/claude-code-action@0123456789abcdef0123456789abcdef01234567 # v1";
+  assert.deepEqual(
+    meteredWorkflows([
+      { name: "claude.yml", src: action },
+      { name: "zz.yml", src: "        env:\n          KEY: ${{ secrets.ANTHROPIC_API_KEY }}" },
+      { name: "bracket.yml", src: "          k: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}" },
+      { name: "base.yml", src: "      - uses: anthropics/claude-code-base-action@v1" },
+      { name: "ci.yml", src: "  # anthropics/claude-code-action pins a moving branch\n  j:" },
+      { name: "plain.yml", src: "      - run: npm test" },
+    ]),
+    ["claude.yml", "zz.yml", "bracket.yml", "base.yml"],
+  );
+});
+
+test("the real claude.yml is found as metered and nothing unexpected is", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../../.github/workflows/", import.meta.url);
+  const workflows = readdirSync(dir)
+    .filter((n) => /\.ya?ml$/.test(n))
+    .map((name) => ({ name, src: readFileSync(new URL(name, dir), "utf8") }));
+  assert.deepEqual(meteredWorkflows(workflows), ["claude.yml"]);
+});
+
+const spendingStep =
+  "    steps:\n      - uses: anthropics/claude-code-action@v1\n        with:\n          token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n";
+
+test("a second, ungated job that spends is caught", () => {
+  assert.equal(auditWorkflow(good + "\n" + spendingStep).length, 0, "the gated job may spend");
+  const second = "\n  second:\n    runs-on: ubuntu-latest\n" + spendingStep;
+  assert.ok(missing(good + second).includes("actor allowlist on every spending job"));
+});
+
+test("a spending job whose actor term is outside its if is caught", () => {
+  const second =
+    "\n  second:\n    if: contains(github.event.comment.body, '@claude')\n    env:\n      WHO: ${{ github.actor }}\n" +
+    spendingStep;
+  assert.ok(missing(good + second).includes("actor allowlist on every spending job"));
+});
+
+test("a workflow-level credential needs every job gated", () => {
+  const wide = "env:\n  KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n" + good;
+  assert.equal(auditWorkflow(wide).length, 0);
+  const helper = "\n  helper:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n";
+  assert.ok(missing(wide + helper).includes("actor allowlist on every spending job"));
+});
+
+// Tauri passes a config's build.features to release builds too, and release
+// builds run through Client/package.json's scripts.
+test("e2e-auto-confirm in a Tauri config file or the client package.json is caught", () => {
+  const on = JSON.stringify({ build: { features: ["e2e-auto-confirm"] } });
+  assert.deepEqual(
+    autoConfirmInBuildConfigs([
+      { name: "tauri.conf.json", src: on },
+      { name: "tauri.windows.conf.json", src: on },
+      { name: "tauri.android.conf.json", src: "{}" },
+      { name: "Tauri.toml", src: 'features = ["e2e-auto-confirm"]' },
+      { name: "package.json", src: '{"scripts":{"tauri":"tauri --features e2e-auto-confirm"}}' },
+      { name: "package.json", src: '{"scripts":{"tauri":"tauri"}}' },
+    ]),
+    ["tauri.conf.json", "tauri.windows.conf.json", "Tauri.toml", "package.json"],
+  );
+});
+
+test("every Tauri config file name is in scope", () => {
+  for (const n of [
+    "tauri.conf.json",
+    "tauri.windows.conf.json",
+    "tauri.linux.conf.json5",
+    "Tauri.toml",
+    "Tauri.macos.toml",
+  ]) {
+    assert.ok(TAURI_CONFIG.test(n), n);
+  }
+  for (const n of ["deny.toml", "Cargo.toml", "tauri.conf.json.bak"]) {
+    assert.ok(!TAURI_CONFIG.test(n), n);
+  }
+});
+
+test("a feature that implies e2e-auto-confirm is caught; its own definition is not", () => {
+  const cargo = [
+    "[features]",
+    'default = ["devtools"]',
+    'devtools = ["tauri/devtools", "e2e-auto-confirm"]',
+    "# e2e-auto-confirm: test only",
+    "e2e-auto-confirm = []",
+  ].join("\n");
+  assert.deepEqual(autoConfirmCargoRefs(cargo), [3]);
+  assert.deepEqual(autoConfirmCargoRefs("[features]\ne2e-auto-confirm = []\n"), []);
 });
