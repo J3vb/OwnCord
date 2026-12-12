@@ -142,6 +142,12 @@ audio:
 keys:
   "%s": "%s"
 
+# A participant OwnCord removes (kick, ban, leave) cannot connect again with a
+# token issued before the removal. The TTL outlives OwnCord's 5-minute tokens.
+token_revocation:
+  enabled: true
+  ttl: 12m
+
 logging:
   level: info
 `, bindAddressesBlock(p.cfg.LiveKitURL), rtcPortLines, addrLines, p.cfg.LiveKitAPIKey, p.cfg.LiveKitAPISecret)

@@ -4,6 +4,7 @@ package ws
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/twitchtv/twirp"
 
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/livekitproc"
@@ -20,7 +22,7 @@ import (
 
 // tokenTTL is the validity of LiveKit access tokens: short (5 min) to limit the replay window; the
 // client refreshes via voice_token_refresh. Tokens are scoped to one room; the server revokes room
-// access on ban/kick; the polling reconciler (voice_reconcile.go) and the participant_joined
+// access on ban/kick, and every removal revokes the join's tokens at the media server; the polling reconciler (voice_reconcile.go) and the participant_joined
 // webhook remove SFU participants with no voice_states row; CanPublishSources restricts track types
 // per permission; the signalling proxy admits a session only for a current join and connects with
 // a credential issued at that moment (voice_session_admit.go).
@@ -266,8 +268,22 @@ func (c *LiveKitClient) RoomUsage(ctx context.Context) (rooms, participants int,
 	return len(resp.GetRooms()), participants, nil
 }
 
+// revokeTokenAhead places the token cutoff of a removal this far after now. A media server with
+// token_revocation on then refuses every token for the removed identity issued before it, which is
+// every token OwnCord or the media server minted for that join, refreshes included. It accepts a
+// cutoff at most 60 s from its own clock, so the other 30 s absorb clock drift.
+const revokeTokenAhead = 30 * time.Second
+
+// revokeTimeRefused reports a media server refusing the token cutoff as out of range, the one
+// InvalidArgument a well-formed removal can get.
+func revokeTimeRefused(err error) bool {
+	var rpcErr twirp.Error
+	return errors.As(err, &rpcErr) && rpcErr.Code() == twirp.InvalidArgument
+}
+
 // RemoveParticipant forcefully disconnects a participant and keeps that exact identity out until
-// any token minted for it has expired (voice_removed_watch.go).
+// any token minted for it has expired: the media server refuses its tokens where token_revocation
+// is on (the bundled one), and voice_removed_watch.go removes it again wherever it is not.
 func (c *LiveKitClient) RemoveParticipant(ctx context.Context, channelID int64, userID int64, voiceJoinToken string) error {
 	c.removed.record(channelID, userID, voiceJoinToken, false)
 	return c.removeIdentity(ctx, channelID, participantIdentity(userID, voiceJoinToken))
@@ -285,10 +301,20 @@ func (c *LiveKitClient) removeIdentity(ctx context.Context, channelID int64, ide
 
 	ctx, cancel := context.WithTimeout(ctx, lkTimeout)
 	defer cancel()
-	_, err := c.roomSvc.RemoveParticipant(ctx, &livekit.RoomParticipantIdentity{
-		Room:     roomName,
-		Identity: identity,
-	})
+	req := &livekit.RoomParticipantIdentity{
+		Room:          roomName,
+		Identity:      identity,
+		RevokeTokenTs: time.Now().Add(revokeTokenAhead).Unix(),
+	}
+	_, err := c.roomSvc.RemoveParticipant(ctx, req)
+	if revokeTimeRefused(err) {
+		// The media server's clock is too far from ours to place the cutoff; remove without it and
+		// leave the watch to keep the identity out.
+		slog.Warn("livekit: media server refused the token cutoff, removing without it",
+			"identity", identity, "room", roomName, "err", err)
+		req.RevokeTokenTs = 0
+		_, err = c.roomSvc.RemoveParticipant(ctx, req)
+	}
 	if err != nil {
 		return fmt.Errorf("livekit: removing participant %s from %s: %w", identity, roomName, err)
 	}

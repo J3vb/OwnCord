@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -102,6 +103,34 @@ func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
 		if !strings.Contains(string(content), want) {
 			t.Errorf("config missing %q.\nGot:\n%s", want, content)
 		}
+	}
+}
+
+// A removed participant must not reconnect on a token issued before the removal, and the
+// revocation must outlive those tokens (5 minutes, ws.tokenTTL) plus the cutoff OwnCord places
+// 30 s ahead.
+func TestGenerateConfig_RevokesRemovedParticipantsTokens(t *testing.T) {
+	t.Parallel()
+
+	proc := livekitproc.New(&config.VoiceConfig{
+		LiveKitAPIKey: "k", LiveKitAPISecret: "s", LiveKitURL: "ws://localhost:7880",
+	}, &config.TLSConfig{}, t.TempDir())
+	cfgPath, err := proc.GenerateConfigForTest()
+	mustDo(t, "generateConfig", err)
+	content, err := os.ReadFile(cfgPath)
+	mustDo(t, "ReadFile", err)
+	var parsed struct {
+		TokenRevocation struct {
+			Enabled bool          `yaml:"enabled"`
+			TTL     time.Duration `yaml:"ttl"`
+		} `yaml:"token_revocation"`
+	}
+	mustDo(t, "yaml.Unmarshal", yaml.Unmarshal(content, &parsed))
+	if !parsed.TokenRevocation.Enabled {
+		t.Errorf("token_revocation.enabled is off.\nGot:\n%s", content)
+	}
+	if parsed.TokenRevocation.TTL < 6*time.Minute {
+		t.Errorf("token_revocation.ttl = %v, want it to outlive 5-minute tokens", parsed.TokenRevocation.TTL)
 	}
 }
 

@@ -1365,6 +1365,26 @@ who is in each room that has a voice member
   participant with no matching voice state, even in a room nobody is in voice
   for.
 
+### Kicked users stay out
+
+Every voice join gets its own LiveKit identity, and the voice pass (token)
+OwnCord hands out lasts 5 minutes. When OwnCord removes someone from a call (a
+kick, a ban, a leave, or a clean-up), it also tells LiveKit to refuse every
+pass issued for that join (`revoke_token_ts` on `RemoveParticipant`). A new
+join is a new identity and is not affected.
+
+- **The built-in LiveKit** has this on: OwnCord writes `token_revocation:`
+  (`enabled: true`, `ttl: 12m`) into the config it generates.
+- **A LiveKit you run yourself** (compose, or your own `livekit.yaml`) needs
+  the same block, from `Server/livekit.yaml.example`, and LiveKit 1.14.0 or
+  newer. Without it, OwnCord still keeps the person out: for 12 minutes it
+  checks every 2 seconds and removes them again if they come back
+  (`Server/ws/voice_removed_watch.go`). That check runs either way.
+- With the block on, LiveKit also refuses a pass older than one minute after
+  OwnCord changes that person's rights (a server mute, a role change). Calls
+  through OwnCord's `/livekit` proxy are not affected, because the proxy
+  connects with a pass made at that moment.
+
 **Optional: turn webhooks on.** If you run LiveKit yourself, it can post
 webhooks to `POST /api/v1/livekit/webhook`. This needs LiveKit to reach
 OwnCord at a URL whose TLS certificate it trusts. OwnCord's default
