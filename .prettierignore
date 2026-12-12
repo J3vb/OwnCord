@@ -13,10 +13,6 @@ Client/src/lib/net/restShapes.ts
 # Unlike the two above, drift is caught by that test's own frame comparison, not
 # by `git diff --exit-code`.
 protocol/fixtures/
-# The settings schema the admin panel's contract tests answer with, written by
-# `go test ./admin -run TestSettingsSchemaFixtureIsCurrent -update-settings-schema`,
-# which also fails when it drifts.
-Server/admin/testdata/settings-schema.json
 
 
 # Dated point-in-time snapshots, deliberately unmaintained and out of scope to

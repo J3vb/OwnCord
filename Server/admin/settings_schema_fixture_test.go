@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -16,8 +17,9 @@ var updateSettingsSchema = flag.Bool("update-settings-schema", false, "rewrite t
 // /settings/schema with, so the panel is driven by the server's real defaults and limits, not a copy.
 var settingsSchemaFixture = filepath.Join("testdata", "settings-schema.json")
 
-// TestSettingsSchemaFixtureIsCurrent fails when the fixture is not what the route serves. Regenerate with
-// `go test ./admin -run TestSettingsSchemaFixtureIsCurrent -update-settings-schema`.
+// TestSettingsSchemaFixtureIsCurrent fails when the fixture does not hold what the route serves (compared as
+// JSON values, so prettier's layout of the file does not matter). Regenerate with
+// `go test ./admin -run TestSettingsSchemaFixtureIsCurrent -update-settings-schema`, then prettier.
 func TestSettingsSchemaFixtureIsCurrent(t *testing.T) {
 	_, handler, token := newAdminHarness(t)
 	w := doRequest(t, handler, http.MethodGet, "/settings/schema", token, nil)
@@ -37,7 +39,14 @@ func TestSettingsSchemaFixtureIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read %s: %v (regenerate with -update-settings-schema)", settingsSchemaFixture, err)
 	}
-	if !bytes.Equal(got, want.Bytes()) {
+	var gotValue, wantValue any
+	if err := json.Unmarshal(got, &gotValue); err != nil {
+		t.Fatalf("parse %s: %v", settingsSchemaFixture, err)
+	}
+	if err := json.Unmarshal(want.Bytes(), &wantValue); err != nil {
+		t.Fatalf("parse reply: %v", err)
+	}
+	if !reflect.DeepEqual(gotValue, wantValue) {
 		t.Fatalf("%s is stale: run `go test ./admin -run TestSettingsSchemaFixtureIsCurrent -update-settings-schema`", settingsSchemaFixture)
 	}
 }

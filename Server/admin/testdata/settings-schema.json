@@ -32,12 +32,7 @@
       "key": "registration_mode",
       "kind": "enum",
       "default": "invite",
-      "options": [
-        "closed",
-        "invite",
-        "approval",
-        "open"
-      ],
+      "options": ["closed", "invite", "approval", "open"],
       "owner_only": false,
       "client": false
     },
@@ -45,11 +40,7 @@
       "key": "backup_schedule",
       "kind": "enum",
       "default": "off",
-      "options": [
-        "off",
-        "daily",
-        "weekly"
-      ],
+      "options": ["off", "daily", "weekly"],
       "owner_only": true,
       "client": false
     },
@@ -67,10 +58,7 @@
       "key": "backup_scope",
       "kind": "enum",
       "default": "unset",
-      "options": [
-        "database",
-        "everything"
-      ],
+      "options": ["database", "everything"],
       "owner_only": true,
       "client": false
     },
@@ -108,13 +96,7 @@
       "key": "afk_timeout_seconds",
       "kind": "enum",
       "default": "300",
-      "options": [
-        "60",
-        "300",
-        "900",
-        "1800",
-        "3600"
-      ],
+      "options": ["60", "300", "900", "1800", "3600"],
       "owner_only": false,
       "client": false
     },
@@ -172,11 +154,7 @@
       "key": "default_notification_level",
       "kind": "enum",
       "default": "",
-      "options": [
-        "",
-        "all",
-        "mentions"
-      ],
+      "options": ["", "all", "mentions"],
       "owner_only": false,
       "client": true
     },
