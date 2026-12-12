@@ -8,6 +8,7 @@ import {
   strictUpToDate,
   evaluate,
   classifyRuns,
+  PULL_REQUEST_ONLY_CONTEXTS,
 } from "./verify-gate-evidence.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -192,9 +193,10 @@ test("a ref-suffixed workflow path still identifies ci.yml", () => {
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 const TESTING_DOC = "docs/testing-behavior.md";
 
-// Each top-level job's `name:`, job-level `if:` and `continue-on-error:`, read
-// from the two-space job keys under `jobs:`. A `${{ … }}` in a name (a matrix
-// leg) matches any text.
+// Each top-level job's `name:`, job-level `if:`, `continue-on-error:` and
+// `uses:`, read from the two-space job keys under `jobs:`. A `${{ … }}` in a
+// name (a matrix leg) matches any text. A trailing YAML comment is not part of
+// the name.
 function ciJobs(src) {
   const body = src.slice(src.indexOf("\njobs:\n"));
   const jobs = [];
@@ -202,29 +204,42 @@ function ciJobs(src) {
   for (const line of body.split("\n")) {
     const key = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
     if (key) {
-      job = { key: key[1], name: key[1], ifExpr: null, continueOnError: null };
+      job = { key: key[1], name: key[1], ifExpr: null, continueOnError: null, uses: null };
       jobs.push(job);
       continue;
     }
     if (!job) continue;
-    const name = line.match(/^ {4}name:\s*(.+?)\s*$/);
+    const name = line.match(/^ {4}name:\s*(.+?)(?:\s+#.*)?\s*$/);
     if (name) job.name = name[1];
     const cond = line.match(/^ {4}if:\s*(.+?)\s*$/);
     if (cond) job.ifExpr = cond[1];
     const coe = line.match(/^ {4}continue-on-error:\s*(.+?)\s*$/);
     if (coe) job.continueOnError = coe[1];
+    const uses = line.match(/^ {4}uses:\s*\.\/(\S+)\s*$/);
+    if (uses) job.uses = uses[1];
   }
   return jobs;
 }
 
+// The contexts a job reports under: its name, or for a call to a workflow in
+// this repository, "<caller name> / <called job name>" for each called job.
+function contextNames(job) {
+  if (!job.uses) return [job.name];
+  return ciJobs(readFileSync(join(ROOT, job.uses), "utf8")).map(
+    (inner) => `${job.name} / ${inner.name}`,
+  );
+}
+
 function jobFor(jobs, context) {
-  return jobs.find((j) => {
-    const pattern = j.name
-      .split(/\$\{\{[^}]*\}\}/)
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join(".+");
-    return new RegExp(`^${pattern}$`).test(context);
-  });
+  return jobs.find((j) =>
+    contextNames(j).some((name) => {
+      const pattern = name
+        .split(/\$\{\{[^}]*\}\}/)
+        .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join(".+");
+      return new RegExp(`^${pattern}$`).test(context);
+    }),
+  );
 }
 
 // The first cell of each row of the docs' check table, expanded:
@@ -254,15 +269,23 @@ const CODEQL_DEFAULT_SETUP = new Set([
   "Analyze (javascript-typescript)",
   "Analyze (actions)",
 ]);
-const fromCi = real.filter((c) => !CODEQL_DEFAULT_SETUP.has(c));
+const fromCi = real.filter(
+  (c) => !CODEQL_DEFAULT_SETUP.has(c) && !PULL_REQUEST_ONLY_CONTEXTS.has(c),
+);
 
 // A matrix job skipped by a job-level `if:` reports once under its unexpanded
 // name ("Tauri Full Build (${{ matrix.os }})"), so an expanded required name
-// would wait forever. Only `!cancelled()` cannot skip it on a pull request.
+// would wait forever. Only `!cancelled()` cannot skip it on a pull request that
+// can be merged; the draft condition skips it only while the PR is a draft,
+// which cannot be merged, and the ready run expands it.
+const ALWAYS_REPORTS = new Set([
+  "${{!cancelled()}}",
+  "${{!cancelled()&&github.event.pull_request.draft!=true}}",
+]);
 function neverReports(jobs, context) {
   const job = jobFor(jobs, context);
   if (!job || !job.name.includes("${{")) return false;
-  return job.ifExpr !== null && job.ifExpr.replace(/\s+/g, "") !== "${{!cancelled()}}";
+  return job.ifExpr !== null && !ALWAYS_REPORTS.has(job.ifExpr.replace(/\s+/g, ""));
 }
 
 // The `pull_request:` block of the workflow's `on:`, up to the next trigger.
@@ -275,7 +298,20 @@ function pullRequestTrigger(src) {
 test("the ci.yml parser sees the jobs it must", () => {
   assert.equal(jobFor(jobs, "Server Build & Test (windows-latest)")?.key, "server-build-test");
   assert.equal(jobFor(jobs, "Client E2E (web portal)")?.key, "client-web");
+  assert.equal(jobFor(jobs, "Full CI gate / All jobs passed")?.key, "full-gate");
+  assert.equal(jobFor(jobs, "Full CI gate"), undefined);
   assert.equal(jobFor(jobs, "No Such Check"), undefined);
+});
+
+test("the draft-proof gate is required under its called job's name", () => {
+  // A draft run skips the caller, which reports only as "Full CI gate"; the
+  // inner context exists only on a run that ran every job, so it is the one
+  // required name a draft run cannot satisfy.
+  assert.ok(real.includes("Full CI gate / All jobs passed"));
+  assert.ok(
+    !real.includes("Full CI gate"),
+    "the caller's own name is skipped on a draft and passes",
+  );
 });
 
 test(`every required context outside CodeQL is a job in ${CI_WORKFLOW}`, () => {
@@ -349,4 +385,30 @@ test(`${TESTING_DOC} calls nothing a dev merge gate that the script does not req
     claimed.filter((c) => !real.includes(c)),
     [],
   );
+});
+
+// ── Required contexts from pull-request-only workflows ──────────────────────
+
+test("each pull-request-only context is required, is a job of its workflow, and is not soft", () => {
+  for (const [context, file] of PULL_REQUEST_ONLY_CONTEXTS) {
+    assert.ok(real.includes(context), `${context} is not in ${PROTECTION_SCRIPT}`);
+    const job = jobFor(ciJobs(readFileSync(join(ROOT, file), "utf8")), context);
+    assert.ok(job, `${file} has no job named ${context}`);
+    assert.equal(job.continueOnError, null, `${context} is continue-on-error`);
+    assert.equal(job.ifExpr, null, `${context} has a job-level if:, so it can skip`);
+  }
+});
+
+test("each pull-request-only workflow runs on every pull request into dev and on label changes", () => {
+  for (const file of new Set(PULL_REQUEST_ONLY_CONTEXTS.values())) {
+    const src = readFileSync(join(ROOT, file), "utf8");
+    const trigger = pullRequestTrigger(src);
+    assert.ok(trigger !== null, `${file} has no pull_request trigger`);
+    assert.match(trigger, /branches:.*\bdev\b/);
+    assert.doesNotMatch(trigger, /paths(-ignore)?:/);
+    for (const type of ["opened", "synchronize", "reopened", "labeled", "unlabeled"]) {
+      assert.match(trigger, new RegExp(`types:.*\\b${type}\\b`), `${file} does not run on ${type}`);
+    }
+    assert.doesNotMatch(src, /pull_request_target/);
+  }
 });

@@ -922,7 +922,75 @@ function selectionConditions(src) {
 }
 
 const GATED_IF =
-  /^(?:- )?if: \$\{\{ !cancelled\(\) && \(needs\.changes\.result != 'success'(?: \|\| needs\.changes\.outputs\.[a-z]+ == 'true')+\) \}\}$/;
+  /^(?:- )?if: \$\{\{ !cancelled\(\) && (?:github\.event\.pull_request\.draft != true && )?\(needs\.changes\.result != 'success'(?: \|\| needs\.changes\.outputs\.[a-z]+ == 'true')+\) \}\}$/;
+
+// ─── Draft pull requests. A draft runs only the QUICK jobs; every other job
+// carries the draft condition and starts when the PR is marked ready. Every
+// job in ci.yml is in exactly one of these two lists. Quick means a first
+// signal within minutes: medians over 30 green dev pushes (2026-12) were under
+// 10 minutes for each, while the full-only jobs are the long server, Rust,
+// Android and browser lanes and the main-only builds. full-gate is full-only
+// because it must not report from a draft run; retry-failed is quick so a
+// failed quick job is still re-run once.
+export const DRAFT_QUICK_JOBS = [
+  "changes",
+  "server-fast-checks",
+  "client-check",
+  "docs-consistency",
+  "hygiene",
+  "workflow-lint",
+  "secret-scan",
+  "supply-chain",
+  "client-tests",
+  "client-tests-tz",
+  "node-policy",
+  "dev-status",
+  "retry-failed",
+];
+export const FULL_ONLY_JOBS = [
+  "server-build-test",
+  "server-deadlock-tags",
+  "server-race-shard",
+  "server-coverage-floor",
+  "rust-tests",
+  "client-e2e",
+  "admin-e2e",
+  "client-e2e-parity-shard",
+  "client-e2e-parity",
+  "client-e2e-deck",
+  "protocol-n1",
+  "server-docker-build",
+  "tauri-build",
+  "client-fullstack-shard",
+  "client-fullstack",
+  "client-web",
+  "client-native",
+  "android-build",
+  "full-gate",
+];
+
+const DRAFT = "github.event.pull_request.draft != true";
+
+/**
+ * Whether a job-level `if:` skips the job on a draft whatever else it says:
+ * `${{ [!cancelled() && ]<DRAFT>[ && (<rest>)] }}`, where the parentheses
+ * around the rest are one balanced pair, so an `||` in it cannot reach past
+ * the draft condition.
+ */
+export function skipsDrafts(jobIf) {
+  const m = (jobIf ?? "").match(
+    /^\$\{\{ (?:!cancelled\(\) && )?github\.event\.pull_request\.draft != true(?: && (\(.*\)))? \}\}$/,
+  );
+  if (!m) return false;
+  if (m[1] === undefined) return true;
+  let depth = 0;
+  for (let i = 0; i < m[1].length; i++) {
+    if (m[1][i] === "(") depth++;
+    if (m[1][i] === ")") depth--;
+    if (depth === 0 && i < m[1].length - 1) return false;
+  }
+  return depth === 0;
+}
 
 test("the workflow parser reads job keys, both needs spellings and a folded if", () => {
   const src = [
@@ -961,6 +1029,104 @@ test("retry-failed needs every other job in ci.yml", () => {
     "a job left out of retry-failed's needs is never re-run",
   );
   assert.equal(retry.needs.length, new Set(retry.needs).size, "duplicate needs entry");
+});
+
+test("every ci.yml job is classed as quick or full-only for a draft, once", () => {
+  const keys = workflowJobs(CI_YML).map((j) => j.key);
+  const classed = [...DRAFT_QUICK_JOBS, ...FULL_ONLY_JOBS];
+  assert.deepEqual(
+    keys.filter((k) => !classed.includes(k)),
+    [],
+    "add the new job to DRAFT_QUICK_JOBS or FULL_ONLY_JOBS in scripts/ci-select.test.mjs",
+  );
+  assert.deepEqual(
+    classed.filter((k) => !keys.includes(k)),
+    [],
+    "a classed job that ci.yml no longer has",
+  );
+  assert.deepEqual(
+    classed.filter((k, i) => classed.indexOf(k) !== i),
+    [],
+    "a job in both lists",
+  );
+});
+
+test("full-only jobs skip a draft and quick jobs do not read the draft flag", () => {
+  const jobs = workflowJobs(CI_YML);
+  const full = jobs.filter((j) => FULL_ONLY_JOBS.includes(j.key));
+  assert.deepEqual(
+    full.filter((j) => !skipsDrafts(j.jobIf)).map((j) => `${j.key}: ${j.jobIf}`),
+    [],
+    `use \${{ !cancelled() && ${DRAFT} && (<the rest>) }}`,
+  );
+  const quick = jobs.filter((j) => DRAFT_QUICK_JOBS.includes(j.key));
+  assert.deepEqual(
+    quick.filter((j) => (j.jobIf ?? "").includes("pull_request.draft")).map((j) => j.key),
+    [],
+    "a quick job must run on a draft",
+  );
+});
+
+test("the draft condition must be ANDed with the rest of the if", () => {
+  assert.equal(skipsDrafts(`\${{ !cancelled() && ${DRAFT} }}`), true);
+  assert.equal(skipsDrafts(`\${{ ${DRAFT} && (a || b) }}`), true);
+  assert.equal(skipsDrafts(`\${{ !cancelled() && ${DRAFT} && ((a) || (b)) }}`), true);
+  assert.equal(skipsDrafts(`\${{ !cancelled() && ${DRAFT} && (a) || (b) }}`), false);
+  assert.equal(skipsDrafts(`\${{ !cancelled() && ${DRAFT} || a }}`), false);
+  assert.equal(skipsDrafts(`\${{ !cancelled() && (a || ${DRAFT}) }}`), false);
+  assert.equal(skipsDrafts("${{ !cancelled() }}"), false);
+  assert.equal(skipsDrafts(null), false);
+});
+
+test("full-gate needs every other job but retry-failed, and runs unless cancelled or a draft", () => {
+  const jobs = workflowJobs(CI_YML);
+  const gate = jobs.find((j) => j.key === "full-gate");
+  assert.ok(gate, "ci.yml has no full-gate job");
+  const others = jobs.map((j) => j.key).filter((k) => k !== "full-gate" && k !== "retry-failed");
+  assert.deepEqual(
+    [...new Set(gate.needs)].sort(),
+    others.sort(),
+    "a job left out of full-gate's needs can be red or missing while the gate is green",
+  );
+  assert.equal(gate.needs.length, new Set(gate.needs).size, "duplicate needs entry");
+  // !cancelled() runs it when a needed job failed, so it fails too; always()
+  // would also run it in a cancelled run, and a bare condition would skip it
+  // (pending, not red) whenever anything it needs failed.
+  assert.equal(gate.jobIf, `\${{ !cancelled() && ${DRAFT} }}`);
+  assert.match(
+    CI_YML,
+    /^ {2}full-gate:\n(?: {4}.*\n| {6}.*\n)*? {4}uses: \.\/\.github\/workflows\/ci-full-gate\.yml\n {4}with:\n {6}results: \$\{\{ toJSON\(needs\) \}\}\n/m,
+    "full-gate calls ci-full-gate.yml with toJSON(needs)",
+  );
+});
+
+test("ci-full-gate.yml passes only when every needed job succeeded or was skipped", () => {
+  const gateYml = readFileSync(join(REPO, ".github/workflows/ci-full-gate.yml"), "utf8");
+  const block = gateYml.match(/^ {8}run: \|\n((?: {10}.*\n|\n)+)/m);
+  assert.ok(block, "no run block in ci-full-gate.yml");
+  const script = block[1].replace(/^ {10}/gm, "");
+  const gate = (results) => {
+    try {
+      execFileSync("bash", ["-c", script], {
+        env: { ...process.env, RESULTS: results },
+        stdio: "pipe",
+      });
+      return "pass";
+    } catch {
+      return "fail";
+    }
+  };
+  const needs = (...results) =>
+    JSON.stringify(
+      Object.fromEntries(results.map((r, i) => [`job${i}`, { result: r, outputs: {} }])),
+    );
+  assert.equal(gate(needs("success", "skipped", "success")), "pass");
+  assert.equal(gate(needs("success", "failure")), "fail");
+  assert.equal(gate(needs("success", "cancelled")), "fail");
+  assert.equal(gate(needs("skipped", "")), "fail");
+  assert.equal(gate("{}"), "fail");
+  assert.equal(gate(""), "fail");
+  assert.equal(gate("[]"), "fail");
 });
 
 test("every condition on a selection output runs when the selection did not succeed", () => {
@@ -1002,8 +1168,10 @@ test("the changes job and the server legs carry no gating of their own", () => {
   assert.equal(changes?.jobIf, null, "changes must run on every event");
   // A job-level if is evaluated before matrix expansion; a skipped leg would
   // report one unexpanded name and the two required contexts would never exist.
+  // The draft condition is the one exception: a draft cannot be merged, and
+  // the ready run expands the matrix.
   const server = jobs.find((j) => j.key === "server-build-test");
-  assert.equal(server?.jobIf, "${{ !cancelled() }}");
+  assert.equal(server?.jobIf, `\${{ !cancelled() && ${DRAFT} }}`);
   // Every job that waits on changes must survive a failed changes job.
   for (const j of jobs.filter((x) => x.needs.includes("changes") && x.key !== "retry-failed")) {
     assert.match(j.jobIf ?? "", /!cancelled\(\)|always\(\)/, `${j.key} needs a status function`);
