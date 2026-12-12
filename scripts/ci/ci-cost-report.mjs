@@ -64,9 +64,26 @@ export function minutesBetween(start, end) {
   return ms > 0 ? ms / 60_000 : 0;
 }
 
+// countedJob says whether a job's wall time was spent on a runner of its own.
+// Two kinds of job come back from jobs?filter=all with times but no runner time:
+// - "Re-run failed jobs" copies every job it does not re-run into the new
+//   attempt, with the earlier attempt's start and end, so the copy starts
+//   before it was created. Counting it counts the first attempt twice.
+// - A job that waited for an environment approval, or was queued and then
+//   cancelled, has a start time but no runner and no steps.
+export function countedJob(job) {
+  if (job.conclusion === "skipped") return false;
+  if ((job.run_attempt ?? 1) > 1 && job.created_at && job.started_at) {
+    if (Date.parse(job.started_at) < Date.parse(job.created_at)) return false;
+  }
+  if (!job.runner_name && Array.isArray(job.steps) && job.steps.length === 0) return false;
+  return true;
+}
+
 // summarize folds runs and their jobs into the report's numbers. jobsByRun maps
 // a run id to every job of every attempt. A job that never started (skipped by
-// an `if:`) has no started_at worth counting and contributes nothing.
+// an `if:`) has no started_at worth counting and contributes nothing, and nor
+// does a job countedJob rejects.
 export function summarize(
   runs,
   jobsByRun,
@@ -93,7 +110,7 @@ export function summarize(
     wf.wall.push(minutesBetween(run.run_started_at ?? run.created_at, run.updated_at));
     let runMinutes = 0;
     for (const job of jobsByRun.get(run.id) ?? []) {
-      if (job.conclusion === "skipped") continue;
+      if (!countedJob(job)) continue;
       const mins = minutesBetween(job.started_at, job.completed_at);
       if (mins === 0) continue;
       const os = runnerOS(job.labels);
