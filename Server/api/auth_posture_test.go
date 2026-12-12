@@ -36,9 +36,12 @@ var publicSurface = map[string]string{
 	// the handler only ever returned the name — B2-2 dropped the epoch and left
 	// the description behind. Corrected in B6-7, which adds the endpoint that
 	// does carry the epoch rather than quietly widening this one.
-	"GET /api/v1/info":        "server name only, for the client's handshake; no version (C-2) and no user data (TestAPIV1Info*)",
-	"GET /api/v1/server-icon": "the owner-uploaded server icon PNG, same exposure as server-info; 404 when none, nosniff, five-minute cache (TestServerIcon*)",
-	"GET /api/v1/server-info": "server name, protocol epoch, browser-hosting flag, registration mode, server-default message retention (B7-15a) and the upload transfer lifetime; no channel overrides, version (C-2) or user data (TestAPIV1ServerInfo*)",
+	"GET /api/v1/info":              "server name only, for the client's handshake; no version (C-2) and no user data (TestAPIV1Info*)",
+	"GET /api/v1/server-icon":       "the owner-uploaded server icon PNG, same exposure as server-info; 404 when none, nosniff, five-minute cache (TestServerIcon*)",
+	"GET /api/v1/server-info":       "server name, protocol epoch, browser-hosting flag, registration mode, server-default message retention (B7-15a) and the upload transfer lifetime; no channel overrides, version (C-2) or user data (TestAPIV1ServerInfo*)",
+	"GET /invite/{code}":            "the static page an https invite link opens; the same bytes for every well-formed code, it reads nothing and never says whether a code exists (TestInvitePage*)",
+	"GET /invite-assets/invite.js":  "the invite page's script; static",
+	"GET /invite-assets/invite.css": "the invite page's style sheet; static",
 
 	"POST /api/v1/auth/login":       "the credential entry point; rate-limited and lockout-guarded (TestLogin_*)",
 	"POST /api/v1/auth/register":    "the invite-gated account entry point (TestRegister_*); registration_mode is B4-1's",

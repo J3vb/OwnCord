@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 295 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 298 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -317,6 +317,9 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | POST    | `/api/webhooks/{id}/{token}/slack`                                   |
 | GET     | `/assets/*`                                                          |
 | GET     | `/health`                                                            |
+| GET     | `/invite-assets/invite.css`                                          |
+| GET     | `/invite-assets/invite.js`                                           |
+| GET     | `/invite/{code}`                                                     |
 | CONNECT | `/livekit/*`                                                         |
 | DELETE  | `/livekit/*`                                                         |
 | GET     | `/livekit/*`                                                         |

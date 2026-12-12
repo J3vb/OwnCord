@@ -23,8 +23,13 @@
   <div class="auth-box">
     <div class="auth-brand"><div class="sidebar-logo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L4 5.5v5c0 5.25 3.4 10.15 8 11.5 4.6-1.35 8-6.25 8-11.5v-5L12 2zm0 3l1.5 3h3.2l-2.6 1.9 1 3.1L12 11.1 8.9 13l1-3.1L7.3 8h3.2L12 5z"/></svg></div><div><div class="sidebar-title">OwnCord</div><div class="sidebar-subtitle">Setup complete</div></div></div>
     <h1 class="auth-title" id="setupTitle" tabindex="-1">Your server is ready</h1>
-    <p class="auth-sub">Your owner account is signed in. Share these with the people you invite.</p>
+    <p class="auth-sub">Your owner account is signed in. Send the invite link to the people you invite.</p>
     <dl class="setup-facts">
+      <div class="setup-fact hidden" id="setupInviteLink">
+        <dt>Invite link</dt>
+        <dd><div class="code-copy"><code id="inviteLink"></code><button type="button" class="btn btn-ghost" data-action="copyCode" data-args="[&quot;inviteLink&quot;]" aria-label="Copy invite link">Copy</button></div>
+          <p class="wiz-hint">One link holds everything a friend needs: it opens the OwnCord app with the invite filled in, or helps them download it first. It also carries the certificate fingerprint, so the app can skip the check.</p></dd>
+      </div>
       <div class="setup-fact">
         <dt>Server address</dt>
         <dd><div class="code-copy"><code id="setupAddress"></code><button type="button" class="btn btn-ghost" data-action="copyCode" data-args="[&quot;setupAddress&quot;]" aria-label="Copy server address">Copy</button></div>
