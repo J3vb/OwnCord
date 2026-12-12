@@ -81,17 +81,6 @@ func decodeBody[T any](t *testing.T, rr *httptest.ResponseRecorder) T {
 	return decodeJSON[T](t, rr.Body.Bytes())
 }
 
-// openMemoryDB opens an empty in-memory database closed with the test.
-func openMemoryDB(t *testing.T) *db.DB {
-	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	return database
-}
-
 // createUserToken creates a user with a placeholder password hash plus a
 // long-lived session, and returns the plaintext bearer token
 // (tokenPrefix + username).

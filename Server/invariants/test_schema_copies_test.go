@@ -21,7 +21,7 @@ func TestTestSchemaCopies_FlagsEveryFormOutsideTheAllowList(t *testing.T) {
 		"db/dbgen/g_test.go": {Data: []byte("package dbgen\nvar s = `" + ddl("CREATE", "TABLE") + "`\n")},
 	}
 	got := testSchemaCopiesCheck(fsys, nil)
-	var files []string
+	files := make([]string, 0, len(got))
 	for _, v := range got {
 		files = append(files, v.File)
 		if v.Rule != testSchemaCopiesID || !strings.Contains(v.Msg, "testdb.Open") {
