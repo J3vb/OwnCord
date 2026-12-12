@@ -117,6 +117,39 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo deny --manifest-path Client/src-tauri/Cargo.toml check advisories
 
+  # The server image's contents beyond go.mod: the bundled LiveKit binary and
+  # the distroless base's packages, which no lockfile above lists. Built
+  # locally for amd64 from this ref's Server/Dockerfile and scanned with the
+  # same pinned osv-scanner and osv-scanner.toml; a failure turns the run red
+  # like the jobs above, which the release gate reads. release.yml scans the
+  # image it ships again at tag time (smoke-server-docker).
+  weekly-image-scan:
+    name: Weekly Image Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner
+        env:
+          OSV_VERSION: 2.6.0
+          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Build the server image (local, amd64)
+        run: docker build --platform linux/amd64 --build-arg VERSION=ci -t owncord-scan:weekly Server/
+
+      - name: Scan the image contents (osv-scanner)
+        run: node scripts/checks/osv-shipped.mjs image owncord-scan:weekly
+
   # The full history, not a range: a pull request's secret-scan job only sees
   # the commits it adds, and the baseline in .gitleaks.toml can change under
   # old commits. Same pinned binary and digest as ci.yml's secret-scan job.

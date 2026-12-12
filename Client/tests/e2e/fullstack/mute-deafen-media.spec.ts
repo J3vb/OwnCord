@@ -3,35 +3,17 @@
  * SFU: a muted speaker stops reaching the listener's decoder, and a deafened
  * listener stops decoding anyone. The button state alone cannot show either.
  */
-import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { expectDecodedMedia, joinVoice, mediaStats } from "../support/media";
+import {
+  expectDecodedMedia,
+  joinVoice,
+  mediaStats,
+  waitForSentWindow,
+  windowEnergy,
+} from "../support/media";
 
 test.use({ media: true });
 test.setTimeout(120_000);
-
-/** Outbound audio bytes a sending peer must add for one measuring window. */
-const WINDOW_BYTES = 4_000;
-
-/** Wait until `clock`, a peer that is still sending, has sent another window
- *  of audio. Media time, not wall time, so a slow runner only lengthens it. */
-async function waitForSentWindow(clock: Page): Promise<number> {
-  const start = (await mediaStats(clock)).sentBytes;
-  await expect
-    .poll(async () => (await mediaStats(clock)).sentBytes - start, { timeout: 15_000 })
-    .toBeGreaterThan(WINDOW_BYTES);
-  return (await mediaStats(clock)).sentBytes - start;
-}
-
-/** Audio energy `listener` decodes over a window of `clock`'s sending. The
- *  first window drains what was already in flight; only the second counts.
- *  A listener whose receive stats were torn down reads lower, never higher. */
-async function windowEnergy(listener: Page, clock: Page): Promise<number> {
-  await waitForSentWindow(clock);
-  const before = (await mediaStats(listener)).audioEnergy;
-  await waitForSentWindow(clock);
-  return (await mediaStats(listener)).audioEnergy - before;
-}
 
 test("a muted speaker is not heard and a deafened listener hears no one", async ({
   alice,

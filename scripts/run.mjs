@@ -319,6 +319,7 @@ const CHECK_DOCS = [
   step("node", ["--test", "scripts/merge-ledger.test.mjs"], "."),
   step("node", ["--test", "scripts/checks/osv-pr-diff.test.mjs"], "."),
   step("node", ["--test", "scripts/checks/osv-stale-ignores.test.mjs"], "."),
+  step("node", ["--test", "scripts/checks/osv-shipped.test.mjs"], "."),
   step("node", ["--test", "scripts/ci/ci-cost-report.test.mjs"], "."),
   step(
     "node",
