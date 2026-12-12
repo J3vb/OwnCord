@@ -36,9 +36,8 @@ import {
 } from "./forwardSend";
 import { MAX_MESSAGE_LEN } from "./messageLimits";
 import { forwardText } from "../../i18n/forward";
-import { connectText } from "../../i18n/connect";
+import { refusalText } from "../safety/postingGate";
 import { shellText } from "../../i18n/shell";
-import { WsErrorCode } from "@lib/protocolTypes";
 
 export interface ForwardPickerOptions {
   readonly ws: ForwardWs;
@@ -55,34 +54,7 @@ const PREVIEW_CHARS = 120;
 /** The label a result line uses for a target: "#general", "@alex". */
 const labelOf = (t: ForwardTarget): string => `${t.kind === "dm" ? "@" : "#"}${t.name}`;
 
-function reasonText(code: string | null): string {
-  switch (code) {
-    case WsErrorCode.FORBIDDEN:
-      return forwardText("reason.FORBIDDEN");
-    case WsErrorCode.NOT_FOUND:
-      return forwardText("reason.NOT_FOUND");
-    case WsErrorCode.RATE_LIMITED:
-      return forwardText("reason.RATE_LIMITED");
-    case WsErrorCode.SLOW_MODE:
-      return forwardText("reason.SLOW_MODE");
-    case WsErrorCode.TIMED_OUT:
-      return forwardText("reason.TIMED_OUT");
-    case WsErrorCode.NEW_MEMBER_WAIT:
-      return connectText("error.newMemberWait");
-    case WsErrorCode.ATTACHMENTS_UNAVAILABLE:
-      return forwardText("reason.ATTACHMENTS_UNAVAILABLE");
-    case WsErrorCode.REQUEST_TIMEOUT:
-      return forwardText("reason.REQUEST_TIMEOUT");
-    case "OFFLINE":
-      return forwardText("reason.OFFLINE");
-    case "NETWORK":
-      return forwardText("reason.NETWORK");
-    case "UNCONFIRMED":
-      return forwardText("reason.UNCONFIRMED");
-    default:
-      return forwardText("reason.other");
-  }
-}
+const reasonText = (code: string | null): string => refusalText(code, "forward");
 
 export function openForwardPicker(opts: ForwardPickerOptions): void {
   const source = getChannelMessages(opts.channelId).find((m) => m.id === opts.messageId);
