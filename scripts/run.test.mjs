@@ -502,6 +502,8 @@ const CI_ONLY_NODE_STEPS = {
   "run:scripts/checks/osv-stale-ignores.mjs": "needs osv-scanner on PATH",
   "run:scripts/checks/check-test-duplication.mjs":
     "slow over the whole tree; the ci-check skill runs it for the changed targets",
+  "run:scripts/checks/check-vendor-upstream.mjs":
+    "downloads the livekit package from crates.io; its self-test runs in CHECK_DOCS",
 };
 
 /** Resolve a script path named on a ci.yml line to one repository path. */

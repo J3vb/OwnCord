@@ -94,6 +94,10 @@ fn a_native_steam_keeps_its_own_folder_beside_a_flatpak_steam() {
     assert_eq!(game_at(&libs, &inside_hades), None);
 }
 
+// The Flatpak sandbox mapping is Linux-only: `steam_sandboxes()` returns none
+// on other systems. This fixture writes host paths into a VDF, which only
+// round-trips as forward-slash Linux paths.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_flatpak_library_named_by_its_inside_spelling_is_read_from_the_host() {
     let tmp = TempDir::new("flatpak-steam-library");

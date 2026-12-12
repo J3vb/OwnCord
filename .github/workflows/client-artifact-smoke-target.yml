@@ -38,6 +38,11 @@ on:
         required: false
         type: boolean
         default: false
+      dev-revision:
+        description: "A commit on dev to build and smoke instead of the triggering commit (the nightly)"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -53,6 +58,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The nightly tests dev in the default branch's context. Only a commit
+      # dev already contains (merged through review) is accepted, and nothing
+      # from it runs before that check. Nothing in this file restores or saves
+      # a cache (scripts/checks/check-workflow-guards.mjs asserts it).
+      - name: Switch to the dev revision
+        if: ${{ inputs.dev-revision != '' }}
+        shell: bash
+        working-directory: .
+        env:
+          REVISION: ${{ inputs.dev-revision }}
+        run: |
+          set -euo pipefail
+          if ! [[ $REVISION =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::dev-revision must be a full commit sha"
+            exit 1
+          fi
+          git fetch --no-tags --depth=200 origin +refs/heads/dev:refs/remotes/origin/dev
+          if ! git merge-base --is-ancestor "$REVISION" origin/dev; then
+            echo "::error::$REVISION is not in dev's recent history"
+            exit 1
+          fi
+          git checkout --detach "$REVISION"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -163,6 +191,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The nightly tests dev in the default branch's context. Only a commit
+      # dev already contains (merged through review) is accepted, and nothing
+      # from it runs before that check. Nothing in this file restores or saves
+      # a cache (scripts/checks/check-workflow-guards.mjs asserts it).
+      - name: Switch to the dev revision
+        if: ${{ inputs.dev-revision != '' }}
+        shell: bash
+        working-directory: .
+        env:
+          REVISION: ${{ inputs.dev-revision }}
+        run: |
+          set -euo pipefail
+          if ! [[ $REVISION =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::dev-revision must be a full commit sha"
+            exit 1
+          fi
+          git fetch --no-tags --depth=200 origin +refs/heads/dev:refs/remotes/origin/dev
+          if ! git merge-base --is-ancestor "$REVISION" origin/dev; then
+            echo "::error::$REVISION is not in dev's recent history"
+            exit 1
+          fi
+          git checkout --detach "$REVISION"
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

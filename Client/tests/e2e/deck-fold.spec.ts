@@ -20,6 +20,7 @@ import { contrastMeter, findUnnamedControls, keyboardReachable } from "./support
 import { attachShot } from "./support/deckHandCheck";
 import { MIRA, startDirectScene } from "./support/deckDirectScene";
 import { startDeckScene } from "./support/deckTreeScene";
+import { requireDevGraph } from "./support/devGraph";
 
 type Size = { readonly width: number; readonly height: number };
 
@@ -159,99 +160,103 @@ async function resize(page: Page, size: Size): Promise<void> {
 }
 
 test.describe("Command Deck fold and top bar toggle", () => {
-  test("at 1333x934 the toggle and the ping sit in the top bar, and no state overlaps", async ({
-    page,
-  }, testInfo) => {
-    await startDeckScene(page, { theme: "gunmetal" });
-    // The toggle is in the top bar's first row, right of the connection state.
-    await expect(group(page).locator("[data-testid='member-list-toggle']")).toBeVisible();
-    await expect(page.getByTestId("chat-header").getByTestId("member-list-toggle")).toHaveCount(0);
-    await expect(toggle(page)).toHaveAccessibleName("Buddies");
-    await expect(ping(page)).toBeHidden();
-    const c = await box(connection(page));
-    const t = await box(toggle(page));
-    expect(t.x).toBeGreaterThanOrEqual(c.x + c.width - 0.5);
-    expect(Math.abs(t.y + t.height / 2 - (c.y + c.height / 2))).toBeLessThanOrEqual(1);
-    expect(t.y + t.height).toBeLessThanOrEqual(
-      (await box(page.getByTestId("server-tabs"))).y + 0.5,
-    );
-    await expectSearchCentred(page);
+  test(
+    "at 1333x934 the toggle and the ping sit in the top bar, and no state overlaps",
+    { tag: "@dev-graph" },
+    async ({ page }, testInfo) => {
+      await startDeckScene(page, { theme: "gunmetal" });
+      // The toggle is in the top bar's first row, right of the connection state.
+      await expect(group(page).locator("[data-testid='member-list-toggle']")).toBeVisible();
+      await expect(page.getByTestId("chat-header").getByTestId("member-list-toggle")).toHaveCount(
+        0,
+      );
+      await expect(toggle(page)).toHaveAccessibleName("Buddies");
+      await expect(ping(page)).toBeHidden();
+      const c = await box(connection(page));
+      const t = await box(toggle(page));
+      expect(t.x).toBeGreaterThanOrEqual(c.x + c.width - 0.5);
+      expect(Math.abs(t.y + t.height / 2 - (c.y + c.height / 2))).toBeLessThanOrEqual(1);
+      expect(t.y + t.height).toBeLessThanOrEqual(
+        (await box(page.getByTestId("server-tabs"))).y + 0.5,
+      );
+      await expectSearchCentred(page);
 
-    await enterCall(page);
-    test.skip(!(await writeSample(page)), "needs the dev server's module graph");
-    await expect(ping(page)).toBeVisible();
-    await expect(ping(page).locator(".deck-ping-text")).toHaveText("18 ms");
-    await expect(ping(page).locator(".sr-only")).toHaveText("Ping 18 ms. Quality: Good");
-    const p = await box(ping(page));
-    expect(p.x + p.width).toBeLessThanOrEqual((await box(connection(page))).x + 0.5);
-    await expectSearchCentred(page);
-    await attachShot(page, testInfo, "fold-top-bar-1333x934.png");
+      await enterCall(page);
+      await requireDevGraph(page, await writeSample(page));
+      await expect(ping(page)).toBeVisible();
+      await expect(ping(page).locator(".deck-ping-text")).toHaveText("18 ms");
+      await expect(ping(page).locator(".sr-only")).toHaveText("Ping 18 ms. Quality: Good");
+      const p = await box(ping(page));
+      expect(p.x + p.width).toBeLessThanOrEqual((await box(connection(page))).x + 0.5);
+      await expectSearchCentred(page);
+      await attachShot(page, testInfo, "fold-top-bar-1333x934.png");
 
-    // Above 1200 px the toggle shows or hides the column in flow.
-    await expect(column(page)).toBeVisible();
-    await toggle(page).click();
-    await expect(column(page)).toBeHidden();
-    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-    await toggle(page).click();
-    await expect(column(page)).toBeVisible();
-    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+      // Above 1200 px the toggle shows or hides the column in flow.
+      await expect(column(page)).toBeVisible();
+      await toggle(page).click();
+      await expect(column(page)).toBeHidden();
+      await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+      await toggle(page).click();
+      await expect(column(page)).toBeVisible();
+      await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
 
-    // The toggle: named, controls the column, a 24 px target, a visible ring.
-    await expect(toggle(page)).toHaveAttribute("aria-controls", "member-column");
-    expect((await box(toggle(page))).width).toBeGreaterThanOrEqual(24);
-    expect((await box(toggle(page))).height).toBeGreaterThanOrEqual(24);
-    expect(await keyboardReachable(page, toggle(page))).toBe(true);
-    const meter = contrastMeter(page);
-    await meter.ring("member toggle");
-    expect(meter.failures).toEqual([]);
-    expect(await findUnnamedControls(bar(page))).toEqual([]);
-    // The ping is not a control.
-    expect(await ping(page).evaluate((el) => el.tabIndex)).toBe(-1);
-    expect(await ping(page).locator("button, a, input, [tabindex]").count()).toBe(0);
-    expect(await keyboardReachable(page, ping(page))).toBe(false);
+      // The toggle: named, controls the column, a 24 px target, a visible ring.
+      await expect(toggle(page)).toHaveAttribute("aria-controls", "member-column");
+      expect((await box(toggle(page))).width).toBeGreaterThanOrEqual(24);
+      expect((await box(toggle(page))).height).toBeGreaterThanOrEqual(24);
+      expect(await keyboardReachable(page, toggle(page))).toBe(true);
+      const meter = contrastMeter(page);
+      await meter.ring("member toggle");
+      expect(meter.failures).toEqual([]);
+      expect(await findUnnamedControls(bar(page))).toEqual([]);
+      // The ping is not a control.
+      expect(await ping(page).evaluate((el) => el.tabIndex)).toBe(-1);
+      expect(await ping(page).locator("button, a, input, [tabindex]").count()).toBe(0);
+      expect(await keyboardReachable(page, ping(page))).toBe(false);
 
-    // Risk 1's seven states.
-    await expectNoOverlap(page, "1333x934");
-    await resize(page, { width: 940, height: 500 });
-    await expect(ping(page)).toBeVisible();
-    await expectNoOverlap(page, "940x500");
+      // Risk 1's seven states.
+      await expectNoOverlap(page, "1333x934");
+      await resize(page, { width: 940, height: 500 });
+      await expect(ping(page)).toBeVisible();
+      await expectNoOverlap(page, "940x500");
 
-    await resize(page, { width: 900, height: 600 });
-    await setTextSize(page, "20px");
-    await expect(ping(page)).toBeVisible();
-    await expectNotClipped(connection(page).locator(".deck-connection-text"));
-    await expectNoOverlap(page, "900x600 at 20 px");
+      await resize(page, { width: 900, height: 600 });
+      await setTextSize(page, "20px");
+      await expect(ping(page)).toBeVisible();
+      await expectNotClipped(connection(page).locator(".deck-connection-text"));
+      await expectNoOverlap(page, "900x600 at 20 px");
 
-    expect(
-      await devGraph(page, "/src/stores/ui.store.ts", "setConnectionStatus", ["disconnected"]),
-    ).toBe(true);
-    await expect(connection(page)).toHaveText("Server unreachable");
-    await expect(ping(page)).toBeHidden();
-    await expectNotClipped(connection(page).locator(".deck-connection-text"));
-    await expectNoOverlap(page, "900x600 at 20 px, unreachable");
-    await devGraph(page, "/src/stores/ui.store.ts", "setConnectionStatus", ["connected"]);
-    await expect(connection(page)).toHaveText("Connected");
-    await expect(ping(page)).toBeVisible();
+      expect(
+        await devGraph(page, "/src/stores/ui.store.ts", "setConnectionStatus", ["disconnected"]),
+      ).toBe(true);
+      await expect(connection(page)).toHaveText("Server unreachable");
+      await expect(ping(page)).toBeHidden();
+      await expectNotClipped(connection(page).locator(".deck-connection-text"));
+      await expectNoOverlap(page, "900x600 at 20 px, unreachable");
+      await devGraph(page, "/src/stores/ui.store.ts", "setConnectionStatus", ["connected"]);
+      await expect(connection(page)).toHaveText("Connected");
+      await expect(ping(page)).toBeVisible();
 
-    // The tab fold at 499 px tall: the group in column 4, the ping hidden.
-    await resize(page, { width: 940, height: 499 });
-    await expect(page.getByTestId("deck-servers-btn")).toBeVisible();
-    await expect(ping(page)).toBeHidden();
-    await expectNotClipped(connection(page).locator(".deck-connection-text"));
-    expect(await group(page).evaluate((el) => getComputedStyle(el).gridColumnStart)).toBe("4");
-    await expectNoOverlap(page, "940x499 at 20 px");
-    await setTextSize(page, null);
+      // The tab fold at 499 px tall: the group in column 4, the ping hidden.
+      await resize(page, { width: 940, height: 499 });
+      await expect(page.getByTestId("deck-servers-btn")).toBeVisible();
+      await expect(ping(page)).toBeHidden();
+      await expectNotClipped(connection(page).locator(".deck-connection-text"));
+      expect(await group(page).evaluate((el) => getComputedStyle(el).gridColumnStart)).toBe("4");
+      await expectNoOverlap(page, "940x499 at 20 px");
+      await setTextSize(page, null);
 
-    await resize(page, { width: 899, height: 600 });
-    await expect(ping(page)).toBeHidden();
-    await expectNoOverlap(page, "899x600");
+      await resize(page, { width: 899, height: 600 });
+      await expect(ping(page)).toBeHidden();
+      await expectNoOverlap(page, "899x600");
 
-    await resize(page, { width: 640, height: 400 });
-    await expect(page.getByTestId("deck-servers-btn")).toBeVisible();
-    await expect(ping(page)).toBeHidden();
-    await expectNoOverlap(page, "640x400");
-    await attachShot(page, testInfo, "fold-top-bar-640x400.png");
-  });
+      await resize(page, { width: 640, height: 400 });
+      await expect(page.getByTestId("deck-servers-btn")).toBeVisible();
+      await expect(ping(page)).toBeHidden();
+      await expectNoOverlap(page, "640x400");
+      await attachShot(page, testInfo, "fold-top-bar-640x400.png");
+    },
+  );
 
   test("at 940x500 the toggle opens the overlay under the chat header", async ({
     page,

@@ -20,6 +20,7 @@ import { contrastMeter, findUnnamedControls } from "./support/accessibility";
 import { attachShot, expectReflowNoWorse, seedFontSize } from "./support/deckHandCheck";
 import { DECK_VIEWPORT, startDeckScene, type SceneOptions } from "./support/deckTreeScene";
 import { auditReflow, ZOOM_VIEWPORT, type ReflowAudit } from "./support/zoom-reflow";
+import { requireDevGraph } from "./support/devGraph";
 
 const LOUNGE = 6;
 
@@ -153,48 +154,50 @@ test.describe("Command Deck room Info", () => {
     await expect(info(page)).toBeHidden();
   });
 
-  test("follows the room's voice config, a connected sample, a key notice and a degraded call", async ({
-    page,
-  }) => {
-    await boot(page);
-    await enterCall(page);
-    test.skip(
-      !(await devCall(page, VOICE_STORE, "setVoiceConfig", [mediumConfig])),
-      "needs the dev server's module graph",
-    );
-    await expectDrawn(rowValue(page, "audio"), "Medium · 64 kbps");
+  test(
+    "follows the room's voice config, a connected sample, a key notice and a degraded call",
+    { tag: "@dev-graph" },
+    async ({ page }) => {
+      await boot(page);
+      await enterCall(page);
+      await requireDevGraph(
+        page,
+        await devCall(page, VOICE_STORE, "setVoiceConfig", [mediumConfig]),
+      );
+      await expectDrawn(rowValue(page, "audio"), "Medium · 64 kbps");
 
-    expect(await devCall(page, LIVE_STATS, "writeLiveStats", [sample(18), true])).toBe(true);
-    await expectDrawn(rowValue(page, "quality"), "Good · 18 ms");
+      expect(await devCall(page, LIVE_STATS, "writeLiveStats", [sample(18), true])).toBe(true);
+      await expectDrawn(rowValue(page, "quality"), "Good · 18 ms");
 
-    // A fresh call, in a short window: a mismatch replaces Secured (edge case 2).
-    await leaveCall(page);
-    await enterCall(page);
-    await page.setViewportSize({ width: 1333, height: 600 });
-    expect(
-      await devCall(page, VOICE_STORE, "setPeerVerification", [
-        { userId: 2, status: "mismatch", safetyNumber: null, sessionFingerprint: null },
-      ]),
-    ).toBe(true);
-    await expect(summary(page)).toBeVisible();
-    await expect(info(page).locator(".room-info-rows")).toBeHidden();
-    await expectDrawn(summary(page), "3/8 · Blocked");
-    const spoken = (await spokenText(summary(page))).join(" ");
-    expect(spoken).toContain("key does not match");
-    expect(spoken).not.toContain("Secured");
+      // A fresh call, in a short window: a mismatch replaces Secured (edge case 2).
+      await leaveCall(page);
+      await enterCall(page);
+      await page.setViewportSize({ width: 1333, height: 600 });
+      expect(
+        await devCall(page, VOICE_STORE, "setPeerVerification", [
+          { userId: 2, status: "mismatch", safetyNumber: null, sessionFingerprint: null },
+        ]),
+      ).toBe(true);
+      await expect(summary(page)).toBeVisible();
+      await expect(info(page).locator(".room-info-rows")).toBeHidden();
+      await expectDrawn(summary(page), "3/8 · Blocked");
+      const spoken = (await spokenText(summary(page))).join(" ");
+      expect(spoken).toContain("key does not match");
+      expect(spoken).not.toContain("Secured");
 
-    // A fresh call, last: a degraded call outranks every key notice (edge case 1).
-    await page.setViewportSize(DECK_VIEWPORT);
-    await leaveCall(page);
-    await enterCall(page);
-    await expectDrawn(rowValue(page, "security"), "Secured");
-    expect(await devCall(page, VOICE_STORE, "setEncryptionDegraded", [true])).toBe(true);
-    await expectDrawn(rowValue(page, "security"), "Unsecured");
-    await expect(info(page).locator(".room-info-light")).toHaveAttribute("data-level", "bad");
+      // A fresh call, last: a degraded call outranks every key notice (edge case 1).
+      await page.setViewportSize(DECK_VIEWPORT);
+      await leaveCall(page);
+      await enterCall(page);
+      await expectDrawn(rowValue(page, "security"), "Secured");
+      expect(await devCall(page, VOICE_STORE, "setEncryptionDegraded", [true])).toBe(true);
+      await expectDrawn(rowValue(page, "security"), "Unsecured");
+      await expect(info(page).locator(".room-info-light")).toHaveAttribute("data-level", "bad");
 
-    await leaveCall(page);
-    await expect(info(page)).toBeHidden();
-  });
+      await leaveCall(page);
+      await expect(info(page)).toBeHidden();
+    },
+  );
 
   test("at 1333x600 the compact summary reads 3/8 · Secured", async ({ page }) => {
     await boot(page, { viewport: { width: 1333, height: 600 } });
