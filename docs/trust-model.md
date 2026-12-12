@@ -40,6 +40,13 @@ server keeps just a hash of it, shows it once, and kills the old one the moment
 an admin rotates or deletes the webhook. A webhook cannot read anything, and
 it can notify everyone only when the admin switched that on.
 
+Anyone can open an invite page, `https://<server>/invite/<code>`, without
+signing in. It is the same static page for every code: it shows the server's
+name (already public), never says whether a code is valid, and only helps the
+visitor open the app or the browser client with that code filled in. The
+page never passes a certificate fingerprint to the app: it may load over a
+certificate nobody has checked yet, so the app's usual check stays.
+
 ## Voice, video and screen share
 
 Calls are **end-to-end encrypted**. The key is made on a participant's computer

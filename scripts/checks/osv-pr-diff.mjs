@@ -14,9 +14,11 @@
 // On a PR the plain step therefore only warns, and this script decides: it
 // scans the PR's lockfiles and the base commit's lockfiles with the same
 // config (the PR's osv-scanner.toml, so a baseline the PR adds counts) and
-// fails when the PR has an advisory group, for a package, that the base does
-// not. A version bump that keeps an old advisory is not new; a new package
-// with an old advisory is.
+// fails when the PR has an advisory group, for a package in a lockfile, that
+// the base does not. A version bump that keeps an old advisory is not new; a
+// new package with an old advisory is, and so is a package that brings an
+// advisory the base has in one lockfile into another (a dev tool's advisory
+// does not cover the same package added to the shipped client).
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -35,15 +37,33 @@ export const LOCKFILES = [
 ];
 
 /**
+ * The repository-relative lockfile a result's source path names. The head is
+ * scanned in the checkout and the base under a temp dir, so the path is matched
+ * by its LOCKFILES suffix, the longest first: `Client/package-lock.json` is not
+ * the root `package-lock.json`. A path no entry matches is kept as it is.
+ * @param {string | undefined} path
+ * @returns {string}
+ */
+export function lockfileOf(path) {
+  const p = String(path ?? "").replaceAll("\\", "/");
+  let best = "";
+  for (const file of LOCKFILES) {
+    if ((p === file || p.endsWith(`/${file}`)) && file.length > best.length) best = file;
+  }
+  return best || p;
+}
+
+/**
  * Advisory groups per package in an osv-scanner JSON report, keyed
- * `ecosystem|name|first id`. A group holds an advisory and its aliases, so one
- * advisory listed under two ids counts once.
- * @param {{ results?: { packages?: { package: { name: string, ecosystem: string, version?: string }, groups?: { ids: string[] }[], vulnerabilities?: { id: string }[] }[] }[] }} report
- * @returns {Map<string, { ecosystem: string, name: string, version: string, ids: string[] }>}
+ * `lockfile|ecosystem|name|first id`. A group holds an advisory and its
+ * aliases, so one advisory listed under two ids counts once.
+ * @param {{ results?: { source?: { path?: string }, packages?: { package: { name: string, ecosystem: string, version?: string }, groups?: { ids: string[] }[], vulnerabilities?: { id: string }[] }[] }[] }} report
+ * @returns {Map<string, { lockfile: string, ecosystem: string, name: string, version: string, ids: string[] }>}
  */
 export function advisoryKeys(report) {
   const keys = new Map();
   for (const result of report.results ?? []) {
+    const lockfile = lockfileOf(result.source?.path);
     for (const pkg of result.packages ?? []) {
       const groups =
         pkg.groups && pkg.groups.length > 0
@@ -51,7 +71,13 @@ export function advisoryKeys(report) {
           : (pkg.vulnerabilities ?? []).map((v) => [v.id]);
       for (const ids of groups) {
         const { ecosystem, name, version = "" } = pkg.package;
-        keys.set(`${ecosystem}|${name}|${ids[0]}`, { ecosystem, name, version, ids });
+        keys.set(`${lockfile}|${ecosystem}|${name}|${ids[0]}`, {
+          lockfile,
+          ecosystem,
+          name,
+          version,
+          ids,
+        });
       }
     }
   }
@@ -131,7 +157,9 @@ function main() {
   }
   process.stdout.write("Advisories this PR's lockfile changes introduce:\n");
   for (const a of added) {
-    process.stdout.write(`  ${a.ecosystem} ${a.name} ${a.version}: ${a.ids.join(", ")}\n`);
+    process.stdout.write(
+      `  ${a.lockfile}: ${a.ecosystem} ${a.name} ${a.version}: ${a.ids.join(", ")}\n`,
+    );
   }
   process.exit(1);
 }

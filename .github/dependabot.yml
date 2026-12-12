@@ -293,9 +293,13 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  # GitHub Actions
+  # GitHub Actions: the workflows, and the local composite actions they call
+  # (`/` alone reads only .github/workflows). No lockfile, so one grouped PR
+  # across both directories moves a shared action's pin everywhere at once.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     target-branch: dev
     schedule:
       interval: weekly

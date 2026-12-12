@@ -54,7 +54,9 @@ Checked against workflow runs on 2026-12-05.
   Test Depth a run started by hand on `dev` counts as well as the scheduled
   one, since both test the same pinned `dev` revision. Its full-surface
   mutation score must also have run and passed, in a run under 72 hours old
-  that started after the `dev` commit being released.
+  that started after the `dev` commit being released. The newest supply-chain
+  scan (`weekly-supply-chain.yml`, the Monday run on `main` or a run started
+  on `dev`) must be green as well, and under eight days old.
 - **Upgrade rehearsal and drills** (`upgrade-rehearsal.yml`): the scheduled
   runs on `main` passed every night from 2026-11-29 to 2026-12-04.
 - **Test depth** (`nightly-test-depth.yml`): red every night from 2026-11-22

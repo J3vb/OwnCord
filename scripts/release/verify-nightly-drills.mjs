@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Fail the release when the latest nightly upgrade rehearsal or the latest
-// Nightly Test Depth run is not green.
+// Fail the release when the latest nightly upgrade rehearsal, the latest
+// Nightly Test Depth run or the latest supply-chain scan is not green.
 //
 //   RELEASE_SHA=<commit> node scripts/release/verify-nightly-drills.mjs   # assert, using $GITHUB_TOKEN
 //   node --test scripts/release/verify-nightly-drills.test.mjs
@@ -40,6 +40,13 @@
 //   cancelled newest run still counts as red, so start another one.
 // - The upgrade rehearsal counts scheduled runs only: a manual run can pass
 //   `release: true` and skip the drills this gate exists for.
+// - The supply-chain scan counts its Monday schedule (which scans main) and
+//   the daily dispatch on dev. PRs and dev pushes fail only on advisories they
+//   bring in, so this scan is where an advisory published later against a
+//   dependency already on dev shows up; a red run, or a dispatch that stopped,
+//   now blocks the next release instead of waiting for someone to look. A
+//   weekly-only cadence cannot meet three nights, so it has its own age limit:
+//   one missed Monday with no dispatch in between is still caught.
 //
 // ALLOW_RED_NIGHTLY=true releases anyway and prints a warning: the escape hatch
 // for an emergency release. release.yml sets it from the dry run's
@@ -55,6 +62,7 @@ import { fileURLToPath } from "node:url";
 
 export const WORKFLOW = "upgrade-rehearsal.yml";
 export const TEST_DEPTH_WORKFLOW = "nightly-test-depth.yml";
+export const SUPPLY_CHAIN_WORKFLOW = "weekly-supply-chain.yml";
 // The job's `name:` in nightly-test-depth.yml; the test file checks the two agree.
 export const MUTATION_SCORE_JOB = "Nightly full-surface mutation score";
 
@@ -75,10 +83,21 @@ export const NIGHTLIES = [
     requiredJob: MUTATION_SCORE_JOB,
     coversRelease: true,
   },
+  {
+    workflow: SUPPLY_CHAIN_WORKFLOW,
+    sources: [
+      { event: "schedule", branch: "main" },
+      { event: "workflow_dispatch", branch: "dev" },
+    ],
+    why: "it is the full advisory scan of every lockfile, which pull requests and dev pushes do not run",
+    alsoCounts: "nor a run started on dev",
+    maxAgeHours: 8 * 24,
+  },
 ];
 
 // Three nights: one scheduled run GitHub drops under load is not a reason to
 // block a release, three in a row means the nightly is not running at all.
+// A nightly with its own `maxAgeHours` uses that instead.
 export const MAX_AGE_HOURS = 72;
 
 // newestFirst merges the run lists of one workflow's sources into one list,
@@ -89,7 +108,7 @@ export function newestFirst(lists) {
   return [...byId.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
-function problemWith(latest, workflow, now, alsoCounts) {
+function problemWith(latest, workflow, now, alsoCounts, maxAgeHours) {
   if (!latest) {
     const extra = alsoCounts ? ` (${alsoCounts})` : "";
     return `no completed scheduled ${workflow} run found${extra}`;
@@ -98,8 +117,8 @@ function problemWith(latest, workflow, now, alsoCounts) {
     return `the latest nightly ${workflow} run concluded ${latest.conclusion}: ${latest.html_url}`;
   }
   const ageHours = (now.getTime() - Date.parse(latest.created_at)) / 3_600_000;
-  if (!(ageHours <= MAX_AGE_HOURS)) {
-    return `the latest green nightly ${workflow} run is ${Math.floor(ageHours)}h old (limit ${MAX_AGE_HOURS}h), so the nightly is not running: ${latest.html_url}`;
+  if (!(ageHours <= maxAgeHours)) {
+    return `the latest green nightly ${workflow} run is ${Math.floor(ageHours)}h old (limit ${maxAgeHours}h), so the nightly is not running: ${latest.html_url}`;
   }
   return null;
 }
@@ -119,7 +138,11 @@ export function jobRan(jobs, name) {
 
 const short = (sha) => String(sha).slice(0, 10);
 
-function requiredJobProblem(covered, completed, { workflow, requiredJob, now, notBefore }) {
+function requiredJobProblem(
+  covered,
+  completed,
+  { workflow, requiredJob, now, notBefore, maxAgeHours },
+) {
   if (!covered) {
     return (
       `none of the last ${completed.length} completed ${workflow} runs ran the "${requiredJob}" job ` +
@@ -132,8 +155,8 @@ function requiredJobProblem(covered, completed, { workflow, requiredJob, now, no
     return `"${requiredJob}" concluded ${job.conclusion} in the newest ${workflow} run that ran it: ${run.html_url}`;
   }
   const ageHours = (now.getTime() - Date.parse(run.created_at)) / 3_600_000;
-  if (!(ageHours <= MAX_AGE_HOURS)) {
-    return `the newest ${workflow} run that passed "${requiredJob}" is ${Math.floor(ageHours)}h old (limit ${MAX_AGE_HOURS}h): ${run.html_url}`;
+  if (!(ageHours <= maxAgeHours)) {
+    return `the newest ${workflow} run that passed "${requiredJob}" is ${Math.floor(ageHours)}h old (limit ${maxAgeHours}h): ${run.html_url}`;
   }
   if (notBefore && !(Date.parse(run.created_at) >= Date.parse(notBefore.date))) {
     return (
@@ -160,11 +183,12 @@ export function evaluate(
     requiredJob = undefined,
     jobsByRun = new Map(),
     notBefore = undefined,
+    maxAgeHours = MAX_AGE_HOURS,
   } = {},
 ) {
   const completed = runs.filter((r) => r.status === "completed");
   const latest = completed[0];
-  let problem = problemWith(latest, workflow, now, alsoCounts);
+  let problem = problemWith(latest, workflow, now, alsoCounts, maxAgeHours);
   let covered = null;
   if (!problem && requiredJob) {
     for (const run of completed) {
@@ -174,7 +198,13 @@ export function evaluate(
         break;
       }
     }
-    problem = requiredJobProblem(covered, completed, { workflow, requiredJob, now, notBefore });
+    problem = requiredJobProblem(covered, completed, {
+      workflow,
+      requiredJob,
+      now,
+      notBefore,
+      maxAgeHours,
+    });
   }
   if (!problem) {
     let line = `nightly ${workflow} is green (${latest.created_at}, ${latest.event ?? "run"} on ${latest.head_branch ?? "?"}, workflow revision ${latest.head_sha}): ${latest.html_url}`;
@@ -219,6 +249,7 @@ export function evaluateAll(runsByWorkflow, opts = {}) {
       alsoCounts: nightly.alsoCounts,
       requiredJob: nightly.requiredJob,
       notBefore: nightly.coversRelease ? opts.notBefore : undefined,
+      maxAgeHours: nightly.maxAgeHours ?? MAX_AGE_HOURS,
     });
     ok &&= result.ok;
     lines.push(...result.lines);

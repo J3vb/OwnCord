@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { LOCKFILES, advisoryKeys, newAdvisories } from "./osv-pr-diff.mjs";
+import { LOCKFILES, advisoryKeys, lockfileOf, newAdvisories } from "./osv-pr-diff.mjs";
 
 const CI = fileURLToPath(new URL("../../.github/workflows/ci.yml", import.meta.url));
 const SELECT = fileURLToPath(new URL("../ci-select.mjs", import.meta.url));
@@ -14,6 +14,10 @@ const pkg = (ecosystem, name, version, ...groups) => ({
   groups: groups.map((ids) => ({ ids })),
 });
 const report = (...packages) => ({ results: [{ source: { path: "x" }, packages }] });
+// One result per lockfile, as osv-scanner reports a scan of several.
+const scanned = (byPath) => ({
+  results: Object.entries(byPath).map(([path, packages]) => ({ source: { path }, packages })),
+});
 
 test("an advisory already on the base is not new", () => {
   const base = report(pkg("crates.io", "block-buffer", "0.10.4", ["GHSA-qwgh-2vcv-g2f7"]));
@@ -34,7 +38,7 @@ test("a package the PR adds brings its advisories in as new", () => {
     pkg("npm", "left-pad", "1.0.0", ["GHSA-bbbb"]),
   );
   assert.deepEqual(newAdvisories(head, base), [
-    { ecosystem: "npm", name: "left-pad", version: "1.0.0", ids: ["GHSA-bbbb"] },
+    { lockfile: "x", ecosystem: "npm", name: "left-pad", version: "1.0.0", ids: ["GHSA-bbbb"] },
   ]);
 });
 
@@ -66,7 +70,55 @@ test("a report without groups falls back to one key per vulnerability", () => {
       },
     ],
   });
-  assert.deepEqual([...keys.keys()], ["npm|a|X", "npm|a|Y"]);
+  assert.deepEqual([...keys.keys()], ["|npm|a|X", "|npm|a|Y"]);
+});
+
+test("an advisory the base has in one lockfile is new when the PR adds it to another", () => {
+  const foo = (version) => pkg("npm", "foo", version, ["GHSA-aaaa"]);
+  const base = scanned({
+    "/tmp/osv-base-1/tools/mcp-introspect/package-lock.json": [foo("1.0.0")],
+  });
+  const head = scanned({
+    "/w/repo/tools/mcp-introspect/package-lock.json": [foo("1.0.0")],
+    "/w/repo/Client/package-lock.json": [foo("0.9.0")],
+  });
+  assert.deepEqual(newAdvisories(head, base), [
+    {
+      lockfile: "Client/package-lock.json",
+      ecosystem: "npm",
+      name: "foo",
+      version: "0.9.0",
+      ids: ["GHSA-aaaa"],
+    },
+  ]);
+});
+
+test("the same lockfile scanned in the checkout and under the base's temp dir is one lockfile", () => {
+  const undici = pkg("npm", "undici", "6.1.0", ["GHSA-aaaa"]);
+  const base = scanned({
+    "/tmp/osv-base-1/package-lock.json": [undici],
+    "/tmp/osv-base-1/Client/package-lock.json": [undici],
+  });
+  const head = scanned({
+    "/w/repo/package-lock.json": [undici],
+    "C:\\w\\repo\\Client\\package-lock.json": [undici],
+  });
+  assert.deepEqual(newAdvisories(head, base), []);
+});
+
+test("a lockfile path is matched by its longest LOCKFILES suffix", () => {
+  assert.equal(lockfileOf("/tmp/osv-base-x/package-lock.json"), "package-lock.json");
+  assert.equal(lockfileOf("/w/Client/package-lock.json"), "Client/package-lock.json");
+  assert.equal(
+    lockfileOf("/w/Client/src-tauri/crates/owncord-parse/fuzz/Cargo.lock"),
+    "Client/src-tauri/crates/owncord-parse/fuzz/Cargo.lock",
+  );
+  assert.equal(lockfileOf("Server/go.mod"), "Server/go.mod");
+  assert.equal(
+    lockfileOf("/w/other/Client2/package-lock.json.bak"),
+    "/w/other/Client2/package-lock.json.bak",
+  );
+  assert.equal(lockfileOf(undefined), "");
 });
 
 test("an empty report has no advisories", () => {
