@@ -66,6 +66,8 @@ func settingLimits(s service.SettingSchema) string {
 		return strings.Join(opts, ", ")
 	case service.SettingBool:
 		return "`true`, `false`, `1`, `0`"
+	case service.SettingText, service.SettingList, service.SettingChannel:
+		return "—"
 	}
 	return "—"
 }

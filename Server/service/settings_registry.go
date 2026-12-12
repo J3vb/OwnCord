@@ -92,8 +92,8 @@ func indexSettingDefs(defs []settingDef) map[string]*settingDef {
 // clientSettingKeys lists the rows with a client part, in table order; built once.
 var clientSettingKeys = func() []string {
 	var keys []string
-	for _, d := range settingDefs {
-		if d.client != nil {
+	for i := range settingDefs {
+		if d := &settingDefs[i]; d.client != nil {
 			keys = append(keys, d.key)
 		}
 	}
@@ -343,7 +343,8 @@ type SettingSchema struct {
 // slice and everything in it are fresh copies.
 func SettingsSchema() []SettingSchema {
 	out := make([]SettingSchema, 0, len(settingDefs))
-	for _, d := range settingDefs {
+	for i := range settingDefs {
+		d := &settingDefs[i]
 		if d.refusal != "" {
 			continue
 		}
