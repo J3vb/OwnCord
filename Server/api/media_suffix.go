@@ -15,9 +15,12 @@ import (
 // mediaSuffixExts is every extension a media URL may carry; anything else is left alone and 404s as before.
 const mediaSuffixExts = "jpg|jpeg|png|gif|webp|avif|bmp|mp4|mp3|wav"
 
+// mediaPathPrefix starts every media route.
+const mediaPathPrefix = "/api/v1/"
+
 // mediaPathShapes is the five media read routes: files (avatars and banners included), thumbnails, emoji and
 // sticker images and link preview images. An id or hash is one segment without a dot.
-const mediaPathShapes = `/api/v1/(?:` +
+const mediaPathShapes = mediaPathPrefix + `(?:` +
 	`files/[^/.]+/thumb` +
 	`|files/[^/.]+` +
 	`|emoji/[^/.]+/image` +
@@ -39,8 +42,11 @@ func canonicalMediaPath(u *url.URL) (string, bool) {
 	if u.RawPath != "" {
 		return u.EscapedPath(), false
 	}
-	if m := mediaSuffixPath.FindStringSubmatch(u.Path); m != nil {
-		return m[1], true
+	// Every match starts with the media prefix and contains a dot, so most paths skip the regexp.
+	if strings.HasPrefix(u.Path, mediaPathPrefix) && strings.IndexByte(u.Path, '.') >= 0 {
+		if m := mediaSuffixPath.FindStringSubmatch(u.Path); m != nil {
+			return m[1], true
+		}
 	}
 	return u.EscapedPath(), false
 }
