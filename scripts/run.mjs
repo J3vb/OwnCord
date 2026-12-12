@@ -239,6 +239,8 @@ const CHECK_DOCS = [
   step("node", ["scripts/checks/check-comment-ids.mjs"], "."),
   // The vendored LiveKit patch doc lists every OWNCORD-PATCH marker in the crate.
   step("node", ["--test", "scripts/checks/check-vendor-patches.test.mjs"], "."),
+  // The crash and readiness rules of the nightly Android emulator smoke.
+  step("node", ["--test", "scripts/ci/android-smoke.test.mjs"], "."),
   ...LEDGER_VERIFY,
 ];
 

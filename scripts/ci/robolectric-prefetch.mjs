@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Put the android-all jar Robolectric needs into the local Maven repository
-// before the Android unit tests start, with retries.
+// Put the android-all jars Robolectric needs (one per SDK level the tests run
+// against) into the local Maven repository before the Android unit tests
+// start, with retries.
 //
 //   node scripts/ci/robolectric-prefetch.mjs
 //   node --test scripts/ci/robolectric-prefetch.test.mjs
@@ -29,15 +30,26 @@ const MAVEN = "https://repo1.maven.org/maven2";
 // Robolectric version -> SDK level -> android-all-instrumented version. The
 // value is DefaultSdkProvider's entry for that SDK in that Robolectric release
 // (the release, build and instrumentation suffix). Add a row when Robolectric
-// or the SDK in robolectric.properties changes; until then this step warns.
+// or an SDK in robolectric.properties changes; until then this step warns.
 export const ANDROID_ALL = {
-  "4.18.1": { 34: "14-robolectric-10818077-i7" },
+  "4.18.1": {
+    28: "9-robolectric-4913185-2-i7",
+    34: "14-robolectric-10818077-i7",
+    37: "17-robolectric-16653203-i7",
+  },
 };
 
+// `sdk` in robolectric.properties is one level or a list ("28, 34, 37"), as
+// Robolectric's Config reads it.
 export function readConfig(gradle, properties) {
   const version = gradle.match(/"org\.robolectric:robolectric:([^"]+)"/)?.[1] ?? null;
-  const sdk = Number(properties.match(/^\s*sdk\s*=\s*(\d+)\s*$/m)?.[1] ?? NaN);
-  return { version, sdk: Number.isInteger(sdk) ? sdk : null };
+  const list = properties.match(/^[ \t]*sdk[ \t]*=[ \t]*([\d, \t]+?)[ \t]*$/m)?.[1] ?? "";
+  const sdks = list
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .map(Number)
+    .filter((n) => Number.isInteger(n));
+  return { version, sdks };
 }
 
 export function artifactFor({ version, sdk }, table = ANDROID_ALL) {
@@ -73,8 +85,20 @@ export async function download(
   throw new Error(`fetch ${url}: ${last.message}`);
 }
 
-export async function prefetch({ gradle, properties, repoDir, log = console.log, ...opts }) {
-  const config = readConfig(gradle, properties);
+// prefetch returns one status per configured SDK, in order: "fetched",
+// "cached", "failed" or "unknown".
+export async function prefetch({ gradle, properties, ...rest }) {
+  const { version, sdks } = readConfig(gradle, properties);
+  const statuses = [];
+  // One at a time: parallel downloads of several hundred MB each are what
+  // Maven Central rate-limits.
+  for (const sdk of sdks.length > 0 ? sdks : [null]) {
+    statuses.push(await prefetchOne({ version, sdk }, rest));
+  }
+  return statuses;
+}
+
+async function prefetchOne(config, { repoDir, log = console.log, ...opts }) {
   const artifact = artifactFor(config);
   if (!artifact) {
     log(

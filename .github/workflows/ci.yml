@@ -1115,6 +1115,9 @@ jobs:
       - name: Self-test the CI re-run, retry and prefetch scripts
         run: node --test scripts/ci/ci-rerun.test.mjs scripts/ci/retry.test.mjs scripts/ci/playwright-install.test.mjs scripts/ci/robolectric-prefetch.test.mjs
 
+      - name: Self-test the Android emulator smoke
+        run: node --test scripts/ci/android-smoke.test.mjs
+
       - name: Self-test the nightly fuzz runner
         run: node --test scripts/ci/fuzz-ci.test.mjs
 
@@ -2315,10 +2318,11 @@ jobs:
           restore-keys: |
             android-gradle-${{ runner.os }}-
 
-      # Robolectric fetches its android-all jar from Maven Central inside the
-      # test task, in one try. Fetch it here, with retries, when the cache
-      # above did not have it; this step only warns if it cannot.
-      - name: Prefetch the Robolectric android-all jar
+      # Robolectric fetches its android-all jars (one per SDK level) from Maven
+      # Central inside the test task, in one try. Fetch them here, with
+      # retries, when the cache above did not have them; this step only warns
+      # if it cannot.
+      - name: Prefetch the Robolectric android-all jars
         working-directory: .
         run: node scripts/ci/robolectric-prefetch.mjs
 
@@ -2394,10 +2398,11 @@ jobs:
         run: rm -f "$RUNNER_TEMP/owncord-release.jks" src-tauri/gen/android/keystore.properties
 
       # The JVM unit tests next to the app's Kotlin code (src/test). They run
-      # after the build, which writes the Gradle files Tauri generates.
+      # after the build, which writes the Gradle files Tauri generates. Java 21:
+      # Robolectric needs it for the SDK 35+ levels in robolectric.properties.
       - name: Android unit tests
         working-directory: Client/src-tauri/gen/android
-        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :app:testArm64DebugUnitTest
 
       - name: Check signature, page alignment and size
         id: apk
