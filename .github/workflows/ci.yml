@@ -173,12 +173,13 @@ jobs:
 
   # D3 of the pain-points report: cheap Go checks ran only as the last steps of
   # each 20-27 minute server leg, so a lint or invariant failure was found after
-  # the race tests. This job is deliberately additive: it runs the same checks
-  # early for fast feedback, and every step it mirrors stays in the required
-  # `Server Build & Test` legs (for a changelog-only selection, the ubuntu
-  # leg's "Changelog gate" step), so no gating is moved off a required context
-  # and no required-check name changes. A lint or invariant failure now reports in
-  # minutes instead of after the 20-minute race step.
+  # the race tests. This job runs the same checks early for fast feedback, and
+  # every step it mirrors stays in the required `Server Build & Test` legs (for
+  # a changelog-only selection, the ubuntu leg's "Changelog gate" step). Its
+  # `otel,wazero` lint step exists only here, which is why this job is itself a
+  # required context in docs/plans/b0-dev-branch-protection.sh. A lint or
+  # invariant failure now reports in minutes instead of after the 20-minute
+  # race step.
   #
   # Gated on the `server` capability like the other server jobs, so a client-only
   # PR does not pay for it, and also on `changelog`: its document gates run
@@ -1778,7 +1779,8 @@ jobs:
 
   # The shell specs under Command Deck, against the same built assets as the
   # parity job. The spec list is the `testMatch` in
-  # Client/tests/e2e/config/playwright.config.deck.ts. Not yet a required check.
+  # Client/tests/e2e/config/playwright.config.deck.ts. A required context in
+  # docs/plans/b0-dev-branch-protection.sh.
   client-e2e-deck:
     name: Client E2E (Deck)
     needs: changes
