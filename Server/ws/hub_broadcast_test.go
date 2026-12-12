@@ -203,8 +203,7 @@ func TestHub_ChannelReadAudience_ExcludesArchivedChannel(t *testing.T) {
 func TestHub_SetEventPersister(t *testing.T) {
 	hub, database := newTestHub(t)
 
-	// The persister needs the real events table; the hub's own test schema has
-	// none, so the store is a separately migrated DB.
+	// The persister writes to its own database, separate from the hub's.
 	store := openEventStoreDB(t)
 	persister := ws.NewEventPersister(store, 64, 1, 5*time.Millisecond)
 	persister.Start(context.Background())

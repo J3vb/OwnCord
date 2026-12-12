@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -16,7 +17,7 @@ import (
 // live guard.
 func newModerationActionsTestDB(t *testing.T) (database *db.DB, ownerID, memberID int64) {
 	t.Helper()
-	database = openMigratedMemory(t)
+	database = testdb.Open(t)
 	ownerID = mustCreateUser(t, database, "actionsowner", "hash", 1)
 	memberID = mustCreateUser(t, database, "actionsmember", "hash", 4)
 	return database, ownerID, memberID

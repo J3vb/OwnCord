@@ -7,6 +7,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // WP 3C-9: the strict username rules apply to a name being chosen (register,
@@ -28,7 +29,7 @@ func registerWithInvite(t *testing.T, router http.Handler, ownerID int64, databa
 
 func TestRegister_RefusesStrictInvalidUsername(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	ownerID := seedUser(t, database, "owner_x", "securePass1", 1)
 
 	for _, name := range []string{"has space", "emoji😀name", "_lead", "everyone", "EVERYONE", "Here"} {
@@ -43,7 +44,7 @@ func TestRegister_RefusesStrictInvalidUsername(t *testing.T) {
 // Edge case 2: a precomposed and a decomposed accent both pass.
 func TestRegister_AcceptsNFCAndNFDAccents(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	ownerID := seedUser(t, database, "owner_y", "securePass1", 1)
 
@@ -56,7 +57,7 @@ func TestRegister_AcceptsNFCAndNFDAccents(t *testing.T) {
 
 func TestUpdateProfile_RenameRefusesStrictInvalidUsername(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "renamer", 4)
 
@@ -111,7 +112,7 @@ func TestLegacyUsername_StillLogsInRecoversAndEditsProfile(t *testing.T) {
 
 func TestUpdateProfile_DisplayNameCharacterRules(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "dnrules", 4)
 
@@ -145,7 +146,7 @@ func TestUpdateProfile_DisplayNameCharacterRules(t *testing.T) {
 // accepts it.
 func TestLegacyApostropheUsername_ProfileEditAndRecovery(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	profileRouter := buildProfileRouter(database)
 	const legacy = "O'Brien"

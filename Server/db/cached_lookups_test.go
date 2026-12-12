@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func openMigratedFile(t *testing.T) *db.DB {
@@ -125,7 +126,7 @@ func TestAuthLookups_ConcurrentColdCache(t *testing.T) {
 // statements.
 func TestHistoryBatchReads_StatementCacheStaysSmall(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "batch")
 	chID := mustCreateChannel(t, database, "batch", "text", "", "", 0)
@@ -169,7 +170,7 @@ func TestHistoryBatchReads_StatementCacheStaysSmall(t *testing.T) {
 // both read as empty.
 func TestGetSessionByTokenHash_NullDeviceAndIP(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "legacy")
 	_, err := database.ExecContext(ctx,
@@ -198,7 +199,7 @@ func TestGetSessionByTokenHash_NullDeviceAndIP(t *testing.T) {
 // A member's role ids and masks share one array; growing one must not write into the other.
 func TestGetMemberRoles_IDsAndMasksStayApart(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "holder")
 	extra, err := database.CreateRole(ctx, "extra", nil, 0, 50, false, false)

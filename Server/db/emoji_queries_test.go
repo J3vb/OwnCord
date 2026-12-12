@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedEmojiUploader inserts the user row the emoji.uploaded_by foreign key
@@ -21,13 +22,9 @@ func seedEmojiUploader(t *testing.T, database *db.DB) int64 {
 	return id
 }
 
-// These run against the real embedded migration set: migration 026 is what
-// adds the mime_type column these queries select, so the inline test schema
-// would not carry it.
-
 func TestEmojiCRUDRoundTrip(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uploader := seedEmojiUploader(t, database)
 
@@ -74,7 +71,7 @@ func TestEmojiCRUDRoundTrip(t *testing.T) {
 
 func TestEmojiMissingRowsAreNilNotError(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	e, err := database.GetEmoji(ctx, 999)
@@ -92,7 +89,7 @@ func TestEmojiMissingRowsAreNilNotError(t *testing.T) {
 
 func TestListEmojiIsOrderedAndEmptySliceWhenNone(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uploader := seedEmojiUploader(t, database)
 
@@ -122,7 +119,7 @@ func TestListEmojiIsOrderedAndEmptySliceWhenNone(t *testing.T) {
 
 func TestCreateEmojiRejectsDuplicateShortcode(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uploader := seedEmojiUploader(t, database)
 

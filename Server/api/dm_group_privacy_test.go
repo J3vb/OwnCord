@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // WP 6.8d: the group refusal is one 403 whatever the cause, on create and on
@@ -38,7 +39,7 @@ func TestAddGroupMembers_RefusalBodyIdentical(t *testing.T) {
 	}
 	bodies := map[string]string{}
 	for name, arrange := range causes {
-		database := newMigratedAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildDMRouter(database, &recordingBroadcaster{})
 		tokens := make([]string, 0, 4)
 		for _, user := range []string{"alice", "bob", "carol", "dave"} {

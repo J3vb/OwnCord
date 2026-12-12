@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func seedRecoveringUser(t *testing.T, database *db.DB, name string) int64 {
@@ -23,7 +24,7 @@ func seedRecoveringUser(t *testing.T, database *db.DB, name string) int64 {
 
 func TestRecoveryAssist_IssueReplacesAndRedeemConsumes(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedRecoveringUser(t, database, "assisted")
 	if a, err := database.GetRecoveryAssist(ctx, uid); err != nil || a != nil {
@@ -69,7 +70,7 @@ func TestRecoveryAssist_IssueReplacesAndRedeemConsumes(t *testing.T) {
 
 func TestRedeemRecoveryAssist_RefusesAnExpiredCredential(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedRecoveringUser(t, database, "late")
 	mustDo(t, "UpsertRecoveryAssist", database.UpsertRecoveryAssist(ctx, uid, "$argon2id$v", 1, "in_person", time.Now().Add(-time.Minute)))
@@ -93,7 +94,7 @@ func TestRedeemRecoveryAssist_RefusesAnExpiredCredential(t *testing.T) {
 // sessions in place (the restart-mid-flow case).
 func TestRedeemRecoveryAssist_RollsBackAsAWhole(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedRecoveringUser(t, database, "unlucky")
 	mustDo(t, "UpsertRecoveryAssist", database.UpsertRecoveryAssist(ctx, uid, "$argon2id$v", 1, "in_person", time.Now().Add(15*time.Minute)))
@@ -123,7 +124,7 @@ func TestRedeemRecoveryAssist_RollsBackAsAWhole(t *testing.T) {
 
 func TestRedeemRecoveryKit_WithdrawsTheOutstandingCredential(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedRecoveringUser(t, database, "both")
 	mustDo(t, "UpsertRecoveryKit", database.UpsertRecoveryKit(ctx, uid, "$argon2id$kit"))
@@ -138,7 +139,7 @@ func TestRedeemRecoveryKit_WithdrawsTheOutstandingCredential(t *testing.T) {
 
 func TestEraseAccount_PurgesTheRecoveryCredential(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	mustCreateUser(t, database, "owner", "hash", 1)
 	uid, _ := database.CreateUser(ctx, "leaving", "hash", 4)
@@ -153,7 +154,7 @@ func TestEraseAccount_PurgesTheRecoveryCredential(t *testing.T) {
 
 func TestDeleteRecoveryAssist_WithdrawsTheCredential(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedRecoveringUser(t, database, "withdrawn")
 	mustDo(t, "UpsertRecoveryAssist", database.UpsertRecoveryAssist(ctx, uid, "$argon2id$v", 1, "in_person", time.Now().Add(15*time.Minute)))
@@ -172,7 +173,7 @@ func TestDeleteRecoveryAssist_WithdrawsTheCredential(t *testing.T) {
 
 func TestDeleteRecoveryKit_RemovesTheKit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "rotating", "hash", 4)
 	mustDo(t, "UpsertRecoveryKit", database.UpsertRecoveryKit(ctx, uid, "$argon2id$v"))
@@ -190,7 +191,7 @@ func TestDeleteRecoveryKit_RemovesTheKit(t *testing.T) {
 // spend its replacement.
 func TestRedeemRecoveryAssist_OnlyConsumesTheCredentialItVerified(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedRecoveringUser(t, database, "reissued")
 	mustDo(t, "UpsertRecoveryAssist", database.UpsertRecoveryAssist(ctx, uid, "$argon2id$old", 1, "in_person", time.Now().Add(15*time.Minute)))
@@ -214,7 +215,7 @@ func TestRedeemRecoveryAssist_OnlyConsumesTheCredentialItVerified(t *testing.T) 
 
 func TestIssueRecoveryAssistAudited_CommitsTheCredentialLockoutAndAuditTogether(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedRecoveringUser(t, database, "selfissued")
 	mustDo(t, "UpsertLockout", database.UpsertLockout(ctx, "recover_user_lock:selfissued", time.Now().Add(15*time.Minute)))

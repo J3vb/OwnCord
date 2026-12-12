@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Invite redemption tracking (migration 055): the report found
@@ -12,7 +14,7 @@ import (
 
 func TestCreateUserWithInvite_RecordsRedemption(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	creator, _ := database.CreateUser(ctx, "invite-record-creator", "hash", 2)
@@ -46,7 +48,7 @@ func TestCreateUserWithInvite_RecordsRedemption(t *testing.T) {
 // redemption row behind — the account transaction rolls back together.
 func TestCreateUserWithInvite_FailedRedemptionRecordsNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	if _, err := database.CreateUserWithInvite(ctx, "no-invite-user", "hash", 4, "does-not-exist", "sess-noinv", "test", "127.0.0.1"); err == nil {
@@ -63,7 +65,7 @@ func TestCreateUserWithInvite_FailedRedemptionRecordsNothing(t *testing.T) {
 // use count survive) and takes inventory class 15b to zero.
 func TestEraseAccount_ClearsInviteRedemptionLink(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	creator, _ := database.CreateUser(ctx, "erase-invite-creator", "hash", 2)

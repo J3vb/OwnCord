@@ -21,6 +21,11 @@ func TestBuildReady_CarriesChannelFeatureFlags(t *testing.T) {
 	}
 
 	plainID := mustCreateChannel(t, database, "general", "text")
+	// A new channel takes the column default of 25 for voice_max_video; zero is
+	// the state this test pins the wire shape of.
+	if _, err := database.ExecContext(context.Background(), `UPDATE channels SET voice_max_video = 0 WHERE id = ?`, plainID); err != nil {
+		t.Fatalf("zero voice_max_video: %v", err)
+	}
 	loungeID, err := database.CreateChannel(context.Background(), "lounge", "voice", "", "", 1)
 	if err != nil {
 		t.Fatalf("CreateChannel: %v", err)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 type mediaFixture struct {
@@ -17,7 +18,7 @@ type mediaFixture struct {
 
 func newMediaFixture(t *testing.T) mediaFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	return mediaFixture{
 		database: database,
 		alice:    seedUser(t, database, "alice"),

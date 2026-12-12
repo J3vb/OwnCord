@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedStamped inserts a message and pins its stored timestamp.
@@ -31,7 +32,7 @@ func resultIDs(rs []db.MessageSearchResult) []int64 {
 func TestSearchFiltered_AuthorOrAndChannelAnd(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	a, b, c := seedUser(t, database, "fa"), seedUser(t, database, "fb"), seedUser(t, database, "fc")
 	ch1, ch2 := seedChannel(t, database, "one"), seedChannel(t, database, "two")
 	ma, _ := database.CreateMessage(ctx, ch1, a, "needle from a", nil)
@@ -53,7 +54,7 @@ func TestSearchFiltered_AuthorOrAndChannelAnd(t *testing.T) {
 func TestSearchFiltered_NoWordsNewestFirstWithCursor(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u, other := seedUser(t, database, "np"), seedUser(t, database, "npo")
 	ch := seedChannel(t, database, "paged")
 	mine := make([]int64, 0, 7)
@@ -84,7 +85,7 @@ func TestSearchFiltered_NoWordsNewestFirstWithCursor(t *testing.T) {
 func TestSearchFiltered_DateBoundsExclusive(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "dt")
 	ch := seedChannel(t, database, "dates")
 	before := seedStamped(t, database, ch, u, "stamp", "2026-03-09 23:59:59")
@@ -116,7 +117,7 @@ func TestSearchFiltered_DateBoundsExclusive(t *testing.T) {
 func TestFirstIDAtOrAfter_GapsAndEmptyTable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	if id, err := database.FirstIDAtOrAfterForTest(ctx, "2026-01-01 00:00:00"); err != nil || id != 0 {
 		t.Fatalf("empty table = %d, %v; want 0, nil", id, err)
 	}
@@ -153,7 +154,7 @@ func TestFirstIDAtOrAfter_GapsAndEmptyTable(t *testing.T) {
 func TestSearchFiltered_RequiresScope(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "sc")
 	ch := seedChannel(t, database, "scope")
 	_, _ = database.CreateMessage(ctx, ch, u, "needle", nil)
@@ -168,7 +169,7 @@ func TestSearchFiltered_RequiresScope(t *testing.T) {
 func TestSearchFiltered_ValuesAreBound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "bd")
 	ch := seedChannel(t, database, "bound")
 	_, _ = database.CreateMessage(ctx, ch, u, "needle", nil)
@@ -188,7 +189,7 @@ func TestSearchFiltered_ValuesAreBound(t *testing.T) {
 
 func TestSearchFiltered_RelevanceRanksOnlyNewestCandidates(t *testing.T) {
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	restore := db.SetRankCandidateCapForTest(3)
 	defer restore()
 	u := seedUser(t, database, "rk")
@@ -222,7 +223,7 @@ func TestSearchFiltered_RelevanceRanksOnlyNewestCandidates(t *testing.T) {
 
 func TestSearchFiltered_RelevanceFewerHitsThanCapRanksAll(t *testing.T) {
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	restore := db.SetRankCandidateCapForTest(10)
 	defer restore()
 	u := seedUser(t, database, "rk2")

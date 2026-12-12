@@ -32,12 +32,13 @@ import { safetyText } from "../../i18n/safety";
 import { connectText } from "../../i18n/connect";
 import { noteJoinSent } from "../voice/joinRequest";
 import { sendOwedVoiceLeave } from "../voice/leaveOwed";
-import { applyVideoBitrateCap } from "../voice/videoBitrateCap";
 import { holdCallForRejoin, rejoinAbandoned, releaseCallRejoinHold } from "../voice/rejoinHold";
 export { applyReadyPush } from "../push/readyPush";
+export { applyAuthOkServerSettings } from "./serverSettings";
 import { livekitSession, log, route } from "./dispatchContext";
 import type { DispatchApi, DispatchWs, Payload, ReconnectClock, WsRoute } from "./dispatchContext";
 import type { ConnectionState } from "../../lib/ws";
+import { handleServerSettings } from "./serverSettings";
 import { WsErrorCode, ServerMessageType as S } from "@lib/protocolTypes";
 
 /** A join still in flight restates itself when it connects; an error frame
@@ -63,9 +64,6 @@ export function handleAuthOk(
     payload.motd,
     payload.upload_policy ?? null,
   );
-  // The video cap rides every auth_ok, since a resume may have missed its frame
-  // while offline; an older server states none, which is no cap.
-  applyVideoBitrateCap(payload.video_bitrate_cap?.max_video_bitrate ?? 0);
 
   // The resume path can land with no ChannelTopic subscription: the hub
   // only transfers a focused channel from an old connection entry, but
@@ -331,5 +329,6 @@ export function handleUploadPolicy(payload: Payload<"upload_policy">): void {
 export const wsRoutes: readonly WsRoute[] = [
   route(S.AUTH_ERROR, (c) => (p) => handleAuthError(c.api, p)),
   route(S.UPLOAD_POLICY, () => handleUploadPolicy),
+  route(S.SERVER_SETTINGS, () => handleServerSettings),
   route(S.SERVER_RESTART, (c) => (p) => handleServerRestart(c.clock, p)),
 ];

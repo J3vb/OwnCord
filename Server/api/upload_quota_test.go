@@ -19,6 +19,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
@@ -46,7 +47,7 @@ type quotaHarness struct {
 
 func newQuotaHarness(t *testing.T, store api.FileStore) *quotaHarness {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	var err error
 	h := &quotaHarness{database: database, dir: t.TempDir()}
 	if store == nil {
@@ -285,7 +286,7 @@ func TestUploadQuota_ChargeReleasedOnPanicAfterTheWrite(t *testing.T) {
 // counts against its uploader's quota.
 func TestAvatarUpload_IsChargedAndQuotaGated(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	store, err := storage.New(dir, 10)
 	if err != nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -79,7 +80,7 @@ func mustUserID(t *testing.T, database *db.DB, username string) int64 {
 // message.
 func TestDMRequestHandler_ListPending_ReturnsShapeWithPreview(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router, svc := buildDMRequestRouter(database, &mockBroadcaster{})
 	_, recipientID, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
 
@@ -138,7 +139,7 @@ func TestDMRequestHandler_ListPending_ReturnsShapeWithPreview(t *testing.T) {
 // broadcast happened to fire.
 func TestDMRequestHandler_Accept_OpensChannelAndNotifies(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router, svc := buildDMRequestRouter(database, broadcaster)
 	_ = dmCreateToken(t, database, "alice", 4)
@@ -214,7 +215,7 @@ func TestDMRequestHandler_Accept_OpensChannelAndNotifies(t *testing.T) {
 // decision on an already-decided row is 409.
 func TestDMRequestHandler_TransitionThenTransitionAgainIsConflict(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router, svc := buildDMRequestRouter(database, &mockBroadcaster{})
 	senderID, _, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
 
@@ -238,7 +239,7 @@ func TestDMRequestHandler_TransitionThenTransitionAgainIsConflict(t *testing.T) 
 // sender nor an unrelated user can decide someone else's request.
 func TestDMRequestHandler_TransitionByNonRecipientIsNotFound(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router, svc := buildDMRequestRouter(database, &mockBroadcaster{})
 	senderID, _, channelID, senderTok, _ := seedOneToOneDM(t, database, "alice", "bob")
 	thirdTok := dmCreateToken(t, database, "carol", 4)
@@ -263,7 +264,7 @@ func TestDMRequestHandler_TransitionByNonRecipientIsNotFound(t *testing.T) {
 // transitions to blocked.
 func TestDMRequestHandler_Block_BlocksTheSenderAndTransitions(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router, svc := buildDMRequestRouter(database, &mockBroadcaster{})
 	senderID, recipientID, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
 
@@ -296,7 +297,7 @@ func TestDMRequestHandler_Block_BlocksTheSenderAndTransitions(t *testing.T) {
 // evictBlockedUserFromVoice (dm_handler.go).
 func TestDMRequestHandler_Block_EvictsSenderFromSharedDMVoice(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router, svc := buildDMRequestRouter(database, bc)
 	senderID, _, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
@@ -344,7 +345,7 @@ func (s *raceAfterBlockStore) BlockUser(ctx context.Context, blockerID, blockedI
 // it.
 func TestDMRequestHandler_Block_EvictsEvenWhenTransitionLosesRace(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	senderID, _, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")
 	svc0 := service.New(database, auth.NewRateLimiter())
 	sendResult, err := svc0.Messages.SendMessage(context.Background(), service.SendMessageParams{
@@ -384,7 +385,7 @@ func TestDMRequestHandler_Block_EvictsEvenWhenTransitionLosesRace(t *testing.T) 
 // normalised.
 func TestMessageRequest_SenderRESTViewIsByteIdentical(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router, svc := buildDMRequestRouter(database, &mockBroadcaster{})
 	senderTok := dmCreateToken(t, database, "alice", 4)
 	senderID := mustUserID(t, database, "alice")
@@ -575,7 +576,7 @@ type pendingDMRequest struct {
 
 func seedPendingDMRequest(t *testing.T) pendingDMRequest {
 	t.Helper()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &mockBroadcaster{}
 	router, svc := buildDMRequestRouter(database, bc)
 	senderID, recipientID, channelID, _, recipientTok := seedOneToOneDM(t, database, "alice", "bob")

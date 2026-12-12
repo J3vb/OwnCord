@@ -7,31 +7,15 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
-
-// voiceModSchema is voiceSchema plus audit_log, so the moderation handlers'
-// db.WriteAudit calls land in a real table instead of erroring out.
-var voiceModSchema = append(append([]byte{}, voiceSchema...), []byte(`
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL REFERENCES users(id),
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-`)...)
 
 // newVoiceModScene builds the usual moderation fixture: one voice channel, an
 // Admin actor and a Member target, all named after tag.
@@ -66,14 +50,12 @@ func newVoiceModHub(t *testing.T) (*ws.Hub, *db.DB) {
 // for tests that pre-fill a limiter bucket.
 func newVoiceModHubWithLimiter(t *testing.T, limiter *auth.RateLimiter) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	migrFS := fstest.MapFS{"001_schema.sql": {Data: voiceModSchema}}
-	if err := db.MigrateFS(database, migrFS); err != nil {
-		t.Fatalf("MigrateFS: %v", err)
+	database := testdb.Open(t)
+	// The migrations grant MOVE_MEMBERS to the Owner alone; the move tests act
+	// as Admin and Moderator.
+	if _, err := database.ExecContext(context.Background(),
+		`UPDATE roles SET permissions = permissions | ? WHERE id IN (2, 3)`, permissions.MoveMembers); err != nil {
+		t.Fatalf("grant MOVE_MEMBERS: %v", err)
 	}
 
 	// Moderation must receive a successful SFU acknowledgement. An empty

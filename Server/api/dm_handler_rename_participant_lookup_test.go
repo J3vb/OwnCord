@@ -13,6 +13,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -89,7 +90,7 @@ func (s *cancelAfterRenameStore) SetGroupDMName(ctx context.Context, channelID, 
 // resync — never a warm reconnect's seq replay — would repair it.
 func TestRenameGroupDM_FanOutSurvivesContextCancelledAfterCommit(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 
 	// Build the group DM up front over an ordinary router/context so fixture

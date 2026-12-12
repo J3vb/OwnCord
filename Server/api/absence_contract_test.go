@@ -13,6 +13,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -49,7 +50,7 @@ func fullRouterWithDB(t *testing.T) (http.Handler, *db.DB) {
 func fullRouterWithConfig(t *testing.T, mutate func(*config.Config)) (http.Handler, *db.DB) {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	dir := t.TempDir()
 	cfg := &config.Config{

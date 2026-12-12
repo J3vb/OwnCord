@@ -15,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 const containerYAML = "# owner-edited, read-only in a container\nserver:\n  port: 8443\n"
@@ -34,7 +35,7 @@ func newContainerWizard(t *testing.T, dataDir string) *containerWizard {
 	t.Helper()
 	t.Setenv("OWNCORD_CONTAINER", "1")
 	t.Cleanup(admin.ResetRestartState)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte(containerYAML), 0o600); err != nil {
 		t.Fatal(err)
@@ -222,7 +223,7 @@ func TestSetupWizard_ContainerSaveFailureIsWarningNoRestart(t *testing.T) {
 }
 
 func TestSetupWizard_BareMetalStillWritesConfigYAML(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	t.Setenv("OWNCORD_CONTAINER", "0")
 	handler := wizardHandler(t, database, cfgPath, make(chan string, 1))
@@ -244,7 +245,7 @@ func TestSetupStatus_DefaultsReportPortLockedInContainer(t *testing.T) {
 	locked := func(t *testing.T, container string) (present bool, value bool) {
 		t.Helper()
 		t.Setenv("OWNCORD_CONTAINER", container)
-		database := openAdminTestDB(t)
+		database := testdb.Open(t)
 		handler := wizardHandler(t, database, filepath.Join(t.TempDir(), "config.yaml"), make(chan string, 1))
 		rr := doRequest(t, handler, "GET", "/setup/status", "", nil)
 		var resp struct {

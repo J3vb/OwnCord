@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/go-chi/chi/v5"
@@ -47,7 +48,7 @@ func doProfileImageUpload(t *testing.T, router http.Handler, path, token, filena
 
 func TestUploadBanner_LimitsAndTypes(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildBannerRouter(database, store, &userUpdateSpy{})
 
@@ -92,7 +93,7 @@ func TestUploadBanner_LimitsAndTypes(t *testing.T) {
 
 func TestUploadBanner_StoresAndSetsBannerID(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	spy := &userUpdateSpy{}
 	router := buildBannerRouter(database, store, spy)
@@ -118,7 +119,7 @@ func TestUploadBanner_StoresAndSetsBannerID(t *testing.T) {
 
 func TestUploadBanner_QuotaCharged(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildBannerRouter(database, store, &userUpdateSpy{})
 	token := uploadCreateToken(t, database, "banner_quota", 4)
@@ -137,7 +138,7 @@ func TestUploadBanner_QuotaCharged(t *testing.T) {
 
 func TestUploadBanner_ProfileWriteFailsUnrecords(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildBannerRouter(database, store, &userUpdateSpy{})
 	token := uploadCreateToken(t, database, "banner_failer", 4)
@@ -164,7 +165,7 @@ func TestUploadBanner_ProfileWriteFailsUnrecords(t *testing.T) {
 // upload sends no username snapshot.
 func TestUploadBanner_KeepsConcurrentRename(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildBannerRouter(database, store, &userUpdateSpy{})
 	token := uploadCreateToken(t, database, "banner_old_name", 4)
@@ -191,7 +192,7 @@ func TestUploadBanner_KeepsConcurrentRename(t *testing.T) {
 
 func TestDeleteBanner_ClearsAndBroadcastsNull(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	spy := &userUpdateSpy{}
 	router := buildBannerRouter(database, store, spy)
@@ -226,7 +227,7 @@ func TestDeleteBanner_ClearsAndBroadcastsNull(t *testing.T) {
 
 func TestPatchBannerColor_ValidatesAndClears(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
 	spy := &userUpdateSpy{}
@@ -277,7 +278,7 @@ func TestPatchBannerColor_ValidatesAndClears(t *testing.T) {
 // uploading it to this server, so there is nothing for the server to fetch.
 func TestPatchProfile_IgnoresBannerURL(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
 	api.MountProfileRoutes(r, service.New(database, limiter), nil, limiter, nil, &userUpdateSpy{}, nil)
@@ -302,7 +303,7 @@ func TestPatchProfile_IgnoresBannerURL(t *testing.T) {
 
 func TestServeFile_BannerReadableWhileLive(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildBannerRouter(database, store, &userUpdateSpy{})
 	ownerToken := uploadCreateToken(t, database, "bread_owner", 4)
@@ -321,7 +322,7 @@ func TestServeFile_BannerReadableWhileLive(t *testing.T) {
 
 func TestServeFile_ReplacedBannerRefused(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildBannerRouter(database, store, &userUpdateSpy{})
 	ownerToken := uploadCreateToken(t, database, "brep_owner", 4)
@@ -347,7 +348,7 @@ func TestServeFile_ReplacedBannerRefused(t *testing.T) {
 // file stops being anyone's live banner and a peer is refused it.
 func TestServeFile_DeniedOwnersBannerRefused(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildBannerRouter(database, store, &userUpdateSpy{})
 	ownerToken := uploadCreateToken(t, database, "bden_owner", 4)
@@ -378,7 +379,7 @@ func TestServeFile_DeniedOwnersBannerRefused(t *testing.T) {
 // and the refusal wording.
 func TestAvatarUpload_Limits(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	oversized := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, (2<<20)+1)...)

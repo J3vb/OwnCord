@@ -529,6 +529,14 @@ test("client source and the Rust shell build the Android APK; tests do not", () 
     true,
     "the Gradle project is the APK's build",
   );
+  assert.equal(
+    runs(
+      "M\tClient/src-tauri/gen/android/app/src/main/java/com/owncord/client/CallService.kt",
+      "android",
+    ),
+    true,
+    "the app's Kotlin code is built, unit-tested and linted there",
+  );
   assert.equal(runs("M\tClient/vite.config.desktop.ts", "android"), true);
   assert.equal(runs("M\tClient/package-lock.json", "android"), true);
   assert.equal(runs("M\tClient/tests/unit/dispatcher.test.ts", "android"), false);
@@ -629,7 +637,7 @@ test("the client npm tree and the interop harness run the Rust suite", () => {
     "Client/package.json",
     "Client/package-lock.json",
     "Client/.npmrc",
-    "Client/patches/livekit-client+2.24.1.patch",
+    "Client/patches/livekit-client+2.26.3.patch",
     "Client/tests/e2e/support/process.ts",
     "Client/scripts/check-quarantine.mjs",
     "Client/tests/e2e/quarantine.json",

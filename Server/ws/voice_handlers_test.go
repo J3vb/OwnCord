@@ -12,40 +12,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
-
-// voiceSchema extends hubTestSchema with the voice_states table.
-var voiceSchema = append(hubTestSchema, []byte(`
-CREATE TABLE IF NOT EXISTS voice_states (
-    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    channel_id  INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    muted       INTEGER NOT NULL DEFAULT 0,
-    deafened    INTEGER NOT NULL DEFAULT 0,
-    speaking    INTEGER NOT NULL DEFAULT 0,
-    camera      INTEGER NOT NULL DEFAULT 0,
-    screenshare INTEGER NOT NULL DEFAULT 0,
-    server_muted    INTEGER NOT NULL DEFAULT 0,
-    server_muted_by INTEGER,
-    server_deafened INTEGER NOT NULL DEFAULT 0,
-    joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS voice_channel_sessions (
-    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
-    started_at TEXT    NOT NULL,
-    status     TEXT    NOT NULL DEFAULT '',
-    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    rev        INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_voice_states_channel ON voice_states(channel_id);
-`)...)
-
-// openVoiceTestDB opens an in-memory DB with the full voice schema.
-func openVoiceTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, voiceSchema)
-}
 
 // newVoiceHub creates a hub+db suitable for voice handler tests.
 // It injects a test LiveKit client pointed at a stub SFU so voice_join clears
@@ -53,7 +23,7 @@ func openVoiceTestDB(t *testing.T) *db.DB {
 // probe (voice_join.go), which the token mint now precedes.
 func newVoiceHub(t *testing.T) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openVoiceTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 
 	lk := healthyLiveKitClient(t)
@@ -563,8 +533,7 @@ func TestVoice_Camera_UpdatesState(t *testing.T) {
 func TestVoice_Camera_DisableAllowedAfterPermissionRevoked(t *testing.T) {
 	hub, database := newVoiceHub(t)
 
-	// A custom role carrying USE_VIDEO (the test schema's default Member role
-	// does not, unlike production's migration 007).
+	// A custom role carrying USE_VIDEO.
 	if _, err := database.ExecContext(context.Background(),
 		`INSERT INTO roles (id, name, color, permissions, position, is_default)
 		 VALUES (100, 'hasvideo', NULL, ?, 5, 0)`,
@@ -640,13 +609,23 @@ func assertStreamPermissionRefused(t *testing.T, msgs [][]byte, perm string) {
 	t.Errorf("expected FORBIDDEN error naming %s, got %v", perm, got)
 }
 
+// revokeRolePerms clears bits from a seeded role's permission mask.
+func revokeRolePerms(t *testing.T, database *db.DB, roleID int, bits int64) {
+	t.Helper()
+	if _, err := database.ExecContext(context.Background(),
+		`UPDATE roles SET permissions = permissions & ~? WHERE id = ?`, bits, roleID); err != nil {
+		t.Fatalf("revoke %#x from role %d: %v", bits, roleID, err)
+	}
+}
+
 // TestVoice_Camera_NoPermission: a member already in voice whose role lacks
 // USE_VIDEO is refused with FORBIDDEN and stays off camera.
 func TestVoice_Camera_NoPermission(t *testing.T) {
 	hub, database := newVoiceHub(t)
 
-	// Role 4 (Member) carries CONNECT_VOICE but neither USE_VIDEO nor
-	// SHARE_SCREEN, so voice_join succeeds and only the toggle is denied.
+	// The seeded Member role grants video and screenshare; revoking them leaves
+	// CONNECT_VOICE, so voice_join succeeds and only the toggle is denied.
+	revokeRolePerms(t, database, 4, permissions.UseVideo|permissions.ShareScreen)
 	user := seedVoiceUserWithRole(t, database, "cam-noperm", 4)
 	chanID := seedVoiceChan(t, database, "vc-cam-noperm")
 	c, send := joinVoice(t, hub, user, chanID)
@@ -757,8 +736,7 @@ func TestVoice_Screenshare_UpdatesState(t *testing.T) {
 func TestVoice_Screenshare_DisableAllowedAfterPermissionRevoked(t *testing.T) {
 	hub, database := newVoiceHub(t)
 
-	// A custom role carrying SHARE_SCREEN (the test schema's default Member
-	// role does not, unlike production's migration 007).
+	// A custom role carrying SHARE_SCREEN.
 	if _, err := database.ExecContext(context.Background(),
 		`INSERT INTO roles (id, name, color, permissions, position, is_default)
 		 VALUES (200, 'hasscreenshare', NULL, ?, 5, 0)`,
@@ -819,7 +797,8 @@ func TestVoice_Screenshare_DisableAllowedAfterPermissionRevoked(t *testing.T) {
 func TestVoice_Screenshare_NoPermission(t *testing.T) {
 	hub, database := newVoiceHub(t)
 
-	user := seedVoiceUserWithRole(t, database, "ss-noperm", 4) // Member: no SHARE_SCREEN
+	revokeRolePerms(t, database, 4, permissions.ShareScreen)
+	user := seedVoiceUserWithRole(t, database, "ss-noperm", 4)
 	chanID := seedVoiceChan(t, database, "vc-ss-noperm")
 	c, send := joinVoice(t, hub, user, chanID)
 

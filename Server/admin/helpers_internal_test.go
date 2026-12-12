@@ -12,20 +12,6 @@ import (
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
-// openMigratedDB opens an in-memory database with the full migration set.
-func openMigratedDB(t *testing.T) *db.DB {
-	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := db.Migrate(database); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
-	return database
-}
-
 // ownerSession creates an Owner user with a login session and returns its id,
 // bearer token and the token's hash.
 func ownerSession(t *testing.T, database *db.DB) (userID int64, token, tokenHash string) {

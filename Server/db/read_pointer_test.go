@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // rpFixture is a channel with n messages from one author and one reader.
@@ -20,7 +21,7 @@ type rpFixture struct {
 
 func newRPFixture(t *testing.T, n int) *rpFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	f := &rpFixture{
 		database: database,
 		reader:   seedUser(t, database, "rp-reader"),

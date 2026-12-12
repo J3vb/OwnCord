@@ -10,6 +10,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -57,7 +58,7 @@ func TestLoginBanned_AppealContact(t *testing.T) {
 }
 
 func TestLoginBanned_AppealContactReadFailsRefusesPlainly(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	r := chi.NewRouter()
 	svc := service.NewAuthService(failingAppealStore{database}, limiter, testTOTPKey, nil)
@@ -116,7 +117,7 @@ func TestLoginRefusals_CarryNoAppealContact(t *testing.T) {
 // An account whose deletion is in progress gets the same 403 as a ban but never the appeal contact: there is
 // nothing left to appeal.
 func TestLoginErasingAccount_NoAppealContact(t *testing.T) {
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	seedUser(t, database, "keeper", "correctPass1", 1)
 	id := seedUser(t, database, "leaving", "correctPass1", 4)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -185,7 +186,7 @@ func TestCallLog_JoinReachesDMThroughHub(t *testing.T) {
 	t.Parallel()
 	// The fully migrated schema: the call tables are not in the hand-written
 	// handler schema.
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	hub := newTestHubDeps(t, database, limiter, svc)
@@ -230,7 +231,7 @@ func TestCallLog_JoinReachesDMThroughHub(t *testing.T) {
 // call row the caller's join produced.
 func TestCallLog_DeclineAddsNoParticipant(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	hub := newTestHubDeps(t, database, limiter, svc)

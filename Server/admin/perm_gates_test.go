@@ -18,6 +18,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -53,9 +54,9 @@ func createRoleUser(t *testing.T, database *db.DB, roleID int64, name string, pe
 // newModeratorHandler builds the admin API with a Moderator-role principal.
 func newModeratorHandler(t *testing.T) (http.Handler, *db.DB, string) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, token := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, token := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 	return handler, database, token
 }
 
@@ -73,7 +74,7 @@ func TestPerimeter_ModeratorAdmitted(t *testing.T) {
 }
 
 func TestPerimeter_NoModerationBitsRejected(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// MANAGE_MESSAGES alone is not a perimeter bit — it has no admin route.
 	_, token := createRoleUser(t, database, 11, "Helper", permissions.ManageMessages, 50, "helperuser")
@@ -114,7 +115,7 @@ func TestChannelRoutes_ModeratorAllowed(t *testing.T) {
 // banning out of a Moderator's reach entirely.
 func TestPatchUserBan_ModeratorAllowed(t *testing.T) {
 	handler, database, token := newModeratorHandler(t)
-	targetUID := mustCreateUser(t, database, "spammer", "hash", 3)
+	targetUID := mustCreateUser(t, database, "spammer", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token,
 		map[string]any{"banned": true, "ban_reason": "spam"})
@@ -126,7 +127,7 @@ func TestPatchUserBan_ModeratorAllowed(t *testing.T) {
 }
 
 func TestChannelRoutes_WithoutManageChannelsForbidden(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 12, "Auditor", permissions.ViewAuditLog, 50, "auditoruser")
 
@@ -172,7 +173,7 @@ func TestAuditAndSettings_ModeratorForbidden(t *testing.T) {
 }
 
 func TestAuditAndSettings_BitHoldersAllowed(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, auditToken := createRoleUser(t, database, 12, "Auditor", permissions.ViewAuditLog, 50, "auditoruser")
 	_, cfgToken := createRoleUser(t, database, 13, "Configurator", permissions.ManageServer, 50, "cfguser")
@@ -325,7 +326,7 @@ func sortedOwnerOnlyRoutes(routes []admin.OwnerOnlyRoute) []admin.OwnerOnlyRoute
 // the Owner and a plain setting both succeed — so the refusal is the owner
 // check on those keys, not a route that rejects everyone.
 func TestBackupPolicySettings_NonOwnerForbidden(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "serveradminuser")
 	_, adminToken := createRoleUser(t, database, 21, "Administrator", permissions.Administrator, 90, "administratoruser")
@@ -362,7 +363,7 @@ func TestBackupPolicySettings_NonOwnerForbidden(t *testing.T) {
 // TestBackupPolicySettings_BoundedRetention rejects out-of-range backup
 // retention values before they reach the maintenance sweep.
 func TestBackupPolicySettings_BoundedRetention(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, ownerToken := createRoleUser(t, database, permissions.OwnerRoleID, "Owner", permissions.Administrator, 100, "retentionowner")
 
@@ -383,7 +384,7 @@ func TestBackupPolicySettings_BoundedRetention(t *testing.T) {
 // TestBackupPolicySettings_ScopeValues: backup_scope takes only the two real choices over the API, and
 // backup_disk_ack takes a plain folder path.
 func TestBackupPolicySettings_ScopeValues(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, ownerToken := createRoleUser(t, database, permissions.OwnerRoleID, "Owner", permissions.Administrator, 100, "scopeowner")
 
@@ -423,7 +424,7 @@ func TestBackupPolicySettings_ScopeValues(t *testing.T) {
 // with real filesystem effects at a temp dir so the Owner's requests stay
 // hermetic.
 func TestOwnerOnlyControlsStayOwnerOnly(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: t.TempDir()})
 
@@ -471,7 +472,7 @@ func TestOwnerOnlyControlsStayOwnerOnly(t *testing.T) {
 // (the seeded Admin must not gain owner powers on upgrade) and admitted on the
 // administrator tier. No route is also registered owner-only.
 func TestGatedRoutes(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: t.TempDir()})
 
@@ -552,7 +553,7 @@ func TestGatedRoutes(t *testing.T) {
 // reaches the perimeter-level routes (it has to, to reach the backup routes
 // at all) and nothing behind a bit it lacks.
 func TestManageBackupsAloneAdmitsToThePerimeter(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 19, "KeeperOnly", permissions.ManageBackups, 50, "keeperonly")
 	if w := doRequest(t, handler, http.MethodGet, "/me", token, nil); w.Code != http.StatusOK {
@@ -575,7 +576,7 @@ func TestManageBackupsAloneAdmitsToThePerimeter(t *testing.T) {
 // mask and must be admitted, so a perimeter that rejected everyone could not
 // pass this test either.
 func TestModerateMembersAloneIsOutsideTheAdminPerimeter(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	_, modOnlyToken := createRoleUser(t, database, 16, "ModOnly", permissions.ModerateMembers, 60, "modonlyuser")
@@ -593,11 +594,11 @@ func TestModerateMembersAloneIsOutsideTheAdminPerimeter(t *testing.T) {
 // ─── KICK_MEMBERS (force logout) ─────────────────────────────────────────────
 
 func TestForceLogout_RequiresKickMembers(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 14, "ChannelMod", permissions.ManageChannels, 60, "chanmoduser")
 
-	targetUID := mustCreateUser(t, database, "victim", "hash", 3)
+	targetUID := mustCreateUser(t, database, "victim", "hash", 4)
 	if _, err := database.CreateSession(context.Background(), targetUID, "victim-hash-perm", "web", "1.2.3.4"); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
@@ -611,9 +612,9 @@ func TestForceLogout_RequiresKickMembers(t *testing.T) {
 }
 
 func TestForceLogout_HierarchyEnforced(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, token := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, token := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 
 	// Owner (role 1, position 100) outranks the moderator.
 	ownerUID := mustCreateUser(t, database, "theowner", "hash", 1)
@@ -630,7 +631,7 @@ func TestForceLogout_HierarchyEnforced(t *testing.T) {
 	}
 
 	// A lower-ranked member is fair game.
-	memberUID := mustCreateUser(t, database, "amember", "hash", 3)
+	memberUID := mustCreateUser(t, database, "amember", "hash", 4)
 	if _, err := database.CreateSession(context.Background(), memberUID, "member-hash-hier", "web", "1.2.3.4"); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
@@ -642,44 +643,44 @@ func TestForceLogout_HierarchyEnforced(t *testing.T) {
 // ─── MANAGE_ROLES (role assignment) ──────────────────────────────────────────
 
 func TestPatchUserRole_RequiresManageRoles(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// The seeded Moderator mask stops at bit 19 — no MANAGE_ROLES (bit 24).
-	_, token := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
-	targetUID := mustCreateUser(t, database, "promoteme", "hash", 3)
+	_, token := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
+	targetUID := mustCreateUser(t, database, "promoteme", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, map[string]any{"role_id": 2})
 	requireStatus(t, w, http.StatusForbidden)
 	user, _ := database.GetUserByID(context.Background(), targetUID)
-	if user.RoleID != 3 {
-		t.Errorf("role_id = %d, want 3 (unchanged)", user.RoleID)
+	if user.RoleID != 4 {
+		t.Errorf("role_id = %d, want 4 (unchanged)", user.RoleID)
 	}
 }
 
 func TestPatchUserRole_CannotPromoteToOwner(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// Role 2 "Admin" (position 80) holds MANAGE_ROLES but is below Owner.
 	_, token := createRoleUser(t, database, 2, "Admin", 0x3FFFFFFF, 80, "adminuser2")
-	targetUID := mustCreateUser(t, database, "wannabeowner", "hash", 3)
+	targetUID := mustCreateUser(t, database, "wannabeowner", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token,
 		map[string]any{"role_id": permissions.OwnerRoleID})
 	requireStatus(t, w, http.StatusForbidden)
 	user, _ := database.GetUserByID(context.Background(), targetUID)
-	if user.RoleID != 3 {
-		t.Errorf("role_id = %d, want 3 (unchanged)", user.RoleID)
+	if user.RoleID != 4 {
+		t.Errorf("role_id = %d, want 4 (unchanged)", user.RoleID)
 	}
 }
 
 func TestPatchUserRole_ModeratorCannotDemoteAdmin(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// A moderator that does hold MANAGE_ROLES still cannot touch a higher rank.
-	_, token := createRoleUser(t, database, 10, "Moderator", moderatorMask|permissions.ManageRoles, 60, "moduser")
+	_, token := createRoleUser(t, database, 3, "Moderator", moderatorMask|permissions.ManageRoles, 60, "moduser")
 	adminUID := mustCreateUser(t, database, "sitting-admin", "hash", 2)
 
-	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(adminUID), token, map[string]any{"role_id": 3})
+	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(adminUID), token, map[string]any{"role_id": 4})
 	requireStatus(t, w, http.StatusForbidden)
 	user, _ := database.GetUserByID(context.Background(), adminUID)
 	if user.RoleID != 2 {
@@ -693,13 +694,13 @@ func TestPatchUserRole_ModeratorCannotDemoteAdmin(t *testing.T) {
 // the plugin admin handler behind it). Widening the panel perimeter must not
 // widen those: they stay ADMINISTRATOR-only.
 func TestRequireAdminAuth_StaysAdministratorOnly(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	reached := false
 	guarded := admin.RequireAdminAuth(service.NewSessionService(database))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusOK)
 	}))
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 	ownerToken := createAdminUser(t, database)
 
 	if w := doRequest(t, guarded, http.MethodGet, "/plugins", modToken, nil); w.Code != http.StatusForbidden {
@@ -719,7 +720,8 @@ func TestRequireAdminAuth_StaysAdministratorOnly(t *testing.T) {
 // ─── GET /me ─────────────────────────────────────────────────────────────────
 
 func TestGetMe_ReportsCallerPermissions(t *testing.T) {
-	handler, _, token := newModeratorHandler(t)
+	handler, database, token := newModeratorHandler(t)
+	mustSetSetting(t, database, "server_name", "Test Server")
 
 	w := doRequest(t, handler, http.MethodGet, "/me", token, nil)
 	requireStatus(t, w, http.StatusOK)
@@ -781,7 +783,7 @@ func TestGetMe_OwnerFlagged(t *testing.T) {
 // holder and a non-owner ADMINISTRATOR get 403, the Owner gets 200 and the
 // stored value is canonical, and a value that is not a boolean is a 400.
 func TestVoiceOwnerMovableSetting_OwnerOnly(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "voicemanageuser")
 	_, adminToken := createRoleUser(t, database, 21, "Administrator", permissions.Administrator, 90, "voiceadminuser")

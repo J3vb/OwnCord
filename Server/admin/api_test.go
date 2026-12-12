@@ -9,12 +9,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
-	"github.com/J3vb/OwnCord/Server/migrations"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -116,38 +115,6 @@ func svcWithRoles(database *db.DB, roles *service.RoleService) *service.Services
 	return svc
 }
 
-// openAdminTestDB opens a fresh in-memory database for admin API tests.
-func openAdminTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-
-	// 001's seeded Admin and Moderator carry bit 14 as an unused bit; migration
-	// 081 clears it, and a real server has run it (WP 8.4c), so the fixture
-	// applies the shipped file rather than a copy of its statement.
-	manageBackups, err := migrations.FS.ReadFile("081_manage_backups.sql")
-	if err != nil {
-		t.Fatalf("read 081_manage_backups.sql: %v", err)
-	}
-	// 082 clears the seven owner-type bits (WP 8.4d) the same way.
-	ownerTypeBits, err := migrations.FS.ReadFile("082_owner_type_permissions.sql")
-	if err != nil {
-		t.Fatalf("read 082_owner_type_permissions.sql: %v", err)
-	}
-	migrFS := fstest.MapFS{
-		"001_initial_schema.sql":         {Data: adminSchema},
-		"081_manage_backups.sql":         {Data: manageBackups},
-		"082_owner_type_permissions.sql": {Data: ownerTypeBits},
-	}
-	if err := db.MigrateFS(database, migrFS); err != nil {
-		t.Fatalf("MigrateFS: %v", err)
-	}
-	return database
-}
-
 // createAdminUser creates an Owner-role user and returns a valid bearer token.
 func createAdminUser(t *testing.T, database *db.DB) string {
 	t.Helper()
@@ -165,8 +132,8 @@ func createAdminUser(t *testing.T, database *db.DB) string {
 // createMemberUser creates a Member-role user and returns a valid bearer token.
 func createMemberUser(t *testing.T, database *db.DB) string {
 	t.Helper()
-	// Member role (id=3) has limited permissions, not ADMINISTRATOR
-	uid := mustCreateUser(t, database, "memberuser", "$2a$12$placeholder", 3)
+	// Member role (id=4) has limited permissions, not ADMINISTRATOR
+	uid := mustCreateUser(t, database, "memberuser", "$2a$12$placeholder", 4)
 
 	token := "test-member-token-" + t.Name()
 	tokenHash := auth.HashToken(token)
@@ -219,7 +186,7 @@ func TestAdminAPI_Stats_OK(t *testing.T) {
 }
 
 func TestAdminAPI_Stats_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodGet, "/stats", "", nil)
@@ -228,7 +195,7 @@ func TestAdminAPI_Stats_Unauthenticated(t *testing.T) {
 }
 
 func TestAdminAPI_Stats_Forbidden(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token := createMemberUser(t, database)
 
@@ -263,7 +230,7 @@ func TestAdminAPI_ListUsers_DefaultPagination(t *testing.T) {
 }
 
 func TestAdminAPI_ListUsers_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodGet, "/users", "", nil)
@@ -279,7 +246,7 @@ func TestAdminAPI_ListUsers_Unauthenticated(t *testing.T) {
 // an equal- or higher-ranked user (previously any panel actor could ban the
 // owner via the raw UPDATE).
 func TestAdminAPI_PatchUser_BanHierarchy(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	ownerToken := createAdminUser(t, database) // Owner role (pos 100)
 
@@ -317,7 +284,7 @@ func TestAdminAPI_PatchUser_BanHierarchy(t *testing.T) {
 	}
 
 	// Downward ban still works: junior admin (pos 50) bans a member (pos 40).
-	memberUID := mustCreateUser(t, database, "banme", "$2a$12$placeholder", 3)
+	memberUID := mustCreateUser(t, database, "banme", "$2a$12$placeholder", 4)
 	w = doRequest(t, handler, http.MethodPatch, "/users/"+itoa(memberUID), juniorToken,
 		map[string]any{"banned": true, "ban_reason": "spam"})
 	requireStatus(t, w, http.StatusOK)
@@ -330,7 +297,7 @@ func TestAdminAPI_PatchUser_BanUser(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
 	// Create a target user
-	targetUID := mustCreateUser(t, database, "target", "hash", 3)
+	targetUID := mustCreateUser(t, database, "target", "hash", 4)
 
 	body := map[string]any{
 		"banned":     true,
@@ -353,7 +320,7 @@ func TestAdminAPI_PatchUser_BanUser(t *testing.T) {
 func TestAdminAPI_PatchUser_ChangeRole(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "rolechange", "hash", 3)
+	targetUID := mustCreateUser(t, database, "rolechange", "hash", 4)
 
 	body := map[string]any{
 		"role_id": float64(2),
@@ -390,7 +357,7 @@ func TestAdminAPI_PatchUser_InvalidID(t *testing.T) {
 func TestAdminAPI_ForceLogout_OK(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "logoutme", "hash", 3)
+	targetUID := mustCreateUser(t, database, "logoutme", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), targetUID, "victim-token-hash", "web", "1.2.3.4")
 
 	w := doRequest(t, handler, http.MethodDelete, "/users/"+itoa(targetUID)+"/sessions", token, nil)
@@ -404,7 +371,7 @@ func TestAdminAPI_ForceLogout_OK(t *testing.T) {
 }
 
 func TestAdminAPI_ForceLogout_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodDelete, "/users/1/sessions", "", nil)
@@ -446,7 +413,7 @@ func TestAdminAPI_AuditLog_Empty(t *testing.T) {
 // ─── POST /admin/api/backup ───────────────────────────────────────────────────
 
 func TestAdminAPI_Backup_RequiresOwner(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	// Admin (role 2) can authenticate but is not Owner (role 1, position 100)
@@ -461,7 +428,7 @@ func TestAdminAPI_Backup_RequiresOwner(t *testing.T) {
 }
 
 func TestAdminAPI_Backup_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodPost, "/backup", "", nil)
@@ -479,7 +446,7 @@ func TestAdminAPI_ActorFromContext_AuditEntry(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
 	// Create a target user to act on.
-	targetUID := mustCreateUser(t, database, "ctxtarget", "hash", 3)
+	targetUID := mustCreateUser(t, database, "ctxtarget", "hash", 4)
 
 	body := map[string]any{"banned": true, "ban_reason": "context test"}
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, body)
@@ -508,7 +475,7 @@ func TestAdminAPI_ActorFromContext_AuditEntry(t *testing.T) {
 func TestAdminAPI_ActorFromContext_ForceLogout(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "logoutctx", "hash", 3)
+	targetUID := mustCreateUser(t, database, "logoutctx", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), targetUID, "victim-hash-ctx", "web", "1.2.3.4")
 
 	w := doRequest(t, handler, http.MethodDelete, "/users/"+itoa(targetUID)+"/sessions", token, nil)
@@ -537,7 +504,7 @@ func TestAdminAPI_ListUsers_NoPasswordHash(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
 	// Create a second user so the list is non-trivial.
-	_, _ = database.CreateUser(context.Background(), "plainuser", "supersecretbcrypthash", 3)
+	_, _ = database.CreateUser(context.Background(), "plainuser", "supersecretbcrypthash", 4)
 
 	w := doRequest(t, handler, http.MethodGet, "/users", token, nil)
 
@@ -596,7 +563,7 @@ func TestAdminAPI_ListUsers_PublicFieldsPresent(t *testing.T) {
 func TestAdminAPI_PatchUser_NoPasswordHash(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "patchvictim", "topsecretbcrypt", 3)
+	targetUID := mustCreateUser(t, database, "patchvictim", "topsecretbcrypt", 4)
 
 	body := map[string]any{
 		"banned":     true,
@@ -620,7 +587,7 @@ func TestAdminAPI_PatchUser_NoPasswordHash(t *testing.T) {
 func TestAdminAPI_PatchUser_NoTOTPSecret(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "patchtotp", "hash", 3)
+	targetUID := mustCreateUser(t, database, "patchtotp", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, map[string]any{
 		"banned": false,
@@ -654,7 +621,7 @@ func itoa(n int64) string {
 // the fail-closed posture this constructor documents had quietly stopped being
 // true for exactly those routes.
 func TestAdminAPI_NilServiceBundleFailsClosed(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, nil)
 	token := createAdminUser(t, database) // Owner role — reaches the token routes too
 

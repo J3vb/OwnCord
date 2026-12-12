@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedMessageRequestPair creates two users, a one-to-one DM channel between
@@ -24,7 +25,7 @@ func seedMessageRequestPair(t *testing.T, database *db.DB, senderName, recipient
 
 func TestIsTrustedSender_TrustSender(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, _, _ := seedMessageRequestPair(t, database, "mrq-trust-sender", "mrq-trust-recipient")
 
@@ -51,7 +52,7 @@ func TestIsTrustedSender_TrustSender(t *testing.T) {
 
 func TestCreateMessageRequest_OneRowPerPairEver(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-create-sender", "mrq-create-recipient")
 
@@ -89,7 +90,7 @@ func TestCreateMessageRequest_OneRowPerPairEver(t *testing.T) {
 // without the other.
 func TestCreateMessageRequest_AlsoWritesSentFirstTrustAtomically(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-atomic-sender", "mrq-atomic-recipient")
 
@@ -115,7 +116,7 @@ func TestCreateMessageRequest_AlsoWritesSentFirstTrustAtomically(t *testing.T) {
 
 func TestGetMessageRequest_ScopedToRecipient(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-get-sender", "mrq-get-recipient")
 	if _, err := database.CreateMessageRequest(ctx, sender, recipient, channelID, msgID); err != nil {
@@ -146,7 +147,7 @@ func TestGetMessageRequest_ScopedToRecipient(t *testing.T) {
 
 func TestListPendingMessageRequests_JoinsSenderAndPreview(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, _ := seedMessageRequestPair(t, database, "mrq-list-sender", "mrq-list-recipient")
 	msgID := mustCreateMessage(t, database, channelID, sender, "hello there", nil)
@@ -191,7 +192,7 @@ func TestListPendingMessageRequests_JoinsSenderAndPreview(t *testing.T) {
 // at all, never the deleted content.
 func TestListPendingMessageRequests_DeletedOriginalHasNoPreview(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-delpreview-sender", "mrq-delpreview-recipient")
 	if _, err := database.CreateMessageRequest(ctx, sender, recipient, channelID, msgID); err != nil {
@@ -219,7 +220,7 @@ func TestListPendingMessageRequests_DeletedOriginalHasNoPreview(t *testing.T) {
 
 func TestTransitionMessageRequest_GuardedUpdate(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-transition-sender", "mrq-transition-recipient")
 	if _, err := database.CreateMessageRequest(ctx, sender, recipient, channelID, msgID); err != nil {
@@ -262,7 +263,7 @@ func TestMessageRequest_ErasingEitherPartyRemovesRequestAndTrust(t *testing.T) {
 	t.Parallel()
 	for _, eraseWho := range []string{"sender", "recipient"} {
 		t.Run(eraseWho, func(t *testing.T) {
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			ctx := context.Background()
 			sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-erase-sender-"+eraseWho, "mrq-erase-recipient-"+eraseWho)
 			if _, err := database.CreateMessageRequest(ctx, sender, recipient, channelID, msgID); err != nil {
@@ -299,7 +300,7 @@ func countRowsMR(t *testing.T, database *db.DB, query string, args ...any) int {
 
 func TestAcceptMessageRequest(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-accept-sender", "mrq-accept-recipient")
 	if _, err := database.CreateMessageRequest(ctx, sender, recipient, channelID, msgID); err != nil {
@@ -347,7 +348,7 @@ func TestAcceptMessageRequest(t *testing.T) {
 // proves none of these mistake it for ErrNotFound/ErrConflict.
 func TestMessageRequestQueries_GenericDBErrorsAreWrappedNotMistakenForNotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "mrq-closed-sender", "mrq-closed-recipient")
 	if _, err := database.CreateMessageRequest(ctx, sender, recipient, channelID, msgID); err != nil {

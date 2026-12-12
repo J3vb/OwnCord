@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestProposedRetentionSnapshotAndAtomicApply(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(ctx, "policy-owner", "hash", 1)
 	other, _ := database.CreateUser(ctx, "policy-member", "hash", 4)
 	channel, _ := database.CreateChannel(ctx, "policy-channel", "text", "", "", 0)
@@ -96,7 +97,7 @@ func TestProposedRetentionSnapshotAndAtomicApply(t *testing.T) {
 func TestProposedRetentionFailsSafeForMalformedWindows(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(ctx, "malformed-owner", "hash", 1)
 	channel, _ := database.CreateChannel(ctx, "malformed", "text", "", "", 0)
 	other, _ := database.CreateChannel(ctx, "other", "text", "", "", 0)

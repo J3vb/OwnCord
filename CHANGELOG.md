@@ -114,14 +114,17 @@ anything an operator must do first.)
 
 ### Changed
 
+- **The Android app no longer shows in Android TV launchers.** It is built for touch; phones and tablets are unchanged.
 - **Desktop app on Windows and Linux: one title bar instead of two.** The system title bar is gone; the app's own bar has Minimize, Maximize and Close, and you drag it to move the window. Under Command Deck it is the top bar with the server name and search; in Classic a slim bar shows the server's icon and name. Hovering Maximize on Windows 11 still shows the snap layouts. Tiling window managers (Hyprland, Sway, i3) get Close only.
 - **The bundled LiveKit voice server moves from 1.13.11 to 1.14.0.** No configuration change for the shipped setup. If you run LiveKit as its own container (`docker-compose.yml`), pull the new image too; if you pinned `voice.livekit_version`, raise it to `1.14.0`.
+- **The app's voice library (LiveKit client) moves from 2.24.1 to 2.26.3.** Reconnecting after a network drop is faster, and turning the mic on while a camera or screen share is still starting no longer fails. Needs the updated app.
 - **Quick setup is now the main button in the setup wizard.** It creates your admin account with the recommended settings in one step; **Choose the settings myself** still walks through every option.
 - **Voice channels without their own user limit now stop at 200 people** after the update. Raise or remove the limit in the admin panel if your server is big enough. A channel's own user limit can now go up to 1,000 (was 99).
 - **Admins can pause new members with a lockdown.** For 30 minutes up to 24 hours, or until turned off: sign-ups and invite codes stop, the sign-up mode stays as it was, and it ends by itself. Needs `MANAGE_SERVER`.
 - **Moderators are told when many people join at once.** By default 10 new accounts in 5 minutes; admins can change the numbers, turn it off, or let it switch a one-hour lockdown on by itself (off by default).
 - **New accounts wait a few minutes before posting.** In open sign-up mode, a new member who holds only the default role waits 5 minutes before they can post, react, upload, start a DM or join voice. Admins can set the wait (up to a day) or turn it off, in any mode.
 - **A mention budget per member.** By default 30 mentions a minute, with `@everyone` counting 10. A message over it is not sent; doing it again within 10 minutes brings an automatic 10-minute timeout. Moderators are exempt; admins can change the number or turn it off.
+- **Support bundles: one event code for an unreadable server setting.** `server_setting_unreadable`, with the setting's key, replaces `notification_default_unreadable`, `voice_text_chat_unreadable`, `game_activity_policy_unreadable` and `video_bitrate_cap_unreadable`.
 - **The app and the admin panel show all of this.** Moderators get a banner when the join alarm goes off, with Lock down, Review new members and Dismiss (and a phone notification on Android); a new member sees a countdown in the message box; the admin panel's Settings page has the lockdown switch and the new settings.
 
 ### Fixed

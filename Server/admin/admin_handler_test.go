@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/updater"
 	"github.com/go-chi/chi/v5"
 )
@@ -20,7 +21,7 @@ import (
 // TestNewHandler_ReturnsNonNilHandler verifies that NewHandler returns a non-nil
 // http.Handler with all dependencies wired.
 func TestNewHandler_ReturnsNonNilHandler(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	h := admin.NewHandler(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	if h == nil {
 		t.Fatal("NewHandler returned nil handler")
@@ -30,7 +31,7 @@ func TestNewHandler_ReturnsNonNilHandler(t *testing.T) {
 // TestNewHandler_ServesStaticRoot verifies that GET / on the returned handler
 // responds with 200 and HTML content (the embedded admin SPA).
 func TestNewHandler_ServesStaticRoot(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	h := admin.NewHandler(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -59,7 +60,7 @@ var panelAssetRe = regexp.MustCompile(`(?:src|href)="/admin/([^"]+\.(?:css|js))"
 // handler is mounted at /admin exactly as api/router.go mounts it: chi's Mount
 // leaves the prefix on URL.Path, which an unmounted request would not show.
 func TestNewHandler_ServesPanelAssets(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	h := chi.NewRouter()
 	h.Mount("/admin", admin.NewHandler(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database)))
 
@@ -113,7 +114,7 @@ func TestNewHandler_ServesPanelAssets(t *testing.T) {
 // script, no eval. Inline styles stay allowed while the markup carries style=
 // attributes.
 func TestNewHandler_SetsCSPOnRoot(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	h := admin.NewHandler(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -149,7 +150,7 @@ func TestNewHandler_SetsCSPOnRoot(t *testing.T) {
 // TestNewHandler_APIRoutesMounted verifies that /api/* routes are reachable
 // through the NewHandler-returned handler (setup/status endpoint is unauthenticated).
 func TestNewHandler_APIRoutesMounted(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	h := admin.NewHandler(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/setup/status", nil)
@@ -163,7 +164,7 @@ func TestNewHandler_APIRoutesMounted(t *testing.T) {
 // TestNewHandler_AuthProtectedRoute verifies that authenticated routes under
 // /api require a valid token.
 func TestNewHandler_AuthProtectedRoute(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	h := admin.NewHandler(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	// /api/stats requires authentication
@@ -177,7 +178,7 @@ func TestNewHandler_AuthProtectedRoute(t *testing.T) {
 // TestNewHandler_WithUpdater verifies that NewHandler works correctly when an
 // updater is provided.
 func TestNewHandler_WithUpdater(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	h := admin.NewHandler(database, "1.0.0", &mockHub{}, u, nil, nil, newTestServices(database))
 	if h == nil {
@@ -190,7 +191,7 @@ func TestNewHandler_WithUpdater(t *testing.T) {
 // TestOwnerOnlyMiddleware_OwnerAllowed verifies that a user with Owner role
 // (position == 100) can reach backup endpoints.
 func TestOwnerOnlyMiddleware_OwnerAllowed(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	// Use a temp dir so the backup handler can create its backup directory
 	// without polluting the repo working directory.
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
@@ -212,7 +213,7 @@ func TestOwnerOnlyMiddleware_OwnerAllowed(t *testing.T) {
 // TestOwnerOnlyMiddleware_AdminDenied verifies that a user with Admin role
 // (position < 100) cannot reach owner-only endpoints.
 func TestOwnerOnlyMiddleware_AdminDenied(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: t.TempDir()})
 
@@ -229,7 +230,7 @@ func TestOwnerOnlyMiddleware_AdminDenied(t *testing.T) {
 // TestOwnerOnlyMiddleware_MemberDenied verifies that a Member-role user cannot
 // reach owner-only endpoints.
 func TestOwnerOnlyMiddleware_MemberDenied(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: t.TempDir()})
 
@@ -247,7 +248,7 @@ func TestOwnerOnlyMiddleware_MemberDenied(t *testing.T) {
 // TestOwnerOnlyMiddleware_Unauthenticated verifies that a missing token is
 // rejected before reaching ownerOnlyMiddleware.
 func TestOwnerOnlyMiddleware_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: t.TempDir()})
 

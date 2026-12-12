@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { auditIgnoredIds, ignoredIds, liveIds, staleIgnores } from "./osv-stale-ignores.mjs";
+import {
+  auditIgnoredIds,
+  ignoredIds,
+  imageOnlyIds,
+  liveIds,
+  staleIgnores,
+} from "./osv-stale-ignores.mjs";
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -74,6 +80,30 @@ test("the committed baseline parses", () => {
   const ids = ignoredIds(read("../../osv-scanner.toml"));
   assert.ok(ids.length > 0);
   for (const id of ids) assert.match(id, /^[A-Z]+-[\w-]+$/);
+});
+
+test("image-only entries are picked by their reason and must set effectiveUntil", () => {
+  const toml = [
+    "[[IgnoredVulns]]",
+    'id = "GO-1"',
+    'effectiveUntil = "2027-01-31T00:00:00Z"',
+    'reason = "Server image only: bundled binary"',
+    "",
+    "[[IgnoredVulns]]",
+    'id = "GO-2"',
+    'reason = "a lockfile dependency"',
+  ].join("\n");
+  assert.deepEqual(imageOnlyIds(toml), ["GO-1"]);
+  assert.throws(
+    () => imageOnlyIds('[[IgnoredVulns]]\nid = "GO-3"\nreason = "Server image only: x"\n'),
+    /GO-3 .* sets no effectiveUntil/,
+  );
+});
+
+test("the committed image-only entries all expire", () => {
+  const toml = read("../../osv-scanner.toml");
+  const ids = imageOnlyIds(toml);
+  for (const id of ids) assert.ok(ignoredIds(toml).includes(id));
 });
 
 test("reads cargo audit's ignore array, with comments between entries, and nothing else", () => {

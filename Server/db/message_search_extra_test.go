@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedAttached sends a message and links one attachment of the given mime type.
@@ -46,7 +47,7 @@ func searchIDs(t *testing.T, database *db.DB, q db.SearchQuery) []int64 {
 
 func TestSearchFiltered_HasMime(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "hm")
 	ch := seedChannel(t, database, "hasmime")
 	img := seedAttached(t, database, ch, u, "a", "image/png")
@@ -78,7 +79,7 @@ func TestSearchFiltered_HasMime(t *testing.T) {
 func TestSearchFiltered_HasLinkApprox(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "hl")
 	ch := seedChannel(t, database, "haslink")
 	a, _ := database.CreateMessage(ctx, ch, u, "see http://example.com now", nil)
@@ -96,7 +97,7 @@ func TestSearchFiltered_HasLinkApprox(t *testing.T) {
 func TestSearchFiltered_HasExcludesUnlinkedAttachments(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "hu")
 	ch := seedChannel(t, database, "hasunlinked")
 	_ = seedUnlinked(t, database, u, "image/png") // uploaded, never sent
@@ -115,7 +116,7 @@ func TestSearchFiltered_HasExcludesUnlinkedAttachments(t *testing.T) {
 func TestSearchFiltered_HasValuesAnd(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "ha")
 	ch := seedChannel(t, database, "hasand")
 	both := seedAttached(t, database, ch, u, "look https://x.example", "image/png")
@@ -129,7 +130,7 @@ func TestSearchFiltered_HasValuesAnd(t *testing.T) {
 
 func TestSearchFiltered_HasUnknownKindRefused(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ch := seedChannel(t, database, "hasbad")
 	_, err := database.SearchMessagesFiltered(context.Background(),
 		db.SearchQuery{ChannelIDs: []int64{ch}, Has: []string{"embed"}}, db.SearchPage{Limit: 5})
@@ -141,7 +142,7 @@ func TestSearchFiltered_HasUnknownKindRefused(t *testing.T) {
 func TestSearchFiltered_Pinned(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "pn")
 	ch := seedChannel(t, database, "pinned")
 	pinned, _ := database.CreateMessage(ctx, ch, u, "needle one", nil)
@@ -163,7 +164,7 @@ func TestSearchFiltered_Pinned(t *testing.T) {
 func TestSearchFiltered_MentionsExcludesReplyPingAndEveryone(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, bob, cat := seedUser(t, database, "ma"), seedUser(t, database, "mb"), seedUser(t, database, "mc")
 	ch := seedChannel(t, database, "mentions")
 
@@ -189,7 +190,7 @@ func TestSearchFiltered_MentionsExcludesReplyPingAndEveryone(t *testing.T) {
 func TestSearchFiltered_MentionsFollowsEdit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, bob := seedUser(t, database, "ea"), seedUser(t, database, "eb")
 	ch := seedChannel(t, database, "mentionedit")
 

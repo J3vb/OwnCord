@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -13,7 +14,7 @@ import (
 // channel once when the flag moves and nothing when it does not.
 func TestJoinToCreateRoute_ManageChannelsAndBroadcast(t *testing.T) {
 	ctx := context.Background()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	voice, err := database.AdminCreateChannel(ctx, "lounge", "voice", "", "", 0)

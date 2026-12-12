@@ -3,6 +3,7 @@ package admin_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/updater"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,7 @@ import (
 // default services and a recording hub, and returns an Owner bearer token.
 func newAdminHarness(t *testing.T) (*db.DB, http.Handler, string) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	return database, handler, createAdminUser(t, database)
 }
@@ -26,7 +27,7 @@ func newAdminHarness(t *testing.T) (*db.DB, http.Handler, string) {
 // hub, for tests that assert on the broadcasts.
 func newAdminHarnessWithHub(t *testing.T) (*db.DB, *mockHub, http.Handler, string) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	return database, hub, handler, createAdminUser(t, database)
@@ -35,7 +36,7 @@ func newAdminHarnessWithHub(t *testing.T) (*db.DB, *mockHub, http.Handler, strin
 // newAdminHarnessNoHub is newAdminHarness with no hub wired in.
 func newAdminHarnessNoHub(t *testing.T) (*db.DB, http.Handler, string) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 	return database, handler, createAdminUser(t, database)
 }
@@ -66,20 +67,6 @@ func decodeBody[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 	return v
 }
 
-// openMigratedDB opens an in-memory database with the full migration set.
-func openMigratedDB(t *testing.T) *db.DB {
-	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := db.Migrate(database); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
-	return database
-}
-
 // newUpdateHarness serves a fake GitHub releases API with release and mounts
 // the admin API over an updater pointed at it.
 func newUpdateHarness(t *testing.T, release http.HandlerFunc) (*db.DB, http.Handler, string) {
@@ -89,7 +76,7 @@ func newUpdateHarness(t *testing.T, release http.HandlerFunc) (*db.DB, http.Hand
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	u.SetBaseURL(mockGH.URL)
 
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database))
 	return database, handler, createAdminUser(t, database)
 }
@@ -119,7 +106,7 @@ func mustCreateUser(t *testing.T, database *db.DB, username, passwordHash string
 // invalidator wired into the services.
 func newPermHarness(t *testing.T) (*db.DB, *mockHub, *mockPermInvalidator, http.Handler, string) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	inv := &mockPermInvalidator{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, inv))

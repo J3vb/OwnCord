@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -23,7 +24,7 @@ import (
 // (D3 removed the store abstraction and its MemStore fake).
 func openEventStoreDB(t *testing.T) *db.DB {
 	t.Helper()
-	return openMigratedDB(t)
+	return testdb.Open(t)
 }
 
 // TestReconnect_BufferMiss_FallsBackToDBTier verifies that when a client

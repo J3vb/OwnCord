@@ -14,6 +14,7 @@ import type {
   VideoBitrateCapPayload,
   NotificationDefaultPayload,
   VoiceTextChatPayload,
+  ServerSettingsValues,
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
@@ -50,6 +51,8 @@ export interface AuthOkPayload {
   readonly notification_default?: NotificationDefaultPayload;
   /** The server switch for voice channel text chat, sent on every connect and resume; absent on older servers. */
   readonly voice_text_chat?: VoiceTextChatPayload;
+  /** Every server setting the app follows, by key, on every connect and resume; absent on older servers. */
+  readonly server_settings?: ServerSettingsValues;
 }
 
 /** auth_ok's upload_policy. The server's upload route stays authoritative. */
@@ -361,6 +364,8 @@ export type {
   VoiceRoomWarningPayload,
   NotificationDefaultPayload,
   VoiceTextChatPayload,
+  ServerSettingsPayload,
+  ServerSettingsValues,
   DmRecipient,
   DmChannelPayload,
   GameActivity,

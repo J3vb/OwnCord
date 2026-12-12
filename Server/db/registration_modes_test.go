@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/migrations"
 )
 
@@ -89,7 +90,7 @@ func TestMigration034_MapsRegistrationOpenWithoutOpening(t *testing.T) {
 // and only a still-pending row can be approved or denied.
 func TestPendingUsers_HeldOutsideTheRosterUntilDecided(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	mustCreateUser(t, database, "member", "hash", 4)
 	pendingID, err := database.CreatePendingUser(ctx, "applicant", "hash", 4, 100)
@@ -160,7 +161,7 @@ func TestPendingUsers_HeldOutsideTheRosterUntilDecided(t *testing.T) {
 // Open-mode registration commits the account and its first session together.
 func TestCreateUserWithSession_CommitsBothOrNeither(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, err := database.CreateUserWithSession(ctx, "opened", "hash", 4, "sess-opened", "test", "127.0.0.1")
 	mustDo(t, "CreateUserWithSession", err)
@@ -186,7 +187,7 @@ func TestCreateUserWithSession_CommitsBothOrNeither(t *testing.T) {
 // statement, not a check followed by a write.
 func TestCreatePendingUser_CapIsEnforcedByTheInsert(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	for i := range 2 {
 		if _, err := database.CreatePendingUser(ctx, fmt.Sprintf("queued%d", i), "hash", 4, 2); err != nil {
@@ -237,7 +238,7 @@ func TestCreatePendingUser_CapIsEnforcedByTheInsert(t *testing.T) {
 // application pending.
 func TestDenyPendingUser_FallsBackWhenTheDeniedNameIsTaken(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id, err := database.CreatePendingUser(ctx, "applicant", "hash", 4, 100)
 	mustDo(t, "CreatePendingUser", err)

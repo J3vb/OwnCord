@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -22,7 +23,7 @@ const joinPasswordSecret = "correct horse"
 // rate-limit cases.
 func newPasswordHub(t *testing.T) (*ws.Hub, *db.DB, *auth.RateLimiter) {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, Limiter: limiter, LiveKit: healthyLiveKitClient(t)})
 	go hub.Run()

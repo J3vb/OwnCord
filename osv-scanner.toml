@@ -51,3 +51,41 @@ reason = "chrono unmaintained, no patched version; reached only via livekit 0.10
 # unused entry. The C/C++ libraries bundled inside the prebuilt libwebrtc.a
 # (BoringSSL, ffmpeg, openh264, ...) are not crates and are outside osv-scanner's
 # graph; deny.toml carries the note on their licensing.
+
+# --- Server image only: the bundled LiveKit binary ---
+#
+# Found by the image scan (scripts/checks/osv-shipped.mjs) in the prebuilt
+# livekit-server, which upstream builds with its own Go toolchain and modules;
+# OwnCord cannot rebuild it with newer ones without building LiveKit itself.
+# The lockfile rescan in osv-stale-ignores.mjs cannot see these, so each one
+# expires by effectiveUntil instead. Remove them with the next LiveKit bump that
+# scans clean; past the date the image scan fails again.
+[[IgnoredVulns]]
+id = "GO-2026-7037"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7038"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7039"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7049"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7051"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7052"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"

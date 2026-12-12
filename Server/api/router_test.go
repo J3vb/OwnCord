@@ -20,6 +20,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -33,7 +34,7 @@ func setupRouter(t *testing.T) http.Handler {
 func setupRouterWithServices(t *testing.T, configure func(*service.Services, *db.DB)) http.Handler {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{
@@ -479,7 +480,7 @@ func TestAPIV1ServerInfoOmitsVersion(t *testing.T) {
 // re-reading the config per request.
 func TestAPIV1ServerInfoIsCached(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	// cfg is ours, so mutating it between calls proves whether the handler
 	// re-derives the response or serves the cached one.
 	if err := database.SetSetting(t.Context(), "server_name", ""); err != nil {

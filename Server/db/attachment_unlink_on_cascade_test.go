@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // migrations/030 changes attachments.message_id from ON DELETE CASCADE to
@@ -20,7 +22,7 @@ import (
 func TestAdminDeleteChannel_UnlinksAttachmentsForReclaim(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	userID := seedUser(t, database, "cascade-uploader")
 	chID := seedChannel(t, database, "doomed-channel")

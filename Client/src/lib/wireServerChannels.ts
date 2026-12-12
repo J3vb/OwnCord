@@ -285,6 +285,23 @@ export interface VoiceTextChatPayload {
   readonly enabled: boolean;
 }
 
+/**
+ * Server settings by setting key, as the server's settings table names them
+ * (`voice_text_chat_enabled`, `default_notification_level`, ...). Values are
+ * checked by each setting's own row on the client, so a key this app does not
+ * know is ignored.
+ */
+export type ServerSettingsValues = Readonly<Record<string, unknown>>;
+
+/**
+ * `server_settings` — an admin save changed these server settings. Unsequenced
+ * and not replayed; `auth_ok.server_settings` carries every one on each
+ * connect and resume.
+ */
+export interface ServerSettingsPayload {
+  readonly settings: ServerSettingsValues;
+}
+
 // -----------------------------------------------------------------------------
 // DM Payloads (Server → Client)
 // -----------------------------------------------------------------------------

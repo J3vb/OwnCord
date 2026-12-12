@@ -13,6 +13,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -27,7 +28,7 @@ type webhookHarness struct {
 
 func newWebhookHarness(t *testing.T) *webhookHarness {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	pinGateRoles(t, database)
 	owner, _, _ := seedGatePrincipals(t, database)
 	_ = owner

@@ -255,6 +255,12 @@
       "ts": "VOICE_TEXT_CHAT",
       "note": "the server switch for voice channel text chat, unsequenced, after an admin saves it; auth_ok carries it on every connect and resume"
     },
+    {
+      "wire": "server_settings",
+      "go": "MsgTypeServerSettings",
+      "ts": "SERVER_SETTINGS",
+      "note": "the server settings an admin save changed, by setting key, unsequenced; auth_ok's server_settings carries every one on each connect and resume"
+    },
     { "wire": "server_restart", "go": "MsgTypeServerRestart", "ts": "SERVER_RESTART" },
     {
       "wire": "join_alarm",

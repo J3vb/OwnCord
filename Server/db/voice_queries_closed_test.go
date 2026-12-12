@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestVoiceQueries_ReportClosedDatabaseErrors proves every voice-state query
@@ -10,7 +12,7 @@ import (
 // or reporting "no voice state" as if the lookup had succeeded.
 func TestVoiceQueries_ReportClosedDatabaseErrors(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	mustDo(t, "Close", database.Close())
 	ctx := context.Background()
 

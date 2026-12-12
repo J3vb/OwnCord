@@ -26,6 +26,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
@@ -42,122 +43,7 @@ func testUploadSvc(database *db.DB) *service.UploadService {
 
 // ─── schema for upload tests ─────────────────────────────────────────────────
 
-var uploadTestSchema = []byte(schemaAccounts + `
--- AuthMiddleware falls through to an API-token lookup whenever a bearer
--- token matches no session (auth.ResolveTokenHash), so this table must exist
--- even in upload-only fixtures — otherwise an ordinary "no such session"
--- lookup for a garbage/unknown token hits GetActiveAPIToken and fails with a
--- real "no such table" SQL error instead of the intended not-found sentinel.
-CREATE TABLE IF NOT EXISTS api_tokens (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash   TEXT    NOT NULL UNIQUE,
-    label        TEXT    NOT NULL DEFAULT '',
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_used_at TEXT,
-    expires_at   TEXT,
-    revoked_at   TEXT
-);
-CREATE TABLE IF NOT EXISTS channels (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    name           TEXT    NOT NULL,
-    type           TEXT    NOT NULL DEFAULT 'text',
-    category_id INTEGER REFERENCES channel_categories(id) ON DELETE SET NULL,
-    permissions_synced INTEGER NOT NULL DEFAULT 0,
-    topic          TEXT    NOT NULL DEFAULT '',
-    position       INTEGER NOT NULL DEFAULT 0,
-    slow_mode      INTEGER NOT NULL DEFAULT 0,
-    archived       INTEGER NOT NULL DEFAULT 0,
-    created_at     TEXT    NOT NULL DEFAULT (datetime('now')),
-    voice_max_users INTEGER NOT NULL DEFAULT 0,
-    voice_quality   TEXT,
-    mixing_threshold INTEGER,
-    voice_max_video INTEGER NOT NULL DEFAULT 0,
-    is_group        INTEGER NOT NULL DEFAULT 0,
-    nsfw            INTEGER NOT NULL DEFAULT 0,
-    afk             INTEGER NOT NULL DEFAULT 0,
-    parent_channel_id INTEGER REFERENCES channels(id) ON DELETE CASCADE,
-    thread_starter_message_id INTEGER,
-    thread_owner_id INTEGER,
-    thread_archived INTEGER NOT NULL DEFAULT 0,
-    thread_locked INTEGER NOT NULL DEFAULT 0,
-    thread_auto_archive_minutes INTEGER NOT NULL DEFAULT 1440,
-    thread_last_activity_at TEXT,
-    forum_require_tag INTEGER NOT NULL DEFAULT 0,
-    forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
-    default_notification_level TEXT,
-    text_chat TEXT,
-    import_pending INTEGER NOT NULL DEFAULT 0,
-    password_hash TEXT,
-    password_version INTEGER NOT NULL DEFAULT 0,
-    join_to_create INTEGER NOT NULL DEFAULT 0,
-    temp_room INTEGER NOT NULL DEFAULT 0,
-    temp_owner_id INTEGER,
-    dm_owner_id     INTEGER,
-    dm_icon     TEXT
-);
-CREATE TABLE IF NOT EXISTS messages (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    channel_id  INTEGER NOT NULL REFERENCES channels(id),
-    user_id     INTEGER NOT NULL REFERENCES users(id),
-    content     TEXT    NOT NULL,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-    edited_at   TEXT,
-    deleted     INTEGER NOT NULL DEFAULT 0,
-    mentions_everyone INTEGER NOT NULL DEFAULT 0,
-    pinned_at  TEXT,
-    kind       INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS attachments (
-    id          TEXT    PRIMARY KEY,
-    message_id  INTEGER,
-    filename    TEXT    NOT NULL,
-    stored_as   TEXT    NOT NULL,
-    mime_type   TEXT    NOT NULL,
-    size        INTEGER NOT NULL,
-    uploaded_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    width       INTEGER,
-    height      INTEGER,
-    uploader_id INTEGER REFERENCES users(id),
-    duration_ms INTEGER,
-    waveform    TEXT
-);
--- B5-2: the upload byte counter UploadService.Reserve charges before every
--- store write, so no upload succeeds without it. Keep in step with
--- migrations/044_user_storage.sql, plus quota_mb from 088.
-CREATE TABLE IF NOT EXISTS user_storage (
-    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    bytes_used INTEGER NOT NULL DEFAULT 0 CHECK (bytes_used >= 0),
-    quota_mb   INTEGER CHECK (quota_mb IS NULL OR quota_mb >= 0)
-);
-CREATE TABLE IF NOT EXISTS dm_participants (
-    user_id    INTEGER NOT NULL REFERENCES users(id),
-    channel_id INTEGER NOT NULL REFERENCES channels(id),
-    opened     INTEGER NOT NULL DEFAULT 1,
-    PRIMARY KEY (user_id, channel_id)
-);
-CREATE TABLE IF NOT EXISTS channel_overrides (
-    channel_id INTEGER NOT NULL REFERENCES channels(id),
-    role_id    INTEGER NOT NULL REFERENCES roles(id),
-    allow      INTEGER NOT NULL DEFAULT 0,
-    deny       INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (channel_id, role_id)
-);
-CREATE TABLE IF NOT EXISTS settings (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-INSERT OR IGNORE INTO settings (key, value) VALUES
-    ('server_name', 'OwnCord Server'),
-    ('motd', 'Welcome!');
-`)
-
 // ─── helpers ─────────────────────────────────────────────────────────────────
-
-func newUploadTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, uploadTestSchema)
-}
 
 func newUploadTestStorage(t *testing.T) *storage.Storage {
 	t.Helper()
@@ -317,7 +203,7 @@ func requireStorageErrorHidesPath(t *testing.T, rr *httptest.ResponseRecorder, d
 // server's absolute storage directory layout.
 func TestUpload_StorageErrorDoesNotLeakPath(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	store, err := storage.New(dir, 10)
 	if err != nil {
@@ -335,7 +221,7 @@ func TestUpload_StorageErrorDoesNotLeakPath(t *testing.T) {
 
 func TestUpload_DBCreateAttachmentFailureDeletesStoredFile(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	store, err := storage.New(dir, 10)
 	if err != nil {
@@ -368,7 +254,7 @@ func TestUpload_DBCreateAttachmentFailureDeletesStoredFile(t *testing.T) {
 
 func TestUpload_SanitizesReservedFilenameToUnnamed(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "sanitizeupload", 1)
@@ -433,7 +319,7 @@ func TestUpload_StripsBidiOverrideAndForeignSeparator(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			database := newUploadTestDB(t)
+			database := testdb.Open(t)
 			store := newUploadTestStorage(t)
 			router := buildUploadRouter(database, store, nil)
 			token := uploadCreateToken(t, database, "bidi"+strings.ReplaceAll(tc.name, " ", ""), 1)
@@ -463,7 +349,7 @@ func TestUpload_StripsBidiOverrideAndForeignSeparator(t *testing.T) {
 
 func TestUpload_SuccessfulUploadCreatesDBRecord(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "dbcheck", 1)
@@ -497,7 +383,7 @@ func TestUpload_SuccessfulUploadCreatesDBRecord(t *testing.T) {
 
 func TestUpload_ResponseFields(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "respfields", 1)
@@ -552,7 +438,7 @@ func TestUpload_BlockedFileTypes(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			database := newUploadTestDB(t)
+			database := testdb.Open(t)
 			store := newUploadTestStorage(t)
 			router := buildUploadRouter(database, store, nil)
 			token := uploadCreateToken(t, database, fmt.Sprintf("blocked_%s", tc.name), 1)
@@ -569,7 +455,7 @@ func TestUpload_BlockedFileTypes(t *testing.T) {
 
 func TestUpload_ThenServe_RoundTrip(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "roundtrip", 1)
@@ -598,7 +484,7 @@ func TestUpload_ThenServe_RoundTrip(t *testing.T) {
 
 func TestUpload_ThenServe_PNG_RoundTrip(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "pngrt", 1)
@@ -708,7 +594,7 @@ func pngBomb(t *testing.T, width, height uint32) []byte {
 }
 
 func TestServeThumb_PNGFitsTheBox(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbpng", 4)
@@ -740,7 +626,7 @@ func TestServeThumb_PNGFitsTheBox(t *testing.T) {
 }
 
 func TestServeThumb_JPEGFitsTheBox(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbjpg", 4)
@@ -761,7 +647,7 @@ func TestServeThumb_JPEGFitsTheBox(t *testing.T) {
 // A phone photo stores its pixels sideways with an EXIF Orientation tag the
 // webview honours for the original; the thumbnail must come out upright too.
 func TestServeThumb_JPEGHonoursEXIFOrientation(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbexif", 4)
 	// Stored sideways: the left half (blue) is the photo's top.
@@ -786,7 +672,7 @@ func TestServeThumb_JPEGHonoursEXIFOrientation(t *testing.T) {
 // reserve a portrait box for it.
 func TestUpload_JPEGDimensionsHonourEXIFOrientation(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "dimsexif", 4)
 	for _, tc := range []struct {
@@ -814,7 +700,7 @@ func TestUpload_JPEGDimensionsHonourEXIFOrientation(t *testing.T) {
 // an animated GIF — is passed through as the original bytes.
 func TestServeThumb_PassesThroughSmallImagesAndGIFs(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbpass", 4)
@@ -839,7 +725,7 @@ func TestServeThumb_PassesThroughSmallImagesAndGIFs(t *testing.T) {
 
 func TestServeThumb_NonImageIsNotFound(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbtxt", 4)
 	id := uploadForThumb(t, router, token, "notes.txt", []byte("plain text, not an image"))
@@ -853,7 +739,7 @@ func TestServeThumb_NonImageIsNotFound(t *testing.T) {
 // 10 gigapixels; the original is passed through untouched instead.
 func TestServeThumb_DecompressionBombIsNotDecoded(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbbomb", 4)
@@ -874,7 +760,7 @@ func TestServeThumb_DecompressionBombIsNotDecoded(t *testing.T) {
 // on disk, is over the cap and is passed through without a decode.
 func TestServeThumb_Large16BitPNGIsNotDecoded(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumb16", 4)
@@ -894,7 +780,7 @@ func TestServeThumb_Large16BitPNGIsNotDecoded(t *testing.T) {
 // decode and more again to scale: it is over the cap and passed through.
 func TestServeThumb_16BitPNG4500IsNotDecoded(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumb16b", 4)
@@ -913,7 +799,7 @@ func TestServeThumb_16BitPNG4500IsNotDecoded(t *testing.T) {
 // A baseline JPEG is counted at its decoded image alone, so a 24-megapixel
 // camera photo gets a real thumbnail.
 func TestServeThumb_LargeBaselineJPEGFitsTheBox(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbbaseline", 4)
@@ -936,7 +822,7 @@ func TestServeThumb_LargeBaselineJPEGFitsTheBox(t *testing.T) {
 // baseline, so its SOF0 marker is patched to SOF2; the body is never decoded.
 func TestServeThumb_LargeProgressiveJPEGIsNotDecoded(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbbigjpg", 4)
@@ -962,7 +848,7 @@ func TestServeThumb_LargeProgressiveJPEGIsNotDecoded(t *testing.T) {
 // without decoding it again. The original is swapped for a decodable one
 // after the first request to show the second never decodes.
 func TestServeThumb_UndecodableJPEGIsDecodedOnce(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	store, err := storage.New(dir, 10)
 	if err != nil {
@@ -1018,7 +904,7 @@ func TestServeThumb_UndecodableJPEGIsDecodedOnce(t *testing.T) {
 
 func TestServeThumb_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbanon", 4)
 	id := uploadForThumb(t, router, token, "a.png", encodePNG(t, solidImage(1000, 1000)))
@@ -1031,7 +917,7 @@ func TestServeThumb_Unauthenticated(t *testing.T) {
 // access rule: a member without READ_MESSAGES on the channel gets 403.
 func TestServeThumb_MemberWithoutReadForbidden(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	uploaderToken := uploadCreateToken(t, database, "thumbowner", 1)
 	memberToken := uploadCreateToken(t, database, "thumbnoperm", 4)
@@ -1148,7 +1034,7 @@ func quickTimeHeader() []byte {
 
 func TestUpload_SniffsQuickTimeAsVideo(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "movuser", 1)
@@ -1165,7 +1051,7 @@ func TestUpload_SniffsQuickTimeAsVideo(t *testing.T) {
 // one with 206, the requested slice and its real Content-Type.
 func TestServeFile_VideoHonoursRangeWithItsContentType(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "rangeuser", 1)

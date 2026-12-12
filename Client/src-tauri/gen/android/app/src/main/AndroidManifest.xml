@@ -30,9 +30,6 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- AndroidTV support -->
-    <uses-feature android:name="android.software.leanback" android:required="false" />
-
     <!-- "Take photo" in the composer: the WebView's file chooser hands the
          capture to the camera app, which Android 11+ hides without this. -->
     <queries>
@@ -64,8 +61,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- AndroidTV support -->
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- "Share" > OwnCord from other apps (ShareInPlugin.kt). -->
             <intent-filter>

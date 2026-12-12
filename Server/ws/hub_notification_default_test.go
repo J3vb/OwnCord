@@ -25,7 +25,7 @@ func saveNotificationDefault(t *testing.T, h *Hub, database *db.DB, level string
 		t.Errorf("SetSetting: %v", err)
 		return
 	}
-	h.ApplyNotificationDefault(level)
+	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: level})
 }
 
 // notificationDefaultFrames returns the level each queued notification_default frame carries, and fails on a
@@ -152,36 +152,20 @@ func TestNotificationDefault_ConcurrentSaves_EndOnLast(t *testing.T) {
 	}
 }
 
-type notificationDefaultSettingsStub struct {
-	real SettingsReader
-	err  error
-}
-
-func (s *notificationDefaultSettingsStub) Setting(ctx context.Context, key string) (string, error) {
-	if key == service.DefaultNotificationLevelKey && s.err != nil {
-		return "", s.err
-	}
-	return s.real.Setting(ctx, key)
-}
-
 // The PATCH committed but the hub's re-read fails: the value the admin just saved is used.
 func TestNotificationDefault_ApplyReadErrorUsesSavedValue(t *testing.T) {
-	database := newTeardownTestDB(t)
-	stub := &notificationDefaultSettingsStub{real: service.NewSettingsService(database)}
-	h := newTestHubWith(t, HubOptions{DB: database, Settings: stub})
-	buf := captureWarns(t)
-	stub.err = errors.New("settings read failed")
+	h, buf := hubWithFailedReread(t, service.DefaultNotificationLevelKey)
 
-	h.ApplyNotificationDefault("mentions")
-	if got := h.settings.notificationDefault.get(); got != "mentions" {
+	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: "mentions"})
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "mentions" {
 		t.Fatalf("default after a failed re-read = %q, want the saved mentions", got)
 	}
-	if !bytes.Contains(buf.Bytes(), []byte("notification_default: reading the setting failed")) || !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
+	if !bytes.Contains(buf.Bytes(), []byte("server_settings: reading a setting failed")) || !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
 		t.Fatalf("warn log = %q, want the apply warning", buf.String())
 	}
 	// A saved value that is not a level is no default, never a bogus level on the wire.
-	h.ApplyNotificationDefault("nothing")
-	if got := h.settings.notificationDefault.get(); got != "" {
+	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: "nothing"})
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "" {
 		t.Fatalf("default from an invalid saved value = %q, want empty", got)
 	}
 }
@@ -192,7 +176,7 @@ func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newTestHubWith(t, HubOptions{DB: database})
-	if got := h.settings.notificationDefault.get(); got != "all" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "all" {
 		t.Fatalf("default at start = %q, want all", got)
 	}
 	// A hand-edited row that is not a level reads as none.
@@ -200,7 +184,7 @@ func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
 	if err := db2.SetSetting(context.Background(), service.DefaultNotificationLevelKey, "loud"); err != nil {
 		t.Fatal(err)
 	}
-	if got := newTestHubWith(t, HubOptions{DB: db2}).settings.notificationDefault.get(); got != "" {
+	if got := notificationDefaultLevel(newTestHubWith(t, HubOptions{DB: db2}).settings.server.get()); got != "" {
 		t.Fatalf("default from an invalid row = %q, want empty", got)
 	}
 }
@@ -210,9 +194,9 @@ func TestNotificationDefault_InitReadErrorMeansNone(t *testing.T) {
 	buf := captureWarns(t)
 	h := newTestHubWith(t, HubOptions{
 		DB:       database,
-		Settings: &notificationDefaultSettingsStub{real: service.NewSettingsService(database), err: errors.New("settings read failed")},
+		Settings: &failingSettingStub{real: service.NewSettingsService(database), key: service.DefaultNotificationLevelKey, err: errors.New("settings read failed")},
 	})
-	if got := h.settings.notificationDefault.get(); got != "" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "" {
 		t.Fatalf("default after an unreadable setting = %q, want empty", got)
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("stage=init")) {

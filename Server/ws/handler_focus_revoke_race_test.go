@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -222,7 +223,7 @@ func (s *erroringOverridesStore) GetMemberGrants(ctx context.Context, userID int
 // (or GetMemberRoles) alone, with GetChannel healthy, still gets collapsed to
 // a denial and silently kills the channel's live message stream.
 func TestApplySetChannelID_TransientPermissionLookupError_KeepsFocus(t *testing.T) {
-	database := openHandlerDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	store := &erroringOverridesStore{Store: database}
 	svc := service.New(store, limiter)

@@ -333,6 +333,37 @@ describe("WS Dispatcher", () => {
         expect(serverSupportsGameActivity()).toBe(true);
       });
 
+      it("follows game_activity_enabled from the settings object and the server_settings frame", () => {
+        seedRoster();
+        readyWithFactorioPlayer();
+        // The settings object wins over the old field when both are there.
+        mock.dispatch("auth_ok", {
+          user,
+          server_name: "S",
+          motd: "",
+          replay_source: "buffer",
+          server_settings: { game_activity_enabled: false },
+          game_activity_policy: { enabled: true },
+        });
+        expect(serverSupportsGameActivity()).toBe(false);
+        expect(activityOf(1)).toBeNull();
+
+        mock.dispatch("server_settings", { settings: { game_activity_enabled: true } });
+        expect(serverSupportsGameActivity()).toBe(true);
+        mock.dispatch("server_settings", { settings: { game_activity_enabled: "no" } });
+        expect(serverSupportsGameActivity()).toBe(true);
+        mock.dispatch("server_settings", { settings: { game_activity_enabled: false } });
+        expect(serverSupportsGameActivity()).toBe(false);
+      });
+
+      it("an auth_ok that states game activity neither way leaves the switch alone", () => {
+        seedRoster();
+        readyWithFactorioPlayer();
+        mock.dispatch("game_activity_policy", { enabled: false });
+        mock.dispatch("auth_ok", { user, server_name: "S", motd: "", replay_source: "buffer" });
+        expect(serverSupportsGameActivity()).toBe(false);
+      });
+
       it("ignores a game on a presence frame or batch that outran the off frame", () => {
         seedRoster();
         mock.dispatch(
