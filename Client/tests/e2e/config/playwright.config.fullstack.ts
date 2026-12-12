@@ -25,10 +25,13 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   failOnFlakyTests: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // A clean run takes about 18 minutes on CI; the soak's one retry adds about
-  // 3, which a 20-minute ceiling could not hold. ci.yml's job timeout sits
-  // above this so the reporters still write.
-  globalTimeout: callSoakMin > 0 ? callSoakGlobalTimeout : 26 * 60 * 1000,
+  // CI runs the suite in two shards (ci.yml client-fullstack-shard), each on
+  // its own runner with its own server, so the ceiling is per shard: the
+  // heavier half measured about 14 minutes, and 20 holds a retried media test
+  // on top. ci.yml's job timeout sits above it so the reporters still write. A
+  // broken build stops after five failed tests in a shard.
+  globalTimeout: callSoakMin > 0 ? callSoakGlobalTimeout : process.env.CI ? 20 * 60 * 1000 : 0,
+  maxFailures: process.env.CI ? 5 : 0,
   reporter: [
     ["list"],
     ["html", { open: "never", outputFolder: fromClientRoot("playwright-report/fullstack") }],

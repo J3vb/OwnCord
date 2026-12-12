@@ -29,13 +29,20 @@ export default defineConfig({
   // The base config's testDir is relative to Client/; pinned so it still is.
   testDir: fromClientRoot("tests/e2e"),
   outputDir: fromClientRoot("test-results/prod"),
-  // Cleared, not merely absent: the base config's CI fail-fast, its
-  // self-terminate timeout and its globalTeardown all belong to the dev-server
-  // run. The teardown in particular kills the listener the base config started,
-  // which is not the `vite preview` server spawned below.
-  maxFailures: undefined,
-  globalTimeout: undefined,
+  // CI runs this suite in two shards (ci.yml client-e2e-parity-shard). A
+  // broken build stops after 20 failed tests instead of running every test to
+  // its timeout twice. The ceiling is per shard: the slowest whole run took
+  // about 25 minutes, so a half takes about 13, and 20 stops a hung run with
+  // a report well before the job's cap.
+  maxFailures: process.env.CI ? 20 : 0,
+  globalTimeout: process.env.CI ? 20 * 60 * 1000 : 0,
+  // Cleared, not merely absent: the base config's globalTeardown kills the
+  // listener the base config started, which is not the `vite preview` server
+  // spawned below.
   globalTeardown: undefined,
+  // A CI shard replaces these with `--reporter=blob,dot`, and ci.yml merges
+  // the shards' blob reports with this config, so the budget counts the whole
+  // suite once rather than allowing 8 skips per shard.
   reporter: process.env.CI
     ? [
         ["html", { open: "never", outputFolder: fromClientRoot("playwright-report/prod") }],

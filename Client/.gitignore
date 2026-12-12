@@ -11,6 +11,7 @@ coverage/
 .vitest/
 playwright-report/
 test-results/
+blob-report/
 ~/
 .env
 dist-budget/

@@ -202,6 +202,8 @@ const CHECK_CLIENT = [
   // Every e2e spec must be selected by some Playwright project.
   step("node", ["--test", "scripts/check-e2e-specs.test.mjs"], "Client"),
   step("node", ["scripts/check-e2e-specs.mjs"], "Client"),
+  // The parity run's skip budget, applied to merged shard reports.
+  step("node", ["--test", "scripts/skip-budget-shards.test.mjs"], "Client"),
   step("node", ["--test", "scripts/check-artifact-size.test.mjs"], "Client"),
   step(
     "node",
