@@ -122,3 +122,28 @@ func TestSettingsService_SaveHooks(t *testing.T) {
 		t.Errorf("ran = %v, want [a b]", ran)
 	}
 }
+
+// orderNotifier records, at RoleChanged, whether the wait cache was already dropped.
+type orderNotifier struct {
+	PermissionChangeNotifier
+	dropped *bool
+	sawDrop []bool
+}
+
+func (n *orderNotifier) RoleChanged(RoleFanout) { n.sawDrop = append(n.sawDrop, *n.dropped) }
+
+// TestSettingsService_NewMemberWaitFanoutAfterHooks: a save of the new-member wait (or the registration mode)
+// re-sends affordances once, after the wait's cache is dropped; any other save sends none.
+func TestSettingsService_NewMemberWaitFanoutAfterHooks(t *testing.T) {
+	t.Parallel()
+	s := NewSettingsService(nil)
+	dropped := false
+	n := &orderNotifier{dropped: &dropped}
+	s.SetPermissionNotifier(n)
+	s.onSaved(func() { dropped = true }, newMemberWaitKeys...)
+	s.afterSave(map[string]string{NewMemberWaitKey: "5", registrationModeKey: "open"})
+	s.afterSave(map[string]string{"motd": "hi"})
+	if !slices.Equal(n.sawDrop, []bool{true}) {
+		t.Errorf("RoleChanged calls saw drop = %v, want [true]", n.sawDrop)
+	}
+}
