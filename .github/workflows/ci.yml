@@ -308,6 +308,10 @@ jobs:
             binary: chatserver
             release_asset: chatserver-linux-amd64.tar.gz
     runs-on: ${{ matrix.os }}
+    # Green runs on dev, 2026-12-08..12: p90 26 min, max 27 (Windows); Linux
+    # max 22. go test has its own 20-minute limit; this bounds every other
+    # step, so a wedged smoke, rehearsal or download frees the runner.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: Server/
@@ -847,6 +851,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.client == 'true') }}
     runs-on: ubuntu-latest
+    # Max of 55 green runs on dev and main, 2026-11-17..12-12: 4.5 min.
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: Client/
@@ -1010,6 +1016,8 @@ jobs:
   docs-consistency:
     name: Docs & Ledger Consistency
     runs-on: ubuntu-latest
+    # Max of 55 green runs on dev and main, 2026-11-17..12-12: 1.1 min.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1089,6 +1097,8 @@ jobs:
   hygiene:
     name: Repository Hygiene
     runs-on: ubuntu-latest
+    # Max of 55 green runs on dev and main, 2026-11-17..12-12: 3.3 min.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1363,6 +1373,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.client == 'true') }}
     runs-on: ubuntu-latest
+    # Max of 55 green runs on dev and main, 2026-11-17..12-12: 12.1 min.
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: Client/
@@ -2460,6 +2472,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.client == 'true') }}
     runs-on: ubuntu-latest
+    # Max of 55 green runs on dev and main, 2026-11-17..12-12: 1.0 min.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
