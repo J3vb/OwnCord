@@ -49,6 +49,7 @@ import type {
   TrayStatus,
   WindowControl,
   WindowPrefs,
+  WindowFrame,
   GpuAdapter,
 } from "../contracts";
 import type { SocketConnection } from "../contracts/socket";
@@ -354,6 +355,17 @@ const windowControl: WindowControl = {
   setZoom: async () => false,
 };
 
+const windowFrame: WindowFrame = {
+  info: async () => ({ frameless: false, tiling: false }),
+  minimize: async () => undefined,
+  toggleMaximize: async () => undefined,
+  close: async () => undefined,
+  state: async () => ({ maximized: false, fullscreen: false }),
+  watch: () => undefined,
+  setSnapTarget: async () => undefined,
+  onSnapPointer: () => undefined,
+};
+
 const windowPrefs: WindowPrefs = {
   load: async () => null,
   set: async () => false,
@@ -398,6 +410,7 @@ export const browser: Platform = {
   urlOpener,
   window: windowControl,
   windowPrefs,
+  windowFrame,
   gpuAdapter,
 };
 

@@ -1,0 +1,129 @@
+/* ═══ The app's own title bar (Windows and Linux) ═══
+   The main window has no system frame there (src-tauri/src/window_frame.rs).
+   features/window-frame/titleBar.ts draws .title-bar above #app and sets
+   html.window-frameless; under Command Deck it moves the icon and the window
+   buttons into the Deck top bar and sets html.title-bar-merged. Every rule
+   needs html.window-frameless, so the web build and Android never match. */
+
+html.window-frameless {
+  --title-bar-height: 32px;
+  --window-control-width: 46px;
+  --window-control-count: 3;
+}
+/* A tiling window manager: only Close. */
+html.window-frameless.window-tiling {
+  --window-control-count: 1;
+}
+
+/* The bar takes its row and #app the rest of the window. */
+html.window-frameless body {
+  display: flex;
+  flex-direction: column;
+}
+html.window-frameless #app {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+html.window-frameless .title-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: var(--title-bar-height);
+  padding-inline-start: 10px;
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.window-frameless.title-bar-merged .title-bar,
+html.window-frameless.window-fullscreen .title-bar {
+  display: none;
+}
+
+html.window-frameless .title-bar-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+html.window-frameless .title-bar-icon > :is(svg, img) {
+  display: block;
+  border-radius: var(--radius-sm);
+}
+html.window-frameless .title-bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--header-primary);
+}
+
+/* The window buttons: full bar height at the right edge, as Windows draws them. */
+html.window-frameless .window-controls {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  margin-inline-start: auto;
+}
+html.window-frameless .window-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--window-control-width);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-normal);
+}
+html.window-frameless .window-control:is(:hover, .is-hover) {
+  background: var(--bg-hover);
+}
+html.window-frameless .window-control:is(:active, .is-pressed) {
+  background: var(--bg-active);
+}
+html.window-frameless .window-control-close:is(:hover, :active) {
+  background: var(--danger-fill);
+  color: var(--on-fill);
+}
+html.window-frameless .window-control:focus-visible {
+  outline-offset: -2px;
+}
+html.window-frameless.window-fullscreen .window-controls {
+  display: none;
+}
+
+/* Merged into the Deck top bar: the buttons sit at its top-right corner, over
+   the bar's end padding, so the bar's grid and its rows never change. */
+html.window-frameless.title-bar-merged .deck-top-bar.has-window-controls {
+  position: relative;
+  padding-inline-end: calc(
+    var(--window-control-count) * var(--window-control-width) + var(--deck-gap)
+  );
+  user-select: none;
+  -webkit-user-select: none;
+}
+html.window-frameless.title-bar-merged.window-fullscreen .deck-top-bar.has-window-controls {
+  padding-inline-end: var(--deck-gap);
+}
+html.window-frameless.title-bar-merged .deck-top-bar.has-window-controls > .window-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: var(--deck-top-min);
+}
+html.window-frameless.title-bar-merged .deck-top-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+html.window-frameless.title-bar-merged .deck-top-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

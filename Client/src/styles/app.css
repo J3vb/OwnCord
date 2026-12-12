@@ -7,6 +7,7 @@
    can change which declaration wins. */
 
 @import "./app/shell.css";
+@import "./app/title-bar.css";
 @import "./app/sidebar.css";
 @import "./app/voice-widget.css";
 @import "./app/user-bar.css";

@@ -200,6 +200,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security_Cryptography",
     "Win32_UI_WindowsAndMessaging",
+    # window_frame/snap.rs: the layout-menu target's leave tracking.
+    "Win32_UI_Input_KeyboardAndMouse",
     # windows_app_audio.rs: the build number (RtlGetVersion) and the parent
     # map that keeps OwnCord's own process tree out of a capture.
     "Wdk_System_SystemServices",

@@ -234,6 +234,11 @@ export async function installRealTransport(page: Page, server: TestServer) {
         // Close to tray / Start minimized (WP 2B-3): the host's defaults.
         case "get_window_prefs":
           return { minimizeToTray: true, startMinimized: false };
+        // The app's own title bar: the system frame stays, so specs keep their layout.
+        case "window_frame_info":
+          return { frameless: false, tiling: false };
+        case "window_frame_snap_target":
+          return null;
         case "set_window_pref":
         case "show_next_launch":
           return null;
