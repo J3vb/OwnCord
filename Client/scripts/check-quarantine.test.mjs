@@ -112,6 +112,50 @@ test("the pattern matches the spec path from the root config and from tests/e2e/
   assert.ok(!re.test(`../native/other-native-extra.spec.ts:287:1 › ${title}`));
 });
 
+test("without a rootDir the pattern is the folder form only", () => {
+  const re = quarantinePattern([entry({ file: "tests/e2e/fullstack/chat.spec.ts", title: "T" })]);
+  assert.equal(re.source, "(?:^|\\/)fullstack\\/chat\\.spec\\.ts.*T");
+});
+
+// The grep title joins the project name and the spec path with a space; a
+// config whose rootDir is a test folder names the spec below that folder.
+const twin = entry({ file: "tests/e2e/native/long-session.spec.ts", title: "T" });
+
+test("an entry outside the config's rootDir never matches a same-named spec there", () => {
+  const fullstack = quarantinePattern([twin], { rootDir: "tests/e2e/fullstack" });
+  assert.ok(!fullstack.test(" long-session.spec.ts T"));
+  assert.ok(!fullstack.test("chromium long-session.spec.ts T"));
+  assert.ok(fullstack.test("../native/long-session.spec.ts T"));
+});
+
+test("under the root config's rootDir an entry matches its own folder, not a root-level twin", () => {
+  const root = quarantinePattern([twin], { rootDir: "tests/e2e" });
+  assert.ok(!root.test("chromium long-session.spec.ts T"));
+  assert.ok(root.test("chromium native/long-session.spec.ts T"));
+  const rootLevel = entry({ file: "tests/e2e/long-session.spec.ts", title: "T" });
+  assert.ok(
+    quarantinePattern([rootLevel], { rootDir: "tests/e2e" }).test(
+      "chromium long-session.spec.ts T",
+    ),
+  );
+});
+
+test("an entry under the rootDir matches the bare spec name only with that rootDir", () => {
+  const chat = entry({ file: "tests/e2e/fullstack/chat.spec.ts", title: "two users" });
+  assert.ok(
+    quarantinePattern([chat], { rootDir: "tests/e2e/fullstack" }).test(" chat.spec.ts two users"),
+  );
+  assert.ok(
+    !quarantinePattern([chat], { rootDir: "tests/e2e/fullstack" }).test(
+      " group-chat.spec.ts two users",
+    ),
+  );
+  assert.ok(
+    !quarantinePattern([chat], { rootDir: "tests/e2e/web" }).test(" chat.spec.ts two users"),
+  );
+  assert.ok(!quarantinePattern([chat]).test(" chat.spec.ts two users"));
+});
+
 test("an empty list yields no pattern", () => {
   assert.equal(quarantinePattern([]), undefined);
 });

@@ -13,7 +13,7 @@ export default defineConfig({
   // Known flakes tracked in tests/e2e/quarantine.json are excluded from the
   // required run; `OWNCORD_FLAKES=1` runs them again. Policy and guard:
   // docs/testing-behavior.md, scripts/check-quarantine.mjs.
-  grepInvert: quarantineGrepInvert(),
+  grepInvert: quarantineGrepInvert({ rootDir: "tests/e2e/native-voice" }),
   timeout: 180_000,
   expect: { timeout: 30_000 },
   workers: 1,
