@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -68,7 +69,7 @@ func TestReady_MembersCarryRoleIDs(t *testing.T) {
 // without moving users.role_id. On a live connection the channel only that role
 // granted is released at once, and its frames stop.
 func TestRemoveUserRole_NonTopRoleRevokesLiveChannel(t *testing.T) {
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	// Neither role reads anything by itself; Member reads chX through its
 	// channel override alone.

@@ -17,6 +17,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -105,7 +106,7 @@ func decodeGIFError(t *testing.T, rr *httptest.ResponseRecorder) string {
 // ─── Key configured: proxies upstream ────────────────────────────────────────
 
 func TestGIFSearchProxiesUpstream(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	up := stubKlipy(t, gifUpstreamBody, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
@@ -136,7 +137,7 @@ func TestGIFSearchProxiesUpstream(t *testing.T) {
 }
 
 func TestGIFTrendingProxiesUpstream(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	up := stubKlipy(t, gifUpstreamBody, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
@@ -156,7 +157,7 @@ func TestGIFTrendingProxiesUpstream(t *testing.T) {
 
 // The paging cursor is forwarded upstream as `pos`, trimmed, on both endpoints.
 func TestGIFPosForwardedUpstream(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	up := stubKlipy(t, gifUpstreamBody, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
@@ -186,7 +187,7 @@ func TestGIFPosForwardedUpstream(t *testing.T) {
 
 // A valid upstream `next` reaches the client; absent means "".
 func TestGIFNextPassedThrough(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 
 	for _, tt := range []struct{ name, body, want string }{
@@ -218,7 +219,7 @@ func TestGIFNextPassedThrough(t *testing.T) {
 
 // A `next` that fails the cursor rule is dropped rather than relayed.
 func TestGIFBadNextDropped(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 
 	for name, next := range map[string]string{
@@ -250,7 +251,7 @@ func TestGIFBadNextDropped(t *testing.T) {
 
 // The API key must never reach the client, directly or via an upstream echo.
 func TestGIFResponseNeverLeaksAPIKey(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipy(t, `{"results":[{"id":"a","title":"t","key":"server-side-key","media_formats":{"tinygif":{"url":"https://media.klipy.com/a_tiny.gif"},"gif":{"url":"https://media.klipy.com/a.gif"}}}],"echoed_key":"server-side-key"}`, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
@@ -268,7 +269,7 @@ func TestGIFResponseNeverLeaksAPIKey(t *testing.T) {
 // javascript: URL, embedded userinfo, and a port with no host (Host is
 // ":443", non-empty, but Hostname() is ""). Only the good one must survive.
 func TestGIFResultURLsAreHTTPSWithoutCredentials(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipy(t, `{"results":[
 		{"id":"good","media_formats":{"tinygif":{"url":"https://media.klipy.com/good_tiny.gif"},"gif":{"url":"https://media.klipy.com/good.gif"}}},
@@ -295,7 +296,7 @@ func TestGIFResultURLsAreHTTPSWithoutCredentials(t *testing.T) {
 
 func TestGIFDisabledWhenNoKeyConfigured(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	router := buildGIFRouter(database, "")
 
@@ -312,7 +313,7 @@ func TestGIFDisabledWhenNoKeyConfigured(t *testing.T) {
 
 // A disabled server must not make an outbound call at all.
 func TestGIFDisabledMakesNoUpstreamCall(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	up := stubKlipy(t, gifUpstreamBody, http.StatusOK)
 	router := buildGIFRouter(database, "")
@@ -326,7 +327,7 @@ func TestGIFDisabledMakesNoUpstreamCall(t *testing.T) {
 // ─── Auth ────────────────────────────────────────────────────────────────────
 
 func TestGIFRequiresAuth(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	stubKlipy(t, gifUpstreamBody, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
 
@@ -339,7 +340,7 @@ func TestGIFRequiresAuth(t *testing.T) {
 }
 
 func TestGIFRejectsInvalidToken(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	stubKlipy(t, gifUpstreamBody, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
 
@@ -351,7 +352,7 @@ func TestGIFRejectsInvalidToken(t *testing.T) {
 // probe whether the operator configured a GIF key.
 func TestGIFAuthCheckedBeforeDisabledCheck(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildGIFRouter(database, "")
 
 	rr := gifGET(t, router, "/api/v1/gif/search?q=cats", "")
@@ -361,7 +362,7 @@ func TestGIFAuthCheckedBeforeDisabledCheck(t *testing.T) {
 // ─── Input validation ────────────────────────────────────────────────────────
 
 func TestGIFSearchValidatesInput(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipy(t, gifUpstreamBody, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
@@ -394,7 +395,7 @@ func TestGIFSearchValidatesInput(t *testing.T) {
 // ─── Upstream failure ────────────────────────────────────────────────────────
 
 func TestGIFUpstreamErrorBecomesBadGateway(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipy(t, `{"error":"quota exceeded for key server-side-key"}`, http.StatusPaymentRequired)
 	router := buildGIFRouter(database, "server-side-key")
@@ -410,7 +411,7 @@ func TestGIFUpstreamErrorBecomesBadGateway(t *testing.T) {
 }
 
 func TestGIFMalformedUpstreamBecomesBadGateway(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipy(t, `<html>not json</html>`, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
@@ -422,7 +423,7 @@ func TestGIFMalformedUpstreamBecomesBadGateway(t *testing.T) {
 // ─── Rate limiting ───────────────────────────────────────────────────────────
 
 func TestGIFRateLimited(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipy(t, `{"results":[]}`, http.StatusOK)
 	router := buildGIFRouter(database, "server-side-key")
@@ -447,7 +448,7 @@ func TestGIFRateLimited(t *testing.T) {
 // The GIF bucket must be separate from the shared empty-prefix bucket, so a
 // user hammering the picker cannot rate-limit their own password change.
 func TestGIFRateLimitBucketIsSeparate(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipy(t, `{"results":[]}`, http.StatusOK)
 
@@ -486,7 +487,7 @@ func stubKlipyHandler(t *testing.T, h http.HandlerFunc) {
 // GIF proxy's Fetcher carries the byte limit, so this proves the adoption and
 // not only the package.
 func TestGIFOversizedUpstreamBecomesBadGateway(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	var written atomic.Int64
 	stubKlipyHandler(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -517,7 +518,7 @@ func TestGIFOversizedUpstreamBecomesBadGateway(t *testing.T) {
 // An upstream that answers HTML while claiming JSON is refused before the
 // decoder sees it.
 func TestGIFWrongContentTypeBecomesBadGateway(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	stubKlipyHandler(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -532,7 +533,7 @@ func TestGIFWrongContentTypeBecomesBadGateway(t *testing.T) {
 // A redirect is not followed at all: the upstream host is a constant, so a
 // 302 is either a provider change or somebody moving the destination.
 func TestGIFUpstreamRedirectIsRefused(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	var hits atomic.Int64
 	stubKlipyHandler(t, func(w http.ResponseWriter, r *http.Request) {
@@ -556,7 +557,7 @@ func TestGIFUpstreamRedirectIsRefused(t *testing.T) {
 // address policy is on by default and the test helper is the only thing that
 // relaxes it.
 func TestGIFProductionPolicyRefusesLoopback(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("the production policy must not reach a loopback upstream")
@@ -583,7 +584,7 @@ func TestGIFProductionPolicyRefusesLoopback(t *testing.T) {
 // other ceiling — scheme, port, deadline, byte limits, content types,
 // concurrency — is identical to production, and no real DNS is ever touched.
 func TestGIFOfflineUpstreamIsBadGatewayWithoutLeak(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "gifuser", 4)
 	restore, err := api.SetGIFResolveForTest(func(context.Context, string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: "api.klipy.com", IsNotFound: true}

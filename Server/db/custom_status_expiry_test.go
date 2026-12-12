@@ -7,13 +7,14 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/dbtime"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A status set in the same instant the old one expires carries a different
 // expiry, so the expirer's compare-and-clear for the old instant must leave it.
 func TestClearCustomStatusIfExpiry_TagMismatchNoop(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := mustCreateUser(t, database, "alice", "hash", 4)
 	const old, fresh = "2026-01-01T00:00:00Z", "2026-01-01T00:30:00Z"
@@ -41,7 +42,7 @@ func TestClearCustomStatusIfExpiry_TagMismatchNoop(t *testing.T) {
 
 func TestCustomStatusExpiry_NextAndListExpired(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if _, ok, err := database.NextCustomStatusExpiry(ctx); err != nil || ok {
 		t.Fatalf("empty: Next = ok %v err %v, want none", ok, err)
@@ -77,7 +78,7 @@ func TestCustomStatusExpiry_NextAndListExpired(t *testing.T) {
 
 func TestDenyPendingUser_ClearsCustomStatusExpiry(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	pid, err := database.CreatePendingUser(ctx, "applicant", "hash", 4, 100)
 	mustDo(t, "CreatePendingUser", err)

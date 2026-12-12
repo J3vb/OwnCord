@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // startTestImport creates a pending channel and a running job.
@@ -37,7 +38,7 @@ func importMessages(n int, prefix string) []db.ImportMessage {
 func TestEnsureImportAccount_IsOneRowAndNeverAMember(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	member := seedUser(t, database, "alice")
 
 	id, err := database.EnsureImportAccount(ctx)
@@ -71,7 +72,7 @@ func TestEnsureImportAccount_IsOneRowAndNeverAMember(t *testing.T) {
 func TestImportAccount_HiddenFromEveryListing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedUser(t, database, "alice")
 	importID, err := database.EnsureImportAccount(ctx)
 	mustDo(t, "EnsureImportAccount", err)
@@ -115,7 +116,7 @@ func TestImportAccount_HiddenFromEveryListing(t *testing.T) {
 func TestImportAccount_NotMentionable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "alice")
 	importID, err := database.EnsureImportAccount(ctx)
 	mustDo(t, "EnsureImportAccount", err)
@@ -150,7 +151,7 @@ func TestImportAccount_NotMentionable(t *testing.T) {
 func TestPendingChannel_HiddenFromClientReads(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	member := seedUser(t, database, "alice")
 	visible := seedChannel(t, database, "general")
 	pending, _ := startTestImport(ctx, t, database, "history")
@@ -193,7 +194,7 @@ func TestPendingChannel_HiddenFromClientReads(t *testing.T) {
 func TestStartImport_SecondStartIsRefusedWhileRunning(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ch, job := startTestImport(ctx, t, database, "one")
 
 	_, _, err := database.StartImport(ctx, db.StartImportParams{Name: "two"})
@@ -215,7 +216,7 @@ func TestStartImport_SecondStartIsRefusedWhileRunning(t *testing.T) {
 func TestImportChunk_MapsRepliesAndPublishMarksRead(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	member := seedUser(t, database, "alice")
 	author, err := database.EnsureImportAccount(ctx)
 	mustDo(t, "EnsureImportAccount", err)
@@ -296,7 +297,7 @@ func TestImportChunk_MapsRepliesAndPublishMarksRead(t *testing.T) {
 func TestFailInterruptedImports_RestartAfterChunkTwoOfFive(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, err := database.EnsureImportAccount(ctx)
 	mustDo(t, "EnsureImportAccount", err)
 	ch, job := startTestImport(ctx, t, database, "history")
@@ -366,7 +367,7 @@ func TestFailInterruptedImports_RestartAfterChunkTwoOfFive(t *testing.T) {
 func TestFailInterruptedImports_LeavesPublishedChannelAlone(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, _ := database.EnsureImportAccount(ctx)
 	ch, job := startTestImport(ctx, t, database, "history")
 	ids, err := database.ImportChunk(ctx, db.ImportChunkParams{
@@ -395,7 +396,7 @@ func TestFailInterruptedImports_LeavesPublishedChannelAlone(t *testing.T) {
 func TestStartImport_UnknownCategoryWritesNothing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	_, _, err := database.StartImport(ctx, db.StartImportParams{Name: "x", CategoryID: 999})
 	if !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -412,7 +413,7 @@ func TestStartImport_UnknownCategoryWritesNothing(t *testing.T) {
 func TestImportAccount_DoesNotCountAsAUserForSetup(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	if _, err := database.EnsureImportAccount(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +428,7 @@ func TestImportAccount_DoesNotCountAsAUserForSetup(t *testing.T) {
 func TestDateBounds_SurviveAPublishedImportOfOlderMessages(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	spammer := seedUser(t, database, "spammer")
 	native := seedChannel(t, database, "general")
 	for i, ts := range []string{"2026-06-01 10:00:00", "2026-06-02 10:00:00", "2026-06-03 10:00:00"} {
@@ -480,7 +481,7 @@ func TestDateBounds_SurviveAPublishedImportOfOlderMessages(t *testing.T) {
 func TestRetention_ServerWindowCoversPublishedImportsNotPendingOnes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, _ := database.EnsureImportAccount(ctx)
 
 	chunk := func(ch, job int64) map[string]int64 {
@@ -525,7 +526,7 @@ func TestRetention_ServerWindowCoversPublishedImportsNotPendingOnes(t *testing.T
 func TestCreateOwnerIfEmpty_IgnoresTheImportAccount(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	if _, err := database.EnsureImportAccount(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +543,7 @@ func TestCreateOwnerIfEmpty_IgnoresTheImportAccount(t *testing.T) {
 func TestPublishImport_MarksReadForPendingApplicantsToo(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, _ := database.EnsureImportAccount(ctx)
 	if _, err := database.ExecContext(ctx,
 		`INSERT INTO users (username, password, role_id, registration_status) VALUES ('applicant', 'x', 4, 'pending')`); err != nil {
@@ -565,7 +566,7 @@ func TestPublishImport_MarksReadForPendingApplicantsToo(t *testing.T) {
 func TestEnsureImportAccount_ReservedNameAlreadyHeldIsAClearError(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedUser(t, database, "[imported]") // a row from before the name was reserved
 	if _, err := database.EnsureImportAccount(ctx); !errors.Is(err, db.ErrImportNameTaken) {
 		t.Fatalf("err = %v, want ErrImportNameTaken", err)
@@ -576,7 +577,7 @@ func TestEnsureImportAccount_ReservedNameAlreadyHeldIsAClearError(t *testing.T) 
 func TestPublishImport_DuplicateNamesGetAnImportedSuffix(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, _ := database.EnsureImportAccount(ctx)
 	seedChannel(t, database, "general")
 	publish := func() string {
@@ -614,7 +615,7 @@ func TestPublishImport_DuplicateNamesGetAnImportedSuffix(t *testing.T) {
 func TestPublishImport_NameClashFoldsNonASCIICase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author, _ := database.EnsureImportAccount(ctx)
 	seedChannel(t, database, "\u00e4rger")
 	ch, job := startTestImport(ctx, t, database, "\u00c4RGER")
@@ -635,7 +636,7 @@ func TestPublishImport_NameClashFoldsNonASCIICase(t *testing.T) {
 func TestStartImport_AdoptStaleTakesOverAnOrphanedRunningJob(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	oldCh, oldJob := startTestImport(ctx, t, database, "orphan")
 
 	if _, _, err := database.StartImport(ctx, db.StartImportParams{Name: "x"}); !errors.Is(err, db.ErrImportRunning) {
@@ -663,7 +664,7 @@ func TestStartImport_AdoptStaleTakesOverAnOrphanedRunningJob(t *testing.T) {
 func TestDateBounds_SurviveARunningImport(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user := seedUser(t, database, "poster")
 	native := seedChannel(t, database, "general")
 	insert := func(content, ts string) {
@@ -701,7 +702,7 @@ func TestDateBounds_SurviveARunningImport(t *testing.T) {
 func TestGetLatestImportJob_ReturnsNewestAndNotFoundWhenEmpty(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	if _, err := database.GetLatestImportJob(ctx); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("empty err = %v, want ErrNotFound", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // forumFixture is a forum with one tag and one post under it (a thread with an
@@ -27,7 +28,7 @@ type forumFixture struct {
 func newForumFixture(t *testing.T) forumFixture {
 	t.Helper()
 	ctx := context.Background()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	f := forumFixture{db: d}
 	var err error
 	if f.user, err = d.CreateUser(ctx, "forumer", "hash", 4); err != nil {

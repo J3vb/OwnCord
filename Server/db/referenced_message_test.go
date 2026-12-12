@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestGetMessagesForAPI_ReferencedMessageSnippet(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice")
 	bob := seedUser(t, database, "bob")
@@ -40,7 +41,7 @@ func TestGetMessagesForAPI_ReferencedMessageSnippet(t *testing.T) {
 
 func TestGetMessagesForAPI_ReferencedMessageRedactedWhenParentDeleted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice")
 	ch := seedChannel(t, database, "general")
@@ -59,7 +60,7 @@ func TestGetMessagesForAPI_ReferencedMessageRedactedWhenParentDeleted(t *testing
 
 func TestGetMessagesForAPI_ReferencedMessageNeverCrossesChannels(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice")
 	chA := seedChannel(t, database, "a")
@@ -77,7 +78,7 @@ func TestGetMessagesForAPI_ReferencedMessageNeverCrossesChannels(t *testing.T) {
 
 func TestGetMessagesAroundAndPinned_ReferencedMessage(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice")
 	ch := seedChannel(t, database, "general")

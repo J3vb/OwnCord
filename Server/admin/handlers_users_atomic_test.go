@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A PATCH combining banned + role_id must be all-or-nothing: if the role
@@ -16,16 +17,16 @@ import (
 // while the target ends up banned, audited, and dropped from every connected
 // client's member list anyway (OC-0215).
 func TestAdminAPI_PatchUser_RefusedRoleChangeDoesNotLeaveBanCommitted(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 
 	// Moderator: BAN_MEMBERS (and everything below bit 20), but not
 	// MANAGE_ROLES (bit 24) — moderatorMask is perm_gates_test.go's constant
 	// for exactly this shape, seeded at position 60 (below Admin's 80).
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 
-	targetUID := mustCreateUser(t, database, "atomictarget", "hash", 3)
+	targetUID := mustCreateUser(t, database, "atomictarget", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), modToken, map[string]any{
 		"banned":     true,

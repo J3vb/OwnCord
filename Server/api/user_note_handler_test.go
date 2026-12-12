@@ -14,6 +14,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -55,7 +56,7 @@ func notePath(id int64) string { return fmt.Sprintf("/api/v1/users/me/notes/%d",
 
 func TestUserNote_RequiresAuth(t *testing.T) {
 	t.Parallel()
-	router := buildUserNoteRouter(newMigratedAuthTestDB(t))
+	router := buildUserNoteRouter(testdb.Open(t))
 	for _, m := range []string{http.MethodGet, http.MethodPut} {
 		if rr := noteDo(t, router, m, notePath(1), "", `{"note":"x"}`); rr.Code != http.StatusUnauthorized {
 			t.Errorf("%s without token = %d, want 401", m, rr.Code)
@@ -65,7 +66,7 @@ func TestUserNote_RequiresAuth(t *testing.T) {
 
 func TestUserNote_GetMissingIsEmpty(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "note_owner", 4)
 	profileCreateToken(t, database, "note_target", 4)
 	target := noteUserID(t, database, "note_target")
@@ -83,7 +84,7 @@ func TestUserNote_GetMissingIsEmpty(t *testing.T) {
 
 func TestUserNote_PutTrimsAndCaps(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "cap_owner", 4)
 	profileCreateToken(t, database, "cap_target", 4)
 	target := noteUserID(t, database, "cap_target")
@@ -122,7 +123,7 @@ func TestUserNote_PutTrimsAndCaps(t *testing.T) {
 
 func TestUserNote_EmptyDeletes(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "del_owner", 4)
 	profileCreateToken(t, database, "del_target", 4)
 	target := noteUserID(t, database, "del_target")
@@ -144,7 +145,7 @@ func TestUserNote_EmptyDeletes(t *testing.T) {
 
 func TestUserNote_OwnerScoped(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	tokenA := profileCreateToken(t, database, "scope_a", 4)
 	tokenB := profileCreateToken(t, database, "scope_b", 4)
 	profileCreateToken(t, database, "scope_c", 4)
@@ -169,7 +170,7 @@ func TestUserNote_OwnerScoped(t *testing.T) {
 
 func TestUserNote_UnknownTarget404(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "nf_owner", 4)
 	router := buildUserNoteRouter(database)
 	for _, body := range []string{`{"note":"x"}`, `{"note":""}`} {
@@ -184,7 +185,7 @@ func TestUserNote_UnknownTarget404(t *testing.T) {
 
 func TestUserNote_ErasedTargetThen404(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "er_owner", 4)
 	profileCreateToken(t, database, "er_target", 4)
 	target := noteUserID(t, database, "er_target")
@@ -212,7 +213,7 @@ func TestUserNote_ErasedTargetThen404(t *testing.T) {
 
 func TestUserNote_ConcurrentWritersLastWins(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "race_owner", 4)
 	profileCreateToken(t, database, "race_target", 4)
 	target := noteUserID(t, database, "race_target")
@@ -241,7 +242,7 @@ func TestUserNote_ConcurrentWritersLastWins(t *testing.T) {
 
 func TestUserNote_RateLimited(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "rl_owner", 4)
 	profileCreateToken(t, database, "rl_target", 4)
 	target := noteUserID(t, database, "rl_target")
@@ -258,7 +259,7 @@ func TestUserNote_RateLimited(t *testing.T) {
 
 func TestUserNote_PutWithoutNoteFieldRefused(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "nf_owner", 4)
 	profileCreateToken(t, database, "nf_target", 4)
 	target := noteUserID(t, database, "nf_target")
@@ -278,7 +279,7 @@ func TestUserNote_PutWithoutNoteFieldRefused(t *testing.T) {
 
 func TestUserNote_MaxLengthEscapedBodyAccepted(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "esc_owner", 4)
 	profileCreateToken(t, database, "esc_target", 4)
 	target := noteUserID(t, database, "esc_target")

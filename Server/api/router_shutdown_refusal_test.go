@@ -7,6 +7,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The real router must hand Runtime.Shutdown to the admin API: with the
@@ -16,7 +17,7 @@ import (
 // (to a GitHub lookup instead).
 func TestRouter_UpdateApplyRefusedOnceShutdownBegins(t *testing.T) {
 	t.Setenv("OWNCORD_CONTAINER", "0")
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{Server: config.ServerConfig{Name: "Test Server", Port: 8443}}
 	rt, err := app.StartRuntime(cfg, database, nil, testRuntimeInputs(cfg))

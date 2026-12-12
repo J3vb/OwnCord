@@ -6,116 +6,14 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
-
-// testSchema mirrors the production migration but kept inline so tests are
-// portable and don't depend on the real migrations embed.
-var testSchema = []byte(`
-CREATE TABLE IF NOT EXISTS roles (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    name        TEXT    NOT NULL UNIQUE,
-    color       TEXT,
-    permissions INTEGER NOT NULL DEFAULT 0,
-    position    INTEGER NOT NULL DEFAULT 0,
-    is_default  INTEGER NOT NULL DEFAULT 0,
-    hoist       INTEGER NOT NULL DEFAULT 0,
-    mentionable INTEGER NOT NULL DEFAULT 0
-);
-
-INSERT OR IGNORE INTO roles (id, name, color, permissions, position, is_default) VALUES
-    (1, 'Owner',     '#E74C3C', 2147483647, 100, 0),
-    (2, 'Admin',     '#F39C12', 1073741823,  80, 0),
-    (3, 'Moderator', '#3498DB', 1048575,     60, 0),
-    (4, 'Member',    NULL,      1635,     40, 1);
-
-CREATE TABLE IF NOT EXISTS users (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    username    TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-    password    TEXT    NOT NULL,
-    avatar      TEXT,
-    role_id     INTEGER NOT NULL DEFAULT 4 REFERENCES roles(id),
-    totp_secret TEXT,
-    status      TEXT    NOT NULL DEFAULT 'offline',
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_seen   TEXT,
-    banned      INTEGER NOT NULL DEFAULT 0,
-    ban_reason  TEXT,
-    ban_expires TEXT,
-    registration_status TEXT NOT NULL DEFAULT 'active',
-    identity_public_key TEXT,
-    display_name TEXT,
-    about TEXT,
-    custom_status TEXT,
-    custom_status_expires_at TEXT,
-    banner_id TEXT,
-    banner_color TEXT
-);
-
-CREATE TABLE IF NOT EXISTS user_roles (
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, role_id)
-) WITHOUT ROWID;
-
-CREATE TRIGGER IF NOT EXISTS user_roles_on_user_insert AFTER INSERT ON users
-BEGIN
-    INSERT OR IGNORE INTO user_roles (user_id, role_id)
-    SELECT NEW.id, r.id FROM roles r WHERE r.id = NEW.role_id;
-END;
-
-CREATE TABLE IF NOT EXISTS erasure_jobs (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL,
-    state   TEXT    NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sessions (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token      TEXT    NOT NULL UNIQUE,
-    device     TEXT,
-    ip_address TEXT,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_used  TEXT    NOT NULL DEFAULT (datetime('now')),
-    expires_at TEXT    NOT NULL,
-    unseen     INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS recovery_kits (
-    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    verifier   TEXT    NOT NULL,
-    created_at TEXT    NOT NULL,
-    used_at    TEXT
-);
-CREATE TABLE IF NOT EXISTS recovery_assists (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    verifier TEXT NOT NULL,
-    issued_by INTEGER NOT NULL,
-    verification TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
-
-CREATE TABLE IF NOT EXISTS invites (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    code        TEXT    NOT NULL UNIQUE,
-    created_by  INTEGER NOT NULL REFERENCES users(id),
-    redeemed_by INTEGER REFERENCES users(id),
-    max_uses    INTEGER,
-    use_count   INTEGER NOT NULL DEFAULT 0,
-    expires_at  TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-    revoked     INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS idx_invites_code ON invites(code);
-`)
 
 // ─── User tests ──────────────────────────────────────────────────────────────
 
 func TestCreateUser_Success(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id := mustCreateUser(t, database, "alice", "hash123", 4)
 	if id <= 0 {
 		t.Errorf("CreateUser returned id = %d, want > 0", id)
@@ -124,7 +22,7 @@ func TestCreateUser_Success(t *testing.T) {
 
 func TestCreateUser_DuplicateUsername(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	mustCreateUser(t, database, "bob", "hash1", 4)
 	_, err := database.CreateUser(context.Background(), "bob", "hash2", 4)
 	if err == nil {
@@ -134,7 +32,7 @@ func TestCreateUser_DuplicateUsername(t *testing.T) {
 
 func TestCreateUser_CaseInsensitiveDuplicate(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	mustCreateUser(t, database, "Charlie", "hash1", 4)
 	_, err := database.CreateUser(context.Background(), "charlie", "hash2", 4)
 	if err == nil {
@@ -144,7 +42,7 @@ func TestCreateUser_CaseInsensitiveDuplicate(t *testing.T) {
 
 func TestGetUserByUsername_Found(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	_, _ = database.CreateUser(context.Background(), "dave", "hashDave", 4)
 
 	user, err := database.GetUserByUsername(context.Background(), "dave")
@@ -159,7 +57,7 @@ func TestGetUserByUsername_Found(t *testing.T) {
 
 func TestGetUserByUsername_CaseInsensitive(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	_, _ = database.CreateUser(context.Background(), "Eve", "hashEve", 4)
 
 	user, err := database.GetUserByUsername(context.Background(), "EVE")
@@ -171,7 +69,7 @@ func TestGetUserByUsername_CaseInsensitive(t *testing.T) {
 
 func TestGetUserByUsername_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	user, err := database.GetUserByUsername(context.Background(), "nobody")
 	mustDo(t, "GetUserByUsername(not found)", err)
 	if user != nil {
@@ -181,7 +79,7 @@ func TestGetUserByUsername_NotFound(t *testing.T) {
 
 func TestGetUserByID_Found(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(context.Background(), "frank", "hashFrank", 4)
 
 	user := mustGetUserByID(t, database, id)
@@ -192,7 +90,7 @@ func TestGetUserByID_Found(t *testing.T) {
 
 func TestGetUserByID_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	user := mustGetUserByID(t, database, 999)
 	if user != nil {
 		t.Error("GetUserByID returned non-nil for missing user")
@@ -201,7 +99,7 @@ func TestGetUserByID_NotFound(t *testing.T) {
 
 func TestUpdateUserStatus(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(context.Background(), "grace", "hash", 4)
 
 	mustDo(t, "UpdateUserStatus", database.UpdateUserStatus(context.Background(), id, "online"))
@@ -213,7 +111,7 @@ func TestUpdateUserStatus(t *testing.T) {
 
 func TestBanUser_Permanent(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(context.Background(), "hank", "hash", 4)
 
 	mustDo(t, "BanUser", database.BanUser(context.Background(), id, "spam", nil))
@@ -228,7 +126,7 @@ func TestBanUser_Permanent(t *testing.T) {
 
 func TestBanUser_Temporary(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(context.Background(), "ivan", "hash", 4)
 	expires := time.Now().Add(24 * time.Hour)
 
@@ -246,7 +144,7 @@ func TestBanUser_Temporary(t *testing.T) {
 
 func TestCreateSession_Success(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "jack", "hash", 4)
 
 	id, err := database.CreateSession(context.Background(), uid, "tokenHash1", "GoTest/1.0", "127.0.0.1")
@@ -258,7 +156,7 @@ func TestCreateSession_Success(t *testing.T) {
 
 func TestGetSessionByTokenHash_Found(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "kate", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), uid, "myTokenHash", "GoTest/1.0", "127.0.0.1")
 
@@ -274,7 +172,7 @@ func TestGetSessionByTokenHash_Found(t *testing.T) {
 
 func TestGetSessionByTokenHash_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	sess, err := database.GetSessionByTokenHash(context.Background(), "nonexistent")
 	mustDo(t, "GetSessionByTokenHash(not found)", err)
 	if sess != nil {
@@ -284,7 +182,7 @@ func TestGetSessionByTokenHash_NotFound(t *testing.T) {
 
 func TestGetSessionWithBanStatus_Found(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "zara", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), uid, "banCheckToken", "GoTest/1.0", "127.0.0.1")
 
@@ -303,7 +201,7 @@ func TestGetSessionWithBanStatus_Found(t *testing.T) {
 
 func TestGetSessionWithBanStatus_BannedUser(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "banned-zara", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), uid, "bannedToken", "GoTest/1.0", "127.0.0.1")
 	mustDo(t, "BanUser", database.BanUser(context.Background(), uid, "rule violation", nil))
@@ -323,7 +221,7 @@ func TestGetSessionWithBanStatus_BannedUser(t *testing.T) {
 
 func TestGetSessionWithBanStatus_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	result, err := database.GetSessionWithBanStatus(context.Background(), "nonexistent")
 	mustDo(t, "GetSessionWithBanStatus(not found)", err)
 	if result != nil {
@@ -336,7 +234,7 @@ func TestGetSessionWithBanStatus_NotFound(t *testing.T) {
 // state must ride along per row.
 func TestGetSessionsWithBanStatusBatch(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	okUID, _ := database.CreateUser(context.Background(), "batch-ok", "hash", 4)
 	banUID, _ := database.CreateUser(context.Background(), "batch-banned", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), okUID, "batchTokenOK", "GoTest/1.0", "127.0.0.1")
@@ -378,7 +276,7 @@ func TestGetSessionsWithBanStatusBatch(t *testing.T) {
 
 func TestGetSessionsWithBanStatusBatch_Empty(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	result, err := database.GetSessionsWithBanStatusBatch(context.Background(), nil)
 	mustDo(t, "GetSessionsWithBanStatusBatch(nil)", err)
 	if len(result) != 0 {
@@ -388,7 +286,7 @@ func TestGetSessionsWithBanStatusBatch_Empty(t *testing.T) {
 
 func TestDeleteSession(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "leo", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), uid, "delToken", "GoTest/1.0", "127.0.0.1")
 
@@ -401,7 +299,7 @@ func TestDeleteSession(t *testing.T) {
 
 func TestDeleteExpiredSessions(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "mia", "hash", 4)
 
 	// Insert an already-expired session directly via Exec.
@@ -432,7 +330,7 @@ func TestDeleteExpiredSessions(t *testing.T) {
 
 func TestTouchSession(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "noah", "hash", 4)
 	_, _ = database.CreateSession(context.Background(), uid, "touchToken", "GoTest/1.0", "127.0.0.1")
 
@@ -453,7 +351,7 @@ func TestTouchSession(t *testing.T) {
 
 func TestCreateInvite_Success(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "olivia", "hash", 4)
 
 	code, err := database.CreateInvite(context.Background(), uid, 0, nil)
@@ -465,7 +363,7 @@ func TestCreateInvite_Success(t *testing.T) {
 
 func TestGetInvite_Found(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "pedro", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 5, nil)
 
@@ -484,7 +382,7 @@ func TestGetInvite_Found(t *testing.T) {
 
 func TestGetInvite_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	inv, err := database.GetInvite(context.Background(), "bogus")
 	mustDo(t, "GetInvite(not found)", err)
 	if inv != nil {
@@ -494,7 +392,7 @@ func TestGetInvite_NotFound(t *testing.T) {
 
 func TestRevokeInvite(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "uma", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 0, nil)
 
@@ -508,7 +406,7 @@ func TestRevokeInvite(t *testing.T) {
 
 func TestCreateInvite_UnlimitedUses(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "vera", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 0, nil) // 0 = unlimited
 
@@ -524,7 +422,7 @@ func TestCreateInvite_UnlimitedUses(t *testing.T) {
 // its use_count incremented in one operation.
 func TestUseInviteAtomic_Success(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "atomic_user1", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 0, nil)
 
@@ -540,7 +438,7 @@ func TestUseInviteAtomic_Success(t *testing.T) {
 // multiple sequential calls.
 func TestUseInviteAtomic_IncrementsUses(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "atomic_user2", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 5, nil)
 
@@ -560,7 +458,7 @@ func TestUseInviteAtomic_IncrementsUses(t *testing.T) {
 // modifying the database.
 func TestUseInviteAtomic_Revoked(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "atomic_user3", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 0, nil)
 	_ = database.RevokeInvite(context.Background(), code)
@@ -579,7 +477,7 @@ func TestUseInviteAtomic_Revoked(t *testing.T) {
 // TestUseInviteAtomic_Expired returns an error for an expired invite.
 func TestUseInviteAtomic_Expired(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "atomic_user4", "hash", 4)
 
 	past := time.Now().Add(-time.Hour)
@@ -594,7 +492,7 @@ func TestUseInviteAtomic_Expired(t *testing.T) {
 // reached its maximum use count.
 func TestUseInviteAtomic_ExceedsMaxUses(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "atomic_user5", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 1, nil)
 
@@ -607,7 +505,7 @@ func TestUseInviteAtomic_ExceedsMaxUses(t *testing.T) {
 // TestUseInviteAtomic_NotFound returns an error for a completely unknown code.
 func TestUseInviteAtomic_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	if err := database.UseInviteAtomic(context.Background(), "doesnotexist"); err == nil {
 		t.Error("UseInviteAtomic returned nil error for unknown code, want error")
@@ -619,7 +517,7 @@ func TestUseInviteAtomic_NotFound(t *testing.T) {
 // fail; the use_count must end up at 1.
 func TestUseInviteAtomic_ConcurrentSameCode(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "atomic_user6", "hash", 4)
 	code, _ := database.CreateInvite(context.Background(), uid, 1, nil)
 
@@ -654,7 +552,7 @@ func TestUseInviteAtomic_ConcurrentSameCode(t *testing.T) {
 
 func TestUnbanUser_ClearsBan(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(context.Background(), "unban_target", "hash", 4)
 
 	mustDo(t, "BanUser", database.BanUser(context.Background(), id, "spam", nil))
@@ -680,7 +578,7 @@ func TestUnbanUser_ClearsBan(t *testing.T) {
 
 func TestUnbanUser_NonexistentUser(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	// Unbanning nonexistent user should not error.
 	if err := database.UnbanUser(context.Background(), 99999); err != nil {
@@ -692,7 +590,7 @@ func TestUnbanUser_NonexistentUser(t *testing.T) {
 
 func TestResetAllUserStatuses(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id1, _ := database.CreateUser(context.Background(), "status_u1", "hash", 4)
 	id2, _ := database.CreateUser(context.Background(), "status_u2", "hash", 4)
 
@@ -717,7 +615,7 @@ func TestResetAllUserStatuses(t *testing.T) {
 
 func TestResetAllUserStatuses_AlreadyOffline(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	_, _ = database.CreateUser(context.Background(), "offline_user", "hash", 4)
 
 	// Should not error when all users are already offline.
@@ -730,7 +628,7 @@ func TestResetAllUserStatuses_AlreadyOffline(t *testing.T) {
 
 func TestListMembers_Empty(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 
 	members, err := database.ListMembers(context.Background())
 	mustDo(t, "ListMembers", err)
@@ -741,7 +639,7 @@ func TestListMembers_Empty(t *testing.T) {
 
 func TestListMembers_ExcludesBanned(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id1, _ := database.CreateUser(context.Background(), "member_visible", "hash", 4)
 	id2, _ := database.CreateUser(context.Background(), "member_banned", "hash", 4)
 	_ = database.BanUser(context.Background(), id2, "test ban", nil)
@@ -769,7 +667,7 @@ func TestListMembers_ExcludesBanned(t *testing.T) {
 // and post again.
 func TestListMembers_LapsedTempBan_StillIncluded(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	_, _ = database.CreateUser(context.Background(), "member_visible", "hash", 4)
 	id2, _ := database.CreateUser(context.Background(), "member_lapsed_ban", "hash", 4)
 
@@ -794,7 +692,7 @@ func TestListMembers_LapsedTempBan_StillIncluded(t *testing.T) {
 
 func TestListMembers_SortedByUsername(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	_, _ = database.CreateUser(context.Background(), "zeta_user", "hash", 4)
 	_, _ = database.CreateUser(context.Background(), "alpha_user", "hash", 4)
 	_, _ = database.CreateUser(context.Background(), "mid_user", "hash", 4)
@@ -816,7 +714,7 @@ func TestListMembers_SortedByUsername(t *testing.T) {
 
 func TestUpdateUserIdentityKey_RoundTrip(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id := mustCreateUser(t, database, "idkey_user", "hash", 4)
 
 	key := "BAsE64iDeNtItYkEy+/=="
@@ -830,7 +728,7 @@ func TestUpdateUserIdentityKey_RoundTrip(t *testing.T) {
 
 func TestUpdateUserIdentityKey_LastWriteWins(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id := mustCreateUser(t, database, "idkey_rotate", "hash", 4)
 
 	first := "Zmlyc3RrZXk="
@@ -846,7 +744,7 @@ func TestUpdateUserIdentityKey_LastWriteWins(t *testing.T) {
 
 func TestListMembers_IncludesIdentityKey(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id := mustCreateUser(t, database, "idkey_member", "hash", 4)
 	key := "bWVtYmVya2V5"
 	mustDo(t, "UpdateUserIdentityKey", database.UpdateUserIdentityKey(context.Background(), id, &key))

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -34,7 +35,7 @@ func TestRegister_ModeMatrix(t *testing.T) {
 		for _, st := range states {
 			t.Run(mode+"/"+string(st), func(t *testing.T) {
 				ctx := context.Background()
-				database := newAuthTestDB(t)
+				database := testdb.Open(t)
 				router := buildAuthRouter(database, auth.NewRateLimiter())
 				setSetting(t, database, "registration_mode", mode)
 				ownerID, err := database.CreateUser(ctx, "owner", "hash", 1)
@@ -106,7 +107,7 @@ func TestRegister_ModeMatrix(t *testing.T) {
 func TestRegister_ApprovalMode_LockedUntilApproved(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	setSetting(t, database, "registration_mode", "approval")
 

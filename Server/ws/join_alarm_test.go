@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
 // A join alarm reaches the connected moderation-bit holders only, and names no account.
 func TestSendJoinAlarm_OnlyModerators(t *testing.T) {
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	ownerID := mustCreateUser(t, database, "ja-owner", 1)
 	modID := mustCreateUser(t, database, "ja-mod", 3)

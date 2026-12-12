@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -16,7 +17,7 @@ import (
 // member_update_batch, which names each member under members[].user_id, and a
 // join-to-create room's channel_update, which names its owner under temp_owner_id.
 func TestEventNamesUser_RingAndSQLPredicateAgree(t *testing.T) {
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	const uid, other = 42, 43
 	frames := []struct {

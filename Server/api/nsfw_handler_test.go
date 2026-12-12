@@ -15,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -22,7 +23,7 @@ import (
 
 func newNSFWTestDB(t *testing.T) *db.DB {
 	t.Helper()
-	return openMigratedDB(t)
+	return testdb.Open(t)
 }
 
 func buildNSFWRouter(database *db.DB, broadcaster api.DMBroadcaster) http.Handler {

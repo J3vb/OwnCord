@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 var forwardSeq atomic.Int64
@@ -27,7 +28,7 @@ type forwardFixture struct {
 
 func newForwardFixture(t *testing.T) forwardFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	f := forwardFixture{database: database}
 	f.author = seedUser(t, database, "author")
 	f.forwarder = seedUser(t, database, "forwarder")

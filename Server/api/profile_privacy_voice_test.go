@@ -7,6 +7,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"github.com/go-chi/chi/v5"
@@ -30,7 +31,7 @@ func (b *privacyEvictBroadcaster) DisconnectFromVoiceInChannel(_ context.Context
 func TestPutPrivacy_DMsOffEvictsUntrustedCounterpartFromVoice(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	bc := &privacyEvictBroadcaster{}
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()

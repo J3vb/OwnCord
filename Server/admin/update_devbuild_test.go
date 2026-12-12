@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/updater"
 )
 
@@ -17,7 +18,7 @@ func devBuildAPI(t *testing.T, hits *atomic.Int32) (http.Handler, string) {
 	t.Cleanup(admin.SetInstallWritable(func() error { return nil }))
 	u := updater.NewUpdater("dev", "", "J3vb", "OwnCord")
 	u.SetBaseURL(releaseServer(t, hits).URL)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "dev", nil, u, nil, nil, newTestServices(database))
 	return handler, createAdminUser(t, database)
 }

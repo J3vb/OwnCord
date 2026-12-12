@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -17,7 +18,7 @@ import (
 // pins that the configured quality, plumbed through HubOptions, is the
 // fallback used when a channel has no per-channel override.
 func TestVoiceJoin_UsesConfiguredQualityFallback(t *testing.T) {
-	database := openVoiceTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 
 	lk := healthyLiveKitClient(t)

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -33,7 +34,7 @@ func decodeDMInfo(t *testing.T, rr *httptest.ResponseRecorder) db.DMChannelInfo 
 // groupFixture stands up three users and returns their tokens.
 func groupFixture(t *testing.T) (*db.DB, http.Handler, *mockBroadcaster, []string) {
 	t.Helper()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &mockBroadcaster{}
 	router := buildDMRouter(database, bc)
 	tokens := []string{

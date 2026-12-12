@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/go-chi/chi/v5"
@@ -36,7 +37,7 @@ func doDeleteAvatar(router http.Handler, token string) *httptest.ResponseRecorde
 
 func TestDeleteAvatar_ClearsAndBroadcastsNull(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	spy := &userUpdateSpy{}
 	router := buildAvatarDeleteRouter(database, store, spy)
@@ -77,7 +78,7 @@ func TestDeleteAvatar_ClearsAndBroadcastsNull(t *testing.T) {
 // must survive: the route sends no username snapshot.
 func TestDeleteAvatar_KeepsConcurrentRename(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildAvatarDeleteRouter(database, nil, &userUpdateSpy{})
 	token := uploadCreateToken(t, database, "old_name", 4)
 	u, err := database.GetUserByUsername(context.Background(), "old_name")
@@ -102,7 +103,7 @@ func TestDeleteAvatar_KeepsConcurrentRename(t *testing.T) {
 
 func TestDeleteAvatar_IdempotentWithoutAvatar(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildAvatarDeleteRouter(database, nil, &userUpdateSpy{})
 	token := uploadCreateToken(t, database, "no_avatar", 4)
 	for i := range 2 {

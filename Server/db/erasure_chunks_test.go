@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -247,7 +248,7 @@ func TestEraseAccount_WriterInterleavesBetweenChunks(t *testing.T) {
 // lock).
 func TestEraseAccount_FaultAfterFirstChunkLeavesQueuedJob(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	db.SetErasureChunkHookForTest(database, func(stage string, chunk int) error {
@@ -286,7 +287,7 @@ func TestEraseAccount_FaultAfterFirstChunkLeavesQueuedJob(t *testing.T) {
 // finishes. A queued job is not a finished one.
 func TestEraseAccountDrain_DeadlineStopsBetweenChunks(t *testing.T) {
 	defer db.SetErasureChunkSizesForTest(2, 10)()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	if _, err := database.EraseAccountLock(ctx, sub.id, true); err != nil {
@@ -317,7 +318,7 @@ func TestEraseAccountDrain_DeadlineStopsBetweenChunks(t *testing.T) {
 // only at rows written since the lock.
 func TestEraseAccountFinish_SweepsEventsWrittenSinceTheLock(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	if _, err := database.EraseAccountLock(ctx, sub.id, true); err != nil {
@@ -342,7 +343,7 @@ func TestEraseAccountFinish_SweepsEventsWrittenSinceTheLock(t *testing.T) {
 // was ever counted.
 func TestEraseAccountLock_RefusesLaterMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	if _, err := database.EraseAccountLock(ctx, sub.id, true); err != nil {

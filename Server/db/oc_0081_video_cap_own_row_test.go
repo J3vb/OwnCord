@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // OC-0081: EnableCameraIfUnderLimit's guard subquery counted every video
@@ -16,7 +18,7 @@ import (
 
 func TestVoice_EnableCameraIfUnderLimit_ReEnableIdempotentAtCap(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cam-reen-u1")
 	chanID := seedVoiceChannel(t, database, "cam-reen-ch")
 	_ = database.JoinVoiceChannel(context.Background(), u1, chanID)
@@ -36,7 +38,7 @@ func TestVoice_EnableCameraIfUnderLimit_ReEnableIdempotentAtCap(t *testing.T) {
 
 func TestVoice_EnableCameraIfUnderLimit_OtherUserStillRefusedAtCap(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cam-cap-u1")
 	u2 := seedVoiceUser(t, database, "cam-cap-u2")
 	chanID := seedVoiceChannel(t, database, "cam-cap-ch")
@@ -55,7 +57,7 @@ func TestVoice_EnableCameraIfUnderLimit_OtherUserStillRefusedAtCap(t *testing.T)
 
 func TestVoice_EnableCameraIfUnderLimit_OwnScreenshareStillCounts(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cam-ss-u1")
 	chanID := seedVoiceChannel(t, database, "cam-ss-ch")
 	_ = database.JoinVoiceChannel(context.Background(), u1, chanID)
@@ -73,7 +75,7 @@ func TestVoice_EnableCameraIfUnderLimit_OwnScreenshareStillCounts(t *testing.T) 
 
 func TestVoice_EnableScreenshareIfUnderLimit_ReEnableIdempotentAtCap(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "ss-reen-u1")
 	chanID := seedVoiceChannel(t, database, "ss-reen-ch")
 	_ = database.JoinVoiceChannel(context.Background(), u1, chanID)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Migration 044 and the counter rows themselves (B5-2). The admission and
@@ -59,7 +60,7 @@ func TestMigration044_SeedsCountersFromAttachmentsAndSkipsLegacyOrphans(t *testi
 // over refuses, a zero quota is unlimited, and a release floors at zero.
 func TestChargeUserStorage_GuardIsExactAtTheBoundary(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if _, err := database.ExecContext(ctx, `INSERT INTO users (id, username, password, role_id) VALUES (10, 'alice', 'x', 4)`); err != nil {
 		t.Fatal(err)
@@ -88,7 +89,7 @@ func TestChargeUserStorage_GuardIsExactAtTheBoundary(t *testing.T) {
 // theirs), and erasing the account takes the row with it.
 func TestUserStorage_RowSurvivesRetentionAtZeroAndDiesWithTheAccount(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -126,7 +127,7 @@ func TestUserStorage_RowSurvivesRetentionAtZeroAndDiesWithTheAccount(t *testing.
 // guard sees them on the first charge.
 func TestChargeUserStorage_NewCounterStartsFromExistingAttachments(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	for _, q := range []string{
 		`INSERT INTO users (id, username, password, role_id) VALUES (10, 'alice', 'x', 4)`,

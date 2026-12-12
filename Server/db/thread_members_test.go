@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func followers(t *testing.T, d *db.DB, thread int64) []int64 {
@@ -152,7 +153,7 @@ func TestThreadMembers_CascadeOnThreadAndUserDelete(t *testing.T) {
 
 func TestCreateThread_JoinsTheOwner(t *testing.T) {
 	t.Parallel()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedThreadUser(t, d, "owner")
 	parent, err := d.CreateChannel(ctx, "general", "text", "", "", 0)

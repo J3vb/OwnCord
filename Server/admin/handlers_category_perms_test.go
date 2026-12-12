@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -34,7 +35,7 @@ type catPermFixture struct {
 
 func newCatPermFixture(t *testing.T) *catPermFixture {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	f := &catPermFixture{t: t, database: database, hub: &mockHub{}, inv: &mockPermInvalidator{}}
 	f.handler = admin.NewAdminAPI(database, "1.0.0", f.hub, nil, nil, nil, newTestServicesFor(database, f.hub, f.inv))
 	f.admin = createAdminUser(t, database)

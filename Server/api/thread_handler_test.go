@@ -10,6 +10,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -17,7 +18,7 @@ import (
 
 func TestThreadList_PaginationArchivedAndGate(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	r := chi.NewRouter()
 	svc := service.New(database, auth.NewRateLimiter())
@@ -109,7 +110,7 @@ type forumListPage struct {
 
 func forumListSetup(t *testing.T) (r chi.Router, token string, forum int64, tags []db.ForumTag, posts []int64, database *db.DB) {
 	t.Helper()
-	database = newChannelTestDB(t)
+	database = testdb.Open(t)
 	ctx := context.Background()
 	r = chi.NewRouter()
 	api.MountThreadRoutes(r, service.New(database, auth.NewRateLimiter()))
@@ -238,7 +239,7 @@ func TestThreadList_ForumParamErrors(t *testing.T) {
 // A text-channel parent lists as before; sort is accepted, a tag filter is not.
 func TestThreadList_TextParentKeepsBehaviour(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	r := chi.NewRouter()
 	api.MountThreadRoutes(r, service.New(database, auth.NewRateLimiter()))

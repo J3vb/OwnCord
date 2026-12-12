@@ -32,6 +32,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -73,7 +74,7 @@ func (l *tinySendBufListener) Accept() (net.Conn, error) {
 // past, for margin.
 func TestServeWS_HandshakeWrite_TimesOutOnStalledPeer(t *testing.T) {
 	t.Parallel()
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)
 	go hub.Run()

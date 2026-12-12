@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── GET /admin/api/channels ──────────────────────────────────────────────────
@@ -107,35 +108,6 @@ func TestAdminAPI_DeleteChannel_OK(t *testing.T) {
 func TestAdminAPI_DeleteChannel_CleansVoiceBeforeDBDelete(t *testing.T) {
 	database, hub, handler, token := newAdminHarnessWithHub(t)
 
-	// The minimal admin schema has no voice_states; create it with the real
-	// FK cascade — the cascade IS the hazard: it wipes the rows the cleanup
-	// needs if the delete runs first.
-	if _, err := database.ExecContext(context.Background(), `
-		CREATE TABLE voice_states (
-			user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-			channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-			muted      INTEGER NOT NULL DEFAULT 0,
-			deafened   INTEGER NOT NULL DEFAULT 0,
-			speaking   INTEGER NOT NULL DEFAULT 0,
-			joined_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-			camera     INTEGER NOT NULL DEFAULT 0,
-			screenshare INTEGER NOT NULL DEFAULT 0,
-			server_muted INTEGER NOT NULL DEFAULT 0,
-			server_deafened INTEGER NOT NULL DEFAULT 0
-		)`); err != nil {
-		t.Fatalf("create voice_states: %v", err)
-	}
-	if _, err := database.ExecContext(context.Background(), `
-		CREATE TABLE voice_channel_sessions (
-			channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
-			started_at TEXT    NOT NULL,
-			status     TEXT    NOT NULL DEFAULT '',
-			status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-			rev        INTEGER NOT NULL DEFAULT 1
-		)`); err != nil {
-		t.Fatalf("create voice_channel_sessions: %v", err)
-	}
-
 	chID, _ := database.AdminCreateChannel(context.Background(), "del-voice", "voice", "", "", 0)
 	uid := mustCreateUser(t, database, "del-voice-user", "hash", 1)
 	if err := database.JoinVoiceChannel(context.Background(), uid, chID); err != nil {
@@ -221,7 +193,7 @@ func TestAdminAPI_CreateChannel_BroadcastsChannelCreate(t *testing.T) {
 }
 
 func TestAdminAPI_CreateChannel_NilHubDoesNotPanic(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	// nil hub: handler must not panic
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)

@@ -10,13 +10,14 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
 // originServer is a running hub behind ServeWS with the given allowed_origins.
 func originServer(t *testing.T, allowedOrigins []string) string {
 	t.Helper()
-	hub := newTestHubDeps(t, openServeTestDB(t), auth.NewRateLimiter(), nil)
+	hub := newTestHubDeps(t, testdb.Open(t), auth.NewRateLimiter(), nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
 	srv := httptest.NewServer(ws.ServeWS(hub, allowedOrigins, 0))

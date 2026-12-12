@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/storage"
 )
 
@@ -16,7 +17,7 @@ import (
 
 func TestUpload_RoutesAreMounted(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "routeuser", 1)
@@ -44,7 +45,7 @@ func TestUpload_RoutesAreMounted(t *testing.T) {
 
 func TestUpload_Success_TextFile(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "uploader1", 1)
@@ -83,7 +84,7 @@ func TestUpload_Success_TextFile(t *testing.T) {
 
 func TestUpload_Success_PNGImage(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "imguploader", 1)
@@ -114,7 +115,7 @@ func TestUpload_Success_PNGImage(t *testing.T) {
 
 func TestUpload_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 
@@ -124,7 +125,7 @@ func TestUpload_Unauthenticated(t *testing.T) {
 
 func TestUpload_InvalidToken(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 
@@ -134,7 +135,7 @@ func TestUpload_InvalidToken(t *testing.T) {
 
 func TestUpload_MissingFileField(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "nofield", 1)
@@ -151,7 +152,7 @@ func TestUpload_MissingFileField(t *testing.T) {
 
 func TestUpload_InvalidMultipartForm(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "badform", 1)
@@ -167,7 +168,7 @@ func TestUpload_InvalidMultipartForm(t *testing.T) {
 
 func TestUpload_BlockedFileType_Executable(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "exeuploader", 1)
@@ -187,7 +188,7 @@ func TestUpload_BlockedFileType_Executable(t *testing.T) {
 
 func TestUpload_BlockedFileType_ShellScript(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "shuploader", 1)
@@ -201,7 +202,7 @@ func TestUpload_BlockedFileType_ShellScript(t *testing.T) {
 
 func TestUpload_BlockedFileType_ELF(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "elfuploader", 1)
@@ -215,7 +216,7 @@ func TestUpload_BlockedFileType_ELF(t *testing.T) {
 
 func TestUpload_RateLimitedAfterBurst(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	limiter := auth.NewRateLimiter()
 	router := buildUploadRouterWithLimiter(database, store, limiter, nil)
@@ -242,7 +243,7 @@ func TestUpload_RateLimitedAfterBurst(t *testing.T) {
 
 func TestUpload_OversizedFileRejected(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	store, err := storage.New(dir, 1)
 	if err != nil {

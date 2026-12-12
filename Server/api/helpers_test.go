@@ -9,13 +9,13 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/fstest"
 )
 
 // requireStatus stops the test when the response status differs from want.
@@ -81,38 +81,6 @@ func decodeBody[T any](t *testing.T, rr *httptest.ResponseRecorder) T {
 	return decodeJSON[T](t, rr.Body.Bytes())
 }
 
-// openMemoryDB opens an empty in-memory database closed with the test.
-func openMemoryDB(t *testing.T) *db.DB {
-	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	return database
-}
-
-// openMigratedDB opens an in-memory database with the full migration set.
-func openMigratedDB(t *testing.T) *db.DB {
-	t.Helper()
-	database := openMemoryDB(t)
-	if err := db.Migrate(database); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
-	return database
-}
-
-// openSchemaDB opens an in-memory database carrying only the given schema.
-func openSchemaDB(t *testing.T, schema []byte) *db.DB {
-	t.Helper()
-	database := openMemoryDB(t)
-	migrFS := fstest.MapFS{"001_schema.sql": {Data: schema}}
-	if err := db.MigrateFS(database, migrFS); err != nil {
-		t.Fatalf("MigrateFS: %v", err)
-	}
-	return database
-}
-
 // createUserToken creates a user with a placeholder password hash plus a
 // long-lived session, and returns the plaintext bearer token
 // (tokenPrefix + username).
@@ -136,7 +104,7 @@ func createUserToken(t *testing.T, database *db.DB, tokenPrefix, username string
 // router mounting the auth routes over both.
 func newAuthEnv(t *testing.T) (*db.DB, *auth.RateLimiter, http.Handler) {
 	t.Helper()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	return database, limiter, buildAuthRouter(database, limiter)
 }
@@ -151,7 +119,9 @@ func postLogin(t *testing.T, router http.Handler, username, password string) *ht
 // the recorded response.
 func serveLocal(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	req.RemoteAddr = "127.0.0.1:9999"
-	return serveRequest(h, req)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
 }
 
 // serveRequest serves req and returns the recorded response.

@@ -12,6 +12,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -35,7 +36,7 @@ func TestAdminAPI_GetSettings_OK(t *testing.T) {
 // The Settings page shows these as read-only facts, so they must be the
 // values the server is running with, not the settings rows of the same name.
 func TestAdminAPI_GetConfigFacts_ReportsRunningConfig(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{Upload: config.UploadConfig{MaxSizeMB: 64}, Voice: config.VoiceConfig{Quality: "low"}}
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 	token := createAdminUser(t, database)
@@ -52,7 +53,7 @@ func TestAdminAPI_GetConfigFacts_ReportsRunningConfig(t *testing.T) {
 // otherwise has to read config.yaml for — and never a secret. The GIF API key
 // and GitHub token must be a boolean "configured", not their value.
 func TestAdminAPI_GetConfigFacts_EffectiveConfigMasksSecrets(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{
 		Server:     config.ServerConfig{Port: 8443, MinFreeDiskMB: 256, MaxWSConnections: 1000},
 		Upload:     config.UploadConfig{MaxSizeMB: 100, UserQuotaMB: 50},
@@ -90,7 +91,7 @@ func TestAdminAPI_GetConfigFacts_EffectiveConfigMasksSecrets(t *testing.T) {
 // The host path and endpoints are for an ADMINISTRATOR or the owner only; a
 // MANAGE_SERVER-only caller reads the rest of the card without them.
 func TestAdminAPI_GetConfigFacts_PathsAndURLsAdminOnly(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{
 		Server: config.ServerConfig{Port: 8443},
 		Voice:  config.VoiceConfig{LiveKitURL: "ws://localhost:7880"},
@@ -140,7 +141,7 @@ func TestAdminAPI_GetConfigFacts_ReportsRunningLogLevel(t *testing.T) {
 		{"", ""},
 	} {
 		t.Run(tc.configured, func(t *testing.T) {
-			database := openAdminTestDB(t)
+			database := testdb.Open(t)
 			cfg := &config.Config{Logging: config.LoggingConfig{Level: tc.configured}}
 			handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 			token := createAdminUser(t, database)
@@ -169,7 +170,7 @@ func TestAdminAPI_GetConfigFacts_WithoutRunningConfig(t *testing.T) {
 // a PATCH applies a timed boost the controller itself reverts. The handler is
 // only a thin adapter — the revert timing is the controller's own test.
 func TestAdminAPI_LogLevel_ReadAndSet(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	var lv slog.LevelVar
 	lv.Set(slog.LevelInfo)
 	lvl := admin.NewLogLevelController(&lv, slog.LevelInfo)
@@ -202,7 +203,7 @@ func TestAdminAPI_LogLevel_ReadAndSet(t *testing.T) {
 }
 
 func TestAdminAPI_LogLevel_RefusesBadRequests(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	var lv slog.LevelVar
 	lv.Set(slog.LevelInfo)
 	lvl := admin.NewLogLevelController(&lv, slog.LevelInfo)
@@ -236,7 +237,7 @@ func TestAdminAPI_LogLevel_RefusesBadRequests(t *testing.T) {
 
 // DELETE reverts a boost to the base level at once.
 func TestAdminAPI_LogLevel_DeleteRevertsToBase(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	var lv slog.LevelVar
 	lv.Set(slog.LevelWarn)
 	lvl := admin.NewLogLevelController(&lv, slog.LevelWarn)
@@ -381,7 +382,7 @@ func TestAdminAPI_PatchSettings_AcceptsAllWhitelistedKeys(t *testing.T) {
 
 	for _, key := range whitelistedKeys {
 		t.Run(key, func(t *testing.T) {
-			database := openAdminTestDB(t)
+			database := testdb.Open(t)
 			handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 			token := createAdminUser(t, database)
 
@@ -473,7 +474,7 @@ func TestAdminAPI_PatchSettings_UnrelatedKeyNotBlockedByRequire2FAGate(t *testin
 
 	// A user without TOTP now exists (e.g. created after the gate closed, or
 	// unbanned once a temporary ban lapsed) — CountUsersWithoutTOTP is now > 0.
-	if _, err := database.CreateUser(context.Background(), "no-totp-user", "hash", 3); err != nil {
+	if _, err := database.CreateUser(context.Background(), "no-totp-user", "hash", 4); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
 

@@ -12,11 +12,12 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
-// The admin test schema seeds Owner (id 1, pos 100, ADMINISTRATOR), Admin
-// (id 2, pos 80, everything but ADMINISTRATOR) and Member (id 3, pos 40,
+// The migrations seed Owner (id 1, pos 100, ADMINISTRATOR), Admin
+// (id 2, pos 80, everything but ADMINISTRATOR), Moderator (id 3) and Member (id 4,
 // is_default). createAdminUser signs in as the Owner.
 
 // newRolesHandler wires the full admin API with a mock hub and a recording
@@ -67,7 +68,7 @@ func decodeRole(t *testing.T, body []byte) db.Role {
 // ─── POST /roles ─────────────────────────────────────────────────────────────
 
 func TestAdminAPI_CreateRole_OK(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, hub, _, token := newRolesHandler(t, database)
 
 	w := doRequest(t, handler, http.MethodPost, "/roles", token, map[string]any{
@@ -96,7 +97,7 @@ func TestAdminAPI_CreateRole_OK(t *testing.T) {
 }
 
 func TestAdminAPI_CreateRole_DuplicateNameIsBadRequest(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, token := newRolesHandler(t, database)
 
 	w := doRequest(t, handler, http.MethodPost, "/roles", token, map[string]any{"name": "mEmBeR"})
@@ -104,7 +105,7 @@ func TestAdminAPI_CreateRole_DuplicateNameIsBadRequest(t *testing.T) {
 }
 
 func TestAdminAPI_Roles_RequireManageRoles(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, _ := newRolesHandler(t, database)
 	// A role inside the admin perimeter but without MANAGE_ROLES.
 	if _, err := database.ExecContext(context.Background(),
@@ -121,9 +122,9 @@ func TestAdminAPI_Roles_RequireManageRoles(t *testing.T) {
 	}{
 		{http.MethodGet, "/roles", nil},
 		{http.MethodPost, "/roles", map[string]any{"name": "x"}},
-		{http.MethodPatch, "/roles/3", map[string]any{"name": "x"}},
+		{http.MethodPatch, "/roles/4", map[string]any{"name": "x"}},
 		{http.MethodPatch, "/roles/reorder", map[string]any{"role_ids": []int64{3}}},
-		{http.MethodDelete, "/roles/3", nil},
+		{http.MethodDelete, "/roles/4", nil},
 	} {
 		w := doRequest(t, handler, tc.method, tc.path, token, tc.body)
 		if w.Code != http.StatusForbidden {
@@ -133,7 +134,7 @@ func TestAdminAPI_Roles_RequireManageRoles(t *testing.T) {
 }
 
 func TestAdminAPI_Roles_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, _ := newRolesHandler(t, database)
 
 	if w := doRequest(t, handler, http.MethodGet, "/roles", "", nil); w.Code != http.StatusUnauthorized {
@@ -142,7 +143,7 @@ func TestAdminAPI_Roles_Unauthenticated(t *testing.T) {
 }
 
 func TestAdminAPI_Roles_ServiceUnavailableFailsClosed(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	// nil RoleService: the routes must refuse rather than fall through to an
 	// unchecked write.
 	svc := newTestServices(database)
@@ -156,9 +157,9 @@ func TestAdminAPI_Roles_ServiceUnavailableFailsClosed(t *testing.T) {
 	}{
 		{http.MethodGet, "/roles", nil},
 		{http.MethodPost, "/roles", map[string]any{"name": "x"}},
-		{http.MethodPatch, "/roles/3", map[string]any{"name": "x"}},
+		{http.MethodPatch, "/roles/4", map[string]any{"name": "x"}},
 		{http.MethodPatch, "/roles/reorder", map[string]any{"role_ids": []int64{3}}},
-		{http.MethodDelete, "/roles/3", nil},
+		{http.MethodDelete, "/roles/4", nil},
 	} {
 		w := doRequest(t, handler, tc.method, tc.path, token, tc.body)
 		if w.Code != http.StatusInternalServerError {
@@ -170,10 +171,10 @@ func TestAdminAPI_Roles_ServiceUnavailableFailsClosed(t *testing.T) {
 // ─── GET /roles ──────────────────────────────────────────────────────────────
 
 func TestAdminAPI_ListRoles_CarriesMemberCounts(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, token := newRolesHandler(t, database)
-	createUserWithRole(t, database, "member1", 3)
-	createUserWithRole(t, database, "member2", 3)
+	createUserWithRole(t, database, "member1", 4)
+	createUserWithRole(t, database, "member2", 4)
 
 	w := doRequest(t, handler, http.MethodGet, "/roles", token, nil)
 	requireStatus(t, w, http.StatusOK)
@@ -185,8 +186,8 @@ func TestAdminAPI_ListRoles_CarriesMemberCounts(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if len(list) != 3 {
-		t.Fatalf("got %d roles, want 3", len(list))
+	if len(list) != 4 {
+		t.Fatalf("got %d roles, want 4", len(list))
 	}
 	if list[0].Position < list[len(list)-1].Position {
 		t.Error("roles are not ordered by position descending")
@@ -195,8 +196,8 @@ func TestAdminAPI_ListRoles_CarriesMemberCounts(t *testing.T) {
 	for _, r := range list {
 		counts[r.ID] = r.MemberCount
 	}
-	if counts[3] != 2 {
-		t.Errorf("member count = %d, want 2", counts[3])
+	if counts[4] != 2 {
+		t.Errorf("member count = %d, want 2", counts[4])
 	}
 	if counts[1] != 1 {
 		t.Errorf("owner count = %d, want 1 (the acting admin)", counts[1])
@@ -206,15 +207,15 @@ func TestAdminAPI_ListRoles_CarriesMemberCounts(t *testing.T) {
 // ─── PATCH /roles/{id} ───────────────────────────────────────────────────────
 
 func TestAdminAPI_PatchRole_PermissionChangeInvalidatesAndResyncs(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, hub, inv, token := newRolesHandler(t, database)
-	createUserWithRole(t, database, "member1", 3)
+	createUserWithRole(t, database, "member1", 4)
 
-	w := doRequest(t, handler, http.MethodPatch, "/roles/3", token, map[string]any{
+	w := doRequest(t, handler, http.MethodPatch, "/roles/4", token, map[string]any{
 		"permissions": permissions.ReadMessages,
 	})
 	requireStatus(t, w, http.StatusOK)
-	// The one member of role 3 has their cached mask dropped …
+	// The one member of role 4 has their cached mask dropped …
 	if len(inv.invalidateUserIDs) != 1 || inv.invalidateUserIDs[0] == 0 {
 		t.Errorf("InvalidateUser calls = %v, want the single role member", inv.invalidateUserIDs)
 	}
@@ -231,11 +232,11 @@ func TestAdminAPI_PatchRole_PermissionChangeInvalidatesAndResyncs(t *testing.T) 
 }
 
 func TestAdminAPI_PatchRole_RenameOnlySkipsResync(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, hub, inv, token := newRolesHandler(t, database)
-	createUserWithRole(t, database, "member1", 3)
+	createUserWithRole(t, database, "member1", 4)
 
-	w := doRequest(t, handler, http.MethodPatch, "/roles/3", token, map[string]any{"name": "Regulars"})
+	w := doRequest(t, handler, http.MethodPatch, "/roles/4", token, map[string]any{"name": "Regulars"})
 	requireStatus(t, w, http.StatusOK)
 	if decodeRole(t, w.Body.Bytes()).Name != "Regulars" {
 		t.Errorf("name not applied: %s", w.Body.String())
@@ -254,7 +255,7 @@ func TestAdminAPI_PatchRole_RenameOnlySkipsResync(t *testing.T) {
 }
 
 func TestAdminAPI_PatchRole_HierarchyDenied(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, _ := newRolesHandler(t, database)
 	adminToken := createUserWithRole(t, database, "admin2", 2)
 
@@ -265,12 +266,12 @@ func TestAdminAPI_PatchRole_HierarchyDenied(t *testing.T) {
 	w = doRequest(t, handler, http.MethodPatch, "/roles/2", adminToken, map[string]any{"name": "Superadmin"})
 	expectStatus(t, w, http.StatusForbidden)
 	// … nor push a role up to their own rank.
-	w = doRequest(t, handler, http.MethodPatch, "/roles/3", adminToken, map[string]any{"position": 80})
+	w = doRequest(t, handler, http.MethodPatch, "/roles/4", adminToken, map[string]any{"position": 80})
 	expectStatus(t, w, http.StatusForbidden)
 }
 
 func TestAdminAPI_PatchRole_InvalidIDAndBody(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, token := newRolesHandler(t, database)
 
 	if w := doRequest(t, handler, http.MethodPatch, "/roles/abc", token, map[string]any{}); w.Code != http.StatusBadRequest {
@@ -279,14 +280,14 @@ func TestAdminAPI_PatchRole_InvalidIDAndBody(t *testing.T) {
 	if w := doRequest(t, handler, http.MethodPatch, "/roles/999", token, map[string]any{"name": "x"}); w.Code != http.StatusNotFound {
 		t.Errorf("missing role: status = %d, want 404", w.Code)
 	}
-	req := doRequestRaw(t, handler, http.MethodPatch, "/roles/3", token, "{not json")
+	req := doRequestRaw(t, handler, http.MethodPatch, "/roles/4", token, "{not json")
 	expectStatus(t, req, http.StatusBadRequest)
 }
 
 // ─── DELETE /roles/{id} ──────────────────────────────────────────────────────
 
 func TestAdminAPI_DeleteRole_ReassignsAndBroadcasts(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, hub, inv, token := newRolesHandler(t, database)
 	ctx := context.Background()
 
@@ -308,8 +309,8 @@ func TestAdminAPI_DeleteRole_ReassignsAndBroadcasts(t *testing.T) {
 	if err != nil || user == nil {
 		t.Fatalf("GetUserByID: %v", err)
 	}
-	if user.RoleID != 3 {
-		t.Errorf("member role after delete = %d, want the default role 3", user.RoleID)
+	if user.RoleID != 4 {
+		t.Errorf("member role after delete = %d, want the default role 4", user.RoleID)
 	}
 	if len(inv.invalidateUserIDs) == 0 {
 		t.Error("reassigned member's cached permissions were not invalidated")
@@ -329,7 +330,7 @@ func TestAdminAPI_DeleteRole_ReassignsAndBroadcasts(t *testing.T) {
 }
 
 func TestAdminAPI_DeleteRole_OwnerAndDefaultRefused(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, token := newRolesHandler(t, database)
 
 	// Nothing outranks the Owner role, so the hierarchy check refuses first.
@@ -337,9 +338,9 @@ func TestAdminAPI_DeleteRole_OwnerAndDefaultRefused(t *testing.T) {
 		t.Errorf("delete owner role: status = %d, want 403; body: %s", w.Code, w.Body.String())
 	}
 	// The default role clears the hierarchy check and is stopped by is_default.
-	w := doRequest(t, handler, http.MethodDelete, "/roles/3", token, nil)
+	w := doRequest(t, handler, http.MethodDelete, "/roles/4", token, nil)
 	expectStatus(t, w, http.StatusBadRequest)
-	if role, _ := database.GetRoleByID(context.Background(), 3); role == nil {
+	if role, _ := database.GetRoleByID(context.Background(), 4); role == nil {
 		t.Fatal("the default role was deleted")
 	}
 }
@@ -347,11 +348,11 @@ func TestAdminAPI_DeleteRole_OwnerAndDefaultRefused(t *testing.T) {
 // ─── PATCH /roles/reorder ────────────────────────────────────────────────────
 
 func TestAdminAPI_ReorderRoles_NormalizesAndBroadcasts(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, hub, inv, token := newRolesHandler(t, database)
 
 	w := doRequest(t, handler, http.MethodPatch, "/roles/reorder", token, map[string]any{
-		"role_ids": []int64{3, 2},
+		"role_ids": []int64{4, 3, 2},
 	})
 	requireStatus(t, w, http.StatusOK)
 	list := decodeBody[[]db.Role](t, w)
@@ -359,12 +360,12 @@ func TestAdminAPI_ReorderRoles_NormalizesAndBroadcasts(t *testing.T) {
 	for _, r := range list {
 		positions[r.ID] = r.Position
 	}
-	// Two roles below the owner's 100 take a stride of 33: role 3 above role 2,
-	// with room left below each for a manager to create in. The pair used to be
-	// compacted to 2 and 1, which left none (OC-0374 — the service-side pins are
-	// in service/role_reorder_spacing_test.go).
-	if positions[3] != 66 || positions[2] != 33 {
-		t.Errorf("positions = %v, want role 3 above role 2 (66 and 33)", positions)
+	// Three roles below the owner's 100 take a stride of 25: role 4 above role 3
+	// above role 2, with room left below each for a manager to create in. They
+	// used to be compacted to 3, 2 and 1, which left none (the service-side pins
+	// are in service/role_reorder_spacing_test.go).
+	if positions[4] != 75 || positions[3] != 50 || positions[2] != 25 {
+		t.Errorf("positions = %v, want role 4 above role 3 above role 2 (75, 50 and 25)", positions)
 	}
 	if positions[1] != 100 {
 		t.Errorf("owner position = %d, want it untouched at 100", positions[1])
@@ -383,7 +384,7 @@ func TestAdminAPI_ReorderRoles_NormalizesAndBroadcasts(t *testing.T) {
 }
 
 func TestAdminAPI_ReorderRoles_PartialListRefused(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, hub, _, token := newRolesHandler(t, database)
 
 	w := doRequest(t, handler, http.MethodPatch, "/roles/reorder", token, map[string]any{
@@ -396,12 +397,12 @@ func TestAdminAPI_ReorderRoles_PartialListRefused(t *testing.T) {
 }
 
 func TestAdminAPI_PatchRole_StaleExpectedPermissionsIs409(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, hub, inv, token := newRolesHandler(t, database)
-	createUserWithRole(t, database, "member1", 3)
+	createUserWithRole(t, database, "member1", 4)
 
-	// Role 3's stored mask is not 1, so an editor that loaded 1 is stale.
-	w := doRequest(t, handler, http.MethodPatch, "/roles/3", token, map[string]any{
+	// Role 4's stored mask is not 1, so an editor that loaded 1 is stale.
+	w := doRequest(t, handler, http.MethodPatch, "/roles/4", token, map[string]any{
 		"permissions":          permissions.ReadMessages,
 		"expected_permissions": 1,
 	})
@@ -419,11 +420,11 @@ func TestAdminAPI_PatchRole_StaleExpectedPermissionsIs409(t *testing.T) {
 	rw := doRequest(t, handler, http.MethodGet, "/roles", token, nil)
 	list := decodeBody[[]db.Role](t, rw)
 	for _, r := range list {
-		if r.ID == 3 {
+		if r.ID == 4 {
 			stored = r
 		}
 	}
-	w = doRequest(t, handler, http.MethodPatch, "/roles/3", token, map[string]any{
+	w = doRequest(t, handler, http.MethodPatch, "/roles/4", token, map[string]any{
 		"permissions":          permissions.ReadMessages,
 		"expected_permissions": stored.Permissions,
 	})
@@ -433,7 +434,7 @@ func TestAdminAPI_PatchRole_StaleExpectedPermissionsIs409(t *testing.T) {
 // WP 6.3c: POST and PATCH /roles carry the hoist and mentionable flags. An
 // absent flag is false on create and left alone on update.
 func TestAdminAPI_Roles_HoistAndMentionable(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler, _, _, token := newRolesHandler(t, database)
 
 	w := doRequest(t, handler, http.MethodPost, "/roles", token, map[string]any{

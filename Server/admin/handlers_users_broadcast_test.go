@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // unbanMockHub wraps mockHub (admin/api_mockhub_test.go) and additionally implements
@@ -28,12 +29,12 @@ func (m *unbanMockHub) BroadcastMemberUnban(userID int64) {
 // missing from every connected client's member store until that client
 // reconnects (v022).
 func TestAdminAPI_PatchUser_UnbanBroadcastsMemberUnban(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &unbanMockHub{mockHub: &mockHub{}}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, nil))
 	token := createAdminUser(t, database)
 
-	targetUID := mustCreateUser(t, database, "unbanbroadcast", "hash", 3)
+	targetUID := mustCreateUser(t, database, "unbanbroadcast", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, map[string]any{
 		"banned": true,
@@ -58,12 +59,12 @@ func TestAdminAPI_PatchUser_UnbanBroadcastsMemberUnban(t *testing.T) {
 // role newly gained READ_MESSAGES on never appears in their sidebar until
 // they reconnect (v025).
 func TestAdminAPI_PatchUser_RoleChangeRefreshesVisibility(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, nil))
 	token := createAdminUser(t, database)
 
-	targetUID := mustCreateUser(t, database, "rolerefresh", "hash", 3)
+	targetUID := mustCreateUser(t, database, "rolerefresh", "hash", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, map[string]any{
 		"role_id": 2,
@@ -108,17 +109,17 @@ func (r *roleDeletingInvalidator) InvalidateAll() {}
 // user's socket must not be left subscribed to channels it can no longer
 // read (OC-0045).
 func TestAdminAPI_PatchUser_RoleChangeBroadcastsEvenIfRoleReReadFails(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
-	invalidator := &roleDeletingInvalidator{database: database, deleteRoleID: 2, fallbackRoleID: 3}
+	invalidator := &roleDeletingInvalidator{database: database, deleteRoleID: 2, fallbackRoleID: 4}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, invalidator))
 	token := createAdminUser(t, database)
 
-	targetUID := mustCreateUser(t, database, "roleracetarget", "hash", 3)
+	targetUID := mustCreateUser(t, database, "roleracetarget", "hash", 4)
 
 	// Promote the target to role 2 ("Admin"). The handler's own
 	// InvalidateUser hook fires mid-request and deletes role 2 (reassigning
-	// the target back to role 3 first, exactly like a real admin's DELETE
+	// the target back to role 4 first, exactly like a real admin's DELETE
 	// /admin/api/roles/2 would), so by the time handlePatchUser re-reads
 	// role 2 for its name, GetRoleByID returns (nil, nil).
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, map[string]any{

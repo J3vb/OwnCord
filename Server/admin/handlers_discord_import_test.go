@@ -20,6 +20,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/service/discordimport"
 	"github.com/J3vb/OwnCord/Server/storage"
@@ -78,7 +79,7 @@ type importFixture struct {
 // real runner. maxBytes 0 keeps the default cap.
 func newImportFixture(t *testing.T, maxBytes int64) *importFixture {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	files, err := storage.New(t.TempDir(), 10)
 	if err != nil {
 		t.Fatal(err)
@@ -426,7 +427,7 @@ func (*stubImporter) Latest(context.Context) (discordimport.JobView, error) {
 func (*stubImporter) CategoryExists(context.Context, int64) (bool, error) { return true, nil }
 
 func TestDiscordImport_StartRefusalsMapToStatuses(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	token := createAdminUser(t, database)
 	for name, tc := range map[string]struct {
 		err  error
@@ -454,7 +455,7 @@ func TestDiscordImport_StartRefusalsMapToStatuses(t *testing.T) {
 }
 
 func TestDiscordImport_UnavailableWithoutARunner(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	token := createAdminUser(t, database)
 	h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	for _, tc := range []struct{ method, path string }{
@@ -512,7 +513,7 @@ func TestDiscordImport_BadCategoryIsRefusedBeforeTheBodyIsRead(t *testing.T) {
 }
 
 func TestDiscordImport_RefusesAnUploadTheDiskCannotHold(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	token := createAdminUser(t, database)
 	dir := t.TempDir()
 	h := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{DiscordImport: &stubImporter{}, ImportDir: dir, ImportMaxBytes: 1 << 60})
@@ -531,7 +532,7 @@ func TestDiscordImport_RefusesAnUploadTheDiskCannotHold(t *testing.T) {
 }
 
 func TestDiscordImport_TransferLifetimeScalesWithTheCap(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	token := createAdminUser(t, database)
 	for _, tc := range []struct {
 		max  int64

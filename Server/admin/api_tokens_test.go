@@ -8,12 +8,13 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── API tokens: /admin/api/tokens ───────────────────────────────────────────
 
 func TestAdminAPI_CreateAPIToken_OK(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database) // Owner role
 
@@ -130,7 +131,7 @@ func TestAdminAPI_RevokeAPIToken_NotFound(t *testing.T) {
 // authenticate to /admin/api but must not mint API tokens (the credential that
 // survives password change + bulk logout).
 func TestAdminAPI_Tokens_RequiresOwner(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	adminUID := mustCreateUser(t, database, "adminonly", "hash", 2)
@@ -142,7 +143,7 @@ func TestAdminAPI_Tokens_RequiresOwner(t *testing.T) {
 }
 
 func TestAdminAPI_Tokens_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodGet, "/tokens", "", nil)

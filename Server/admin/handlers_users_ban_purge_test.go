@@ -12,6 +12,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -43,7 +44,7 @@ type banPurgeEnv struct {
 
 func newBanPurgeEnv(t *testing.T) *banPurgeEnv {
 	t.Helper()
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -20,7 +21,7 @@ func execModerationSQL(ctx context.Context, t *testing.T, database *db.DB, query
 // turn (everyone else banned) the SQL count equals the predicate's verdict.
 func TestModerationCoverage_MatchesCanModerate(t *testing.T) {
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	execModerationSQL(ctx, t, database,
 		`INSERT INTO roles (id, name, color, permissions, position, is_default) VALUES (10, 'Root', NULL, ?, 50, 0), (11, 'Plain', NULL, ?, 30, 0), (12, 'Mod', NULL, ?, 20, 0)`,

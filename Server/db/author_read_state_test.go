@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // OC-0454: the send path advances the author's read state inside the
@@ -25,7 +26,7 @@ func assertReadState(t *testing.T, database *db.DB, userID, channelID, want int6
 
 func TestCreateMessageWithMentions_AdvancesAuthorReadState(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedMentionFixture(t, database)
 	ctx := context.Background()
 
@@ -40,7 +41,7 @@ func TestCreateMessageWithMentions_AdvancesAuthorReadState(t *testing.T) {
 
 func TestCreateMessageDelivery_AdvancesAuthorReadStateOnlyOnInsert(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	author := seedUser(t, database, "alice")
 	other := seedUser(t, database, "bob")

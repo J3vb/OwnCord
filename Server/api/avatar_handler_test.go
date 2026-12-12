@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -48,7 +49,7 @@ func doAvatarUpload(t *testing.T, router http.Handler, token, filename string, c
 
 func TestUploadAvatar_StoresAndSetsAvatarURL(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	token := uploadCreateToken(t, database, "pfp_owner", 4)
@@ -80,7 +81,7 @@ func TestUploadAvatar_StoresAndSetsAvatarURL(t *testing.T) {
 
 func TestUploadAvatar_IsReadableByOtherUsersWhileInUse(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	ownerToken := uploadCreateToken(t, database, "avatar_owner", 4)
@@ -112,7 +113,7 @@ func TestUploadAvatar_IsReadableByOtherUsersWhileInUse(t *testing.T) {
 
 func TestUploadAvatar_RejectsNonImageAndOversizedDimensions(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	token := uploadCreateToken(t, database, "avatar_bad", 4)
@@ -139,7 +140,7 @@ func TestUploadAvatar_RejectsNonImageAndOversizedDimensions(t *testing.T) {
 
 func TestUploadAvatar_RequiresAuthAndAFile(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	token := uploadCreateToken(t, database, "avatar_auth", 4)
@@ -163,7 +164,7 @@ func TestUploadAvatar_RequiresAuthAndAFile(t *testing.T) {
 // storage path. handleUploadAvatar currently forwards saveErr verbatim.
 func TestUploadAvatar_StorageErrorDoesNotLeakPath(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	store, err := storage.New(dir, 10)
 	if err != nil {
@@ -180,7 +181,7 @@ func TestUploadAvatar_StorageErrorDoesNotLeakPath(t *testing.T) {
 
 func TestUploadAvatar_NotMountedWithoutStorage(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
 	api.MountProfileRoutes(r, service.New(database, limiter), nil, limiter, nil, nil, nil)
@@ -195,7 +196,7 @@ func TestUploadAvatar_NotMountedWithoutStorage(t *testing.T) {
 
 func TestUpdateProfile_SetsDisplayNameAndAbout(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "bio_user", 4)
 
@@ -235,7 +236,7 @@ func TestUpdateProfile_SetsDisplayNameAndAbout(t *testing.T) {
 
 func TestUpdateProfile_RejectsBadDisplayName(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "dn_user", 4)
 
@@ -259,7 +260,7 @@ func TestUpdateProfile_RejectsBadDisplayName(t *testing.T) {
 
 func TestUpdateProfile_BroadcastCarriesEveryProfileField(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
 	spy := &userUpdateSpy{}
@@ -289,7 +290,7 @@ func TestUpdateProfile_BroadcastCarriesEveryProfileField(t *testing.T) {
 
 func TestLogout_ClearsCustomStatus(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	token := profileCreateToken(t, database, "logout_status", 4)
 
@@ -324,7 +325,7 @@ func (s *userUpdateSpy) BroadcastUserUpdate(u ws.UserUpdate) {
 // or its quota charge behind.
 func TestUploadAvatar_ProfileUpdateFailureRemovesRowAndCharge(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	token := uploadCreateToken(t, database, "pfp_failer", 4)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A ban, temporary or permanent, removes the account's push subscriptions in
@@ -15,7 +17,7 @@ func TestBanUserWithAction_RemovesPushSubscriptions(t *testing.T) {
 		"temporary": new(time.Now().Add(time.Hour)),
 	} {
 		t.Run(name, func(t *testing.T) {
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			ctx := context.Background()
 			seedPushUser(t, database, 1)
 			if err := database.UpdateUserRole(ctx, 1, 1); err != nil { // the owner bans

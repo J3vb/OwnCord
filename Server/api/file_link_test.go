@@ -15,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -34,7 +35,7 @@ type linkFixture struct {
 
 func newLinkFixture(t *testing.T) linkFixture {
 	t.Helper()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	perms := service.NewPermissionService(database, permissions.NewChecker(database))
 	r := chi.NewRouter()
 	api.MountUploadRoutes(r, service.NewSessionService(database), newUploadTestStorage(t), auth.NewRateLimiter(), nil, service.NewUploadService(database, perms))
@@ -401,7 +402,7 @@ func TestFileLinks_PerCredentialCapEvictsItsOwnSoonest(t *testing.T) {
 
 func TestFileLink_IssueIsRateLimitedPerUser(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	perms := service.NewPermissionService(database, permissions.NewChecker(database))
 	r := chi.NewRouter()
