@@ -829,7 +829,7 @@ body .toast-container.toast-container--under-dialog {
   color: var(--text-normal);
 }
 .feedback-notice.feedback-notice--docked {
-  position: static;
+  position: relative;
   width: auto;
   border-color: var(--border-strong);
   border-radius: 14px;
