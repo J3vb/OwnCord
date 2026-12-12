@@ -112,6 +112,19 @@ test("the pattern matches the spec path from the root config and from tests/e2e/
   assert.ok(!re.test(`../native/other-native-extra.spec.ts:287:1 › ${title}`));
 });
 
+test("the pattern matches a spec named relative to its own suite folder", () => {
+  // A config whose top-level testDir is the suite folder (fullstack, admin,
+  // web) names the spec without any folder.
+  const title = "two users see each other";
+  const re = quarantinePattern([entry({ file: "tests/e2e/fullstack/chat.spec.ts", title })]);
+  assert.ok(re.test(`chat.spec.ts:12:1 › ${title}`));
+  assert.ok(re.test(`fullstack/chat.spec.ts:12:1 › ${title}`));
+  assert.ok(re.test(`../fullstack/chat.spec.ts:12:1 › ${title}`));
+  assert.ok(!re.test(`../web/chat.spec.ts:12:1 › ${title}`));
+  assert.ok(!re.test(`group-chat.spec.ts:12:1 › ${title}`));
+  assert.ok(!re.test(`chat.spec.ts:12:1 › another test`));
+});
+
 test("an empty list yields no pattern", () => {
   assert.equal(quarantinePattern([]), undefined);
 });

@@ -53,18 +53,26 @@ function namesTitle(src, title) {
 
 /**
  * RegExp matching every quarantined test, by `file` then `title`. Playwright
- * greps the spec path relative to the config's own folder, so the same spec
- * reads `tests/e2e/native/x.spec.ts` under the root config and
- * `../native/x.spec.ts` under one in `tests/e2e/config/`. The pattern matches
- * the part below `tests/e2e/`, which both spellings share.
+ * greps the spec path relative to the config's rootDir: the config's folder,
+ * or its top-level `testDir` when it sets one. So the same spec reads
+ * `tests/e2e/native/x.spec.ts` under the root config, `../native/x.spec.ts`
+ * under a config in `tests/e2e/config/` with per-project test folders, and
+ * plain `x.spec.ts` under one whose `testDir` is `tests/e2e/native`. The
+ * pattern matches the path below `tests/e2e/` after a slash, or a tail of it
+ * that starts the path (the grep title joins project and path with spaces),
+ * so `../web/x.spec.ts` never matches an entry for `native/x.spec.ts`.
  */
 export function quarantinePattern(entries) {
   if (!entries || entries.length === 0) return undefined;
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const below = (file) => file.replace(/^tests\/e2e\//, "");
-  return new RegExp(
-    entries.map((e) => `(?:^|/)${escape(below(e.file))}.*${escape(e.title)}`).join("|"),
-  );
+  const path = (file) => {
+    const dirs = file.replace(/^tests\/e2e\//, "").split("/");
+    const name = escape(dirs.pop());
+    const full = dirs.map((d) => `${escape(d)}/`).join("");
+    const tail = dirs.reduce((inner, d) => `(?:${inner}${escape(d)}/)?`, "");
+    return `(?:(?:^|/)${full}|(?:^|\\s)${tail})${name}`;
+  };
+  return new RegExp(entries.map((e) => `${path(e.file)}.*${escape(e.title)}`).join("|"));
 }
 
 /**
