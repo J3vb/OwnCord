@@ -225,3 +225,67 @@ test("in the weekly scan every step after the osv-scanner scan runs even when it
     assert.match(step, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step.split("\n")[0]);
   }
 });
+
+// The scans of the parts with no committed lockfile (scripts/checks/osv-shipped.mjs):
+// the APK's resolved Gradle dependencies and the server image's contents.
+const WORKFLOWS = [
+  ".github/workflows/ci.yml",
+  ".github/workflows/weekly-supply-chain.yml",
+  ".github/workflows/release.yml",
+];
+
+test("every osv-scanner install in every workflow uses the same pins", () => {
+  const pins = new Set();
+  let installs = 0;
+  for (const wf of WORKFLOWS) {
+    for (const line of read(wf).split("\n")) {
+      if (/^\s+OSV_(VERSION|SHA256):/.test(line)) pins.add(line.trim());
+      if (/osv-scanner\/releases\/download/.test(line)) installs++;
+    }
+  }
+  assert.equal(pins.size, 2, [...pins].join("\n"));
+  assert.ok(installs >= 7, `found ${installs} osv-scanner installs`);
+});
+
+// What a job does to resolve and scan the Gradle dependencies, as text.
+function gradleScan(block) {
+  const lines = block.split("\n").map((l) => l.trim());
+  return lines.filter((l) =>
+    /gradle-resolved-lock\.gradle|--write-locks|^mv app\/gradle\.lockfile|osv-shipped\.mjs gradle/.test(
+      l,
+    ),
+  );
+}
+
+test("ci.yml and release.yml resolve the APK's Gradle dependencies the same way, after the build", () => {
+  const ci = jobBlock(read(".github/workflows/ci.yml"), "android-build");
+  const release = jobBlock(read(".github/workflows/release.yml"), "release-client-android");
+  for (const job of [ci, release]) {
+    const resolveAt = job.indexOf("gradle-resolved-lock.gradle");
+    assert.ok(resolveAt > job.indexOf("tauri android build"), "resolved after the build");
+    assert.ok(job.indexOf("osv-shipped.mjs gradle") > resolveAt, "scanned after it is resolved");
+    assert.match(job, /--configuration arm64ReleaseRuntimeClasspath --write-locks/);
+  }
+  const resolve = (job) => gradleScan(job).filter((l) => !l.includes("osv-shipped"));
+  assert.deepEqual(resolve(release), resolve(ci));
+  assert.match(ci, /osv-shipped\.mjs gradle "\$lock" --base "\$BASE_SHA"/);
+  assert.doesNotMatch(release, /--base|continue-on-error/);
+});
+
+test("the image is scanned weekly and again at tag time, after the smoke", () => {
+  const weekly = jobBlock(read(".github/workflows/weekly-supply-chain.yml"), "weekly-image-scan");
+  assert.match(weekly, /docker build .*Server\//);
+  assert.match(weekly, /osv-shipped\.mjs image owncord-scan:weekly/);
+  const smoke = jobBlock(read(".github/workflows/release.yml"), "smoke-server-docker");
+  const scan = smoke.indexOf("osv-shipped.mjs image owncord-smoke:candidate");
+  assert.ok(scan > smoke.indexOf("docker-smoke.sh"), "after the image booted");
+});
+
+test("the release scans of the APK and the image use the nightly override", () => {
+  const src = read(".github/workflows/release.yml");
+  const override = jobBlock(src, "nightly-drills").match(/^ {10}ALLOW_RED_NIGHTLY: (.+)$/m)[1];
+  for (const job of ["release-client-android", "smoke-server-docker"]) {
+    const got = jobBlock(src, job).match(/^ {10}OSV_ALLOW_ADVISORIES: (.+)$/m)?.[1];
+    assert.equal(got, override, job);
+  }
+});

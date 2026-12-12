@@ -17,6 +17,11 @@
 # the entry it names. Locally:
 #
 #   node scripts/checks/osv-stale-ignores.mjs
+#
+# The same file configures the scans of the parts with no committed lockfile:
+# the Android app's resolved Gradle dependencies and the server image's
+# contents (scripts/checks/osv-shipped.mjs). The stale-ignore check reads only
+# the lockfiles above, so it would report an entry that only those scans match.
 
 # --- Rust: the accepted advisories cargo-deny carries in
 # Client/src-tauri/deny.toml (the authoritative list with the reachability
