@@ -19,12 +19,12 @@ import { dmStore, dmDisplayName } from "@stores/dm.store";
 import { composerPlaceholder } from "../../../features/messaging/composerPlaceholder";
 import { slowModeNoteText, watchComposerContext } from "../../../features/messaging/composerWatch";
 import { membersStore } from "@stores/members.store";
-import { channelsStore } from "@stores/channels.store";
+import { channelsStore, isTextChatOpen } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
 import { safetyStore } from "../../../features/safety/store";
 import { messagingText } from "../../../i18n/messaging";
 import { shellText } from "../../../i18n/shell";
-import { restrictionComposerText } from "../../../features/safety/newMemberWait";
+import { postingLock, restrictionLock } from "../../../features/safety/postingGate";
 import { WsErrorCode } from "@lib/protocolTypes";
 import { log } from "./channelShared";
 import {
@@ -172,20 +172,13 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
     const status = uiStore.getState().connectionStatus;
     if (status === "reconnecting") return shellText("channel.reconnecting");
     if (status === "disconnected") return shellText("channel.notConnected");
-    const held = restrictionComposerText(ms.channelId);
+    const held = restrictionLock(ms.channelId);
     if (held !== null) return held;
     if (ms.dmRecipientId !== null) {
       const blockReason = dmComposerBlockReason(blocksStore.getState(), ms.dmRecipientId);
       if (blockReason !== null) return blockReason;
     }
-    const ch = channelsStore.getState().channels.get(ms.channelId);
-    if (ch === undefined) return null;
-    if (!ch.canSend) {
-      return ch.type === "announcement"
-        ? messagingText("composer.announcementOnly")
-        : messagingText("composer.noPermission");
-    }
-    return null;
+    return postingLock(ms.channelId);
   };
 
   // The standing slow-mode note: shown from the first moment, for anyone
@@ -304,6 +297,14 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
   st.composerGatingUnsubs.push(
     channelsStore.subscribeSelector(
       (s) => s.channels.get(ms.channelId)?.canSend ?? true,
+      () => ms.refreshComposerState(),
+    ),
+  );
+
+  // The voice chat switch (server-wide, or this channel's own) closes the chat.
+  st.composerGatingUnsubs.push(
+    channelsStore.subscribeSelector(
+      () => isTextChatOpen(ms.channelId),
       () => ms.refreshComposerState(),
     ),
   );

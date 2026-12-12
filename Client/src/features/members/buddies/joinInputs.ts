@@ -8,8 +8,7 @@ import { authStore } from "@stores/auth.store";
 import { channelsStore, type Channel } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
 import { voiceStore, type VoiceUser } from "@stores/voice.store";
-import { safetyStore } from "../../safety/store";
-import { inNewMemberWait } from "../../safety/newMemberWait";
+import { actionLock } from "../../safety/postingGate";
 import { switchWaiting } from "../../voice/joinClick";
 import { voiceRoomsByUser } from "../memberVoice";
 import type { JoinInputs, RoomCapacity } from "./joinTarget";
@@ -44,6 +43,6 @@ export function currentJoinInputs(): JoinInputs {
     switching: switchWaiting(),
     connected: uiStore.getState().connectionStatus === "connected",
     // The new-member wait refuses a join as a timeout does.
-    timedOut: safetyStore.getState().timeout !== null || inNewMemberWait(),
+    timedOut: actionLock("voice") !== null,
   };
 }

@@ -19,9 +19,7 @@ import type { VoiceSessionsState } from "../../stores/voiceSessions.store";
 import type { SafetyState } from "../safety/store";
 import { resolveDisplayName } from "../../lib/ui/avatar";
 import { shellText } from "../../i18n/shell";
-import { safetyText } from "../../i18n/safety";
-import { formatUntil } from "../safety/timeText";
-import { newMemberWaitEndText } from "../safety/newMemberWait";
+import { restrictionText } from "../safety/postingGate";
 import { rowActivity } from "../members/listeningLine";
 import { ownIdentityTitle, verifyPresentation } from "../voice/peerVerification";
 import type { VoiceChannelChromeModel, VoiceStatusModel } from "./voiceRow.view";
@@ -207,11 +205,7 @@ function sessionChrome(
 
 /** Why the viewer's own restriction refuses a join: a timeout, else the new-member wait. */
 function joinRestrictionText(inputs: VoiceRowInputs): string | null {
-  if (inputs.timeout !== null) {
-    return safetyText("timeout.voice", { time: formatUntil(inputs.timeout.expiresAt) });
-  }
-  const waitEnd = inputs.newMemberWaitEndsAt ?? null;
-  return waitEnd === null ? null : newMemberWaitEndText("voice", waitEnd);
+  return restrictionText("voice", inputs.timeout, inputs.newMemberWaitEndsAt ?? null);
 }
 
 /** A voice channel's own row model, from the snapshot. */
