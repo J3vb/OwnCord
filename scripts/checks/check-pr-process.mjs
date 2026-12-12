@@ -29,7 +29,11 @@ export function riskyFiles(files) {
 
 /** The filled value of the `Review:` line, or "" when missing, empty or pending. */
 export function reviewLine(body) {
-  const text = (body ?? "").replace(/<!--[\s\S]*?-->/g, "");
+  let text = body ?? "";
+  for (let prev = ""; prev !== text;) {
+    prev = text;
+    text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  }
   const m = text.match(/^\s*(?:[-*]\s*)?(?:\*\*)?Review(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$/im);
   const value = (m?.[1] ?? "").trim();
   if (!value || /^(pending|tbd|todo|n\/?a|-|\.\.\.)\b/i.test(value)) return "";

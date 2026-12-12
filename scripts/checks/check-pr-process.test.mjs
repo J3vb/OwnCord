@@ -29,6 +29,11 @@ test("pending does not count, bold labels do", () => {
   assert.equal(reviewLine(null), "");
 });
 
+test("an unclosed or nested comment hides the rest of the body", () => {
+  assert.equal(reviewLine("<!-- open\n- Review: opus-reviewer"), "");
+  assert.equal(reviewLine("<!<!-- x -->-- y -->\n- Review: fable-reviewer"), "fable-reviewer");
+});
+
 test("tests, docs and client UI are not risky; ws, db, voice and crypto are", () => {
   assert.deepEqual(
     riskyFiles([
