@@ -1367,7 +1367,10 @@ pass issued for that join (`revoke_token_ts` on `RemoveParticipant`). A new
 join is a new identity and is not affected.
 
 - **The built-in LiveKit** has this on: OwnCord writes `token_revocation:`
-  (`enabled: true`, `ttl: 12m`) into the config it generates.
+  (`enabled: true`, `ttl: 12m`) into the config it generates. It leaves the
+  block out when `voice.livekit_version` pins a release older than 1.14.0, or
+  when `voice.livekit_binary` reports one (or no version) for `--version`,
+  because an older LiveKit refuses to start on it.
 - **A LiveKit you run yourself** (compose, or your own `livekit.yaml`) needs
   the same block, from `Server/livekit.yaml.example`, and LiveKit 1.14.0 or
   newer. Without it, OwnCord still keeps the person out: for 12 minutes it

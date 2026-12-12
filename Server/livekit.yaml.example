@@ -32,7 +32,8 @@ rtc:
 # Turn away someone OwnCord removed from a call (kick, ban, leave): LiveKit
 # refuses the voice pass they had before the removal. OwnCord's passes last
 # 5 minutes, so keep ttl above that. OwnCord writes the same block into the
-# config it generates for its built-in LiveKit.
+# config it generates for its built-in LiveKit. Needs LiveKit 1.14.0 or later:
+# an older release refuses to start with this block.
 token_revocation:
   enabled: true
   ttl: 12m
