@@ -1,5 +1,8 @@
 import java.io.FileInputStream
+import java.time.Duration
 import java.util.Properties
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -88,6 +91,21 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+        }
+    }
+}
+
+// A test that blocks forever fails the task after 10 minutes (the suite takes
+// 1-2) instead of running into the CI job's limit. In CI each test also logs
+// as it starts, so the last start with no result names a hang, and a failure
+// prints its whole stack trace.
+val onCi = providers.environmentVariable("CI").orNull == "true"
+tasks.withType<Test>().configureEach {
+    timeout.set(Duration.ofMinutes(10))
+    if (onCi) {
+        testLogging {
+            events(TestLogEvent.STARTED, TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
         }
     }
 }
