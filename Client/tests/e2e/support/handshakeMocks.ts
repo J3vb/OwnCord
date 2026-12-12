@@ -35,6 +35,7 @@ export const MOCK_AUTH_OK = {
     server_settings: {
       default_notification_level: "",
       voice_text_chat_enabled: true,
+      voice_video_fec_enabled: true,
       game_activity_enabled: true,
       voice_max_video_kbps: 0,
     },

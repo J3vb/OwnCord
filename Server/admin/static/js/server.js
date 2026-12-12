@@ -20,6 +20,10 @@ const GAME_ACTIVITY_KEY='game_activity_enabled';
    as on, as the server does (service.VoiceTextChatEnabled). A voice channel
    can turn its own chat on or off in its settings. */
 const VOICE_TEXT_CHAT_KEY='voice_text_chat_enabled';
+/* Downstream video repair (FlexFEC): members' apps ask the media server for
+   repair packets on the video they receive. Unset reads as on, as the server
+   does (service.VoiceVideoFECEnabled). */
+const VIDEO_FEC_KEY='voice_video_fec_enabled';
 /* The level members' apps use when the member chose none: '' (no default), 'all' or 'mentions'. */
 const NOTIF_DEFAULT_KEY='default_notification_level';
 const NOTIF_DEFAULTS=[['','No default'],['all','All messages'],['mentions','Only @mentions']];
@@ -106,7 +110,7 @@ const RAID_NUMBERS={
   mention_spam_limit:{def:'30',min:0,max:1000,label:'Mentions per minute',rule:'0 (off) or up to 1000'},
 };
 const RAID_KEYS=[...Object.keys(RAID_NUMBERS),AUTO_LOCKDOWN_KEY];
-const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,VOICE_TEXT_CHAT_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
+const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,VOICE_TEXT_CHAT_KEY,VIDEO_FEC_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
 /* A raid setting as the server reads it: unset is its default, a toggle is true/false. */
 function raidNorm(k,v){
   if(k===AUTO_LOCKDOWN_KEY)return(v==='true'||v==='1')?'true':'false';
@@ -132,7 +136,7 @@ function raidSettingsProblem(body){
 /* An extension list as the server stores it: lower case, no dots, deduped,
    comma-separated; so a respelled but equal list is not a change. */
 function extListNorm(v){return[...new Set(String(v||'').split(/[\s,]+/).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))].join(',')}
-function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY||k===VOICE_TEXT_CHAT_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
+function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY||k===VOICE_TEXT_CHAT_KEY||k===VIDEO_FEC_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
 function settingsFormValues(keys){
   const out={};
   keys.forEach(k=>{
@@ -241,7 +245,7 @@ async function renderSettings(){
   html+=await raidCard(v);
   html+=settingsCard('Security',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-require_2fa-name">Require two-factor authentication</div><div class="setting-desc" id="s-require_2fa-desc">Every member must turn on 2FA before they can use the server</div></div><div class="setting-ctrl"><button class="toggle '+(on?'on':'')+'" id="s-require_2fa" role="switch" aria-checked="'+on+'" aria-labelledby="s-require_2fa-name" aria-describedby="s-require_2fa-desc" data-action="toggleSetting"></button></div></div>');
-  html+=await voiceCard(v('afk_timeout_seconds')||AFK_TIMEOUT_DEFAULT,isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)));
+  html+=await voiceCard(v('afk_timeout_seconds')||AFK_TIMEOUT_DEFAULT,isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)),settingNorm(VIDEO_FEC_KEY,v(VIDEO_FEC_KEY))==='true');
   const voiceTextChatOn=settingNorm(VOICE_TEXT_CHAT_KEY,v(VOICE_TEXT_CHAT_KEY))==='true';
   html+=settingsCard('Voice channel chat',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+VOICE_TEXT_CHAT_KEY+'-name">Text chat in voice channels</div><div class="setting-desc" id="s-'+VOICE_TEXT_CHAT_KEY+'-desc">Turn it off and voice channels have no chat: members\' apps hide it and the server refuses new messages there. Old messages are kept and come back when you turn it on again. A voice channel can turn its own chat on or off in its settings</div></div><div class="setting-ctrl"><button class="toggle '+(voiceTextChatOn?'on':'')+'" id="s-'+VOICE_TEXT_CHAT_KEY+'" role="switch" aria-checked="'+voiceTextChatOn+'" aria-labelledby="s-'+VOICE_TEXT_CHAT_KEY+'-name" aria-describedby="s-'+VOICE_TEXT_CHAT_KEY+'-desc" data-action="toggleSetting"></button></div></div>');
@@ -300,7 +304,7 @@ async function renderSettings(){
 function afkSelect(id,opts,cur,attrs){
   return'<select class="filter-select" id="'+id+'"'+attrs+'>'+opts.map(([val,label])=>'<option value="'+esc(val)+'"'+(val===cur?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
 }
-async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax){
+async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax,videoFec){
   let channels=null,chErr='';
   try{const r=await api('GET','/channels');if(Array.isArray(r))channels=r}catch(e){chErr=e.message||''}
   const voice=(channels||[]).filter(c=>c.type==='voice');
@@ -330,7 +334,8 @@ async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax){
     +settingsRow(VIDEO_CAP_KEY,'Max video upload per person','The most one person may send for camera and screen share together. Lower it when your server\'s upload line is limited: every viewer of a stream gets their own copy from the server. Members\' apps follow it at once, with no rejoin: each viewer receives at most this much from one person (camera and share together)',afkSelect('s-'+VIDEO_CAP_KEY,videoCapOptions(videoCap),videoCap,' aria-describedby="s-'+VIDEO_CAP_KEY+'-desc" data-change-action="videoCapChanged"'))
     +'<div class="setting-desc" id="videoCapHint" role="status" aria-live="polite">'+esc(videoViewerHint(uploadRaw,videoCap))+'</div>'
     +settingsRow(UPLOAD_MBPS_KEY,'Server upload speed (Mbit/s)','Your server\'s upload speed, as your provider states it. Used only for the estimate above; it changes nothing else',
-      '<input class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" id="s-'+UPLOAD_MBPS_KEY+'" value="'+(uploadMbps(uploadRaw)?uploadMbps(uploadRaw):'')+'" aria-describedby="s-'+UPLOAD_MBPS_KEY+'-desc" data-input-action="videoCapChanged">'));
+      '<input class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" id="s-'+UPLOAD_MBPS_KEY+'" value="'+(uploadMbps(uploadRaw)?uploadMbps(uploadRaw):'')+'" aria-describedby="s-'+UPLOAD_MBPS_KEY+'-desc" data-input-action="videoCapChanged">')
+    +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+VIDEO_FEC_KEY+'-name">Repair lost video packets</div><div class="setting-desc" id="s-'+VIDEO_FEC_KEY+'-desc">When a member\'s connection loses packets, the server adds repair data to the video they watch, so the picture freezes less. It costs nothing on a clean connection; on a lossy one that member downloads up to about half as much again. Members\' apps follow it at once. A LiveKit you run yourself needs the flexfec block from livekit.yaml.example</div></div><div class="setting-ctrl"><button class="toggle '+(videoFec?'on':'')+'" id="s-'+VIDEO_FEC_KEY+'" role="switch" aria-checked="'+videoFec+'" aria-labelledby="s-'+VIDEO_FEC_KEY+'-name" aria-describedby="s-'+VIDEO_FEC_KEY+'-desc" data-action="toggleSetting"></button></div></div>');
 }
 /* Welcome messages: an ordinary setting that rides the save bar. The choices
    are Off and every non-archived text channel; a saved channel that has since

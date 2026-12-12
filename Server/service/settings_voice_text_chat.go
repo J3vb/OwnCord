@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -21,25 +20,13 @@ const voiceTextChatCacheTTL = 30 * time.Second
 var ErrTextChatOff = fmt.Errorf("%w: text chat is turned off in this voice channel", ErrForbidden)
 
 // VoiceTextChatEnabled reads a stored value: on when blank or unparseable, so a damaged row never hides the
-// chat on a guess (the admin panel writes only "true" or "false").
-func VoiceTextChatEnabled(stored string) bool {
-	if strings.TrimSpace(stored) == "" {
-		return true
-	}
-	v, err := parseBooleanSettingValue(stored)
-	return err != nil || v
-}
+// chat on a guess.
+func VoiceTextChatEnabled(stored string) bool { return onUnlessFalse(stored) }
 
 // VoiceTextChatEnabledFromRead interprets a read of VoiceTextChatEnabledKey: a missing row is on; any other
 // error is on too, returned for the caller to log.
 func VoiceTextChatEnabledFromRead(stored string, err error) (enabled bool, readErr error) {
-	if err != nil {
-		if errors.Is(err, db.ErrNotFound) {
-			return true, nil
-		}
-		return true, fmt.Errorf("read %s: %w", VoiceTextChatEnabledKey, err)
-	}
-	return VoiceTextChatEnabled(stored), nil
+	return onUnlessFalseFromRead(VoiceTextChatEnabledKey, stored, err)
 }
 
 // TextChatOpen reports whether ch takes messages as far as the text chat switch goes: every channel that is

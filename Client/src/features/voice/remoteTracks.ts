@@ -11,6 +11,7 @@ import {
 import { parseUserId } from "./sessionState";
 import { isUnencryptedPublication } from "./mediaEncryption";
 import { autoPlayCameras } from "./autoPlayCameras";
+import { videoFecMode } from "./videoFec";
 import type { RemoteVideoCallback, RemoteVideoRemovedCallback } from "./sessionState";
 import type { ShareSenderSample } from "./shareSenderStats";
 import { isMusicPublication } from "@lib/voice/musicTrack";
@@ -174,14 +175,28 @@ export class RemoteTracks {
   /** Ask the SFU for only what a user's stream shows: the grid tile
    *  drives the layer because adaptiveStream is off (roomLifecycle.ts). The
    *  layer is set before enabling, so a re-shown tile resumes at its own
-   *  size. */
+   *  size. The repair (FEC) mode rides the same track update. */
   setRemoteVideoView(userId: number, type: "camera" | "screenshare", view: VideoView): void {
     const pub = this.publication(userId, type);
     // An unwatched stream is not subscribed: there is no layer to ask for.
     if (pub?.isSubscribed !== true) return;
+    pub.setFECProtection?.(videoFecMode());
     if (view.size !== undefined) pub.setVideoDimensions(view.size);
     else if (view.enabled) pub.setVideoQuality(VideoQuality.HIGH);
     pub.setEnabled(view.enabled);
+  }
+
+  /** The server's repair switch changed: ask for the new mode on every
+   *  received video track now, not at its next tile change. */
+  applyVideoFec(): void {
+    const room = this.getRoom();
+    if (room === null) return;
+    const mode = videoFecMode();
+    for (const participant of room.remoteParticipants.values()) {
+      for (const pub of participant.trackPublications.values()) {
+        if (pub.kind === "video" && pub.isSubscribed) pub.setFECProtection?.(mode);
+      }
+    }
   }
 
   clearWatched(): void {

@@ -132,6 +132,11 @@ rtc:
     low_quality: 500ms
     mid_quality: 1s
     high_quality: 1s
+  # Lets members' apps ask for repair packets on the video they receive
+  # (adaptive: only while their link loses packets). The admin switch
+  # voice_video_fec_enabled decides whether the apps ask.
+  flexfec:
+    downstream_enabled: true
 
 audio:
   active_level: 60

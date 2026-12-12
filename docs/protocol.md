@@ -266,7 +266,8 @@ connection or a call parked in the voice grace window.
       "default_notification_level": "",
       "voice_text_chat_enabled": true,
       "game_activity_enabled": true,
-      "voice_max_video_kbps": 0
+      "voice_max_video_kbps": 0,
+      "voice_video_fec_enabled": true
     }
   }
 }
@@ -280,8 +281,9 @@ every `auth_ok` for the same reason as the
 applies the keys it knows and ignores the rest; for a key that is absent (an
 older server) it falls back to that setting's own field below, then to the
 setting's default. Today it carries `default_notification_level`,
-`voice_text_chat_enabled`, `game_activity_enabled` and `voice_max_video_kbps`;
-the per-setting fields below repeat them for older apps.
+`voice_text_chat_enabled`, `game_activity_enabled`, `voice_max_video_kbps` and
+`voice_video_fec_enabled`; the per-setting fields below repeat the first four
+for older apps.
 
 `voice_text_chat.enabled` is the server switch for voice channel text chat, with
 the same shape and the same reason to ride every `auth_ok` as the
@@ -2992,7 +2994,10 @@ The keys and values are those of `auth_ok`'s
 [`server_settings`](#step-2-success----auth_ok): `default_notification_level`
 (`"all"`, `"mentions"`, or `""` for none), `voice_text_chat_enabled` and
 `game_activity_enabled` (booleans), and `voice_max_video_kbps` (a whole number
-of kbit/s, `0` for no cap; the older frame states it in bits per second). A
+of kbit/s, `0` for no cap; the older frame states it in bits per second), and
+`voice_video_fec_enabled` (a boolean: whether the app asks the media server for
+FlexFEC repair packets, in adaptive mode, on the video it receives; it has no
+older frame, and an app treats a server that omits it as off). A
 client ignores a key it does not know and a value it cannot use. A
 newer setting adds a key here and in `auth_ok`, with no new frame. The server
 also sends each setting's own older frame
