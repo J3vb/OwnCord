@@ -179,7 +179,7 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 func fileSHA256(path string) (string, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: a sibling of the configured database path
+	f, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("opening %s: %w", filepath.Base(path), err)
 	}
@@ -296,7 +296,7 @@ func removeStaged(p restorePaths) error {
 }
 
 func priorResult(p restorePaths, m StagedRestoreMarker) RestoreResult {
-	if data, err := os.ReadFile(p.result); err == nil { //nolint:gosec // G304: sibling of the configured database
+	if data, err := os.ReadFile(p.result); err == nil {
 		var prior RestoreResult
 		if json.Unmarshal(data, &prior) == nil && prior.Status != "" && prior.Backup == m.Backup {
 			return prior
@@ -307,7 +307,7 @@ func priorResult(p restorePaths, m StagedRestoreMarker) RestoreResult {
 
 func readRestoreMarker(path string) (StagedRestoreMarker, error) {
 	var m StagedRestoreMarker
-	data, err := os.ReadFile(path) //nolint:gosec // G304: sibling of the configured database
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return m, fmt.Errorf("reading restore marker: %w", err)
 	}
@@ -456,7 +456,7 @@ func finishRestore(p restorePaths, res RestoreResult) error {
 // syncDir flushes a directory's entries so removals survive power loss; best effort (Windows
 // cannot sync a directory).
 func syncDir(dir string) {
-	d, err := os.Open(dir) //nolint:gosec // G304: the configured database directory
+	d, err := os.Open(dir)
 	if err != nil {
 		return
 	}

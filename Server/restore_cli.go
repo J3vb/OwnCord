@@ -354,7 +354,7 @@ func safetyCopy(dbPath, backupDir string, reserve uint64) (string, error) {
 // onlyMissingFile reports whether every error joined into err is a missing file (a live database
 // that is simply absent); any other part, such as a damaged sidecar report, is still shown.
 func onlyMissingFile(err error) bool {
-	if joined, ok := err.(interface{ Unwrap() []error }); ok { //nolint:errorlint // walking an errors.Join tree
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		for _, e := range joined.Unwrap() {
 			if !onlyMissingFile(e) {
 				return false

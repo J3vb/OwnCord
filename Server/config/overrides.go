@@ -62,7 +62,7 @@ func EnvOverridden(key string) bool {
 // map. Values are normalised so a hand-edited file and the admin API carry the same Go types. An editable
 // key whose stored value fails its rule is dropped with a warning, so a hand-edit cannot stop startup.
 func ReadOverrides(path string) (map[string]any, error) {
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: path comes from trusted wiring, not request input
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]any{}, nil
 	}
@@ -153,7 +153,7 @@ func validateOverrides(changes map[string]any) (map[string]any, []string, error)
 // Preview builds the configuration the NEXT boot would run with if changes were saved (nil removes a key).
 // It writes nothing, so a missing config.yaml previews as defaults and is not created.
 func Preview(cfgPath, overridesPath string, changes map[string]any) (*Config, error) {
-	raw, err := os.ReadFile(cfgPath) //nolint:gosec // G304: path comes from trusted wiring, not request input
+	raw, err := os.ReadFile(cfgPath)
 	if errors.Is(err, os.ErrNotExist) {
 		raw = nil
 	} else if err != nil {
@@ -180,7 +180,7 @@ func Preview(cfgPath, overridesPath string, changes map[string]any) (*Config, er
 // environment), writing nothing and generating no LiveKit credential. The offline recovery command uses it
 // to find data_dir without reading the file it is about to change.
 func BaseConfig(cfgPath string) (*Config, error) {
-	raw, err := os.ReadFile(cfgPath) //nolint:gosec // G304: path comes from trusted wiring, not request input
+	raw, err := os.ReadFile(cfgPath)
 	if errors.Is(err, os.ErrNotExist) {
 		raw = nil
 	} else if err != nil {

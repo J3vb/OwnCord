@@ -21,7 +21,7 @@ func ReadRestoreResult(dbPath string) (res RestoreResult, found bool, err error)
 	if err != nil {
 		return RestoreResult{}, false, fmt.Errorf("reading restore result: %w", err)
 	}
-	data, err := os.ReadFile(p.result) //nolint:gosec // G304: sibling of the configured database
+	data, err := os.ReadFile(p.result)
 	if errors.Is(err, os.ErrNotExist) {
 		return RestoreResult{}, false, nil
 	}

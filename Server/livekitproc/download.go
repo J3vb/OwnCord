@@ -114,7 +114,7 @@ func EnsureBinary(ctx context.Context, dataDir, version string) (string, error) 
 	}
 
 	// Verify and extract through one handle so the verified bytes are the extracted bytes (TOCTOU).
-	f, err := os.Open(archivePath) //nolint:gosec // G304: path constructed from trusted config
+	f, err := os.Open(archivePath)
 	if err != nil {
 		return "", fmt.Errorf("opening archive: %w", err)
 	}
@@ -246,7 +246,7 @@ func downloadTo(ctx context.Context, url, destPath string, limit int64) error {
 		return fmt.Errorf("HTTP %d downloading %s", resp.StatusCode, url)
 	}
 
-	out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600) //nolint:gosec // G304: trusted path
+	out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("creating download file: %w", err)
 	}

@@ -244,7 +244,7 @@ func (s *DMService) CloseDM(ctx context.Context, userID, channelID int64) (*Clos
 		return &CloseDMResult{}, nil
 	}
 
-	leaver, _ := s.st.GetUserByID(ctx, userID) //nolint:errcheck // a failed lookup only changes the fallback text
+	leaver, _ := s.st.GetUserByID(ctx, userID)
 	res, err := s.st.LeaveGroupDM(ctx, userID, channelID, groupLeaveContent(leaver))
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {

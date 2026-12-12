@@ -72,10 +72,10 @@ func TestExpiredSelfSignedCertIsServedAsIs(t *testing.T) {
 			return
 		}
 		server := tls.Server(raw, result.TLSConfig)
-		server.Handshake() //nolint:errcheck // test server; errors surface on the client side
+		server.Handshake()
 	}()
 
-	dialer := &tls.Dialer{NetDialer: &net.Dialer{}, Config: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // the test pins nothing on purpose
+	dialer := &tls.Dialer{NetDialer: &net.Dialer{}, Config: &tls.Config{InsecureSkipVerify: true}}
 	conn, err := dialer.DialContext(t.Context(), listener.Addr().Network(), listener.Addr().String())
 	mustDo(t, "handshake against the expired pair failed", err)
 	defer conn.Close()

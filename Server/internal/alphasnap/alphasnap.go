@@ -55,7 +55,7 @@ func Copy(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	in, err := os.Open(src) //nolint:gosec // G304: the path is resolved from this file's own location and a fixed name, never from input
+	in, err := os.Open(src)
 	if err != nil {
 		return "", fmt.Errorf("alphasnap: opening snapshot: %w", err)
 	}

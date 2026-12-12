@@ -154,7 +154,7 @@ func linkAttachmentsToMessage(ctx context.Context, exec attachmentLinker, messag
 	}
 	args = append(args, uploaderID)
 
-	query := fmt.Sprintf( //nolint:gosec // G201: placeholder interpolation, not user input
+	query := fmt.Sprintf(
 		`UPDATE attachments SET message_id = ?
 		 WHERE id IN (%s) AND message_id IS NULL
 		   AND (uploader_id = ? OR uploader_id IS NULL)

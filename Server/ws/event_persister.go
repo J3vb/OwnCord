@@ -237,7 +237,7 @@ func (p *EventPersister) writeBatch(fctx context.Context, metrics *telemetry.App
 		metrics.WSEventsPersisted.Add(fctx, int64(persisted))
 	}
 	if failed := len(batch) - persisted; failed > 0 {
-		p.errors.Add(uint64(failed)) //nolint:gosec // failed is non-negative
+		p.errors.Add(uint64(failed))
 		metrics.WSEventsPersistErrors.Add(fctx, int64(failed))
 		slog.Warn("event persister: flush lost events",
 			"failed", failed, "batch", len(batch), "err", err)

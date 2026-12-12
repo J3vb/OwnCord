@@ -85,7 +85,7 @@ func write(destPath string, r io.Reader, size, maxBytes int64) (string, error) {
 	if size < 0 || size > maxBytes {
 		return "", fmt.Errorf("%w: %d bytes, the limit is %d", ErrTooLarge, size, maxBytes)
 	}
-	out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600) //nolint:gosec // G304: the caller's staging path
+	out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("creating %s: %w", destPath, err)
 	}

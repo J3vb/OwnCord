@@ -62,7 +62,7 @@ func (d *DB) GetWebhookMessage(ctx context.Context, webhookID int64, tokenHash [
 	if err != nil {
 		return nil, fmt.Errorf("GetWebhookMessage begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // read-only
+	defer tx.Rollback()
 	target, err := webhookTargetTx(ctx, tx, webhookID, tokenHash)
 	if err != nil {
 		return nil, err
@@ -90,7 +90,7 @@ func (d *DB) EditWebhookMessage(ctx context.Context, p WebhookEditParams) (*Webh
 	if err != nil {
 		return nil, fmt.Errorf("EditWebhookMessage begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer tx.Rollback()
 	target, err := webhookTargetTx(ctx, tx, p.WebhookID, p.TokenHash)
 	if err != nil {
 		return nil, err
@@ -134,7 +134,7 @@ func (d *DB) DeleteWebhookMessage(ctx context.Context, webhookID int64, tokenHas
 	if err != nil {
 		return fmt.Errorf("DeleteWebhookMessage begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer tx.Rollback()
 	target, err := webhookTargetTx(ctx, tx, webhookID, tokenHash)
 	if err != nil {
 		return err

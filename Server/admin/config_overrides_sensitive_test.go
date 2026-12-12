@@ -352,7 +352,7 @@ func TestConfigOverridesSensitive_PortGuard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	defer busy.Close() //nolint:errcheck
+	defer busy.Close()
 	busyPort := busy.Addr().(*net.TCPAddr).Port
 	w := patchConfig(t, f.handler, token, map[string]any{"server.port": busyPort}, portKey, "")
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "server.port") {
@@ -388,7 +388,7 @@ func TestConfigOverridesSensitive_PortGuardProbesTheBindAddress(t *testing.T) {
 	if err != nil {
 		t.Skip("127.0.0.2 is not a loopback address on this host")
 	}
-	defer other.Close() //nolint:errcheck
+	defer other.Close()
 	t.Setenv("OWNCORD_SERVER_BIND_ADDRESS", "127.0.0.1")
 	f := newSensitiveFixture(t, `["192.0.2.0/24"]`, "")
 	token := createAdminUser(t, f.database)
@@ -403,7 +403,7 @@ func TestConfigOverridesSensitive_PortGuardProbesTheBindAddress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	defer busy.Close() //nolint:errcheck
+	defer busy.Close()
 	if w := patchConfig(t, f.handler, token, map[string]any{"server.port": busy.Addr().(*net.TCPAddr).Port}, portKey, ""); w.Code != http.StatusBadRequest {
 		t.Errorf("PATCH a port held on the bind address = %d %s, want 400", w.Code, w.Body.String())
 	}
@@ -717,7 +717,7 @@ func TestConfigOverridesSensitive_LiveKitBinaryGuard(t *testing.T) {
 	binKey := []string{"voice.livekit_binary"}
 
 	own := filepath.Join(t.TempDir(), "livekit-server")
-	if err := os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // test fixture
+	if err := os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(own, 0o555); err != nil {

@@ -112,7 +112,7 @@ func unreadRows(t *testing.T, database *db.DB, query string, userID int64) []str
 	t.Helper()
 	rows, err := database.SQLReaderDB().QueryContext(context.Background(), query, userID, userID, userID, userID)
 	mustDo(t, "unread query", err)
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var id, last, unread, mentions, lastRead int64

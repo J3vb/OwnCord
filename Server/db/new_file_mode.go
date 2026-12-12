@@ -15,7 +15,7 @@ func createOwnerOnlyIfMissing(path string) {
 	if runtime.GOOS == "windows" || strings.HasPrefix(path, "file:") || strings.Contains(path, "?") {
 		return
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the configured database path
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return
 	}
