@@ -21,7 +21,13 @@ test("a cleared profile starts on Command Deck and Gunmetal", async ({}, info) =
     await withNativeArtifacts(
       app,
       async () => {
-        await expect(page.locator("html")).toHaveClass(/layout-deck/);
+        await expect(page.locator("html"))
+          .toHaveClass(/layout-deck/)
+          .catch(async (error: unknown) => {
+            // Name what the profile held: a stale or pre-written key decides the layout.
+            const held = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+            throw new Error(`${String(error)}\nlocalStorage: ${held}`, { cause: error });
+          });
         await expect(page.locator("body")).toHaveClass(/theme-gunmetal/);
         const stored = await page.evaluate(() => ({
           layout: localStorage.getItem("owncord:settings:screenLayout"),
