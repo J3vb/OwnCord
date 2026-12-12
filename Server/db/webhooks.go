@@ -160,8 +160,9 @@ func (d *DB) CreateWebhook(ctx context.Context, n NewWebhook) (*Webhook, error) 
 		return nil, fmt.Errorf("CreateWebhook begin: %w", err)
 	}
 	defer tx.Rollback()
-	var count int64
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM webhooks`).Scan(&count); err != nil {
+	q := d.q.WithTx(tx)
+	count, err := q.CountWebhooks(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("CreateWebhook count: %w", err)
 	}
 	if count >= MaxWebhooks {
@@ -173,7 +174,6 @@ func (d *DB) CreateWebhook(ctx context.Context, n NewWebhook) (*Webhook, error) 
 	if err := checkWebhookAvatar(ctx, tx, n.AvatarID, nil, n.CreatedBy); err != nil {
 		return nil, err
 	}
-	q := d.q.WithTx(tx)
 	id, err := q.InsertWebhook(ctx, dbgen.InsertWebhookParams{
 		ChannelID: n.ChannelID, Name: n.Name, AvatarID: n.AvatarID, TokenHash: n.TokenHash,
 		AllowEveryone: b2i64(n.AllowEveryone), CreatedBy: &n.CreatedBy,

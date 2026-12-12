@@ -426,11 +426,6 @@ func BuildDMChannelOpenForTest(channelID int64, recipient *db.User) []byte {
 	return buildDMChannelOpenFor(channelID, recipient, 0, func(int64) string { return db.StatusOnline }, nil)
 }
 
-// BuildCallSignalForTest exposes buildCallSignal for external tests.
-func BuildCallSignalForTest(msgType string, channelID, fromUserID int64, username string) []byte {
-	return buildCallSignal(msgType, channelID, fromUserID, username)
-}
-
 // HandleWebhookParticipantLeftForTest exposes handleWebhookParticipantLeft for
 // external tests so they can simulate LiveKit webhook events without HTTP.
 func (h *Hub) HandleWebhookParticipantLeftForTest(userID int64, channelID int64, joinToken string) {
