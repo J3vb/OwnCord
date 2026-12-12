@@ -168,6 +168,35 @@ export function autoConfirmInBuildConfigs(files) {
   return files.filter(({ src }) => /e2e-auto-confirm/.test(src)).map(({ name }) => name);
 }
 
+// The desktop artifact smoke runs inside the tag-triggered release and, on the
+// schedule, builds dev in the default branch's context, so neither of its
+// files may restore or save a cache. Text-level, per step: a cache action, or
+// a setup action whose built-in cache is not switched off.
+export const NO_CACHE_WORKFLOWS = ["client-artifact-smoke.yml", "client-artifact-smoke-target.yml"];
+
+export function cacheSteps(src) {
+  const lines = src.split("\n");
+  const starts = lines.flatMap((text, i) => (/^\s*- /.test(text) ? [i] : []));
+  return starts
+    .map((start, k) => ({
+      line: start + 1,
+      text: lines.slice(start, starts[k + 1] ?? lines.length).join("\n"),
+    }))
+    .filter(({ text }) => {
+      const uses = /^\s*-?\s*uses:\s*([^@\s]+)/m.exec(text)?.[1]?.toLowerCase() ?? "";
+      if (/^actions\/cache(?:\/|$)/.test(uses) || uses === "swatinem/rust-cache") return true;
+      if (uses === "actions/setup-node") {
+        return (
+          !/^\s*package-manager-cache:\s*false\s*$/m.test(text) ||
+          /^\s*cache:\s*(?!false\s*$)\S/m.test(text)
+        );
+      }
+      if (uses === "actions/setup-go") return !/^\s*cache:\s*false\s*$/m.test(text);
+      return false;
+    })
+    .map(({ line }) => line);
+}
+
 // The Linux client links gstreamer-rs for native camera capture, whose -sys
 // crates probe pkg-config at build time. An apt install that sets up a Tauri
 // build (it lists libwebkit2gtk-4.1-dev) without these fails the build.
@@ -235,6 +264,13 @@ function main() {
     failures.push(
       `.github/workflows/${name}: installs Tauri's Linux build deps without ${GSTREAMER_BUILD_DEPS.join(" and ")} — the client's gstreamer-sys build needs them`,
     );
+  }
+  for (const { name, src } of workflows.filter(({ name }) => NO_CACHE_WORKFLOWS.includes(name))) {
+    for (const line of cacheSteps(src)) {
+      failures.push(
+        `.github/workflows/${name}:${line}: restores or saves a cache — this workflow runs in the release and builds dev on the default branch's schedule, so it must use none (set package-manager-cache: false / cache: false)`,
+      );
+    }
   }
   for (const { name, line } of unboundedPlaywrightInstalls(workflows)) {
     failures.push(

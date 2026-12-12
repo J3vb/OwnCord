@@ -50,8 +50,9 @@ on:
 permissions: {}
 
 jobs:
-  # One revision for every target's build and smoke: dev can move while the
-  # builds run, and a smoke must drive the harness the bundle was built with.
+  # On the schedule, one dev revision for every target's build and smoke: dev
+  # can move while the builds run, and a smoke must drive the harness the
+  # bundle was built with.
   pin:
     name: Pin revision
     runs-on: ubuntu-latest
@@ -73,11 +74,11 @@ jobs:
               echo "::error::could not resolve dev"
               exit 1
             fi
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "Smoking dev \`$sha\` with the workflow file from \`$WORKFLOW_SHA\`." >> "$GITHUB_STEP_SUMMARY"
           else
-            sha=$SHA
+            echo "Smoking \`$SHA\` ($EVENT)." >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "Smoking \`$sha\` with the workflow file from \`$WORKFLOW_SHA\` ($EVENT)." >> "$GITHUB_STEP_SUMMARY"
 
   # One call per target, each building (nightly) and smoking its own bundle:
   # a matrix leg's jobs need only each other, so one target's failed build
@@ -125,7 +126,8 @@ jobs:
       bundles: ${{ matrix.bundles }}
       artifact: ${{ matrix.artifact }}
       previous: ${{ matrix.previous }}
-      ref: ${{ needs.pin.outputs.sha }}
+      # Empty outside the schedule: dispatch and release test their own commit.
+      dev-revision: ${{ needs.pin.outputs.sha }}
       # Unset on schedule and workflow_dispatch; `== true` makes that false.
       release-artifacts: ${{ inputs.release-artifacts == true }}
     permissions:

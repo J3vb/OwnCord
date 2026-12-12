@@ -6,8 +6,10 @@ import {
   autoConfirmCargoRefs,
   autoConfirmInBuildConfigs,
   autoConfirmIsDefault,
+  cacheSteps,
   gstreamerBuildDepsMissing,
   meteredWorkflows,
+  NO_CACHE_WORKFLOWS,
   unboundedPlaywrightInstalls,
   signingKeyHolders,
   TAURI_CONFIG,
@@ -318,4 +320,41 @@ test("a feature that implies e2e-auto-confirm is caught; its own definition is n
   ].join("\n");
   assert.deepEqual(autoConfirmCargoRefs(cargo), [3]);
   assert.deepEqual(autoConfirmCargoRefs("[features]\ne2e-auto-confirm = []\n"), []);
+});
+
+// The artifact smoke builds a dev revision in the default branch's context and
+// runs inside the release: no step may restore or save a cache.
+test("a cache step in a no-cache workflow is caught", () => {
+  const src = [
+    "    steps:",
+    "      - uses: actions/checkout@abc # v7",
+    "      - uses: actions/setup-node@abc # v7",
+    "        with:",
+    "          node-version: 26",
+    "          package-manager-cache: false",
+    "      - uses: actions/setup-node@abc # v7",
+    "        with:",
+    "          node-version: 26",
+    "      - uses: actions/setup-node@abc # v7",
+    "        with:",
+    "          cache: npm",
+    "          package-manager-cache: false",
+    "      - uses: actions/setup-go@abc # v7",
+    "        with:",
+    "          cache: false",
+    "      - uses: actions/setup-go@abc # v7",
+    "      - uses: actions/cache/restore@abc # v6",
+    "      - name: Rust cache",
+    "        uses: Swatinem/rust-cache@abc # v2",
+    "      - run: echo cache: npm",
+  ].join("\n");
+  assert.deepEqual(cacheSteps(src), [7, 10, 17, 18, 19]);
+});
+
+test("the artifact smoke workflows restore and save no cache", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const name of NO_CACHE_WORKFLOWS) {
+    const src = readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8");
+    assert.deepEqual(cacheSteps(src), [], name);
+  }
 });
