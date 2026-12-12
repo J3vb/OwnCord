@@ -39,18 +39,27 @@ const edit = (file, fn) => {
 
 // ── each kind of baseline, both directions ──────────────────────────────────
 
-test("a raised bundle budget is loosened, a lowered one is not", () => {
+test("a raised bundle budget or growth limit is loosened, a lowered one is not", () => {
   const f = "Client/bundle-budgets.json";
-  const up = edit(f, (d) => (d.startup.budget += 500));
-  const down = edit(f, (d) => (d.chunks.MainPage.budget -= 500));
+  const { startup, growth } = JSON.parse(real(f));
+  const up = edit(f, (d) => {
+    d.startup.budget += 500;
+    d.growth.limit += 1;
+  });
+  const down = edit(f, (d) => {
+    d.chunks.MainPage.budget -= 500;
+    d.growth.limit -= 1;
+  });
   assert.deepEqual(keys(compare({ [f]: real(f) }, { [f]: up })), [
-    `${f} startup.budget: 116000 -> 116500`,
+    `${f} startup.budget: ${startup.budget} -> ${startup.budget + 500}`,
+    `${f} growth.limit: ${growth.limit} -> ${growth.limit + 1}`,
   ]);
   assert.deepEqual(keys(compare({ [f]: real(f) }, { [f]: down })), []);
 });
 
 test("a removed chunk budget and a chunk that stops being lazy are loosened; a new chunk is not", () => {
   const f = "Client/bundle-budgets.json";
+  const screenShare = JSON.parse(real(f)).chunks.screenShare.budget;
   const head = edit(f, (d) => {
     delete d.chunks.screenShare;
     delete d.chunks.window.lazy;
@@ -58,7 +67,7 @@ test("a removed chunk budget and a chunk that stops being lazy are loosened; a n
   });
   assert.deepEqual(keys(compare({ [f]: real(f) }, { [f]: head })).sort(), [
     `${f} chunks.screenShare must stay lazy: present -> absent`,
-    `${f} chunks.screenShare.budget: 11200 -> absent`,
+    `${f} chunks.screenShare.budget: ${screenShare} -> absent`,
     `${f} chunks.window must stay lazy: present -> absent`,
   ]);
 });

@@ -874,13 +874,20 @@ jobs:
     runs-on: ubuntu-latest
     # Max of 55 green runs on dev and main, 2026-11-17..12-12: 4.5 min.
     timeout-minutes: 15
+    # pull-requests: read lets the bundle growth step read the PR's labels
+    # when it runs, so a label added after a failed run counts on a re-run.
+    permissions:
+      contents: read
+      pull-requests: read
     defaults:
       run:
         working-directory: Client/
     steps:
+      # Depth 2: the bundle growth step builds HEAD^1, dev as the PR lands on it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -1012,9 +1019,35 @@ jobs:
       # B7-7 bundle budgets. A separate scratch build (--manifest writes
       # dist-budget/, never the shipped dist/ that beforeBuildCommand emits)
       # followed by the gate. Fails closed: a missing manifest or a renamed
-      # chunk is exit 2, over-budget is exit 1.
+      # chunk is exit 2, over a ceiling is exit 1.
+      #
+      # On a pull request into dev the gate also builds HEAD^1 (dev as the PR
+      # lands on it) in a temporary worktree and fails a chunk that grows past
+      # growth.limit unless the PR carries the label raise-baseline, read from
+      # the API when the step runs. That build reuses node_modules when the
+      # lockfile is unchanged and costs a few seconds. Other events (a push,
+      # a PR into main) check the ceilings only.
+      - name: Self-test the bundle budget gate
+        run: node --test scripts/bundle-budget.test.mjs
+
       - name: Bundle budgets
-        run: npm run build:budget && npm run check:budgets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          npm run build:budget
+          if [ "$EVENT_NAME" = pull_request ] && [ "$BASE_REF" = dev ]; then
+            if [ "$(git rev-parse HEAD^2)" != "$PR_HEAD_SHA" ]; then
+              echo "::error::The checkout is not the merge of this PR's head into dev; re-run the job."
+              exit 2
+            fi
+            node scripts/bundle-budget.mjs --pr --base HEAD^1
+          else
+            node scripts/bundle-budget.mjs --ceilings-only
+          fi
 
       # B7-8: the permissions.ts mutation hotspot was recorded as a PR check
       # but only ever ran nightly. A step inside this already-required job, so

@@ -49,8 +49,10 @@ node .claude/skills/ci-check/scripts/verify.mjs
   skips Rust, scans, docs and every whole-tree leg. It combines with `--base`,
   `--plan` and `--only`, not with `--all`, and its last line says to run the
   full command before pushing: do that.
-- Run it again after merging `dev` into your branch: dev growth alone moves the
-  bundle budgets.
+- Run it again after merging `dev` into your branch. Bundle sizes are judged
+  by the branch's own growth, so dev growth alone does not fail them; a chunk
+  over the growth limit needs the `raise-baseline` label, not a raised number
+  (docs/contributing.md, "Raising a baseline").
 - Rust on Linux: the script loads the clang >= 21 and libwebrtc toolchain
   through `Client/scripts/linux-webrtc-toolchain.sh` itself.
 

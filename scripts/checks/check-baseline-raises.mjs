@@ -23,9 +23,10 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { INVENTORY } from "./baseline-inventory.mjs";
+import { command, mdCell, oneLine, RAISE_LABEL } from "./workflow-output.mjs";
 
+export { RAISE_LABEL };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const RAISE_LABEL = "raise-baseline";
 export const INVENTORY_FILE = "scripts/checks/baseline-inventory.mjs";
 
 const show = (v) => (v === undefined ? "absent" : v === true ? "present" : String(v));
@@ -142,39 +143,8 @@ export function findLoosened({ readBase, readHead, renames = new Map(), inventor
   return { loosened, errors };
 }
 
-// The values below come from files a pull request controls, so each output
-// form escapes them: a plain line, a workflow command, a Markdown table cell.
-
-/** A value on one plain line: CR and LF become spaces. */
-const oneLine = (v) => String(v).replace(/[\r\n]+/g, " ");
-
 /** One readable line per loosened value. */
 export const describe = (l) => oneLine(`${l.file}: ${l.what}, ${l.key}: ${l.old} -> ${l.new}`);
-
-// Workflow command values: % CR LF, and in properties also : and ,.
-const escData = (v) => String(v).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
-const escProp = (v) => escData(v).replace(/:/g, "%3A").replace(/,/g, "%2C");
-
-/** `::level k=v,…::message` with every property value and the message escaped. */
-const command = (level, props, message) =>
-  `::${level} ${Object.entries(props)
-    .map(([k, v]) => `${k}=${escProp(v)}`)
-    .join(",")}::${escData(message)}`;
-
-/**
- * A Markdown table cell: backslash first, then pipe, line breaks to a space,
- * and &, <, > and backtick as HTML entities so a value cannot leave its cell
- * or start markup.
- */
-const mdCell = (v) =>
-  String(v)
-    .replace(/\\/g, "\\\\")
-    .replace(/\|/g, "\\|")
-    .replace(/[\r\n]+/g, " ")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/`/g, "&#96;");
 
 /**
  * What to print and the exit code. `mode` is "local" or "pr"; `labels` is the

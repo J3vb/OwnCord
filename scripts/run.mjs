@@ -213,7 +213,9 @@ const CHECK_CLIENT = [
   step("npm", ["run", "test:coverage"], "Client"),
   // B7-7 bundle budgets: scratch --manifest build (dist-budget/, never the
   // shipped dist/) then the gate. Node zlib, not the gzip CLI, so it runs
-  // identically on every platform — no optional() probe needed.
+  // identically on every platform — no optional() probe needed. Outside CI the
+  // gate also prints the growth against origin/dev as a warning.
+  step("node", ["--test", "scripts/bundle-budget.test.mjs"], "Client"),
   step("npm", ["run", "build:budget"], "Client"),
   step("npm", ["run", "check:budgets"], "Client"),
 ];
