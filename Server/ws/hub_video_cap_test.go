@@ -186,26 +186,10 @@ func TestVideoBitrateCap_SaveRacingConnect_EndsOnLastSave(t *testing.T) {
 	}
 }
 
-type videoCapSettingsStub struct {
-	real SettingsReader
-	err  error
-}
-
-func (s *videoCapSettingsStub) Setting(ctx context.Context, key string) (string, error) {
-	if key == service.VoiceMaxVideoKbpsKey && s.err != nil {
-		return "", s.err
-	}
-	return s.real.Setting(ctx, key)
-}
-
 // Edge case 2: the PATCH committed but the hub's re-read fails. The value the
 // admin just saved is used, and clients are still told.
 func TestVideoBitrateCap_ApplyReadErrorUsesSavedValue(t *testing.T) {
-	database := newTeardownTestDB(t)
-	stub := &videoCapSettingsStub{real: service.NewSettingsService(database)}
-	h := newTestHubWith(t, HubOptions{DB: database, Settings: stub})
-	buf := captureWarns(t)
-	stub.err = errors.New("settings read failed")
+	h, buf := hubWithFailedReread(t, service.VoiceMaxVideoKbpsKey)
 
 	h.ApplySavedSettings(map[string]string{service.VoiceMaxVideoKbpsKey: strconv.Itoa(1500)})
 	if got := testVideoBitrateCap(h); got != 1_500_000 {
@@ -240,7 +224,7 @@ func TestVideoBitrateCap_InitReadErrorMeansNoCap(t *testing.T) {
 	buf := captureWarns(t)
 	h := newTestHubWith(t, HubOptions{
 		DB:       database,
-		Settings: &videoCapSettingsStub{real: service.NewSettingsService(database), err: errors.New("settings read failed")},
+		Settings: &failingSettingStub{real: service.NewSettingsService(database), key: service.VoiceMaxVideoKbpsKey, err: errors.New("settings read failed")},
 	})
 	if got := testVideoBitrateCap(h); got != 0 {
 		t.Fatalf("cap after an unreadable setting = %d, want 0", got)

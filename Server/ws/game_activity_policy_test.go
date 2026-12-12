@@ -447,11 +447,7 @@ func TestGameActivityPolicy_InitReadErrorFailsClosed(t *testing.T) {
 
 // A failed re-read on a save falls back to the value the admin just saved.
 func TestGameActivityPolicy_ApplyReadErrorUsesSavedValue(t *testing.T) {
-	database := newTeardownTestDB(t)
-	stub := &switchableSettings{real: service.NewSettingsService(database)}
-	h := newTestHubWith(t, HubOptions{DB: database, Settings: stub})
-	buf := captureWarns(t)
-	stub.err = errors.New("settings read failed")
+	h, buf := hubWithFailedReread(t, service.GameActivityEnabledKey)
 
 	h.ApplySavedSettings(map[string]string{service.GameActivityEnabledKey: strconv.FormatBool(false)})
 	if h.gameActivityOn() {
@@ -464,18 +460,6 @@ func TestGameActivityPolicy_ApplyReadErrorUsesSavedValue(t *testing.T) {
 	if !h.gameActivityOn() {
 		t.Fatal("the saved true was not used after a failed re-read")
 	}
-}
-
-type switchableSettings struct {
-	real SettingsReader
-	err  error
-}
-
-func (s *switchableSettings) Setting(ctx context.Context, key string) (string, error) {
-	if key == service.GameActivityEnabledKey && s.err != nil {
-		return "", s.err
-	}
-	return s.real.Setting(ctx, key)
 }
 
 // Sets racing the switch-off: whichever order they land in, nothing is left

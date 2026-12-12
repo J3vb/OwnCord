@@ -5,8 +5,10 @@ package ws
 // auth_ok carries every client setting.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"sync/atomic"
@@ -160,6 +162,32 @@ func TestServerSettings_SaveKeepsOtherSettings(t *testing.T) {
 		env.Payload.Default.Level != "all" || env.Payload.Chat.Enabled {
 		t.Fatalf("auth_ok after two saves = %+v, want both kept", env.Payload)
 	}
+}
+
+// failingSettingStub fails every read of key while err is set.
+type failingSettingStub struct {
+	real SettingsReader
+	key  string
+	err  error
+}
+
+func (s *failingSettingStub) Setting(ctx context.Context, key string) (string, error) {
+	if key == s.key && s.err != nil {
+		return "", s.err
+	}
+	return s.real.Setting(ctx, key)
+}
+
+// hubWithFailedReread is a hub whose reads of key fail from now on (it was built with them working), and
+// its captured warn log.
+func hubWithFailedReread(t *testing.T, key string) (*Hub, *bytes.Buffer) {
+	t.Helper()
+	database := newTeardownTestDB(t)
+	stub := &failingSettingStub{real: service.NewSettingsService(database), key: key}
+	h := newTestHubWith(t, HubOptions{DB: database, Settings: stub})
+	buf := captureWarns(t)
+	stub.err = errors.New("settings read failed")
+	return h, buf
 }
 
 // setTestServerSetting sets one client setting in the hub's map directly, as a test seam.

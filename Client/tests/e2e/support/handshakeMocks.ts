@@ -32,6 +32,12 @@ export const MOCK_AUTH_OK = {
     video_bitrate_cap: { max_video_bitrate: 0 },
     notification_default: { level: "" },
     voice_text_chat: { enabled: true },
+    server_settings: {
+      default_notification_level: "",
+      voice_text_chat_enabled: true,
+      game_activity_enabled: true,
+      voice_max_video_kbps: 0,
+    },
   },
 };
 

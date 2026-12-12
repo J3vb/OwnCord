@@ -152,25 +152,9 @@ func TestNotificationDefault_ConcurrentSaves_EndOnLast(t *testing.T) {
 	}
 }
 
-type notificationDefaultSettingsStub struct {
-	real SettingsReader
-	err  error
-}
-
-func (s *notificationDefaultSettingsStub) Setting(ctx context.Context, key string) (string, error) {
-	if key == service.DefaultNotificationLevelKey && s.err != nil {
-		return "", s.err
-	}
-	return s.real.Setting(ctx, key)
-}
-
 // The PATCH committed but the hub's re-read fails: the value the admin just saved is used.
 func TestNotificationDefault_ApplyReadErrorUsesSavedValue(t *testing.T) {
-	database := newTeardownTestDB(t)
-	stub := &notificationDefaultSettingsStub{real: service.NewSettingsService(database)}
-	h := newTestHubWith(t, HubOptions{DB: database, Settings: stub})
-	buf := captureWarns(t)
-	stub.err = errors.New("settings read failed")
+	h, buf := hubWithFailedReread(t, service.DefaultNotificationLevelKey)
 
 	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: "mentions"})
 	if got := notificationDefaultLevel(h.settings.server.get()); got != "mentions" {
@@ -210,7 +194,7 @@ func TestNotificationDefault_InitReadErrorMeansNone(t *testing.T) {
 	buf := captureWarns(t)
 	h := newTestHubWith(t, HubOptions{
 		DB:       database,
-		Settings: &notificationDefaultSettingsStub{real: service.NewSettingsService(database), err: errors.New("settings read failed")},
+		Settings: &failingSettingStub{real: service.NewSettingsService(database), key: service.DefaultNotificationLevelKey, err: errors.New("settings read failed")},
 	})
 	if got := notificationDefaultLevel(h.settings.server.get()); got != "" {
 		t.Fatalf("default after an unreadable setting = %q, want empty", got)
