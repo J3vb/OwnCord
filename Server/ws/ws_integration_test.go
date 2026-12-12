@@ -124,6 +124,39 @@ func TestAuthenticateConn_InvalidToken_ReceivesAuthError(t *testing.T) {
 	newWSRig(t).expectAuthErrorOrClose(t, raw)
 }
 
+// An expired session, and a session whose account is no longer a usable
+// principal, get the terminal auth_error naming the reason, not the retryable
+// error frame.
+func TestAuthenticateConn_ExpiredOrGonePrincipal_TerminalAuthError(t *testing.T) {
+	past := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	for _, tc := range []struct {
+		name, query, want string
+		arg               func(userID int64) []any
+	}{
+		{"expired session", `UPDATE sessions SET expires_at = ? WHERE user_id = ?`, "session expired",
+			func(userID int64) []any { return []any{past, userID} }},
+		{"system account", `UPDATE users SET registration_status = 'system' WHERE id = ?`, "user not found",
+			func(userID int64) []any { return []any{userID} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newWSRig(t)
+			userID, token := rig.seedUser(t, "terminal-auth-user", 1)
+			if _, err := rig.db.ExecContext(context.Background(), tc.query, tc.arg(userID)...); err != nil {
+				t.Fatalf("update: %v", err)
+			}
+
+			ctx := testCtx(t, 5*time.Second)
+			conn := rig.dial(t, ctx)
+			writeFrame(t, ctx, conn, authFrame(map[string]any{"token": token}))
+			msg := readFrame(t, ctx, conn)
+			payload, _ := msg["payload"].(map[string]any)
+			if msg["type"] != ws.MsgTypeAuthError || payload["message"] != tc.want {
+				t.Fatalf("frame = %v, want %s %q", msg, ws.MsgTypeAuthError, tc.want)
+			}
+		})
+	}
+}
+
 // TestAuthenticateConn_SessionLookupDBError_NotTerminal verifies OC-0196: a
 // transient DB error while looking up the session (GetSessionByTokenHash
 // returning a genuine error rather than sql.ErrNoRows) must NOT be reported
