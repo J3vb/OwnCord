@@ -19,6 +19,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { cell } from "./ci-rerun.mjs";
 
 const API = "https://api.github.com";
 const DAY_MS = 86_400_000;
@@ -271,7 +272,9 @@ export function renderMarkdown(report, { repo, since, until }) {
   else {
     out.push("| Week | Workflow / job | Times | Runs |", "| --- | --- | ---: | --- |");
     for (const r of report.retried)
-      out.push(`| ${r.week} | ${r.workflow} / ${r.job} | ${r.count} | ${r.runs.join(", ")} |`);
+      out.push(
+        `| ${r.week} | ${cell(`${r.workflow} / ${r.job}`)} | ${r.count} | ${r.runs.join(", ")} |`,
+      );
   }
   if (report.native) {
     const n = report.native;

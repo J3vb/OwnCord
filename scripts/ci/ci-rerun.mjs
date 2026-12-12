@@ -104,7 +104,12 @@ export function decide(run, devTip) {
   return { action: "rerun", why: "first attempt failed" };
 }
 
-const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+// One pass that escapes backslashes along with the table and markup
+// characters, so a backslash in a name cannot cancel the escape after it.
+export const cell = (s) =>
+  String(s)
+    .replace(/[\\|`<>[\]]/g, "\\$&")
+    .replace(/\r?\n/g, " ");
 
 export function renderSummary(run, failedJobs, decision, repo) {
   const url = `https://github.com/${repo}/actions/runs/${run.id}`;

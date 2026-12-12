@@ -232,6 +232,17 @@ test("retriedJobs counts jobs that failed first and passed on a re-run, per week
   assert.match(quiet, /## Failed first, passed on retry[\s\S]*None in this window\./);
 });
 
+test("the retried-jobs table escapes backslashes and pipes in job names", () => {
+  const runs = [{ id: 7, name: "CI", run_attempt: 2, created_at: "2026-12-08T10:00:00Z" }];
+  const name = "odd \\| job \\";
+  const jobsByRun = new Map([
+    [7, [attemptJob(name, 1, "failure"), attemptJob(name, 2, "success")]],
+  ]);
+  const md = renderMarkdown(summarize(runs, jobsByRun), { repo: "o/r", since: "a", until: "b" });
+  const row = md.split("\n").find((l) => l.startsWith("| 2026-12-07"));
+  assert.equal(row, "| 2026-12-07 | CI / odd \\\\\\| job \\\\ | 1 | 7 |");
+});
+
 test("nativeTimeoutFromWorkflow reads the client-native job, not a neighbour", () => {
   const yaml = [
     "jobs:",

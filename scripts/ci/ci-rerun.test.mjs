@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
   CI_PATH,
+  cell,
   client,
   decide,
   devStatus,
@@ -218,6 +219,25 @@ test("renderSummary escapes table characters in job and test names", () => {
     REPO,
   );
   assert.match(md, /\[a \\\| b\]\(u\) \| x\\\|y \|/);
+});
+
+test("cell escapes backslashes so a name cannot cancel a pipe escape", () => {
+  // Without the backslash escape, "a\|b" renders as "a\\|b": an escaped
+  // backslash followed by a live column separator.
+  assert.equal(cell("a\\|b"), "a\\\\\\|b");
+  assert.equal(cell("ends in \\"), "ends in \\\\");
+  assert.equal(cell("`<b>` [x]"), "\\`\\<b\\>\\` \\[x\\]");
+  assert.equal(cell("two\nlines"), "two lines");
+  const md = renderSummary(
+    baseRun(),
+    [{ name: "job \\", html_url: "u", tests: ["T\\|x"] }],
+    { action: "rerun" },
+    REPO,
+  );
+  const row = md.split("\n").find((l) => l.startsWith("| [job"));
+  // Every pipe that is not escaped by an odd run of backslashes is a column
+  // separator: a two-column row has exactly three.
+  assert.equal(row.match(/(?<!\\)(?:\\\\)*\|/g).length, 3, row);
 });
 
 const devRun = (conclusion, minutes, sha = SHA) => ({
