@@ -112,6 +112,7 @@ const (
 	MsgTypeVoiceRoomWarning    = "voice_room_warning"   // a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed
 	MsgTypeNotificationDefault = "notification_default" // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
 	MsgTypeVoiceTextChat       = "voice_text_chat"      // the server switch for voice channel text chat, unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+	MsgTypeServerSettings      = "server_settings"      // the server settings an admin save changed, by setting key, unsequenced; auth_ok's server_settings carries every one on each connect and resume
 	MsgTypeServerRestart       = "server_restart"
 	MsgTypeJoinAlarm           = "join_alarm"         // Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced
 	MsgTypeModQueue            = "mod_queue"          // B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only

@@ -68,6 +68,7 @@ export const ServerMessageType = {
   VOICE_ROOM_WARNING: "voice_room_warning", // a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed
   NOTIFICATION_DEFAULT: "notification_default", // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
   VOICE_TEXT_CHAT: "voice_text_chat", // the server switch for voice channel text chat, unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+  SERVER_SETTINGS: "server_settings", // the server settings an admin save changed, by setting key, unsequenced; auth_ok's server_settings carries every one on each connect and resume
   SERVER_RESTART: "server_restart",
   JOIN_ALARM: "join_alarm", // Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced
   MOD_QUEUE: "mod_queue", // B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only

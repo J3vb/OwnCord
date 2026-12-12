@@ -28,6 +28,10 @@
             },
             "replay_source": "buffer",
             "server_name": "OwnCord Server",
+            "server_settings": {
+              "default_notification_level": "",
+              "voice_text_chat_enabled": true
+            },
             "upload_policy": {
               "max_upload_bytes": 0
             },

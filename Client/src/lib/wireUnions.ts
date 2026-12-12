@@ -23,6 +23,7 @@ import type {
   VoiceRoomWarningPayload,
   NotificationDefaultPayload,
   VoiceTextChatPayload,
+  ServerSettingsPayload,
   MemberTimeoutsPayload,
   SidebarPinOkPayload,
   SidebarPinsPayload,
@@ -182,6 +183,7 @@ export type ServerMessage =
   | (WsEnvelope<VoiceRoomWarningPayload> & { readonly type: "voice_room_warning" })
   | (WsEnvelope<NotificationDefaultPayload> & { readonly type: "notification_default" })
   | (WsEnvelope<VoiceTextChatPayload> & { readonly type: "voice_text_chat" })
+  | (WsEnvelope<ServerSettingsPayload> & { readonly type: "server_settings" })
   | (WsEnvelope<DmChannelOpenPayload> & { readonly type: "dm_channel_open" })
   | (WsEnvelope<DmChannelClosePayload> & { readonly type: "dm_channel_close" })
   | (WsEnvelope<DmRequestPayload> & { readonly type: "dm_request" })

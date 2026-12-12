@@ -143,10 +143,8 @@ type hubSettings struct {
 	uploadPolicyMu syncutil.Ranked[lockRankSerialiser]
 	gameActivity   gameActivityState
 	videoCap       videoCapState
-	// notificationDefault is the admin's server default notification level, ordered by uploadPolicyMu.
-	notificationDefault notificationDefaultState
-	// voiceTextChat is the server switch for voice channel text chat, ordered by uploadPolicyMu.
-	voiceTextChat atomic.Bool
+	// server holds the client settings auth_ok carries as server_settings, ordered by uploadPolicyMu.
+	server serverSettingsState
 	// linkPreviews is whether the unfurl workers run; set once at start, read lock-free by ready.
 	linkPreviews atomic.Bool
 }

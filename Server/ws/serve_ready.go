@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
+	"github.com/J3vb/OwnCord/Server/service"
 )
 
 // buildAuthOK constructs the auth_ok message. replaySource is the reconnect tier: "none",
@@ -56,9 +57,12 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			// A resume gets no ready and game_activity_policy is unsequenced, so every auth_ok restores it.
 			"game_activity_policy": gameActivityPolicyPayload{Enabled: h.settings.gameActivity.on.Load()},
 			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: h.videoBitrateCap()},
-			// Unsequenced like the two above, so every auth_ok (connect and resume) restores it.
-			"notification_default": notificationDefaultPayload{Level: h.settings.notificationDefault.get()},
-			"voice_text_chat":      voiceTextChatPayload{Enabled: h.settings.voiceTextChat.Load()},
+			// Every client setting, by key: unsequenced like the two above, so every auth_ok (connect and
+			// resume) restores them.
+			"server_settings": h.settings.server.get(),
+			// The same values in the shape apps older than server_settings read.
+			"notification_default": notificationDefaultPayload{Level: h.settings.server.stringValue(service.DefaultNotificationLevelKey)},
+			"voice_text_chat":      voiceTextChatPayload{Enabled: h.settings.server.boolValue(service.VoiceTextChatEnabledKey)},
 		},
 	})
 }

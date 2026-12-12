@@ -37,10 +37,10 @@ type mockHub struct {
 	gameActivityPolicies []bool
 	// videoBitrateCaps records every ApplyVideoBitrateCap call.
 	videoBitrateCaps []int
-	// notificationDefaults records every ApplyNotificationDefault call.
+	// notificationDefaults and voiceTextChats record, read as the hub reads them, each saved value of those
+	// keys handed to ApplySavedSettings.
 	notificationDefaults []string
-	// voiceTextChats records every ApplyVoiceTextChat call.
-	voiceTextChats []bool
+	voiceTextChats       []bool
 }
 
 type bulkDeleteCall struct {
@@ -161,12 +161,13 @@ func (m *mockHub) ApplyGameActivityPolicy(saved bool) {
 	m.gameActivityPolicies = append(m.gameActivityPolicies, saved)
 }
 
-func (m *mockHub) ApplyNotificationDefault(saved string) {
-	m.notificationDefaults = append(m.notificationDefaults, saved)
-}
-
-func (m *mockHub) ApplyVoiceTextChat(saved bool) {
-	m.voiceTextChats = append(m.voiceTextChats, saved)
+func (m *mockHub) ApplySavedSettings(saved map[string]string) {
+	if v, ok := saved[service.DefaultNotificationLevelKey]; ok {
+		m.notificationDefaults = append(m.notificationDefaults, service.DefaultNotificationLevel(v))
+	}
+	if v, ok := saved[service.VoiceTextChatEnabledKey]; ok {
+		m.voiceTextChats = append(m.voiceTextChats, service.VoiceTextChatEnabled(v))
+	}
 }
 
 func (m *mockHub) ApplyVideoBitrateCap(savedKbps int) {

@@ -19,6 +19,7 @@ import { showToast } from "@lib/ui/toast";
 import { connectText } from "../i18n/connect";
 import { ServerMessageType as S } from "@lib/protocolTypes";
 import {
+  applyAuthOkServerSettings,
   applyReadyPush,
   handleAuthOk,
   handleConnectionError,
@@ -154,8 +155,9 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
   unsubs.push(
     on(S.AUTH_OK, (payload) => {
       handleAuthOk(ws, clock, payload);
-      // Every connect and resume restates the channel policies; a resume
-      // gets no ready, and the frame is not replayed.
+      // Every connect and resume restates the server settings and channel
+      // policies; a resume gets no ready, and their frames are not replayed.
+      applyAuthOkServerSettings(payload);
       applyAuthOkChannelPolicies(payload);
       refreshSafetyOnResume(api, payload);
       // thread_focus is not carried across a connection: say it again, and

@@ -1,0 +1,92 @@
+package ws
+
+// hub_server_settings_test.go: the generic client settings path. A save hands the hub its keys; the hub sends
+// one server_settings frame with the client settings it changed (plus the older per-setting frames), and
+// auth_ok carries every client setting.
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"slices"
+	"sync/atomic"
+	"testing"
+
+	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/service"
+)
+
+// serverSettingsFrames returns each queued server_settings frame's settings and the types of every frame, and
+// fails on a sequenced server_settings frame.
+func serverSettingsFrames(t *testing.T, c *Client) (settings []map[string]any, types []string) {
+	t.Helper()
+	for _, raw := range drain(c.send) {
+		var f struct {
+			Type    string                `json:"type"`
+			Seq     json.RawMessage       `json:"seq"`
+			Payload serverSettingsPayload `json:"payload"`
+		}
+		if err := json.Unmarshal(raw, &f); err != nil {
+			t.Fatalf("frame %s: %v", raw, err)
+		}
+		types = append(types, f.Type)
+		if f.Type != MsgTypeServerSettings {
+			continue
+		}
+		if f.Seq != nil {
+			t.Fatalf("server_settings carries seq %s: %s", f.Seq, raw)
+		}
+		settings = append(settings, f.Payload.Settings)
+	}
+	return settings, types
+}
+
+func TestServerSettings_FrameCarriesOnlyChangedClientKeys(t *testing.T) {
+	h, database, connect := presenceBatchHub(t)
+	a := connect("ssframea", true)
+	settle(t, h)
+	drain(a.send)
+	before := atomic.LoadUint64(&h.seq)
+	ctx := context.Background()
+	if err := database.SetSetting(ctx, service.VoiceTextChatEnabledKey, "false"); err != nil {
+		t.Fatal(err)
+	}
+	h.ApplySavedSettings(map[string]string{service.VoiceTextChatEnabledKey: "false", "motd": "hi"})
+	settings, types := serverSettingsFrames(t, a)
+	if len(settings) != 1 || !maps.Equal(settings[0], map[string]any{service.VoiceTextChatEnabledKey: false}) {
+		t.Fatalf("server_settings frames = %v, want one with only the switch off", settings)
+	}
+	// server_settings first, then the frame older apps follow.
+	if !slices.Equal(types, []string{MsgTypeServerSettings, MsgTypeVoiceTextChat}) {
+		t.Fatalf("frame types = %v", types)
+	}
+	if after := atomic.LoadUint64(&h.seq); after != before {
+		t.Fatalf("seq moved %d -> %d: the frame was sequenced", before, after)
+	}
+	// A save of no client setting sends nothing.
+	h.ApplySavedSettings(map[string]string{"motd": "hello"})
+	if settings, types := serverSettingsFrames(t, a); len(settings) != 0 || len(types) != 0 {
+		t.Fatalf("a save of no client setting sent %v", types)
+	}
+}
+
+// auth_ok's server_settings holds every client setting, the defaults while nothing is stored.
+func TestServerSettings_AuthOkCarriesEveryClientSetting(t *testing.T) {
+	h, _, _ := presenceBatchHub(t)
+	var env struct {
+		Payload struct {
+			Settings map[string]any `json:"server_settings"`
+		} `json:"payload"`
+	}
+	raw := h.buildAuthOK(context.Background(), &db.User{ID: 1, Username: "ssauth"}, "member", nil, "none")
+	if err := json.Unmarshal(raw, &env); err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(maps.Keys(env.Payload.Settings)); !slices.Equal(got, slices.Sorted(slices.Values(service.ClientSettingKeys()))) {
+		t.Fatalf("auth_ok server_settings keys = %v, want %v", got, service.ClientSettingKeys())
+	}
+	want := map[string]any{service.DefaultNotificationLevelKey: "", service.VoiceTextChatEnabledKey: true}
+	if !maps.Equal(env.Payload.Settings, want) {
+		t.Fatalf("auth_ok server_settings = %v, want %v", env.Payload.Settings, want)
+	}
+}

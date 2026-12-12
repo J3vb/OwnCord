@@ -242,8 +242,7 @@ func (h *Hub) initStoredSettings() {
 	h.settings.cache.Refresh(context.Background())
 	h.initGameActivityPolicy()
 	h.initVideoBitrateCap()
-	h.initNotificationDefault()
-	h.initVoiceTextChat()
+	h.initServerSettings()
 }
 
 func (h *Hub) voiceDeps() VoiceDeps {

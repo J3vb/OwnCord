@@ -20,7 +20,7 @@ func saveVoiceTextChat(t *testing.T, h *Hub, database *db.DB, on bool) {
 		t.Errorf("SetSetting: %v", err)
 		return
 	}
-	h.ApplyVoiceTextChat(on)
+	h.ApplySavedSettings(map[string]string{service.VoiceTextChatEnabledKey: strconv.FormatBool(on)})
 }
 
 func voiceTextChatFrames(t *testing.T, c *Client) []bool {
@@ -118,8 +118,8 @@ func TestVoiceTextChat_ApplyRereadsStoredValue(t *testing.T) {
 	if err := database.SetSetting(context.Background(), service.VoiceTextChatEnabledKey, "false"); err != nil {
 		t.Fatal(err)
 	}
-	h.ApplyVoiceTextChat(true)
-	if h.settings.voiceTextChat.Load() {
+	h.ApplySavedSettings(map[string]string{service.VoiceTextChatEnabledKey: "true"})
+	if h.settings.server.boolValue(service.VoiceTextChatEnabledKey) {
 		t.Fatal("hub kept the handed value over the stored off")
 	}
 }
