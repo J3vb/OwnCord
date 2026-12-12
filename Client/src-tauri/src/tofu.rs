@@ -8,10 +8,12 @@
 // can confirm it (via `accept_cert_fingerprint`) before any credential-bearing
 // request is sent. `decide` is a pure function with no persistence side effects;
 // the only user-confirmed writer of a pin is the explicit
-// `accept_cert_fingerprint` command, with one exception: a routine
-// public-CA renewal. When the pinned leaf
-// was itself publicly valid for the host and the new leaf is too, `evaluate`
-// re-pins silently instead of prompting. Every other change still prompts.
+// `accept_cert_fingerprint` command, with two exceptions. A routine
+// public-CA renewal: when the pinned leaf was itself publicly valid for the
+// host and the new leaf is too, `evaluate` re-pins silently instead of
+// prompting. And a first pin a clicked invite link vouched for
+// (`invite_vouch.rs`): the link carries the same fingerprint the user would
+// otherwise compare by hand. Every other first use or change still prompts.
 
 use ring::digest::{digest, SHA256};
 use serde_json::Value;
@@ -419,7 +421,12 @@ pub(crate) fn evaluate<R: Runtime>(
         Some(Value::String(s)) => Some(s),
         _ => None,
     });
-    let outcome = decide(stored, recorded.as_deref(), current);
+    let mut outcome = decide(stored, recorded.as_deref(), current);
+    if outcome == TofuOutcome::FirstUse
+        && crate::invite_vouch::settle_first_use(app, host, &current.fingerprint)?
+    {
+        outcome = TofuOutcome::Trusted;
+    }
     if let TofuOutcome::Renewed { stored } = &outcome {
         let certs = crate::json_store::open(app, CERTS_STORE)
             .map_err(|e| format!("failed to open certs store: {e}"))?;

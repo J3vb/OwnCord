@@ -372,6 +372,22 @@ disagreement is a bug in this page.
   - One exception: a routine renewal where the old and new certificates are
     both publicly valid for the server's domain. That is re-pinned without a
     prompt ([docs/trust-model.md](trust-model.md)).
+  - A clicked invite link can stand in for the comparison. A link copied
+    from **Invite people** carries the server's fingerprint (`fp=`). When the
+    operating system hands the app such a link, the first connection to that
+    host is pinned without a prompt if its certificate matches
+    (`Client/src-tauri/src/invite_vouch.rs`). Links come only from sources
+    the renderer cannot reach: the start-up link, the arguments of a second
+    launch, and on a phone the app's current link. Never from the event bus
+    the renderer can emit on, and the main window refuses to navigate to an
+    `owncord://` link itself, nor does a pop-out window. A link never
+    replaces an existing pin and is used once. It expires 30 minutes after
+    the app first sees it: on a computer that is when it arrives; on a phone
+    it is when the app next comes to the front or connects, and a phone that
+    reopens the app from its recent apps list hands the link over again. A link an app restart
+    copied is skipped at start-up. A web page that redirects to an
+    `owncord://` link reaches the app only after the browser asks the user,
+    and pins only a host with no pin yet.
 - **All three native tunnels** (WebSocket, HTTP REST and LiveKit) check the
   same pin store (`certs.json`) through `Client/src-tauri/src/tofu.rs`.
   - The WebSocket and HTTP proxies read the certificate fingerprint and decide

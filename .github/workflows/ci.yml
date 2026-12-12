@@ -205,6 +205,9 @@ jobs:
           check-latest: true
           cache-dependency-path: Server/go.sum
 
+      - name: Download Go modules
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+
       # The architectural invariants (file sizes, the db import boundary, the
       # authz chokepoint, syncutil locks, egress sites). Inside `go test -race
       # ./...` they only report after the whole race run; here they report in
@@ -352,6 +355,14 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+
+      # Modules come from proxy.golang.org, which can reset a stream. Every Go
+      # job downloads them in a retried step of its own, so a blip there does
+      # not fail a build or test step. Tests themselves are never retried.
+      - name: Download Go modules
+        if: env.RUN_SERVER != 'false' || (matrix.os == 'ubuntu-latest' && env.RUN_CHANGELOG != 'false')
+        shell: bash
+        run: bash ../scripts/ci/retry.sh 3 go mod download
 
       # A CHANGELOG.md edit selects `changelog`, not `server` (ci-select.mjs), so
       # a client PR's changelog line does not pay for the race legs. Its one
@@ -636,6 +647,9 @@ jobs:
           check-latest: true
           cache-dependency-path: Server/go.sum
 
+      - name: Download Go modules
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+
       # install-livekit.mjs below is a node script.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -737,6 +751,9 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+
+      - name: Download Go modules
+        run: bash ../scripts/ci/retry.sh 3 go mod download
 
       - name: Run tests with race detection and coverage
         # -p 2: each package already runs its tests in parallel, so two at a
@@ -852,7 +869,7 @@ jobs:
       # nightly report nobody reads until it fails.
       - name: Mutation shards cover the configured surface
         run: |
-          node --test scripts/aggregate-mutation-shards.test.mjs
+          node --test scripts/aggregate-mutation-shards.test.mjs scripts/list-mutation-shards.test.mjs
           node scripts/check-mutation-shards.mjs
 
       # The installer size check itself runs in the desktop artifact smoke
@@ -1094,6 +1111,9 @@ jobs:
 
       - name: Self-test the CI cost report
         run: node --test scripts/ci/ci-cost-report.test.mjs
+
+      - name: Self-test the CI re-run, retry and prefetch scripts
+        run: node --test scripts/ci/ci-rerun.test.mjs scripts/ci/retry.test.mjs scripts/ci/playwright-install.test.mjs scripts/ci/robolectric-prefetch.test.mjs
 
       - name: Self-test the nightly fuzz runner
         run: node --test scripts/ci/fuzz-ci.test.mjs
@@ -1701,6 +1721,10 @@ jobs:
           check-latest: true
           cache-dependency-path: Server/go.sum
 
+      - name: Download Go modules
+        working-directory: Server/
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2029,6 +2053,9 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        run: bash ../scripts/ci/retry.sh 3 go mod download
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2084,6 +2111,9 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        run: bash ../scripts/ci/retry.sh 3 go mod download
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2138,6 +2168,10 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        shell: bash
+        run: bash ../scripts/ci/retry.sh 3 go mod download
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2280,6 +2314,13 @@ jobs:
           key: android-gradle-${{ runner.os }}-${{ hashFiles('Client/src-tauri/gen/android/**/*.gradle*', 'Client/src-tauri/gen/android/**/gradle-wrapper.properties', 'Client/src-tauri/gen/android/**/robolectric.properties') }}
           restore-keys: |
             android-gradle-${{ runner.os }}-
+
+      # Robolectric fetches its android-all jar from Maven Central inside the
+      # test task, in one try. Fetch it here, with retries, when the cache
+      # above did not have it; this step only warns if it cannot.
+      - name: Prefetch the Robolectric android-all jar
+        working-directory: .
+        run: node scripts/ci/robolectric-prefetch.mjs
 
       - name: Install npm dependencies
         run: npm ci
@@ -2437,6 +2478,29 @@ jobs:
             echo "$d refused Node 24: $(grep -m1 EBADENGINE <<<"$out")"
           done
 
+  # Warns, never fails, when the newest finished CI run on dev is red, so an
+  # author sees it before merging on top of a broken dev. Pull requests into
+  # dev only; one API read, no build.
+  dev-status:
+    name: Dev CI Status
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - name: Warn when dev's newest finished CI run is red
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-rerun.mjs dev-status
+
   # A failed job gets one automatic re-run (@J3vb, 2026-10-27): a test that
   # fails once and passes on its in-job retry still fails its job
   # (failOnFlakyTests), and a lane used to lose a cycle re-running it by hand.
@@ -2446,6 +2510,8 @@ jobs:
   # repository and pushes to dev: a fork's or Dependabot's token cannot
   # dispatch, and main's runs are release evidence that should show the first
   # result. `needs` lists every other job in this file; add a new one there.
+  # ci-rerun.yml writes attempt 1's failed jobs to its own summary before it
+  # re-runs them, and leaves a dev run red when dev has already moved on.
   retry-failed:
     name: Re-run failed jobs once
     needs:
@@ -2475,6 +2541,7 @@ jobs:
       - client-native
       - node-policy
       - android-build
+      - dev-status
     if: >-
       ${{ always() && github.run_attempt == 1
       && contains(needs.*.result, 'failure')

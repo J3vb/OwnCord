@@ -290,6 +290,33 @@ func TestIsWebhookAvatarFile(t *testing.T) {
 	}
 }
 
+// Withdrawing an unsent upload keeps it while a webhook shows it or a message the webhook posted
+// carries it as its picture.
+func TestDiscardUnlinked_KeepsWebhookPictures(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := seedWebhookFixture(t)
+	pic := seedUnlinked(t, f.database, f.admin, "image/png")
+	_, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{AvatarID: &pic, ActorID: f.admin})
+	mustDo(t, "UpdateWebhook", err)
+	if _, found, err := f.database.DiscardUnlinkedAttachment(ctx, pic, f.admin); err != nil || found {
+		t.Fatalf("discard of a webhook's picture = found %v, %v; want kept", found, err)
+	}
+
+	post, err := f.database.CreateWebhookMessage(ctx, db.WebhookPostParams{WebhookID: f.webhook.ID, TokenHash: []byte("h1"), ChannelID: f.channel, Content: "deployed"})
+	mustDo(t, "CreateWebhookMessage", err)
+	_, err = f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ClearAvatar: true, ActorID: f.admin})
+	mustDo(t, "UpdateWebhook clear", err)
+	if _, found, err := f.database.DiscardUnlinkedAttachment(ctx, pic, f.admin); err != nil || found {
+		t.Fatalf("discard of a past post's picture = found %v, %v; want kept", found, err)
+	}
+
+	mustDo(t, "clear post picture", execOne(ctx, f.database, `UPDATE message_webhook_authors SET avatar_id = NULL WHERE message_id = ?`, post.Message.ID))
+	if _, found, err := f.database.DiscardUnlinkedAttachment(ctx, pic, f.admin); err != nil || !found {
+		t.Errorf("discard of a picture nothing shows = found %v, %v; want discarded", found, err)
+	}
+}
+
 func TestWebhookAuthor_OnSearchAndReplyReferences(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -13,6 +13,7 @@ import {
   rememberReadingPosition,
   takeReadingPosition,
 } from "../../src/features/messaging/message-list/readingPositions";
+import { noteTrustedCert, trustedCertForLink } from "@lib/net/trustedCerts";
 import { claimRequest, isClaimedRequest } from "../../src/lib/net/requestClaims";
 import { claimPollRequest, isPollRequest } from "../../src/features/messaging/pollRequests";
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
@@ -756,6 +757,15 @@ const PROBES: readonly Probe[] = [
       answerLookup(makePost(41));
       return (await lookupResult).kind === "stale";
     },
+  },
+  {
+    name: "net:trustedCerts",
+    mutate: () =>
+      noteTrustedCert(
+        "probe.test:8443",
+        "ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01",
+      ),
+    isInitial: () => trustedCertForLink("probe.test:8443") === undefined,
   },
   {
     name: "net:requestClaims",

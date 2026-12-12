@@ -24,6 +24,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
 )
 
@@ -591,6 +592,28 @@ func TestConfigOverridesSensitive_DataPathGuards(t *testing.T) {
 	}
 	if w := patchConfig(t, f.handler, token, map[string]any{"database.path": junk}, dbKey, ""); w.Code != http.StatusBadRequest {
 		t.Errorf("PATCH database.path to a non-database = %d %s, want 400", w.Code, w.Body.String())
+	}
+	// An intact copy that has applied a migration this binary lacks would refuse to boot after the restart.
+	newerPath := filepath.Join(f.dataDir, "newer.db")
+	if err := f.database.BackupToSafe(context.Background(), newerPath, f.dataDir); err != nil {
+		t.Fatalf("BackupTo: %v", err)
+	}
+	newer, err := db.Open(newerPath)
+	if err != nil {
+		t.Fatalf("open newer copy: %v", err)
+	}
+	if _, err := newer.ExecContext(context.Background(), "INSERT INTO schema_versions (version) VALUES ('999_from_newer.sql')"); err != nil {
+		t.Fatalf("seed newer migration: %v", err)
+	}
+	if err := newer.Close(); err != nil {
+		t.Fatalf("close newer copy: %v", err)
+	}
+	if w := patchConfig(t, f.handler, token, map[string]any{"database.path": newerPath}, dbKey, ""); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "newer server") {
+		t.Errorf("PATCH database.path to a copy from a newer server = %d %s, want 400", w.Code, w.Body.String())
+	}
+	if len(savedOverrides(t, f.dataDir)) != 0 {
+		t.Fatal("a refused database.path PATCH wrote overrides")
 	}
 	copyPath := filepath.Join(f.dataDir, "copy.db")
 	if err := f.database.BackupToSafe(context.Background(), copyPath, f.dataDir); err != nil {
