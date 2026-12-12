@@ -981,6 +981,38 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/owncord-release.jks" src-tauri/gen/android/keystore.properties
 
+      # The APK's Gradle dependencies as this build resolved them, scanned the
+      # way ci.yml's android-build scans them but with dependency-scan's full
+      # verdict and nightly override (scripts/checks/osv-shipped.mjs).
+      - name: Install osv-scanner
+        working-directory: .
+        env:
+          OSV_VERSION: 2.6.0
+          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Resolve the shipped Gradle dependencies
+        working-directory: Client/src-tauri/gen/android
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-configuration-cache -q \
+            -I "$GITHUB_WORKSPACE/scripts/ci/gradle-resolved-lock.gradle" \
+            :app:dependencies --configuration arm64ReleaseRuntimeClasspath --write-locks > /dev/null
+          mkdir -p "$RUNNER_TEMP/gradle-deps"
+          mv app/gradle.lockfile "$RUNNER_TEMP/gradle-deps/gradle.lockfile"
+
+      - name: Scan the shipped Gradle dependencies (osv-scanner)
+        working-directory: .
+        env:
+          OSV_ALLOW_ADVISORIES: ${{ inputs.allow_red_nightly == true || vars.RELEASE_ALLOW_RED_NIGHTLY == 'true' }}
+        run: node scripts/checks/osv-shipped.mjs gradle "$RUNNER_TEMP/gradle-deps/gradle.lockfile"
+
       # versionCode is what Android compares, not the version name: one that
       # does not rise makes Android refuse the update. Tauri derives it as
       # major*1000000 + minor*1000 + patch, which rises with every release.
@@ -1125,6 +1157,31 @@ jobs:
       # web bundle in the image, so only it asks for the browser-client phase.
       - name: Lifecycle-smoke Docker image
         run: bash Server/scripts/docker-smoke.sh --browser-client owncord-smoke:candidate
+
+      # Advisory scan of the image that just booted: the server binary, the
+      # bundled LiveKit binary and the distroless base's packages, with
+      # dependency-scan's verdict and nightly override
+      # (scripts/checks/osv-shipped.mjs). The amd64 leg only: both legs build
+      # from the same pins (LIVEKIT_VERSION, the base's index digest, go.mod),
+      # and the scanner is pinned as a linux_amd64 binary.
+      - name: Install osv-scanner
+        if: matrix.arch == 'amd64'
+        env:
+          OSV_VERSION: 2.6.0
+          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Scan the image contents (osv-scanner)
+        if: matrix.arch == 'amd64'
+        env:
+          OSV_ALLOW_ADVISORIES: ${{ inputs.allow_red_nightly == true || vars.RELEASE_ALLOW_RED_NIGHTLY == 'true' }}
+        run: node scripts/checks/osv-shipped.mjs image owncord-smoke:candidate
 
       # The config digest of the image this leg just smoked, read only after the
       # smoke passed. release-server-docker compares it against the digest it

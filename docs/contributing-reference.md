@@ -523,6 +523,10 @@ on 2026-08-05.
   - `govulncheck` for Go, in Server Build & Test.
   - `osv-scanner` over every lockfile and `cargo-deny` for Rust, in the
     Supply-chain Scan job, when a manifest or lockfile changes.
+  - `osv-scanner` over the Gradle dependencies the Android build resolves, in
+    Android APK and the release Android build, and over the server image's
+    contents (the bundled LiveKit binary and the distroless base included),
+    in the weekly scan and the release image smoke.
   - `cargo audit` for Rust, in Tauri Full Build, on PRs into `main`.
   - `knip` refuses unused client dependencies.
 - **Tool versions are pinned too.**
