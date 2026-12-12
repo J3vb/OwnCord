@@ -63,6 +63,7 @@ export async function startLiveKitTunnel(origin: string, token: string): Promise
       socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
       return;
     }
+    socket.on("close", () => upstream.destroy());
     upstream.on("upgrade", (answer, upSocket: Socket, upEarly: Buffer) => {
       sockets.add(upSocket);
       upSocket.on("close", () => sockets.delete(upSocket));
