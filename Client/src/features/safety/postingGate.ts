@@ -174,17 +174,20 @@ export function restrictionLock(channelId: number): string | null {
   return isTextChatOpen(channelId) ? null : safetyText("voiceChat.off");
 }
 
+/** Why the channel's own can_send keeps the viewer out: read-only announcements, else no permission. */
+export function canSendLock(channelId: number): string | null {
+  const channel = channelsStore.getState().channels.get(channelId);
+  if (channel === undefined || channel.canSend) return null;
+  return channel.type === "announcement"
+    ? messagingText("composer.announcementOnly")
+    : messagingText("composer.noPermission");
+}
+
 /**
  * Why the viewer cannot post in `channelId` right now: the restrictions (see
  * restrictionLock), then the channel's own can_send. Connection status and a
  * blocked DM are the caller's, as they differ per composer.
  */
 export function postingLock(channelId: number): string | null {
-  const held = restrictionLock(channelId);
-  if (held !== null) return held;
-  const channel = channelsStore.getState().channels.get(channelId);
-  if (channel === undefined || channel.canSend) return null;
-  return channel.type === "announcement"
-    ? messagingText("composer.announcementOnly")
-    : messagingText("composer.noPermission");
+  return restrictionLock(channelId) ?? canSendLock(channelId);
 }

@@ -24,7 +24,7 @@ import { uiStore } from "@stores/ui.store";
 import { safetyStore } from "../../../features/safety/store";
 import { messagingText } from "../../../i18n/messaging";
 import { shellText } from "../../../i18n/shell";
-import { postingLock, restrictionLock } from "../../../features/safety/postingGate";
+import { canSendLock, restrictionLock } from "../../../features/safety/postingGate";
 import { WsErrorCode } from "@lib/protocolTypes";
 import { log } from "./channelShared";
 import {
@@ -178,7 +178,7 @@ export function mountComposerGating(st: ChannelState, cc: ChannelApi, ms: MountS
       const blockReason = dmComposerBlockReason(blocksStore.getState(), ms.dmRecipientId);
       if (blockReason !== null) return blockReason;
     }
-    return postingLock(ms.channelId);
+    return canSendLock(ms.channelId);
   };
 
   // The standing slow-mode note: shown from the first moment, for anyone
