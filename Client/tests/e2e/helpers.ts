@@ -1134,6 +1134,9 @@ export function buildTauriMockScript(opts: {
         if (cmd === "check_client_update") return { available: false, version: null, body: null };
         // Close to tray / Start minimized (WP 2B-3): the host's defaults.
         if (cmd === "get_window_prefs") return { minimizeToTray: true, startMinimized: false };
+        // The app's own title bar: the system frame stays, so specs keep their layout.
+        if (cmd === "window_frame_info") return { frameless: false, tiling: false };
+        if (cmd === "window_frame_snap_target") return null;
         if (cmd === "set_window_pref" || cmd === "show_next_launch") return null;
         // A fresh start, not an app restart: no start-up link was copied.
         if (cmd === "restart_startup_link") return null;

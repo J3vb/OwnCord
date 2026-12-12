@@ -52,6 +52,7 @@ describe("browser platform registry", () => {
         "updater",
         "urlOpener",
         "window",
+        "windowFrame",
         "windowPrefs",
       ].sort(),
     );
@@ -97,6 +98,8 @@ describe("browser platform registry", () => {
     await expect(b.pendingMessages.delete(owner)).resolves.toBeUndefined();
     expect(await b.windowPrefs.load()).toBeNull();
     expect(await b.windowPrefs.set("minimizeToTray", true)).toBe(false);
+    // The browser draws no title bar: the page has the browser's own frame.
+    expect(await b.windowFrame.info()).toEqual({ frameless: false, tiling: false });
     expect(b.gpuAdapter.available).toBe(false);
     expect(await b.gpuAdapter.list()).toBeNull();
     expect(await b.gpuAdapter.set("auto")).toBe(false);

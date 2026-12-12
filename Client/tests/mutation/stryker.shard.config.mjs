@@ -828,6 +828,8 @@ export const shards = {
   "lib-rest-53": [
     "src/features/custom-themes/themeBackgroundEditor.ts",
     "src/features/deck/deckTopBar.ts",
+    "src/features/window-frame/titleBar.ts",
+    "src/lib/ui/windowControls.ts",
     "src/lib/voice/voiceJoinTrace.ts",
   ],
   // stores-9 reached 84 of the 90-minute job ceiling on 2026-12-09; the voice

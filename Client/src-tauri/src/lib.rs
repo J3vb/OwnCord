@@ -106,6 +106,8 @@ mod update_commands;
 #[cfg(target_os = "linux")]
 mod window_activation;
 #[cfg(desktop)]
+mod window_frame;
+#[cfg(desktop)]
 mod window_prefs;
 // Command set exists on every target (unavailable off Windows); only the
 // Win32 capture inside is `cfg(windows)`.
@@ -326,6 +328,10 @@ pub fn run() {
             diagnostics::frontend_ready,
             #[cfg(desktop)]
             autostart_entry::autostart_fix_entry,
+            #[cfg(desktop)]
+            window_frame::window_frame_info,
+            #[cfg(desktop)]
+            window_frame::window_frame_snap_target,
             #[cfg(desktop)]
             window_prefs::get_window_prefs,
             #[cfg(desktop)]
@@ -693,6 +699,8 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             let handle = app.handle().clone();
             builder
                 .visible(!start_hidden)
+                // The page draws the title bar (window_frame.rs).
+                .decorations(!window_frame::FRAMELESS)
                 .on_new_window(move |url, features| popout::on_new_window(&handle, url, features))
         };
         let window = builder.build()?;

@@ -102,9 +102,9 @@ platform invoke bindings, including all conditional platform/feature handlers:
 
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
-| Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
-| Distinct `invoke` command names called from `Client/src/`  | 139   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 139   |
+| Files under `Client/src/` importing `@tauri-apps/*`        | 34    |
+| Distinct `invoke` command names called from `Client/src/`  | 141   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 141   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -334,6 +334,8 @@ voice_shortcuts_set_keys
 voice_shortcuts_start
 voice_shortcuts_supported
 window_attention_supported
+window_frame_info
+window_frame_snap_target
 ws_connect
 ws_disconnect
 ws_send
