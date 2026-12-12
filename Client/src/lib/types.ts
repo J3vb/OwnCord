@@ -48,6 +48,7 @@ export type {
   EmojiResponse,
   StickerResponse,
   MessageStickerInfo,
+  TextChatWire,
 } from "./wireCommon";
 export type {
   UploadPolicy,

@@ -281,6 +281,7 @@ export const connectText = defineCatalog("connect", {
   "app.reload": "Reload",
   "app.signOut": "Sign out",
   "app.channelDeleted": "You no longer have access to this channel, or it was deleted",
+  "app.voiceChatOff": "Text chat is turned off in this voice channel",
   "app.dmNoMessages": "No messages yet",
   "app.dmCreateFailed": "Failed to create DM",
   "dm.closedActive": "This conversation was closed",

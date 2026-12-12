@@ -280,6 +280,9 @@ type AdminChannelUpdate struct {
 	VoiceMaxVideo int
 	// DefaultNotificationLevel is "all", "mentions", or "" to follow the server default.
 	DefaultNotificationLevel string
+	// TextChat is a voice channel's chat choice: "on", "off", or "" to follow the server switch. Any other
+	// value, or "on"/"off" on a channel that is not a voice channel, is ErrBadRequest.
+	TextChat string
 	// SyncPermissions replaces the channel's overrides with the template of its resulting
 	// category and marks it synced, in the update's transaction. Needs an existing category
 	// (ErrBadRequest) and ActorRole; ErrForbidden when the actor could not have written the
@@ -319,6 +322,13 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 	if err != nil {
 		return nil, nil, err
 	}
+	textChat, err := NormalizeTextChat("text_chat", req.TextChat)
+	if err != nil {
+		return nil, nil, err
+	}
+	if textChat != "" && existing.Type != "voice" {
+		return nil, nil, fmt.Errorf("text_chat applies to voice channels only%.0w", ErrBadRequest)
+	}
 	if !target.fresh && (!strings.EqualFold(meta.Name, existing.Name) || target.id != existing.CategoryID) {
 		if err := s.requireChannelNameFree(ctx, meta.Name, existing.Type, target.id, existing.ID); err != nil {
 			return nil, nil, err
@@ -343,6 +353,7 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 		VoiceMaxUsers:            req.VoiceMaxUsers,
 		VoiceMaxVideo:            req.VoiceMaxVideo,
 		DefaultNotificationLevel: level,
+		TextChat:                 textChat,
 		SyncPlan:                 &syncPlan,
 		// The request was built from existing: fields it leaves as they were there
 		// keep whatever a concurrent edit stored since.
@@ -373,7 +384,8 @@ func (s *ChannelService) AdminUpdateChannel(ctx context.Context, actorID int64, 
 	slog.Info("channel updated", "actor_id", actorID, "channel_id", existing.ID, "name", name, "nsfw", nsfw)
 	db.WriteAudit(tail, s.st, actorID, "channel_update", "channel", existing.ID,
 		fmt.Sprintf("updated #%s%s%s", name, nsfwAuditSuffix(existing.NSFW, nsfw),
-			passwordAuditSuffix(existing.JoinLocked, pwChange)+notificationAuditSuffix(existing.DefaultNotificationLevel, writtenNotificationLevel(updated, level))))
+			passwordAuditSuffix(existing.JoinLocked, pwChange)+notificationAuditSuffix(existing.DefaultNotificationLevel, writtenNotificationLevel(updated, level))+
+				textChatAuditSuffix(existing.TextChat, writtenTextChat(updated, textChat))))
 
 	if getErr != nil || updated == nil {
 		return nil, nil, fmt.Errorf("%w: failed to fetch updated channel: %w", ErrInternal, getErr)
@@ -424,6 +436,7 @@ func (s *ChannelService) deleteChannelOrdered(ctx context.Context, existing *db.
 			VoiceMaxUsers:            existing.VoiceMaxUsers,
 			VoiceMaxVideo:            existing.VoiceMaxVideo,
 			DefaultNotificationLevel: existing.DefaultNotificationLevel,
+			TextChat:                 existing.TextChat,
 		}); err != nil {
 			return nil, fmt.Errorf("%w: failed to delete channel: %w", ErrInternal, err)
 		}

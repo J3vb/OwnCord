@@ -22,6 +22,7 @@ import type {
   VideoBitrateCapPayload,
   VoiceRoomWarningPayload,
   NotificationDefaultPayload,
+  VoiceTextChatPayload,
   MemberTimeoutsPayload,
   SidebarPinOkPayload,
   SidebarPinsPayload,
@@ -180,6 +181,7 @@ export type ServerMessage =
   | (WsEnvelope<VideoBitrateCapPayload> & { readonly type: "video_bitrate_cap" })
   | (WsEnvelope<VoiceRoomWarningPayload> & { readonly type: "voice_room_warning" })
   | (WsEnvelope<NotificationDefaultPayload> & { readonly type: "notification_default" })
+  | (WsEnvelope<VoiceTextChatPayload> & { readonly type: "voice_text_chat" })
   | (WsEnvelope<DmChannelOpenPayload> & { readonly type: "dm_channel_open" })
   | (WsEnvelope<DmChannelClosePayload> & { readonly type: "dm_channel_close" })
   | (WsEnvelope<DmRequestPayload> & { readonly type: "dm_request" })

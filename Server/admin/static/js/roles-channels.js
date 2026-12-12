@@ -162,9 +162,12 @@ function openChannelEditModal(id){
   const hub=!!ch.join_to_create;
   const hubRow=type!=='voice'||ch.temp_room||ch.afk?'':
      '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="chEditHub-name">Join to create</div><div class="setting-desc">Joining this channel opens the member\'s own temporary room next to it. The room is deleted once it has been empty for 30 seconds.</div></div><div class="setting-ctrl"><button class="toggle '+(hub?'on':'')+'" id="chEditHub" data-orig="'+(hub?'1':'0')+'" role="switch" aria-checked="'+(hub?'true':'false')+'" aria-labelledby="chEditHub-name" data-action="toggleSwitch"></button></div></div>';
+  const textChat=ch.text_chat||'';
+  const textChatOpts=[['','Follow server'],['on','On'],['off','Off']].map(([val,label])=>'<option value="'+val+'"'+(val===textChat?' selected':'')+'>'+label+'</option>').join('');
   const voiceRows=type!=='voice'?'':
      '<div class="form-group"><label class="form-label" for="chEditMaxUsers">User limit (0 = the server\'s largest voice room)</label><input class="form-input" id="chEditMaxUsers" type="number" min="0" max="1000" value="'+esc(maxUsers)+'"></div>'
-    +'<div class="form-group"><label class="form-label" for="chEditMaxVideo">Video limit (0 = unlimited)</label><input class="form-input" id="chEditMaxVideo" type="number" min="0" max="99" value="'+esc(maxVideo)+'"></div>';
+    +'<div class="form-group"><label class="form-label" for="chEditMaxVideo">Video limit (0 = unlimited)</label><input class="form-input" id="chEditMaxVideo" type="number" min="0" max="99" value="'+esc(maxVideo)+'"></div>'
+    +'<div class="form-group"><label class="form-label" for="chEditTextChat">Text chat</label><select class="filter-select" id="chEditTextChat">'+textChatOpts+'</select><div style="font-size:11px;color:var(--text-muted);margin-top:4px">Off hides this channel\'s chat and refuses new messages. Old messages are kept. Follow server uses the switch in Settings.</div></div>';
   const notif=ch.default_notification_level||'';
   const notifOpts=[['','Follow server default'],['all','All messages'],['mentions','Only @mentions']].map(([val,label])=>'<option value="'+val+'"'+(val===notif?' selected':'')+'>'+label+'</option>').join('');
   const forumRows=type==='forum'?forumSettingsHtml(id,ch.forum||ch.Forum):'';
@@ -228,6 +231,8 @@ async function saveChannelEdit(id){
   };
   const notifEl=document.getElementById('chEditNotif');
   if(notifEl instanceof HTMLSelectElement)body.default_notification_level=notifEl.value;
+  const textChatEl=document.getElementById('chEditTextChat');
+  if(textChatEl instanceof HTMLSelectElement)body.text_chat=textChatEl.value;
   /* Send category only when the input differs from what the modal opened
      with. The row's name can be stale (a category renamed since the list
      loaded), and echoing it back would recreate the old name. */
