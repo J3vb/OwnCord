@@ -6,6 +6,7 @@ import { gameActivitySetting } from "../channels/wsGameActivity";
 import { notificationDefaultSetting } from "../channels/wsNotificationDefaults";
 import { voiceTextChatSetting } from "../channels/wsVoiceTextChat";
 import { videoBitrateCapSetting } from "../voice/videoBitrateCap";
+import { videoFecSetting } from "../voice/videoFec";
 import type { Payload } from "./dispatchContext";
 import type { ServerSettingRow } from "./serverSettingRow";
 
@@ -14,6 +15,7 @@ export const serverSettingRows: readonly ServerSettingRow[] = [
   voiceTextChatSetting,
   gameActivitySetting,
   videoBitrateCapSetting,
+  videoFecSetting,
 ];
 
 /** `auth_ok`: apply every setting, so a client away during a save follows it. */

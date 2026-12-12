@@ -128,6 +128,7 @@ func TestServerSettings_AuthOkCarriesEveryClientSetting(t *testing.T) {
 	want := map[string]any{
 		service.DefaultNotificationLevelKey: "", service.VoiceTextChatEnabledKey: true,
 		service.GameActivityEnabledKey: true, service.VoiceMaxVideoKbpsKey: float64(0),
+		service.VoiceVideoFECEnabledKey: true,
 	}
 	if !maps.Equal(env.Payload.Settings, want) {
 		t.Fatalf("auth_ok server_settings = %v, want %v", env.Payload.Settings, want)

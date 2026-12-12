@@ -168,7 +168,8 @@ func (m *mockHub) ApplySavedSettings(saved map[string]string) {
 		m.notificationDefaults = append(m.notificationDefaults, service.DefaultNotificationLevel(v))
 	}
 	if v, ok := saved[service.VoiceTextChatEnabledKey]; ok {
-		m.voiceTextChats = append(m.voiceTextChats, service.VoiceTextChatEnabled(v))
+		on, _ := service.VoiceTextChatEnabledFromRead(v, nil)
+		m.voiceTextChats = append(m.voiceTextChats, on)
 	}
 }
 

@@ -56,6 +56,7 @@ var settingDefs = []settingDef{
 	{key: NewMemberWaitKey, normalize: normalizeNewMemberWait},
 	{key: MentionSpamLimitKey, normalize: normalizeMentionSpamLimit},
 	{key: VoiceTextChatEnabledKey, normalize: normalizeBoolSetting, client: clientValue(VoiceTextChatEnabledFromRead)},
+	{key: VoiceVideoFECEnabledKey, normalize: normalizeBoolSetting, client: clientValue(VoiceVideoFECEnabledFromRead)},
 
 	// Shown on the settings page but read by nothing: config.yaml owns them.
 	{key: "max_upload_bytes", refusal: "set in config.yaml"},

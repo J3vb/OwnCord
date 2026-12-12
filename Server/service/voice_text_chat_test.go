@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
@@ -94,18 +95,25 @@ func TestVoiceTextChat_TextChannelsIgnoreTheSwitch(t *testing.T) {
 	}
 }
 
-func TestVoiceTextChatEnabled_Reads(t *testing.T) {
+// TestOnByDefaultSwitches_Reads covers every switch that is on unless a row says false.
+func TestOnByDefaultSwitches_Reads(t *testing.T) {
 	t.Parallel()
-	for stored, want := range map[string]bool{"": true, "true": true, "1": true, "false": false, "0": false, "junk": true} {
-		if got := VoiceTextChatEnabled(stored); got != want {
-			t.Errorf("VoiceTextChatEnabled(%q) = %v, want %v", stored, got, want)
+	switches := map[string]func(string, error) (bool, error){
+		VoiceTextChatEnabledKey: VoiceTextChatEnabledFromRead,
+		VoiceVideoFECEnabledKey: VoiceVideoFECEnabledFromRead,
+	}
+	for key, fromRead := range switches {
+		for stored, want := range map[string]bool{"": true, "true": true, "1": true, "false": false, "0": false, "junk": true} {
+			if got, err := fromRead(stored, nil); got != want || err != nil {
+				t.Errorf("%s: stored %q = %v, %v, want %v and no error", key, stored, got, err, want)
+			}
 		}
-	}
-	if on, err := VoiceTextChatEnabledFromRead("", db.ErrNotFound); !on || err != nil {
-		t.Errorf("missing row = %v, %v, want on and no error", on, err)
-	}
-	if on, err := VoiceTextChatEnabledFromRead("", errors.New("disk")); !on || err == nil {
-		t.Errorf("failed read = %v, %v, want on and the error", on, err)
+		if on, err := fromRead("", db.ErrNotFound); !on || err != nil {
+			t.Errorf("%s: missing row = %v, %v, want on and no error", key, on, err)
+		}
+		if on, err := fromRead("", errors.New("disk")); !on || err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s: failed read = %v, %v, want on and the error naming the key", key, on, err)
+		}
 	}
 }
 

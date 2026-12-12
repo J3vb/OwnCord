@@ -1075,46 +1075,48 @@ describe("Server/admin/static — voice_owner_movable switch", () => {
   });
 });
 
-// WP 8.3e-2: the per-server game activity switch. Manage Server's, not the owner's.
-describe("Server/admin/static — game_activity_enabled switch", () => {
-  let dom: JSDOM | undefined;
+// The per-server switches that are on unless saved off: game activity and
+// downstream video repair. Manage Server's, not the owner's.
+for (const { key, name } of [
+  { key: "game_activity_enabled", name: "Show what members are playing and listening to" },
+  { key: "voice_video_fec_enabled", name: "Repair lost video packets" },
+]) {
+  describe(`Server/admin/static — ${key} switch`, () => {
+    let dom: JSDOM | undefined;
 
-  afterEach(() => {
-    dom?.window?.close();
-    dom = undefined;
-  });
-
-  const toggle = (document: Document) =>
-    document.getElementById("s-game_activity_enabled") as HTMLButtonElement | null;
-
-  it("is on when the setting is unset, shown to a non-owner, and saves only the flip", async () => {
-    const calls: FetchCall[] = [];
-    const { booted, document } = await open("renderSettings", {
-      calls,
-      as: { perm: "MANAGE_SERVER", owner: false },
+    afterEach(() => {
+      dom?.window?.close();
+      dom = undefined;
     });
 
-    const sw = toggle(document)!;
-    expect(sw.getAttribute("role")).toBe("switch");
-    expect(sw.getAttribute("aria-checked")).toBe("true");
-    expect(document.getElementById("s-game_activity_enabled-name")?.textContent).toBe(
-      "Show what members are playing and listening to",
-    );
-    const save = document.getElementById("saveSettingsBtn") as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    const toggle = (document: Document) =>
+      document.getElementById(`s-${key}`) as HTMLButtonElement | null;
 
-    sw.click();
-    expect(save.disabled).toBe(false);
-    expect(await savedSettingsPatch(booted, calls)).toEqual({
-      game_activity_enabled: "false",
+    it("is on when the setting is unset, shown to a non-owner, and saves only the flip", async () => {
+      const calls: FetchCall[] = [];
+      const { booted, document } = await open("renderSettings", {
+        calls,
+        as: { perm: "MANAGE_SERVER", owner: false },
+      });
+
+      const sw = toggle(document)!;
+      expect(sw.getAttribute("role")).toBe("switch");
+      expect(sw.getAttribute("aria-checked")).toBe("true");
+      expect(document.getElementById(`s-${key}-name`)?.textContent).toBe(name);
+      const save = document.getElementById("saveSettingsBtn") as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+
+      sw.click();
+      expect(save.disabled).toBe(false);
+      expect(await savedSettingsPatch(booted, calls)).toEqual({ [key]: "false" });
+    });
+
+    it("shows a stored false as off", async () => {
+      dom = (await renderStored({ [key]: "false" }, "MANAGE_SERVER", false)).dom;
+      expect(toggle(dom.window.document)!.getAttribute("aria-checked")).toBe("false");
     });
   });
-
-  it("shows a stored false as off", async () => {
-    dom = (await renderStored({ game_activity_enabled: "false" }, "MANAGE_SERVER", false)).dom;
-    expect(toggle(dom.window.document)!.getAttribute("aria-checked")).toBe("false");
-  });
-});
+}
 
 // The server default notification level: Manage Server's, two levels plus "No default".
 describe("Server/admin/static — default notification level", () => {

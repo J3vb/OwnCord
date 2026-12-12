@@ -562,3 +562,22 @@ func TestHealthCheck_NonOKStatus(t *testing.T) {
 		t.Error("expected HealthCheck to return true even for 500 status")
 	}
 }
+
+// TestGenerateConfig_OffersDownstreamVideoRepair: the bundled media server accepts an app's request for
+// FlexFEC on the video it receives; without the block it ignores the request.
+func TestGenerateConfig_OffersDownstreamVideoRepair(t *testing.T) {
+	t.Parallel()
+
+	content := defaultGeneratedConfig(t)
+	var parsed struct {
+		RTC struct {
+			FlexFEC struct {
+				DownstreamEnabled bool `yaml:"downstream_enabled"`
+			} `yaml:"flexfec"`
+		} `yaml:"rtc"`
+	}
+	mustDo(t, "yaml.Unmarshal", yaml.Unmarshal(content, &parsed))
+	if !parsed.RTC.FlexFEC.DownstreamEnabled {
+		t.Errorf("rtc.flexfec.downstream_enabled is not true.\nGot:\n%s", content)
+	}
+}

@@ -38,7 +38,7 @@ func fakeVersionBinary(t *testing.T, reply string) string {
 	return bin
 }
 
-// The generated config carries token_revocation only for a livekit-server that takes it: an older one
+// The generated config carries token_revocation and rtc.flexfec only for a livekit-server that takes it: an older one
 // refuses to start on the unknown option.
 func TestGenerateConfig_NewKeysFollowTheLiveKitVersion(t *testing.T) {
 	t.Parallel()
@@ -72,8 +72,10 @@ func TestGenerateConfig_NewKeysFollowTheLiveKitVersion(t *testing.T) {
 			mustDo(t, "generateConfig", err)
 			content, err := os.ReadFile(path)
 			mustDo(t, "ReadFile", err)
-			if got := strings.Contains(string(content), "token_revocation:"); got != tc.want {
-				t.Errorf("token_revocation present = %v, want %v.\nGot:\n%s", got, tc.want, content)
+			for _, key := range []string{"token_revocation:", "flexfec:"} {
+				if got := strings.Contains(string(content), key); got != tc.want {
+					t.Errorf("%s present = %v, want %v.\nGot:\n%s", key, got, tc.want, content)
+				}
 			}
 		})
 	}

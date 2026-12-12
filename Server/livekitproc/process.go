@@ -132,7 +132,7 @@ rtc:
     low_quality: 500ms
     mid_quality: 1s
     high_quality: 1s
-
+%s
 audio:
   active_level: 60
   min_percentile: 30
@@ -145,8 +145,8 @@ keys:
 %s
 logging:
   level: info
-`, bindAddressesBlock(p.cfg.LiveKitURL), rtcPortLines, addrLines, p.cfg.LiveKitAPIKey, p.cfg.LiveKitAPISecret,
-		newKeysBlock(newKeys))
+`, bindAddressesBlock(p.cfg.LiveKitURL), rtcPortLines, addrLines, newRTCKeysBlock(newKeys),
+		p.cfg.LiveKitAPIKey, p.cfg.LiveKitAPISecret, newKeysBlock(newKeys))
 
 	if err := os.MkdirAll(p.dataDir, 0o750); err != nil {
 		return "", fmt.Errorf("creating data dir: %w", err)

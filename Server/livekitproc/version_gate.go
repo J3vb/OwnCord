@@ -10,7 +10,7 @@ import (
 )
 
 // newKeysVersion is the first livekit-server release that accepts the options OwnCord adds for it
-// (token_revocation). An older release refuses to start on an option it does not know.
+// (token_revocation, rtc.flexfec.downstream_enabled). An older release refuses to start on an option it does not know.
 const newKeysVersion = "1.14.0"
 
 // versionProbeTimeout bounds `livekit-server --version` on an operator's own binary.
@@ -31,7 +31,7 @@ func (p *Process) acceptsNewKeys() bool {
 		return true
 	}
 	slog.Warn("livekit: livekit-server is older than 1.14.0 or its version is unknown, leaving out the options it would refuse",
-		"version", version, "hint", "removed participants are then cut off by OwnCord's own check, within a few seconds")
+		"version", version, "hint", "video repair is then off, and removed participants are cut off by OwnCord's own check within a few seconds")
 	return false
 }
 
@@ -92,5 +92,18 @@ func newKeysBlock(newKeys bool) string {
 token_revocation:
   enabled: true
   ttl: 12m
+`
+}
+
+// newRTCKeysBlock is the rtc section's options from newKeysVersion on, or nothing for an older release.
+func newRTCKeysBlock(newKeys bool) string {
+	if !newKeys {
+		return ""
+	}
+	return `  # Lets members' apps ask for repair packets on the video they receive
+  # (adaptive: only while their link loses packets). The admin switch
+  # voice_video_fec_enabled decides whether the apps ask.
+  flexfec:
+    downstream_enabled: true
 `
 }
