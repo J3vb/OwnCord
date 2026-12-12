@@ -72,7 +72,6 @@ export {
   applyReadyStickers,
 } from "./wsReadySlices";
 export { applyReadyGameActivities } from "./wsGameActivity";
-export { applyAuthOkChannelPolicies } from "./wsAuthOkPolicies";
 export { resetChannelActivity } from "./wsMentionAlerts";
 
 /**

@@ -6181,27 +6181,33 @@ since WP 8.10a, the song they are listening to are shown on this server (the
 admin panel calls it "Member activity (games and music)"): `true` (the default while no row exists) or `false`, also
 accepted as `1`/`0`, stored as `true`/`false`. Unlike `voice_owner_movable` it
 is not owner-only: `MANAGE_SERVER` may change it. A save hands the value to the
-running hub, which clears every shown game and song when it is `false` and sends the
+running hub, which clears every shown game and song when it is `false` and sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`game_activity_policy`](protocol.md#game_activity_policy-server---client-broadcast)
-frame to every connected client; an unreadable row at start-up counts as `false`.
+frame) to every connected client; an unreadable row at start-up counts as `false`.
 
 `voice_max_video_kbps` is the most video one person may send, camera and screen
 share together, in kbit/s: `0` (the default while no row exists) for no limit,
 otherwise `300` to `50000`; anything else is refused with `400`. `MANAGE_SERVER`
 may change it. LiveKit cannot cap one publisher, so the server only states the
 cap and OwnCord clients keep their video under it. A save hands the value to the
-running hub, which sends the
+running hub, which sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`video_bitrate_cap`](protocol.md#video_bitrate_cap-server---client-broadcast)
-frame to every connected client, so streams already live follow it; an
+frame) to every connected client, so streams already live follow it; an
 unreadable row at start-up counts as no limit.
 
 `default_notification_level` is the server default notification level members'
 apps use when the member has chosen none: `all` or `mentions`, or blank (also the
 state while no row exists) for no default; anything else is refused with `400`.
 `MANAGE_SERVER` may change it. A save hands the value to the running hub, which
-sends the
+sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`notification_default`](protocol.md#notification_default-server---client-broadcast)
-frame to every connected client, so open apps follow it without reconnecting.
+frame) to every connected client, so open apps follow it without reconnecting.
 The change is audited as `setting_change`.
 
 `voice_text_chat_enabled` is the server switch for voice channel text chat:
@@ -6210,9 +6216,11 @@ stored as `true`/`false`. `MANAGE_SERVER` may change it. A voice channel's own
 `text_chat` overrides it (see [Channel Management](#channel-management-admin)).
 While a voice channel's chat is off, members' apps hide it and the server refuses
 new messages and edits there (`FORBIDDEN`); the messages already sent are kept.
-A save hands the value to the running hub, which sends the
+A save hands the value to the running hub, which sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`voice_text_chat`](protocol.md#voice_text_chat-server---client-broadcast)
-frame to every connected client; an unreadable row counts as on.
+frame) to every connected client; an unreadable row counts as on.
 
 `join_alarm_count` (`0` = off, or `2` to `1000`; default 10), `join_alarm_minutes`
 (`1` to `60`; default 5) and `join_alarm_auto_lockdown` (boolean, stored

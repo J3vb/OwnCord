@@ -907,7 +907,7 @@ func TestListeningPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
 	settle(t, h)
 	drain(watcher.send)
 
-	h.settings.gameActivity.on.Store(false)
+	setTestGameActivity(h, false)
 	h.applyListening(player, &listeningActivity{Title: "S", Artist: "A", Player: "P", StartedAt: time.Now().UnixMilli()})
 	if err := h.awaitDispatch(context.Background()); err != nil {
 		t.Fatal(err)
@@ -920,9 +920,9 @@ func TestListeningPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
 	}
 
 	// A clear is always applied.
-	h.settings.gameActivity.on.Store(true)
+	setTestGameActivity(h, true)
 	h.applyListening(player, &listeningActivity{Title: "S", Artist: "A", Player: "P", StartedAt: time.Now().UnixMilli()})
-	h.settings.gameActivity.on.Store(false)
+	setTestGameActivity(h, false)
 	if err := h.awaitDispatch(context.Background()); err != nil {
 		t.Fatal(err)
 	}

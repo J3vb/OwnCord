@@ -10,6 +10,7 @@ import {
 import { showToast } from "../../lib/ui/toast";
 import { safetyText } from "../../i18n/safety";
 import type { Payload } from "../connection/dispatchContext";
+import { serverSetting } from "../connection/serverSettingRow";
 
 /**
  * The open channel is a voice channel whose chat is closed: move to the first
@@ -24,20 +25,27 @@ export function leaveClosedVoiceChat(): boolean {
   return true;
 }
 
-/** `voice_text_chat`: an admin turned the server switch on or off. */
-export function handleVoiceTextChat(payload: Payload<"voice_text_chat">): void {
-  setVoiceTextChat(payload.enabled);
+function applyVoiceTextChat(on: boolean): void {
+  setVoiceTextChat(on);
   leaveClosedVoiceChat();
 }
 
 /**
- * `auth_ok.voice_text_chat`: the same switch on every connect and resume, so a
- * client that was away during the save follows it. An older server states
- * none, which is on.
+ * `voice_text_chat_enabled`: the server switch, from `auth_ok` on every
+ * connect and resume and from `server_settings` after a save. A server that
+ * states none is on.
  */
-export function applyAuthOkVoiceTextChat(payload: Payload<"auth_ok">): void {
-  setVoiceTextChat(payload.voice_text_chat?.enabled ?? true);
-  leaveClosedVoiceChat();
+export const voiceTextChatSetting = serverSetting<boolean>({
+  key: "voice_text_chat_enabled",
+  parse: (raw) => (typeof raw === "boolean" ? raw : undefined),
+  fallback: true,
+  legacyAuthOk: (payload) => payload.voice_text_chat?.enabled,
+  apply: applyVoiceTextChat,
+});
+
+/** `voice_text_chat`: the same switch's own frame, from a server older than `server_settings`. */
+export function handleVoiceTextChat(payload: Payload<"voice_text_chat">): void {
+  applyVoiceTextChat(payload.enabled);
 }
 
 /** After a `channel_update` (the store took its text chat choice with the rest). */

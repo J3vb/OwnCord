@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,10 @@ type settingDef struct {
 	// refusal, when set, refuses every PATCH of the key with "<key> is <refusal>, not here": a row config.yaml
 	// owns, or one with its own route.
 	refusal string
+	// client, when set, makes the setting one every client is told: auth_ok's server_settings carries it and
+	// the server_settings frame sends it after a save. It turns a read of the row into the value sent; a
+	// failed read returns the row's safe fallback value with the error for the caller to log.
+	client func(stored string, readErr error) (any, error)
 }
 
 // settingDefs is every key the settings PATCH knows. Keys missing here are refused as unknown.
@@ -39,18 +44,18 @@ var settingDefs = []settingDef{
 	{key: UploadAllowedExtensionsKey, normalize: normalizeExtensionList, ownerOnly: true},
 	{key: AFKTimeoutKey, normalize: normalizeAFKTimeout},
 	{key: VoiceOwnerMovableKey, normalize: normalizeBoolSetting, ownerOnly: true},
-	{key: GameActivityEnabledKey, normalize: normalizeBoolSetting},
+	{key: GameActivityEnabledKey, normalize: normalizeBoolSetting, client: clientValueOK(GameActivityEnabledFromRead)},
 	{key: WelcomeChannelKey},
-	{key: VoiceMaxVideoKbpsKey, normalize: normalizeVoiceMaxVideoKbps},
+	{key: VoiceMaxVideoKbpsKey, normalize: normalizeVoiceMaxVideoKbps, client: clientValueOK(voiceMaxVideoKbpsFromRead)},
 	{key: VoiceRoomMaxUsersKey, normalize: normalizeVoiceRoomMaxUsers},
 	{key: ServerUploadMbpsKey, normalize: normalizeServerUploadMbps},
-	{key: DefaultNotificationLevelKey, normalize: NormalizeDefaultNotificationLevel},
+	{key: DefaultNotificationLevelKey, normalize: NormalizeDefaultNotificationLevel, client: clientValue(DefaultNotificationLevelFromRead)},
 	{key: JoinAlarmCountKey, normalize: normalizeJoinAlarmSetting},
 	{key: JoinAlarmMinutesKey, normalize: normalizeJoinAlarmSetting},
 	{key: JoinAlarmAutoLockdownKey, normalize: normalizeJoinAlarmSetting},
 	{key: NewMemberWaitKey, normalize: normalizeNewMemberWait},
 	{key: MentionSpamLimitKey, normalize: normalizeMentionSpamLimit},
-	{key: VoiceTextChatEnabledKey, normalize: normalizeBoolSetting},
+	{key: VoiceTextChatEnabledKey, normalize: normalizeBoolSetting, client: clientValue(VoiceTextChatEnabledFromRead)},
 
 	// Shown on the settings page but read by nothing: config.yaml owns them.
 	{key: "max_upload_bytes", refusal: "set in config.yaml"},
@@ -75,6 +80,60 @@ func indexSettingDefs(defs []settingDef) map[string]*settingDef {
 		byKey[d.key] = d
 	}
 	return byKey
+}
+
+// clientSettingKeys lists the rows with a client part, in table order; built once.
+var clientSettingKeys = func() []string {
+	var keys []string
+	for _, d := range settingDefs {
+		if d.client != nil {
+			keys = append(keys, d.key)
+		}
+	}
+	return keys
+}()
+
+// ClientSettingKeys lists the settings every client is told (auth_ok's server_settings), in table order.
+func ClientSettingKeys() []string { return slices.Clone(clientSettingKeys) }
+
+// ClientSettingValue turns a read of a client setting's row into the value clients get. A missing row
+// (db.ErrNotFound) is the setting's default. Any other failed read returns the setting's safe fallback with
+// the error, for the caller to log. ok is false for a key that is not a client setting.
+func ClientSettingValue(key, stored string, readErr error) (value any, ok bool, err error) {
+	d, found := settingsByKey[key]
+	if !found || d.client == nil {
+		return nil, false, nil
+	}
+	value, err = d.client(stored, readErr)
+	return value, true, err
+}
+
+// clientValue adapts a typed read interpreter to a row's client part.
+func clientValue[T any](fromRead func(stored string, readErr error) (T, error)) func(string, error) (any, error) {
+	return func(stored string, readErr error) (any, error) {
+		v, err := fromRead(stored, readErr)
+		return v, err
+	}
+}
+
+// clientValueOK adapts a read interpreter that reports a failed read with ok=false and its value unset: the
+// row's safe fallback is then the zero value (game activity off, no video cap).
+func clientValueOK[T any](fromRead func(stored string, readErr error) (T, bool, error)) func(string, error) (any, error) {
+	return func(stored string, readErr error) (any, error) {
+		v, ok, err := fromRead(stored, readErr)
+		if !ok {
+			var zero T
+			return zero, err
+		}
+		return v, nil
+	}
+}
+
+// voiceMaxVideoKbpsFromRead is the video cap as clients get it in server_settings: kbit/s as stored, 0 for no
+// cap.
+func voiceMaxVideoKbpsFromRead(stored string, readErr error) (int, bool, error) {
+	bitrate, ok, err := VoiceMaxVideoBitrateFromRead(stored, readErr)
+	return bitrate / 1000, ok, err
 }
 
 // IsOwnerOnlySettingKey reports whether a PATCH touching key must come from the Owner.

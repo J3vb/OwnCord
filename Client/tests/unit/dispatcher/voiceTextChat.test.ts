@@ -124,4 +124,27 @@ describe("voice channel text chat switch through the dispatcher", () => {
     mock.dispatch("channel_update", { id: STAGE, type: "voice" });
     expect(isTextChatOpen(STAGE)).toBe(false);
   });
+
+  it("follows the server_settings frame and auth_ok's server_settings over the old field", () => {
+    mock.dispatch("auth_ok", authOkEvent({ server_settings: { voice_text_chat_enabled: true } }));
+    readyWithVoice();
+    navigateToChannel(LOUNGE);
+    mock.dispatch("server_settings", {
+      settings: { voice_text_chat_enabled: false, later_key: 1 },
+    });
+    expect(isTextChatOpen(LOUNGE)).toBe(false);
+    expect(channelsStore.getState().activeChannelId).toBe(TEXT);
+    // A value this app cannot use leaves the switch as it is.
+    mock.dispatch("server_settings", { settings: { voice_text_chat_enabled: "yes" } });
+    expect(isTextChatOpen(LOUNGE)).toBe(false);
+    // server_settings wins over the old field on reconnect.
+    mock.dispatch(
+      "auth_ok",
+      authOkEvent({
+        server_settings: { voice_text_chat_enabled: true },
+        voice_text_chat: { enabled: false },
+      }),
+    );
+    expect(isTextChatOpen(LOUNGE)).toBe(true);
+  });
 });

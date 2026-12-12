@@ -113,6 +113,7 @@ var contentBearingKinds = map[string]bool{
 	MsgTypeVoiceRoomWarning:    false, // a channel id and counts, to administrators only
 	MsgTypeNotificationDefault: false,
 	MsgTypeVoiceTextChat:       false,
+	MsgTypeServerSettings:      false,
 	MsgTypeServerRestart:       false,
 	MsgTypeError:               false,
 	MsgTypePong:                false,

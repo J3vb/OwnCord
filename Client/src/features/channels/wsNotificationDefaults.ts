@@ -7,21 +7,26 @@ import {
   setServerNotificationDefault,
 } from "../../lib/prefs/notificationDefaults";
 import type { Payload } from "../connection/dispatchContext";
+import { serverSetting } from "../connection/serverSettingRow";
 
 /**
- * `notification_default`: an admin saved the server's default level. Applied at
- * once, so every open app follows without a reconnect.
+ * `default_notification_level`: the admin's server default, from `auth_ok` on
+ * every connect and resume and from `server_settings` after a save. A server
+ * that states none has no default.
  */
+export const notificationDefaultSetting = serverSetting<string>({
+  key: "default_notification_level",
+  parse: (raw) => (raw === "" || raw === "all" || raw === "mentions" ? raw : undefined),
+  fallback: "",
+  legacyAuthOk: (payload) => payload.notification_default?.level,
+  apply: (level) => {
+    setServerNotificationDefault(level);
+  },
+});
+
+/** `notification_default`: the same default's own frame, from a server older than `server_settings`. */
 export function handleNotificationDefault(payload: Payload<"notification_default">): void {
   setServerNotificationDefault(payload.level);
-}
-
-/**
- * `auth_ok.notification_default`: the same default on every connect and resume.
- * An older server states none, which is no default.
- */
-export function applyAuthOkNotificationDefault(payload: Payload<"auth_ok">): void {
-  setServerNotificationDefault(payload.notification_default?.level);
 }
 
 /** `ready.channels`: every channel's default at once; a channel without one follows the server. */
