@@ -552,11 +552,13 @@ jobs:
           fi
           go test -race -timeout 20m "${race_pkgs[@]}" -coverprofile=coverage.out -cover
 
-      # Windows runs db, service and api without -race. Those packages spend
-      # most of their race time instrumenting the SQLite driver, which is C
-      # translated to Go, so on Windows the detector mostly re-checks SQLite
-      # itself. The Linux leg still runs every package under -race, so our own
-      # code keeps its race coverage. The two runs go side by side so the
+      # Windows runs the root package, db, service and api without -race.
+      # Those packages spend most of their race time instrumenting the SQLite
+      # driver, which is C translated to Go, so on Windows the detector mostly
+      # re-checks SQLite itself (the root package's restore and config tests
+      # each migrate a file database: about 600 s under -race on Windows, 26 s
+      # without). The Linux legs still run every package under -race, so our
+      # own code keeps its race coverage. The two runs go side by side so the
       # plain one finishes inside the race one's time.
       - name: Run tests with race detection
         if: matrix.os != 'ubuntu-latest' && env.RUN_SERVER != 'false'
@@ -564,7 +566,7 @@ jobs:
         run: |
           # The runner's bash has -e on: turn it off so a failing run still prints its log below.
           set +e -uo pipefail
-          mapfile -t race_pkgs < <(go list ./... | grep -vE '/Server/(db|service|api)$')
+          mapfile -t race_pkgs < <(go list ./... | grep -vE '/Server(/(db|service|api))?$')
           if [ "${#race_pkgs[@]}" -lt 10 ]; then
             echo "::error::go list returned ${#race_pkgs[@]} packages for the race run"
             exit 1
@@ -572,16 +574,16 @@ jobs:
           logs="$RUNNER_TEMP"
           go test -race -timeout 20m "${race_pkgs[@]}" > "$logs/race.log" 2>&1 &
           race=$!
-          go test -timeout 20m ./db/ ./service/ ./api/ > "$logs/plain.log" 2>&1 &
+          go test -timeout 20m . ./db/ ./service/ ./api/ > "$logs/plain.log" 2>&1 &
           plain=$!
           # bash -e is on for every `shell: bash` step: without the `||` a failed
           # run would end the step here, before either log is printed.
           race_rc=0; wait "$race" || race_rc=$?
           plain_rc=0; wait "$plain" || plain_rc=$?
-          echo "::group::go test -race (all packages but db, service, api)"
+          echo "::group::go test -race (all packages but the root, db, service, api)"
           cat "$logs/race.log"
           echo "::endgroup::"
-          echo "::group::go test (db, service, api, no -race)"
+          echo "::group::go test (root, db, service, api, no -race)"
           cat "$logs/plain.log"
           echo "::endgroup::"
           grep -E '^(--- FAIL|FAIL|panic:)' "$logs/race.log" "$logs/plain.log" || true
