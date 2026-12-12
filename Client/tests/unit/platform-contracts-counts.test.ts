@@ -16,6 +16,7 @@ import {
   type SentKey,
 } from "../helpers/platform-command-inventory";
 import { isInstrumented } from "../helpers/instrumented";
+import { editedSource } from "../helpers/rustSerde";
 import { repoRoot } from "../helpers/repoRoot";
 
 const clientRoot = path.join(repoRoot, "Client");
@@ -38,11 +39,13 @@ const platform = {
   commands: new Set(inventory.calls.map((call) => call.command)),
   importers: inventory.importers,
 };
-const rustSources = sources(path.join(clientRoot, "src-tauri"), /\.rs$/).map((file) =>
-  readFileSync(file, "utf8"),
-);
+const rustFiles = sources(path.join(clientRoot, "src-tauri"), /\.rs$/).map((file) => ({
+  file,
+  text: readFileSync(file, "utf8"),
+}));
+const rustSources = rustFiles.map((f) => f.text);
 const registered = registeredCommands(rustSources);
-const signatures = commandSignatures(rustSources);
+const signatures = commandSignatures(rustFiles);
 
 // The nightly test-depth run rewrites the sources it exercises, which turns
 // an argument object into a union of mutants; only the original is judged.
@@ -139,6 +142,9 @@ describe("platform-contracts count table matches registrations", () => {
   });
 
   it("sends every invoke the argument keys its Rust command reads", () => {
+    // An empty reading on either side would make the comparison pass vacuously.
+    expect(invokeCalls.length).toBeGreaterThan(0);
+    expect(signatures.filter((sig) => sig.params.length > 0).length).toBeGreaterThan(0);
     expect(argumentDrift(signatures, (call) => sentKeys(program, call))).toEqual([]);
   });
 
@@ -149,8 +155,12 @@ describe("platform-contracts count table matches registrations", () => {
 
   // Judged through two real call sites; the nightly run may have rewritten them.
   const judged = new Set(invokeCalls.map((call) => call.command));
-  const sitesJudged = judged.has("save_credential") && judged.has("download_and_install_update");
-  it.skipIf(!sitesJudged)("reports a renamed parameter on either side", () => {
+  const sitesJudged =
+    judged.has("save_credential") &&
+    judged.has("download_and_install_update") &&
+    judged.has("set_call_service");
+  // It reads the whole Rust tree again with one edit in it.
+  it.skipIf(!sitesJudged)("reports a renamed parameter on either side", { timeout: 10_000 }, () => {
     const renamed = signatures.map((sig) =>
       sig.name === "save_credential"
         ? {
@@ -185,6 +195,24 @@ describe("platform-contracts count table matches registrations", () => {
       ),
     );
     expect(misspelt).toEqual([expect.stringContaining("download_and_install_update")]);
+    // A field of a struct argument is judged by its own key.
+    const nested = commandSignatures(
+      rustFiles.map((f) =>
+        f.file.endsWith("call_service.rs")
+          ? {
+              ...f,
+              text: editedSource(
+                f.text,
+                "    mic_label: Option<String>,\n    leave",
+                "    mic_text: Option<String>,\n    leave",
+              ),
+            }
+          : f,
+      ),
+    );
+    expect(argumentDrift(nested, (call) => sentKeys(program, call))).toEqual([
+      "set_call_service (src/platform/desktop/callServiceHost.ts): sends face.micLabel, which is no parameter",
+    ]);
   });
 
   it("pins the measurement to a commit", () => {
@@ -192,7 +220,7 @@ describe("platform-contracts count table matches registrations", () => {
   });
 });
 
-function invokeFixture(source: string) {
+function fixtureProgram(source: string) {
   const root = path.join(clientRoot, "inventory-fixture.ts");
   const sdk = path.join(clientRoot, "node_modules/@tauri-apps/api/core.d.ts");
   const virtual = new Map([
@@ -223,7 +251,12 @@ function invokeFixture(source: string) {
         : undefined,
     );
   const fixture = ts.createProgram([root], fixtureOptions, host);
-  return platformInvokes(fixture, [fixture.getSourceFile(root)!]);
+  return { program: fixture, files: [fixture.getSourceFile(root)!] };
+}
+
+function invokeFixture(source: string) {
+  const { program: fixture, files: roots } = fixtureProgram(source);
+  return platformInvokes(fixture, roots);
 }
 
 describe("platform invoke map parser", () => {
@@ -330,6 +363,45 @@ describe("platform invoke map parser", () => {
     expect(invokeFixture(binding + '\n// native("comment_only");')).toEqual(invokeFixture(binding));
   });
 
+  it("reads the keys of object values, arrays of objects and conditional members", () => {
+    const { program: fixture, files: roots } = fixtureProgram(`
+      import { invoke } from "@tauri-apps/api/core";
+      interface Face { readonly mic: string; readonly label?: string }
+      declare const on: boolean;
+      declare const face: Face;
+      declare const rec: Record<string, unknown>;
+      invoke("c", {
+        face,
+        maybe: on ? face : undefined,
+        notes: [{ at: 1 }],
+        mixed: on ? { a: 1 } : { a: 2, b: 3 },
+        rec,
+        n: 1,
+      });
+    `);
+    const [call] = platformInvokeCalls(fixture, roots).calls;
+    const faceKeys = [
+      { name: "mic", optional: false },
+      { name: "label", optional: true },
+    ];
+    expect(sentKeys(fixture, call!)).toEqual([
+      { name: "face", optional: false, children: faceKeys },
+      { name: "maybe", optional: false, children: faceKeys },
+      { name: "notes", optional: false, children: [{ name: "at", optional: false }] },
+      {
+        name: "mixed",
+        optional: false,
+        children: [
+          { name: "a", optional: false },
+          { name: "b", optional: true },
+        ],
+      },
+      // A lib type such as Record has no keys to compare.
+      { name: "rec", optional: false },
+      { name: "n", optional: false },
+    ]);
+  });
+
   it("rejects dynamic command names instead of silently undercounting them", () => {
     expect(() =>
       invokeFixture(
@@ -338,6 +410,8 @@ describe("platform invoke map parser", () => {
     ).toThrow("Nonliteral platform command");
   });
 });
+
+const face = (children?: SentKey[]): SentKey => ({ name: "face", optional: false, children });
 
 describe("command parameter reader", () => {
   it("keys parameters in camelCase, marks Option<_> optional and leaves out injected ones", () => {
@@ -388,6 +462,36 @@ describe("command parameter reader", () => {
     expect(() =>
       commandSignatures(['#[tauri::command(rename_all = "snake_case")] fn f(a_b: u8) {}']),
     ).toThrow("rename_all");
+  });
+
+  it("judges the keys of a struct argument under its dotted path", () => {
+    const sig: CommandSignature = {
+      name: "c",
+      params: [
+        {
+          key: "face",
+          optional: false,
+          fields: [
+            { key: "mic", optional: false },
+            { key: "label", optional: true },
+          ],
+        },
+        { key: "odd", optional: true, unreadable: "a tuple or unit struct" },
+      ],
+      rawBody: false,
+    };
+    expect(argumentMismatches([face([{ name: "mic", optional: false }])], sig)).toEqual([]);
+    expect(argumentMismatches([face([{ name: "micText", optional: false }])], sig)).toEqual([
+      "sends face.micText, which is no parameter",
+      "never sends required face.mic",
+    ]);
+    expect(argumentMismatches([face()], sig)).toEqual(["sends face without readable keys"]);
+    expect(
+      argumentMismatches(
+        [face([{ name: "mic", optional: false }]), { name: "odd", optional: true }],
+        sig,
+      ),
+    ).toEqual(["cannot read the fields of odd: a tuple or unit struct"]);
   });
 
   it("judges a call against a declaration", () => {

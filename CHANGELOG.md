@@ -125,6 +125,10 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **The forum post and new-thread dialogs blamed the server when you were timed out.** They said "The server took too long"; they now say "You're timed out", as everywhere else.
+- **The message box stayed open in a voice channel whose text chat is off.** It now closes with the reason, and opens again when chat is turned back on.
+- **Tapping a voice channel while timed out did nothing.** It now tells you why you can't join.
+- **Slow mode and mention-limit refusals read differently depending on where you hit them.** Posting, forwarding, polls and threads now say the same thing.
 - **Screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect. This covers Windows, Linux and the browser.
 - **The sign-in screen showed a version mismatch twice, in developer wording.** It now shows one card that says in plain words which side is out of date, with its Update and Choose another server buttons.
 - **Linux: screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect.

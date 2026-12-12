@@ -65,7 +65,17 @@ export async function choose(distributor: string): Promise<boolean> {
 
 /** What a call's ring from push shows while no page runs (`ShowRingArgs`):
  *  no caller, since a push names nobody, but the server it came from. */
-function ringText(request: PushRegisterRequest): Record<string, string | boolean> {
+interface PushRingText {
+  readonly title: string;
+  readonly text: string;
+  readonly acceptLabel: string;
+  readonly declineLabel: string;
+  readonly channelName: string;
+  readonly channelDescription: string;
+  readonly quiet: boolean;
+}
+
+function ringText(request: PushRegisterRequest): PushRingText {
   const quiet = request.ringQuiet;
   return {
     title: callNotificationText("pushRingTitle", { server: request.serverName }),

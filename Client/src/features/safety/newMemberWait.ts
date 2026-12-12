@@ -10,14 +10,10 @@
  */
 
 import { createStore } from "@lib/store";
-import { channelsStore } from "@stores/channels.store";
 import { serverNow } from "@lib/net/serverClock";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { formatDate } from "../../i18n/format";
 import { safetyText } from "../../i18n/safety";
-import { showToast } from "@lib/ui/toast";
-import { safetyStore } from "./store";
-import { formatUntil } from "./timeText";
 
 export interface NewMemberWait {
   /** The end, in Unix ms on the server's clock. */
@@ -59,11 +55,6 @@ export function setNewMemberWait(until: string | undefined): void {
   ticker = setInterval(() => tick(endsAt), 1000);
 }
 
-/** True while the viewer is in the new-member wait. */
-export function inNewMemberWait(): boolean {
-  return newMemberWaitStore.getState() !== null;
-}
-
 /** Seconds as a countdown: "3:12", or "1:02:03" past an hour. */
 export function formatCountdown(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -85,29 +76,11 @@ export function newMemberWaitComposerText(canSend: boolean | undefined): string 
   return safetyText("newMemberWait.composer", { time: formatCountdown(wait.secondsLeft) });
 }
 
-/**
- * Why the viewer's own restriction keeps a composer shut: a timeout, then the
- * new-member wait (see newMemberWaitComposerText) in `channelId`; null when neither does.
- */
-export function restrictionComposerText(channelId: number): string | null {
-  const timeout = safetyStore.getState().timeout;
-  if (timeout !== null) {
-    return safetyText("timeout.composer", { time: formatUntil(timeout.expiresAt) });
-  }
-  return newMemberWaitComposerText(channelsStore.getState().channels.get(channelId)?.canSend);
-}
-
 /** Why Join or a reaction does nothing during a wait that ends at `endsAt` (server clock). */
 export function newMemberWaitEndText(action: "voice" | "react", endsAt: number): string {
   // The end on this device's clock, which is the one the user reads.
   const time = formatDate(endsAt + (Date.now() - serverNow()), { timeStyle: "short" });
   return safetyText(action === "voice" ? "newMemberWait.voice" : "newMemberWait.react", { time });
-}
-
-/** Why Join or a reaction does nothing during the wait, or null. */
-export function newMemberWaitActionText(action: "voice" | "react"): string | null {
-  const wait = newMemberWaitStore.getState();
-  return wait === null ? null : newMemberWaitEndText(action, wait.endsAt);
 }
 
 /**
@@ -118,17 +91,6 @@ export function newMemberWaitActionText(action: "voice" | "react"): string | nul
  */
 export function noteChannelCanSend(canSend: boolean): void {
   if (canSend && newMemberWaitStore.getState() !== null) resetNewMemberWait();
-}
-
-/**
- * A voice join the wait refuses: say why (the row is disabled too, but a tap
- * must never be a silent no-op). True when it was refused.
- */
-export function refuseJoinDuringWait(): boolean {
-  const text = newMemberWaitActionText("voice");
-  if (text === null) return false;
-  showToast(text, "info");
-  return true;
 }
 
 export function resetNewMemberWait(): void {
