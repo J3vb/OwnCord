@@ -45,8 +45,15 @@ test("native connection diagnostics cancel delayed HTTP headers and response bod
             const command = ipc ? decodeURIComponent(ipc[1] ?? "") : undefined;
             const args =
               command && typeof init?.body === "string"
-                ? (JSON.parse(init.body) as { rid?: number; clientConfig?: { url: string } })
+                ? (JSON.parse(init.body) as { rid?: number })
                 : undefined;
+            // The http plugin sends its request config in this header and the
+            // request body as the raw IPC payload.
+            const clientConfig = new Headers(init?.headers).get("client-config");
+            const target =
+              clientConfig === null
+                ? undefined
+                : (JSON.parse(decodeURIComponent(clientConfig)) as { url: string }).url;
             const bodyRead = command === "plugin:http|fetch_read_body" && bodies.has(args!.rid!);
             if (bodyRead) {
               reads.pending++;
@@ -55,10 +62,7 @@ test("native connection diagnostics cancel delayed HTTP headers and response bod
             try {
               const response = await nativeFetch(input, init);
               if (response.headers.get("Tauri-Response") === "ok") {
-                if (
-                  command === "plugin:http|fetch" &&
-                  args!.clientConfig!.url.endsWith("/api/v1/auth/me")
-                )
+                if (command === "plugin:http|fetch" && target?.endsWith("/api/v1/auth/me"))
                   requests.add(await response.clone().json());
                 if (command === "plugin:http|fetch_send" && requests.has(args!.rid!))
                   bodies.add((await response.clone().json()).rid);

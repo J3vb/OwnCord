@@ -21,19 +21,6 @@ unused-ignored-advisory = "deny"
 # and a yank is usually a version-resolution hazard rather than a vulnerability.
 yanked = "warn"
 ignore = [
-  # The rust-unic family (unic-char-property/-range/-common/-ucd-ident/
-  # -ucd-version) is unmaintained upstream. It arrives only through urlpattern
-  # 0.3.0, a tauri-utils dependency; no replacement version is in range.
-  { id = "RUSTSEC-2025-0075", reason = "unmaintained, reached only via urlpattern -> tauri-utils" },
-  { id = "RUSTSEC-2025-0080", reason = "unmaintained, reached only via urlpattern -> tauri-utils" },
-  { id = "RUSTSEC-2025-0081", reason = "unmaintained, reached only via urlpattern -> tauri-utils" },
-  { id = "RUSTSEC-2025-0098", reason = "unmaintained, reached only via urlpattern -> tauri-utils" },
-  { id = "RUSTSEC-2025-0100", reason = "unmaintained, reached only via urlpattern -> tauri-utils" },
-
-  # proc-macro-error is unmaintained. It arrives only through the same Linux
-  # GTK stack that pins glib, and ships no code into the client.
-  { id = "RUSTSEC-2024-0370", reason = "unmaintained; Linux GTK build chain only" },
-
   # zvariant, zvariant_derive and zbus_names were folded into zbus 6.0.0 and are
   # no longer published on their own. zbus 5 still depends on them, through
   # notify-rust, tauri-plugin-opener and tauri-plugin-single-instance, all
