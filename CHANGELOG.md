@@ -142,6 +142,10 @@ anything an operator must do first.)
 - **Joining a voice channel with a few hundred people in it disconnected you, over and over.** The people already in the channel now arrive in a few messages instead of one each. Needs the updated app; an older app still has the problem in very big channels.
 - **A DM you opened on one device did not show up on your other signed-in devices until they reconnected.** It now appears there right away, also when you reopen a DM you had closed.
 
+### Under the hood
+
+- **Desktop app moves to Tauri 2.13** and its HTTP plugin to 2.10.0. On Linux this brings the newer GTK bindings Tauri now uses; nothing changes on screen.
+
 ### Known issues
 
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.

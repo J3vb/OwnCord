@@ -693,7 +693,7 @@ test("the build plugins, patches and npm config of the client build the Android 
   for (const p of [
     "Client/scripts/third-party-notices.mjs",
     "Client/scripts/bundled-release-notes.mjs",
-    "Client/patches/@tauri-apps+plugin-http+2.7.0.patch",
+    "Client/patches/@tauri-apps+plugin-http+2.10.0.patch",
     "Client/.npmrc",
   ]) {
     assert.equal(runs(`M\t${p}`, "android"), true, `${p} is an input of the Android build`);

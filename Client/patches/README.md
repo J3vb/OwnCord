@@ -12,7 +12,7 @@ it before you upgrade a patched package or add a new patch.
 - Remove the `postinstall` hook and the `patch-package` dependency when no
   patches remain.
 
-## `@tauri-apps/plugin-http` 2.7.0
+## `@tauri-apps/plugin-http` 2.10.0
 
 **The problem.** The JavaScript SDK leaves request and response abort
 listeners attached after their work is done. Aborting a body read that is in
@@ -21,35 +21,36 @@ the same Rust response resource twice. Those dropped cleanup promises can
 cause unhandled rejections when the session changes or a connection test is
 cancelled.
 
-Version 2.7.0 improved this. It swallows the request and body cancellation
-rejections and makes `dropBody` safe to call twice. But it still fails the
-boundary regressions: 28 of 34 fail against the unmodified release. So the
-patch stays, ported onto 2.7.0's entry points.
-
-Version 2.9.0 was re-tested unpatched in November 2026: the same 28 of 34
-boundary regressions fail. The pin stays on 2.7.0 until a release passes them.
+Version 2.7.0 improved this, and 2.10.0 fixed most of the rest upstream
+(listener removal, double cancellation, late body reads). What 2.10.0 still
+does is swallow every failed native cleanup: `fetch_cancel` and the response
+finalizer's `dropBody` end in an empty `.catch`. Against the unmodified 2.10.0
+release 16 of the 34 boundary regressions fail. The probe
+(`tests/helpers/http-sdk-probe.mjs`) models 2.10.0's Rust side: the response
+reuses the request's resource id, `fetch_cancel` closes either one, and a
+read that ends or fails closes the id itself. So the patch stays, ported
+onto 2.10.0's entry points, and is much smaller than the 2.7.0 one was.
 
 **What the patch changes.** It edits both published entry points
 (`dist-js/index.js` and `dist-js/index.cjs`). It:
 
-- removes listeners once their work is finished;
-- releases response resources that come back after cancellation;
-- makes cancellation safe to call more than once;
-- ignores late body-read results once the stream has closed.
+- reports a failed `fetch_cancel` or body release through `console.error`
+  instead of swallowing it;
+- does not release a body again after a failed read: 2.10.0's Rust side has
+  already closed it, and a second release would only log a false failure;
+- runs one body cancellation per response and hands its failure to the caller;
+- keeps the native rejection of a cancelled send as it is, rather than
+  replacing it with a generic "Request cancelled".
 
 Stream cancellation returns its cleanup promise. Unexpected cleanup failures
 are still visible through that promise or `console.error`. Request and
 body-read errors keep their original values.
 
-**The one ignored failure.** The patch ignores only the exact
-invalid-resource message, for this response's own resource ID, when a read was
-pending at cancellation. Rust may already have closed that resource at the end
-of the stream while the JavaScript IPC reply is still on its way. Other
-resource IDs, permission failures and transport failures are not ignored.
-
-Normal null-body responses and response metadata keep the upstream behavior.
-General request-resource cleanup and normal null-body resource cleanup are
-outside this cancellation patch.
+**The one ignored failure.** Rust closes a resource itself when its send
+fails, when its body ends or fails, and when the page navigates. So a cleanup
+call that answers with the exact invalid-resource message for that request's or
+response's own id finds it already released, and the patch treats that as done.
+Other resource IDs, permission failures and transport failures are not ignored.
 
 **Regenerating.** After you intentionally edit the two installed entry points,
 regenerate the patch from `Client/`:
