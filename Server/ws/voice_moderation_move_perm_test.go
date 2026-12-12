@@ -363,6 +363,38 @@ func TestVoiceMod_Move_OwnerMovesDespiteChannelDeny(t *testing.T) {
 	assertMoved(t, database, targetSend, toID)
 }
 
+// A non-admin mover whose role grants MOVE_MEMBERS server-wide is still
+// refused in a target's channel where an override takes that bit away, or
+// where the mover cannot read the channel at all.
+func TestVoiceMod_Move_ChannelOverrideInTargetChannel_Refused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		deny int64
+	}{
+		{"move members denied", permissions.MoveMembers},
+		{"read messages denied", permissions.ReadMessages},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hub, database := newVoiceModHub(t)
+			fromID := seedVoiceChan(t, database, "vc-mv-deny-from")
+			toID := seedVoiceChan(t, database, "vc-mv-deny-to")
+			actor := seedVoiceUserWithRole(t, database, "mover-denied", 3) // Moderator, holds MOVE_MEMBERS
+			target := seedVoiceUserWithRole(t, database, "member-denied", 4)
+			if _, err := database.ExecContext(context.Background(),
+				`INSERT INTO channel_user_overrides (channel_id, user_id, allow, deny) VALUES (?, ?, 0, ?)`,
+				fromID, actor.ID, tc.deny); err != nil {
+				t.Fatalf("insert user override: %v", err)
+			}
+
+			_, targetSend := joinVoice(t, hub, target, fromID)
+			c, send := moveActor(t, hub, actor, toID)
+			hub.HandleMessageForTest(c, voiceModMoveMsg(target.ID, toID))
+
+			assertMoveRefused(t, database, send, targetSend, target, fromID)
+		})
+	}
+}
+
 func TestVoiceMod_Move_MoverCannotSeeDestination_NotFound(t *testing.T) {
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-hidden-from")

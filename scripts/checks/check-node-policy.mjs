@@ -96,11 +96,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         json: JSON.parse(readFileSync(join(ROOT, path), "utf8")),
       })),
       npmrcs: NPMRCS.map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") })),
-      // `git ls-files`, not a filesystem glob: the check must see tracked
-      // workflows, and a directory walk would also read scratch files.
+      // `git ls-files`, not a filesystem glob: the check must see tracked and
+      // new (untracked, not ignored) workflows, and a directory walk would also
+      // read ignored scratch files.
       workflows: execFileSync(
         "git",
-        ["ls-files", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+        [
+          "ls-files",
+          "--cached",
+          "--others",
+          "--exclude-standard",
+          "--deduplicate",
+          ".github/workflows/*.yml",
+          ".github/workflows/*.yaml",
+        ],
         { cwd: ROOT, encoding: "utf8" },
       )
         .split("\n")

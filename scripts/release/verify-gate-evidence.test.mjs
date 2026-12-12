@@ -25,8 +25,10 @@ test("an ampersand name survives parsing", () => {
   assert.ok(real.includes("Server Build & Test (ubuntu-latest)"));
 });
 
-test("strict: true is pinned — identical-tree integration evidence relies on it", () => {
-  assert.ok(strictUpToDate(readFileSync(join(ROOT, PROTECTION_SCRIPT), "utf8")));
+test("strict is pinned off, as decided for dev — flipping it is a reviewed change", () => {
+  // Off because every dev push runs the full suite on the merged tree; turning
+  // it on re-runs every open PR after each merge. See the script's header.
+  assert.equal(strictUpToDate(readFileSync(join(ROOT, PROTECTION_SCRIPT), "utf8")), false);
 });
 
 test("strict true parses", () => {
@@ -184,14 +186,15 @@ test("a ref-suffixed workflow path still identifies ci.yml", () => {
 // A required name that no ci.yml job carries never reports and blocks every PR;
 // a required job left `continue-on-error` reports success while red; a required
 // check the testing doc lists as blocking nothing misleads whoever reads it.
-// CodeQL's Analyze contexts come from repository settings, not ci.yml.
+// CodeQL's contexts come from default setup in repository settings, not a
+// workflow file, so they are named here exactly rather than matched.
 
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 const TESTING_DOC = "docs/testing-behavior.md";
 
-// Each top-level job's `name:` and job-level `continue-on-error:`, read from
-// the two-space job keys under `jobs:`. A `${{ … }}` in a name (a matrix leg)
-// matches any text.
+// Each top-level job's `name:`, job-level `if:` and `continue-on-error:`, read
+// from the two-space job keys under `jobs:`. A `${{ … }}` in a name (a matrix
+// leg) matches any text.
 function ciJobs(src) {
   const body = src.slice(src.indexOf("\njobs:\n"));
   const jobs = [];
@@ -199,13 +202,15 @@ function ciJobs(src) {
   for (const line of body.split("\n")) {
     const key = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
     if (key) {
-      job = { key: key[1], name: key[1], continueOnError: null };
+      job = { key: key[1], name: key[1], ifExpr: null, continueOnError: null };
       jobs.push(job);
       continue;
     }
     if (!job) continue;
     const name = line.match(/^ {4}name:\s*(.+?)\s*$/);
     if (name) job.name = name[1];
+    const cond = line.match(/^ {4}if:\s*(.+?)\s*$/);
+    if (cond) job.ifExpr = cond[1];
     const coe = line.match(/^ {4}continue-on-error:\s*(.+?)\s*$/);
     if (coe) job.continueOnError = coe[1];
   }
@@ -243,7 +248,29 @@ function documentedChecks(src) {
 
 const ciSrc = readFileSync(join(ROOT, CI_WORKFLOW), "utf8");
 const jobs = ciJobs(ciSrc);
-const fromCi = real.filter((c) => !c.startsWith("Analyze ("));
+const CODEQL_DEFAULT_SETUP = new Set([
+  "CodeQL",
+  "Analyze (go)",
+  "Analyze (javascript-typescript)",
+  "Analyze (actions)",
+]);
+const fromCi = real.filter((c) => !CODEQL_DEFAULT_SETUP.has(c));
+
+// A matrix job skipped by a job-level `if:` reports once under its unexpanded
+// name ("Tauri Full Build (${{ matrix.os }})"), so an expanded required name
+// would wait forever. Only `!cancelled()` cannot skip it on a pull request.
+function neverReports(jobs, context) {
+  const job = jobFor(jobs, context);
+  if (!job || !job.name.includes("${{")) return false;
+  return job.ifExpr !== null && job.ifExpr.replace(/\s+/g, "") !== "${{!cancelled()}}";
+}
+
+// The `pull_request:` block of the workflow's `on:`, up to the next trigger.
+function pullRequestTrigger(src) {
+  const on = src.slice(src.indexOf("\non:\n"), src.indexOf("\njobs:\n"));
+  const m = on.match(/\n {2}pull_request:\n((?: {4,}.*\n|\s*#.*\n|\s*\n)*)/);
+  return m ? m[1] : null;
+}
 
 test("the ci.yml parser sees the jobs it must", () => {
   assert.equal(jobFor(jobs, "Server Build & Test (windows-latest)")?.key, "server-build-test");
@@ -254,6 +281,35 @@ test("the ci.yml parser sees the jobs it must", () => {
 test(`every required context outside CodeQL is a job in ${CI_WORKFLOW}`, () => {
   const missing = fromCi.filter((c) => !jobFor(jobs, c));
   assert.deepEqual(missing, []);
+});
+
+test("the required list names each context once", () => {
+  assert.deepEqual(
+    real.filter((c, i) => real.indexOf(c) !== i),
+    [],
+  );
+});
+
+test("a matrix job a job-level if: can skip is never a required context", () => {
+  assert.deepEqual(
+    fromCi.filter((c) => neverReports(jobs, c)),
+    [],
+  );
+});
+
+test("the matrix rule catches a skippable matrix name and spares the always-run legs", () => {
+  assert.equal(neverReports(jobs, "Tauri Full Build (windows-latest)"), true);
+  assert.equal(neverReports(jobs, "Server Build & Test (ubuntu-latest)"), false);
+  assert.equal(neverReports(jobs, "Client E2E (web portal)"), false);
+});
+
+test(`${CI_WORKFLOW} runs on every pull request into dev, with no path filter`, () => {
+  // A path-filtered workflow does not report at all on a PR it skips, so every
+  // required job in it would leave that PR waiting.
+  const trigger = pullRequestTrigger(ciSrc);
+  assert.ok(trigger !== null, "no pull_request trigger");
+  assert.match(trigger, /branches:.*\bdev\b/);
+  assert.doesNotMatch(trigger, /paths(-ignore)?:/);
 });
 
 test("no required job is continue-on-error, so red reports red", () => {
@@ -281,4 +337,16 @@ test(`${TESTING_DOC} lists every required context as blocking something`, () => 
     })
     .map((c) => `${c}: ${documented.get(c) ?? "not in the table"}`);
   assert.deepEqual(wrong, []);
+});
+
+test(`${TESTING_DOC} calls nothing a dev merge gate that the script does not require`, () => {
+  const documented = readFileSync(join(ROOT, TESTING_DOC), "utf8");
+  const claimed = [...documentedChecks(documented)]
+    .filter(([, blocks]) => blocks.startsWith("PR merge into `dev`"))
+    .map(([name]) => name);
+  assert.ok(claimed.length >= 10);
+  assert.deepEqual(
+    claimed.filter((c) => !real.includes(c)),
+    [],
+  );
 });

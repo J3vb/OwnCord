@@ -14,7 +14,27 @@ const showToast = vi.hoisted(() => vi.fn());
 const importIdentityPublicKey = vi.hoisted(() => vi.fn());
 const computeKeyFingerprint = vi.hoisted(() => vi.fn());
 
-vi.mock("./livekitSession", () => ({ rePinPeerIdentity, peerAnnouncedIdentityKey }));
+const trustedPeerKeys = vi.hoisted(() => vi.fn());
+const forgetPeerKey = vi.hoisted(() => vi.fn());
+const acknowledgePeerKey = vi.hoisted(() => vi.fn());
+vi.mock("./livekitSession", () => ({
+  rePinPeerIdentity,
+  peerAnnouncedIdentityKey,
+  trustedPeerKeys,
+  forgetPeerKey,
+  acknowledgePeerKey,
+}));
+// The trusted-keys panel is replaced so a test can call the callbacks it is
+// handed and see which peer they act on.
+const panels = vi.hoisted(() => ({
+  opened: [] as Array<import("./trustedKeysPanel").TrustedKeysPanelOptions>,
+}));
+vi.mock("./trustedKeysPanel", () => ({
+  createTrustedKeysPanel: (options: import("./trustedKeysPanel").TrustedKeysPanelOptions) => {
+    panels.opened.push(options);
+    return { mount: () => {}, destroy: () => {} };
+  },
+}));
 vi.mock("../../lib/ui/toast", () => ({ showToast }));
 vi.mock("../../lib/net/e2eeCrypto", () => ({ importIdentityPublicKey, computeKeyFingerprint }));
 // Lets a test act at the instant an open prompt is torn down.
@@ -43,6 +63,7 @@ import { membersStore, setMembers } from "../../stores/members.store";
 import { shellText } from "../../i18n/shell";
 import {
   openIdentityMismatchModal,
+  openTrustedKeysPanel,
   ownIdentityTitle,
   verifyPresentation,
 } from "./peerVerification";
@@ -393,5 +414,31 @@ describe("openIdentityMismatchModal", () => {
 
     expect(overlays()).toHaveLength(1);
     expect(document.body.textContent).toContain("fp(k:published-key)");
+  });
+});
+
+describe("openTrustedKeysPanel", () => {
+  it("wires every panel callback to the peer it was opened for", async () => {
+    panels.opened.length = 0;
+    trustedPeerKeys.mockResolvedValueOnce(["k1", "k2"]);
+    peerAnnouncedIdentityKey.mockReturnValueOnce("k2");
+    forgetPeerKey.mockResolvedValueOnce("forgotten");
+    acknowledgePeerKey.mockResolvedValueOnce("stored");
+    const lifetime = new AbortController();
+
+    await openTrustedKeysPanel(7, "peer", true, lifetime.signal);
+
+    expect(panels.opened).toHaveLength(1);
+    const options = panels.opened[0]!;
+    expect(options).toMatchObject({ userId: 7, username: "peer", changed: true });
+    await expect(options.loadKeys()).resolves.toEqual(["k1", "k2"]);
+    expect(trustedPeerKeys).toHaveBeenCalledWith(7);
+    expect(options.keyInCall()).toBe("k2");
+    expect(peerAnnouncedIdentityKey).toHaveBeenCalledWith(7);
+    await expect(options.forget("k1")).resolves.toBe("forgotten");
+    expect(forgetPeerKey).toHaveBeenCalledExactlyOnceWith(7, "k1");
+    await expect(options.acknowledge?.("k2")).resolves.toBe("stored");
+    expect(acknowledgePeerKey).toHaveBeenCalledExactlyOnceWith(7, "k2");
+    lifetime.abort();
   });
 });

@@ -98,11 +98,10 @@ test("the weekly scan runs the check too", () => {
   assert.match(weekly, /\n\s+run: node scripts\/checks\/osv-stale-ignores\.mjs\n/);
 });
 
-test("ci.yml self-tests this script", () => {
-  assert.match(
-    read("../../.github/workflows/ci.yml"),
-    /run: node --test scripts\/checks\/osv-stale-ignores\.test\.mjs/,
-  );
+test("ci.yml self-tests this script, through run.mjs's check:docs list", () => {
+  const docs = read("../run.mjs").split("const CHECK_DOCS = [")[1]?.split("\n];")[0] ?? "";
+  assert.match(docs, /"--test", "scripts\/checks\/osv-stale-ignores\.test\.mjs"/);
+  assert.match(read("../../.github/workflows/ci.yml"), /\n\s+run: npm run check:docs\n/);
 });
 
 test("a change to this script selects the Supply-chain Scan", () => {
