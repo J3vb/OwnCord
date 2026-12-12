@@ -147,7 +147,9 @@ pub fn set_show_next_launch<R: Runtime>(app: &AppHandle<R>, on: bool) {
 /// way the deep-link plugin reads it at start-up on Windows and Linux: exactly
 /// one argument after the program, a URL with the app's scheme. Returned in
 /// the URL's normal form, which is what the webview's `getCurrent()` gives.
-fn startup_link<S: AsRef<std::ffi::OsStr>>(args: impl IntoIterator<Item = S>) -> Option<String> {
+pub(crate) fn startup_link<S: AsRef<std::ffi::OsStr>>(
+    args: impl IntoIterator<Item = S>,
+) -> Option<String> {
     let mut args = args.into_iter().skip(1);
     let first = args.next()?;
     if args.next().is_some() {
@@ -178,6 +180,11 @@ pub struct LaunchOrigin {
 impl LaunchOrigin {
     pub fn new(restart_link: Option<String>) -> Self {
         Self { restart_link }
+    }
+
+    /// The start-up link an app restart copied from the old process, if any.
+    pub(crate) fn restart_link(&self) -> Option<&str> {
+        self.restart_link.as_deref()
     }
 }
 

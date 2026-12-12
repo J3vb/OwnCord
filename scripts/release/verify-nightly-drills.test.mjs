@@ -4,19 +4,22 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  devCommitOf,
   evaluate,
   evaluateAll,
   newestFirst,
   MAX_AGE_HOURS,
+  MUTATION_SCORE_JOB,
+  NIGHTLIES,
   TEST_DEPTH_WORKFLOW,
   WORKFLOW,
 } from "./verify-nightly-drills.mjs";
 
 // Recorded from the workflow runs API (upgrade-rehearsal.yml, branch=main,
 // event=schedule): three red nights, newest first, the shape the gate reads.
-const fixture = (name) =>
-  JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", name), "utf8"))
-    .workflow_runs;
+const here = dirname(fileURLToPath(import.meta.url));
+const readJson = (name) => JSON.parse(readFileSync(join(here, "fixtures", name), "utf8"));
+const fixture = (name) => readJson(name).workflow_runs;
 const recorded = fixture("nightly-rehearsal-runs.json");
 
 const newest = recorded[0];
@@ -88,6 +91,13 @@ const dispatched = (conclusion) => ({
   conclusion,
   created_at: new Date(Date.parse(depthNewest.created_at) + 3_600_000).toISOString(),
 });
+// The jobs API's answer for a run whose mutation score job concluded `conclusion`.
+const scoreJobs = (conclusion) => [
+  { name: "Nightly long-session soak", status: "completed", conclusion: "success" },
+  { name: MUTATION_SCORE_JOB, status: "completed", conclusion },
+];
+const jobsFor = (...pairs) =>
+  new Map(pairs.map(([run, conclusion]) => [run.id, scoreJobs(conclusion)]));
 
 test("the recorded red Nightly Test Depth refuses the release although the rehearsal is green", () => {
   const { ok, lines } = evaluateAll(
@@ -106,7 +116,7 @@ test("the recorded red Nightly Test Depth refuses the release although the rehea
 test("both nightlies green releases", () => {
   const { ok, lines } = evaluateAll(
     { [WORKFLOW]: [greenRehearsal], [TEST_DEPTH_WORKFLOW]: [depthGreen] },
-    { now: depthNow },
+    { now: depthNow, jobsByRun: jobsFor([depthGreen, "success"]) },
   );
   assert.ok(ok);
   assert.equal(lines.length, 2);
@@ -116,7 +126,7 @@ test("both nightlies green releases", () => {
 test("a red rehearsal still refuses when Nightly Test Depth is green", () => {
   const { ok } = evaluateAll(
     { [WORKFLOW]: recorded, [TEST_DEPTH_WORKFLOW]: [depthGreen] },
-    { now: depthNow },
+    { now: depthNow, jobsByRun: jobsFor([depthGreen, "success"]) },
   );
   assert.ok(!ok);
 });
@@ -131,11 +141,12 @@ test("a Nightly Test Depth with no runs at all refuses", () => {
 });
 
 test("a green manual run on dev after the red scheduled one releases", () => {
-  const runs = newestFirst([depthRecorded, [dispatched("success")]]);
+  const manual = dispatched("success");
+  const runs = newestFirst([depthRecorded, [manual]]);
   assert.equal(runs[0].event, "workflow_dispatch");
   const { ok, lines } = evaluateAll(
     { [WORKFLOW]: [greenRehearsal], [TEST_DEPTH_WORKFLOW]: runs },
-    { now: depthNow },
+    { now: depthNow, jobsByRun: jobsFor([manual, "success"]) },
   );
   assert.ok(ok);
   assert.match(lines[1], /workflow_dispatch on dev/);
@@ -145,7 +156,7 @@ test("a red manual run on dev after a green scheduled one refuses", () => {
   const runs = newestFirst([[depthGreen], [dispatched("failure")]]);
   const { ok } = evaluateAll(
     { [WORKFLOW]: [greenRehearsal], [TEST_DEPTH_WORKFLOW]: runs },
-    { now: depthNow },
+    { now: depthNow, jobsByRun: jobsFor([depthGreen, "success"]) },
   );
   assert.ok(!ok);
 });
@@ -166,4 +177,141 @@ test("ALLOW_RED_NIGHTLY passes a red Nightly Test Depth with a warning, never si
   );
   assert.ok(ok);
   assert.match(lines[1], /^::warning::releasing past a red nightly.*nightly-test-depth\.yml/);
+});
+
+// Recorded from the runs and jobs APIs: a green scheduled Nightly Test Depth
+// run that started in the daytime, so its whole mutation matrix was skipped.
+const skippedRecorded = readJson("nightly-test-depth-jobs-mutation-skipped.json");
+const skippedRun = skippedRecorded.run;
+const skippedNow = new Date(Date.parse(skippedRun.created_at) + 6 * 3_600_000);
+const recordedJobs = new Map([[skippedRun.id, skippedRecorded.jobs.jobs]]);
+const depth = (runs, opts = {}) =>
+  evaluate(runs, {
+    now: skippedNow,
+    workflow: TEST_DEPTH_WORKFLOW,
+    requiredJob: MUTATION_SCORE_JOB,
+    ...opts,
+  });
+// A full run `hoursBefore` the recorded one, its score job ending `conclusion`.
+const fullRun = (hoursBefore, runConclusion = "success", id = skippedRun.id - hoursBefore) => ({
+  ...skippedRun,
+  id,
+  html_url: skippedRun.html_url.replace(String(skippedRun.id), String(id)),
+  conclusion: runConclusion,
+  created_at: new Date(Date.parse(skippedRun.created_at) - hoursBefore * 3_600_000).toISOString(),
+});
+
+test("the job name the gate reads is the one nightly-test-depth.yml declares", () => {
+  const workflow = readFileSync(join(here, "../../.github/workflows", TEST_DEPTH_WORKFLOW), "utf8");
+  assert.match(workflow, new RegExp(`^ {4}name: ${MUTATION_SCORE_JOB}$`, "m"));
+  assert.equal(
+    NIGHTLIES.find((n) => n.workflow === TEST_DEPTH_WORKFLOW).requiredJob,
+    MUTATION_SCORE_JOB,
+  );
+});
+
+test("the recorded green run whose mutation jobs were skipped refuses on its own", () => {
+  assert.equal(skippedRun.conclusion, "success");
+  const { ok, lines } = depth([skippedRun], { jobsByRun: recordedJobs });
+  assert.ok(!ok);
+  assert.match(
+    lines[0],
+    /^::error::none of the last 1 completed nightly-test-depth\.yml runs ran the "Nightly full-surface mutation score" job/,
+  );
+});
+
+test("a skipped mutation job is passed over for the newest run that ran it and passed", () => {
+  const older = fullRun(12);
+  const jobsByRun = new Map([...recordedJobs, ...jobsFor([older, "success"])]);
+  const { ok, lines } = depth([skippedRun, older], { jobsByRun });
+  assert.ok(ok);
+  assert.match(
+    lines[0],
+    new RegExp(`is green .*runs/${skippedRun.id}; .* last ran and passed in .*runs/${older.id} `),
+  );
+});
+
+test("a run whose jobs were never read does not count as having run the mutation score", () => {
+  const older = fullRun(12);
+  assert.ok(!depth([skippedRun, older], { jobsByRun: recordedJobs }).ok);
+});
+
+test("a failed mutation score job refuses, also behind a newer green run that skipped it", () => {
+  const older = fullRun(12, "failure");
+  const jobsByRun = new Map([...recordedJobs, ...jobsFor([older, "failure"])]);
+  const { ok, lines } = depth([skippedRun, older], { jobsByRun });
+  assert.ok(!ok);
+  assert.match(
+    lines[0],
+    new RegExp(`"Nightly full-surface mutation score" concluded failure .*runs/${older.id}$`),
+  );
+  // Nor does an even older pass behind the failure count.
+  const oldest = fullRun(30, "success", 1);
+  jobsByRun.set(oldest.id, scoreJobs("success"));
+  assert.ok(!depth([skippedRun, older, oldest], { jobsByRun }).ok);
+});
+
+test("a cancelled newest run refuses even when an older run passed the mutation score", () => {
+  const older = fullRun(12);
+  const cancelled = { ...skippedRun, conclusion: "cancelled" };
+  const jobsByRun = new Map([
+    [cancelled.id, scoreJobs("cancelled")],
+    ...jobsFor([older, "success"]),
+  ]);
+  const { ok, lines } = depth([cancelled, older], { jobsByRun });
+  assert.ok(!ok);
+  assert.match(lines[0], /concluded cancelled/);
+});
+
+test(`a passing mutation score older than ${MAX_AGE_HOURS}h refuses although a newer run is green`, () => {
+  const older = fullRun(MAX_AGE_HOURS);
+  const jobsByRun = new Map([...recordedJobs, ...jobsFor([older, "success"])]);
+  const { ok, lines } = depth([skippedRun, older], { jobsByRun });
+  assert.ok(!ok);
+  assert.match(lines[0], new RegExp(`is ${MAX_AGE_HOURS + 6}h old \\(limit ${MAX_AGE_HOURS}h\\)`));
+});
+
+test("a mutation score from a run created before the release's dev commit refuses", () => {
+  const older = fullRun(12);
+  const jobsByRun = new Map([...recordedJobs, ...jobsFor([older, "success"])]);
+  const devCommitAt = (hoursBefore) => ({
+    sha: "adccafcb1234567890",
+    date: new Date(Date.parse(skippedRun.created_at) - hoursBefore * 3_600_000).toISOString(),
+  });
+  const refused = depth([skippedRun, older], { jobsByRun, notBefore: devCommitAt(11) });
+  assert.ok(!refused.ok);
+  assert.match(refused.lines[0], /before dev commit adccafcb12 .* did not test it/);
+  const covered = depth([skippedRun, older], { jobsByRun, notBefore: devCommitAt(13) });
+  assert.ok(covered.ok);
+  assert.match(covered.lines[0], /after dev commit adccafcb12 of this release$/);
+});
+
+test("a good run passes: green, its own mutation score passed, after the release's dev commit", () => {
+  const good = fullRun(0, "success", skippedRun.id + 1);
+  const notBefore = {
+    sha: "abc",
+    date: new Date(Date.parse(good.created_at) - 60_000).toISOString(),
+  };
+  const { ok, lines } = depth([good], { jobsByRun: jobsFor([good, "success"]), notBefore });
+  assert.ok(ok);
+  assert.match(
+    lines[0],
+    /; "Nightly full-surface mutation score" passed in it, after dev commit abc/,
+  );
+});
+
+test("the dev-commit rule applies to Nightly Test Depth only, not to the rehearsal", () => {
+  const notBefore = { sha: "abc", date: new Date(depthNow.getTime() - 60_000).toISOString() };
+  const { ok, lines } = evaluateAll(
+    { [WORKFLOW]: [greenRehearsal], [TEST_DEPTH_WORKFLOW]: [depthGreen] },
+    { now: depthNow, jobsByRun: jobsFor([depthGreen, "success"]), notBefore },
+  );
+  assert.ok(!ok);
+  assert.match(lines[0], /upgrade-rehearsal\.yml is green/);
+  assert.match(lines[1], /^::error::.*before dev commit abc/);
+});
+
+test("devCommitOf takes the dev side of a dev-into-main merge, else the commit itself", () => {
+  assert.equal(devCommitOf({ sha: "m", parents: [{ sha: "main" }, { sha: "dev" }] }), "dev");
+  assert.equal(devCommitOf({ sha: "s", parents: [{ sha: "p" }] }), "s");
 });

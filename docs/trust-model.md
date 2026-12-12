@@ -77,6 +77,11 @@ fingerprint and asks you to trust it. **Compare it with the one the server
 owner gives you another way** before you accept. After that, the app checks
 every connection against it.
 
+An invite link copied from **Invite people** in the app does this comparison
+for you: it carries the fingerprint, and when you click it the app trusts that
+server on first connect without asking, as long as the certificate matches.
+So send the link through a channel you trust, like you would the fingerprint.
+
 - A normal certificate renewal on a public domain is accepted without asking.
 - Any other change shows a **Certificate Changed** warning. Ask the owner
   before you accept: it can also mean someone is listening in.

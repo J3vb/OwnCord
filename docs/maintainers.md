@@ -131,8 +131,18 @@ beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
      are the only place they run. For the rehearsal only scheduled runs count.
      For Nightly Test Depth a run you start on `dev`
      (`gh workflow run nightly-test-depth.yml --ref dev`) counts too, so a fix
-     can be proven the same day. A run cancelled by a newer one counts as red until
-     that newer run finishes.
+     can be proven the same day. A cancelled newest run counts as red until a
+     newer one finishes.
+   - Nightly Test Depth must also show its full-surface mutation score. The
+     gate reads the newest run whose `Nightly full-surface mutation score` job
+     ran: that job must have passed, the run must be under 72 hours old, and it
+     must have started after the `dev` commit the release merges (the second
+     parent of the release commit). A scheduled run that started in the
+     daytime skips the mutation matrix and a dispatch with the `shards` input
+     skips the score; the gate passes over both. So after the release PR
+     merges into `main`, start a full run on `dev` and tag once it is green.
+     A second dispatch on `dev` waits for the running one; it does not cancel
+     it.
    - Before tagging, the [Linux release checklist](linux-release-checklist.md)
      must pass on all three sessions: X11, GNOME Wayland (48 or newer) and KDE
      Plasma Wayland. If any item fails on any session, do not tag. Keep the
