@@ -260,7 +260,7 @@ there (the manifest, `app/build.gradle.kts`), never regenerate it with
   runs the Kotlin unit tests (Robolectric) once per SDK level listed in
   `app/src/test/resources/robolectric.properties`, on Java 21.
 - **Started on an emulator:** `android-emulator-smoke.yml`, called by Nightly
-  Test Depth, builds the release APK for x86_64, installs it on an x86_64
+  Test Depth and by `release.yml` (whose `publish` job needs it), builds the release APK for x86_64, installs it on an x86_64
   emulator and fails unless the page renders and the app stays up with no
   crash or ANR (`scripts/ci/android-smoke.mjs`). On a failure the run keeps
   logcat, the UI tree and a screenshot as the `android-emulator-smoke-*`

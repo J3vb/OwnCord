@@ -191,11 +191,15 @@ export function autoConfirmInBuildConfigs(files) {
   return files.filter(({ src }) => /e2e-auto-confirm/.test(src)).map(({ name }) => name);
 }
 
-// The desktop artifact smoke runs inside the tag-triggered release and, on the
-// schedule, builds dev in the default branch's context, so neither of its
-// files may restore or save a cache. Text-level, per step: a cache action, or
+// The desktop artifact smoke and the Android emulator smoke run inside the
+// tag-triggered release and, on the schedule, build dev in the default
+// branch's context, so none of their files may restore or save a cache. Text-level, per step: a cache action, or
 // a setup action whose built-in cache is not switched off.
-export const NO_CACHE_WORKFLOWS = ["client-artifact-smoke.yml", "client-artifact-smoke-target.yml"];
+export const NO_CACHE_WORKFLOWS = [
+  "client-artifact-smoke.yml",
+  "client-artifact-smoke-target.yml",
+  "android-emulator-smoke.yml",
+];
 
 export function cacheSteps(src) {
   const lines = src.split("\n");
