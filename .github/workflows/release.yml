@@ -987,8 +987,8 @@ jobs:
       - name: Install osv-scanner
         working-directory: .
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
@@ -1167,8 +1167,8 @@ jobs:
       - name: Install osv-scanner
         if: matrix.arch == 'amd64'
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
