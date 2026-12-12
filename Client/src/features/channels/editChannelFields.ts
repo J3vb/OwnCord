@@ -41,6 +41,8 @@ export interface EditChannelData {
    * password, anything else sets or changes it. Absent keeps it as it is.
    */
   readonly password?: string;
+  /** Voice channels only: "on", "off", or "" to follow the server switch. */
+  readonly text_chat?: "" | "on" | "off";
   /**
    * Not part of the PATCH: the "Join to create" flag has its own call (PUT
    * .../join-to-create), which the opener sends after the PATCH.
@@ -98,6 +100,41 @@ export function buildJoinToCreateField(checked: boolean): {
   );
   appendChildren(group, row, hint);
   return { group, input };
+}
+
+const TEXT_CHAT_CHOICES = [
+  ["", "channelForm.textChatFollow"],
+  ["on", "channelForm.textChatOn"],
+  ["off", "channelForm.textChatOff"],
+] as const;
+
+const textChatOf = (ch: Channel): string => ch.textChat ?? "";
+
+const asTextChat = (v: string): "" | "on" | "off" => (v === "on" || v === "off" ? v : "");
+
+/** A voice channel's text chat: follow the server switch, on, or off. */
+export function buildTextChatField(channel: Channel | undefined): {
+  group: HTMLDivElement;
+  select: HTMLSelectElement;
+} {
+  const group = createElement("div", { class: "form-group" });
+  const label = createElement(
+    "label",
+    { class: "form-label", for: "edit-channel-text-chat" },
+    shellText("channelForm.textChat"),
+  );
+  const select = createElement("select", {
+    id: "edit-channel-text-chat",
+    class: "form-input",
+    "data-testid": "edit-channel-text-chat-select",
+  });
+  for (const [value, key] of TEXT_CHAT_CHOICES) {
+    select.appendChild(createElement("option", { value }, shellText(key)));
+  }
+  select.value = channel === undefined ? "" : textChatOf(channel);
+  const hint = createElement("div", { class: "form-hint" }, shellText("channelForm.textChatHint"));
+  appendChildren(group, label, select, hint);
+  return { group, select };
 }
 
 /** Slow mode (presets; a stored off-preset value keeps its own option). */
@@ -168,6 +205,8 @@ export interface EditChannelControls {
   readonly maxVideoInput: HTMLInputElement | null;
   /** Present for a voice channel that may be a "Join to create" hub. */
   readonly joinToCreateInput?: HTMLInputElement | null;
+  /** Present for a voice channel. */
+  readonly textChatSelect?: HTMLSelectElement | null;
 }
 
 export function buildTrackedFields(controls: EditChannelControls): TrackedField[] {
@@ -240,6 +279,20 @@ export function buildTrackedFields(controls: EditChannelControls): TrackedField[
         },
       ),
     );
+  }
+  const chat = controls.textChatSelect;
+  if (chat !== null && chat !== undefined) {
+    fields.push({
+      applied: chat.value,
+      read: () => chat.value,
+      write: (value) => {
+        chat.value = asTextChat(String(value));
+      },
+      fromChannel: textChatOf,
+      send: (d) => {
+        d.text_chat = asTextChat(chat.value);
+      },
+    });
   }
   const hub = controls.joinToCreateInput;
   if (hub !== null && hub !== undefined) {

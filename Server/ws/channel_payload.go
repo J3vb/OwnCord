@@ -65,6 +65,9 @@ type channelPayload struct {
 	// DefaultNotificationLevel is the admin's default for this channel ("all" or "mentions"); omitted when the
 	// channel follows the server default. Identical for every recipient.
 	DefaultNotificationLevel string `json:"default_notification_level,omitempty"`
+	// TextChat is a voice channel's own text chat choice ("on" or "off"); omitted when it follows the server
+	// switch (auth_ok.voice_text_chat). Identical for every recipient.
+	TextChat string `json:"text_chat,omitempty"`
 }
 
 // channelPayloadFrom is the one constructor for the channel_create and
@@ -91,5 +94,6 @@ func channelPayloadFrom(ch *db.Channel, private bool) channelPayload {
 		VoiceMaxVideo:            ch.VoiceMaxVideo,
 		Forum:                    ch.Forum,
 		DefaultNotificationLevel: ch.DefaultNotificationLevel,
+		TextChat:                 ch.TextChat,
 	}
 }

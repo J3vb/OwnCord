@@ -316,6 +316,7 @@ export const shards = {
   "transport-auth-2": [
     "src/features/channels/wsGameActivity.ts",
     "src/features/channels/wsNotificationDefaults.ts",
+    "src/features/channels/wsVoiceTextChat.ts",
     "src/features/channels/wsAuthOkPolicies.ts",
     "src/lib/apiAccount.ts",
     "src/features/connection/connectionDiagnostics.ts",
