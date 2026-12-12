@@ -2589,6 +2589,7 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build the APK (arm64)
+        id: apk-build
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -2609,6 +2610,39 @@ jobs:
       - name: Android unit tests
         working-directory: Client/src-tauri/gen/android
         run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :app:testArm64DebugUnitTest
+
+      # Android Lint over the app module (its lint block in app/build.gradle.kts):
+      # any error fails, a call above minSdk without a version check among them.
+      # It runs even when the unit tests failed. The debug variant reads sources,
+      # resources and the manifest only; -x keeps the Rust library build out of
+      # it, which only the tauri CLI can drive. The text report quotes source
+      # lines, so it is printed with workflow commands stopped.
+      - name: Android Lint
+        id: android-lint
+        if: ${{ !cancelled() && steps.apk-build.outcome == 'success' }}
+        working-directory: Client/src-tauri/gen/android
+        run: |
+          status=0
+          JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :app:lintArm64Debug -x rustBuildArm64Debug || status=$?
+          report=app/build/reports/lint-results-arm64Debug.txt
+          if [ -f "$report" ]; then
+            token=$(openssl rand -hex 16)
+            echo "::stop-commands::$token"
+            cat "$report"
+            echo "::$token::"
+          else
+            echo "No text report at $report"
+          fi
+          exit "$status"
+
+      - name: Upload the Android Lint reports
+        if: ${{ !cancelled() && steps.android-lint.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-lint-${{ github.sha }}
+          path: Client/src-tauri/gen/android/app/build/reports/lint-results-arm64Debug.*
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Check signature, page alignment and size
         id: apk

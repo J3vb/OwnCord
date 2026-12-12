@@ -93,6 +93,24 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    // CI runs :app:lintArm64Debug. Any error fails it, and a call to an API
+    // above minSdk without an SDK_INT check is an error: the Robolectric run at
+    // minSdk only catches one on a path some test executes.
+    // checkReleaseBuilds stays at its default, so release builds still run
+    // lintVital's fatal checks. Library modules Tauri includes are not ours to
+    // fix, so only this module is checked. lint-baseline.xml lists the errors
+    // known when Lint was added; it may only shrink.
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = false
+        error += listOf("NewApi", "InlinedApi")
+        textReport = true
+        htmlReport = true
+        xmlReport = true
+        sarifReport = true
+    }
 }
 
 // A test that blocks forever fails the task after 10 minutes (the suite takes

@@ -237,6 +237,26 @@ test("scanner ignore lists: a new ignored advisory is loosened, a dropped one is
   ]);
 });
 
+test("Android Lint baseline: a new accepted issue is loosened; a removed one or a moved line is not", () => {
+  const f = "Client/src-tauri/gen/android/app/lint-baseline.xml";
+  const src = real(f);
+  const issue = (id, file) =>
+    `    <issue id="${id}" message="m">\n        <location file="${file}" line="9"/>\n    </issue>\n`;
+  const more = src.replace("</issues>", `${issue("NewApi", "src/main/java/X.kt")}</issues>`);
+  const again = src.replace(
+    "</issues>",
+    `${issue("MissingTvBanner", "src/main/AndroidManifest.xml")}</issues>`,
+  );
+  assert.deepEqual(keys(compare({ [f]: src }, { [f]: more })), [
+    `${f} NewApi in src/main/java/X.kt: absent -> present`,
+  ]);
+  assert.deepEqual(keys(compare({ [f]: src }, { [f]: again })), [
+    `${f} MissingTvBanner in src/main/AndroidManifest.xml #2: absent -> present`,
+  ]);
+  assert.deepEqual(keys(compare({ [f]: more }, { [f]: src })), []);
+  assert.deepEqual(keys(compare({ [f]: src }, { [f]: src.replace('line="46"', 'line="60"') })), []);
+});
+
 // ── files that move, appear, vanish or change shape ─────────────────────────
 
 test("a renamed baseline is compared with its old path, not read as new", () => {
