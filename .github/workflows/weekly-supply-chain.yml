@@ -3,8 +3,13 @@
 # ci.yml's Supply-chain Scan runs only when a manifest, a lockfile or a
 # scanner baseline changes, because a source-only change cannot move a
 # version. A new advisory against a dependency nobody touched would otherwise
-# go unseen until the next lockfile change. This re-scans once a week. A failure shows as a red run in the Actions tab and raises nothing
-# else, so someone has to look.
+# go unseen until the next lockfile change. This re-scans once a week. A
+# failure shows as a red run in the Actions tab, and the release gate
+# (scripts/release/verify-nightly-drills.mjs) refuses to release while the
+# newest run, scheduled or dispatched on dev, is red or more than eight days old.
+#
+# The steps after the osv-scanner scan run even when it fails, so one red run
+# still reports the stale-ignore check and both cargo-deny verdicts.
 #
 # Its own file rather than a schedule on ci.yml, for the reason
 # nightly-docker-smoke.yml's header gives: a scheduled run lands its checks on
@@ -79,11 +84,14 @@ jobs:
       # Fatal here: an advisory withdrawn upstream leaves its ignore stale
       # with no lockfile change, so only this scan sees it.
       - name: Fail on stale osv-scanner ignores
+        if: ${{ !cancelled() }}
         run: node scripts/checks/osv-stale-ignores.mjs
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        if: ${{ !cancelled() }}
 
       - name: Install cargo-deny
+        if: ${{ !cancelled() }}
         env:
           CARGO_DENY_VERSION: 0.20.2
           CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
@@ -97,13 +105,16 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - name: Report tool versions
+        if: ${{ !cancelled() }}
         run: osv-scanner --version && cargo-deny --version
 
       - name: Check the Rust dependency policy (cargo-deny)
+        if: ${{ !cancelled() }}
         run: cargo deny --manifest-path Client/src-tauri/Cargo.toml check bans licenses sources
 
       # Fatal here: this scan is where a new advisory on dev is reported.
       - name: Check Rust advisories (cargo-deny)
+        if: ${{ !cancelled() }}
         run: cargo deny --manifest-path Client/src-tauri/Cargo.toml check advisories
 
   # The full history, not a range: a pull request's secret-scan job only sees

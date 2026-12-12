@@ -63,6 +63,8 @@ type routeGroup struct {
 // routeGroups is every feature's routes, mounted in this order after the middleware and health routes.
 var routeGroups = []routeGroup{
 	{"invites", func(r chi.Router, d *routeDeps) { MountInviteRoutes(r, d.svc, d.limiter) }},
+	// The page an https invite link opens; public and static.
+	{"invitePage", func(r chi.Router, _ *routeDeps) { MountInvitePage(r) }},
 	{"lockdown", func(r chi.Router, d *routeDeps) {
 		MountLockdownRoutes(r, d.svc, d.limiter, d.cfg.Server.TrustedProxies)
 	}},

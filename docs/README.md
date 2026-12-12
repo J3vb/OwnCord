@@ -158,8 +158,6 @@ page. Each kind of status has one owner:
 | Security-sensitive defects               | Private GitHub Security Advisories                                      |
 | Rules for generated code                 | `CLAUDE.md`, "Generated code — never hand-edit"                         |
 
-A CI job checks the counts in a few current summaries against the live
-ledger. To add a summary to that check, add its document to the allow-list in
-`scripts/checks/check-doc-counts.mjs`. Dated baselines and signed scorecards keep the
-numbers they measured at their source commits. Never change them to make the
-live count check pass.
+No current document states a ledger count; read counts from the rendered
+ledger. Dated baselines and signed scorecards keep the numbers they measured at
+their source commits.

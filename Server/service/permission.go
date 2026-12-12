@@ -48,6 +48,10 @@ type permissionStore interface {
 	GetAccountCreatedAt(ctx context.Context, userID int64) (time.Time, error)
 }
 
+// permBeforeFlightHook runs between getOrPopulate's cache miss and its flight, so a test can finish another
+// caller's load in that gap. Nil outside tests.
+var permBeforeFlightHook func()
+
 // PermissionService wraps the stateless permissions.Checker with per-user caching, invalidated on role or
 // channel override changes.
 type PermissionService struct {
@@ -319,6 +323,9 @@ func (s *PermissionService) getOrPopulate(ctx context.Context, userID int64) (*c
 	// The key carries the generation snapshot, so a load begun before an invalidation is never shared with a
 	// later caller.
 	key := strconv.FormatInt(userID, 10) + ":" + strconv.FormatUint(startGen, 10)
+	if permBeforeFlightHook != nil {
+		permBeforeFlightHook()
+	}
 	ch := s.loads.DoChan(key, func() (v any, err error) {
 		// singleflight re-panics a load panic on a goroutine nothing can recover, so turn it into a load error for
 		// every waiter.
@@ -327,6 +334,14 @@ func (s *PermissionService) getOrPopulate(ctx context.Context, userID int64) (*c
 				v, err = nil, fmt.Errorf("permission load panicked: %v", r)
 			}
 		}()
+		// singleflight joins only overlapping calls: a load may have cached its snapshot after the miss above
+		// and finished before this flight began. Invalidation deletes the entry, so one still present is current.
+		s.mu.RLock()
+		cached, ok := s.cache[userID]
+		s.mu.RUnlock()
+		if ok && time.Since(cached.populatedAt) < permCacheTTL {
+			return cached, nil
+		}
 		return s.loadPerms(ctx, userID, startGen)
 	})
 	select {

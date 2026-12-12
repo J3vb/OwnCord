@@ -59,13 +59,20 @@ const step = (cmd, args, cwd = ".", label = "") => ({ cmd, args, cwd, label });
 const optional = (probe, cmd, args, cwd, why) => ({ cmd, args, cwd, probe, why });
 
 /**
- * Tracked files matching `patterns`. shellcheck and actionlint take file lists,
- * and the only correct list is the tracked one: `.claude/worktrees/` holds
- * gitignored copies of the tree that a filesystem glob would happily lint.
+ * Tracked and untracked-but-not-ignored files matching `patterns` that exist
+ * on disk. shellcheck and actionlint take file lists, and a filesystem glob is
+ * wrong: `.claude/worktrees/` holds gitignored copies of the tree that it would
+ * happily lint. Untracked files count so a new file is checked before its
+ * first `git add`; CI's checkout has none, so CI sees the tracked set.
  */
 const tracked = (...patterns) => {
-  const r = spawnSync("git", ["ls-files", "-z", ...patterns], { cwd: ROOT, encoding: "utf8" });
-  return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : [];
+  const r = spawnSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", ...patterns],
+    { cwd: ROOT, encoding: "utf8" },
+  );
+  if (r.status !== 0) return [];
+  return r.stdout.split("\0").filter((f) => f && existsSync(join(ROOT, f)));
 };
 
 // `git diff --exit-code` after regenerating is what `make protocol-verify` and
@@ -157,6 +164,10 @@ const CHECK_CLIENT = [
   step("node", ["--test", "scripts/checks/check-tauri-versions.test.mjs"]),
   step("node", ["scripts/checks/check-tauri-versions.mjs"]),
   step("npm", ["run", "typecheck"], "Client"),
+  // The shipped build's project: no Node types, so a Node global in src/ that
+  // the test-inclusive typecheck above accepts fails here, as it does in CI's
+  // desktop build.
+  step("npm", ["run", "typecheck:build"], "Client"),
   // ARCH-10 stage 1: the admin panel is Server-owned, so no tsconfig under
   // Client/ covers it. This is a shrink-only checkJs ratchet over
   // Server/admin/static/js, run from Client/ because that is where the
@@ -182,6 +193,12 @@ const CHECK_CLIENT = [
   // matchers: the audit, and the pattern the Playwright configs actually apply.
   step("node", ["--test", "scripts/check-quarantine.test.mjs"], "Client"),
   step("node", ["scripts/check-quarantine.mjs"], "Client"),
+  step("node", ["--test", "scripts/check-artifact-size.test.mjs"], "Client"),
+  step(
+    "node",
+    ["--test", "scripts/perf-stats.test.mjs", "scripts/analyze-perf.test.mjs"],
+    "Client",
+  ),
   step("npm", ["run", "test:coverage"], "Client"),
   // B7-7 bundle budgets: scratch --manifest build (dist-budget/, never the
   // shipped dist/) then the gate. Node zlib, not the gzip CLI, so it runs
@@ -212,12 +229,19 @@ const CHECK_RUST = [
 // is a pure function of the ledger; that needs a temp path, so it lives in
 // ci.yml rather than here.
 // `step`, not `optional`: this file is itself Node, so probing for it is theatre.
-const LEDGER_VERIFY = [step("node", [".superpowers/render-ledger.mjs"], ".")];
+// The --base step compares with origin/dev's ledger at the merge base: nothing
+// removed, no id given to a second finding. ci.yml compares with the PR's base.
+const LEDGER_VERIFY = [
+  step("node", [".superpowers/render-ledger.mjs", "--selftest"], "."),
+  step("node", [".superpowers/render-ledger.mjs", "--check", "--base", "origin/dev"], "."),
+  step("node", [".superpowers/render-ledger.mjs"], "."),
+];
 
-// Fast and dependency-free, so it goes first: a contradicted count should not
-// wait behind ten minutes of -race.
+// Fast and dependency-free, so it goes first: a dangling citation should not
+// wait behind ten minutes of -race. ci.yml's Docs & Ledger Consistency job runs
+// this list, so the local run and CI cannot drift; scripts/run.test.mjs fails
+// when ci.yml runs a Node self-test that no task here carries.
 const CHECK_DOCS = [
-  step("node", ["scripts/checks/check-doc-counts.mjs"], "."),
   // A reference document that cites a path which no longer exists reads fine
   // and proves nothing. This ran inside Server/migrations' doc gate until the
   // change selector landed: the paths cited are mostly under Client/ and docs/,
@@ -239,6 +263,38 @@ const CHECK_DOCS = [
   step("node", ["scripts/checks/check-comment-ids.mjs"], "."),
   // The vendored LiveKit patch doc lists every OWNCORD-PATCH marker in the crate.
   step("node", ["--test", "scripts/checks/check-vendor-patches.test.mjs"], "."),
+  // Offline self-tests of scripts that otherwise run only at night or at tag
+  // time, some against the real docs/STATUS.md and CHANGELOG.md.
+  step("node", ["--test", "Server/scripts/k6/ws-load.test.mjs"], "."),
+  step("node", ["--test", "Server/scripts/bench/bench-gate.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-gate-evidence.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-nightly-drills.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-release-status.test.mjs"], "."),
+  step(
+    "node",
+    [
+      "--test",
+      "scripts/release/verify-release-notes.test.mjs",
+      "scripts/release/release-page-notes.test.mjs",
+    ],
+    ".",
+  ),
+  step("node", ["--test", "scripts/merge-ledger.test.mjs"], "."),
+  step("node", ["--test", "scripts/checks/osv-pr-diff.test.mjs"], "."),
+  step("node", ["--test", "scripts/checks/osv-stale-ignores.test.mjs"], "."),
+  step("node", ["--test", "scripts/ci/ci-cost-report.test.mjs"], "."),
+  step(
+    "node",
+    [
+      "--test",
+      "scripts/ci/ci-rerun.test.mjs",
+      "scripts/ci/retry.test.mjs",
+      "scripts/ci/playwright-install.test.mjs",
+      "scripts/ci/robolectric-prefetch.test.mjs",
+    ],
+    ".",
+  ),
+  step("node", ["--test", "scripts/ci/fuzz-ci.test.mjs"], "."),
   ...LEDGER_VERIFY,
 ];
 
@@ -345,6 +401,11 @@ const CHECK_HYGIENE = [
   // WP 0-5. weekly-supply-chain.yml repeats ci.yml's supply-chain steps; this
   // fails when their pins or lockfile list drift apart.
   step("node", ["--test", "scripts/checks/check-supply-chain-sync.test.mjs"], "."),
+  // The test-duplication ratchet itself runs per changed target in the
+  // ci-check skill and over the whole tree in ci.yml; its self-test is cheap.
+  step("node", ["--test", "scripts/checks/check-test-duplication.test.mjs"], "."),
+  // The ci-check skill's verdict line and flake matcher.
+  step("node", ["--test", ".claude/skills/ci-check/scripts/ci-check.test.mjs"], "."),
 ];
 
 // Every check, in the order `check` has always run them. release:preflight

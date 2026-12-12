@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { ignoredIds, liveIds, staleIgnores } from "./osv-stale-ignores.mjs";
+import { auditIgnoredIds, ignoredIds, liveIds, staleIgnores } from "./osv-stale-ignores.mjs";
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -76,6 +76,38 @@ test("the committed baseline parses", () => {
   for (const id of ids) assert.match(id, /^[A-Z]+-[\w-]+$/);
 });
 
+test("reads cargo audit's ignore array, with comments between entries, and nothing else", () => {
+  const toml = [
+    "[output]",
+    'ignore = ["NOT-ADVISORIES"]',
+    "[advisories]",
+    "ignore = [",
+    '    # a comment with "NOT-AN-ID"',
+    '    "RUSTSEC-2024-0429",',
+    "    'RUSTSEC-2026-0001', # trailing",
+    "]",
+  ].join("\n");
+  assert.deepEqual(auditIgnoredIds(toml), ["RUSTSEC-2024-0429", "RUSTSEC-2026-0001"]);
+  assert.deepEqual(auditIgnoredIds('[advisories]\nignore = ["A-1", "A-2"]\n'), ["A-1", "A-2"]);
+  assert.deepEqual(auditIgnoredIds("[advisories]\n"), []);
+  assert.throws(() => auditIgnoredIds('[advisories]\nignore = [\n"A-1",\n'), /not closed/);
+  assert.throws(() => auditIgnoredIds('[advisories]\nignore = ["A-1", "A-1"]'), /more than once/);
+});
+
+// cargo audit has no unused-ignore check, so an entry it keeps after the
+// osv-scanner and cargo-deny baselines dropped it would go unnoticed. Holding
+// it to osv-scanner.toml's list keeps one reviewed exception list; the scan in
+// main() then proves each of them still matches an advisory.
+test("every cargo audit ignore is also an osv-scanner.toml ignore", () => {
+  const audit = auditIgnoredIds(read("../../Client/src-tauri/.cargo/audit.toml"));
+  const osv = new Set(ignoredIds(read("../../osv-scanner.toml")));
+  assert.ok(audit.length > 0);
+  assert.deepEqual(
+    audit.filter((id) => !osv.has(id)),
+    [],
+  );
+});
+
 test("ci.yml's Supply-chain Scan runs the check, fatal everywhere cargo-deny's advisories are", () => {
   const ci = read("../../.github/workflows/ci.yml");
   const job = ci.slice(ci.indexOf("\n  supply-chain:"));
@@ -98,11 +130,10 @@ test("the weekly scan runs the check too", () => {
   assert.match(weekly, /\n\s+run: node scripts\/checks\/osv-stale-ignores\.mjs\n/);
 });
 
-test("ci.yml self-tests this script", () => {
-  assert.match(
-    read("../../.github/workflows/ci.yml"),
-    /run: node --test scripts\/checks\/osv-stale-ignores\.test\.mjs/,
-  );
+test("ci.yml self-tests this script, through run.mjs's check:docs list", () => {
+  const docs = read("../run.mjs").split("const CHECK_DOCS = [")[1]?.split("\n];")[0] ?? "";
+  assert.match(docs, /"--test", "scripts\/checks\/osv-stale-ignores\.test\.mjs"/);
+  assert.match(read("../../.github/workflows/ci.yml"), /\n\s+run: npm run check:docs\n/);
 });
 
 test("a change to this script selects the Supply-chain Scan", () => {

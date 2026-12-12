@@ -9,8 +9,8 @@
 // that is true RUNS it.
 //
 // ─── Why a hand-written classifier rather than a paths-filter action ────────
-// Every gate in this repository is self-tested on every PR (check-doc-counts,
-// check-migrations, npm-audit-gate, verify-gate-evidence), because a gate whose
+// Every gate in this repository is self-tested on every PR (check-migrations,
+// check-doc-citations, npm-audit-gate, verify-gate-evidence), because a gate whose
 // own logic is never exercised rots silently. The selection rules ARE a gate —
 // a wrong `false` here stops tests from running — so they live in a pure
 // function with a unit suite next to them (scripts/ci-select.test.mjs) rather
@@ -52,6 +52,7 @@
 //       docs/architecture/client-diagnostics.md
 //     docs/architecture/platform-contracts.md  tests/unit/platform-contracts-counts.test.ts
 //     Server/admin/static/ (all of it)         tests/contract/server-admin-*.test.ts
+//     Server/invitepage/static/                tests/contract/server-admin-invite-page.test.ts
 //     CHANGELOG.md                             bundled by vite.config.ts (About tab)
 //     protocol/schema.json                     src/lib/protocolTypes.ts is generated from it
 //
@@ -92,7 +93,7 @@ export const CAPABILITIES = [
   "integration", // Client E2E (real server and media) + Admin Panel E2E
   "native", // Client E2E (Windows native)
   "webclient", // Client E2E (web portal against a real server and LiveKit)
-  "workflows", // Workflow Security Lint (zizmor over .github/workflows/)
+  "workflows", // Workflow Security Lint (zizmor over .github/workflows/ and .github/actions/)
   "deps", // Supply-chain Scan (osv-scanner + cargo-deny over the lockfiles)
   "permissions", // the permissions.ts mutation hotspot step inside Client Static Checks
   "changelog", // TestBundledChangelog alone, without the race legs (see CHANGELOG_PATH)
@@ -300,6 +301,7 @@ const DEPS_FILES = new Set([
   "tools/mcp-introspect/package-lock.json",
   "osv-scanner.toml", // the scan's ignore baseline
   "Client/src-tauri/deny.toml", // cargo-deny's policy
+  "Client/src-tauri/.cargo/audit.toml", // cargo audit's ignores, held to osv-scanner.toml's
   "scripts/checks/osv-pr-diff.mjs", // the PR verdict of the osv-scanner step
   "scripts/checks/osv-stale-ignores.mjs", // fails on an osv-scanner.toml ignore that matches nothing
 ]);
@@ -437,7 +439,8 @@ export function classify(paths) {
       // The admin panel (index.html, admin.css, js/) is run by the client's
       // contract specs, so a Server change to it is also a client-unit-test
       // change.
-      if (path.startsWith("Server/admin/static/")) add("client");
+      if (path.startsWith("Server/admin/static/") || path.startsWith("Server/invitepage/static/"))
+        add("client");
       continue;
     }
 

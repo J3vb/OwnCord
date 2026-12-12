@@ -60,6 +60,10 @@ func readyChannelPayloads(visibleChannels []db.Channel, grants permissions.Membe
 		if level := visibleChannels[i].DefaultNotificationLevel; level != "" {
 			entry["default_notification_level"] = level
 		}
+		// A voice channel's own text chat choice ("on"/"off"); absent while it follows the server switch.
+		if choice := visibleChannels[i].TextChat; choice != "" {
+			entry["text_chat"] = choice
+		}
 		if carriesChatState(visibleChannels[i].Type) {
 			if u, ok := unreadMap[visibleChannels[i].ID]; ok {
 				entry["unread_count"] = u.UnreadCount

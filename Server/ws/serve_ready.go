@@ -58,6 +58,7 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: h.videoBitrateCap()},
 			// Unsequenced like the two above, so every auth_ok (connect and resume) restores it.
 			"notification_default": notificationDefaultPayload{Level: h.settings.notificationDefault.get()},
+			"voice_text_chat":      voiceTextChatPayload{Enabled: h.settings.voiceTextChat.Load()},
 		},
 	})
 }
