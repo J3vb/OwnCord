@@ -92,7 +92,7 @@ export const CAPABILITIES = [
   "integration", // Client E2E (real server and media) + Admin Panel E2E
   "native", // Client E2E (Windows native)
   "webclient", // Client E2E (web portal against a real server and LiveKit)
-  "workflows", // Workflow Security Lint (zizmor over .github/workflows/)
+  "workflows", // Workflow Security Lint (zizmor over .github/workflows/ and .github/actions/)
   "deps", // Supply-chain Scan (osv-scanner + cargo-deny over the lockfiles)
   "permissions", // the permissions.ts mutation hotspot step inside Client Static Checks
   "changelog", // TestBundledChangelog alone, without the race legs (see CHANGELOG_PATH)
@@ -300,6 +300,7 @@ const DEPS_FILES = new Set([
   "tools/mcp-introspect/package-lock.json",
   "osv-scanner.toml", // the scan's ignore baseline
   "Client/src-tauri/deny.toml", // cargo-deny's policy
+  "Client/src-tauri/.cargo/audit.toml", // cargo audit's ignores, held to osv-scanner.toml's
   "scripts/checks/osv-pr-diff.mjs", // the PR verdict of the osv-scanner step
   "scripts/checks/osv-stale-ignores.mjs", // fails on an osv-scanner.toml ignore that matches nothing
 ]);

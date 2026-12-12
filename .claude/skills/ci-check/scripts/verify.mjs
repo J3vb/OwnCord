@@ -177,9 +177,12 @@ function extras(stack, caps, paths) {
       const out = [];
       if (caps.workflows)
         out.push(
-          step("zizmor", ["--offline", "--no-progress", ".github/workflows/"], ".", {
-            probe: "zizmor",
-          }),
+          step(
+            "zizmor",
+            ["--offline", "--no-progress", ".github/workflows/", ".github/actions/"],
+            ".",
+            { probe: "zizmor" },
+          ),
         );
       if (caps.deps) {
         const lockfiles = [

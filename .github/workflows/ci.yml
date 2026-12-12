@@ -1048,6 +1048,23 @@ jobs:
       - name: Ledger schema is valid
         run: node .superpowers/render-ledger.mjs --check
 
+      - name: Self-test the ledger validator
+        run: node .superpowers/render-ledger.mjs --selftest
+
+      # A finding is closed by its status, never deleted, and an id never moves
+      # to another finding. Compared with the ledger at the PR's base or, on a
+      # push, at the commit before it; this job fetches the full history.
+      - name: Ledger keeps every finding the base has
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "::notice::a $EVENT run has no base commit; the ledger was validated on its own"
+            exit 0
+          fi
+          node .superpowers/render-ledger.mjs --check --base "$BASE"
+
       # release.yml writes protocol_epoch into the signed server-update
       # manifest with exactly this command, and release.yml only runs at tag
       # time — so the read is proven here, on every pull request.
@@ -1232,8 +1249,10 @@ jobs:
       - name: Report tool version
         run: zizmor --version
 
+      # The local composite actions run inside those workflows, so they get
+      # the same audit.
       - name: Audit the workflows (zizmor, offline)
-        run: zizmor --offline --no-progress .github/workflows/
+        run: zizmor --offline --no-progress .github/workflows/ .github/actions/
 
   # Secret scanning. Not gated on a capability: a committed secret can land in
   # any file, so every pull request and every push runs it. gitleaks is pinned
@@ -1989,7 +2008,7 @@ jobs:
       - name: Security audit (Rust dependencies)
         working-directory: Client/src-tauri/
         run: |
-          cargo install cargo-audit@0.22.1 --quiet
+          cargo install cargo-audit@0.22.1 --locked --quiet
           cargo audit
 
       - name: Build Tauri app
@@ -2244,6 +2263,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # gradlew runs the committed gradle-wrapper.jar; this checks it against
+      # the checksums Gradle publishes for its releases. The Gradle download it
+      # fetches is checked by distributionSha256Sum in gradle-wrapper.properties.
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2373,6 +2398,16 @@ jobs:
           if [ "$SIGNED" = "true" ]; then
             "$tools/apksigner" verify --print-certs "$out" | grep -v -i "digest" || true
             "$tools/apksigner" verify "$out"
+            # Android installs an update only over an APK signed by the same
+            # certificate, so the signer must be the one releases ship with.
+            want=$(tr -d ' \r\n' < src-tauri/gen/android/signing-cert.sha256)
+            got=$("$tools/apksigner" verify --print-certs "$out" \
+              | sed -n '/source stamp/Id; s/.*certificate SHA-256 digest: *//Ip' \
+              | tr -d ': \r' | tr '[:upper:]' '[:lower:]' | sort -u)
+            if [ "$got" != "$want" ]; then
+              echo "::error::the APK is signed by certificate ${got:-<none found>}, not by the release certificate $want in src-tauri/gen/android/signing-cert.sha256; check ANDROID_KEYSTORE_BASE64 and ANDROID_KEY_ALIAS"
+              exit 1
+            fi
           fi
           echo "path=$out" >> "$GITHUB_OUTPUT"
           {
