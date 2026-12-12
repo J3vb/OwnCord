@@ -1,0 +1,114 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { reviewLine, riskyFiles, verdict } from "./check-pr-process.mjs";
+
+const template = `## Process
+
+<!-- One line each. -->
+
+- Built by: <!-- Sonnet worker / main session / person -->
+- Review: <!-- opus-reviewer / Sonnet reviewer / fable-reviewer / skipped (low-risk, say why).
+     more help text -->
+- Reviewed at: <!-- the commit -->`;
+
+test("an untouched template has no review line", () => {
+  assert.equal(reviewLine(template), "");
+});
+
+test("a filled review line is read past the template comment", () => {
+  assert.equal(
+    reviewLine(template.replace("- Review: <!--", "- Review: opus-reviewer (voice) <!--")),
+    "opus-reviewer (voice)",
+  );
+});
+
+test("pending does not count, bold labels do", () => {
+  assert.equal(reviewLine("- Review: pending"), "");
+  assert.equal(reviewLine("**Review:** fable-reviewer, two rounds"), "fable-reviewer, two rounds");
+  assert.equal(reviewLine(""), "");
+  assert.equal(reviewLine(null), "");
+});
+
+test("tests, docs and client UI are not risky; ws, db, voice and crypto are", () => {
+  assert.deepEqual(
+    riskyFiles([
+      "Server/ws/voice_join.go",
+      "Server/ws/voice_join_test.go",
+      "Server/db/queries/sqlite/users.sql",
+      "Server/migrations/101_x.sql",
+      "Server/service/voice.go",
+      "Server/service/webhook.go",
+      "Client/src/lib/voice/session.ts",
+      "Client/src-tauri/src/fallback_crypto.rs",
+      "Client/src/features/chat/Composer.ts",
+      "Client/tests/unit/voice.test.ts",
+      "docs/protocol.md",
+    ]),
+    [
+      "Server/ws/voice_join.go",
+      "Server/db/queries/sqlite/users.sql",
+      "Server/migrations/101_x.sql",
+      "Server/service/voice.go",
+      "Client/src/lib/voice/session.ts",
+      "Client/src-tauri/src/fallback_crypto.rs",
+    ],
+  );
+});
+
+test("a risky PR without a review line fails and lists the files", () => {
+  const r = verdict({
+    body: template,
+    files: ["Server/ws/hub.go"],
+    author: "J3vb",
+    title: "fix(server): x",
+    headRef: "claude/x",
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /Server\/ws\/hub\.go/);
+});
+
+test("a risky PR with a review line passes", () => {
+  const r = verdict({
+    body: "- Review: opus-reviewer",
+    files: ["Server/ws/hub.go"],
+    author: "J3vb",
+    title: "fix",
+    headRef: "b",
+  });
+  assert.equal(r.ok, true);
+});
+
+test("a PR with no risky files passes without a review line", () => {
+  assert.equal(
+    verdict({ body: "", files: ["docs/a.md"], author: "J3vb", title: "docs", headRef: "b" }).ok,
+    true,
+  );
+});
+
+test("bots and merge-backs from main are skipped", () => {
+  assert.equal(
+    verdict({
+      body: "",
+      files: ["Server/ws/hub.go"],
+      author: "dependabot[bot]",
+      title: "x",
+      headRef: "b",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    verdict({
+      body: "",
+      files: ["Server/ws/hub.go"],
+      author: "J3vb",
+      title: "chore: merge v3.0.0 back from main into dev",
+      headRef: "x",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    verdict({ body: "", files: ["Server/ws/hub.go"], author: "J3vb", title: "x", headRef: "main" })
+      .ok,
+    true,
+  );
+});
