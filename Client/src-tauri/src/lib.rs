@@ -223,7 +223,10 @@ pub fn run() {
     // duplicate window with a second WS connection / tray icon. With its
     // "deep-link" feature this also routes an owncord:// link to the running app.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        // An invite link in a second launch's arguments vouches for its
+        // server's certificate from now (invite_vouch.rs).
+        invite_vouch::record_delivered(app, &args);
         let launching = update_commands::installer_launching();
         log::info!(
             "[update] second-instance launch forwarded (update in progress: {}, installer launching: {launching})",
@@ -700,6 +703,9 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             builder
                 .visible(!start_hidden)
                 .on_new_window(move |url, features| popout::on_new_window(&handle, url, features))
+                // The page never navigates to its own owncord:// links; those
+                // come from the OS (invite_vouch.rs), not from the webview.
+                .on_navigation(|url| url.scheme() != "owncord")
         };
         let window = builder.build()?;
         // WebView2 hides device names until mic/camera are allowed.

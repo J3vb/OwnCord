@@ -7,13 +7,14 @@
 // pinned without the two trust prompts: the link is the same out-of-band
 // message a member would otherwise compare a fingerprint against by hand.
 //
-// Links are read only from the deep-link plugin's `get_current`, which the
-// plugin fills from the process arguments, the single-instance forward or the
-// mobile intent. The event bus is never consulted, because the webview can emit
-// on it; the plugin's JS API can only read `get_current`, not set it. A link an
-// app restart copied into the arguments is skipped, the way the webview skips
-// opening it again. A vouch never replaces an existing pin, is used once, and
-// expires.
+// Links come only from sources the webview cannot reach: the start-up link
+// (the deep-link plugin's `get_current`, filled from the process arguments or
+// the phone's intent), the arguments of a second launch the single-instance
+// plugin forwards, and on a phone the plugin's current link when a first
+// connection is settled. The event bus is never consulted, because the webview
+// can emit on it. A link an app restart copied into the arguments is skipped at
+// start-up, the way the webview skips opening it again. A vouch never replaces
+// an existing pin, is used once, and expires 30 minutes after it arrived.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -59,6 +60,25 @@ impl InviteVouches {
             .collect();
         held.seen = urls.to_vec();
         for vouch in fresh {
+            log::info!(
+                "[tofu] invite link vouches for {} -> {}",
+                vouch.host_key,
+                vouch.fingerprint
+            );
+            record(&mut held.vouches, vouch, now);
+        }
+    }
+
+    /// Hold while reading and writing a pin, never across a dialog.
+    pub(crate) fn lock_pins(&self) -> std::sync::MutexGuard<'_, ()> {
+        crate::sync::lock(&self.pin_gate)
+    }
+
+    /// Record every vouch in `links`, each starting now.
+    #[cfg(any(desktop, test))]
+    fn record_each(&self, links: &[String], now: Instant) {
+        let mut held = crate::sync::lock(&self.held);
+        for vouch in links.iter().filter_map(|l| parse_invite_vouch(l)) {
             log::info!(
                 "[tofu] invite link vouches for {} -> {}",
                 vouch.host_key,
@@ -121,32 +141,55 @@ fn settle(
     }
 }
 
-/// Re-read the deep-link plugin's current link and record a vouch it carries.
-fn refresh<R: Runtime>(app: &AppHandle<R>, state: &InviteVouches) {
+/// The deep-link plugin's current link, as text. Empty when there is none or
+/// it cannot be read.
+fn current_links<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     use tauri_plugin_deep_link::DeepLinkExt;
-    let urls = match app.deep_link().get_current() {
-        Ok(urls) => urls.unwrap_or_default(),
+    match app.deep_link().get_current() {
+        Ok(urls) => urls
+            .unwrap_or_default()
+            .iter()
+            .map(|u| u.as_str().to_owned())
+            .collect(),
         Err(e) => {
             log::warn!("[tofu] could not read the current deep link: {e}");
-            return;
+            Vec::new()
         }
+    }
+}
+
+/// Read the link this launch started from. Call once the launch origin is
+/// known, so a link an app restart copied into the arguments is skipped.
+pub(crate) fn install<R: Runtime>(app: &AppHandle<R>) {
+    let Some(state) = app.try_state::<InviteVouches>() else {
+        return;
     };
-    let urls: Vec<String> = urls.iter().map(|u| u.as_str().to_owned()).collect();
     #[cfg(desktop)]
     let skip = app
         .try_state::<crate::window_prefs::LaunchOrigin>()
         .and_then(|o| o.restart_link().map(str::to_owned));
     #[cfg(not(desktop))]
     let skip: Option<String> = None;
-    state.observe(&urls, skip.as_deref(), Instant::now());
+    state.observe(&current_links(app), skip.as_deref(), Instant::now());
 }
 
-/// Read the link this launch started from. Call once the launch origin is
-/// known, so a restart's copied link is skipped.
-pub(crate) fn install<R: Runtime>(app: &AppHandle<R>) {
+/// Record the vouches in links the OS just delivered to the running app: the
+/// arguments of a second launch (the single-instance forward), or the URLs of
+/// an open event. The vouch's lifetime starts now, at delivery.
+#[cfg(desktop)]
+pub(crate) fn record_delivered<R: Runtime>(app: &AppHandle<R>, args: &[String]) {
     if let Some(state) = app.try_state::<InviteVouches>() {
-        refresh(app, &state);
+        state.record_each(args, Instant::now());
     }
+}
+
+/// The vouch state, whose [`InviteVouches::lock_pins`] orders writes of a pin
+/// for a writer outside this module (`accept_cert_fingerprint`). None when the
+/// state is not managed (tests).
+pub(crate) fn pin_writers<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Option<tauri::State<'_, InviteVouches>> {
+    app.try_state::<InviteVouches>()
 }
 
 /// A first-use certificate for `host_key`: true when it is now pinned, either
@@ -161,7 +204,11 @@ pub(crate) fn settle_first_use<R: Runtime>(
     let Some(state) = app.try_state::<InviteVouches>() else {
         return Ok(false);
     };
-    refresh(app, &state);
+    // A phone hands a link to a running app only through the plugin's
+    // current link, so it is read here; on desktop a delivery is recorded as
+    // it arrives (`record_delivered`).
+    #[cfg(mobile)]
+    state.observe(&current_links(app), None, Instant::now());
     let _gate = crate::sync::lock(&state.pin_gate);
     let certs = crate::json_store::open(app, CERTS_STORE)
         .map_err(|e| format!("failed to open certs store: {e}"))?;
@@ -221,6 +268,18 @@ mod tests {
         let copied = link("h:8443");
         v.observe(std::slice::from_ref(&copied), Some(&copied), now);
         assert!(!v.take_matching("h:8443", FP, now));
+    }
+
+    #[test]
+    fn a_delivered_link_expires_from_its_arrival() {
+        let v = InviteVouches::default();
+        let arrived = Instant::now();
+        v.record_each(&["/opt/owncord".to_owned(), link("h:8443")], arrived);
+        assert!(!v.take_matching("h:8443", FP, arrived + VOUCH_TTL + Duration::from_secs(60)));
+        // A second delivery of the same link is a new click and vouches again.
+        let later = arrived + VOUCH_TTL * 2;
+        v.record_each(&[link("h:8443")], later);
+        assert!(v.take_matching("h:8443", FP, later));
     }
 
     #[test]

@@ -733,13 +733,18 @@ pub fn accept_cert_fingerprint<R: Runtime>(
         format!("failed to open certs store: {e}")
     })?;
 
-    // Capture old value before mutating so we can restore it if save fails.
-    let old_value = store.get(&host);
-    if pin_needs_confirmation(old_value.as_ref(), &fingerprint)
+    if pin_needs_confirmation(store.get(&host).as_ref(), &fingerprint)
         && !confirm_pin_natively(&app, &host, &fingerprint)
     {
         return Err("certificate not accepted".into());
     }
+    // Pin writes are ordered with the first-use settling in `invite_vouch`;
+    // the gate is taken after the dialog, never across it.
+    let writers = crate::invite_vouch::pin_writers(&app);
+    let _gate = writers.as_ref().map(|w| w.lock_pins());
+    // Read after the dialog, so the restore below puts back what is stored
+    // now, not what was stored before the user answered.
+    let old_value = store.get(&host);
     // A pin that replaces a *different* existing fingerprint is security-
     // significant (cert rotation — or a MITM the user just accepted).
     let changed = matches!(&old_value, Some(Value::String(s)) if *s != fingerprint);

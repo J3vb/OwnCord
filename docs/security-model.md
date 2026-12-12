@@ -376,14 +376,15 @@ disagreement is a bug in this page.
     from **Invite people** carries the server's fingerprint (`fp=`). When the
     operating system hands the app such a link, the first connection to that
     host is pinned without a prompt if its certificate matches
-    (`Client/src-tauri/src/invite_vouch.rs`). Links are read only from the
-    deep-link plugin's current link, which comes from the process arguments,
-    the second-launch forward or the phone's intent, never from the event bus
-    the renderer can emit on. A link never replaces an existing pin, is used
-    once and expires after 30 minutes, and a link an app restart copied is
-    skipped. A renderer could still open a web page that redirects to an
-    `owncord://` link; that reaches the app only after the browser asks the
-    user to open it, and pins only a host with no pin yet.
+    (`Client/src-tauri/src/invite_vouch.rs`). Links come only from sources
+    the renderer cannot reach: the start-up link, the arguments of a second
+    launch, and on a phone the app's current link. Never from the event bus
+    the renderer can emit on, and the main window refuses to navigate to an
+    `owncord://` link itself. A link never replaces an existing pin, is used
+    once, and expires 30 minutes after it arrived; a link an app restart
+    copied is skipped at start-up. A web page that redirects to an
+    `owncord://` link reaches the app only after the browser asks the user,
+    and pins only a host with no pin yet.
 - **All three native tunnels** (WebSocket, HTTP REST and LiveKit) check the
   same pin store (`certs.json`) through `Client/src-tauri/src/tofu.rs`.
   - The WebSocket and HTTP proxies read the certificate fingerprint and decide
