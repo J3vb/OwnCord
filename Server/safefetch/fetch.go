@@ -138,7 +138,7 @@ func (f *Fetcher) roundTrip(ctx context.Context, dest *destination, cur hop) (*h
 	}
 	// We manage compression ourselves so the wire ceiling sees wire bytes.
 	req.Header.Set("Accept-Encoding", "gzip")
-	resp, err := f.client.Do(req)
+	resp, err := f.client.Do(req) //nolint:bodyclose // step() closes it
 	if err != nil {
 		return nil, wrapContext(ctx, fmt.Errorf("safefetch: %w", err))
 	}
