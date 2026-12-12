@@ -560,3 +560,16 @@ jobs:
             Client/playwright-report/
             Client/test-results/
           retention-days: 7
+
+  android-emulator-smoke:
+    # The release APK built for x86_64, installed on an emulator and started
+    # (android-emulator-smoke.yml). Too slow for every pull request; here it
+    # tests the pinned dev revision like every other job. Same self-repository
+    # note as release.yml's reusable-workflow calls.
+    name: Nightly Android emulator smoke # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+    needs: pin
+    uses: ./.github/workflows/android-emulator-smoke.yml
+    with:
+      revision: ${{ needs.pin.outputs.sha }}
+    permissions:
+      contents: read

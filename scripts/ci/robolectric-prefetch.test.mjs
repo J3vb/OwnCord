@@ -13,7 +13,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { artifactFor, download, prefetch, readConfig } from "./robolectric-prefetch.mjs";
+import {
+  ANDROID_ALL,
+  artifactFor,
+  download,
+  prefetch,
+  readConfig,
+} from "./robolectric-prefetch.mjs";
 
 const ANDROID = fileURLToPath(new URL("../../Client/src-tauri/gen/android/app/", import.meta.url));
 const GRADLE = 'testImplementation("org.robolectric:robolectric:4.18.1")\n';
@@ -45,15 +51,32 @@ function maven(fail = [], sha = SHA) {
 
 const quiet = { wait: async () => {} };
 
-test("readConfig reads the Robolectric version and SDK, and the repository's own files", () => {
-  assert.deepEqual(readConfig(GRADLE, PROPS), { version: "4.18.1", sdk: 34 });
-  assert.deepEqual(readConfig("", ""), { version: null, sdk: null });
+test("readConfig reads the Robolectric version and SDK list, and the repository's own files", () => {
+  assert.deepEqual(readConfig(GRADLE, PROPS), { version: "4.18.1", sdks: [34] });
+  assert.deepEqual(readConfig(GRADLE, "sdk = 28, 34,37\nminSdk=21\n"), {
+    version: "4.18.1",
+    sdks: [28, 34, 37],
+  });
+  assert.deepEqual(readConfig("", ""), { version: null, sdks: [] });
   const real = readConfig(
     readFileSync(join(ANDROID, "build.gradle.kts"), "utf8"),
     readFileSync(join(ANDROID, "src/test/resources/robolectric.properties"), "utf8"),
   );
   assert.ok(real.version, "no Robolectric version found in build.gradle.kts");
-  assert.ok(real.sdk, "no sdk found in robolectric.properties");
+  assert.ok(real.sdks.length > 0, "no sdk found in robolectric.properties");
+});
+
+test("every SDK the Android unit tests run against has an android-all entry", () => {
+  const real = readConfig(
+    readFileSync(join(ANDROID, "build.gradle.kts"), "utf8"),
+    readFileSync(join(ANDROID, "src/test/resources/robolectric.properties"), "utf8"),
+  );
+  for (const sdk of real.sdks) {
+    assert.ok(
+      ANDROID_ALL[real.version]?.[sdk],
+      `add Robolectric ${real.version} SDK ${sdk} to ANDROID_ALL in robolectric-prefetch.mjs`,
+    );
+  }
 });
 
 test("artifactFor maps a known pair to its Maven path and refuses an unknown one", () => {
@@ -68,7 +91,7 @@ test("prefetch fetches, verifies and places the jar", async (t) => {
   const dir = repo(t);
   const m = maven();
   const out = [];
-  assert.equal(
+  assert.deepEqual(
     await prefetch({
       gradle: GRADLE,
       properties: PROPS,
@@ -77,7 +100,7 @@ test("prefetch fetches, verifies and places the jar", async (t) => {
       fetchImpl: m.fetchImpl,
       ...quiet,
     }),
-    "fetched",
+    ["fetched"],
   );
   assert.deepEqual(readFileSync(join(dir, PATH)), JAR);
   assert.deepEqual(readdirSync(dirname(join(dir, PATH))), [PATH.split("/").at(-1)]);
@@ -88,7 +111,7 @@ test("prefetch does nothing when the jar is already cached", async (t) => {
   mkdirSync(dirname(join(dir, PATH)), { recursive: true });
   writeFileSync(join(dir, PATH), "cached");
   const m = maven();
-  assert.equal(
+  assert.deepEqual(
     await prefetch({
       gradle: GRADLE,
       properties: PROPS,
@@ -96,7 +119,7 @@ test("prefetch does nothing when the jar is already cached", async (t) => {
       log: () => {},
       fetchImpl: m.fetchImpl,
     }),
-    "cached",
+    ["cached"],
   );
   assert.equal(m.calls.length, 0);
 });
@@ -104,7 +127,7 @@ test("prefetch does nothing when the jar is already cached", async (t) => {
 test("prefetch rides out a rate limit and a dropped connection", async (t) => {
   const dir = repo(t);
   const m = maven([429, new Error("socket hang up")]);
-  assert.equal(
+  assert.deepEqual(
     await prefetch({
       gradle: GRADLE,
       properties: PROPS,
@@ -113,7 +136,7 @@ test("prefetch rides out a rate limit and a dropped connection", async (t) => {
       fetchImpl: m.fetchImpl,
       ...quiet,
     }),
-    "fetched",
+    ["fetched"],
   );
   assert.equal(m.calls.length, 4);
 });
@@ -122,7 +145,7 @@ test("prefetch leaves nothing behind when the checksum does not match", async (t
   const dir = repo(t);
   const out = [];
   const m = maven([], "0".repeat(128));
-  assert.equal(
+  assert.deepEqual(
     await prefetch({
       gradle: GRADLE,
       properties: PROPS,
@@ -131,7 +154,7 @@ test("prefetch leaves nothing behind when the checksum does not match", async (t
       fetchImpl: m.fetchImpl,
       ...quiet,
     }),
-    "failed",
+    ["failed"],
   );
   assert.equal(existsSync(join(dir, PATH)), false);
   assert.ok(
@@ -144,7 +167,7 @@ test("prefetch warns instead of failing when Maven Central stays down or the pai
   const dir = repo(t);
   const out = [];
   const m = maven([503, 503, 503, 503]);
-  assert.equal(
+  assert.deepEqual(
     await prefetch({
       gradle: GRADLE,
       properties: PROPS,
@@ -153,22 +176,46 @@ test("prefetch warns instead of failing when Maven Central stays down or the pai
       fetchImpl: m.fetchImpl,
       ...quiet,
     }),
-    "failed",
+    ["failed"],
   );
   assert.equal(m.calls.length, 4);
   assert.match(out.at(-1), /^::warning::could not prefetch .*: 503/);
 
   const unknown = [];
-  assert.equal(
+  assert.deepEqual(
     await prefetch({
       gradle: GRADLE,
       properties: "sdk=99\n",
       repoDir: dir,
       log: (l) => unknown.push(l),
     }),
-    "unknown",
+    ["unknown"],
   );
   assert.match(unknown[0], /^::warning::no android-all entry for Robolectric 4\.18\.1 and SDK 99/);
+});
+
+test("prefetch fetches one jar per SDK, one after another", async (t) => {
+  const dir = repo(t);
+  const m = maven();
+  const statuses = await prefetch({
+    gradle: GRADLE,
+    properties: "sdk=28,34\n",
+    repoDir: dir,
+    log: () => {},
+    fetchImpl: m.fetchImpl,
+    ...quiet,
+  });
+  assert.deepEqual(statuses, ["fetched", "fetched"]);
+  assert.deepEqual(
+    m.calls.map((u) => u.split("/").at(-1)),
+    [
+      "android-all-instrumented-9-robolectric-4913185-2-i7.jar.sha512",
+      "android-all-instrumented-9-robolectric-4913185-2-i7.jar",
+      "android-all-instrumented-14-robolectric-10818077-i7.jar.sha512",
+      "android-all-instrumented-14-robolectric-10818077-i7.jar",
+    ],
+  );
+  assert.ok(existsSync(join(dir, PATH)));
 });
 
 test("download doubles its wait between attempts", async () => {

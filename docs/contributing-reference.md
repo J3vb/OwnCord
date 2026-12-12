@@ -236,7 +236,15 @@ there (the manifest, `app/build.gradle.kts`), never regenerate it with
   runs the `Android APK` job in CI. It builds a signed arm64 APK and uploads it
   as the `owncord-android-<sha>` artifact (kept 14 days) on the run's Summary
   page. Runs from a fork or from Dependabot have no signing secrets, so they
-  build an unsigned APK as a compile check and upload nothing.
+  build an unsigned APK as a compile check and upload nothing. The same job
+  runs the Kotlin unit tests (Robolectric) once per SDK level listed in
+  `app/src/test/resources/robolectric.properties`, on Java 21.
+- **Started on an emulator:** `android-emulator-smoke.yml`, called by Nightly
+  Test Depth, builds the release APK for x86_64, installs it on an x86_64
+  emulator and fails unless the page renders and the app stays up with no
+  crash or ANR (`scripts/ci/android-smoke.mjs`). On a failure the run keeps
+  logcat, the UI tree and a screenshot as the `android-emulator-smoke-*`
+  artifact.
 - **Local development:** JDK 17, the Android SDK with an NDK, `ANDROID_HOME`
   and `NDK_HOME` set, and `rustup target add aarch64-linux-android` (add
   `x86_64-linux-android` for an emulator). Then `npx tauri android dev` from

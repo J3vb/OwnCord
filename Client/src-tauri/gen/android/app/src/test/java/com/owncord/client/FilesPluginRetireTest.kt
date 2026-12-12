@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 // Android destroys the activity (rotation, dark mode) while a save waits behind
 // a slow copy: the waiting save must get an answer, never run, and the next
@@ -42,7 +43,11 @@ class FilesPluginRetireTest {
   private fun closedAnswer(answer: Pair<Boolean, JSONObject>): Boolean =
     !answer.first && answer.second.optString("message").contains("screen was closed")
 
+  // Android 10 on: on Android 9 a save opens the share sheet at once and never
+  // waits for the worker (FilesPlugin.saveFile's SDK_INT < Q branch; see
+  // FilesPluginTest.onAndroid9ASaveOpensTheShareSheet).
   @Test
+  @Config(sdk = [TestSdks.ANDROID_14, TestSdks.TARGET])
   fun destroyCancelsASaveWaitingBehindASlowCopy() {
     val executor = Executors.newSingleThreadExecutor()
     val worker = RetirableWorker(executor)
