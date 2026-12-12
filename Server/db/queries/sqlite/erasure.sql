@@ -4,11 +4,6 @@
 -- after commit and marks the job done, retrying from startup and the
 -- maintenance tick until it is.
 
--- name: InsertErasureJob :one
-INSERT INTO erasure_jobs (user_id, state, files, replay_purged)
-VALUES (?, 'db_done', ?, 0)
-RETURNING id;
-
 -- name: ListUnfinishedErasureJobs :many
 SELECT id, user_id, state, files, files_removed, attempts, last_error, replay_purged
 FROM erasure_jobs

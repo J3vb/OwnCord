@@ -18,11 +18,6 @@ type Request struct {
 	URL    string
 	Body   []byte
 	Header map[string]string
-
-	// AllowHost, when set, is consulted for the "host:port" of every hop and the
-	// fetch is refused if it says no. It layers a caller's own host rule on the
-	// address policy, per request so one Fetcher can serve different host rules.
-	AllowHost func(hostport string) bool
 }
 
 // Response is a bounded, type-checked reply. Body is inflated and inside both
@@ -73,7 +68,7 @@ func (f *Fetcher) follow(ctx context.Context, req Request) (*Response, error) {
 	cur := hop{method: method, url: req.URL, body: req.Body, header: maps.Clone(req.Header)}
 	var prev *url.URL
 	for hops := 0; ; hops++ {
-		dest, err := f.destination(ctx, cur.url, req.AllowHost)
+		dest, err := f.destination(ctx, cur.url)
 		if err != nil {
 			return nil, err
 		}

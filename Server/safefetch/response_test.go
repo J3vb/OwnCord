@@ -601,56 +601,6 @@ func TestFetch_AuthorizationDroppedCrossHost(t *testing.T) {
 	}
 }
 
-// Request.AllowHost is the caller's own destination rule, and it has to hold
-// on every hop: the plugin host allowlist is worthless if a redirect walks
-// off it. The stub redirects to a second stub the allowlist does not name.
-func TestFetch_AllowHostAppliesToEveryHop(t *testing.T) {
-	target := stub(t, func(w http.ResponseWriter, _ *http.Request) {
-		t.Error("the redirect target must never be requested")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{}`))
-	})
-	origin := stub(t, func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, target.URL+"/x", http.StatusFound)
-	})
-	originHost, _, _ := net.SplitHostPort(strings.TrimPrefix(origin.URL, "http://"))
-	f := newFetcher(t, origin, func(p *Policy) { p.Ports = append(p.Ports, serverPort(t, target)) })
-
-	// Both stubs live on 127.0.0.1, so distinguish them by port: the origin's
-	// port is allowed, the target's is not.
-	seen := map[string]int{}
-	allowed := net.JoinHostPort(originHost, strconv.Itoa(serverPort(t, origin)))
-	_, err := f.Fetch(context.Background(), Request{
-		URL: origin.URL,
-		AllowHost: func(hostport string) bool {
-			seen[hostport]++
-			return hostport == allowed
-		},
-	})
-	if !errors.Is(err, ErrHostNotAllowed) {
-		t.Fatalf("want ErrHostNotAllowed on the second hop, got %v", err)
-	}
-	if seen[allowed] != 1 || len(seen) != 2 {
-		t.Fatalf("AllowHost saw %v, want the origin once and the target once", seen)
-	}
-}
-
-// A first hop the caller's rule rejects never leaves the process.
-func TestFetch_AllowHostRefusesTheFirstHop(t *testing.T) {
-	srv := stub(t, func(w http.ResponseWriter, _ *http.Request) {
-		t.Error("the request must never be made")
-		w.Header().Set("Content-Type", "application/json")
-	})
-	f := newFetcher(t, srv, nil)
-	_, err := f.Fetch(context.Background(), Request{
-		URL:       srv.URL,
-		AllowHost: func(string) bool { return false },
-	})
-	if !errors.Is(err, ErrHostNotAllowed) {
-		t.Fatalf("want ErrHostNotAllowed, got %v", err)
-	}
-}
-
 // MustNew is only for a literal policy fixed at compile time; a policy it
 // cannot build is a programming error, and it says so rather than handing
 // back an unbounded Fetcher.
