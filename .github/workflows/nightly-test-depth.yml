@@ -18,13 +18,24 @@ on:
     # :00/:30 minutes GitHub delays most, and lands overnight.
     - cron: "17 21 * * *"
   workflow_dispatch:
+    inputs:
+      shards:
+        description: "Comma-separated mutation shard names to run (default: all). A subset skips the full-surface score, so the release gate does not count it."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
+# One group per trigger and branch. A new scheduled run replaces an older
+# scheduled one still running (it tests a newer dev). A manual dispatch never
+# cancels anything: it waits behind a running dispatch on the same branch, and
+# only a dispatch still waiting is replaced by a newer one (GitHub keeps one
+# pending run per group). Dispatches and schedules never touch each other.
 concurrency:
-  group: nightly-test-depth-${{ github.ref }}
-  cancel-in-progress: true
+  group: nightly-test-depth-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'schedule' }}
 
 jobs:
   pin:
@@ -51,9 +62,11 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Testing dev \`$sha\` with the workflow file from \`$WORKFLOW_SHA\` ($EVENT)." >> "$GITHUB_STEP_SUMMARY"
       # If a scheduled run still starts during working hours, the shard
-      # matrix would hold most of the 20 runner slots and queue every PR, so
-      # a schedule run that starts between 07:00 and 19:59 UTC skips the
-      # mutation matrix. A manual dispatch always runs it.
+      # matrix would hold half of the ~40 runner slots for hours and slow every
+      # PR, so a schedule run that starts between 07:00 and 19:59 UTC skips the
+      # mutation matrix. A manual dispatch always runs it. The release gate
+      # (scripts/release/verify-nightly-drills.mjs) does not count a run that
+      # skipped the full-surface score.
       - id: window
         env:
           EVENT: ${{ github.event_name }}
@@ -76,6 +89,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       names: ${{ steps.list.outputs.names }}
+      full: ${{ steps.list.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +106,9 @@ jobs:
           node-version: 26
       - id: list
         working-directory: Client
+        env:
+          # A dispatch input reaches the script only through the environment.
+          MUTATION_SHARDS: ${{ inputs.shards }}
         run: node scripts/list-mutation-shards.mjs >> "$GITHUB_OUTPUT"
 
   mutation:
@@ -111,9 +128,14 @@ jobs:
       # One failing shard must not cancel the others: the baseline is only
       # meaningful if every shard reports.
       fail-fast: false
+      # The account runs about 40 jobs at once; half stay free for PR and dev
+      # CI, at the cost of a longer night.
+      max-parallel: 20
       matrix:
         shard: ${{ fromJSON(needs.shards.outputs.names) }}
     steps:
+      - name: Note the shard's start time
+        run: echo "SHARD_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
@@ -146,15 +168,31 @@ jobs:
           name: mutation-report-${{ matrix.shard }}
           path: Client/reports/mutation/${{ matrix.shard }}/
           retention-days: 30
+      # A shard over 70 of its 90 minutes is one slow runner or one large new
+      # file away from a timeout: repack it in the shard config before then.
+      - name: Warn when the shard nears its timeout
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+          WARN_MINUTES: "70"
+        run: |
+          minutes=$(( ($(date +%s) - SHARD_STARTED) / 60 ))
+          if [ "$minutes" -gt "$WARN_MINUTES" ]; then
+            msg="Mutation shard $SHARD took $minutes of its 90 minutes (warning above $WARN_MINUTES): split it in Client/tests/mutation/stryker.shard.config.mjs."
+            echo "::warning::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   mutation-score:
     # The one full-surface score (docs/archive/plans/b7-8-mutation-baseline-2026-09-20.md):
     # statuses are summed across shards, never averaged. Fails when a shard
     # report is missing, since a partial score is not the full-surface score.
-    # Not a required status context; it only exists on the nightly.
+    # Not a required status context; it only exists on the nightly. Skipped
+    # when a dispatch ran only some shards; it still runs (and fails) when the
+    # shard list itself failed.
     name: Nightly full-surface mutation score
     needs: [pin, shards, mutation]
-    if: always() && needs.pin.outputs.mutate == 'true'
+    if: always() && needs.pin.outputs.mutate == 'true' && needs.shards.outputs.full != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -311,6 +349,7 @@ jobs:
 
   vendored-livekit-tests:
     name: Nightly vendored livekit patch tests
+    needs: pin
     runs-on: ubuntu-22.04
     # A cold build of the client's native-voice dependency tree (libwebrtc
     # bindings included), then a few seconds of tests.
@@ -320,6 +359,12 @@ jobs:
         with:
           ref: dev
           persist-credentials: false
+      - name: Check out the pinned dev revision
+        env:
+          PIN_SHA: ${{ needs.pin.outputs.sha }}
+        run: |
+          git fetch --depth=1 origin "$PIN_SHA"
+          git checkout --detach "$PIN_SHA"
       # The same prerequisites as ci.yml's rust-tests job: the patched crate
       # links webrtc-sys, which needs clang >= 21 and the prebuilt libwebrtc.
       - name: Install Linux system dependencies
