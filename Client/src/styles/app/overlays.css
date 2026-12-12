@@ -208,13 +208,6 @@
   background: var(--accent);
   color: var(--on-accent);
 }
-.context-menu__item--active {
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.context-menu__item--active:hover {
-  color: var(--on-accent);
-}
 .context-menu__item--danger {
   color: var(--text-danger);
 }

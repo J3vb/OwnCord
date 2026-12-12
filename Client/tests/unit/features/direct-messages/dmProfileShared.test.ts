@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dmProfileBlockName } from "./dmProfileShared";
+import { dmProfileBlockName } from "../../../../src/features/direct-messages/dmProfileShared";
 
 describe("dmProfileBlockName", () => {
   it("uses the account name when the display name is empty or missing", () => {

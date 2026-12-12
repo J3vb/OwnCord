@@ -16,7 +16,6 @@ import { signInAs, resetChannelsState, resetVoiceState } from "./storeSeeds";
 import {
   capturedChatAreaRef,
   mockCreateChatArea,
-  mockCreateSidebarArea,
   mockDestroyChannel,
   mockMountChannel,
 } from "./mainPageMocks";
@@ -196,18 +195,6 @@ export function oneToOneDm(channelId: number, userId = 10, username = "bob"): Dm
   return makeDm({ channelId, recipient: other, participants: [other] });
 }
 
-/** A "Group Chat" DM record between alice and bob. */
-export function groupDmRow(channelId: number): DmChannel {
-  const alice = dmRecipient(10, "alice");
-  return makeDm({
-    channelId,
-    recipient: alice,
-    participants: [alice, dmRecipient(11, "bob")],
-    name: "Group Chat",
-    isGroup: true,
-  });
-}
-
 /** Makes channel `id` the active 1:1 DM with bob. */
 export function openOneToOneDm(id: number): void {
   seedChannels([dmChannel(id, "dm-bob")], id);
@@ -215,11 +202,6 @@ export function openOneToOneDm(id: number): void {
 }
 
 export { voiceUser };
-
-/** The props the page handed its most recently built sidebar area. */
-export function sidebarProps<T>(): T {
-  return mockCreateSidebarArea.mock.calls.at(-1)![0] as T;
-}
 
 /** Connected socket with channel `id` open as a 1:1 DM with bob. */
 export function connectedDm(id: number): void {

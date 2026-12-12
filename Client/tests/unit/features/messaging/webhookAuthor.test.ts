@@ -5,10 +5,13 @@ import {
   webhookAvatarUrl,
   webhookName,
   webhookSubject,
-} from "./webhookAuthor";
-import { chatPayloadToMessage, messageResponseToMessage } from "./messageModel";
-import { shouldGroup } from "./formatting";
-import type { ChatMessagePayload, MessageResponse, WebhookAuthor } from "../../lib/types";
+} from "../../../../src/features/messaging/webhookAuthor";
+import {
+  chatPayloadToMessage,
+  messageResponseToMessage,
+} from "../../../../src/features/messaging/messageModel";
+import { shouldGroup } from "../../../../src/features/messaging/formatting";
+import type { ChatMessagePayload, MessageResponse, WebhookAuthor } from "../../../../src/lib/types";
 
 const account = { id: 1, username: "[webhook]", avatar: null };
 

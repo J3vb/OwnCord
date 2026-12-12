@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@lib/ui/toast", () => ({ showToast: vi.fn() }));
 
 import { showToast } from "@lib/ui/toast";
-import { handleChannelCreate } from "../channels/wsHandlers";
-import { applyServerTime } from "../../lib/net/serverClock";
+import { handleChannelCreate } from "../../../../src/features/channels/wsHandlers";
+import { applyServerTime } from "../../../../src/lib/net/serverClock";
 import { channelsStore } from "@stores/channels.store";
 import type { Channel } from "@stores/channels.store";
 import {
@@ -18,10 +18,10 @@ import {
   resetNewMemberWait,
   restrictionComposerText,
   setNewMemberWait,
-} from "./newMemberWait";
-import { resetSafetyStore, setActiveTimeout } from "./store";
-import { applyReadySafety } from "./wsHandlers";
-import type { Payload } from "../connection/dispatchContext";
+} from "../../../../src/features/safety/newMemberWait";
+import { resetSafetyStore, setActiveTimeout } from "../../../../src/features/safety/store";
+import { applyReadySafety } from "../../../../src/features/safety/wsHandlers";
+import type { Payload } from "../../../../src/features/connection/dispatchContext";
 
 const ready = (fields: Record<string, unknown>): Payload<"ready"> =>
   fields as unknown as Payload<"ready">;

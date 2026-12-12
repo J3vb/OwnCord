@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DmChannel } from "../../stores/dm.store";
-import { dmMatchesQuery, dmSearchText } from "./dmSearch";
+import type { DmChannel } from "../../../../src/stores/dm.store";
+import { dmMatchesQuery, dmSearchText } from "../../../../src/features/direct-messages/dmSearch";
 
 const bob = { id: 2, username: "bob_77", displayName: "Robert", avatar: "", status: "online" };
 const cy = { id: 3, username: "cyan", displayName: "", avatar: "", status: "online" };

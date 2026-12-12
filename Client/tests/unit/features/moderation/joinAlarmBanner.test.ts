@@ -9,14 +9,14 @@ vi.mock("@stores/permissions", () => ({
 
 import { openAdminPanel } from "@lib/adminPanel";
 import { showToast } from "@lib/ui/toast";
-import type { Payload } from "../connection/dispatchContext";
+import type { Payload } from "../../../../src/features/connection/dispatchContext";
 import {
   BANNER_LOCKDOWN_MINUTES,
   startJoinAlarmBanner,
   type JoinAlarmApi,
-} from "./joinAlarmBanner";
-import { dismissJoinAlarm, joinAlarmStore } from "./store";
-import { handleJoinAlarm } from "./wsHandlers";
+} from "../../../../src/features/moderation/joinAlarmBanner";
+import { dismissJoinAlarm, joinAlarmStore } from "../../../../src/features/moderation/store";
+import { handleJoinAlarm } from "../../../../src/features/moderation/wsHandlers";
 import { channelsStore } from "@stores/channels.store";
 
 const alarm = (count: number, minutes: number, lockdown = false): Payload<"join_alarm"> => ({
@@ -43,6 +43,16 @@ function mount(api: Partial<JoinAlarmApi> = {}) {
   const q = <T extends HTMLElement>(id: string): T =>
     root.querySelector<T>(`[data-testid="${id}"]`)!;
   return { root, api: full, stop, q };
+}
+
+/** A viewer without Manage Server, with an alarm of 12 joins in 5 minutes shown. */
+async function mountAlarmWithoutManage() {
+  perms.manageServer = false;
+  const mounted = mount();
+  handleJoinAlarm(alarm(12, 5));
+  await settle();
+  expect(mounted.q("join-alarm-lockdown").hidden).toBe(true);
+  return mounted;
 }
 
 describe("the join alarm banner", () => {
@@ -80,20 +90,12 @@ describe("the join alarm banner", () => {
   });
 
   it("offers Lock down only to Manage Server holders", async () => {
-    perms.manageServer = false;
-    const { q } = mount();
-    handleJoinAlarm(alarm(12, 5));
-    await settle();
-    expect(q("join-alarm-lockdown").hidden).toBe(true);
+    const { q } = await mountAlarmWithoutManage();
     expect(q("join-alarm-review").hidden).toBe(false);
   });
 
   it("shows or hides Lock down when the viewer's roles change", async () => {
-    perms.manageServer = false;
-    const { q } = mount();
-    handleJoinAlarm(alarm(12, 5));
-    await settle();
-    expect(q("join-alarm-lockdown").hidden).toBe(true);
+    const { q } = await mountAlarmWithoutManage();
     perms.manageServer = true;
     const admin = { id: 9, name: "Admin", color: null, permissions: 0x2000000, position: 9 };
     channelsStore.setState((prev) => ({ ...prev, roles: [...prev.roles, admin] }));
