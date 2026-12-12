@@ -80,7 +80,13 @@ test.describe("Command Deck call view status strip", () => {
     const back = popup.locator(".video-grid__strip [data-grid-control='popout']");
     await expect(back).toHaveAccessibleName("Bring the call back");
     await expect(popup.locator(".video-grid__strip [data-grid-control='chat']")).toBeHidden();
-    await Promise.all([popup.waitForEvent("close"), back.click()]);
+    // The window closes inside the click handler, so the click can lose its page mid-action.
+    await Promise.all([
+      popup.waitForEvent("close"),
+      back.click().catch((error: unknown) => {
+        if (!popup.isClosed()) throw error;
+      }),
+    ]);
     await expect(strip(page).getByRole("button", { name: "Pop out call" })).toBeVisible();
     await expect(strip(page).getByRole("button", { name: "View options" })).toBeFocused();
   });
