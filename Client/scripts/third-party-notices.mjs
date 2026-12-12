@@ -223,8 +223,10 @@ const SHIPPED_DEPENDENCY = /^\s*(implementation|api|runtimeOnly)\b/;
 
 /**
  * `implementation("group:artifact:version")` lines of the Android app's Gradle
- * file. Any other shape on a shipped configuration (a version catalog entry,
- * a project, another quote style) throws, so no library slips past the list.
+ * file. A line inside `constraints { }` counts too: it sets the version of a
+ * library another dependency packs (tauri-android's Jackson). Any other shape
+ * on a shipped configuration (a version catalog entry, a project, a platform,
+ * another quote style) throws, so no library slips past the list.
  */
 export function gradleDependencies(gradleText) {
   const deps = [];
@@ -239,7 +241,7 @@ export function gradleDependencies(gradleText) {
 
 export const ANDROID_GRADLE = join(CLIENT, "src-tauri/gen/android/app/build.gradle.kts");
 
-/** The Android libraries Gradle packs into the APK; every implementation() line needs a row. */
+/** The Android libraries Gradle packs into the APK; every implementation() line, constraints included, needs a row. */
 const ANDROID_LIBRARIES = {
   "androidx.webkit:webkit": "AndroidX WebKit",
   "androidx.appcompat:appcompat": "AndroidX AppCompat",
@@ -247,6 +249,8 @@ const ANDROID_LIBRARIES = {
   "com.google.android.material:material": "Material Components for Android",
   "androidx.lifecycle:lifecycle-process": "AndroidX Lifecycle",
   "org.unifiedpush.android:connector": "UnifiedPush connector",
+  "com.fasterxml.jackson.core:jackson-databind": "Jackson databind, core and annotations",
+  "com.fasterxml.jackson.datatype:jackson-datatype-json-org": "Jackson org.json datatype",
 };
 
 /** The Gradle libraries with no row in ANDROID_LIBRARIES. */

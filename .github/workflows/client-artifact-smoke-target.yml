@@ -242,7 +242,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y webkit2gtk-driver xvfb dbus-x11 gnome-keyring pulseaudio
-          cargo install tauri-driver --locked --version 2.0.6
+          cargo install tauri-driver --locked --version 2.2.0
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=smoke
           pactl set-default-sink smoke

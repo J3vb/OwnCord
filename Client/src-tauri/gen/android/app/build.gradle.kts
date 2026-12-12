@@ -121,6 +121,15 @@ rust {
 }
 
 dependencies {
+    // tauri-android parses every plugin call's arguments with Jackson and still
+    // asks for 2.15. These lift the two modules it names; Jackson's own Gradle
+    // metadata then aligns core and annotations, so the app ships one
+    // maintained 2.x line and the unit tests run the same one. Drop them once
+    // tauri-android asks for this version or newer.
+    constraints {
+        implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
+        implementation("com.fasterxml.jackson.datatype:jackson-datatype-json-org:2.23.0")
+    }
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.activity:activity-ktx:1.10.1")

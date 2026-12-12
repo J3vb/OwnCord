@@ -145,14 +145,14 @@ func TestDMRequestHandler_Accept_OpensChannelAndNotifies(t *testing.T) {
 	recipientTok := dmCreateToken(t, database, "bob", 4)
 	senderID := mustUserID(t, database, "alice")
 	recipientID := mustUserID(t, database, "bob")
-	ch, created, recipientOpened, _, err := database.GetOrCreateDMChannelGated(context.Background(), senderID, recipientID)
+	opened, err := database.GetOrCreateDMChannelGated(context.Background(), senderID, recipientID)
 	if err != nil {
 		t.Fatalf("GetOrCreateDMChannelGated: %v", err)
 	}
-	if !created || recipientOpened {
-		t.Fatalf("GetOrCreateDMChannelGated = created=%v recipientOpened=%v, want true, false (untrusted pair)", created, recipientOpened)
+	if !opened.Created || opened.RecipientOpened {
+		t.Fatalf("GetOrCreateDMChannelGated = created=%v recipientOpened=%v, want true, false (untrusted pair)", opened.Created, opened.RecipientOpened)
 	}
-	channelID := ch.ID
+	channelID := opened.Channel.ID
 
 	openCountBefore := dmOpenStateCount(t, database, recipientID, channelID)
 	if openCountBefore != 0 {
