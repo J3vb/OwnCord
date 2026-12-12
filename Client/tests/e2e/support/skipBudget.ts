@@ -5,7 +5,7 @@
  * leave the job green. Raise a budget only together with the reason for the
  * new skip.
  */
-import type { FullResult, Reporter, TestCase } from "@playwright/test/reporter";
+import type { Reporter, TestCase } from "@playwright/test/reporter";
 
 export interface SkipBudgetOptions {
   /** The most tests that may end skipped. */
@@ -30,14 +30,18 @@ export default class SkipBudgetReporter implements Reporter {
     else this.skipped.delete(test);
   }
 
-  async onEnd(result: FullResult): Promise<{ status: FullResult["status"] } | undefined> {
-    if (this.skipped.size <= this.max) return undefined;
+  // Throws rather than returning a failed status: `playwright merge-reports`,
+  // which applies this budget to a sharded run, ignores the status a reporter
+  // returns and fails only on a reporter error. A plain run fails on either.
+  onEnd(): void {
+    if (this.skipped.size <= this.max) return;
     const titles = [...this.skipped].map((t) => `  ${t.titlePath().filter(Boolean).join(" › ")}`);
+    const message = `${this.skipped.size} tests skipped; this run allows ${this.max}.`;
     console.error(
-      `\n${this.skipped.size} tests skipped; this run allows ${this.max}. ` +
+      `\n${message} ` +
         "Find what made them skip, or raise the budget in the config with the reason:\n" +
         titles.join("\n"),
     );
-    return result.status === "passed" ? { status: "failed" } : undefined;
+    throw new Error(message);
   }
 }

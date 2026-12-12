@@ -145,7 +145,11 @@ async function withArtifact(app: ArtifactDriver, info: TestInfo, body: () => Pro
     const log = info.outputPath("artifact-driver.log");
     await writeFile(log, app.log());
     await info.attach("artifact-driver", { path: log, contentType: "text/plain" });
-    await app.close();
+    // Nothing relaunches on this profile (an update run that follows starts
+    // by clearing it, which waits out WebView2's locks), so the close skips
+    // the WebView2 exit wait, whose PowerShell listing can stall on a cold
+    // Windows runner.
+    await app.close({ awaitRelease: false });
   }
 }
 

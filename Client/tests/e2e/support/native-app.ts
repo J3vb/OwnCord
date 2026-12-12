@@ -167,13 +167,15 @@ export async function startNativeApp(
       process: running.child,
       directory,
       log: running.log,
-      async close(closeOptions: { preserveProfile?: boolean } = {}) {
+      async close(closeOptions: NativeCloseOptions = {}) {
         try {
           await browser?.close();
         } finally {
           await stopProcess(running.child);
-          if (closeOptions.preserveProfile) await waitForWebViewRelease(profiles);
-          else await clearProfiles();
+          await settleNativeProfiles(closeOptions, {
+            awaitRelease: () => waitForWebViewRelease(profiles),
+            clear: clearProfiles,
+          });
           await rm(directory, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 });
         }
       },
@@ -203,6 +205,24 @@ export async function startNativeApp(
     ]);
     throw new Error(`${String(error)}\n${evidence}${cleanupNote}\n${running.log()}`);
   }
+}
+
+export interface NativeCloseOptions {
+  /** Keep the profile, for a relaunch on it. */
+  readonly preserveProfile?: boolean;
+  /** With `preserveProfile`: wait until WebView2 has let go of the profile
+   *  (the default). Only a relaunch on the same profile needs the wait; a
+   *  close that nothing relaunches after passes `false`. */
+  readonly awaitRelease?: boolean;
+}
+
+/** What a close does with the profiles once the app has stopped. */
+export async function settleNativeProfiles(
+  options: NativeCloseOptions,
+  steps: { awaitRelease(): Promise<unknown>; clear(): Promise<unknown> },
+): Promise<void> {
+  if (!options.preserveProfile) await steps.clear();
+  else if (options.awaitRelease !== false) await steps.awaitRelease();
 }
 
 /** Remove the native profiles and return the time it took. A profile that is
