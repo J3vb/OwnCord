@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import {
   CI_WORKFLOW,
+  countedJob,
   fetchJobs,
   isoWeek,
   parseArgs,
@@ -150,6 +151,58 @@ test("summarize counts every attempt, skips skipped jobs and weights Windows", (
       "Dependabot updates (dynamic)",
     ],
   );
+});
+
+test("summarize leaves out re-run copies and jobs that never had a runner", () => {
+  const runs = [
+    {
+      id: 1,
+      name: "CI",
+      event: "push",
+      conclusion: "success",
+      run_attempt: 2,
+      run_started_at: at(0),
+      updated_at: at(60),
+    },
+  ];
+  const ran = (name, attempt, start, end, created, extra = {}) => ({
+    ...job(name, start, end),
+    run_attempt: attempt,
+    created_at: at(created),
+    runner_name: "GitHub Actions 1",
+    steps: [{ name: "Set up job" }],
+    ...extra,
+  });
+  const jobsByRun = new Map([
+    [
+      1,
+      [
+        ran("Hygiene", 1, 0, 3, 0),
+        // Attempt 2's copy of the job it did not re-run: attempt 1's times,
+        // created when attempt 2 started.
+        ran("Hygiene", 2, 0, 3, 30),
+        ran("Server", 1, 0, 20, 0, { conclusion: "failure" }),
+        // The real re-run starts after it is created.
+        ran("Server", 2, 31, 50, 30),
+        // Waited for an environment approval, then was cancelled: no runner.
+        ran("Publish", 1, 5, 45, 5, { conclusion: "cancelled", runner_name: "", steps: [] }),
+        ran("Deploy", 1, 5, 25, 5, { conclusion: "cancelled", runner_name: null, steps: [] }),
+      ],
+    ],
+  ]);
+  const r = summarize(runs, jobsByRun);
+  assert.equal(r.totalMinutes, 3 + 20 + 19);
+  assert.deepEqual(r.jobs.map((j) => [j.name, j.count]).sort(), [
+    ["Hygiene", 1],
+    ["Server", 2],
+  ]);
+});
+
+test("countedJob keeps a job whose fields predate the check", () => {
+  // Fixtures and cached job lists without created_at, runner_name or steps.
+  assert.equal(countedJob(job("Old", 0, 5)), true);
+  assert.equal(countedJob({ ...job("Old", 0, 5), run_attempt: 2 }), true);
+  assert.equal(countedJob(job("Skipped", 0, 0, [], "skipped")), false);
 });
 
 test("renderMarkdown names the window and the native job", () => {
