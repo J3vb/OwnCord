@@ -353,7 +353,7 @@ zombie pattern all four exhibit:
 Also in this category server-side: the `sounds` table (dead schema,
 documented as such), `voice_speakers` (reserved, never emitted),
 `voice_config.bitrate`, and the macOS PTT stub — all already inventoried in
-`docs/plans/discord-parity.md` §"still-dead code".
+`docs/archive/plans/discord-parity.md` §"still-dead code".
 
 Deletion is deliberately **not** done in this branch (docs-only diff) —
 DC-05 below is the decision request.

@@ -18,7 +18,7 @@
 // - Pinned host   → fingerprint must match or the connection is refused and a
 //   `cert-tofu` mismatch event fires (CertMismatchModal flow).
 //
-// Design notes (docs/plans/http-tofu-proxy.md):
+// Design notes (docs/architecture/http-tofu-proxy.md):
 // - One request per loopback connection: the proxy reads and rewrites every
 //   request's Host header to the real host, and the webview is always told
 //   `Connection: close`, so no request reaches the server without the rewrite.
@@ -31,7 +31,7 @@
 //   `Connection: close` and runs the TOFU check, as before.
 // - Each upstream socket is dialed with TCP_NODELAY: Nagle's algorithm
 //   otherwise holds a small request for the server's delayed ACK, about 40 ms
-//   at a low RTT (docs/plans/http-tofu-proxy.md "TCP_NODELAY").
+//   at a low RTT (docs/architecture/http-tofu-proxy.md "TCP_NODELAY").
 // - Per-host tunnels: the Connect page polls health for every profile, so
 //   multiple proxies can run concurrently (bounded by profile count).
 // - An upstream redirect is never relayed (http_pool's REDIRECT_REFUSED): the
@@ -356,7 +356,7 @@ fn is_tls_handshake_failure(error: &(dyn std::error::Error + 'static)) -> bool {
 
 /// Dial the upstream TCP socket with Nagle's algorithm off. A small request is
 /// otherwise held until the server's delayed ACK, about 40 ms per fresh
-/// connection at a low RTT (docs/plans/http-tofu-proxy.md, "Upstream
+/// connection at a low RTT (docs/architecture/http-tofu-proxy.md, "Upstream
 /// connection reuse"). Best-effort: an option the system refuses is logged and
 /// the connection is used anyway, as the pooled keepalive options are.
 async fn dial_upstream(dial_target: &str, limit: Duration) -> Result<TcpStream, BoxError> {
