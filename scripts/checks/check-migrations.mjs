@@ -134,6 +134,42 @@ export function auditNumbering(basePaths, addedPaths) {
   return violations;
 }
 
+/**
+ * Return one problem per break in the whole tree's numbering: two files with
+ * one number, a number missing between 001 and the last, or a .sql file with
+ * no number. This reads the tree as it is, not the diff, so it also holds
+ * after two pull requests that each took the same next number against their
+ * own base have both merged, and on the push to dev, whose diff is empty.
+ * Every .sql under the directory counts, at any depth.
+ */
+export function auditTree(paths) {
+  const byNumber = new Map();
+  const problems = [];
+  for (const path of migrationsAmong(paths).sort()) {
+    const m = NUMBERED.exec(path);
+    if (!m) {
+      problems.push(`${path} is not named NNN_lower_snake_case.sql`);
+      continue;
+    }
+    const n = Number(m[1]);
+    byNumber.set(n, [...(byNumber.get(n) ?? []), path]);
+  }
+  const numbers = [...byNumber.keys()].sort((a, b) => a - b);
+  for (const n of numbers) {
+    const files = byNumber.get(n);
+    if (files.length > 1) {
+      problems.push(
+        `${String(n).padStart(3, "0")} is used by ${files.length} files: ${files.join(", ")}`,
+      );
+    }
+  }
+  const last = numbers.at(-1) ?? 0;
+  for (let n = 1; n <= last; n++) {
+    if (!byNumber.has(n)) problems.push(`${String(n).padStart(3, "0")} is missing`);
+  }
+  return problems;
+}
+
 /** The same path with its NNN_ prefix replaced, for the suggested `git mv`. */
 export const renumber = (path, want) =>
   path.replace(/(\d{3})(_[a-z0-9_]+\.sql)$/, `${String(want).padStart(3, "0")}$2`);
@@ -150,7 +186,30 @@ function nextNumber() {
   return nums.length ? String(Math.max(...nums) + 1).padStart(3, "0") : "001";
 }
 
+function treeProblems() {
+  const listed = git(["ls-files", "-co", "--exclude-standard", "--", MIGRATIONS]);
+  if (listed === null) {
+    console.error("ERROR: git ls-files failed, so the migration numbering was not checked.");
+    process.exit(1);
+  }
+  const paths = listed.split("\n").filter(Boolean);
+  const problems = auditTree(paths);
+  if (problems.length) {
+    console.error(`\nThe migrations in ${MIGRATIONS} are not numbered 001 to N, once each:\n`);
+    for (const p of problems) console.error(`  ${p}`);
+    console.error(
+      "\nTwo changes can each take the next number against their own base and both merge.\n" +
+        "MigrateFS records a migration by filename, so both files apply, in one order on a fresh\n" +
+        "install and in merge order on a server that upgraded in between. Renumber the later one\n" +
+        `to ${nextNumber()} (git mv), and update its row in the Migration History table in docs/schema.md.`,
+    );
+    process.exit(1);
+  }
+  return migrationsAmong(paths).length;
+}
+
 function main() {
+  const total = treeProblems();
   const base = resolveBaseRef();
   if (!base) {
     console.error(
@@ -243,7 +302,8 @@ function main() {
 
   console.log(
     `no already-shipped migration changed, and ${migrationsAmong(added).length} new ` +
-      `migration(s) extend ${base.ref} (${mergeBase.slice(0, 8)}) in order`,
+      `migration(s) extend ${base.ref} (${mergeBase.slice(0, 8)}) in order; ` +
+      `the ${total} in the tree are numbered 001 to ${String(total).padStart(3, "0")} once each`,
   );
 }
 
