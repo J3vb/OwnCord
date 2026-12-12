@@ -904,7 +904,7 @@ jobs:
       # nightly report nobody reads until it fails.
       - name: Mutation shards cover the configured surface
         run: |
-          node --test scripts/aggregate-mutation-shards.test.mjs scripts/list-mutation-shards.test.mjs
+          node --test scripts/aggregate-mutation-shards.test.mjs scripts/list-mutation-shards.test.mjs scripts/pack-mutation-shards.test.mjs
           node scripts/check-mutation-shards.mjs
 
       # The installer size check itself runs in the desktop artifact smoke

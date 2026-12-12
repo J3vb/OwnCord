@@ -193,19 +193,30 @@ The browser suites (`test:browser` and every `test:e2e*`) need Chromium. Run
   runs only when a PR touches that file, its unit test or the Stryker configs.
 - **Nightly:** the full client baseline is the sharded `mutation` job in
   `.github/workflows/nightly-test-depth.yml`. It covers the base config's
-  surface, 179 files today. To prove a fix on some shards in CI, dispatch it
-  on `dev` with `-f shards=<name>,<name>` (that run skips the full score). To
-  run one shard locally:
+  surface. The shards are computed, not listed: `Client/tests/mutation/packShards.mjs`
+  packs the surface into shards of about `targetMinutes` of mutation work from the
+  per-file minutes in `Client/tests/mutation/shard-costs.json` and the area rules
+  in `Client/tests/mutation/shardAreas.mjs`. A new source file needs no edit: it
+  lands in its area with a cost estimated from its lines. To prove a fix on some
+  shards in CI, dispatch it on `dev` with `-f shards=<name>,<name>` (that run
+  skips the full score). To run one shard locally (names are `<area>-<n>`, for
+  example `livekit-3`; `node scripts/list-mutation-shards.mjs` prints them all):
 
   ```bash
   cd Client
-  STRYKER_SHARD=<livekit|audio-media|transport-auth|lib-rest|stores|safety-moderation> \
-    npx stryker run tests/mutation/stryker.shard.config.mjs
+  STRYKER_SHARD=livekit-3 npx stryker run tests/mutation/stryker.shard.config.mjs
   ```
 
-- `Client/scripts/check-mutation-shards.mjs` proves the shards together still
-  cover the whole surface. It runs in Client Static Checks on every PR, so a
-  new file cannot sit outside every shard until the nightly fails.
+- `Client/scripts/check-mutation-shards.mjs` proves the shards together cover
+  the whole surface, hold no file twice and stay under a per-shard ceiling. It
+  runs in Client Static Checks on every PR.
+- To refresh the costs from a nightly run (when a shard nears its timeout, or
+  after a large change), run
+  `node scripts/update-mutation-costs.mjs --run <Nightly Test Depth run id> --overhead 5`
+  in `Client/` (needs `gh`; `--summary` weights by mutant count when you have the
+  run's `summary.json`). Commit the new `shard-costs.json`. Lowering
+  `targetMinutes` there makes shards smaller. A rename or delete needs no
+  cost-file edit: entries for missing files are ignored.
 - The measured score is recorded in `docs/archive/plans/b7-8-mutation-baseline-*.md`.
 
 **Type checking and linting**
