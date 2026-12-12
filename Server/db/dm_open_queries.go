@@ -13,8 +13,24 @@ import (
 // and reports whether it was created. For callers with no first-contact gate
 // (cmd/seed); service/dm.go uses GetOrCreateDMChannelGated.
 func (d *DB) GetOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64) (*Channel, bool, error) {
-	ch, created, _, _, err := d.getOrCreateDMChannel(ctx, user1ID, user2ID, false)
-	return ch, created, err
+	res, err := d.getOrCreateDMChannel(ctx, user1ID, user2ID, false)
+	if err != nil {
+		return nil, false, err
+	}
+	return res.Channel, res.Created, nil
+}
+
+// DMOpenResult reports what a get-or-create of a 1:1 DM did.
+type DMOpenResult struct {
+	Channel *Channel
+	Created bool
+	// RecipientOpened is meaningful only when Created.
+	RecipientOpened bool
+	// CallerOpened reports that the call opened the caller's side: a new channel, or one the caller
+	// had closed. The caller's other connections need a dm_channel_open exactly then.
+	CallerOpened bool
+	// Accepted is the undecided request from the other user that opening the DM accepted.
+	Accepted *MessageRequest
 }
 
 // GetOrCreateDMChannelGated is the gated variant for a caller-initiated 1:1 DM:
@@ -22,20 +38,19 @@ func (d *DB) GetOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64) (
 // the recipient already trust callerID?) and writes dm_open_state in the same
 // transaction as the trust check. A separate CloseDM afterwards could leave the
 // recipient open on a cancellation or close a DM they meanwhile accepted.
-// recipientOpened is meaningful only when created is true.
-func (d *DB) GetOrCreateDMChannelGated(ctx context.Context, callerID, recipientID int64) (ch *Channel, created bool, recipientOpened bool, accepted *MessageRequest, err error) {
+func (d *DB) GetOrCreateDMChannelGated(ctx context.Context, callerID, recipientID int64) (*DMOpenResult, error) {
 	return d.getOrCreateDMChannel(ctx, callerID, recipientID, true)
 }
 
 // getOrCreateDMChannel is the shared implementation: user1ID is the caller, whose side
 // ends up open; gateRecipient makes user2ID's side depend on trust. Lookup and create
 // share one SERIALIZABLE transaction so racing requests cannot create two channels.
-func (d *DB) getOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64, gateRecipient bool) (*Channel, bool, bool, *MessageRequest, error) {
+func (d *DB) getOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64, gateRecipient bool) (*DMOpenResult, error) {
 	tx, err := d.writer.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelSerializable,
 	})
 	if err != nil {
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel begin tx: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel begin tx: %w", err)
 	}
 
 	// Look for an existing DM inside the transaction. The is_group clause keeps
@@ -56,10 +71,19 @@ func (d *DB) getOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64, g
 		// Existing channel: ensure the caller has it open (idempotent) so a user who
 		// closed the DM sees it again when the other party re-initiates. The
 		// recipient's side is untouched.
-		_, _ = tx.Exec(
+		openRes, openErr := tx.Exec(
 			`INSERT OR IGNORE INTO dm_open_state (user_id, channel_id) VALUES (?, ?)`,
 			user1ID, existingID,
 		)
+		if openErr != nil {
+			_ = tx.Rollback()
+			return nil, fmt.Errorf("GetOrCreateDMChannel open caller side: %w", openErr)
+		}
+		reopened, openErr := openRes.RowsAffected()
+		if openErr != nil {
+			_ = tx.Rollback()
+			return nil, fmt.Errorf("GetOrCreateDMChannel open caller side rows: %w", openErr)
+		}
 		// A recipient opening the DM while the other user's request is undecided is an
 		// acceptance: same trust, open state and transition as AcceptMessageRequest.
 		var accepted *MessageRequest
@@ -67,24 +91,24 @@ func (d *DB) getOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64, g
 			var acceptErr error
 			if accepted, acceptErr = acceptUndecidedRequestOnOpen(ctx, d.q.WithTx(tx), user1ID, user2ID); acceptErr != nil {
 				_ = tx.Rollback()
-				return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel accept request: %w", acceptErr)
+				return nil, fmt.Errorf("GetOrCreateDMChannel accept request: %w", acceptErr)
 			}
 		}
 		if commitErr := tx.Commit(); commitErr != nil {
-			return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel commit existing: %w", commitErr)
+			return nil, fmt.Errorf("GetOrCreateDMChannel commit existing: %w", commitErr)
 		}
 		ch, getErr := d.GetChannel(ctx, existingID)
 		if getErr != nil {
-			return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel fetch existing: %w", getErr)
+			return nil, fmt.Errorf("GetOrCreateDMChannel fetch existing: %w", getErr)
 		}
 		if ch == nil {
-			return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel: channel %d vanished", existingID)
+			return nil, fmt.Errorf("GetOrCreateDMChannel: channel %d vanished", existingID)
 		}
-		return ch, false, true, accepted, nil
+		return &DMOpenResult{Channel: ch, RecipientOpened: true, CallerOpened: reopened > 0, Accepted: accepted}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		_ = tx.Rollback()
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel lookup: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel lookup: %w", err)
 	}
 
 	res, err := tx.Exec(
@@ -92,12 +116,12 @@ func (d *DB) getOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64, g
 	)
 	if err != nil {
 		_ = tx.Rollback()
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel insert channel: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel insert channel: %w", err)
 	}
 	channelID, err := res.LastInsertId()
 	if err != nil {
 		_ = tx.Rollback()
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel last insert id: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel last insert id: %w", err)
 	}
 
 	_, err = tx.Exec(
@@ -106,31 +130,31 @@ func (d *DB) getOrCreateDMChannel(ctx context.Context, user1ID, user2ID int64, g
 	)
 	if err != nil {
 		_ = tx.Rollback()
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel insert participants: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel insert participants: %w", err)
 	}
 
 	if hook := d.afterDMParticipantsInsertHook; hook != nil {
 		if hookErr := hook(); hookErr != nil {
 			_ = tx.Rollback()
-			return nil, false, false, nil, hookErr
+			return nil, hookErr
 		}
 	}
 
 	recipientOpened, err := decideAndOpenRecipientDM(tx, user1ID, user2ID, channelID, gateRecipient)
 	if err != nil {
 		_ = tx.Rollback()
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel commit: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel commit: %w", err)
 	}
 
 	ch, err := d.GetChannel(ctx, channelID)
 	if err != nil {
-		return nil, false, false, nil, fmt.Errorf("GetOrCreateDMChannel fetch new: %w", err)
+		return nil, fmt.Errorf("GetOrCreateDMChannel fetch new: %w", err)
 	}
-	return ch, true, recipientOpened, nil, nil
+	return &DMOpenResult{Channel: ch, Created: true, RecipientOpened: recipientOpened, CallerOpened: true}, nil
 }
 
 // acceptUndecidedRequestOnOpen accepts the pending, ignored or deleted request

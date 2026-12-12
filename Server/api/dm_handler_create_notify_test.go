@@ -118,3 +118,49 @@ func dumpSent(sent []mockBroadcastMsg) string {
 func (m mockBroadcastMsg) String() string {
 	return string(m.Msg)
 }
+
+// The caller's own other connections hear of a DM this call opened for them, even when the
+// untrusted recipient hears nothing; opening an already-open DM again tells nobody.
+func TestCreateDM_NotifiesCallerOnlyWhenItOpensTheirSide(t *testing.T) {
+	t.Parallel()
+	database := newDMTestDB(t)
+	broadcaster := &mockBroadcaster{}
+	router := buildDMRouter(database, broadcaster)
+
+	tokenAlice := dmCreateToken(t, database, "caller_alice", 4)
+	_ = dmCreateToken(t, database, "caller_bob", 4)
+	alice, err := database.GetUserByUsername(context.Background(), "caller_alice")
+	if err != nil || alice == nil {
+		t.Fatalf("lookup alice: %v", err)
+	}
+	bob, err := database.GetUserByUsername(context.Background(), "caller_bob")
+	if err != nil || bob == nil {
+		t.Fatalf("lookup bob: %v", err)
+	}
+
+	opensFor := func(userID int64) int {
+		n := 0
+		for _, m := range broadcaster.sent {
+			var env struct {
+				Type string `json:"type"`
+			}
+			if m.UserID == userID && json.Unmarshal(m.Msg, &env) == nil && env.Type == "dm_channel_open" {
+				n++
+			}
+		}
+		return n
+	}
+
+	requireStatus(t, dmPost(t, router, "/api/v1/dms", tokenAlice, map[string]any{"recipient_id": bob.ID}), http.StatusCreated)
+	if got := opensFor(alice.ID); got != 1 {
+		t.Fatalf("dm_channel_open to the caller after create = %d, want 1; sent = %v", got, dumpSent(broadcaster.sent))
+	}
+	if got := opensFor(bob.ID); got != 0 {
+		t.Errorf("untrusted recipient got %d dm_channel_open, want 0", got)
+	}
+
+	requireStatus(t, dmPost(t, router, "/api/v1/dms", tokenAlice, map[string]any{"recipient_id": bob.ID}), http.StatusOK)
+	if got := opensFor(alice.ID); got != 1 {
+		t.Errorf("dm_channel_open to the caller after opening an open DM = %d, want still 1", got)
+	}
+}

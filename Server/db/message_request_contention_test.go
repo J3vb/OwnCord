@@ -177,7 +177,7 @@ func TestGetOrCreateDMChannelGated_FailureAfterParticipantsLeavesRecipientNeverO
 	database.afterDMParticipantsInsertHook = func() error { return injected }
 	defer func() { database.afterDMParticipantsInsertHook = nil }()
 
-	if _, _, _, _, err := database.GetOrCreateDMChannelGated(ctx, caller, recipient); !errors.Is(err, injected) {
+	if _, _, _, _, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, caller, recipient)); !errors.Is(err, injected) {
 		t.Fatalf("GetOrCreateDMChannelGated = %v, want the injected failure", err)
 	}
 
@@ -205,7 +205,7 @@ func TestGetOrCreateDMChannelGated_UntrustedOpensCallerOnly(t *testing.T) {
 	caller := contentionSeedUser(t, database, "gated-untrusted-caller")
 	recipient := contentionSeedUser(t, database, "gated-untrusted-recipient")
 
-	ch, created, recipientOpened, _, err := database.GetOrCreateDMChannelGated(ctx, caller, recipient)
+	ch, created, recipientOpened, _, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, caller, recipient))
 	if err != nil {
 		t.Fatalf("GetOrCreateDMChannelGated: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestGetOrCreateDMChannelGated_TrustedOpensBoth(t *testing.T) {
 		t.Fatalf("TrustSender: %v", err)
 	}
 
-	ch, created, recipientOpened, _, err := database.GetOrCreateDMChannelGated(ctx, caller, recipient)
+	ch, created, recipientOpened, _, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, caller, recipient))
 	if err != nil {
 		t.Fatalf("GetOrCreateDMChannelGated: %v", err)
 	}
@@ -247,12 +247,46 @@ func TestGetOrCreateDMChannelGated_TrustedOpensBoth(t *testing.T) {
 	// Existing-channel branch of the same gated path: recipientOpened is
 	// reported true unconditionally (untouched, matching GetOrCreateDMChannel's
 	// own existing-channel branch), created is false.
-	ch2, created2, recipientOpened2, _, err := database.GetOrCreateDMChannelGated(ctx, caller, recipient)
+	ch2, created2, recipientOpened2, _, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, caller, recipient))
 	if err != nil {
 		t.Fatalf("GetOrCreateDMChannelGated (existing): %v", err)
 	}
 	if created2 || !recipientOpened2 || ch2.ID != ch.ID {
 		t.Errorf("second call = channel %d created=%v recipientOpened=%v, want channel %d, false, true", ch2.ID, created2, recipientOpened2, ch.ID)
+	}
+}
+
+// unpackDMOpen spreads a gated get-or-create result the way these tests read it.
+func unpackDMOpen(res *DMOpenResult, err error) (*Channel, bool, bool, *MessageRequest, error) {
+	if err != nil {
+		return nil, false, false, nil, err
+	}
+	return res.Channel, res.Created, res.RecipientOpened, res.Accepted, nil
+}
+
+// CallerOpened is true when the call opened the caller's side: on creation and on a reopen of a
+// closed DM, never when it was already open.
+func TestGetOrCreateDMChannelGated_ReportsCallerOpened(t *testing.T) {
+	t.Parallel()
+	database := contentionOpenMigrated(t)
+	ctx := context.Background()
+	caller := contentionSeedUser(t, database, "gated-opened-caller")
+	recipient := contentionSeedUser(t, database, "gated-opened-recipient")
+
+	first, err := database.GetOrCreateDMChannelGated(ctx, caller, recipient)
+	if err != nil || !first.Created || !first.CallerOpened {
+		t.Fatalf("create = %+v, %v; want created and caller opened", first, err)
+	}
+	again, err := database.GetOrCreateDMChannelGated(ctx, caller, recipient)
+	if err != nil || again.CallerOpened {
+		t.Fatalf("already open = %+v, %v; want caller not opened again", again, err)
+	}
+	if _, err := database.ExecContext(ctx, `DELETE FROM dm_open_state WHERE user_id = ? AND channel_id = ?`, caller, first.Channel.ID); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	reopened, err := database.GetOrCreateDMChannelGated(ctx, caller, recipient)
+	if err != nil || reopened.Created || !reopened.CallerOpened || reopened.Channel.ID != first.Channel.ID {
+		t.Fatalf("reopen = %+v, %v; want the same channel, not created, caller opened", reopened, err)
 	}
 }
 
@@ -280,7 +314,7 @@ func TestGetOrCreateDMChannelGated_RecipientWithPendingRequestAccepts(t *testing
 			sender := contentionSeedUser(t, database, "gated-pend-sender-"+preState)
 			recipient := contentionSeedUser(t, database, "gated-pend-recipient-"+preState)
 
-			ch, _, _, _, err := database.GetOrCreateDMChannelGated(ctx, sender, recipient)
+			ch, _, _, _, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, sender, recipient))
 			if err != nil {
 				t.Fatalf("create: %v", err)
 			}
@@ -292,7 +326,7 @@ func TestGetOrCreateDMChannelGated_RecipientWithPendingRequestAccepts(t *testing
 			}
 
 			// The recipient opens the conversation themselves.
-			ch2, created, _, accepted, err := database.GetOrCreateDMChannelGated(ctx, recipient, sender)
+			ch2, created, _, accepted, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, recipient, sender))
 			if err != nil {
 				t.Fatalf("GetOrCreateDMChannelGated: %v", err)
 			}
@@ -333,7 +367,7 @@ func TestGetOrCreateDMChannelGated_SenderReopenDoesNotAcceptOwnRequest(t *testin
 			alice := contentionSeedUser(t, database, "gated-reopen-alice-"+preState)
 			bob := contentionSeedUser(t, database, "gated-reopen-bob-"+preState)
 
-			ch, _, _, _, err := database.GetOrCreateDMChannelGated(ctx, alice, bob)
+			ch, _, _, _, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, alice, bob))
 			if err != nil {
 				t.Fatalf("create: %v", err)
 			}
@@ -352,7 +386,7 @@ func TestGetOrCreateDMChannelGated_SenderReopenDoesNotAcceptOwnRequest(t *testin
 			}
 
 			// Alice, the original sender, reopens the conversation.
-			ch2, created, _, accepted, err := database.GetOrCreateDMChannelGated(ctx, alice, bob)
+			ch2, created, _, accepted, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, alice, bob))
 			if err != nil {
 				t.Fatalf("GetOrCreateDMChannelGated: %v", err)
 			}
@@ -393,7 +427,7 @@ func TestGetOrCreateDMChannelGated_OpenDoesNotAcceptBlockedOrAbsentRequest(t *te
 			sender := contentionSeedUser(t, database, "gated-nacc-sender-"+preState)
 			recipient := contentionSeedUser(t, database, "gated-nacc-recipient-"+preState)
 
-			ch, _, _, _, err := database.GetOrCreateDMChannelGated(ctx, sender, recipient)
+			ch, _, _, _, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, sender, recipient))
 			if err != nil {
 				t.Fatalf("create: %v", err)
 			}
@@ -404,7 +438,7 @@ func TestGetOrCreateDMChannelGated_OpenDoesNotAcceptBlockedOrAbsentRequest(t *te
 				}
 			}
 
-			_, _, _, accepted, err := database.GetOrCreateDMChannelGated(ctx, recipient, sender)
+			_, _, _, accepted, err := unpackDMOpen(database.GetOrCreateDMChannelGated(ctx, recipient, sender))
 			if err != nil {
 				t.Fatalf("GetOrCreateDMChannelGated: %v", err)
 			}
