@@ -6,15 +6,23 @@
 import http from "node:http";
 import https from "node:https";
 import type { AddressInfo, Socket } from "node:net";
+import type { TestServer } from "./server";
+import { loadUpstreamTLS } from "./upstreamGateway";
 
 export interface LiveKitTunnel {
   readonly port: number;
   close(): Promise<void>;
 }
 
-export async function startLiveKitTunnel(origin: string, token: string): Promise<LiveKitTunnel> {
-  const target = new URL(origin);
-  const client = target.protocol === "https:" ? https : http;
+export async function startLiveKitTunnel(
+  testServer: TestServer,
+  token: string,
+): Promise<LiveKitTunnel> {
+  const target = new URL(testServer.origin);
+  const secure = target.protocol === "https:";
+  const client = secure ? https : http;
+  // Trust exactly the test server's own certificate, as the app's pin does.
+  const tls = secure ? (await loadUpstreamTLS(testServer, "LiveKit tunnel")).upstreamTLS : {};
   const prefix = `/${token}/`;
   const sockets = new Set<Socket>();
   const forward = (req: http.IncomingMessage) => {
@@ -26,7 +34,7 @@ export async function startLiveKitTunnel(origin: string, token: string): Promise
       method: req.method,
       path,
       headers: { ...req.headers, host: target.host },
-      rejectUnauthorized: false,
+      ...tls,
     });
   };
   // Node has already de-chunked a body it hands over, so a framing header is dropped and the

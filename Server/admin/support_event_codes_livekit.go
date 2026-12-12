@@ -8,7 +8,7 @@ package admin
 import "maps"
 
 func init() {
-	maps.Copy(supportEventCodes, map[string]string{
+	maps.Copy(supportEventCodes, map[string]string{ //nolint:gosec // G101: false positive — log messages and event codes, not credentials
 		"livekit proxy: backend dial failed":                                                                           "livekit_proxy_backend_dial_failed",
 		"livekit proxy: frontend accept failed":                                                                        "livekit_proxy_frontend_accept_failed",
 		"livekit proxy: origin rejected":                                                                               "livekit_proxy_origin_rejected",

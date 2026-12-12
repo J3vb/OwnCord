@@ -344,4 +344,3 @@ func (c *LiveKitClient) HealthCheck(ctx context.Context) (bool, error) {
 
 	return true, nil
 }
-

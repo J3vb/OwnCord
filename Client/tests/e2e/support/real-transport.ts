@@ -109,7 +109,7 @@ export async function installRealTransport(
         case "start_http_proxy":
           return { port: server.port, token: TUNNEL_TOKEN };
         case "start_livekit_proxy":
-          livekitTunnel ??= startLiveKitTunnel(server.origin, TUNNEL_TOKEN);
+          livekitTunnel ??= startLiveKitTunnel(server, TUNNEL_TOKEN);
           return { port: (await livekitTunnel).port, token: TUNNEL_TOKEN };
         case "plugin:http|fetch": {
           const request = args.clientConfig;
