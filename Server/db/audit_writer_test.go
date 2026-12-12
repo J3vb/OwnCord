@@ -645,3 +645,56 @@ func TestAuditWriter_TryEnqueueRacingStopNeverStrands(t *testing.T) {
 		}
 	}
 }
+
+// Stop without Start closes only the stop signal; an entry after it is a loud drop.
+func TestAuditWriter_EnqueueAfterStopWithoutStartDropsLoudly(t *testing.T) {
+	store := &fakeAuditStore{}
+	w := db.NewAuditWriter(store, 64, 50, time.Hour)
+	w.Stop(context.Background())
+
+	out := captureLogs(t, func() {
+		w.Enqueue(3, "never_started_action", "user", 30, "")
+	})
+
+	if _, dropped, _, _ := w.Stats(); dropped != 1 {
+		t.Errorf("dropped = %d, want 1", dropped)
+	}
+	if !strings.Contains(out, "audit log dropped: writer stopped") {
+		t.Errorf("drop log missing the stopped reason; got: %s", out)
+	}
+	if batches, _ := store.snapshot(); batches != 0 {
+		t.Errorf("entry reached the store via %d batch(es); want it dropped", batches)
+	}
+}
+
+// When the owner's context ends, run exits without Stop; an entry after that is a loud
+// drop rather than a send into a queue nobody reads.
+func TestAuditWriter_EnqueueAfterOwnerEndsDropsLoudly(t *testing.T) {
+	store := &fakeAuditStore{}
+	w := db.NewAuditWriter(store, 1<<16, 50, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Start(ctx)
+	cancel()
+
+	probe := db.AuditEntry{ActorID: 1, Action: "probe", TargetType: "user", TargetID: 1}
+	deadline := time.Now().Add(5 * time.Second)
+	for w.TryEnqueue(probe) {
+		if time.Now().After(deadline) {
+			t.Fatal("writer kept accepting entries after its owner's context ended")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	_, droppedBefore, _, _ := w.Stats()
+
+	out := captureLogs(t, func() {
+		w.Enqueue(4, "owner_gone_action", "user", 40, "")
+	})
+
+	if _, dropped, _, _ := w.Stats(); dropped != droppedBefore+1 {
+		t.Errorf("dropped = %d, want %d", dropped, droppedBefore+1)
+	}
+	if !strings.Contains(out, "audit log dropped: writer stopped") {
+		t.Errorf("drop log missing the stopped reason; got: %s", out)
+	}
+	w.Stop(context.Background())
+}
