@@ -99,9 +99,10 @@ test("reads cargo audit's ignore array, with comments between entries, and nothi
 // it to osv-scanner.toml's list keeps one reviewed exception list; the scan in
 // main() then proves each of them still matches an advisory.
 test("every cargo audit ignore is also an osv-scanner.toml ignore", () => {
-  const audit = auditIgnoredIds(read("../../Client/src-tauri/.cargo/audit.toml"));
+  const text = read("../../Client/src-tauri/.cargo/audit.toml");
+  const audit = auditIgnoredIds(text);
   const osv = new Set(ignoredIds(read("../../osv-scanner.toml")));
-  assert.ok(audit.length > 0);
+  assert.match(text, /^\[advisories\]$[\s\S]*^ignore\s*=\s*\[/m);
   assert.deepEqual(
     audit.filter((id) => !osv.has(id)),
     [],

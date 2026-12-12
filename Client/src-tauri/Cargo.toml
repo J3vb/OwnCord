@@ -49,7 +49,7 @@ e2e-auto-confirm = []
 
 [dependencies]
 owncord-parse = { path = "crates/owncord-parse" }
-tauri = { version = "2.12", features = ["tray-icon"] }
+tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -64,7 +64,7 @@ semver = "1"
 # fetched by the external-content broker (external_content.rs), not the plugin.
 # gzip: the server compresses large JSON replies; the client asks for it
 # and decodes it transparently. The decoder (flate2) is already in the tree.
-tauri-plugin-http = { version = "=2.7.0", features = ["rustls-tls", "gzip"] }
+tauri-plugin-http = { version = "=2.10.0", features = ["rustls-tls", "gzip"] }
 # The external-content broker's client (external_content.rs). Already in the
 # tree via tauri-plugin-http, so this adds no build (its client turns gzip
 # off again, so outside sites see the same requests as before):
@@ -73,7 +73,7 @@ tauri-plugin-http = { version = "=2.7.0", features = ["rustls-tls", "gzip"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # The broker parses Open Graph in native code (B7-16 Decision 6) with the spec
 # tokenizer, not a regex. Already in Cargo.lock via tauri-utils.
-html5ever = "0.39"
+html5ever = "0.40"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
@@ -135,11 +135,11 @@ notify-rust = "4"
 # run through (Linux shows that dialog with gtk instead, see below). Already
 # in the tree via that same plugin, so this costs no extra build -- but only
 # while the versions match: Cargo unifies features only within a
-# semver-compatible group. The plugin needs ^0.17 since 2.8.4; a different
+# semver-compatible group. The plugin needs ^0.18 since 2.9.0; a different
 # minor here forks rfd into two crates, and the copy without the plugin's
 # backend features fails rfd's build.rs on Linux. Bump both together or neither.
 # Desktop table because rfd's build script fails on Android.
-rfd = { version = "0.17", default-features = false }
+rfd = { version = "0.18", default-features = false }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # OS credential store (secret_store.rs). Android has none here: secret_store
@@ -280,7 +280,7 @@ wayland-client = { version = "=0.31.15", features = ["system"] }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 # GDK's wl_display and the window's wl_surface (window_activation.rs). Same
 # version tao already builds, pinned like it.
-gdkwayland-sys = "=0.18.2"
+gdkwayland-sys = "=0.19.0"
 # Desktop id of an integrated AppImage's launcher entry (unread_badge.rs).
 md-5 = "=0.10.6"
 # Native LiveKit for Linux voice/video. No mainstream WebKitGTK build ships
@@ -346,14 +346,14 @@ nnnoiseless = { version = "0.5", default-features = false }
 # denies getUserMedia/enumerateDevices permission requests by default (wry
 # installs no handler on Linux, unlike its macOS backend which auto-grants),
 # and ships with media-stream/WebRTC settings off — so microphones and cameras
-# are invisible to the webview without this hook. Version-pinned to match
-# wry's own `=2.0.2` pin so both link the same crate build; v2_38 gates the
-# enable-webrtc setting.
-webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# are invisible to the webview without this hook. Same 3.x line wry and
+# tauri-runtime-wry build (gtk-rs 0.19), so both link one crate build; v2_38
+# gates the enable-webrtc setting.
+webkit2gtk = { version = "3.1", features = ["v2_38"] }
 # The startup error dialog (lib.rs): shown with GTK directly on the main
 # thread, since rfd's GTK dialog never appears once tao has started GTK. Same
-# 0.18 line tao, wry and webkit2gtk already build, so no new crate.
-gtk = "0.18"
+# 0.19 line tao, wry and webkit2gtk already build, so no new crate.
+gtk = "0.19"
 # Native Linux camera capture (native_voice/camera.rs). WebKitGTK freezes a
 # hidden page's <video> element and stops requestVideoFrameCallback, so the
 # webview camera pump (features/voice/native/cameraUplink.ts) stalls whenever
@@ -376,7 +376,7 @@ gstreamer-video = "0.24"
 tokio = { version = "1", features = ["test-util"] }
 # Mock runtime, so the updater plugin runs against the shipped tauri.conf.json
 # in update_commands tests without a window.
-tauri = { version = "2.12", features = ["test"] }
+tauri = { version = "2.13", features = ["test"] }
 
 # WP LP-8d: livekit 0.10.0 has no way to ask the SFU for a stereo publisher, so
 # the Linux share-audio track was encoded mono. vendor/livekit is the crates.io
