@@ -98,26 +98,20 @@ func TestVoiceTextChat_TextChannelsIgnoreTheSwitch(t *testing.T) {
 // TestOnByDefaultSwitches_Reads covers every switch that is on unless a row says false.
 func TestOnByDefaultSwitches_Reads(t *testing.T) {
 	t.Parallel()
-	switches := map[string]struct {
-		read     func(string) bool
-		fromRead func(string, error) (bool, error)
-	}{
-		VoiceTextChatEnabledKey: {VoiceTextChatEnabled, VoiceTextChatEnabledFromRead},
-		VoiceVideoFECEnabledKey: {VoiceVideoFECEnabled, VoiceVideoFECEnabledFromRead},
+	switches := map[string]func(string, error) (bool, error){
+		VoiceTextChatEnabledKey: VoiceTextChatEnabledFromRead,
+		VoiceVideoFECEnabledKey: VoiceVideoFECEnabledFromRead,
 	}
-	for key, sw := range switches {
+	for key, fromRead := range switches {
 		for stored, want := range map[string]bool{"": true, "true": true, "1": true, "false": false, "0": false, "junk": true} {
-			if got := sw.read(stored); got != want {
-				t.Errorf("%s: read(%q) = %v, want %v", key, stored, got, want)
+			if got, err := fromRead(stored, nil); got != want || err != nil {
+				t.Errorf("%s: stored %q = %v, %v, want %v and no error", key, stored, got, err, want)
 			}
 		}
-		if on, err := sw.fromRead("false", nil); on || err != nil {
-			t.Errorf("%s: stored false = %v, %v, want off and no error", key, on, err)
-		}
-		if on, err := sw.fromRead("", db.ErrNotFound); !on || err != nil {
+		if on, err := fromRead("", db.ErrNotFound); !on || err != nil {
 			t.Errorf("%s: missing row = %v, %v, want on and no error", key, on, err)
 		}
-		if on, err := sw.fromRead("", errors.New("disk")); !on || err == nil || !strings.Contains(err.Error(), key) {
+		if on, err := fromRead("", errors.New("disk")); !on || err == nil || !strings.Contains(err.Error(), key) {
 			t.Errorf("%s: failed read = %v, %v, want on and the error naming the key", key, on, err)
 		}
 	}

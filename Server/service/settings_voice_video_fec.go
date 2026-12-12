@@ -13,9 +13,6 @@ import (
 // A missing row means on.
 const VoiceVideoFECEnabledKey = "voice_video_fec_enabled"
 
-// VoiceVideoFECEnabled reads a stored value: on when blank or unparseable.
-func VoiceVideoFECEnabled(stored string) bool { return onUnlessFalse(stored) }
-
 // VoiceVideoFECEnabledFromRead interprets a read of VoiceVideoFECEnabledKey: a missing row is on; any other
 // error is on too, returned for the caller to log.
 func VoiceVideoFECEnabledFromRead(stored string, err error) (enabled bool, readErr error) {

@@ -19,10 +19,6 @@ const voiceTextChatCacheTTL = 30 * time.Second
 // ErrTextChatOff refuses a message into a voice channel whose chat is turned off.
 var ErrTextChatOff = fmt.Errorf("%w: text chat is turned off in this voice channel", ErrForbidden)
 
-// VoiceTextChatEnabled reads a stored value: on when blank or unparseable, so a damaged row never hides the
-// chat on a guess.
-func VoiceTextChatEnabled(stored string) bool { return onUnlessFalse(stored) }
-
 // VoiceTextChatEnabledFromRead interprets a read of VoiceTextChatEnabledKey: a missing row is on; any other
 // error is on too, returned for the caller to log.
 func VoiceTextChatEnabledFromRead(stored string, err error) (enabled bool, readErr error) {
