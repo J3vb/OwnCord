@@ -70,6 +70,41 @@ func TestServerSettings_FrameCarriesOnlyChangedClientKeys(t *testing.T) {
 	}
 }
 
+// One save that turns game activity off and sets the video cap: the shown game is gone when the save returns,
+// one server_settings frame carries both keys (the cap in kbps), and each older frame follows it.
+func TestServerSettings_MultiKeySaveClearsGamesAndSendsBoth(t *testing.T) {
+	h, database, connect := presenceBatchHub(t)
+	player := connect("ssmultiplayer", true)
+	watcher := connect("ssmultiwatcher", true)
+	settle(t, h)
+	sendActivity(t, h, player, "Factorio")
+	drain(player.send)
+	drain(watcher.send)
+	ctx := context.Background()
+	saved := map[string]string{service.GameActivityEnabledKey: "false", service.VoiceMaxVideoKbpsKey: "2500"}
+	for key, value := range saved {
+		if err := database.SetSetting(ctx, key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.ApplySavedSettings(saved)
+	if player.livePresence().activity != nil {
+		t.Fatal("the save returned with the game still shown")
+	}
+	settings, types := serverSettingsFrames(t, watcher)
+	want := map[string]any{service.GameActivityEnabledKey: false, service.VoiceMaxVideoKbpsKey: float64(2500)}
+	if len(settings) != 1 || !maps.Equal(settings[0], want) {
+		t.Fatalf("server_settings frames = %v, want one with %v", settings, want)
+	}
+	direct := slices.DeleteFunc(types, func(ty string) bool { return ty == MsgTypePresence })
+	if !slices.Equal(direct, []string{MsgTypeServerSettings, MsgTypeGameActivityPolicy, MsgTypeVideoBitrateCap}) {
+		t.Fatalf("frame types = %v", types)
+	}
+	if got := testVideoBitrateCap(h); got != 2_500_000 {
+		t.Fatalf("video cap = %d, want 2500000", got)
+	}
+}
+
 // auth_ok's server_settings holds every client setting, the defaults while nothing is stored.
 func TestServerSettings_AuthOkCarriesEveryClientSetting(t *testing.T) {
 	h, _, _ := presenceBatchHub(t)

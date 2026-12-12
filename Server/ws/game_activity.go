@@ -150,7 +150,7 @@ func clampActivityStart(startedAt int64, now time.Time) int64 {
 // enqueues. The compare-and-swap runs under presenceFeed.mu, so a racing status
 // change swaps first (this retries) or emits after this frame.
 // A set is dropped while the server's game switch is off. The flag is read under
-// presenceFeed.mu, after ApplyGameActivityPolicy stored it and before its sweep
+// presenceFeed.mu, after ApplySavedSettings stored it and before its sweep
 // takes the same lock, so a set after the sweep is dropped and one before it is
 // swept. A clear always applies.
 func (h *Hub) applyActivity(c *Client, next *gameActivity) {
