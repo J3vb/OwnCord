@@ -7,13 +7,14 @@ import {
   TARGETS,
   compare,
   measure,
+  missingFields,
   nextBaseline,
   runJscpd,
   selectTargets,
 } from "./check-test-duplication.mjs";
 
-const report = (percentage) => ({
-  statistics: { total: { percentage, duplicatedLines: 100, clones: 5 } },
+const report = (percentage, duplicatedLines = 100) => ({
+  statistics: { total: { percentage, duplicatedLines, clones: 5 } },
 });
 
 test("measure reads the share and counts from a jscpd report", () => {
@@ -24,11 +25,34 @@ test("measure rejects a report without totals", () => {
   assert.throws(() => measure({}), /statistics\.total\.percentage/);
 });
 
+test("measure rejects a report without a duplicated-line count", () => {
+  assert.throws(
+    () => measure({ statistics: { total: { percentage: 1 } } }),
+    /statistics\.total\.duplicatedLines/,
+  );
+});
+
 test("compare tells a rise, a fall and no change apart", () => {
-  const baseline = { percentage: 9.28 };
-  assert.equal(compare({ percentage: 9.29 }, baseline), "higher");
-  assert.equal(compare({ percentage: 9.0 }, baseline), "lower");
-  assert.equal(compare({ percentage: 9.28 }, baseline), "ok");
+  const baseline = { percentage: 9.28, duplicatedLines: 100 };
+  assert.equal(compare({ percentage: 9.29, duplicatedLines: 100 }, baseline), "higher");
+  assert.equal(compare({ percentage: 9.0, duplicatedLines: 90 }, baseline), "lower");
+  assert.equal(compare({ percentage: 9.28, duplicatedLines: 100 }, baseline), "ok");
+});
+
+test("compare fails more duplicated lines even when the share fell", () => {
+  const baseline = { percentage: 9.28, duplicatedLines: 100 };
+  assert.equal(compare({ percentage: 8.0, duplicatedLines: 101 }, baseline), "higher");
+});
+
+test("compare reports fewer duplicated lines at the same share as lower", () => {
+  const baseline = { percentage: 9.28, duplicatedLines: 100 };
+  assert.equal(compare({ percentage: 9.28, duplicatedLines: 99 }, baseline), "lower");
+});
+
+test("missingFields names a baseline number that is absent", () => {
+  assert.deepEqual(missingFields({ percentage: 1, duplicatedLines: 2 }), []);
+  assert.deepEqual(missingFields({ percentage: 1 }), ["duplicatedLines"]);
+  assert.deepEqual(missingFields({}), ["percentage", "duplicatedLines"]);
 });
 
 test("nextBaseline lowers the baseline and refuses to raise it", () => {
@@ -36,6 +60,14 @@ test("nextBaseline lowers the baseline and refuses to raise it", () => {
   assert.equal(nextBaseline(measure(report(8.5)), baseline).percentage, 8.5);
   assert.throws(() => nextBaseline(measure(report(9.5)), baseline), /refusing to raise/);
   assert.equal(nextBaseline(measure(report(9.5)), null).percentage, 9.5);
+});
+
+test("nextBaseline refuses more duplicated lines even at a lower share", () => {
+  const baseline = { percentage: 9.28, duplicatedLines: 100, clones: 5 };
+  assert.throws(
+    () => nextBaseline(measure(report(8.5, 120)), baseline),
+    /duplicated lines rose to 120 \(baseline 100\)/,
+  );
 });
 
 test("selectTargets runs every target unless one is named", () => {
