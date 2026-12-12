@@ -1,12 +1,20 @@
 {
   "_doc": "Coverage floors enforced by scripts/coverage-floor.sh, measured on the Linux CI leg. Ratchet rule and shape: Server/CLAUDE.md.",
-  "aggregate": 85.8,
+  "aggregate": 86.0,
   "exclude": ["db/dbgen", "cmd"],
   "packages": {
+    "api": 87.1,
     "auth": 94.4,
-    "db": 81.5,
+    "clientip": 96.2,
+    "db": 81.6,
+    "externalcontent": 91.6,
+    "netclass": 92.9,
+    "origincheck": 100.0,
     "permissions": 100.0,
+    "redact": 93.2,
+    "safefetch": 91.7,
     "service": 84.9,
-    "ws": 91.9
+    "ws": 91.9,
+    "ws/voicestate": 80.8
   }
 }
