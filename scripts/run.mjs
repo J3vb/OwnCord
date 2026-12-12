@@ -440,6 +440,9 @@ const CHECK_HYGIENE = [
   // The test-duplication ratchet itself runs per changed target in the
   // ci-check skill and over the whole tree in ci.yml; its self-test is cheap.
   step("node", ["--test", "scripts/checks/check-test-duplication.test.mjs"], "."),
+  // The baseline-raise rule runs in baseline-label.yml; its self-test, which
+  // also reads every listed baseline in the real tree, rides this job.
+  step("node", ["--test", "scripts/checks/check-baseline-raises.test.mjs"], "."),
   // The ci-check skill's verdict line and flake matcher.
   step("node", ["--test", ".claude/skills/ci-check/scripts/ci-check.test.mjs"], "."),
 ];
