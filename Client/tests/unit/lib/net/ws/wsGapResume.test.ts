@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 
-import type { SocketConnection } from "../../../platform/contracts/socket";
-import type { WsClientConfig } from "../../wsConfig";
-import { armGapResume } from "./wsGapResume";
-import { createWsState, type WsState } from "./wsState";
+import type { SocketConnection } from "../../../../../src/platform/contracts/socket";
+import type { WsClientConfig } from "../../../../../src/lib/wsConfig";
+import { armGapResume } from "../../../../../src/lib/net/ws/wsGapResume";
+import { createWsState, type WsState } from "../../../../../src/lib/net/ws/wsState";
 
 // The resume timer is driven by hand here, so these cases look at the timer's
 // own checks when it fires, apart from the callers that also cancel it.

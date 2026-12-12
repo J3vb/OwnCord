@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { KeyProviderEvent, createKeyMaterialFromString, type KeyInfo } from "livekit-client";
 
-import { SlotKeyProvider } from "./slotKeyProvider";
+import { SlotKeyProvider } from "../../../../src/features/voice/slotKeyProvider";
 
 // Key material is a non-extractable PBKDF2 key, so it is told apart by the
 // bits it derives under a fixed salt.

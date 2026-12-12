@@ -4,7 +4,7 @@ import {
   createWebhookName,
   createWebhookTag,
   webhookDisplayName,
-} from "./webhookAuthor";
+} from "../../../../../src/features/messaging/message-list/webhookAuthor";
 
 describe("webhook author DOM", () => {
   it("draws the name as plain text, never as markup", () => {

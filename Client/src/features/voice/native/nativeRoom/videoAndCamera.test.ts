@@ -82,6 +82,28 @@ beforeEach(() => {
   setLocalDeafened(false);
 });
 
+/** A connected native room whose remote-video handlers watch what `isWatched` says. */
+async function connectWatchingRoom(isWatched: (uid: number, screen: boolean) => boolean) {
+  const room = createNativeRoom(audio);
+  const onRemoteVideo = vi.fn();
+  const handlers = createRoomEventHandlers({
+    isWatched,
+    getOnRemoteVideoCallback: () => onRemoteVideo,
+  } as unknown as RoomEventDeps);
+  room.on("trackPublished", (pub, p) => handlers.handleTrackPublished(pub as never, p as never));
+  room.on("trackSubscribed", (t, pub, p) =>
+    handlers.handleTrackSubscribed(t as never, pub as never, p as never),
+  );
+  await room.connect("u", "t");
+  vi.stubGlobal(
+    "MediaStream",
+    class {
+      constructor(readonly tracks: unknown[]) {}
+    },
+  );
+  return { room, onRemoteVideo };
+}
+
 describe("NativeRoom remote video", () => {
   it("holds the published camera under a bitrate through the host, by its live sid", async () => {
     const { room, cam } = await publishedCamera();
@@ -300,23 +322,9 @@ describe("NativeRoom remote video", () => {
   });
 
   it("opt-in watching: the backend's auto-subscription of an unwatched stream raises no track", async () => {
-    const room = createNativeRoom(audio);
     const watched = new Set<string>();
-    const onRemoteVideo = vi.fn();
-    const handlers = createRoomEventHandlers({
-      isWatched: (uid: number, screen: boolean) => watched.has(`${uid}:${String(screen)}`),
-      getOnRemoteVideoCallback: () => onRemoteVideo,
-    } as unknown as RoomEventDeps);
-    room.on("trackPublished", (pub, p) => handlers.handleTrackPublished(pub as never, p as never));
-    room.on("trackSubscribed", (t, pub, p) =>
-      handlers.handleTrackSubscribed(t as never, pub as never, p as never),
-    );
-    await room.connect("u", "t");
-    vi.stubGlobal(
-      "MediaStream",
-      class {
-        constructor(readonly tracks: unknown[]) {}
-      },
+    const { room, onRemoteVideo } = await connectWatchingRoom((uid, screen) =>
+      watched.has(`${uid}:${String(screen)}`),
     );
 
     // The backend subscribes every track as it is published; the shared
@@ -349,24 +357,10 @@ describe("NativeRoom remote video", () => {
   });
 
   it("auto-played cameras: the backend's subscription is kept, and Stop watching drops it", async () => {
-    const room = createNativeRoom(audio);
     // RemoteTracks' rule with auto-play on: a camera is watched unless stopped.
     const stopped = new Set<number>();
-    const onRemoteVideo = vi.fn();
-    const handlers = createRoomEventHandlers({
-      isWatched: (uid: number, screen: boolean) => !screen && !stopped.has(uid),
-      getOnRemoteVideoCallback: () => onRemoteVideo,
-    } as unknown as RoomEventDeps);
-    room.on("trackPublished", (pub, p) => handlers.handleTrackPublished(pub as never, p as never));
-    room.on("trackSubscribed", (t, pub, p) =>
-      handlers.handleTrackSubscribed(t as never, pub as never, p as never),
-    );
-    await room.connect("u", "t");
-    vi.stubGlobal(
-      "MediaStream",
-      class {
-        constructor(readonly tracks: unknown[]) {}
-      },
+    const { room, onRemoteVideo } = await connectWatchingRoom(
+      (uid, screen) => !screen && !stopped.has(uid),
     );
 
     emit({

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { claimFocusRefusal, noteConnectFocus } from "./focusRefusal";
-import type { Payload } from "../connection/dispatchContext";
+import {
+  claimFocusRefusal,
+  noteConnectFocus,
+} from "../../../../src/features/channels/focusRefusal";
+import type { Payload } from "../../../../src/features/connection/dispatchContext";
 
 const refusal = (code: string): Payload<"error"> =>
   ({ code, message: "access denied" }) as Payload<"error">;

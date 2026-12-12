@@ -799,6 +799,22 @@ describe("handleVoiceState moderator flags", () => {
   });
 });
 
+/** Channel 4 holds members 7 and 8. */
+function seedChannelFourMembers(): void {
+  voiceStore.setState((prev) => ({
+    ...prev,
+    voiceUsers: new Map([
+      [
+        4,
+        new Map([
+          [7, member(7)],
+          [8, member(8)],
+        ]),
+      ],
+    ]),
+  }));
+}
+
 describe("snapshotReadyVoice resync details", () => {
   it("restates a mute toggled offline when no moderator flag was ever recorded", async () => {
     connect();
@@ -937,18 +953,7 @@ describe("snapshotReadyVoice resync details", () => {
 
   it("keeps a peer who is still in the channel, and forgets none of the others' decode lists", async () => {
     connect();
-    voiceStore.setState((prev) => ({
-      ...prev,
-      voiceUsers: new Map([
-        [
-          4,
-          new Map([
-            [7, member(7)],
-            [8, member(8)],
-          ]),
-        ],
-      ]),
-    }));
+    seedChannelFourMembers();
     setPeerVideoDecode(8, ["vp9"]);
 
     snapshotReadyVoice()(socketStub(), readyWith([voiceState({}), voiceState({ user_id: 8 })]));
@@ -960,18 +965,7 @@ describe("snapshotReadyVoice resync details", () => {
 
   it("does not compare rosters across a channel change", async () => {
     connect();
-    voiceStore.setState((prev) => ({
-      ...prev,
-      voiceUsers: new Map([
-        [
-          4,
-          new Map([
-            [7, member(7)],
-            [8, member(8)],
-          ]),
-        ],
-      ]),
-    }));
+    seedChannelFourMembers();
 
     snapshotReadyVoice()(socketStub(), readyWith([voiceState({ channel_id: 5 })]));
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pinnedFirst } from "./pinnedFirst";
+import { pinnedFirst } from "../../../../src/features/direct-messages/pinnedFirst";
 
 const dm = (id: number): { id: number } => ({ id });
 const ids = (list: readonly { id: number }[]): number[] => list.map((d) => d.id);
