@@ -102,6 +102,22 @@ func TestWALModeEnabledOnFile(t *testing.T) {
 	}
 }
 
+// Both pools of a file database wait 5s for the write lock rather than failing with SQLITE_BUSY at once.
+func TestOpenFile_BothPoolsWaitForTheWriteLock(t *testing.T) {
+	t.Parallel()
+	database, err := db.Open(filepath.Join(t.TempDir(), "busy.db"))
+	mustDo(t, "Open() error", err)
+	defer database.Close() //nolint:errcheck
+
+	for name, pool := range map[string]*sql.DB{"writer": database.SQLDb(), "reader": database.SQLReaderDB()} {
+		var ms int
+		mustDo(t, name+" PRAGMA busy_timeout", pool.QueryRowContext(context.Background(), "PRAGMA busy_timeout").Scan(&ms))
+		if ms != 5000 {
+			t.Errorf("%s busy_timeout = %d ms, want 5000", name, ms)
+		}
+	}
+}
+
 func TestForeignKeysEnabled(t *testing.T) {
 	t.Parallel()
 	database := openMemory(t)

@@ -383,6 +383,35 @@ func TestApplyStagedRestore_AdvancesRetryFloorBeforeSwap(t *testing.T) {
 	}
 }
 
+// A backup that has applied a migration this binary lacks is not staged: the boot that applies it
+// would refuse to open the result.
+func TestStageRestore_RefusesACopyFromANewerServer(t *testing.T) {
+	t.Parallel()
+	f := newStagedFixture(t)
+	conn, err := sql.Open("sqlite", f.backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"CREATE TABLE schema_versions (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))",
+		"INSERT INTO schema_versions (version) VALUES ('999_from_newer.sql')",
+	} {
+		if _, err := conn.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = StageRestore(context.Background(), f.live, f.backup, StagedRestoreMarker{Backup: "backup.db"})
+	if err == nil || !strings.Contains(err.Error(), "newer server") {
+		t.Fatalf("staging a newer server's copy = %v, want a refusal", err)
+	}
+	p, _ := newRestorePaths(f.live)
+	assertGone(t, p.staged, p.stagedTmp, p.marker)
+	assertRows(t, f.live, "live")
+}
+
 func TestStageRestore_RefusesSecondStageAndBadSource(t *testing.T) {
 	t.Parallel()
 	f := newStagedFixture(t)
