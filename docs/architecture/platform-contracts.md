@@ -48,7 +48,11 @@ with no republish), and WP M-11a (2026-10-16) widened the
 command). The
 three counts below are re-derived from the tree by
 `Client/tests/unit/platform-contracts-counts.test.ts`, and eslint rejects a
-static or dynamic native import anywhere else.
+static or dynamic native import anywhere else. The same test compares the
+argument keys of every call with its Rust command's parameters, the fields of
+struct arguments included, and `Client/tests/unit/android/pluginArguments.test.ts`
+compares the payloads Rust hands each Android plugin command with the
+`@InvokeArg` class the Kotlin side reads them into.
 **Closes:** `RL-02` / `L-02` (B1-8). **Executed by:** B7.
 
 OwnCord is a Tauri desktop app whose frontend talks to native APIs directly.
