@@ -1,0 +1,172 @@
+package service
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/storage"
+)
+
+// settingDef declares one server setting once: every fact the settings PATCH needs about a key is read from
+// its row, so a new setting is a row here plus the code that uses it.
+type settingDef struct {
+	key string
+	// normalize validates a PATCH value and returns the form stored; nil stores the value as sent (a row that
+	// is checked later against the database, like the welcome channel).
+	normalize func(key, value string) (string, error)
+	// ownerOnly: readable by MANAGE_SERVER, but a PATCH touching it must come from the Owner.
+	ownerOnly bool
+	// refusal, when set, refuses every PATCH of the key with "<key> is <refusal>, not here": a row config.yaml
+	// owns, or one with its own route.
+	refusal string
+}
+
+// settingDefs is every key the settings PATCH knows. Keys missing here are refused as unknown.
+var settingDefs = []settingDef{
+	{key: "server_name", normalize: withoutKey(NormalizeServerName)},
+	{key: "motd", normalize: withoutKey(NormalizeMotd)},
+	{key: AppealContactKey, normalize: withoutKey(NormalizeAppealContact)},
+	{key: "require_2fa", normalize: normalizeBitSetting},
+	{key: registrationModeKey, normalize: normalizeRegistrationModeSetting},
+	{key: "backup_schedule", normalize: normalizeBackupSetting, ownerOnly: true},
+	{key: "backup_retention", normalize: normalizeBackupRetention, ownerOnly: true},
+	{key: BackupScopeKey, normalize: normalizeBackupSetting, ownerOnly: true},
+	{key: BackupDiskAckKey, normalize: normalizeBackupSetting, ownerOnly: true},
+	{key: db.RetentionDaysKey, normalize: normalizeMessageRetention},
+	{key: UploadBlockedExtensionsKey, normalize: normalizeExtensionList, ownerOnly: true},
+	{key: UploadAllowedExtensionsKey, normalize: normalizeExtensionList, ownerOnly: true},
+	{key: AFKTimeoutKey, normalize: normalizeAFKTimeout},
+	{key: VoiceOwnerMovableKey, normalize: normalizeBoolSetting, ownerOnly: true},
+	{key: GameActivityEnabledKey, normalize: normalizeBoolSetting},
+	{key: WelcomeChannelKey},
+	{key: VoiceMaxVideoKbpsKey, normalize: normalizeVoiceMaxVideoKbps},
+	{key: VoiceRoomMaxUsersKey, normalize: normalizeVoiceRoomMaxUsers},
+	{key: ServerUploadMbpsKey, normalize: normalizeServerUploadMbps},
+	{key: DefaultNotificationLevelKey, normalize: NormalizeDefaultNotificationLevel},
+	{key: JoinAlarmCountKey, normalize: normalizeJoinAlarmSetting},
+	{key: JoinAlarmMinutesKey, normalize: normalizeJoinAlarmSetting},
+	{key: JoinAlarmAutoLockdownKey, normalize: normalizeJoinAlarmSetting},
+	{key: NewMemberWaitKey, normalize: normalizeNewMemberWait},
+	{key: MentionSpamLimitKey, normalize: normalizeMentionSpamLimit},
+	{key: VoiceTextChatEnabledKey, normalize: normalizeBoolSetting},
+
+	// Shown on the settings page but read by nothing: config.yaml owns them.
+	{key: "max_upload_bytes", refusal: "set in config.yaml"},
+	{key: "voice_quality", refusal: "set in config.yaml"},
+	// Their own route: the server icon is a file plus its hash (PUT /admin/api/server-icon), the lockdown rows
+	// go through /api/v1/server/lockdown.
+	{key: ServerIconKey, refusal: "set with the server icon upload"},
+	{key: db.LockdownUntilKey, refusal: "set with the lockdown switch"},
+	{key: db.LockdownReasonKey, refusal: "set with the lockdown switch"},
+}
+
+// settingsByKey indexes settingDefs; built once, never written after init.
+var settingsByKey = indexSettingDefs(settingDefs)
+
+func indexSettingDefs(defs []settingDef) map[string]*settingDef {
+	byKey := make(map[string]*settingDef, len(defs))
+	for i := range defs {
+		d := &defs[i]
+		if _, dup := byKey[d.key]; dup {
+			panic("service: setting " + d.key + " declared twice")
+		}
+		byKey[d.key] = d
+	}
+	return byKey
+}
+
+// IsOwnerOnlySettingKey reports whether a PATCH touching key must come from the Owner.
+func IsOwnerOnlySettingKey(key string) bool {
+	d, ok := settingsByKey[key]
+	return ok && d.ownerOnly
+}
+
+// writableSetting returns key's row, or the ErrBadRequest refusal for a key the PATCH must not write. %.0w
+// wraps ErrBadRequest without its text: the admin response bodies are pinned to exactly these messages.
+func writableSetting(key string) (*settingDef, error) {
+	d, ok := settingsByKey[key]
+	if !ok {
+		return nil, fmt.Errorf("unknown setting key: %q%.0w", key, ErrBadRequest)
+	}
+	if d.refusal != "" {
+		return nil, fmt.Errorf("%s is %s, not here%.0w", key, d.refusal, ErrBadRequest)
+	}
+	return d, nil
+}
+
+// normalizeSettingUpdates checks every key is writable, then normalizes every value; nothing is returned
+// unless all pass. Refusals come first so an unknown key is never reported as a bad value.
+func normalizeSettingUpdates(updates map[string]string) (map[string]string, error) {
+	defs := make(map[string]*settingDef, len(updates))
+	for key := range updates {
+		d, err := writableSetting(key)
+		if err != nil {
+			return nil, err
+		}
+		defs[key] = d
+	}
+	normalized := make(map[string]string, len(updates))
+	for key, value := range updates {
+		normalized[key] = value
+		if norm := defs[key].normalize; norm != nil {
+			v, err := norm(key, value)
+			if err != nil {
+				return nil, fmt.Errorf("%w%.0w", err, ErrBadRequest)
+			}
+			normalized[key] = v
+		}
+	}
+	return normalized, nil
+}
+
+// withoutKey adapts a normalizer whose messages already name its key.
+func withoutKey(fn func(value string) (string, error)) func(key, value string) (string, error) {
+	return func(_, value string) (string, error) { return fn(value) }
+}
+
+// normalizeBoolSetting stores a switch as "true" or "false".
+func normalizeBoolSetting(key, value string) (string, error) {
+	parsed, err := parseSettingsPatchBool(value)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", key, err)
+	}
+	return strconv.FormatBool(parsed), nil
+}
+
+// normalizeBitSetting stores a switch as "1" or "0" (require_2fa's stored form).
+func normalizeBitSetting(key, value string) (string, error) {
+	parsed, err := parseSettingsPatchBool(value)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", key, err)
+	}
+	if parsed {
+		return "1", nil
+	}
+	return "0", nil
+}
+
+func normalizeRegistrationModeSetting(key, value string) (string, error) {
+	mode, ok := ParseRegistrationMode(value)
+	if !ok {
+		return "", fmt.Errorf("%s: must be one of closed, invite, approval, open", key)
+	}
+	return string(mode), nil
+}
+
+func normalizeMessageRetention(key, value string) (string, error) {
+	return normalizeRetentionDays(key, value, RetentionMinDays, RetentionMaxDays)
+}
+
+func normalizeBackupRetention(key, value string) (string, error) {
+	return normalizeRetentionDays(key, value, BackupRetentionMinDays, BackupRetentionMaxDays)
+}
+
+func normalizeExtensionList(key, value string) (string, error) {
+	list, err := storage.ParseExtensionList(value)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", key, err)
+	}
+	return strings.Join(list, ","), nil
+}

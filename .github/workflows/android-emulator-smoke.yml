@@ -17,12 +17,15 @@
 #
 # Callers:
 #   * nightly-test-depth.yml, with `revision` set to the dev commit it pinned.
+#   * release.yml, with no `revision` (the tag's or the dry run's commit);
+#     `publish` needs it.
 #   * workflow_dispatch, on the dispatched ref, once this file is on the
 #     default branch.
 #
-# No cache is restored, so a release workflow may call this too (see
-# client-artifact-smoke.yml on caches in the release path). A cold build is
-# the price.
+# No cache is restored or saved, because the release calls this (see
+# client-artifact-smoke.yml on caches in the release path;
+# scripts/checks/check-workflow-guards.mjs enforces it). A cold build is the
+# price.
 name: Android Emulator Smoke
 
 on:
@@ -70,6 +73,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+          package-manager-cache: false
 
       # From src-tauri/ so rustup reads its rust-toolchain.toml and adds the
       # Android target to the pinned toolchain, as ci.yml's android-build does.

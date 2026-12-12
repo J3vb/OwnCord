@@ -201,8 +201,8 @@ env:
   # The livekit-server release OwnCord itself downloads
   # (livekitproc.DefaultVersion). Measuring a different SFU release than the
   # product ships would measure something no owner ever runs.
-  LIVEKIT_VERSION: "1.13.11"
-  LK_CLI_VERSION: "2.18.6"
+  LIVEKIT_VERSION: "1.14.0"
+  LK_CLI_VERSION: "2.20.2"
 
 jobs:
   # The run's profile and scale size, in one place. A dispatch passes its

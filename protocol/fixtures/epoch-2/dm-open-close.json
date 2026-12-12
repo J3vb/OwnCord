@@ -3,15 +3,6 @@
   "connections": {
     "a": [
       {
-        "dir": "s2c",
-        "frame": {
-          "payload": {
-            "channel_id": 3
-          },
-          "type": "dm_channel_close"
-        }
-      },
-      {
         "dir": "c2s",
         "frame": {
           "payload": {},
@@ -57,6 +48,15 @@
             "unread_count": 0
           },
           "type": "dm_channel_open"
+        }
+      },
+      {
+        "dir": "s2c",
+        "frame": {
+          "payload": {
+            "channel_id": 3
+          },
+          "type": "dm_channel_close"
         }
       },
       {

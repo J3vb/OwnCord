@@ -1,0 +1,192 @@
+# Weekly flake hunt: blocks nothing; a red run is the signal.
+#
+# Two kinds of leg, planned by scripts/checks/flake-hunt.mjs:
+#
+# - The real-server suite (Client E2E real server and media) in ci.yml's two
+#   shards, every test run several times with retries off. Red when a test
+#   failed in some repeats (a flake) or in all (broken on dev). Green when every
+#   repeat passed.
+# - The tests in Client/tests/e2e/quarantine.json, one leg per suite that has
+#   any, with OWNCORD_FLAKES=1 lifting the configs' grepInvert. Each entry is
+#   reported as passed N of N (a candidate to take out of quarantine) or still
+#   failing. The Windows native suite needs the E2E-only native build that only
+#   ci.yml may make, so its entries are listed in the plan, not run.
+#
+# Its own file, like nightly-docker-smoke.yml: its job names match no required
+# context, and the release gate (scripts/release/verify-nightly-drills.mjs)
+# does not read it.
+#
+# A schedule runs main's copy of this file, so a change here reaches the
+# schedule only after the next release. The schedule tests dev's tip; a
+# dispatch tests the ref it was started on
+# (`gh workflow run weekly-flake-hunt.yml --ref dev`). The plan and report
+# script and the quarantine list come from the tested revision.
+name: Weekly Flake Hunt
+
+on:
+  schedule:
+    # Saturday, clear of the nightlies (21:17-05:00 UTC) and the Sunday and
+    # Monday weekly runs, when few PRs wait for runners.
+    - cron: "41 13 * * 6"
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "Runs of each test (1-5)"
+        required: false
+        type: string
+        default: "3"
+      spec:
+        description: "Optional spec file filter for the real-server legs (a Playwright path regex, e.g. chat)"
+        required: false
+        type: string
+        default: ""
+
+# One hunt at a time: a second one waits instead of sharing runners and ports.
+concurrency:
+  group: weekly-flake-hunt-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan flake hunt
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pin.outputs.sha }}
+      repeat: ${{ steps.plan.outputs.repeat }}
+      legs: ${{ steps.plan.outputs.legs }}
+    steps:
+      - id: pin
+        env:
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = schedule ]; then
+            sha=$(git ls-remote "https://github.com/${REPO}" refs/heads/dev | cut -f1)
+          else
+            sha=$RUN_SHA
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Testing \`$sha\` with the workflow file from \`$WORKFLOW_SHA\` ($EVENT)." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the tested revision
+        env:
+          PIN_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a commit id: $PIN_SHA"; exit 1; }
+          git fetch --depth=1 origin "$PIN_SHA"
+          git checkout --detach "$PIN_SHA"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - id: plan
+        env:
+          # A dispatch input reaches the script only through the environment.
+          FLAKE_HUNT_REPEAT: ${{ inputs.repeat }}
+        run: node scripts/checks/flake-hunt.mjs plan >> "$GITHUB_OUTPUT"
+
+  # The same setup as ci.yml's client-fullstack-shard job (Go, npm ci, the
+  # shared Playwright install action and LiveKit), which also covers the admin,
+  # web and mocked suites a quarantine leg may run. Not shared with ci.yml: its
+  # jobs carry required-check names and change-selection conditions.
+  hunt:
+    name: Flake hunt (${{ matrix.label }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.legs) }}
+    defaults:
+      run:
+        working-directory: Client/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the tested revision
+        working-directory: .
+        env:
+          PIN_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a commit id: $PIN_SHA"; exit 1; }
+          git fetch --depth=1 origin "$PIN_SHA"
+          git checkout --detach "$PIN_SHA"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          check-latest: true
+          cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - run: npm ci
+      - name: Install Playwright browser
+        timeout-minutes: 12
+        uses: ./.github/actions/playwright-install # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+      - name: Cache livekit-server archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Client/tests/e2e/.bin/livekit-cache
+          key: livekit-archive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Client/tests/e2e/scripts/install-livekit.mjs') }}
+      - run: node tests/e2e/scripts/install-livekit.mjs
+      # Never fails on its own: the report step below judges the JSON report,
+      # and a run that wrote none (a build error) is red there.
+      - name: Run each test ${{ needs.plan.outputs.repeat }} times
+        env:
+          OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/Client/test-results/flake-hunt.json
+          MODE: ${{ matrix.mode }}
+          SCRIPT: ${{ matrix.script }}
+          SHARD: ${{ matrix.shard }}
+          SUITE: ${{ matrix.suite }}
+          GLOBAL_MS: ${{ matrix.global_ms }}
+          REPEAT: ${{ needs.plan.outputs.repeat }}
+          SPEC_FILTER: ${{ inputs.spec }}
+        run: |
+          set -uo pipefail
+          args=(--repeat-each="$REPEAT" --retries=0 "--reporter=list,json")
+          if [ "$MODE" = quarantine ]; then
+            export OWNCORD_FLAKES=1
+            args+=(--grep "$(node ../scripts/checks/flake-hunt.mjs grep "$SUITE")")
+          else
+            args+=(--shard="$SHARD" --max-failures=0 --global-timeout="$GLOBAL_MS")
+            if [ -n "$SPEC_FILTER" ]; then args+=(--pass-with-no-tests -- "$SPEC_FILTER"); fi
+          fi
+          npm run "$SCRIPT" -- "${args[@]}" || echo "Playwright exited $?; the report step judges the run."
+      - name: Report
+        if: ${{ !cancelled() }}
+        env:
+          LABEL: ${{ matrix.label }}
+          MODE: ${{ matrix.mode }}
+          SUITE: ${{ matrix.suite }}
+          SPEC_FILTER: ${{ inputs.spec }}
+        run: |
+          set -euo pipefail
+          args=(--json test-results/flake-hunt.json --label "$LABEL")
+          if [ "$MODE" = quarantine ]; then args+=(--quarantine "$SUITE"); fi
+          if [ -n "$SPEC_FILTER" ]; then args+=(--allow-empty); fi
+          node ../scripts/checks/flake-hunt.mjs report "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: flake-hunt-${{ matrix.id }}
+          path: |
+            Client/test-results/
+          retention-days: 14

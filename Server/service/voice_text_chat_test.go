@@ -15,7 +15,7 @@ func newVoiceTextChatFixture(t *testing.T) (*MessageService, *SettingsService, *
 	svc, _, database := newVoiceChatFixture(t)
 	svc.voiceTextChat = &voiceTextChat{st: database}
 	settings := NewSettingsService(database)
-	settings.onVoiceTextChat = svc.voiceTextChat.forget
+	settings.onSaved(svc.voiceTextChat.forget, VoiceTextChatEnabledKey)
 	return svc, settings, database
 }
 

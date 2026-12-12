@@ -154,7 +154,7 @@ const CHECK_SERVER = [
     "golangci-lint",
     ["run", "./..."],
     "Server",
-    "golangci-lint not on PATH — CI pins v2.14.0",
+    "golangci-lint not on PATH — CI pins v2.16.0",
   ),
   ...PROTOCOL_VERIFY,
   ...SQLC_VERIFY,
@@ -436,6 +436,9 @@ const CHECK_HYGIENE = [
   // The baseline-raise rule runs in baseline-label.yml; its self-test, which
   // also reads every listed baseline in the real tree, rides this job.
   step("node", ["--test", "scripts/checks/check-baseline-raises.test.mjs"], "."),
+  // weekly-flake-hunt.yml plans its legs and judges their reports with this
+  // script; the workflow blocks nothing, so its self-test rides this job.
+  step("node", ["--test", "scripts/checks/flake-hunt.test.mjs"], "."),
   // The ci-check skill's verdict line and flake matcher.
   step("node", ["--test", ".claude/skills/ci-check/scripts/ci-check.test.mjs"], "."),
 ];
