@@ -114,6 +114,7 @@ anything an operator must do first.)
 
 ### Changed
 
+- **The Android app no longer shows in Android TV launchers.** It is built for touch; phones and tablets are unchanged.
 - **Desktop app on Windows and Linux: one title bar instead of two.** The system title bar is gone; the app's own bar has Minimize, Maximize and Close, and you drag it to move the window. Under Command Deck it is the top bar with the server name and search; in Classic a slim bar shows the server's icon and name. Hovering Maximize on Windows 11 still shows the snap layouts. Tiling window managers (Hyprland, Sway, i3) get Close only.
 - **The bundled LiveKit voice server moves from 1.13.11 to 1.14.0.** No configuration change for the shipped setup. If you run LiveKit as its own container (`docker-compose.yml`), pull the new image too; if you pinned `voice.livekit_version`, raise it to `1.14.0`.
 - **Quick setup is now the main button in the setup wizard.** It creates your admin account with the recommended settings in one step; **Choose the settings myself** still walks through every option.

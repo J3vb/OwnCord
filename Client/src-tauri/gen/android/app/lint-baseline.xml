@@ -1,26 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <issues format="6" by="lint 9.3.1" type="baseline" client="gradle" dependencies="false" name="AGP (9.3.1)" variant="all" version="9.3.1">
 
-    <issue
-        id="MissingTvBanner"
-        message="Expecting `android:banner` with the `&lt;application>` tag or each Leanback launcher activity"
-        errorLine1="    &lt;application"
-        errorLine2="     ~~~~~~~~~~~">
-        <location
-            file="src/main/AndroidManifest.xml"
-            line="46"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="ImpliedTouchscreenHardware"
-        message="Hardware feature `android.hardware.touchscreen` not explicitly marked as optional "
-        errorLine1="&lt;manifest xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;>"
-        errorLine2=" ~~~~~~~~">
-        <location
-            file="src/main/AndroidManifest.xml"
-            line="2"
-            column="2"/>
-    </issue>
-
 </issues>

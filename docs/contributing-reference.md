@@ -265,9 +265,9 @@ it can go, and each needs a row in `Client/scripts/third-party-notices.mjs`.
   Lint (`:app:lintArm64Debug`, configured in the `lint` block of
   `app/build.gradle.kts`). Any Lint error fails the job, including a call to
   an API above minSdk 28 without an `SDK_INT` check (`NewApi`, `InlinedApi`);
-  the reports are uploaded as the `android-lint-<sha>` artifact. Errors known
-  when Lint was added sit in `app/lint-baseline.xml`, which may only shrink: a
-  new entry needs the `raise-baseline` label.
+  the reports are uploaded as the `android-lint-<sha>` artifact.
+  `app/lint-baseline.xml` lists accepted errors; it is empty and may only
+  shrink: a new entry needs the `raise-baseline` label.
 - **Started on an emulator:** `android-emulator-smoke.yml`, called by Nightly
   Test Depth and by `release.yml` (whose `publish` job needs it), builds the
   release APK for x86_64, installs it on an x86_64 emulator and fails unless
