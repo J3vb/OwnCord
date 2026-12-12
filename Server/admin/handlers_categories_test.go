@@ -9,6 +9,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // WP 6.5a: the category routes under mountChannelActionRoutes.
@@ -23,7 +24,7 @@ type categoryFixture struct {
 
 func newCategoryFixture(t *testing.T) *categoryFixture {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	return &categoryFixture{
 		t:        t,

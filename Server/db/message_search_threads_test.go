@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func seedThreadRow(t *testing.T, database *db.DB, parent int64, name string) int64 {
@@ -25,7 +26,7 @@ func seedThreadRow(t *testing.T, database *db.DB, parent int64, name string) int
 func TestSearchFiltered_ThreadsExpandedInSQL(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "tu")
 	parent, other := seedChannel(t, database, "parent"), seedChannel(t, database, "other")
 	last := seedThreadRow(t, database, parent, "t-last")
@@ -59,7 +60,7 @@ func TestSearchFiltered_ThreadsExpandedInSQL(t *testing.T) {
 func TestSearchFiltered_ThreadsWithDateBoundAndImportedScope(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	u := seedUser(t, database, "tu2")
 	native, imported := seedChannel(t, database, "native"), seedChannel(t, database, "imported")
 	if _, err := database.ExecContext(ctx, `INSERT INTO import_jobs (channel_id) VALUES (?)`, imported); err != nil {

@@ -3,11 +3,11 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
-// IsMessageDeleted reads the real messages table, so these tests use the
-// package's full-migration opener (migrated_db_test.go) rather than the
-// minimal shared testSchema fixture.
+// IsMessageDeleted reads the real messages table.
 //
 // The three answers are distinct on purpose: the attachment-access path that
 // asks this treats "no row" as "no tombstone to enforce" and falls through to
@@ -15,7 +15,7 @@ import (
 
 func TestIsMessageDeleted_ReportsTheFlagAndTheRow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	if _, err := database.ExecContext(ctx,
@@ -55,7 +55,7 @@ func TestIsMessageDeleted_ReportsTheFlagAndTheRow(t *testing.T) {
 
 func TestIsMessageDeleted_SurfacesAQueryFailure(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	// Without the table the read cannot answer; that must be an error rather

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -14,7 +15,7 @@ import (
 // a save hands the hub the stored value so it can clear shown games and tell
 // open clients.
 func TestPatchSettings_GameActivityEnabled_ManageServerAllowed_AppliesPolicy(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "gamanager")
@@ -49,7 +50,7 @@ func TestPatchSettings_GameActivityEnabled_ManageServerAllowed_AppliesPolicy(t *
 }
 
 func TestPatchSettings_OtherKey_DoesNotApplyGameActivityPolicy(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "gaother")
@@ -64,7 +65,7 @@ func TestPatchSettings_OtherKey_DoesNotApplyGameActivityPolicy(t *testing.T) {
 
 // A video cap save hands the hub the stored kbit/s so live shares follow it.
 func TestPatchSettings_VoiceMaxVideoKbps_AppliesCap(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "vcmanager")

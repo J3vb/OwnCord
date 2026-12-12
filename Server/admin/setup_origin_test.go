@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The setup endpoint creates the server owner, so its Origin gate is pinned at
@@ -35,7 +36,7 @@ func TestSetup_OriginGate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			database := openAdminTestDB(t)
+			database := testdb.Open(t)
 			handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, tt.allowed, newTestServices(database))
 
 			req := httptest.NewRequest(http.MethodPost, "/setup", strings.NewReader(`{"username":"owner","password":"correct-horse"}`))

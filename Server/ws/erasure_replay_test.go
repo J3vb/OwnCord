@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -17,7 +18,7 @@ import (
 // no test waits for: only an explicit barrier writes the rows.
 func newReplayPipeline(t *testing.T) (*ws.Hub, *db.DB, *service.Services, *ws.EventPersister, context.Context) {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, Limiter: limiter, Services: svc})
@@ -135,7 +136,7 @@ func sawType(ch <-chan []byte, want string) bool {
 }
 
 func TestEventPersister_FlushIsABarrier(t *testing.T) {
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	p := ws.NewEventPersister(database, 16, 8, time.Hour)
 	// Not started: nothing to wait for.
 	if err := p.Flush(context.Background()); err != nil {

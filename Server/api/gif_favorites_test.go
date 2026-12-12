@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -38,7 +39,7 @@ func gifFavList(t *testing.T, router http.Handler, token string) []map[string]st
 
 func TestGIFFavorites_RequireAuth(t *testing.T) {
 	t.Parallel()
-	router := buildGIFFavoritesRouter(newMigratedAuthTestDB(t))
+	router := buildGIFFavoritesRouter(testdb.Open(t))
 	for _, m := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		if rr := gifFavDo(t, router, m, "/api/v1/gif/favorites", "", ""); rr.Code != http.StatusUnauthorized {
 			t.Errorf("%s without token = %d, want 401", m, rr.Code)
@@ -48,7 +49,7 @@ func TestGIFFavorites_RequireAuth(t *testing.T) {
 
 func TestGIFFavorites_AddListRemove(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "favuser", 4)
 	router := buildGIFFavoritesRouter(database)
 
@@ -72,7 +73,7 @@ func TestGIFFavorites_AddListRemove(t *testing.T) {
 
 func TestGIFFavorites_EmptyPreviewIsRejected(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "favuser", 4)
 	router := buildGIFFavoritesRouter(database)
 	rec := gifFavDo(t, router, http.MethodPut, "/api/v1/gif/favorites", token, `{"url":"https://media.klipy.com/a.gif"}`)
@@ -84,7 +85,7 @@ func TestGIFFavorites_EmptyPreviewIsRejected(t *testing.T) {
 
 func TestGIFFavorites_LongTitleIsTruncatedOnRuneBoundary(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "favuser", 4)
 	router := buildGIFFavoritesRouter(database)
 	title := strings.Repeat("猫", 70)
@@ -103,7 +104,7 @@ func TestGIFFavorites_LongTitleIsTruncatedOnRuneBoundary(t *testing.T) {
 
 func TestGIFFavorites_RejectsDisallowedURLs(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "favuser", 4)
 	router := buildGIFFavoritesRouter(database)
 	for _, u := range []string{
@@ -131,7 +132,7 @@ func TestGIFFavorites_RejectsDisallowedURLs(t *testing.T) {
 
 func TestGIFFavorites_CapReturnsConflict(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "favuser", 4)
 	router := buildGIFFavoritesRouter(database)
 	for i := range db.MaxGIFFavorites {
@@ -148,7 +149,7 @@ func TestGIFFavorites_CapReturnsConflict(t *testing.T) {
 
 func TestGIFFavorites_AreIsolatedPerUser(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	alice := profileCreateToken(t, database, "alice", 4)
 	bob := profileCreateToken(t, database, "bob", 4)
 	router := buildGIFFavoritesRouter(database)

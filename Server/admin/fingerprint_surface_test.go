@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // serveCert installs a fixed served certificate for the test and clears it
@@ -56,7 +57,7 @@ func TestSetup_FinishStepCarriesCertificateFingerprint(t *testing.T) {
 	const fp = "11:22:33:44"
 	serveCert(t, "self_signed", fp)
 
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	rr := doRequest(t, handler, http.MethodPost, "/setup", "", map[string]string{
@@ -75,7 +76,7 @@ func TestSetup_FinishStepCarriesCertificateFingerprint(t *testing.T) {
 func TestSetup_FinishStepOmitsFingerprintWhenWizardChangesTLSMode(t *testing.T) {
 	serveCert(t, "self_signed", "11:22:33:44")
 
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	handler := wizardHandler(t, database, cfgPath, make(chan string, 1))
 

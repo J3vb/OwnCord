@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -50,7 +51,7 @@ func authOKFileTypes(t *testing.T, hub *ws.Hub, user *db.User) uploadPolicyLists
 
 func uploadPolicyHub(t *testing.T, saved *savedFileTypes) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{
 		DB:              database,
 		UploadPolicy:    ws.UploadPolicy{MaxUploadBytes: 10 << 20},

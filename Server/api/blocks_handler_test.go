@@ -5,13 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The /api/v1/blocks routes are mounted by MountDMRoutes but were never
 // exercised: handleListBlocks, handleBlockUser and handleUnblockUser had no
 // test hitting them, so the whole blocking feature was untested from the REST
 // edge down to the database. These tests reuse the DM harness
-// (newDMTestDB / buildDMRouter / dmCreateToken) since the routes share a mount.
+// (buildDMRouter / dmCreateToken) since the routes share a mount.
 
 // dmPut issues a PUT against the DM/blocks router. The existing helpers cover
 // POST, GET and DELETE only.
@@ -36,7 +38,7 @@ func decodeBlockedIDs(t *testing.T, rr *httptest.ResponseRecorder) []int64 {
 
 func TestBlockUser_Success(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 	dmCreateToken(t, database, "bob", 4) // user id 2
@@ -55,7 +57,7 @@ func TestBlockUser_Success(t *testing.T) {
 
 func TestBlockUser_SelfBlockRejected(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 
@@ -65,7 +67,7 @@ func TestBlockUser_SelfBlockRejected(t *testing.T) {
 
 func TestBlockUser_UnknownTarget(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 
@@ -75,7 +77,7 @@ func TestBlockUser_UnknownTarget(t *testing.T) {
 
 func TestBlockUser_InvalidUserID(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 
@@ -85,7 +87,7 @@ func TestBlockUser_InvalidUserID(t *testing.T) {
 
 func TestBlockUser_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	dmCreateToken(t, database, "bob", 4)
 
@@ -97,7 +99,7 @@ func TestBlockUser_Unauthorized(t *testing.T) {
 
 func TestUnblockUser_Success(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 	dmCreateToken(t, database, "bob", 4)
@@ -120,7 +122,7 @@ func TestUnblockUser_Success(t *testing.T) {
 
 func TestUnblockUser_NotBlockedStillSucceeds(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 	dmCreateToken(t, database, "bob", 4)
@@ -132,7 +134,7 @@ func TestUnblockUser_NotBlockedStillSucceeds(t *testing.T) {
 
 func TestUnblockUser_InvalidUserID(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 
@@ -142,7 +144,7 @@ func TestUnblockUser_InvalidUserID(t *testing.T) {
 
 func TestUnblockUser_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 
 	rr := dmDelete(t, router, "/api/v1/blocks/2", "")
@@ -153,7 +155,7 @@ func TestUnblockUser_Unauthorized(t *testing.T) {
 
 func TestListBlocks_EmptyArray(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 
@@ -172,7 +174,7 @@ func TestListBlocks_EmptyArray(t *testing.T) {
 
 func TestListBlocks_ReturnsBlockedIDs(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	alice := dmCreateToken(t, database, "alice", 4)
 	bob := dmCreateToken(t, database, "bob", 4)
@@ -201,7 +203,7 @@ func TestListBlocks_ReturnsBlockedIDs(t *testing.T) {
 
 func TestListBlocks_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 
 	rr := dmGet(t, router, "/api/v1/blocks", "")

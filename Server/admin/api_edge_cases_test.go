@@ -15,6 +15,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── handlePatchUser — self-modification guard ─────────────────────────────
@@ -37,7 +38,7 @@ func TestAdminAPI_PatchUser_UnbanUser(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
 	// Create and ban a target user first.
-	targetUID := mustCreateUser(t, database, "unbanme", "hash", 3)
+	targetUID := mustCreateUser(t, database, "unbanme", "hash", 4)
 	_ = database.BanUser(context.Background(), targetUID, "test ban", nil)
 
 	body := map[string]any{"banned": false}
@@ -57,7 +58,7 @@ func TestAdminAPI_PatchUser_UnbanUser(t *testing.T) {
 func TestAdminAPI_PatchUser_TempBan(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "tempbanme", "hash", 3)
+	targetUID := mustCreateUser(t, database, "tempbanme", "hash", 4)
 
 	body := map[string]any{"banned": true, "ban_reason": "cooling off", "ban_duration_hours": 24}
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, body)
@@ -77,7 +78,7 @@ func TestAdminAPI_PatchUser_TempBan(t *testing.T) {
 func TestAdminAPI_PatchUser_TempBanOutOfRange(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "toolongban", "hash", 3)
+	targetUID := mustCreateUser(t, database, "toolongban", "hash", 4)
 
 	for _, hours := range []int{-1, 24*365 + 1} {
 		body := map[string]any{"banned": true, "ban_duration_hours": hours}
@@ -92,7 +93,7 @@ func TestAdminAPI_PatchUser_TempBanOutOfRange(t *testing.T) {
 func TestAdminAPI_PatchUser_InvalidBody(t *testing.T) {
 	database, handler, token := newAdminHarnessNoHub(t)
 
-	targetUID := mustCreateUser(t, database, "invalidbody", "hash", 3)
+	targetUID := mustCreateUser(t, database, "invalidbody", "hash", 4)
 
 	w := doRawJSON(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, "not-json")
 
@@ -371,7 +372,7 @@ func TestAdminAPI_ListUsers_InvalidLimitParam(t *testing.T) {
 func TestAdminAPI_PatchUser_BanNilHubDoesNotPanic(t *testing.T) {
 	database, handler, token := newAdminHarnessNoHub(t)
 
-	targetUID := mustCreateUser(t, database, "ban-nohub", "hash", 3)
+	targetUID := mustCreateUser(t, database, "ban-nohub", "hash", 4)
 
 	body := map[string]any{"banned": true, "ban_reason": "nil hub test"}
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, body)
@@ -389,7 +390,7 @@ func TestAdminAPI_PatchUser_BanNilHubDoesNotPanic(t *testing.T) {
 // single-use log stream tickets and rejects both ticket reuse and the old
 // token-in-query flow.
 func TestAdminAPI_LogStreamTicketFlow(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	logBuf := admin.NewRingBuffer(8)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, logBuf, nil, newTestServices(database))
 	token := createAdminUser(t, database)
@@ -463,7 +464,7 @@ func TestAdminAPI_LogStreamTicketFlow(t *testing.T) {
 	if err := json.Unmarshal(ticketResp.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal restored ticket response: %v", err)
 	}
-	if err := database.UpdateUserRole(context.Background(), 1, 3); err != nil {
+	if err := database.UpdateUserRole(context.Background(), 1, 4); err != nil {
 		t.Fatalf("UpdateUserRole: %v", err)
 	}
 	demotedResp, err := http.Get(srv.URL + "/logs/stream?ticket=" + payload.Ticket)
@@ -483,7 +484,7 @@ func TestAdminAPI_LogStreamTicketFlow(t *testing.T) {
 func TestAdminAPI_PatchUser_RoleChangeNilHubDoesNotPanic(t *testing.T) {
 	database, handler, token := newAdminHarnessNoHub(t)
 
-	targetUID := mustCreateUser(t, database, "role-nohub", "hash", 3)
+	targetUID := mustCreateUser(t, database, "role-nohub", "hash", 4)
 
 	body := map[string]any{"role_id": float64(2)}
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, body)
@@ -504,7 +505,7 @@ func TestAdminAPI_PatchUser_RoleChangeNilHubDoesNotPanic(t *testing.T) {
 func TestAdminAPI_PatchUser_BanWithoutReason(t *testing.T) {
 	database, handler, token := newAdminHarness(t)
 
-	targetUID := mustCreateUser(t, database, "banwithout", "hash", 3)
+	targetUID := mustCreateUser(t, database, "banwithout", "hash", 4)
 
 	// No ban_reason in body — the nil check in handlePatchUser uses empty string.
 	body := map[string]any{"banned": true}
@@ -518,12 +519,12 @@ func TestAdminAPI_PatchUser_BanWithoutReason(t *testing.T) {
 // TestAdminAPI_PatchUser_RoleChangeBroadcast verifies that changing a user's
 // role enqueues a member_update for that user via the hub's role-refresh worker.
 func TestAdminAPI_PatchUser_RoleChangeBroadcast(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, nil))
 	token := createAdminUser(t, database)
 
-	targetUID := mustCreateUser(t, database, "rolebroadcast", "hash", 3)
+	targetUID := mustCreateUser(t, database, "rolebroadcast", "hash", 4)
 
 	body := map[string]any{"role_id": float64(2)}
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(targetUID), token, body)
@@ -539,7 +540,7 @@ func TestAdminAPI_PatchUser_RoleChangeBroadcast(t *testing.T) {
 // TestAdminAPI_SetupStatus_NeedsSetup verifies that GET /setup/status returns
 // needs_setup=true when the database has no users.
 func TestAdminAPI_SetupStatus_NeedsSetup(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodGet, "/setup/status", "", nil)
@@ -554,7 +555,7 @@ func TestAdminAPI_SetupStatus_NeedsSetup(t *testing.T) {
 
 // TestAdminAPI_SetupStatus_AlreadySetup verifies needs_setup=false when users exist.
 func TestAdminAPI_SetupStatus_AlreadySetup(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	_, _ = database.CreateUser(context.Background(), "existing", "hash", 1)
@@ -572,7 +573,7 @@ func TestAdminAPI_SetupStatus_AlreadySetup(t *testing.T) {
 // TestAdminAPI_Setup_Success verifies the full setup flow creates an owner,
 // session, channel, and invite.
 func TestAdminAPI_Setup_Success(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	body := map[string]string{
@@ -598,7 +599,7 @@ func TestAdminAPI_Setup_Success(t *testing.T) {
 // TestAdminAPI_Setup_AlreadyCompleted verifies that POST /setup returns 403
 // when users already exist.
 func TestAdminAPI_Setup_AlreadyCompleted(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	_, _ = database.CreateUser(context.Background(), "existing", "hash", 1)
@@ -615,7 +616,7 @@ func TestAdminAPI_Setup_AlreadyCompleted(t *testing.T) {
 // TestAdminAPI_Setup_MissingFields verifies that POST /setup with empty
 // username or password returns 400.
 func TestAdminAPI_Setup_MissingFields(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	body := map[string]string{
@@ -629,7 +630,7 @@ func TestAdminAPI_Setup_MissingFields(t *testing.T) {
 
 // TestAdminAPI_Setup_WeakPassword verifies that a weak password is rejected.
 func TestAdminAPI_Setup_WeakPassword(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	body := map[string]string{
@@ -643,7 +644,7 @@ func TestAdminAPI_Setup_WeakPassword(t *testing.T) {
 
 // TestAdminAPI_Setup_InvalidBody verifies that a non-JSON body returns 400.
 func TestAdminAPI_Setup_InvalidBody(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	req := httptest.NewRequest(http.MethodPost, "/setup", bytes.NewReader([]byte("not-json")))

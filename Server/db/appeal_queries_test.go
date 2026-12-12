@@ -9,6 +9,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/dbgen"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -19,7 +20,7 @@ import (
 // moderator and two plain members.
 func newAppealQueriesTestDB(t *testing.T) (database *db.DB, ownerID, modID, memberID, member2ID int64) {
 	t.Helper()
-	database = openMigratedMemory(t)
+	database = testdb.Open(t)
 	ownerID = mustCreateUser(t, database, "aq-owner", "hash", 1)
 	modID = mustCreateUser(t, database, "aq-mod", "hash", 3)
 	memberID = mustCreateUser(t, database, "aq-member", "hash", 4)
@@ -435,7 +436,7 @@ func TestAssignAppealForced_BitRevokedBeforeTxRefuses(t *testing.T) {
 // fresh in-tx count sees the newly-promoted second moderator and correctly
 // refuses with AppealWriteSelfReview instead.
 func TestDecideAppealTx_EligibilityCountIsFreshInsideTheTransaction(t *testing.T) {
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	modID, err := database.CreateUser(ctx, "f2-sole-mod", "hash", 3) // Moderator: MODERATE_MEMBERS
@@ -477,7 +478,7 @@ func TestDecideAppealTx_EligibilityCountIsFreshInsideTheTransaction(t *testing.T
 // exact pre-BeginTx gap. If the eligibility test still ran before either
 // assignment transaction opened, this self-assign would wrongly succeed.
 func TestAssignAppealTx_EligibilityCheckIsFreshInsideTheTransaction(t *testing.T) {
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	modID := mustCreateUser(t, database, "assigntx-sole-mod", "hash", 3)
@@ -508,14 +509,14 @@ func TestAssignAppealTx_EligibilityCheckIsFreshInsideTheTransaction(t *testing.T
 // eligible moderator is promoted in the exact pre-BeginTx gap
 // (forceReassignPreBeginTxHook).
 // TestAssignAppealForced_EligibilityCheckIsFreshInsideTheTransaction uses a
-// bare database (openMigratedMemory, no default Owner/Administrator user)
+// bare database (testdb.Open, no default Owner/Administrator user)
 // so the eligible-moderator count genuinely starts at zero — with
 // newAppealQueriesTestDB's own seeded Administrator owner present, that
 // owner would always count as a second eligible moderator regardless of
 // secondModID, and the test would pass for the wrong reason (masking
 // exactly the bug this test exists to catch).
 func TestAssignAppealForced_EligibilityCheckIsFreshInsideTheTransaction(t *testing.T) {
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	modID := mustCreateUser(t, database, "assignforced-mod", "hash", 3)
@@ -1053,14 +1054,14 @@ func TestAppealQueries_CountEligibleModerators_LapsedBanCountsAsEligible(t *test
 // so the sole-moderator self-review escape must NOT apply when a real
 // decide's decider took the appealed action themself.
 //
-// Uses openMigratedMemory (no seeded Owner/Administrator user), the same
+// Uses testdb.Open (no seeded Owner/Administrator user), the same
 // reason TestAssignAppealForced_EligibilityCheckIsFreshInsideTheTransaction
 // does: newAppealQueriesTestDB's own Administrator owner would always count
 // as a second eligible moderator regardless of secondModID's ban, masking
 // exactly the bug this test exists to catch.
 func TestDecideAppealTx_LapsedBanOnSecondModeratorCountsAsEligibleForSelfReview(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	modID, err := database.CreateUser(ctx, "lapsed-sole-mod", "hash", 3) // Moderator: MODERATE_MEMBERS

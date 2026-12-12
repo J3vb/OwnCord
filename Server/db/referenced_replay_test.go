@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A reply frame embeds its parent's snippet, so purging the parent (retention
@@ -10,7 +12,7 @@ import (
 // too, or the snippet stays replayable.
 func TestReplayPurge_NamesTheReferencedParent(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	persistFrame(t, database, 1, 7, "chat_message", map[string]any{
 		"id": 300, "channel_id": 7, "content": "re", "user": map[string]any{"id": 2},

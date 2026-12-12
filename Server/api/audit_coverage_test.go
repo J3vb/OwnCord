@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestAuditCoverage_APIMutations is the B2-6 audit table for the
@@ -43,7 +44,7 @@ func TestAuditCoverage_APIMutations(t *testing.T) {
 		run    func(t *testing.T) (*audittest.Recorder, []string)
 	}{
 		{"totp enable", "totp_enabled", func(t *testing.T) (*audittest.Recorder, []string) {
-			database := newAuthTestDB(t)
+			database := testdb.Open(t)
 			router := buildAuthRouter(database, auth.NewRateLimiter())
 			token := loginAndGetToken(t, router, database, "totpenable", 4)
 			rec := audittest.Install(t, database)
@@ -51,7 +52,7 @@ func TestAuditCoverage_APIMutations(t *testing.T) {
 			return rec, []string{password, token, secret, code}
 		}},
 		{"totp disable", "totp_disabled", func(t *testing.T) (*audittest.Recorder, []string) {
-			database := newAuthTestDB(t)
+			database := testdb.Open(t)
 			router := buildAuthRouter(database, auth.NewRateLimiter())
 			token := loginAndGetToken(t, router, database, "totpdisable", 4)
 			secret, code := enrolTOTP(t, router, token)
@@ -62,7 +63,7 @@ func TestAuditCoverage_APIMutations(t *testing.T) {
 			return rec, []string{password, token, secret, code}
 		}},
 		{"recovery codes regenerate", "recovery_codes_regenerated", func(t *testing.T) (*audittest.Recorder, []string) {
-			database := newAuthTestDB(t)
+			database := testdb.Open(t)
 			router := buildAuthRouter(database, auth.NewRateLimiter())
 			token := loginAndGetToken(t, router, database, "totpregen", 4)
 			secret, code := enrolTOTP(t, router, token)
@@ -77,7 +78,7 @@ func TestAuditCoverage_APIMutations(t *testing.T) {
 			return rec, append([]string{password, token, secret, code}, resp.BackupCodes...)
 		}},
 		{"account delete", "account_deleted", func(t *testing.T) (*audittest.Recorder, []string) {
-			database := newMigratedAuthTestDB(t)
+			database := testdb.Open(t)
 			router := buildAuthRouter(database, auth.NewRateLimiter())
 			hash, _ := auth.HashPassword(password)
 			uid := mustCreateUser(t, database, "selfdelete", hash, 4)

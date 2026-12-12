@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── Channel-type validation (via POST /channels) ───────────────────────────
@@ -22,7 +23,7 @@ import (
 
 func newChannelTestAPI(t *testing.T) (http.Handler, string, *db.DB) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	return handler, createAdminUser(t, database), database
 }
@@ -76,8 +77,7 @@ func TestCreateChannel_UnknownTypeRejected(t *testing.T) {
 // A forum is a creatable type (WP 6.9d): the channel comes back typed forum,
 // with its settings at their defaults and an empty tag list.
 func TestCreateChannel_ForumAccepted(t *testing.T) {
-	// The real migrations: the shared test schema has no forum tables.
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 

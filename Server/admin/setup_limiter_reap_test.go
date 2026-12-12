@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestSetupLimiter_ReapsStaleEntries pins OC-0076: setupLimiter — the
@@ -30,7 +31,7 @@ func TestSetupLimiter_ReapsStaleEntries(t *testing.T) {
 		restoreHook := admin.CaptureSetupLimiter(func(rl *auth.RateLimiter) { limiter = rl })
 		defer restoreHook()
 
-		database := openAdminTestDB(t)
+		database := testdb.Open(t)
 		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 		if limiter == nil {

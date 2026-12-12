@@ -14,6 +14,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"github.com/go-chi/chi/v5"
@@ -128,7 +129,7 @@ type membersFixture struct {
 
 func newMembersFixture(t *testing.T) *membersFixture {
 	t.Helper()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &recordingBroadcaster{}
 	router := buildLimitedDMRouter(database, bc, nil)
 	tokens := make([]string, 0, 5)
@@ -469,7 +470,7 @@ func TestRename_WritesRowAndUnchangedSendsNothing(t *testing.T) {
 
 func TestGroupRoutes_RateLimitedPerUser(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &recordingBroadcaster{}
 	limiter := auth.NewRateLimiter()
 	router := buildLimitedDMRouter(database, bc, limiter)

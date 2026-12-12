@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 type webhookFixture struct {
@@ -18,7 +19,7 @@ type webhookFixture struct {
 
 func seedWebhookFixture(t *testing.T) webhookFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	admin := seedUser(t, database, "admin")
 	ch := seedChannel(t, database, "general")
 	w, err := database.CreateWebhook(context.Background(), db.NewWebhook{ChannelID: ch, Name: "Deploys", TokenHash: []byte("h1"), CreatedBy: admin})
@@ -148,7 +149,7 @@ func TestCreateWebhook_LimitAndAccountNameTaken(t *testing.T) {
 	}
 
 	// An ordinary account holding the reserved name blocks the hidden account, and the insert rolls back.
-	clash := openMigratedMemory(t)
+	clash := testdb.Open(t)
 	ch := seedChannel(t, clash, "general")
 	admin := seedUser(t, clash, "admin")
 	seedUser(t, clash, db.WebhookAccountName)

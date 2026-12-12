@@ -26,6 +26,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // confirmHeader names the sensitive keys a PATCH deliberately changes; the
@@ -39,7 +40,7 @@ func newSensitiveFixture(t *testing.T, adminCIDRs string, overrides string) conf
 	t.Helper()
 	t.Setenv("OWNCORD_CONTAINER", "0")
 	t.Cleanup(admin.ResetRestartState)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dataDir := t.TempDir()
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	yaml := "server:\n  data_dir: \"" + filepath.ToSlash(dataDir) + "\"\n  admin_allowed_cidrs: " + adminCIDRs + "\n"

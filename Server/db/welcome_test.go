@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestInsertWelcomeRow_WritesKind8AndAdvancesReadState(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice")
 	ch := mustCreateChannel(t, database, "lobby", "text", "", "", 0)
@@ -39,7 +40,7 @@ func TestInsertWelcomeRow_WritesKind8AndAdvancesReadState(t *testing.T) {
 
 func TestGetReferencedMessages_WelcomeRowIsRepliable(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice")
 	ch, _ := database.CreateChannel(ctx, "lobby", "text", "", "", 0)

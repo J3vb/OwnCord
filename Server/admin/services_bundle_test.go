@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -13,7 +14,7 @@ import (
 // of the server; filling admin's fallbacks into it would make every later
 // reader of that bundle observe admin's wiring instead of the root's own.
 func TestNewAdminAPI_DoesNotMutateCallerBundle(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 
 	// Deliberately empty: every fallback fires.
 	svc := &service.Services{}

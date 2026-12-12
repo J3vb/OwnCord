@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedImported writes a message owned by owner and an import author row for it.
@@ -22,7 +23,7 @@ func seedImported(t *testing.T, database *db.DB, ch, owner int64, content, name 
 
 func TestImportedAuthor_HistoryAndPins(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedUser(t, database, "importer")
 	alice := seedUser(t, database, "alice")
@@ -74,7 +75,7 @@ func TestImportedAuthor_HistoryAndPins(t *testing.T) {
 
 func TestImportedAuthor_NullColourOmitted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "importer")
 	ch := seedChannel(t, database, "general")
 	seedImported(t, database, ch, owner, "hi", "Bob", nil)
@@ -86,7 +87,7 @@ func TestImportedAuthor_NullColourOmitted(t *testing.T) {
 
 func TestImportedAuthor_ReplyPreview(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedUser(t, database, "importer")
 	alice := seedUser(t, database, "alice")
@@ -104,7 +105,7 @@ func TestImportedAuthor_ReplyPreview(t *testing.T) {
 
 func TestImportedAuthor_Search(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedUser(t, database, "importer")
 	alice := seedUser(t, database, "alice")

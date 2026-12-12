@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestChannelCategories_CreateRenameDeleteRoundTrip(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	a, err := database.CreateChannelCategory(ctx, "Games")
@@ -51,7 +52,7 @@ func TestChannelCategories_CreateRenameDeleteRoundTrip(t *testing.T) {
 // current set writes nothing.
 func TestChannelCategories_ReorderRefusesAStaleSetAndWritesNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	ids := make([]int64, 0, 3)
 	for _, n := range []string{"A", "B", "C"} {
@@ -94,7 +95,7 @@ func TestChannelCategories_ReorderRefusesAStaleSetAndWritesNothing(t *testing.T)
 // is current, and the table never ends up with duplicate or missing positions.
 func TestChannelCategories_ConcurrentReordersLeaveAPermutation(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	ids := make([]int64, 0, 4)
 	for _, n := range []string{"A", "B", "C", "D"} {
@@ -126,7 +127,7 @@ func TestChannelCategories_ConcurrentReordersLeaveAPermutation(t *testing.T) {
 // a rename of that category cannot split into two rows.
 func TestChannelCategories_RenameRacingResolveOrCreate(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	games, err := database.CreateChannelCategory(ctx, "Games")
 	mustDo(t, "CreateChannelCategory", err)
@@ -181,7 +182,7 @@ func TestChannelCategories_RenameRacingResolveOrCreate(t *testing.T) {
 
 func TestChannelCategories_UnknownCategoryIDWritesNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if _, err := database.CreateChannelIn(ctx, db.NewChannel{Name: "x", Type: "text", CategoryID: 42}); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -200,7 +201,7 @@ func TestChannelCategories_UnknownCategoryIDWritesNothing(t *testing.T) {
 // create and on update, and only when the write actually made one.
 func TestChannelCategories_LegacyNameReportsTheCategoryItCreated(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	var created int64
@@ -225,7 +226,7 @@ func TestChannelCategories_LegacyNameReportsTheCategoryItCreated(t *testing.T) {
 // the same write is ErrNotFound.
 func TestChannelCategories_IfExistsFallsBackToNone(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	cat, err := database.CreateChannelCategory(ctx, "Doomed")
 	mustDo(t, "CreateChannelCategory", err)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -55,7 +56,7 @@ func (b *orderRecordingNSFWBroadcaster) SendToUser(int64, []byte) bool {
 // but "bump" itself comes from the broadcaster's real MarkVisibilityChanged
 // method, not from the hook.
 func TestNSFW_WatermarkBumpsBeforeTheNotifySend(t *testing.T) {
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	userID, err := database.CreateUser(ctx, "order-user", "hash", 4)

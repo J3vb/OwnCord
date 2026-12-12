@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/api"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // shortReadReader hands back at most maxPerRead bytes on every Read call,
@@ -52,7 +53,7 @@ func (r *shortReadReader) Read(p []byte) (int, error) {
 // split across two 10-byte reads.
 func TestUploadStoreFile_ShortReadStillSniffsFullHeader(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	svc := testUploadSvc(database)
 

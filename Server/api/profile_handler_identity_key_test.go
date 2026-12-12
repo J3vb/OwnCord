@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -37,7 +38,7 @@ func (s *identityKeyFailStore) UpdateUserProfileAndIdentityKey(ctx context.Conte
 // failure, and nothing is broadcast, so no client sees a half-saved profile.
 func TestUpdateProfile_IdentityKeyFailureLeavesProfileUnchanged(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(&identityKeyFailStore{database}, limiter)
 	spy := &userUpdateSpy{}
@@ -67,7 +68,7 @@ func TestUpdateProfile_IdentityKeyFailureLeavesProfileUnchanged(t *testing.T) {
 // included.
 func TestUpdateProfile_IdentityKeyCommitsWithProfile(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	spy := &userUpdateSpy{}

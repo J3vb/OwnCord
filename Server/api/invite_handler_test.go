@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -37,7 +38,7 @@ func loginAndGetToken(t *testing.T, _ http.Handler, database *db.DB, username st
 
 func TestCreateInvite_Success(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -59,7 +60,7 @@ func TestCreateInvite_Success(t *testing.T) {
 
 func TestCreateInvite_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -72,7 +73,7 @@ func TestCreateInvite_Unauthorized(t *testing.T) {
 
 func TestCreateInvite_MemberForbidden(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -95,7 +96,7 @@ func TestCreateInvite_MemberForbidden(t *testing.T) {
 // GetChannelPermissions returns (0, 0, nil) when no override row exists.
 func TestCreateInvite_ChannelAllowOverrideDoesNotGrant(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -121,7 +122,7 @@ func TestCreateInvite_ChannelAllowOverrideDoesNotGrant(t *testing.T) {
 
 func TestCreateInvite_Unlimited(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -134,7 +135,7 @@ func TestCreateInvite_Unlimited(t *testing.T) {
 
 func TestCreateInvite_EmptyBody(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 	token := loginAndGetToken(t, router, database, "emptyinvitebody", 2)
@@ -160,7 +161,7 @@ func TestCreateInvite_EmptyBody(t *testing.T) {
 
 func TestCreateInvite_CreateInviteFailure(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 	token := loginAndGetToken(t, router, database, "invitecreatefail", 2)
@@ -180,7 +181,7 @@ func TestCreateInvite_CreateInviteFailure(t *testing.T) {
 
 func TestCreateInvite_GetInviteFailure(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 	token := loginAndGetToken(t, router, database, "invitegetfail", 2)
@@ -211,7 +212,7 @@ func TestCreateInvite_GetInviteFailure(t *testing.T) {
 
 func TestListInvites_Success(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -233,7 +234,7 @@ func TestListInvites_Success(t *testing.T) {
 
 func TestListInvites_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -245,7 +246,7 @@ func TestListInvites_Unauthorized(t *testing.T) {
 
 func TestListInvites_EmptyArray(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 	token := loginAndGetToken(t, router, database, "emptyinvitelist", 2)
@@ -264,7 +265,7 @@ func TestListInvites_EmptyArray(t *testing.T) {
 
 func TestRevokeInvite_Success(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -294,7 +295,7 @@ func TestRevokeInvite_Success(t *testing.T) {
 
 func TestRevokeInvite_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -307,7 +308,7 @@ func TestRevokeInvite_NotFound(t *testing.T) {
 
 func TestRevokeInvite_MemberForbidden(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 
@@ -327,7 +328,7 @@ func TestRevokeInvite_MemberForbidden(t *testing.T) {
 
 func TestRevokeInvite_RevokeFailure(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 	token := loginAndGetToken(t, router, database, "revokefailure", 2)
@@ -361,7 +362,7 @@ func TestRevokeInvite_RevokeFailure(t *testing.T) {
 // correct data for both revoked and active invites.
 func TestListInvites_IncludesRevokedAndActive(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	router := buildInviteRouter(database, limiter)
 

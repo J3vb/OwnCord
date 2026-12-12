@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/updater"
 )
 
@@ -140,7 +141,7 @@ func TestApplyAndRestart_Abort_ReleasesGuard(t *testing.T) {
 // updater here has no reachable base URL and would error loudly if consulted.
 func TestApplyUpdate_Conflict409(t *testing.T) {
 	t.Setenv("OWNCORD_CONTAINER", "0")
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
@@ -187,7 +188,7 @@ func TestRestoreBackup_Conflict409(t *testing.T) {
 // an update or restore already owns the restart: two restart paths must never
 // race each other's teardown.
 func TestSetupRestart_SkippedWhenPending(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	restarted := make(chan string, 1)
 	handler := wizardHandler(t, database, cfgPath, restarted)

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -175,7 +176,7 @@ func (r *racingPrivacy) Snapshot(ctx context.Context) (service.ChannelPrivacySna
 // building. The flag comes from the single snapshot read, ready is built once,
 // and nothing panics on the vanished channel.
 func TestBuildReady_PrivateFlagUsesOneSnapshot(t *testing.T) {
-	database := openCoverageDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	rp := &racingPrivacy{ChannelPrivacy: service.NewChannelPrivacyService(database), database: database}
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, ChannelPrivacy: rp})
@@ -252,7 +253,7 @@ func (failingPrivacy) ChannelIsPrivate(context.Context, int64) (bool, error) {
 
 // A failed read must not fail ready or a frame: everything is private=false.
 func TestBuildReady_PrivacyReadFailureIsNotPrivate(t *testing.T) {
-	database := openCoverageDB(t)
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, ChannelPrivacy: failingPrivacy{}})
 	user := seedCoverageOwner(t, database, "private-bulkfail")
 	id, _ := database.CreateChannel(context.Background(), "locked", "text", "", "", 0)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func pinChannel(t *testing.T, database *db.DB, name string) int64 {
@@ -17,7 +18,7 @@ func pinChannel(t *testing.T, database *db.DB, name string) int64 {
 
 func TestSetSidebarPin_PinUnpinAndNoOpsKeepTheRev(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "pinner")
 	a, b := pinChannel(t, database, "pin-a"), pinChannel(t, database, "pin-b")
@@ -56,7 +57,7 @@ func TestSetSidebarPin_PinUnpinAndNoOpsKeepTheRev(t *testing.T) {
 
 func TestSetSidebarPin_CapAndGoneChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "capped")
 	var first int64
@@ -93,7 +94,7 @@ func TestSetSidebarPin_CapAndGoneChannel(t *testing.T) {
 
 func TestDeleteSidebarPins_DropsRowsWithoutBumpingTheRev(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "pruner")
 	a, b, c := pinChannel(t, database, "prune-a"), pinChannel(t, database, "prune-b"), pinChannel(t, database, "prune-c")
@@ -116,7 +117,7 @@ func TestDeleteSidebarPins_DropsRowsWithoutBumpingTheRev(t *testing.T) {
 
 func TestBumpSidebarPins_RaisesTheRevAndKeepsThePins(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "bumper")
 	a, b := pinChannel(t, database, "bump-a"), pinChannel(t, database, "bump-b")
@@ -141,7 +142,7 @@ func TestBumpSidebarPins_RaisesTheRevAndKeepsThePins(t *testing.T) {
 
 func TestSidebarPins_GoWithTheChannelAndTheUser(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "cascader")
 	a, b := pinChannel(t, database, "casc-a"), pinChannel(t, database, "casc-b")

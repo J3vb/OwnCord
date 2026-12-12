@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 const (
@@ -27,7 +28,7 @@ type callFixture struct {
 
 func newCallFixture(t *testing.T) callFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "alice")
 	bob := seedUser(t, database, "bob")
 	dm, _, err := database.GetOrCreateDMChannel(context.Background(), alice, bob)

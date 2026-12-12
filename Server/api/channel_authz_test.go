@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -31,7 +32,7 @@ func denyReadMessages(t *testing.T, database *db.DB, channelID, roleID int64) {
 
 func TestChannelList_FiltersOutDeniedChannels(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	// Create member user (roleID=4, has READ_MESSAGES by default).
@@ -61,7 +62,7 @@ func TestChannelList_FiltersOutDeniedChannels(t *testing.T) {
 
 func TestChannelList_AdminSeesAllChannels(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	// Owner (roleID=1) has Administrator bit — bypasses all checks.
@@ -87,7 +88,7 @@ func TestChannelList_AdminSeesAllChannels(t *testing.T) {
 
 func TestChannelMessages_DeniedByPermission(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	token := chTestCreateToken(t, database, "authz-member2", 4)
@@ -102,7 +103,7 @@ func TestChannelMessages_DeniedByPermission(t *testing.T) {
 
 func TestChannelMessages_AdminBypassesDeny(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	token := chTestCreateToken(t, database, "authz-owner2", 1)
@@ -119,7 +120,7 @@ func TestChannelMessages_AdminBypassesDeny(t *testing.T) {
 
 func TestSearch_FiltersResultsByPermission(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	// Create an owner to insert messages (owner can write anywhere).
@@ -158,7 +159,7 @@ func TestSearch_FiltersResultsByPermission(t *testing.T) {
 func TestSearch_RecentPagingKeepsReadableScope(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	_ = chTestCreateToken(t, database, "authz-owner-pg", 1)
@@ -215,7 +216,7 @@ func TestSearch_RecentPagingKeepsReadableScope(t *testing.T) {
 
 func TestSearch_AdminSeesAllResults(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	token := chTestCreateToken(t, database, "authz-owner4", 1)
@@ -245,7 +246,7 @@ func TestSearch_AdminSeesAllResults(t *testing.T) {
 
 func TestChannelList_ExcludesDMChannels_Member(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "dm-excl-member", 4)
 
 	// Create a normal text channel and a DM channel.
@@ -268,7 +269,7 @@ func TestChannelList_ExcludesDMChannels_Member(t *testing.T) {
 
 func TestChannelList_ExcludesDMChannels_Admin(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "dm-excl-admin", 1) // Owner
 

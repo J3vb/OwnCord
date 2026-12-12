@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestWebhookAccount_IsOneRowAndHiddenFromListings(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "alice")
 
 	id, err := database.EnsureWebhookAccount(ctx)
@@ -64,7 +65,7 @@ func TestWebhookAccount_IsOneRowAndHiddenFromListings(t *testing.T) {
 func TestWebhookMessage_CarriesAuthorAndSurvivesWebhookDelete(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	author := seedUser(t, database, "alice")
 	ch := seedChannel(t, database, "general")
 
@@ -126,7 +127,7 @@ func TestCreateWebhookMessage_StaleAuthenticationPostsNothing(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			author, err := database.CreateUser(ctx, "alice", "hash", 4)
 			mustDo(t, "CreateUser", err)
 			ch, err := database.CreateChannel(ctx, "general", "text", "", "", 0)

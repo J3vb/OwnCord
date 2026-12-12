@@ -15,9 +15,9 @@ import (
 // WP 8.4a: voice_mod_move is gated on MOVE_MEMBERS alone (neither
 // MUTE_MEMBERS nor ADMINISTRATOR opens it) and has no rank rule;
 // mute, deafen and disconnect keep MUTE_MEMBERS and the rank rule. Roles come
-// from the test schema: 1 Owner (100), 2 Admin (80), 3 Moderator (60),
-// 4 Member (40). Admin and Moderator carry bit 13 there; only Admin and
-// Owner carry MUTE_MEMBERS until a test adds it.
+// from the migrations: 1 Owner (100), 2 Admin (80), 3 Moderator (60),
+// 4 Member (40). newVoiceModHub grants bit 13 to Admin and Moderator; only
+// Admin and Owner carry MUTE_MEMBERS until a test adds it.
 
 // moveActor registers a connected client for actor in chanID.
 func moveActor(t *testing.T, hub *ws.Hub, actor *db.User, chanID int64) (*ws.Client, chan []byte) {

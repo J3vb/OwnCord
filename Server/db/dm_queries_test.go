@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── GetOrCreateDMChannel ───────────────────────────────────────────────────
 
 func TestGetOrCreateDMChannel_CreatesNew(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 
@@ -33,7 +34,7 @@ func TestGetOrCreateDMChannel_CreatesNew(t *testing.T) {
 
 func TestGetOrCreateDMChannel_Idempotent(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 
@@ -55,7 +56,7 @@ func TestGetOrCreateDMChannel_Idempotent(t *testing.T) {
 
 func TestGetOrCreateDMChannel_IdempotentReversedOrder(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 
@@ -80,7 +81,7 @@ func TestGetOrCreateDMChannel_IdempotentReversedOrder(t *testing.T) {
 // after close, per user.
 func TestGetUserDMChannelIDs(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 	user3 := seedUser(t, database, "carol")
@@ -154,7 +155,7 @@ func TestGetOrCreateDMChannel_ReopensForCaller(t *testing.T) {
 
 func TestGetUserDMChannels_EmptyList(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 
 	dms := mustGetUserDMChannels(t, database, user1)
@@ -165,7 +166,7 @@ func TestGetUserDMChannels_EmptyList(t *testing.T) {
 
 func TestGetUserDMChannels_ReturnsOpenDMs(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 	user3 := seedUser(t, database, "charlie")
@@ -237,7 +238,7 @@ func TestGetUserDMChannels_UnreadCount(t *testing.T) {
 // the client can render "99+". A small DM is unaffected.
 func TestGetUserDMChannels_UnreadCountCapsAt100(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "capalice")
 	user2 := seedUser(t, database, "capbob")
 
@@ -258,7 +259,7 @@ func TestGetUserDMChannels_UnreadCountCapsAt100(t *testing.T) {
 
 func TestGetUserDMChannels_NoMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 
@@ -320,7 +321,7 @@ func TestIsDMParticipant_ValidParticipant(t *testing.T) {
 
 func TestIsDMParticipant_NonParticipant(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 	user3 := seedUser(t, database, "charlie")
@@ -337,7 +338,7 @@ func TestIsDMParticipant_NonParticipant(t *testing.T) {
 
 func TestIsDMParticipant_NonExistentChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 
 	ok, err := database.IsDMParticipant(context.Background(), user1, 99999)
@@ -434,7 +435,7 @@ func TestGetDMParticipantIDs_ReturnsBoth(t *testing.T) {
 
 func TestGetDMParticipantIDs_NonExistentChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	ids, err := database.GetDMParticipantIDs(context.Background(), 99999)
 	mustDo(t, "GetDMParticipantIDs", err)
@@ -478,7 +479,7 @@ func TestGetDMRecipient_ReturnsOtherUser(t *testing.T) {
 
 func TestGetDMRecipient_NonExistentChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 
 	recipient, err := database.GetDMRecipient(context.Background(), 99999, user1)
@@ -493,7 +494,7 @@ func TestGetDMRecipient_NonExistentChannel(t *testing.T) {
 func TestGetUserDMChannels_LastReadMessageID(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	user1 := seedUser(t, database, "alice")
 	user2 := seedUser(t, database, "bob")
 	user3 := seedUser(t, database, "charlie")
@@ -530,7 +531,7 @@ func TestGetUserDMChannels_LastReadMessageID(t *testing.T) {
 // them, returning the database, both user ids and the channel.
 func newDMPair(t *testing.T) (database *db.DB, user1, user2 int64, ch *db.Channel) {
 	t.Helper()
-	database = openMigratedMemory(t)
+	database = testdb.Open(t)
 	user1 = seedUser(t, database, "alice")
 	user2 = seedUser(t, database, "bob")
 	ch, _, err := database.GetOrCreateDMChannel(context.Background(), user1, user2)

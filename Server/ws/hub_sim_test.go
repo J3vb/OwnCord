@@ -88,6 +88,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -254,7 +255,7 @@ func simDMChannel(i, j int) int64 {
 }
 
 func runHubSim(t *testing.T, seed uint64, steps int) (stats map[string]int, raced int) {
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, ReplayRingSize: simRing})
 	s := &sim{
 		t: t, hub: hub, seed: seed, steps: steps,

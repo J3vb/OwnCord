@@ -13,6 +13,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -37,7 +38,7 @@ func newOwnerTypeFixture(t *testing.T) ownerTypeFixture {
 	if err := os.WriteFile(filepath.Join(dir, ownerTypeBackup), []byte("backup bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	api := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, admin.NewRingBuffer(8), nil, newTestServices(database),
 		admin.SetupOptions{BackupDir: dir})
 	_, owner := createRoleUser(t, database, permissions.OwnerRoleID, "Owner", permissions.AllPerms, 100, "ownertypeowner")
@@ -163,7 +164,7 @@ func TestIssueRecovery_HolderRankRule(t *testing.T) {
 // An ERASE_ACCOUNTS holder without ADMINISTRATOR erases a lower-ranked member
 // and is refused at or above their own rank.
 func TestEraseAccounts_HolderWithoutAdministrator(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)

@@ -23,6 +23,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
@@ -78,7 +79,7 @@ func dialAndAuthWS(t *testing.T, srv *httptest.Server, token string) *websocket.
 
 func TestNewRouter_DeleteAccount_BroadcastsMemberBanOverWS(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{

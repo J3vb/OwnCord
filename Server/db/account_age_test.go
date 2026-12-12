@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestGetAccountCreatedAt(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id := mustCreateUser(t, database, "agecheck", "hash", 4)
 	at, err := database.GetAccountCreatedAt(ctx, id)
@@ -59,7 +60,7 @@ func TestAutoTimeoutUser_WritesOnceAndNeverStacks(t *testing.T) {
 // A cancelled request writes nothing and says so, on every path the lockdown gate sits in.
 func TestLockdownGatedInserts_CancelledContextFails(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := database.CreateUserWithSession(ctx, "cancelled1", "hash", 4, "tokenhash-cancelled", "dev", "127.0.0.1"); err == nil {

@@ -5,6 +5,7 @@ package ws_test
 import (
 	"testing"
 
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/plugin"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -25,7 +26,7 @@ func newCommandTestClient(t *testing.T, hub *ws.Hub, buf int) (*ws.Client, chan 
 // newRegistryHub builds a hub wired to an empty plugin registry.
 func newRegistryHub(t *testing.T) *ws.Hub {
 	t.Helper()
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	reg, err := plugin.NewRegistry(plugin.Config{Store: database})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)

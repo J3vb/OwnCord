@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
@@ -62,7 +63,7 @@ func readUntil(t *testing.T, conn *websocket.Conn, frameType string, want any, d
 
 func TestNewRouter_DMRequestTransition_ReachesLiveConnection(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{
@@ -155,7 +156,7 @@ func readSeqFrame(t *testing.T, conn *websocket.Conn) (frameType string, seq uin
 // already carries independently of replay.
 func TestNewRouter_MessageRequest_CreationAndSendDoNotLeakToReplay(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{

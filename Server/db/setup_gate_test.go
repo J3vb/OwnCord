@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // openTestMarkersExternal opens a marker store from the external test
@@ -31,7 +32,7 @@ func openTestMarkersExternal(t *testing.T) *db.MarkerStore {
 // keeps it closed (Codex's security review of #1522).
 func TestCreateOwnerIfEmpty_SetupStaysClosedOnceAnOwnerExisted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	if v, err := database.GetSetting(ctx, "setup_completed"); err != nil || v != "0" {
@@ -78,7 +79,7 @@ func TestCreateOwnerIfEmpty_SetupStaysClosedOnceAnOwnerExisted(t *testing.T) {
 // first run.
 func TestCreateOwnerIfEmpty_NoFlagFallsBackToTheCount(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if _, err := database.ExecContext(ctx, `DELETE FROM settings WHERE key = 'setup_completed'`); err != nil {
 		t.Fatal(err)
@@ -147,7 +148,7 @@ func TestCreateOwnerIfEmpty_AnUnrecognisedFlagRefuses(t *testing.T) {
 	ctx := context.Background()
 	for _, value := range []string{"", "2", "true", "TRUE", "0 ", "no"} {
 		t.Run("flag="+value, func(t *testing.T) {
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			mustDo(t, "SetSetting", database.SetSetting(ctx, db.SetupCompletedKey, value))
 			if _, err := database.CreateOwnerIfEmpty(ctx, "someone", "hash", 1); !errors.Is(err, db.ErrConflict) {
 				t.Errorf("CreateOwnerIfEmpty with setup_completed = %q = %v, want ErrConflict", value, err)
@@ -155,7 +156,7 @@ func TestCreateOwnerIfEmpty_AnUnrecognisedFlagRefuses(t *testing.T) {
 		})
 	}
 	// The documented re-open value is the one that lets the count decide.
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	mustDo(t, "SetSetting", database.SetSetting(ctx, db.SetupCompletedKey, db.SetupOpen))
 	if _, err := database.CreateOwnerIfEmpty(ctx, "recovered", "hash", 1); err != nil {
 		t.Errorf("CreateOwnerIfEmpty with the re-open value = %v", err)

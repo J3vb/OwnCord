@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── adminAuthMiddleware edge cases ──────────────────────────────────────────
@@ -18,7 +19,7 @@ import (
 // TestAdminAuthMiddleware_ExpiredSession verifies that a valid token whose
 // session has expired is rejected with 401.
 func TestAdminAuthMiddleware_ExpiredSession(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	// Create a user and session, then manually expire the session by setting
@@ -68,7 +69,7 @@ func TestAdminAuthMiddleware_BannedAdmin(t *testing.T) {
 // TestAdminAuthMiddleware_MissingBearer verifies that a request with no
 // Authorization header returns 401.
 func TestAdminAuthMiddleware_MissingBearer(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodGet, "/stats", "", nil)
@@ -79,7 +80,7 @@ func TestAdminAuthMiddleware_MissingBearer(t *testing.T) {
 // TestAdminAuthMiddleware_InvalidToken verifies that a token not in the
 // sessions table returns 401.
 func TestAdminAuthMiddleware_InvalidToken(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodGet, "/stats", "completely-invalid-token", nil)

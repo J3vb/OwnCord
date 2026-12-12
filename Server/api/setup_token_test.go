@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestSetupRequiresTokenFromAdmittedPeers pins the first-run setup token on
@@ -52,7 +53,7 @@ func TestSetupRequiresTokenFromAdmittedPeers(t *testing.T) {
 
 func setupTokenRouter(t *testing.T, token string) http.Handler {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	// The compiled admin_allowed_cidrs default, with trusted_proxies empty.
 	cfg := &config.Config{Server: config.ServerConfig{

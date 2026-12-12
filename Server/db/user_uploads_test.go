@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 type uploadsFixture struct {
@@ -17,7 +18,7 @@ type uploadsFixture struct {
 
 func newUploadsFixture(t *testing.T) uploadsFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	return uploadsFixture{
 		database: database,
 		alice:    seedUser(t, database, "alice"),

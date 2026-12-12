@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedAgedMessage inserts a message with an explicit UTC timestamp.
@@ -34,7 +35,7 @@ func seedAgedMessage(t *testing.T, database *db.DB, chID, uid int64, content str
 // an empty run.
 func TestSweepRetentionJournaled_IsAtomicWithDeletion(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "retention-atomic-owner")
 	chID := seedChannel(t, database, "retention-atomic")
@@ -77,7 +78,7 @@ func TestSweepRetentionJournaled_IsAtomicWithDeletion(t *testing.T) {
 
 func TestRetentionWindows_ServerAndChannelPrecedence(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedUser(t, database, "ret-owner")
 	general := seedChannel(t, database, "general-ret")
@@ -148,7 +149,7 @@ func TestRetentionWindows_ServerAndChannelPrecedence(t *testing.T) {
 // which would match every unpinned message as "old".
 func TestServerRetentionDays_OutOfRangeKeepsForever(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	mustDo(t, "ApplySettings", database.ApplySettings(ctx, map[string]string{db.RetentionDaysKey: "106752"}))
 	if days, err := database.ServerRetentionDays(ctx); err != nil || days != 0 {
@@ -164,7 +165,7 @@ func TestServerRetentionDays_OutOfRangeKeepsForever(t *testing.T) {
 // window.
 func TestRetentionWindows_OutOfRangeOverrideKeepsForever(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedUser(t, database, "ret-owner-huge")
 	ch := seedChannel(t, database, "huge-override")
@@ -184,7 +185,7 @@ func TestRetentionWindows_OutOfRangeOverrideKeepsForever(t *testing.T) {
 
 func TestSweepRetention_RemovesOnlyPastWindowUnpinned(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "sweep-alice")
 	bob := seedUser(t, database, "sweep-bob")
@@ -280,7 +281,7 @@ func TestSweepRetention_RemovesOnlyPastWindowUnpinned(t *testing.T) {
 
 func TestRetentionRuns_Journal(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id, err := database.StartRetentionRun(ctx)
 	mustDo(t, "StartRetentionRun", err)
@@ -319,7 +320,7 @@ func TestRetentionRuns_Journal(t *testing.T) {
 // gone records nothing.
 func TestRetentionSwept_HoldsTheLastFinishedSweep(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	ch := seedChannel(t, database, "swept-chan")
 	if sweep, ok, err := database.RetentionSwept(ctx, ch); err != nil || ok || sweep != "" {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/livekitproc"
 	"github.com/J3vb/OwnCord/Server/lkstats"
 	"github.com/J3vb/OwnCord/Server/metrics"
@@ -52,7 +53,7 @@ func decodeSystemStats(t *testing.T, body []byte) systemStats {
 // GET /system/stats serves the sampler's newest reading and history, the
 // data volume and uptime, to View Diagnostics holders only.
 func TestAdminAPI_SystemStats(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	sampler := sysstats.NewSampler()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := sampler.Run(ctx)
@@ -105,7 +106,7 @@ func TestAdminAPI_SystemStats(t *testing.T) {
 		t.Errorf("window=7d status = %d, want 400", w.Code)
 	}
 
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 	if w := doRequest(t, handler, http.MethodGet, "/system/stats", modToken, nil); w.Code != http.StatusForbidden {
 		t.Errorf("moderator status = %d, want 403", w.Code)
 	}
@@ -114,7 +115,7 @@ func TestAdminAPI_SystemStats(t *testing.T) {
 // Without a sampler or disk source every figure is null, never a reassuring
 // zero, and a failed disk read stays null too.
 func TestAdminAPI_SystemStats_NothingWired(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{
 		System: admin.SystemSources{
 			DiskSpace:   func() (uint64, uint64, error) { return 0, 0, errors.New("no disk") },
@@ -139,7 +140,7 @@ func TestAdminAPI_SystemStats_NothingWired(t *testing.T) {
 // GET /system/slow-requests lists route patterns slowest first, at most ten,
 // to View Diagnostics holders only; with no tracker the list is empty.
 func TestAdminAPI_SlowRequests(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	slow := metrics.NewSlowRoutes(time.Now)
 	for i := range 12 {
 		slow.Observe(http.MethodGet, fmt.Sprintf("/api/v1/r%02d", i), time.Duration(i+1)*time.Millisecond)
@@ -172,7 +173,7 @@ func TestAdminAPI_SlowRequests(t *testing.T) {
 		t.Errorf("top = %+v, want the 1.5 s message post", top)
 	}
 
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 	if w := doRequest(t, handler, http.MethodGet, "/system/slow-requests", modToken, nil); w.Code != http.StatusForbidden {
 		t.Errorf("moderator status = %d, want 403", w.Code)
 	}
@@ -224,7 +225,7 @@ func getSystemLiveKit(t *testing.T, handler http.Handler, token, query string) (
 // own LiveKit) when no stats page is set, and the sampler's status and history
 // when one is.
 func TestAdminAPI_SystemLiveKit(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	ownerToken := createAdminUser(t, database)
 
 	t.Run("not configured", func(t *testing.T) {
@@ -285,7 +286,7 @@ func TestAdminAPI_SystemLiveKit(t *testing.T) {
 		if code, _ := getSystemLiveKit(t, h, ownerToken, "?window=7d"); code != http.StatusBadRequest {
 			t.Errorf("window=7d status = %d, want 400", code)
 		}
-		_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "lkmod")
+		_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "lkmod")
 		if code, _ := getSystemLiveKit(t, h, modToken, ""); code != http.StatusForbidden {
 			t.Errorf("moderator status = %d, want 403", code)
 		}

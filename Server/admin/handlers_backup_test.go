@@ -15,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // chdirTemp changes the working directory to a fresh temp directory for the
@@ -70,7 +71,7 @@ func TestHandleBackup_Success(t *testing.T) {
 // TestHandleBackup_RequiresOwner verifies that admin-role (not owner) receives 403.
 func TestHandleBackup_RequiresOwner(t *testing.T) {
 	_ = chdirTemp(t)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	adminUID := mustCreateUser(t, database, "backupadmin", "hash", 2)
@@ -193,7 +194,7 @@ func TestHandleDeleteBackup_InvalidNameTraversal(t *testing.T) {
 // TestHandleDeleteBackup_RequiresOwner verifies that admin-role is denied.
 func TestHandleDeleteBackup_RequiresOwner(t *testing.T) {
 	tmpDir := chdirTemp(t)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	adminUID := mustCreateUser(t, database, "deladmin", "hash", 2)
@@ -333,9 +334,8 @@ func TestHandleRestoreBackup_RefusesNewerSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("db.Open backup fixture: %v", err)
 	}
-	if _, err := newer.ExecContext(context.Background(),
-		`CREATE TABLE schema_versions (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`); err != nil {
-		t.Fatalf("create schema_versions in backup fixture: %v", err)
+	if err := db.Migrate(newer); err != nil {
+		t.Fatalf("migrate backup fixture: %v", err)
 	}
 	if _, err := newer.ExecContext(context.Background(),
 		"INSERT INTO schema_versions (version) VALUES ('999_from_newer.sql')"); err != nil {
@@ -429,7 +429,7 @@ func TestHandleRestoreBackup_AbortsWithoutSafetyBackup(t *testing.T) {
 // database silently left untouched by a "successful" restore (OC-0097).
 func TestHandleRestoreBackup_UsesConfiguredDatabasePath(t *testing.T) {
 	tmpDir := chdirTemp(t)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	token := createAdminUser(t, database)
 
 	backupDir := filepath.Join(tmpDir, "data", "backups")
@@ -552,7 +552,7 @@ func TestHandleListBackups_ErrorReadingDir(t *testing.T) {
 // TestHandleRestoreBackup_RequiresOwner verifies that admin-role is denied.
 func TestHandleRestoreBackup_RequiresOwner(t *testing.T) {
 	tmpDir := chdirTemp(t)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 
 	adminUID := mustCreateUser(t, database, "restoreadmin", "hash", 2)
@@ -577,7 +577,7 @@ func TestHandleRestoreBackup_RequiresOwner(t *testing.T) {
 func restorePruneFixture(t *testing.T) (handler http.Handler, token, backupDir string, olds []string) {
 	t.Helper()
 	tmpDir := chdirTemp(t)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler = admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token = createAdminUser(t, database)
 	backupDir = filepath.Join(tmpDir, "data", "backups")
