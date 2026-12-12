@@ -262,7 +262,9 @@ there (the manifest, `app/build.gradle.kts`), never regenerate it with
   Lint (`:app:lintArm64Debug`, configured in the `lint` block of
   `app/build.gradle.kts`). Any Lint error fails the job, including a call to
   an API above minSdk 28 without an `SDK_INT` check (`NewApi`, `InlinedApi`);
-  the reports are uploaded as the `android-lint-<sha>` artifact.
+  the reports are uploaded as the `android-lint-<sha>` artifact. Errors known
+  when Lint was added sit in `app/lint-baseline.xml`, which may only shrink: a
+  new entry needs the `raise-baseline` label.
 - **Started on an emulator:** `android-emulator-smoke.yml`, called by Nightly
   Test Depth, builds the release APK for x86_64, installs it on an x86_64
   emulator and fails unless the page renders and the app stays up with no

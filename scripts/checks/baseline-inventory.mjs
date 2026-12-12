@@ -492,6 +492,27 @@ const ignoreLines = (text) =>
     .filter((l) => l && !l.startsWith("#"))
     .map((l) => fact(l, true, "entry"));
 
+/**
+ * An Android Lint baseline: each <issue> is an accepted finding, keyed by its
+ * id and file (not its line, which moves with unrelated edits). A repeat of
+ * the same key counts up, so a second accepted issue is a new entry.
+ */
+function lintBaseline(text) {
+  need(/<issues\b[^>]*\btype="baseline"/.test(text), 'Lint baseline: no <issues type="baseline">');
+  const seen = new Map();
+  const out = [];
+  for (const [, body] of text.matchAll(/<issue\b([\s\S]*?)<\/issue>/g)) {
+    const id = /\bid="([^"]+)"/.exec(body)?.[1];
+    const file = /<location\b[^>]*\bfile="([^"]+)"/.exec(body)?.[1];
+    need(id && file, "Lint baseline: an <issue> without an id or a location file");
+    const key = `${id} in ${file}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    out.push(fact(n === 1 ? key : `${key} #${n}`, true, "entry"));
+  }
+  return out;
+}
+
 // ── The inventory ───────────────────────────────────────────────────────────
 // `file` is repository-relative. `looser` is how the hand-off and the docs say
 // which way the baseline loosens.
@@ -757,6 +778,12 @@ export const INVENTORY = [
       (parseTomlSubset(t)["disallowed-methods"] ?? []).map((m) =>
         fact(m.path ?? String(m), true, "required"),
       ),
+  },
+  {
+    file: "Client/src-tauri/gen/android/app/lint-baseline.xml",
+    what: "Android Lint baseline",
+    looser: "a new accepted issue",
+    read: lintBaseline,
   },
   {
     file: ".prettierignore",

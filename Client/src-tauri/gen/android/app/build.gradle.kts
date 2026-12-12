@@ -98,8 +98,10 @@ android {
     // minSdk only catches one on a path some test executes.
     // checkReleaseBuilds stays at its default, so release builds still run
     // lintVital's fatal checks. Library modules Tauri includes are not ours to
-    // fix, so only this module is checked.
+    // fix, so only this module is checked. lint-baseline.xml lists the errors
+    // known when Lint was added; it may only shrink.
     lint {
+        baseline = file("lint-baseline.xml")
         abortOnError = true
         warningsAsErrors = false
         checkDependencies = false
