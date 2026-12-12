@@ -40,7 +40,9 @@ const QUARANTINE_JOB_MINUTES = 40;
 /**
  * Which suite a quarantine entry belongs to, by its spec path, and the npm
  * script that runs that suite on a Linux runner (null: the hunt cannot run
- * it, with the reason). First match wins; the mocked suite is the catch-all
+ * it, with the reason). `config` and `rootDir` are the suite's Playwright
+ * config and the rootDir it passes to quarantineGrepInvert, so the hunt's
+ * --grep is the pattern that config inverts. First match wins; the mocked suite is the catch-all
  * for specs directly under tests/e2e/.
  */
 export const SUITES = [
@@ -62,10 +64,34 @@ export const SUITES = [
     script: null,
     why: "needs packaged release artifacts",
   },
-  { suite: "fullstack", prefix: "tests/e2e/fullstack/", script: "test:e2e:fullstack" },
-  { suite: "admin", prefix: "tests/e2e/admin/", script: "test:e2e:admin" },
-  { suite: "web", prefix: "tests/e2e/web/", script: "test:e2e:web" },
-  { suite: "mocked", prefix: "tests/e2e/", script: "test:e2e" },
+  {
+    suite: "fullstack",
+    prefix: "tests/e2e/fullstack/",
+    script: "test:e2e:fullstack",
+    config: "tests/e2e/config/playwright.config.fullstack.ts",
+    rootDir: "tests/e2e/fullstack",
+  },
+  {
+    suite: "admin",
+    prefix: "tests/e2e/admin/",
+    script: "test:e2e:admin",
+    config: "tests/e2e/config/playwright.config.admin.ts",
+    rootDir: "tests/e2e/admin",
+  },
+  {
+    suite: "web",
+    prefix: "tests/e2e/web/",
+    script: "test:e2e:web",
+    config: "tests/e2e/config/playwright.config.web.ts",
+    rootDir: "tests/e2e/web",
+  },
+  {
+    suite: "mocked",
+    prefix: "tests/e2e/",
+    script: "test:e2e",
+    config: "playwright.config.ts",
+    rootDir: "tests/e2e",
+  },
 ];
 
 export const suiteOf = (file) => SUITES.find((s) => String(file).startsWith(s.prefix));
@@ -125,7 +151,8 @@ export function plan({ repeat, entries }) {
 export function grepFor(suite, entries) {
   const mine = entries.filter((e) => suiteOf(e.file)?.suite === suite);
   if (mine.length === 0) throw new Error(`no quarantine entry belongs to suite ${suite}`);
-  return quarantinePattern(mine).source;
+  const { rootDir } = SUITES.find((s) => s.suite === suite);
+  return quarantinePattern(mine, { rootDir }).source;
 }
 
 // ── Report ──────────────────────────────────────────────────────────────────

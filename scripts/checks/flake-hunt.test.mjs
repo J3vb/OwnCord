@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { collectRows, grepFor, judge, parseRepeat, plan } from "./flake-hunt.mjs";
+import { quarantinePattern } from "../../Client/scripts/check-quarantine.mjs";
+import { SUITES, collectRows, grepFor, judge, parseRepeat, plan } from "./flake-hunt.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./flake-hunt.mjs", import.meta.url));
 
@@ -183,9 +184,21 @@ test("the grep for a suite matches only its own entries", () => {
   const re = new RegExp(
     grepFor("fullstack", [entry("two (users)"), entry("x", "tests/e2e/admin/a.spec.ts")]),
   );
-  assert.ok(re.test("../fullstack/chat.spec.ts two (users)"));
-  assert.ok(!re.test("../admin/a.spec.ts x"));
+  assert.ok(re.test(" chat.spec.ts two (users)"));
+  assert.ok(!re.test(" a.spec.ts x"));
   assert.throws(() => grepFor("web", [entry("a")]));
+});
+
+test("each runnable suite's grep is the pattern its own config inverts", () => {
+  for (const s of SUITES.filter((x) => x.script)) {
+    const src = readFileSync(new URL(`../../Client/${s.config}`, import.meta.url), "utf8");
+    assert.ok(
+      src.includes(`quarantineGrepInvert({ rootDir: "${s.rootDir}" })`),
+      `${s.config} must pass rootDir "${s.rootDir}"`,
+    );
+    const e = entry("t", `${s.prefix}x.spec.ts`);
+    assert.equal(grepFor(s.suite, [e]), quarantinePattern([e], { rootDir: s.rootDir }).source);
+  }
 });
 
 test("the CLI writes the summary and exits 1 on the fixture, 0 on a clean report", () => {
