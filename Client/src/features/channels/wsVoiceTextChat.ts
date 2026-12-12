@@ -8,7 +8,7 @@ import {
   setVoiceTextChat,
 } from "../../stores/channels.store";
 import { showToast } from "../../lib/ui/toast";
-import { connectText } from "../../i18n/connect";
+import { safetyText } from "../../i18n/safety";
 import type { Payload } from "../connection/dispatchContext";
 
 /**
@@ -20,7 +20,7 @@ export function leaveClosedVoiceChat(): boolean {
   const active = channelsStore.getState().activeChannelId;
   if (active === null || isTextChatOpen(active)) return false;
   setActiveChannel(firstTextInSidebarOrder(channelsStore.getState().channels)?.id ?? null);
-  showToast(connectText("app.voiceChatOff"), "info");
+  showToast(safetyText("voiceChat.off"), "info");
   return true;
 }
 

@@ -28,7 +28,6 @@ export const pollCardText = defineCatalog("pollCard", {
   "error.POLL_ENDED": "This poll has ended",
   "error.RATE_LIMITED": "Too many votes in a row. Wait a moment.",
   "error.FORBIDDEN": "You can't do that here",
-  "error.TIMED_OUT": "You're timed out",
   "error.OFFLINE": "Not connected",
   "error.NETWORK": "Connection problem",
   "error.UNCONFIRMED": "Not confirmed. Check the poll and try again.",

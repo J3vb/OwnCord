@@ -15,6 +15,7 @@ import {
   channelsStore,
   setActiveChannel,
   setChannels,
+  setVoiceTextChat,
   updateChannel,
 } from "@stores/channels.store";
 import { setActiveTimeout } from "../../../src/features/safety/store";
@@ -607,6 +608,24 @@ describe("createChannelController", () => {
 
       setActiveTimeout(null);
       await Promise.resolve();
+      expect(mockSetDisabled).toHaveBeenLastCalledWith(null);
+      ctrl.destroyChannel();
+    });
+
+    it("composer follows a voice channel's chat being turned off and on", () => {
+      setChannels([{ ...readyChannel(42, "lounge", 0, "voice"), can_send: true }]);
+      setActiveChannel(42);
+      const { ctrl } = mountController();
+      expect(mockSetDisabled).toHaveBeenLastCalledWith(null);
+
+      setVoiceTextChat(false);
+      channelsStore.flush();
+      expect(mockSetDisabled).toHaveBeenLastCalledWith(
+        "Text chat is turned off in this voice channel",
+      );
+
+      setVoiceTextChat(true);
+      channelsStore.flush();
       expect(mockSetDisabled).toHaveBeenLastCalledWith(null);
       ctrl.destroyChannel();
     });

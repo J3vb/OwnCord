@@ -17,9 +17,8 @@ import { membersStore } from "@stores/members.store";
 import { uiStore } from "@stores/ui.store";
 import { voiceStore } from "@stores/voice.store";
 import { safetyStore } from "../safety/store";
-import { newMemberWaitActionText, newMemberWaitStore } from "../safety/newMemberWait";
-import { safetyText } from "../../i18n/safety";
-import { formatUntil } from "../safety/timeText";
+import { newMemberWaitStore } from "../safety/newMemberWait";
+import { actionLock } from "../safety/postingGate";
 import { shellText } from "../../i18n/shell";
 import { voiceText as t } from "../../i18n/voice";
 import {
@@ -44,10 +43,7 @@ function joinBlockedReason(): string | null {
   if (status !== "connected") {
     return shellText(status === "reconnecting" ? "channel.reconnecting" : "channel.notConnected");
   }
-  const timeout = safetyStore.getState().timeout;
-  return timeout === null
-    ? newMemberWaitActionText("voice")
-    : safetyText("timeout.voice", { time: formatUntil(timeout.expiresAt) });
+  return actionLock("voice");
 }
 
 /** What a row draws, as one comparable key; speaking is not drawn. */
