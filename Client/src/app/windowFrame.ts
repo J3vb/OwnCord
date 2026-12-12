@@ -1,6 +1,6 @@
 // Windows and Linux: the main window has no system frame, so the page draws the
-// title bar (`features/window-frame/titleBar.ts`). Its own chunk: the web build
-// and Android never load it.
+// title bar (`features/window-frame/titleBar.ts`). Imported lazily so it stays
+// out of the startup closure; the web build and Android never install it.
 import { isLinuxDesktop, isWindowsDesktop } from "@lib/hostOs";
 import { createLogger } from "@lib/logger";
 

@@ -76,10 +76,13 @@ export const windowFrame: WindowFrame = {
   close: () => act("close", async () => (await currentWindow()).close()),
   state: readState,
   watch(onChange, signal) {
+    // Reads overlap in a burst of resizes; only the newest one is drawn.
+    let latest = 0;
     own(signal, async () =>
       (await currentWindow()).onResized(() => {
+        const read = ++latest;
         void readState().then((state) => {
-          if (!signal.aborted) onChange(state);
+          if (!signal.aborted && read === latest) onChange(state);
         });
       }),
     );

@@ -66,12 +66,15 @@ describe("createWindowControls", () => {
     expect(byId(element, "window-close").getAttribute("aria-label")).toBe(windowFrameText("close"));
   });
 
-  it("a tiling window manager gets Close only", () => {
-    const { frame } = fakeFrame();
-    const { element } = createWindowControls({ frame, tiling: true, signal: ac.signal });
+  it("a tiling window manager gets Close only, and full screen still reaches the bar", () => {
+    const { frame, change } = fakeFrame();
+    const onState = vi.fn();
+    const { element } = createWindowControls({ frame, tiling: true, signal: ac.signal, onState });
     const ids = Array.from(element.children).map((c) => (c as HTMLElement).dataset["testid"]);
     expect(ids).toEqual(["window-close"]);
-    expect(frame.watch).not.toHaveBeenCalled();
+    change({ maximized: false, fullscreen: true });
+    expect(onState).toHaveBeenLastCalledWith({ maximized: false, fullscreen: true });
+    expect(frame.onSnapPointer).not.toHaveBeenCalled();
   });
 
   it("Maximize turns into Restore when the window is maximized some other way, and back", async () => {

@@ -97,8 +97,23 @@ fn place(parent: HWND, window: WebviewWindow, rect: Option<SnapRect>) {
             }
             _ => {
                 ShowWindow(hwnd, SW_HIDE);
+                // A hidden target gets no leave message: the button must not stay lit.
+                release_pointer();
             }
         }
+    }
+}
+
+fn release_pointer() {
+    let window = OVERLAY.with_borrow_mut(|o| {
+        let overlay = o.as_mut()?;
+        let was_on = overlay.hovering || overlay.pressing;
+        overlay.hovering = false;
+        overlay.pressing = false;
+        was_on.then(|| overlay.window.clone())
+    });
+    if let Some(window) = window {
+        emit(&window, "leave");
     }
 }
 

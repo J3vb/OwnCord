@@ -35,7 +35,14 @@ interface Installed {
   readonly controls: WindowControls;
 }
 
+interface AttachRequest {
+  readonly serverHost: string;
+  readonly bar?: HTMLElement;
+}
+
 let installed: Installed | null = null;
+/** An attach that came before the bar was drawn (the host's answer is async). */
+let pending: { readonly opts: AttachRequest; readonly owner: Disposable } | null = null;
 
 /** The window's state as classes on <html>: the bar hides in full screen. */
 function applyState(state: FrameState): void {
@@ -98,6 +105,12 @@ export async function installTitleBar(): Promise<void> {
     document.documentElement.classList.toggle("window-tiling", info.tiling);
   } catch (err: unknown) {
     log.error("title bar failed to build", err);
+    return;
+  }
+  const waiting = pending;
+  pending = null;
+  if (waiting !== null && !waiting.owner.signal.aborted) {
+    apply(installed, waiting.opts, waiting.owner);
   }
 }
 
@@ -106,6 +119,7 @@ export function removeTitleBarForTest(): void {
   installed?.owner.destroy();
   installed?.bar.remove();
   installed = null;
+  pending = null;
   for (const name of [
     "window-frameless",
     "window-tiling",
@@ -117,14 +131,23 @@ export function removeTitleBarForTest(): void {
 }
 
 /** Shows `serverHost`'s icon and the server's name; under Deck, merges into `bar`.
- *  Returns the teardown, which puts the slim bar back as it was. */
-export function attachTitleBar(opts: {
-  readonly serverHost: string;
-  readonly bar?: HTMLElement;
-}): () => void {
-  const parts = installed;
-  if (parts === null) return () => undefined;
+ *  Before the bar is drawn the request waits for it. Returns the teardown, which
+ *  puts the slim bar back as it was. */
+export function attachTitleBar(opts: AttachRequest): () => void {
   const owner = new Disposable();
+  if (installed !== null) {
+    apply(installed, opts, owner);
+  } else {
+    const request = { opts, owner };
+    pending = request;
+    owner.addCleanup(() => {
+      if (pending === request) pending = null;
+    });
+  }
+  return () => owner.destroy();
+}
+
+function apply(parts: Installed, opts: AttachRequest, owner: Disposable): void {
   const redrawIcon = (): void => drawIcon(parts.icon, opts.serverHost);
   redrawIcon();
   window.addEventListener(SERVER_ICON_CHANGED, redrawIcon, { signal: owner.signal });
@@ -141,7 +164,6 @@ export function attachTitleBar(opts: {
     drawIcon(parts.icon, null);
     parts.title.textContent = windowFrameText("appName");
   });
-  return () => owner.destroy();
 }
 
 /** Moves the icon and the buttons into `bar` until `owner` ends. */

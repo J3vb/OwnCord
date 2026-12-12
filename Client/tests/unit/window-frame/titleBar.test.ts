@@ -156,7 +156,35 @@ describe("the app's own title bar", () => {
     expect(kids).toEqual(["title-bar-icon", "title-bar-title", "window-controls"]);
   });
 
-  it("attaching before the bar exists does nothing", async () => {
+  it("an attach that comes before the host answers waits for the bar", async () => {
+    asDesktop("Windows NT 10.0");
+    let answer: (value: FrameInfo) => void = () => undefined;
+    info.mockReturnValue(new Promise<FrameInfo>((resolve) => (answer = resolve)));
+    const installing = installTitleBar();
+    const top = deckBar();
+    keep(attachTitleBar({ serverHost: HOST, bar: top }));
+    expect(top.children).toHaveLength(1);
+    answer({ frameless: true, tiling: false });
+    await installing;
+    expect(top.lastElementChild?.getAttribute("data-testid")).toBe("window-controls");
+    expect(document.documentElement.classList.contains("title-bar-merged")).toBe(true);
+  });
+
+  it("an attach torn down before the bar is drawn is not applied", async () => {
+    asDesktop("Windows NT 10.0");
+    let answer: (value: FrameInfo) => void = () => undefined;
+    info.mockReturnValue(new Promise<FrameInfo>((resolve) => (answer = resolve)));
+    const installing = installTitleBar();
+    const top = deckBar();
+    attachTitleBar({ serverHost: HOST, bar: top })();
+    answer({ frameless: true, tiling: false });
+    await installing;
+    expect(top.children).toHaveLength(1);
+    expect(document.documentElement.classList.contains("title-bar-merged")).toBe(false);
+    expect(bar()?.querySelector("[data-testid='window-controls']")).not.toBeNull();
+  });
+
+  it("attaching where no bar is ever drawn does nothing", async () => {
     const top = deckBar();
     attachTitleBar({ serverHost: HOST, bar: top })();
     expect(top.children).toHaveLength(1);

@@ -135,31 +135,34 @@ export function createWindowControls(opts: {
   element.setAttribute("aria-label", windowFrameText("controls.label"));
   element.dataset["testid"] = "window-controls";
   const close = button("close", windowFrameText("close"), "close", () => void frame.close());
-  if (opts.tiling) {
+  const max = opts.tiling
+    ? null
+    : button(
+        "maximize",
+        windowFrameText("maximize"),
+        "maximize",
+        () => void frame.toggleMaximize(),
+      );
+  if (max === null) {
     element.append(close);
-    return { element, relayout: () => undefined };
+  } else {
+    const minimize = (): void => void frame.minimize();
+    element.append(
+      button("minimize", windowFrameText("minimize"), "minimize", minimize),
+      max,
+      close,
+    );
   }
-  const min = button(
-    "minimize",
-    windowFrameText("minimize"),
-    "minimize",
-    () => void frame.minimize(),
-  );
-  const max = button(
-    "maximize",
-    windowFrameText("maximize"),
-    "maximize",
-    () => void frame.toggleMaximize(),
-  );
-  element.append(min, max, close);
+  // Watched with only Close too: full screen still hides the bar.
   const apply = (state: FrameState): void => {
-    drawMaximize(max, state.maximized);
+    if (max !== null) drawMaximize(max, state.maximized);
     opts.onState?.(state);
   };
   void frame.state().then((state) => {
     if (!signal.aborted) apply(state);
   });
   frame.watch(apply, signal);
-  const relayout = isWindowsDesktop() ? followSnapTarget(frame, max, signal) : () => undefined;
+  const relayout =
+    max !== null && isWindowsDesktop() ? followSnapTarget(frame, max, signal) : () => undefined;
   return { element, relayout };
 }

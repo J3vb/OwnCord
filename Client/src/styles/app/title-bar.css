@@ -107,6 +107,9 @@ html.window-frameless.title-bar-merged .deck-top-bar.has-window-controls {
   user-select: none;
   -webkit-user-select: none;
 }
+html.window-frameless.title-bar-merged.window-fullscreen .deck-top-bar.has-window-controls {
+  padding-inline-end: var(--deck-gap);
+}
 html.window-frameless.title-bar-merged .deck-top-bar.has-window-controls > .window-controls {
   position: absolute;
   top: 0;
