@@ -1,0 +1,117 @@
+{
+  "run": {
+    "id": 48518027059,
+    "name": "Nightly Test Depth",
+    "event": "schedule",
+    "status": "completed",
+    "conclusion": "success",
+    "head_branch": "main",
+    "head_sha": "854852bde9766d6a635ccacd8b17d4bf9d3109da",
+    "created_at": "2026-12-10T09:46:29Z",
+    "html_url": "https://github.com/J3vb/OwnCord/actions/runs/48518027059"
+  },
+  "jobs": {
+    "total_count": 11,
+    "jobs": [
+      {
+        "id": 149053111129,
+        "run_id": 48518027059,
+        "name": "Pin dev revision",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:31Z",
+        "completed_at": "2026-12-10T09:46:36Z"
+      },
+      {
+        "id": 149053111488,
+        "run_id": 48518027059,
+        "name": "Nightly vendored livekit patch tests",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:32Z",
+        "completed_at": "2026-12-10T09:49:34Z"
+      },
+      {
+        "id": 149053176918,
+        "run_id": 48518027059,
+        "name": "Nightly long-session soak",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:43Z",
+        "completed_at": "2026-12-10T10:46:55Z"
+      },
+      {
+        "id": 149053176926,
+        "run_id": 48518027059,
+        "name": "Nightly permission mutation testing",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:38Z",
+        "completed_at": "2026-12-10T09:47:57Z"
+      },
+      {
+        "id": 149053176948,
+        "run_id": 48518027059,
+        "name": "Nightly query benchmarks",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:38Z",
+        "completed_at": "2026-12-10T09:51:33Z"
+      },
+      {
+        "id": 149053176955,
+        "run_id": 48518027059,
+        "name": "Nightly generated fuzzing and hub simulation",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:38Z",
+        "completed_at": "2026-12-10T10:13:28Z"
+      },
+      {
+        "id": 149053176963,
+        "run_id": 48518027059,
+        "name": "Nightly in-call heap",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:38Z",
+        "completed_at": "2026-12-10T10:52:37Z"
+      },
+      {
+        "id": 149053176984,
+        "run_id": 48518027059,
+        "name": "Nightly Rust fuzzing (client parsers)",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-10T09:46:38Z",
+        "completed_at": "2026-12-10T09:50:34Z"
+      },
+      {
+        "id": 149053179675,
+        "run_id": 48518027059,
+        "name": "List mutation shards",
+        "status": "completed",
+        "conclusion": "skipped",
+        "started_at": "2026-12-10T09:46:36Z",
+        "completed_at": "2026-12-10T09:46:36Z"
+      },
+      {
+        "id": 149053181599,
+        "run_id": 48518027059,
+        "name": "Nightly mutation baseline (${{ matrix.shard }})",
+        "status": "completed",
+        "conclusion": "skipped",
+        "started_at": "2026-12-10T09:46:37Z",
+        "completed_at": "2026-12-10T09:46:36Z"
+      },
+      {
+        "id": 149053182626,
+        "run_id": 48518027059,
+        "name": "Nightly full-surface mutation score",
+        "status": "completed",
+        "conclusion": "skipped",
+        "started_at": "2026-12-10T09:46:37Z",
+        "completed_at": "2026-12-10T09:46:36Z"
+      }
+    ]
+  }
+}
