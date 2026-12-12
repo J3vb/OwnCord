@@ -390,7 +390,7 @@ jobs:
       # libwebrtc apply; never the vendored crate's upstream lockfile.
       - name: Vendored livekit patch tests
         working-directory: Client/src-tauri
-        run: cargo test -p livekit --lib -- signal_input stereo rtc_session
+        run: cargo test -p livekit --lib
 
   query-benchmarks:
     # The read-path benchmarks on a synthetic 400k-message database, run at dev

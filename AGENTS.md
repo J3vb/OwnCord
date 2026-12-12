@@ -81,8 +81,7 @@ are in the three CLAUDE.md files.
   `textContent`/`setText`, never `innerHTML`; URLs pass `isSafeUrl`; colours
   and spacing come from `Client/src/styles/tokens.css`.
 - **Tests:** never weaken an assertion to make a test pass, and never lower a
-  coverage floor (`Server/coverage-floor.json`, `Client/coverage-floor.json`,
-  `Client/vitest.config.ts`).
+  coverage floor (`Server/coverage-floor.json`, `Client/coverage-floor.json`).
 - **Generated files** are never hand-edited (list in [CLAUDE.md](CLAUDE.md)).
   A merged migration is immutable; a new one is numbered one past the highest
   on `dev`.
