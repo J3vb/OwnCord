@@ -19,7 +19,8 @@
 
 ## Pre-flight
 
-<!-- The three parts CLAUDE.md's "AI Quality Guardrails" require before code is
+<!-- Outside contributors: you may leave this section blank. Maintainers fill it.
+     The three parts CLAUDE.md's "AI Quality Guardrails" require before code is
      written. An unattended run (bughunt-fix, a routine, a CI-triggered session)
      records them here so a reviewer can see what was assumed. -->
 
@@ -30,7 +31,8 @@
 
 ## Process
 
-<!-- One line each, so the weekly setup review can count how the work was
+<!-- Outside contributors: you may leave this section blank. Maintainers fill it.
+     One line each, so the weekly setup review can count how the work was
      built and reviewed straight from the PRs. -->
 
 - Built by: <!-- Sonnet worker / main session / person -->
@@ -50,9 +52,8 @@
       runs what CI gates on. `check:server` / `check:client` / `check:rust` /
       `check:hygiene` / `check:docs` run a single stack if that is all you touched
 - [ ] Manual testing done (describe below)
-- [ ] Generated files were regenerated, not hand-edited — `Server/db/dbgen/`,
-      `Server/ws/message_types.go`, `Server/httperr/codes.go`,
-      `Client/src/lib/protocolTypes.ts`. CI fails on
+- [ ] Generated files were regenerated, not hand-edited — see "Generated code"
+      in the root `CLAUDE.md` for the full list and the command for each. CI fails on
       drift. (`.superpowers/FINDINGS.md` is untracked and rendered in CI; edit the
       ledger, never the rendering)
 - [ ] Docs updated — anything under `docs/architecture/` (incl. `ux/`) whose
