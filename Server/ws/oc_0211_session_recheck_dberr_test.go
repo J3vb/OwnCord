@@ -17,6 +17,7 @@ import (
 )
 
 func TestHandleMessageSessionRecheck_TransientDBErrorDoesNotKick(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "recheck-dberr")
 

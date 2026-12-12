@@ -51,6 +51,7 @@ func waitEntered(t *testing.T, entered <-chan struct{}) {
 // Done must not report the hub gone while the sweep is still running —
 // whoever waits on Done goes on to close the DB the sweep is reading.
 func TestHubStop_CancelsBlockedSweepAndDoneWaitsForIt(t *testing.T) {
+	t.Parallel()
 	h, authn := newBlockedSweepHub(t)
 	go h.Run()
 
@@ -76,6 +77,8 @@ func TestHubStop_CancelsBlockedSweepAndDoneWaitsForIt(t *testing.T) {
 
 // A sweep blocked on the store while the hub keeps running must give up at
 // sweepTimeout, freeing its in-flight guard for the next tick.
+//
+//nolint:paralleltest // sets sweepTimeout
 func TestStartSweep_BlockedSweepEndsAtSweepTimeout(t *testing.T) {
 	old := sweepTimeout
 	sweepTimeout = 20 * time.Millisecond
@@ -158,6 +161,8 @@ func startStalledTailSweep(t *testing.T, tailTimeout time.Duration, ghost, voice
 // The post-commit tail runs detached from the sweep's cancellation but must
 // still end at sweepTailTimeout: a stalled DB cannot pin the in-flight guard
 // or keep Done open.
+//
+//nolint:paralleltest // sets sweepTailTimeout
 func TestSweepStaleVoiceStates_StalledTailEndsAtTailTimeout(t *testing.T) {
 	h, deadline := startStalledTailSweep(t, 50*time.Millisecond, "tail-ghost", "voice-tail-stall")
 	for h.lifecycle.voiceSweepInFlight.Load() {
@@ -177,6 +182,8 @@ func TestSweepStaleVoiceStates_StalledTailEndsAtTailTimeout(t *testing.T) {
 
 // A tail stalled on the DB with a long budget must still end when the hub
 // stops, so Done does not outlast the shutdown step.
+//
+//nolint:paralleltest // sets sweepTailTimeout
 func TestSweepStaleVoiceStates_StalledTailEndsAtHubStop(t *testing.T) {
 	h, _ := startStalledTailSweep(t, time.Minute, "tail-stop-ghost", "voice-tail-stop")
 

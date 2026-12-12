@@ -38,6 +38,7 @@ func strikesOf(c *Client) int {
 // A burst well above anything a real client sends, spread over two sockets of
 // one account, passes the budget untouched.
 func TestInboundBudget_NormalBurstPasses(t *testing.T) {
+	t.Parallel()
 	h := newBudgetHub(t)
 	sendA, sendB := make(chan []byte, 512), make(chan []byte, 512)
 	a, b := NewTestClient(h, 7, sendA), NewTestClient(h, 7, sendB)
@@ -62,6 +63,7 @@ func TestInboundBudget_NormalBurstPasses(t *testing.T) {
 // budget is shared by the account's sockets, and repeated overruns close the
 // socket through the strike limit.
 func TestInboundBudget_OverrunRepliesRateLimitedThenCloses(t *testing.T) {
+	t.Parallel()
 	h := newBudgetHub(t)
 	sendA, sendB := make(chan []byte, 1024), make(chan []byte, 64)
 	a, b := NewTestClient(h, 9, sendA), NewTestClient(h, 9, sendB)
@@ -101,6 +103,7 @@ func TestInboundBudget_OverrunRepliesRateLimitedThenCloses(t *testing.T) {
 // newer app's unknown frames never close the socket; invalid JSON counts, and a
 // frame that parses into a known command clears the count.
 func TestFrameStrikes_OnlyInvalidJSONAndOverrunsCount(t *testing.T) {
+	t.Parallel()
 	h := newBudgetHub(t)
 	send := make(chan []byte, 256)
 	c := NewTestClient(h, 11, send)
@@ -138,6 +141,7 @@ func TestFrameStrikes_OnlyInvalidJSONAndOverrunsCount(t *testing.T) {
 // The refused-frame warning is logged once per interval per connection; the
 // rest are only counted.
 func TestFrameStrikes_WarningThrottledPerConnection(t *testing.T) {
+	t.Parallel()
 	h := newBudgetHub(t)
 	c := NewTestClient(h, 13, make(chan []byte, 64))
 	other := NewTestClient(h, 13, make(chan []byte, 64))
@@ -164,6 +168,7 @@ func TestFrameStrikes_WarningThrottledPerConnection(t *testing.T) {
 // The strike-limit close ends the session for good: teardown must end a call
 // at once instead of keeping it for a resume.
 func TestFrameStrikes_LimitCloseIsTerminal(t *testing.T) {
+	t.Parallel()
 	h := newBudgetHub(t)
 	c := NewTestClient(h, 13, make(chan []byte, 256))
 
@@ -182,6 +187,7 @@ func TestFrameStrikes_LimitCloseIsTerminal(t *testing.T) {
 // strike limit for over-budget frames is not terminal: a call this device
 // holds is kept for a resume.
 func TestInboundBudget_OverrunCloseIsNotTerminal(t *testing.T) {
+	t.Parallel()
 	h := newBudgetHub(t)
 	c := NewTestClient(h, 15, make(chan []byte, 1024))
 

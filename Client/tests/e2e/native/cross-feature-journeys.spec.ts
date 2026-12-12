@@ -53,15 +53,15 @@ async function observeIpc(page: Page): Promise<void> {
       const ipc = /^https?:\/\/ipc\.localhost\/(.+)$/.exec(url);
       if (ipc) {
         const command = decodeURIComponent(ipc[1]!);
+        // The http plugin sends its request config in this header and the
+        // request body as the raw IPC payload.
+        const clientConfig = new Headers(init?.headers).get("client-config");
+        if (command === "plugin:http|fetch" && clientConfig !== null) {
+          const { url: target } = JSON.parse(decodeURIComponent(clientConfig)) as { url: string };
+          http.push(new URL(target).host);
+        }
         if (typeof init?.body === "string") {
-          const args = JSON.parse(init.body) as {
-            clientConfig?: { url?: string };
-            url?: string;
-            handle?: string;
-          };
-          if (command === "plugin:http|fetch" && args.clientConfig?.url !== undefined) {
-            http.push(new URL(args.clientConfig.url).host);
-          }
+          const args = JSON.parse(init.body) as { url?: string; handle?: string };
           if (command === "external_preview" || command === "external_image") {
             // An empty preview URL only rotates the cache partition; no work.
             const target = args.url ?? args.handle ?? "";

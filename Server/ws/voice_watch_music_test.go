@@ -14,6 +14,7 @@ func runWatchMusic(uid, chID, musicID int64) Result {
 }
 
 func TestVoiceWatchV2_MusicIDValidation(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		music int64
@@ -26,6 +27,7 @@ func TestVoiceWatchV2_MusicIDValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := runWatchMusic(3, 9, tc.music)
 			if r.Error != nil || r.SetVoiceWatching == nil {
 				t.Fatalf("result %+v", r)
@@ -38,6 +40,7 @@ func TestVoiceWatchV2_MusicIDValidation(t *testing.T) {
 }
 
 func TestVoiceWatchCmd_ParsesMusicID(t *testing.T) {
+	t.Parallel()
 	build := commandConstructors[MsgTypeVoiceWatch]
 	for raw, want := range map[string]int64{
 		`{"user_ids":[2],"music_id":7}`: 7,
@@ -84,6 +87,7 @@ func applyWatchMusic(h *Hub, c *Client, chID int64, ids []int64, musicID int64) 
 }
 
 func TestVoiceWatch_RelaysMusicIDWithEmptySet(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, _ := voiceWatchClient(h, 1, 50)
 	_, bSend := voiceWatchClient(h, 2, 50)
@@ -102,6 +106,7 @@ func TestVoiceWatch_RelaysMusicIDWithEmptySet(t *testing.T) {
 
 // Edge case 1: a joiner gets a member who only listens to music.
 func TestSendVoicePeerWatching_MusicOnlyPeer(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	joiner, jSend := voiceWatchClient(h, 1, 50)
 	p2, _ := voiceWatchClient(h, 2, 50)
@@ -125,6 +130,7 @@ func TestSendVoicePeerWatching_MusicOnlyPeer(t *testing.T) {
 }
 
 func TestMusicID_ClearedOnLeaveAndNewJoin(t *testing.T) {
+	t.Parallel()
 	var s voiceSlot
 	s.setState(5, "tok")
 	s.setWatchingIfChannel(5, nil, 4)
@@ -143,6 +149,7 @@ func TestMusicID_ClearedOnLeaveAndNewJoin(t *testing.T) {
 }
 
 func TestMusicID_NotStoredForOtherChannel(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, _ := voiceWatchClient(h, 1, 50)
 	_, oldSend := voiceWatchClient(h, 2, 50)

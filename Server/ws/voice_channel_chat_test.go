@@ -79,6 +79,7 @@ func voiceChatErrCode(t *testing.T, res Result) string {
 // The 1B check end to end: focus on a voice channel, send, get chat_send_ok,
 // and the focused reader gets a sequenced chat_message.
 func TestVoiceChannelChat_SendDeliveredToFocusedReaders(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	startActivityHub(t, f.hub)
 	sender := f.user(t, "sender", permissions.MemberRoleID)
@@ -121,6 +122,7 @@ func TestVoiceChannelChat_SendDeliveredToFocusedReaders(t *testing.T) {
 // Q1 default: no "joined only" rule. A member who is not in the call reads
 // (focus) and posts under the same permissions as a text channel.
 func TestVoiceChannelChat_NotJoinedMayReadAndSend(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	startActivityHub(t, f.hub)
 	outsider := f.user(t, "outsider", permissions.MemberRoleID)
@@ -142,6 +144,7 @@ func TestVoiceChannelChat_NotJoinedMayReadAndSend(t *testing.T) {
 // dropped, a later chat_message does not reach them, and no channel_activity
 // entry names the channel.
 func TestVoiceChannelChat_ReadRevokedMidSession(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	startActivityHub(t, f.hub)
 	ctx := context.Background()
@@ -182,6 +185,7 @@ func TestVoiceChannelChat_ReadRevokedMidSession(t *testing.T) {
 
 // ready gives a voice channel the unread fields a text channel gets.
 func TestBuildReady_VoiceChannelCarriesUnreadFields(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	reader := f.user(t, "ready-reader", permissions.MemberRoleID)
@@ -230,6 +234,7 @@ func TestBuildReady_VoiceChannelCarriesUnreadFields(t *testing.T) {
 // A voice channel carries the activity hint like a text channel (it used to be
 // excluded). An archived one does not: the audience is CanViewChannel.
 func TestChannelActivity_VoiceChannelCarriesHint(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	reader := f.user(t, "voice-hint-reader", permissions.MemberRoleID)
 	readerSend := f.connect(reader, 0)

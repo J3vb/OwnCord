@@ -57,6 +57,7 @@ func readUntilType(ctx context.Context, conn *websocket.Conn, typ string, maxFra
 // TestServeWS_InvalidUpgrade verifies that a plain HTTP GET (non-WS) returns
 // a non-101 status without panicking.
 func TestServeWS_InvalidUpgrade_ReturnsError(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 
 	// Plain GET without WebSocket upgrade headers should fail gracefully.
@@ -77,6 +78,7 @@ func TestServeWS_InvalidUpgrade_ReturnsError(t *testing.T) {
 // TestAuthenticateConn_NoAuthMessage verifies that a connection that closes
 // immediately (without sending auth) causes the server to close it gracefully.
 func TestAuthenticateConn_NoAuthMessage_ServerClosesConn(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	conn := rig.dial(t, testCtx(t, 5*time.Second))
 
@@ -97,12 +99,14 @@ func TestAuthenticateConn_NoAuthMessage_ServerClosesConn(t *testing.T) {
 // TestAuthenticateConn_InvalidJSON verifies that sending invalid JSON as the
 // first message causes the server to send an auth_error and close.
 func TestAuthenticateConn_InvalidJSON_ReceivesAuthError(t *testing.T) {
+	t.Parallel()
 	newWSRig(t).expectAuthErrorOrClose(t, []byte("NOT JSON"))
 }
 
 // TestAuthenticateConn_WrongMessageType verifies that sending a non-auth
 // first message causes the server to send an auth_error.
 func TestAuthenticateConn_WrongMessageType_ReceivesAuthError(t *testing.T) {
+	t.Parallel()
 	raw := mustMarshal(t, map[string]any{
 		"type":    "chat_send",
 		"payload": map[string]string{"content": "hello"},
@@ -113,6 +117,7 @@ func TestAuthenticateConn_WrongMessageType_ReceivesAuthError(t *testing.T) {
 // TestAuthenticateConn_MissingToken verifies that an auth message without
 // a token field receives an auth_error.
 func TestAuthenticateConn_MissingToken_ReceivesAuthError(t *testing.T) {
+	t.Parallel()
 	raw := mustMarshal(t, authFrame(map[string]any{})) // no token field
 	newWSRig(t).expectAuthErrorOrClose(t, raw)
 }
@@ -120,6 +125,7 @@ func TestAuthenticateConn_MissingToken_ReceivesAuthError(t *testing.T) {
 // TestAuthenticateConn_InvalidToken verifies that an auth message with a
 // non-existent token receives an auth_error.
 func TestAuthenticateConn_InvalidToken_ReceivesAuthError(t *testing.T) {
+	t.Parallel()
 	raw := mustMarshal(t, authFrame(map[string]any{"token": "totally-invalid-token-xyz"}))
 	newWSRig(t).expectAuthErrorOrClose(t, raw)
 }
@@ -128,6 +134,7 @@ func TestAuthenticateConn_InvalidToken_ReceivesAuthError(t *testing.T) {
 // principal, get the terminal auth_error naming the reason, not the retryable
 // error frame.
 func TestAuthenticateConn_ExpiredOrGonePrincipal_TerminalAuthError(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	for _, tc := range []struct {
 		name, query, want string
@@ -139,6 +146,7 @@ func TestAuthenticateConn_ExpiredOrGonePrincipal_TerminalAuthError(t *testing.T)
 			func(userID int64) []any { return []any{userID} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			rig := newWSRig(t)
 			userID, token := rig.seedUser(t, "terminal-auth-user", 1)
 			if _, err := rig.db.ExecContext(context.Background(), tc.query, tc.arg(userID)...); err != nil {
@@ -168,6 +176,7 @@ func TestAuthenticateConn_ExpiredOrGonePrincipal_TerminalAuthError(t *testing.T)
 // row is perfectly valid. A DB error must surface as a non-terminal error
 // frame instead, so the client's normal backoff/reconnect logic retries.
 func TestAuthenticateConn_SessionLookupDBError_NotTerminal(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	_, token := rig.seedUser(t, "db-hiccup-user", 1)
 
@@ -199,6 +208,7 @@ func TestAuthenticateConn_SessionLookupDBError_NotTerminal(t *testing.T) {
 // TestServeWS_ValidAuth_FullHandshake verifies the complete happy path:
 // valid token → auth_ok + ready received, client counted in hub.
 func TestServeWS_ValidAuth_FullHandshake(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	_, token := rig.seedUser(t, "ws-handshake-user", 1)
 
@@ -224,6 +234,7 @@ func TestServeWS_ValidAuth_FullHandshake(t *testing.T) {
 // client that drops immediately after sending auth does not remain registered
 // or stuck online.
 func TestServeWS_ImmediateDisconnect_DoesNotLeaveGhostClient(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	userID, token := rig.seedUser(t, "abruptclose", 4)
 
@@ -244,6 +255,7 @@ func TestServeWS_ImmediateDisconnect_DoesNotLeaveGhostClient(t *testing.T) {
 // existing connection does not broadcast or persist a false offline state for
 // the still-connected replacement session.
 func TestServeWS_DuplicateLogin_KeepsUserOnline(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	userID, token := rig.seedUser(t, "ws-reconnect-user", 1)
 
@@ -263,6 +275,7 @@ func TestServeWS_DuplicateLogin_KeepsUserOnline(t *testing.T) {
 // connection via network reconnect (last_seq > 0) preserves voice state:
 // no voice_leave broadcast, voiceChID transferred, DB row intact.
 func TestServeWS_Reconnect_PreservesVoiceState(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	userID, token := rig.seedUser(t, "ws-voice-reconnect", 1)
 	chID := rig.voiceChannel(t, "voice-reconnect")
@@ -319,6 +332,7 @@ func TestServeWS_Reconnect_PreservesVoiceState(t *testing.T) {
 // otherwise the user is "in voice" on the hub only: voice_join bounces off
 // ALREADY_JOINED and sweepStaleVoiceStates never heals memory-without-row.
 func TestServeWS_ReplayFallback_PreservesVoiceState(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	userID, token := rig.seedUser(t, "ws-voice-fallback", 1)
 	chID := rig.voiceChannel(t, "voice-fallback")
@@ -352,6 +366,7 @@ func TestServeWS_ReplayFallback_PreservesVoiceState(t *testing.T) {
 // may read the channel they are in voice on keeps live message delivery without
 // re-sending channel_focus (the desktop client does not re-send it on auth_ok).
 func TestServeWS_Reconnect_AuthorizedVoiceClientKeepsChannelStream(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	// roleID 1 = Owner: holds READ_MESSAGES on every channel.
 	userID, token := rig.seedUser(t, "ws-voice-read-allowed", 1)
@@ -397,6 +412,7 @@ func TestServeWS_Reconnect_AuthorizedVoiceClientKeepsChannelStream(t *testing.T)
 //  3. sets replacement client voiceChID = 0
 //  4. broadcasts exactly one voice_leave visible to an observer client
 func TestServeWS_FreshReconnect_CleansStaleVoiceState(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	// The voice user who F5-reloads, and an observer.
 	userID, token := rig.seedUser(t, "ws-voice-f5", 1)
@@ -486,6 +502,7 @@ func TestServeWS_FreshReconnect_CleansStaleVoiceState(t *testing.T) {
 // TestServeWS_writePump_MessageDelivered verifies that messages queued on the
 // hub are written through writePump to the connected client.
 func TestServeWS_writePump_MessageDelivered(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	_, token := rig.seedUser(t, "ws-pump-user", 1)
 	ctx := testCtx(t, 10*time.Second)
@@ -506,6 +523,7 @@ func TestServeWS_writePump_MessageDelivered(t *testing.T) {
 // through the real WebSocket upgrade path: Client A sends chat_send, Client B
 // receives chat_message via the hub broadcast.
 func TestIntegration_MessageRoundTrip(t *testing.T) {
+	t.Parallel()
 	rig := newWSRigWithServices(t)
 	_, tokenA := rig.seedUser(t, "roundtrip-a", 1)
 	userIDB, tokenB := rig.seedUser(t, "roundtrip-b", 1)
@@ -571,6 +589,7 @@ func TestIntegration_MessageRoundTrip(t *testing.T) {
 // TestIntegration_SequenceNumbers verifies that broadcast messages delivered via
 // the real WebSocket path carry a monotonically increasing `seq` field.
 func TestIntegration_SequenceNumbers(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	_, token := rig.seedUser(t, "seq-user", 1)
 	ctx := testCtx(t, 10*time.Second)
@@ -615,6 +634,7 @@ func TestIntegration_SequenceNumbers(t *testing.T) {
 
 // TestServeWS_BannedUser_ReceivesError verifies that a banned user cannot connect.
 func TestServeWS_BannedUser_ReceivesError(t *testing.T) {
+	t.Parallel()
 	rig := newWSRig(t)
 	userID, token := rig.seedUser(t, "ws-banned-user", 1)
 	// Ban the user permanently.

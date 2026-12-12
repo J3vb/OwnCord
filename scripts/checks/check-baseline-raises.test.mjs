@@ -237,6 +237,30 @@ test("scanner ignore lists: a new ignored advisory is loosened, a dropped one is
   ]);
 });
 
+test("Android Lint baseline: a new accepted issue is loosened; a removed one or a moved line is not", () => {
+  const f = "Client/src-tauri/gen/android/app/lint-baseline.xml";
+  // The real baseline may be empty; one accepted issue is added on top of it.
+  const empty = real(f);
+  const issue = (id, file, line = 9) =>
+    `    <issue id="${id}" message="m">\n        <location file="${file}" line="${line}"/>\n    </issue>\n`;
+  const add = (text, ...issues) => text.replace("</issues>", `${issues.join("")}</issues>`);
+  const src = add(empty, issue("UnusedResources", "src/main/res/values/strings.xml", 46));
+  const more = add(src, issue("NewApi", "src/main/java/X.kt"));
+  const again = add(src, issue("UnusedResources", "src/main/res/values/strings.xml"));
+  assert.deepEqual(keys(compare({ [f]: empty }, { [f]: src })), [
+    `${f} UnusedResources in src/main/res/values/strings.xml: absent -> present`,
+  ]);
+  assert.deepEqual(keys(compare({ [f]: src }, { [f]: more })), [
+    `${f} NewApi in src/main/java/X.kt: absent -> present`,
+  ]);
+  assert.deepEqual(keys(compare({ [f]: src }, { [f]: again })), [
+    `${f} UnusedResources in src/main/res/values/strings.xml #2: absent -> present`,
+  ]);
+  assert.deepEqual(keys(compare({ [f]: more }, { [f]: src })), []);
+  assert.deepEqual(keys(compare({ [f]: src }, { [f]: empty })), []);
+  assert.deepEqual(keys(compare({ [f]: src }, { [f]: src.replace('line="46"', 'line="60"') })), []);
+});
+
 // ── files that move, appear, vanish or change shape ─────────────────────────
 
 test("a renamed baseline is compared with its old path, not read as new", () => {

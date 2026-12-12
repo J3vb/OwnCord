@@ -28,6 +28,7 @@ type presenceEnvelope struct {
 }
 
 func TestPresenceEvents_InvisibleBlanksCustomStatusForOthers(t *testing.T) {
+	t.Parallel()
 	text := "in a meeting"
 	events := presenceEvents(99, db.StatusInvisible, &text, nil, nil, false)
 

@@ -180,7 +180,9 @@ type sim struct {
 	raced   int            // resumes where a broadcast allocated a seq while registration was still in flight: also the scheduler's
 }
 
+//nolint:paralleltest,tparallel // subtests sum into one totals map
 func TestHubSimulation(t *testing.T) {
+	t.Parallel()
 	seeds, steps := simConfig(t)
 	total := map[string]int{}
 	for _, seed := range seeds {

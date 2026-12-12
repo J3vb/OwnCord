@@ -32,6 +32,7 @@ import (
 // so this test observes the frame on the observer's c.sendLow instead of
 // c.send, and fails.
 func TestEmitEvents_PresenceOthersEvent_UsesNormalPriorityQueue(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	// Built directly (not via the emit_test.go helpers) so send and sendLow

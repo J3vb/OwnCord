@@ -19,11 +19,10 @@ import (
 
 	lkproto "github.com/livekit/protocol/livekit"
 	"google.golang.org/protobuf/proto"
-
-	"github.com/J3vb/OwnCord/Server/config"
 )
 
 func TestCleanupVoiceForChannel_DoesNotWaitOnLiveKitRemoval(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "cleanup-slow-lk")
 	chID := mustCreateVoiceChannel(t, database, "voice-cleanup-slow")
@@ -47,14 +46,7 @@ func TestCleanupVoiceForChannel_DoesNotWaitOnLiveKitRemoval(t *testing.T) {
 	defer lkSrv.Close()
 	defer close(proceed) // unblocks the held handler before lkSrv.Close waits
 
-	lk, err := NewLiveKitClient(&config.VoiceConfig{
-		LiveKitAPIKey:    "testkeytestkeytest",
-		LiveKitAPISecret: "testsecrettestsecrettestsecret",
-		LiveKitURL:       "ws://" + lkSrv.Listener.Addr().String(),
-	})
-	if err != nil {
-		t.Fatalf("NewLiveKitClient: %v", err)
-	}
+	lk := liveKitClientAt(t, lkSrv)
 	h := newTestHubWith(t, HubOptions{DB: database, LiveKit: lk})
 
 	returned := make(chan struct{})

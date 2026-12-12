@@ -20,6 +20,7 @@ func cseqOf(t *testing.T, frame []byte) uint64 {
 }
 
 func TestStampCseq_SequencedOnly(t *testing.T) {
+	t.Parallel()
 	c := &Client{}
 	unsequenced := []byte(`{"type":"pong"}`)
 	if got := c.stampCseq(unsequenced); !bytes.Equal(got, unsequenced) {
@@ -44,6 +45,7 @@ func TestStampCseq_SequencedOnly(t *testing.T) {
 }
 
 func TestStampCseq_LossPendingSkipsOnce(t *testing.T) {
+	t.Parallel()
 	c := &Client{}
 	frame := wrapWithSeq([]byte(`{"type":"typing"}`), 7)
 	if n := cseqOf(t, c.stampCseq(frame)); n != 1 {
@@ -60,6 +62,7 @@ func TestStampCseq_LossPendingSkipsOnce(t *testing.T) {
 }
 
 func TestStampCseq_ReleasesLargeBuffer(t *testing.T) {
+	t.Parallel()
 	c := &Client{}
 	big := wrapWithSeq([]byte(`{"type":"chat_message","payload":{"content":"`+strings.Repeat("x", cseqBufKeep)+`"}}`), 1)
 	c.stampCseq(big)
@@ -75,6 +78,7 @@ func TestStampCseq_ReleasesLargeBuffer(t *testing.T) {
 // Frames this connection never receives (another channel's) must not use up
 // a cseq, so the client sees a contiguous count.
 func TestCseq_FilteredFramesDoNotAdvance(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	registerEmitTestClient(h, 1, 5)
 	bobSend := registerEmitTestClient(h, 2, 6)

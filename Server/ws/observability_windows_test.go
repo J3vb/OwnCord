@@ -24,6 +24,8 @@ func (syntheticMemoryFault) Error() string {
 // corrupt. The classifier (stackutil.Recovered) is what makes this Windows
 // only; the matching test on Linux lives in stackutil and asserts the panic
 // stays recoverable there.
+//
+//nolint:paralleltest // sets nsfwDispatchResolveRaceHook
 func TestPanicBreaker_HardwareFaultExitsOnFirstPanic(t *testing.T) {
 	const panicChannelID = int64(81239)
 	h := &Hub{

@@ -35,6 +35,7 @@ import (
 // Only an unfiltered contiguity check over (last_seq, max_persisted_seq]
 // catches the missing 550.
 func TestReconnect_InteriorGap_ForcesFullReady(t *testing.T) {
+	t.Parallel()
 	// Persist 501..600 EXCEPT 550 — simulating one row the EventPersister
 	// lost (full-queue drop or a per-row insert failure during flush).
 	store := openEventStoreDB(t)

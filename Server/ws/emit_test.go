@@ -174,6 +174,7 @@ func (e stubUnknownEvent) deliveryClass() deliveryClass { return classInvalid }
 // ── tests ────────────────────────────────────────────────────────────────────
 
 func TestEmitEvents_ChannelEvent_CallsBroadcastToChannel(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send1 := registerEmitTestClient(h, 1, 42)
 	_ = registerEmitTestClient(h, 2, 99) // different channel
@@ -196,6 +197,7 @@ func TestEmitEvents_ChannelEvent_CallsBroadcastToChannel(t *testing.T) {
 }
 
 func TestEmitEvents_ExcludeSenderEvent(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	sendSender := registerEmitTestClient(h, 1, 42)
 	sendOther := registerEmitTestClient(h, 2, 42)
@@ -218,6 +220,7 @@ func TestEmitEvents_ExcludeSenderEvent(t *testing.T) {
 }
 
 func TestEmitEvents_SequencedDMEvent(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send1 := registerEmitTestClient(h, 1, 0)
 	send2 := registerEmitTestClient(h, 2, 0)
@@ -248,6 +251,7 @@ func TestEmitEvents_SequencedDMEvent(t *testing.T) {
 }
 
 func TestEmitEvents_UserTargetedEvent(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send1 := registerEmitTestClient(h, 1, 0)
 	send2 := registerEmitTestClient(h, 2, 0)
@@ -269,6 +273,7 @@ func TestEmitEvents_UserTargetedEvent(t *testing.T) {
 }
 
 func TestEmitEvents_BroadcastAllEvent(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send1 := registerEmitTestClient(h, 1, 42)
 	send2 := registerEmitTestClient(h, 2, 99)
@@ -294,6 +299,7 @@ func TestEmitEvents_BroadcastAllEvent(t *testing.T) {
 }
 
 func TestEmitEvents_VoiceChannelEvent(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	sendSender := registerEmitTestVoiceClient(h, 1, 0, 50)
 	sendOther := registerEmitTestVoiceClient(h, 2, 0, 50)
@@ -324,6 +330,7 @@ func TestEmitEvents_VoiceChannelEvent(t *testing.T) {
 }
 
 func TestEmitEvents_VoiceChannelGuardedEvent(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	// Sender (lowest uid) holds the key in voice channel 50; target is there too.
 	_ = registerEmitTestVoiceClient(h, 1, 0, 50)
@@ -360,6 +367,7 @@ func TestEmitEvents_VoiceChannelGuardedEvent(t *testing.T) {
 }
 
 func TestEmitEvents_VoiceChannelGuardedEvent_TargetNotInChannel(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	_ = registerEmitTestVoiceClient(h, 1, 0, 50)
 	h.updateKeyHolder(50)
@@ -383,6 +391,7 @@ func TestEmitEvents_VoiceChannelGuardedEvent_TargetNotInChannel(t *testing.T) {
 }
 
 func TestEmitEvents_EmptyEvents_NoOp(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	_ = registerEmitTestClient(h, 1, 42)
 
@@ -392,6 +401,7 @@ func TestEmitEvents_EmptyEvents_NoOp(t *testing.T) {
 }
 
 func TestEmitEvents_MixedEventTypes_AllRouted(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	sendCh := registerEmitTestClient(h, 1, 42)
 	sendTarget := registerEmitTestClient(h, 2, 0)
@@ -419,6 +429,7 @@ func TestEmitEvents_MixedEventTypes_AllRouted(t *testing.T) {
 }
 
 func TestEmitEvents_UnknownType_LogsWarning(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	_ = registerEmitTestClient(h, 1, 42)
 

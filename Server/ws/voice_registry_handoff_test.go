@@ -82,6 +82,7 @@ func slotFields(t *testing.T) []int {
 // later that transfer does not know fails here instead of silently vanishing
 // on the next reconnect.
 func TestVoiceRegistry_TransferCarriesEveryField(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	old := NewTestClient(h, 1, make(chan []byte, 8))
 	next := NewTestClient(h, 1, make(chan []byte, 8))
@@ -117,6 +118,7 @@ func TestVoiceRegistry_TransferCarriesEveryField(t *testing.T) {
 // Without a resume, or when the replaced join never completed, only the
 // moderator's pending flags move; the old slot is emptied either way.
 func TestVoiceRegistry_TransferMovesMembershipOnlyOnCompletedResume(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		resume    bool
@@ -129,6 +131,7 @@ func TestVoiceRegistry_TransferMovesMembershipOnlyOnCompletedResume(t *testing.T
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			h := newEmitTestHub()
 			old := NewTestClient(h, 1, make(chan []byte, 8))
 			next := NewTestClient(h, 1, make(chan []byte, 8))
@@ -183,7 +186,9 @@ func waitForNoWaiters(t *testing.T, h *Hub, userID int64) {
 // leaves nothing stashed and nothing evicted, and a move that gets there first
 // hands the stash, whole, to the target's re-join.
 func TestVoiceRegistry_ModMoveStashSurvivesRacingSwitch(t *testing.T) {
+	t.Parallel()
 	t.Run("switch wins the lock", func(t *testing.T) {
+		t.Parallel()
 		f := newTxnFixture(t, nil)
 		f.join(t)
 		ctx := context.Background()
@@ -216,6 +221,7 @@ func TestVoiceRegistry_ModMoveStashSurvivesRacingSwitch(t *testing.T) {
 	})
 
 	t.Run("move wins the lock", func(t *testing.T) {
+		t.Parallel()
 		f := newTxnFixture(t, nil)
 		f.join(t)
 		ctx := context.Background()
@@ -236,6 +242,8 @@ func TestVoiceRegistry_ModMoveStashSurvivesRacingSwitch(t *testing.T) {
 
 // Shutdown: close stops every parked timer and drops the entries without a
 // database write, and a readPump that parks afterwards arms nothing.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceRegistry_CloseStopsGraceTimers(t *testing.T) {
 	withGraceWindow(t, 40*time.Millisecond)
 	f := newTxnFixture(t, nil)
@@ -319,6 +327,8 @@ func (s *blockingLeaveStore) LeaveIfMatch(ctx context.Context, userID, chID int6
 
 // A grace expiry whose teardown already started when shutdown runs: close
 // waits for it, so it cannot write after GracefulStopContext returns.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceRegistry_CloseWaitsForInFlightExpiry(t *testing.T) {
 	withGraceWindow(t, 20*time.Millisecond)
 	f := newTxnFixture(t, nil)
@@ -363,6 +373,8 @@ func canceledContext() context.Context {
 
 // A reconnect landing as the grace timer fires: under the member lock exactly
 // one of inherit and the expiry teardown runs.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceRegistry_GraceFireRacesReconnect(t *testing.T) {
 	setup := func(t *testing.T) (*txnFixture, *recordingLeaveStore) {
 		withGraceWindow(t, 20*time.Millisecond)

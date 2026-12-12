@@ -20,6 +20,7 @@ import (
 )
 
 func TestBuildReady_TimedOutUserCanSendFalse(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	ctx := context.Background()
 

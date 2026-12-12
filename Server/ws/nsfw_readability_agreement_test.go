@@ -20,6 +20,7 @@ import (
 )
 
 func TestChannelReadability_RESTWSReplayAgreement(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)

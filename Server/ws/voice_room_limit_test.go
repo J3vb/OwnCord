@@ -65,6 +65,7 @@ func voiceRoomWarnings(t *testing.T, msgs [][]byte) []map[string]any {
 
 // The server-wide room limit refuses a join into a channel that has no limit of its own.
 func TestVoiceRoomLimit_ServerLimitRefusesChannelWithoutOwnLimit(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	setVoiceRoomMaxUsers(t, database, "2")
 	chanID := seedVoiceChannel(t, database, "vrl-open")
@@ -85,6 +86,7 @@ func TestVoiceRoomLimit_ServerLimitRefusesChannelWithoutOwnLimit(t *testing.T) {
 
 // A channel's own limit above the server-wide one does not lift it: the smaller wins.
 func TestVoiceRoomLimit_ChannelLimitCannotExceedServerLimit(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	setVoiceRoomMaxUsers(t, database, "2")
 	chanID := seedVoiceChanMaxUsers(t, database, "vrl-own", 5)
@@ -100,6 +102,7 @@ func TestVoiceRoomLimit_ChannelLimitCannotExceedServerLimit(t *testing.T) {
 
 // "0" is no server-wide limit, so only the channel's own applies.
 func TestVoiceRoomLimit_ZeroIsNoServerLimit(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	setVoiceRoomMaxUsers(t, database, "0")
 	chanID := seedVoiceChannel(t, database, "vrl-zero")
@@ -108,6 +111,7 @@ func TestVoiceRoomLimit_ZeroIsNoServerLimit(t *testing.T) {
 
 // Two joins racing for the last seat: the atomic capacity check admits exactly one.
 func TestVoiceRoomLimit_RaceForLastSeatAdmitsOne(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	setVoiceRoomMaxUsers(t, database, "2")
 	chanID := seedVoiceChannel(t, database, "vrl-race")
@@ -156,6 +160,7 @@ func TestVoiceRoomLimit_RaceForLastSeatAdmitsOne(t *testing.T) {
 // At 80% of the server-wide limit online administrators get one voice_room_warning; members get none, and
 // the next join inside the cooldown does not repeat it.
 func TestVoiceRoomLimit_WarnsAdministratorsOnce(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	setVoiceRoomMaxUsers(t, database, "5")
 	chanID := seedVoiceChannel(t, database, "vrl-warn")
@@ -192,6 +197,7 @@ func TestVoiceRoomLimit_WarnsAdministratorsOnce(t *testing.T) {
 
 // A channel whose own limit sits below the mark never warns, however full it gets.
 func TestVoiceRoomLimit_SmallOwnLimitNeverWarns(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	setVoiceRoomMaxUsers(t, database, "10")
 	chanID := seedVoiceChanMaxUsers(t, database, "vrl-small", 3)
@@ -207,6 +213,7 @@ func TestVoiceRoomLimit_SmallOwnLimitNeverWarns(t *testing.T) {
 // With no server-wide limit the notice comes at 80% of the measured size and carries limit 0, even in a
 // channel whose own limit is far above it, so the app does not call 160 of 500 "close to the limit".
 func TestVoiceRoomLimit_NoServerLimitWarnsAtMeasuredSize(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	setVoiceRoomMaxUsers(t, database, "0")
 	chanID := seedVoiceChanMaxUsers(t, database, "vrl-open-big", 500)
@@ -227,6 +234,7 @@ func TestVoiceRoomLimit_NoServerLimitWarnsAtMeasuredSize(t *testing.T) {
 
 // Lowering the limit below a room's size keeps everyone inside and refuses only new joins.
 func TestVoiceRoomLimit_LoweredBelowRoomSizeKicksNobody(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	chanID := seedVoiceChannel(t, database, "vrl-lowered")
 	joinMembers(t, hub, database, chanID, "vrl-lowered", 3)

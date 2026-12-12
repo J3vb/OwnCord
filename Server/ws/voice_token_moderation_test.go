@@ -49,6 +49,7 @@ func moderationTokenGrant(t *testing.T, reply []byte) *auth.VideoGrant {
 // voice_state or a token generator mock. A moderator mute must restrict future
 // microphone publications while independent camera/stream permissions survive.
 func TestVoiceToken_ModerationRestrictsMicrophoneGrant(t *testing.T) {
+	t.Parallel()
 	allSources := permissions.SpeakVoice | permissions.UseVideo | permissions.ShareScreen
 	for _, route := range []string{"join", "refresh"} {
 		for _, tc := range []struct {
@@ -65,6 +66,7 @@ func TestVoiceToken_ModerationRestrictsMicrophoneGrant(t *testing.T) {
 			{name: "camera_without_speak", roleSources: permissions.UseVideo, video: true},
 		} {
 			t.Run(route+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				deps, database := tokenRefreshDeps(t)
 				seedVoiceOnlyRole(t, database, voiceOnlyRoleID, permissions.ReadMessages|permissions.ConnectVoice|tc.roleSources)
@@ -97,8 +99,10 @@ func TestVoiceToken_ModerationRestrictsMicrophoneGrant(t *testing.T) {
 }
 
 func TestVoiceTokenRefresh_CachedTokenRequiresReadableMembership(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"missing_state", "read_error", "different_channel"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			deps, database := tokenRefreshDeps(t)
 			state, err := database.GetVoiceState(ctx, 1)

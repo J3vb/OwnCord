@@ -27,6 +27,7 @@ import (
 )
 
 func TestHandleWithdrawAppeal_BroadcastsToModeratorNotToAppellant(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 

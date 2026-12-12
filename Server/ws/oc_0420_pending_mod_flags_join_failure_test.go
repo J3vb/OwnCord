@@ -20,6 +20,7 @@ import (
 // stash — already cleared — is gone from both the client and the DB, with
 // nothing left to restore the moderator's restriction on any later join.
 func TestVoiceJoin_ChannelFullAfterMove_PreservesPendingModStash(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChanMaxUsers(t, database, "vc-oc0420", 1)
 

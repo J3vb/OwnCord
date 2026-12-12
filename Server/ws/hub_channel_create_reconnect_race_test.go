@@ -18,6 +18,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 )
 
+//nolint:paralleltest // sets broadcastChannelCreateRaceHook
 func TestBroadcastChannelCreate_ReconnectDuringFanoutForcesFullResync(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)

@@ -61,6 +61,7 @@ func mustCreateVoiceChannel(t *testing.T, database *db.DB, name string) int64 {
 // conditional on the client still being in the channel that was checked — the
 // same rule CleanupVoiceForChannel and LeaveVoiceChannelIfMatch already apply.
 func TestSweepStaleVoiceStates_EvictionIsScopedToCheckedChannel(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "sweep-race")
 	chA := mustCreateVoiceChannel(t, database, "voice-a")
@@ -111,6 +112,7 @@ func TestSweepStaleVoiceStates_EvictionIsScopedToCheckedChannel(t *testing.T) {
 // leaves the client's voice state cleared on abort so it agrees with the
 // voice_leave already sent; the periodic sweep reaps the orphaned DB row.
 func TestHandleVoiceJoin_AbortedSwitchDoesNotResurrectVoiceTopicSubscription(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "abort-switch")
@@ -160,6 +162,7 @@ func TestHandleVoiceJoin_AbortedSwitchDoesNotResurrectVoiceTopicSubscription(t *
 // is not "no cap configured", and treating it as uncapped bypasses the
 // per-channel video limit.
 func TestHandleVoiceCameraV2_ChannelLookupErrorFailsClosed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "camera-err")

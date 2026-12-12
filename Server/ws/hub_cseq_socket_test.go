@@ -208,6 +208,8 @@ func TestCseqSocket_RestartsPerSocket(t *testing.T) {
 
 // A replayed frame withheld because its content gate could not be read is a
 // loss: the wire skips one cseq and the user's next resume takes full ready.
+//
+//nolint:paralleltest // sets reconnectFrameReadableRaceHook
 func TestCseqSocket_ReplayGateFailureSkipsOne(t *testing.T) {
 	f := newCseqSocketFixture(t)
 	f.pushReplay(98, 99, 100)

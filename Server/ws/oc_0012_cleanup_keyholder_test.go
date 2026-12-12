@@ -12,6 +12,7 @@ import (
 // populated forever: an unbounded per-deleted-channel leak, and a stale
 // IsVoiceKeyHolder verdict for a room that no longer exists.
 func TestCleanupVoiceForChannel_ClearsKeyHolder(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "ckh-alice")
 	vcID := seedVoiceChannel(t, database, "ckh-vc")

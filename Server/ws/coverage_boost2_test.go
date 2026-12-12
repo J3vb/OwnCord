@@ -11,6 +11,7 @@ import (
 // ─── IsUserConnected ────────────────────────────────────────────────────────
 
 func TestIsUserConnected_NotConnected(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 
 	if hub.IsUserConnected(9999) {
@@ -19,6 +20,7 @@ func TestIsUserConnected_NotConnected(t *testing.T) {
 }
 
 func TestIsUserConnected_Connected(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "connected-user")
 	connectClient(t, hub, user, 0, 16)
@@ -29,6 +31,7 @@ func TestIsUserConnected_Connected(t *testing.T) {
 }
 
 func TestIsUserConnected_AfterUnregister(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "unreg-user")
 	c, _ := connectClient(t, hub, user, 0, 16)
@@ -45,6 +48,7 @@ func TestIsUserConnected_AfterUnregister(t *testing.T) {
 // ─── qualityBitrate ─────────────────────────────────────────────────────────
 
 func TestQualityBitrate_KnownPresets(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		quality string
 		want    int
@@ -62,6 +66,7 @@ func TestQualityBitrate_KnownPresets(t *testing.T) {
 }
 
 func TestQualityBitrate_UnknownFallsBackToMedium(t *testing.T) {
+	t.Parallel()
 	got := ws.QualityBitrateForTest("ultra")
 	if got != 64000 {
 		t.Errorf("qualityBitrate('ultra') = %d, want 64000 (medium fallback)", got)
@@ -69,6 +74,7 @@ func TestQualityBitrate_UnknownFallsBackToMedium(t *testing.T) {
 }
 
 func TestQualityBitrate_EmptyFallsBackToMedium(t *testing.T) {
+	t.Parallel()
 	got := ws.QualityBitrateForTest("")
 	if got != 64000 {
 		t.Errorf("qualityBitrate('') = %d, want 64000 (medium fallback)", got)
@@ -78,6 +84,7 @@ func TestQualityBitrate_EmptyFallsBackToMedium(t *testing.T) {
 // ─── buildDMChannelOpen ─────────────────────────────────────────────────────
 
 func TestBuildDMChannelOpen_NilRecipient(t *testing.T) {
+	t.Parallel()
 	result := ws.BuildDMChannelOpenForTest(1, nil)
 	if result != nil {
 		t.Error("expected nil for nil recipient")
@@ -85,6 +92,7 @@ func TestBuildDMChannelOpen_NilRecipient(t *testing.T) {
 }
 
 func TestBuildDMChannelOpen_ValidRecipient(t *testing.T) {
+	t.Parallel()
 	avatar := "avatar.png"
 	user := &db.User{
 		ID:       42,
@@ -129,6 +137,7 @@ func TestBuildDMChannelOpen_ValidRecipient(t *testing.T) {
 }
 
 func TestBuildDMChannelOpen_NilAvatar(t *testing.T) {
+	t.Parallel()
 	user := &db.User{
 		ID:       43,
 		Username: "noavatar",
@@ -198,6 +207,7 @@ func expectErrorReply(t *testing.T, hub *ws.Hub, c *ws.Client, send chan []byte,
 // ─── voice self-state commands outside a voice channel ──────────────────────
 
 func TestHandleVoiceSelfState_NotInVoice2(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, user, msgType, payload string
 	}{
@@ -208,6 +218,7 @@ func TestHandleVoiceSelfState_NotInVoice2(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			hub, c, send := registerVoiceTestClient(t, tc.user, false, "")
 			raw := envelope(tc.msgType, json.RawMessage(tc.payload))
 			expectErrorReply(t, hub, c, send, raw, "expected error message when not in voice channel")
@@ -218,6 +229,7 @@ func TestHandleVoiceSelfState_NotInVoice2(t *testing.T) {
 // ─── voice self-state commands with a malformed payload ─────────────────────
 
 func TestHandleVoiceSelfState_BadPayload(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, user, msgType, payload string
 		fakeJoinToken                bool
@@ -231,6 +243,7 @@ func TestHandleVoiceSelfState_BadPayload(t *testing.T) {
 	// the handler's own payload decoding is what refuses it.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			token := ""
 			if tc.fakeJoinToken {
 				token = "join-token-fake"
@@ -245,6 +258,7 @@ func TestHandleVoiceSelfState_BadPayload(t *testing.T) {
 // ─── leaveVoiceChannelWithRetry empty token ─────────────────────────────────
 
 func TestLeaveVoiceChannelWithRetry_EmptyToken(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 
 	err := ws.LeaveVoiceChannelWithRetryForTest(hub, 1, 1, "")

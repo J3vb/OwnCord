@@ -10,6 +10,7 @@ import (
 // The socket path of a DM open takes seqMu like MarkVisibilityChanged does, so it cannot slip between a
 // reconnecting socket's watermark re-check and its registration.
 func TestEmitUserTargeted_DMChannelOpen_WaitsForSeqMu(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	atomic.StoreUint64(&h.seq, 100)
 

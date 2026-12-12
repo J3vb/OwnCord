@@ -11,6 +11,7 @@ import (
 
 // thread_changed names its channel only as payload.thread.parent_id.
 func TestPayloadChannelID_ThreadChangedUsesTheParent(t *testing.T) {
+	t.Parallel()
 	frame := buildThreadChanged(&db.ThreadInfo{ID: 9, ParentID: 4, Name: "t"})
 	if got := payloadChannelID(frame); got != 4 {
 		t.Fatalf("payloadChannelID(thread_changed) = %d, want the parent 4", got)
@@ -29,11 +30,13 @@ func TestPayloadChannelID_ThreadChangedUsesTheParent(t *testing.T) {
 func TestReconnect_ReplaysThreadChanged(t *testing.T) {
 	t.Parallel()
 	t.Run("readable parent", func(t *testing.T) {
+		t.Parallel()
 		if !resumeSeesThreadChanged(t, false) {
 			t.Fatal("resume dropped a thread_changed for a readable parent")
 		}
 	})
 	t.Run("unacknowledged labelled parent", func(t *testing.T) {
+		t.Parallel()
 		if resumeSeesThreadChanged(t, true) {
 			t.Fatal("resume replayed a thread_changed under an unacknowledged labelled parent")
 		}

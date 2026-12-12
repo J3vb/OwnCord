@@ -63,6 +63,8 @@ func waitDone(t *testing.T, done <-chan struct{}, what string) {
 // both, the sweep deletes the row of a completed join: the client is in voice
 // with no voice_states row. With the voice lock the sweep's recheck waits for
 // the join and sees it.
+//
+//nolint:paralleltest // sets sweepStaleVoicePreDeleteRaceHook, voiceJoinPostCommitRaceHook
 func TestSweepStaleVoiceStates_JoinSetsStateInsideRecheckDeleteWindow(t *testing.T) {
 	h := newVMHarness(t, 1)
 	m := h.members[0]
@@ -116,6 +118,8 @@ func TestSweepStaleVoiceStates_JoinSetsStateInsideRecheckDeleteWindow(t *testing
 // kick that lands while the target's join is between commit and setVoiceState
 // waits for the join and then removes it. Without the lock the kick sees the
 // client not yet in the channel, reports no eviction, and the join completes.
+//
+//nolint:paralleltest // sets voiceJoinPostCommitRaceHook
 func TestVoiceMembership_ModeratorKickSerializesWithInFlightJoin(t *testing.T) {
 	h := newVMHarness(t, 1)
 	m := h.members[0]

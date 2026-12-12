@@ -39,8 +39,10 @@ func payloadFlag(t *testing.T, msg []byte, flag string) (bool, bool) {
 }
 
 func TestVoiceE2EEAnnounce_RelaysAndReplaysFlags(t *testing.T) {
+	t.Parallel()
 	for _, flag := range announceFlags {
 		t.Run(flag, func(t *testing.T) {
+			t.Parallel()
 			hub, database, chanID, c1, _, send2 := decodeRoom(t, "flag-relay-"+flag)
 			key := validB64Key()
 			hub.HandleMessageForTest(c1, e2eeAnnounceMsgFlag(key, flag, true))
@@ -68,6 +70,7 @@ func TestVoiceE2EEAnnounce_RelaysAndReplaysFlags(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounce_FlagsOnlyForTrue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		value any
@@ -81,6 +84,7 @@ func TestVoiceE2EEAnnounce_FlagsOnlyForTrue(t *testing.T) {
 	for _, flag := range announceFlags {
 		for _, tc := range tests {
 			t.Run(flag+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				hub, _, _, c1, user1, send2 := decodeRoom(t, "flag-"+flag+"-"+tc.name)
 				key := validB64Key()
 				hub.HandleMessageForTest(c1, e2eeAnnounceMsgFlag(key, flag, tc.value))

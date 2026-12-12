@@ -8,6 +8,7 @@ import (
 )
 
 func TestCarriesChatState_IncludesThreads(t *testing.T) {
+	t.Parallel()
 	for typ, want := range map[string]bool{
 		"text": true, "announcement": true, "voice": true, "thread": true,
 		"dm": false, "category": false, "": false,
@@ -20,6 +21,7 @@ func TestCarriesChatState_IncludesThreads(t *testing.T) {
 
 // A held thread takes its parent's NSFW label and consent in the readable set.
 func TestComputeReadableChannels_ThreadFollowsParentConsent(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	ctx := context.Background()
 	c, _ := f.connect(t, "nsfwreader")
@@ -55,6 +57,7 @@ func TestComputeReadableChannels_ThreadFollowsParentConsent(t *testing.T) {
 }
 
 func TestComputeReadableChannels_ReadFailureIsAnError(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	c, _ := f.connect(t, "failing")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -65,6 +68,7 @@ func TestComputeReadableChannels_ReadFailureIsAnError(t *testing.T) {
 }
 
 func TestAdmitHeldThread_NeedsAVisibleParent(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	ctx := context.Background()
 	c, _ := f.connect(t, "holder")
@@ -100,6 +104,7 @@ func TestAdmitHeldThread_NeedsAVisibleParent(t *testing.T) {
 }
 
 func TestRevokeHeldThread_ReleasesOnlyTheLostParentsThread(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	ctx := context.Background()
 	c, send := f.connect(t, "revokee")
@@ -135,6 +140,7 @@ func TestRevokeHeldThread_ReleasesOnlyTheLostParentsThread(t *testing.T) {
 // A visibility walk that runs out of time releases a held thread under the walked channel along
 // with the channel itself, and keeps one under another channel.
 func TestMarkVisibilityWalkTimedOut_ReleasesTheHeldThreadUnderTheChannel(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	ctx := context.Background()
 	c, _ := f.connect(t, "timedout")
@@ -158,6 +164,7 @@ func TestMarkVisibilityWalkTimedOut_ReleasesTheHeldThreadUnderTheChannel(t *test
 }
 
 func TestRoleThreadVerdict_InheritsTheParents(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	ctx := context.Background()
 	c, _ := f.connect(t, "verdict")

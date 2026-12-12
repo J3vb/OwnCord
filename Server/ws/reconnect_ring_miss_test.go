@@ -70,6 +70,7 @@ func (e *ringMissEnv) tiers() (buffer, dbTier, full, misses uint64) {
 // tail is evicted before register. The resume ends as a full ready: miss +1,
 // full +1, db +0 (tier db counts only after a successful register).
 func TestReconnect_RingMiss_TailEvictedBeforeRegisterCountsFull(t *testing.T) {
+	t.Parallel()
 	e := newRingMissEnv(t, true)
 	ctx := context.Background()
 	e.persist(t, 11, 15)
@@ -130,6 +131,7 @@ func TestReconnect_RingMiss_NotCountedWhenWatermarkForcesFull(t *testing.T) {
 // the events table cannot serve either, so neither is a miss. A client at or
 // behind the oldest entry is.
 func TestReconnect_RingMiss_NotCountedForClientAheadOrEmptyRing(t *testing.T) {
+	t.Parallel()
 	e := newRingMissEnv(t, false)
 	ctx := context.Background()
 	c := NewTestClient(e.hub, e.userID, make(chan []byte, 8))
@@ -179,6 +181,7 @@ func TestReconnect_RingMiss_NotCountedOnBufferHit(t *testing.T) {
 // TestWindowSources_IncludesRingMisses pins that the windowed sampler reads the
 // same atomic the lifetime accessor does.
 func TestWindowSources_IncludesRingMisses(t *testing.T) {
+	t.Parallel()
 	e := newRingMissEnv(t, false)
 	e.hub.stats.ReconnectRingMiss.Add(3)
 	_, _, counters := e.hub.WindowSources()

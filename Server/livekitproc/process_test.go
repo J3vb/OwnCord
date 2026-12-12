@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -83,9 +84,9 @@ func TestLiveKitProcess_Stop_BeforeStart(t *testing.T) {
 	}
 }
 
-func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
-	t.Parallel()
-
+// defaultGeneratedConfig returns the livekit.yaml written for a minimal loopback voice config.
+func defaultGeneratedConfig(t *testing.T) []byte {
+	t.Helper()
 	proc := livekitproc.New(&config.VoiceConfig{
 		LiveKitAPIKey: "k", LiveKitAPISecret: "s", LiveKitURL: "ws://localhost:7880",
 	}, &config.TLSConfig{}, t.TempDir())
@@ -93,6 +94,13 @@ func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
 	mustDo(t, "generateConfig", err)
 	content, err := os.ReadFile(cfgPath)
 	mustDo(t, "ReadFile", err)
+	return content
+}
+
+func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
+	t.Parallel()
+
+	content := defaultGeneratedConfig(t)
 	// LiveKit's defaults (400ms interval, 2 smoothing intervals, active_level 35)
 	// light the speaking ring ~0.8s late and only for loud speech. At level 60
 	// the ring the others see also lights for the soft speech a client sends.
@@ -102,6 +110,28 @@ func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
 		if !strings.Contains(string(content), want) {
 			t.Errorf("config missing %q.\nGot:\n%s", want, content)
 		}
+	}
+}
+
+// A removed participant must not reconnect on a token issued before the removal, and the
+// revocation must outlive those tokens (5 minutes, ws.tokenTTL) plus the cutoff OwnCord places
+// 30 s ahead.
+func TestGenerateConfig_RevokesRemovedParticipantsTokens(t *testing.T) {
+	t.Parallel()
+
+	content := defaultGeneratedConfig(t)
+	var parsed struct {
+		TokenRevocation struct {
+			Enabled bool          `yaml:"enabled"`
+			TTL     time.Duration `yaml:"ttl"`
+		} `yaml:"token_revocation"`
+	}
+	mustDo(t, "yaml.Unmarshal", yaml.Unmarshal(content, &parsed))
+	if !parsed.TokenRevocation.Enabled {
+		t.Errorf("token_revocation.enabled is off.\nGot:\n%s", content)
+	}
+	if parsed.TokenRevocation.TTL < 6*time.Minute {
+		t.Errorf("token_revocation.ttl = %v, want it to outlive 5-minute tokens", parsed.TokenRevocation.TTL)
 	}
 }
 

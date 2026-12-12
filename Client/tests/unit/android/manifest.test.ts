@@ -132,6 +132,18 @@ describe("the Android manifest", () => {
     }
   });
 
+  it("lists the app in phone and tablet launchers only, never in Android TV ones", () => {
+    const launcher =
+      /<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN" \/>([\s\S]*?)<\/intent-filter>/.exec(
+        manifest,
+      )?.[1] ?? "";
+    expect([...launcher.matchAll(/<category android:name="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      "android.intent.category.LAUNCHER",
+    ]);
+    // The app is built for touch; the Tauri template's TV entries stay out.
+    expect(manifest).not.toMatch(/leanback/i);
+  });
+
   it("makes an app that shares into OwnCord hold read access to what it shares", () => {
     const activity = components(manifest).find((c) => c.name === ".MainActivity")?.tag ?? "";
     expect(activity).toContain('android:requireContentUriPermissionFromCaller="read"');

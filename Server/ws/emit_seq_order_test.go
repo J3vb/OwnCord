@@ -12,6 +12,7 @@ import (
 // window silently and permanently loses the overtaken events. All sequenced
 // frames must share the one per-client FIFO.
 func TestEmitSequencedDM_UsesNormalQueueToPreserveSeqOrder(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := make(chan []byte, 8)
 	sendHigh := make(chan []byte, 8)
@@ -37,6 +38,7 @@ func TestEmitSequencedDM_UsesNormalQueueToPreserveSeqOrder(t *testing.T) {
 // Unsequenced targeted events (DM opens, voice tokens) carry no seq, so the
 // high-priority fast lane stays correct for them.
 func TestEmitUserTargeted_KeepsHighPriorityFastLane(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := make(chan []byte, 8)
 	sendHigh := make(chan []byte, 8)

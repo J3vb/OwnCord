@@ -105,6 +105,8 @@ func countMessages(t *testing.T, database *db.DB, channelID int64) int {
 // Edge 1: a writer held past the deadline answers REQUEST_TIMEOUT with the
 // request id and applies nothing; a retry with the same client_message_id
 // after release is a fresh send, not a duplicate.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_DeadlineSendsRequestTimeout(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, 50*time.Millisecond)
 	database := openFileDeadlineDB(t)
@@ -183,6 +185,8 @@ func (s commitThenStallStore) CreateMessageDelivery(ctx context.Context, p db.Me
 
 // Edge 2: a deadline that expires after the commit still acknowledges and
 // broadcasts, because the handler returned success.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_DeadlineAfterCommitStillSucceeds(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, time.Second)
 	database := openFileDeadlineDB(t)
@@ -210,6 +214,7 @@ func TestHandleMessage_DeadlineAfterCommitStillSucceeds(t *testing.T) {
 // handler must be classified on purpose. The exempt side is also checked
 // against the production set, so neither list can go stale.
 func TestCommandDeadline_EveryTypeClassified(t *testing.T) {
+	t.Parallel()
 	bound := []string{
 		"ping", "typing_start", "presence_update", "activity_update", "listening_update", "channel_focus", "mark_read",
 		"mark_unread", "reaction_add", "reaction_remove", "chat_send", "chat_forward", "poll_create", "poll_vote", "poll_end", "chat_edit",
@@ -239,6 +244,8 @@ func TestCommandDeadline_EveryTypeClassified(t *testing.T) {
 
 // Exempt types dispatch on the connection context (no deadline); a bound type
 // gets one.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_ExemptTypesHaveNoDeadline(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, time.Minute)
 	hub, database := newTestHub(t)
@@ -293,6 +300,8 @@ func (s editThenStallStore) EditMessage(ctx context.Context, id, userID int64, c
 
 // A deadline that expires after an edit commits must not wipe the edited
 // message's mentions: they are resolved after the commit, so they run detached.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_EditDeadlineAfterCommitKeepsMentions(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, 50*time.Millisecond)
 	database := openFileDeadlineDB(t)

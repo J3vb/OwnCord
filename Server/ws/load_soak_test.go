@@ -36,6 +36,8 @@ import (
 // Skipped under -short. Run explicitly with:
 //
 //	go test ./ws/ -race -run TheLoadTest -count=1
+//
+//nolint:paralleltest // counts goroutines
 func TestTheLoadTest(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping load/soak test in -short mode")

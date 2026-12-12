@@ -15,6 +15,7 @@ func runSpeak(deps VoiceDeps, uid, chID int64, speaking *bool) Result {
 }
 
 func TestVoiceSpeakV2_RelaysEachState(t *testing.T) {
+	t.Parallel()
 	for name, speaking := range map[string]*bool{"lit": new(true), "dark": new(false), "no verdict": nil} {
 		r := runSpeak(VoiceDeps{}, 3, 9, speaking)
 		if r.Error != nil || len(r.Events) != 0 || r.Reply != nil {
@@ -28,6 +29,7 @@ func TestVoiceSpeakV2_RelaysEachState(t *testing.T) {
 }
 
 func TestVoiceSpeakV2_NotInVoiceIsDroppedSilently(t *testing.T) {
+	t.Parallel()
 	r := runSpeak(VoiceDeps{}, 1, 0, new(true))
 	if r.Error != nil || r.RelayVoiceSpeaking != nil {
 		t.Errorf("result = %+v, want nothing relayed and no error", r)
@@ -35,6 +37,7 @@ func TestVoiceSpeakV2_NotInVoiceIsDroppedSilently(t *testing.T) {
 }
 
 func TestVoiceSpeakV2_OverBudgetIsDroppedSilently(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{Limiter: auth.NewRateLimiter()}
 	for i := range voiceSpeakRateLimit {
 		if r := runSpeak(deps, 1, 5, new(true)); r.RelayVoiceSpeaking == nil {
@@ -53,6 +56,7 @@ func TestVoiceSpeakV2_OverBudgetIsDroppedSilently(t *testing.T) {
 // A frame from a client that is in no voice channel must not spend the budget of the call
 // it joins next.
 func TestVoiceSpeakV2_NotInVoiceSpendsNoBudget(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{Limiter: auth.NewRateLimiter()}
 	for range voiceSpeakRateLimit {
 		runSpeak(deps, 1, 0, new(true))
@@ -63,6 +67,7 @@ func TestVoiceSpeakV2_NotInVoiceSpendsNoBudget(t *testing.T) {
 }
 
 func TestBuildVoiceSpeaking_Shape(t *testing.T) {
+	t.Parallel()
 	for want, speaking := range map[string]*bool{"true": new(true), "false": new(false), "null": nil} {
 		var env struct {
 			Type    string `json:"type"`
@@ -108,6 +113,7 @@ func applySpeak(h *Hub, c *Client, chID int64, speaking *bool) {
 }
 
 func TestVoiceSpeak_RelaysToChannelExceptSender(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, aSend := voiceWatchClient(h, 1, 50)
 	_, bSend := voiceWatchClient(h, 2, 50)
@@ -130,6 +136,7 @@ func TestVoiceSpeak_RelaysToChannelExceptSender(t *testing.T) {
 // Two frames of one sender racing a channel switch: the one decided against the old
 // channel reaches neither channel.
 func TestVoiceSpeak_StaleChannelNotRelayed(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, _ := voiceWatchClient(h, 1, 50)
 	_, oldSend := voiceWatchClient(h, 2, 50)
@@ -147,6 +154,7 @@ func TestVoiceSpeak_StaleChannelNotRelayed(t *testing.T) {
 }
 
 func TestVoiceSpeak_LeftVoiceNotRelayed(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, _ := voiceWatchClient(h, 1, 50)
 	_, bSend := voiceWatchClient(h, 2, 50)
@@ -160,6 +168,7 @@ func TestVoiceSpeak_LeftVoiceNotRelayed(t *testing.T) {
 }
 
 func TestParseVoiceSpeak(t *testing.T) {
+	t.Parallel()
 	parse := commandConstructors[MsgTypeVoiceSpeak]
 	for raw, want := range map[string]*bool{
 		`{"speaking":true}`:  new(true),

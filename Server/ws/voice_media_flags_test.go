@@ -46,6 +46,7 @@ func setVoiceMediaFlags(t *testing.T, h *Hub, userID int64, camera, screenshare 
 // A user who loses SHARE_SCREEN and USE_VIDEO mid-call keeps their seat, but
 // the permission sweep clears both media flags and tells everyone once.
 func TestVoiceMediaFlags_SweepClearsRevokedFlags(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	base := permissions.ReadMessages | permissions.ConnectVoice | permissions.SpeakVoice
@@ -90,6 +91,7 @@ func TestVoiceMediaFlags_SweepClearsRevokedFlags(t *testing.T) {
 // Only the flag whose permission went is cleared; a still-permitted stream,
 // and a user whose flags are already off, produce no broadcast.
 func TestVoiceMediaFlags_SweepClearsOnlyRevokedFlag(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	base := permissions.ReadMessages | permissions.ConnectVoice | permissions.UseVideo
@@ -127,6 +129,7 @@ func TestVoiceMediaFlags_SweepClearsOnlyRevokedFlag(t *testing.T) {
 // A membership that changed after the sweep's snapshot is left alone: the
 // clear is tied to the session the permission check looked at.
 func TestVoiceMediaFlags_StaleSessionIsNotTouched(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	seedVoiceOnlyRole(t, database, voiceOnlyRoleID, permissions.ReadMessages|permissions.ConnectVoice)

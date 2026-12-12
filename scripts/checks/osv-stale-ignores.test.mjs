@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { auditIgnoredIds, ignoredIds, liveIds, staleIgnores } from "./osv-stale-ignores.mjs";
+import {
+  auditIgnoredIds,
+  ignoredIds,
+  imageOnlyIds,
+  liveIds,
+  staleIgnores,
+} from "./osv-stale-ignores.mjs";
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -76,6 +82,30 @@ test("the committed baseline parses", () => {
   for (const id of ids) assert.match(id, /^[A-Z]+-[\w-]+$/);
 });
 
+test("image-only entries are picked by their reason and must set effectiveUntil", () => {
+  const toml = [
+    "[[IgnoredVulns]]",
+    'id = "GO-1"',
+    'effectiveUntil = "2027-01-31T00:00:00Z"',
+    'reason = "Server image only: bundled binary"',
+    "",
+    "[[IgnoredVulns]]",
+    'id = "GO-2"',
+    'reason = "a lockfile dependency"',
+  ].join("\n");
+  assert.deepEqual(imageOnlyIds(toml), ["GO-1"]);
+  assert.throws(
+    () => imageOnlyIds('[[IgnoredVulns]]\nid = "GO-3"\nreason = "Server image only: x"\n'),
+    /GO-3 .* sets no effectiveUntil/,
+  );
+});
+
+test("the committed image-only entries all expire", () => {
+  const toml = read("../../osv-scanner.toml");
+  const ids = imageOnlyIds(toml);
+  for (const id of ids) assert.ok(ignoredIds(toml).includes(id));
+});
+
 test("reads cargo audit's ignore array, with comments between entries, and nothing else", () => {
   const toml = [
     "[output]",
@@ -99,9 +129,10 @@ test("reads cargo audit's ignore array, with comments between entries, and nothi
 // it to osv-scanner.toml's list keeps one reviewed exception list; the scan in
 // main() then proves each of them still matches an advisory.
 test("every cargo audit ignore is also an osv-scanner.toml ignore", () => {
-  const audit = auditIgnoredIds(read("../../Client/src-tauri/.cargo/audit.toml"));
+  const text = read("../../Client/src-tauri/.cargo/audit.toml");
+  const audit = auditIgnoredIds(text);
   const osv = new Set(ignoredIds(read("../../osv-scanner.toml")));
-  assert.ok(audit.length > 0);
+  assert.match(text, /^\[advisories\]$[\s\S]*^ignore\s*=\s*\[/m);
   assert.deepEqual(
     audit.filter((id) => !osv.has(id)),
     [],

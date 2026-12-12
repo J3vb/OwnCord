@@ -43,8 +43,13 @@ func twirpServer(t *testing.T, status int, reply proto.Message) *ws.LiveKitClien
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 	}))
-	t.Cleanup(srv.Close)
+	return liveKitClientFor(t, srv)
+}
 
+// liveKitClientFor returns a client pointed at srv, closed when the test ends.
+func liveKitClientFor(t *testing.T, srv *httptest.Server) *ws.LiveKitClient {
+	t.Helper()
+	t.Cleanup(srv.Close)
 	client, err := ws.NewLiveKitClient(&config.VoiceConfig{
 		LiveKitAPIKey:    "testkeytestkeytest",
 		LiveKitAPISecret: "testsecrettestsecrettestsecret",
@@ -57,6 +62,7 @@ func twirpServer(t *testing.T, status int, reply proto.Message) *ws.LiveKitClien
 }
 
 func TestLiveKitClient_HealthCheck_Success(t *testing.T) {
+	t.Parallel()
 	client := twirpServer(t, http.StatusOK, &livekit.ListRoomsResponse{})
 
 	ok, err := client.HealthCheck(context.Background())
@@ -69,6 +75,7 @@ func TestLiveKitClient_HealthCheck_Success(t *testing.T) {
 }
 
 func TestLiveKitClient_HealthCheck_ServerError(t *testing.T) {
+	t.Parallel()
 	client := twirpServer(t, http.StatusInternalServerError, nil)
 
 	ok, err := client.HealthCheck(context.Background())
@@ -81,6 +88,7 @@ func TestLiveKitClient_HealthCheck_ServerError(t *testing.T) {
 }
 
 func TestLiveKitClient_HealthCheck_Unreachable(t *testing.T) {
+	t.Parallel()
 	client, err := ws.NewLiveKitClient(&config.VoiceConfig{
 		LiveKitAPIKey:    "testkeytestkeytest",
 		LiveKitAPISecret: "testsecrettestsecrettestsecret",
@@ -100,6 +108,7 @@ func TestLiveKitClient_HealthCheck_Unreachable(t *testing.T) {
 }
 
 func TestLiveKitClient_RoomUsage(t *testing.T) {
+	t.Parallel()
 	client := twirpServer(t, http.StatusOK, &livekit.ListRoomsResponse{Rooms: []*livekit.Room{
 		{Name: "room_1", NumParticipants: 3},
 		{Name: "other", NumParticipants: 2},
@@ -111,6 +120,7 @@ func TestLiveKitClient_RoomUsage(t *testing.T) {
 }
 
 func TestLiveKitClient_RoomUsage_ServerError(t *testing.T) {
+	t.Parallel()
 	client := twirpServer(t, http.StatusInternalServerError, nil)
 	if _, _, err := client.RoomUsage(context.Background()); err == nil {
 		t.Fatal("RoomUsage against a failing server returned nil error")

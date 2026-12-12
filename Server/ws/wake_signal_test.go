@@ -86,6 +86,7 @@ func connectDeviceA(t *testing.T, ctx context.Context, srvURL, token string) *we
 // A wake reconnect while another device is connected is accepted and the
 // other device's connection is not displaced: both stay registered.
 func TestWakeReconnect_AnotherDeviceActive_CoexistsWithoutDisplacing(t *testing.T) {
+	t.Parallel()
 	hub, uid, srvURL, tokenA, tokenB := wakeFixture(t)
 	ctx := context.Background()
 
@@ -108,6 +109,7 @@ func TestWakeReconnect_AnotherDeviceActive_CoexistsWithoutDisplacing(t *testing.
 // A wake reconnect with no other device connects normally — this is the
 // single-device long-sleep case that used to need a manual reconnect.
 func TestWakeReconnect_NoOtherDevice_Connects(t *testing.T) {
+	t.Parallel()
 	_, _, srvURL, _, tokenB := wakeFixture(t)
 	ctx := context.Background()
 
@@ -120,6 +122,7 @@ func TestWakeReconnect_NoOtherDevice_Connects(t *testing.T) {
 // A wake reconnect for the same session's own stale socket is not a second
 // device: it must connect and replace its own dead connection.
 func TestWakeReconnect_SameSessionStaleSocket_Connects(t *testing.T) {
+	t.Parallel()
 	hub, uid, srvURL, tokenA, _ := wakeFixture(t)
 	ctx := context.Background()
 
@@ -138,6 +141,7 @@ func TestWakeReconnect_SameSessionStaleSocket_Connects(t *testing.T) {
 // Without the wake marker a second device connecting no longer displaces the
 // first either: no SESSION_REPLACED reaches device A.
 func TestNormalConnect_AnotherDevice_Coexists(t *testing.T) {
+	t.Parallel()
 	hub, uid, srvURL, tokenA, tokenB := wakeFixture(t)
 	ctx := context.Background()
 
@@ -174,6 +178,7 @@ func TestNormalConnect_AnotherDevice_Coexists(t *testing.T) {
 // A resuming wake (last_seq > 0) from another device is also an ordinary
 // resume: it gets auth_ok and the live session is untouched.
 func TestWakeReconnect_Resume_AnotherDeviceActive_Resumes(t *testing.T) {
+	t.Parallel()
 	hub, uid, srvURL, tokenA, tokenB := wakeFixture(t)
 	ctx := context.Background()
 

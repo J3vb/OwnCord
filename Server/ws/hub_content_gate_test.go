@@ -133,6 +133,7 @@ func newManualGateFixture(t *testing.T) *nsfwGateFixture {
 // ARCH-019's point: a stalled gate read for one channel must not hold up
 // presence, voice or any other channel's frames behind it.
 func TestContentGate_PresenceAndVoiceFlowWhileGateBlocks(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	startNSFWHub(t, f)
 	v := newGateBlockingVisibility(f.hub.readers.Visibility, f.labelledID)
@@ -160,6 +161,7 @@ func TestContentGate_PresenceAndVoiceFlowWhileGateBlocks(t *testing.T) {
 // A read that outlasts contentGateTimeout fails closed: nobody gets the frame
 // live, and a resume behind it must take the full-ready path.
 func TestContentGate_TimeoutFailsClosedAndForcesResync(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	v := newGateBlockingVisibility(f.hub.readers.Visibility, f.labelledID)
 	f.hub.readers.Visibility = v
@@ -192,6 +194,7 @@ func TestContentGate_TimeoutFailsClosedAndForcesResync(t *testing.T) {
 // Frames for one channel keep their enqueue order around a pending gate,
 // metadata included, and are numbered in that order.
 func TestContentGate_SameChannelFramesKeepEnqueueOrder(t *testing.T) {
+	t.Parallel()
 	f := newManualGateFixture(t)
 	h := f.hub
 	aliceSend := registerEmitTestClient(h, f.aliceID, f.labelledID)
@@ -218,6 +221,7 @@ func TestContentGate_SameChannelFramesKeepEnqueueOrder(t *testing.T) {
 // channel_delete is global, but must not overtake the channel's own content
 // still waiting on its gate.
 func TestContentGate_ChannelDeleteWaitsForParkedContent(t *testing.T) {
+	t.Parallel()
 	f := newManualGateFixture(t)
 	h := f.hub
 	aliceSend := registerEmitTestClient(h, f.aliceID, f.labelledID)
@@ -239,6 +243,7 @@ func TestContentGate_ChannelDeleteWaitsForParkedContent(t *testing.T) {
 // awaitDispatch promises every frame enqueued before it has been sequenced,
 // so its barrier waits for parked content.
 func TestContentGate_AwaitDispatch_WaitsForParkedContent(t *testing.T) {
+	t.Parallel()
 	f := newManualGateFixture(t)
 	h := f.hub
 	aliceSend := registerEmitTestClient(h, f.aliceID, f.labelledID)
@@ -267,6 +272,7 @@ func TestContentGate_AwaitDispatch_WaitsForParkedContent(t *testing.T) {
 // Content enqueued after a barrier does not hold it: the barrier closes once
 // what was ahead of it is delivered, even while later frames still park.
 func TestContentGate_AwaitDispatch_NotStarvedByLaterContent(t *testing.T) {
+	t.Parallel()
 	f := newManualGateFixture(t)
 	h := f.hub
 
@@ -291,6 +297,7 @@ func TestContentGate_AwaitDispatch_NotStarvedByLaterContent(t *testing.T) {
 // A queue drop is settled only once nothing dequeued is still waiting to be
 // sequenced: a parked frame is ahead of the dropped one's place.
 func TestContentGate_QueueDrop_UnsettledWhileContentParked(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	h.stats.queueDrops.dropped.Add(1)
 	h.gates.parked = 1
@@ -314,6 +321,7 @@ func TestContentGate_QueueDrop_UnsettledWhileContentParked(t *testing.T) {
 // Frames that park behind a read in flight share one follow-up read, not one
 // each.
 func TestContentGate_OneReadCoversBacklog(t *testing.T) {
+	t.Parallel()
 	f := newManualGateFixture(t)
 	h := f.hub
 	v := newGateBlockingVisibility(h.readers.Visibility, f.labelledID)
@@ -337,6 +345,7 @@ func TestContentGate_OneReadCoversBacklog(t *testing.T) {
 
 // Stop interrupts a gate read blocked on the database, and Done waits for it.
 func TestContentGate_StopInterruptsBlockedResolve(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	go f.hub.Run()
 	waitUntilRunning(t, f.hub)
@@ -373,6 +382,7 @@ func TestContentGate_StopInterruptsBlockedResolve(t *testing.T) {
 // While as many frames are parked as the queue holds, Run stops reading it,
 // so enqueue's own wait and drop accounting take over.
 func TestContentGate_ParkCapAppliesBackpressure(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	if h.broadcastIn() == nil {
 		t.Fatal("an idle hub is not reading its queue")
@@ -386,6 +396,7 @@ func TestContentGate_ParkCapAppliesBackpressure(t *testing.T) {
 // A resolver that panics fails closed like a read error instead of taking the
 // hub down or leaving the lane parked forever.
 func TestContentGate_ResolverPanicFailsClosed(t *testing.T) {
+	t.Parallel()
 	f := newManualGateFixture(t)
 	h := f.hub
 	v := newGateBlockingVisibility(h.readers.Visibility, f.labelledID)
@@ -408,6 +419,7 @@ func TestContentGate_ResolverPanicFailsClosed(t *testing.T) {
 // behind: later frames for that channel would park with no read to drain
 // them, holding every barrier and every queue-drop settlement.
 func TestContentGate_PanicOnLastDeliveryDoesNotStrandLane(t *testing.T) {
+	t.Parallel()
 	f := newManualGateFixture(t)
 	h := f.hub
 	aliceSend := registerEmitTestClient(h, f.aliceID, f.labelledID)
@@ -440,6 +452,7 @@ func TestContentGate_PanicOnLastDeliveryDoesNotStrandLane(t *testing.T) {
 // Barriers still parked when Run exits are released, so awaitDispatch does
 // not wait out its ctx on a hub that will never drain them.
 func TestContentGate_RunExitReleasesParkedBarriers(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	startNSFWHub(t, f)
 	v := newGateBlockingVisibility(f.hub.readers.Visibility, f.labelledID)

@@ -7,7 +7,6 @@
 package ws
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -22,7 +21,7 @@ import (
 // of fn and returns everything it wrote.
 func captureLogs(t *testing.T, fn func()) string {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	defer slog.SetDefault(prev)
@@ -40,6 +39,7 @@ func openPersisterTestDB(t *testing.T) *db.DB {
 }
 
 func TestEventPersisterFlushesBatch(t *testing.T) {
+	t.Parallel()
 	mem := openPersisterTestDB(t)
 	p := NewEventPersister(mem, 1024, 4, 50*time.Millisecond)
 	ctx := context.Background()
@@ -81,6 +81,7 @@ func TestEventPersisterFlushesBatch(t *testing.T) {
 }
 
 func TestEventPersisterDropsOnFullQueue(t *testing.T) {
+	t.Parallel()
 	mem := openPersisterTestDB(t)
 	// Tiny queue, very long flush interval — guarantees drops because the
 	// flusher won't drain fast enough.
@@ -127,6 +128,7 @@ func (s *slowEventStore) PersistEvents(ctx context.Context, events []db.Persiste
 // falls into default, flushes, PersistEvents cancels ctx and sleeps, and
 // only then does run() exit and Stop return.
 func TestEventPersisterStopBlocksThroughFlushAfterCtxDone(t *testing.T) {
+	t.Parallel()
 	mem := openPersisterTestDB(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -159,6 +161,7 @@ func TestEventPersisterStopBlocksThroughFlushAfterCtxDone(t *testing.T) {
 }
 
 func TestEventPersisterStopDrains(t *testing.T) {
+	t.Parallel()
 	mem := openPersisterTestDB(t)
 	p := NewEventPersister(mem, 256, 100, time.Hour)
 	p.Start(context.Background())
@@ -186,6 +189,8 @@ func TestEventPersisterStopDrains(t *testing.T) {
 // server_restart notice window) after the persister's Stop has returned, so
 // callers into a stopped persister are an expected shutdown path, not a bug
 // at the call site.
+//
+//nolint:paralleltest // swaps the default logger
 func TestEventPersisterEnqueueAfterStopDropsLoudly(t *testing.T) {
 	mem := openPersisterTestDB(t)
 	p := NewEventPersister(mem, 64, 50, time.Hour)
@@ -239,6 +244,8 @@ func TestEventPersisterEnqueueAfterStopDropsLoudly(t *testing.T) {
 // state to "run() has already exited" (started + done closed) without ever
 // launching the goroutine, and land one event directly in the queue — the
 // same slot a racing Enqueue would have used. Stop must still find it.
+//
+//nolint:paralleltest // swaps the default logger
 func TestEventPersisterStopSweepsStrandedQueue(t *testing.T) {
 	mem := openPersisterTestDB(t)
 	p := NewEventPersister(mem, 64, 50, time.Hour)
@@ -279,6 +286,7 @@ func TestEventPersisterStopSweepsStrandedQueue(t *testing.T) {
 // Cancelling the owner context with events still accepted writes them: the final
 // flush runs on a detached context, so the store does not reject the statement.
 func TestEventPersister_OwnerCancelFlushesQueuedEvents(t *testing.T) {
+	t.Parallel()
 	mem := openPersisterTestDB(t)
 	p := NewEventPersister(mem, 1024, 1024, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())

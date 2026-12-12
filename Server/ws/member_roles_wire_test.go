@@ -16,6 +16,7 @@ import (
 // WP 6.3c: ready carries every member's held roles (top first), the role list
 // carries hoist and mentionable, and the capability advertises both.
 func TestReady_MembersCarryRoleIDs(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	ctx := context.Background()
 	viewer := seedOwnerUser(t, database, "viewer")
@@ -69,6 +70,7 @@ func TestReady_MembersCarryRoleIDs(t *testing.T) {
 // without moving users.role_id. On a live connection the channel only that role
 // granted is released at once, and its frames stop.
 func TestRemoveUserRole_NonTopRoleRevokesLiveChannel(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 	// Neither role reads anything by itself; Member reads chX through its

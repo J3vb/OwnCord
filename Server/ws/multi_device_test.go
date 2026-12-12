@@ -206,6 +206,7 @@ func (f *mdFix) row(uid int64) *db.VoiceState {
 // ─── coexistence and delivery ───────────────────────────────────────────────
 
 func TestMultiDevice_TwoSessionsCoexistAndBothReceive(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -241,6 +242,7 @@ func TestMultiDevice_TwoSessionsCoexistAndBothReceive(t *testing.T) {
 }
 
 func TestMultiDevice_SameSessionReconnectStillReplaces(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	old := f.dev("session-a", f.text)
 	other := f.dev("session-b", f.text)
@@ -272,6 +274,7 @@ func TestMultiDevice_SameSessionReconnectStillReplaces(t *testing.T) {
 }
 
 func TestMultiDevice_EleventhConnectionEvictsOldestOtherSession(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	devs := make([]*mdDev, 0, maxConnectionsPerUser+1)
 	for i := range maxConnectionsPerUser {
@@ -308,6 +311,7 @@ func TestMultiDevice_EleventhConnectionEvictsOldestOtherSession(t *testing.T) {
 // ─── kicks ──────────────────────────────────────────────────────────────────
 
 func TestMultiDevice_BanClosesEveryDevice(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -333,6 +337,7 @@ func TestMultiDevice_BanClosesEveryDevice(t *testing.T) {
 }
 
 func TestMultiDevice_SignOutEverywhereClosesEveryDevice(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -348,6 +353,7 @@ func TestMultiDevice_SignOutEverywhereClosesEveryDevice(t *testing.T) {
 }
 
 func TestMultiDevice_RevokedSessionClosesOnlyThatDevice(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	ctx := context.Background()
 	for _, s := range []string{"session-a", "session-b"} {
@@ -387,6 +393,7 @@ func (f *mdFix) teardown(d *mdDev) bool {
 // registers, and A's offline decision runs afterwards. No offline while B is
 // connected; exactly one when the last device drops.
 func TestMultiDevice_PresenceRace_NoOfflineWhileAnotherDeviceConnects(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 
@@ -413,6 +420,7 @@ func TestMultiDevice_PresenceRace_NoOfflineWhileAnotherDeviceConnects(t *testing
 // Both devices tear down at once, many times over, under -race: exactly one of
 // the two decisions per round is offline.
 func TestMultiDevice_PresenceRace_ConcurrentTeardownMarksOfflineOnce(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	for round := range 200 {
 		a := f.dev("session-a", f.text)
@@ -441,6 +449,7 @@ func TestMultiDevice_PresenceRace_ConcurrentTeardownMarksOfflineOnce(t *testing.
 // A is in a call; B (another session) connects fresh: the call is not touched.
 // Then A reloads (same session, fresh): its own stale call is cleaned.
 func TestMultiDevice_FreshConnectLeavesOtherDevicesCall(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	ctx := context.Background()
 	obs := f.observer(f.voiceA)
@@ -671,11 +680,13 @@ func (f *mdFix) expectCallGone(identity string, ch int64) {
 }
 
 func TestMultiDevice_BanEndsCallParkedByAnotherDevice(t *testing.T) {
+	t.Parallel()
 	for name, kick := range map[string]func(*Hub, int64){
 		"ban":                 func(h *Hub, uid int64) { h.DisconnectUser(uid) },
 		"sign-out-everywhere": func(h *Hub, uid int64) { h.DisconnectRevokedUser(uid) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newMDFix(t)
 			a := f.dev("session-a", f.text)
 			token := f.join(a, f.voiceA)
@@ -696,6 +707,7 @@ func TestMultiDevice_BanEndsCallParkedByAnotherDevice(t *testing.T) {
 }
 
 func TestMultiDevice_AFKJudgesTheCallHoldingDevice(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -725,6 +737,7 @@ func TestMultiDevice_AFKJudgesTheCallHoldingDevice(t *testing.T) {
 }
 
 func TestMultiDevice_ShownStatusNonIdleDeviceWins(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -757,6 +770,7 @@ func TestMultiDevice_ShownStatusNonIdleDeviceWins(t *testing.T) {
 }
 
 func TestMultiDevice_SameSessionRejoinOfParkedCallIsNotAMove(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	f.join(a, f.voiceA)
@@ -776,6 +790,7 @@ func TestMultiDevice_SameSessionRejoinOfParkedCallIsNotAMove(t *testing.T) {
 }
 
 func TestMultiDevice_MovedNoteDroppedOnFreshConnect(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	f.join(a, f.voiceA)
@@ -796,6 +811,7 @@ func TestMultiDevice_MovedNoteDroppedOnFreshConnect(t *testing.T) {
 }
 
 func TestMultiDevice_FlushDropsQueuedOfflineForConnectedUser(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	f.dev("session-a", f.text)
 	obs := f.observer(f.text)
@@ -827,6 +843,7 @@ func TestMultiDevice_FlushDropsQueuedOfflineForConnectedUser(t *testing.T) {
 // B inside the window: B's join carries the moderator mute, and A's later
 // resume is not sent voice_moved, which would pull the call off B.
 func TestMultiDevice_JoinElsewhereEndsAParkedMove(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -856,6 +873,7 @@ func TestMultiDevice_JoinElsewhereEndsAParkedMove(t *testing.T) {
 func TestMultiDevice_ModeratorFramesReachOnlyTheCallDevice(t *testing.T) {
 	t.Parallel()
 	t.Run("live call", func(t *testing.T) {
+		t.Parallel()
 		f := newMDFix(t)
 		b := f.dev("session-b", f.text)
 		f.join(b, f.voiceA) // B leaves a call recently: A's join moves it
@@ -878,6 +896,7 @@ func TestMultiDevice_ModeratorFramesReachOnlyTheCallDevice(t *testing.T) {
 		}
 	})
 	t.Run("parked call", func(t *testing.T) {
+		t.Parallel()
 		f := newMDFix(t)
 		a := f.dev("session-a", f.text)
 		b := f.dev("session-b", f.text)
@@ -913,6 +932,7 @@ func TestMultiDevice_ModeratorFramesReachOnlyTheCallDevice(t *testing.T) {
 }
 
 func TestMultiDevice_ParkedCallMovedTellsTheOldSession(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	f.join(a, f.voiceA)
@@ -944,6 +964,7 @@ func TestMultiDevice_ParkedCallMovedTellsTheOldSession(t *testing.T) {
 }
 
 func TestMultiDevice_CapEvictionSparesTheCallHolder(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	devs := make([]*mdDev, 0, maxConnectionsPerUser)
 	for i := range maxConnectionsPerUser {
@@ -967,6 +988,7 @@ func TestMultiDevice_CapEvictionSparesTheCallHolder(t *testing.T) {
 // own call even when its session has since reconnected; a displaced one leaves
 // the call to its replacement.
 func TestMultiDevice_KickedConnectionKeepsOwnTeardownEvenAfterSessionReconnects(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	token := f.join(a, f.voiceA)
@@ -995,6 +1017,7 @@ func TestMultiDevice_KickedConnectionKeepsOwnTeardownEvenAfterSessionReconnects(
 // devices, and they end when that device's connection goes while the other
 // stays.
 func TestMultiDevice_GameAndSongBelongToTheConnectionThatSetThem(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	setTestGameActivity(f.hub, true)
 	a := f.dev("session-a", f.text)
@@ -1052,6 +1075,7 @@ func presenceOf(d *mdDev, uid int64) []string {
 // An auto-idle from one device must not show the user idle to others while
 // another device is active: the frame follows the merged status.
 func TestMultiDevice_AutoIdleFromOneDeviceDoesNotShowUserIdle(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -1084,6 +1108,7 @@ func TestMultiDevice_AutoIdleFromOneDeviceDoesNotShowUserIdle(t *testing.T) {
 // A moderator move leaves the mute on the device it evicted; the user joining
 // from another device keeps it.
 func TestMultiDevice_ModeratorFlagsFollowADeviceChange(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -1108,6 +1133,7 @@ func TestMultiDevice_ModeratorFlagsFollowADeviceChange(t *testing.T) {
 }
 
 func TestMultiDevice_FullChannelJoinKeepsCallParkedByAnotherDevice(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	if err := f.db.SetChannelVoiceMaxUsers(context.Background(), f.voiceB, 1); err != nil {
 		t.Fatalf("SetChannelVoiceMaxUsers: %v", err)

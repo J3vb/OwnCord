@@ -25,6 +25,7 @@ func lastPresenceFrame(d *mdDev, uid int64) map[string]any {
 // Closing the device that reported the game and song, while an idle device
 // stays, re-sends the user's presence: idle, no game, no song (vault #148).
 func TestMultiDevice_ClosingTheActiveDeviceRebroadcastsPresence(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	setTestGameActivity(f.hub, true)
 	a := f.dev("session-a", f.text)
@@ -101,6 +102,7 @@ func TestMultiDevice_ClosingADeviceWhileInvisibleTellsOnlyTheUser(t *testing.T) 
 // A device kicked off (its session revoked, a sweep) leaves the registry
 // before its read loop ends; its teardown still re-sends the presence.
 func TestMultiDevice_KickingTheActiveDeviceRebroadcastsPresence(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	setTestGameActivity(f.hub, true)
 	a := f.dev("session-a", f.text)

@@ -16,6 +16,13 @@
 // id is still among the reported advisory ids or their aliases. cargo audit has
 // no unused-ignore check of its own, and reads the same RustSec database.
 //
+// An [[IgnoredVulns]] entry whose reason starts with IMAGE_ONLY matches an
+// advisory in a part of the server image that has no lockfile here (the
+// bundled LiveKit binary, the distroless base), so the lockfile rescan can
+// never see it. Such an entry is skipped here and carries an `effectiveUntil`
+// date instead: past it osv-scanner stops ignoring it and the image scan fails
+// again, so it cannot outlive its reason unnoticed.
+//
 // Extra arguments after `--` go to osv-scanner unchanged, for a local run where
 // api.osv.dev is unreachable:
 //   node scripts/checks/osv-stale-ignores.mjs -- --offline-vulnerabilities --download-offline-databases
@@ -30,6 +37,7 @@ import { LOCKFILES } from "./osv-pr-diff.mjs";
 
 const CONFIG = "osv-scanner.toml";
 const AUDIT_CONFIG = "Client/src-tauri/.cargo/audit.toml";
+export const IMAGE_ONLY = "Server image only:";
 
 function unquote(raw) {
   const v = raw.trim();
@@ -73,6 +81,44 @@ export function ignoredIds(toml) {
   }
   close();
   return ids;
+}
+
+/**
+ * The ids of the [[IgnoredVulns]] entries whose reason starts with IMAGE_ONLY,
+ * in file order. Each must also set `effectiveUntil`, or it could stay forever.
+ * @param {string} toml
+ * @returns {string[]}
+ */
+export function imageOnlyIds(toml) {
+  const out = [];
+  let entry = null;
+  const close = () => {
+    if (entry?.imageOnly) {
+      if (!entry.until) {
+        throw new Error(`${CONFIG}: ${entry.id} is "${IMAGE_ONLY}" but sets no effectiveUntil`);
+      }
+      out.push(entry.id);
+    }
+    entry = null;
+  };
+  for (const line of toml.split(/\r?\n/)) {
+    const text = line.trim();
+    if (text === "" || text.startsWith("#")) continue;
+    if (text.startsWith("[")) {
+      close();
+      if (/^\[\[\s*IgnoredVulns\s*\]\]/.test(text))
+        entry = { id: null, imageOnly: false, until: false };
+      continue;
+    }
+    if (!entry) continue;
+    const kv = text.match(/^(id|reason|effectiveUntil)\s*=\s*(.*)$/);
+    if (!kv) continue;
+    if (kv[1] === "id") entry.id = unquote(kv[2]);
+    else if (kv[1] === "reason") entry.imageOnly = unquote(kv[2]).startsWith(IMAGE_ONLY);
+    else entry.until = true;
+  }
+  close();
+  return out;
 }
 
 /**
@@ -168,8 +214,15 @@ function scanUnfiltered(extraArgs) {
 function main() {
   const sep = process.argv.indexOf("--");
   const extra = sep < 0 ? [] : process.argv.slice(sep + 1);
+  const config = readFileSync(CONFIG, "utf8");
+  const imageOnly = imageOnlyIds(config);
+  if (imageOnly.length > 0) {
+    process.stdout.write(
+      `Not checked here (server image only, expire by effectiveUntil): ${imageOnly.join(", ")}\n`,
+    );
+  }
   const lists = [
-    { file: CONFIG, ignored: ignoredIds(readFileSync(CONFIG, "utf8")) },
+    { file: CONFIG, ignored: ignoredIds(config).filter((id) => !imageOnly.includes(id)) },
     { file: AUDIT_CONFIG, ignored: auditIgnoredIds(readFileSync(AUDIT_CONFIG, "utf8")) },
   ];
   if (lists.every((l) => l.ignored.length === 0)) {

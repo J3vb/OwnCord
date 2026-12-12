@@ -115,8 +115,12 @@ anything an operator must do first.)
 
 ### Changed
 
+- **The Android app no longer shows in Android TV launchers.** It is built for touch; phones and tablets are unchanged.
 - **Desktop app on Windows and Linux: one title bar instead of two.** The system title bar is gone; the app's own bar has Minimize, Maximize and Close, and you drag it to move the window. Under Command Deck it is the top bar with the server name and search; in Classic a slim bar shows the server's icon and name. Hovering Maximize on Windows 11 still shows the snap layouts. Tiling window managers (Hyprland, Sway, i3) get Close only.
 - **The bundled LiveKit voice server moves from 1.13.11 to 1.14.0.** No configuration change for the shipped setup. If you run LiveKit as its own container (`docker-compose.yml`), pull the new image too; if you pinned `voice.livekit_version`, raise it to `1.14.0`.
+- **The app's voice library (LiveKit client) moves from 2.24.1 to 2.26.3.** Reconnecting after a network drop is faster, and turning the mic on while a camera or screen share is still starting no longer fails. Needs the updated app.
+- **LiveKit itself now turns away someone removed from a call.** After a kick, a ban or a leave, the bundled LiveKit refuses that call's old voice pass. If you run LiveKit yourself (`docker-compose.yml` or your own `livekit.yaml`), add the `token_revocation:` block from `Server/livekit.yaml.example` and restart LiveKit (needs LiveKit 1.14.0 or later); without it OwnCord keeps removing them as before. A `voice.livekit_version` or `voice.livekit_binary` older than 1.14.0 gets a config without the block, so it still starts.
+- **The app on the server's own PC now joins voice through the server, like every other app.** It used to talk to LiveKit directly. Nothing to set up.
 - **Quick setup is now the main button in the setup wizard.** It creates your admin account with the recommended settings in one step; **Choose the settings myself** still walks through every option.
 - **Voice channels without their own user limit now stop at 200 people** after the update. Raise or remove the limit in the admin panel if your server is big enough. A channel's own user limit can now go up to 1,000 (was 99).
 - **Admins can pause new members with a lockdown.** For 30 minutes up to 24 hours, or until turned off: sign-ups and invite codes stop, the sign-up mode stays as it was, and it ends by itself. Needs `MANAGE_SERVER`.
@@ -137,6 +141,10 @@ anything an operator must do first.)
 - **Linux: screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect.
 - **Joining a voice channel with a few hundred people in it disconnected you, over and over.** The people already in the channel now arrive in a few messages instead of one each. Needs the updated app; an older app still has the problem in very big channels.
 - **A DM you opened on one device did not show up on your other signed-in devices until they reconnected.** It now appears there right away, also when you reopen a DM you had closed.
+
+### Under the hood
+
+- **Desktop app moves to Tauri 2.13** and its HTTP plugin to 2.10.0. On Linux this brings the newer GTK bindings Tauri now uses; nothing changes on screen.
 
 ### Known issues
 

@@ -20,6 +20,7 @@ import (
 )
 
 func TestAuth_ProtocolEpoch(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		epoch  any // nil = field absent
@@ -35,6 +36,7 @@ func TestAuth_ProtocolEpoch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := newEpochRig(t, "protocol-epoch-"+tc.name)
 			_, tok := r.seedUser(t, "alice")
 			c := r.dial(t, "alice")

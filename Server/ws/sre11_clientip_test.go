@@ -26,6 +26,8 @@ import (
 // TestServeWS_TrustedProxy_LogsAndAuditsClientIP drives a real handshake
 // through Serving with trusted_proxies set and asserts both the log line and
 // the audit row name the client IP, never the proxy hop.
+//
+//nolint:paralleltest // swaps the default logger
 func TestServeWS_TrustedProxy_LogsAndAuditsClientIP(t *testing.T) {
 	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
@@ -93,6 +95,8 @@ func TestServeWS_TrustedProxy_LogsAndAuditsClientIP(t *testing.T) {
 
 // TestServeWS_TrustedProxy_FailedAuthLogsClientIP covers the failure branch:
 // a rejected token behind a trusted proxy must log the client, not the proxy.
+//
+//nolint:paralleltest // swaps the default logger
 func TestServeWS_TrustedProxy_FailedAuthLogsClientIP(t *testing.T) {
 	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{

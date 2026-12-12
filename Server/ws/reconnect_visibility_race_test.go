@@ -26,6 +26,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
+//nolint:paralleltest // sets handleReconnectPreSeqMuRaceHook
 func TestHandleReconnect_VisibilityChangeDuringHandshake_ForcesFullReady(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)

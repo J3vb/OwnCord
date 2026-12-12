@@ -56,8 +56,10 @@ func reconciliationJoinedRequest(t *testing.T, lk *LiveKitClient, joinToken stri
 // Failed reconciliation cannot return 200: LiveKit would stop retrying, and
 // the periodic DB sweep has no row from which to discover this rogue identity.
 func TestLiveKitWebhook_JoinedFailuresRemainRetryable(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"state_read", "remove_participant"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			_, database := tokenRefreshDeps(t)
 			if err := database.LeaveVoiceChannel(ctx, 1); err != nil {
@@ -114,6 +116,7 @@ func TestLiveKitWebhook_JoinedFailuresRemainRetryable(t *testing.T) {
 }
 
 func TestLiveKitWebhook_AlreadyRemovedParticipantIsIdempotent(t *testing.T) {
+	t.Parallel()
 	_, database := tokenRefreshDeps(t)
 	if err := database.LeaveVoiceChannel(context.Background(), 1); err != nil {
 		t.Fatal(err)
@@ -142,6 +145,7 @@ func TestLiveKitWebhook_AlreadyRemovedParticipantIsIdempotent(t *testing.T) {
 }
 
 func TestLiveKitWebhook_ReusedJoinIdentityGetsCurrentPermissions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	seedVoiceOnlyRole(t, database, voiceOnlyRoleID, permissions.ReadMessages|permissions.ConnectVoice|permissions.SpeakVoice|permissions.UseVideo|permissions.ShareScreen)

@@ -24,6 +24,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestListeningUpdate_Parse(t *testing.T) {
+	t.Parallel()
 	ctor, ok := getCommandConstructor(MsgTypeListeningUpdate)
 	if !ok {
 		t.Fatal("no listening_update constructor")
@@ -107,6 +108,7 @@ func TestListeningUpdate_Parse(t *testing.T) {
 
 // A bad payload reaches the client as BAD_REQUEST, through the real frame path.
 func TestListeningUpdate_BadPayloadAnswersBadRequest(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	c := connect("lisbadpayload", true)
 	for _, payload := range []string{
@@ -129,6 +131,7 @@ func TestListeningUpdate_BadPayloadAnswersBadRequest(t *testing.T) {
 }
 
 func TestListeningUpdate_StartedAtClampedLikeGames(t *testing.T) {
+	t.Parallel()
 	info := ClientInfo{UserID: 1}
 	run := func(startedAt int64) *listeningActivity {
 		t.Helper()
@@ -162,6 +165,7 @@ func TestListeningUpdate_StartedAtClampedLikeGames(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestListeningUpdate_RateLimitAndClearRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	deps := PresenceDeps{Limiter: auth.NewRateLimiter()}
 	now := time.Now().UnixMilli()
@@ -198,6 +202,7 @@ func TestListeningUpdate_RateLimitAndClearRules(t *testing.T) {
 // The listening budget is its own: a game start does not spend it and a song
 // does not spend the game's.
 func TestListeningUpdate_BudgetIsSeparateFromGames(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	deps := PresenceDeps{Limiter: auth.NewRateLimiter()}
 	now := time.Now().UnixMilli()
@@ -216,6 +221,7 @@ func TestListeningUpdate_BudgetIsSeparateFromGames(t *testing.T) {
 }
 
 func TestListeningUpdate_SameSongIsNoOpAndSpendsNoBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	deps := PresenceDeps{Limiter: auth.NewRateLimiter()}
 	at := time.Now().UnixMilli() - 5000
@@ -348,6 +354,7 @@ func sendListening(t *testing.T, h *Hub, c *Client, title string) {
 }
 
 func TestListeningUpdate_BroadcastsPresenceWithTheLiveStatus(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("lisplayer", true)
 	watcher := connect("liswatcher", true)
@@ -369,6 +376,7 @@ func TestListeningUpdate_BroadcastsPresenceWithTheLiveStatus(t *testing.T) {
 }
 
 func TestListeningUpdate_ClearAndNoOpBroadcastRules(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("lisclearer", true)
 	watcher := connect("lisclearwatch", true)
@@ -436,6 +444,7 @@ func TestListeningUpdate_ClearAndNoOpBroadcastRules(t *testing.T) {
 // Edge case (a): a replacement connection starts empty; the replaced
 // connection's late listening_update and its disconnect do not touch it.
 func TestListeningUpdate_ReplacedConnectionCannotTouchTheNewOne(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	ctx := context.Background()
 	old := connect("lisreplaced", true)
@@ -543,6 +552,7 @@ func TestListeningUpdate_DisconnectClearsIt(t *testing.T) {
 // game set keep the song on every presence frame, and a song change keeps the
 // game. Invisible blanks both for others but not for self.
 func TestListening_SurvivesEveryOtherPresenceWriterAndKeepsTheGame(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	ctx := context.Background()
 	player := connect("lisstatuser", true)
@@ -655,6 +665,7 @@ func snapshotListening(t *testing.T, c *Client) map[int64]string {
 }
 
 func TestListening_PresenceSnapshotCarriesItAndHidesInvisibleFromOthers(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	ctx := context.Background()
 	observer := connect("lissnapobs", true)
@@ -692,6 +703,7 @@ func TestListening_PresenceSnapshotCarriesItAndHidesInvisibleFromOthers(t *testi
 // The connect/disconnect coalescer's invisible variant: others get null, the
 // subject's own copy carries the truth.
 func TestListening_BatchEntryBlanksInvisibleForOthers(t *testing.T) {
+	t.Parallel()
 	h, _, _ := presenceBatchHub(t)
 	song := &listeningActivity{Title: "Secret", Artist: "A", Player: "P", StartedAt: 1, DurationMS: 2}
 	h.presenceFeed.mu.Lock()
@@ -764,6 +776,7 @@ func readyListeningFor(t *testing.T, h *Hub, database *db.DB, userID int64) ([]r
 }
 
 func TestReady_ListeningAndCapability(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	viewer := connect("lisreadyviewer", true)
 	fan := connect("lisreadyfan", true)
@@ -821,6 +834,7 @@ func TestReady_ListeningAndCapability(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestListeningPolicy_OffSweepsBothInOneFrameAndRefusesSets(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	both := connect("lispolboth", true)
 	ghost := connect("lispolghost", true)
@@ -901,6 +915,7 @@ func TestListeningPolicy_OffSweepsBothInOneFrameAndRefusesSets(t *testing.T) {
 // The handler check only decides the reply; the flag read under presenceFeed.mu is
 // what keeps a set that raced the sweep from surviving it.
 func TestListeningPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("lispoldrop", true)
 	watcher := connect("lispoldropwatch", true)
@@ -943,6 +958,7 @@ func TestListeningPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
 // dispatch and emits them later. A sweep in between must not be undone by the
 // older song, on the public frame or on the owner's own.
 func TestListeningPolicy_PresenceUpdateAfterSweepCarriesNoSong(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("lispolstale", true)
 	ghost := connect("lispolstaleghost", true)

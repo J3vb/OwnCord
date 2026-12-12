@@ -108,6 +108,7 @@ func channelCreateTriplet(t *testing.T, send chan []byte, chID int64) affordance
 // case's targeted half; TestChannelUpdate_OmitsPerViewerAffordances is the
 // shared half.
 func TestRefreshChannelVisibility_TargetedCreateCarriesMessageAffordances(t *testing.T) {
+	t.Parallel()
 	f := newAffordanceFixture(t, true)
 	manage := permissions.ManageMessages
 	steps := []struct {
@@ -145,6 +146,7 @@ func TestRefreshChannelVisibility_TargetedCreateCarriesMessageAffordances(t *tes
 // A newly created channel has no earlier verdict for an absent field to keep,
 // so the creation fan-out carries each recipient's own message affordances.
 func TestBroadcastChannelCreate_CarriesPerRecipientMessageAffordances(t *testing.T) {
+	t.Parallel()
 	f := newAffordanceFixture(t, true)
 	chID := seedTestChannel(t, f.database, "afford-new-room")
 	ch, err := f.database.GetChannel(context.Background(), chID)
@@ -164,6 +166,7 @@ func TestBroadcastChannelCreate_CarriesPerRecipientMessageAffordances(t *testing
 // carries none of the per-viewer fields: a client that applied them would
 // overwrite one viewer's verdict with another's.
 func TestChannelUpdate_OmitsPerViewerAffordances(t *testing.T) {
+	t.Parallel()
 	f := newAffordanceFixture(t, true)
 	f.hub.BroadcastChannelUpdate(f.ch)
 	for name, send := range map[string]chan []byte{"moderator": f.modSend, "member": f.memSend} {

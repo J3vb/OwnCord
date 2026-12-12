@@ -70,6 +70,7 @@ func policyFrames(t *testing.T, c *Client) []bool {
 }
 
 func TestGameActivityPolicy_OffClearsEveryConnection(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("gapplayer", true)
 	ghost := connect("gapghost", true)
@@ -108,6 +109,7 @@ func TestGameActivityPolicy_OffClearsEveryConnection(t *testing.T) {
 }
 
 func TestGameActivityPolicy_OffRefusesSetWithoutBudget(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("gaprefuse", true)
 	watcher := connect("gaprefusewatch", true)
@@ -146,6 +148,7 @@ func TestGameActivityPolicy_OffRefusesSetWithoutBudget(t *testing.T) {
 }
 
 func TestGameActivityPolicy_OffClearIsNoop(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("gapnoop", true)
 	watcher := connect("gapnoopwatch", true)
@@ -166,6 +169,7 @@ func TestGameActivityPolicy_OffClearIsNoop(t *testing.T) {
 // The handler check only decides the reply; the flag read under presenceFeed.mu
 // is what keeps a set that raced the sweep from surviving it.
 func TestGameActivityPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("gapdrop", true)
 	watcher := connect("gapdropwatch", true)
@@ -208,6 +212,7 @@ func TestGameActivityPolicy_ApplyAfterSwitchDropsSet(t *testing.T) {
 // dispatch and emits them later. A sweep in between must not be undone by
 // that older game, on the public frame or on the owner's own.
 func TestGameActivityPolicy_PresenceUpdateAfterSweepCarriesNoActivity(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("gapstale", true)
 	ghost := connect("gapstaleghost", true)
@@ -270,6 +275,7 @@ func readyPolicyView(t *testing.T, h *Hub, database *db.DB, userID int64) (caps 
 }
 
 func TestGameActivityPolicy_ReadyAdvertisesFalseAndEmptyActivities(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	viewer := connect("gapready", true)
 	gamer := connect("gapreadygamer", true)
@@ -323,6 +329,7 @@ func authOKPolicy(t *testing.T, h *Hub, database *db.DB, name, replaySource stri
 // A resume gets no ready, so auth_ok must carry the policy on its own: the
 // fresh-connect and the resume tiers ("buffer", "db") build it the same way.
 func TestGameActivityPolicy_AuthOkCarriesPolicy_ConnectAndResume(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	for _, source := range []string{"none", "buffer", "db"} {
 		if !authOKPolicy(t, h, database, "gapauthon"+source, source) {
@@ -338,6 +345,7 @@ func TestGameActivityPolicy_AuthOkCarriesPolicy_ConnectAndResume(t *testing.T) {
 }
 
 func TestGameActivityPolicy_FrameUnsequencedToAll(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	a := connect("gapframea", true)
 	b := connect("gapframeb", true)
@@ -367,6 +375,7 @@ func TestGameActivityPolicy_FrameUnsequencedToAll(t *testing.T) {
 }
 
 func TestGameActivityPolicy_OnAgainAcceptsSet(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("gapagain", true)
 	watcher := connect("gapagainwatch", true)
@@ -403,9 +412,9 @@ func (s settingsStub) Setting(ctx context.Context, key string) (string, error) {
 }
 
 // captureWarns routes slog to a buffer for the test and returns it.
-func captureWarns(t *testing.T) *bytes.Buffer {
+func captureWarns(t *testing.T) *lockedBuffer {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -413,6 +422,7 @@ func captureWarns(t *testing.T) *bytes.Buffer {
 }
 
 func TestGameActivityPolicy_InitReadsStoredFalse(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	if err := database.SetSetting(context.Background(), service.GameActivityEnabledKey, "false"); err != nil {
 		t.Fatal(err)
@@ -429,6 +439,7 @@ func TestGameActivityPolicy_InitReadsStoredFalse(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestGameActivityPolicy_InitReadErrorFailsClosed(t *testing.T) {
 	database := newTeardownTestDB(t)
 	buf := captureWarns(t)
@@ -446,6 +457,8 @@ func TestGameActivityPolicy_InitReadErrorFailsClosed(t *testing.T) {
 }
 
 // A failed re-read on a save falls back to the value the admin just saved.
+//
+//nolint:paralleltest // swaps the default logger
 func TestGameActivityPolicy_ApplyReadErrorUsesSavedValue(t *testing.T) {
 	h, buf := hubWithFailedReread(t, service.GameActivityEnabledKey)
 
@@ -466,6 +479,7 @@ func TestGameActivityPolicy_ApplyReadErrorUsesSavedValue(t *testing.T) {
 // shown and the last presence frame each member sent carries a null game.
 // Run under -race.
 func TestGameActivityPolicy_ConcurrentSetsAndSwitchOff_NoneSurvive(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	const players = 8
 	clients := make([]*Client, players)
@@ -525,6 +539,7 @@ func TestGameActivityPolicy_ConcurrentSetsAndSwitchOff_NoneSurvive(t *testing.T)
 // but the sweep already cleared the live game, so the old snapshot must not
 // bring it back, on the public frame or on the owner's own.
 func TestGameActivityPolicy_StalePresenceAfterOffThenOnCarriesNoActivity(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("gapoffon", true)
 	ghost := connect("gapoffonghost", true)
@@ -556,6 +571,7 @@ func TestGameActivityPolicy_StalePresenceAfterOffThenOnCarriesNoActivity(t *test
 // SetLinkPreviews is what the app calls once the unfurl workers run; the ready a client reads
 // must follow it, off until it is called.
 func TestReadyAdvertisesLinkPreviewsOnceTheHubIsTold(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	viewer := connect("lpready", true)
 	settle(t, h)

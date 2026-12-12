@@ -10,6 +10,7 @@ import (
 // three distinct overflow policies: normal overflow disconnects, high-priority
 // overflow falls back then disconnects, low-priority overflow silently drops.
 func TestBackpressureStats_CountsPerPolicy(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	c := &Client{
 		hub:      h,
@@ -55,6 +56,7 @@ func TestBackpressureStats_CountsPerPolicy(t *testing.T) {
 // TestDispatchAlive_FlipsOnStop locks the /health liveness contract: alive
 // before Run, alive while running, dead once Run has returned.
 func TestDispatchAlive_FlipsOnStop(t *testing.T) {
+	t.Parallel()
 	h := &Hub{
 		stop:         make(chan struct{}),
 		clientEvents: make(chan clientEvent, 1),
@@ -82,6 +84,7 @@ func TestDispatchAlive_FlipsOnStop(t *testing.T) {
 // stage), it returns with the loop still to come, so DispatchAlive is still
 // true. Done is what closes only after Run has returned.
 func TestDone_ClosesOnlyOnceDispatchHasExited(t *testing.T) {
+	t.Parallel()
 	h := &Hub{
 		stop:         make(chan struct{}),
 		lifecycle:    hubLifecycle{runDone: make(chan struct{})},
@@ -113,6 +116,8 @@ func TestDone_ClosesOnlyOnceDispatchHasExited(t *testing.T) {
 // dispatch-loop panics inside the 60s window stop the hub AND invoke fatalFn
 // (os.Exit(1) in production), so a supervisor can restart the process instead
 // of the outage staying invisible.
+//
+//nolint:paralleltest // sets nsfwDispatchResolveRaceHook
 func TestPanicBreaker_CallsFatalFn(t *testing.T) {
 	h := &Hub{
 		stop:         make(chan struct{}),

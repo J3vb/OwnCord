@@ -16,7 +16,7 @@
         "frame": {
           "payload": {
             "channel_id": 3,
-            "direct_url": "<url:string>",
+            "direct_url": "",
             "is_key_holder": true,
             "token": "<token:string>",
             "url": "/livekit"

@@ -9,6 +9,7 @@ import (
 // RoleChanged must carry every field of the service's fan-out into the role
 // refresh worker's pending state, none dropped or renamed.
 func TestHub_RoleChanged_ForwardsEveryField(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	h.RoleChanged(service.RoleFanout{
 		Visibility:   []int64{1, 2},

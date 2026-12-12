@@ -147,10 +147,6 @@ func volatileClass(key string) (string, bool) {
 		return "", false
 	case key == "id", strings.HasSuffix(key, "_id"):
 		return "id", true
-	case key == "direct_url":
-		// The LiveKit server address, deployment-specific: a loopback test
-		// server's ephemeral port otherwise makes the transcript unstable.
-		return "url", true
 	case strings.HasSuffix(key, "_at"), key == "timestamp", strings.HasSuffix(key, "_timestamp"), key == "ts", key == "last_seen":
 		return "ts", true
 	case key == "server_time_ms", key == "started_at_ms":
@@ -718,6 +714,7 @@ var journeyHubOptions = map[string]func(*ws.HubOptions){
 }
 
 func TestProtocolFixtures(t *testing.T) {
+	t.Parallel()
 	if fixtureEpoch != ws.ProtocolEpoch {
 		t.Fatalf("fixtures record epoch %d, the server speaks %d: move protocol/fixtures to epoch-%d and regenerate",
 			fixtureEpoch, ws.ProtocolEpoch, ws.ProtocolEpoch)

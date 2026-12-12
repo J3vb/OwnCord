@@ -27,6 +27,7 @@ func registeredClient(hub *Hub, uid int64) *Client {
 	return hub.newestLocked(uid)
 }
 
+//nolint:paralleltest // sets pingInterval, staleClientTimeout
 func TestServeWS_PongOnlyPeerOutlivesStaleSweep(t *testing.T) {
 	scalePingTimings(t)
 	hub, uid, token, srvURL := sessionReplacedFixture(t)
@@ -64,6 +65,7 @@ func TestServeWS_PongOnlyPeerOutlivesStaleSweep(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets pingInterval, staleClientTimeout
 func TestServeWS_SilentPeerClosed(t *testing.T) {
 	scalePingTimings(t)
 	hub, uid, token, srvURL := sessionReplacedFixture(t)
