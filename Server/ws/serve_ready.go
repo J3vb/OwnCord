@@ -58,12 +58,12 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			"upload_policy": h.cachedUploadPolicy(ctx),
 			// A resume gets no ready and game_activity_policy is unsequenced, so every auth_ok restores it.
 			"game_activity_policy": gameActivityPolicyPayload{Enabled: settingBool(settings, service.GameActivityEnabledKey)},
-			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: settingInt(settings, service.VoiceMaxVideoKbpsKey) * 1000},
+			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: videoBitrateCapBits(settings)},
 			// Every client setting, by key: unsequenced like the two above, so every auth_ok (connect and
 			// resume) restores them.
 			"server_settings": settings,
 			// The same values in the shape apps older than server_settings read.
-			"notification_default": notificationDefaultPayload{Level: settingString(settings, service.DefaultNotificationLevelKey)},
+			"notification_default": notificationDefaultPayload{Level: notificationDefaultLevel(settings)},
 			"voice_text_chat":      voiceTextChatPayload{Enabled: settingBool(settings, service.VoiceTextChatEnabledKey)},
 		},
 	})

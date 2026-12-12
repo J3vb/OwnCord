@@ -173,7 +173,7 @@ func TestNotificationDefault_ApplyReadErrorUsesSavedValue(t *testing.T) {
 	stub.err = errors.New("settings read failed")
 
 	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: "mentions"})
-	if got := settingString(h.settings.server.get(), service.DefaultNotificationLevelKey); got != "mentions" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "mentions" {
 		t.Fatalf("default after a failed re-read = %q, want the saved mentions", got)
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("server_settings: reading a setting failed")) || !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
@@ -181,7 +181,7 @@ func TestNotificationDefault_ApplyReadErrorUsesSavedValue(t *testing.T) {
 	}
 	// A saved value that is not a level is no default, never a bogus level on the wire.
 	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: "nothing"})
-	if got := settingString(h.settings.server.get(), service.DefaultNotificationLevelKey); got != "" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "" {
 		t.Fatalf("default from an invalid saved value = %q, want empty", got)
 	}
 }
@@ -192,7 +192,7 @@ func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newTestHubWith(t, HubOptions{DB: database})
-	if got := settingString(h.settings.server.get(), service.DefaultNotificationLevelKey); got != "all" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "all" {
 		t.Fatalf("default at start = %q, want all", got)
 	}
 	// A hand-edited row that is not a level reads as none.
@@ -200,7 +200,7 @@ func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
 	if err := db2.SetSetting(context.Background(), service.DefaultNotificationLevelKey, "loud"); err != nil {
 		t.Fatal(err)
 	}
-	if got := settingString(newTestHubWith(t, HubOptions{DB: db2}).settings.server.get(), service.DefaultNotificationLevelKey); got != "" {
+	if got := notificationDefaultLevel(newTestHubWith(t, HubOptions{DB: db2}).settings.server.get()); got != "" {
 		t.Fatalf("default from an invalid row = %q, want empty", got)
 	}
 }
@@ -212,7 +212,7 @@ func TestNotificationDefault_InitReadErrorMeansNone(t *testing.T) {
 		DB:       database,
 		Settings: &notificationDefaultSettingsStub{real: service.NewSettingsService(database), err: errors.New("settings read failed")},
 	})
-	if got := settingString(h.settings.server.get(), service.DefaultNotificationLevelKey); got != "" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "" {
 		t.Fatalf("default after an unreadable setting = %q, want empty", got)
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("stage=init")) {

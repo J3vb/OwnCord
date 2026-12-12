@@ -171,7 +171,7 @@ func setTestServerSetting(h *Hub, key string, value any) {
 
 // testVideoBitrateCap is the video cap auth_ok carries, in bits per second.
 func testVideoBitrateCap(h *Hub) int {
-	return settingInt(h.settings.server.get(), service.VoiceMaxVideoKbpsKey) * 1000
+	return videoBitrateCapBits(h.settings.server.get())
 }
 
 // setTestGameActivity sets the game activity switch directly, as a test seam.

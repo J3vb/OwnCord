@@ -27,21 +27,24 @@ func (s *serverSettingsState) get() map[string]any {
 
 func (s *serverSettingsState) set(values map[string]any) { s.snap.Store(&values) }
 
-// settingBool and settingString read one value of a loaded map; a key not held (or of another type) is the
-// zero value.
+// settingBool reads one switch of a loaded map; a key not held (or of another type) is false. The two
+// readers below do the same for the one string and the one number setting.
 func settingBool(values map[string]any, key string) bool {
 	v, _ := values[key].(bool)
 	return v
 }
 
-func settingString(values map[string]any, key string) string {
-	v, _ := values[key].(string)
+// notificationDefaultLevel is the server default notification level, "" for none.
+func notificationDefaultLevel(values map[string]any) string {
+	v, _ := values[service.DefaultNotificationLevelKey].(string)
 	return v
 }
 
-func settingInt(values map[string]any, key string) int {
-	v, _ := values[key].(int)
-	return v
+// videoBitrateCapBits is the video cap in bits per second, as the older frame and auth_ok field state it;
+// 0 is no cap.
+func videoBitrateCapBits(values map[string]any) int {
+	v, _ := values[service.VoiceMaxVideoKbpsKey].(int)
+	return v * 1000
 }
 
 // gameActivityOn is the game activity switch, read lock-free by the activity handlers, the presence
