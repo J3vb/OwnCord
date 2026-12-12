@@ -1048,3 +1048,83 @@ describe("persistent unacknowledged keys and key-limit saturation", () => {
     expect(lastVerification()).toMatchObject({ status: "changed", safetyNumber: "k3-safety" });
   });
 });
+
+describe("trusted key management", () => {
+  it("trustedKeys is null without a server host and does not read the pin store", async () => {
+    const { peers } = setup(null);
+    await expect(peers.trustedKeys(PEER)).resolves.toBeNull();
+    expect(getIdentityPin).not.toHaveBeenCalled();
+  });
+
+  it("trustedKeys is null when the pin store is unreadable", async () => {
+    vi.mocked(getIdentityPin).mockResolvedValueOnce({ status: "unavailable" });
+    const { peers } = setup();
+    await expect(peers.trustedKeys(PEER)).resolves.toBeNull();
+    expect(getIdentityPin).toHaveBeenCalledWith("chat.example", "42");
+  });
+
+  it("trustedKeys is empty for a peer with no pin", async () => {
+    const { peers } = setup();
+    await expect(peers.trustedKeys(PEER)).resolves.toEqual([]);
+  });
+
+  it("trustedKeys lists every pinned key, or the single pin of an older slot", async () => {
+    const { peers } = setup();
+    vi.mocked(getIdentityPin).mockResolvedValueOnce({
+      status: "pinned",
+      pin: "k2",
+      pins: ["k1", "k2"],
+    });
+    await expect(peers.trustedKeys(PEER)).resolves.toEqual(["k1", "k2"]);
+    vi.mocked(getIdentityPin).mockResolvedValueOnce({ status: "pinned", pin: "only" });
+    await expect(peers.trustedKeys(PEER)).resolves.toEqual(["only"]);
+  });
+
+  it("forgetKey keeps the identity key the peer announced in this call", async () => {
+    const { forgetIdentityPin } = await import("../connection/identity");
+    vi.mocked(forgetIdentityPin).mockResolvedValueOnce("forgotten");
+    const { peers } = setup();
+    members.set(PEER, { identityPublicKey: "live", username: "alice" });
+    members.set(7, { identityPublicKey: "other-live", username: "bob" });
+    await peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current);
+    await peers.verifyPeerAnnounce(7, EPHEMERAL, "sig", current);
+
+    await expect(peers.forgetKey(PEER, "old")).resolves.toBe("forgotten");
+
+    expect(forgetIdentityPin).toHaveBeenCalledExactlyOnceWith("chat.example", "42", "old", "live");
+    expect(log.info).toHaveBeenCalledWith("E2EE: forgot a trusted peer identity key", {
+      userId: PEER,
+    });
+  });
+
+  it("forgetKey reports the live key as kept", async () => {
+    const { forgetIdentityPin } = await import("../connection/identity");
+    vi.mocked(forgetIdentityPin).mockResolvedValueOnce("kept");
+    const { peers } = setup();
+    members.set(PEER, { identityPublicKey: "live", username: "alice" });
+    await peers.verifyPeerAnnounce(PEER, EPHEMERAL, "sig", current);
+    log.info.mockClear();
+
+    await expect(peers.forgetKey(PEER, "live")).resolves.toBe("kept");
+
+    expect(forgetIdentityPin).toHaveBeenCalledWith("chat.example", "42", "live", "live");
+    expect(log.info).not.toHaveBeenCalled();
+  });
+
+  it("forgetKey keeps nothing for a peer that announced no identity key", async () => {
+    const { forgetIdentityPin } = await import("../connection/identity");
+    vi.mocked(forgetIdentityPin).mockResolvedValueOnce("forgotten");
+    const { peers } = setup();
+
+    await expect(peers.forgetKey(PEER, "old")).resolves.toBe("forgotten");
+
+    expect(forgetIdentityPin).toHaveBeenCalledWith("chat.example", "42", "old", null);
+  });
+
+  it("forgetKey fails without a server host and leaves the pin store alone", async () => {
+    const { forgetIdentityPin } = await import("../connection/identity");
+    const { peers } = setup(null);
+    await expect(peers.forgetKey(PEER, "old")).resolves.toBe("failed");
+    expect(forgetIdentityPin).not.toHaveBeenCalled();
+  });
+});

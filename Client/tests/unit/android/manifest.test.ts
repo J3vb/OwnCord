@@ -7,11 +7,21 @@ const manifest = readFileSync(join(MAIN, "AndroidManifest.xml"), "utf8");
 const gradle = readFileSync(join(MAIN, "../../build.gradle.kts"), "utf8");
 const extractionRules = readFileSync(join(MAIN, "res/xml/data_extraction_rules.xml"), "utf8");
 const filePaths = readFileSync(join(MAIN, "res/xml/file_paths.xml"), "utf8");
+const networkConfig = readFileSync(join(MAIN, "res/xml/network_security_config.xml"), "utf8");
 const shareIn = readFileSync(join(MAIN, "java/com/owncord/client/ShareInPlugin.kt"), "utf8");
 const sharePicker = readFileSync(
   join(__dirname, "../../../src/features/share/SharePicker.ts"),
   "utf8",
 );
+
+/** Each activity, service, receiver and provider tag: its name and attributes. */
+function components(xml: string): Array<{ kind: string; name: string; tag: string }> {
+  return [...xml.matchAll(/<(activity|service|receiver|provider)\b[^>]*>/g)].map((m) => ({
+    kind: m[1]!,
+    name: /android:name="([^"]*)"/.exec(m[0])?.[1] ?? "",
+    tag: m[0],
+  }));
+}
 
 const permission = (name: string): RegExp =>
   new RegExp(`<uses-permission\\s+android:name="android\\.permission\\.${name}"`);
@@ -105,6 +115,55 @@ describe("the Android manifest", () => {
     // wry writes the capture to getExternalFilesDir(Pictures) and shares it
     // through this app's file provider.
     expect(filePaths).toMatch(/<external-files-path\s+name="camera"\s+path="Pictures\/"\s*\/>/);
+  });
+
+  it("exports only the launcher activity; every other component says exported=false", () => {
+    const all = components(manifest);
+    expect(all.map((c) => `${c.kind} ${c.name}`)).toEqual([
+      "activity .MainActivity",
+      "service .CallService",
+      "service .OwnCordPushService",
+      "receiver .CallActionReceiver",
+      "provider androidx.core.content.FileProvider",
+    ]);
+    for (const c of all) {
+      const exported = /android:exported="([^"]*)"/.exec(c.tag)?.[1];
+      expect(exported, c.name).toBe(c.name === ".MainActivity" ? "true" : "false");
+    }
+  });
+
+  it("makes an app that shares into OwnCord hold read access to what it shares", () => {
+    const activity = components(manifest).find((c) => c.name === ".MainActivity")?.tag ?? "";
+    expect(activity).toContain('android:requireContentUriPermissionFromCaller="read"');
+  });
+
+  it("hands out files only through grants on the private file provider", () => {
+    const provider = components(manifest).find((c) => c.kind === "provider")?.tag ?? "";
+    expect(provider).toContain('android:grantUriPermissions="true"');
+    expect(provider).toContain('android:authorities="${applicationId}.fileprovider"');
+  });
+
+  it("allows plain http in a release build to the loopback proxies only", () => {
+    const application = /<application\b[^>]*>/.exec(manifest)?.[0] ?? "";
+    expect(application).toContain('android:networkSecurityConfig="@xml/network_security_config"');
+    // The manifest's cleartext flag is "false" by default and "true" in debug only.
+    const placeholders = [
+      ...gradle.matchAll(/manifestPlaceholders\["usesCleartextTraffic"\] = "(\w+)"/g),
+    ].map((m) => m[1]);
+    expect(placeholders).toEqual(["false", "true"]);
+    const defaults = /defaultConfig \{[\s\S]*?\n {4}\}/.exec(gradle)?.[0] ?? "";
+    expect(defaults).toContain('manifestPlaceholders["usesCleartextTraffic"] = "false"');
+    const debug = /getByName\("debug"\) \{[\s\S]*?\n {8}\}/.exec(gradle)?.[0] ?? "";
+    expect(debug).toContain('manifestPlaceholders["usesCleartextTraffic"] = "true"');
+    const base = /<base-config\b[^>]*>/.exec(networkConfig)?.[0] ?? "";
+    expect(base).toContain('cleartextTrafficPermitted="false"');
+    const domainConfigs = [...networkConfig.matchAll(/<domain-config\b[\s\S]*?<\/domain-config>/g)];
+    expect(domainConfigs).toHaveLength(1);
+    const domains = [
+      ...domainConfigs[0]![0].matchAll(/<domain includeSubdomains="(\w+)">([^<]*)<\/domain>/g),
+    ].map((m) => `${m[2]} ${m[1]}`);
+    expect(domains).toEqual(["127.0.0.1 false", "localhost false", "tauri.localhost true"]);
+    expect(networkConfig).not.toMatch(/<trust-anchors|<debug-overrides|overridePins/);
   });
 
   it("the Send to sheet names the same share limit as the plugin", () => {

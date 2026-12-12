@@ -436,7 +436,8 @@ the other side does not count.
    the top-level `describe` or `Test` name must name the owned file's path.
 3. **A contract test may only live in a blocking tier.** A non-blocking job is
    not coverage. Blocking means the tier's CI job is in the required checks
-   for `dev`, recorded in `docs/plans/b0-dev-branch-protection.sh`. A job in
+   for `dev`, recorded in `docs/plans/b0-dev-branch-protection.sh` (the owner
+   applies that list by running it). A job in
    `.github/workflows/ci.yml` that fails hard but is not on that list still
    blocks nothing. Every tier marked "yes" above is on it. The admin, real-media
    and Windows native jobs joined the list in #1563.

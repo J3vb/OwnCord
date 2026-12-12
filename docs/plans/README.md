@@ -134,12 +134,10 @@ tooling does check:
 
 ```
 node .superpowers/render-ledger.mjs --check   # the ledger's schema is valid
-node scripts/checks/check-doc-counts.mjs             # current summaries agree with it
 ```
 
 Dated baselines and signed scorecards retain their as-measured observations
-at the cited source commits. They are not live ledger summaries and are not
-enforced by the count check. Correct an overwritten observation with a dated
+at the cited source commits. They are not live ledger summaries. Correct an overwritten observation with a dated
 note and its source revision; do not refresh it to match new ledger totals.
 
 ## Supporting evidence and drafts (not plan rows)
