@@ -247,8 +247,8 @@ func unpackFile(f *zip.File, dst string) error {
 	if err != nil {
 		return fmt.Errorf("reading %s: %w", f.Name, err)
 	}
-	defer in.Close()                                                       //nolint:errcheck
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: a path under the restore's own staging folder
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("creating %s: %w", dst, err)
 	}
@@ -277,14 +277,14 @@ func configDiffers(f *zip.File, cfgPath string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer in.Close() //nolint:errcheck
+	defer in.Close()
 	archived, err := io.ReadAll(io.LimitReader(in, maxArchiveConfigBytes))
 	if err != nil {
 		return false, err
 	}
-	live, err := os.ReadFile(cfgPath) //nolint:gosec // G304: the configured config.yaml
+	live, err := os.ReadFile(cfgPath)
 	if err != nil {
-		return true, nil //nolint:nilerr // an unreadable live config differs from any archived one
+		return true, nil
 	}
 	return !bytes.Equal(archived, live), nil
 }

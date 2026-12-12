@@ -236,19 +236,19 @@ func (l *restoreLayout) rollback(j *restoreJournal) error {
 
 // sameBytes reports whether a and b both exist with the same contents.
 func sameBytes(a, b string) bool {
-	da, errA := os.ReadFile(a) //nolint:gosec // G304: config.yaml, from the restore's layout
-	db, errB := os.ReadFile(b) //nolint:gosec // G304: its copy in the restore's aside folder
+	da, errA := os.ReadFile(a)
+	db, errB := os.ReadFile(b)
 	return errA == nil && errB == nil && bytes.Equal(da, db)
 }
 
 // copyAside copies src to dst through a temporary file, synced, so dst exists only once it is whole.
 func copyAside(src, dst string) error {
-	data, err := os.ReadFile(src) //nolint:gosec // G304: config.yaml, from the restore's layout
+	data, err := os.ReadFile(src)
 	if err != nil {
 		return fmt.Errorf("copying %s aside: %w", src, err)
 	}
 	tmp := dst + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the restore's own aside folder
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fmt.Errorf("copying %s aside: %w", src, err)
 	}
@@ -276,7 +276,7 @@ func writeRestoreJournal(dataDir string, j *restoreJournal) error {
 	}
 	target := filepath.Join(dataDir, admin.RestoreJournalName)
 	tmp := target + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the journal path in the data folder
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fmt.Errorf("creating the restore journal: %w", err)
 	}
@@ -300,7 +300,7 @@ func writeRestoreJournal(dataDir string, j *restoreJournal) error {
 
 func readRestoreJournal(dataDir string) (*restoreJournal, error) {
 	target := filepath.Join(dataDir, admin.RestoreJournalName)
-	data, err := os.ReadFile(target) //nolint:gosec // G304: the journal path in the data folder
+	data, err := os.ReadFile(target)
 	if err != nil {
 		return nil, fmt.Errorf("reading the restore journal %s: %w", target, err)
 	}
@@ -332,7 +332,7 @@ func removeRestoreJournal(dataDir string) error {
 
 // syncFolder flushes a folder's renames to disk. Best effort: some systems (Windows) cannot sync a folder.
 func syncFolder(dir string) {
-	d, err := os.Open(dir) //nolint:gosec // G304: a folder of the restore's own layout
+	d, err := os.Open(dir)
 	if err != nil {
 		return
 	}

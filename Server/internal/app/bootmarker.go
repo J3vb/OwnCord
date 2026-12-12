@@ -39,7 +39,7 @@ type bootMarker struct {
 // (Recorded false); an unparseable one counts as unclean, since calling a torn
 // record clean would hide the crash.
 func readBootMarker(path string) service.BootStatus {
-	data, err := os.ReadFile(path) //nolint:gosec // G304: path is the server's own data-dir marker
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return service.BootStatus{}
 	}
@@ -108,7 +108,7 @@ func (m *bootMarker) close() error {
 // mid-write cannot leave a torn marker that reads as a clean exit.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm) //nolint:gosec // G304: caller-supplied server-owned path under the data dir
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
 	if err != nil {
 		return err
 	}

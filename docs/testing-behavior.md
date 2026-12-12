@@ -91,6 +91,14 @@ retained traces, screenshots and video. Open an extracted trace with
 actual path. For other lanes, use the report and output directory named by
 that lane's Playwright config; they deliberately keep separate results.
 
+A mocked case also fails when the client refuses a mocked WebSocket frame or
+REST reply as the wrong shape; the failure names the frame type or the
+`METHOD /path` of the reply. Fix the mock to the shape the server sends (the
+Go handler is the reference). A case that sends a mis-shaped reply on purpose
+lists that route, and only that route, with
+`test.use({ replyShapeOptOut: ["METHOD /path"] })`. The filter lives in
+`Client/tests/e2e/support/runtimeErrors.ts`.
+
 ### Media prerequisites
 
 For media tests, run `node tests/e2e/scripts/install-livekit.mjs`. Then set

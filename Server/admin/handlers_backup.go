@@ -170,12 +170,12 @@ func handleDeleteBackup(database *db.DB, paths backupPaths) http.Handler {
 			return
 		}
 
-		if _, err := os.Stat(target); os.IsNotExist(err) { //nolint:gosec // G703: path sanitized by HasPrefix check above
+		if _, err := os.Stat(target); os.IsNotExist(err) {
 			writeErr(w, http.StatusNotFound, httperr.CodeNotFound, "backup not found")
 			return
 		}
 
-		if err := os.Remove(target); err != nil { //nolint:gosec // G703: path sanitized by HasPrefix check above
+		if err := os.Remove(target); err != nil {
 			writeErr(w, http.StatusInternalServerError, httperr.CodeInternalError, "failed to delete backup")
 			return
 		}
@@ -252,7 +252,7 @@ func handleRestoreBackup(database *db.DB, paths backupPaths, gate *backupGate) h
 			(*hold)()
 		}
 
-		if _, err := os.Stat(target); os.IsNotExist(err) { //nolint:gosec // G703: path sanitized by HasPrefix check above
+		if _, err := os.Stat(target); os.IsNotExist(err) {
 			writeErr(w, http.StatusNotFound, httperr.CodeNotFound, "backup not found")
 			return
 		}

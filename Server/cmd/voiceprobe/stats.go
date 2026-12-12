@@ -17,7 +17,7 @@ const stampLen = len(stampMagic) + 8
 // stampPayload writes the magic and the send time into the start of buf.
 func stampPayload(buf []byte, sent time.Time) {
 	copy(buf, stampMagic[:])
-	binary.BigEndian.PutUint64(buf[len(stampMagic):], uint64(sent.UnixNano())) //nolint:gosec // a wall-clock nanosecond count is positive until 2262
+	binary.BigEndian.PutUint64(buf[len(stampMagic):], uint64(sent.UnixNano()))
 }
 
 // readStamp returns the send time stampPayload wrote, and false for any

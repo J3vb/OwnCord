@@ -51,12 +51,12 @@ func StageRestore(ctx context.Context, dbPath, src string, m StagedRestoreMarker
 // stageCopy writes src to the staged name via a temp file in the database's
 // own directory, so the later swap is a same-volume rename, then verifies it.
 func stageCopy(ctx context.Context, p restorePaths, src string, m *StagedRestoreMarker) error {
-	in, err := os.Open(src) //nolint:gosec // G304: a sanitized backup path or an operator-supplied one
+	in, err := os.Open(src)
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
-	defer in.Close()                                                               //nolint:errcheck
-	out, err := os.OpenFile(p.stagedTmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: sibling of the configured database
+	defer in.Close() //nolint:errcheck
+	out, err := os.OpenFile(p.stagedTmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("create staged copy: %w", err)
 	}

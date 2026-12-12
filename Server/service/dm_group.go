@@ -290,7 +290,7 @@ func (s *groupManagement) AddGroupMembers(ctx context.Context, actorID, channelI
 	for _, u := range users {
 		byID[u.ID] = u
 	}
-	actor, _ := s.st.GetUserByID(ctx, actorID) //nolint:errcheck // a failed lookup only changes the fallback text
+	actor, _ := s.st.GetUserByID(ctx, actorID)
 
 	change, err := s.st.AddGroupDMMembers(ctx, channelID, actorID, fresh, func(targetID int64) string {
 		return groupAddContent(actor, byID[targetID])
@@ -325,8 +325,8 @@ func (s *groupManagement) RemoveGroupMember(ctx context.Context, ownerID, channe
 	if targetID == ownerID {
 		return nil, fmt.Errorf("%w: use leave to remove yourself", ErrBadRequest)
 	}
-	owner, _ := s.st.GetUserByID(ctx, ownerID)   //nolint:errcheck // a failed lookup only changes the fallback text
-	target, _ := s.st.GetUserByID(ctx, targetID) //nolint:errcheck // a failed lookup only changes the fallback text
+	owner, _ := s.st.GetUserByID(ctx, ownerID)
+	target, _ := s.st.GetUserByID(ctx, targetID)
 
 	change, err := s.st.RemoveGroupDMMember(ctx, channelID, ownerID, targetID, groupRemoveContent(owner, target))
 	if err != nil {
@@ -399,7 +399,7 @@ func (s *groupManagement) RenameGroupDM(ctx context.Context, userID, channelID i
 		return nil, err
 	}
 
-	actor, _ := s.st.GetUserByID(ctx, userID) //nolint:errcheck // a failed lookup only changes the fallback text
+	actor, _ := s.st.GetUserByID(ctx, userID)
 	change, err := s.st.SetGroupDMName(ctx, channelID, userID, cleanName, groupRenameContent(actor, cleanName))
 	if err != nil {
 		return nil, mapGroupDBError("failed to rename group DM", err)

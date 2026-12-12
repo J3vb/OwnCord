@@ -92,7 +92,16 @@ interface MockOpts {
   /** Status/body for POST /channels/{id}/messages/purge. */
   purge?: { status: number; body: unknown };
   /** The manager's category list (ready.categories); omitted = the key is absent. */
-  categories?: unknown[];
+  categories?: Array<{ id: number; name: string; position: number }>;
+  /** The category ids the PUT .../categories/order reply lists, in order. */
+  categoryOrder?: readonly number[];
+}
+
+/** The reorder reply: the full list after the change, as the server sends it. */
+function reorderedCategories(opts: MockOpts): unknown[] {
+  const all = opts.categories ?? [];
+  const ids = opts.categoryOrder ?? all.map((c) => c.id);
+  return ids.map((id, position) => ({ ...all.find((c) => c.id === id), position }));
 }
 
 async function openSession(page: Page, opts: MockOpts = {}): Promise<void> {
@@ -109,6 +118,12 @@ async function openSession(page: Page, opts: MockOpts = {}): Promise<void> {
         },
         { pattern: "/messages", status: 200, body: MOCK_MESSAGES },
         { pattern: "/pins", status: 200, body: MOCK_PINNED_MESSAGES },
+        {
+          pattern: "/api/v1/moderation/channels/categories/order",
+          method: "PUT",
+          status: 200,
+          body: reorderedCategories(opts),
+        },
         {
           pattern: "/api/v1/moderation/channels",
           status: opts.admin?.status ?? 200,
@@ -577,7 +592,7 @@ test.describe("Category management", () => {
   });
 
   test("Move Up PUTs the full id list with the category swapped", async ({ page }) => {
-    await openSession(page, { categories: CATEGORIES });
+    await openSession(page, { categories: CATEGORIES, categoryOrder: [1, 3, 2] });
     await openCategoryMenu(page, 3);
     await page.locator("[data-testid='ctx-category-move-up']").click();
 
@@ -642,7 +657,7 @@ test.describe("Drag between categories", () => {
   });
 
   test("dragging a category header onto another PUTs the full order", async ({ page }) => {
-    await openSession(page, { categories: CATEGORIES });
+    await openSession(page, { categories: CATEGORIES, categoryOrder: [3, 1, 2] });
     // Archive (3) onto the upper half of the Text Channels header: before it.
     const target = await page.locator(".category[data-category-id='1']").boundingBox();
     const from = await page.locator(".category[data-category-id='3']").boundingBox();

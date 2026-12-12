@@ -40,7 +40,7 @@ func logFileNames(t *testing.T, dir string) []string {
 
 func readLogLines(t *testing.T, path string) []LogEntry {
 	t.Helper()
-	f, err := os.Open(path) //nolint:gosec // test file
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}

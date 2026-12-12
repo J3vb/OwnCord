@@ -259,6 +259,5 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	//nolint:gosec // G306: the caller picks the mode; see the doc comment
 	return os.WriteFile(dst, data, mode)
 }

@@ -61,7 +61,7 @@ func OpenFile(p string, lim ZipLimits) (Export, error) {
 	case ".json":
 		return jsonExport{path: p}, nil
 	case ".zip":
-		f, err := os.Open(p) //nolint:gosec // G304: the path is the admin's chosen upload, opened read-only
+		f, err := os.Open(p)
 		if err != nil {
 			return nil, fmt.Errorf("opening export: %w", err)
 		}
