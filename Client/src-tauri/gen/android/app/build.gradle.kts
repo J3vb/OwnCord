@@ -120,7 +120,14 @@ rust {
     rootDirRel = "../../../"
 }
 
+// tauri-android parses every plugin call's arguments with Jackson and still
+// asks for 2.15. The BOM lifts databind, core, annotations and the json-org
+// module together so the app ships one maintained 2.x line, and the unit tests
+// run the same one. Drop it once tauri-android asks for this version or newer.
+val jacksonVersion = "2.23.0"
+
 dependencies {
+    implementation(platform("com.fasterxml.jackson:jackson-bom:$jacksonVersion"))
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
@@ -133,7 +140,7 @@ dependencies {
     // Builds a real activity and plugin in a JVM test (its SDK is set in robolectric.properties).
     testImplementation("org.robolectric:robolectric:4.18.1")
     // Invoke takes a Jackson mapper; tauri-android keeps it off our compile path.
-    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:$jacksonVersion")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }

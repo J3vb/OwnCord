@@ -251,6 +251,8 @@ The Android app is the same client and Rust crate, built by Tauri into an APK.
 The Gradle project is committed under `Client/src-tauri/gen/android/`; edit it
 there (the manifest, `app/build.gradle.kts`), never regenerate it with
 `tauri android init`, which would overwrite those edits.
+`app/build.gradle.kts` also pins libraries Tauri's own Android module brings
+in at an older version (the Jackson BOM); each pin says when it can go.
 
 - **Get an APK:** every PR that touches the client source or the Rust shell
   runs the `Android APK` job in CI. It builds a signed arm64 APK and uploads it
