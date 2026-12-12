@@ -169,7 +169,7 @@ jobs:
           path: Client/reports/mutation/${{ matrix.shard }}/
           retention-days: 30
       # A shard over 70 of its 90 minutes is one slow runner or one large new
-      # file away from a timeout: repack it in the shard config before then.
+      # file away from a timeout: refresh the shard cost file before then.
       - name: Warn when the shard nears its timeout
         if: always()
         env:
