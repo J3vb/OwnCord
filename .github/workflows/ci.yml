@@ -1401,18 +1401,6 @@ jobs:
       - name: Run unit tests with coverage
         run: npx vitest run --coverage --reporter=default
 
-      # BUG-11: the suite above only ever ran in CI's UTC zone, so an assertion
-      # that hard-codes a rendered local time passed there and failed for every
-      # contributor east or west of it (the fifth instance of this class). A
-      # half-hour offset — the one offset no whole-hour zone shares — moves both
-      # the date and the hour, so a date-only or time-only assertion is caught
-      # too. No coverage: the floor check below reads the UTC run's report, and
-      # this leg is a timezone proof, not a second coverage measurement.
-      - name: Run unit tests at a half-hour offset (America/St_Johns)
-        env:
-          TZ: America/St_Johns
-        run: npx vitest run --reporter=default
-
       - name: Check client coverage floor
         if: always()
         run: bash scripts/coverage-floor.sh
@@ -1424,6 +1412,43 @@ jobs:
           name: client-coverage
           path: Client/coverage/
           retention-days: 7
+
+  # The suite above runs in CI's UTC zone, where an assertion that hard-codes a
+  # rendered local time passes and then fails for every contributor east or
+  # west of it. A half-hour offset (the one no whole-hour zone shares) moves
+  # both the date and the hour, so a date-only or time-only assertion is caught
+  # too. The whole suite, not a subset: which tests format a date depends on
+  # what the code under test calls, and no tag or path marks that reliably. Its
+  # own job so the required unit-test job is not twice as long; no coverage,
+  # since the floor is measured on the UTC run.
+  client-tests-tz:
+    name: Client Unit Tests (half-hour time zone)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.client == 'true') }}
+    runs-on: ubuntu-latest
+    # The pass took p50 3.3 min inside Client Unit Tests; npm ci adds about one.
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Client/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run unit tests at a half-hour offset (America/St_Johns)
+        env:
+          TZ: America/St_Johns
+        run: npx vitest run --reporter=default
 
   # Rust unit tests used to live inside tauri-build, which only runs on PRs to
   # main — so #[cfg(test)] code never ran on pushes or on PRs to dev, and could
@@ -2557,6 +2582,7 @@ jobs:
       - secret-scan
       - supply-chain
       - client-tests
+      - client-tests-tz
       - rust-tests
       - client-e2e
       - admin-e2e
