@@ -10,6 +10,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { MOCK_AUTH_OK, healthReply } from "./support/handshakeMocks";
+import { installHttpFetchArgs } from "./support/httpFetchArgs";
 
 // ---------------------------------------------------------------------------
 // Mock data — basic
@@ -1191,6 +1192,7 @@ export function buildTauriMockScript(opts: {
 
       convertFileSrc: (path) => path,
     };
+    ;(${installHttpFetchArgs.toString()})();
     ${(opts.wrappers ?? []).map((fn) => `;(${fn.toString()})();`).join("\n")}
   `;
 }

@@ -46,15 +46,11 @@ Stream cancellation returns its cleanup promise. Unexpected cleanup failures
 are still visible through that promise or `console.error`. Request and
 body-read errors keep their original values.
 
-**The one ignored failure.** The patch ignores only the exact
-invalid-resource message, for this response's own resource ID, when a read was
-pending at cancellation. Rust may already have closed that resource at the end
-of the stream while the JavaScript IPC reply is still on its way. Other
-resource IDs, permission failures and transport failures are not ignored.
-
-Normal null-body responses and response metadata keep the upstream behavior.
-General request-resource cleanup and normal null-body resource cleanup are
-outside this cancellation patch.
+**The one ignored failure.** Rust closes a resource itself when its send
+fails, when its body ends or fails, and when the page navigates. So a cleanup
+call that answers with the exact invalid-resource message for that request's or
+response's own id finds it already released, and the patch treats that as done.
+Other resource IDs, permission failures and transport failures are not ignored.
 
 **Regenerating.** After you intentionally edit the two installed entry points,
 regenerate the patch from `Client/`:

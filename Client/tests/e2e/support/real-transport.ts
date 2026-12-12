@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { TestServer } from "./server";
+import { installHttpFetchArgs } from "./httpFetchArgs";
 
 type TestEnvelope = { type: string; id?: string; payload?: Record<string, unknown> };
 /** What `save_credential` is called with, kept as the stored sign-in. */
@@ -348,7 +349,7 @@ export async function installRealTransport(
       }
     },
   );
-  await page.addInitScript(() => {
+  const installInternals = () => {
     const w = window as unknown as Record<string, any>;
     w.isTauri = true;
     const callbacks = new Map<number, (event: unknown) => void>();
@@ -391,7 +392,10 @@ export async function installRealTransport(
         return w.__ocInvoke(command, args);
       },
     };
-  });
+  };
+  await page.addInitScript(
+    `(${installInternals.toString()})();(${installHttpFetchArgs.toString()})();`,
+  );
   return {
     errors,
     /** Fail selected HTTP sends at the native transport boundary. */
