@@ -337,6 +337,23 @@ function runStep(s, log) {
   return { code: r.error ? 1 : (r.status ?? 1), out, took: Date.now() - t0 };
 }
 
+// Warn-only locally: there is no PR label here, so a loosened baseline is a
+// note that the PR will need the raise-baseline label, never a failure.
+function baselineNotes(base) {
+  const r = spawnSync(
+    process.execPath,
+    ["scripts/checks/check-baseline-raises.mjs", "--base", base],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+    },
+  );
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+  if (r.status !== 0) return [`note  baseline check could not run: ${out.split("\n").at(-1)}`];
+  if (/no baseline loosened/.test(out)) return [];
+  return out.split("\n").map((l) => `note  ${l}`);
+}
+
 const secs = (ms) => `${Math.round(ms / 1000)}s`;
 const STRICT_EXIT = 3;
 
@@ -401,6 +418,7 @@ async function main() {
   }));
   console.log(`verify: ${header} -> ${stacks.join(", ")}`);
   if (opts.plan) {
+    if (mergeBase) console.log("  note: scripts/checks/check-baseline-raises.mjs (warn only)");
     for (const st of plan)
       for (const s of st.steps)
         console.log(`  ${st.name}: ${describe(s).slice(0, 150)}${s.probe ? "  [optional]" : ""}`);
@@ -445,6 +463,7 @@ async function main() {
     for (const l of excerpt(bad.r.out)) console.log(`  | ${l.slice(0, 300)}`);
     if (left > 0) console.log(`  (${left} later ${st.name} step(s) not run)`);
   }
+  if (mergeBase) for (const l of baselineNotes(mergeBase)) console.log(l);
   if (skipped.size) console.log(`skip  ${[...skipped].join("; ")} (CI runs these)`);
   const ciOnly = Object.entries(CI_ONLY)
     .filter(([c]) => caps[c])

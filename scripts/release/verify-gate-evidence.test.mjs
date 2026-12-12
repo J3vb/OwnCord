@@ -8,6 +8,7 @@ import {
   strictUpToDate,
   evaluate,
   classifyRuns,
+  PULL_REQUEST_ONLY_CONTEXTS,
 } from "./verify-gate-evidence.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -254,7 +255,9 @@ const CODEQL_DEFAULT_SETUP = new Set([
   "Analyze (javascript-typescript)",
   "Analyze (actions)",
 ]);
-const fromCi = real.filter((c) => !CODEQL_DEFAULT_SETUP.has(c));
+const fromCi = real.filter(
+  (c) => !CODEQL_DEFAULT_SETUP.has(c) && !PULL_REQUEST_ONLY_CONTEXTS.has(c),
+);
 
 // A matrix job skipped by a job-level `if:` reports once under its unexpanded
 // name ("Tauri Full Build (${{ matrix.os }})"), so an expanded required name
@@ -349,4 +352,30 @@ test(`${TESTING_DOC} calls nothing a dev merge gate that the script does not req
     claimed.filter((c) => !real.includes(c)),
     [],
   );
+});
+
+// ── Required contexts from pull-request-only workflows ──────────────────────
+
+test("each pull-request-only context is required, is a job of its workflow, and is not soft", () => {
+  for (const [context, file] of PULL_REQUEST_ONLY_CONTEXTS) {
+    assert.ok(real.includes(context), `${context} is not in ${PROTECTION_SCRIPT}`);
+    const job = jobFor(ciJobs(readFileSync(join(ROOT, file), "utf8")), context);
+    assert.ok(job, `${file} has no job named ${context}`);
+    assert.equal(job.continueOnError, null, `${context} is continue-on-error`);
+    assert.equal(job.ifExpr, null, `${context} has a job-level if:, so it can skip`);
+  }
+});
+
+test("each pull-request-only workflow runs on every pull request into dev and on label changes", () => {
+  for (const file of new Set(PULL_REQUEST_ONLY_CONTEXTS.values())) {
+    const src = readFileSync(join(ROOT, file), "utf8");
+    const trigger = pullRequestTrigger(src);
+    assert.ok(trigger !== null, `${file} has no pull_request trigger`);
+    assert.match(trigger, /branches:.*\bdev\b/);
+    assert.doesNotMatch(trigger, /paths(-ignore)?:/);
+    for (const type of ["opened", "synchronize", "reopened", "labeled", "unlabeled"]) {
+      assert.match(trigger, new RegExp(`types:.*\\b${type}\\b`), `${file} does not run on ${type}`);
+    }
+    assert.doesNotMatch(src, /pull_request_target/);
+  }
 });
