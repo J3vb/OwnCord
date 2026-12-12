@@ -19,9 +19,9 @@ import (
 	"github.com/J3vb/OwnCord/Server/livekitproc"
 )
 
-// The real-SFU proof for voice.restrict_data_publishing. A decoded grant only
-// shows what OwnCord asked for; whether a media server honours it can only be
-// seen on one. So a real livekit-server runs here and real WebRTC clients
+// The real-SFU proofs for the publishing grants: voice.restrict_data_publishing
+// and the microphone grant. A decoded grant only shows what OwnCord asked for;
+// whether a media server honours it can only be seen on one. So a real livekit-server runs here and real WebRTC clients
 // join with credentials from the production issuance path (GenerateToken) and
 // are updated through the production live path (updateParticipantPublishing).
 //
@@ -322,4 +322,127 @@ func TestRealLiveKit_DataPublishingGrant(t *testing.T) {
 	dataProofEventually(t, "the live update after reconnect", func() bool { return !again.mayPublishData() })
 	assertWithheld(t, "reconnect", again, listener, open, 3, earlierJoin, speakerIdentity)
 	assertNothingWithheldArrived(t, listener)
+}
+
+// micTrackOnServer reports whether the media server itself lists a microphone
+// track for identity, independent of what any client believes.
+func micTrackOnServer(t *testing.T, client *LiveKitClient, identity string) bool {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), lkTimeout)
+	defer cancel()
+	resp, err := client.roomSvc.ListParticipants(ctx, &livekit.ListParticipantsRequest{Room: RoomName(dataProofChannel)})
+	if err != nil {
+		t.Fatalf("listing participants: %v", err)
+	}
+	for _, p := range resp.GetParticipants() {
+		if p.GetIdentity() != identity {
+			continue
+		}
+		for _, track := range p.GetTracks() {
+			if track.GetSource() == livekit.TrackSource_MICROPHONE {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// assertNoAudioFrom requires that the listener receives nothing from silent
+// while a second publisher's audio keeps arriving. The first run of clock
+// packets drains anything already in flight; over the second run, silent's
+// count must not move at all.
+func assertNoAudioFrom(t *testing.T, stage string, listener *dataProofRoom, silent, clock string) {
+	t.Helper()
+	settleBeforeRestore(t, stage+" (drain)", listener, clock)
+	before := listener.rtpFrom(silent)
+	settleBeforeRestore(t, stage+" (window)", listener, clock)
+	if got := listener.rtpFrom(silent); got != before {
+		t.Fatalf("%s: %d audio packets from %s reached the listener", stage, got-before, silent)
+	}
+}
+
+// The live update that a timeout or server mute sends must take an already
+// published microphone off the media server, and handing the grant back must
+// let the same connection publish again.
+func TestRealLiveKit_MicrophoneGrantWithdrawn(t *testing.T) {
+	cfg := startDataProofSFU(t)
+	open := dataProofClient(t, cfg, false)
+	ctx := context.Background()
+
+	listener := dataProofJoin(t, cfg.LiveKitURL, dataProofToken(t, open, 1, "listener", false))
+	clockIdentity := participantIdentity(2, "clock")
+	clock := dataProofJoin(t, cfg.LiveKitURL, dataProofToken(t, open, 2, "clock", true))
+	clock.publishAudio(t)
+
+	const speakerJoin = "speaker"
+	speakerIdentity := participantIdentity(3, speakerJoin)
+	speaker := dataProofJoin(t, cfg.LiveKitURL, dataProofToken(t, open, 3, speakerJoin, true))
+	speaker.publishAudio(t)
+	assertAudioFlows(t, "granted", listener, clockIdentity)
+	assertAudioFlows(t, "granted", listener, speakerIdentity)
+
+	if err := open.updateParticipantPublishing(ctx, dataProofChannel, 3, speakerJoin, false, false, false); err != nil {
+		t.Fatalf("withdrawing the grant: %v", err)
+	}
+	dataProofEventually(t, "the media server to drop the microphone", func() bool {
+		return !micTrackOnServer(t, open, speakerIdentity)
+	})
+	assertNoAudioFrom(t, "withdrawn", listener, speakerIdentity, clockIdentity)
+
+	if err := open.updateParticipantPublishing(ctx, dataProofChannel, 3, speakerJoin, true, true, true); err != nil {
+		t.Fatalf("restoring the grant: %v", err)
+	}
+	dataProofEventually(t, "the restored microphone grant", func() bool {
+		return slices.Contains(speaker.room.LocalParticipant.Permissions().GetCanPublishSources(), livekit.TrackSource_MICROPHONE)
+	})
+	speaker.publishAudio(t)
+	assertAudioFlows(t, "restored", listener, speakerIdentity)
+}
+
+// A credential minted without SPEAK_VOICE but with USE_VIDEO must not be able
+// to publish a microphone, even from a client that ignores the UI and asks
+// the media server directly.
+func TestRealLiveKit_NoSpeakCannotPublishMicrophone(t *testing.T) {
+	cfg := startDataProofSFU(t)
+	open := dataProofClient(t, cfg, false)
+
+	listener := dataProofJoin(t, cfg.LiveKitURL, dataProofToken(t, open, 1, "listener", false))
+	clockIdentity := participantIdentity(2, "clock")
+	clock := dataProofJoin(t, cfg.LiveKitURL, dataProofToken(t, open, 2, "clock", true))
+	clock.publishAudio(t)
+	assertAudioFlows(t, "clock", listener, clockIdentity)
+
+	const mutedJoin = "nospeak"
+	mutedIdentity := participantIdentity(3, mutedJoin)
+	token, err := open.GenerateToken(3, "member", dataProofChannel, mutedJoin, false, true, false)
+	if err != nil {
+		t.Fatalf("GenerateToken: %v", err)
+	}
+	muted := dataProofJoin(t, cfg.LiveKitURL, token)
+
+	track, err := lksdk.NewLocalTrack(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus})
+	if err != nil {
+		t.Fatalf("local track: %v", err)
+	}
+	if _, err := muted.room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
+		Name:   "audio",
+		Source: livekit.TrackSource_MICROPHONE,
+	}); err == nil {
+		t.Fatal("the media server accepted a microphone from a credential without SPEAK_VOICE")
+	}
+	// Whatever the client does with the refused track, nothing it writes may
+	// reach the room.
+	for range 50 {
+		_ = track.WriteSample(media.Sample{Data: []byte{0xf8, 0xff, 0xfe}, Duration: 20 * time.Millisecond}, nil)
+	}
+	if micTrackOnServer(t, open, mutedIdentity) {
+		t.Fatal("the media server lists a microphone for a credential without SPEAK_VOICE")
+	}
+	assertNoAudioFrom(t, "no speak", listener, mutedIdentity, clockIdentity)
+	if micTrackOnServer(t, open, mutedIdentity) {
+		t.Fatal("the media server listed the refused microphone later")
+	}
+	if got := listener.rtpFrom(mutedIdentity); got != 0 {
+		t.Fatalf("%d audio packets from %s reached the listener", got, mutedIdentity)
+	}
 }
