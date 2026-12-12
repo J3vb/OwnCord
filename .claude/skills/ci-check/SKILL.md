@@ -40,8 +40,10 @@ node .claude/skills/ci-check/scripts/verify.mjs
 - Server takes ~20 min (race and deadlock legs over the whole tree), client
   ~10 min, hygiene 2-4 min. Start it in the background and wait for it to
   finish; don't poll.
-- Run it again after merging `dev` into your branch: dev growth alone moves the
-  bundle budgets.
+- Run it again after merging `dev` into your branch. Bundle sizes are judged
+  by the branch's own growth, so dev growth alone does not fail them; a chunk
+  over the growth limit needs the `raise-baseline` label, not a raised number
+  (docs/contributing.md, "Raising a baseline").
 - Rust on Linux: the script loads the clang >= 21 and libwebrtc toolchain
   through `Client/scripts/linux-webrtc-toolchain.sh` itself.
 

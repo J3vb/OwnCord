@@ -5,6 +5,10 @@ This file holds the reasoning that used to live in the `note` fields of
 nobody appends to it: every lane appending to the same text made
 `bundle-budgets.json` conflict on almost every pair of client PRs.
 
+Since 2026-12-12 the numbers are monthly-reviewed ceilings and a pull request
+is judged by its own growth; the rule is in docs/contributing.md ("Raising a
+baseline"). The raise-in-500-B-steps practice below is history.
+
 A raise is recorded where it is made. Change the `budget` number and say why
 in the commit message and the PR description (measured size, the dev commit
 it was measured at, what grew). `git log -p -- Client/bundle-budgets.json`
