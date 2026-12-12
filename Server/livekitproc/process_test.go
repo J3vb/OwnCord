@@ -568,13 +568,7 @@ func TestHealthCheck_NonOKStatus(t *testing.T) {
 func TestGenerateConfig_OffersDownstreamVideoRepair(t *testing.T) {
 	t.Parallel()
 
-	proc := livekitproc.New(&config.VoiceConfig{
-		LiveKitAPIKey: "k", LiveKitAPISecret: "s", LiveKitURL: "ws://localhost:7880",
-	}, &config.TLSConfig{}, t.TempDir())
-	cfgPath, err := proc.GenerateConfigForTest()
-	mustDo(t, "generateConfig", err)
-	content, err := os.ReadFile(cfgPath)
-	mustDo(t, "ReadFile", err)
+	content := defaultGeneratedConfig(t)
 	var parsed struct {
 		RTC struct {
 			FlexFEC struct {
