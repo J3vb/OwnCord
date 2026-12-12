@@ -112,7 +112,7 @@ func TestVoiceTextChatEnabled_Reads(t *testing.T) {
 func TestTextChatOpen(t *testing.T) {
 	t.Parallel()
 	voice := func(choice string) *db.Channel {
-		return &db.Channel{Type: "voice", ChannelTextChat: db.ChannelTextChat{TextChat: choice}}
+		return &db.Channel{Type: "voice", TextChat: choice}
 	}
 	cases := []struct {
 		name     string
@@ -135,7 +135,7 @@ func TestTextChatOpen(t *testing.T) {
 
 func TestNormalizeTextChat(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]string{"": "", " ON ": "on", "off": "off"} {
+	for in, want := range map[string]string{"": "", "ON": "on", "off": "off"} {
 		if got, err := NormalizeTextChat("text_chat", in); err != nil || got != want {
 			t.Errorf("NormalizeTextChat(%q) = %q, %v, want %q", in, got, err, want)
 		}

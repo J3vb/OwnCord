@@ -126,7 +126,7 @@ func TestVoiceTextChat_ApplyRereadsStoredValue(t *testing.T) {
 
 func TestChannelPayload_CarriesTextChat(t *testing.T) {
 	t.Parallel()
-	ch := &db.Channel{ID: 5, Type: "voice", ChannelTextChat: db.ChannelTextChat{TextChat: db.TextChatOff}}
+	ch := &db.Channel{ID: 5, Type: "voice", TextChat: db.TextChatOff}
 	raw, err := json.Marshal(channelPayloadFrom(ch, false))
 	if err != nil {
 		t.Fatal(err)
