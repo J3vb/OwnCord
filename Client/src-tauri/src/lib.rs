@@ -571,6 +571,10 @@ pub fn run() {
     {
         Ok(app) => {
             app.run(|_app, event| {
+                #[cfg(mobile)]
+                if let tauri::RunEvent::Resumed = event {
+                    invite_vouch::observe_on_resume(_app);
+                }
                 if let tauri::RunEvent::ExitRequested { code, .. } = &event {
                     match *code {
                         Some(tauri::RESTART_EXIT_CODE) => {

@@ -173,13 +173,27 @@ pub(crate) fn install<R: Runtime>(app: &AppHandle<R>) {
     state.observe(&current_links(app), skip.as_deref(), Instant::now());
 }
 
-/// Record the vouches in links the OS just delivered to the running app: the
-/// arguments of a second launch (the single-instance forward), or the URLs of
-/// an open event. The vouch's lifetime starts now, at delivery.
+/// Record the vouch in a link the OS just delivered to the running app as the
+/// arguments of a second launch (the single-instance forward), read by the
+/// same rule as a start-up link, so only a link the webview would open
+/// vouches. The vouch's lifetime starts now, at delivery.
 #[cfg(desktop)]
 pub(crate) fn record_delivered<R: Runtime>(app: &AppHandle<R>, args: &[String]) {
+    let Some(link) = crate::window_prefs::startup_link(args) else {
+        return;
+    };
     if let Some(state) = app.try_state::<InviteVouches>() {
-        state.record_each(args, Instant::now());
+        state.record_each(&[link], Instant::now());
+    }
+}
+
+/// Read the phone's current link when the app comes back to the front, which
+/// is when a link opened from another app arrives, so its lifetime starts
+/// then rather than at the next connection.
+#[cfg(mobile)]
+pub(crate) fn observe_on_resume<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(state) = app.try_state::<InviteVouches>() {
+        state.observe(&current_links(app), None, Instant::now());
     }
 }
 

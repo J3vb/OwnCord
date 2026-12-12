@@ -380,8 +380,10 @@ disagreement is a bug in this page.
     the renderer cannot reach: the start-up link, the arguments of a second
     launch, and on a phone the app's current link. Never from the event bus
     the renderer can emit on, and the main window refuses to navigate to an
-    `owncord://` link itself. A link never replaces an existing pin, is used
-    once, and expires 30 minutes after it arrived; a link an app restart
+    `owncord://` link itself, nor does a pop-out window. A link never
+    replaces an existing pin and is used once. It expires 30 minutes after
+    the app first sees it: on a computer that is when it arrives; on a phone
+    it is when the app next comes to the front or connects. A link an app restart
     copied is skipped at start-up. A web page that redirects to an
     `owncord://` link reaches the app only after the browser asks the user,
     and pins only a host with no pin yet.
