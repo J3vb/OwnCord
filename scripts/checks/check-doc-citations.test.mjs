@@ -4,7 +4,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PLANNED_PATHS, WATCHED, citedPaths, evaluate, repoPath } from "./check-doc-citations.mjs";
+import {
+  PLANNED_PATHS,
+  WATCHED,
+  citedPaths,
+  evaluate,
+  repoPath,
+  watchedDirDocs,
+} from "./check-doc-citations.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -29,6 +36,31 @@ test("a path outside the known top-level directories is not a citation", () => {
   // `data/` is runtime state on a server, not a path in a checkout.
   assert.equal(repoPath.test("data/erasure.key"), false);
   assert.deepEqual(citedPaths("`data/erasure.key`"), []);
+});
+
+test("a path:line or path:start-end citation names the path", () => {
+  assert.deepEqual(citedPaths("`Server/nope/missing.go:42` and `docs/api.md:10-20`"), [
+    "Server/nope/missing.go",
+    "docs/api.md",
+  ]);
+});
+
+test("a relative Markdown link is a citation resolved against the document", () => {
+  const text =
+    "[a](../Server/nope/missing.go) [b](api.md#routes) [c](https://example.com/x) [d](#top) [e](../../outside.md)";
+  assert.deepEqual(citedPaths(text, "docs/guide.md"), ["Server/nope/missing.go", "docs/api.md"]);
+  // Without the document's path there is nothing to resolve a link against.
+  assert.deepEqual(citedPaths(text), []);
+});
+
+test("a generated, gitignored path is not a citation", () => {
+  assert.deepEqual(citedPaths("`.superpowers/FINDINGS.md`"), []);
+});
+
+test("agent skills are watched without opting in one by one", () => {
+  const docs = watchedDirDocs();
+  assert.ok(docs.includes(".claude/skills/ci-check/SKILL.md"), docs.join(", "));
+  assert.ok(docs.every((d) => d.endsWith(".md")));
 });
 
 test("a path is counted once however often it is cited", () => {
@@ -131,8 +163,8 @@ test("every watched document exists and cites at least one path", () => {
 });
 
 test("the checked-in tree passes, so the check is green for the right reason", () => {
-  for (const rel of WATCHED) {
-    const cited = citedPaths(readFileSync(join(ROOT, rel), "utf8"));
+  for (const rel of [...WATCHED, ...watchedDirDocs()]) {
+    const cited = citedPaths(readFileSync(join(ROOT, rel), "utf8"), rel);
     assert.deepEqual(evaluate(rel, cited, onDisk, PLANNED_PATHS[rel] ?? {}), []);
   }
 });

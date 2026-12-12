@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<title>OwnCord invite</title>
+<link rel="stylesheet" href="/invite-assets/invite.css">
+</head>
+<body>
+<main class="card">
+  <p class="brand">OwnCord</p>
+  <h1 id="title">You're invited</h1>
+  <p class="sub" id="sub">Someone invited you to their own chat server.</p>
+
+  <section class="step">
+    <h2>Have the OwnCord app?</h2>
+    <a class="btn btn-accent" id="openApp" href="#">Open in OwnCord</a>
+    <p class="hint">The app opens with your invite filled in. Pick a username and a password, and you're in.</p>
+  </section>
+
+  <section class="step">
+    <h2>No app yet?</h2>
+    <a class="btn" id="download" href="https://github.com/J3vb/OwnCord/releases/latest" rel="noopener noreferrer">Download OwnCord</a>
+    <p class="hint" id="downloadHint">Install it, then come back to this page and press <strong>Open in OwnCord</strong>.</p>
+    <a class="btn" id="useBrowser" href="/" hidden>Use it in this browser instead</a>
+  </section>
+
+  <details class="manual">
+    <summary>Add the server by hand</summary>
+    <dl>
+      <div><dt>Server address</dt><dd><code id="address"></code></dd></div>
+      <div><dt>Invite code</dt><dd><code id="code"></code></dd></div>
+    </dl>
+    <p class="hint">When the app asks if you trust the server, compare its fingerprint with the one the person who invited you sent.</p>
+  </details>
+</main>
+<script src="/invite-assets/invite.js"></script>
+</body>
+</html>

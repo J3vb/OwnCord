@@ -112,6 +112,7 @@ var contentBearingKinds = map[string]bool{
 	MsgTypeVideoBitrateCap:     false,
 	MsgTypeVoiceRoomWarning:    false, // a channel id and counts, to administrators only
 	MsgTypeNotificationDefault: false,
+	MsgTypeVoiceTextChat:       false,
 	MsgTypeServerRestart:       false,
 	MsgTypeError:               false,
 	MsgTypePong:                false,

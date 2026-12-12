@@ -12,7 +12,12 @@ import type {
   ChannelUpdatePayload,
   ChannelCategory,
 } from "@lib/types";
-import { channelFromCreate, channelFromUpdate, readyChannelMap } from "./channelModel";
+import {
+  channelFromCreate,
+  channelFromUpdate,
+  readyChannelMap,
+  textChatOpen,
+} from "./channelModel";
 import type { Channel } from "./channelModel";
 import {
   categoryGroups,
@@ -47,6 +52,12 @@ export interface ChannelsState {
    * else it stays empty and the groups come from the channels alone.
    */
   readonly categories: readonly ChannelCategory[];
+  /**
+   * The server switch for voice channel text chat (`auth_ok.voice_text_chat`
+   * and the `voice_text_chat` frame). Undefined until the server states it,
+   * which reads as on, as an older server behaves.
+   */
+  readonly voiceTextChat?: boolean;
 }
 
 const INITIAL_STATE: ChannelsState = {
@@ -147,17 +158,43 @@ export function addChannel(channel: ChannelCreatePayload): void {
   });
 }
 
-/** Apply a channel_update broadcast immutably; an absent field is left alone. */
-export function updateChannel(update: ChannelUpdatePayload): void {
+/**
+ * Apply a channel_update immutably; an absent field is left alone. With
+ * `wholeChannel` (a server broadcast, which always carries the whole channel)
+ * an absent `text_chat` means the channel now follows the server switch; the
+ * local callers send partial updates and leave it alone.
+ */
+export function updateChannel(
+  update: ChannelUpdatePayload,
+  options?: { readonly wholeChannel?: boolean },
+): void {
   channelsStore.setState((prev) => {
     const existing = prev.channels.get(update.id);
     if (existing === undefined) {
       return prev;
     }
     const next = new Map(prev.channels);
-    next.set(update.id, channelFromUpdate(existing, update));
+    const updated = channelFromUpdate(existing, update);
+    next.set(
+      update.id,
+      options?.wholeChannel === true ? { ...updated, textChat: update.text_chat } : updated,
+    );
     return { ...prev, channels: next };
   });
+}
+
+/** Record the server switch for voice channel text chat. */
+export function setVoiceTextChat(enabled: boolean): void {
+  channelsStore.setState((prev) =>
+    prev.voiceTextChat === enabled ? prev : { ...prev, voiceTextChat: enabled },
+  );
+}
+
+/** Whether a channel's text chat is open; an unknown channel reads as open. */
+export function isTextChatOpen(channelId: number): boolean {
+  const state = channelsStore.getState();
+  const ch = state.channels.get(channelId);
+  return ch === undefined || textChatOpen(ch, state.voiceTextChat ?? true);
 }
 
 /**

@@ -190,6 +190,12 @@ export const shellText = defineCatalog("shell", {
   "channelForm.joinToCreate": "Join to create",
   "channelForm.joinToCreateHint":
     "Joining this channel opens the member's own temporary room next to it. The room is deleted once it has been empty for 30 seconds.",
+  "channelForm.textChat": "Text Chat",
+  "channelForm.textChatHint":
+    "Off hides this channel's chat and refuses new messages. Old ones are kept.",
+  "channelForm.textChatFollow": "Follow the server setting",
+  "channelForm.textChatOn": "On",
+  "channelForm.textChatOff": "Off",
   "channelForm.userLimit": "User Limit",
   "channelForm.userLimitHint":
     "How many members may be connected at once. 0 = only the server's largest-room limit.",

@@ -68,3 +68,45 @@ test("a job block stops at the next job", () => {
   const src = "jobs:\n  a:\n    x: 1\n  b:\n    OSV_VERSION: 9\n";
   assert.deepEqual(scanFingerprint(jobBlock(src, "a")).pins, []);
 });
+
+// The Android build runs the committed Gradle wrapper, which downloads Gradle.
+// The jar is checked against Gradle's published checksums before anything
+// runs it, and the download against the checksum pinned beside its URL.
+const ANDROID = "Client/src-tauri/gen/android";
+
+test("the Gradle wrapper pins its distribution checksum", () => {
+  const props = read(`${ANDROID}/gradle/wrapper/gradle-wrapper.properties`);
+  assert.match(props, /^distributionUrl=\S+-bin\.zip$/m);
+  assert.match(props, /^distributionSha256Sum=[0-9a-f]{64}$/m);
+});
+
+test("the Android job validates the wrapper jar before it runs Gradle", () => {
+  const job = jobBlock(read(".github/workflows/ci.yml"), "android-build");
+  const validate = job.search(/uses: gradle\/actions\/wrapper-validation@[0-9a-f]{40} # v\S+/);
+  assert.ok(validate > 0, "a wrapper-validation step pinned to a commit SHA");
+  for (const runsGradle of ["tauri android build", "./gradlew"]) {
+    assert.ok(job.indexOf(runsGradle) > validate, `${runsGradle} runs after the validation`);
+  }
+});
+
+test("the Android job compares the APK signer with the committed release certificate", () => {
+  const cert = read(`${ANDROID}/signing-cert.sha256`);
+  assert.match(cert, /^[0-9a-f]{64}\n$/);
+  const job = jobBlock(read(".github/workflows/ci.yml"), "android-build");
+  assert.match(job, /< src-tauri\/gen\/android\/signing-cert\.sha256\)/);
+  assert.match(job, /certificate SHA-256 digest:/);
+});
+
+test("a change to cargo audit's ignores selects the Supply-chain Scan", () => {
+  assert.match(read("scripts/ci-select.mjs"), /"Client\/src-tauri\/\.cargo\/audit\.toml"/);
+});
+
+test("in the weekly scan every step after the osv-scanner scan runs even when it fails", () => {
+  const job = jobBlock(read(".github/workflows/weekly-supply-chain.yml"), "weekly-supply-chain");
+  const after = job.slice(job.indexOf("osv-scanner scan source"));
+  const steps = after.split(/^ {6}- /m).slice(1);
+  assert.ok(steps.length >= 6, "the stale-ignore check, the toolchain and the cargo-deny steps");
+  for (const step of steps) {
+    assert.match(step, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step.split("\n")[0]);
+  }
+});

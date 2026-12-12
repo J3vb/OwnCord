@@ -13,7 +13,7 @@
 import { createElement } from "@lib/dom";
 import { createLogger } from "@lib/logger";
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
-import type { Channel } from "@stores/channels.store";
+import { isTextChatOpen, type Channel } from "@stores/channels.store";
 import { canManageMessages, canManageChannels, canManageInvites } from "@stores/permissions";
 import type { ChannelAccess } from "../channelRow.view";
 import { formatChannelLink } from "@lib/nav/deepLink";
@@ -91,7 +91,7 @@ function kindGates(
   return {
     // A voice channel's chat opens without joining; clicking the row
     // still joins.
-    openChat: channel.type === "voice",
+    openChat: channel.type === "voice" && isTextChatOpen(channel.id),
     // Mark as Read touches only the caller's own read state, so it needs no
     // permission. A voice row offers it only while its chat shows a mention badge.
     // A forum holds no messages, so it has no unread state to clear.

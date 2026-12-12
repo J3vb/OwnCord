@@ -96,15 +96,15 @@ The sequence number system enables reconnection with state recovery.
 
 ### Which Messages Get seq
 
-| Category           | Has seq? | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Channel broadcasts | Yes      | `chat_message`, `chat_edited`, `chat_deleted`, `chat_bulk_deleted`, `chat_pinned`, `reaction_update`, `poll_update`, `message_link_previews`                                                                                                                                                                                                                                                                                                             |
-| Global broadcasts  | Yes      | `presence`, `presence_batch` (see below), `member_join`, `member_update`, `member_update_batch`, `member_ban`, `roles_update`, `emoji_update`, `sticker_update`, `voice_state` (broadcast form; see below), `voice_leave`, `channel_update`, `channel_delete`, `server_restart`                                                                                                                                                                          |
-| Ephemeral          | No       | `typing`, `upload_policy` (see below), `game_activity_policy` (see below), `video_bitrate_cap` (see below), `notification_default` (see below), a full `presence_batch` snapshot (see below), `mod_queue`, `join_alarm`, `mod_action`, `member_timeouts` (see below), `channel_categories` (see below), `appeal_status`, `mention_count`, `read_state`, `channel_activity`, `thread_follow_update`, `channel_create` (targeted per recipient; see below) |
-| DM chat events     | Yes      | DM `chat_message`, `chat_edited`, `chat_deleted`, `reaction_update`, `poll_update`, `message_link_previews` — sequenced and replayable exactly like channel broadcasts, delivered only to the DM's participants                                                                                                                                                                                                                                          |
-| DM lifecycle       | No       | `dm_channel_open`, `dm_channel_close`, `dm_request` (B5-6)                                                                                                                                                                                                                                                                                                                                                                                               |
-| Call signalling    | No       | `call_incoming`, `call_declined`                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Direct responses   | No       | `auth_ok`, `auth_error`, `chat_send_ok`, `chat_forward_ok`, `poll_create_ok`, `poll_vote_ok`, `poll_end_ok`, `error`, `voice_config`, `voice_token`, `pong`                                                                                                                                                                                                                                                                                              |
+| Category           | Has seq? | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel broadcasts | Yes      | `chat_message`, `chat_edited`, `chat_deleted`, `chat_bulk_deleted`, `chat_pinned`, `reaction_update`, `poll_update`, `message_link_previews`                                                                                                                                                                                                                                                                                                                                            |
+| Global broadcasts  | Yes      | `presence`, `presence_batch` (see below), `member_join`, `member_update`, `member_update_batch`, `member_ban`, `roles_update`, `emoji_update`, `sticker_update`, `voice_state` (broadcast form; see below), `voice_leave`, `channel_update`, `channel_delete`, `server_restart`                                                                                                                                                                                                         |
+| Ephemeral          | No       | `typing`, `upload_policy` (see below), `game_activity_policy` (see below), `video_bitrate_cap` (see below), `notification_default` (see below), `voice_text_chat` (see below), a full `presence_batch` snapshot (see below), `mod_queue`, `join_alarm`, `mod_action`, `member_timeouts` (see below), `channel_categories` (see below), `appeal_status`, `mention_count`, `read_state`, `channel_activity`, `thread_follow_update`, `channel_create` (targeted per recipient; see below) |
+| DM chat events     | Yes      | DM `chat_message`, `chat_edited`, `chat_deleted`, `reaction_update`, `poll_update`, `message_link_previews` — sequenced and replayable exactly like channel broadcasts, delivered only to the DM's participants                                                                                                                                                                                                                                                                         |
+| DM lifecycle       | No       | `dm_channel_open`, `dm_channel_close`, `dm_request` (B5-6)                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Call signalling    | No       | `call_incoming`, `call_declined`                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Direct responses   | No       | `auth_ok`, `auth_error`, `chat_send_ok`, `chat_forward_ok`, `poll_create_ok`, `poll_vote_ok`, `poll_end_ok`, `error`, `voice_config`, `voice_token`, `pong`                                                                                                                                                                                                                                                                                                                             |
 
 **Presence is sequenced, but droppable.** Connect and disconnect presence
 arrives as `presence_batch` (one frame per coalescing window), a status change
@@ -260,10 +260,16 @@ connection or a call parked in the voice grace window.
     },
     "game_activity_policy": { "enabled": true },
     "video_bitrate_cap": { "max_video_bitrate": 0 },
-    "notification_default": { "level": "" }
+    "notification_default": { "level": "" },
+    "voice_text_chat": { "enabled": true }
   }
 }
 ```
+
+`voice_text_chat.enabled` is the server switch for voice channel text chat, with
+the same shape and the same reason to ride every `auth_ok` as the
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast) frame. A server
+that omits it has chat in every voice channel, which a client treats as `true`.
 
 `notification_default.level` is the admin's server default notification level
 (`"all"` or `"mentions"`, `""` for none set), with the same shape and the same
@@ -639,6 +645,14 @@ server. Unlike the fields above it is **omitted** while the channel follows the
 server default (see [`notification_default`](#notification_default-server---client-broadcast)),
 and a server older than this field never sends it; a client treats both as no
 channel default.
+
+`text_chat` is a voice channel's own text chat choice, `"on"` or `"off"`. It is
+**omitted** while the channel follows the server switch (see
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast)), and a server
+older than this field never sends it; a client treats both as following the
+switch. A voice channel whose chat is off (its own `"off"`, or no choice with the
+switch off) takes no new messages or edits: `chat_send` and `chat_edit` answer
+`FORBIDDEN`. Its history stays readable, and a client hides the chat.
 
 `password_protected` is always present on every guild channel object (`ready`
 `channels[]`, `channel_create`, `channel_update`) and is `true` only for a voice
@@ -2447,7 +2461,9 @@ reconnecting.
 (`"all"` or `"mentions"`) while an admin has set one for the channel and leaves
 the key out otherwise. Because this frame is the whole channel, an absent key
 means the channel now follows the server default, not "unchanged"; the same
-holds for `channel_create`.
+holds for `channel_create`, and for `text_chat` (`"on"`/`"off"` on a voice
+channel, absent while it follows the server's
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast) switch).
 
 **Category fields (WP 6.5a).** Every channel object (`ready.channels[]`,
 `channel_create`, `channel_update`) carries three category fields, identical for
@@ -2914,6 +2930,33 @@ during a save either gets this frame or builds its `auth_ok` with the new value.
 A stored value that is not `all` or `mentions` reads as none. If the setting
 cannot be read at server start there is no default (the server logs
 `notification_default_unreadable`); saving it again recovers.
+
+### voice_text_chat (Server -> Client, broadcast)
+
+Sent to every connected client after an admin with `MANAGE_SERVER` saves the
+`voice_text_chat_enabled` setting in the admin panel (`PATCH
+/admin/api/settings`). No row means on.
+
+```json
+{
+  "type": "voice_text_chat",
+  "payload": { "enabled": false }
+}
+```
+
+`enabled` is the server switch for the text chat of every voice channel that
+follows it. A voice channel's own `text_chat` (`"on"` or `"off"` on the channel
+object, see [`channel_update`](#channel_update-server---client-broadcast))
+overrides it. While a voice channel's chat is off a client hides that chat, and
+the server refuses new messages and edits there with `FORBIDDEN`; the messages
+already sent are kept and show again once chat is back on. A client that does
+not know the frame ignores it.
+
+Unfiltered, unsequenced and never replayed, like
+[`notification_default`](#notification_default-server---client-broadcast):
+`auth_ok` carries the value on every connect and resume, so a replayed older
+frame could only overwrite a newer one. If the setting cannot be read the
+switch counts as on (the server logs `voice_text_chat_unreadable`).
 
 ### user_update (Server -> Client, broadcast)
 
@@ -4575,6 +4618,7 @@ tables below add per-type behavioral notes.
 | `game_activity_policy`  | No       | All clients (the game activity switch)                                                                 |
 | `video_bitrate_cap`     | No       | All clients (the video upload cap per person)                                                          |
 | `notification_default`  | No       | All clients (the admin's server default notification level)                                            |
+| `voice_text_chat`       | No       | All clients (the server switch for voice channel text chat)                                            |
 | `dm_channel_open`       | No       | Direct to participant                                                                                  |
 | `dm_channel_close`      | No       | Direct to participant                                                                                  |
 | `dm_request`            | No       | Direct to recipient (B5-6)                                                                             |

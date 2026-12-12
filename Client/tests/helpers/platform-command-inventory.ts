@@ -96,6 +96,14 @@ function isHelperFile(file: ts.SourceFile): boolean {
   return file.fileName.replaceAll("\\", "/").endsWith("src/platform/desktop/nativeInvoke.ts");
 }
 
+/** One platform `invoke` call: the command it names and its argument object. */
+export interface PlatformInvokeCall {
+  readonly command: string;
+  readonly file: ts.SourceFile;
+  /** The second argument, if the call passes one. */
+  readonly args: ts.Expression | undefined;
+}
+
 export function platformInvokes(
   program: ts.Program,
   files: ts.SourceFile[],
@@ -103,8 +111,19 @@ export function platformInvokes(
   commands: Set<string>;
   importers: number;
 } {
+  const { calls, importers } = platformInvokeCalls(program, files);
+  return { commands: new Set(calls.map((call) => call.command)), importers };
+}
+
+export function platformInvokeCalls(
+  program: ts.Program,
+  files: ts.SourceFile[],
+): {
+  calls: PlatformInvokeCall[];
+  importers: number;
+} {
   const checker = program.getTypeChecker();
-  const commands = new Set<string>();
+  const calls: PlatformInvokeCall[] = [];
   const assignments = new Map<ts.Symbol, ts.Expression[]>();
   for (const file of files)
     walk(file, (node) => {
@@ -201,11 +220,183 @@ export function platformInvokes(
       if (!command || !ts.isStringLiteralLike(command)) {
         throw new Error(`Nonliteral platform command in ${file.fileName}: ${node.getText()}`);
       }
-      commands.add(command.text);
+      calls.push({ command: command.text, file, args: node.arguments[1] });
     });
     if (importsTauri) importers++;
   }
-  return { commands, importers };
+  return { calls, importers };
+}
+
+/** A key of an invoke call's argument object, and whether the type lets it be absent. */
+export interface SentKey {
+  readonly name: string;
+  readonly optional: boolean;
+}
+
+/** The keys a call's argument object carries, read from its type, so a
+ *  variable, a spread or a shorthand property counts like a literal key. */
+export function sentKeys(program: ts.Program, call: PlatformInvokeCall): SentKey[] {
+  if (call.args === undefined) return [];
+  const checker = program.getTypeChecker();
+  const type = checker.getNonNullableType(checker.getTypeAtLocation(call.args));
+  // A conditional object (`cond ? { a } : { a, b }`) is a union: a key in only
+  // some members may be absent, so it counts as optional.
+  const members = type.isUnion() ? type.types : [type];
+  const keys = new Map<string, SentKey>();
+  for (const member of members) {
+    for (const symbol of checker.getPropertiesOfType(member)) {
+      const optional = (symbol.flags & ts.SymbolFlags.Optional) !== 0;
+      const seen = keys.get(symbol.name);
+      keys.set(symbol.name, { name: symbol.name, optional: optional || (seen?.optional ?? false) });
+    }
+  }
+  for (const [name, key] of keys) {
+    const inEvery = members.every((m) => checker.getPropertyOfType(m, name) !== undefined);
+    if (!inEvery) keys.set(name, { ...key, optional: true });
+  }
+  return [...keys.values()];
+}
+
+/** A `#[tauri::command]` parameter the webview passes, by its IPC key. */
+export interface CommandParam {
+  /** The camelCase key Tauri reads the argument from. */
+  readonly key: string;
+  /** An `Option<_>` parameter reads a missing key as `None`. */
+  readonly optional: boolean;
+}
+
+export interface CommandSignature {
+  readonly name: string;
+  readonly params: readonly CommandParam[];
+  /** A command that reads the raw request body takes no named arguments. */
+  readonly rawBody: boolean;
+}
+
+// Arguments Tauri injects from the runtime, never from the webview's object.
+const INJECTED_TYPES = new Set(["AppHandle", "State", "Window", "WebviewWindow", "Webview"]);
+
+function snakeToCamel(name: string): string {
+  return name.replace(/_([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
+}
+
+function skipAttribute(tokens: string[], i: number): number {
+  let depth = 1;
+  i += 2;
+  while (depth && i < tokens.length) {
+    if (tokens[i] === "[") depth++;
+    if (tokens[i] === "]") depth--;
+    i++;
+  }
+  return i;
+}
+
+function splitParams(tokens: string[]): string[][] {
+  const params: string[][] = [];
+  let current: string[] = [];
+  let depth = 0;
+  for (const token of tokens) {
+    if (token === "<" || token === "(" || token === "[") depth++;
+    if (token === ">" || token === ")" || token === "]") depth--;
+    if (token === "," && depth === 0) {
+      if (current.length) params.push(current);
+      current = [];
+    } else current.push(token);
+  }
+  if (current.length) params.push(current);
+  return params;
+}
+
+function parseCommandAt(tokens: string[], start: number): CommandSignature {
+  let i = start;
+  while (tokens[i] === "#" && tokens[i + 1] === "[") i = skipAttribute(tokens, i);
+  while (tokens[i] !== "fn") {
+    if (i >= tokens.length || tokens[i] === "{" || tokens[i] === ";") {
+      throw new Error("Expected fn after #[tauri::command]");
+    }
+    i++;
+  }
+  const name = tokens[i + 1]!.replace(/^r#/, "");
+  i += 2;
+  if (tokens[i] === "<") {
+    let depth = 0;
+    do {
+      if (tokens[i] === "<") depth++;
+      if (tokens[i] === ">") depth--;
+      i++;
+    } while (depth);
+  }
+  if (tokens[i] !== "(") throw new Error(`Expected parameter list for ${name}`);
+  let depth = 1;
+  const inner: string[] = [];
+  for (i++; depth; i++) {
+    if (tokens[i] === "(") depth++;
+    if (tokens[i] === ")") depth--;
+    if (depth) inner.push(tokens[i]!);
+  }
+  const params: CommandParam[] = [];
+  let rawBody = false;
+  for (const param of splitParams(inner)) {
+    const colon = param.indexOf(":");
+    const binding = param.slice(0, colon).filter((t) => t !== "mut");
+    const type = param.slice(colon + 1);
+    if (colon < 0 || binding.length !== 1) throw new Error(`Unreadable parameter in ${name}`);
+    if (type.includes("Request")) {
+      rawBody = true;
+      continue;
+    }
+    if (type.some((t) => INJECTED_TYPES.has(t))) continue;
+    params.push({ key: snakeToCamel(binding[0]!), optional: type[0] === "Option" });
+  }
+  return { name, params, rawBody };
+}
+
+/** Every `#[tauri::command]` declaration's IPC parameters. A command declared
+ *  more than once (per-platform `cfg` variants) is listed once per declaration. */
+export function commandSignatures(sources: string[]): CommandSignature[] {
+  const out: CommandSignature[] = [];
+  for (const source of sources) {
+    const tokens = rustTokens(source);
+    for (let i = 0; i < tokens.length; i++) {
+      if (
+        tokens[i] !== "#" ||
+        tokens[i + 1] !== "[" ||
+        tokens[i + 2] !== "tauri" ||
+        tokens[i + 3] !== "::" ||
+        tokens[i + 4] !== "command"
+      ) {
+        continue;
+      }
+      const end = skipAttribute(tokens, i);
+      // `rename_all` changes the IPC keys; this reader assumes Tauri's camelCase.
+      if (tokens.slice(i, end).includes("rename_all")) {
+        throw new Error("#[tauri::command(rename_all)] is not read by this inventory");
+      }
+      out.push(parseCommandAt(tokens, end));
+    }
+  }
+  return out;
+}
+
+/** What one call gets wrong against one declaration of its command: a key the
+ *  command has no parameter for, or a required parameter the call may omit. */
+export function argumentMismatches(
+  sent: readonly SentKey[],
+  signature: CommandSignature,
+): string[] {
+  if (signature.rawBody) return [];
+  const params = new Map(signature.params.map((p) => [p.key, p]));
+  const problems: string[] = [];
+  for (const key of sent) {
+    if (!params.has(key.name)) problems.push(`sends ${key.name}, which is no parameter`);
+  }
+  const sentByName = new Map(sent.map((k) => [k.name, k]));
+  for (const param of signature.params) {
+    if (param.optional) continue;
+    const key = sentByName.get(param.key);
+    if (key === undefined) problems.push(`never sends required ${param.key}`);
+    else if (key.optional) problems.push(`may omit required ${param.key}`);
+  }
+  return problems;
 }
 
 export function documentedCount(doc: string, label: string): number | undefined {
