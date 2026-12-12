@@ -18,7 +18,7 @@ to a merged pull request. Every command and rule in full is in the
 | [tools/](../tools/)               | Developer tools.                                                          |
 | [.github/](../.github/)           | CI workflows, issue forms and the pull request template.                  |
 | [.githooks/](../.githooks/)       | Git hooks. See [Git hooks](#git-hooks).                                   |
-| `.claude/`, `.codex/`, `.agents/` | Setup for AI coding agents. You can ignore these.                         |
+| `.claude/`, `.codex/`             | Setup for AI coding agents. You can ignore these.                         |
 | [.superpowers/](../.superpowers/) | The shared list of bugs found in bug hunts.                               |
 
 ## Starting a change
