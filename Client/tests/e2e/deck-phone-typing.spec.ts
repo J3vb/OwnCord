@@ -45,6 +45,7 @@ import {
   setVoiceFlag,
   statusBar,
 } from "./support/phoneCall";
+import { requireDevGraph } from "./support/devGraph";
 
 const KEYBOARD_PX = 260;
 const GUNMETAL: PhoneDeckOptions = { voice: true, theme: "gunmetal" };
@@ -310,37 +311,47 @@ test.describe("phone Command Deck while typing, 360 x 640", () => {
     await expectCallWhileTyping(page, "typing, stats pane open");
   });
 
-  test("typing in a listen-only call keeps Grant mic, 44 px tall", async ({ page }) => {
-    await startPhoneDeck(page, GUNMETAL);
-    await enterCall(page);
-    test.skip(
-      !(await setVoiceFlag(page, "setListenOnly")),
-      "listen-only cannot be faked in the production build",
-    );
-    await statusBar(page).locator(".vw-signal").tap();
-    await typeIn(page, chatBox(page));
-    const grant = statusBar(page).locator(".vw-grant-mic");
-    await expect(grant).toBeVisible();
-    expect((await boxOf(grant)).height).toBeGreaterThanOrEqual(44);
-    await expect(statusBar(page).locator(".vw-mic-notice")).toBeHidden();
-    await expect(statusBar(page).locator(".vw-stats")).toBeHidden();
-    await expectBoxInView(page);
-  });
+  test(
+    "typing in a listen-only call keeps Grant mic, 44 px tall",
+    { tag: "@dev-graph" },
+    async ({ page }) => {
+      await startPhoneDeck(page, GUNMETAL);
+      await enterCall(page);
+      await requireDevGraph(
+        page,
+        await setVoiceFlag(page, "setListenOnly"),
+        "listen-only cannot be faked in the production build",
+      );
+      await statusBar(page).locator(".vw-signal").tap();
+      await typeIn(page, chatBox(page));
+      const grant = statusBar(page).locator(".vw-grant-mic");
+      await expect(grant).toBeVisible();
+      expect((await boxOf(grant)).height).toBeGreaterThanOrEqual(44);
+      await expect(statusBar(page).locator(".vw-mic-notice")).toBeHidden();
+      await expect(statusBar(page).locator(".vw-stats")).toBeHidden();
+      await expectBoxInView(page);
+    },
+  );
 
-  test("typing in a degraded call keeps Unsecured in view", async ({ page }, testInfo) => {
-    await startPhoneDeck(page, GUNMETAL);
-    await enterCall(page);
-    test.skip(
-      !(await setVoiceFlag(page, "setEncryptionDegraded")),
-      "a degraded call cannot be faked in the production build",
-    );
-    await typeIn(page, chatBox(page));
-    const chip = statusBar(page).getByTestId("vw-secured");
-    await expect(chip).toHaveText("Unsecured");
-    await expect(chip).toBeInViewport({ ratio: 1 });
-    await expectBoxInView(page);
-    await attachScreenshot(testInfo, "360 x 380 typing, in a degraded call", page);
-  });
+  test(
+    "typing in a degraded call keeps Unsecured in view",
+    { tag: "@dev-graph" },
+    async ({ page }, testInfo) => {
+      await startPhoneDeck(page, GUNMETAL);
+      await enterCall(page);
+      await requireDevGraph(
+        page,
+        await setVoiceFlag(page, "setEncryptionDegraded"),
+        "a degraded call cannot be faked in the production build",
+      );
+      await typeIn(page, chatBox(page));
+      const chip = statusBar(page).getByTestId("vw-secured");
+      await expect(chip).toHaveText("Unsecured");
+      await expect(chip).toBeInViewport({ ratio: 1 });
+      await expectBoxInView(page);
+      await attachScreenshot(testInfo, "360 x 380 typing, in a degraded call", page);
+    },
+  );
 
   test("typing in a thread during a call, then the thread closing with focus in it", async ({
     page,
