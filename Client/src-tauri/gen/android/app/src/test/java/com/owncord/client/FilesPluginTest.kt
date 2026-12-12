@@ -6,7 +6,6 @@ import android.content.ContentValues
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -141,7 +140,7 @@ class FilesPluginTest {
 
   // Android 10 on, where a save goes through MediaStore (FilesPlugin.saveFile).
   @Test
-  @Config(minSdk = Build.VERSION_CODES.Q)
+  @Config(sdk = [TestSdks.ANDROID_14, TestSdks.TARGET])
   fun aSaveCopiesTheFileAndMarksItDone() {
     val bytes = ByteArray(300) { it.toByte() }
     val file = write(File(activity.cacheDir, "outgoing/clip.bin"), bytes)
@@ -165,7 +164,7 @@ class FilesPluginTest {
 
   // A copy that fails half way would show as a broken file in the gallery.
   @Test
-  @Config(minSdk = Build.VERSION_CODES.Q)
+  @Config(sdk = [TestSdks.ANDROID_14, TestSdks.TARGET])
   fun aFailedCopyRemovesTheHalfWrittenEntry() {
     val file = write(File(activity.cacheDir, "outgoing/clip.bin"), ByteArray(300))
     shadowOf(resolver).registerOutputStream(row, object : OutputStream() {
@@ -186,7 +185,7 @@ class FilesPluginTest {
   // hands the staged file to the share sheet instead, through the app's
   // FileProvider, and writes nothing to shared storage.
   @Test
-  @Config(maxSdk = Build.VERSION_CODES.P)
+  @Config(sdk = [TestSdks.ANDROID_9])
   fun onAndroid9ASaveOpensTheShareSheet() {
     // FileProvider caches each authority's folders, and every test gets
     // fresh ones (FileProviderPathsTest does the same).

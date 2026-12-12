@@ -5,7 +5,6 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Looper
 import android.os.PowerManager
 import android.webkit.WebView
@@ -164,7 +163,7 @@ class CallServicePluginTest {
   // Android 10 on: foreground-service types exist from there (the plugin's
   // SDK_INT >= Q wait in startIfAllowed).
   @Test
-  @Config(minSdk = Build.VERSION_CODES.Q)
+  @Config(sdk = [TestSdks.ANDROID_14, TestSdks.TARGET])
   fun theServiceWaitsForPermissionAndStartsWithTheCameraOnResume() {
     val (plugin, activity) = loaded()
     val call = RecordedInvoke(JSONObject().put("active", true).put("camera", true).toString())
@@ -186,7 +185,7 @@ class CallServicePluginTest {
   // Android 9 has no foreground-service types to refuse, so the service
   // starts at once, before any permission.
   @Test
-  @Config(maxSdk = Build.VERSION_CODES.P)
+  @Config(sdk = [TestSdks.ANDROID_9])
   fun onAndroid9TheServiceStartsWithoutWaitingForPermission() {
     val (plugin, _) = loaded()
     val call = RecordedInvoke(JSONObject().put("active", true).put("camera", true).toString())
@@ -349,7 +348,7 @@ class CallServicePluginTest {
   // foreground and stops; the call itself is not taken down by a crash.
   // Android 10 on (CallService.startForegroundWith's typed branch).
   @Test
-  @Config(minSdk = Build.VERSION_CODES.Q)
+  @Config(sdk = [TestSdks.ANDROID_14, TestSdks.TARGET])
   fun aServiceStartedWithoutPermissionStopsItself() {
     val intent = Intent(context, CallService::class.java).putExtra(CallService.EXTRA_CAMERA, true)
     val controller = Robolectric.buildService(CallService::class.java, intent).create().startCommand(0, 1)
@@ -361,7 +360,7 @@ class CallServicePluginTest {
   // Android 9 takes a foreground service without a type, so the same start
   // reaches the foreground and the service stays.
   @Test
-  @Config(maxSdk = Build.VERSION_CODES.P)
+  @Config(sdk = [TestSdks.ANDROID_9])
   fun onAndroid9AServiceStartedWithoutPermissionStillReachesTheForeground() {
     val intent = Intent(context, CallService::class.java).putExtra(CallService.EXTRA_CAMERA, true)
     val controller = Robolectric.buildService(CallService::class.java, intent).create().startCommand(0, 1)

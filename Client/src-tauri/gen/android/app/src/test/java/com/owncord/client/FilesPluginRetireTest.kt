@@ -1,6 +1,5 @@
 package com.owncord.client
 
-import android.os.Build
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
@@ -48,7 +47,7 @@ class FilesPluginRetireTest {
   // waits for the worker (FilesPlugin.saveFile's SDK_INT < Q branch; see
   // FilesPluginTest.onAndroid9ASaveOpensTheShareSheet).
   @Test
-  @Config(minSdk = Build.VERSION_CODES.Q)
+  @Config(sdk = [TestSdks.ANDROID_14, TestSdks.TARGET])
   fun destroyCancelsASaveWaitingBehindASlowCopy() {
     val executor = Executors.newSingleThreadExecutor()
     val worker = RetirableWorker(executor)
