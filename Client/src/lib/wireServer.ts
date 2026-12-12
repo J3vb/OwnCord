@@ -13,6 +13,7 @@ import type {
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
   NotificationDefaultPayload,
+  VoiceTextChatPayload,
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
@@ -47,6 +48,8 @@ export interface AuthOkPayload {
   readonly video_bitrate_cap?: VideoBitrateCapPayload;
   /** The admin's server default notification level, sent on every connect and resume; absent on older servers. */
   readonly notification_default?: NotificationDefaultPayload;
+  /** The server switch for voice channel text chat, sent on every connect and resume; absent on older servers. */
+  readonly voice_text_chat?: VoiceTextChatPayload;
 }
 
 /** auth_ok's upload_policy. The server's upload route stays authoritative. */
@@ -357,6 +360,7 @@ export type {
   VideoBitrateCapPayload,
   VoiceRoomWarningPayload,
   NotificationDefaultPayload,
+  VoiceTextChatPayload,
   DmRecipient,
   DmChannelPayload,
   GameActivity,

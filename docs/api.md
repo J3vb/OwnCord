@@ -1461,6 +1461,7 @@ List all channels the authenticated user has `READ_MESSAGES` permission for. DM 
 | `voice_max_video`            | int    | Simultaneous cameras/screen shares, 0 = unlimited. Enforced on publish (`VIDEO_LIMIT`)                                    |
 | `password_protected`         | bool   | `true` for a voice channel that has a password (checked on `voice_join`). The password and its hash are never returned    |
 | `default_notification_level` | string | `all` or `mentions`; omitted while the channel follows the server default                                                 |
+| `text_chat`                  | string | A voice channel's text chat, `on` or `off`; omitted while it follows the server switch                                    |
 
 #### The `nsfw` flag
 
@@ -6130,7 +6131,7 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `voice_owner_movable`, `game_activity_enabled`, `welcome_channel_id`,
 `voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`,
 `join_alarm_count`, `join_alarm_minutes`, `join_alarm_auto_lockdown`,
-`new_member_wait_minutes`, `mention_spam_limit`.
+`new_member_wait_minutes`, `mention_spam_limit`, `voice_text_chat_enabled`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6199,6 +6200,16 @@ sends the
 [`notification_default`](protocol.md#notification_default-server---client-broadcast)
 frame to every connected client, so open apps follow it without reconnecting.
 The change is audited as `setting_change`.
+
+`voice_text_chat_enabled` is the server switch for voice channel text chat:
+`true` (the default while no row exists) or `false`, also accepted as `1`/`0`,
+stored as `true`/`false`. `MANAGE_SERVER` may change it. A voice channel's own
+`text_chat` overrides it (see [Channel Management](#channel-management-admin)).
+While a voice channel's chat is off, members' apps hide it and the server refuses
+new messages and edits there (`FORBIDDEN`); the messages already sent are kept.
+A save hands the value to the running hub, which sends the
+[`voice_text_chat`](protocol.md#voice_text_chat-server---client-broadcast)
+frame to every connected client; an unreadable row counts as on.
 
 `join_alarm_count` (`0` = off, or `2` to `1000`; default 10), `join_alarm_minutes`
 (`1` to `60`; default 5) and `join_alarm_auto_lockdown` (boolean, stored
@@ -7374,7 +7385,7 @@ The full role list after the reorder, position descending.
 default_notification_level}`;
 `PATCH /admin/api/channels/{id}` takes `{name, topic, category_id, category, slow_mode,
 position, archived, nsfw, voice_max_users, voice_max_video, default_notification_level,
-password}` and seeds every omitted field from the current row, so a partial body is safe.
+text_chat, password}` and seeds every omitted field from the current row, so a partial body is safe.
 
 The numeric fields are bounds-checked before anything is written, and an
 out-of-range value is refused with `400 INVALID_INPUT` rather than clamped —
@@ -7396,6 +7407,13 @@ change is added to the `channel_update` audit detail, for example
 `updated #foo, notification default mentions`. A member's own choice for the
 channel or the server always wins over it, and it never makes a member's app
 louder than the member's device-wide level (it can only lower it).
+
+`text_chat` (string, `PATCH` only) is a voice channel's own text chat choice:
+`on`, `off`, or `""` to follow the server switch (the `voice_text_chat_enabled`
+setting). Anything else, or `on`/`off` on a channel that is not a voice
+channel, is `400 INVALID_INPUT`. It rides `ready`, `channel_create` and
+`channel_update` as `text_chat`, omitted while empty, and a change is added to
+the `channel_update` audit detail, for example `updated #lounge, text chat off`.
 
 `nsfw` is a bool; the server stores, broadcasts and audits it, and enforces it
 on every content path (see "NSFW Acknowledgement"). The

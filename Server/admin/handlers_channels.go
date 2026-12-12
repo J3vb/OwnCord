@@ -137,6 +137,8 @@ type updateChannelRequest struct {
 	VoiceMaxVideo int `json:"voice_max_video"`
 	// DefaultNotificationLevel is "all", "mentions" or empty (follow the server default); absent keeps it.
 	DefaultNotificationLevel string `json:"default_notification_level"`
+	// TextChat is a voice channel's chat: "on", "off" or empty (follow the server switch); absent keeps it.
+	TextChat string `json:"text_chat"`
 	// SyncPermissions replaces the channel's overrides with its category's template and marks it synced; without
 	// it, moving to another category keeps its overrides and unsyncs it.
 	SyncPermissions bool `json:"sync_permissions"`
@@ -166,6 +168,7 @@ func handlePatchChannel(channels *service.ChannelService, hub HubBroadcaster) ht
 			VoiceMaxUsers:            existing.VoiceMaxUsers,
 			VoiceMaxVideo:            existing.VoiceMaxVideo,
 			DefaultNotificationLevel: existing.DefaultNotificationLevel,
+			TextChat:                 existing.TextChat,
 		}
 		if !decodeJSON(w, r, &req) {
 			return
@@ -195,6 +198,7 @@ func handlePatchChannel(channels *service.ChannelService, hub HubBroadcaster) ht
 			VoiceMaxUsers:            req.VoiceMaxUsers,
 			VoiceMaxVideo:            req.VoiceMaxVideo,
 			DefaultNotificationLevel: req.DefaultNotificationLevel,
+			TextChat:                 req.TextChat,
 
 			SyncPermissions: req.SyncPermissions,
 			ActorRole:       actorRoleFromContext(r),

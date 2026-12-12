@@ -236,6 +236,7 @@ func NewHub(opts HubOptions) (*Hub, error) {
 	h.initGameActivityPolicy()
 	h.initVideoBitrateCap()
 	h.initNotificationDefault()
+	h.initVoiceTextChat()
 	return h, nil
 }
 

@@ -38,6 +38,7 @@ import { applySidebarPins } from "../../stores/sidebarPins.store";
 import { hasReceivedReady } from "../../lib/net/serverCapabilities";
 import { showToast } from "../../lib/ui/toast";
 import { noteChannelCanSend } from "../safety/newMemberWait";
+import { afterChannelTextChat, handleVoiceTextChat } from "./wsVoiceTextChat";
 import { notifyChannelActivity } from "../notifications/notifications";
 import {
   loadedThreadsStore,
@@ -141,8 +142,10 @@ export function handleChannelCreate(payload: Payload<"channel_create">): void {
 }
 
 export function handleChannelUpdate(payload: Payload<"channel_update">): void {
-  updateChannel(payload);
+  // A server channel_update is the whole channel, so an absent text_chat follows the server.
+  updateChannel(payload, { wholeChannel: true });
   applyChannelNotificationDefault(payload);
+  afterChannelTextChat();
 }
 
 /** The manager's category list changed: replace what we hold. */
@@ -438,6 +441,7 @@ export const wsRoutes: readonly WsRoute[] = [
   route(S.STICKER_UPDATE, () => handleStickerUpdate),
   route(S.GAME_ACTIVITY_POLICY, () => handleGameActivityPolicy),
   route(S.NOTIFICATION_DEFAULT, () => handleNotificationDefault),
+  route(S.VOICE_TEXT_CHAT, () => handleVoiceTextChat),
   route(S.USER_UPDATE, () => handleUserUpdate),
   route(S.SIDEBAR_PINS_UPDATE, () => handleSidebarPinsUpdate),
   route(S.SIDEBAR_PIN_OK, () => handleSidebarPinOk),

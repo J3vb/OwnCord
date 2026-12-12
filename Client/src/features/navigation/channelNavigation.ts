@@ -9,6 +9,7 @@ import {
   clearUnread,
   channelsStore,
   categoryGroups,
+  isTextChatOpen,
 } from "@stores/channels.store";
 import { withPinnedGroup } from "@stores/channelGroups";
 import { pinnedIds } from "@stores/sidebarPins.store";
@@ -79,6 +80,8 @@ export function cancelChannelWarm(channelId: number): void {
  * channel would be worse than staying put.
  */
 export function navigateToChannel(channelId: number): void {
+  // A voice channel whose text chat is off has no chat to open.
+  if (!isTextChatOpen(channelId)) return;
   const reselect = channelsStore.getState().activeChannelId === channelId;
   if (!channelsStore.getState().channels.has(channelId)) {
     const dm = dmStore.getState().channels.find((c) => c.channelId === channelId);

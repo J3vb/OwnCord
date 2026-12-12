@@ -48,6 +48,9 @@
             },
             "video_bitrate_cap": {
               "max_video_bitrate": 0
+            },
+            "voice_text_chat": {
+              "enabled": true
             }
           },
           "type": "auth_ok"
@@ -373,6 +376,9 @@
             },
             "video_bitrate_cap": {
               "max_video_bitrate": 0
+            },
+            "voice_text_chat": {
+              "enabled": true
             }
           },
           "type": "auth_ok"

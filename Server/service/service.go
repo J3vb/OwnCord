@@ -215,4 +215,6 @@ func wireSpamGuards(st settingGetter, limiter *auth.RateLimiter, permSvc *Permis
 	settings.onNewMemberWait = permSvc.ForgetNewMemberWait
 	messages.mentionBudget = &mentionBudget{st: st, perms: permSvc, limiter: limiter, strike: moderation.autoMentionTimeout}
 	settings.onMentionLimit = messages.mentionBudget.forget
+	messages.voiceTextChat = &voiceTextChat{st: st}
+	settings.onVoiceTextChat = messages.voiceTextChat.forget
 }
