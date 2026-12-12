@@ -102,8 +102,8 @@ async function settle(options: Parameters<typeof settleNativeProfiles>[0]) {
 }
 
 describe("native close", () => {
-  it("clears the profile unless it is kept", async () => {
-    expect(await settle({})).toEqual(["clear"]);
+  it("waits for WebView2 to let go before it clears the profile", async () => {
+    expect(await settle({})).toEqual(["wait", "clear"]);
   });
 
   it("waits for WebView2 to let go of a kept profile by default", async () => {
