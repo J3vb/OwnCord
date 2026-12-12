@@ -14,6 +14,7 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { mockTauriFullSessionWithVoice, navigateToMainPageReady } from "./helpers";
 import { findUnnamedControls, keyboardReachable } from "./support/accessibility";
+import { requireDevGraph } from "./support/devGraph";
 
 const TILE = 42;
 
@@ -57,7 +58,7 @@ async function mountGrid(page: Page): Promise<void> {
     });
     return true;
   }, "/src/features/voice/videoGrid/VideoGrid.ts");
-  test.skip(!mounted, "needs the dev server's modules");
+  await requireDevGraph(page, mounted);
 }
 
 const tile = (page: Page) => page.locator(`#popout-grid-host .video-cell[data-user-id='${TILE}']`);
@@ -72,7 +73,7 @@ async function popOut(page: Page): Promise<Page> {
   return popup;
 }
 
-test.describe("stream pop-out window", () => {
+test.describe("stream pop-out window", { tag: "@dev-graph" }, () => {
   test("moves the playing stream into its own window, full screen there, and back on close", async ({
     page,
   }) => {

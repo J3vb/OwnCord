@@ -182,6 +182,9 @@ const CHECK_CLIENT = [
   // matchers: the audit, and the pattern the Playwright configs actually apply.
   step("node", ["--test", "scripts/check-quarantine.test.mjs"], "Client"),
   step("node", ["scripts/check-quarantine.mjs"], "Client"),
+  // Every e2e spec must be selected by some Playwright project.
+  step("node", ["--test", "scripts/check-e2e-specs.test.mjs"], "Client"),
+  step("node", ["scripts/check-e2e-specs.mjs"], "Client"),
   step("npm", ["run", "test:coverage"], "Client"),
   // B7-7 bundle budgets: scratch --manifest build (dist-budget/, never the
   // shipped dist/) then the gate. Node zlib, not the gzip CLI, so it runs

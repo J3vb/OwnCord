@@ -870,7 +870,17 @@ jobs:
       # well-formed, unexpired entry naming a test that still exists — the same
       # shape as the shard check above, and it runs on the PR that would edit it.
       - name: Quarantine list is current
-        run: node scripts/check-quarantine.mjs
+        run: |
+          node --test scripts/check-quarantine.test.mjs
+          node scripts/check-quarantine.mjs
+
+      # A config that names its specs runs only what it names, so a new or
+      # renamed spec could fall out of every run. Playwright lists what each
+      # config selects; no browser is needed.
+      - name: Every e2e spec is in a Playwright project
+        run: |
+          node --test scripts/check-e2e-specs.test.mjs
+          node scripts/check-e2e-specs.mjs
 
       # Scoped to shipped dependencies. The remaining high findings are all one
       # advisory, brace-expansion <=5.0.7, reaching us only through dev tooling

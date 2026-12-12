@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: "./tests/e2e",
   testIgnore: [
     "**/native/**",
+    // Its own config runs it, against a real LiveKit and a native peer.
+    "**/native-voice/**",
     "**/admin/**",
     "**/fullstack/**",
     "**/web/**",

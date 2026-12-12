@@ -11,7 +11,7 @@ const entry = (over = {}) => ({
   reason: "Windows/WebView2 only race.",
   owner: "ci",
   added: "2026-09-28",
-  expires: "2026-12-31",
+  expires: "2026-12-20",
   ...over,
 });
 
@@ -54,6 +54,20 @@ test("an expiry on today is not yet stale", () => {
   assert.deepEqual(audit([entry({ expires: "2026-09-28" })]), []);
 });
 
+test("an expiry up to 90 days ahead passes, and a later one is reported", () => {
+  assert.deepEqual(audit([entry({ expires: "2026-12-27" })]), []);
+  const out = audit([entry({ expires: "2026-12-28" })]);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /more than 90 days ahead/);
+  assert.match(audit([entry({ expires: "2099-12-31" })])[0], /more than 90 days ahead/);
+});
+
+test("the 90-day window runs from the day the guard runs, so a renewal is checked the same way", () => {
+  const renewed = entry({ added: "2026-01-02", expires: "2027-03-20" });
+  assert.deepEqual(audit([renewed], { today: new Date("2026-12-31T22:00:00Z") }), []);
+  assert.match(audit([renewed])[0], /more than 90 days ahead/);
+});
+
 test("an entry whose spec file does not exist is reported", () => {
   const out = audit([entry({ file: "tests/e2e/native/gone.spec.ts" })]);
   assert.match(out[0], /gone\.spec\.ts/);
@@ -62,6 +76,20 @@ test("an entry whose spec file does not exist is reported", () => {
 test("an entry whose title is not in the named file is reported", () => {
   const out = audit([entry({ title: "a test that was renamed" })]);
   assert.match(out[0], /renamed/);
+});
+
+test("a title that is only part of a test's title is reported", () => {
+  const out = audit([entry({ title: "never reload the app" })]);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /renamed/);
+});
+
+test("a title quoted with single quotes or backticks is found", () => {
+  const title = "F5 and Ctrl+R never reload the app and a release build opens no DevTools";
+  for (const q of ["'", "`"]) {
+    const fileMap = new Map([[SPEC, `test(${q}${title}${q}, async () => {});`]]);
+    assert.deepEqual(audit([entry()], { fileMap }), []);
+  }
 });
 
 test("a duplicate (file, title) pair is reported", () => {
