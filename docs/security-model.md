@@ -383,7 +383,8 @@ disagreement is a bug in this page.
     `owncord://` link itself, nor does a pop-out window. A link never
     replaces an existing pin and is used once. It expires 30 minutes after
     the app first sees it: on a computer that is when it arrives; on a phone
-    it is when the app next comes to the front or connects. A link an app restart
+    it is when the app next comes to the front or connects, and a phone that
+    reopens the app from its recent apps list hands the link over again. A link an app restart
     copied is skipped at start-up. A web page that redirects to an
     `owncord://` link reaches the app only after the browser asks the user,
     and pins only a host with no pin yet.
