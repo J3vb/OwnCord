@@ -1,0 +1,44 @@
+name: CI full gate
+
+# Called only by ci.yml's `full-gate` job; see the comment there for why this is
+# a separate workflow. The required context it produces is
+# `Full CI gate / All jobs passed`. Renaming the job below, or the caller,
+# changes that name: update docs/plans/b0-dev-branch-protection.sh with it.
+on:
+  workflow_call:
+    inputs:
+      results:
+        description: The caller's `toJSON(needs)`
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  check:
+    name: All jobs passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # A needed job that failed, was cancelled or did not report fails the
+      # gate; `skipped` passes, because the change selector skips jobs a pull
+      # request into dev does not need. An empty or unreadable list fails too.
+      - name: Every job ci.yml waited on succeeded or was skipped
+        shell: bash
+        env:
+          RESULTS: ${{ inputs.results }}
+        run: |
+          set -euo pipefail
+          count=$(jq -er 'if type == "object" then length else error("not an object") end' <<<"$RESULTS")
+          if [ "$count" -eq 0 ]; then
+            echo "::error::the gate received no job results"
+            exit 1
+          fi
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<<"$RESULTS")
+          jq -r 'to_entries[] | "\(.key)\t\(.value.result)"' <<<"$RESULTS"
+          if [ -n "$bad" ]; then
+            while IFS= read -r line; do echo "::error::$line"; done <<<"$bad"
+            exit 1
+          fi
+          echo "All $count jobs succeeded or were skipped."
