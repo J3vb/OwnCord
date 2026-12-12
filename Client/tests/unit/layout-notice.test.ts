@@ -13,6 +13,7 @@ import { layoutNoticeText as t } from "../../src/i18n/layoutNotice";
 import { createLayoutNotice } from "../../src/features/layout-notice/layoutNotice";
 import { createStartupNotices } from "../../src/features/layout-notice/startupNotices";
 import { markVersionSeen } from "../../src/features/whats-new/seenVersion";
+import { feedbackPending } from "../../src/features/feedback-notice/feedbackNotice";
 import { expectConsole } from "../helpers/console";
 
 const NOTICE_KEY = "owncord:settings:deckSwitchNotice";
@@ -20,6 +21,8 @@ const notice = (): HTMLElement | null =>
   document.querySelector<HTMLElement>("[data-testid=layout-notice-dialog]");
 const whatsNew = (): HTMLElement | null =>
   document.querySelector<HTMLElement>("[data-testid=whats-new-dialog]");
+const feedback = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-testid=feedback-notice]");
 
 describe("the Command Deck notice", () => {
   let container: HTMLDivElement;
@@ -189,11 +192,23 @@ describe("startup notices", () => {
     await vi.waitFor(() => expect(whatsNew()).not.toBeNull());
     await vi.dynamicImportSettled();
     expect(notice()).toBeNull();
+    expect(feedback()).toBeNull();
     (
       whatsNew()!.querySelector(".whats-new-actions .ac-btn:not(.secondary)") as HTMLElement
     ).click();
     await vi.waitFor(() => expect(notice()).not.toBeNull());
     expect(whatsNew()).toBeNull();
+    // The feedback card comes up with it, under the notice's backdrop.
+    await vi.waitFor(() => expect(feedback()).not.toBeNull());
+  });
+
+  it("never asks for feedback on a fresh install", async () => {
+    appVersion.mockResolvedValue("2.1.0");
+    notices.mount(container);
+    await vi.waitFor(() => expect(notice()).not.toBeNull());
+    await vi.dynamicImportSettled();
+    expect(feedback()).toBeNull();
+    expect(feedbackPending()).toBe(false);
   });
 
   it("shows the notice at once when What's new has nothing to show", async () => {
@@ -202,6 +217,8 @@ describe("startup notices", () => {
     notices.mount(container);
     await vi.waitFor(() => expect(notice()).not.toBeNull());
     expect(whatsNew()).toBeNull();
+    await vi.dynamicImportSettled();
+    expect(feedback()).toBeNull();
   });
 
   it("shows the notice when the What's new check fails", async () => {
@@ -221,12 +238,15 @@ describe("startup notices", () => {
     await vi.dynamicImportSettled();
     expect(notice()).toBeNull();
     expect(localStorage.getItem(NOTICE_KEY)).toBe("true");
+    expect(feedback()).toBeNull();
+    expect(feedbackPending()).toBe(true);
 
     // The next start: What's new has nothing new, so the notice shows.
     notices.destroy?.();
     notices = createStartupNotices(openSettings);
     notices.mount(container);
     await vi.waitFor(() => expect(notice()).not.toBeNull());
+    await vi.waitFor(() => expect(feedback()).not.toBeNull());
     notice()!.querySelector<HTMLElement>("[data-testid=layout-notice-settings]")!.click();
     expect(openSettings).toHaveBeenLastCalledWith("Appearance");
   });
