@@ -36,6 +36,19 @@ async function seedChatDensity(context: BrowserContext, density: string): Promis
   }, density);
 }
 
+/**
+ * The client drops a server frame that does not match its wire shapes and
+ * says so only in a warning. A mock that sends one tests nothing it meant to,
+ * and a case asserting that something does not appear would still pass, so
+ * the warning fails the case like an error does.
+ */
+const SHAPE_WARNING = /Invalid WS (?:frame|message)/;
+
+function isRuntimeError(type: string, text: string): boolean {
+  if (type === "error") return text.startsWith("[tauri-mock]");
+  return type === "warning" && SHAPE_WARNING.test(text);
+}
+
 /** Unexpected mock failures must fail even when application code catches them. */
 export const test = layoutTest.extend<{ runtimeErrors: void }>({
   runtimeErrors: [
@@ -43,9 +56,7 @@ export const test = layoutTest.extend<{ runtimeErrors: void }>({
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => {
-        if (message.type() === "error" && message.text().startsWith("[tauri-mock]")) {
-          errors.push(message.text());
-        }
+        if (isRuntimeError(message.type(), message.text())) errors.push(message.text());
       });
       await use();
       if (errors.length) {

@@ -193,6 +193,9 @@ const CHECK_CLIENT = [
   // matchers: the audit, and the pattern the Playwright configs actually apply.
   step("node", ["--test", "scripts/check-quarantine.test.mjs"], "Client"),
   step("node", ["scripts/check-quarantine.mjs"], "Client"),
+  // Every e2e spec must be selected by some Playwright project.
+  step("node", ["--test", "scripts/check-e2e-specs.test.mjs"], "Client"),
+  step("node", ["scripts/check-e2e-specs.mjs"], "Client"),
   step("node", ["--test", "scripts/check-artifact-size.test.mjs"], "Client"),
   step(
     "node",

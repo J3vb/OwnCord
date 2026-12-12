@@ -1,6 +1,17 @@
 import { defineConfig } from "@playwright/test";
 import { clientRoot, fromClientRoot } from "./clientRoot";
+import { DEV_GRAPH_TAG } from "../support/devGraphTag";
+import type { SkipBudgetOptions } from "../support/skipBudget";
 import base from "../../../playwright.config";
+
+// The skips this run expects, besides the dev-graph cases the smoke run
+// executes: three Android-only Back cases on the iPhone profile, three
+// Command Deck forum cases under Classic, one rail case under Command Deck,
+// and the opt-in share benchmark. A new skip needs its reason here.
+const SKIP_BUDGET: [string, SkipBudgetOptions] = [
+  fromClientRoot("tests/e2e/support/skipBudget.ts"),
+  { max: 8, exemptTag: DEV_GRAPH_TAG },
+];
 
 /**
  * Playwright config for testing against the PRODUCTION build.
@@ -29,10 +40,12 @@ export default defineConfig({
     ? [
         ["html", { open: "never", outputFolder: fromClientRoot("playwright-report/prod") }],
         ["junit", { outputFile: fromClientRoot("test-results/prod-junit.xml") }],
+        SKIP_BUDGET,
       ]
     : [
         ["list"],
         ["html", { open: "never", outputFolder: fromClientRoot("playwright-report/prod") }],
+        SKIP_BUDGET,
       ],
 
   use: {

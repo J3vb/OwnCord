@@ -306,6 +306,8 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "detect_game":
         // The taskbar/tray unread badge (DP-27): nothing to draw here.
         case "set_unread_badge":
+        // A ring that ends withdraws its OS call toast; none is shown here.
+        case "clear_call_notification":
           return null;
         // The song read (WP 8.10): nothing is playing here.
         case "detect_media":
