@@ -193,8 +193,9 @@ export function autoConfirmInBuildConfigs(files) {
 
 // The desktop artifact smoke and the Android emulator smoke run inside the
 // tag-triggered release and, on the schedule, build dev in the default
-// branch's context, so none of their files may restore or save a cache. Text-level, per step: a cache action, or
-// a setup action whose built-in cache is not switched off.
+// branch's context, so none of their files may restore or save a cache.
+// Text-level, per step: a cache action, or a setup action whose built-in cache
+// is not switched off.
 export const NO_CACHE_WORKFLOWS = [
   "client-artifact-smoke.yml",
   "client-artifact-smoke-target.yml",

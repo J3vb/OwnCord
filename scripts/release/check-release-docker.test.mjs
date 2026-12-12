@@ -134,7 +134,7 @@ test("publish waits for the desktop artifact and Android emulator smokes", () =>
   ]) {
     assert.ok(needs.includes(name), `publish must need ${name}`);
     const body = jobs.find((j) => j.name === name)?.body ?? "";
-    assert.match(body, new RegExp(`uses: \\./\\.github/workflows/${called.replace(".", "\\.")}`));
+    assert.ok(body.includes(`uses: ./.github/workflows/${called}`), `${name} must call ${called}`);
     assert.doesNotMatch(body.replace(/^\s*#.*$/gm, ""), /^\s*(?:if|continue-on-error):/m, name);
   }
   assert.match(
