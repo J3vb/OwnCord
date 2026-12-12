@@ -770,19 +770,21 @@ describe("RemoteTracks listen (opt-in music)", () => {
   });
 });
 
+/** A publication that records the repair mode it is asked for. */
+const fecPub = (kind: string, isSubscribed: boolean) => ({
+  kind,
+  isSubscribed,
+  setFECProtection: vi.fn(),
+});
+
 describe("applyVideoFec", () => {
   afterEach(resetVideoFec);
 
   it("asks every received video track for the new mode, and leaves the rest alone", () => {
-    const pub = (kind: string, isSubscribed: boolean) => ({
-      kind,
-      isSubscribed,
-      setFECProtection: vi.fn(),
-    });
-    const camera = pub("video", true);
-    const share = pub("video", true);
-    const unwatched = pub("video", false);
-    const voice = pub("audio", true);
+    const camera = fecPub("video", true);
+    const share = fecPub("video", true);
+    const unwatched = fecPub("video", false);
+    const voice = fecPub("audio", true);
     const room = {
       remoteParticipants: new Map([
         [
