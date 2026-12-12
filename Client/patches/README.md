@@ -78,8 +78,15 @@ worker's `onmessage`. That is an uncaught error the app cannot catch.
 has left. The local participant and peers who are still present are reported
 as before.
 
+Since 2.26.3 a participant update also re-sends each subscribed track's
+encryption state to the worker. The patch forwards only an encrypted state, so
+a track the worker set up as encrypted stays on the decrypting path, as it did
+before 2.26.3. Whether a track is accepted at all is still decided by the app
+when it is published and subscribed (`features/voice/mediaEncryption.ts`).
+
 Only `dist/livekit-client.esm.mjs` is patched. Vite and vitest resolve the
-package's `import` condition, and the `require` entry is not bundled. The
+package's `import` condition, and the `require` entry is not bundled. The E2E
+specs that load `livekit-client.umd.js` as a stand-in peer run it unpatched. The
 package is pinned to 2.26.3 for the same install check described above. 2.23.0,
 2.24.1 and 2.26.3 still throw there, so the patch was carried forward. In 2.26.3
 the status report moved into `reportEncryptionStatus()`, so the guard now wraps
@@ -96,6 +103,7 @@ only the bare `livekit-client` specifier.
 npm exec patch-package -- livekit-client
 ```
 
-**Tests and removal.** `tests/unit/livekit-e2ee-enable-ack.test.ts` drives the
-installed SDK's real `Room` and `E2EEManager` with a stand-in worker. Remove
-this patch when an upstream release passes that test unchanged.
+**Tests and removal.** `tests/unit/livekit-e2ee-enable-ack.test.ts` and
+`tests/unit/livekit-e2ee-track-update.test.ts` drive the installed SDK's real
+`Room` and `E2EEManager` with a stand-in worker. Remove this patch when an
+upstream release passes both unchanged.

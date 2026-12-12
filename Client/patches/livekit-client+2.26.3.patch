@@ -1,5 +1,5 @@
 diff --git a/node_modules/livekit-client/dist/livekit-client.esm.mjs b/node_modules/livekit-client/dist/livekit-client.esm.mjs
-index c3d05d7..b6e447d 100644
+index c3d05d7..4bb6368 100644
 --- a/node_modules/livekit-client/dist/livekit-client.esm.mjs
 +++ b/node_modules/livekit-client/dist/livekit-client.esm.mjs
 @@ -39002,10 +39002,12 @@ class E2EEManager extends eventsExports.EventEmitter {
@@ -18,3 +18,15 @@ index c3d05d7..b6e447d 100644
            }
            break;
          case 'ratchetKey':
+@@ -39217,7 +39219,10 @@ class E2EEManager extends eventsExports.EventEmitter {
+         const track = pub.track;
+         // A reused receiver keeps the previous track's id until its `TrackSubscribed`, which a
+         // resume can delay, runs `handleReceiver`. That call also sends the current state.
+-        if ((track === null || track === void 0 ? void 0 : track.receiver) && E2EE_TRACK_ID in track.receiver && track.receiver[E2EE_TRACK_ID] === track.mediaStreamID) {
++        // OwnCord patch: a track set up as encrypted keeps being decrypted. An
++        // update can only turn decryption on; frames that then fail to decrypt
++        // surface as key errors.
++        if (pub.isEncrypted && (track === null || track === void 0 ? void 0 : track.receiver) && E2EE_TRACK_ID in track.receiver && track.receiver[E2EE_TRACK_ID] === track.mediaStreamID) {
+           this.postSetEncrypted(participant.identity, track.mediaStreamID, pub.isEncrypted);
+         }
+       }

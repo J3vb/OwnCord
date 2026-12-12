@@ -34,7 +34,7 @@ describe("livekit E2EE enable acknowledgement", () => {
     expect(() => ack("user-1:departed")).not.toThrow();
   });
 
-  // Since 2.26 the SDK reports the participant's own encryption state (whether its
+  // Since 2.26.3 the SDK reports the participant's own encryption state (whether its
   // published tracks are encrypted) rather than the flag in the ack, and only when
   // it changes. A fresh local participant has published nothing, so it reports false.
   it("still reports the local participant's encryption status", () => {
