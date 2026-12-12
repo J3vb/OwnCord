@@ -1451,7 +1451,11 @@ jobs:
             libssl-dev \
             librsvg2-dev \
             libgstreamer1.0-dev \
-            libgstreamer-plugins-base1.0-dev
+            libgstreamer-plugins-base1.0-dev \
+            xvfb \
+            xauth \
+            dbus \
+            libxtst6
 
       # The Linux client links livekit, whose webrtc-sys crate needs clang >= 21
       # and the prebuilt libwebrtc (~148 MB download, ~800 MB extracted). The
@@ -1503,20 +1507,46 @@ jobs:
       - name: Rust unit tests
         run: cargo test --lib
 
-      # The patched livekit crate's own tests (signal-input helpers, rtc_session
-      # parsing, stereo signalling); `--lib` above covers the root package only.
+      # The ignored tests that need only a virtual X display or a private
+      # session bus, on the test binary built above. One at a time: the screen
+      # capture test counts the process's open descriptors and the windows on
+      # the display. The GTK dialog test opens a real window, so it gets a
+      # display of its own. xvfb-run's default depth is 8 bits; capture needs 24.
+      # The count check fails the step when a rename leaves a name unmatched.
+      - name: Rust display and session-bus tests
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session -- \
+            cargo test --lib -- --ignored --exact --test-threads=1 \
+              mouse_buttons::tests::x11_reads_held_side_buttons_from_the_server \
+              notification_bus::tests::dbus_popups_click_and_ring_close_round_trip \
+              portal_shortcuts::tests::portal_fake_round_trip \
+              native_voice::screen::tests::x11_lists_sources_with_thumbnails_and_captures_one \
+            | tee "$RUNNER_TEMP/ignored-tests.log"
+          grep -q "test result: ok. 4 passed" "$RUNNER_TEMP/ignored-tests.log"
+          xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session -- \
+            cargo test --lib -- --ignored --exact \
+              startup_dialog_tests::gtk_startup_dialog_appears_after_gtk_started \
+            | tee "$RUNNER_TEMP/ignored-gtk-test.log"
+          grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/ignored-gtk-test.log"
+
+      # The patched livekit crate's own unit tests; `--lib` above covers the
+      # root package only. All of them: the test binary is the same whatever
+      # the filter, so the unpatched modules cost only their run time.
       # Run through the root workspace so they use the root Cargo.lock and the
       # pinned libwebrtc, never the vendored crate's upstream lockfile.
       - name: Vendored livekit patch tests
         if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.livekitvendor == 'true') }}
-        run: cargo test -p livekit --lib -- signal_input stereo rtc_session
+        run: cargo test -p livekit --lib
 
       # The pure parsers crate: its own lints plus the property tests in its
-      # tests/ folder, which `--lib` above does not run.
+      # tests/ folder, which `--lib` above does not run. The fuzz targets are
+      # their own workspace, otherwise built only by the nightly fuzz job, so
+      # a stable check here catches a target that no longer compiles.
       - name: Parser crate lint and property tests
         run: |
           cargo clippy -p owncord-parse --all-targets -- -D warnings
           cargo test -p owncord-parse
+          cargo check --locked --bins --manifest-path crates/owncord-parse/fuzz/Cargo.toml --target-dir target/fuzz-check
 
       # Native-voice E2EE interop (Linux): the crate's own NativeSession
       # (examples/native_voice_interop.rs) against livekit-client in Chromium
@@ -1533,6 +1563,15 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: Client/package-lock.json
+
+      # The vendored crate against the crates.io package its patch doc names:
+      # checksum, a marker in every patched source file, and the doc's digest
+      # of the patched files (scripts/checks/check-vendor-upstream.mjs).
+      - name: Vendored livekit matches its upstream package and patch record
+        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.livekitvendor == 'true') }}
+        timeout-minutes: 5
+        working-directory: .
+        run: node scripts/checks/check-vendor-upstream.mjs
 
       - name: Install npm dependencies
         working-directory: Client/
@@ -2114,6 +2153,30 @@ jobs:
         with:
           workspaces: Client/src-tauri
           cache-on-failure: true
+          # Part of the cache key. rust-cache saves only on a key miss, so the
+          # debug objects the lint and unit-test steps below build reach the
+          # cache only under a key the release-only cache never used.
+          key: lint-test
+      # This is the only Windows Rust job on a PR, and Rust Unit Tests (Ubuntu)
+      # never compiles `#[cfg(windows)]` code. Default features: the code the
+      # Windows app ships, not the auto-confirm E2E build below. One command per
+      # step: pwsh does not stop a step on a failed native command.
+      # OWNCORD_WINDOWS_TEST_MANIFEST makes build.rs embed the Common Controls
+      # manifest in the unit-test executable, which tauri-build gives only to
+      # the app binary (see build.rs). Set on both steps so the build script
+      # does not rerun between them; never on a step that links the app.
+      - name: Clippy lint, Windows (including test targets)
+        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
+        working-directory: Client/src-tauri/
+        env:
+          OWNCORD_WINDOWS_TEST_MANIFEST: "1"
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Rust unit tests, Windows
+        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
+        working-directory: Client/src-tauri/
+        env:
+          OWNCORD_WINDOWS_TEST_MANIFEST: "1"
+        run: cargo test --lib
       - run: npm ci
       - run: npm run test:e2e:build-server
       - name: Cache livekit-server archive
