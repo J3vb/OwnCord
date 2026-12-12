@@ -2834,7 +2834,8 @@ jobs:
   # dispatch, and main's runs are release evidence that should show the first
   # result. `needs` lists every other job in this file; add a new one there.
   # ci-rerun.yml writes attempt 1's failed jobs to its own summary before it
-  # re-runs them, and leaves a dev run red when dev has already moved on.
+  # re-runs them, and leaves a run red when dev or the pull request has
+  # already moved on.
   retry-failed:
     name: Re-run failed jobs once
     needs:
