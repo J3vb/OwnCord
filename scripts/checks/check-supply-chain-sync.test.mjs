@@ -1,7 +1,8 @@
 // The weekly scan (.github/workflows/weekly-supply-chain.yml) repeats the steps
-// of ci.yml's supply-chain job. Bumping a pin or adding a lockfile in one and
-// not the other would leave the weekly run scanning with a different tool or
-// a shorter list, so this fails Repository Hygiene when they differ.
+// of ci.yml's supply-chain job, and release.yml's dependency-scan job repeats
+// its osv-scanner scan. Bumping a pin or adding a lockfile in one and not the
+// others would leave a run scanning with a different tool or a shorter list,
+// so this fails Repository Hygiene when they differ.
 //
 //   node --test scripts/checks/check-supply-chain-sync.test.mjs
 //
@@ -56,6 +57,27 @@ test("the weekly scan matches ci.yml's supply-chain job", () => {
   assert.deepEqual(weekly, ci);
 });
 
+// release.yml rescans at tag time with osv-scanner alone: its pins, lockfile
+// list and scan command must be ci.yml's.
+test("the release rescan matches ci.yml's osv-scanner scan", () => {
+  const osvOnly = (f) => ({
+    pins: f.pins.filter((l) => l.startsWith("OSV_")),
+    lockfiles: f.lockfiles,
+    commands: f.commands.filter((l) => l.includes("osv-scanner scan")),
+  });
+  const release = jobBlock(read(".github/workflows/release.yml"), "dependency-scan");
+  const ci = osvOnly(scanFingerprint(jobBlock(read(".github/workflows/ci.yml"), "supply-chain")));
+  assert.equal(ci.pins.length, 2);
+  assert.equal(ci.commands.length, 1);
+  assert.deepEqual(scanFingerprint(release), { ...ci, toolchain: [] });
+  assert.doesNotMatch(release, /continue-on-error|osv-pr-diff/, "the full verdict, not diff mode");
+});
+
+test("every release build waits for the release rescan", () => {
+  const verify = jobBlock(read(".github/workflows/release.yml"), "verify-versions");
+  assert.match(verify, /^ {4}needs: \[[^\]]*\bdependency-scan\b[^\]]*\]$/m);
+});
+
 test("a drifted pin is caught", () => {
   const job = (v) => `jobs:\n  a:\n    steps:\n      - env:\n          OSV_VERSION: ${v}\n  b:\n`;
   assert.notDeepEqual(
@@ -95,6 +117,22 @@ test("the Android job compares the APK signer with the committed release certifi
   const job = jobBlock(read(".github/workflows/ci.yml"), "android-build");
   assert.match(job, /< src-tauri\/gen\/android\/signing-cert\.sha256\)/);
   assert.match(job, /certificate SHA-256 digest:/);
+});
+
+// The release build repeats both Android checks on the APK that ships.
+test("the release Android job validates the wrapper and compares the signer", () => {
+  const job = jobBlock(read(".github/workflows/release.yml"), "release-client-android");
+  const validate = job.search(/uses: gradle\/actions\/wrapper-validation@[0-9a-f]{40} # v\S+/);
+  assert.ok(validate > 0, "a wrapper-validation step pinned to a commit SHA");
+  assert.ok(job.indexOf("tauri android build") > validate, "the build runs after the validation");
+  const ciPin = jobBlock(read(".github/workflows/ci.yml"), "android-build").match(
+    /gradle\/actions\/wrapper-validation@\S+ # v\S+/,
+  )[0];
+  assert.ok(job.includes(ciPin), "the same wrapper-validation pin as ci.yml");
+  assert.match(job, /< src-tauri\/gen\/android\/signing-cert\.sha256\)/);
+  const compare = job.indexOf("certificate SHA-256 digest:");
+  assert.ok(compare > job.indexOf('apksigner" verify "$APK"'), "after the APK is verified");
+  assert.ok(compare < job.indexOf("tauri signer sign"), "before it is signed for the updater");
 });
 
 test("a change to cargo audit's ignores selects the Supply-chain Scan", () => {

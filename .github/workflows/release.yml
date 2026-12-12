@@ -123,6 +123,45 @@ jobs:
           RELEASE_SHA: ${{ github.sha }}
         run: node scripts/release/verify-nightly-drills.mjs
 
+  # The dependency scan, again at tag time. ci.yml's full verdict runs when a
+  # merge reaches main, and an advisory published between that push and the
+  # tag would otherwise reach the release unscanned. The same pinned scanner,
+  # the same lockfile list and the same full verdict (not the pull-request
+  # diff mode) as ci.yml's supply-chain job and weekly-supply-chain.yml;
+  # scripts/checks/check-supply-chain-sync.test.mjs keeps the three in step.
+  dependency-scan:
+    name: Dependencies carry no known advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner
+        env:
+          OSV_VERSION: 2.6.0
+          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Scan the dependency manifests (osv-scanner)
+        run: |
+          osv-scanner scan source --config osv-scanner.toml \
+            -L Server/go.mod \
+            -L Client/package-lock.json \
+            -L Client/src-tauri/Cargo.lock \
+            -L Client/src-tauri/crates/owncord-parse/fuzz/Cargo.lock \
+            -L tools/mcp-introspect/package-lock.json \
+            -L package-lock.json
+
   # Five betas shipped while the plan index still said the beta launch was next:
   # nothing tied a tag to a status record. docs/STATUS.md is that record, and
   # the version being tagged must have a row in its Releases table. The logic is
@@ -155,7 +194,7 @@ jobs:
     # Every build job needs verify-versions, and both publishers need those, so
     # one edge here gates the whole graph — nothing builds, pushes to GHCR, or
     # creates a Release on a commit that did not pass.
-    needs: [gate-evidence, nightly-drills, release-status]
+    needs: [gate-evidence, nightly-drills, release-status, dependency-scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -831,6 +870,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # Same check as ci.yml's android-build: gradlew runs the committed
+      # gradle-wrapper.jar, checked here against Gradle's published checksums.
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -894,7 +938,7 @@ jobs:
       # versionCode is what Android compares, not the version name: one that
       # does not rise makes Android refuse the update. Tauri derives it as
       # major*1000000 + minor*1000 + patch, which rises with every release.
-      - name: Check signature, page alignment and versionCode
+      - name: Check signature, signer certificate, page alignment and versionCode
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -910,6 +954,17 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           "$tools/zipalign" -c -P 16 4 "$APK"
           "$tools/apksigner" verify "$APK"
+          # Android installs an update only over an APK signed by the same
+          # certificate, so the signer must be the one releases ship with
+          # (the same comparison as ci.yml's android-build).
+          want=$(tr -d ' \r\n' < src-tauri/gen/android/signing-cert.sha256)
+          got=$("$tools/apksigner" verify --print-certs "$APK" \
+            | sed -n '/source stamp/Id; s/.*certificate SHA-256 digest: *//Ip' \
+            | tr -d ': \r' | tr '[:upper:]' '[:lower:]' | sort -u)
+          if [ "$got" != "$want" ]; then
+            echo "::error::the APK is signed by certificate ${got:-<none found>}, not by the release certificate $want in src-tauri/gen/android/signing-cert.sha256; check ANDROID_KEYSTORE_BASE64 and ANDROID_KEY_ALIAS"
+            exit 1
+          fi
           IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
           WANT=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
           GOT=$("$tools/aapt2" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
@@ -1500,29 +1555,30 @@ jobs:
             minisign -Vm "$f" -x "$RUNNER_TEMP/asset.minisig" -p "$RUNNER_TEMP/server_update.pub"
           done
 
-      # The .deb updater artifacts (WP LP-14): each linux/*.deb must carry a
-      # detached signature that verifies against the client updater public key
-      # shipped in tauri.conf.json. The server hands that signature to the
-      # client, which checks it with the same key.
-      - name: Verify client deb signatures
+      # Every client updater artifact (one per target in Server/updater/assets.go:
+      # NSIS zip, AppImage tarball, .deb, APK) must be here exactly once and
+      # carry a .sig that verifies against the client updater public key in
+      # tauri.conf.json, naming this file and this version in its trusted
+      # comment. The server hands that signature to the client, which checks
+      # the same things with the same key. The script holds the logic and ci.yml
+      # self-tests it; minisign then verifies the same files independently.
+      - name: Verify client updater signatures
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          debs=(linux/*.deb)
-          if [ "${#debs[@]}" -ne 2 ]; then
-            echo "::error::expected two .deb files (amd64, arm64) in linux/, found ${#debs[@]}"
+          list="$RUNNER_TEMP/client-updater-artifacts.txt"
+          node scripts/release/verify-client-updater-signatures.mjs "$VERSION" windows linux android --verified-list "$list"
+          jq -r .plugins.updater.pubkey Client/src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/client_update.pub"
+          checked=0
+          while IFS= read -r f; do
+            base64 -d "$f.sig" > "$RUNNER_TEMP/client.minisig"
+            minisign -Vm "$f" -x "$RUNNER_TEMP/client.minisig" -p "$RUNNER_TEMP/client_update.pub"
+            checked=$((checked + 1))
+          done < "$list"
+          if [ "$checked" -eq 0 ]; then
+            echo "::error::no client updater artifact was verified"
             exit 1
           fi
-          jq -r .plugins.updater.pubkey Client/src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/client_update.pub"
-          for f in "${debs[@]}"; do
-            if [ ! -s "$f.sig" ]; then
-              echo "::error::$(basename "$f") has no .sig"
-              exit 1
-            fi
-            base64 -d "$f.sig" > "$RUNNER_TEMP/deb.minisig"
-            minisign -Vm "$f" -x "$RUNNER_TEMP/deb.minisig" -p "$RUNNER_TEMP/client_update.pub"
-          done
 
       # B6-1's contract with the updater, asserted rather than read off a
       # listing: each of the four assets serverDownloadAssetName resolves
