@@ -225,7 +225,7 @@ func BenchmarkReplaySelection(b *testing.B) {
 	rb := ws.NewEventRingBuffer(size)
 	payload := []byte(`{"seq":0,"type":"chat_message","payload":{"channel_id":1,"content":"bench"}}`)
 	for i := range size {
-		rb.Push(uint64(i+1), 0, payload) //nolint:gosec // loop index, never negative
+		rb.Push(uint64(i+1), 0, payload)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -246,7 +246,7 @@ func BenchmarkReplaySelectionFiltered(b *testing.B) {
 	for i := range size {
 		ch := int64(i%3 + 1)
 		payload := []byte(`{"seq":` + strconv.Itoa(i+1) + `,"type":"chat_message","payload":{"channel_id":` + strconv.FormatInt(ch, 10) + `,"content":"bench"}}`)
-		rb.Push(uint64(i+1), ch, payload) //nolint:gosec // loop index, never negative
+		rb.Push(uint64(i+1), ch, payload)
 	}
 	allowed := map[int64]bool{1: true, 2: true, 3: true}
 	readable := map[int64]bool{1: true, 2: true}

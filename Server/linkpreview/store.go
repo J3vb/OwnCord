@@ -235,7 +235,7 @@ func writeTemp(dir string, data []byte) (path string, err error) {
 
 // syncDir flushes a folder's entries. A failure is ignored: some filesystems refuse it.
 func syncDir(dir string) {
-	d, err := os.Open(dir) //nolint:gosec // dir is the store's own shard folder
+	d, err := os.Open(dir)
 	if err != nil {
 		return
 	}
@@ -253,7 +253,7 @@ func (s *Store) OpenImage(hash string) (*os.File, error) {
 	if !strings.HasPrefix(path, filepath.Clean(s.dir)+string(filepath.Separator)) {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidHash, hash)
 	}
-	f, err := os.Open(path) //nolint:gosec // hash validated as hex and the path kept inside the store
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("opening thumbnail: %w", err)
 	}

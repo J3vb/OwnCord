@@ -64,16 +64,16 @@ func (d *DB) DecrementMentionCounts(ctx context.Context, channelID int64, msgIDs
 		for rows.Next() {
 			var uid, count int64
 			if scanErr := rows.Scan(&uid, &count); scanErr != nil {
-				rows.Close() //nolint:errcheck // read path; the scan error is the one that matters
+				rows.Close()
 				return nil, fmt.Errorf("DecrementMentionCounts scan: %w", scanErr)
 			}
 			lowered[uid] = count
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close() //nolint:errcheck // read path; the rows error is the one that matters
+			rows.Close()
 			return nil, fmt.Errorf("DecrementMentionCounts rows: %w", err)
 		}
-		rows.Close() //nolint:errcheck // read path; a close error adds nothing over the committed txn
+		rows.Close()
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM mention_receipts WHERE message_id = ? AND channel_id = ?`,
 			msgID, channelID); err != nil {

@@ -35,7 +35,7 @@ func parseCallChannelID(msgType string, raw json.RawMessage) (int64, error) {
 // commandConstructors maps message types to payload parsers. Unexported to
 // prevent mutation; use getCommandConstructor.
 var commandConstructors = map[string]func(userID int64, reqID string, raw json.RawMessage) (Command, error){
-	MsgTypePing: func(userID int64, _ string, _ json.RawMessage) (Command, error) { //nolint:unparam // error always nil; signature dictated by map type
+	MsgTypePing: func(userID int64, _ string, _ json.RawMessage) (Command, error) {
 		return PingCmd{userID: userID}, nil
 	},
 
@@ -162,11 +162,11 @@ var commandConstructors = map[string]func(userID int64, reqID string, raw json.R
 		return VoiceJoinCmd{userID: userID, ChannelID: chID}, nil
 	},
 
-	MsgTypeVoiceLeave: func(userID int64, _ string, _ json.RawMessage) (Command, error) { //nolint:unparam // error always nil; signature dictated by map type
+	MsgTypeVoiceLeave: func(userID int64, _ string, _ json.RawMessage) (Command, error) {
 		return VoiceLeaveCmd{userID: userID}, nil
 	},
 
-	MsgTypeVoiceTokenRefresh: func(userID int64, _ string, _ json.RawMessage) (Command, error) { //nolint:unparam // error always nil; signature dictated by map type
+	MsgTypeVoiceTokenRefresh: func(userID int64, _ string, _ json.RawMessage) (Command, error) {
 		return VoiceTokenRefreshCmd{userID: userID}, nil
 	},
 

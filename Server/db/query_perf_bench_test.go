@@ -162,7 +162,7 @@ func (pb *perfBatch) flush() error {
 }
 
 func seedPerfDB(tx *sql.Tx) error {
-	rng := rand.New(rand.NewSource(perfSeed)) //nolint:gosec // G404: deterministic fixture, not security
+	rng := rand.New(rand.NewSource(perfSeed))
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	users := &perfBatch{tx: tx, prefix: `INSERT INTO users (id, username, password, role_id, status, created_at) VALUES `}

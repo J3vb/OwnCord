@@ -29,7 +29,7 @@ func RunHealthcheckCLI(cfgPath string) int {
 			TLSClientConfig: healthcheckTLSConfig(p.tlsMode, p.certFile, p.acmeDomain),
 		},
 	}
-	resp, err := client.Get(p.scheme + "://" + net.JoinHostPort(p.host, strconv.Itoa(p.port)) + "/health") //nolint:gosec // G704: loopback, or the address the operator's own config binds
+	resp, err := client.Get(p.scheme + "://" + net.JoinHostPort(p.host, strconv.Itoa(p.port)) + "/health")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "healthcheck: unreachable:", err)
 		return 1
@@ -174,7 +174,7 @@ func healthcheckTLSConfig(tlsMode, certFile, acmeDomain string) *tls.Config {
 // loadPinnedCert returns the DER of the first PEM certificate in path, or nil
 // when unavailable.
 func loadPinnedCert(path string) []byte {
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator's own configured cert file
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}

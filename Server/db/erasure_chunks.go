@@ -170,7 +170,7 @@ func recentMessagesByChannel(ctx context.Context, tx *sql.Tx, userID int64) (map
 	if err != nil {
 		return nil, fmt.Errorf("EraseAccount recent messages: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 	out := map[int64][]int64{}
 	for rows.Next() {
 		var channelID, id int64

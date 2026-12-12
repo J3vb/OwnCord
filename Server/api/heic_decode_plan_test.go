@@ -214,7 +214,7 @@ type readLog struct {
 
 func (r *readLog) ReadAt(p []byte, off int64) (int, error) {
 	r.mu.Lock()
-	r.reads = append(r.reads, [2]uint64{uint64(off), uint64(len(p))}) //nolint:gosec // test offsets are small
+	r.reads = append(r.reads, [2]uint64{uint64(off), uint64(len(p))})
 	r.mu.Unlock()
 	return r.Reader.ReadAt(p, off)
 }

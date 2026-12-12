@@ -20,7 +20,7 @@ func (f *fakeSystem) read() Reading {
 	defer f.mu.Unlock()
 	f.calls++
 	f.clock = f.clock.Add(Interval)
-	n := uint64(f.calls) //nolint:gosec // test counter
+	n := uint64(f.calls)
 	return Reading{
 		// 0.5 s of CPU per 5 s on 2 cores = 5%.
 		ProcCPU: time.Duration(f.calls) * 500 * time.Millisecond, ProcCPUOK: true,

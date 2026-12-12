@@ -159,7 +159,7 @@ func (d *DB) CreateWebhook(ctx context.Context, n NewWebhook) (*Webhook, error) 
 	if err != nil {
 		return nil, fmt.Errorf("CreateWebhook begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer tx.Rollback()
 	var count int64
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM webhooks`).Scan(&count); err != nil {
 		return nil, fmt.Errorf("CreateWebhook count: %w", err)
@@ -200,7 +200,7 @@ func (d *DB) UpdateWebhook(ctx context.Context, id int64, p WebhookPatch) (*Webh
 	if err != nil {
 		return nil, fmt.Errorf("UpdateWebhook begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer tx.Rollback()
 	q := d.q.WithTx(tx)
 	cur, err := getWebhookWith(ctx, q, id)
 	if err != nil {
@@ -317,7 +317,7 @@ func (d *DB) AuthenticateWebhook(ctx context.Context, id int64, tokenHash []byte
 	if err != nil {
 		return nil, fmt.Errorf("AuthenticateWebhook begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // read-only
+	defer tx.Rollback()
 	t, err := webhookTargetTx(ctx, tx, id, tokenHash)
 	if err != nil {
 		return nil, err
@@ -399,7 +399,7 @@ func (d *DB) CreateWebhookMessage(ctx context.Context, p WebhookPostParams) (*We
 	if err != nil {
 		return nil, fmt.Errorf("CreateWebhookMessage begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer tx.Rollback()
 	target, err := webhookTargetTx(ctx, tx, p.WebhookID, p.TokenHash)
 	if err != nil {
 		return nil, err

@@ -19,7 +19,7 @@ func TestKillOnCloseJob_KillsCompanionWhenHandleCloses(t *testing.T) {
 	bin, err := os.Executable()
 	mustDo(t, "Executable", err)
 	dir := t.TempDir()
-	cmd := exec.Command(bin, "--config", filepath.Join(dir, "livekit.yaml")) //nolint:gosec // G204: the test binary itself
+	cmd := exec.Command(bin, "--config", filepath.Join(dir, "livekit.yaml"))
 	cmd.Env = append(os.Environ(), "OWNCORD_LIVEKIT_TEST_PROCESS=graceful")
 	mustDo(t, "Start", cmd.Start())
 	exited := make(chan struct{})
@@ -53,9 +53,9 @@ func TestLiveKitProcess_CompanionJoinsKillOnCloseJob(t *testing.T) {
 
 	job, err := liveKitJob()
 	mustDo(t, "liveKitJob", err)
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid)) //nolint:gosec // G115: a Windows PID is a DWORD
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	mustDo(t, "OpenProcess", err)
-	defer windows.CloseHandle(h) //nolint:errcheck // test cleanup
+	defer windows.CloseHandle(h)
 	var inJob int32
 	r, _, callErr := windows.NewLazySystemDLL("kernel32.dll").NewProc("IsProcessInJob").
 		Call(uintptr(h), uintptr(job), uintptr(unsafe.Pointer(&inJob)))

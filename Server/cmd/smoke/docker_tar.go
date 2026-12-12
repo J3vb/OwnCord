@@ -54,7 +54,7 @@ func writeTarFile(r io.Reader, target string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, r); err != nil { //nolint:gosec // G110: the stream is this run's own data directory, from the local daemon
+	if _, err := io.Copy(f, r); err != nil {
 		_ = f.Close()
 		return err
 	}

@@ -84,7 +84,7 @@ func TestSetupWizard_ManualTLSWithAValidPairIsSaved(t *testing.T) {
 	if n := users(); n != 1 {
 		t.Errorf("user count = %d, want 1", n)
 	}
-	raw, err := os.ReadFile(cfgPath) //nolint:gosec // G304: the test's own temp file
+	raw, err := os.ReadFile(cfgPath)
 	if err != nil || !strings.Contains(string(raw), "manual") {
 		t.Errorf("config.yaml = %q (%v), want tls mode manual", raw, err)
 	}

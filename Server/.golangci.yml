@@ -31,6 +31,10 @@ linters:
     # tree had zero when this was enabled, so any finding is a regression.
     - nakedret # a bare `return` in a function with named results hides which value is live
 
+    # A //nolint that suppresses nothing fails, so a stale one cannot linger and
+    # silently cover a new finding on the same line later.
+    - nolintlint # every //nolint names its linter and still suppresses something
+
   settings:
     errcheck:
       # Read-side closes and rollbacks: the error that matters already came back
@@ -41,6 +45,11 @@ linters:
         - (*database/sql.Stmt).Close
         - (*database/sql.Tx).Rollback
         - (io.ReadCloser).Close
+    nolintlint:
+      allow-unused: false
+      require-specific: true
+      # Not require-explanation: most errcheck directives are bare, and the
+      # line they sit on says why.
     nakedret:
       # The tool default (30) only flags functions longer than 30 lines. The
       # rule here is "every return names its values", at any length.
@@ -114,6 +123,11 @@ linters:
       # more than one file — hence the whole package rather than main.go alone.
       - linters: [gosec]
         path: cmd/smoke/
+      # contextcheck reads a function-level //nolint:contextcheck itself, to stop
+      # the report travelling up to every caller, but golangci-lint never sees a
+      # finding at that spot, so nolintlint would call those directives unused.
+      - linters: [nolintlint]
+        text: 'for linter "contextcheck"'
 
 # gofmt is the required Go formatting gate (S-05). It lives here rather than as a
 # standalone CI step because `gofmt -l` prints offenders and still exits 0, so a

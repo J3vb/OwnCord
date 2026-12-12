@@ -59,7 +59,7 @@ func (d *DB) inGroupTx(ctx context.Context, op string, fn func(tx *sql.Tx, q *db
 	if err != nil {
 		return fmt.Errorf("%s begin tx: %w", op, err)
 	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after a successful Commit
+	defer func() { _ = tx.Rollback() }()
 
 	if err = fn(tx, d.q.WithTx(tx)); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -105,7 +105,7 @@ func groupMemberIDs(ctx context.Context, tx *sql.Tx, channelID int64) ([]int64, 
 	if err != nil {
 		return nil, fmt.Errorf("list members: %w", err)
 	}
-	defer func() { _ = rows.Close() }() //nolint:errcheck // read-only cursor
+	defer func() { _ = rows.Close() }()
 
 	var ids []int64
 	for rows.Next() {
@@ -182,7 +182,6 @@ func requireNoBlockedPair(ctx context.Context, tx *sql.Tx, fresh, all []int64) e
 			args = append(args, id)
 		}
 	}
-	//nolint:gosec // G202: only "?" placeholders are concatenated, ids are bound
 	query := `SELECT EXISTS (SELECT 1 FROM user_blocks
 	   WHERE (blocker_id IN (` + marks(len(fresh)) + `) AND blocked_id IN (` + marks(len(all)) + `))
 	      OR (blocked_id IN (` + marks(len(fresh)) + `) AND blocker_id IN (` + marks(len(all)) + `)))`

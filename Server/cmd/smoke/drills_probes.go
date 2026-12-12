@@ -26,7 +26,7 @@ type healthBody struct {
 
 // healthOf reads /health, decoding on 200 and 503: a degraded server answers 503 with the asserted reason.
 func healthOf() (healthBody, int, error) {
-	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+"/health", nil) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+"/health", nil)
 	if err != nil {
 		return healthBody{}, 0, err
 	}
@@ -149,7 +149,7 @@ func registerAccount(baseURL, invite, username, password string) (string, int64,
 }
 
 func authenticated(token string) (bool, string, error) {
-	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+"/api/v1/auth/me", nil) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+"/api/v1/auth/me", nil)
 	if err != nil {
 		return false, "", err
 	}
@@ -195,7 +195,7 @@ func readWhileRestoring(token string, channelID int64) <-chan string {
 	go func() {
 		defer close(out)
 		url := fmt.Sprintf("%s/api/v1/channels/%d/messages?limit=100", defaultBaseURL, channelID)
-		req, err := http.NewRequest(http.MethodGet, url, nil) //nolint:noctx // bounded by the client Timeout
+		req, err := http.NewRequest(http.MethodGet, url, nil)
 		if err != nil {
 			out <- "the reader never left: " + err.Error()
 			return
@@ -233,7 +233,7 @@ func uploadStatus(token string) (int, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	req, err := http.NewRequest(http.MethodPost, defaultBaseURL+"/api/v1/uploads", bytes.NewReader(body)) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodPost, defaultBaseURL+"/api/v1/uploads", bytes.NewReader(body))
 	if err != nil {
 		return 0, "", err
 	}
@@ -249,7 +249,7 @@ func uploadStatus(token string) (int, string, error) {
 }
 
 func backupStatus(token string) (int, string, error) {
-	req, err := http.NewRequest(http.MethodPost, defaultBaseURL+"/admin/api/backup", nil) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodPost, defaultBaseURL+"/admin/api/backup", nil)
 	if err != nil {
 		return 0, "", err
 	}

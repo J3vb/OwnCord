@@ -244,7 +244,7 @@ func TestNoAutomaticTelemetry_Capture(t *testing.T) {
 	// Positive control: the recorder sees a dial made through the default
 	// transport, so an empty capture above means nothing was dialled.
 	before := len(dials)
-	ctrl, err := http.Get(base + "/health") //nolint:noctx // positive control on a stopped server; the error is the point
+	ctrl, err := http.Get(base + "/health")
 	if err == nil {
 		_ = ctrl.Body.Close()
 	}
@@ -284,7 +284,7 @@ func waitHealthy(t *testing.T, client *http.Client, url string) {
 	// alone has taken 15s, so the deadline leaves generous headroom.
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := client.Get(url) //nolint:noctx // test poll
+		resp, err := client.Get(url)
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
@@ -309,7 +309,7 @@ func postJSONInto(t *testing.T, client *http.Client, url, token string, body any
 	if err != nil {
 		t.Fatalf("POST %s: %v", url, err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
+	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != want {
 		t.Fatalf("POST %s: status = %d, want %d; body = %s", url, resp.StatusCode, want, data)
@@ -329,7 +329,7 @@ func getJSONInto(t *testing.T, client *http.Client, url, token string, into any)
 	if err != nil {
 		t.Fatalf("GET %s: %v", url, err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
+	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET %s: status = %d; body = %s", url, resp.StatusCode, data)

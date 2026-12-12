@@ -108,15 +108,15 @@ func closeMergeInput(ms *MarkerStore) {
 
 // copyMarkerFile copies src to dst; a missing src copies nothing.
 func copyMarkerFile(src, dst string) error {
-	in, err := os.Open(src) //nolint:gosec // G304: a marker file the restore names
+	in, err := os.Open(src)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("marker merge: opening %s: %w", src, err)
 	}
-	defer in.Close()                                                           //nolint:errcheck
-	outFile, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: the restore's own work file
+	defer in.Close() //nolint:errcheck
+	outFile, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("marker merge: creating %s: %w", dst, err)
 	}
@@ -184,7 +184,7 @@ func mergeMarkerInto(ctx context.Context, base, other *MarkerStore) error {
 	if err != nil {
 		return fmt.Errorf("marker merge: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck
+	defer tx.Rollback()
 	stmts := []string{
 		`INSERT INTO main.deletion_markers (subject_token, scope, channel_id, cutoff, state, erased_at, replays, last_replay, sweep_id)
 		 SELECT subject_token, scope, channel_id, cutoff, state, erased_at, replays, last_replay, sweep_id FROM other.deletion_markers WHERE true
