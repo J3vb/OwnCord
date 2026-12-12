@@ -220,3 +220,31 @@ func TestSettingsSchema_PinnedFacts(t *testing.T) {
 		t.Errorf("afk_timeout_seconds: %+v", afk)
 	}
 }
+
+// Each declared default is what the server applies while no row is stored: the reader gives the same value
+// for a missing (blank) row and for the default, so the panel never shows the opposite of what is in force.
+func TestSettingsSchema_DefaultsMatchReaders(t *testing.T) {
+	t.Parallel()
+	byKey := map[string]SettingSchema{}
+	for _, s := range SettingsSchema() {
+		byKey[s.Key] = s
+	}
+	readers := map[string]func(string) string{
+		VoiceOwnerMovableKey:        func(v string) string { return strconv.FormatBool(VoiceOwnerMovable(v)) },
+		GameActivityEnabledKey:      func(v string) string { return strconv.FormatBool(GameActivityEnabled(v)) },
+		VoiceTextChatEnabledKey:     func(v string) string { return strconv.FormatBool(VoiceTextChatEnabled(v)) },
+		AFKTimeoutKey:               func(v string) string { return strconv.Itoa(AFKTimeoutSeconds(v)) },
+		VoiceMaxVideoKbpsKey:        func(v string) string { return strconv.Itoa(VoiceMaxVideoBitrate(v)) },
+		DefaultNotificationLevelKey: DefaultNotificationLevel,
+	}
+	for key, read := range readers {
+		s := byKey[key]
+		if s.Default == nil {
+			t.Errorf("%s declares no default", key)
+			continue
+		}
+		if got, want := read(*s.Default), read(""); got != want {
+			t.Errorf("%s: the declared default %q reads as %s, a missing row as %s", key, *s.Default, got, want)
+		}
+	}
+}

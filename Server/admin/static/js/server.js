@@ -21,7 +21,7 @@ function parseSettingsSchema(body){
   if(!body||!Array.isArray(body.settings))return null;
   const out={};
   body.settings.forEach(r=>{if(r&&typeof r.key==='string')out[r.key]=r});
-  const usable=k=>Object.hasOwn(out,k)&&(out[k].kind!=='int'||(Number.isInteger(out[k].min)&&Number.isInteger(out[k].max)));
+  const usable=k=>Object.hasOwn(out,k)&&(out[k].kind!=='int'||(Number.isInteger(out[k].min)&&Number.isInteger(out[k].max)))&&(out[k].kind!=='enum'||(Array.isArray(out[k].options)&&out[k].options.length>0));
   return SETTINGS_KEYS.every(usable)?out:null;
 }
 /* Whether an int setting's schema row accepts raw as typed (digits only, as the field sends it). */
@@ -271,7 +271,7 @@ async function renderSettings(){
   let settings,facts=null,schemaErr='';
   try{settings=await api('GET','/settings')}catch(e){return'<div class="page-title">Settings</div><p style="color:var(--text-danger)">'+esc(e.message)+'</p>'}
   try{state._settingsSchema=parseSettingsSchema(await api('GET','/settings/schema'))}catch(e){state._settingsSchema=null;schemaErr=e.message||''}
-  if(!state._settingsSchema)return'<div class="page-title">Settings</div><p class="callout-warning" id="settingsSchemaError" role="alert">'+esc('The settings could not be shown: the server did not send their limits'+(schemaErr?' ('+schemaErr+')':'')+'. Nothing was changed, and nothing can be saved here until they load. Reload the page to try again.')+'</p>';
+  if(!state._settingsSchema)return'<div class="page-title">Settings</div><p class="callout-warning" id="settingsSchemaError" role="alert">'+esc('The settings could not be shown: the server did not send their limits'+(schemaErr?' ('+schemaErr+')':'')+'. Nothing was changed, and nothing can be saved here until they load.')+'</p><button class="btn btn-accent" data-action="renderContent">Retry</button>';
   try{facts=await api('GET','/config')}catch(e){}
   EXT_KEYS.forEach(k=>{if(!(k in settings)&&facts&&Array.isArray(facts[k]))settings[k]=facts[k].join(',')});
   state._settings={...settings};
@@ -549,8 +549,8 @@ function discardSettings(){renderContent()}
 
 async function saveSettings(){
   const btn=document.getElementById('saveSettingsBtn');
-  if(btn instanceof HTMLButtonElement){if(btn.disabled)return;btn.disabled=true}
   if(!state._settingsSchema){showToast('Not saved: the settings\' limits did not load. Reload the page to try again.','error');return}
+  if(btn instanceof HTMLButtonElement){if(btn.disabled)return;btn.disabled=true}
   const body=settingsDiff(settingsFormValues(SETTINGS_KEYS));
   if(!Object.keys(body).length){setSettingsChanged(false);showToast('Settings saved');return}
   const bad=raidSettingsProblem(body);
