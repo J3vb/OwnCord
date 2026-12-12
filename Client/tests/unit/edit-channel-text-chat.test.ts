@@ -27,12 +27,13 @@ function voice(textChat?: "on" | "off"): Channel {
   } as Channel;
 }
 
+function input(value = ""): HTMLInputElement {
+  const el = document.createElement("input");
+  el.value = value;
+  return el;
+}
+
 function fieldsFor(ch: Channel) {
-  const input = (value = ""): HTMLInputElement => {
-    const el = document.createElement("input");
-    el.value = value;
-    return el;
-  };
   const select = document.createElement("select");
   select.appendChild(new Option("", "0"));
   const slow = document.createElement("select");
