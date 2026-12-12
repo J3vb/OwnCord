@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import test from "node:test";
 import { resolveStrict, summarise } from "./run.mjs";
 
@@ -250,13 +250,14 @@ test("a failing check preserves its exit code and stops later steps", () => {
     mkdirSync(join(fixture, "Client"));
     mkdirSync(join(fixture, "scripts", "checks"));
     copyFileSync(runner, join(fixture, "scripts", "run.mjs"));
+    writeFileSync(join(fixture, "scripts", "checks", "check-doc-citations.test.mjs"), "");
     writeFileSync(
-      join(fixture, "scripts", "checks", "check-doc-counts.mjs"),
+      join(fixture, "scripts", "checks", "check-doc-citations.mjs"),
       "process.exitCode = 7;",
     );
     const marker = join(fixture, "unexpected-next-step");
     writeFileSync(
-      join(fixture, "scripts", "checks", "check-doc-citations.test.mjs"),
+      join(fixture, "scripts", "checks", "check-migrations.test.mjs"),
       `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "ran");`,
     );
     const result = spawnSync(
@@ -269,7 +270,7 @@ test("a failing check preserves its exit code and stops later steps", () => {
       },
     );
     assert.equal(result.status, 7, result.stderr);
-    assert.match(result.stderr, /FAILED: node scripts\/checks\/check-doc-counts.mjs exited 7/);
+    assert.match(result.stderr, /FAILED: node scripts\/checks\/check-doc-citations.mjs exited 7/);
     assert.equal(existsSync(marker), false, "later check did not run");
     assert.doesNotMatch(result.stdout, /check:docs: passed/);
   } finally {
@@ -424,6 +425,10 @@ test("Windows npm and npx launch without a shell and preserve argument boundarie
     writeFileSync(join(cliDir, "npm-cli.js"), cli);
     writeFileSync(join(cliDir, "npx-cli.js"), cli);
     const filename = "Client/src/assets/logo with spaces & symbols.svg";
+    // run.mjs lists only files that exist, as a deleted-but-tracked path would
+    // make prettier fail on a file that is not there.
+    mkdirSync(join(fixture, "Client", "src", "assets"), { recursive: true });
+    writeFileSync(join(fixture, filename), "<svg/>");
     const preload =
       "data:text/javascript," +
       encodeURIComponent(
@@ -478,4 +483,111 @@ test("Windows npm and npx launch without a shell and preserve argument boundarie
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
+});
+
+// ── ci.yml and the local task lists ─────────────────────────────────────────
+//
+// The rule: every Node self-test (`node --test <file>`) and every
+// `scripts/checks/*.mjs` gate that ci.yml runs is also a step of some task
+// here, or is listed below with the reason it cannot run locally. Paths are
+// compared repository-relative, so a step run from Client/ as `../scripts/x`
+// and one run from the root as `scripts/x` are the same step.
+
+const REPO = fileURLToPath(new URL("..", import.meta.url));
+
+// Gates ci.yml runs that no run.mjs task carries, each with the reason.
+const CI_ONLY_NODE_STEPS = {
+  "run:scripts/checks/osv-pr-diff.mjs":
+    "needs the pull request's base SHA and osv-scanner; the ci-check skill runs osv-scanner itself",
+  "run:scripts/checks/osv-stale-ignores.mjs": "needs osv-scanner on PATH",
+  "run:scripts/checks/check-test-duplication.mjs":
+    "slow over the whole tree; the ci-check skill runs it for the changed targets",
+};
+
+/** Resolve a script path named on a ci.yml line to one repository path. */
+function resolveCiPath(raw) {
+  const hits = new Set(
+    [raw, `Client/${raw}`, `Server/${raw}`]
+      .map((p) => posix.normalize(p))
+      .filter((p) => !p.startsWith("..") && existsSync(join(REPO, p))),
+  );
+  assert.equal(
+    hits.size,
+    1,
+    `ci.yml names ${raw}, which resolves to ${[...hits].join(", ") || "no file"}`,
+  );
+  return [...hits][0];
+}
+
+/** `test:<path>` and `run:<path>` keys for the Node steps a ci.yml text runs. */
+function ciNodeSteps(yml) {
+  const keys = new Set();
+  for (const rawLine of yml.split("\n")) {
+    const line = rawLine.replace(/^\s*#.*$/, "").replace(/^\s*(-\s*)?run:\s*/, "");
+    for (const m of line.matchAll(
+      /(?:^|[\s;&|(!])node\s+(--test\s+)?((?:[^\s;&|)"']+\.mjs\s*)+)/g,
+    )) {
+      const files = m[2].trim().split(/\s+/);
+      if (m[1]) for (const f of files) keys.add(`test:${resolveCiPath(f)}`);
+      else if (/(^|\/)scripts\/checks\/[^/]+\.mjs$/.test(files[0]))
+        keys.add(`run:${resolveCiPath(files[0])}`);
+    }
+  }
+  return keys;
+}
+
+/** The same keys for every Node step of every run.mjs task. */
+function localNodeSteps() {
+  const result = list("--list", "--json");
+  assert.equal(result.status, 0, result.stderr);
+  const keys = new Set();
+  for (const steps of Object.values(JSON.parse(result.stdout))) {
+    for (const s of steps) {
+      if (s.cmd !== "node") continue;
+      const isTest = s.args[0] === "--test";
+      for (const a of s.args.filter((x) => x.endsWith(".mjs"))) {
+        keys.add(`${isTest ? "test" : "run"}:${posix.normalize(posix.join(s.cwd, a))}`);
+      }
+    }
+  }
+  return keys;
+}
+
+test("every Node gate ci.yml runs is in a run.mjs task or named as CI-only", () => {
+  const yml = readFileSync(join(REPO, ".github/workflows/ci.yml"), "utf8");
+  // The two root jobs run the lists themselves rather than respelling them.
+  assert.match(yml, /^\s+run: npm run check:docs$/m);
+  assert.match(yml, /^\s+run: npm run check:hygiene$/m);
+  const ci = ciNodeSteps(yml);
+  assert.ok(ci.size >= 5, `parsed only ${ci.size} Node steps out of ci.yml; did its shape move?`);
+  const local = localNodeSteps();
+  const missing = [...ci].filter((k) => !local.has(k) && !Object.hasOwn(CI_ONLY_NODE_STEPS, k));
+  assert.deepEqual(
+    missing,
+    [],
+    "ci.yml runs these, but no scripts/run.mjs task does, so the local check would pass " +
+      "where CI fails. Add each to the matching CHECK_* list (and have ci.yml run that " +
+      "list), or name it in CI_ONLY_NODE_STEPS with the reason.",
+  );
+  const stale = Object.keys(CI_ONLY_NODE_STEPS).filter((k) => !ci.has(k) || local.has(k));
+  assert.deepEqual(stale, [], "CI_ONLY_NODE_STEPS entries that no longer apply");
+});
+
+test("the ci.yml parser reads test lists, working-directory paths and checks scripts only", () => {
+  const keys = ciNodeSteps(
+    [
+      "      - run: node --test scripts/run.test.mjs scripts/ci-select.test.mjs",
+      "        run: |",
+      "          node --test ../scripts/checks/check-tauri-versions.test.mjs",
+      "          node ../scripts/checks/check-tauri-versions.mjs",
+      "          if ! node scripts/ci-select.mjs --all; then",
+      "      # node --test scripts/merge-ledger.test.mjs",
+    ].join("\n"),
+  );
+  assert.deepEqual([...keys].sort(), [
+    "run:scripts/checks/check-tauri-versions.mjs",
+    "test:scripts/checks/check-tauri-versions.test.mjs",
+    "test:scripts/ci-select.test.mjs",
+    "test:scripts/run.test.mjs",
+  ]);
 });

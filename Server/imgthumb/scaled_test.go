@@ -99,6 +99,24 @@ func TestFit_RefusesWhatItCannotOrShouldNotDecode(t *testing.T) {
 	}
 }
 
+// A well-formed image that would decode fine is still refused when its header puts the decode past
+// MaxDecodeBytes. A 1-bit paletted PNG is a few KB on disk but counts 4 bytes a pixel.
+func TestFit_RefusesAValidImageOverTheDecodeBudget(t *testing.T) {
+	w := 5120
+	h := int(MaxDecodeBytes/4)/w + 1
+	img := image.NewPaletted(image.Rect(0, 0, w, h), color.Palette{color.Black, color.White})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, format, err := image.DecodeConfig(bytes.NewReader(buf.Bytes())); err != nil || format != "png" || cfg.Width != w || cfg.Height != h {
+		t.Fatalf("fixture header = %dx%d %s (%v)", cfg.Width, cfg.Height, format, err)
+	}
+	if s, ok := Fit(buf.Bytes(), 640); ok {
+		t.Errorf("Fit decoded a %dx%d image past the budget into %dx%d", w, h, s.Width, s.Height)
+	}
+}
+
 // FuzzFit throws untrusted bytes at the fetched-image path. Fit must return
 // without a panic and, when it accepts, a result that fits the box.
 func FuzzFit(f *testing.F) {

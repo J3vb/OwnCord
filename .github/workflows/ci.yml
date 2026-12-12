@@ -173,12 +173,13 @@ jobs:
 
   # D3 of the pain-points report: cheap Go checks ran only as the last steps of
   # each 20-27 minute server leg, so a lint or invariant failure was found after
-  # the race tests. This job is deliberately additive: it runs the same checks
-  # early for fast feedback, and every step it mirrors stays in the required
-  # `Server Build & Test` legs (for a changelog-only selection, the ubuntu
-  # leg's "Changelog gate" step), so no gating is moved off a required context
-  # and no required-check name changes. A lint or invariant failure now reports in
-  # minutes instead of after the 20-minute race step.
+  # the race tests. This job runs the same checks early for fast feedback, and
+  # every step it mirrors stays in the required `Server Build & Test` legs (for
+  # a changelog-only selection, the ubuntu leg's "Changelog gate" step). Its
+  # `otel,wazero` lint step exists only here, which is why this job is itself a
+  # required context in docs/plans/b0-dev-branch-protection.sh. A lint or
+  # invariant failure now reports in minutes instead of after the 20-minute
+  # race step.
   #
   # Gated on the `server` capability like the other server jobs, so a client-only
   # PR does not pay for it, and also on `changelog`: its document gates run
@@ -204,6 +205,9 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+
+      - name: Download Go modules
+        run: bash ../scripts/ci/retry.sh 3 go mod download
 
       # The architectural invariants (file sizes, the db import boundary, the
       # authz chokepoint, syncutil locks, egress sites). Inside `go test -race
@@ -352,6 +356,14 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+
+      # Modules come from proxy.golang.org, which can reset a stream. Every Go
+      # job downloads them in a retried step of its own, so a blip there does
+      # not fail a build or test step. Tests themselves are never retried.
+      - name: Download Go modules
+        if: env.RUN_SERVER != 'false' || (matrix.os == 'ubuntu-latest' && env.RUN_CHANGELOG != 'false')
+        shell: bash
+        run: bash ../scripts/ci/retry.sh 3 go mod download
 
       # A CHANGELOG.md edit selects `changelog`, not `server` (ci-select.mjs), so
       # a client PR's changelog line does not pay for the race legs. Its one
@@ -636,6 +648,9 @@ jobs:
           check-latest: true
           cache-dependency-path: Server/go.sum
 
+      - name: Download Go modules
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+
       # install-livekit.mjs below is a node script.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -737,6 +752,9 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+
+      - name: Download Go modules
+        run: bash ../scripts/ci/retry.sh 3 go mod download
 
       - name: Run tests with race detection and coverage
         # -p 2: each package already runs its tests in parallel, so two at a
@@ -977,18 +995,11 @@ jobs:
   # and must stay green — never "fix" a failing test by editing its assertions.
   # ubuntu-latest for the same reason as client-check above: jsdom-only vitest
   # with no platform-conditional code under test.
-  # The automated half of G-04: a WATCHED document that states a finding count
-  # the ledger contradicts fails here instead of quietly misleading a reader.
-  # Coverage is OPT-IN, not automatic — only the documents in
-  # check-doc-counts.mjs's WATCHED list are read, and a new count-carrying
-  # document is unchecked until it is added there. That is deliberate: most plan
-  # and scorecard documents state counts as DATED evidence ("totals 315 fixed /
-  # 59 open -> 320 fixed / 54 open" for a run on a given day), correct as
-  # written and wrong to rewrite when the ledger moves on. Watch a document only
-  # when its counts are meant to track the live ledger.
-  # Deliberately tiny — no npm ci, because the script imports nothing outside
-  # node:. It also runs its own selftest, since the whole check rests on
-  # patterns narrow enough not to cry wolf.
+  # Text and Node-only gates that every pull request reaches whatever its diff
+  # selects. The steps are scripts/run.mjs's check:docs list, the same one the
+  # ci-check skill runs locally, so the two cannot drift; scripts/run.test.mjs
+  # fails when this file runs a Node self-test that no run.mjs task carries.
+  # No npm ci: every script in the list imports only node: modules.
   docs-consistency:
     name: Docs & Ledger Consistency
     runs-on: ubuntu-latest
@@ -1004,109 +1015,14 @@ jobs:
         with:
           node-version: 26
 
-      - name: Check k6 harness measurement contracts (offline)
-        run: node --test Server/scripts/k6/ws-load.test.mjs
-
-      - name: Self-test the nightly query benchmark gate
-        run: node --test Server/scripts/bench/bench-gate.test.mjs
-
-      - name: Self-test the count matcher
-        run: node --test scripts/checks/check-doc-counts.test.mjs
-
-      - name: Documents must agree with the findings ledger
-        run: node scripts/checks/check-doc-counts.mjs
-
-      # A reference document that cites a repository path which no longer
-      # exists reads fine and proves nothing. This lived inside
-      # Server/migrations/community_services_doc_test.go until the change
-      # selector landed: the cited paths are mostly under Client/ and docs/,
-      # and a diff confined to those selects no server job, so the gate was
-      # skipped by exactly the pull requests most likely to break it and the
-      # dangling citation merged green. It belongs in this job because it
-      # reads only Markdown and the existence of paths — no Go toolchain, no
-      # selection. Self-tested first, for the same reason the two matchers
-      # above are.
-      - name: Self-test the citation checker
-        run: node --test scripts/checks/check-doc-citations.test.mjs
-
-      - name: Watched documents must not cite paths that do not exist
-        run: node scripts/checks/check-doc-citations.mjs
-
-      # OC-0395. A migration is recorded by filename with no content hash, so
-      # editing one that has already shipped repairs nothing for the
-      # installations that applied it and no error is ever raised. Self-tested
-      # first, for the same reason the count matcher is.
-      - name: Self-test the migration-immutability matcher
-        run: node --test scripts/checks/check-migrations.test.mjs
-
-      - name: Shipped migrations must not be edited
-        run: node scripts/checks/check-migrations.mjs
-
-      # Plan and ticket ids in code comments are a shrink-only count per file
-      # (docs/code-style.md, "Comments"). It reads only tracked source text.
-      - name: Self-test the comment id counter
-        run: node --test scripts/checks/check-comment-ids.test.mjs
-
-      - name: Comment ids must not grow
-        run: node scripts/checks/check-comment-ids.mjs
-
-      # Every OWNCORD-PATCH marker in the vendored livekit crate has an entry in
-      # its OWNCORD-PATCH.md, and every entry still has a marker.
-      - name: Vendored livekit patches are documented
-        run: node --test scripts/checks/check-vendor-patches.test.mjs
-
-      - name: Ledger schema is valid
-        run: node .superpowers/render-ledger.mjs --check
+      - name: Docs, ledger and script self-tests
+        run: npm run check:docs
 
       # release.yml writes protocol_epoch into the signed server-update
       # manifest with exactly this command, and release.yml only runs at tag
       # time — so the read is proven here, on every pull request.
       - name: protocol_epoch is readable the way release.yml reads it
         run: test "$(jq -e '.protocol_epoch' protocol/schema.json)" -ge 1
-
-      # R-09 / RL-16. The release gate itself is only invoked for real at tag
-      # time, which is the wrong place to find a bug in it — so its decision
-      # logic is exercised here, on every pull request, against fixtures. Same
-      # reason Server/scripts/docker-smoke.sh is called from all three
-      # workflows (ci.yml, release.yml, nightly-docker-smoke.yml).
-      # This also parses the required-check list out of
-      # b0-dev-branch-protection.sh, so a change to that list's shape fails here
-      # rather than silently weakening the gate.
-      - name: Self-test the release gate
-        run: node --test scripts/release/verify-gate-evidence.test.mjs
-
-      # The nightly-drills gate in release.yml, exercised on a recorded API
-      # response for the same reason as the step above.
-      - name: Self-test the nightly drills release gate
-        run: node --test scripts/release/verify-nightly-drills.test.mjs
-
-      # The release-status gate in release.yml, on fixtures and on the real
-      # docs/STATUS.md, for the same reason.
-      - name: Self-test the release status gate
-        run: node --test scripts/release/verify-release-status.test.mjs
-
-      # The release-notes gate in release.yml, on fixtures and on the real
-      # CHANGELOG.md's Unreleased list, for the same reason.
-      - name: Self-test the release notes gate
-        run: node --test scripts/release/verify-release-notes.test.mjs scripts/release/release-page-notes.test.mjs
-
-      - name: Self-test the Claude Code Bash hook
-        run: node --test scripts/claude-hook.test.mjs
-
-      - name: Self-test the findings-ledger merge driver
-        run: node --test scripts/merge-ledger.test.mjs
-
-      - name: Self-test the PR advisory diff
-        run: node --test scripts/checks/osv-pr-diff.test.mjs
-
-      - name: Self-test the stale osv-scanner ignore check
-        run: node --test scripts/checks/osv-stale-ignores.test.mjs
-
-      - name: Self-test the CI cost report
-        run: node --test scripts/ci/ci-cost-report.test.mjs
-
-      - name: Self-test the nightly fuzz runner
-        run: node --test scripts/ci/fuzz-ci.test.mjs
 
       # RL-07. FINDINGS.md is not tracked, so it cannot drift -- but L-07 also
       # asks that the rendering be reproducible and that CI reject a generation
@@ -1190,9 +1106,6 @@ jobs:
       # Duplicated lines in the tests and the production code of the client,
       # the server and the Rust shell are shrink-only shares
       # (docs/code-style.md, "Tests"). jscpd comes from the root install above.
-      - name: Self-test the test duplication ratchet
-        run: node --test scripts/checks/check-test-duplication.test.mjs
-
       - name: Test duplication must not grow
         run: node scripts/checks/check-test-duplication.mjs
 
@@ -1711,6 +1624,10 @@ jobs:
           check-latest: true
           cache-dependency-path: Server/go.sum
 
+      - name: Download Go modules
+        working-directory: Server/
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -1788,7 +1705,8 @@ jobs:
 
   # The shell specs under Command Deck, against the same built assets as the
   # parity job. The spec list is the `testMatch` in
-  # Client/tests/e2e/config/playwright.config.deck.ts. Not yet a required check.
+  # Client/tests/e2e/config/playwright.config.deck.ts. A required context in
+  # docs/plans/b0-dev-branch-protection.sh.
   client-e2e-deck:
     name: Client E2E (Deck)
     needs: changes
@@ -2039,6 +1957,9 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        run: bash ../scripts/ci/retry.sh 3 go mod download
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2094,6 +2015,9 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        run: bash ../scripts/ci/retry.sh 3 go mod download
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2148,6 +2072,10 @@ jobs:
           go-version: "1.27"
           check-latest: true
           cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        shell: bash
+        run: bash ../scripts/ci/retry.sh 3 go mod download
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -2290,6 +2218,13 @@ jobs:
           key: android-gradle-${{ runner.os }}-${{ hashFiles('Client/src-tauri/gen/android/**/*.gradle*', 'Client/src-tauri/gen/android/**/gradle-wrapper.properties', 'Client/src-tauri/gen/android/**/robolectric.properties') }}
           restore-keys: |
             android-gradle-${{ runner.os }}-
+
+      # Robolectric fetches its android-all jar from Maven Central inside the
+      # test task, in one try. Fetch it here, with retries, when the cache
+      # above did not have it; this step only warns if it cannot.
+      - name: Prefetch the Robolectric android-all jar
+        working-directory: .
+        run: node scripts/ci/robolectric-prefetch.mjs
 
       - name: Install npm dependencies
         run: npm ci
@@ -2447,6 +2382,29 @@ jobs:
             echo "$d refused Node 24: $(grep -m1 EBADENGINE <<<"$out")"
           done
 
+  # Warns, never fails, when the newest finished CI run on dev is red, so an
+  # author sees it before merging on top of a broken dev. Pull requests into
+  # dev only; one API read, no build.
+  dev-status:
+    name: Dev CI Status
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - name: Warn when dev's newest finished CI run is red
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-rerun.mjs dev-status
+
   # A failed job gets one automatic re-run (@J3vb, 2026-10-27): a test that
   # fails once and passes on its in-job retry still fails its job
   # (failOnFlakyTests), and a lane used to lose a cycle re-running it by hand.
@@ -2456,6 +2414,8 @@ jobs:
   # repository and pushes to dev: a fork's or Dependabot's token cannot
   # dispatch, and main's runs are release evidence that should show the first
   # result. `needs` lists every other job in this file; add a new one there.
+  # ci-rerun.yml writes attempt 1's failed jobs to its own summary before it
+  # re-runs them, and leaves a dev run red when dev has already moved on.
   retry-failed:
     name: Re-run failed jobs once
     needs:
@@ -2485,6 +2445,7 @@ jobs:
       - client-native
       - node-policy
       - android-build
+      - dev-status
     if: >-
       ${{ always() && github.run_attempt == 1
       && contains(needs.*.result, 'failure')
