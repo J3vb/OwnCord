@@ -39,6 +39,7 @@ func seedCompletedVoiceClient(t *testing.T, ctx context.Context, database *db.DB
 	return c
 }
 
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceEviction_TimeoutPreservesWhileConnectVoiceRevokeEvictsLiveAndParked(t *testing.T) {
 	withGraceWindow(t, 15*time.Second)
 	ctx := context.Background()
@@ -137,6 +138,7 @@ func uidTimedOutRole(t *testing.T, database *db.DB, uid int64) int64 {
 	return u.RoleID
 }
 
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceReconnect_ParkedRevokedBeforeAndAtReconnectIsBlocked(t *testing.T) {
 	withGraceWindow(t, 15*time.Second)
 	ctx := context.Background()
@@ -306,6 +308,7 @@ func assertVoiceLeaveWithoutE2EEAnnounce(t *testing.T, peerSend <-chan []byte) {
 	}
 }
 
+//nolint:paralleltest // sets freshConnectPreRegisterRaceHook, handleReconnectPostCheckPreRegisterRaceHook, voiceGraceWindow
 func TestHandshake_AbortedSessionSkipsE2EEFanoutAndCleanResumeSyncs(t *testing.T) {
 	withGraceWindow(t, 15*time.Second)
 	database := newHarvestVoiceDB(t)

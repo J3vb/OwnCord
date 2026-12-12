@@ -101,6 +101,7 @@ func seedTokenRefreshUser(t *testing.T, database *db.DB, userID, roleID int64) {
 }
 
 func TestVoiceTokenRefreshV2_HappyPath(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{
@@ -129,6 +130,7 @@ func TestVoiceTokenRefreshV2_HappyPath(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_NotInVoice(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 0}
@@ -139,6 +141,7 @@ func TestVoiceTokenRefreshV2_NotInVoice(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_RateLimited(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100, VoiceJoinToken: "t"}
@@ -152,6 +155,7 @@ func TestVoiceTokenRefreshV2_RateLimited(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_TokenGenNil(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	deps.TokenGen = nil
 	cmd := VoiceTokenRefreshCmd{userID: 1}
@@ -163,6 +167,7 @@ func TestVoiceTokenRefreshV2_TokenGenNil(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_GenerateTokenError(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	deps.TokenGen = &mockTokenGen{err: context.DeadlineExceeded, url: "ws://lk:7880"}
 	cmd := VoiceTokenRefreshCmd{userID: 1}
@@ -174,6 +179,7 @@ func TestVoiceTokenRefreshV2_GenerateTokenError(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_IsKeyHolderReflectedInReply(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	deps.KeyHolder = &mockKeyHolder{isHolder: false}
 	cmd := VoiceTokenRefreshCmd{userID: 1}
@@ -198,6 +204,7 @@ func TestVoiceTokenRefreshV2_IsKeyHolderReflectedInReply(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_NoEvents(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100, VoiceJoinToken: "t"}
@@ -210,6 +217,7 @@ func TestVoiceTokenRefreshV2_NoEvents(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_PermissionsPassedToTokenGen(t *testing.T) {
+	t.Parallel()
 	// Use a capturing mock to verify permissions are forwarded. The fixture role
 	// holds CONNECT_VOICE (so the token is minted at all) but none of
 	// SPEAK_VOICE / USE_VIDEO / SHARE_SCREEN, so each publish grant must be
@@ -250,6 +258,7 @@ func TestVoiceTokenRefreshV2_PermissionsPassedToTokenGen(t *testing.T) {
 // longer allowed in. The refusal must also evict, or the live SFU session
 // simply outlives the permission.
 func TestVoiceTokenRefreshV2_RevokedConnectVoiceRefusedAndEvicts(t *testing.T) {
+	t.Parallel()
 	deps, database := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100, VoiceJoinToken: "t"}

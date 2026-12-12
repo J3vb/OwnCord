@@ -88,6 +88,7 @@ func (f *roleRoundVoiceFixture) assertEvicted(t *testing.T) {
 // above roleRefreshState.flushMu, so under -tags deadlock this also proves it runs after the round
 // released flushMu.
 func TestFlushRoleRefresh_EvictsVoiceUsersWhoLostConnect(t *testing.T) {
+	t.Parallel()
 	f := newRoleRoundVoiceFixture(t)
 	f.h.EnqueueRoleRefresh(RoleRefresh{Visibility: []int64{f.liveUID, f.parkedUID}})
 	if d := f.h.flushRoleRefresh(context.Background()); d != 0 {
@@ -100,6 +101,7 @@ func TestFlushRoleRefresh_EvictsVoiceUsersWhoLostConnect(t *testing.T) {
 // round listed its users (between leaving the hub and parking) is still re-checked. A round
 // scoped to named users leaves other parked calls alone.
 func TestEvictRoleRoundVoice_AllUsersRoundRereadsParkedUsers(t *testing.T) {
+	t.Parallel()
 	f := newRoleRoundVoiceFixture(t)
 	f.h.evictRoleRoundVoice(context.Background(), roleVoiceRecheck{users: []int64{f.liveUID}})
 	if f.h.voiceHub.reg.voiceGrace.get(f.parkedUID) == nil {
@@ -111,6 +113,8 @@ func TestEvictRoleRoundVoice_AllUsersRoundRereadsParkedUsers(t *testing.T) {
 
 // A user listed as connected whose socket parks its call only after the user's own check is
 // still re-checked by an all-users round, in the pass over parked users.
+//
+//nolint:paralleltest // sets roleRoundVoiceCheckedHook
 func TestEvictRoleRoundVoice_AllUsersRoundRechecksUserParkedAfterOwnCheck(t *testing.T) {
 	f := newRoleRoundVoiceFixture(t)
 	grace := &f.h.voiceHub.reg.voiceGrace
@@ -132,6 +136,7 @@ func TestEvictRoleRoundVoice_AllUsersRoundRechecksUserParkedAfterOwnCheck(t *tes
 
 // An all-connected round reaches a parked user too, though no socket of theirs is connected.
 func TestFlushRoleRefresh_AllConnectedEvictsParkedVoiceUser(t *testing.T) {
+	t.Parallel()
 	f := newRoleRoundVoiceFixture(t)
 	f.h.EnqueueRoleRefresh(RoleRefresh{AllConnected: true})
 	if d := f.h.flushRoleRefresh(context.Background()); d != 0 {

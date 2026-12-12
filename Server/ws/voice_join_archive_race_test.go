@@ -30,6 +30,8 @@ func (s *snapshotSignalStore) ChannelStates(ctx context.Context, channelID int64
 // precheck passed, and the archive's voice cleanup snapshots the join's committed row but then
 // waits on the member lock the join holds. The join must undo itself instead of handing out a
 // token for a dead room, and the cleanup must find nothing left to do.
+//
+//nolint:paralleltest // sets voiceJoinPostCommitRaceHook
 func TestVoiceJoin_ArchivedAfterPrecheckIsRolledBack(t *testing.T) {
 	store := &snapshotSignalStore{taken: make(chan []db.VoiceState, 1)}
 	h := newVMHarnessWithVoice(t, 2, func(real VoiceStore) VoiceStore {

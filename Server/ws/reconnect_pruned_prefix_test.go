@@ -26,6 +26,7 @@ import (
 // whose oldest surviving seq (1000) is far past last_seq+1 (501) — the exact
 // condition the oldest-seq probe (es.GetEventsSince(ctx, 0, 1)) must catch.
 func TestReconnect_PrunedPrefix_ForcesFullReady(t *testing.T) {
+	t.Parallel()
 	// Only seqs 1000..1100 survive in the cold-tier store — everything from
 	// 1..999 has already been pruned by PruneEventsOlderThan, which deletes by
 	// created_at with no seq-floor coordination.

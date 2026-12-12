@@ -11,6 +11,7 @@ import (
 // chat, edits and reactions at their own per-user caps add up past the
 // channel's limit, and every other member must still receive their frames live.
 func TestTopicLimit_PerSender_FifthUserReceivesEveryFrame(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	const chID = 7
 	send := make(chan []byte, 1024)

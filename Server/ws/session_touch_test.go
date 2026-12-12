@@ -16,6 +16,7 @@ import (
 // slides a 29-day-old session's expiry, and a ping slides it again once the
 // touch interval has passed but not before.
 func TestSocketSession_TouchSlidesExpiry(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
 	uid := seedHarvestVoiceUser(t, database, "session-touch-user")

@@ -15,7 +15,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/J3vb/OwnCord/Server/auth"
-	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -50,14 +49,7 @@ func newRecordingLiveKit(t *testing.T) *recordingLiveKit {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(srv.Close)
-	cli, err := NewLiveKitClient(&config.VoiceConfig{
-		LiveKitAPIKey:    "testkeytestkeytest",
-		LiveKitAPISecret: "testsecrettestsecrettestsecret",
-		LiveKitURL:       "ws://" + srv.Listener.Addr().String(),
-	})
-	if err != nil {
-		t.Fatalf("NewLiveKitClient: %v", err)
-	}
+	cli := liveKitClientAt(t, srv)
 	rec.client = cli
 	return rec
 }
@@ -86,6 +78,7 @@ func (failingSweepAuthn) RecordSessionIdentityKey(context.Context, string, strin
 	return nil
 }
 
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceGrace_SessionRevocationAndLogoutIsolation(t *testing.T) {
 	withGraceWindow(t, 15*time.Second)
 	ctx := context.Background()
@@ -166,6 +159,7 @@ func TestVoiceGrace_SessionRevocationAndLogoutIsolation(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceGrace_TransientSessionSweepErrorFailsOpen(t *testing.T) {
 	withGraceWindow(t, 15*time.Second)
 	ctx := context.Background()

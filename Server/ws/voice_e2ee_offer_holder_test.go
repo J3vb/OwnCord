@@ -10,6 +10,7 @@ import (
 // sender is still the recorded holder, with a connection in the call, when the
 // frame is sent.
 func TestVoiceE2EEOffer_DeliveryRechecksKeyHolder(t *testing.T) {
+	t.Parallel()
 	const voiceCh = 50
 	cases := []struct {
 		name        string
@@ -38,6 +39,7 @@ func TestVoiceE2EEOffer_DeliveryRechecksKeyHolder(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			h := newEmitTestHub()
 			_ = registerEmitTestVoiceClient(h, 5, 0, voiceCh)
 			sendTarget := registerEmitTestVoiceClient(h, 7, 0, voiceCh)

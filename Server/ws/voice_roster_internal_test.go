@@ -80,6 +80,7 @@ func frameTypes(t *testing.T, msgs [][]byte) []string {
 // A joiner in a room of 500, everyone holding an E2EE key, used to get 1,000+ frames at once into a
 // 256-slot queue and be disconnected. With voice_roster it gets a few roster frames, before voice_config.
 func TestVoiceJoin_BigRoom_RosterFrames(t *testing.T) {
+	t.Parallel()
 	const n = 500
 	h, c, chID := bigVoiceRoom(t, n, clientFeatures{voiceRoster: true})
 
@@ -136,6 +137,7 @@ func TestVoiceJoin_BigRoom_RosterFrames(t *testing.T) {
 // Frames keep the lists' order (every state before any key, every key before any watch set) and stay far
 // under the client's 1 MiB frame limit even for a room of 4,000 with full-size keys.
 func TestVoiceRosterFrames_OrderAndSize(t *testing.T) {
+	t.Parallel()
 	const n = 4000
 	long := strings.Repeat("A", 120)
 	states := make([]voiceStatePayload, n)
@@ -185,6 +187,7 @@ func TestVoiceRosterFrames_OrderAndSize(t *testing.T) {
 
 // A client that has not declared voice_roster keeps the older frames, one per member and item.
 func TestVoiceJoin_WithoutFeature_PerMemberFrames(t *testing.T) {
+	t.Parallel()
 	const n = 3
 	h, c, chID := bigVoiceRoom(t, n, clientFeatures{})
 
@@ -204,6 +207,7 @@ func TestVoiceJoin_WithoutFeature_PerMemberFrames(t *testing.T) {
 // A resumed socket gets the peers' keys and watch sets in one roster with no states (ready or replay carry
 // those), and nothing at all when no peer has anything to tell.
 func TestSendVoiceRoster_Resume(t *testing.T) {
+	t.Parallel()
 	h, c1, c2 := setupVoiceRoom(t)
 	c2.features = clientFeatures{voiceRoster: true}
 
@@ -225,6 +229,7 @@ func TestSendVoiceRoster_Resume(t *testing.T) {
 }
 
 func TestParseClientFeatures_VoiceRoster(t *testing.T) {
+	t.Parallel()
 	if f := parseClientFeatures([]string{"mobile", "voice_roster"}); !f.voiceRoster || !f.mobile {
 		t.Fatalf("got %+v, want mobile and voiceRoster", f)
 	}

@@ -101,6 +101,8 @@ func emitParkedThen(t *testing.T, f *nsfwGateFixture, channelID int64, content s
 // stop that frame, and must stop it only for the member who revoked. bob holds
 // an acknowledgement too and is the control — a fix that withheld the event
 // channel-wide would pass alice's half and fail his.
+//
+//nolint:paralleltest // sets nsfwDispatchResolveRaceHook
 func TestNSFW_RevokeBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 	f := newNSFWGateFixture(t)
 	ctx := context.Background()
@@ -129,6 +131,8 @@ func TestNSFW_RevokeBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 // unlabelled, so the parent carried no filter for it at all. Labelling the
 // channel before it dispatches must withhold it from every subscriber who has
 // no acknowledgement — here, both of them.
+//
+//nolint:paralleltest // sets nsfwDispatchResolveRaceHook
 func TestNSFW_LabelBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 	f := newNSFWGateFixture(t)
 	startNSFWHub(t, f)
@@ -153,6 +157,8 @@ func TestNSFW_LabelBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 // closed — alice holds an acknowledgement and must still receive nothing. The
 // trailing event proves the dispatch loop survived the missing row rather than
 // panicking or wedging on it.
+//
+//nolint:paralleltest // sets nsfwDispatchResolveRaceHook
 func TestNSFW_ChannelDeletedBetweenEnqueueAndDispatchWithholdsContent(t *testing.T) {
 	f := newNSFWGateFixture(t)
 	ctx := context.Background()

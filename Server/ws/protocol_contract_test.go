@@ -158,6 +158,7 @@ func loadGoConstants(t *testing.T, prefix string) map[string]string {
 // direction of traffic) must have a same-named Go constant in the ws package
 // carrying exactly the schema's wire string.
 func TestProtocolSchema_MatchesGeneratedGoConstants(t *testing.T) {
+	t.Parallel()
 	schema := loadProtocolSchema(t)
 	goConsts := loadGoMsgTypeConstants(t)
 
@@ -192,6 +193,7 @@ func TestProtocolSchema_MatchesGeneratedGoConstants(t *testing.T) {
 // knownUndocumentedConstants (see its doc comment). This is what catches a
 // handler minting its own wire constant instead of adding it to the schema.
 func TestProtocolSchema_NoUndocumentedGoConstants(t *testing.T) {
+	t.Parallel()
 	schema := loadProtocolSchema(t)
 	goConsts := loadGoMsgTypeConstants(t)
 
@@ -239,6 +241,7 @@ func TestProtocolSchema_NoUndocumentedGoConstants(t *testing.T) {
 // wire value, and no ErrCode* constant in the ws package is missing from the
 // schema, so a handler cannot mint a code the client's union does not know.
 func TestProtocolSchema_ErrorCodesMatchGoConstants(t *testing.T) {
+	t.Parallel()
 	schema := loadProtocolSchema(t)
 	goConsts := loadGoConstants(t, "ErrCode")
 	if len(schema.ErrorCodes.WS) == 0 {
@@ -268,6 +271,7 @@ func TestProtocolSchema_ErrorCodesMatchGoConstants(t *testing.T) {
 // handshake negotiates on (serve_auth.go); a stale regeneration here would
 // let server and client disagree about which epoch they speak.
 func TestProtocolEpochMatchesSchema(t *testing.T) {
+	t.Parallel()
 	schema := loadProtocolSchema(t)
 	if schema.ProtocolEpoch < 1 {
 		t.Fatalf("schema protocol_epoch = %d, want >= 1", schema.ProtocolEpoch)

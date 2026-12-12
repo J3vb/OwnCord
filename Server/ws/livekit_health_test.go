@@ -40,6 +40,12 @@ func countingLiveKit(t *testing.T, status int, release <-chan struct{}) (*LiveKi
 		_, _ = w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
+	return liveKitClientAt(t, srv), &calls
+}
+
+// liveKitClientAt returns a client for the fake LiveKit server srv.
+func liveKitClientAt(t *testing.T, srv *httptest.Server) *LiveKitClient {
+	t.Helper()
 	c, err := NewLiveKitClient(&config.VoiceConfig{
 		LiveKitAPIKey:    "testkeytestkeytest",
 		LiveKitAPISecret: "testsecrettestsecrettestsecret",
@@ -48,11 +54,12 @@ func countingLiveKit(t *testing.T, status int, release <-chan struct{}) (*LiveKi
 	if err != nil {
 		t.Fatalf("NewLiveKitClient: %v", err)
 	}
-	return c, &calls
+	return c
 }
 
 // A burst of callers on a cold cache shares one probe.
 func TestCachedHealthCheck_ConcurrentCallersShareOneProbe(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	c, calls := countingLiveKit(t, http.StatusOK, release)
 
@@ -86,6 +93,7 @@ func TestCachedHealthCheck_ConcurrentCallersShareOneProbe(t *testing.T) {
 
 // A healthy verdict is reused inside the TTL and re-probed after it.
 func TestCachedHealthCheck_ReusesVerdictUntilTTL(t *testing.T) {
+	t.Parallel()
 	c, calls := countingLiveKit(t, http.StatusOK, nil)
 	now := time.Now()
 	c.health.now = func() time.Time { return now }
@@ -105,6 +113,7 @@ func TestCachedHealthCheck_ReusesVerdictUntilTTL(t *testing.T) {
 
 // A failure is reused only for the shorter failure TTL and keeps its reason.
 func TestCachedHealthCheck_FailureUsesShortTTL(t *testing.T) {
+	t.Parallel()
 	c, calls := countingLiveKit(t, http.StatusInternalServerError, nil)
 	now := time.Now()
 	c.health.now = func() time.Time { return now }
@@ -127,6 +136,7 @@ func TestCachedHealthCheck_FailureUsesShortTTL(t *testing.T) {
 // A caller whose context ends stops waiting; the probe still finishes and fills
 // the cache for the next caller.
 func TestCachedHealthCheck_CallerCancelDoesNotFailTheProbe(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	c, calls := countingLiveKit(t, http.StatusOK, release)
 

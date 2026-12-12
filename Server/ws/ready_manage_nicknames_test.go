@@ -10,6 +10,7 @@ import (
 
 // manage_nicknames was retired in epoch 2: every server it admits has the route.
 func TestReady_ManageNicknamesCapabilityRetired(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	u := f.user(t, "nick-cap", permissions.MemberRoleID)
 	raw, err := f.hub.readyBytes(f.db, u.ID, nil)
@@ -34,6 +35,7 @@ func TestReady_ManageNicknamesCapabilityRetired(t *testing.T) {
 // name. The first ready warms the shared member cache; the rename must
 // invalidate it (the member_generation trigger on display_name).
 func TestNicknameRoute_OfflineTarget_NextReadyCarriesName(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	viewer := f.user(t, "nick-viewer", permissions.MemberRoleID)
 	target := f.user(t, "nick-target", permissions.MemberRoleID)

@@ -10,6 +10,7 @@ import (
 // A channel's admin default notification level is in `ready` (a client that just connected has seen no
 // broadcast) and left out while the channel follows the server default, so an older client sees no new key.
 func TestBuildReady_CarriesChannelDefaultNotificationLevel(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "notif-default-user")
 	role, err := database.GetRoleByID(context.Background(), 1)

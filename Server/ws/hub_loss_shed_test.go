@@ -31,6 +31,8 @@ func deliverContentFrames(h *Hub, channelID int64, n int) {
 // carry it: a subscriber that stays connected must see a cseq gap, and a resume
 // at or behind it must take the full ready. A subscriber of another channel is
 // left alone.
+//
+//nolint:paralleltest // sets topicRateWindow
 func TestTopicShed_ContentFrameMarksSubscribersAndBumpsWatermark(t *testing.T) {
 	holdTopicWindowOpen(t)
 	h := newEmitTestHub()
@@ -67,6 +69,8 @@ func TestTopicShed_ContentFrameMarksSubscribersAndBumpsWatermark(t *testing.T) {
 // A metadata shed stays a drop: no watermark, no mark. The limiter key is the
 // same for both kinds, so the metadata frame is shed on the first frame past
 // the budget.
+//
+//nolint:paralleltest // sets topicRateWindow
 func TestTopicShed_MetadataFrameMarksNobody(t *testing.T) {
 	holdTopicWindowOpen(t)
 	h := newEmitTestHub()
@@ -92,6 +96,8 @@ func TestTopicShed_MetadataFrameMarksNobody(t *testing.T) {
 }
 
 // A content shed on a channel nobody subscribes to has nobody to mark.
+//
+//nolint:paralleltest // sets topicRateWindow
 func TestTopicShed_NoSubscribersMarksNobody(t *testing.T) {
 	holdTopicWindowOpen(t)
 	h := newEmitTestHub()
@@ -125,6 +131,7 @@ func (r audienceFailingReader) GetMemberRoles(ctx context.Context, userID int64)
 // frame; replay would skip them too, so they are marked and resync at the next
 // dispatch. The other users still receive the frame.
 func TestChannelReadAudience_UnresolvedUserIsMarkedForResync(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newTeardownTestDB(t)
 	chID := mustCreateChannel(t, database, "aud-text", "text")
@@ -215,6 +222,7 @@ func settleLossMarks(h *Hub) {
 // A channel-level read failure denies the whole audience, so everyone connected is marked for
 // resync rather than left with a contiguous cseq past a frame they never got.
 func TestChannelReadAudience_ChannelReadFailureMarksEveryoneForResync(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		dm     bool
@@ -224,6 +232,7 @@ func TestChannelReadAudience_ChannelReadFailureMarksEveryoneForResync(t *testing
 		{name: "dm participants", dm: true, reader: audienceChannelFailingReader{failParticipants: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			database := newTeardownTestDB(t)
 			a := mustCreateUser(t, database, "loss-a", 4)
@@ -258,6 +267,7 @@ func TestChannelReadAudience_ChannelReadFailureMarksEveryoneForResync(t *testing
 
 // filterDMAudience narrows to the subject on a read failure; everyone it drops is marked.
 func TestFilterDMAudience_ReadFailureMarksDroppedForResync(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		reader audienceChannelFailingReader
@@ -266,6 +276,7 @@ func TestFilterDMAudience_ReadFailureMarksDroppedForResync(t *testing.T) {
 		{name: "group check", reader: audienceChannelFailingReader{failIsGroup: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			database := newTeardownTestDB(t)
 			a := mustCreateUser(t, database, "dmloss-a", 4)

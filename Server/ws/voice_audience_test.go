@@ -20,6 +20,7 @@ import (
 // The bare test hub resolves an empty (fail-closed) READ audience, which is
 // exactly the participant-excluded state the union must repair.
 func TestBroadcastVoiceEvent_VoiceParticipantsAlwaysInAudience(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	participant := NewTestClient(h, 1, make(chan []byte, 8))
@@ -64,6 +65,7 @@ func TestBroadcastVoiceEvent_VoiceParticipantsAlwaysInAudience(t *testing.T) {
 // remaining participants, who are in the same CONNECT_VOICE-without-READ gap
 // the sibling test above covers.
 func TestFinishVoiceLeave_EvictedUserAlwaysInAudience(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	evicted := NewTestClient(h, 1, make(chan []byte, 8))
@@ -118,6 +120,7 @@ func TestFinishVoiceLeave_EvictedUserAlwaysInAudience(t *testing.T) {
 // holding base READ_MESSAGES, fanning a private room's voice_state /
 // voice_leave out server-wide.
 func TestChannelReadAudience_GetChannelErrorDeniesEveryone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "audience-chan-err")
@@ -145,6 +148,7 @@ func TestChannelReadAudience_GetChannelErrorDeniesEveryone(t *testing.T) {
 // participant list is the only membership evidence there is. When that read
 // fails there is nothing left to filter on and the audience must be empty.
 func TestChannelReadAudience_DMParticipantsErrorDeniesEveryone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	alice := seedHarvestVoiceUser(t, database, "audience-dm-alice")

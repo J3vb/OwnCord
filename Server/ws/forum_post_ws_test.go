@@ -17,6 +17,7 @@ import (
 )
 
 func TestParseForumPostCreate(t *testing.T) {
+	t.Parallel()
 	cmd, err := parseThread(t, MsgTypeForumPostCreate,
 		`{"client_message_id":"c","channel_id":3,"name":"Title","content":"body","attachments":["a","b"],"tag_ids":[2,1]}`)
 	if err != nil {
@@ -73,6 +74,10 @@ type forumPostEnv struct {
 
 func newForumPostEnv(t *testing.T) *forumPostEnv {
 	t.Helper()
+	// Set before the hub exists so the restore runs after its timers stop.
+	old := threadChangedInterval
+	threadChangedInterval = 40 * time.Millisecond
+	t.Cleanup(func() { threadChangedInterval = old })
 	f := newThreadWSFixture(t)
 	ctx := context.Background()
 	forum, err := f.database.CreateChannel(ctx, "ideas", "forum", "", "", 5)
@@ -93,9 +98,6 @@ func newForumPostEnv(t *testing.T) *forumPostEnv {
 	if err != nil || poster == nil {
 		t.Fatal(err)
 	}
-	old := threadChangedInterval
-	threadChangedInterval = 40 * time.Millisecond
-	t.Cleanup(func() { threadChangedInterval = old })
 	return &forumPostEnv{
 		threadWSFixture: f, forum: forum, tags: tags, poster: poster,
 		deps: ChatDeps{Limiter: f.hub.limiter, MessageSvc: f.svc.Messages, LiveStatus: f.hub.LiveStatus},
@@ -141,6 +143,7 @@ type okFrame struct {
 	} `json:"payload"`
 }
 
+//nolint:paralleltest // sets threadChangedInterval
 func TestHandleForumPostCreate_ReplyEventsAndRetry(t *testing.T) {
 	e := newForumPostEnv(t)
 	cmid := newCMID()
@@ -225,6 +228,8 @@ func threadChangedFrames(frames [][]byte) []okFrame {
 // A forum-focused socket hears the new post (thread_changed with the preview)
 // and then an edit of the opening message. Since epoch 2 a socket that declared
 // no features holds the forum and the post's topic like one that did.
+//
+//nolint:paralleltest // sets threadChangedInterval
 func TestForumPostFrames_ReachEveryClient(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()
@@ -291,6 +296,8 @@ func TestForumPostFrames_ReachEveryClient(t *testing.T) {
 // The targeted frames that do not ride a topic follow the same rule: the unread
 // hint (channel_activity) and the mention badge (mention_count) of a post reach
 // every client, whatever it declared.
+//
+//nolint:paralleltest // sets threadChangedInterval
 func TestForumPostHintsAndBadges_ReachEveryClient(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()
@@ -340,6 +347,8 @@ func (e *forumPostEnv) connectedID(t *testing.T, name string) int64 {
 // The role worker sends to the client registered when it sends, not before its
 // lookups: a reconnect that declared no features and lands between the verdicts
 // and the send gets the whole sidebar, the forum included.
+//
+//nolint:paralleltest // sets threadChangedInterval
 func TestRoleRefresh_ReconnectBetweenVerdictsAndSendGetsTheForum(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()
@@ -437,6 +446,7 @@ func TestReconnect_ForumFrameIsReplayedToEveryClient(t *testing.T) {
 	}
 
 	t.Run("no features declared", func(t *testing.T) {
+		t.Parallel()
 		hub, token := setup(t)
 		frames := dialAndResume(t, hub, token, 99)
 		if !has(frames, `"thread_changed"`) || !has(frames, "AFTER-THE-FORUM-FRAME") || has(frames, `"type":"ready"`) {
@@ -444,6 +454,7 @@ func TestReconnect_ForumFrameIsReplayedToEveryClient(t *testing.T) {
 		}
 	})
 	t.Run("forums declared", func(t *testing.T) {
+		t.Parallel()
 		hub, token := setup(t)
 		frames := dialAndResumeWith(t, hub, token, 99, []string{"forums"})
 		if !has(frames, `"thread_changed"`) || !has(frames, "AFTER-THE-FORUM-FRAME") {
@@ -455,6 +466,7 @@ func TestReconnect_ForumFrameIsReplayedToEveryClient(t *testing.T) {
 // forum_post_create_ok carries skipped_attachment_ids as chat_send_ok does, and
 // leaves the thread out of a bare acknowledgement.
 func TestBuildForumPostCreateOK_SkippedAndBareAck(t *testing.T) {
+	t.Parallel()
 	var got struct {
 		Payload map[string]json.RawMessage `json:"payload"`
 	}

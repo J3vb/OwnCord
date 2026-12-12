@@ -62,6 +62,7 @@ func readyMembers(t *testing.T, raw []byte) map[int64]map[string]any {
 }
 
 func TestReady_InvisibleMemberIsOfflineToOthersAndTrueToSelf(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -106,6 +107,7 @@ func TestReady_InvisibleMemberIsOfflineToOthersAndTrueToSelf(t *testing.T) {
 }
 
 func TestReady_DisconnectedMemberWithChosenStatusRendersOffline(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -130,6 +132,7 @@ func TestReady_DisconnectedMemberWithChosenStatusRendersOffline(t *testing.T) {
 }
 
 func TestConnectPresence_InvisibleSplitsSelfFromEveryoneElse(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -173,6 +176,7 @@ func TestConnectPresence_InvisibleSplitsSelfFromEveryoneElse(t *testing.T) {
 // (announceConnectPresence -> the coalescer's presence_batch), reached whenever an
 // invisible user with a saved custom status connects or reconnects.
 func TestConnectPresence_InvisibleBlanksCustomStatusForObservers(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -211,6 +215,7 @@ func TestConnectPresence_InvisibleBlanksCustomStatusForObservers(t *testing.T) {
 }
 
 func TestConnectPresence_NonInvisibleGoesToEveryoneUnchanged(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -233,6 +238,7 @@ func TestConnectPresence_NonInvisibleGoesToEveryoneUnchanged(t *testing.T) {
 }
 
 func TestAuthOK_CarriesOwnTrueStatusAndProfileFields(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -276,6 +282,7 @@ func TestAuthOK_CarriesOwnTrueStatusAndProfileFields(t *testing.T) {
 }
 
 func TestPresenceUpdate_InvisibleIsAcceptedAndCarriesCustomStatus(t *testing.T) {
+	t.Parallel()
 	// The coverage hub carries a real service layer, which the presence
 	// handler needs — newTestHub's hub has none.
 	hub, database := newCoverageHub(t)

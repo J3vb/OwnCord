@@ -12,6 +12,7 @@ import (
 
 // A join alarm reaches the connected moderation-bit holders only, and names no account.
 func TestSendJoinAlarm_OnlyModerators(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 	ownerID := mustCreateUser(t, database, "ja-owner", 1)

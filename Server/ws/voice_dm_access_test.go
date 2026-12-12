@@ -48,6 +48,7 @@ func hasVoiceToken(t *testing.T, msgs [][]byte) bool {
 }
 
 func TestVoiceJoin_DMNonParticipant_GetsNoTokenAndNoVoiceState(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmvoice-alice")
 	bob := seedMemberUser(t, database, "dmvoice-bob")
@@ -70,6 +71,7 @@ func TestVoiceJoin_DMNonParticipant_GetsNoTokenAndNoVoiceState(t *testing.T) {
 }
 
 func TestVoiceJoin_DMParticipant_StillJoins(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmvoice-ok-alice")
 	bob := seedMemberUser(t, database, "dmvoice-ok-bob")
@@ -93,6 +95,7 @@ func TestVoiceJoin_DMParticipant_StillJoins(t *testing.T) {
 }
 
 func TestVoiceTokenRefresh_DMNonParticipant_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmrefresh-alice")
 	bob := seedMemberUser(t, database, "dmrefresh-bob")
@@ -112,6 +115,7 @@ func TestVoiceTokenRefresh_DMNonParticipant_Refused(t *testing.T) {
 }
 
 func TestVoiceTokenRefresh_DMParticipant_StillRefreshes(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmrefresh-ok-alice")
 	bob := seedMemberUser(t, database, "dmrefresh-ok-bob")
@@ -134,6 +138,7 @@ func TestVoiceTokenRefresh_DMParticipant_StillRefreshes(t *testing.T) {
 // These two pin that the existing path genuinely covers the N-participant case
 // — a third member gets in, and an outsider still does not.
 func TestVoiceJoin_GroupDMParticipant_Joins(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "grpvoice-alice")
 	bob := seedMemberUser(t, database, "grpvoice-bob")
@@ -163,6 +168,7 @@ func TestVoiceJoin_GroupDMParticipant_Joins(t *testing.T) {
 // leaking who is in a private call and their mute/camera state to the whole
 // server. The audience must be the DM's participants, not a role-wide scan.
 func TestVoiceJoin_DMCall_VoiceStateNotLeakedToThirdConnectedUser(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmleak-alice")
 	bob := seedMemberUser(t, database, "dmleak-bob")
@@ -201,6 +207,7 @@ func TestVoiceJoin_DMCall_VoiceStateNotLeakedToThirdConnectedUser(t *testing.T) 
 // alice — the same first-contact gate that withholds chat_message, typing
 // and reactions from him must withhold her voice_state too.
 func TestVoiceJoin_DMCall_VoiceStateNotLeakedToUntrustedRecipient(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmvoiceuntrusted-alice")
 	bob := seedMemberUser(t, database, "dmvoiceuntrusted-bob")
@@ -236,6 +243,7 @@ func TestVoiceJoin_DMCall_VoiceStateNotLeakedToUntrustedRecipient(t *testing.T) 
 // dm_participants (service/block.go), so IsDMParticipant still passes a
 // blocked user straight through into the blocker's DM voice room.
 func TestVoiceJoin_DMBlocked_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmblock-alice")
 	bob := seedMemberUser(t, database, "dmblock-bob")
@@ -266,6 +274,7 @@ func TestVoiceJoin_DMBlocked_Refused(t *testing.T) {
 // bob blocks her; the refresh must re-check and evict rather than keep
 // minting fresh SFU room-join credentials for the old session.
 func TestVoiceTokenRefresh_DMBlocked_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "dmblockrefresh-alice")
 	bob := seedMemberUser(t, database, "dmblockrefresh-bob")
@@ -286,6 +295,7 @@ func TestVoiceTokenRefresh_DMBlocked_Refused(t *testing.T) {
 }
 
 func TestVoiceJoin_GroupDMNonParticipant_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "grpvoice-x-alice")
 	bob := seedMemberUser(t, database, "grpvoice-x-bob")

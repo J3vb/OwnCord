@@ -73,6 +73,7 @@ func joinAndReadToken(t *testing.T, h *Hub, c *Client, send chan []byte, channel
 // and screen share still gets a token with no publish source there, while the
 // same member in an ordinary voice channel keeps all of them.
 func TestVoiceJoin_AFKChannelGrantsNoPublish(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	if _, err := database.ExecContext(context.Background(),
 		`UPDATE roles SET permissions = ? WHERE id = ?`,
@@ -102,6 +103,7 @@ func TestVoiceJoin_AFKChannelGrantsNoPublish(t *testing.T) {
 // A refresh inside the AFK channel must not hand the microphone back, and it
 // must leave the moderator mute on the voice_states row alone.
 func TestVoiceTokenRefresh_AFKChannelGrantsNoPublish(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	deps, database := tokenRefreshDeps(t)
 	seedVoiceOnlyRole(t, database, voiceOnlyRoleID,

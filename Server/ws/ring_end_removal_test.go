@@ -39,6 +39,7 @@ func (r *leftRecorder) require(t *testing.T, want ...string) {
 
 // Every path that removes a caller's voice membership ends their ring, not only an explicit leave.
 func TestRingLeft_EveryRemovalPathEndsTheRing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		remove func(h *Hub, uid, chID int64, joinedAt string)
@@ -72,6 +73,7 @@ func TestRingLeft_EveryRemovalPathEndsTheRing(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			database := newHarvestVoiceDB(t)
 			uid := seedHarvestVoiceUser(t, database, "ring-caller")
 			chID := mustCreateVoiceChannel(t, database, "ring-room")

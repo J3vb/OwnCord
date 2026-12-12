@@ -23,6 +23,7 @@ import (
 )
 
 func TestParseClientFeatures(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("f", maxAuthFeatureLen+1)
 	many := make([]string, 0, maxAuthFeatures+2)
 	for range maxAuthFeatures {
@@ -202,6 +203,7 @@ func hasForumFrame(frames []forumFrame, typ string, channelID int64) bool {
 }
 
 func TestForumsReachClientsThatDeclareNoFeatures(t *testing.T) {
+	t.Parallel()
 	f := newForumWSFixture(t)
 	oldConn, oldReady := f.dial(t, f.oldTok, nil)
 	newConn, newReady := f.dial(t, f.newTok, []string{"forums", "unknown-feature"})
@@ -285,6 +287,7 @@ func TestForumsReachClientsThatDeclareNoFeatures(t *testing.T) {
 // allocate a sequence number and withhold it. Both sockets get the forum's
 // update, and the old one sees an unbroken sequence around it.
 func TestForumChannelUpdateStaysShared(t *testing.T) {
+	t.Parallel()
 	f := newForumWSFixture(t)
 	oldConn, _ := f.dial(t, f.oldTok, nil)
 	newConn, _ := f.dial(t, f.newTok, []string{"forums"})
@@ -351,6 +354,7 @@ func nextForumFrame(t *testing.T, conn *websocket.Conn, typ string) []forumFrame
 // forum to every client too. A sentinel text channel at the last position
 // marks the end of each pass.
 func TestForumsSentOnTimeoutAndRoleRefresh(t *testing.T) {
+	t.Parallel()
 	f := newForumWSFixture(t)
 	oldConn, _ := f.dial(t, f.oldTok, nil)
 	newConn, _ := f.dial(t, f.newTok, []string{"forums"})

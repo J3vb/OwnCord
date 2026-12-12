@@ -125,6 +125,8 @@ func (h *tempRoomRig) sweepAt(at time.Time) {
 
 // Joining the hub never seats the member there: it opens their room, announces it before
 // the move, and a second join of the hub moves them to the same room.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_JoinHubOpensRoomAndMovesThere(t *testing.T) {
 	r := newTempRoomRig(t, 2)
 	alice, bob := r.members[0], r.members[1]
@@ -158,6 +160,8 @@ func TestTempRoom_JoinHubOpensRoomAndMovesThere(t *testing.T) {
 
 // An empty room survives the grace period, a member returning resets it, and once it
 // has been empty for longer than the grace the sweep deletes it and says so.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_SweepDeletesOnlyAfterTheGrace(t *testing.T) {
 	r := newTempRoomRig(t, 2)
 	alice, bob := r.members[0], r.members[1]
@@ -202,6 +206,8 @@ func TestTempRoom_SweepDeletesOnlyAfterTheGrace(t *testing.T) {
 
 // A member who joins a room just as the sweep deletes it is evicted with the reason,
 // leaving no row or SFU participant behind.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_DeleteEvictsAJoinThatRacedIt(t *testing.T) {
 	r := newTempRoomRig(t, 2)
 	alice, bob := r.members[0], r.members[1]
@@ -231,6 +237,8 @@ func TestTempRoom_DeleteEvictsAJoinThatRacedIt(t *testing.T) {
 
 // An owner who comes back through the hub to a room that has been empty almost the whole
 // grace keeps it: the sweep that runs before their join of the room arrives leaves it.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_OwnerHandedBackKeepsTheRoom(t *testing.T) {
 	r := newTempRoomRig(t, 1)
 	alice := r.members[0]
@@ -262,6 +270,8 @@ func TestTempRoom_OwnerHandedBackKeepsTheRoom(t *testing.T) {
 
 // An owner told to try again while their archived room is on its way out does not keep it
 // alive by trying: the sweep deletes it on time and the next try opens a new room.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_RetryingOwnerDoesNotHoldAClosingRoom(t *testing.T) {
 	r := newTempRoomRig(t, 1)
 	alice := r.members[0]
@@ -291,6 +301,8 @@ func TestTempRoom_RetryingOwnerDoesNotHoldAClosingRoom(t *testing.T) {
 
 // A member switching from another call still gets a room when the hub is at its limit, which
 // happens when the hub was switched to join-to-create while members were still in it.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_FullHubStillOpensRoomOnSwitch(t *testing.T) {
 	r := newTempRoomRig(t, 2)
 	alice, bob := r.members[0], r.members[1]
@@ -325,6 +337,8 @@ func TestTempRoom_FullHubStillOpensRoomOnSwitch(t *testing.T) {
 
 // Rooms that survive a restart are kept through the boot grace, so members coming back
 // after an update find their room; after it, an empty one goes after the usual grace.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_RestartKeepsRoomsThroughTheBootGrace(t *testing.T) {
 	r := newTempRoomRig(t, 2)
 	alice, bob := r.members[0], r.members[1]
@@ -366,6 +380,8 @@ func TestTempRoom_RestartKeepsRoomsThroughTheBootGrace(t *testing.T) {
 
 // A room whose delete stopped after its archive before the restart gets no boot grace: nobody
 // can rejoin it, and its owner's hub joins are refused until it is gone.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_RestartDoesNotHoldAnArchivedRoom(t *testing.T) {
 	r := newTempRoomRig(t, 1)
 	alice := r.members[0]
@@ -386,6 +402,8 @@ func TestTempRoom_RestartDoesNotHoldAnArchivedRoom(t *testing.T) {
 
 // A member a moderator moved out of their own room into the hub is handed that room back,
 // and the move's rejoin block does not refuse the join that follows.
+//
+//nolint:paralleltest // sets tempRoomNow
 func TestTempRoom_MovedIntoHubGetsOwnRoomBack(t *testing.T) {
 	r := newTempRoomRig(t, 1)
 	alice := r.members[0]

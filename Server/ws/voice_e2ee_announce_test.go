@@ -35,6 +35,7 @@ func decideAndApplyAnnounce(t *testing.T, h *Hub, c *Client, chID int64, between
 }
 
 func TestVoiceE2EEAnnounce_RelaysWhileStillInChannel(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	a, _ := voiceWatchClient(h, 1, 50)
 	_, peerSend := voiceWatchClient(h, 2, 50)
@@ -50,6 +51,7 @@ func TestVoiceE2EEAnnounce_RelaysWhileStillInChannel(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounce_StaleChannelNotStoredOrRelayed(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		slide func(c *Client)
@@ -58,6 +60,7 @@ func TestVoiceE2EEAnnounce_StaleChannelNotStoredOrRelayed(t *testing.T) {
 		{name: "moved", slide: func(c *Client) { c.voice.setState(60, "tok") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			h := newEmitTestHub()
 			a, _ := voiceWatchClient(h, 1, 50)
 			_, oldSend := voiceWatchClient(h, 2, 50)
@@ -79,6 +82,7 @@ func TestVoiceE2EEAnnounce_StaleChannelNotStoredOrRelayed(t *testing.T) {
 }
 
 func TestVoiceSlot_SetStateResetsE2EE(t *testing.T) {
+	t.Parallel()
 	var s voiceSlot
 	s.setState(50, "tok-a")
 	s.setE2EEIfChannel(50, e2eeAnnounce{key: "K"})

@@ -66,6 +66,7 @@ func uploadPolicyHub(t *testing.T, saved *savedFileTypes) (*ws.Hub, *db.DB) {
 // absent, and an auth_ok built right after carries them too rather than the
 // cached lists from before the save.
 func TestBroadcastUploadPolicy_EmptiedListsReachClientsAndAuthOK(t *testing.T) {
+	t.Parallel()
 	saved := &savedFileTypes{policy: storage.FileTypePolicy{Blocked: []string{"bat", "html"}}}
 	hub, database := uploadPolicyHub(t, saved)
 	user := seedServeUser(t, database, "policy-member")
@@ -94,6 +95,7 @@ func TestBroadcastUploadPolicy_EmptiedListsReachClientsAndAuthOK(t *testing.T) {
 // A policy that cannot be read sends nothing, and auth_ok keeps the lists it
 // had: clients must never be told everything is allowed by a failed read.
 func TestBroadcastUploadPolicy_FailedReadSendsNothing(t *testing.T) {
+	t.Parallel()
 	saved := &savedFileTypes{policy: storage.FileTypePolicy{Blocked: []string{"bat"}}}
 	hub, database := uploadPolicyHub(t, saved)
 	user := seedServeUser(t, database, "policy-failed")
@@ -123,6 +125,7 @@ func TestBroadcastUploadPolicy_FailedReadSendsNothing(t *testing.T) {
 // upload_policy is a snapshot auth_ok already carries, so it is never
 // sequenced: a resume must not replay an older one over the current lists.
 func TestBroadcastUploadPolicy_IsNotSequenced(t *testing.T) {
+	t.Parallel()
 	saved := &savedFileTypes{policy: storage.FileTypePolicy{Blocked: []string{"bat"}}}
 	hub, database := uploadPolicyHub(t, saved)
 	user := seedServeUser(t, database, "policy-unsequenced")

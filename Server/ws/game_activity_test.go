@@ -41,6 +41,7 @@ func parseCase(t *testing.T, ctor func(int64, string, json.RawMessage) (Command,
 }
 
 func TestActivityUpdate_Parse(t *testing.T) {
+	t.Parallel()
 	ctor, ok := getCommandConstructor(MsgTypeActivityUpdate)
 	if !ok {
 		t.Fatal("no activity_update constructor")
@@ -92,6 +93,7 @@ func TestActivityUpdate_Parse(t *testing.T) {
 
 // A bad payload reaches the client as BAD_REQUEST, through the real frame path.
 func TestActivityUpdate_BadPayloadAnswersBadRequest(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	c := connect("badpayload", true)
 	for _, payload := range []string{
@@ -129,6 +131,7 @@ func activityErrCode(t *testing.T, raw []byte) string {
 }
 
 func TestActivityUpdate_StartedAtClampedToLast24Hours(t *testing.T) {
+	t.Parallel()
 	deps := PresenceDeps{Limiter: auth.NewRateLimiter()}
 	info := ClientInfo{UserID: 1}
 	run := func(startedAt int64) int64 {
@@ -162,6 +165,7 @@ func TestActivityUpdate_StartedAtClampedToLast24Hours(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestActivityUpdate_RateLimitAndClearRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	limiter := auth.NewRateLimiter()
 	deps := PresenceDeps{Limiter: limiter}
@@ -201,6 +205,7 @@ func TestActivityUpdate_RateLimitAndClearRules(t *testing.T) {
 }
 
 func TestActivityUpdate_IdenticalActivityIsNoOpAndSpendsNoBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	deps := PresenceDeps{Limiter: auth.NewRateLimiter()}
 	at := time.Now().UnixMilli() - 5000
@@ -311,6 +316,7 @@ func activityItoa(n int64) string {
 }
 
 func TestActivityUpdate_BroadcastsPresenceWithTheLiveStatus(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("player", true)
 	watcher := connect("watcher", true)
@@ -344,6 +350,7 @@ func TestActivityUpdate_BroadcastsPresenceWithTheLiveStatus(t *testing.T) {
 }
 
 func TestActivityUpdate_ClearAndNoOpBroadcastRules(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("clearer", true)
 	watcher := connect("clearwatch", true)
@@ -408,6 +415,7 @@ func TestActivityUpdate_ClearAndNoOpBroadcastRules(t *testing.T) {
 // Edge case 1: a replacement connection starts empty; the replaced
 // connection's late activity_update and its disconnect do not touch it.
 func TestActivityUpdate_ReplacedConnectionCannotTouchTheNewOne(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	ctx := context.Background()
 	old := connect("replaced", true)
@@ -477,6 +485,7 @@ func TestActivityUpdate_ReplacedConnectionCannotTouchTheNewOne(t *testing.T) {
 // A real disconnect drops the activity with the connection: the offline
 // presence the others get carries null.
 func TestActivityUpdate_DisconnectClearsIt(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("leaver", true)
 	watcher := connect("leavewatch", true)
@@ -514,6 +523,7 @@ func TestActivityUpdate_DisconnectClearsIt(t *testing.T) {
 // the activity on every presence frame; invisible blanks it for others but
 // not for self; back to online shows it again.
 func TestActivity_SurvivesStatusChangesAndInvisibleHidesIt(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	player := connect("statuser", true)
 	watcher := connect("statwatch", true)
@@ -614,6 +624,7 @@ func snapshotActivities(t *testing.T, c *Client) map[int64]string {
 }
 
 func TestPresenceSnapshot_CarriesActivityAndHidesInvisibleFromOthers(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	ctx := context.Background()
 	observer := connect("snapobs", true)
@@ -681,6 +692,7 @@ func readyActivitiesFor(t *testing.T, h *Hub, database *db.DB, userID int64) []s
 }
 
 func TestReady_ActivitiesAndCapability(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	viewer := connect("readyviewer", true)
 	gamer := connect("readygamer", true)

@@ -11,6 +11,7 @@ import (
 // ─── roles_update ────────────────────────────────────────────────────────────
 
 func TestBroadcastRolesUpdate_CarriesFullList(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -50,6 +51,7 @@ func TestBroadcastRolesUpdate_CarriesFullList(t *testing.T) {
 }
 
 func TestBroadcastRolesUpdate_NilEntriesAreSkipped(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -78,6 +80,7 @@ func TestBroadcastRolesUpdate_NilEntriesAreSkipped(t *testing.T) {
 // ─── RefreshAllChannelVisibility ─────────────────────────────────────────────
 
 func TestRefreshAllChannelVisibility_CoversEveryChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -120,6 +123,7 @@ func TestRefreshAllChannelVisibility_CoversEveryChannel(t *testing.T) {
 }
 
 func TestRefreshAllChannelVisibility_SkipsDMChannels(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()

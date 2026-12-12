@@ -13,6 +13,7 @@ import (
 // its edit modal and draws the sidebar's age-gate indicator straight from the
 // channel store.
 func TestBuildReady_CarriesChannelFeatureFlags(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "flags-user")
 	role, err := database.GetRoleByID(context.Background(), 1)

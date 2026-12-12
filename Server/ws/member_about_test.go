@@ -18,6 +18,7 @@ func setAbout(t *testing.T, database *db.DB, u *db.User, about string) {
 }
 
 func TestBuildReady_MembersCarryAboutAndCreatedAt(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	viewer := seedOwnerUser(t, database, "viewer")
 	ghost := seedOwnerUser(t, database, "ghost")
@@ -47,6 +48,7 @@ func TestBuildReady_MembersCarryAboutAndCreatedAt(t *testing.T) {
 }
 
 func TestReadyMembersCache_AboutOnlyEditRefreshes(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	viewer := seedOwnerUser(t, database, "viewer")
 	reader := &countingReader{DB: database}
@@ -61,6 +63,7 @@ func TestReadyMembersCache_AboutOnlyEditRefreshes(t *testing.T) {
 }
 
 func TestMemberJoin_CarriesAboutAndCreatedAt(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "join-alice")
 	bob := seedMemberUser(t, database, "join-bob")

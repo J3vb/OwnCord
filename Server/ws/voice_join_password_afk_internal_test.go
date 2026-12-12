@@ -10,6 +10,8 @@ import (
 
 // The AFK move puts an idle member into the AFK channel without asking for its
 // password: the client's re-join of the destination carries none.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_MoveIntoProtectedAFKChannelNeedsNoPassword(t *testing.T) {
 	r := newAFKRig(t, 1)
 	alice := r.members[0]
@@ -38,6 +40,8 @@ func TestSweepAFK_MoveIntoProtectedAFKChannelNeedsNoPassword(t *testing.T) {
 
 // An AFK candidate that is skipped (it came back before the evict) gets no
 // grant for the AFK channel.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_SkippedMoveStoresNoGrant(t *testing.T) {
 	r := newAFKRig(t, 1)
 	alice := r.members[0]

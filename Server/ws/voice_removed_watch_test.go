@@ -40,6 +40,7 @@ func (h *vmHarness) watchTick() {
 // TestVoiceRemovedWatch_RemovesReturningIdentity: after a moderator removal,
 // the removed identity reappearing in the room is removed on the next tick.
 func TestVoiceRemovedWatch_RemovesReturningIdentity(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, identity := joinedIdentity(t, h, alice, "watch-evict")
@@ -57,6 +58,7 @@ func TestVoiceRemovedWatch_RemovesReturningIdentity(t *testing.T) {
 // TestVoiceRemovedWatch_LeavesFreshJoinAlone: a later join has a new token, so
 // the watch removes only the old identity and keeps the new membership.
 func TestVoiceRemovedWatch_LeavesFreshJoinAlone(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, oldIdentity := joinedIdentity(t, h, alice, "watch-rejoin")
@@ -90,6 +92,7 @@ func TestVoiceRemovedWatch_LeavesFreshJoinAlone(t *testing.T) {
 // TestVoiceRemovedWatch_ListFailureRetries: a failed room listing keeps the
 // entry, and the next tick removes the identity.
 func TestVoiceRemovedWatch_ListFailureRetries(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, identity := joinedIdentity(t, h, alice, "watch-listfail")
@@ -114,6 +117,7 @@ func TestVoiceRemovedWatch_ListFailureRetries(t *testing.T) {
 // TestVoiceRemovedWatch_ExpiresAfterWindow: once no token for the identity
 // can still be valid, the entry is dropped and the room is not listed.
 func TestVoiceRemovedWatch_ExpiresAfterWindow(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, identity := joinedIdentity(t, h, alice, "watch-expiry")
@@ -136,6 +140,7 @@ func TestVoiceRemovedWatch_ExpiresAfterWindow(t *testing.T) {
 // TestRemovedIdentities_SkipsLegacyIdentity: an identity without a join token
 // names the user, not one join, so it is never remembered.
 func TestRemovedIdentities_SkipsLegacyIdentity(t *testing.T) {
+	t.Parallel()
 	var s removedIdentities
 	s.record(1, 2, "", false)
 	if s.pending() {
@@ -150,6 +155,7 @@ func TestRemovedIdentities_SkipsLegacyIdentity(t *testing.T) {
 // TestRemovedIdentities_RecordExtendsExpiry: removing the same identity again
 // restarts its window.
 func TestRemovedIdentities_RecordExtendsExpiry(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	now := start
 	s := removedIdentities{now: func() time.Time { return now }}
@@ -165,6 +171,7 @@ func TestRemovedIdentities_RecordExtendsExpiry(t *testing.T) {
 // TestVoiceRemovedWatch_KeepsLiveMembership: an identity whose user's
 // connection is still in that join is left in the room, and stays remembered.
 func TestVoiceRemovedWatch_KeepsLiveMembership(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, identity := joinedIdentity(t, h, alice, "watch-live")
@@ -206,6 +213,7 @@ func TestVoiceRemovedWatch_RunningHubRemovesWithoutManualTick(t *testing.T) {
 // connection has left the join, a voice_states row still naming it does not
 // keep the identity in the room.
 func TestVoiceRemovedWatch_StoredRowAloneDoesNotKeepIdentity(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, identity := joinedIdentity(t, h, alice, "watch-stored-row")
@@ -222,6 +230,7 @@ func TestVoiceRemovedWatch_StoredRowAloneDoesNotKeepIdentity(t *testing.T) {
 // TestRemovedIdentities_MintExtendsExpiry: a token minted for a remembered
 // identity restarts its window, so the window outlasts that token.
 func TestRemovedIdentities_MintExtendsExpiry(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	now := start
 	lk := &LiveKitClient{apiKey: "test-key", apiSecret: "test-secret-at-least-32-bytes-long"}
@@ -240,6 +249,7 @@ func TestRemovedIdentities_MintExtendsExpiry(t *testing.T) {
 
 // TestRemovedIdentities_MintLeavesOthersAlone: minting never adds an entry.
 func TestRemovedIdentities_MintLeavesOthersAlone(t *testing.T) {
+	t.Parallel()
 	lk := &LiveKitClient{apiKey: "test-key", apiSecret: "test-secret-at-least-32-bytes-long"}
 	if _, err := lk.GenerateToken(42, "u", 7, "tok", true, false, false); err != nil {
 		t.Fatalf("GenerateToken: %v", err)
@@ -253,6 +263,7 @@ func TestRemovedIdentities_MintLeavesOthersAlone(t *testing.T) {
 // voice_leave the identity is skipped by an ordinary tick and still removed by
 // the own-leave tick, so a rejoin with the old token does not stay in the room.
 func TestVoiceRemovedWatch_OwnLeaveCheckedOnSlowCadence(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, identity := joinedIdentity(t, h, alice, "watch-own-leave")
@@ -275,6 +286,7 @@ func TestVoiceRemovedWatch_OwnLeaveCheckedOnSlowCadence(t *testing.T) {
 // never downgrades an identity a forced removal already recorded, while a forced
 // removal upgrades an own-leave one.
 func TestRemovedIdentities_ForcedRemovalStaysOnFastCadence(t *testing.T) {
+	t.Parallel()
 	var s removedIdentities
 	s.record(1, 2, "forced", false)
 	s.record(1, 2, "forced", true)
@@ -293,6 +305,7 @@ func TestRemovedIdentities_ForcedRemovalStaysOnFastCadence(t *testing.T) {
 }
 
 func TestVoiceLeaveIsOwn(t *testing.T) {
+	t.Parallel()
 	own := map[string]bool{
 		voiceLeaveReasonClient: true, voiceLeaveReasonSwitch: true, VoiceLeaveReasonDMLeave: true,
 		voiceLeaveReasonMoved: false, voiceLeaveReasonDisconnect: false, voiceLeaveReasonHandshake: false,
@@ -310,6 +323,7 @@ func TestVoiceLeaveIsOwn(t *testing.T) {
 // TestVoiceRemovedWatch_SightingRestartsWindow: an identity the watch finds
 // back in its room stays remembered for a full window from that sighting.
 func TestVoiceRemovedWatch_SightingRestartsWindow(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID, identity := joinedIdentity(t, h, alice, "watch-sighting")

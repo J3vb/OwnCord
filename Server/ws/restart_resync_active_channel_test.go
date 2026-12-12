@@ -24,6 +24,7 @@ import (
 )
 
 func TestFullResyncAfterRestartHonorsActiveChannelID(t *testing.T) {
+	t.Parallel()
 	rig := newServeRig(t)
 	hub := rig.hub
 	ctx := context.Background()
@@ -114,6 +115,7 @@ func TestFullResyncAfterRestartHonorsActiveChannelID(t *testing.T) {
 // same fail-closed gate handleReconnect applies. A regression here would hand
 // an unreadable channel's live stream to a resumed socket.
 func TestFullResyncAfterRestartActiveChannelIsReadGated(t *testing.T) {
+	t.Parallel()
 	rig := newServeRig(t)
 	hub := rig.hub
 	ctx := context.Background()
@@ -152,6 +154,7 @@ func TestFullResyncAfterRestartActiveChannelIsReadGated(t *testing.T) {
 // hint is ignored there: the socket must stay unsubscribed until its own
 // channel_focus, even when the named channel is READ-visible.
 func TestFreshConnectIgnoresActiveChannelID(t *testing.T) {
+	t.Parallel()
 	rig := newServeRig(t)
 	ctx := context.Background()
 	user, token := rig.seedOwner(t, "fresh-connect-hint-user")

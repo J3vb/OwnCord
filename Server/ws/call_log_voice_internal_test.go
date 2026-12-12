@@ -50,6 +50,7 @@ func newJoinNoteHub(t *testing.T, name string) (*Hub, *joinNoteRecorder, *Client
 
 // A completed join posts exactly one note, for that user and channel.
 func TestVoiceJoin_NotesJoinOnCompletion(t *testing.T) {
+	t.Parallel()
 	h, rec, c, chID, send := newJoinNoteHub(t, "note-join-ok")
 	payload, _ := json.Marshal(map[string]any{"channel_id": chID})
 	h.handleVoiceJoin(context.Background(), c, json.RawMessage(payload), "")
@@ -66,6 +67,8 @@ func TestVoiceJoin_NotesJoinOnCompletion(t *testing.T) {
 
 // A join that rolls back after the row was written never posts a note, so the
 // user is never a participant of a call they did not get into.
+//
+//nolint:paralleltest // sets voiceJoinPostTokenRaceHook
 func TestVoiceJoin_NotesJoinOnlyOnCompletion(t *testing.T) {
 	h, rec, c, chID, send := newJoinNoteHub(t, "note-join-rollback")
 	database := h.db

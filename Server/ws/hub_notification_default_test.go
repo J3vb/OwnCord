@@ -77,6 +77,7 @@ func authOKNotificationDefault(t *testing.T, h *Hub, u *db.User, replaySource st
 }
 
 func TestNotificationDefault_FrameUnsequencedToAll(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	a := connect("ndframea", true)
 	b := connect("ndframeb", true)
@@ -106,6 +107,7 @@ func TestNotificationDefault_FrameUnsequencedToAll(t *testing.T) {
 
 // A resume gets no ready, so auth_ok carries the default on every tier; a server that never had one says none.
 func TestNotificationDefault_AuthOkCarriesLevel_ConnectAndResume(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	u := &db.User{ID: 1, Username: "ndauth"}
 	for _, source := range []string{"none", "buffer", "db"} {
@@ -123,6 +125,7 @@ func TestNotificationDefault_AuthOkCarriesLevel_ConnectAndResume(t *testing.T) {
 
 // Two saves close together and connections registering meanwhile all end on the last save.
 func TestNotificationDefault_ConcurrentSaves_EndOnLast(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	const conns = 8
 	clients := make([]*Client, conns)
@@ -153,6 +156,8 @@ func TestNotificationDefault_ConcurrentSaves_EndOnLast(t *testing.T) {
 }
 
 // The PATCH committed but the hub's re-read fails: the value the admin just saved is used.
+//
+//nolint:paralleltest // swaps the default logger
 func TestNotificationDefault_ApplyReadErrorUsesSavedValue(t *testing.T) {
 	h, buf := hubWithFailedReread(t, service.DefaultNotificationLevelKey)
 
@@ -171,6 +176,7 @@ func TestNotificationDefault_ApplyReadErrorUsesSavedValue(t *testing.T) {
 }
 
 func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	if err := database.SetSetting(context.Background(), service.DefaultNotificationLevelKey, "all"); err != nil {
 		t.Fatal(err)
@@ -189,6 +195,7 @@ func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestNotificationDefault_InitReadErrorMeansNone(t *testing.T) {
 	database := newTeardownTestDB(t)
 	buf := captureWarns(t)
@@ -207,6 +214,7 @@ func TestNotificationDefault_InitReadErrorMeansNone(t *testing.T) {
 // channel_create and channel_update carry the channel's default, and leave the key out while the channel
 // follows the server default, which is how a client learns it was cleared.
 func TestChannelPayload_DefaultNotificationLevel(t *testing.T) {
+	t.Parallel()
 	set := &db.Channel{ID: 1, Name: "news", Type: "text"}
 	set.DefaultNotificationLevel = db.NotificationLevelMentions
 	raw, err := json.Marshal(channelPayloadFrom(set, false))

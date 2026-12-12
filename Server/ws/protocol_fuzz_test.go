@@ -310,6 +310,7 @@ func corpusFirstString(t *testing.T, target string) []string {
 // which is not coverage. Constructors that appear in no recorded journey get
 // a corpus entry with a minimal valid payload instead.
 func TestCommandPayloadSeedsCoverEveryConstructor(t *testing.T) {
+	t.Parallel()
 	seeded := make(map[string]bool, len(commandConstructors))
 	for _, s := range commandPayloadSeeds {
 		seeded[s.msgType] = true

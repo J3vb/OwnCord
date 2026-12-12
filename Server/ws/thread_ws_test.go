@@ -128,6 +128,7 @@ func TestThreadFocus_ParentOverrideRevokes(t *testing.T) {
 
 // Focusing a thread whose parent the user cannot read is refused outright.
 func TestThreadFocus_RefusedWithoutParentRead(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	if _, err := f.database.ExecContext(context.Background(),
 		`INSERT INTO channel_overrides (channel_id, role_id, allow, deny) VALUES (?, 4, 0, ?)`,
@@ -147,6 +148,7 @@ func TestThreadFocus_RefusedWithoutParentRead(t *testing.T) {
 
 // Closing the slot and moving it unsubscribes the old thread.
 func TestThreadFocus_CloseUnsubscribes(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	c, send := f.connect(t, "closer")
 	f.hub.applyThreadFocus(c, f.thread)
@@ -159,6 +161,8 @@ func TestThreadFocus_CloseUnsubscribes(t *testing.T) {
 
 // A burst of changes yields a bounded number of frames, and the timers die
 // with the hub.
+//
+//nolint:paralleltest // sets threadChangedInterval
 func TestThreadCoalescer_BoundsFramesAndStops(t *testing.T) {
 	old := threadChangedInterval
 	threadChangedInterval = 200 * time.Millisecond
@@ -194,6 +198,7 @@ func TestThreadCoalescer_BoundsFramesAndStops(t *testing.T) {
 
 // A hub built without the thread service advertises no threads capability.
 func TestThreadCapability_AbsentWithoutService(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -211,6 +216,7 @@ func TestThreadCapability_AbsentWithoutService(t *testing.T) {
 // The role worker copies the parent's verdict to a socket holding one of its
 // threads: a member who loses READ loses the thread too, with no frame.
 func TestThreadFocus_RoleWorkerCopiesParentVerdict(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	c, _ := f.connect(t, "demoted")
 	f.hub.applyThreadFocus(c, f.thread)
@@ -227,6 +233,7 @@ func TestThreadFocus_RoleWorkerCopiesParentVerdict(t *testing.T) {
 
 // THREAD_EXISTS carries the winner's id on the error frame.
 func TestThreadErrorToResult_ExistsCarriesThreadID(t *testing.T) {
+	t.Parallel()
 	res := threadErrorToResult(&service.ThreadExistsError{ThreadID: 77})
 	var ce ClientError
 	ok := errors.As(res.Error, &ce)
@@ -247,6 +254,7 @@ func TestThreadErrorToResult_ExistsCarriesThreadID(t *testing.T) {
 // The ready payload's channel set is the parent list: an old client never sees
 // a thread row, and a new one learns threads from the list route.
 func TestThread_ChannelListHasNoThreadRows(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	chans, err := f.database.ListChannels(context.Background())
 	if err != nil {
@@ -304,6 +312,7 @@ func (f *threadWSFixture) postInThread(t *testing.T, userID int64) int64 {
 // Deleting a message in a thread moves its count and last message, so the
 // parent's viewers hear about it.
 func TestThreadDelete_Message_NotesThread(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	owner, err := f.database.GetUserByUsername(context.Background(), "starter")
 	if err != nil || owner == nil {
@@ -327,6 +336,8 @@ func TestThreadDelete_Message_NotesThread(t *testing.T) {
 }
 
 // A bulk delete or purge in a thread reaches the coalescer too.
+//
+//nolint:paralleltest // sets threadChangedInterval
 func TestThreadDelete_Bulk_NotesThread(t *testing.T) {
 	old := threadChangedInterval
 	threadChangedInterval = 100 * time.Millisecond
@@ -351,6 +362,8 @@ func TestThreadDelete_Bulk_NotesThread(t *testing.T) {
 
 // A release that lands between the slot being set and the Subscribe must not
 // leave the socket subscribed to a thread its slot no longer names.
+//
+//nolint:paralleltest // sets threadFocusBeforeSubscribeHook
 func TestThreadFocus_ReleaseDuringApplyLeavesNoTopic(t *testing.T) {
 	f := newThreadWSFixture(t)
 	c, send := f.connect(t, "racer")

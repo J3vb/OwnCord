@@ -11,6 +11,7 @@ import (
 // TestBuildReady_IncludesCanSend confirms every ready channel carries the
 // can_send affordance flag the client composer keys off.
 func TestBuildReady_IncludesCanSend(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "cansend-user")
 	role, err := database.GetRoleByID(context.Background(), 1)
@@ -47,6 +48,7 @@ func TestBuildReady_IncludesCanSend(t *testing.T) {
 // voice-moderation affordance — true for a role that holds MUTE_MEMBERS,
 // false for the default Member role, which does not.
 func TestBuildReady_CanModerateVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "modvoice-ready-user")
 	if _, err := database.CreateChannel(context.Background(), "lounge", "voice", "", "", 0); err != nil {
@@ -83,6 +85,7 @@ func TestBuildReady_CanModerateVoice(t *testing.T) {
 // MOVE_MEMBERS moves but does not moderate; a role with only MUTE_MEMBERS
 // moderates but does not move; a role with neither gets neither.
 func TestBuildReady_CanMoveVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "movevoice-ready-user")
 	if _, err := database.CreateChannel(context.Background(), "lounge", "voice", "", "", 0); err != nil {
@@ -133,6 +136,7 @@ func TestBuildReady_CanMoveVoice(t *testing.T) {
 // can_delete_others, can_pin and can_react for each kind of viewer, always
 // present, and the dm_channels entries carry none of them.
 func TestBuildReady_MessageAffordances(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	ctx := context.Background()
 	if _, err := database.ExecContext(ctx, `UPDATE roles SET permissions = permissions | ? WHERE id = 3`,

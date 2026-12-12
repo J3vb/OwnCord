@@ -27,6 +27,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
+//nolint:paralleltest // sets voiceJoinPostTokenRaceHook
 func TestRollbackVoiceJoin_BroadcastReachesLeaverWithoutReadAccess(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "join-0267-victim")

@@ -22,6 +22,7 @@ func markReadEnvelope(channelID int64) []byte {
 }
 
 func TestMarkRead_AdvancesReadStateWithoutChangingFocus(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "markread-user")
 	focused := seedTestChannel(t, database, "markread-focused")
@@ -58,6 +59,7 @@ func TestMarkRead_AdvancesReadStateWithoutChangingFocus(t *testing.T) {
 // mark_read clears the mention badge too — read_states.mention_count is zeroed
 // by UpdateReadState, which is what makes "Mark as Read" clear a red badge.
 func TestMarkRead_ClearsMentionCount(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "markread-mention-user")
 	chID := seedTestChannel(t, database, "markread-mention-chan")
@@ -80,6 +82,7 @@ func TestMarkRead_ClearsMentionCount(t *testing.T) {
 }
 
 func TestMarkRead_DeniedChannelIsForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	chID := seedTestChannel(t, database, "markread-denied-chan")
 	user := seedMemberUser(t, database, "markread-denied-user")
@@ -95,6 +98,7 @@ func TestMarkRead_DeniedChannelIsForbidden(t *testing.T) {
 }
 
 func TestMarkRead_RejectsInvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "markread-badpayload-user")
 

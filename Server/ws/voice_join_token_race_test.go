@@ -31,6 +31,8 @@ import (
 // TestVoiceJoin_SupersededDuringTokenGeneration_WithholdsToken pins OC-0008:
 // if the client's voice state no longer matches this join instance by the
 // time GenerateToken returns, the minted token must never reach the client.
+//
+//nolint:paralleltest // sets voiceJoinPostTokenRaceHook
 func TestVoiceJoin_SupersededDuringTokenGeneration_WithholdsToken(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "join-race-victim")

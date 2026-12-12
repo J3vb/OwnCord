@@ -5,7 +5,6 @@ package ws
 // auth_ok carries every client setting.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,6 +43,7 @@ func serverSettingsFrames(t *testing.T, c *Client) (settings []map[string]any, t
 }
 
 func TestServerSettings_FrameCarriesOnlyChangedClientKeys(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	a := connect("ssframea", true)
 	settle(t, h)
@@ -75,6 +75,7 @@ func TestServerSettings_FrameCarriesOnlyChangedClientKeys(t *testing.T) {
 // One save that turns game activity off and sets the video cap: the shown game is gone when the save returns,
 // one server_settings frame carries both keys (the cap in kbps), and each older frame follows it.
 func TestServerSettings_MultiKeySaveClearsGamesAndSendsBoth(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	player := connect("ssmultiplayer", true)
 	watcher := connect("ssmultiwatcher", true)
@@ -109,6 +110,7 @@ func TestServerSettings_MultiKeySaveClearsGamesAndSendsBoth(t *testing.T) {
 
 // auth_ok's server_settings holds every client setting, the defaults while nothing is stored.
 func TestServerSettings_AuthOkCarriesEveryClientSetting(t *testing.T) {
+	t.Parallel()
 	h, _, _ := presenceBatchHub(t)
 	var env struct {
 		Payload struct {
@@ -135,6 +137,7 @@ func TestServerSettings_AuthOkCarriesEveryClientSetting(t *testing.T) {
 // A save of one client setting keeps the others: auth_ok after two saves of different keys carries both, in
 // server_settings and in the older fields.
 func TestServerSettings_SaveKeepsOtherSettings(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	ctx := context.Background()
 	for key, value := range map[string]string{service.DefaultNotificationLevelKey: "all", service.VoiceTextChatEnabledKey: "false"} {
@@ -180,7 +183,7 @@ func (s *failingSettingStub) Setting(ctx context.Context, key string) (string, e
 
 // hubWithFailedReread is a hub whose reads of key fail from now on (it was built with them working), and
 // its captured warn log.
-func hubWithFailedReread(t *testing.T, key string) (*Hub, *bytes.Buffer) {
+func hubWithFailedReread(t *testing.T, key string) (*Hub, *lockedBuffer) {
 	t.Helper()
 	database := newTeardownTestDB(t)
 	stub := &failingSettingStub{real: service.NewSettingsService(database), key: key}

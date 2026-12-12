@@ -10,6 +10,7 @@ import (
 // configured cap, upgrade requests are refused with 503 before the WebSocket
 // handshake, and the rejection is counted.
 func TestServeWS_ConnectionCap(t *testing.T) {
+	t.Parallel()
 	h := &Hub{clients: map[int64][]*Client{1: {{}}, 2: {{}}}}
 	handler := ServeWS(h, nil, 2)
 

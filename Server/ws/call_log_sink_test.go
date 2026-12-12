@@ -83,6 +83,7 @@ func (f *callSinkFixture) event(call db.CallInfo, content string) service.CallLo
 }
 
 func TestCallLogSink_ChatMessageSequencedAndReplayedToDMAudience(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	ev := f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00", Participants: []int64{f.alice.ID}}, "started a call.")
 	f.hub.CallLogCreated(context.Background(), ev)
@@ -130,6 +131,7 @@ func TestCallLogSink_ChatMessageSequencedAndReplayedToDMAudience(t *testing.T) {
 }
 
 func TestCallLogSink_EndIsChatEditedWithNullEditedAt(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	ended := "2026-10-16 10:05:00"
 	ev := f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00", EndedAt: &ended, Participants: []int64{f.alice.ID, f.bob.ID}},
@@ -166,6 +168,7 @@ func TestCallLogSink_EndIsChatEditedWithNullEditedAt(t *testing.T) {
 }
 
 func TestCallLogSink_ReopenComesBeforeChatMessage(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	ev := f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00", Participants: []int64{f.alice.ID}}, "started a call.")
 	ev.Reopens = []service.RingReopen{{UserID: f.bob.ID, Summary: db.DMChannelInfo{ChannelID: f.dm}}}

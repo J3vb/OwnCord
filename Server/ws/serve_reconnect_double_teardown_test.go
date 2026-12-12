@@ -27,6 +27,7 @@ import (
 // offline-presence broadcast, however ServeWS reacts to handleReconnect's
 // return value.
 func TestHandleReconnect_HandshakeWriteFailure_TearsDownOnlyOnce(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)

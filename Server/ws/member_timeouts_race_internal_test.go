@@ -62,6 +62,8 @@ func changeRole(t *testing.T, f *timeoutViewFixture, userID, roleID int64) {
 // A revoke that completes between a publish's audience resolution and its
 // sends: the publish resolves again, so the demoted moderator's last frame is
 // its own-only list and its flag is down.
+//
+//nolint:paralleltest // sets timeoutViewResolvedHook
 func TestPublishMemberTimeouts_RevokeAfterResolve_SendsOwnOnly(t *testing.T) {
 	f := roleChangeFixture(t)
 	f.hub.ClientForTest(f.modID).timeouts.full.Store(true) // as its ready set it
@@ -85,6 +87,8 @@ func TestPublishMemberTimeouts_RevokeAfterResolve_SendsOwnOnly(t *testing.T) {
 
 // A connection that replaced the evaluated one before the sends (a resume)
 // receives the frame; the replaced connection does not.
+//
+//nolint:paralleltest // sets timeoutViewResolvedHook
 func TestPublishMemberTimeouts_ReplacedClientGetsFrame(t *testing.T) {
 	f := roleChangeFixture(t)
 	oldSend := f.sends[f.modID]
@@ -110,6 +114,8 @@ func TestPublishMemberTimeouts_ReplacedClientGetsFrame(t *testing.T) {
 // refresh runs in the next window and sends moderators the full list: the
 // publish keeps resolving until the counter holds still and never narrows a
 // current moderator's list.
+//
+//nolint:paralleltest // sets timeoutViewResolvedHook
 func TestPublishMemberTimeouts_RepeatedRoleRefreshes_ModeratorsKeepFullList(t *testing.T) {
 	f := roleChangeFixture(t)
 	for _, id := range []int64{f.adminID, f.modID} {
@@ -148,6 +154,8 @@ func TestPublishMemberTimeouts_RepeatedRoleRefreshes_ModeratorsKeepFullList(t *t
 
 // A moderator whose verdict lookup fails during a role refresh is skipped:
 // it keeps the full list it holds instead of being narrowed to its own entry.
+//
+//nolint:paralleltest // sets timeoutVerdictLookupHook
 func TestRoleRefresh_VerdictLookupError_LeavesModeratorAlone(t *testing.T) {
 	f := roleChangeFixture(t)
 	f.hub.ClientForTest(f.modID).timeouts.full.Store(true) // as its ready set it
@@ -176,6 +184,8 @@ func TestRoleRefresh_VerdictLookupError_LeavesModeratorAlone(t *testing.T) {
 
 // With the timeout mirror unloaded, the publish reloads it and delivers
 // instead of skipping.
+//
+//nolint:paralleltest // sets timeoutViewResolvedHook
 func TestPublishMemberTimeouts_UnloadedMirror_ReloadsAndSends(t *testing.T) {
 	f := roleChangeFixture(t)
 	// Verdict resolution itself loads the mirror, so swap in a service whose
@@ -353,6 +363,8 @@ func hasFrameType(frames [][]byte, typ string) bool {
 // before the connect recorded that: the role refresh finds the connection
 // flagged full and sends its own-only list, which is what the client ends up
 // holding.
+//
+//nolint:paralleltest // sets readyTimeoutsCommitHook
 func TestFreshConnect_RevokeDuringReady_EndsOwnOnly(t *testing.T) {
 	d := newTimeoutDialFixture(t)
 	setReadyTimeoutsCommitHook(t, func() { changeRole(t, d.timeoutViewFixture, d.modID, 4) })
@@ -373,6 +385,8 @@ func TestFreshConnect_RevokeDuringReady_EndsOwnOnly(t *testing.T) {
 // A member promoted after its ready was built (own-only) but before the
 // connect recorded that: the role refresh sends the full list, and the
 // connection stays flagged full so a later revoke reaches it.
+//
+//nolint:paralleltest // sets readyTimeoutsCommitHook
 func TestFreshConnect_GrantDuringReady_KeepsFullFlag(t *testing.T) {
 	d := newTimeoutDialFixture(t)
 	setReadyTimeoutsCommitHook(t, func() { changeRole(t, d.timeoutViewFixture, d.byID, 3) })
@@ -428,6 +442,7 @@ func fanoutInFlightAtResolve(t *testing.T, h *Hub) *atomic.Bool {
 	return &forced
 }
 
+//nolint:paralleltest // sets timeoutViewResolvedHook
 func TestPublishMemberTimeouts_ReconnectMidFanoutTakesFullReady(t *testing.T) {
 	f := roleChangeFixture(t)
 	forced := fanoutInFlightAtResolve(t, f.hub)
@@ -439,6 +454,7 @@ func TestPublishMemberTimeouts_ReconnectMidFanoutTakesFullReady(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets timeoutViewResolvedHook
 func TestRoleRefreshTimeoutViews_ReconnectMidFanoutTakesFullReady(t *testing.T) {
 	f := roleChangeFixture(t)
 	forced := fanoutInFlightAtResolve(t, f.hub)

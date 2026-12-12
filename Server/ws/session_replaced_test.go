@@ -98,6 +98,7 @@ func readUntilReplaced(t *testing.T, ctx context.Context, conn *websocket.Conn) 
 }
 
 func TestRegister_SameSessionReconnect_SendsSessionReplacedBeforeClose(t *testing.T) {
+	t.Parallel()
 	hub, uid, token, srvURL := sessionReplacedFixture(t)
 	ctx := context.Background()
 
@@ -112,6 +113,7 @@ func TestRegister_SameSessionReconnect_SendsSessionReplacedBeforeClose(t *testin
 // The replacement is per session: whichever connection of one session connects last wins and the other
 // is told why, every round (the client stops on SESSION_REPLACED).
 func TestRegister_AlternatingSameSessionConnects_EachDisplacedOneIsTold(t *testing.T) {
+	t.Parallel()
 	hub, uid, token, srvURL := sessionReplacedFixture(t)
 	ctx := context.Background()
 

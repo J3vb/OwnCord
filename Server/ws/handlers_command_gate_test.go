@@ -66,6 +66,7 @@ func newCommandTestDeps(t *testing.T, res *plugin.CommandResult) (deps PluginDep
 // A plugin Reply becomes an ephemeral command_reply envelope carrying the
 // request's req_id, and reaches nobody else.
 func TestHandleChatCommandV2_ReplyIsEphemeral(t *testing.T) {
+	t.Parallel()
 	deps, ownerID, _, chID := newCommandTestDeps(t, &plugin.CommandResult{Reply: "pong"})
 	cmd := ChatCommandCmd{userID: ownerID, ChannelID: chID, Command: "/ping", ReqID: "req-7"}
 
@@ -101,6 +102,7 @@ func TestHandleChatCommandV2_ReplyIsEphemeral(t *testing.T) {
 // An authorized user's Broadcast fans out as a plugin_broadcast event on the
 // invoking channel.
 func TestHandleChatCommandV2_BroadcastFansOutWhenAllowed(t *testing.T) {
+	t.Parallel()
 	deps, ownerID, _, chID := newCommandTestDeps(t, &plugin.CommandResult{Broadcast: "rolled a 6"})
 	cmd := ChatCommandCmd{userID: ownerID, ChannelID: chID, Command: "/roll", ReqID: "req-8"}
 
@@ -152,6 +154,7 @@ func TestHandleChatCommandV2_BroadcastFansOutWhenAllowed(t *testing.T) {
 // regardless of message-request trust, so the plain shape would leak the
 // broadcast to a recipient who has not accepted.
 func TestHandleChatCommandV2_DMBroadcastExcludesUntrustedRecipient(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 
 	ctx := context.Background()
@@ -199,6 +202,7 @@ func TestHandleChatCommandV2_DMBroadcastExcludesUntrustedRecipient(t *testing.T)
 // reaches the channel — even though the plugin returned a broadcast. The reply
 // is dropped with it (the denial is the security signal; see handlers_command.go).
 func TestHandleChatCommandV2_BroadcastDeniedWithoutPostPermission(t *testing.T) {
+	t.Parallel()
 	deps, _, mutedID, chID := newCommandTestDeps(t, &plugin.CommandResult{Reply: "ok", Broadcast: "rolled a 6"})
 	cmd := ChatCommandCmd{userID: mutedID, ChannelID: chID, Command: "/roll", ReqID: "req-9"}
 
@@ -223,6 +227,7 @@ func TestHandleChatCommandV2_BroadcastDeniedWithoutPostPermission(t *testing.T) 
 // A broadcast aimed at a channel that does not exist is NOT_FOUND, not
 // FORBIDDEN — CanPost's missing-channel branch.
 func TestHandleChatCommandV2_BroadcastUnknownChannel(t *testing.T) {
+	t.Parallel()
 	deps, ownerID, _, _ := newCommandTestDeps(t, &plugin.CommandResult{Broadcast: "hi"})
 	cmd := ChatCommandCmd{userID: ownerID, ChannelID: 424242, Command: "/roll"}
 

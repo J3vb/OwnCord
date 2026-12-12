@@ -11,6 +11,7 @@ import (
 )
 
 func TestWebhookMessage_BroadcastCarriesWebhookAuthor(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -55,6 +56,7 @@ func TestWebhookMessage_BroadcastCarriesWebhookAuthor(t *testing.T) {
 }
 
 func TestWebhookMessageEditedAndDeleted_ReachChannelReaders(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()

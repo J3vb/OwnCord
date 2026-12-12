@@ -17,6 +17,8 @@ import (
 // rule decides. Before, each ready re-encoded the whole roster into a fresh
 // buffer and copied it: about 130 KB allocated per ready over this 500-member
 // roster, most of it the roster's JSON.
+//
+//nolint:paralleltest // counts allocations process-wide
 func TestWriteReady_AllocatesAFifthOfTheRoster(t *testing.T) {
 	hub, database := newTestHub(t)
 	const members = 500

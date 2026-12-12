@@ -19,6 +19,7 @@ type readyNoticesPayload struct {
 // TestWarning_ReadyCarriesUnacknowledgedNotices: an unacknowledged warning
 // appears in ready's notices slot, and acknowledging it removes it.
 func TestWarning_ReadyCarriesUnacknowledgedNotices(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	ctx := context.Background()
 

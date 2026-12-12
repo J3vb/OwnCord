@@ -39,8 +39,10 @@ func liftTimeout(t *testing.T, database *db.DB, userID, actorID int64) {
 
 // A timed-out member already in voice cannot turn a camera or a screen share on.
 func TestVoiceStreamEnable_TimedOutRefused(t *testing.T) {
+	t.Parallel()
 	for _, tc := range streamEnableCases() {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			database := newOC0023VideoLimitDB(t)
 			chID := mustCreateVideoCappedChannel(t, database, "timeout-room", 0)
@@ -77,6 +79,7 @@ func (r *recordingTokenGen) URL() string { return "ws://lk" }
 
 // A token refresh during a timeout withholds camera and screen share; they come back once it ends.
 func TestVoiceTokenRefresh_TimedOutWithholdsVideo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	chID := mustCreateVideoCappedChannel(t, database, "refresh-room", 0)
@@ -111,6 +114,7 @@ func TestVoiceTokenRefresh_TimedOutWithholdsVideo(t *testing.T) {
 
 // The grant reconcile (SFU updates, session admission) withholds video during a timeout.
 func TestVoiceGrants_TimedOutWithholdsVideo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	chID := mustCreateVideoCappedChannel(t, database, "grants-room", 0)
@@ -144,6 +148,7 @@ func hasSource(u *lkproto.UpdateParticipantRequest, src lkproto.TrackSource) boo
 // Applying a timeout turns a live camera off (flag and SFU grant), as the timeout's mic mute does;
 // ending it hands the grant back.
 func TestTimeoutNotice_TurnsVideoOffAndBack(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	m := h.members[0]
 	chID := h.chanOf("timeout-video")
@@ -235,6 +240,7 @@ func lastGrantHasCamera(t *testing.T, h *vmHarness, identity string) bool {
 
 // The expiry timer hands the camera grant back once the timeout ran out on its own.
 func TestTimeoutExpiry_RestoresVideoGrant(t *testing.T) {
+	t.Parallel()
 	h, m, identity := videoHarness(t, "timeout-expiry-video")
 	actorID := timeOutWithdrawn(t, h, m, identity)
 
@@ -248,7 +254,9 @@ func TestTimeoutExpiry_RestoresVideoGrant(t *testing.T) {
 // A call parked in the reconnect grace when the timeout changes is brought in line when a
 // resume inherits it, both when the timeout starts and when it ends.
 func TestTimeoutWhileParked_ResumeAppliesVideoGrants(t *testing.T) {
+	t.Parallel()
 	t.Run("timeout starts while parked", func(t *testing.T) {
+		t.Parallel()
 		h, m, identity := videoHarness(t, "timeout-parked-start")
 		h.disconnect(m, true)
 		timeOut(t, h.db, m.userID)
@@ -268,6 +276,7 @@ func TestTimeoutWhileParked_ResumeAppliesVideoGrants(t *testing.T) {
 		}
 	})
 	t.Run("timeout ends while parked", func(t *testing.T) {
+		t.Parallel()
 		h, m, identity := videoHarness(t, "timeout-parked-end")
 		actorID := timeOut(t, h.db, m.userID)
 		expires := time.Now().Add(time.Hour)
@@ -285,6 +294,8 @@ func TestTimeoutWhileParked_ResumeAppliesVideoGrants(t *testing.T) {
 
 // A resume that falls back to the full ready (here the visibility watermark moved during the
 // handshake) also inherits the parked call, so it re-applies the grants as the replay path does.
+//
+//nolint:paralleltest // sets handleReconnectPreRegisterRaceHook
 func TestTimeoutEndsWhileParked_FullReadyResumeRestoresVideoGrant(t *testing.T) {
 	h, m, identity, token := videoHarnessOn(t, "timeout-parked-full-ready", true)
 	chID := h.chanIDs[0]

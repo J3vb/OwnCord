@@ -87,6 +87,7 @@ func followUpdatesFor(ch chan []byte, d time.Duration) []followUpdate {
 }
 
 func TestParseThreadFollow(t *testing.T) {
+	t.Parallel()
 	cmd, err := parseThread(t, MsgTypeThreadFollow, `{"thread_id":6,"follow":false}`)
 	if c, ok := cmd.(ThreadFollowCmd); err != nil || !ok || c.ThreadID != 6 || c.Follow || c.UserID() != 7 || c.Type() != MsgTypeThreadFollow {
 		t.Errorf("follow = %#v, %v", cmd, err)
@@ -99,6 +100,7 @@ func TestParseThreadFollow(t *testing.T) {
 }
 
 func TestHandleThreadFollow_OkIdempotentAndRefusedWhenInvisible(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	reader := f.user(t, "reader", permissions.MemberRoleID)
@@ -166,6 +168,7 @@ func TestHandleThreadFollow_OkIdempotentAndRefusedWhenInvisible(t *testing.T) {
 // write came last decides the table, and the last frame the user got says the
 // same.
 func TestThreadFollow_LastWriteWinsAcrossAutoJoinAndUnfollow(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	reader := f.user(t, "reader", permissions.MemberRoleID)
@@ -204,6 +207,7 @@ func TestThreadFollow_LastWriteWinsAcrossAutoJoinAndUnfollow(t *testing.T) {
 }
 
 func TestThreadAutoJoin_DirectMentionFollowsEveryoneDoesNot(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	mentioned := f.user(t, "mentioned", permissions.MemberRoleID)
 	bystander := f.user(t, "bystander", permissions.MemberRoleID)
@@ -266,6 +270,7 @@ func readyThreadsOf(t *testing.T, f *followFixture, uid int64) []struct {
 }
 
 func TestReadyThreads_FollowedOpenWithCountsParentGated(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	reader := f.user(t, "reader", permissions.MemberRoleID)
@@ -325,6 +330,7 @@ func TestReadyThreads_FollowedOpenWithCountsParentGated(t *testing.T) {
 }
 
 func TestChannelActivity_ThreadMessageReachesFollowersOnly(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	follower := f.user(t, "follower", permissions.MemberRoleID)
@@ -371,6 +377,7 @@ func TestChannelActivity_ThreadMessageReachesFollowersOnly(t *testing.T) {
 }
 
 func TestThreadCoalescer_FlushSendsFollowUpdateToFollowers(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	follower := f.user(t, "follower", permissions.MemberRoleID)
@@ -409,6 +416,7 @@ func TestThreadCoalescer_FlushSendsFollowUpdateToFollowers(t *testing.T) {
 }
 
 func TestHandleThreadDelete_TellsFollowersFollowingFalse(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	follower := f.user(t, "follower", permissions.MemberRoleID)
@@ -442,6 +450,7 @@ func TestHandleThreadDelete_TellsFollowersFollowingFalse(t *testing.T) {
 }
 
 func TestThreadService_FollowWithoutStorageAnswersInternal(t *testing.T) {
+	t.Parallel()
 	svc := &service.ThreadService{}
 	if _, err := svc.Followers(context.Background(), 1); !errors.Is(err, service.ErrInternal) {
 		t.Fatalf("Followers = %v, want ErrInternal", err)
@@ -455,6 +464,7 @@ func TestThreadService_FollowWithoutStorageAnswersInternal(t *testing.T) {
 // threads from a member who has not acknowledged it: they cannot follow, no
 // frame names the thread to them, and ready.threads leaves it out until they do.
 func TestThreadFollow_NSFWParentNeedsAcknowledgement(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	member := f.user(t, "member", permissions.MemberRoleID)
@@ -524,6 +534,7 @@ func wantNoTrueAfterFalse(t *testing.T, ups []followUpdate) {
 	}
 }
 
+//nolint:paralleltest // sets threadFollowBeforeSendHook
 func TestThreadFollowFlush_UnfollowInsideTheWindowIsNotOverwritten(t *testing.T) {
 	f := newFollowFixture(t)
 	reader := f.user(t, "reader", permissions.MemberRoleID)
@@ -540,6 +551,7 @@ func TestThreadFollowFlush_UnfollowInsideTheWindowIsNotOverwritten(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // sets threadFollowBeforeSendHook
 func TestThreadFollowFlush_DeleteInsideTheWindowSendsNoTrueAfterFalse(t *testing.T) {
 	f := newFollowFixture(t)
 	ctx := context.Background()
@@ -566,6 +578,8 @@ func TestThreadFollowFlush_DeleteInsideTheWindowSendsNoTrueAfterFalse(t *testing
 
 // A forum post's follow update reaches every follower, whatever its socket
 // declared, as every other frame about a post does.
+//
+//nolint:paralleltest // sets threadChangedInterval
 func TestThreadFollowFlush_ForumPostReachesEveryFollower(t *testing.T) {
 	e := newForumPostEnv(t)
 	ctx := context.Background()

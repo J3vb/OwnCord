@@ -21,6 +21,7 @@ func (s roomLimitSettingsStub) Setting(context.Context, string) (string, error) 
 
 // An unreadable or damaged setting holds rooms to the measured default, never to no limit.
 func TestVoiceRoomMaxUsers_FailsToTheDefault(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name string
@@ -41,6 +42,7 @@ func TestVoiceRoomMaxUsers_FailsToTheDefault(t *testing.T) {
 }
 
 func TestVoiceRoomWarnAt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ roomMax, want int }{
 		{0, 160}, {200, 160}, {5, 4}, {2, 2}, {1000, 800}, {7, 6},
 	} {
@@ -51,6 +53,7 @@ func TestVoiceRoomWarnAt(t *testing.T) {
 }
 
 func TestVoiceRoomWarnings_ClaimCooldown(t *testing.T) {
+	t.Parallel()
 	var w voiceRoomWarnings
 	t0 := time.Unix(1_000_000, 0)
 	if !w.claim(1, t0) {

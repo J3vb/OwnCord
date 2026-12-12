@@ -45,6 +45,7 @@ func setOf(ids ...int64) map[int64]struct{} {
 // the ring, and a frame about a swept message that a producer hands the hub
 // after the purge is dropped instead of sequenced, buffered or persisted.
 func TestRetention_PurgeMessagesFromReplay(t *testing.T) {
+	t.Parallel()
 	hub, database, _, persister, ctx := newReplayPipeline(t)
 
 	author := seedCoverageOwner(t, database, "retention-author")

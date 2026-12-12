@@ -22,9 +22,11 @@ func assertJSONError(t *testing.T, h http.Header, body []byte, code string) {
 }
 
 func TestWebhookHandler_RefusalIsJSON(t *testing.T) {
+	t.Parallel()
 	handler := NewHubForTest().NewLiveKitWebhookHandler("api-key", "api-secret")
 	for name, auth := range map[string]string{"no header": "", "bad token": "Bearer not-a-jwt"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			req := httptest.NewRequest(http.MethodPost, "/livekit/webhook", strings.NewReader(`{}`))
 			if auth != "" {
 				req.Header.Set("Authorization", auth)

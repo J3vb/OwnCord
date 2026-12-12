@@ -8,6 +8,7 @@ import "testing"
 // frame addressed to nobody — the topic fallback still reaches whoever has
 // the DM focused.
 func TestDMEventOrFallback(t *testing.T) {
+	t.Parallel()
 	dm := dmEvt{evType: MsgTypeChatMessage, channelID: 5}
 	fb := channelEvt{evType: MsgTypeChatMessage, channelID: 5}
 	if _, ok := dmEventOrFallback(dm, fb, nil).(channelEvt); !ok {

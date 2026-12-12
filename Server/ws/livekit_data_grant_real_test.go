@@ -274,6 +274,7 @@ func assertNothingWithheldArrived(t *testing.T, listener *dataProofRoom) {
 }
 
 func TestRealLiveKit_DataPublishingGrant(t *testing.T) {
+	t.Parallel()
 	cfg := startDataProofSFU(t)
 	open := dataProofClient(t, cfg, false)
 	restricted := dataProofClient(t, cfg, true)
@@ -365,6 +366,7 @@ func assertNoAudioFrom(t *testing.T, stage string, listener *dataProofRoom, sile
 // published microphone off the media server, and handing the grant back must
 // let the same connection publish again.
 func TestRealLiveKit_MicrophoneGrantWithdrawn(t *testing.T) {
+	t.Parallel()
 	cfg := startDataProofSFU(t)
 	open := dataProofClient(t, cfg, false)
 	ctx := context.Background()
@@ -403,6 +405,7 @@ func TestRealLiveKit_MicrophoneGrantWithdrawn(t *testing.T) {
 // to publish a microphone, even from a client that ignores the UI and asks
 // the media server directly.
 func TestRealLiveKit_NoSpeakCannotPublishMicrophone(t *testing.T) {
+	t.Parallel()
 	cfg := startDataProofSFU(t)
 	open := dataProofClient(t, cfg, false)
 

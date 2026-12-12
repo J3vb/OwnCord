@@ -48,6 +48,7 @@ func seedTestChannel(t testing.TB, database *db.DB, name string) int64 {
 // ─── Hub lifecycle ────────────────────────────────────────────────────────────
 
 func TestNewHub_NotNil(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	if hub == nil {
 		t.Fatal("NewHub returned nil")
@@ -55,6 +56,7 @@ func TestNewHub_NotNil(t *testing.T) {
 }
 
 func TestHub_RunStops(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	done := make(chan struct{})
 	go func() {
@@ -75,6 +77,7 @@ func TestHub_RunStops(t *testing.T) {
 // ─── Register / Unregister ────────────────────────────────────────────────────
 
 func TestHub_RegisterIncrementsCount(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -90,6 +93,7 @@ func TestHub_RegisterIncrementsCount(t *testing.T) {
 }
 
 func TestHub_UnregisterDecrementsCount(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -108,6 +112,7 @@ func TestHub_UnregisterDecrementsCount(t *testing.T) {
 }
 
 func TestHub_RegisterSameUserTwice(t *testing.T) {
+	t.Parallel()
 	// Second registration for same userID should replace the first.
 	hub, database := newTestHub(t)
 	go hub.Run()
@@ -131,6 +136,7 @@ func TestHub_RegisterSameUserTwice(t *testing.T) {
 // ─── BroadcastToAll ───────────────────────────────────────────────────────────
 
 func TestHub_BroadcastToAll_DeliversToAllClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -152,6 +158,7 @@ func TestHub_BroadcastToAll_DeliversToAllClients(t *testing.T) {
 }
 
 func TestHub_BroadcastToAll_NoClients(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -163,6 +170,7 @@ func TestHub_BroadcastToAll_NoClients(t *testing.T) {
 // ─── BroadcastToChannel ───────────────────────────────────────────────────────
 
 func TestHub_BroadcastToChannel_OnlySendsToChannelMembers(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -188,6 +196,7 @@ func TestHub_BroadcastToChannel_OnlySendsToChannelMembers(t *testing.T) {
 }
 
 func TestHub_BroadcastToChannel_ZeroChannelSendsToAll(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -210,6 +219,7 @@ func TestHub_BroadcastToChannel_ZeroChannelSendsToAll(t *testing.T) {
 // subscribers, and nobody else — a purge must not fan out N chat_deleted events
 // nor disclose ids to a client focused elsewhere.
 func TestHub_BroadcastChatBulkDeleted_OneEventToChannelMembers(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -257,6 +267,7 @@ func TestHub_BroadcastChatBulkDeleted_OneEventToChannelMembers(t *testing.T) {
 // ─── BUG-122: Unfocused client must NOT receive channel-scoped broadcasts ────
 
 func TestHub_BroadcastToChannel_SkipsUnfocusedClient(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -286,6 +297,7 @@ func TestHub_BroadcastToChannel_SkipsUnfocusedClient(t *testing.T) {
 // READ_MESSAGES (channel_focus). Registration without a READ_MESSAGES set must
 // therefore deliver nothing.
 func TestHub_BroadcastToChannel_NotDeliveredOnVoiceMembershipAlone(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -310,6 +322,7 @@ func TestHub_BroadcastToChannel_NotDeliveredOnVoiceMembershipAlone(t *testing.T)
 // READ_MESSAGES set: a reconnecting client that may read the channel keeps live
 // delivery (it never re-sends channel_focus), one that may not gets nothing.
 func TestHub_RegisterNow_VoiceChannelSubscriptionFollowsReadPermission(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		slug     string
@@ -332,6 +345,7 @@ func TestHub_RegisterNow_VoiceChannelSubscriptionFollowsReadPermission(t *testin
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newTestHub(t)
 			go hub.Run()
 			defer hub.Stop()
@@ -357,6 +371,7 @@ func TestHub_RegisterNow_VoiceChannelSubscriptionFollowsReadPermission(t *testin
 }
 
 func TestHub_BroadcastToAll_StillDeliversToUnfocusedClient(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -375,6 +390,7 @@ func TestHub_BroadcastToAll_StillDeliversToUnfocusedClient(t *testing.T) {
 }
 
 func TestHub_BroadcastToChannel_UnfocusedDoesNotReceiveAnyChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -400,6 +416,7 @@ func TestHub_BroadcastToChannel_UnfocusedDoesNotReceiveAnyChannel(t *testing.T) 
 // ─── SendToUser ───────────────────────────────────────────────────────────────
 
 func TestHub_SendToUser_ExistingClient(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -419,6 +436,7 @@ func TestHub_SendToUser_ExistingClient(t *testing.T) {
 }
 
 func TestHub_SendToUser_MissingClient(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -430,6 +448,7 @@ func TestHub_SendToUser_MissingClient(t *testing.T) {
 }
 
 func TestHub_CloseDMForUser_SendsDMChannelClose(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -447,6 +466,7 @@ func TestHub_CloseDMForUser_SendsDMChannelClose(t *testing.T) {
 // ─── Message dispatch ─────────────────────────────────────────────────────────
 
 func TestHub_HandleMessage_UnknownType_SendsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -473,6 +493,7 @@ func TestHub_HandleMessage_UnknownType_SendsError(t *testing.T) {
 }
 
 func TestHub_HandleMessage_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -503,6 +524,7 @@ func TestHub_HandleMessage_InvalidJSON(t *testing.T) {
 // SendMessage, so without one every send would be a recovered nil dereference
 // and the "error" replies counted below would say nothing about rate limiting.
 func TestHub_ChatSend_RateLimit(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, service.New(database, limiter))
@@ -566,6 +588,7 @@ drainLoop:
 // ─── Concurrency ─────────────────────────────────────────────────────────────
 
 func TestHub_ConcurrentRegisterUnregister(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -596,6 +619,7 @@ func TestHub_ConcurrentRegisterUnregister(t *testing.T) {
 // ─── GetClient ───────────────────────────────────────────────────────────────
 
 func TestHub_GetClient(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	send := make(chan []byte, 256)
 	client := ws.NewTestClient(hub, 42, send)
@@ -666,6 +690,7 @@ func assertNotReceived(t *testing.T, ch <-chan []byte, label string) {
 // configured) constructs fine and refuses token generation. Replaces the
 // pre-B3-4 SetLiveKit nil-safety test — the setter no longer exists.
 func TestHub_NilLiveKitOption(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	if _, err := hub.GenerateToken(1, "u", 1, "", false, false, false); err == nil {
 		t.Fatal("GenerateToken on a voiceless hub must error")
@@ -676,6 +701,7 @@ func TestHub_NilLiveKitOption(t *testing.T) {
 // construction always succeeded (api tests built ws.NewHub(nil, nil, nil)
 // hubs) and a missing collaborator surfaced as a later panic.
 func TestNewHub_RequiredCollaborators(t *testing.T) {
+	t.Parallel()
 	if _, err := ws.NewHub(ws.HubOptions{}); err == nil {
 		t.Fatal("NewHub without DB must error")
 	}
@@ -742,6 +768,7 @@ func completeHubOptions(t *testing.T, database *db.DB) ws.HubOptions {
 // TestNewHub_RejectsNegativeReplayBudget pins the budget check on its own,
 // from a fully valid option set, so nothing upstream can answer for it.
 func TestNewHub_RejectsNegativeReplayBudget(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 
 	// The baseline must actually construct, or every case below is vacuous
@@ -759,6 +786,7 @@ func TestNewHub_RejectsNegativeReplayBudget(t *testing.T) {
 		{"both negative", -1, -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			opts := completeHubOptions(t, database)
 			opts.ReplayRingSize = tc.ring
 			opts.ReplayColdLimit = tc.cold

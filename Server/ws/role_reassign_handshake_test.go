@@ -141,6 +141,7 @@ func assertNotSubscribed(t *testing.T, hub *Hub, uid, chID int64, when string) {
 // refreshUserSnapshot is the primitive both handshake paths now call: it must
 // replace the auth-time user row (and role name) with the current one.
 func TestRefreshUserSnapshot_PicksUpRoleReassignment(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	seedDemotedRole(t, database)
 	ctx := context.Background()
@@ -169,6 +170,8 @@ func TestRefreshUserSnapshot_PicksUpRoleReassignment(t *testing.T) {
 // full-ready fallback — which must then resolve everything from the NEW role.
 // Before the fix, handleFreshConnect reused the auth-time c.user, recomputed
 // the same stale answer, and re-subscribed the revoked channel.
+//
+//nolint:paralleltest // sets handleReconnectPreSeqMuRaceHook
 func TestFreshConnectFallback_RoleReassignMidReconnect_ResolvesFreshRole(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	seedDemotedRole(t, database)
@@ -239,6 +242,8 @@ func TestFreshConnectFallback_RoleReassignMidReconnect_ResolvesFreshRole(t *test
 // inherited subscription is built from the pre-change read. The post-register
 // re-read must close exactly this: either ordering ends with the revoked
 // channel unsubscribed.
+//
+//nolint:paralleltest // sets freshConnectPreRegisterRaceHook, handleReconnectPreRegisterRaceHook
 func TestFreshConnectFallback_RoleReassignPreRegister_PostRegisterVerifyRevokes(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	seedDemotedRole(t, database)
@@ -299,6 +304,8 @@ func TestFreshConnectFallback_RoleReassignPreRegister_PostRegisterVerifyRevokes(
 // *Client it looked up at entry, and unsubscribeLocked's identity guard
 // makes an Unsubscribe on the stale pointer a silent no-op — stranding the
 // replacement with the revoked topic.
+//
+//nolint:paralleltest // sets revokeUnreadableChannelsPreActRaceHook
 func TestRevokeUnreadableChannels_ActsOnReplacementClient(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	seedDemotedRole(t, database)

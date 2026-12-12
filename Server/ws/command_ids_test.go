@@ -72,6 +72,7 @@ func withField(base map[string]any, field string, value any) map[string]any {
 }
 
 func TestPayloadIDs_BasePayloadsParse(t *testing.T) {
+	t.Parallel()
 	for _, c := range requiredIDCases {
 		if cmd, err := parseWith(t, c.msgType, c.base); err != nil || cmd == nil {
 			t.Errorf("%s: base payload = (%v, %v), want a command", c.msgType, cmd, err)
@@ -80,6 +81,7 @@ func TestPayloadIDs_BasePayloadsParse(t *testing.T) {
 }
 
 func TestPayloadIDs_RequiredIDsRefuseBadValues(t *testing.T) {
+	t.Parallel()
 	// "x" is not a number, so the JSON decode refuses it before positiveID
 	// runs: it still must produce a parse error and no command.
 	bad := []struct {
@@ -97,6 +99,7 @@ func TestPayloadIDs_RequiredIDsRefuseBadValues(t *testing.T) {
 		for _, field := range c.ids {
 			for _, b := range bad {
 				t.Run(c.msgType+"/"+field+"/"+b.name, func(t *testing.T) {
+					t.Parallel()
 					cmd, err := parseWith(t, c.msgType, withField(c.base, field, b.value))
 					if err == nil {
 						t.Fatalf("parsed to %#v, want a parse error", cmd)
@@ -115,6 +118,7 @@ func TestPayloadIDs_RequiredIDsRefuseBadValues(t *testing.T) {
 }
 
 func TestPayloadIDs_ErrorIsBadRequest(t *testing.T) {
+	t.Parallel()
 	// handleMessage answers every constructor error with this one frame.
 	cmd, err := parseWith(t, MsgTypeChatEdit, map[string]any{"message_id": 0, "content": "x"})
 	if cmd != nil || err == nil || !strings.Contains(err.Error(), "message_id must be a positive integer") {
@@ -123,6 +127,7 @@ func TestPayloadIDs_ErrorIsBadRequest(t *testing.T) {
 }
 
 func TestPayloadIDs_OptionalIDsMayBeLeftOut(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		msgType string
@@ -137,6 +142,7 @@ func TestPayloadIDs_OptionalIDsMayBeLeftOut(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			raw, err := json.Marshal(c.payload)
 			if err != nil {
 				t.Fatal(err)
@@ -150,6 +156,7 @@ func TestPayloadIDs_OptionalIDsMayBeLeftOut(t *testing.T) {
 }
 
 func TestPayloadIDs_OptionalIDsStillRefuseBadValuesWhenPresent(t *testing.T) {
+	t.Parallel()
 	for _, v := range []string{"0", "-1", "1.5"} {
 		raw := json.RawMessage(`{"channel_id":1,"message_id":` + v + `}`)
 		ctor, _ := getCommandConstructor(MsgTypeMarkRead)
@@ -166,6 +173,7 @@ func TestPayloadIDs_OptionalIDsStillRefuseBadValuesWhenPresent(t *testing.T) {
 
 // TestPayloadIDs_ListMatchesNewlyChecked pins the five ids MX-12 started refusing.
 func TestPayloadIDs_ListMatchesNewlyChecked(t *testing.T) {
+	t.Parallel()
 	n := 0
 	for _, c := range requiredIDCases {
 		if c.newlyChecked {

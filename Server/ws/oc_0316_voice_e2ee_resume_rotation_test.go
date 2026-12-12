@@ -28,6 +28,7 @@ import (
 )
 
 func TestRegisterNow_ReannouncesOwnKeyOnResume(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	hub := newTestHub(t, database, auth.NewRateLimiter(), nil)
 

@@ -21,6 +21,7 @@ import (
 // appeal queue frame reaches exactly them, carrying appeal_id (never
 // report_id).
 func TestBroadcastAppealQueue_ReachesConnectedModeratorsOnly(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 	modID, err := database.CreateUser(ctx, "aq-mod", "hash", 3) // Moderator: MODERATE_MEMBERS
@@ -69,6 +70,7 @@ func TestBroadcastAppealQueue_ReachesConnectedModeratorsOnly(t *testing.T) {
 // moderator-subject. The acting moderator on the appealed action is
 // deliberately NOT excluded (decision 8): only the appellant is.
 func TestBroadcastAppealQueue_ExcludesTheAppellant(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 	// Role 1 (Owner/Administrator) so WarnUser's outrank check passes
@@ -116,6 +118,7 @@ func TestBroadcastAppealQueue_ExcludesTheAppellant(t *testing.T) {
 // not resolve (a race with erasure, or a stale id) sends nothing to anyone,
 // rather than a frame with an empty public id.
 func TestBroadcastAppealQueue_UnknownAppealIDIsANoOp(t *testing.T) {
+	t.Parallel()
 	database := testdb.Open(t)
 	ctx := context.Background()
 	modID := mustCreateUser(t, database, "aq-mod-2", 3)

@@ -52,6 +52,7 @@ func (f *activityFixture) pin(uid, channelID int64, pinned bool) Result {
 }
 
 func TestParseSidebarPin(t *testing.T) {
+	t.Parallel()
 	cmd, err := parseThread(t, MsgTypeSidebarPin, `{"channel_id":6,"pinned":false}`)
 	if c, ok := cmd.(SidebarPinCmd); err != nil || !ok || c.ChannelID != 6 || c.Pinned || c.UserID() != 7 || c.Type() != MsgTypeSidebarPin {
 		t.Errorf("pin = %#v, %v", cmd, err)
@@ -68,6 +69,7 @@ func TestParseSidebarPin(t *testing.T) {
 }
 
 func TestBuildSidebarPinsUpdate_EmptyListIsAnArray(t *testing.T) {
+	t.Parallel()
 	var env struct {
 		Payload map[string]json.RawMessage `json:"payload"`
 	}
@@ -80,6 +82,7 @@ func TestBuildSidebarPinsUpdate_EmptyListIsAnArray(t *testing.T) {
 }
 
 func TestHandleSidebarPin_OkAndUpdateReachOnlyTheOwnUser(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	me := f.user(t, "me", permissions.MemberRoleID)
@@ -128,6 +131,7 @@ func TestHandleSidebarPin_OkAndUpdateReachOnlyTheOwnUser(t *testing.T) {
 }
 
 func TestHandleSidebarPin_RefusalsAndUnavailable(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	me := f.user(t, "me", permissions.MemberRoleID)
 	ctx := context.Background()
@@ -165,6 +169,7 @@ func readyPinsOf(t *testing.T, f *activityFixture, uid int64) readyPinsEnvelope 
 }
 
 func TestReadySidebarPins_ListedAndAnUnreadablePinIsDropped(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	me := f.user(t, "me", permissions.MemberRoleID)
@@ -204,6 +209,7 @@ func TestReadySidebarPins_ListedAndAnUnreadablePinIsDropped(t *testing.T) {
 
 // A pinned DM the user closed is not in ready.dm_channels but is still theirs, so it stays in ready.sidebar_pins.
 func TestReadySidebarPins_ClosedDMStaysListed(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	me := f.user(t, "me", permissions.MemberRoleID)
@@ -227,6 +233,7 @@ func TestReadySidebarPins_ClosedDMStaysListed(t *testing.T) {
 // A client that resumes gets the current pin list after the replayed frames, since a pin change made while it
 // was away is not in the replay.
 func TestReconnect_PushesTheCurrentSidebarPins(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	user := f.user(t, "resume-pins", permissions.MemberRoleID)
 	if res := f.pin(user.ID, f.textID, true); res.Error != nil {
@@ -261,6 +268,7 @@ func TestReconnect_PushesTheCurrentSidebarPins(t *testing.T) {
 // every device: each override change re-sends the list, filtered by the new verdict, at a rev of its own, so
 // the later list wins on a client even if the two frames arrive the other way round.
 func TestRefreshChannelVisibility_ResendsThePinsOfAChannelThatComesBack(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	me := f.user(t, "me", permissions.MemberRoleID)
@@ -300,6 +308,7 @@ func TestRefreshChannelVisibility_ResendsThePinsOfAChannelThatComesBack(t *testi
 // A role refresh that takes away a channel the user has open revokes it before the round's frames go out;
 // the pin list is still resent without it, so no device keeps showing a pin on a channel it lost.
 func TestRoleRefresh_ResendsPinsForARevokedOpenChannel(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	me := f.user(t, "me", permissions.MemberRoleID)

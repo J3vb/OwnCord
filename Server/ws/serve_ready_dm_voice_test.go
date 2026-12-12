@@ -18,6 +18,7 @@ import (
 // was seeded only from visibleChannels (server channels gated on
 // READ_MESSAGES), so this DM's voice state was silently dropped.
 func TestBuildReady_IncludesDMVoiceStates(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	viewer := seedServeUser(t, database, "dm-voice-viewer")

@@ -44,6 +44,7 @@ func nextFrame(t *testing.T, ch chan []byte) removalFrame {
 }
 
 func TestAttachmentsChanged_ChannelReadersGetChatEditedWithFiles(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -78,6 +79,7 @@ func TestAttachmentsChanged_ChannelReadersGetChatEditedWithFiles(t *testing.T) {
 }
 
 func TestAttachmentsChanged_EmptyListStillReachesTheClient(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -104,6 +106,7 @@ func TestAttachmentsChanged_EmptyListStillReachesTheClient(t *testing.T) {
 }
 
 func TestAttachmentsChanged_DMGoesToParticipantsOnly(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	f.hub.AttachmentsChanged(context.Background(), &service.AttachmentsChangedResult{
 		MessageID: 11, ChannelID: f.dm, Content: "private", IsDM: true,
@@ -121,6 +124,7 @@ func TestAttachmentsChanged_DMGoesToParticipantsOnly(t *testing.T) {
 }
 
 func TestMessageDeletedByUpload_SendsChatDeleted(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	f.hub.MessageDeletedByUpload(context.Background(), &service.DeleteMessageResult{
 		MessageID: 12, ChannelID: f.dm, IsDM: true, ParticipantIDs: []int64{f.alice.ID, f.bob.ID},
@@ -137,6 +141,7 @@ func TestMessageDeletedByUpload_SendsChatDeleted(t *testing.T) {
 }
 
 func TestMessageDeletedByUpload_ChannelReaders(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -155,6 +160,7 @@ func TestMessageDeletedByUpload_ChannelReaders(t *testing.T) {
 }
 
 func TestUploadRemovalSink_NilResultsSendNothing(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	f.hub.AttachmentsChanged(context.Background(), nil)
 	f.hub.MessageDeletedByUpload(context.Background(), nil)

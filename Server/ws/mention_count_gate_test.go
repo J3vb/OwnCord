@@ -76,6 +76,7 @@ func mentionCountFrames(ch chan []byte, d time.Duration) []int64 {
 // frame — so the frame only follows current channel visibility (or DM
 // membership), not historical recipient status.
 func TestNotifyMentionCount_SkipsReaderWhoLostChannelAccess(t *testing.T) {
+	t.Parallel()
 	hub, database, svc, chID := newMentionGateFixture(t)
 	ctx := context.Background()
 	author := seedMentionGateUser(t, database, "gate-author")
@@ -132,6 +133,7 @@ func TestNotifyMentionCount_SkipsReaderWhoLostChannelAccess(t *testing.T) {
 // time, so a visible reader still gets the frame and a reader without access
 // still does not.
 func TestPrepareMentionCounts_ChecksAReaderWhoConnectsAfterPreparing(t *testing.T) {
+	t.Parallel()
 	hub, database, svc, chID := newMentionGateFixture(t)
 	ctx := context.Background()
 	bob := seedMentionGateUser(t, database, "prep-bob")
@@ -167,6 +169,7 @@ func TestPrepareMentionCounts_ChecksAReaderWhoConnectsAfterPreparing(t *testing.
 
 // A channel that cannot be read sends nothing (fails closed).
 func TestPrepareMentionCounts_MissingChannelSendsNothing(t *testing.T) {
+	t.Parallel()
 	hub, database, _, _ := newMentionGateFixture(t)
 	bob := seedMentionGateUser(t, database, "prep-missing-bob")
 	bobSend := make(chan []byte, 16)

@@ -718,6 +718,7 @@ var journeyHubOptions = map[string]func(*ws.HubOptions){
 }
 
 func TestProtocolFixtures(t *testing.T) {
+	t.Parallel()
 	if fixtureEpoch != ws.ProtocolEpoch {
 		t.Fatalf("fixtures record epoch %d, the server speaks %d: move protocol/fixtures to epoch-%d and regenerate",
 			fixtureEpoch, ws.ProtocolEpoch, ws.ProtocolEpoch)
