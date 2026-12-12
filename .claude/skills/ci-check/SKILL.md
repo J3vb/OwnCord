@@ -40,6 +40,15 @@ node .claude/skills/ci-check/scripts/verify.mjs
 - Server takes ~20 min (race and deadlock legs over the whole tree), client
   ~10 min, hygiene 2-4 min. Start it in the background and wait for it to
   finish; don't poll.
+- `--fast` is the inner loop after each edit, not the push gate. It runs only
+  what the changed files reach: `vitest related`, oxlint, ESLint, an
+  incremental `tsc` and Prettier on those files, `gofmt`, `go vet` and
+  `go test` (no race) on the changed Go packages, and the registration tests
+  in `FAST_GUARDS` (ws delivery class and deadline tables, auth posture,
+  session registry, mutation shards, comment ids). It takes about a minute and
+  skips Rust, scans, docs and every whole-tree leg. It combines with `--base`,
+  `--plan` and `--only`, not with `--all`, and its last line says to run the
+  full command before pushing: do that.
 - Run it again after merging `dev` into your branch: dev growth alone moves the
   bundle budgets.
 - Rust on Linux: the script loads the clang >= 21 and libwebrtc toolchain
