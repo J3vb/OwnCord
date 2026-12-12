@@ -1,6 +1,12 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { auditNameStatus, baseRefs, auditNumbering, renumber } from "./check-migrations.mjs";
+import {
+  auditNameStatus,
+  auditTree,
+  baseRefs,
+  auditNumbering,
+  renumber,
+} from "./check-migrations.mjs";
 
 const MIGRATIONS = "Server/migrations";
 const names = (out) => auditNameStatus(out).map((v) => `${v.path}:${v.what}`);
@@ -131,4 +137,44 @@ test("baseRefs puts the PR's real base first, and keeps dev first otherwise", ()
     "main",
   ]);
   assert.deepEqual(baseRefs({}), ["origin/dev", "origin/main", "dev", "main"]);
+});
+
+// --- the whole tree, independent of any diff ---
+const tree = (...names) => names.map((n) => `${MIGRATIONS}/${n}`);
+
+test("a tree numbered 001 to N once each passes, whatever sits beside it", () => {
+  assert.deepEqual(
+    auditTree([...tree("001_a.sql", "002_b.sql", "003_c.sql"), `${MIGRATIONS}/migrations.go`]),
+    [],
+  );
+  assert.deepEqual(auditTree([]), []);
+});
+
+// Two PRs that each took 103 against a base ending at 102 both pass the diff
+// check above; after both merge the tree holds two 103 files.
+test("two migrations with one number are caught although each extended its own base", () => {
+  const base = tree("101_x.sql", "102_y.sql");
+  assert.equal(auditNumbering(base, tree("103_from_pr_a.sql")).length, 0);
+  assert.equal(auditNumbering(base, tree("103_from_pr_b.sql")).length, 0);
+  const merged = [
+    ...tree(...Array.from({ length: 100 }, (_, i) => `${String(i + 1).padStart(3, "0")}_m.sql`)),
+    ...base,
+    ...tree("103_from_pr_a.sql", "103_from_pr_b.sql"),
+  ];
+  assert.deepEqual(auditTree(merged), [
+    `103 is used by 2 files: ${MIGRATIONS}/103_from_pr_a.sql, ${MIGRATIONS}/103_from_pr_b.sql`,
+  ]);
+});
+
+test("a number in a subdirectory collides with the same number at the top", () => {
+  assert.deepEqual(auditTree(tree("001_a.sql", "sub/001_b.sql")), [
+    `001 is used by 2 files: ${MIGRATIONS}/001_a.sql, ${MIGRATIONS}/sub/001_b.sql`,
+  ]);
+});
+
+test("a missing number and an unnumbered file in the tree are caught", () => {
+  assert.deepEqual(auditTree(tree("001_a.sql", "003_c.sql", "upgrade.sql")), [
+    `${MIGRATIONS}/upgrade.sql is not named NNN_lower_snake_case.sql`,
+    "002 is missing",
+  ]);
 });

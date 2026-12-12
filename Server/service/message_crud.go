@@ -447,5 +447,5 @@ func (s *MessageService) editMessageCheckAccess(ctx context.Context, userID int6
 		}
 		return fmt.Errorf("%w: cannot edit this message", ErrForbidden)
 	}
-	return nil
+	return s.requireTextChatOpen(ctx, ch)
 }

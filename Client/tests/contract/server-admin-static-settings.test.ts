@@ -249,6 +249,7 @@ describe("Server/admin/static — Settings page", () => {
       "New members and raids",
       "Security",
       "Voice",
+      "Voice channel chat",
       "Member activity (games and music)",
       "Default notifications",
       "Welcome messages",

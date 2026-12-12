@@ -11,6 +11,7 @@ import {
   MAX_AGE_HOURS,
   MUTATION_SCORE_JOB,
   NIGHTLIES,
+  SUPPLY_CHAIN_WORKFLOW,
   TEST_DEPTH_WORKFLOW,
   WORKFLOW,
 } from "./verify-nightly-drills.mjs";
@@ -98,6 +99,18 @@ const scoreJobs = (conclusion) => [
 ];
 const jobsFor = (...pairs) =>
   new Map(pairs.map(([run, conclusion]) => [run.id, scoreJobs(conclusion)]));
+// A supply-chain scan run `hoursBefore` depthNow, dispatched on dev.
+const supplyRun = (conclusion, hoursBefore = 6, id = 9_000_001) => ({
+  ...depthNewest,
+  id,
+  name: "Weekly Supply-chain Scan",
+  event: "workflow_dispatch",
+  head_branch: "dev",
+  html_url: `https://github.com/J3vb/OwnCord/actions/runs/${id}`,
+  conclusion,
+  created_at: new Date(depthNow.getTime() - hoursBefore * 3_600_000).toISOString(),
+});
+const supplyGreen = supplyRun("success");
 
 test("the recorded red Nightly Test Depth refuses the release although the rehearsal is green", () => {
   const { ok, lines } = evaluateAll(
@@ -113,13 +126,17 @@ test("the recorded red Nightly Test Depth refuses the release although the rehea
   assert.match(lines[2], /soak/);
 });
 
-test("both nightlies green releases", () => {
+test("every nightly green releases", () => {
   const { ok, lines } = evaluateAll(
-    { [WORKFLOW]: [greenRehearsal], [TEST_DEPTH_WORKFLOW]: [depthGreen] },
+    {
+      [WORKFLOW]: [greenRehearsal],
+      [TEST_DEPTH_WORKFLOW]: [depthGreen],
+      [SUPPLY_CHAIN_WORKFLOW]: [supplyGreen],
+    },
     { now: depthNow, jobsByRun: jobsFor([depthGreen, "success"]) },
   );
   assert.ok(ok);
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3);
   assert.ok(lines.every((l) => /is green/.test(l)));
 });
 
@@ -145,7 +162,11 @@ test("a green manual run on dev after the red scheduled one releases", () => {
   const runs = newestFirst([depthRecorded, [manual]]);
   assert.equal(runs[0].event, "workflow_dispatch");
   const { ok, lines } = evaluateAll(
-    { [WORKFLOW]: [greenRehearsal], [TEST_DEPTH_WORKFLOW]: runs },
+    {
+      [WORKFLOW]: [greenRehearsal],
+      [TEST_DEPTH_WORKFLOW]: runs,
+      [SUPPLY_CHAIN_WORKFLOW]: [supplyGreen],
+    },
     { now: depthNow, jobsByRun: jobsFor([manual, "success"]) },
   );
   assert.ok(ok);
@@ -159,6 +180,82 @@ test("a red manual run on dev after a green scheduled one refuses", () => {
     { now: depthNow, jobsByRun: jobsFor([depthGreen, "success"]) },
   );
   assert.ok(!ok);
+});
+
+const allGreenBut = (supplyRuns) =>
+  evaluateAll(
+    {
+      [WORKFLOW]: [greenRehearsal],
+      [TEST_DEPTH_WORKFLOW]: [depthGreen],
+      [SUPPLY_CHAIN_WORKFLOW]: supplyRuns,
+    },
+    { now: depthNow, jobsByRun: jobsFor([depthGreen, "success"]) },
+  );
+const supply = NIGHTLIES.find((n) => n.workflow === SUPPLY_CHAIN_WORKFLOW);
+
+test("a red supply-chain scan refuses although both nightlies are green", () => {
+  const { ok, lines } = allGreenBut([supplyRun("failure")]);
+  assert.ok(!ok);
+  assert.match(lines[0], /upgrade-rehearsal\.yml is green/);
+  assert.match(lines[1], /nightly-test-depth\.yml is green/);
+  assert.match(
+    lines[2],
+    /^::error::the latest nightly weekly-supply-chain\.yml run concluded failure: .*\/runs\/9000001$/,
+  );
+  assert.match(lines[3], /full advisory scan/);
+});
+
+test("no supply-chain scan at all refuses", () => {
+  const { ok, lines } = allGreenBut([]);
+  assert.ok(!ok);
+  assert.match(
+    lines[2],
+    /no completed scheduled weekly-supply-chain\.yml run found \(nor a run started on dev\)/,
+  );
+});
+
+test("a green supply-chain scan is accepted for eight days, a weekly cadence, and refused after", () => {
+  assert.equal(supply.maxAgeHours, 192);
+  assert.ok(allGreenBut([supplyRun("success", 7 * 24)]).ok, "last Monday's run still counts");
+  const { ok, lines } = allGreenBut([supplyRun("success", 192 + 1)]);
+  assert.ok(!ok);
+  assert.match(lines[2], /weekly-supply-chain\.yml run is 193h old \(limit 192h\)/);
+});
+
+test("the eight-day limit is the scan's own: the other nightlies keep three nights", () => {
+  const stale = new Date(depthNow.getTime() + (MAX_AGE_HOURS + 1) * 3_600_000);
+  const { ok, lines } = evaluateAll(
+    {
+      [WORKFLOW]: [greenRehearsal],
+      [TEST_DEPTH_WORKFLOW]: [depthGreen],
+      [SUPPLY_CHAIN_WORKFLOW]: [supplyGreen],
+    },
+    { now: stale, jobsByRun: jobsFor([depthGreen, "success"]) },
+  );
+  assert.ok(!ok);
+  assert.match(lines[0], /upgrade-rehearsal\.yml run is \d+h old \(limit 72h\)/);
+  assert.match(lines.at(-1), /weekly-supply-chain\.yml is green/);
+});
+
+test("a red supply-chain dispatch on dev after a green Monday run refuses", () => {
+  const monday = { ...supplyRun("success", 30, 9_000_000), event: "schedule", head_branch: "main" };
+  const runs = newestFirst([[monday], [supplyRun("failure", 6)]]);
+  assert.ok(!allGreenBut(runs).ok);
+  assert.ok(allGreenBut(newestFirst([[monday], [supplyRun("success", 6)]])).ok);
+});
+
+test("the supply-chain workflow the gate reads exists, is scheduled and can be dispatched", () => {
+  const workflow = readFileSync(
+    join(here, "../../.github/workflows", SUPPLY_CHAIN_WORKFLOW),
+    "utf8",
+  );
+  assert.match(workflow, /^ {2}schedule:$/m);
+  assert.match(workflow, /^ {2}workflow_dispatch:$/m);
+  assert.deepEqual(supply.sources, [
+    { event: "schedule", branch: "main" },
+    { event: "workflow_dispatch", branch: "dev" },
+  ]);
+  assert.equal(supply.requiredJob, undefined);
 });
 
 test("newestFirst orders by creation time and lists each run once", () => {

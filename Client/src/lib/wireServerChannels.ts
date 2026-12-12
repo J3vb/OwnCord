@@ -4,6 +4,7 @@ import type {
   AdminNotificationLevelWire,
   ChannelType,
   ForumSettings,
+  TextChatWire,
   UserStatus,
   VoiceQuality,
 } from "./wireCommon";
@@ -110,6 +111,8 @@ export interface ChannelCreatePayload extends ChannelTempVoiceFields {
   readonly can_bypass_slow_mode?: boolean;
   /** See ReadyChannel.default_notification_level. */
   readonly default_notification_level?: AdminNotificationLevelWire;
+  /** See ReadyChannel.text_chat. */
+  readonly text_chat?: TextChatWire;
 }
 
 export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
@@ -147,6 +150,8 @@ export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
    * sends the whole channel on an update and leaves the field out when unset.
    */
   readonly default_notification_level?: AdminNotificationLevelWire;
+  /** See ReadyChannel.text_chat. Absent here means the channel now follows the server switch. */
+  readonly text_chat?: TextChatWire;
 }
 
 /** nsfw_ack — the caller acknowledged or revoked a labelled channel on another device. */
@@ -269,6 +274,15 @@ export interface VoiceRoomWarningPayload {
  */
 export interface NotificationDefaultPayload {
   readonly level: "" | AdminNotificationLevelWire;
+}
+
+/**
+ * `voice_text_chat` — an admin saved the server switch for voice channel text
+ * chat. Unsequenced and not replayed; `auth_ok` carries the same value on
+ * every connect and resume.
+ */
+export interface VoiceTextChatPayload {
+  readonly enabled: boolean;
 }
 
 // -----------------------------------------------------------------------------

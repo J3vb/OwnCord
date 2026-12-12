@@ -204,7 +204,9 @@ type ChannelUpdate struct {
 	VoiceMaxVideo int
 	// DefaultNotificationLevel is "all", "mentions" or "" (follow the server default).
 	DefaultNotificationLevel string
-	Password                 *ChannelPasswordChange
+	// TextChat is "on", "off" or "" (follow the server switch).
+	TextChat string
+	Password *ChannelPasswordChange
 	// SyncGuard, when non-nil, replaces the channel's override rows with the
 	// template of the category it ends up in and marks it synced, in the update's
 	// transaction, so a refusal leaves the channel as it was; ErrUncategorized when
@@ -265,6 +267,7 @@ func (u ChannelUpdate) settleAgainstStored(ctx context.Context, q *dbgen.Queries
 	u.VoiceMaxUsers = keepStored(u.VoiceMaxUsers, b.VoiceMaxUsers, cur.VoiceMaxUsers)
 	u.VoiceMaxVideo = keepStored(u.VoiceMaxVideo, b.VoiceMaxVideo, cur.VoiceMaxVideo)
 	u.DefaultNotificationLevel = keepStored(u.DefaultNotificationLevel, b.DefaultNotificationLevel, cur.DefaultNotificationLevel)
+	u.TextChat = keepStored(u.TextChat, b.TextChat, cur.TextChat)
 	if u.CategoryName == nil && u.CategoryID == b.CategoryID {
 		u.CategoryID, u.CategoryIfExists = cur.CategoryID, true
 	}
@@ -355,6 +358,7 @@ func (d *DB) adminUpdateChannel(ctx context.Context, id int64, u ChannelUpdate) 
 			VoiceMaxUsers:            int64(u.VoiceMaxUsers),
 			VoiceMaxVideo:            int64(u.VoiceMaxVideo),
 			DefaultNotificationLevel: strToNullPtr(u.DefaultNotificationLevel),
+			TextChat:                 strToNullPtr(u.TextChat),
 			ID:                       id,
 		}); err != nil {
 			return err
