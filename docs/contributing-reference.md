@@ -369,16 +369,19 @@ push.
 **Coverage floors.** Never lower a floor to make a change fit.
 
 - **Client:** `Client/coverage-floor.json` holds every client floor: the
-  totals (`aggregate` is statements, **95.1%** today; branches 90.5%,
-  functions 93.5%, lines 96.6%) and per-glob floors for the voice E2EE,
+  totals (`aggregate` is statements, **95%** today; branches 90%,
+  functions 93%, lines 96%) and per-glob floors for the voice E2EE,
   WebSocket, session, credential, identity and permission code, each over the
   files its glob matches taken together. `vitest.config.ts` turns them all into
   coverage thresholds through `Client/scripts/coverage-floors.mjs`, which
   refuses a missing floor or a glob that matches no source file.
   `Client/scripts/coverage-floor.sh` checks the statements floor again in CI.
-  A floor is the CI figure truncated to 0.1, minus 0.1 where it varied between
-  runs; a glob floor whose figure CI does not print (it spans several files) is
-  an estimate and sits 0.5 lower. A PR that raises a figure may raise its floor.
+  The totals are whole numbers with 0.2 to 0.8 points of headroom, because
+  PRs merge to `dev` without rebasing on each other and two that each pass
+  alone must not together drop `dev` below a floor. A glob floor is the CI
+  figure truncated to 0.1; one whose figure CI does not print (it spans
+  several files) is an estimate and sits 0.5 lower. A PR that raises a figure
+  may raise its floor.
 - **Server:** `Server/coverage-floor.json` sets an aggregate floor, a floor
   for each core package (`ws`, `service`, `permissions`, `auth`, `db`, `api`),
   which the script requires, and floors for further packages such as
