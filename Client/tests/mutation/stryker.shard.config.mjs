@@ -420,6 +420,7 @@ export const shards = {
     "src/features/push/readyPush.ts",
     "src/lib/hostOs.ts",
     "src/lib/net/hostNormalize.ts",
+    "src/lib/net/trustedCerts.ts",
     "src/features/connection/identity.ts",
     "src/features/connection/identityKeyLoss.ts",
     "src/lib/net/ws/authFrame.ts",

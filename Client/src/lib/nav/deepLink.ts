@@ -5,6 +5,7 @@
  *
  *   owncord://invite/<code>              registration invite
  *   owncord://invite/<code>?host=<host>
+ *   owncord://invite/<code>?host=<host>&fp=<sha256>   (certificate the link vouches for)
  *   owncord://<code>                     (bare code — invite)
  *   owncord://message/<channelId>/<messageId>            message permalink
  *   owncord://message/<channelId>/<messageId>?host=<host>  a toast's launch URI
@@ -129,13 +130,18 @@ function hostParam(query: string): string {
 
 /**
  * Build the shareable link for an invite: `owncord://invite/<code>`, with
- * `?host=<host>` naming the server when it is known. The inverse of
- * {@link parseInviteLink}.
+ * `?host=<host>` naming the server when it is known, and `&fp=<fingerprint>`
+ * (64 hex digits) when the inviter's app knows the server's certificate: the
+ * friend's app then pins that certificate on first connect without asking.
+ * {@link parseInviteLink} reads the code and host back.
  */
-export function formatInviteLink(code: string, host?: string): string {
+export function formatInviteLink(code: string, host?: string, fingerprint?: string): string {
   const base = `${PREFIX}invite/${encodeURIComponent(code)}`;
   const trimmed = host?.trim() ?? "";
-  return trimmed === "" ? base : `${base}?host=${encodeURIComponent(trimmed)}`;
+  if (trimmed === "") return base;
+  const withHost = `${base}?host=${encodeURIComponent(trimmed)}`;
+  const fp = fingerprint?.trim().toLowerCase() ?? "";
+  return /^[0-9a-f]{64}$/.test(fp) ? `${withHost}&fp=${fp}` : withHost;
 }
 
 /**
