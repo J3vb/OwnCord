@@ -55,6 +55,15 @@ for (const format of ["esm", "cjs"]) {
       expect(result.reported).toEqual([]);
     });
 
+    it("keeps a failed send's error when Rust already closed the request", async () => {
+      const result = await run("headers-send-failed");
+      expect(result.result).toEqual({ status: "rejected", error: "error sending request" });
+      expect(count(result, "fetch_cancel")).toBe(1);
+      expect(count(result, "fetch_cancel_body")).toBe(0);
+      expect(result.unhandled).toEqual([]);
+      expect(result.reported).toEqual([]);
+    });
+
     it.each(["body-chunk", "body-eof", "body-error", "body-eof-race"])(
       "owns cancellation across %s without repeated disposal or unhandled errors",
       async (scenario) => {

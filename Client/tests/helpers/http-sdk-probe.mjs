@@ -61,6 +61,8 @@ globalThis.window = {
           waitingForHeaders = true;
           if (headerScenario) await headers.promise;
           waitingForHeaders = false;
+          // Rust closed the rid itself when the send failed.
+          if (scenario === "headers-send-failed") throw "error sending request";
           if (!committed) {
             if (!requestOpen) throw "Request canceled";
             requestOpen = false;
@@ -125,6 +127,7 @@ if (scenario === "pre-aborted") {
     requestOpen = false;
     bodyExists = true;
   }
+  if (scenario === "headers-send-failed") requestOpen = false;
   abort.abort();
   // For headers-late, Rust already committed a response before cancellation,
   // but its fetch_send reply has not reached JavaScript yet.
