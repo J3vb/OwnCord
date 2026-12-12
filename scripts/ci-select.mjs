@@ -52,6 +52,7 @@
 //       docs/architecture/client-diagnostics.md
 //     docs/architecture/platform-contracts.md  tests/unit/platform-contracts-counts.test.ts
 //     Server/admin/static/ (all of it)         tests/contract/server-admin-*.test.ts
+//     Server/invitepage/static/                tests/contract/server-admin-invite-page.test.ts
 //     CHANGELOG.md                             bundled by vite.config.ts (About tab)
 //     protocol/schema.json                     src/lib/protocolTypes.ts is generated from it
 //
@@ -437,7 +438,8 @@ export function classify(paths) {
       // The admin panel (index.html, admin.css, js/) is run by the client's
       // contract specs, so a Server change to it is also a client-unit-test
       // change.
-      if (path.startsWith("Server/admin/static/")) add("client");
+      if (path.startsWith("Server/admin/static/") || path.startsWith("Server/invitepage/static/"))
+        add("client");
       continue;
     }
 

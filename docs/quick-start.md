@@ -39,31 +39,39 @@ itself. That is normal on a first start: the setup wizard saves them.
 1. Open `https://localhost:8443/admin` in a browser.
 2. The browser warns about the certificate once, because the server made its
    own. Choose **Advanced**, then **Continue**.
-3. Click **Get Started**. Paste the setup token, choose a username and a
-   password (twice) for your **Owner** account, and click **Next**.
-4. Pick a server name. Keep the port and the security (certificate) choice as
-   they are. Then click **Next** through upload size, voice quality and who
-   can join. The suggested choices are fine, and you can change all of them
-   later. Voice works out of the box: the server runs it for you.
-5. Click **Finish Setup**. The last screen shows the server address, a first
-   invite code, the certificate fingerprint and your recovery kit.
-6. **Save your recovery kit.** It is shown only once.
+3. Click **Quick setup**. Paste the setup token, choose a username and a
+   password (twice) for your **Owner** account, and click **Create Owner
+   Account**. Quick setup uses the recommended settings: invite only, a
+   self-signed certificate and voice that works out of the box. You can change
+   all of them later. Want to pick a server name and the rest now? Choose
+   **Choose the settings myself** instead.
+4. The last screen shows an **invite link**, the server address, the
+   certificate fingerprint and your recovery kit.
+5. **Save your recovery kit.** It is shown only once.
 
 Server on a VPS with no browser? See
 [First run](deployment.md#first-run) for the SSH tunnel trick.
 
 ## 4. Invite your friends
 
-Send your friends:
+Send your friends the **invite link** from the finish screen. It opens a page
+on your server with an **Open in OwnCord** button and a download button for
+people who don't have the app yet. The app then opens with the invite filled
+in. Also send the certificate fingerprint from the finish screen, so they can
+compare it when the app asks whether to trust your server.
 
-- the server address, `https://<server-ip>:8443`. The finish screen says
-  `localhost`, which only works on the server itself. Use the machine's
-  network address instead; the server prints it when it starts.
-- the invite code from the finish screen. It works for 5 people and for 24
-  hours. Make more on the admin panel's **Invites** page, or with **Invite
-  people** in the desktop app.
-- the certificate fingerprint, from the finish screen, the server's start-up
-  output or the admin Dashboard
+- The link uses your machine's address on your home network. For friends
+  elsewhere, swap in your public address or domain (and see
+  [Friends outside your home cannot connect?](#friends-outside-your-home-cannot-connect)).
+- On a self-signed server, their browser warns once about the certificate
+  before it shows the page: **Advanced**, then **Continue**.
+- The first invite works for 5 people and for 24 hours. Make more with
+  **Invite people** in the desktop app, whose link skips the trust question
+  for friends who already have the app, or on the admin panel's **Invites**
+  page.
+- No link? Send the address, the invite code and the fingerprint instead. A
+  friend adds the server by hand and compares the fingerprint when the app
+  asks.
 
 A new server is invite only. You can change who may join under **Settings**:
 closed, invite, approval (an admin says yes to each person) or open.
