@@ -811,6 +811,89 @@ body .toast-container.toast-container--under-dialog {
   margin-top: var(--space-3);
 }
 
+/* The one-time feedback card: bottom-right, clear of the composer, under any
+   dialog's backdrop. On a phone it docks in the toast stack instead. */
+.feedback-notice {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--safe-bottom, 0px) + 96px);
+  z-index: 90;
+  width: min(320px, calc(100vw - 32px));
+  padding: 12px 14px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow:
+    var(--shadow-md),
+    inset 3px 0 0 var(--accent);
+  color: var(--text-normal);
+}
+.feedback-notice.feedback-notice--docked {
+  position: relative;
+  width: auto;
+  border-color: var(--border-strong);
+  border-radius: 14px;
+}
+.feedback-notice-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+}
+.feedback-notice-close:hover {
+  color: var(--text-normal);
+  background: var(--bg-modifier-hover);
+}
+.feedback-notice-title {
+  margin: 0 28px 4px 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.feedback-notice-body {
+  margin: 0 0 10px;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+.feedback-notice-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.feedback-notice-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.feedback-notice-link:hover {
+  background: var(--bg-hover);
+}
+.feedback-notice--docked .feedback-notice-link {
+  flex: 1;
+  justify-content: center;
+  min-height: 44px;
+}
+.feedback-notice--docked .feedback-notice-close {
+  min-width: 44px;
+  min-height: 44px;
+  top: 0;
+  right: 0;
+}
+
 /* Masked-link warning: the real address, wrapped so a long one stays in the box. */
 .masked-link-url {
   padding: 8px 10px;

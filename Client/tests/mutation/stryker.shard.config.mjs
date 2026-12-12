@@ -507,6 +507,8 @@ export const shards = {
     "src/features/whats-new/whatsNewPrompt.ts",
     "src/features/layout-notice/layoutNotice.ts",
     "src/features/layout-notice/startupNotices.ts",
+    "src/features/feedback-notice/feedbackNotice.ts",
+    "src/features/feedback-notice/FeedbackNoticeCard.ts",
     "src/lib/net/updater.ts",
     "src/lib/prefs/windowState.ts",
     "src/lib/supportBundle.ts",
