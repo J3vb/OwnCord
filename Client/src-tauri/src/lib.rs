@@ -52,6 +52,7 @@ mod idle;
 mod idle_android;
 #[cfg(target_os = "linux")]
 mod idle_wayland;
+mod invite_vouch;
 mod json_store;
 #[cfg(target_os = "linux")]
 mod launch_env;
@@ -317,6 +318,7 @@ pub fn run() {
         .manage(ws_proxy::WsState::new())
         .manage(livekit_proxy::LiveKitProxyState::new())
         .manage(http_proxy::HttpProxyState::new())
+        .manage(invite_vouch::InviteVouches::default())
         .manage(external_content::ExternalContentState::new())
         .manage(native_voice_state())
         .manage(app_sounds_state())
@@ -660,6 +662,10 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         window_prefs::warm_tray_probe(prefs.minimize_to_tray());
         hidden
     };
+    // The link this launch started from, once a restart's copied link is
+    // known: a clicked invite link vouches for its server's certificate
+    // (invite_vouch.rs).
+    invite_vouch::install(app.handle());
     // Graphics card for video (gpu_adapter.rs): decided before the window
     // exists, because WebView2 picks its card when it starts.
     #[cfg(desktop)]

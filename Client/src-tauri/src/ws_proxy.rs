@@ -704,7 +704,8 @@ fn confirm_pin_natively<R: Runtime>(_: &AppHandle<R>, _: &str, _: &str) -> bool 
 }
 
 /// Accept a certificate fingerprint for a host — the only path that writes a pin
-/// on the user's word (`tofu::evaluate` re-pins only a publicly valid renewal).
+/// on the user's word (`tofu::evaluate` otherwise re-pins only a publicly valid
+/// renewal, and pins a first use only when a clicked invite link vouched for it).
 /// Called after the user acknowledges a first-use or cert-mismatch prompt.
 ///
 /// A pin that changes what is trusted is written only after a native dialog the

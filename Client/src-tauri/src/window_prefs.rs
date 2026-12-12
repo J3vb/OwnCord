@@ -179,6 +179,11 @@ impl LaunchOrigin {
     pub fn new(restart_link: Option<String>) -> Self {
         Self { restart_link }
     }
+
+    /// The start-up link an app restart copied from the old process, if any.
+    pub(crate) fn restart_link(&self) -> Option<&str> {
+        self.restart_link.as_deref()
+    }
 }
 
 /// Asked by the webview's deep-link start-up at each page load; the answer is

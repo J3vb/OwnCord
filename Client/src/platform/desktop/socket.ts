@@ -8,6 +8,7 @@
 // call, because a fresh login — and every test — must not inherit the
 // previous connection's listeners or its certificate registration.
 import { createLogger } from "@lib/logger";
+import { noteTrustedCert } from "@lib/net/trustedCerts";
 import { NativeCallError } from "./nativeInvoke";
 import type {
   SocketCertEvent,
@@ -138,12 +139,13 @@ function createSocketConnection(): SocketConnection {
       lastLoggedCertStatus.set(raw.host, raw.status);
       log.info("TOFU cert event", { host: raw.host, status: raw.status });
     }
-    if (raw.status === "first_use") {
+    if (raw.status === "trusted") {
+      noteTrustedCert(raw.host, raw.fingerprint);
+    } else if (raw.status === "first_use") {
       for (const listener of certFirstUseListeners) listener(raw);
     } else if (raw.status === "mismatch") {
       for (const listener of certMismatchListeners) listener(raw);
     }
-    // "trusted" → no action
   }
 
   // Registers this attempt's native event listeners and returns the unsub
