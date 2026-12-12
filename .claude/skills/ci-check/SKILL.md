@@ -23,6 +23,10 @@ node .claude/skills/ci-check/scripts/verify.mjs
   cargo-deny when their inputs changed.
 - Prints one line per stack, and for the first failing step of a stack only
   the lines that show the error. Everything is in the `log` file it names.
+- `note` lines list the baselines the branch loosens (a budget up, a floor
+  down, an allow list longer). They never fail the run; they mean the PR
+  needs the `raise-baseline` label and a reason in its description
+  ([docs/contributing.md](../../../docs/contributing.md#raising-a-baseline-the-raise-baseline-label)).
 - Exit 0 green, 1 red. When a tool is not installed (or golangci-lint is older
   than CI's pin) its steps are skipped, a `skip` line names it, and the verdict
   is `GREEN (incomplete)`: those checks run only in CI. `--strict` (or

@@ -7,8 +7,12 @@
       "Write(Server/ws/message_types.go)",
       "Edit(Client/src/lib/protocolTypes.ts)",
       "Write(Client/src/lib/protocolTypes.ts)",
-      "Edit(Client/src/generated/**)",
-      "Write(Client/src/generated/**)",
+      "Edit(Server/httperr/codes.go)",
+      "Write(Server/httperr/codes.go)",
+      "Edit(Client/src/lib/net/wireShapes.ts)",
+      "Write(Client/src/lib/net/wireShapes.ts)",
+      "Edit(Client/src/lib/net/restShapes.ts)",
+      "Write(Client/src/lib/net/restShapes.ts)",
       "Read(**/.env)"
     ]
   },

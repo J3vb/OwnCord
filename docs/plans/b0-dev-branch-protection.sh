@@ -90,10 +90,33 @@
 #       change. Until the owner re-applies this list, a red time zone pass
 #       shows on the PR but does not block its merge.
 #
+#       Baseline Raise Label added 2026-12-12. It comes from
+#       .github/workflows/baseline-label.yml, not ci.yml, so that adding or
+#       removing the raise-baseline label re-runs only that job. The workflow
+#       runs on every pull request into dev with no path filter and the job has
+#       no `if:`, so it always reports. It never runs on a push, so
+#       scripts/release/verify-gate-evidence.mjs leaves it out of the release
+#       gate (PULL_REQUEST_ONLY_CONTEXTS). Read the name off a PR's check runs
+#       after the workflow first reports, before running this script.
+#
 #       CodeQL is the default-setup aggregate check; the three Analyze jobs are
 #       its per-language runs. Both are pinned: the aggregate can complete
 #       before the Go and JavaScript runs finish, so the Analyze contexts make a
 #       merge wait for them, and the release gate wants all four green.
+#
+#       Full CI gate / All jobs passed added 2026-12-12. A draft PR now runs
+#       only the quick jobs; the rest carry a draft condition and report
+#       `skipped`, which passes, until the PR is marked ready and a new run
+#       starts. This context is the one a draft run cannot produce: its caller
+#       job is skipped on a draft, and a skipped reusable-workflow call reports
+#       only under the caller's name ("Full CI gate"), so this name stays
+#       "Expected" until a run that is not a draft has finished every job (seen
+#       on release.yml runs whose `uses:` jobs were skipped). It fails when any
+#       job it waits on failed or was cancelled. Pushes run it too, so the
+#       release gate finds it on the push-to-main run. Pin the inner name, never
+#       the caller's. Until the owner re-applies this list, a merge right after
+#       a draft is marked ready can still land on the draft run's skipped
+#       results; nothing breaks in the meantime.
 #
 #       strict stays false, as live. Every push to dev runs the full suite on
 #       the merged tree (see ci.yml's `on:`), and the release gate reads only
@@ -130,6 +153,7 @@ gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
   "required_status_checks": {
     "strict": false,
     "contexts": [
+      "Full CI gate / All jobs passed",
       "Server Build & Test (ubuntu-latest)",
       "Server Build & Test (windows-latest)",
       "Server Lint & Invariants",
@@ -143,6 +167,7 @@ gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
       "Rust Unit Tests",
       "Repository Hygiene",
       "Docs & Ledger Consistency",
+      "Baseline Raise Label",
       "Secret Scan",
       "Client E2E (Playwright)",
       "Client E2E (parity subset, blocking)",

@@ -360,7 +360,12 @@ push.
   | `permissions` | The "Permissions mutation hotspot" step of Client Static Checks                                                                                                                      | In `Client/`: `npx stryker run tests/mutation/stryker.ci.config.mjs`                     | No                                                               |
   | `changelog`   | The "Changelog gate" step of Server Build & Test (ubuntu-latest); Server Lint & Invariants                                                                                           | In `Server/`: `go test -count=1 -run TestBundledChangelog ./admin/`                      | Yes, as part of `check:server`                                   |
 
-  Docs & Ledger Consistency and Repository Hygiene always run. A skipped
+  Docs & Ledger Consistency and Repository Hygiene always run. So does
+  Baseline Raise Label, from its own workflow (`baseline-label.yml`) on every
+  PR into `dev` and on each label change: it fails when the PR loosens a
+  baseline without the `raise-baseline` label
+  ([Raising a baseline](contributing.md#raising-a-baseline-the-raise-baseline-label)).
+  It never runs on a push, so release evidence does not ask for it. A skipped
   optional tool is a verification limitation, not a pass: `run.mjs` names it
   at the end of the task.
 

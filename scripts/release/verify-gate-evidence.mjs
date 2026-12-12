@@ -59,6 +59,14 @@ export function requiredContexts(scriptSrc) {
   return [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 }
 
+// Required contexts that judge a pull request rather than a commit, from a
+// workflow that runs only on pull requests into dev. They never report on the
+// push-to-main run, so the release gate leaves them out; the test file pins
+// each to its workflow.
+export const PULL_REQUEST_ONLY_CONTEXTS = new Map([
+  ["Baseline Raise Label", ".github/workflows/baseline-label.yml"],
+]);
+
 // Reads required_status_checks.strict from the protection script. dev runs
 // with strict off: every push to dev runs the full suite on the merged tree,
 // and this gate trusts only the push-to-main run, so neither depends on a PR
@@ -199,7 +207,9 @@ async function main() {
     console.error(`missing ${PROTECTION_SCRIPT} — it defines the required set`);
     process.exit(2);
   }
-  const required = requiredContexts(readFileSync(p, "utf8"));
+  const required = requiredContexts(readFileSync(p, "utf8")).filter(
+    (c) => !PULL_REQUEST_ONLY_CONTEXTS.has(c),
+  );
 
   const runs = await fetchCheckRuns(repo, sha, token);
   const problems = evaluate(required, runs, await fetchRunTrust(repo, sha, token));
