@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Looper
 import android.os.PowerManager
 import android.webkit.WebView
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowKeyguardManager
 
 // The call service plugin between the call notifications and the page: which
@@ -35,6 +37,10 @@ class CallServicePluginTest {
   // by an earlier test must not show in this one's lock reports.
   @Before
   fun startWithNoCallState() {
+    // Before Android 13, AndroidX guards the app's not-exported receivers
+    // (DeviceLock.watch) with a signature permission its manifest declares,
+    // which an installed app holds; Robolectric grants nothing on its own.
+    shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
     RingOverLock.callEnded()
     shadowOf(Looper.getMainLooper()).idle()
   }
@@ -155,7 +161,10 @@ class CallServicePluginTest {
 
   // Android refuses a microphone service before the mic is granted: the call
   // waits, and the service starts when the app comes back from the prompt.
+  // Android 10 on: foreground-service types exist from there (the plugin's
+  // SDK_INT >= Q wait in startIfAllowed).
   @Test
+  @Config(minSdk = Build.VERSION_CODES.Q)
   fun theServiceWaitsForPermissionAndStartsWithTheCameraOnResume() {
     val (plugin, activity) = loaded()
     val call = RecordedInvoke(JSONObject().put("active", true).put("camera", true).toString())
@@ -172,6 +181,21 @@ class CallServicePluginTest {
     assertEquals(CallService::class.java.name, started.component!!.className)
     assertTrue(started.getBooleanExtra(CallService.EXTRA_CAMERA, false))
     assertNull(shadowOf(app).nextStartedService)
+  }
+
+  // Android 9 has no foreground-service types to refuse, so the service
+  // starts at once, before any permission.
+  @Test
+  @Config(maxSdk = Build.VERSION_CODES.P)
+  fun onAndroid9TheServiceStartsWithoutWaitingForPermission() {
+    val (plugin, _) = loaded()
+    val call = RecordedInvoke(JSONObject().put("active", true).put("camera", true).toString())
+    plugin.setCall(call.invoke)
+
+    assertTrue(call.awaitAnswer().first)
+    val started = shadowOf(app).nextStartedService
+    assertEquals(CallService::class.java.name, started.component!!.className)
+    assertTrue(started.getBooleanExtra(CallService.EXTRA_CAMERA, false))
   }
 
   // Started for the camera alone, the service takes the mic on as well once
@@ -323,7 +347,9 @@ class CallServicePluginTest {
 
   // Started without the mic or camera, the service gives up on the
   // foreground and stops; the call itself is not taken down by a crash.
+  // Android 10 on (CallService.startForegroundWith's typed branch).
   @Test
+  @Config(minSdk = Build.VERSION_CODES.Q)
   fun aServiceStartedWithoutPermissionStopsItself() {
     val intent = Intent(context, CallService::class.java).putExtra(CallService.EXTRA_CAMERA, true)
     val controller = Robolectric.buildService(CallService::class.java, intent).create().startCommand(0, 1)
@@ -332,7 +358,23 @@ class CallServicePluginTest {
     controller.destroy()
   }
 
+  // Android 9 takes a foreground service without a type, so the same start
+  // reaches the foreground and the service stays.
+  @Test
+  @Config(maxSdk = Build.VERSION_CODES.P)
+  fun onAndroid9AServiceStartedWithoutPermissionStillReachesTheForeground() {
+    val intent = Intent(context, CallService::class.java).putExtra(CallService.EXTRA_CAMERA, true)
+    val controller = Robolectric.buildService(CallService::class.java, intent).create().startCommand(0, 1)
+
+    val service = shadowOf(controller.get())
+    assertEquals(CALL_NOTIFICATION, service.lastForegroundNotificationId)
+    assertFalse(service.isStoppedBySelf)
+    assertTrue(CallService.isLive())
+    controller.destroy()
+  }
+
   private companion object {
     const val CHANNEL = 31337L
+    const val CALL_NOTIFICATION = 4101
   }
 }

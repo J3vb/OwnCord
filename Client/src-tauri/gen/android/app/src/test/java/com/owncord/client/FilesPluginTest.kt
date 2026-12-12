@@ -3,10 +3,13 @@ package com.owncord.client
 import android.content.ContentProvider
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -22,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 // Saving and sharing take only the files the Rust side staged in the cache
 // `outgoing/` folder, and a save into shared storage leaves no broken entry.
@@ -30,8 +34,10 @@ class FilesPluginTest {
   private val activity = Robolectric.buildActivity(AppCompatActivity::class.java).get()
   private val plugin = FilesPlugin(activity, RetirableWorker())
   private val resolver: ContentResolver = activity.applicationContext.contentResolver
-  private val downloads: Uri = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-  private val row = Uri.withAppendedPath(downloads, "7")
+  // Lazy: MediaStore.Downloads is Android 10+, and the tests that run on
+  // Android 9 must not touch it.
+  private val downloads: Uri by lazy { MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) }
+  private val row by lazy { Uri.withAppendedPath(downloads, "7") }
 
   // Shared storage: every new entry gets row 7; what was written to it,
   // marked and removed is recorded.
@@ -133,7 +139,9 @@ class FilesPluginTest {
     assertEquals(null, shadowOf(activity).nextStartedActivity)
   }
 
+  // Android 10 on, where a save goes through MediaStore (FilesPlugin.saveFile).
   @Test
+  @Config(minSdk = Build.VERSION_CODES.Q)
   fun aSaveCopiesTheFileAndMarksItDone() {
     val bytes = ByteArray(300) { it.toByte() }
     val file = write(File(activity.cacheDir, "outgoing/clip.bin"), bytes)
@@ -157,6 +165,7 @@ class FilesPluginTest {
 
   // A copy that fails half way would show as a broken file in the gallery.
   @Test
+  @Config(minSdk = Build.VERSION_CODES.Q)
   fun aFailedCopyRemovesTheHalfWrittenEntry() {
     val file = write(File(activity.cacheDir, "outgoing/clip.bin"), ByteArray(300))
     shadowOf(resolver).registerOutputStream(row, object : OutputStream() {
@@ -171,5 +180,33 @@ class FilesPluginTest {
     assertTrue(payload.getString("message"), payload.getString("message").startsWith("could not save the file"))
     assertEquals(listOf(row), media.deleted)
     assertTrue(media.updated.isEmpty())
+  }
+
+  // Android 9 has no MediaStore door without a storage permission: a save
+  // hands the staged file to the share sheet instead, through the app's
+  // FileProvider, and writes nothing to shared storage.
+  @Test
+  @Config(maxSdk = Build.VERSION_CODES.P)
+  fun onAndroid9ASaveOpensTheShareSheet() {
+    // FileProvider caches each authority's folders, and every test gets
+    // fresh ones (FileProviderPathsTest does the same).
+    val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+    (cache.get(null) as MutableMap<*, *>).clear()
+    val file = write(File(activity.cacheDir, "outgoing/clip.bin"), ByteArray(300))
+
+    val (resolved, payload) = save(file)
+
+    assertTrue(payload.toString(), resolved)
+    assertEquals("shared", payload.getString("status"))
+    val chooser = shadowOf(activity).nextStartedActivity
+    assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+    @Suppress("DEPRECATION")
+    val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+    assertEquals(Intent.ACTION_SEND, send.action)
+    @Suppress("DEPRECATION")
+    val stream = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+    assertEquals("${activity.packageName}.fileprovider", stream.authority)
+    assertEquals("/outgoing/clip.bin", stream.path)
+    assertTrue(media.inserted.isEmpty())
   }
 }
