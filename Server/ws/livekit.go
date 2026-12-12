@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/url"
 	"time"
 
 	"github.com/livekit/protocol/auth"
@@ -271,7 +269,8 @@ func (c *LiveKitClient) RoomUsage(ctx context.Context) (rooms, participants int,
 // revokeTokenAhead places the token cutoff of a removal this far after now. A media server with
 // token_revocation on then refuses every token for the removed identity issued before it, which is
 // every token OwnCord or the media server minted for that join, refreshes included. It accepts a
-// cutoff at most 60 s from its own clock, so the other 30 s absorb clock drift.
+// cutoff at most 60 s from its own clock, so this server's clock may run up to 30 s ahead of the
+// media server's (any amount behind, up to 90 s) before a removal falls back to no cutoff.
 const revokeTokenAhead = 30 * time.Second
 
 // revokeTimeRefused reports a media server refusing the token cutoff as out of range, the one
@@ -299,21 +298,19 @@ func (c *LiveKitClient) RemoveParticipantAfterOwnLeave(ctx context.Context, chan
 func (c *LiveKitClient) removeIdentity(ctx context.Context, channelID int64, identity string) error {
 	roomName := RoomName(channelID)
 
-	ctx, cancel := context.WithTimeout(ctx, lkTimeout)
-	defer cancel()
 	req := &livekit.RoomParticipantIdentity{
 		Room:          roomName,
 		Identity:      identity,
 		RevokeTokenTs: time.Now().Add(revokeTokenAhead).Unix(),
 	}
-	_, err := c.roomSvc.RemoveParticipant(ctx, req)
+	err := c.removeOnce(ctx, req)
 	if revokeTimeRefused(err) {
 		// The media server's clock is too far from ours to place the cutoff; remove without it and
 		// leave the watch to keep the identity out.
 		slog.Warn("livekit: media server refused the token cutoff, removing without it",
 			"identity", identity, "room", roomName, "err", err)
 		req.RevokeTokenTs = 0
-		_, err = c.roomSvc.RemoveParticipant(ctx, req)
+		err = c.removeOnce(ctx, req)
 	}
 	if err != nil {
 		return fmt.Errorf("livekit: removing participant %s from %s: %w", identity, roomName, err)
@@ -322,6 +319,16 @@ func (c *LiveKitClient) removeIdentity(ctx context.Context, channelID int64, ide
 	slog.Info("livekit: removed participant",
 		"identity", identity,
 		"room", roomName)
+	return nil
+}
+
+// removeOnce sends one RemoveParticipant with its own lkTimeout budget.
+func (c *LiveKitClient) removeOnce(ctx context.Context, req *livekit.RoomParticipantIdentity) error {
+	ctx, cancel := context.WithTimeout(ctx, lkTimeout)
+	defer cancel()
+	if _, err := c.roomSvc.RemoveParticipant(ctx, req); err != nil {
+		return fmt.Errorf("RemoveParticipant: %w", err)
+	}
 	return nil
 }
 
@@ -338,17 +345,3 @@ func (c *LiveKitClient) HealthCheck(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func loopbackURLOrEmpty(rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return ""
-	}
-	host := u.Hostname()
-	if host == "localhost" {
-		return rawURL
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return rawURL
-	}
-	return ""
-}

@@ -824,9 +824,9 @@ The Tauri desktop client uses the following security measures.
   cannot reach a remote host.
   - REST and the chat socket go through IPC. LiveKit goes through the loopback
     TOFU tunnel.
-  - A local server's LiveKit `direct_url` is used as-is only when it is a
-    loopback `ws:` or `http:` address. This rule is the same on every platform,
-    Linux native voice included.
+  - Current servers send no LiveKit `direct_url`; a pre-3.1 local server's
+    one is used as-is only when it is a loopback `ws:` or `http:` address. This
+    rule is the same on every platform, Linux native voice included.
   - Anything else is tunnelled like a remote server's
     (`src/platform/desktop/nativeProxies.ts`). That covers LiveKit Cloud, a TLS
     LiveKit elsewhere, or a compose-internal name like `ws://livekit:7880` that

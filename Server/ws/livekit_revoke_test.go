@@ -13,7 +13,6 @@ import (
 	"github.com/livekit/protocol/livekit"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -63,16 +62,7 @@ func removeRecorderClient(t *testing.T, rec *removeRecorder) *ws.LiveKitClient {
 		w.Header().Set("Content-Type", "application/protobuf")
 		_, _ = w.Write(out)
 	}))
-	t.Cleanup(srv.Close)
-	client, err := ws.NewLiveKitClient(&config.VoiceConfig{
-		LiveKitAPIKey:    "testkeytestkeytest",
-		LiveKitAPISecret: "testsecrettestsecrettestsecret",
-		LiveKitURL:       "ws://" + srv.Listener.Addr().String(),
-	})
-	if err != nil {
-		t.Fatalf("NewLiveKitClient: %v", err)
-	}
-	return client
+	return liveKitClientFor(t, srv)
 }
 
 // A removal carries a token cutoff inside the window the media server accepts (at most 60 s from

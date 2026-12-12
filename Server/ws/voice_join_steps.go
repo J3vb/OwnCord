@@ -85,8 +85,8 @@ func (h *Hub) voiceJoinRestoreModFlags(ctx context.Context, c *Client, channelID
 	return state
 }
 
-// voiceJoinPublishPerms derives the SFU publish permissions from role, so a client using
-// direct_url cannot bypass them. Both branches fail closed: an unresolved role or override
+// voiceJoinPublishPerms derives the SFU publish permissions from role, so the credential a
+// client holds cannot grant more than the role does. Both branches fail closed: an unresolved role or override
 // map yields no grants (admins bypass overrides, so a fetch error cannot demote them). The
 // bare-hub fallback uses one HasChannelPermBatch fetch. afk: the AFK channel is listen-only
 // whatever the role allows; token refresh and the SFU reconcile
@@ -154,7 +154,7 @@ func (h *Hub) voiceJoinGrantToken(ctx context.Context, txn *voiceTxn, c *Client,
 		// WebView fetch). is_key_holder tells the client whether to start key distribution (keys
 		// are exchanged client-side via ECDH).
 		isKeyHolder := h.computeIsKeyHolder(channelID, c.userID)
-		c.sendMsg(buildVoiceToken(channelID, token, "/livekit", h.livekit.URL(), isKeyHolder))
+		c.sendMsg(buildVoiceToken(channelID, token, "/livekit", isKeyHolder))
 	}
 
 	return true, false

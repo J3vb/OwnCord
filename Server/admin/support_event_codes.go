@@ -486,6 +486,7 @@ var supportEventCodes = map[string]string{ //nolint:gosec // G101: false positiv
 	"ws handleVoiceScreenshareV2 UpdateVoiceScreenshare":                                           "ws_voice_screenshare_disable_failed",
 	"ws enableVideoSlot GetChannel":                                                                "ws_video_slot_getchannel_failed",
 	"ws enableVideoSlot EnableIfUnderLimit":                                                        "ws_video_slot_reserve_failed",
+	"livekit: media server refused the token cutoff, removing without it":                          "livekit_revoke_cutoff_refused",
 	"RemoveParticipant failed (may already be gone)":                                               "livekit_remove_participant_failed",
 	"upload refused: server storage below its reserved headroom":                                   "upload_refused_low_disk",
 	"upload failed: server storage error":                                                          "upload_storage_error",

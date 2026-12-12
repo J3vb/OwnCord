@@ -84,9 +84,9 @@ func TestLiveKitProcess_Stop_BeforeStart(t *testing.T) {
 	}
 }
 
-func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
-	t.Parallel()
-
+// defaultGeneratedConfig returns the livekit.yaml written for a minimal loopback voice config.
+func defaultGeneratedConfig(t *testing.T) []byte {
+	t.Helper()
 	proc := livekitproc.New(&config.VoiceConfig{
 		LiveKitAPIKey: "k", LiveKitAPISecret: "s", LiveKitURL: "ws://localhost:7880",
 	}, &config.TLSConfig{}, t.TempDir())
@@ -94,6 +94,13 @@ func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
 	mustDo(t, "generateConfig", err)
 	content, err := os.ReadFile(cfgPath)
 	mustDo(t, "ReadFile", err)
+	return content
+}
+
+func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
+	t.Parallel()
+
+	content := defaultGeneratedConfig(t)
 	// LiveKit's defaults (400ms interval, 2 smoothing intervals, active_level 35)
 	// light the speaking ring ~0.8s late and only for loud speech. At level 60
 	// the ring the others see also lights for the soft speech a client sends.
@@ -112,13 +119,7 @@ func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
 func TestGenerateConfig_RevokesRemovedParticipantsTokens(t *testing.T) {
 	t.Parallel()
 
-	proc := livekitproc.New(&config.VoiceConfig{
-		LiveKitAPIKey: "k", LiveKitAPISecret: "s", LiveKitURL: "ws://localhost:7880",
-	}, &config.TLSConfig{}, t.TempDir())
-	cfgPath, err := proc.GenerateConfigForTest()
-	mustDo(t, "generateConfig", err)
-	content, err := os.ReadFile(cfgPath)
-	mustDo(t, "ReadFile", err)
+	content := defaultGeneratedConfig(t)
 	var parsed struct {
 		TokenRevocation struct {
 			Enabled bool          `yaml:"enabled"`

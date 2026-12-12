@@ -1304,8 +1304,7 @@ Client                     OwnCord Server              LiveKit Server
   |                             |-- persist to voice_states |
   |                             |-- GenerateToken()         |
   |<-- voice_token ------------|                           |
-  |    { token, url,           |                           |
-  |      direct_url }          |                           |
+  |    { token, url }          |                           |
   |                             |                           |
   |-- connect with JWT --------|-------------------------->|
   |<--- media streams ----------|--------------------------|
@@ -1335,18 +1334,12 @@ Client                     OwnCord Server              LiveKit Server
   moment, so the connection starts with the member's current rights. Only
   LiveKit's signalling addresses are passed on (`/rtc`, `/rtc/v1` and their
   `/validate` forms).
-- **Direct URL (`ws://localhost:7880`):** sent only when `voice.livekit_url` is
-  itself a local (loopback) address
-  ([protocol.md](../protocol.md#voice_token-server---client-direct)). The client
-  uses it only when it is on the same machine and the URL is a local `ws:` or
-  `http:` address. Any other `direct_url` goes through the proxy path. That
-  includes a compose-internal name such as `ws://livekit:7880`, which only
-  works inside the container network. This rule is the same on every platform,
-  including Linux native voice
-  ([security.md](../security-model.md#tauri-capabilities-least-privilege)).
-  - Linux clients up to 2.0.0-beta.1 used any `direct_url` as-is for a
-    `localhost` server. See
-    [Linux app cannot join voice](troubleshooting.md#the-linux-app-cannot-join-voice).
+- **There is no other path.** Every client uses the proxy, also one on the
+  same machine as the server, so LiveKit can refuse a removed member's passes
+  ([Kicked users stay out](#kicked-users-stay-out)). Servers before 3.1 also
+  sent a `direct_url` (the loopback LiveKit address) that a client on the same
+  machine connected to straight away; current apps still honour it from such a
+  server.
 
 ### Webhooks and clean-up
 
@@ -1380,10 +1373,14 @@ join is a new identity and is not affected.
   newer. Without it, OwnCord still keeps the person out: for 12 minutes it
   checks every 2 seconds and removes them again if they come back
   (`Server/ws/voice_removed_watch.go`). That check runs either way.
-- With the block on, LiveKit also refuses a pass older than one minute after
-  OwnCord changes that person's rights (a server mute, a role change). Calls
-  through OwnCord's `/livekit` proxy are not affected, because the proxy
-  connects with a pass made at that moment.
+- With the block on, LiveKit also refuses a person's passes older than one
+  minute every time OwnCord sends it their rights, which happens on joins,
+  mutes and role changes and once a minute for everyone in voice. That is why
+  every client goes through OwnCord's `/livekit` proxy: the proxy connects with
+  a pass made at that moment.
+- If LiveKit runs on another machine with the block on, keep both clocks within
+  30 seconds of each other (NTP). Otherwise reconnects can be refused, or kicks
+  fall back to the 2-second check.
 
 **Optional: turn webhooks on.** If you run LiveKit yourself, it can post
 webhooks to `POST /api/v1/livekit/webhook`. This needs LiveKit to reach
