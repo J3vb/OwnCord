@@ -28,7 +28,9 @@ mod deb_install;
 mod diagnostics;
 #[cfg(windows)]
 mod dpapi;
-#[cfg(any(windows, test))]
+// Its tests run on Linux too; crash_line, which it uses, exists only on Linux
+// and Windows.
+#[cfg(any(windows, all(test, target_os = "linux")))]
 mod exception_log;
 #[cfg(target_os = "android")]
 mod exit_info;
@@ -89,7 +91,8 @@ mod ptt;
 mod realtime_limits;
 mod region;
 mod secret_store;
-#[cfg(any(target_os = "android", test))]
+// Its tests run on Linux, where file_transfer (StagedFile) also exists.
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 mod share_in;
 mod shortcuts;
 #[cfg(target_os = "linux")]
@@ -106,6 +109,8 @@ mod unread_badge;
 mod update_commands;
 #[cfg(target_os = "linux")]
 mod window_activation;
+#[cfg(desktop)]
+mod window_frame;
 #[cfg(desktop)]
 mod window_prefs;
 // Command set exists on every target (unavailable off Windows); only the
@@ -331,6 +336,10 @@ pub fn run() {
             diagnostics::frontend_ready,
             #[cfg(desktop)]
             autostart_entry::autostart_fix_entry,
+            #[cfg(desktop)]
+            window_frame::window_frame_info,
+            #[cfg(desktop)]
+            window_frame::window_frame_snap_target,
             #[cfg(desktop)]
             window_prefs::get_window_prefs,
             #[cfg(desktop)]
@@ -706,6 +715,8 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             let handle = app.handle().clone();
             builder
                 .visible(!start_hidden)
+                // The page draws the title bar (window_frame.rs).
+                .decorations(!window_frame::FRAMELESS)
                 .on_new_window(move |url, features| popout::on_new_window(&handle, url, features))
                 // The page never navigates to its own owncord:// links; those
                 // come from the OS (invite_vouch.rs), not from the webview.

@@ -117,7 +117,7 @@ END {
     print "coverage-floor: coverage profile is empty/malformed"
     exit 2
   }
-  nc = split("ws service permissions auth db", core, " ")
+  nc = split("ws service permissions auth db api", core, " ")
   for (i = 1; i <= nc; i++)
     if (!(core[i] in pkgfloor)) {
       print "coverage-floor: floor file has no floor for core package " core[i]

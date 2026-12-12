@@ -248,8 +248,8 @@ The client has about 540 test files, roughly 208,000 lines (about 2.3× the
 source): 411 Vitest files and 132 Playwright specs.
 
 - **Vitest** unit and integration tests, with coverage floors that block CI
-  (70% for branches, functions and lines; the statements floor comes from
-  `Client/coverage-floor.json`).
+  (totals and per-glob floors for the E2EE, WebSocket and session code, all
+  from `Client/coverage-floor.json`).
 - **Playwright web E2E**, two blocking jobs, plus `client-e2e-deck` (not yet
   required):
   - `client-e2e-parity` runs the full 694-test suite against the production

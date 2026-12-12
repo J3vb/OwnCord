@@ -19,6 +19,7 @@ import type { ServerSwitcherDeps } from "../server-rail/switcherOptions";
 import { createDeckPing } from "./deckPing";
 import { createDeckStatusBar } from "./deckStatusBar";
 import { createDeckTopBar } from "./deckTopBar";
+import { attachTitleBar } from "../window-frame/titleBar";
 
 const log = createLogger("deck");
 
@@ -34,6 +35,8 @@ export interface DeckFrameInput {
   readonly serverTabs?: ServerSwitcherDeps | null;
   /** The chat header's member toggle, moved to the end of the top bar's connection cell. */
   readonly memberToggle?: HTMLButtonElement;
+  /** `api.getConfig().host`: the server whose icon the merged title bar shows. */
+  readonly serverHost?: string;
 }
 
 /** Writes each bar's measured height on `root`, where the overlays read it. */
@@ -171,6 +174,8 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
   if (input.serverTabs !== undefined && input.serverTabs !== null) {
     mountServerTabs(input.serverTabs, topBar, owner);
   }
+  // Where the window has no system frame, the top bar becomes the title bar.
+  owner.addCleanup(attachTitleBar({ serverHost: input.serverHost ?? "", bar: topBar }));
   owner.addCleanup(() => {
     root.style.removeProperty("--deck-top-measured");
     root.style.removeProperty("--deck-status-measured");
