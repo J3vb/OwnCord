@@ -210,21 +210,19 @@ export async function startNativeApp(
 export interface NativeCloseOptions {
   /** Keep the profile, for a relaunch on it. */
   readonly preserveProfile?: boolean;
-  /** Wait until WebView2 has let go of the profile (the default). A close
-   *  that nothing launches after passes `false`. */
+  /** With `preserveProfile`: wait until WebView2 has let go of the profile
+   *  (the default). Only a relaunch on the same profile needs the wait; a
+   *  close that nothing relaunches after passes `false`. */
   readonly awaitRelease?: boolean;
 }
 
-/** What a close does with the profiles once the app has stopped. WebView2's
- *  browser process can outlive the killed app, and a launch on the same user
- *  data folder attaches to it and gets its storage back even after the folder
- *  was deleted, so a clear waits for it to exit first. */
+/** What a close does with the profiles once the app has stopped. */
 export async function settleNativeProfiles(
   options: NativeCloseOptions,
   steps: { awaitRelease(): Promise<unknown>; clear(): Promise<unknown> },
 ): Promise<void> {
-  if (options.awaitRelease !== false) await steps.awaitRelease();
   if (!options.preserveProfile) await steps.clear();
+  else if (options.awaitRelease !== false) await steps.awaitRelease();
 }
 
 /** Remove the native profiles and return the time it took. A profile that is
@@ -254,7 +252,7 @@ export async function clearNativeProfiles(
  *  time it took. The app is stopped by force, and its WebView2 processes hold
  *  the profile's user data folder until they have exited too; a relaunch on a
  *  kept profile inside that window fails with "The requested resource is in
- *  use" (0x800700AA). */
+ *  use" (0x800700AA). A clear needs no wait: rm retries the locked files. */
 export async function waitForWebViewRelease(
   profiles: string[],
   list = listWebViewCommandLines,
