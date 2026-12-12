@@ -1,0 +1,39 @@
+name: PR Process Check
+
+# A PR into dev that changes ws, db, auth, voice, migration or crypto code must
+# name its reviewer on the `Review:` line of the Process section. The rule and
+# the paths are in scripts/checks/check-pr-process.mjs. It reads only the PR
+# description and file list, so `edited` re-runs it when the description is
+# fixed, with no new push. Not a required check yet; it shows red on the PR.
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-process-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-process:
+    name: PR Process Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/checks
+
+      - name: Self-test
+        run: node --test scripts/checks/check-pr-process.test.mjs
+
+      - name: Check the Review line
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/checks/check-pr-process.mjs
