@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { TestServer } from "./server";
 import { installHttpFetchArgs } from "./httpFetchArgs";
+import { startLiveKitTunnel, type LiveKitTunnel } from "./livekitTunnel";
 
 type TestEnvelope = { type: string; id?: string; payload?: Record<string, unknown> };
 /** What `save_credential` is called with, kept as the stored sign-in. */
@@ -67,6 +68,7 @@ export async function installRealTransport(
   let httpHold: { filter: HttpFilter; gate: Promise<void> } | undefined;
   let responseHold: { filter: HttpFilter; gate: Promise<void> } | undefined;
   const pendingEvents = new Set<Promise<void>>();
+  let livekitTunnel: Promise<LiveKitTunnel> | undefined;
   // Main-frame navigations replace the document, and with it the frontend that
   // owned the current socket. The native proxy's frames for that document then
   // have no receiver: drop the stale socket so it stops delivering, and never
@@ -106,8 +108,10 @@ export async function installRealTransport(
     async (_source, command: string, args: Record<string, any> = {}) => {
       switch (command) {
         case "start_http_proxy":
-        case "start_livekit_proxy":
           return { port: server.port, token: TUNNEL_TOKEN };
+        case "start_livekit_proxy":
+          livekitTunnel ??= startLiveKitTunnel(server, TUNNEL_TOKEN);
+          return { port: (await livekitTunnel).port, token: TUNNEL_TOKEN };
         case "plugin:http|fetch": {
           const request = args.clientConfig;
           const url = new URL(request.url);
@@ -444,6 +448,10 @@ export async function installRealTransport(
       socket?.close();
       socket = undefined;
       await Promise.all(pendingEvents);
+      await livekitTunnel?.then(
+        (tunnel) => tunnel.close(),
+        () => undefined,
+      );
     },
   };
 }

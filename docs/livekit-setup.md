@@ -62,7 +62,11 @@ You can also set them as `OWNCORD_VOICE_LIVEKIT_API_KEY` and
    switch to `7882/UDP` and close the range.
 
 **An older `livekit.yaml`** still works, with two catches: a `webhook:` block
-must use the same key as `.env`, and a `key_file:` line must go.
+must use the same key as `.env`, and a `key_file:` line must go. Copy the
+`token_revocation:` block from `livekit.yaml.example` into it too (then
+`docker compose restart livekit`; it needs LiveKit 1.14.0 or later, and an older
+release refuses to start with it), so LiveKit itself turns away someone removed
+from a call ([details](hosting/reference.md#kicked-users-stay-out)).
 
 **LiveKit health on the Dashboard.** The compose file sets
 `voice.livekit_metrics_url` to `http://livekit:6789/metrics`, and

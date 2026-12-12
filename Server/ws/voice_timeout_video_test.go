@@ -75,8 +75,6 @@ func (r *recordingTokenGen) GenerateToken(_ int64, _ string, _ int64, _ string, 
 	return "tok", nil
 }
 
-func (r *recordingTokenGen) URL() string { return "ws://lk" }
-
 // A token refresh during a timeout withholds camera and screen share; they come back once it ends.
 func TestVoiceTokenRefresh_TimedOutWithholdsVideo(t *testing.T) {
 	t.Parallel()
