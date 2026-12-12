@@ -1,0 +1,221 @@
+{
+  "settings": [
+    {
+      "key": "server_name",
+      "kind": "text",
+      "default": "OwnCord Server",
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "motd",
+      "kind": "text",
+      "default": "Welcome!",
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "appeal_contact",
+      "kind": "text",
+      "default": "",
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "require_2fa",
+      "kind": "bool",
+      "default": "0",
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "registration_mode",
+      "kind": "enum",
+      "default": "invite",
+      "options": ["closed", "invite", "approval", "open"],
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "backup_schedule",
+      "kind": "enum",
+      "default": "off",
+      "options": ["off", "daily", "weekly"],
+      "owner_only": true,
+      "client": false
+    },
+    {
+      "key": "backup_retention",
+      "kind": "int",
+      "default": "0",
+      "min": 7,
+      "max": 3650,
+      "allows_zero": true,
+      "owner_only": true,
+      "client": false
+    },
+    {
+      "key": "backup_scope",
+      "kind": "enum",
+      "default": "unset",
+      "options": ["database", "everything"],
+      "owner_only": true,
+      "client": false
+    },
+    {
+      "key": "backup_disk_ack",
+      "kind": "text",
+      "default": "",
+      "owner_only": true,
+      "client": false
+    },
+    {
+      "key": "retention_days",
+      "kind": "int",
+      "default": "0",
+      "min": 0,
+      "max": 3650,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "upload_blocked_extensions",
+      "kind": "list",
+      "default": null,
+      "owner_only": true,
+      "client": false
+    },
+    {
+      "key": "upload_allowed_extensions",
+      "kind": "list",
+      "default": null,
+      "owner_only": true,
+      "client": false
+    },
+    {
+      "key": "afk_timeout_seconds",
+      "kind": "enum",
+      "default": "300",
+      "options": ["60", "300", "900", "1800", "3600"],
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "voice_owner_movable",
+      "kind": "bool",
+      "default": "true",
+      "owner_only": true,
+      "client": false
+    },
+    {
+      "key": "game_activity_enabled",
+      "kind": "bool",
+      "default": "true",
+      "owner_only": false,
+      "client": true
+    },
+    {
+      "key": "welcome_channel_id",
+      "kind": "channel",
+      "default": "",
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "voice_max_video_kbps",
+      "kind": "int",
+      "default": "0",
+      "min": 300,
+      "max": 50000,
+      "allows_zero": true,
+      "owner_only": false,
+      "client": true
+    },
+    {
+      "key": "voice_room_max_users",
+      "kind": "int",
+      "default": "200",
+      "min": 2,
+      "max": 1000,
+      "allows_zero": true,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "server_upload_mbps",
+      "kind": "int",
+      "default": "0",
+      "min": 0,
+      "max": 100000,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "default_notification_level",
+      "kind": "enum",
+      "default": "",
+      "options": ["", "all", "mentions"],
+      "owner_only": false,
+      "client": true
+    },
+    {
+      "key": "join_alarm_count",
+      "kind": "int",
+      "default": "10",
+      "min": 2,
+      "max": 1000,
+      "allows_zero": true,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "join_alarm_minutes",
+      "kind": "int",
+      "default": "5",
+      "min": 1,
+      "max": 60,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "join_alarm_auto_lockdown",
+      "kind": "bool",
+      "default": "false",
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "new_member_wait_minutes",
+      "kind": "int",
+      "default": "",
+      "min": 0,
+      "max": 1440,
+      "allows_empty": true,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "mention_spam_limit",
+      "kind": "int",
+      "default": "30",
+      "min": 0,
+      "max": 1000,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "voice_text_chat_enabled",
+      "kind": "bool",
+      "default": "true",
+      "owner_only": false,
+      "client": true
+    },
+    {
+      "key": "voice_video_fec_enabled",
+      "kind": "bool",
+      "default": "true",
+      "owner_only": false,
+      "client": true
+    }
+  ]
+}

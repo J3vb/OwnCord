@@ -11,6 +11,7 @@ import {
   adminHtmlWithBridge,
   bootAdminPanel,
   mountSettings,
+  settingsSchemaReply,
   type FetchCall,
   type PanelReply as Reply,
 } from "../helpers/adminPanelFetch";
@@ -34,9 +35,14 @@ interface Bridge {
 
 const LOCKDOWN = "/api/v1/server/lockdown";
 
-function responder(opts: { settings?: Record<string, string>; lockdown?: unknown }) {
+function responder(opts: {
+  settings?: Record<string, string>;
+  lockdown?: unknown;
+  schema?: Reply;
+}) {
   let lockdown: unknown = opts.lockdown ?? { active: false };
   return (path: string, method: string): Reply => {
+    if (path === "/settings/schema" && opts.schema) return opts.schema;
     if (path === "/settings" && method === "GET") {
       return { json: { server_name: "T", registration_mode: "open", ...opts.settings } };
     }
@@ -172,5 +178,41 @@ describe("Server/admin/static — New members and raids card", () => {
     await save(b);
     expect(patches(calls)).toEqual([]);
     expect(input(b.doc, id).getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("takes its defaults and ranges from the server's schema, not a copy of them", async () => {
+    const schema = settingsSchemaReply();
+    for (const row of schema.settings) {
+      if (row.key === "join_alarm_count") Object.assign(row, { default: "12", max: 500 });
+    }
+    const calls: FetchCall[] = [];
+    const b = await boot(calls, responder({ schema: { json: schema } }));
+    expect(input(b.doc, "s-join_alarm_count").value).toBe("12");
+    expect(input(b.doc, "s-join_alarm_count").max).toBe("500");
+    expect(b.doc.getElementById("s-join_alarm_count-desc")?.textContent).toContain(
+      "otherwise 2 to 500",
+    );
+    input(b.doc, "s-join_alarm_count").value = "600";
+    await save(b);
+    expect(patches(calls)).toEqual([]);
+    expect(b.doc.getElementById("raidSettingsError")?.textContent).toBe(
+      "New accounts that raise the alarm: use 0 (off) or 2 to 500.",
+    );
+  });
+
+  it.each([
+    ["fails", { status: 500, json: { message: "boom" } }],
+    ["describes too little", { json: { settings: [] } }],
+  ])("shows an error and offers nothing to save when the schema %s", async (_name, reply) => {
+    const calls: FetchCall[] = [];
+    const b = await bootAdminPanel<Bridge>(ADMIN_HTML, calls, responder({ schema: reply }));
+    await mountSettings(b.bridge, b.doc);
+    expect(b.doc.getElementById("settingsSchemaError")?.textContent).toContain(
+      "nothing can be saved here until they load",
+    );
+    expect(b.doc.getElementById("s-join_alarm_count")).toBeNull();
+    expect(b.doc.getElementById("saveSettingsBtn")).toBeNull();
+    await b.bridge.saveSettings();
+    expect(patches(calls)).toEqual([]);
   });
 });

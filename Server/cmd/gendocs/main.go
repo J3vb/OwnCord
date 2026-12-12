@@ -4,6 +4,7 @@
 //	routes  -> docs/api.md                   every route the mounted chi tree serves
 //	schema  -> docs/schema.md                every table the migrations create
 //	config  -> docs/server-configuration.md  every yaml key, and where it is documented
+//	settings -> docs/api.md                  every admin-writable server setting, from service.SettingsSchema
 //
 // Each index replaces the text between a pair of HTML-comment markers
 // (<!-- gendocs:NAME:start --> … <!-- gendocs:NAME:end -->); everything
@@ -72,6 +73,7 @@ func run() error {
 		{"routes", apiDoc, genRoutes},
 		{"schema", schemaDoc, genSchema},
 		{"config", configDoc, genConfig},
+		{"settings", apiDoc, genSettings},
 	} {
 		var buf bytes.Buffer
 		if err := g.gen(&buf); err != nil {

@@ -325,6 +325,7 @@ func NewAdminAPI(database *db.DB, version string, hub HubBroadcaster, u *updater
 func mountServerSettingsRoutes(r chi.Router, svc *service.Services, hub HubBroadcaster, setupOpts SetupOptions) {
 	r.Use(requirePerm(permissions.ManageServer))
 	r.Get("/settings", handleGetSettings(svc.Settings))
+	r.Get("/settings/schema", handleGetSettingsSchema())
 	r.Patch("/settings", handlePatchSettings(svc.Settings, svc.Retention, hub))
 	r.Put("/server-icon", handlePutServerIcon(svc.Settings, hub))
 	r.Delete("/server-icon", handleDeleteServerIcon(svc.Settings, hub))

@@ -32,6 +32,19 @@ func handleGetSettings(settings *service.SettingsService) http.HandlerFunc {
 	}
 }
 
+// settingsSchemaResponse is GET /settings/schema.
+type settingsSchemaResponse struct {
+	Settings []service.SettingSchema `json:"settings"`
+}
+
+// handleGetSettingsSchema answers every writable setting's kind, default and limits, so the Settings page
+// checks values against the server's own facts instead of a copy of them.
+func handleGetSettingsSchema() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, settingsSchemaResponse{Settings: service.SettingsSchema()})
+	}
+}
+
 // seesHostFacts reports whether the caller may read the host's paths and endpoints: an ADMINISTRATOR or the
 // owner, as the support bundle leaves them out for everyone else.
 func seesHostFacts(r *http.Request) bool {
