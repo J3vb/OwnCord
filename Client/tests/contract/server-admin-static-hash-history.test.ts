@@ -17,6 +17,7 @@ import {
   adminHtmlWithBridge,
   loadPanelWithFetch,
   scriptedPanelFetch,
+  settingsSchemaReply,
   stubConfirm,
 } from "../helpers/adminPanelFetch";
 
@@ -73,6 +74,7 @@ function boot(me: object = OWNER_ME): {
       (p) => {
         if (p === "/setup/status") return { json: { needs_setup: false } };
         if (p === "/me") return { json: me };
+        if (p === "/settings/schema") return { json: settingsSchemaReply() };
         // The list routes the page renders read return arrays, not {}.
         if (p.startsWith("/registrations") || p.startsWith("/users") || p.startsWith("/roles"))
           return { json: [] };

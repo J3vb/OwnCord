@@ -111,6 +111,7 @@ anything an operator must do first.)
 - **Invite links skip the certificate check.** A link copied from **Invite people** now carries the server's certificate fingerprint. When a friend clicks it, their app trusts that server on first connect without the two "trust this certificate?" prompts, as long as the certificate matches. A changed certificate still warns. Needs the updated app on both sides.
 - **Invite links open a page anyone can use.** `https://<your server>/invite/<code>` shows your server's name, an **Open in OwnCord** button that opens the app with the invite filled in, a download button, and **Use it in this browser** when the server hosts the browser client.
 - **The setup wizard ends with a ready invite link**, using this machine's network address instead of `localhost`, so you can send it straight away.
+- **Admin API: `GET /admin/api/settings/schema`** lists every server setting with its default and accepted values; the admin panel's Settings page now reads its defaults and limits from it.
 
 ### Changed
 

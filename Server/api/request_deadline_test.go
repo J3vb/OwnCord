@@ -260,6 +260,7 @@ var deadlineBound = []string{
 	"GET /admin/api/retention/preview",
 	"GET /admin/api/roles",
 	"GET /admin/api/settings",
+	"GET /admin/api/settings/schema",
 	"GET /admin/api/setup/status",
 	"GET /admin/api/stats",
 	"GET /admin/api/storage/files",

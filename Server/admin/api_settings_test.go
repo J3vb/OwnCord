@@ -14,6 +14,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
+	"github.com/J3vb/OwnCord/Server/service"
 )
 
 // ─── GET /admin/api/settings ──────────────────────────────────────────────────
@@ -28,6 +29,75 @@ func TestAdminAPI_GetSettings_OK(t *testing.T) {
 	settings := decodeBody[map[string]string](t, w)
 	if _, ok := settings["server_name"]; !ok {
 		t.Error("response missing 'server_name'")
+	}
+}
+
+// ─── GET /admin/api/settings/schema ───────────────────────────────────────────
+
+// The Settings page reads its defaults and limits from here, so the reply must carry the service's schema
+// as is, in its order.
+func TestAdminAPI_GetSettingsSchema_ReportsTheServiceSchema(t *testing.T) {
+	_, handler, token := newAdminHarness(t)
+
+	w := doRequest(t, handler, http.MethodGet, "/settings/schema", token, nil)
+	requireStatus(t, w, http.StatusOK)
+
+	var got struct {
+		Settings []map[string]any `json:"settings"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	want := service.SettingsSchema()
+	if len(got.Settings) != len(want) {
+		t.Fatalf("%d settings, want %d", len(got.Settings), len(want))
+	}
+	for i, s := range got.Settings {
+		if s["key"] != want[i].Key || s["kind"] != string(want[i].Kind) {
+			t.Errorf("row %d = %v, want key %s kind %s", i, s, want[i].Key, want[i].Kind)
+		}
+		for _, field := range []string{"default", "owner_only", "client"} {
+			if _, ok := s[field]; !ok {
+				t.Errorf("%s: no %q field", s["key"], field)
+			}
+		}
+	}
+	byKey := map[string]map[string]any{}
+	for _, s := range got.Settings {
+		byKey[s["key"].(string)] = s
+	}
+	count := byKey["join_alarm_count"]
+	if count["default"] != "10" || count["min"] != float64(2) || count["max"] != float64(1000) || count["allows_zero"] != true {
+		t.Errorf("join_alarm_count = %v", count)
+	}
+	if mention := byKey["mention_spam_limit"]; mention["min"] != float64(0) {
+		t.Errorf("mention_spam_limit min must be sent even when 0: %v", mention)
+	}
+	if ext := byKey["upload_blocked_extensions"]; ext["default"] != nil || ext["owner_only"] != true {
+		t.Errorf("upload_blocked_extensions = %v, want a null default, owner-only", ext)
+	}
+	if video := byKey["voice_max_video_kbps"]; video["client"] != true {
+		t.Errorf("voice_max_video_kbps = %v, want client", video)
+	}
+	if _, refused := byKey["voice_quality"]; refused {
+		t.Error("a key the PATCH refuses is in the schema")
+	}
+}
+
+// The schema answers to the same permission as the settings themselves.
+func TestAdminAPI_GetSettingsSchema_NeedsManageServer(t *testing.T) {
+	database := testdb.Open(t)
+	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
+	_, rolesToken := createRoleUser(t, database, 12, "Roles", permissions.ManageRoles, 50, "rolesonly")
+	_, managerToken := createRoleUser(t, database, 13, "Manager", permissions.ManageServer, 51, "schemamanager")
+
+	for _, path := range []string{"/settings", "/settings/schema"} {
+		if w := doRequest(t, handler, http.MethodGet, path, rolesToken, nil); w.Code != http.StatusForbidden {
+			t.Errorf("GET %s without MANAGE_SERVER = %d, want 403", path, w.Code)
+		}
+		if w := doRequest(t, handler, http.MethodGet, path, managerToken, nil); w.Code != http.StatusOK {
+			t.Errorf("GET %s with MANAGE_SERVER = %d, want 200", path, w.Code)
+		}
 	}
 }
 

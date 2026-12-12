@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 298 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 299 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
 
 | Method  | Path                                                                 |
 | ------- | -------------------------------------------------------------------- |
@@ -114,6 +114,7 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | PUT     | `/admin/api/server-icon`                                             |
 | GET     | `/admin/api/settings`                                                |
 | PATCH   | `/admin/api/settings`                                                |
+| GET     | `/admin/api/settings/schema`                                         |
 | POST    | `/admin/api/setup`                                                   |
 | GET     | `/admin/api/setup/status`                                            |
 | GET     | `/admin/api/stats`                                                   |
@@ -5012,7 +5013,7 @@ Authorization is two-layered:
 | `/admin/api/discord-imports…`                                                                                                                        | `MANAGE_CHANNELS`                                                                                                                                                                                                                                                                                            |
 | `GET/POST/PATCH/DELETE /admin/api/roles…` (incl. `/roles/reorder`)                                                                                   | `MANAGE_ROLES`                                                                                                                                                                                                                                                                                               |
 | `GET /admin/api/audit-log`                                                                                                                           | `VIEW_AUDIT_LOG`                                                                                                                                                                                                                                                                                             |
-| `GET/PATCH /admin/api/settings`, `PUT /admin/api/afk-channel`                                                                                        | `MANAGE_SERVER`                                                                                                                                                                                                                                                                                              |
+| `GET/PATCH /admin/api/settings`, `GET /admin/api/settings/schema`, `PUT /admin/api/afk-channel`                                                      | `MANAGE_SERVER`                                                                                                                                                                                                                                                                                              |
 | `GET /admin/api/config`                                                                                                                              | `MANAGE_SERVER`                                                                                                                                                                                                                                                                                              |
 | `GET/PATCH /admin/api/config/settings`, `POST /admin/api/restart`                                                                                    | Owner role **or** `MANAGE_CONFIG` (`permissions.CanManageConfig`; `ADMINISTRATOR` does not pass) — WP 8.4d                                                                                                                                                                                                   |
 | `POST /admin/api/system/livekit/restart`                                                                                                             | Owner role **or** `MANAGE_CONFIG` (`permissions.CanManageConfig`; `ADMINISTRATOR` does not pass)                                                                                                                                                                                                             |
@@ -6116,6 +6117,57 @@ Returns the settings table as a flat string map, e.g.:
 
 ---
 
+### GET /admin/api/settings/schema
+
+**Auth:** `MANAGE_SERVER`
+
+Every setting `PATCH /admin/api/settings` writes, in a stable order, with the
+facts the server checks it against. The admin panel reads its defaults and
+ranges from here; the table under [Every writable setting](#every-writable-setting)
+is generated from the same source.
+
+```json
+{
+  "settings": [
+    {
+      "key": "join_alarm_count",
+      "kind": "int",
+      "default": "10",
+      "min": 2,
+      "max": 1000,
+      "allows_zero": true,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "afk_timeout_seconds",
+      "kind": "enum",
+      "default": "300",
+      "options": ["60", "300", "900", "1800", "3600"],
+      "owner_only": false,
+      "client": false
+    }
+  ]
+}
+```
+
+- `kind`: `bool`, `int`, `enum`, `text`, `list` (comma-separated) or `channel`
+  (a channel id, blank for none).
+- `default`: the stored value in force while no row exists, in stored form
+  (`require_2fa` stores `1`/`0`, other switches `true`/`false`); `null` when
+  something else supplies it (the upload file-type lists fall back to
+  config.yaml). `backup_scope` reads `unset` until the owner chooses, a value a
+  PATCH cannot write.
+- `min`, `max` (`int` only): the accepted range. `allows_zero`: `0` is also
+  accepted (off, or no limit) though `min` is above it. `allows_empty`: blank is
+  also accepted (automatic).
+- `options` (`enum` only): every accepted value; blank is listed when it is one.
+- `owner_only`: a PATCH touching the key needs the Owner role.
+- `client`: every member's app is told the value (`auth_ok`'s
+  `server_settings` and the `server_settings` frame).
+
+---
+
 ### PATCH /admin/api/settings
 
 Update settings. Keys are validated against a whitelist before anything is
@@ -6296,6 +6348,43 @@ panel reads the values in effect from
 
 Enabling `require_2fa` is refused unless registration is closed **and** every
 user has TOTP enabled.
+
+#### Every writable setting
+
+<!-- gendocs:settings:start -->
+
+Generated from `service.SettingsSchema` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 26 settings. The default is the stored value in force while no row exists.
+
+| Key                          | Kind    | Default            | Accepts                                | Owner only | Sent to apps |
+| ---------------------------- | ------- | ------------------ | -------------------------------------- | ---------- | ------------ |
+| `server_name`                | text    | `OwnCord Server`   | —                                      | no         | no           |
+| `motd`                       | text    | `Welcome!`         | —                                      | no         | no           |
+| `appeal_contact`             | text    | blank              | —                                      | no         | no           |
+| `require_2fa`                | bool    | `0`                | `true`, `false`, `1`, `0`              | no         | no           |
+| `registration_mode`          | enum    | `invite`           | `closed`, `invite`, `approval`, `open` | no         | no           |
+| `backup_schedule`            | enum    | `off`              | `off`, `daily`, `weekly`               | yes        | no           |
+| `backup_retention`           | int     | `0`                | `0` or 7 to 3650                       | yes        | no           |
+| `backup_scope`               | enum    | `unset`            | `database`, `everything`               | yes        | no           |
+| `backup_disk_ack`            | text    | blank              | —                                      | yes        | no           |
+| `retention_days`             | int     | `0`                | 0 to 3650                              | no         | no           |
+| `upload_blocked_extensions`  | list    | config.yaml's list | —                                      | yes        | no           |
+| `upload_allowed_extensions`  | list    | config.yaml's list | —                                      | yes        | no           |
+| `afk_timeout_seconds`        | enum    | `300`              | `60`, `300`, `900`, `1800`, `3600`     | no         | no           |
+| `voice_owner_movable`        | bool    | `true`             | `true`, `false`, `1`, `0`              | yes        | no           |
+| `game_activity_enabled`      | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
+| `welcome_channel_id`         | channel | blank              | —                                      | no         | no           |
+| `voice_max_video_kbps`       | int     | `0`                | `0` or 300 to 50000                    | no         | yes          |
+| `voice_room_max_users`       | int     | `200`              | `0` or 2 to 1000                       | no         | no           |
+| `server_upload_mbps`         | int     | `0`                | 0 to 100000                            | no         | no           |
+| `default_notification_level` | enum    | blank              | blank, `all`, `mentions`               | no         | yes          |
+| `join_alarm_count`           | int     | `10`               | `0` or 2 to 1000                       | no         | no           |
+| `join_alarm_minutes`         | int     | `5`                | 1 to 60                                | no         | no           |
+| `join_alarm_auto_lockdown`   | bool    | `false`            | `true`, `false`, `1`, `0`              | no         | no           |
+| `new_member_wait_minutes`    | int     | blank              | blank or 0 to 1440                     | no         | no           |
+| `mention_spam_limit`         | int     | `30`               | 0 to 1000                              | no         | no           |
+| `voice_text_chat_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
+
+<!-- gendocs:settings:end -->
 
 #### Response 200 OK -- the full settings map after the update.
 

@@ -53,6 +53,7 @@
 //       docs/architecture/client-diagnostics.md
 //     docs/architecture/platform-contracts.md  tests/unit/platform-contracts-counts.test.ts
 //     Server/admin/static/ (all of it)         tests/contract/server-admin-*.test.ts
+//     Server/admin/testdata/settings-schema.json  tests/helpers/adminPanelFetch.ts
 //     Server/invitepage/static/                tests/contract/server-admin-invite-page.test.ts
 //     CHANGELOG.md                             bundled by vite.config.ts (About tab)
 //     protocol/schema.json                     src/lib/protocolTypes.ts is generated from it
@@ -149,6 +150,8 @@ const CLIENT_READS_OUTSIDE = new Set([
   "Server/api/router_health.go",
   "Server/admin/support_redaction.go",
   "docs/architecture/client-diagnostics.md",
+  // The settings schema the admin panel's contract tests answer GET /settings/schema with.
+  "Server/admin/testdata/settings-schema.json",
   // Built into the About tab and the What's new dialog, and parsed by
   // tests/unit/whats-new-changelog.test.ts.
   "CHANGELOG.md",
