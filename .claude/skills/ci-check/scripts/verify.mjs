@@ -4,7 +4,12 @@
 // the CI steps run.mjs leaves out, and prints one line per stack plus the end
 // of any failure. The full output of every step goes to a log file.
 //
-//   node .claude/skills/ci-check/scripts/verify.mjs [--base <ref>] [--only <stacks>] [--all] [--plan] [--strict]
+//   node .claude/skills/ci-check/scripts/verify.mjs [--base <ref>] [--only <stacks>] [--all] [--plan] [--strict] [--fast]
+//
+// --fast is the inner loop after an edit: it runs only what the changed files
+// reach (related tests, lint, types and format on those files, the Go packages
+// they sit in, the registration tests) and skips Rust, scans and docs. It
+// never replaces the full run before a push. --fast cannot combine with --all.
 //
 // Stacks: docs, hygiene, server, client, rust, scans. Exit 0 green, 1 red,
 // 2 setup error. A green run that skipped a missing tool says
@@ -12,7 +17,8 @@
 // OWNCORD_STRICT=1, as scripts/run.mjs does. Node standard library only.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,8 +36,15 @@ const CI_ONLY = {
   livekitvendor: "vendored LiveKit patch tests",
 };
 
-function parseArgs(argv) {
-  const opts = { base: "origin/dev", only: null, all: false, plan: false, strict: false };
+export function parseArgs(argv) {
+  const opts = {
+    base: "origin/dev",
+    only: null,
+    all: false,
+    plan: false,
+    strict: false,
+    fast: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--base") opts.base = argv[++i];
@@ -39,8 +52,10 @@ function parseArgs(argv) {
     else if (a === "--all") opts.all = true;
     else if (a === "--plan") opts.plan = true;
     else if (a === "--strict") opts.strict = true;
+    else if (a === "--fast") opts.fast = true;
     else return null;
   }
+  if (opts.fast && opts.all) return null;
   if (!opts.base || (opts.only && opts.only.some((s) => !STACKS.includes(s)))) return null;
   return opts;
 }
@@ -225,6 +240,188 @@ function extras(stack, caps, paths) {
   }
 }
 
+// The fast plan (--fast): the inner loop after an edit. It runs what the
+// changed files reach and leaves the whole-tree legs to the full run.
+const FAST_STACKS = ["hygiene", "server", "client"];
+const FAST_SKIPPED = "rust, scans and docs stacks, whole-tree legs";
+const CLIENT_CODE = /^Client\/(?!src-tauri\/|tests\/e2e\/).*\.(ts|tsx|mts|cts|js|mjs)$/;
+const CLIENT_LINTED = /^Client\/src\/.*\.(ts|tsx)$/;
+const CODE_COMMENTS = /^(Client\/src\/|Client\/src-tauri\/src\/|Server\/).*\.(ts|tsx|rs|go)$/;
+const GO_FILE = /^Server\/.*\.go$/;
+
+// Go packages that only compile under a build tag.
+const GO_TAGS = [
+  [/^plugin(\/|$)/, "wazero"],
+  [/^telemetry(\/|$)/, "otel"],
+];
+
+// Registration and structure tests that new code most often trips, keyed by
+// the changed paths that can reach them. Add a row to cover another one.
+// `pkg` rows are skipped when that package is already tested whole.
+const FAST_GUARDS = [
+  {
+    stack: "client",
+    when: /^Client\/(src|tests\/unit)\//,
+    cmd: "npx",
+    args: [
+      "vitest",
+      "run",
+      ...[
+        "registration-points",
+        "lifecycle-ownership",
+        "lifecycle-guard",
+        "session-registry",
+        "session-reset-completeness",
+        "session-state-ownership",
+        "ws-branch-table",
+        "layer-baseline",
+      ].map((f) => `tests/unit/${f}.test.ts`),
+    ],
+    cwd: "Client",
+    label: "vitest run (registration and ownership tests)",
+  },
+  {
+    stack: "client",
+    when: /^Client\/(src\/|stryker|tests\/mutation\/)/,
+    cmd: "node",
+    args: ["scripts/check-mutation-shards.mjs"],
+    cwd: "Client",
+  },
+  {
+    stack: "hygiene",
+    when: CODE_COMMENTS,
+    cmd: "node",
+    args: ["scripts/checks/check-comment-ids.mjs"],
+    cwd: ".",
+  },
+  {
+    stack: "server",
+    when: /^(Server\/ws\/|protocol\/schema\.json$)/,
+    pkg: "./ws/",
+    cmd: "go",
+    args: [
+      "test",
+      "-count=1",
+      "-run",
+      "^(TestDeliveryClass_|TestCommandDeadline_EveryTypeClassified|TestCommandPayloadSeedsCoverEveryConstructor|TestReadyCapabilities_|TestHandlerRegistry_AllExpectedTypesRegistered|TestMigrationComplete_)",
+      "./ws/",
+    ],
+    cwd: "Server",
+    label: "go test (ws delivery, deadline, fuzz, ready and registry tables)",
+  },
+  {
+    stack: "server",
+    when: /^Server\/(ws|api|auth|httperr)\//,
+    pkg: "./api/",
+    cmd: "go",
+    args: ["test", "-count=1", "-run", "^TestAuthPosture_", "./api/"],
+    cwd: "Server",
+    label: "go test (auth posture)",
+  },
+];
+
+/** The Go package directories (`./ws/`) of the changed Server .go files, in
+ *  order, grouped by the build tag they need. A path whose directory is gone
+ *  (a deleted file) or holds no Go source, or that sits in testdata, is
+ *  skipped. `dirHasGo` is injected so this stays pure. */
+export function goPackages(paths, dirHasGo) {
+  const groups = new Map();
+  for (const p of paths) {
+    if (!GO_FILE.test(p)) continue;
+    const rel = p.slice("Server/".length);
+    const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+    if (rel.split("/").includes("testdata") || !dirHasGo(dir)) continue;
+    const tag = GO_TAGS.find(([re]) => re.test(dir))?.[1] ?? "";
+    const pkg = dir ? `./${dir}/` : "./";
+    if (!groups.has(tag)) groups.set(tag, new Set());
+    groups.get(tag).add(pkg);
+  }
+  return [...groups].map(([tag, pkgs]) => ({ tag, pkgs: [...pkgs].sort() }));
+}
+
+/** Steps of one stack in the fast plan. `exists` and `dirHasGo` are injected. */
+export function fastSteps(stack, paths, { exists, dirHasGo }) {
+  const present = paths.filter((p) => exists(p));
+  const guards = (list) =>
+    FAST_GUARDS.filter((g) => g.stack === stack && paths.some((p) => g.when.test(p)))
+      .filter((g) => !g.pkg || !list.includes(g.pkg))
+      .map(({ cmd, args, cwd, label }) => step(cmd, args, cwd, label ? { label } : {}));
+  if (stack === "hygiene") {
+    return [
+      ...(present.length
+        ? [step("npx", ["prettier", "--check", "--ignore-unknown", ...present])]
+        : []),
+      ...guards([]),
+    ];
+  }
+  if (stack === "client") {
+    const code = present.filter((p) => CLIENT_CODE.test(p)).map((p) => p.slice("Client/".length));
+    const lint = present.filter((p) => CLIENT_LINTED.test(p)).map((p) => p.slice("Client/".length));
+    const tsc = join("node_modules", "typescript", "bin", "tsc");
+    const cache = join(
+      tmpdir(),
+      `owncord-fast-${createHash("sha1").update(ROOT).digest("hex").slice(0, 8)}`,
+    );
+    const types = (project, file) => [
+      tsc,
+      "-p",
+      project,
+      "--noEmit",
+      "--incremental",
+      "--tsBuildInfoFile",
+      join(cache, file),
+    ];
+    const e2e = paths.some((p) => /^Client\/(tests\/e2e\/|tsconfig\.e2e\.json$)/.test(p));
+    return [
+      ...(code.length
+        ? [step("npx", ["vitest", "related", "--run", "--passWithNoTests", ...code], "Client")]
+        : []),
+      ...(lint.length ? [step("npx", ["oxlint", "--deny-warnings", ...lint], "Client")] : []),
+      ...(lint.length ? [step("npx", ["eslint", ...lint], "Client")] : []),
+      ...(code.length || e2e
+        ? [
+            step("node", types("tsconfig.json", "app.tsbuildinfo"), "Client", {
+              label: "tsc --incremental",
+            }),
+          ]
+        : []),
+      ...(e2e
+        ? [
+            step("node", types("tsconfig.e2e.json", "e2e.tsbuildinfo"), "Client", {
+              label: "tsc -p tsconfig.e2e.json --incremental",
+            }),
+          ]
+        : []),
+      ...guards([]),
+    ];
+  }
+  if (stack === "server") {
+    const goFiles = present.filter((p) => GO_FILE.test(p)).map((p) => p.slice("Server/".length));
+    const groups = goPackages(paths, dirHasGo);
+    const all = groups.flatMap((g) => g.pkgs);
+    const tagArgs = (tag) => (tag ? ["-tags", tag] : []);
+    return [
+      ...(goFiles.length
+        ? [step("gofmt", ["-l", ...goFiles], "Server", { failOnOutput: true, label: "gofmt -l" })]
+        : []),
+      ...groups.flatMap(({ tag, pkgs }) => [
+        step("go", ["vet", ...tagArgs(tag), ...pkgs], "Server"),
+        step("go", ["test", ...tagArgs(tag), "-count=1", ...pkgs], "Server"),
+      ]),
+      ...guards(all),
+    ];
+  }
+  return [];
+}
+
+const dirHasGo = (dir) => {
+  try {
+    return readdirSync(join(ROOT, "Server", dir)).some((f) => f.endsWith(".go"));
+  } catch {
+    return false;
+  }
+};
+
 function stepsFor(stack, caps, paths) {
   if (stack === "scans" || stack === "changelog") return extras(stack, caps, paths);
   const steps = [...runPlan(`check:${stack}`)];
@@ -334,7 +531,12 @@ function runStep(s, log) {
   });
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`;
   appendFileSync(log, `\n--- ${describe(s)}  [${s.cwd}]\n${out}`);
-  return { code: r.error ? 1 : (r.status ?? 1), out, took: Date.now() - t0 };
+  const code = r.error ? 1 : (r.status ?? 1);
+  return {
+    code: code === 0 && s.failOnOutput && out.trim() ? 1 : code,
+    out,
+    took: Date.now() - t0,
+  };
 }
 
 // Warn-only locally: there is no PR label here, so a loosened baseline is a
@@ -359,13 +561,19 @@ const STRICT_EXIT = 3;
 
 /** The closing line and exit code. A skipped tool never reads as a plain
  *  GREEN: callers key on that word. Pure. */
-export function verdict({ failed, stacks, skipped, strict = false }) {
+export function verdict({ failed, stacks, skipped, strict = false, fast = false }) {
   if (failed) return { line: `RED   ${failed} of ${stacks} stack(s) failed`, code: 1 };
-  if (skipped.length === 0) return { line: `GREEN ${stacks} stack(s)`, code: 0 };
-  const line = `GREEN (incomplete) ${stacks} stack(s); not run here: ${skipped.join("; ")}`;
+  const tail = fast ? "; run verify.mjs without --fast before pushing" : "";
+  if (skipped.length === 0) {
+    return {
+      line: fast ? `GREEN (fast) ${stacks} stack(s)${tail}` : `GREEN ${stacks} stack(s)`,
+      code: 0,
+    };
+  }
+  const line = `GREEN (${fast ? "fast, " : ""}incomplete) ${stacks} stack(s); not run here: ${skipped.join("; ")}${tail}`;
   return strict
     ? {
-        line: `INCOMPLETE ${stacks} stack(s) passed, but not run here: ${skipped.join("; ")}`,
+        line: `INCOMPLETE ${stacks} stack(s) passed, but not run here: ${skipped.join("; ")}${tail}`,
         code: STRICT_EXIT,
       }
     : { line, code: 0 };
@@ -375,7 +583,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts) {
     console.error(
-      "usage: verify.mjs [--base <ref>] [--only docs,hygiene,server,client,rust,scans] [--all] [--plan] [--strict]",
+      "usage: verify.mjs [--base <ref>] [--only docs,hygiene,server,client,rust,scans] [--all|--fast] [--plan] [--strict]",
     );
     return 2;
   }
@@ -404,6 +612,7 @@ async function main() {
     header = ch ? `${paths.length} changed file(s) vs ${opts.base} (${ch.from})` : "no base";
     if (opts.only) header += `, --only ${opts.only.join(",")}`;
   }
+  if (opts.fast && !opts.only) opts.only = FAST_STACKS;
   const stacks = opts.only ?? [
     "docs",
     "hygiene",
@@ -412,11 +621,16 @@ async function main() {
     ...(opts.all || caps.rust ? ["rust"] : []),
     ...(caps.workflows || caps.deps ? ["scans"] : []),
   ];
+  const fastCtx = { exists: (p) => existsSync(join(ROOT, p)), dirHasGo };
   const plan = stacks.map((name) => ({
     name,
-    steps: stepsFor(name, caps, paths).map((s) => ({ ...s, rust: name === "rust" })),
+    steps: opts.fast
+      ? fastSteps(name, paths, fastCtx)
+      : stepsFor(name, caps, paths).map((s) => ({ ...s, rust: name === "rust" })),
   }));
+  if (opts.fast) header += ", --fast";
   console.log(`verify: ${header} -> ${stacks.join(", ")}`);
+  if (opts.fast) console.log(`fast  skipped: ${FAST_SKIPPED}`);
   if (opts.plan) {
     if (mergeBase) console.log("  note: scripts/checks/check-baseline-raises.mjs (warn only)");
     for (const st of plan)
@@ -475,6 +689,7 @@ async function main() {
     stacks: plan.length,
     skipped: [...skipped],
     strict: opts.strict || process.env.OWNCORD_STRICT === "1",
+    fast: opts.fast,
   });
   console.log(end.line);
   return end.code;
