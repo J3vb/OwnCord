@@ -17,8 +17,15 @@ on:
   # workflow_dispatch still covers any other branch on demand.
   push:
     branches: [main, dev]
+  # A draft pull request runs only the quick jobs; every job that carries
+  # `github.event.pull_request.draft != true` waits until the PR is marked
+  # ready, which starts a new run (ready_for_review) in the same concurrency
+  # group, so it replaces a draft run still in progress. `Full CI gate` is the
+  # required context a draft run cannot satisfy; see that job below.
+  # scripts/ci-select.test.mjs lists which jobs are quick.
   pull_request:
     branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Cancel a superseded run of the same pull request. Any other run (a push to
@@ -264,7 +271,8 @@ jobs:
   server-build-test:
     name: Server Build & Test (${{ matrix.os }})
     needs: changes
-    # This job runs on EVERY event; the selection is applied to its STEPS.
+    # This job runs on EVERY event but a draft PR; the selection is applied to
+    # its STEPS.
     #
     # It cannot carry a job-level `if:`. Both names on the required-check list
     # are the EXPANDED matrix names — `Server Build & Test (ubuntu-latest)` and
@@ -295,7 +303,12 @@ jobs:
     #
     # `!cancelled()` is load-bearing even so: without a status function, a job
     # whose `needs:` did not succeed is skipped before its `if:` is considered.
-    if: ${{ !cancelled() }}
+    #
+    # The one job-level skip it takes is a draft pull request. There the two
+    # required contexts stay "Expected" until the PR is marked ready, which
+    # cannot block a merge because a draft cannot be merged; the ready run
+    # expands the matrix as usual.
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -643,7 +656,7 @@ jobs:
   server-deadlock-tags:
     name: Server Deadlock & Tag Tests
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -755,7 +768,7 @@ jobs:
   server-race-shard:
     name: Server Race Tests (db, service, api)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -798,7 +811,7 @@ jobs:
   server-coverage-floor:
     name: Server Coverage Floor
     needs: [changes, server-build-test, server-race-shard]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -1464,7 +1477,7 @@ jobs:
   rust-tests:
     name: Rust Unit Tests
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-22.04
     # A PR into main restores no dev Rust cache and compiles every crate cold
     # (over 30 min); a warm dev run takes about 12.
@@ -1667,7 +1680,7 @@ jobs:
   client-e2e:
     name: Client E2E (Playwright)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
     runs-on: ubuntu-latest
     # 40: playwright.config.ts's 30-minute globalTimeout plus setup, whose
     # cold Playwright install alone may take 8, so the suite stops itself and
@@ -1722,7 +1735,7 @@ jobs:
   admin-e2e:
     name: Admin Panel E2E (real server)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -1777,7 +1790,7 @@ jobs:
   client-e2e-parity-shard:
     name: Client E2E parity shard (${{ matrix.shard }}/2)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       # Both halves finish, so the merged report covers the whole suite.
@@ -1843,7 +1856,7 @@ jobs:
   client-e2e-parity:
     name: Client E2E (parity subset, blocking)
     needs: [changes, client-e2e-parity-shard]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -1911,7 +1924,7 @@ jobs:
   client-e2e-deck:
     name: Client E2E (Deck)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
     runs-on: ubuntu-latest
     # The first CI run took under 4 minutes end to end; the cap leaves room for
     # a slow runner and stops a hung run.
@@ -1963,7 +1976,7 @@ jobs:
   # compatibility).
   protocol-n1:
     name: Protocol N-1 Compatibility (release)
-    if: github.ref_name == 'main' || github.base_ref == 'main'
+    if: ${{ github.event.pull_request.draft != true && (github.ref_name == 'main' || github.base_ref == 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1986,7 +1999,7 @@ jobs:
   # Keep in sync with nightly-docker-smoke.yml's nightly-docker-smoke job.
   server-docker-build:
     name: Server Docker Build (verify, linux/${{ matrix.arch }})
-    if: github.ref_name == 'main' || github.base_ref == 'main'
+    if: ${{ github.event.pull_request.draft != true && (github.ref_name == 'main' || github.base_ref == 'main') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     # Both published architectures, each on its own hardware (B6-2). Running
@@ -2033,7 +2046,7 @@ jobs:
   tauri-build:
     name: Tauri Full Build (${{ matrix.os }})
     needs: client-check
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: ${{ github.event.pull_request.draft != true && (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     strategy:
       fail-fast: false
       matrix:
@@ -2146,7 +2159,7 @@ jobs:
   client-fullstack-shard:
     name: Client E2E real server shard (${{ matrix.shard }}/2)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -2204,7 +2217,7 @@ jobs:
   client-fullstack:
     name: Client E2E (real server and media)
     needs: [changes, client-fullstack-shard]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -2227,7 +2240,7 @@ jobs:
   client-web:
     name: Client E2E (web portal)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.webclient == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.webclient == 'true') }}
     runs-on: ubuntu-latest
     # tests/e2e/config/playwright.config.web.ts's 12-minute globalTimeout plus the web and
     # server builds and a cold Playwright install.
@@ -2284,7 +2297,7 @@ jobs:
   client-native:
     name: Client E2E (Windows native)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
     runs-on: windows-latest
     # 2026-09-21..10-21: 2,921 runs, p99 25 min, max 63, none near the old
     # 100 (docs/audits/2026-10-21-ci-cost.md). A hang now frees its slot sooner.
@@ -2424,7 +2437,7 @@ jobs:
   android-build:
     name: Android APK
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -2678,6 +2691,61 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/ci-rerun.mjs dev-status
 
+  # The required context `Full CI gate / All jobs passed` is the one check a
+  # draft run cannot satisfy. A job skipped by `if:` reports `skipped`, which
+  # branch protection counts as passing, so when a draft is marked ready the
+  # draft run's skipped results would satisfy every other required check until
+  # the new run's jobs exist. This job is skipped on a draft too, but a skipped
+  # reusable-workflow call reports only under its own name (`Full CI gate`);
+  # the inner job's context is never created, so it stays "Expected" until a
+  # run that is not a draft reaches it. Seen on this repository: a release run
+  # whose `uses:` jobs were skipped listed only `Rehearse Upgrade and Rollback`,
+  # never `Rehearse Upgrade and Rollback / Upgrade and Rollback Rehearsal`.
+  #
+  # `!cancelled()` rather than `always()`: it must run, and fail, when a job it
+  # needs failed, but a cancelled run (a superseded PR push) leaves it skipped,
+  # so the context stays pending instead of turning green or red.
+  # ci-full-gate.yml fails unless every needed job succeeded or was skipped.
+  # `needs` lists every other job in this file except retry-failed; add a new
+  # one there.
+  full-gate:
+    name: Full CI gate # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+    needs:
+      - changes
+      - server-fast-checks
+      - server-build-test
+      - server-deadlock-tags
+      - server-race-shard
+      - server-coverage-floor
+      - client-check
+      - docs-consistency
+      - hygiene
+      - workflow-lint
+      - secret-scan
+      - supply-chain
+      - client-tests
+      - client-tests-tz
+      - rust-tests
+      - client-e2e
+      - admin-e2e
+      - client-e2e-parity-shard
+      - client-e2e-parity
+      - client-e2e-deck
+      - server-docker-build
+      - protocol-n1
+      - tauri-build
+      - client-fullstack-shard
+      - client-fullstack
+      - client-web
+      - client-native
+      - node-policy
+      - android-build
+      - dev-status
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    uses: ./.github/workflows/ci-full-gate.yml
+    with:
+      results: ${{ toJSON(needs) }}
+
   # A failed job gets one automatic re-run (@J3vb, 2026-10-27): a test that
   # fails once and passes on its in-job retry still fails its job
   # (failOnFlakyTests), and a lane used to lose a cycle re-running it by hand.
@@ -2722,6 +2790,7 @@ jobs:
       - node-policy
       - android-build
       - dev-status
+      - full-gate
     if: >-
       ${{ always() && github.run_attempt == 1
       && contains(needs.*.result, 'failure')

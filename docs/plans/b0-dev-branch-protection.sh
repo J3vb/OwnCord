@@ -104,6 +104,20 @@
 #       before the Go and JavaScript runs finish, so the Analyze contexts make a
 #       merge wait for them, and the release gate wants all four green.
 #
+#       Full CI gate / All jobs passed added 2026-12-12. A draft PR now runs
+#       only the quick jobs; the rest carry a draft condition and report
+#       `skipped`, which passes, until the PR is marked ready and a new run
+#       starts. This context is the one a draft run cannot produce: its caller
+#       job is skipped on a draft, and a skipped reusable-workflow call reports
+#       only under the caller's name ("Full CI gate"), so this name stays
+#       "Expected" until a run that is not a draft has finished every job (seen
+#       on release.yml runs whose `uses:` jobs were skipped). It fails when any
+#       job it waits on failed or was cancelled. Pushes run it too, so the
+#       release gate finds it on the push-to-main run. Pin the inner name, never
+#       the caller's. Until the owner re-applies this list, a merge right after
+#       a draft is marked ready can still land on the draft run's skipped
+#       results; nothing breaks in the meantime.
+#
 #       strict stays false, as live. Every push to dev runs the full suite on
 #       the merged tree (see ci.yml's `on:`), and the release gate reads only
 #       the push-to-main run, so neither leans on PR heads being up to date.
@@ -139,6 +153,7 @@ gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
   "required_status_checks": {
     "strict": false,
     "contexts": [
+      "Full CI gate / All jobs passed",
       "Server Build & Test (ubuntu-latest)",
       "Server Build & Test (windows-latest)",
       "Server Lint & Invariants",
