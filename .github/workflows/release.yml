@@ -294,17 +294,44 @@ jobs:
         working-directory: Client
         run: npm ci
 
+      # The updater signing key stays out of the build, which runs every
+      # build script, proc macro and bundler step: `--no-sign` skips only the
+      # updater signature (no Windows code-signing certificate is configured,
+      # so there is nothing else to skip) and the NSIS updater zip is still
+      # built. The next step signs it.
       - name: Build Tauri app
         working-directory: Client
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
           # The third-party notices must carry this target's Rust crates.
           OWNCORD_NATIVE_NOTICES: "1"
-        run: npm run tauri build
+        run: npm run tauri build -- --no-sign
+
+      # The same signer `tauri build` calls, so the .sig and its trusted
+      # comment (file name and version) are what the build used to write.
+      # --app-version binds the signature to this release: clients set
+      # `requireSignedVersion` and refuse an updater artifact signed without it.
+      - name: Sign the NSIS updater artifact
+        working-directory: Client
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(src-tauri/target/release/bundle/nsis/*_"$ARCH"-setup.nsis.zip)
+          if [ "${#zips[@]}" -ne 1 ]; then
+            echo "::error::expected one *_${ARCH}-setup.nsis.zip in src-tauri/target/release/bundle/nsis, found ${#zips[@]}"
+            exit 1
+          fi
+          ZIP="${zips[0]}"
+          rm -f "$ZIP.sig"
+          npx tauri signer sign -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version "${RELEASE_TAG#v}" "$ZIP"
+          test -s "$ZIP.sig"
 
       # Shared with client-artifact-smoke.yml's nightly build, so this
       # staging runs every night rather than first executing at tag time.
@@ -397,17 +424,17 @@ jobs:
         working-directory: Client
         run: npm ci
 
+      # Unsigned, as on Windows: the key stays out of the build. The re-sign
+      # and .deb steps below sign every updater artifact this job ships.
       - name: Build Tauri app (AppImage + deb)
         working-directory: Client
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
           # The third-party notices must carry this target's Rust crates.
           OWNCORD_NATIVE_NOTICES: "1"
-        run: npm run tauri build -- --bundles appimage,deb
+        run: npm run tauri build -- --bundles appimage,deb --no-sign
 
       # Fail closed on the shipped binary's glibc floor: the prebuilt libwebrtc
       # this now links could raise it and nothing in the bundle declares one.
@@ -425,7 +452,7 @@ jobs:
       # linuxdeploy bundles the runner's libwayland-* into the AppImage, which
       # breaks Mesa EGL init on newer hosts (white window on Arch/Fedora —
       # EGL_BAD_PARAMETER). Strip them and regenerate the updater artifact +
-      # signatures for the patched image.
+      # signatures for the patched image (the build itself signs nothing).
       - name: Strip host-incompatible libs from AppImage
         working-directory: Client
         shell: bash
@@ -458,9 +485,8 @@ jobs:
           npx tauri signer sign -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version "${RELEASE_TAG#v}" "$APPIMAGE"
           npx tauri signer sign -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version "${RELEASE_TAG#v}" "$TARBALL"
 
-      # Sign the .deb as an updater artifact (WP LP-14). Tauri does not
-      # produce a version-bound .deb.sig, so sign explicitly; rm -f makes it
-      # irrelevant whether createUpdaterArtifacts already wrote one.
+      # Sign the .deb as an updater artifact (WP LP-14). The build runs with
+      # --no-sign, so sign explicitly; rm -f keeps the step correct either way.
       # --app-version binds the signature to this release: clients set
       # `requireSignedVersion` and refuse a signature without it. The server
       # (Server/updater/assets.go) offers the package only to clients that
@@ -785,14 +811,12 @@ jobs:
       - name: Build Tauri app (AppImage + deb)
         working-directory: Client
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
           # The third-party notices must carry this target's Rust crates.
           OWNCORD_NATIVE_NOTICES: "1"
-        run: npm run tauri build -- --bundles appimage,deb
+        run: npm run tauri build -- --bundles appimage,deb --no-sign
 
       # Same floor check as the x86_64 job — the arm64 libwebrtc artifact
       # differs, so a floor it raises would not show up on x64.
@@ -1544,6 +1568,12 @@ jobs:
           jq -n -c --arg v "v$VERSION" --arg h "$WIN_HASH"             --argjson assets "$ASSETS" --argjson epoch "$EPOCH"             '{version: $v, asset: "chatserver.exe", sha256: $h, assets: $assets, protocol_epoch: $epoch}'             > windows/server-update-manifest.json
           echo "manifest covers $(jq '.assets | length' windows/server-update-manifest.json) assets"
 
+      # Its own step, without the key in its environment. The signer needs no
+      # install scripts, so none run.
+      - name: Install the signer
+        working-directory: Client
+        run: npm ci --ignore-scripts
+
       - name: Sign server update assets
         working-directory: Client
         shell: bash
@@ -1554,7 +1584,6 @@ jobs:
           KEY_PATH=$(mktemp)
           printf '%s' "$SERVER_UPDATE_SIGNING_PRIVATE_KEY" > "$KEY_PATH"
           trap 'rm -f "$KEY_PATH"' EXIT
-          npm ci
           # Every Windows binary needs its own detached signature: the updater
           # pairs the signature with the asset it downloaded, so an arm64 host
           # offered the amd64 .sig would fail verification on every update

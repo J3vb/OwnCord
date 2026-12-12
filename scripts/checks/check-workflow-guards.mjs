@@ -131,6 +131,29 @@ export function signingKeyHolders(workflows) {
     .map(({ name }) => name);
 }
 
+// Inside release.yml, a step that holds an updater signing key (client or
+// server) runs the signer and nothing else: no dependency install, no build,
+// no other npx tool. Installs and builds run their dependencies' code, so they
+// happen in steps without the key.
+const UPDATER_KEY_SECRET =
+  /secrets\.(TAURI_SIGNING_PRIVATE_KEY|SERVER_UPDATE_SIGNING_PRIVATE_KEY)\b/;
+const NOT_A_SIGNER =
+  /\bnpm\s+(ci|install|i|run|exec)\b|\btauri\s+(android\s+)?build\b|\bcargo\s|\bnpx\s+(?!tauri\s+signer\s+sign\b)\S/;
+
+export function signingStepsDoingMore(src) {
+  return src
+    .split(/^ {6}- /m)
+    .slice(1)
+    .filter((step) => UPDATER_KEY_SECRET.test(step))
+    .filter((step) =>
+      step
+        .split("\n")
+        .filter((line) => !/^\s*#/.test(line))
+        .some((line) => NOT_A_SIGNER.test(line)),
+    )
+    .map((step) => step.match(/^(?:name: )?(.*)$/m)?.[1] ?? "<unnamed step>");
+}
+
 // e2e-auto-confirm skips the native certificate-pin confirmation dialog. Only
 // ci.yml's native E2E build may enable it; shipped builds (release, nightly,
 // artifact smoke) must keep the dialog.
@@ -252,6 +275,13 @@ function main() {
   for (const name of signingKeyHolders(workflows)) {
     failures.push(
       `.github/workflows/${name}: references the updater signing key — only ${SIGNING_KEY_HOLDER} may sign; build unsigned elsewhere`,
+    );
+  }
+
+  const release = workflows.find(({ name }) => name === SIGNING_KEY_HOLDER);
+  for (const step of release ? signingStepsDoingMore(release.src) : []) {
+    failures.push(
+      `.github/workflows/${SIGNING_KEY_HOLDER}: step "${step}" holds an updater signing key and also installs, builds or runs another tool — give that its own step without the key`,
     );
   }
 

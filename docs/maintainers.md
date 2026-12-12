@@ -271,6 +271,12 @@ needs these GitHub Actions secrets:
 - `SERVER_UPDATE_SIGNING_PRIVATE_KEY`
 - `SERVER_UPDATE_SIGNING_PRIVATE_KEY_PASSWORD`
 
+`release.yml` gives a key only to the steps that run `tauri signer sign`. The
+client builds run with `--no-sign` and the dependency installs run in their
+own steps, so no build script or install script sees a key;
+`scripts/checks/check-workflow-guards.mjs` fails a step that holds a key and
+also installs or builds.
+
 Each side trusts exactly one key, and a release carries one signature per
 file. A server checks updates against the key embedded from
 [Server/updater/server_update_public_key.txt](../Server/updater/server_update_public_key.txt);
