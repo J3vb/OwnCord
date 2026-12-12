@@ -500,6 +500,8 @@ const CI_ONLY_NODE_STEPS = {
   "run:scripts/checks/osv-pr-diff.mjs":
     "needs the pull request's base SHA and osv-scanner; the ci-check skill runs osv-scanner itself",
   "run:scripts/checks/osv-stale-ignores.mjs": "needs osv-scanner on PATH",
+  "run:scripts/checks/osv-shipped.mjs":
+    "needs osv-scanner and the built Android project; its self-test runs with the osv tests",
   "run:scripts/checks/check-test-duplication.mjs":
     "slow over the whole tree; the ci-check skill runs it for the changed targets",
   "run:scripts/checks/check-vendor-upstream.mjs":
