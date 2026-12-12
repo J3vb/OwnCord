@@ -2125,13 +2125,21 @@ jobs:
       # never compiles `#[cfg(windows)]` code. Default features: the code the
       # Windows app ships, not the auto-confirm E2E build below. One command per
       # step: pwsh does not stop a step on a failed native command.
+      # OWNCORD_WINDOWS_TEST_MANIFEST makes build.rs embed the Common Controls
+      # manifest in the unit-test executable, which tauri-build gives only to
+      # the app binary (see build.rs). Set on both steps so the build script
+      # does not rerun between them; never on a step that links the app.
       - name: Clippy lint, Windows (including test targets)
         if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
         working-directory: Client/src-tauri/
+        env:
+          OWNCORD_WINDOWS_TEST_MANIFEST: "1"
         run: cargo clippy --all-targets -- -D warnings
       - name: Rust unit tests, Windows
         if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
         working-directory: Client/src-tauri/
+        env:
+          OWNCORD_WINDOWS_TEST_MANIFEST: "1"
         run: cargo test --lib
       - run: npm ci
       - run: npm run test:e2e:build-server
